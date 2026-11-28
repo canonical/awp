@@ -1,0 +1,335 @@
+From: auto-wp frama-c spec patches (strongSwan campaign specs wp-calls-if-binds-nested, wp-calls-malformed-vc, wp-calls-multi-indirect-statement)
+Subject: [PATCH] kernel/dyncall: per-call `calls` targets by type; an `if` annotation binds its condition only
+
+Frama-C 32.1 (Germanium) -- on top of 0008.
+src/kernel_services/ast_queries/dyncall.ml, src/kernel_services/ast_queries/cil.{ml,mli}
+(Cil.condition_attr / Cil.condition_id), src/kernel_internals/typing/cabs2cil.ml
+(condition marking in doCondition/compileCondExp)
+
+Problems
+  (15) One `//@ calls` list is given to every indirect call of a statement
+       (`log_fp(ctx, "%d", obj->get(obj))`): a one-target list binds the
+       other call to the wrong function (false call_point, Doomed smoke);
+       a `void` target on a value-returning call aborts WP ("Function
+       'log_m' has no result", exit 4).
+  (11) A target whose parameters do not match the call (`int` actual for
+       an `int *` formal) gives an ill-typed Why3 task (status Failure).
+  (12) A `calls` hint on an `if` also binds the calls of its branches
+       (stock: enclosing block; 0008: the If's whole sub-tree).
+
+Fix
+  a) Per-call filter (items 15 and 11, rule settled together): a listed
+     target is a case of a given call only if its function type is
+     compatible with the called expression's function type
+     (Cil.areCompatibleTypes ~strictReturnTypes:true; C11 6.5.2.2). A call
+     with no fitting target is NOT bound: warning "calls annotation: no
+     listed target fits the type of this indirect call ... left unbound";
+     WP then applies its unbound-call semantics ("Missing 'calls'", havoc
+     everything, may not terminate).
+  b) Condition-only binding (item 12): cabs2cil marks the statements that
+     evaluate an if/loop condition (hoisted calls, If's built for &&/||)
+     with the statement attribute `fc_condition(<id>)`, one id per source
+     condition (attributes of non-skip statements are never printed).
+     An annotation whose statement is (or starts with) a marked If binds
+     only the calls marked with that id; branch calls need their own
+     annotation or stay unbound. Other structured statements and loops
+     keep the 0008 rules; innermost annotation still wins.
+  c) Warning "calls annotation binds no indirect call" when nothing is bound.
+  Deviation from spec 15 point 2: an empty filtered list leaves the call
+  unbound instead of binding it to an empty (False) call_point, because
+  an empty case split drops every goal after the call instead of keeping
+  them. Same-type multi-call statements (spec 15 point 3) are not
+  separated (needs new syntax).
+
+Soundness
+  Binding selection only. A bound call keeps its call_point goal, whose
+  disjunction can only shrink; a call that becomes unbound falls back to
+  stock havoc-any semantics; nothing is assumed about dropped targets.
+
+Verified (stock 32.1 vs patched (0008+this); typed+cast where the bundle uses it)
+ wp-calls-multi-indirect-statement (-wp-rte -rte-no-pointer-call):
+  twin.c `calls log_m, get_m`  stock ABORT (has no result, exit 4) -> 10/10
+  ctl.c (control)              10/10 -> 10/10
+  twin_getonly.c (negative)    stock 9/10 (wrong binding) -> outer call
+                               unbound + warning; no goal proves it (7/12)
+  twin_logonly.c (negative)    stock ABORT -> no abort; get call unbound + warning
+  new neg5_other.c (obj->get == &other, not listed)  stock ABORT -> 9/10,
+                               call_point_get_m unproved
+  new reg6_multi.c (one call, two same-type targets) 11/11 -> 11/11
+ wp-calls-malformed-vc:
+  twin.c                       stock 10/13 with 2 Failure (Why3 type error)
+                               -> no Why3 error; `l` call unbound; 7/12, none
+                               of the false goals Valid
+  ctl.c                        stock 10/13 -> 7/12, no false goal Valid
+  new pos4_lone.c (correct lone binding)  6/6 -> 6/6
+  new neg6_wrongtarget.c (same type, not called)  4/5 -> 4/5, call_point unproved
+ wp-calls-if-binds-nested (-wp-smoke-tests):
+  twin.c                       stock 11/13, Doomed, call_point l==&t ->
+                               g bound, l unbound ("Missing 'calls'"), no
+                               call_point l==&t, smoke 3/3 (no Doomed)
+  ctl_inner.c                  stock 11/13 Doomed -> 13/13, smoke 4/4
+  ctl_out.c (control)          13/13 smoke 4/4 -> unchanged
+  new neg3 (g == &t2, calls t)  call_point_t stays unproved
+  new neg4 (inner `calls t` on void l(k))  inner call left unbound + warning
+  new neg4b (inner `calls lg2`, l == &lg)  call_point_lg2 unproved
+  new reg5 ((a && g(k)) || h(k), calls t,u)  condition calls bound, all
+                               call_point goals Valid (58/65 -> 54/56)
+  new neg6 (l unbound, ensures *k == \old(*k))  ensures stays unproved
+---
+diff --git a/src/kernel_internals/typing/cabs2cil.ml b/src/kernel_internals/typing/cabs2cil.ml
+index a3bd88a..0deb5ff 100644
+--- a/src/kernel_internals/typing/cabs2cil.ml
++++ b/src/kernel_internals/typing/cabs2cil.ml
+@@ -4061,6 +4061,9 @@ let rec nested_call e =
+    a struct-returning call. *)
+ let contains_temp_subarray = ref false
+ 
++let current_condition_mark : Cil_types.attribute option ref = ref None
++let condition_mark_counter = ref 0
++
+ let rec doSpecList loc ghost
+     (* This string will be part of the names for anonymous structs and enums *)
+     (suggestedAnonName: string)
+@@ -7908,10 +7911,52 @@ and compileCondExp ?(hide=false) ~ghost ce st sf =
+           if hide then hide_chunk ~ghost ~loc:e.eloc [] se e (typeOf e)
+           else se, e
+         in
+-        (empty @@@ se') @@@ (ifChunk ~ghost e' e'.eloc st sf)
++        let ic = ifChunk ~ghost e' e'.eloc st sf in
++        mark_condition_chunk se' ic ;
++        (empty @@@ se') @@@ ic
+     end
+ 
+ 
++(* [frama-c-patches] calls binding: mark the statements that evaluate the
++   condition of an [if]/loop statement (the statements hoisted out of the
++   condition expression, and the [If] statements compiled from it, e.g. for
++   [&&]/[||]) with the statement attribute [Cil.condition_attr] carrying an
++   identifier unique to that source condition. Kernel [Dyncall] uses it to
++   bind a [calls] annotation written before an [if] to the indirect calls of
++   its condition only, not to the calls of its branches. The attribute is not
++   printed (attributes of non-skip statements are never printed). *)
++and mark_condition_chunk se ic =
++  match !current_condition_mark with
++  | None -> ()
++  | Some a ->
++    let mark s =
++      if not (Ast_attributes.contains Cil.condition_attr s.sattr) then
++        s.sattr <- a :: s.sattr in
++    let rec mark_rec s =
++      mark s ;
++      match s.skind with
++      | If (_, b1, b2, _) | TryFinally (b1, b2, _) | TryExcept (b1, _, b2, _) ->
++        List.iter mark_rec b1.bstmts ; List.iter mark_rec b2.bstmts
++      | Block b | Loop (_, b, _, _, _) | Switch (_, b, _, _) ->
++        List.iter mark_rec b.bstmts
++      | UnspecifiedSequence l -> List.iter (fun (s,_,_,_,_) -> mark_rec s) l
++      | TryCatch (b, l, _) ->
++        List.iter mark_rec b.bstmts ;
++        List.iter (fun (_,b) -> List.iter mark_rec b.bstmts) l
++      | Instr _ | Return _ | Goto _ | Break _ | Continue _ | Throw _ -> ()
++    in
++    List.iter (fun (s,_,_,_,_) -> mark_rec s) se.stmts ;
++    List.iter (fun (s,_,_,_,_) -> mark s) ic.stmts
++
++and with_condition_mark f =
++  let old = !current_condition_mark in
++  incr condition_mark_counter ;
++  current_condition_mark :=
++    Some (Cil.condition_attr,
++          [AInt (Integer.of_int !condition_mark_counter)]) ;
++  try let r = f () in current_condition_mark := old ; r
++  with exn -> current_condition_mark := old ; raise exn
++
+ (* A special case for conditionals *)
+ and doCondition ~is_loop local_env asconst
+     (* If we are in constants, we do our best to eliminate the conditional *)
+@@ -7946,13 +7991,15 @@ and doCondition ~is_loop local_env asconst
+       contains_temp_subarray := false;
+       if is_loop then
+         (* Enclose everything (problematic chunk and break loop condition). *)
+-        enclose_chunk ~ghost (compileCondExp ~ghost ce st sf)
++        enclose_chunk ~ghost
++          (with_condition_mark (fun () -> compileCondExp ~ghost ce st sf))
+       else
+         (* The condition chunk will be hidden, and a tmp variable will be used
+            instead in the condition. *)
+-        compileCondExp ~hide:true ~ghost ce st sf
++        with_condition_mark
++          (fun () -> compileCondExp ~hide:true ~ghost ce st sf)
+     end
+-    else compileCondExp ~ghost ce st sf
++    else with_condition_mark (fun () -> compileCondExp ~ghost ce st sf)
+   end
+ 
+ and doPureExp local_env (e : Cabs.expression) : exp =
+diff --git a/src/kernel_services/ast_queries/cil.ml b/src/kernel_services/ast_queries/cil.ml
+index a1507d3..26dd72a 100644
+--- a/src/kernel_services/ast_queries/cil.ml
++++ b/src/kernel_services/ast_queries/cil.ml
+@@ -96,6 +96,14 @@ let mkStmt ?(ghost=false) ?(valid_sid=false) ?(sattr=[]) (sk: stmtkind) : stmt =
+     ghost = ghost;
+     sattr = sattr;}
+ 
++let condition_attr = "fc_condition"
++
++let condition_id s =
++  match Ast_attributes.find_params condition_attr s.sattr with
++  | [AInt n] -> Some n
++  | _ -> None
++  | exception _ -> None
++
+ let stmt_of_instr_list ?(loc=Location.unknown) = function
+   | [] -> Instr (Skip loc)
+   | [i] -> Instr i
+diff --git a/src/kernel_services/ast_queries/cil.mli b/src/kernel_services/ast_queries/cil.mli
+index ecc0855..5c0860a 100644
+--- a/src/kernel_services/ast_queries/cil.mli
++++ b/src/kernel_services/ast_queries/cil.mli
+@@ -305,6 +305,19 @@ val has_flexible_array_member: typ -> bool
+ *)
+ val has_unsized_flexible_array_member: typ -> bool
+ 
++(** Name of the statement attribute set by the C front-end on the statements
++    that evaluate the condition of an [if] or loop statement (the statements
++    hoisted out of the condition expression and the [If] statements compiled
++    from it); its argument is an integer identifying the source condition.
++    Used by [Dyncall] to bind a [calls] annotation written before an [if] to
++    the calls of its condition only. Not printed.
++    @since frama-c-patches (awp) *)
++val condition_attr: string
++
++(** [condition_id s] is the identifier of the source condition [s] belongs
++    to (see [condition_attr]), if any. *)
++val condition_id: stmt -> Integer.t option
++
+ (** returns the type of the result of an arithmetic operator applied to
+     values of the corresponding input types.
+     @since Nitrogen-20111001 (moved from Cabs2cil)
+diff --git a/src/kernel_services/ast_queries/dyncall.ml b/src/kernel_services/ast_queries/dyncall.ml
+index 68cbfc9..459aa48 100644
+--- a/src/kernel_services/ast_queries/dyncall.ml
++++ b/src/kernel_services/ast_queries/dyncall.ml
+@@ -175,7 +175,78 @@ and calls_below bhv s =
+     | _ -> []
+   else List.concat_map (calls_below bhv) (sub_stmts s)
+ 
+-let structured_targets bhv s = own_targets bhv s
++(* [frama-c-patches] calls-if-binds-nested: an annotation written before an
++   [if] binds the indirect calls of the CONDITION only.  The C front-end
++   marks the statements that evaluate a condition (hoisted calls, [If]s
++   compiled from [&&]/[||]) with [Cil.condition_attr] and an identifier of
++   that source condition.  When the annotated statement is (or starts, after
++   the hoisted statements, with) such an [If], only the calls carrying the
++   same condition identifier are bound; the calls of the user's branches are
++   not (they need their own annotation, else they stay unbound: WP warns
++   "Missing 'calls'" and havocs everything).  Other structured statements
++   (sequences from expression statements, blocks) keep the 0008 rule. *)
++let rec leading_condition s =
++  match s.skind with
++  | If _ -> Cil.condition_id s
++  | Block b -> leading_condition_list b.bstmts
++  | UnspecifiedSequence l ->
++    leading_condition_list (List.map (fun (s,_,_,_,_) -> s) l)
++  | _ -> None
++
++and leading_condition_list = function
++  | [] -> None
++  | ({ skind = If _ } as s) :: _ -> Cil.condition_id s
++  | ({ skind = Instr _ } as s) :: rest ->
++    (match Cil.condition_id s with
++     | Some _ as c -> c
++     | None -> leading_condition_list rest)
++  | s :: _ -> leading_condition s
++
++let structured_targets bhv s =
++  let all = own_targets bhv s in
++  match s.skind with
++  | Loop _ -> all
++  | _ ->
++    match leading_condition s with
++    | None -> all
++    | Some id ->
++      List.filter
++        (fun c -> match Cil.condition_id c with
++           | Some id' -> Integer.equal id id'
++           | None -> false)
++        all
++
++(* [frama-c-patches] calls-multi-indirect-statement + calls-malformed-vc:
++   per-call target filter.
++   A [calls] annotation may bind several indirect calls (several calls in
++   one source statement, or the calls of a structured statement), while it
++   lists the targets of all of them.  A listed function is a dispatch case of
++   a given call only when its type is compatible with the function type of
++   the called expression (C11 6.5.2.2: calling a function through a pointer
++   of incompatible type is undefined).  Without this filter WP built a case
++   per listed target for every bound call: it aborted on a [void] target of
++   a value-returning call ("Function '..' has no result"), substituted
++   ill-typed actuals into the target's contract (Why3 type error), and
++   bound a call to a function it cannot reach (false call_point goal, dead
++   branch in smoke tests).
++   Soundness: filtering only shrinks the [call_point] disjunction of a call,
++   so it never becomes easier to prove; a call left with no fitting target
++   is not bound at all (warning) and keeps WP's unbound-call semantics
++   (havoc everything, "Missing 'calls'"); nothing is assumed about the
++   dropped targets. *)
++let call_type s =
++  match s.skind with
++  | Instr (Call (_, fct, _, _)) -> Some (Cil.typeOfLhost fct)
++  | _ -> None
++
++let fits fty kf =
++  try Cil.areCompatibleTypes ~strictReturnTypes:true (Kernel_function.get_type kf) fty
++  with _ -> false
++
++let fitting_targets stmt kfs =
++  match call_type stmt with
++  | None -> kfs
++  | Some fty -> List.filter (fits fty) kfs
+ 
+ class dyncall =
+   object(self)
+@@ -217,6 +288,10 @@ class dyncall =
+               else Stack.top block_calls
+             in fun _ -> legacy
+         in
++        if calls <> [] && not (List.exists (fun b -> targets_for b <> []) bhvs)
++        then
++          Kernel.warning ~source:(fst (Stmt.loc self#stmt))
++            "calls annotation binds no indirect call" ;
+         if calls <> [] && List.exists (fun b -> targets_for b <> []) bhvs
+         then begin
+           let debug_calls bhv stmt kfs =
+@@ -230,12 +305,25 @@ class dyncall =
+           in
+           let pool = ref [] in (* collect emitted properties *)
+           let add_calls_info kf bhv stmt =
+-            count <- succ count ;
+-            let kfs = List.map get_call calls in
+-            debug_calls bhv stmt kfs ;
+-            let prop = property ~kf ~bhv ~stmt kfs in
+-            pool := prop :: !pool ;
+-            CallPoints.add (bhv,stmt) (prop,kfs)
++            let listed = List.map get_call calls in
++            let kfs = fitting_targets stmt listed in
++            if kfs = [] then
++              Kernel.warning ~source:(fst (Stmt.loc stmt)) ~once:false
++                "@[<hov 2>calls annotation: no listed target fits the type \
++                 of this indirect call (listed:%a);@ the call is left \
++                 unbound@]" pp_calls listed
++            else begin
++              if List.length kfs < List.length listed then
++                Kernel.feedback ~source:(fst (Stmt.loc stmt))
++                  ~dkey:Kernel.dkey_dyncalls
++                  "@[<hov 2>calls: targets of incompatible type dropped \
++                   for this call (kept:%a)@]" pp_calls kfs ;
++              count <- succ count ;
++              debug_calls bhv stmt kfs ;
++              let prop = property ~kf ~bhv ~stmt kfs in
++              pool := prop :: !pool ;
++              CallPoints.add (bhv,stmt) (prop,kfs)
++            end
+           in
+           let kf = self#kf in
+           List.iter
