@@ -1,0 +1,95 @@
+From: auto-wp frama-c spec patches (strongSwan campaign spec wp-refusage-init-alias-unsound)
+Subject: [PATCH] wp/Factory: merge initializer aliasing whenever -wp-init-const is on
+
+Frama-C 32.1 (Germanium) -- src/plugins/wp/Factory.ml (is_init),
+src/plugins/wp/doc/manual/wp_plugin.tex (-wp-alias-init default)
+
+Problem (SOUNDNESS)
+  With default options WP proves a false postcondition:
+      int x = 0;  int * const p = &x;
+      /*@ assigns *p; ensures bad: x == \old(x); */ void g(void) { *p = 1; }
+  RefUsage ignores the address-taking done inside global initializers
+  (u_init) unless Factory.is_init says so, and is_init tested whether the
+  TARGET x is const (Cil.isGlobalInitConst x). But -wp-init-const (default
+  on) assumes the initial value of every const global, here p == &x, so x
+  was modelled by value (a logic variable) next to the heap cell &x written
+  through p: the write never reached x.
+
+Fix
+  is_init kf x = entry point || -wp-alias-init || -wp-init-const.
+  u_init is one set for all initializers (RefUsage.ml), so it is merged
+  whole: this is the spec's "safe" alternative (b). It covers ACSL ghost
+  const globals, const aggregates with pointer fields and array decay,
+  since all of them are collected by RefUsage.cvarinit. The manual now
+  states the real default of -wp-alias-init (no) and that initializer
+  aliasing is propagated whenever -wp-init-const is set.
+
+Soundness
+  Only moves variables from by-value to by-address modelling (the
+  over-approximation); no new hypothesis, no new axiom. Residual (not in
+  the default configuration): with -wp-no-init-const, a function using the
+  \at(.,Init) label still uses all initializers without their aliasing
+  (unchanged stock behaviour; use -wp-alias-init there).
+
+Verified (stock 32.1 = frama-c on PATH vs patched build; alt-ergo,z3,
+timeout 10; bundle bugs-to-report/wp-refusage-init-alias-unsound/)
+  t3_unsound.c typed            stock 4/4 (bad Valid, UNSOUND) -> 3/4, bad unproved
+  t3_unsound.c typed+cast       stock 4/4 (bad Valid)          -> 3/4, bad unproved
+  t3_unsound.c +-wp-alias-init  3/4 -> 3/4 (unchanged)
+  control t3_ok (ensures x == 1)  stock 3/4 (ok unproved) -> 4/4
+  t1c.c / t1.c (fct init, +cast)  stock 2/3 -> 3/3 (as with -wp-alias-init)
+  negative, ghost const p = &x, x = 1, ensures *p == \old(*p):
+                                stock 4/4 (false claim Valid) -> 3/4, unproved
+  negative, const struct {int *q} c = {&x}; *c.q = 1; ensures x == \old(x):
+                                stock bad Valid -> unproved (3/4)
+  negative, int a[2]; int * const p = a; *p = 1; ensures a[0] == \old(a[0]):
+                                stock bad Valid -> unproved (3/4)
+---
+diff --git a/src/plugins/wp/Factory.ml b/src/plugins/wp/Factory.ml
+index efc3d37..147c0bd 100644
+--- a/src/plugins/wp/Factory.ml
++++ b/src/plugins/wp/Factory.ml
+@@ -128,10 +128,25 @@ end
+ let is_ptr x = Ast_types.is_ptr x.Cil_types.vtype
+ let is_formal_ptr x = x.Cil_types.vformal && is_ptr x
+ 
+-let is_init kf x =
++(* Whether the address-taking that occurs in global initializers (RefUsage
++   [u_init]) must be merged into the usage of [x].
++
++   It must be merged as soon as WP may use an initializer fact in the proof
++   context: the entry point (all initializers), [-wp-alias-init], and
++   [-wp-init-const] (default on), which assumes the initial value of every
++   const global (cfgInit.ml, StmtSemantics.ml, test [Cil.isGlobalInitConst]).
++   The test must bear on the initializers WP uses, not on [x] itself: with
++   [int x; int * const p = &x;] the fact [p == &x] comes from [p]'s
++   initializer, while [x] is not const.  Testing [x] (stock 32.1) modelled
++   [x] by value next to the heap cell [&x], so a write through [p] never
++   reached [x] and a false [ensures x == \old(x)] was proved.
++   [u_init] is not split by initializer, so it is merged whole (the safe
++   over-approximation: some variables may move to the heap, never the
++   reverse). *)
++let is_init kf _x =
+   CfgInfos.is_entry_point kf ||
+   Wp_parameters.AliasInit.get () ||
+-  ( Wp_parameters.Init.get () && Cil.isGlobalInitConst x )
++  Wp_parameters.Init.get ()
+ 
+ let refusage_param ~byref ~context x =
+   let kf,init = match WpContext.get_scope () with
+diff --git a/src/plugins/wp/doc/manual/wp_plugin.tex b/src/plugins/wp/doc/manual/wp_plugin.tex
+index baa0b99..98aea49 100644
+--- a/src/plugins/wp/doc/manual/wp_plugin.tex
++++ b/src/plugins/wp/doc/manual/wp_plugin.tex
+@@ -1037,7 +1037,10 @@ The available \textsf{WP} command-line options related to model selection are:
+       \texttt{ref}: & the variable is a constant pointer and is modeled by the \texttt{Ref}.\\
+       \texttt{context}: & the variable is initially non-aliased and uses a fresh global in \texttt{Typed}.\\
+   \end{tabular}
+-\item[\tt -wp-(no)-alias-init] Use initializers for aliasing propagation (default is: yes).
++\item[\tt -wp-(no)-alias-init] Use initializers for aliasing propagation (default is: \texttt{no}).
++  Aliasing from initializers is nevertheless always propagated when \texttt{-wp-init-const}
++  is set (the default), since the initializers of \texttt{const} globals are then used
++  as hypotheses.
+ \item[\tt -wp-(no)-volatile] this option (de)activate the correct handling of
+   volatile access. By default, accessing a volatile l-value returns an undefined
+   value, and writing to a volatile l-value is modeled like an \textsf{ACSL} assigns clause.
