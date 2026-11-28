@@ -1,0 +1,237 @@
+From: use-frama-c campaign (strongswan-analysis-acsl, toolchain agent Plane-H G1 r6, 2026-11-27)
+Subject: [PATCH] kernel/dyncall: `//@ calls` on an if / sequence / loop binds the
+ indirect calls CIL hoisted out of its condition or expression (innermost wins)
+
+Frama-C 32.1 (Germanium) -- src/kernel_services/ast_queries/dyncall.ml only
+(independent of 0001-0007; applies clean on framac-src with 0003-0007 applied)
+
+Problem
+  `//@ calls f1,..,fn;` (kernel Dyncall) binds an indirect call only when the
+  annotation is attached to the call statement itself (`scope`) or when it sits
+  inside an explicit `{}` Block statement (it then binds every indirect call of
+  that block seen so far, earlier siblings included). Two common shapes are
+  therefore unbindable at function top level (bugs-to-report/
+  wp-callpoint-ignores-wp-prop/related_binding.c, wp-unbound-call-havoc/):
+    x = (u32) o->get_spi(o);          -> CIL UnspecifiedSequence {tmp=..; x=(u32)tmp;}
+    if (!a && o->has_option(o, X)) .. -> CIL If(!a){tmp=o->has_option(..); if(tmp)..}
+  An unbound indirect call is compiled by WP as `WritesAny` (cfgCalculus.ml Call
+  case) -> Sigma.havoc_any ~call:false, i.e. every memory chunk incl. ghosts and
+  non-address-taken locals is renewed. This blocks strongSwan G1 (child_create.c
+  build_r PER_CPU && / get_spi cast), G19/G20 (stream_service_unix.c, where a block
+  annotation binds the then-branch calls to the same list -> per-target product
+  split, 7.9k-17.5k goals) and x509 (`while (p->iterate(..)) { DBG2(..); }` needs
+  `loop unfold` and then mis-binds DBG2).
+
+Fix (binding selection only; WP and the call_point machinery untouched)
+  For a `calls` annotation attached to a STRUCTURED statement S:
+    * S = If / Block / UnspecifiedSequence: bind every indirect call of S's sub-tree
+      (this includes the calls CIL hoisted out of the if condition, `&&`/`||`
+      compiled to nested ifs, and out of an expression statement / cast);
+    * S = Loop (while/for compiled by CIL to `while(1){<hoisted instrs>; if(c)..
+      else break; body}`): bind ONLY the condition prefix (leading Instr stmts up
+      to and including the first If); the loop body is not bound by it;
+    * innermost annotation wins: a nested statement carrying its own `calls`
+      annotation for the same behavior keeps what IT binds (a nested annotated
+      loop keeps only its condition, its body stays with the outer annotation).
+      So `//@ calls check_impl; if (c->check(c)) { //@ calls drop_impl; c->drop(..); }`
+      binds each call to its own single target (no product split).
+  Limitation: `for (init; c; ..)` with an init clause is a CIL Block {init; loop}, so
+  an annotation before it takes the Block rule (whole loop incl. body); annotate the
+  body calls individually (innermost wins) or move the init out. do-while: the
+  "condition prefix" heuristic picks the body's leading instrs + first If (over-binding:
+  extra call_point goals, never fewer obligations).
+  Non-structured annotated statements keep the stock rule (`scope`, else the
+  enclosing block's calls so far). Behaviour change vs stock: an annotated If/Loop
+  INSIDE a block no longer binds the block's earlier sibling calls, and an annotated
+  Loop no longer binds its body; such calls fall back to their own annotation or
+  stay unbound (= stock havoc), never to a silently weaker semantics.
+
+Soundness
+  Binding never removes a proof obligation and never adds an assumption that is not
+  itself a goal: for every bound call WP emits the `call_point` goal (the function
+  pointer equals one of the listed targets, at that program point; emitted even
+  outside -wp-prop selection) and then uses the targets' contracts, checking their
+  preconditions as call goals. An unbound call keeps stock havoc-any. Hence the
+  patch only changes WHICH calls get the (proved-or-failed) dispatch obligation;
+  ghosts and locals survive a call ONLY through the bound targets' `assigns`,
+  which are themselves proved for their definitions. Option (b) (havoc ~call:true
+  for unbound calls) was NOT taken: it would add a new modelling assumption.
+
+Verified (dev build /project/framac-src-p0008, twins in
+  strongswan-analysis-acsl/units/planeH-G1/r6/, logs r6/logs/<twin>.{base,p0008}.log)
+  twin_pos        cast + && shapes, targets assigns \nothing: stock 1/7 (K,A Timeout)
+                  -> patched 9/9 (K local, A ghost Valid; 2 call_point Valid)
+  twin_neg_ghost  bound target `assigns gh; ensures gh==0`: patched A Timeout (both
+                  parts), K Valid
+  twin_neg_ptr    bound target writes k via &k: patched K_part2 Timeout (the path
+                  through the call), A Valid
+  twin_wrong      cast call bound to a wrong target: call_point_get_spi_other Timeout
+  twin_wrong2     &&-hoisted call bound to a wrong target: its call_point Timeout
+  twin_g19        condition call / branch call each bound to its own single target
+  twin_loop       `while(p->iterate(..)){ //@ calls dbgm; p->dbg(v); }`: loop
+                  annotation binds only iterate, body call its own (no unfold)
+  twin_loop_unbound  same, body call NOT annotated: stays unbound (havoc) ->
+                  loop_assigns goal fails (stock semantics kept)
+  Measured (stock frama-c-patched -> patched p0008):
+    twin_pos 1/7 -> 9/9 ; twin_unbound 1/7 -> 1/7 (K,A Timeout, unchanged)
+    twin_neg_ghost p0008 7/9 (A_part1/2 Timeout) ; twin_neg_ptr p0008 9/10 (K_part2 Timeout)
+    twin_wrong p0008 8/9 (call_point_get_spi_other Timeout)
+    twin_g19 10/11 (stock binds the branch call to check_impl too:
+             call_point_check_impl Timeout) -> 12/12, bindings l.12 check_impl, l.14 drop_impl
+    twin_loop 3/11 (stock: loop annotation binds nothing; K,A Timeout) -> 10/11
+             (only terminates_part2: no loop variant, unrelated)
+    twin_loop_unbound p0008: loop_assigns_part3 Timeout (+ terminates/exits)
+    twin_wrong2 p0008 8/9 (call_point_has_option_other Timeout)
+    G1 probe (r2b_pos.c, -wp-fct build_r -wp-prop G1_install_pre, unchanged overlay):
+             stock 0/81 -> p0008 57/117 (6 G1 parts + 54 trusted ss_any call_points open)
+    related_binding.c: stock binds l.12,12,15 -> p0008 l.8 (cast), l.10 (top-level &&), 12,12,15
+diff --git a/src/kernel_services/ast_queries/dyncall.ml b/src/kernel_services/ast_queries/dyncall.ml
+index e6f3d22..68cbfc9 100644
+--- a/src/kernel_services/ast_queries/dyncall.ml
++++ b/src/kernel_services/ast_queries/dyncall.ml
+@@ -98,6 +98,85 @@ let emitter = Emitter.create "Dyncall"
+     ~correctness:[]
+     ~tuning:[]
+ 
++(* [frama-c-patches/0008] Structured binding of [calls] annotations.
++   An annotation attached to an [If], [Block] or [UnspecifiedSequence]
++   statement binds every indirect call of that statement's sub-tree, i.e.
++   in particular the calls that CIL hoisted out of an [if] condition
++   ([&&]/[||] are compiled to nested ifs) or out of an expression statement
++   (a call under a cast becomes [tmp = f(); x = (T)tmp;] in a sequence),
++   EXCEPT the calls lying under a nested statement that carries its own
++   [calls] annotation for the same behavior (innermost annotation wins).
++   Soundness: binding never removes a proof obligation -- each bound call
++   gets its [call_point] goal (the pointer is one of the listed targets) and
++   the listed targets' contracts are used and their preconditions checked;
++   an unbound call keeps the havoc-everything semantics. *)
++let is_indirect_call s =
++  match s.skind with
++  | Instr (Call (_, fct, _, _)) -> Kernel_function.get_called fct = None
++  | _ -> false
++
++let is_structured s =
++  match s.skind with
++  | If _ | Block _ | UnspecifiedSequence _ | Loop _ -> true
++  | _ -> false
++
++let has_calls_annot bhv s =
++  List.exists
++    (fun ca ->
++       match ca.annot_content with
++       | AExtended (bs, _, {ext_name = "calls"; ext_kind = Ext_terms (_::_)}) ->
++         let bs = if bs = [] then [ Cil.default_behavior_name ] else bs in
++         List.mem bhv bs
++       | _ -> false)
++    (Annotations.code_annot s)
++
++(* CIL compiles [while (c) body] / [for (;c;) body] into
++   [while (1) { <instrs hoisted from c> ; if (c') ... else break ; body }].
++   The condition prefix is the leading [Instr] statements up to and including
++   the first [If]; [([], body)] when no such prefix exists (e.g. [while(1)]). *)
++let loop_cond_split stmts =
++  let rec go pre = function
++    | ({ skind = Instr _ } as s) :: rest -> go (s :: pre) rest
++    | ({ skind = If _ } as s) :: rest -> List.rev (s :: pre), rest
++    | _ -> [], stmts
++  in go [] stmts
++
++let sub_stmts s =
++  match s.skind with
++  | If (_, b1, b2, _) -> b1.bstmts @ b2.bstmts
++  | Block b -> b.bstmts
++  | UnspecifiedSequence l -> List.map (fun (s, _, _, _, _) -> s) l
++  | Loop (_, b, _, _, _) -> b.bstmts
++  | Switch (_, b, _, _) -> b.bstmts
++  | TryCatch (b, l, _) -> b.bstmts @ List.concat_map (fun (_, b) -> b.bstmts) l
++  | TryFinally (b1, b2, _) -> b1.bstmts @ b2.bstmts
++  | TryExcept (b1, _, b2, _) -> b1.bstmts @ b2.bstmts
++  | Instr _ | Return _ | Goto _ | Break _ | Continue _ | Throw _ -> []
++
++(* Indirect calls bound by a [calls] annotation (for [bhv]) attached to the
++   structured statement [s]: an [If]/[Block]/[UnspecifiedSequence] binds its
++   whole sub-tree, a [Loop] only its condition prefix; in both cases a nested
++   statement with its own [calls] annotation keeps what IT binds (innermost
++   annotation wins). *)
++let rec own_targets bhv s =
++  match s.skind with
++  | Loop (_, b, _, _, _) ->
++    List.concat_map (calls_below bhv) (fst (loop_cond_split b.bstmts))
++  | _ -> List.concat_map (calls_below bhv) (sub_stmts s)
++
++and calls_below bhv s =
++  if is_indirect_call s then
++    (if has_calls_annot bhv s then [] else [ s ])
++  else if is_structured s && has_calls_annot bhv s then
++    match s.skind with
++    | Loop (_, b, _, _, _) ->
++      (* its annotation binds only the condition: the body stays ours *)
++      List.concat_map (calls_below bhv) (snd (loop_cond_split b.bstmts))
++    | _ -> []
++  else List.concat_map (calls_below bhv) (sub_stmts s)
++
++let structured_targets bhv s = own_targets bhv s
++
+ class dyncall =
+   object(self)
+     inherit Visitor.frama_c_inplace
+@@ -123,13 +202,23 @@ class dyncall =
+       | Cil_types.AExtended
+           (bhvs, _,
+            ({ext_name = "calls"; ext_kind = Ext_terms calls} as extended)) ->
+-        if calls <> [] && (scope <> [] || not (Stack.is_empty block_calls))
++        let bhvs =
++          match bhvs with
++          | [] -> [ Cil.default_behavior_name ]
++          | bhvs -> bhvs
++        in
++        let targets_for =
++          if is_structured self#stmt then
++            (fun bhv -> structured_targets bhv self#stmt)
++          else
++            let legacy =
++              if scope <> [] then scope
++              else if Stack.is_empty block_calls then []
++              else Stack.top block_calls
++            in fun _ -> legacy
++        in
++        if calls <> [] && List.exists (fun b -> targets_for b <> []) bhvs
+         then begin
+-          let bhvs =
+-            match bhvs with
+-            | [] -> [ Cil.default_behavior_name ]
+-            | bhvs -> bhvs
+-          in
+           let debug_calls bhv stmt kfs =
+             let source = snd (Stmt.loc stmt) in
+             let dkey = Kernel.dkey_dyncalls in
+@@ -140,21 +229,18 @@ class dyncall =
+               pp_calls kfs
+           in
+           let pool = ref [] in (* collect emitted properties *)
+-          let add_calls_info kf stmt =
++          let add_calls_info kf bhv stmt =
+             count <- succ count ;
+-            List.iter
+-              (fun bhv ->
+-                 let kfs = List.map get_call calls in
+-                 debug_calls bhv stmt kfs ;
+-                 let prop = property ~kf ~bhv ~stmt kfs in
+-                 pool := prop :: !pool ;
+-                 CallPoints.add (bhv,stmt) (prop,kfs))
+-              bhvs
++            let kfs = List.map get_call calls in
++            debug_calls bhv stmt kfs ;
++            let prop = property ~kf ~bhv ~stmt kfs in
++            pool := prop :: !pool ;
++            CallPoints.add (bhv,stmt) (prop,kfs)
+           in
+           let kf = self#kf in
+           List.iter
+-            (add_calls_info kf)
+-            (if scope <> [] then scope else Stack.top block_calls) ;
++            (fun bhv -> List.iter (add_calls_info kf bhv) (targets_for bhv))
++            bhvs ;
+           if !pool <> [] then
+             begin
+               let eloc = Property.ELStmt(kf,self#stmt) in
