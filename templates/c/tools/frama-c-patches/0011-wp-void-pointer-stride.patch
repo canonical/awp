@@ -1,0 +1,139 @@
+From: auto-wp frama-c spec patches (strongSwan campaign spec wp-bytes-void-pointer-arith)
+Subject: [PATCH] wp: GNU void* arithmetic has a 1-byte stride (bytes model proved false facts)
+
+Frama-C 32.1 (Germanium) -- src/plugins/wp/ctypes.{ml,mli} (new
+object_of_stride), CodeSemantics.ml (PlusPI/MinusPI/MinusPP),
+LogicSemantics.ml (PlusPI/MinusPI/MinusPP, \valid/\initialized regions)
+
+Problem (SOUNDNESS)
+  Ctypes.object_of TVoid returns the stand-in C_int IInt ("void object"
+  warning). Under -wp-model bytes the shift of `void* + k` is then 4*k
+  bytes, so Qed proves C-false facts: `(char*)(p+1) == (char*)p + 4`
+  Valid, and an out-of-bounds `\valid_read((char*)(p+1) + (0..3))` Valid
+  from `\valid_read((char*)p + (4..7))`.
+
+Fix
+  Ctypes.object_of_stride: like object_of, except that `void` (through
+  typedefs) is the 1-byte UInt8 object when the machdep says
+  sizeof(void) == 1 (GNU). Used ONLY where a pointer stride or extent is
+  computed: code and logic `p+k`, `p-k`, `p-q`, and the region of
+  \valid/\initialized on a `void*` term. object_of itself is unchanged
+  (no effect on loads/stores; the "void object" warning stays for real
+  void accesses). Under Typed/Typed+cast every scalar is one cell, so
+  their translation is unchanged (verified below).
+
+Soundness
+  Strictly corrects the stride to the C (GNU) semantics; no new axiom.
+
+Verified (stock vs patched; bundle bugs-to-report/wp-bytes-void-pointer-arith/)
+  twin_stride.c bytes      stock 5/7 (stride_false, code_false VALID = unsound;
+                           true checks Timeout)
+                           -> 5/7: stride_true, code_true Valid;
+                              stride_false, code_false unproved
+  twin_stride.c Typed+cast 5/7 -> 5/7 identical (false checks unproved)
+  twin_r6.c bytes          stock 3/5 -> 5/5 ; Typed+cast 5/5 -> 5/5
+  new neg_oob.c bytes (requires bytes 4..7, check bytes 1..4 of p+1)
+                           stock 4/4 (oob VALID = unsound) -> 3/4, oob unproved
+---
+diff --git a/src/plugins/wp/CodeSemantics.ml b/src/plugins/wp/CodeSemantics.ml
+index 9e86532..9feae1c 100644
+--- a/src/plugins/wp/CodeSemantics.ml
++++ b/src/plugins/wp/CodeSemantics.ml
+@@ -217,15 +217,15 @@ struct
+     | LOr     -> Val (Cvalues.bool_or  (bool_of_exp env e1) (bool_of_exp env e2))
+     | PlusPI ->
+       let te = Ast_types.direct_pointed_type (Cil.typeOf e1) in
+-      let obj = Ctypes.object_of te in
++      let obj = Ctypes.object_of_stride te in
+       Loc(M.shift (loc_of_exp env e1) obj (val_of_exp env e2))
+     | MinusPI ->
+       let te = Ast_types.direct_pointed_type (Cil.typeOf e1) in
+-      let obj = Ctypes.object_of te in
++      let obj = Ctypes.object_of_stride te in
+       Loc(M.shift (loc_of_exp env e1) obj (F.e_opp (val_of_exp env e2)))
+     | MinusPP ->
+       let te = Ast_types.direct_pointed_type (Cil.typeOf e1) in
+-      let obj = Ctypes.object_of te in
++      let obj = Ctypes.object_of_stride te in
+       Val(M.loc_diff obj (loc_of_exp env e1) (loc_of_exp env e2))
+ 
+   (* -------------------------------------------------------------------------- *)
+diff --git a/src/plugins/wp/LogicSemantics.ml b/src/plugins/wp/LogicSemantics.ml
+index 49c5259..cf076c1 100644
+--- a/src/plugins/wp/LogicSemantics.ml
++++ b/src/plugins/wp/LogicSemantics.ml
+@@ -405,17 +405,17 @@ struct
+       let va = C.logic env a in
+       let vb = C.logic env b in
+       let te = Logic_typing.ctype_of_pointed a.term_type in
+-      L.shift va (Ctypes.object_of te) vb
++      L.shift va (Ctypes.object_of_stride te) vb
+     | MinusPI ->
+       let va = C.logic env a in
+       let vb = C.logic env b in
+       let te = Logic_typing.ctype_of_pointed a.term_type in
+-      L.shift va (Ctypes.object_of te) (L.map_opp vb)
++      L.shift va (Ctypes.object_of_stride te) (L.map_opp vb)
+     | MinusPP ->
+       let te = Logic_typing.ctype_of_pointed a.term_type in
+       let la = loc_of_term env a in
+       let lb = loc_of_term env b in
+-      Vexp(M.loc_diff (Ctypes.object_of te) la lb)
++      Vexp(M.loc_diff (Ctypes.object_of_stride te) la lb)
+     | Shiftlt -> L.apply Cint.l_lsl (C.logic env a) (C.logic env b)
+     | Shiftrt -> L.apply Cint.l_lsr (C.logic env a) (C.logic env b)
+     | BAnd -> L.apply Cint.l_and (C.logic env a) (C.logic env b)
+@@ -785,13 +785,13 @@ struct
+     let te = Logic_typing.ctype_of_pointed t.term_type in
+     let sigma = C.mem_at env (Clabels.of_logic label) in
+     let addrs = C.logic env t in
+-    p_all (L.valid sigma acs) (L.region (Ctypes.object_of te) addrs)
++    p_all (L.valid sigma acs) (L.region (Ctypes.object_of_stride te) addrs)
+ 
+   let initialized env label t =
+     let te = Logic_typing.ctype_of_pointed t.term_type in
+     let sigma = C.mem_at env (Clabels.of_logic label) in
+     let addrs = C.logic env t in
+-    p_all (L.initialized sigma) (L.region (Ctypes.object_of te) addrs)
++    p_all (L.initialized sigma) (L.region (Ctypes.object_of_stride te) addrs)
+ 
+   let call_pred env f ls es =
+     match C.logic_info env f with
+diff --git a/src/plugins/wp/ctypes.ml b/src/plugins/wp/ctypes.ml
+index b03b438..8f2d461 100644
+--- a/src/plugins/wp/ctypes.ml
++++ b/src/plugins/wp/ctypes.ml
+@@ -306,6 +306,18 @@ let rec object_of typ =
+     C_int (c_int IInt)
+   | TNamed r -> object_of r.ttype
+ 
++(* Element object of a pointer stride (pointer arithmetic [p+k], [p-k],
++   [p-q]).  For [void *] under a machdep that gives [sizeof(void) == 1]
++   (GNU C), the stride is one byte, as for [char *]: return the 1-byte
++   unsigned char object instead of the [void object] stand-in [C_int IInt]
++   (whose 4-byte size made the bytes model shift [void*] by 4*k bytes and
++   prove C-false facts).  Any other pointee is mapped by [object_of]. *)
++let rec object_of_stride typ =
++  match typ.tnode with
++  | TVoid when Machine.Sizeof.void () = 1 -> C_int UInt8
++  | TNamed r -> object_of_stride r.ttype
++  | _ -> object_of typ
++
+ (* ------------------------------------------------------------------------ *)
+ (* --- Comparable                                                       --- *)
+ (* ------------------------------------------------------------------------ *)
+diff --git a/src/plugins/wp/ctypes.mli b/src/plugins/wp/ctypes.mli
+index 6a1a17f..80dbcef 100644
+--- a/src/plugins/wp/ctypes.mli
++++ b/src/plugins/wp/ctypes.mli
+@@ -90,6 +90,10 @@ val to_fkind : c_float -> fkind
+ (** @raises Not_found *)
+ 
+ val object_of : typ -> c_object
++
++(** Element object of a pointer stride: like [object_of], except that
++    [void] is the 1-byte [UInt8] object when [sizeof(void) == 1] (GNU).  *)
++val object_of_stride : typ -> c_object
+ val object_to : c_object -> typ
+ 
+ val is_pointer : c_object -> bool
