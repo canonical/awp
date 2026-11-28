@@ -1,0 +1,201 @@
+From: auto-wp frama-c spec patches (strongSwan campaign spec wp-byvalue-global-comprehension-frame)
+Subject: [PATCH] wp/RefUsage: no by-value global across frames that may write it
+
+Frama-C 32.1 (Germanium) -- src/plugins/wp/RefUsage.ml (compute_usage,
+cfun_code)
+
+Problem (SOUNDNESS)
+  A callee with `assigns {*p | void **p};` may write any `void*` location,
+  global `g` included, but WP applies such a frame to the heap only
+  (MemVar.assigned_descr). A caller in which `g` is by value (its address
+  is not taken there) therefore keeps `g` unchanged across the call and
+  proves a false `assert g == \at(g,Pre)`, with no warning, even under
+  -wp-check-memory-model. Same with a callee `assigns *gp;` where another
+  function stored `gp = &g` (spec "unconfirmed generalisation": confirmed
+  unsound on stock, test gen_gp.c below).
+
+Fix (spec changes 1 and 2)
+  1. A global whose address is taken in the code of ANY function is
+     modelled by address in every function that uses it (the WP manual's
+     own condition for a Hoare variable: address never taken in the
+     program).
+  2. In a function that calls (directly, or through a `//@ calls`
+     binding) a callee whose assigns clause contains a set comprehension,
+     every global it accesses is modelled by address (covers a callee
+     without body, which never takes &g in code).
+  Being in the heap, such globals are havocked by the memory model as the
+  frame says, per chunk: under Typed an `int` global is not touched by a
+  `void*` comprehension (test pos_h below).
+
+Soundness
+  Only moves variables from by-value to by-address modelling. Cost: some
+  goals that used a global as a logic variable may need it named or
+  separated explicitly (precision, never soundness).
+
+Verified (stock vs patched; bundle bugs-to-report/wp-byvalue-global-comprehension-frame/)
+  unsound.c                       stock 9/9 (keep Valid, UNSOUND) -> 8/9, keep unproved
+  unsound.c typed+cast alias-init stock 9/9 -> 8/9, keep unproved
+  unsound.c -wp-check-memory-model stock 9/9 -> 8/9, keep unproved
+  proto.c (callee has no body)    stock 3/3 -> 2/3, keep unproved
+  byname.c                        stock 8/9 (keep Valid) -> 7/9, keep unproved
+  control.c / control_addr.c      8/9 -> 8/9 (unchanged)
+  control_init.c -wp-alias-init   8/9 -> 8/9 (keep unproved)
+  new pos_h.c (+ int h, + local)  stock 11/11 -> 10/11: keep unproved,
+                                  keep_h (int global) and keep_loc Valid
+  new gen_gp.c (assigns *gp, gp=&g set elsewhere)
+                                  stock 5/5 (keep Valid, UNSOUND) -> 4/5, unproved
+  init-alias tests of 0009 unchanged with this patch (t1c/t1 3/3).
+---
+diff --git a/src/plugins/wp/RefUsage.ml b/src/plugins/wp/RefUsage.ml
+index cba3fa1..57ff1aa 100644
+--- a/src/plugins/wp/RefUsage.ml
++++ b/src/plugins/wp/RefUsage.ml
+@@ -278,10 +278,14 @@ type global_ctx = {
+   mutable lphi : LFset.t ;
+   (** Logical function/predicate used directly and indirectly by
+       specs/annots of a C function *)
++
++  mutable dcalls : KFset.t ;
++  (** Targets of the indirect calls of the function bound by a
++      [//@ calls] annotation (WP uses their contracts at the call). *)
+ }
+ let mk_global_ctx () =
+   { code = E.bot ; spec_formals = E.bot ; spec_globals = E.bot ;
+-    cphi = KFmap.empty ; lphi = LFset.empty }
++    cphi = KFmap.empty ; lphi = LFset.empty ; dcalls = KFset.empty }
+ 
+ (* Temporary local context *)
+ type local_ctx = {
+@@ -601,7 +605,7 @@ let cfun_code env kf = (* Visits term/pred of code annotations and C exp *)
+       | None -> ()
+       | Some lval -> do_lval lval in
+ 
+-    function
++    fun stmt -> match stmt.skind with
+     | Block _ | Break _ | Continue _ | Goto _
+     | Loop _ | UnspecifiedSequence _ | TryFinally _
+     | Return (None,_)
+@@ -619,7 +623,14 @@ let cfun_code env kf = (* Visits term/pred of code annotations and C exp *)
+         do_lval_opt lval_opt ;
+         match Kernel_function.get_called func with
+         | None ->
+-          do_lval (func,NoOffset); List.iter do_exp args_list
++          do_lval (func,NoOffset); List.iter do_exp args_list ;
++          begin match Dyncall.get stmt with
++            | None -> ()
++            | Some (_,kfs) ->
++              env.global.dcalls <-
++                List.fold_left (fun s kf -> KFset.add kf s)
++                  env.global.dcalls kfs
++          end
+         | Some called_kf -> do_args called_kf args_list
+       end
+     | Instr(Local_init (v,AssignInit i,_)) ->
+@@ -637,7 +648,7 @@ let cfun_code env kf = (* Visits term/pred of code annotations and C exp *)
+   in
+   let visitor = object
+     inherit Visitor.frama_c_inplace as super
+-    method! vstmt stmt = do_code stmt.skind; super#vstmt stmt
++    method! vstmt stmt = do_code stmt; super#vstmt stmt
+     (* vpredicate and vterm are called from vcode_annot *)
+     method !vpredicate p = do_pred p ; Cil.SkipChildren
+     method !vterm t = do_term t ; Cil.SkipChildren
+@@ -714,6 +725,67 @@ let call_kf (env:global_ctx) (formals:access list) (models:model list) (reached:
+ type callee = KFset.t
+ type callees = callee KFmap.t
+ 
++(* A callee whose assigns clause contains a set comprehension, such as
++   [assigns {*p | void **p}], writes locations that are not named and that
++   may include the address of any global of the caller, including a global
++   the caller models by value (a logic variable outside the heap): WP
++   applies such a frame to the heap only (MemVar.assigned_descr), so a
++   by-value global would be kept unchanged across the call although the
++   callee may write it (soundness defect, bugs-to-report/
++   wp-byvalue-global-comprehension-frame).  In a function that calls such a
++   callee (directly, or through a [//@ calls] binding), every global it
++   accesses is therefore modelled by address: it then lives in the heap,
++   where the comprehension frame is havocked by the memory model (per
++   chunk, so e.g. an [int] global is not touched by a [void*] frame under
++   the Typed models).  Unbound indirect calls already havoc everything. *)
++let has_comprehension_frame =
++  let module H = Kernel_function.Hashtbl in
++  let memo = H.create 17 in
++  fun kf ->
++    try H.find memo kf with Not_found ->
++      let found = ref false in
++      let visitor = object
++        inherit Cil.nopCilVisitor
++        method !vterm t =
++          match t.term_node with
++          | Tcomprehension _ -> found := true ; Cil.SkipChildren
++          | _ -> Cil.DoChildren
++      end in
++      let spec = Annotations.funspec kf in
++      List.iter
++        (fun b -> match b.b_assigns with
++           | WritesAny -> ()
++           | Writes ws ->
++             List.iter
++               (fun (loc,_) ->
++                  ignore (Cil.visitCilIdTerm (visitor:>Cil.cilVisitor) loc))
++               ws)
++        spec.spec_behavior ;
++      H.add memo kf !found ; !found
++
++let calls_comprehension_frame ctx =
++  KFmap.fold (fun kf _ b -> b || has_comprehension_frame kf) ctx.cphi false ||
++  KFset.exists has_comprehension_frame ctx.dcalls
++
++let promote_globals u =
++  let r = ref u in
++  E.iter
++    (fun x a ->
++       if x.vglob && a <> NoAccess && a <> ByAddr then
++         r := E.access x ByAddr !r)
++    u ;
++  !r
++
++let promote_addr_globals addr u =
++  let r = ref u in
++  E.iter
++    (fun x a ->
++       if x.vglob && a <> NoAccess && a <> ByAddr
++          && E.get x addr = ByAddr then
++         r := E.access x ByAddr !r)
++    u ;
++  !r
++
+ type fp_t = { mutable todo: unit KFmap.t ; mutable redo: unit KFmap.t }
+ 
+ let compute_usage () =
+@@ -786,10 +858,29 @@ let compute_usage () =
+   in fixpoint todo ;
+   let u_init = E.cup u_init u_lemmas in
+   (* TODO[LC]: prendre en compte la compilation des fonctions logiques et predicats ; Cf. add_lphi *)
++  (* Globals whose address is taken in the code of some function: a callee
++     may then write them through any pointer its frame names (e.g.
++     [assigns *gp;] with [gp = &g] stored by another function), so they
++     are modelled by address in every function (WP manual: a variable is a
++     Hoare variable only when its address is never taken in the program). *)
++  let addr_globals =
++    KFmap.fold
++      (fun _ ctx acc ->
++         let r = ref acc in
++         E.iter
++           (fun x a -> if x.vglob && a = ByAddr then r := E.access x ByAddr !r)
++           ctx.code ; !r)
++      usage E.bot in
+   let usage =
+     KFmap.map
+       (fun ctx ->
+-         E.lcup [ u_lemmas ; ctx.code ; ctx.spec_globals ; ctx.spec_formals])
++         let u =
++           E.lcup [ u_lemmas ; ctx.code ; ctx.spec_globals ; ctx.spec_formals]
++         in
++         let u =
++           if calls_comprehension_frame ctx then promote_globals u
++           else promote_addr_globals addr_globals u in
++         u)
+       usage
+   in u_init, usage
+ 
