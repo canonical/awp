@@ -1,0 +1,54 @@
+From: auto-wp frama-c spec patches (strongSwan campaign spec wp-libc-strndup-requires-string)
+Subject: [PATCH] libc/string.h: strndup needs n readable bytes, not a C string
+
+Frama-C 32.1 (Germanium) -- share/libc/string.h (strndup contract)
+
+Problem
+  The libc contract required valid_read_string(s), but strndup reads at
+  most n bytes (POSIX strndup, C23 7.26.2.7): copying a non-terminated
+  slice of n readable bytes was unprovable. A user contract cannot fix it
+  (requires are conjoined).
+
+Fix (spec "ship only the requires/assigns change")
+  requires valid_string_s: valid_read_nstring(s, n);
+  assigns \result \from indirect:s[0 .. strnlen(s, n) - 1], ... (both
+  assigns clauses). valid_read_nstring already accepts a C string (second
+  disjunct). The logic strnlen (= \min(strlen(s), n)) is NOT redefined;
+  the postconditions are unchanged.
+
+Soundness
+  Weakens a precondition to what C/POSIX require; the \from change only
+  narrows dependencies to the bytes actually read. Postconditions untouched.
+
+Verified (stock vs patched; -wp-rte; bundle bugs-to-report/wp-libc-strndup-requires-string/)
+  strndup_slice.c (dup_slice)   stock 2/3 -> 3/3 (requires Valid)
+  control: requires valid_read_string(p)   3/3 -> 3/3
+  negative 1: one byte short (p+(0..n-2))  2/3 -> 2/3, requires unproved
+  negative 2: readable but not \initialized 2/3 -> 2/3, requires unproved
+  negative 3: `check \false` after the call stays unproved (3/4)
+---
+diff --git a/share/libc/string.h b/share/libc/string.h
+index 7b42fcb..37c6e83 100644
+--- a/share/libc/string.h
++++ b/share/libc/string.h
+@@ -579,15 +579,17 @@ extern char *strdup (const char *s);
+ // From the strndup(3p) POSIX man page:
+ // ... strndup() copies at most size plus one bytes into the newly allocated
+ // memory, terminating the new string with a NUL character.
++// strndup reads at most n bytes of s: s need not be NUL-terminated when its
++// first n bytes are readable (C23 7.26.2.7, POSIX strndup).
+ /*@
+-  requires valid_string_s: valid_read_string(s);
++  requires valid_string_s: valid_read_nstring(s, n);
+   allocates \result;
+-  assigns \result \from indirect:s[0..strlen(s)], indirect:n,
++  assigns \result \from indirect:s[0 .. strnlen(s, n) - 1], indirect:n,
+                         indirect:__fc_heap_status;
+   behavior allocation:
+     assumes can_allocate: is_allocable(strnlen(s, n) + 1);
+     assigns __fc_heap_status \from indirect:s, indirect:n, __fc_heap_status;
+-    assigns \result \from indirect:s[0 .. strlen(s)], indirect:n,
++    assigns \result \from indirect:s[0 .. strnlen(s, n) - 1], indirect:n,
+                           indirect:__fc_heap_status;
+     ensures allocation: \fresh(\result, strnlen(s, n) + 1);
+     ensures result_valid_string_bounded_and_same_prefix:
