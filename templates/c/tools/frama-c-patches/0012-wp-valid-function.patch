@@ -1,0 +1,110 @@
+From: auto-wp frama-c spec patches (strongSwan campaign spec wp-valid-function-unsupported)
+Subject: [PATCH] wp/LogicSemantics: translate \valid_function
+
+Frama-C 32.1 (Germanium) -- src/plugins/wp/LogicSemantics.ml (Pvalid_function)
+
+Problem
+  `\valid_function(t)` raised "not yet implemented": the RTE
+  `function_pointer` assertion emitted before every call through a
+  pointer became a Degenerated (False) goal, unprovable even when the
+  context says `p->fp == &f` (14 strongSwan goals).
+
+Fix (spec main design, without global axioms)
+  One uninterpreted predicate is_function_k per pointed function type T
+  ("points to a function of a type compatible with T"). With
+  F = { f declared in the program | type(f) compatible with T
+        (Cil.areCompatibleTypes) },
+      \valid_function(t)  ~>  (/\_{f in F} is_function_k(&f)) -> is_function_k(t)
+
+Soundness
+  Under the intended interpretation every premise is true, so the formula
+  is equivalent to \valid_function(t), whatever its polarity (goal,
+  hypothesis, both). It is open-world: as a hypothesis it does NOT say t
+  is one of the known functions. As a goal it is provable only when the
+  context forces t == &f for a compatible f: not for NULL, data objects,
+  non-zero offsets, or functions of incompatible type (no premise for
+  them). The `calls` binding is not used as a hypothesis.
+
+Verified (stock vs patched; -wp-rte; bundle bugs-to-report/wp-valid-function-unsupported/)
+  twin_lever.c typed       stock 7/8 (function_pointer Degenerated) -> 8/8
+  twin_lever.c typed+cast  stock 7/8 -> 8/8 ; no "not yet implemented"
+  control twin_plain.c     5/7 -> 5/7: call_point_f and function_pointer stay
+                           unproved (typed and typed+cast)
+  negative 1 p->fp == \null                 5/7 -> 5/7, function_pointer unproved
+  negative 2 p->fp == (void(*)(void))&h, h(int)  7/9 -> 7/9, unproved
+  negative 3 p->fp == (void(*)(void))&gv (data)  5/7 -> 5/7, unproved
+  negative 4 hypothesis \valid_function(p->fp): `check p->fp == &f` and
+           `check \false` stay unproved (4/6 -> 4/6; open world)
+---
+diff --git a/src/plugins/wp/LogicSemantics.ml b/src/plugins/wp/LogicSemantics.ml
+index cf076c1..62bc449 100644
+--- a/src/plugins/wp/LogicSemantics.ml
++++ b/src/plugins/wp/LogicSemantics.ml
+@@ -781,6 +781,55 @@ struct
+   (* --- Predicates                                                         --- *)
+   (* -------------------------------------------------------------------------- *)
+ 
++  (* \valid_function(t): [t] points to (the start of) a function whose
++     type is compatible with the type pointed to by [t].
++
++     Translated with one uninterpreted predicate [is_function_k] per
++     pointed function type [T] (the k-th distinct type met), read as
++     "points to a function of a type compatible with [T]", as
++
++       (/\ { is_function_k(&f) | f declared, type of f compatible with T })
++         -> is_function_k(t)
++
++     Under the intended interpretation every premise is true, so the
++     formula is equivalent to [\valid_function(t)]: the translation is
++     sound in any polarity (goal, hypothesis or both).  As a goal it is
++     provable only when the context forces [t] to equal the address of a
++     compatible function (no premise holds for [\null], for data objects,
++     for [&f + k] with [k <> 0] since bases and offsets differ, nor for
++     functions of an incompatible type).  As a hypothesis it gives nothing
++     beyond the dropped-hypothesis behaviour of the stock translation. *)
++  let valid_function_preds : (string, Lang.lfun) Hashtbl.t = Hashtbl.create 7
++
++  let valid_function env t =
++    let ft = Logic_typing.ctype_of_pointed t.term_type in
++    let key = Format.asprintf "%a" Printer.pp_typ
++        (Ast_types.unroll_deep ft) in
++    let lfun =
++      try Hashtbl.find valid_function_preds key
++      with Not_found ->
++        let n = Hashtbl.length valid_function_preds + 1 in
++        let f = Lang.generated_p (Printf.sprintf "is_function_%d" n) in
++        Hashtbl.add valid_function_preds key f ; f
++    in
++    let define lfun =
++      let x = Lang.freshvar ~basename:"p" (Lang.t_addr ()) in
++      { d_lfun = lfun ; d_types = 0 ; d_params = [x] ;
++        d_definition = Definitions.Logic Qed.Logic.Prop ;
++        d_cluster = Definitions.dummy () ; } in
++    let is_function a = Definitions.call_pred lfun define [a] in
++    let compatible kf =
++      try Cil.areCompatibleTypes (Kernel_function.get_type kf) ft
++      with _ -> false in
++    let premises =
++      Globals.Functions.fold
++        (fun kf ps ->
++           if compatible kf then
++             is_function
++               (M.pointer_val (M.cvar (Kernel_function.get_vi kf))) :: ps
++           else ps) [] in
++    p_imply (p_conj premises) (is_function (val_of_term env t))
++
+   let valid env acs label t =
+     let te = Logic_typing.ctype_of_pointed t.term_type in
+     let sigma = C.mem_at env (Clabels.of_logic label) in
+@@ -874,10 +923,7 @@ struct
+       Warning.error
+         "\\aligned not yet implemented"
+ 
+-    | Pvalid_function _t ->
+-      Warning.error
+-        "\\valid_function not yet implemented@\n\
+-         @[<hov 0>(%a)@]" Printer.pp_predicate p
++    | Pvalid_function t -> valid_function env t
+ 
+     | Pallocable _ | Pfreeable _ | Pfresh _ | Pdangling _ ->
+       Warning.error
