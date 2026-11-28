@@ -30,8 +30,53 @@ ordinary kernel code**. Until the fixes land upstream, every `bytes` run in this
 |---|---|---|---|---|
 | 0001 | `0001-membytes-unknown-size-array-sizeof.patch` | `src/plugins/wp/MemBytes.ml` | `-wp-model bytes` aborts with a **fatal internal error** (`Failure: Sizeof unknown-size array`) on extern / flexible / linker-section arrays; `protected_sizeof_object` doesn't guard the unknown-size `C_array` case that `Ctypes.sizeof_object` raises on. Degrade like `MemTyped` (max_int / recoverable `Warning.error`). Compilation-only, no new axiom. | not submitted — report at `../bugs-to-report/wp-cast-region-soundness/REPORT-membytes-sizeof.md` |
 | 0002 | `0002-cabs2cil-gnu-zero-length-array-non-final-field.patch` | `src/kernel_internals/typing/cabs2cil.ml`, `src/kernel_services/ast_queries/cil.{ml,mli}` | A **GNU zero-length array** (`T x[0];`) in a **non-final** struct field is hard-rejected as if it were a C99 flexible array member (`T x[];`), aborting the whole TU at parse time. `cil.ml:6052` folds the two constructs together; `cabs2cil.ml:5134` then applies the C99 final-position rule to both. Adds `Cil.has_unsized_flexible_array_member` (only `TArray(_,None)`) and uses it as the guard, leaving `has_flexible_array_member` byte-for-byte unchanged. A **true** non-final C99 `[]` is still rejected. Typing-stage acceptance widening only, no new axiom. | not submitted — report at `../bugs-to-report/frama-c-frontend-fam-non-final-field/README.md` |
+| 0008 | `0008-dyncall-structured-calls-binding.patch` | `src/kernel_services/ast_queries/dyncall.ml` (independent of 0001-0007; ported unchanged from the strongSwan campaign patch set) | `//@ calls` cannot bind an indirect call that CIL hoists out of an `if` condition with `&&`/`\|\|` or out of a cast/expression statement (`x = (u32) o->get_spi(o)`) at function top level; the unbound call is `WritesAny` in WP and havocs ALL memory incl. ghosts and non-address-taken locals (blocks strongSwan G1 build_r/process_i). Inside a `{}` block the stock rule over-binds (earlier siblings, then-branch, loop body: G19/G20 product split, x509 DBG2 mis-bound). **Fix:** a `calls` annotation on an If/Block/UnspecifiedSequence binds the indirect calls of its sub-tree, on a Loop only the CIL-hoisted condition prefix; innermost annotation wins (a nested annotated statement keeps its own calls). **Soundness:** binding selection only -- every bound call still gets its `call_point` goal and the listed targets' preconditions are checked; unbound calls keep stock havoc-any; nothing new is assumed (option (b) "havoc ~call:true for unbound calls" deliberately not taken). **Twins** (`strongswan-analysis-acsl/units/planeH-G1/r6/`, stock vs patched): pos 1/7 -> 9/9 (local K + ghost A survive); neg_ghost (target assigns gh) A still fails; neg_ptr (target writes k via &k) K still fails; wrong target list -> call_point fails; g19 per-call single-target lists; loop condition-only binding without `loop unfold`. Build: out-of-place `/project/framac-src-p0008`, wrapper `units/planeH-G1/r6/frama-c-p0008`. | not submitted -- reports at `../bugs-to-report/wp-unbound-call-havoc/`, `../bugs-to-report/wp-callpoint-ignores-wp-prop/` |
+| 0009 | `0009-wp-refusage-init-const-alias.patch` | `src/plugins/wp/Factory.ml`, WP manual | **Soundness.** With default options a global whose address is taken only in a `const` global's initializer (`int * const p = &x;`) was modelled by value while `-wp-init-const` assumed `p == &x`, so `*p = 1` never reached `x` and a false `ensures x == \old(x)` proved. Initializer aliasing (RefUsage `u_init`) is now merged whenever `-wp-init-const` is on (spec alternative (b)); manual default of `-wp-alias-init` corrected. Moves variables to the heap only, no axiom. Bundle false claims (typed, +cast, ghost const, const aggregate, array decay) all unproved; `t1c`/`t1` 2/3 -> 3/3. | spec `wp-refusage-init-alias-unsound` (strongSwan campaign) |
+| 0010 | `0010-wp-refusage-byvalue-global-frames.patch` | `src/plugins/wp/RefUsage.ml` | **Soundness.** A callee frame `assigns {*p \| void **p}` (or `assigns *gp` with `gp = &g` stored elsewhere) was applied to the heap only, so a caller modelling global `g` by value proved `g` unchanged (false). Now (1) a global whose address is taken in any function's code is by-address everywhere, (2) a function calling (directly or via `calls`) a callee whose assigns has a set comprehension models all its globals by address. Per-chunk havoc keeps unrelated-type globals (`int h`) and locals. Moves variables to the heap only, no axiom. `unsound.c`/`proto.c`/`byname.c`/new `gen_gp.c`: false `keep` now unproved; controls unchanged. | spec `wp-byvalue-global-comprehension-frame` |
+| 0011 | `0011-wp-void-pointer-stride.patch` | `src/plugins/wp/ctypes.{ml,mli}`, `CodeSemantics.ml`, `LogicSemantics.ml` | **Soundness.** `-wp-model bytes` shifted GNU `void* + k` by 4k bytes (`void` stood for `int`) and Qed proved C-false equalities and an out-of-bounds validity. New `Ctypes.object_of_stride` (1-byte object for `void` when `sizeof(void)==1`) used only for pointer strides/extents. Typed/+cast unchanged (1 cell per scalar). `twin_stride` bytes: false checks unproved, true checks Valid; `twin_r6` bytes 3/5 -> 5/5; new out-of-bounds negative unproved. | spec `wp-bytes-void-pointer-arith` |
+| 0012 | `0012-wp-valid-function.patch` | `src/plugins/wp/LogicSemantics.ml` | `\valid_function` was "not yet implemented" (RTE `function_pointer` goals Degenerated). Translated as `(/\ is_function_k(&f) for declared f of compatible type) -> is_function_k(t)` with an uninterpreted per-type predicate: equivalent in the intended model in any polarity, open-world as a hypothesis. `twin_lever` 7/8 -> 8/8 (typed, +cast); NULL / incompatible function / data object / hypothesis-only negatives stay unproved. | spec `wp-valid-function-unsupported` |
+| 0013 | `0013-dyncall-per-call-targets-if-condition.patch` | `dyncall.ml`, `cil.{ml,mli}`, `cabs2cil.ml` (on top of 0008) | `calls` binding: (a) a listed target is a case of a call only if its function type is compatible with the call's (strict return type); a call with no fitting target stays unbound with a warning (fixes the `has no result` abort, the ill-typed Why3 task and wrong bindings of multi-call statements); (b) cabs2cil marks condition-evaluation statements (`fc_condition` stmt attribute, not printed) so an annotation on an `if` binds only its condition's calls, not the branches'. Binding selection only: call_point disjunctions only shrink, unbound calls keep havoc-any. Multi-call twin: abort -> 10/10; if-twin: no Doomed, `ctl_inner` 13/13. | specs `wp-calls-multi-indirect-statement`, `wp-calls-malformed-vc`, `wp-calls-if-binds-nested` |
+| 0014 | `0014-libc-strndup-bounded-read.patch` | `share/libc/string.h` | `strndup` required a NUL-terminated string; it now requires `valid_read_nstring(s, n)` (n readable initialized bytes, or a string) and its `\from` reads `s[0 .. strnlen(s,n)-1]`. Postconditions and logic `strnlen` unchanged. `strndup_slice` 2/3 -> 3/3; short / uninitialized negatives unproved. | spec `wp-libc-strndup-requires-string` |
+
+Patches 0009-0014 implement the strongSwan campaign's WP improvement specs (`spec-to-do/`,
+evidence bundles in `bugs-to-report/`); 0008 is ported unchanged from that campaign's patch set,
+0013 builds on it. 0003-0007 of that set (frontend widenings for strongSwan) are not needed here.
 
 Each patch carries its own rationale + verification in its header (`git`-style `From:/Subject:` block).
+
+## Specs not implemented here (scoped notes)
+
+From the strongSwan campaign's WP improvement specs (`spec-to-do/`). Each note says what is
+missing and the smallest sound next step.
+
+- **Allocation model: items 2, 6, 13, 14** (`wp-loop-assigns-fresh-block`, `wp-freeable-unsupported`,
+  `wp-assigns-fresh-alloc-exemption`, `...-malloc-freshness-loop-invariant`). Not started; too large
+  for one session. `\fresh`/`\freeable`/`\allocable` cannot be translated soundly while the
+  allocation table `T_alloc` is the same before and after a call: as hypotheses they contradict
+  the table (`malloc`'s `\fresh` would assume `alloc(b) = 0 /\ alloc(b) >= n`). A sound design needs,
+  in one change: (1) a call rule that havocs `T_alloc` at the bases named by `allocates`/`frees`
+  (all other bases keep their size), (2) "not allocated before" taken only from an assumed `\fresh`,
+  never from `allocates` alone, (3) `frees` setting the base to 0 (so `free(m); a = malloc(n)` may
+  reuse `m`'s base), (4) a per-base `dyn` attribute for `\freeable`, false for globals, formals,
+  locals and literals, (5) a loop rule that havocs `T_alloc` with a frame keeping every base
+  allocated at loop entry unless freed, (6) a byte-to-cell size rule for `void*` results in
+  MemTyped, (7) `\fresh` as a goal stated on two tables (`A_pre[base] = 0`). The spec's negative
+  tests (review notes a, b, e, g of item 2) are the acceptance gate.
+- **Item 5** (`wp-smoke-vcgen-stall`): root cause not located (no profile); needs a profile of
+  `twin8n.c` before any change.
+- **Items 3, 8** (`wp-typed-malloc-cast-separation`, `tbarray-r3-memcpy-pointer-copy`): Typed/+cast
+  keep one table per C type; a sound fix needs writes through a byte view to havoc the other
+  tables at the same addresses (the link item 4's spec calls missing). Not designed here.
+- **Item 4** (`wp-typed-cast-local-charview-validity`, soundness): not shipped. A tried fix
+  (Typed+cast: block size of a non-byte-celled object only bounded from below, so the char view
+  of a `uint16_t` local is no longer refuted) removes the false `!\valid((unsigned char*)&len+1)`
+  and the vacuous `\false` after the call, but the spec's negative test 4 (`len == 5` after a
+  callee writes its bytes) still proves (also on stock): Typed+cast keeps `uint16_t` and byte
+  values in separate tables. Needs the byte/typed-table link of items 3 and 8.
+- **Item 10** (`wp-assigns-default-path`): not shipped. The spec's lead (the `switch` state
+  omits the default branch's memory domain, `cfgWP.ml` `switch`) was tried and does not change
+  the result (still 15/16); root cause not found.
+- **Item 9** (`tbmsg13-r7-label-old-in-callee-post`): P4, nothing waiting; not attempted.
 
 ## Apply
 
