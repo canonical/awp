@@ -117,7 +117,7 @@ test-sdks: | $(OUT) ## Test the four tried SDKs together in one workshop
 
 # --- cleanup ---------------------------------------------------------------
 
-clean: ## Remove temporary files (never sources, test.txt or LXD objects)
+clean: ## Remove temporary files (never sources or LXD objects)
 	@removed=$$( { \
 	    find . -path ./.git -prune -o -type d -name __pycache__ -print; \
 	    find . -path ./.git -prune -o -type f \( -name '*.pyc' -o -name '*.pyo' -o -name '*~' \) -print; \

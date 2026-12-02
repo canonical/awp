@@ -1571,8 +1571,11 @@ class TestCampaignTools(AutoWpTestCase):
                     tool = project / "bin" / name
                     self.assertTrue(tool.is_file() and not tool.is_symlink(), name)
                     self.assertTrue(os.access(tool, os.X_OK), f"{name} not executable")
-                    self.assertEqual(stat.S_IMODE(tool.stat().st_mode), 0o755, name)
                     src = TEMPLATES / "common/tools/bin" / name
+                    # copy2 keeps the template's mode, which the checkout's
+                    # umask set (0755 under 022, 0775 under 002).
+                    self.assertEqual(stat.S_IMODE(tool.stat().st_mode),
+                                     stat.S_IMODE(src.stat().st_mode), name)
                     self.assertEqual(tool.read_bytes(), src.read_bytes(), name)
                     # Read-only by construction: no open() for writing.
                     self.assertEqual(

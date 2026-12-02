@@ -12,6 +12,12 @@ description: >-
   authoring (that is the `frama-c` skill) or campaign orchestration (`frama-c-monitoring`).
 ---
 
+> **Provenance.** References to `bugs-to-report/<item>/`, `23-0545-*.md` and other investigation
+> files point to the campaign workspaces where this knowledge was gathered. Those workspaces are
+> not shipped with auto-wp, so these files may not exist in this project. Treat such a reference
+> as a citation, not as a path to open, and file new reports under this campaign's own
+> `bugs-to-report/`.
+
 # frama-c-internals — WP memory-model internals & the cast/region soundness trail
 
 > Built from a grounded investigation (Frama-C **32.1 Germanium**): every source line cited

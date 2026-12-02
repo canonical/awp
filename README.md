@@ -6,7 +6,33 @@ slash commands for a long-running formal-verification campaign thanks to
 are C with [Frama-C/WP](https://frama-c.com) + 
 [macsl](https://github.com/canonical/macsl), and Rust with
 [Creusot](https://github.com/creusot-rs/creusot). The generated project works
-with Claude Code, GitHUb Copilot or with OpenCode.
+with Claude Code, GitHub Copilot or with OpenCode.
+
+## At a glance
+
+**What you get.** One command produces a self-contained project: a
+[Workshop](https://ubuntu.com/workshop/docs/) container with the provers
+(Frama-C/WP or Creusot, with Alt-Ergo, Z3, CVC4/CVC5), the agent skills and
+slash commands, and a git baseline. Inside it, `/time-loop <repo> <hours>`
+runs an unattended campaign that writes specifications, proves what it can,
+and keeps a ledger of verdicts, residues and suspected tool bugs.
+
+**What it costs.**
+
+- *Model usage.* A campaign is an agent that runs for as long as you ask it
+  to: the example below runs for 96 hours. With a cloud model, that much
+  frontier-model usage costs real money. Start with a few hours on one
+  directory, or use a local model (see
+  [Local inference](#local-inference-opencode)).
+- *Machine.* A host with LXD, enough RAM for the provers, and disk for the
+  SDKs. The first SDK build takes hours; installing a published SDK does not.
+- *Your time.* The output is evidence to review, not a certificate. Each
+  verdict comes with a trusted base (assumptions, patched tools) that someone
+  has to read.
+
+**Status.** This is an early research prototype (first commit 2026-10-28)
+with no releases yet, and interfaces still change. See
+[Known limitations](#known-limitations) and [Licensing](#licensing).
 
 ## Example with gzip
 
@@ -234,6 +260,40 @@ generating ([`specs/README.md`](specs/README.md)):
 specs/import-specs.py --checklist ../NIST-Specs/FIPS-Checklist ../NIST-Specs
 ./auto-wp.py --c --harness claude --driver fips --level 1 gnutls-fips
 ```
+
+## Known limitations
+
+- **FIPS level budgets are placeholders.** The Gate-A volume per level
+  (about 1–3 `RQ#` per area at level 1, up to 3–6 at level 4) is not sourced
+  from FIPS 140-3 ([`spec/fips-skill-spec.md`](spec/fips-skill-spec.md) §4.6,
+  open point 3). Read `--level` as a scope dial, not a compliance claim.
+- **ISO/IEC 19790 and 24759 citations are unchecked by default.** These
+  standards are licensed per licensee, so `specs/import-specs.py` skips them
+  unless you pass `--with-restricted`. Without them, `src:ISO19790:…` and
+  `src:ISO24759:…` citations are accepted but not verified (F-C12 INFO)
+  ([`specs/README.md`](specs/README.md)).
+- **Frama-C runs patched.** `templates/c/tools/frama-c-patches/` carries
+  local fixes to Frama-C 32.1, several of them for WP soundness. None has
+  been submitted upstream yet. A proof that depends on one of them depends
+  on an unreviewed patch.
+- **Evidence from earlier campaigns is referenced but not shipped.** Patch
+  headers and some skill notes cite `bugs-to-report/<item>/`, `spec-to-do/`,
+  `23-0545-*.md` and `strongswan-analysis-acsl/` from the campaigns that
+  found the defects. Those workspaces are not part of this repository. Each
+  patch header still states its rationale and verification.
+- **Only level 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
+  token ([`spec/tests.md`](spec/tests.md)).
+
+## Licensing
+
+auto-wp is GPL-3.0 ([`LICENSE`](LICENSE)). The `frama-c-sdk` and `creusot`
+SDKs **bundle Alt-Ergo 2.6.4 under the OCamlPro Non-Commercial Purpose
+License**, which limits use to non-commercial purposes. Each SDK says so in
+its description and ships the licence text. The questions to settle before
+the SDKs are distributed are in
+[`spec/non-commercial-licence-alt-ergo.md`](spec/non-commercial-licence-alt-ergo.md).
+Until they are answered, assume you need your own right to use Alt-Ergo, or
+leave it out: the SDKs also ship Z3, CVC4 and CVC5.
 
 ## Repository layout
 
