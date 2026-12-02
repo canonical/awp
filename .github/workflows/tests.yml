@@ -1,0 +1,30 @@
+# Level-1 tests (spec/tests.md): the generator and template tests on the
+# host. Seconds, no containers, no tokens. Levels 2-4 need LXD and a Claude
+# token and stay manual. `make check-scripts` is not run yet: shellcheck
+# (preinstalled on the runner) still reports warnings in the test scripts.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  level1:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the test-only dependency
+        run: python -m pip install -r tests/requirements.txt
+      - name: make test
+        run: make test PYTHON=python

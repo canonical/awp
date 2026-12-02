@@ -8,6 +8,16 @@ These patch the Frama-C *source tree* (the `framac-src` dev build), **not** this
 vendored, untracked checkout (`opam source frama-c.<ver>`), so its edits cannot live in this repo's git;
 this directory is how they survive and travel.
 
+> **Provenance.** The paths cited here and in the patch headers
+> (`../bugs-to-report/<item>/`, `spec-to-do/`, `23-0545-*.md`,
+> `strongswan-analysis-acsl/`) belong to the campaign workspaces where the
+> defects were found. Those workspaces are **not distributed** with auto-wp.
+> Each patch header states its rationale and verification, so it can be
+> reviewed on its own. **Numbering:** 0003–0007 are left out on purpose (see
+> the end of the table). The numbers are kept so that cross-references stay
+> stable. **Upstream:** none of these patches has been submitted to Frama-C
+> yet.
+
 ## Why these patches exist
 
 They come out of the **cast/region soundness investigation** (`../bugs-to-report/wp-cast-region-soundness/`,

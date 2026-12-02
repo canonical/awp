@@ -1,6 +1,6 @@
-# fips-feedback — what the fips driver did not implement (yet)
+# FIPS driver: implementation status
 
-Status of the implementation of [`spec/fips-skill-spec.md`](spec/fips-skill-spec.md)
+Status of the implementation of [`spec/fips-skill-spec.md`](fips-skill-spec.md)
 (revision 8, "ready to implement") as of 2026-11-06, written where the next
 session will look for it. What **is** done: `auto-wp.py` 0.5.0 with
 `--driver rmf|fips` and `--level`, the `fips-sl` skill
@@ -8,7 +8,7 @@ session will look for it. What **is** done: `auto-wp.py` 0.5.0 with
 (`templates/c/commands/fips.md`), `bin/fips-lint.sh`
 (`templates/c/tools/bin/`, per the spec's §6 table), the corpus `specs/`
 (0.9.0, replacing the vendored `NIST.FIPS.140-3.pdf`;
-[`spec/fips-corpus-spec.md`](spec/fips-corpus-spec.md)), the `time-loop` driver
+[`spec/fips-corpus-spec.md`](fips-corpus-spec.md)), the `time-loop` driver
 table, `bin/crosswalk-gen.sh --kind fips`, the `bin/ledger-ratchet.sh` FIPS
 row form, the launch-side `fips-crosswalk.md` + `fips-feedback.md`, the
 monitoring/crosswalk doc updates, the README placeholders, and the tests
@@ -21,7 +21,7 @@ C2.6). This file records the rest.
    documents (FIPS 140-3, ISO/IEC 19790/24759, SP 800-140 and 140A–F, the
    IG, the CMVP-MM, the SP 800-140B "Use of" guidance, SP 800-131A, the
    algorithm standards), cited `src:<DOC>:<LOC>` and checked by F-C5/F-C12.
-   Still open, see [`spec/fips-corpus-evaluation.md`](spec/fips-corpus-evaluation.md):
+   Still open, see [`spec/fips-corpus-evaluation.md`](fips-corpus-evaluation.md):
    ISO/IEC 19790/24759 are licence-restricted and not imported by default, so
    their locators are unchecked; the SP 800-140C/D lists and CAVP/ESV
    certificates are live web data; a locator that exists but does not say

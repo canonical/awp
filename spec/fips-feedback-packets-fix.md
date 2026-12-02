@@ -1,4 +1,4 @@
-# fips-fix.md — fixing the missing per-cycle feedback packets
+# FIPS driver: the missing per-cycle feedback packets (fix plan, 2026-11-07)
 
 The deviation, established on 2026-11-07 against the live campaign
 (`autowp-c-mbedtls-20261106-151748`, cycle-8 in progress): **zero
