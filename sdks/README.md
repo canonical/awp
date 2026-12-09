@@ -45,6 +45,21 @@ the workshop reaches `ready` (every SDK's `check-health` passed), runs the
 tools, and removes the workshop (`KEEP=1` keeps it). The workshop's base is
 `ubuntu@24.04` unless `BASE=ubuntu@26.04` is set, e.g.
 `BASE=ubuntu@26.04 sdks/test-sdk.sh lean`.
+The targets first check that LXD and `sdkcraft` are installed, and stop
+with the command to install whichever is missing.
+
+**Inside a workshop** (or any container), `sdkcraft try` fails with
+"Failed to enable snapd service": its build container would be a container
+in a container, where snapd cannot load AppArmor profiles. There the same
+`make sdk-*` targets (through `sdks/build-sdk.sh`) pack in place instead,
+with `sdkcraft pack --destructive-mode`, for the container's own platform
+only (`noble` in an `ubuntu@24.04` workshop), into `tests/out/sdks/`, and
+do not run the test, which needs a nested workshop. The build installs its
+build packages in the container with apt and rewrites `/opt/<sdk>`: the
+script moves the workshop's own `/opt` entries for that SDK aside during
+the build and puts them back afterwards, also on Ctrl-C. Test the result on
+a host with `sdkcraft try <file>.sdk && sdks/test-sdk.sh <name>`, or publish
+it with `sdkcraft upload <file>.sdk --release latest/edge`.
 `frama-c-sdk/prepare.sh` first copies `bin/fetch-sources.sh` and
 `frama-c-patches/` from `templates/c/tools/` into `frama-c-sdk/vendor/`,
 because `sdkcraft` builds in a container that only sees the SDK's directory.

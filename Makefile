@@ -92,14 +92,20 @@ smoke-rust: | $(OUT) ## Level 3, Rust: creusot-launch smoke test (token)
 	tests/rust/smoke-test.sh 2>&1 | tee $(OUT)/rust-smoke-$(STAMP).log
 
 # --- Workshop SDKs (spec/workshop-autowp-c-base-spec.md) ------------------------
-# Each target packs the SDK with `sdkcraft try` and runs sdks/test-sdk.sh on a
-# throwaway workshop. Needs sdkcraft, workshop and LXD 6.8+. Not run by `test`.
+# Each target runs sdks/build-sdk.sh. On a host it packs the SDK with
+# `sdkcraft try` and runs sdks/test-sdk.sh on a throwaway workshop (needs
+# sdkcraft, workshop and LXD 6.8+). Inside a container (a workshop), where
+# sdkcraft's nested build container cannot start snapd, it packs in place
+# with `sdkcraft pack --destructive-mode` for that container's platform into
+# tests/out/sdks/, and does not test. Not run by `test`.
 
-# Stops before packing when LXD or sdkcraft is missing, and says in green how
-# to install each one that is.
+# Stops before packing when sdkcraft, or on a host LXD, is missing, and says
+# in green how to install each one that is.
 sdk-check-tools:
 	@missing=0; \
-	if ! command -v lxd >/dev/null 2>&1 && ! snap list lxd >/dev/null 2>&1; then \
+	if systemd-detect-virt --container --quiet 2>/dev/null || [ -e /dev/.lxc ]; then \
+	    :; \
+	elif ! command -v lxd >/dev/null 2>&1 && ! snap list lxd >/dev/null 2>&1; then \
 	    printf '\033[32mLXD is not installed. Install it with: sudo snap install --channel=6/stable lxd\033[0m\n' >&2; \
 	    missing=1; \
 	fi; \
@@ -110,21 +116,17 @@ sdk-check-tools:
 	exit $$missing
 
 sdk-lean: sdk-check-tools | $(OUT) ## Pack and test the lean SDK
-	cd sdks/lean && sdkcraft try
-	sdks/test-sdk.sh lean 2>&1 | tee $(OUT)/sdk-lean-$(STAMP).log
+	sdks/build-sdk.sh lean $(OUT)/sdk-lean-$(STAMP).log
 
 sdk-rocq: sdk-check-tools | $(OUT) ## Pack and test the rocq SDK (about an hour)
-	cd sdks/rocq && sdkcraft try
-	sdks/test-sdk.sh rocq 2>&1 | tee $(OUT)/sdk-rocq-$(STAMP).log
+	sdks/build-sdk.sh rocq $(OUT)/sdk-rocq-$(STAMP).log
 
 sdk-framac: sdk-check-tools | $(OUT) ## Pack and test the frama-c-sdk SDK (hours)
 	sdks/frama-c-sdk/prepare.sh
-	cd sdks/frama-c-sdk && sdkcraft try
-	sdks/test-sdk.sh frama-c-sdk 2>&1 | tee $(OUT)/sdk-framac-$(STAMP).log
+	sdks/build-sdk.sh frama-c-sdk $(OUT)/sdk-framac-$(STAMP).log
 
 sdk-creusot: sdk-check-tools | $(OUT) ## Pack and test the creusot SDK (hours)
-	cd sdks/creusot && sdkcraft try
-	sdks/test-sdk.sh creusot 2>&1 | tee $(OUT)/sdk-creusot-$(STAMP).log
+	sdks/build-sdk.sh creusot $(OUT)/sdk-creusot-$(STAMP).log
 
 test-sdks: | $(OUT) ## Test the four tried SDKs together in one workshop
 	sdks/test-sdk.sh frama-c-sdk rocq lean creusot 2>&1 | tee $(OUT)/sdks-$(STAMP).log
