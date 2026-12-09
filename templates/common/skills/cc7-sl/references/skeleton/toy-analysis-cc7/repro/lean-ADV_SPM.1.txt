@@ -1,0 +1,1 @@
+lake build: ok; #print axioms Toy.accept_sound: propext

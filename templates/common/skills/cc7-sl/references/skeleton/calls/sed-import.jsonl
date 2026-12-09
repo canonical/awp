@@ -1,0 +1,1 @@
+{"tool": "Bash", "paths": [], "command": "sed -e '/^import/d' A.lean", "mcp": null, "web": false, "denied": false}

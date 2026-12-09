@@ -3,3 +3,7 @@ tests/out/
 __pycache__/
 *.py[co]
 *~
+
+# The external checkout of the reference runs of the cc driver: it bundles
+# the CC texts and is never added (.kb/cc-corpus.md §5).
+/lean-model/

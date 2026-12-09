@@ -472,6 +472,9 @@ per-unit Tier-3 gate therefore adds:
     (a fabricated PROVED fails), bootstraps the `bin/ledger-ratchet.sh` baseline on first run, and is gated
     by `make stride-ci` (G4 = drift, G1 = ratchet). Do NOT hand-write the crosswalk. See
     `references/crosswalk-generation.md`. The W5/feedback step below draws its deltas from this crosswalk.
+    **Under `driver: cc` this step is skipped:** a `cc` campaign has no study report, so
+    `bin/crosswalk-gen.sh` would exit 2; its coverage roll-up is `PREFIX-acsl/catalogue.tsv`
+    (`lean-acsl-monitoring`), and `bin/ledger-ratchet.sh` already skips without a ledger.
 11. **EBIOS W5 risk-feedback (campaign close — only if an EBIOS RM study + a filled
     `../frama-c-launch/templates/ebios-crosswalk.md` exist).** Turn the final verdict log into
     EBIOS workshop-5 treatment evidence per `../frama-c-launch/references/ebios-feedback.md`:

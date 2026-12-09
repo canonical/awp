@@ -1,0 +1,15 @@
+actor: screener-1
+product: outline
+stage: /tmp/cc-stage.toy
+pid: 4711
+started: 2026-12-01T10:00:00Z
+pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+model: default
+harness: claude
+sources: -
+candidate: no
+outline-sha256: c4332e6850639e0f752e527199b17f31018d8fa509e53bb321978b3b52a1d2f0
+architecture-sha256: -
+staged-model: -
+sandbox: yes
+collected: 2026-12-01T11:00:00Z HELD

@@ -89,7 +89,7 @@ right there again.
 
 
 ```
-./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips] [--level 1|2|3|4]
+./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--harness claude|opencode|copilot|none]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
@@ -261,6 +261,44 @@ specs/import-specs.py --checklist ../NIST-Specs/FIPS-Checklist ../NIST-Specs
 ./auto-wp.py --c --harness claude --driver fips --level 1 gnutls-fips
 ```
 
+`--driver cc` carries a C code base through the three-step cleanroom
+(English extraction, a code-blind Lean model, WP enforcement of the model)
+and then through a simulated Common Criteria CC:2022 EAL7 evaluation
+([`spec/cc-driver-impl.md`](spec/cc-driver-impl.md)). It is a C driver:
+it implies `--c` and is refused with `--rust`; `--level` is refused. It
+installs `/cc`, copies the CC:2022 corpus `cc-specs/` (only its index is in
+git; import the six CCMB PDFs once, [`cc-specs/README.md`](cc-specs/README.md)),
+and installs a git push guard: the campaign commits locally and git refuses
+a push until a human decides `H6`. The result is a readiness report and a
+simulated ETR; no certificate is granted or implied.
+
+The cleanroom barrier of this driver is a record and a sandbox. The
+sessions that screen the outline, write the intent, and write and audit
+the Lean model are started without the code, inside
+[bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`): their
+file system holds a stage, the system, the harness and the Lean toolchain,
+and no file of the project or of the user's home beyond the harness login.
+Their tool calls are logged and judged (`HELD`, `UNVERIFIED`, `NOT-HELD`).
+The sandbox is what confines Lean code, which runs when it is built
+(`#eval IO.FS.readFile …` in a model, then the allowed `lake build`): the
+log cannot see such code, and in the sandbox it finds nothing to read.
+Where `bwrap` is missing or cannot create a user namespace the sessions
+still run, the launch record says `sandbox: no`, and a model built that
+way is never attested (cap `R-SANDBOX`). A launch is never refused because
+of a file of the user's account: without the sandbox, the instruction and
+settings files a harness would load (`~/.claude/settings.json`,
+`~/.config/opencode/opencode.json`, …) are announced and recorded, and such
+a record caps the verdict (`R-USERFILES`). The network is not confined: a
+harness must reach its provider
+(`config/skills/cleanroom-sl/references/barrier.md` in a generated project,
+*The sandbox*). The generated workshop installs the `bubblewrap` package;
+`bin/cc-actor.sh sandbox model-author` says whether the sandbox works there.
+
+```sh
+cc-specs/import-cc-specs.py ~/Downloads/cc2022
+./auto-wp.py --c --harness claude --driver cc toy-eal7
+```
+
 ## Known limitations
 
 - **FIPS level budgets are placeholders.** The Gate-A volume per level
@@ -281,6 +319,22 @@ specs/import-specs.py --checklist ../NIST-Specs/FIPS-Checklist ../NIST-Specs
   `23-0545-*.md` and `strongswan-analysis-acsl/` from the campaigns that
   found the defects. Those workspaces are not part of this repository. Each
   patch header still states its rationale and verification.
+- **The `cc` sandbox does not confine the network.** Lean code a model
+  author writes still runs when `lake build` elaborates it. In the sandbox
+  it finds no file of the project, but it can open a connection. Under
+  OpenCode a Lean session that calls `lean-lsp` is never `HELD`.
+- **The `cc` sandbox was not run in a workshop.** It works on the
+  development host (bubblewrap 0.11.1); whether a workshop or an LXD
+  container allows the user namespace it needs is not verified. Without it
+  the code-blind sessions keep `HOME`, so `~/.claude/CLAUDE.md`,
+  `~/.claude/rules/`, `~/.claude/settings.json` and
+  `~/.config/opencode/` reach them without a tool call, a model is never
+  attested, and the launch record says so.
+- **Whether a Lean session can end `HELD` under Claude Code is not yet
+  observed.** The barrier log treats every event it does not know as
+  unread, and no session with a build of a minute was captured: if the
+  harness writes progress events during a build, every Lean session is
+  `UNVERIFIED` (the model is used, `cleanroom` is `NOT-ATTESTED`).
 - **Only level 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
   token ([`spec/tests.md`](spec/tests.md)).
 
@@ -302,6 +356,7 @@ leave it out: the SDKs also ship Z3, CVC4 and CVC5.
 | `auto-wp.py` | The generator |
 | `templates/` | What it copies: `common/` (all projects), `c/`, `rust/` |
 | `specs/` | The FIPS 140-3 corpus for `--driver fips`: `MANIFEST.tsv` and the import script in git, the PDFs and their text local ([`specs/README.md`](specs/README.md)) |
+| `cc-specs/` | The CC:2022 corpus for `--driver cc`: `MANIFEST.tsv` and the import script in git, the PDFs and their text local ([`cc-specs/README.md`](cc-specs/README.md)) |
 | `sdks/` | [Workshop](https://ubuntu.com/workshop/docs/) SDKs with the toolchains: `frama-c-sdk`, `creusot`, `rocq`, `lean` ([`sdks/README.md`](sdks/README.md)) |
 | `tests/` | Program, template, container and SDK tests ([`tests/README.md`](tests/README.md)) |
 | `spec/` | The specifications |
@@ -316,6 +371,7 @@ leave it out: the SDKs also ship Z3, CVC4 and CVC5.
   [`spec/workshop-autowp-rust-base-spec.md`](spec/workshop-autowp-rust-base-spec.md): the Workshop SDKs
 - [`spec/gzip-test.md`](spec/gzip-test.md), [`spec/sudo-rs-test.md`](spec/sudo-rs-test.md): the GNU gzip 1.9 (C) and sudo-rs (Rust) campaign tests
 - [`spec/fips-skill-spec.md`](spec/fips-skill-spec.md): the `fips-sl` skill (FIPS 140-3), draft
+- [`spec/cc-driver-impl.md`](spec/cc-driver-impl.md): the `cc` driver (cleanroom, Lean model, WP enforcement, CC:2022 EAL7-ready evaluation), version 1
 - [`spec/fips-corpus-spec.md`](spec/fips-corpus-spec.md): the FIPS 140-3 corpus `specs/` and the `src:<DOC>:<LOC>` citations;
   [`spec/fips-corpus-evaluation.md`](spec/fips-corpus-evaluation.md): how well the framework digests it
 - [`spec/`](spec/): all of them, with review reports
@@ -442,3 +498,5 @@ their own licences; Alt-Ergo, in `frama-c-sdk` and `creusot`, is for
 non-commercial use only ([`sdks/README.md`](sdks/README.md)). The documents
 of `specs/` are not in git: NIST publications are US Government works;
 ISO/IEC 19790 and 24759 are licensed per licensee ([`specs/README.md`](specs/README.md)).
+Neither are those of `cc-specs/`, the CC:2022 texts of the Common Criteria
+portal ([`cc-specs/README.md`](cc-specs/README.md)).

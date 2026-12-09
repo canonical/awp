@@ -1,0 +1,75 @@
+---
+name: lean-acsl-sl
+description: >-
+  The per-unit enforcement squeeze loop of the cleanroom (step 3), only in a project generated
+  with `--driver cc`. It annotates ONE translation unit of the C code base with ACSL and proves
+  with `frama-c -wp -wp-rte` that the pristine C enforces the property the code-blind Lean model
+  PREFIX-formal/ states for it. It is `framac-sl` with a two-lever delta: (Lever 1) the upper bound
+  is a Lean theorem of the model, transcribed into ACSL by obligation kind K1 to K6 by a spec author
+  blind to the C body; (Lever 2) a fidelity auditor and Gate Φ check that each ACSL clause mirrors
+  its Lean source, mechanically (axiom-clean theorem, a `lean:` comment per clause, a canary) and
+  then by a human (decision H5), since there is no WP-to-Lean backend. Everything else is inherited
+  from `framac-sl`. Driven unit by unit by `lean-acsl-monitoring`; use it to prove one unit against
+  its catalogue rows.
+---
+
+# lean-acsl-sl — one unit against the Lean model
+
+**Base.** This skill *is* `framac-sl` with the two levers below and nothing else. **Load and
+follow `config/skills/framac-sl/SKILL.md` for all unchanged machinery**: the bounds, the actor
+cast and its disjoint `(U, L)` pairs, the physical barriers, Gates A, B, C, C′ and S, the loop
+steps, the executable oracle (pure WP, **no EVA**), the faithfulness baseline (strip-ACSL equals
+the pristine C), the mutation and refutation probes, the DRAFT → APPROVED → DONE life cycle and
+the capitalization rules. Do not re-derive them here.
+
+**Context.** `PREFIX` and `DIR` are those of the `/cc` command. The model is `PREFIX-formal/`
+(read-only for this loop); the overlay is `PREFIX-acsl/`; `DIR/` stays pristine
+(`bin/cc-baseline-verify.sh PREFIX` must exit 0). The unit's rows are the rows of
+`PREFIX-acsl/catalogue.tsv` whose `unit` is this translation unit
+(`config/skills/lean-acsl-monitoring/references/overlay-ledgers.md`).
+
+## Lever 1 — the upper bound is a Lean theorem
+
+- `U` for the unit is the theorem or theorems of `PREFIX-formal/` that its catalogue rows name
+  (`theorem`, `module`), not an English requirement.
+- The **spec author**, still blind to the C body (it sees prototypes, the catalogue rows and the
+  Lean statements), transcribes each statement into ACSL according to the row's obligation kind,
+  K1 to K6: `references/obligation-kinds.md` gives the shape of each kind, a worked fragment, and
+  the comment form `/* lean: <qualified name> */` that every transcribed clause carries.
+- Grade caps follow the model's grades: only a `[thm]` row can become `PROVEN`; a `[def]` row is at
+  most `CONFORMS`; an `[assumed]` field is `ASSUMED` (kind K3), never proved of the C. A K6 row is
+  `OUT-OF-PLANE`, with a document as evidence.
+- The spec is never bent toward the code. When the C does not meet the transcription, the row is a
+  `VIOLATION` (reported in `PREFIX-found-issues.md`) or the finding goes back as a gap document
+  addressed to `cleanroom-sl`; this loop never edits the model, the outline or the architecture.
+- A Timeout is unfinished work: the row stays `OPEN`.
+
+## Lever 2 — the fidelity auditor and Gate Φ
+
+One actor and one gate are added to the `framac-sl` cast.
+
+| Actor | Sees | Must not see | Produces |
+|---|---|---|---|
+| fidelity auditor | the Lean statements, the transcribed ACSL, a WP re-run, the canary | the spec author's and annotator's rationale | the `phi` cell: `CHECKED` or a finding |
+
+The fidelity auditor is disjoint from the spec author. **Gate Φ** has two halves:
+
+1. **Mechanical** (the auditor): the cited theorem is axiom-clean (`#print axioms` shows only
+   `propext`, `Classical.choice`, `Quot.sound` and the axioms named in `IDEALIZATIONS.md`); each
+   transcribed ACSL clause carries the comment `/* lean: <qualified name> */` naming the Lean symbol
+   it mirrors; hypotheses, operators and conclusion correspond one for one. When it passes, the
+   row's `phi` is `CHECKED`.
+2. **Human** (decision `H5` of `PREFIX-cc7/DECISIONS.md`): a person confirms that the ACSL says the
+   same thing as the Lean. Only then may a row be `ACCEPTED`. No agent writes `ACCEPTED` without a
+   `DECIDED` `H5` with outcome `accepted <commit>`, and no agent sets a decision to `DECIDED`.
+
+**Calibration.** The gate is calibrated by a canary: the per-TOE script under
+`PREFIX-acsl/scripts/` seeds green but mis-transcribed contracts (and clean controls), and the
+auditor must flag exactly the seeded ones before its `CHECKED` counts
+(`config/skills/lean-acsl-monitoring/references/overlay-ledgers.md`).
+
+## Done for a unit
+
+The `framac-sl` DONE, plus: every catalogue row of the unit has a terminal status, every `PROVEN`
+or `CONFORMS` row has `phi` at least `CHECKED` and is named in the `SA#` cell of a `VERIFIED` row of
+`verdicts.tsv`, and every assumed clause of a stub is a row of `tcb.tsv`.

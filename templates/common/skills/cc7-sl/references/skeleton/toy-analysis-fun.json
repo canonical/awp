@@ -1,0 +1,25 @@
+{
+  "fun": {
+    "crc32": {
+      "description": "Computes the reflected CRC-32 checksum of a byte buffer, one bit at a time.",
+      "input": "A pointer to the bytes and their count.",
+      "output": "The checksum, complemented at the end.",
+      "assumptions": "The pointer is readable for the given count."
+    },
+    "open": {
+      "description": "A stub that refuses every request.",
+      "input": "A path and flags, both ignored.",
+      "output": "Always minus one.",
+      "assumptions": "None."
+    },
+    "toy_parse": {
+      "description": "Rejects buffers longer than 64 bytes, then compares the checksum of the buffer with the expected value.",
+      "input": "A buffer, its length and the expected checksum.",
+      "output": "Zero when the length is acceptable and the checksums match, minus one otherwise.",
+      "assumptions": "The buffer is readable for the given length."
+    }
+  },
+  "oddities": {
+    "open": "toy/main.c:21: a function named open that shadows the C library one and ignores its arguments."
+  }
+}

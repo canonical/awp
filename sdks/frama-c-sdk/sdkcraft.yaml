@@ -61,6 +61,8 @@ parts:
       grep -q land_le_l framac-src/src/plugins/wp/share/why3/frama_c_wp/cbits.mlw
       # Frama-C from the patched tree, as an opam pin (all plugins, deps).
       (cd framac-src && opam pin add --kind=path frama-c .)
+      # The patch-set stamp, for bin/framac-identity.sh (the cc driver's gate).
+      cp framac-src/.awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"
       frama-c -version | grep -q '^32\.1'
       coqc --version | grep -q "version 8\.20\.1"   # still pinned after the Frama-C pin
       grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"

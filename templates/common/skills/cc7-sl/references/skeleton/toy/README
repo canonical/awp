@@ -1,0 +1,6 @@
+Toy checksum service
+
+The toy service receives framed messages from an untrusted peer and checks
+each frame with a CRC32 checksum before it hands the payload to the
+application. Its security goal: no frame whose checksum does not match is
+ever delivered, and a frame longer than the buffer is rejected whole.

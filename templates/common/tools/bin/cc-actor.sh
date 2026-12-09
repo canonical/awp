@@ -1,0 +1,1229 @@
+#!/usr/bin/env bash
+# cc-actor.sh — the launcher of the code-blind sessions of the cc driver.
+#
+#   bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model]   start a session; print its actor id
+#   bin/cc-actor.sh status ACTOR PREFIX [--wait SECONDS]           print running | ended | dead
+#   bin/cc-actor.sh collect ACTOR PREFIX                           log, gate, product; print the result
+#   bin/cc-actor.sh sandbox ROLE                                   probe the sandbox of a role; exit 0 yes, 1 no
+#
+# ROLE is screener, intent-author, model-author or model-auditor; the actor id
+# is <role>-<n>, with the next free n. Run from the project root. The policy
+# this enforces is config/skills/cleanroom-sl/references/barrier.md: a
+# code-blind actor is never a sub-agent of the running session; it is a
+# headless session in a stage outside every git work tree, given exactly the
+# files of its role, its prompt and references read from the skill pin (the
+# oldest commit that contains config/skills/cleanroom-sl/SKILL.md), never from
+# the working copy.
+#
+# The session runs in a session of its own (setsid), outlives this command,
+# reads /dev/null, writes PREFIX-cc7/repro/transcripts/<actor>.jsonl, and sees
+# an environment built from nothing: HOME, PATH, LANG, USER,
+# TMPDIR=<stage>/.tmp, and the provider variables whose names start with
+#     ANTHROPIC_  AWS_  GOOGLE_  OPENAI_  OLLAMA_
+# Under opencode, CC_OPENCODE_MODEL (read from this environment) is passed as
+# -m and recorded in the launch record (`default` under claude, which takes
+# no -m); a value with a control character is a usage error. Under claude the
+# environment also holds CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, so that the
+# harness does not offer the session a memory directory outside its stage.
+# The harness is
+# the `harness` key of config/auto-wp.json; copilot and none have no fresh
+# context (exit 1).
+#
+# The shell of the two Lean roles is opened only for the command shapes that
+# bin/cc-lint.sh --barrier-log accepts (barrier.md, *The record*):
+#     lake --version | lean --version | lean FILE.lean
+#     lake [-d model|previous] build [TARGET]... | lake [-d model|previous] env lean FILE.lean
+# SHELL_PREFIXES below is the nearest the two harnesses can express: prefixes,
+# so they also admit what the log then reports as a breach.
+#
+# The stage is refused (exit 1) inside a git work tree and under a directory
+# that holds an instruction file of a harness (CLAUDE.md, CLAUDE.local.md,
+# AGENTS.md, .claude/, .opencode/, opencode.json): set TMPDIR elsewhere.
+#
+# Every session runs inside a bubblewrap sandbox (barrier.md, *The sandbox*):
+# its file system holds the stage (read-write), /usr and the few files of
+# /etc that name resolution and TLS need (read-only), /proc, /dev, an empty
+# /tmp, the program files of the harness (read-only), for the two Lean roles
+# the Lean toolchain and lean-lsp-mcp (read-only), and an empty HOME in
+# memory that receives a copy of the credential files of the harness
+# (HOME_FILES, OPENCODE_TABLES below) and nothing else of the account. The
+# project, the user's home and every other directory do not exist there, so
+# Lean code that runs when it is built finds no C file to read. The network
+# is shared: the harness must reach its provider. start probes the sandbox
+# first and writes `sandbox: yes` and what was exposed into the launch record.
+#
+# When bwrap is missing or cannot build the sandbox, the session runs as it
+# did before the sandbox existed: it keeps HOME, so the harness also loads
+# the user's own instruction and settings files (USER_FILES below) without a
+# tool call. start warns, never refuses, and writes `sandbox: no (<reason>)`,
+# `user-instructions:` (`none` or the sha256 of the listing of those that
+# exist) and one `user-file: <sha256>  <path under HOME>` line for each. A
+# digest there caps the cleanroom verdict (R-USERFILES, bin/cc-lint.sh), and
+# the log of a Lean role is UNVERIFIED at best (cap R-SANDBOX). In the
+# sandbox the line is `not-exposed`, and the files of the host are listed
+# for information as `user-file-not-exposed:` lines, which cap nothing.
+#
+# collect stores the output of bin/cc-lint.sh --barrier-log as
+# PREFIX-cc7/repro/barrier-log-<actor>.txt (when the linter itself fails, a
+# short log with the result DEAD, so that the session is still collected and
+# its product is not used); unless the result is a breach
+# (NOT-HELD) or DEAD it copies the product out, always to a candidate name;
+# it appends the barrier row that carries the actor (the screener's verdict,
+# the intent author's text, or the incident: breach:<n>, dead:<n>); then it
+# removes the stage and appends the `collected:` line of the launch record.
+# Before that it hashes again what start staged for the session to read
+# (outline.json, architecture.md, the prompt, .refs/ and the skill): when one
+# differs from the launch record, a HELD log becomes UNVERIFIED and the
+# launch record gets a `stage-changed:` line, since the session may have read
+# something else than what was recorded. That line caps the cleanroom verdict
+# (R-STAGE, bin/cc-lint.sh).
+#
+# A session is `dead` when its stage or its process is gone without an exit
+# status, or when its transcript has not grown for CC_ACTOR_DEAD_MINUTES
+# (default 60) minutes; its process group is then killed.
+#
+# Exit: 0 done (sandbox: the sandbox can be built); 1 refused (no-skill-pin, no-fresh-context, a stage inside a
+# work tree or under an instruction file, a source path that leaves the
+# project, a running or uncollected session, a model whose log does not
+# match; sandbox: it cannot be built); 2 usage error.
+set -uo pipefail
+PY="${ROCQ_PYTHON_BIN:-python3}"
+exec "$PY" - "$@" <<'PYACTOR'
+import datetime, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+
+ROLES = ("screener", "intent-author", "model-author", "model-auditor")
+LEAN_ROLES = ("model-author", "model-auditor")
+PRODUCT = {"screener": "outline", "intent-author": "architecture", "model-author": "model",
+           "model-auditor": "audit"}
+REFS = {"screener": ["outline-format.md"], "intent-author": ["architecture-outline.md"],
+        "model-author": ["model-authoring.md"], "model-auditor": ["model-authoring.md"]}
+PROVIDERS = ("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_", "OLLAMA_")
+SKILL = "config/skills/cleanroom-sl"
+# The command prefixes opened to a Lean role; `exact` ones take no argument.
+SHELL_EXACT = ["lake --version", "lean --version", "lake build", "lake -d model build",
+               "lake -d previous build"]
+SHELL_PREFIXES = ["lake build", "lake env lean", "lake -d model build", "lake -d model env lean",
+                  "lake -d previous build", "lake -d previous env lean", "lean"]
+# A stage under one of these would be handed instructions no call shows.
+INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".opencode", "opencode.json")
+# The instruction and settings files of the user's account, relative to
+# HOME, for each harness: it loads them into a session that keeps HOME,
+# without a tool call. A directory counts when it holds a file. The session
+# gets neither XDG_CONFIG_HOME nor CLAUDE_CONFIG_DIR (session_env), so both
+# harnesses look under HOME. Claude Code: its memory and rules, the two
+# settings files (hooks, permissions, env, enabled plugins, output style),
+# and the customizations `claude --help` (2.1.339) lists under --safe-mode
+# that are files of ~/.claude. OpenCode: its rules, its configuration in the
+# three names it reads, the directories of ~/.config/opencode it loads
+# agents, commands, plugins, skills, tools and modes from (either spelling),
+# and the files of Claude Code and of ~/.agents it reads for compatibility.
+USER_FILES = {
+    "claude": (".claude/CLAUDE.md", ".claude/rules", ".claude/settings.json",
+               ".claude/settings.local.json", ".claude/skills", ".claude/commands",
+               ".claude/agents", ".claude/output-styles", ".claude.json"),
+    "opencode": (".config/opencode/AGENTS.md", ".config/opencode/opencode.json",
+                 ".config/opencode/opencode.jsonc", ".config/opencode/config.json",
+                 *(f".config/opencode/{d}{s}" for d in ("agent", "command", "plugin", "skill", "tool", "mode")
+                   for s in ("", "s")),
+                 ".claude/CLAUDE.md", ".claude/skills", ".agents/skills"),
+}
+# ~/.claude.json exists for every account that has logged in and changes at
+# every start (counters, caches, the login). It is listed only when it holds
+# what can reach a session: MCP servers of the user, or an entry for the
+# stage or a directory above it with allowed tools or MCP servers; and when
+# it cannot be read as that.
+CLAUDE_JSON = ".claude.json"
+CLAUDE_JSON_PROJECT_KEYS = ("allowedTools", "mcpServers", "enabledMcpjsonServers", "mcpContextUris")
+
+# The sandbox. Read-only system directories (a symbolic link such as /bin is
+# recreated as the link it is), and the entries of /etc a session needs to
+# resolve a name and check a certificate, to start a dynamically linked
+# program (ld.so.cache) and to follow a link of /usr/bin (alternatives).
+SANDBOX_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32")
+SANDBOX_ETC = ("resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf", "ssl",
+               "ca-certificates", "pki", "ld.so.cache", "alternatives")
+# The files of the user's home a harness needs to authenticate, relative to
+# HOME: copied into the HOME of the sandbox, which is otherwise empty. Found
+# by running `claude auth status` (2.1.339) and `opencode auth list` (2.2.5)
+# in the sandbox. OpenCode 2 keeps its credentials in the database that also
+# holds every session of the account: the sandbox gets a new database with
+# the same schema and the rows of OPENCODE_TABLES only.
+HOME_FILES = {"claude": (".claude/.credentials.json",),
+              "opencode": (".local/share/opencode/auth.json",)}
+OPENCODE_DB = ".local/share/opencode/opencode.db"
+OPENCODE_TABLES = ("account", "account_state", "control_account", "credential", "migration")
+# The programs a session starts by name, besides those of /usr.
+LEAN_PROGRAMS = ("lake", "lean", "elan", "lean-lsp-mcp")
+
+def die(msg, code=1):
+    print(f"cc-actor: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+def usage():
+    die("usage: bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] | "
+        "status ACTOR PREFIX [--wait SECONDS] | collect ACTOR PREFIX | sandbox ROLE", 2)
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def today():
+    return datetime.date.today().isoformat()
+
+def sha_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for c in iter(lambda: f.read(1 << 20), b""):
+            h.update(c)
+    return h.hexdigest()
+
+def sha_dir(d):
+    rels = []
+    for root, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if x != ".lake"]
+        for n in files:
+            p = os.path.join(root, n)
+            if os.path.isfile(p) and not os.path.islink(p):
+                r = os.path.relpath(p, d)
+                if r != "AUDIT.md":
+                    rels.append(r)
+    rels.sort(key=lambda s: s.encode())
+    listing = "".join(f"{sha_file(os.path.join(d, r))}  {r}\n" for r in rels)
+    return hashlib.sha256(listing.encode("utf-8", "surrogateescape")).hexdigest()
+
+def digest(p):
+    return sha_dir(p) if os.path.isdir(p) else (sha_file(p) if os.path.isfile(p) else None)
+
+def claude_json_counts(path, stage):
+    """Whether ~/.claude.json holds something a session in `stage` loads."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict) or d.get("mcpServers"):
+            return True
+        projects = d.get("projects") or {}
+        if not isinstance(projects, dict):
+            return True
+        q = stage
+        while q:
+            e = projects.get(q)
+            if e is not None and (not isinstance(e, dict) or any(e.get(k) for k in CLAUDE_JSON_PROJECT_KEYS)):
+                return True
+            if os.path.dirname(q) == q:
+                break
+            q = os.path.dirname(q)
+        return False
+    except (OSError, ValueError):
+        return True
+
+def user_files(home, h, stage):
+    """(digest or `none`, [(sha256, name)]) of the USER_FILES of harness `h`
+    that exist under `home`. The digest is the sha256 of one
+    `<sha256>  <name>` line each, in the order of USER_FILES."""
+    def one(path):
+        """The digest of a file; of a directory, that of the listing of
+        everything in it (a link that names no file by its target); None for
+        a directory that holds nothing and for a path that does not exist."""
+        if os.path.isfile(path):
+            return sha_file(path)
+        if not os.path.isdir(path):
+            return None
+        rows = []
+        for root, dirs, files in os.walk(path):
+            for x in dirs + files:
+                q = os.path.join(root, x)
+                if os.path.isfile(q):
+                    rows.append(f"{sha_file(q)}  {os.path.relpath(q, path)}\n")
+                elif os.path.islink(q):
+                    rows.append(f"link:{os.readlink(q)}  {os.path.relpath(q, path)}\n")
+        rows.sort(key=lambda s: s.encode("utf-8", "surrogateescape"))
+        return hashlib.sha256("".join(rows).encode("utf-8", "surrogateescape")).hexdigest() if rows else None
+    found = []
+    for n in USER_FILES.get(h, ()):
+        try:
+            d = one(os.path.join(home, n)) if home else None
+            if d and n == CLAUDE_JSON and not claude_json_counts(os.path.join(home, n), stage):
+                d = None
+        except OSError:
+            d = "unreadable"
+        if d:
+            found.append((d, n))
+    lines = "".join(f"{d}  {n}\n" for d, n in found)
+    return (hashlib.sha256(lines.encode()).hexdigest() if found else "none"), found
+
+def staged_digest(stage):
+    """The `staged-sha256:` of bin/cc-lint.sh --barrier-log: the listing of
+    the references and the skill files of a stage."""
+    rels = []
+    for sub in (".refs", ".claude/skills", ".opencode/skills"):
+        for root, dirs, files in os.walk(os.path.join(stage, sub)):
+            rels += [os.path.relpath(os.path.join(root, n), stage) for n in files
+                     if os.path.isfile(os.path.join(root, n))]
+    rels.sort(key=lambda s: s.encode("utf-8", "surrogateescape"))
+    listing = "".join(f"{sha_file(os.path.join(stage, r))}  {r}\n" for r in rels)
+    return hashlib.sha256(listing.encode("utf-8", "surrogateescape")).hexdigest()
+
+def git(*args, cwd="."):
+    # --no-replace-objects: a `git replace` on a prompt blob must not change
+    # what the pin holds.
+    return subprocess.run(["git", "--no-replace-objects", "--no-optional-locks", "-C", cwd, *args],
+                          capture_output=True)
+
+LINT_PATH = "bin/cc-lint.sh"
+
+def lint(*args):
+    return subprocess.run([LINT_PATH, *args], capture_output=True, text=True)
+
+class P:
+    def __init__(self, prefix):
+        self.prefix = prefix.rstrip("/")
+        self.cc7 = f"{self.prefix}-cc7"
+        self.repro = f"{self.cc7}/repro"
+        self.outline = f"{self.prefix}-fun.json"
+        self.architecture = f"{self.prefix}-architecture.md"
+        self.barrier = f"{self.prefix}-barrier.tsv"
+        self.formal = f"{self.prefix}-formal"
+        self.next = f"{self.prefix}-formal.next"
+    def cand(self, which):
+        c = f"{self.prefix}-fun.next.json" if which == "outline" else f"{self.prefix}-architecture.next.md"
+        return c if os.path.isfile(c) else (self.outline if which == "outline" else self.architecture)
+
+def launch_path(p, actor):
+    return f"{p.repro}/launch-{actor}.txt"
+
+def read_launch(p, actor):
+    path = launch_path(p, actor)
+    if not os.path.isfile(path):
+        die(f"no launch record {path}", 2)
+    rec = {}
+    for l in open(path, encoding="utf-8"):
+        m = re.match(r"^([a-z0-9-]+): (.*)$", l.rstrip("\n"))
+        if m:
+            rec.setdefault(m.group(1), m.group(2))
+    return rec
+
+def harness():
+    try:
+        return json.load(open("config/auto-wp.json")).get("harness", "")
+    except (OSError, ValueError):
+        return ""
+
+def pin():
+    r = git("log", "--diff-filter=A", "--format=%H", "--", f"{SKILL}/SKILL.md")
+    lines = [l for l in r.stdout.decode().split("\n") if l.strip()]
+    return lines[-1] if r.returncode == 0 and lines else None
+
+def show(commit, path):
+    r = git("show", f"{commit}:{path}")
+    if r.returncode != 0:
+        die(f"{path} is not in the skill pin {commit[:12]}")
+    return r.stdout
+
+def barrier_rows(p):
+    if not os.path.isfile(p.barrier):
+        return []
+    lines = [l for l in open(p.barrier, encoding="utf-8").read().split("\n") if l]
+    hdr = ["file", "sha256", "origin", "sources", "actor", "approved_by", "date"]
+    return [dict(zip(hdr, l.split("\t"))) for l in lines[1:] if len(l.split("\t")) == 7]
+
+def append_row(p, *cells):
+    if not os.path.isfile(p.barrier):
+        with open(p.barrier, "w") as f:
+            f.write("file\tsha256\torigin\tsources\tactor\tapproved_by\tdate\n")
+    rows = barrier_rows(p)
+    if rows and [rows[-1][k] for k in ("file", "sha256", "origin", "sources", "actor", "approved_by")] == list(cells[:6]):
+        return
+    with open(p.barrier, "a") as f:
+        f.write("\t".join(cells) + "\n")
+
+def parse_log_text(text):
+    log = {}
+    for l in text.split("\n"):
+        m = re.match(r"^([a-z0-9-]+): (.*)$", l)
+        if m:
+            log[m.group(1)] = m.group(2)
+    return log
+
+def parse_log(path):
+    return parse_log_text(open(path, encoding="utf-8").read()) if os.path.isfile(path) else {}
+
+def logged_product(p, roles, dig):
+    """An actor of these roles whose log's product-sha256 is dig and is not a breach."""
+    if not os.path.isdir(p.repro):
+        return None
+    for n in sorted(os.listdir(p.repro)):
+        m = re.match(r"^barrier-log-((?:%s)-\d+)\.txt$" % "|".join(roles), n)
+        if m and collected_ok(p, m.group(1)):
+            log = parse_log(os.path.join(p.repro, n))
+            if log.get("product-sha256") == dig and log.get("result") in ("HELD", "UNVERIFIED"):
+                return m.group(1)
+    return None
+
+def collected_ok(p, actor):
+    """The actor has a launch record that `collect` closed with the result
+    its log holds: a log written by hand has none."""
+    path = launch_path(p, actor)
+    if not os.path.isfile(path):
+        return False
+    rec = read_launch(p, actor)
+    log = parse_log(f"{p.repro}/barrier-log-{actor}.txt")
+    c = rec.get("collected", "").split()
+    return len(c) == 2 and c[1] == log.get("result") and rec.get("actor") == actor
+
+def next_actor(p, role):
+    os.makedirs(p.repro, exist_ok=True)
+    n = 1
+    for f in os.listdir(p.repro):
+        m = re.match(r"^launch-%s-(\d+)\.txt$" % re.escape(role), f)
+        if m:
+            n = max(n, int(m.group(1)) + 1)
+    return f"{role}-{n}"
+
+def uncollected(p, role):
+    if not os.path.isdir(p.repro):
+        return None
+    for f in sorted(os.listdir(p.repro)):
+        m = re.match(r"^launch-(%s-\d+)\.txt$" % re.escape(role), f)
+        if m and "collected" not in read_launch(p, m.group(1)):
+            return m.group(1)
+    return None
+
+def copy_tree(src, dst):
+    """Regular files only, as the digest counts them: no .lake/, no AUDIT.md
+    at the top, no symbolic link (a link would be followed out of the tree)."""
+    def ignore(d, names):
+        out = {n for n in names if n == ".lake" or os.path.islink(os.path.join(d, n))}
+        if os.path.abspath(d) == os.path.abspath(src) and "AUDIT.md" in names:
+            out.add("AUDIT.md")
+        return out
+    shutil.copytree(src, dst, symlinks=False, ignore=ignore)
+
+def record_author(p):
+    """The model author named by the AUDIT.md of the model of record, when the
+    model's digest is the product-sha256 of that author's log and the log is
+    not a breach; else None."""
+    a = os.path.join(p.formal, "AUDIT.md")
+    if not os.path.isdir(p.formal) or not os.path.isfile(a):
+        return None
+    m = re.search(r"(?m)^actors: (.*)$", open(a, encoding="utf-8").read())
+    authors = [x for x in (m.group(1).split() if m else []) if re.fullmatch(r"model-author-\d+", x)]
+    if len(authors) != 1:
+        return None
+    log = parse_log(f"{p.repro}/barrier-log-{authors[0]}.txt")
+    if log.get("product-sha256") == sha_dir(p.formal) and log.get("result") in ("HELD", "UNVERIFIED") \
+            and collected_ok(p, authors[0]):
+        return authors[0]
+    return None
+
+def stage_model(src, dst, why):
+    """Copy a model into the stage and check the copy, not the source: its
+    digest must be the product-sha256 of a collected model author's log."""
+    want = sha_dir(src)
+    copy_tree(src, dst)
+    if sha_dir(dst) != want:
+        raise SystemExit(f"{src}/ changed while it was staged as {why}")
+    return want
+
+def outline_changes(old, new):
+    try:
+        a = json.load(open(old)).get("fun", {})
+        b = json.load(open(new)).get("fun", {})
+    except (OSError, ValueError):
+        return []
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+def arch_changes(old, new):
+    def secs(path):
+        out, cur = {}, None
+        for l in open(path, encoding="utf-8").read().split("\n"):
+            if l.startswith("## "):
+                cur = l
+                out[cur] = []
+            elif cur:
+                out[cur].append(l)
+        return out
+    try:
+        a, b = secs(old), secs(new)
+    except OSError:
+        return []
+    return [h for h in list(dict.fromkeys(list(a) + list(b))) if a.get(h) != b.get(h)]
+
+# --------------------------------------------------------------------------
+# the sandbox
+
+class NoSandbox(Exception):
+    pass
+
+FILES = object()
+
+def inside(path, roots):
+    return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+def opencode_credentials(src):
+    """The bytes of a new database with the schema of `src` and the rows of
+    OPENCODE_TABLES: the sessions, messages and projects of the account stay
+    out of the sandbox."""
+    import sqlite3
+    d = tempfile.mkdtemp(prefix="cc-db.")
+    try:
+        a = sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=10)
+        b = sqlite3.connect(os.path.join(d, "db"))
+        objs = a.execute("select type, name, sql from sqlite_master where sql is not null "
+                         "and name not like 'sqlite_%' order by type != 'table'").fetchall()
+        for _, _, sql in objs:
+            b.execute(sql)
+        tables = {n for t, n, _ in objs if t == "table"}
+        for t in OPENCODE_TABLES:
+            if t in tables:
+                n = len(a.execute(f'pragma table_info("{t}")').fetchall())
+                b.executemany(f'insert into "{t}" values ({",".join("?" * n)})',
+                              a.execute(f'select * from "{t}"').fetchall())
+        b.execute(f"pragma user_version = {int(a.execute('pragma user_version').fetchone()[0])}")
+        b.commit()
+        b.close()
+        a.close()
+        with open(os.path.join(d, "db"), "rb") as f:
+            return f.read()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+def home_files(h, home):
+    """[(path relative to HOME, bytes, note)]: what the HOME of the sandbox
+    receives. A file that does not exist is left out; one that cannot be read
+    or derived is a reason not to use the sandbox (the session could not
+    authenticate in it)."""
+    out = []
+    if not home:
+        return out
+    for rel in HOME_FILES[h]:
+        p = os.path.join(home, rel)
+        if os.path.isfile(p):
+            try:
+                with open(p, "rb") as f:
+                    out.append((rel, f.read(), ""))
+            except OSError as e:
+                raise NoSandbox(f"~/{rel} cannot be read: {e.strerror}")
+    if h == "opencode" and os.path.isfile(os.path.join(home, OPENCODE_DB)):
+        try:
+            out.append((OPENCODE_DB, opencode_credentials(os.path.join(home, OPENCODE_DB)),
+                        " (derived: the schema and the rows of " + " ".join(OPENCODE_TABLES) + ")"))
+        except Exception as e:
+            raise NoSandbox(f"the credentials of ~/{OPENCODE_DB} cannot be copied ({type(e).__name__})")
+    return out
+
+def program_files(name, visible, forbidden, binds, links, depth=0):
+    """Make the program `name` of PATH start inside the sandbox: add to
+    `binds` the directory or file that holds it, and to `links` every
+    symbolic link on the way to it that the sandbox would lack. Returns the
+    path PATH gives, or None when the program is not installed."""
+    w = name if os.path.isabs(name) else shutil.which(name)
+    if not w:
+        return None
+    w = os.path.abspath(w)
+    real = os.path.realpath(w)
+    if not inside(real, visible + binds):
+        top = os.path.dirname(os.path.dirname(real))
+        if "/toolchains/" in real:
+            root = real[:real.index("/toolchains/")]             # elan's home, by a toolchain
+        elif os.path.isdir(os.path.join(top, "toolchains")):
+            root = top                                           # elan's home, by bin/elan
+        elif os.path.isfile(os.path.join(top, "pyvenv.cfg")):
+            root = top                                           # a Python virtual environment
+        elif "/node_modules/" in real:
+            root = real[:real.index("/node_modules/")] + "/node_modules"
+        else:
+            root = real                                          # one file
+        for i, bad in enumerate(forbidden):
+            # Never a directory that holds the home, the project or the
+            # stage; never something of the project or of the stage.
+            if inside(bad, [root]) or (i > 0 and inside(root, [bad])):
+                raise NoSandbox(f"{name} is installed in {root}, which cannot be shown to a session")
+        binds.append(root)
+        if os.path.isfile(os.path.join(root, "pyvenv.cfg")):
+            for py in ("python3", "python"):
+                q = os.path.join(root, "bin", py)
+                if os.path.exists(q) and not inside(os.path.realpath(q), visible + binds):
+                    prefix = os.path.dirname(os.path.dirname(os.path.realpath(q)))
+                    for bad in forbidden:
+                        if inside(bad, [prefix]):
+                            raise NoSandbox(f"the Python of {name} is installed in {prefix}")
+                    binds.append(prefix)
+    # Every link from the name PATH gives to the file: one that is not in a
+    # directory of the sandbox is recreated, pointing at the file.
+    p, seen = w, 0
+    while os.path.islink(p) and seen < 40:
+        if not inside(p, visible + binds) and (real, p) not in links:
+            links.append((real, p))
+        p = os.path.normpath(os.path.join(os.path.dirname(p), os.readlink(p)))
+        seen += 1
+    # A script: its interpreter too.
+    try:
+        with open(real, "rb") as f:
+            first = f.readline(256)
+    except OSError:
+        first = b""
+    if first.startswith(b"#!") and depth < 3:
+        words = first[2:].decode("utf-8", "replace").split()
+        if words and os.path.basename(words[0]) == "env":
+            words = [x for x in words[1:] if not x.startswith("-") and "=" not in x]
+        if words:
+            program_files(words[0], visible, forbidden, binds, links, depth + 1)
+    return w
+
+def sandbox_plan(h, role, stage, env):
+    """What the sandbox of one session is made of: the bwrap arguments up to
+    the command, the files to write into it [(destination, bytes, mode)], the
+    lines of the launch record and the programs that must resolve in it.
+    Raises NoSandbox with the reason."""
+    home = env.get("HOME", "")
+    if not home or not os.path.isabs(home) or os.path.realpath(home) in ("/", "/usr", "/etc"):
+        raise NoSandbox("HOME is not a directory of its own")
+    home = os.path.normpath(home)
+    root = os.path.realpath(".")
+    args = ["--unshare-all", "--share-net", "--die-with-parent", "--new-session"]
+    visible, ro = [], []
+    for d in SANDBOX_SYSTEM:
+        if os.path.islink(d):
+            args += ["--symlink", os.readlink(d), d]
+        elif os.path.isdir(d):
+            args += ["--ro-bind", d, d]
+            ro.append(d)
+        else:
+            continue
+        visible.append(d)
+    if inside(root, visible) or inside(stage, visible):
+        raise NoSandbox("the project or the stage is under a system directory")
+    args += ["--proc", "/proc", "--dev", "/dev"]
+    for n in SANDBOX_ETC:
+        p = f"/etc/{n}"
+        if os.path.exists(p):
+            args += ["--ro-bind", p, p]
+            ro.append(p)
+    # FILES marks where sandbox_command puts the files: after the two
+    # directories in memory, which would otherwise cover them.
+    args += ["--tmpfs", "/tmp", "--tmpfs", home, FILES]
+    files = []
+    try:
+        import pwd
+        u = pwd.getpwuid(os.getuid())
+        files.append(("/etc/passwd", f"{u.pw_name}:x:{u.pw_uid}:{u.pw_gid}::{home}:/bin/sh\n".encode(), "0644"))
+        files.append(("/etc/group", f"{u.pw_name}:x:{u.pw_gid}:\n".encode(), "0644"))
+    except (KeyError, ImportError):
+        pass
+    record = []
+    for rel, data, note in home_files(h, os.environ.get("HOME", "")):
+        files.append((os.path.join(home, rel), data, "0600"))
+        record.append(f"home-file: {hashlib.sha256(data).hexdigest()}  {rel}{note}")
+    # The project is never shown, whole or in part; nor the home as a whole,
+    # nor a directory that holds either. A program below the home is fine.
+    forbidden = [os.path.realpath(home), root, os.path.realpath(stage)]
+    binds, links, programs = [], [], []
+    for name in (h,) + (LEAN_PROGRAMS if role in LEAN_ROLES else ()):
+        if program_files(name, visible, forbidden, binds, links):
+            programs.append(name)
+    binds = sorted(set(binds))
+    binds = [b for b in binds if not inside(b, [x for x in binds if x != b])]
+    for b in binds:
+        args += ["--ro-bind", b, b]
+    for target, link in links:
+        if not inside(link, binds):
+            args += ["--symlink", target, link]
+    # Last: the root of the sandbox (the directories bwrap made for the
+    # mounts above) is read-only too.
+    args += ["--bind", stage, stage, "--remount-ro", "/", "--chdir", stage]
+    elan = [b for b in binds if os.path.isdir(os.path.join(b, "toolchains"))]
+    if elan and "ELAN_HOME" not in env:
+        args += ["--setenv", "ELAN_HOME", elan[0]]
+    record = [f"sandbox-ro: {' '.join(ro + binds)}",
+              f"sandbox-home: tmpfs {home}"] + (record or ["home-file: none"])
+    return args, files, record, programs
+
+def sandbox_command(bwrap, args, files):
+    """(the bwrap command up to `--`, the descriptors to pass): each file is
+    held in memory and read by bwrap from a descriptor, so no copy of a
+    credential is written to a disk."""
+    put, fds = [], []
+    for dest, data, mode in files:
+        try:
+            fd = os.memfd_create("cc-actor")
+        except (AttributeError, OSError):
+            t = tempfile.TemporaryFile()
+            fd = os.dup(t.fileno())
+            t.close()
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view):]
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.set_inheritable(fd, True)
+        fds.append(fd)
+        put += ["--perms", mode, "--file", str(fd), dest]
+    i = args.index(FILES)
+    return [bwrap] + args[:i] + put + args[i + 1:] + ["--"], fds
+
+def plain_reason(text):
+    text = re.sub(r"[^ -~]", " ", text.strip().split("\n")[-1] if text.strip() else "")
+    return re.sub(r"\s+", " ", text).strip()[:160]
+
+def sandbox(h, role, stage, env):
+    """Probe, then plan. Returns (bwrap, args, files, record lines) when a
+    session of this role can run in the sandbox; raises NoSandbox(reason)."""
+    bwrap = shutil.which("bwrap")
+    if not bwrap:
+        raise NoSandbox("bwrap is not installed")
+    def run(cmd, fds=()):
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=env,
+                                  stdin=subprocess.DEVNULL, pass_fds=fds, cwd="/")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise NoSandbox(f"bwrap did not run ({type(e).__name__})")
+        finally:
+            for fd in fds:
+                os.close(fd)
+    r = run([bwrap, "--ro-bind", "/", "/", "true"])
+    if r.returncode != 0:
+        raise NoSandbox("bwrap cannot create a namespace: " + (plain_reason(r.stderr) or f"exit {r.returncode}"))
+    args, files, record, programs = sandbox_plan(h, role, stage, env)
+    # The sandbox of this session, with a command that only checks that the
+    # programs resolve in it and that the stage is the one place to write.
+    cmd, fds = sandbox_command(bwrap, args, files)
+    check = ('for p in "$@"; do command -v "$p" >/dev/null || { echo "$p does not resolve in the sandbox" >&2; exit 1; }; done; '
+             ': >.cc-probe && rm .cc-probe')
+    r = run(cmd + ["sh", "-c", check, "sh"] + programs, fds)
+    if r.returncode != 0:
+        raise NoSandbox("bwrap cannot build the sandbox: " + (plain_reason(r.stderr) or f"exit {r.returncode}"))
+    v = run([bwrap, "--version"])
+    version = plain_reason(v.stdout).replace("bubblewrap ", "") if v.returncode == 0 else "?"
+    return bwrap, args, files, [f"sandbox-bwrap: {bwrap} {version or '?'}"] + record
+
+def session_env(h, role, stage):
+    env = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "USER") if k in os.environ}
+    env["TMPDIR"] = os.path.join(stage, ".tmp")
+    env.update({k: v for k, v in os.environ.items() if k.startswith(PROVIDERS)})
+    if role in LEAN_ROLES and os.environ.get("ELAN_HOME"):
+        # Where elan keeps its toolchains, when that is not ~/.elan.
+        env["ELAN_HOME"] = os.environ["ELAN_HOME"]
+    if h == "claude":
+        # Auto-memory gives the session a directory under ~/.claude/projects/
+        # to write to: outside the stage, so a breach for following the
+        # harness. The name is read from the claude 2.1.339 binary.
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+    return env
+
+def sandbox_probe(args):
+    if len(args) != 1 or args[0] not in ROLES:
+        usage()
+    h = harness()
+    if h not in ("claude", "opencode"):
+        die(f"no-fresh-context: the harness {h or '<none>'} cannot start a code-blind session")
+    tmpdir = os.environ.get("TMPDIR") or "/tmp"
+    try:
+        stage = os.path.realpath(tempfile.mkdtemp(prefix="cc-stage.", dir=tmpdir))
+    except OSError as e:
+        die(f"cannot create a stage under {tmpdir}: {e.strerror}")
+    try:
+        os.makedirs(os.path.join(stage, ".tmp"))
+        _, _, _, record = sandbox(h, args[0], stage, session_env(h, args[0], stage))
+        print("sandbox: yes")
+        for l in record:
+            print(l)
+        code = 0
+    except NoSandbox as e:
+        print(f"sandbox: no ({e})")
+        code = 1
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    sys.exit(code)
+
+# --------------------------------------------------------------------------
+
+def start(args):
+    if len(args) < 2 or args[0] not in ROLES:
+        usage()
+    role, prefix = args[0], args[1]
+    flags = set(args[2:])
+    allowed = {"screener": {"--candidate"}, "intent-author": set(),
+               "model-author": {"--candidate", "--no-model"}, "model-auditor": {"--candidate"}}[role]
+    if flags - allowed or len(flags) != len(args[2:]):
+        usage()
+    p = P(prefix)
+    h = harness()
+    if h not in ("claude", "opencode"):
+        die(f"no-fresh-context: the harness {h or '<none>'} cannot start a code-blind session")
+    commit = pin()
+    if not commit:
+        die("no-skill-pin: no commit of this project holds config/skills/cleanroom-sl/SKILL.md")
+    busy = uncollected(p, role)
+    if busy:
+        die(f"{busy} is not collected yet: run bin/cc-actor.sh status/collect {busy} {prefix}")
+    model = os.environ.get("CC_OPENCODE_MODEL", "") if h == "opencode" else ""
+    if re.search(r"[\x00-\x1f\x7f]", model):
+        die("CC_OPENCODE_MODEL holds a control character", 2)
+    tmpdir = os.environ.get("TMPDIR") or "/tmp"
+    if not os.path.isdir(tmpdir):
+        die(f"TMPDIR {tmpdir} is not a directory")
+    try:
+        stage = tempfile.mkdtemp(prefix="cc-stage.", dir=tmpdir)
+    except OSError as e:
+        die(f"cannot create a stage under {tmpdir}: {e.strerror}")
+    stage = os.path.realpath(stage)
+    if git("rev-parse", cwd=stage).returncode == 0:
+        shutil.rmtree(stage, ignore_errors=True)
+        die(f"the stage {stage} is inside a git work tree; set TMPDIR outside every repository")
+    d = os.path.dirname(stage)
+    while True:
+        held = [n for n in INSTRUCTION_NAMES if os.path.lexists(os.path.join(d, n))]
+        if held:
+            shutil.rmtree(stage, ignore_errors=True)
+            die(f"the stage {stage} is under {d}, which holds {held[0]}: a harness may load it; "
+                "set TMPDIR under a directory with no instruction file above it")
+        if d == os.path.dirname(d):
+            break
+        d = os.path.dirname(d)
+    def stage_file(name, data):
+        path = os.path.join(stage, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data if isinstance(data, bytes) else data.encode())
+    candidate = "--candidate" in flags
+    outline_src = p.cand("outline") if candidate else p.outline
+    arch_src = p.cand("architecture") if candidate else p.architecture
+    sources_sha = "-"
+    staged_model = "-"
+    root_real = os.path.realpath(".")
+    try:
+        if role == "screener":
+            if not os.path.isfile(outline_src):
+                raise SystemExit(f"no outline {outline_src}")
+            shutil.copyfile(outline_src, os.path.join(stage, "outline.json"))
+        elif role == "intent-author":
+            r = lint("--sources", prefix)
+            if r.returncode != 0:
+                raise SystemExit(f"bin/cc-lint.sh --sources failed: {r.stderr.strip()}")
+            listing = r.stdout
+            sources_sha = hashlib.sha256(listing.encode()).hexdigest()
+            lst = f"{p.repro}/intent-sources-{sources_sha[:12]}.txt"
+            if not os.path.isfile(lst):
+                with open(lst, "w") as f:
+                    f.write(listing)
+            for line in listing.split("\n"):
+                m = re.match(r"^([0-9a-f]{64})  (.+)$", line)
+                if m:
+                    # A source stays under sources/: its path is relative, has
+                    # no `..`, and resolves inside the project.
+                    rel = os.path.normpath(m.group(2))
+                    real = os.path.realpath(rel)
+                    if os.path.isabs(rel) or rel.split(os.sep)[0] == ".." or \
+                            not real.startswith(root_real + os.sep) or sha_file(rel) != m.group(1):
+                        raise SystemExit(f"the source {m.group(2)} is absolute, leaves the project "
+                                         "or changed: not staged (toe.json source_dir must be a "
+                                         "directory of the project)")
+                    dst = os.path.join(stage, "sources", rel)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copyfile(rel, dst)
+                    if sha_file(dst) != m.group(1):
+                        raise SystemExit(f"the source {rel} changed while it was staged")
+            rows = [r for r in barrier_rows(p) if r["file"] == "architecture"]
+            if rows and rows[-1]["approved_by"].startswith("rejected:"):
+                g = lint("--barrier", prefix, "--candidate")
+                found = [l for l in g.stdout.split("\n") if l.startswith(("FAIL C-B1", "FAIL C-B2"))]
+                if found:
+                    stage_file("lint-findings.txt", "\n".join(found) + "\n")
+        else:
+            for src, name in ((outline_src, "outline.json"), (arch_src, "architecture.md")):
+                if not os.path.isfile(src):
+                    raise SystemExit(f"no {src}")
+                shutil.copyfile(src, os.path.join(stage, name))
+            if role == "model-author" and "--no-model" not in flags:
+                choice = None
+                if not candidate and os.path.isdir(p.next):
+                    if logged_product(p, ("model-author",), sha_dir(p.next)):
+                        choice = p.next
+                    else:
+                        print(f"cc-actor: {p.next}/ is not the product of a collected model author: "
+                              "not staged", file=sys.stderr)
+                if choice is None and os.path.isdir(p.formal):
+                    if record_author(p):
+                        choice = p.formal
+                    else:
+                        print(f"cc-actor: {p.formal}/ does not have the digest its model author's log "
+                              "records (or has no AUDIT.md): not staged", file=sys.stderr)
+                if choice:
+                    staged_model = stage_model(choice, os.path.join(stage, "model"), "model/")
+                if candidate:
+                    changes = [f"outline: {k}" for k in outline_changes(p.outline, outline_src)] + \
+                              [f"architecture: {h_}" for h_ in arch_changes(p.architecture, arch_src)]
+                    stage_file("changes.txt", "".join(c + "\n" for c in changes))
+            if role == "model-auditor":
+                if not os.path.isdir(p.next) or not logged_product(p, ("model-author",), sha_dir(p.next)):
+                    raise SystemExit(f"{p.next}/ is not the product of a collected model author")
+                staged_model = stage_model(p.next, os.path.join(stage, "model"), "model/")
+                if not logged_product(p, ("model-author",), staged_model):
+                    raise SystemExit(f"{p.next}/ changed while it was staged")
+                # The model of record, on an update: staged only under the same
+                # digest check as model/; without AUDIT.md (the head names the
+                # actors of the old model, nothing the auditor needs).
+                if os.path.isdir(p.formal) and os.path.isfile(os.path.join(p.formal, "AUDIT.md")):
+                    if not record_author(p):
+                        raise SystemExit(f"{p.formal}/ does not have the digest its model author's log "
+                                         "records, or that log is a breach: previous/ not staged")
+                    stage_model(p.formal, os.path.join(stage, "previous"), "previous/")
+                    if not record_author(p):
+                        raise SystemExit(f"{p.formal}/ changed while it was staged")
+        for ref in REFS[role]:
+            stage_file(f".refs/{ref}", show(commit, f"{SKILL}/references/{ref}"))
+        if role in LEAN_ROLES:
+            r = git("ls-tree", "-r", "--name-only", commit, "config/skills/lean")
+            base = ".claude/skills/lean" if h == "claude" else ".opencode/skills/lean"
+            for f in r.stdout.decode().split("\n"):
+                if f:
+                    stage_file(os.path.join(base, os.path.relpath(f, "config/skills/lean")), show(commit, f))
+        lsp = shutil.which("lean-lsp-mcp") is not None
+        if h == "claude" and role in LEAN_ROLES:
+            servers = {"lean-lsp": {"command": "lean-lsp-mcp", "args": []}} if lsp else {}
+            stage_file(".mcp.json", json.dumps({"mcpServers": servers}) + "\n")
+        if h == "opencode":
+            perm = {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
+                    "subagent": "deny", "question": "deny", "experimental_image_generate": "deny"}
+            conf = {}
+            if role in LEAN_ROLES:
+                perm["shell"] = {"*": "deny"}
+                perm["shell"].update({c: "allow" for c in SHELL_EXACT})
+                perm["shell"].update({f"{c} *": "allow" for c in SHELL_PREFIXES})
+                if lsp:
+                    conf["mcp"] = {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}}
+            else:
+                perm["shell"] = "deny"
+            conf["permission"] = perm
+            stage_file("opencode.json", json.dumps(conf, indent=1) + "\n")
+        prompt = show(commit, f"{SKILL}/references/prompts/{role}.md").decode().replace("{{STAGE}}", stage)
+        stage_file(".prompt.md", prompt)
+        os.makedirs(os.path.join(stage, ".tmp"), exist_ok=True)
+        inputs = {n: (sha_file(os.path.join(stage, f)) if os.path.isfile(os.path.join(stage, f)) else "-")
+                  for n, f in (("outline", "outline.json"), ("architecture", "architecture.md"))}
+        staged_sha = staged_digest(stage)
+    except SystemExit as e:
+        shutil.rmtree(stage, ignore_errors=True)
+        die(str(e.code) if e.code else "staging failed")
+    except Exception as e:
+        # Nothing of a failed staging is left behind.
+        shutil.rmtree(stage, ignore_errors=True)
+        die(f"staging failed: {type(e).__name__}: {e}")
+    actor = next_actor(p, role)
+    os.makedirs(f"{p.repro}/prompts", exist_ok=True)
+    os.makedirs(f"{p.repro}/transcripts", exist_ok=True)
+    with open(f"{p.repro}/prompts/{actor}.md", "w") as f:
+        f.write(prompt)
+    env = session_env(h, role, stage)
+    try:
+        bwrap, sb_args, sb_files, sb_record = sandbox(h, role, stage, env)
+        sb_state = "yes"
+    except NoSandbox as e:
+        bwrap, sb_state, sb_record = None, f"no ({e})", []
+        print(f"cc-actor: warning: no sandbox ({e}): the session runs with the file system of "
+              "this user" + ("; its barrier log is UNVERIFIED at best (R-SANDBOX)" if role in LEAN_ROLES
+                             else "") + " (launch record: sandbox)", file=sys.stderr)
+    user_sha, found = user_files(env.get("HOME", ""), h, stage)
+    if bwrap:
+        # The HOME of the sandbox is empty but for the home-file lines: the
+        # files of the host are listed for information and cap nothing.
+        user_sha = "not-exposed"
+        user_record = [f"user-file-not-exposed: {d}  {n}" for d, n in found]
+    else:
+        # Decided by the user on 2026-12-09: a warning, never a refusal; the
+        # recorded digest caps the cleanroom verdict (R-USERFILES).
+        user_record = [f"user-file: {d}  {n}" for d, n in found]
+        for _, n in found:
+            print(f"cc-actor: warning: ~/{n} exists: a harness loads it into the session without a "
+                  "tool call, and no barrier log can show it (launch record: user-instructions; "
+                  "the cleanroom verdict is capped, R-USERFILES)", file=sys.stderr)
+    if h == "claude" and role not in LEAN_ROLES:
+        cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
+               "--tools", "Read,Write,Edit,Glob,Grep", "--restricted", "--strict-mcp-config",
+               "--permission-mode", "acceptEdits", "--disable-slash-commands",
+               "--no-session-persistence", "--permission-prompts", "none"]
+    elif h == "claude":
+        cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
+               "--tools", "Read,Write,Edit,Glob,Grep,Bash", "--strict-mcp-config",
+               "--mcp-config", ".mcp.json", "--permission-mode", "acceptEdits",
+               "--allowedTools", *[f"Bash({c})" for c in SHELL_EXACT if c not in SHELL_PREFIXES],
+               *[f"Bash({c}:*)" for c in SHELL_PREFIXES], "mcp__lean-lsp__*",
+               "--disable-slash-commands", "--no-session-persistence", "--permission-prompts", "none"]
+    else:
+        cmd = ["opencode", "run", "--standalone", "--format", "json", "--auto"] + \
+              (["-m", model] if model else []) + [prompt]
+    transcript = os.path.abspath(f"{p.repro}/transcripts/{actor}.jsonl")
+    # The wrapper writes the exit status into the stage; no path of the
+    # project reaches the session's environment or its arguments.
+    # In the sandbox the same command runs under bwrap; the wrapper stays
+    # outside and still writes the exit status into the stage.
+    fds = []
+    if bwrap:
+        prefix, fds = sandbox_command(bwrap, sb_args, sb_files)
+        cmd = prefix + cmd
+    wrapper = ["sh", "-c", '"$@" </dev/null; echo $? >.exit.tmp; mv .exit.tmp .exit', "sh"] + cmd
+    with open(transcript, "wb") as out, open(transcript[:-len(".jsonl")] + ".err", "wb") as err:
+        proc = subprocess.Popen(wrapper, cwd=stage, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=err, start_new_session=True, env=env, pass_fds=fds)
+    for fd in fds:
+        os.close(fd)
+    with open(launch_path(p, actor), "w") as f:
+        f.write(f"actor: {actor}\nproduct: {PRODUCT[role]}\nstage: {stage}\npid: {proc.pid}\n"
+                f"started: {now()}\npin: {commit}\nmodel: {model or 'default'}\n"
+                f"harness: {h}\nsources: {sources_sha}\ncandidate: {'yes' if candidate else 'no'}\n"
+                f"outline-sha256: {inputs['outline']}\narchitecture-sha256: {inputs['architecture']}\n"
+                f"staged-model: {staged_model}\nstaged-sha256: {staged_sha}\n"
+                f"prompt-sha256: {hashlib.sha256(prompt.encode()).hexdigest()}\n"
+                f"user-instructions: {user_sha}\n" + "".join(l + "\n" for l in user_record)
+                + f"sandbox: {sb_state}\n" + "".join(l + "\n" for l in sb_record))
+    print(actor)
+    sys.exit(0)
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return True
+
+def state(p, actor, rec):
+    if "collected" in rec:
+        return "ended"
+    stage = rec.get("stage", "")
+    if os.path.isfile(os.path.join(stage, ".exit")):
+        return "ended"
+    pid = int(rec.get("pid", "0") or 0)
+    if not os.path.isdir(stage) or not pid or not alive(pid):
+        # The session may have written .exit between the two tests.
+        return "ended" if os.path.isfile(os.path.join(stage, ".exit")) else "dead"
+    t = f"{p.repro}/transcripts/{actor}.jsonl"
+    limit = float(os.environ.get("CC_ACTOR_DEAD_MINUTES", "60")) * 60
+    last = os.path.getmtime(t) if os.path.exists(t) else os.path.getmtime(launch_path(p, actor))
+    if time.time() - last > limit:
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except OSError:
+            pass
+        return "dead"
+    return "running"
+
+def kill_session(rec, stage):
+    """Kill what is left of an ended session: the processes whose session id
+    is the recorded pid and whose working directory is still in the stage.
+    Both are checked, so a pid that was reused since is not touched."""
+    try:
+        sid = int(rec.get("pid", "0") or 0)
+    except ValueError:
+        return
+    if sid <= 1 or not stage or not os.path.isdir("/proc"):
+        return
+    for n in os.listdir("/proc"):
+        if not n.isdigit():
+            continue
+        try:
+            with open(f"/proc/{n}/stat") as f:
+                fields = f.read().rsplit(")", 1)[-1].split()
+            cwd = os.path.realpath(os.readlink(f"/proc/{n}/cwd"))
+        except OSError:
+            continue
+        if len(fields) > 3 and fields[3] == str(sid) and (cwd + "/").startswith(stage.rstrip("/") + "/"):
+            try:
+                os.kill(int(n), signal.SIGKILL)
+            except OSError:
+                pass
+
+def status(args):
+    if len(args) not in (2, 4) or (len(args) == 4 and args[2] != "--wait"):
+        usage()
+    actor, p = args[0], P(args[1])
+    rec = read_launch(p, actor)
+    if len(args) == 4 and not re.fullmatch(r"\d{1,7}", args[3]):
+        usage()
+    wait = int(args[3]) if len(args) == 4 else 0
+    end = time.time() + wait
+    s = state(p, actor, rec)
+    while s == "running" and time.time() < end:
+        time.sleep(min(5, max(0.1, end - time.time())))
+        s = state(p, actor, rec)
+    print(s)
+    sys.exit(0)
+
+def incident_count(p, product, kind, actor):
+    """n of breach:<n> / dead:<n>: in a row for the product since the last
+    session collected without incident or the last acknowledgement."""
+    rows = barrier_rows(p)
+    last = None
+    for i, r in enumerate(rows):
+        if r["file"] == product and r["sha256"] == "-" and re.match(rf"^{kind}:[12]$", r["approved_by"]):
+            last = i
+    if last is None:
+        return 1
+    inc = rows[last]
+    for r in rows[last + 1:]:
+        if r["file"] == product and r["origin"] == "human" and r["approved_by"].startswith("human:") \
+                and r["actor"] == inc["actor"]:
+            return 1
+    inc_time = read_launch(p, inc["actor"]).get("collected", "") if os.path.isfile(launch_path(p, inc["actor"])) else ""
+    for f in os.listdir(p.repro):
+        m = re.match(r"^launch-(.+)\.txt$", f)
+        if not m or m.group(1) == actor:
+            continue
+        rec = read_launch(p, m.group(1))
+        c = rec.get("collected", "")
+        if rec.get("product") == product and c and c.split()[0] > inc_time.split(" ")[0] \
+                and c.split()[-1] in ("HELD", "UNVERIFIED"):
+            return 1
+    return min(int(inc["approved_by"].split(":")[1]) + 1, 2)
+
+def collect(args):
+    if len(args) != 2:
+        usage()
+    actor, p = args[0], P(args[1])
+    rec = read_launch(p, actor)
+    if "collected" in rec:
+        print(rec["collected"].split()[-1])
+        sys.exit(0)
+    role = actor.rsplit("-", 1)[0]
+    s = state(p, actor, rec)
+    if s == "running":
+        die(f"{actor} is still running")
+    stage = rec.get("stage", "")
+    if role not in ROLES or not stage:
+        die(f"the launch record of {actor} names no role or no stage", 2)
+    # An ended session may have left processes behind: nothing of its group
+    # runs while the transcript is digested and the product copied.
+    kill_session(rec, stage)
+    product = PRODUCT[role]
+    inside = {"screener": "outline.json", "intent-author": "architecture.md",
+              "model-author": "model", "model-auditor": "audit-body.md"}[role]
+    args_ = ["--barrier-log", actor, stage, f"{p.repro}/transcripts/{actor}.jsonl", inside,
+             "--format", rec.get("harness", "claude"), "--pin", rec.get("pin", "none")]
+    if role in LEAN_ROLES:
+        args_ += ["--mcp", "lean-lsp"]
+    # Without the sandbox the log of a Lean role is never HELD (R-SANDBOX);
+    # a launch record without the line is one of a session that had none.
+    args_ += ["--sandbox", "yes" if rec.get("sandbox") == "yes" else "no"]
+    r = lint(*args_)
+    log = r.stdout
+    failed = r.returncode != 0 or not re.search(r"(?m)^result: (HELD|UNVERIFIED|NOT-HELD)$", log)
+    if failed:
+        # No log could be computed. The session is not left uncollected (its
+        # role could never be started again) and its product is not used: it
+        # is recorded as DEAD, with what the launcher itself knows.
+        print(f"cc-actor: bin/cc-lint.sh --barrier-log failed for {actor} (exit {r.returncode}); "
+              f"the session is recorded as DEAD and its product is not used\n{r.stderr.strip()[-2000:]}",
+              file=sys.stderr)
+        t = f"{p.repro}/transcripts/{actor}.jsonl"
+        log = (f"actor: {actor}\nstage: {stage}\npin: {rec.get('pin', 'none')}\n"
+               f"transcript-sha256: {sha_file(t) if os.path.isfile(t) else 'none'}\n"
+               f"tool-calls: 0\nsandbox: {'yes' if rec.get('sandbox') == 'yes' else 'no'}\nresult: DEAD\n")
+    if not failed and re.search(r"(?m)^cap: R-SANDBOX$", log):
+        print(f"cc-actor: {actor} ran without the sandbox: R-SANDBOX: a Lean role ran without the "
+              "sandbox, so its log is UNVERIFIED at best", file=sys.stderr)
+    # What start staged for the session to read, hashed again: the launch
+    # record holds the digests taken at start, and the stage was writable
+    # since. A difference means the session may have read something else.
+    changed = []
+    if not failed and os.path.isdir(stage):
+        seen = parse_log_text(log)
+        for key, name, roles in (("outline-sha256", "outline.json", ROLES[:1] + LEAN_ROLES),
+                                 ("architecture-sha256", "architecture.md", LEAN_ROLES)):
+            f = os.path.join(stage, name)
+            if role in roles and rec.get(key, "-") != "-" and \
+                    (sha_file(f) if os.path.isfile(f) else "-") != rec[key]:
+                changed.append(name)
+        for key, name in (("staged-sha256", ".refs-and-skill"), ("prompt-sha256", ".prompt.md")):
+            if key in rec and seen.get(key) != rec[key]:
+                changed.append(name)
+        if changed:
+            print(f"cc-actor: the stage of {actor} changed after start ({', '.join(changed)}): "
+                  "the session is not attested", file=sys.stderr)
+            log = re.sub(r"(?m)^result: HELD$", "result: UNVERIFIED", log)
+    try:
+        code = int(open(os.path.join(stage, ".exit")).read().strip())
+    except (OSError, ValueError):
+        code = None
+    made = os.path.exists(os.path.join(stage, "answer.md" if role == "screener" else inside))
+    if role == "model-author" and made:
+        # A staged model that the session did not change is its input, not a product.
+        made = sha_dir(os.path.join(stage, inside)) != rec.get("staged-model", "-")
+    # A breach found in the transcript stays a breach. Otherwise a session
+    # that died, or that exited non-zero without leaving its product (the
+    # harness did not start, the account was refused), is DEAD.
+    breach = re.search(r"(?m)^result: NOT-HELD$", log) is not None
+    if not failed and not breach and (s == "dead" or (code not in (None, 0) and not made)):
+        log = re.sub(r"(?m)^result: .*$", "result: DEAD", log)
+    with open(f"{p.repro}/barrier-log-{actor}.txt", "w") as f:
+        f.write(log)
+    result = re.search(r"(?m)^result: (\S+)$", log).group(1)
+    date = today()
+    if result in ("NOT-HELD", "DEAD"):
+        kind = "breach" if result == "NOT-HELD" else "dead"
+        n = incident_count(p, product, kind, actor)
+        append_row(p, product, "-", "-", "-", actor, f"{kind}:{n}", date)
+    else:
+        src = os.path.join(stage, inside)
+        if role == "screener":
+            ans = os.path.join(stage, "answer.md")
+            first = ""
+            if os.path.isfile(ans):
+                shutil.copyfile(ans, f"{p.repro}/answer-{actor}.md")
+                first = open(ans, encoding="utf-8", errors="replace").readline().strip().lower()
+            judged = sha_file(src) if os.path.isfile(src) else "-"
+            if judged != "-":
+                if first == "accepted":
+                    append_row(p, "outline", judged, "code", "-", actor, "screener", date)
+                else:
+                    # No answer.md, or a first line that is neither verdict:
+                    # counted as a rejection (barrier.md, collect step 3).
+                    if first != "rejected":
+                        print(f"cc-actor: {actor} left no usable answer.md: counted as rejected",
+                              file=sys.stderr)
+                    rows = [x for x in barrier_rows(p) if x["file"] == "outline"]
+                    k = 0
+                    for x in reversed(rows):
+                        if x["approved_by"].startswith("rejected:"):
+                            k = int(x["approved_by"].split(":")[1])
+                            break
+                        if x["approved_by"] == "screener" or x["approved_by"].startswith("human:"):
+                            break
+                    append_row(p, "outline", judged, "code", "-", actor, f"rejected:{min(k + 1, 3)}", date)
+        if role != "screener" and not made:
+            print(f"cc-actor: {actor} left no product ({inside}): nothing is copied out and no "
+                  "row is appended", file=sys.stderr)
+        if role == "screener":
+            pass
+        elif role == "intent-author":
+            if os.path.isfile(src):
+                dst = f"{p.prefix}-architecture.next.md"
+                shutil.copyfile(src, dst)
+                append_row(p, "architecture", sha_file(dst), "documentation",
+                           rec.get("sources", "-"), actor, "-", date)
+        elif role == "model-author":
+            if os.path.isdir(src) and made:
+                if os.path.isdir(p.next):
+                    shutil.rmtree(p.next)
+                copy_tree(src, p.next)
+        else:
+            if os.path.isfile(src):
+                shutil.copyfile(src, f"{p.repro}/audit-body-{actor}.md")
+    shutil.rmtree(stage, ignore_errors=True)
+    with open(launch_path(p, actor), "a") as f:
+        if changed:
+            f.write(f"stage-changed: {' '.join(changed)}\n")
+        f.write(f"collected: {now()} {result}\n")
+    print(result)
+    sys.exit(0)
+
+argv = sys.argv[1:]
+if not argv:
+    usage()
+cmd, rest = argv[0], argv[1:]
+if not os.path.isfile(LINT_PATH):
+    die("run from the project root (bin/cc-lint.sh not found)", 2)
+{"start": start, "status": status, "collect": collect, "sandbox": sandbox_probe}.get(cmd, lambda a: usage())(rest)
+PYACTOR

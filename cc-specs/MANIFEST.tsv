@@ -1,0 +1,9 @@
+# awp CC:2022 corpus manifest (cc driver spec 4.2). One row per document; the id names text/<id>.txt.
+# All six are the CCMB edition (Revision 1, November 2022) from the Common Criteria portal; never the ISO/IEC 15408 or 18045 editions.
+id	kind	status	license	pages	sha256	source_name	title
+CC2022-P1	core	final	public	167	62cccce618919ea3458fa4bf701cbff5ecf908a6f89f43f9c87cfbf2563452f2	CC2022PART1R1.pdf	CC:2022 Part 1, Introduction and general model (CCMB-2022-11-001, Revision 1)
+CC2022-P2	core	final	public	297	16c853ad1ccf6eb10120726b15fe9ecfa95ac381f85d8edb84c12b0d0ecf1b01	CC2022PART2R1.pdf	CC:2022 Part 2, Security functional components (CCMB-2022-11-002, Revision 1)
+CC2022-P3	core	final	public	211	96d471dec3b1d79da2429dd71cbde379b31d6d866be8ae3e5b2b081d6846a5b8	CC2022PART3R1.pdf	CC:2022 Part 3, Security assurance components (CCMB-2022-11-003, Revision 1)
+CC2022-P4	core	final	public	26	fd57a19ef0f623fc8376c23a583fde47547c05ab634228269cebd3243af75e96	CC2022PART4R1.pdf	CC:2022 Part 4, Framework for the specification of evaluation methods and activities (CCMB-2022-11-004, Revision 1)
+CC2022-P5	core	final	public	39	c64f45dd82cfc6f8e4c289d4faad79f75e759f14e17c27b4c8cb2b69ff96daf6	CC2022PART5R1.pdf	CC:2022 Part 5, Pre-defined packages of security requirements (CCMB-2022-11-005, Revision 1)
+CEM2022	core	final	public	471	da5b991a457eb32040a15849bfe6d8da1870aef91f6b7255f767f0b186e89a83	CEM2022R1.pdf	CEM:2022, Evaluation methodology (CCMB-2022-11-006, Revision 1)

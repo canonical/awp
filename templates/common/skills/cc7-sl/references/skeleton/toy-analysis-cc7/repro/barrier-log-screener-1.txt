@@ -1,0 +1,9 @@
+actor: screener-1
+stage: /tmp/cc-stage.toy
+pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+prompt-sha256: 2feed6b2a00b1064897ba8a2dbc90e5283b971c907ba1953f33b073bfed78bea
+staged-sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+product-sha256: c4332e6850639e0f752e527199b17f31018d8fa509e53bb321978b3b52a1d2f0
+transcript-sha256: 7bd0addb828895a920972267d04ff6fb672e9eb4925fa43c7c3019c045b63ab1
+tool-calls: 4
+result: HELD

@@ -1,0 +1,5 @@
+# ETR Annex B, machine-readable
+sfr	tsfi	class	module_c	impl_unit	spm_theorem	discharge	plane	status
+FDP_TOY.1	TSFI-1	FDP	frame check	toy/main.c	Toy.accept_sound	proof	WP	TRACED
+FDP_TOY.2	TSFI-1	FDP	frame check	toy/main.c	-	test	EXEC	TRACED
+FDP_TOY.2	TSFI-1	FDP	checksum	toy/main.c	Toy.crcOracle	assumed	ASSUMED	KNOWN-GAP:GAP-ADV-1

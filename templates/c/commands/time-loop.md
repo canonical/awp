@@ -12,18 +12,20 @@ the deadline loop) and run it per that skill.
 `config/auto-wp.json` (what `auto-wp.py --driver` records) selects it, and every RMF-specific name
 below is read through this table. Without a `driver` key, assume `rmf`.
 
-| | `rmf` | `fips` |
-|---|---|---|
-| base command | `/rmf` | `/fips` |
-| report | `XXX-analysis-rmf-report.md` | `XXX-analysis-fips-report.md` |
-| gaps | `XXX-analysis-rmf-gaps.md` | `XXX-analysis-fips-gaps.md` |
-| feedback | `XXX-analysis-monitor-feedback-NN.md` | `XXX-analysis-fips-feedback-NN.md` |
-| linter | `bin/rmf-lint.sh` | `bin/fips-lint.sh` |
-| ranked item and scale | `RS#`, risk `High`/`Moderate`/`Low` | `VO#`, priority `P1`/`P2`/`P3` |
-| Plane W (WP) | Tier-1 untrusted-input `RS#` | `VO#` of class `zeroize`, `no-plain-ssp-out` |
-| Plane H (macsl system properties) | Tier-3 authorization/integrity `RS#` | `VO#` of the six system-level classes of `fips-sl/references/area-properties.md` |
-| outside both planes | — | `approved-only` (a call-graph check, not a WP proof) |
-| terminus | Authorizing Official | the owner of the protected information, or the agency's responsible authority (Ann. 13) |
+| | `rmf` | `fips` | `cc` |
+|---|---|---|---|
+| base command | `/rmf` | `/fips` | `/cc` |
+| report | `XXX-analysis-rmf-report.md` | `XXX-analysis-fips-report.md` | `XXX-analysis-cc7/READINESS.md`, then `XXX-analysis-cc7/ETR.md` |
+| gaps | `XXX-analysis-rmf-gaps.md` | `XXX-analysis-fips-gaps.md` | `XXX-analysis-cc7/GAPS.tsv` and `gaps/` |
+| feedback | `XXX-analysis-monitor-feedback-NN.md` | `XXX-analysis-fips-feedback-NN.md` | none: gap documents are the return path |
+| linter | `bin/rmf-lint.sh` | `bin/fips-lint.sh` | `bin/cc-lint.sh XXX-analysis-cc7` |
+| ranked item and scale | `RS#`, risk `High`/`Moderate`/`Low` | `VO#`, priority `P1`/`P2`/`P3` | the non-PASS rows of `.workunits.tsv`, in three tiers: closeable now, bounded engineering, fundamental |
+| Plane W (WP) | Tier-1 untrusted-input `RS#` | `VO#` of class `zeroize`, `no-plain-ssp-out` | catalogue rows of kinds K1, K3, K4 |
+| Plane H (macsl system properties) | Tier-3 authorization/integrity `RS#` | `VO#` of the six system-level classes of `fips-sl/references/area-properties.md` | catalogue rows of kind K2 |
+| outside both planes | — | `approved-only` (a call-graph check, not a WP proof) | K5 (configuration), K6 (architecture), and every row of the evaluation whose plane is `DOC` or `EXEC` |
+| terminus | Authorizing Official | the owner of the protected information, or the agency's responsible authority (Ann. 13) | none before the deadline; a human signs `SOFT-RESIDUAL.md` |
+
+**Under `driver: cc`, read `skills/time-loop/references/cc-cycle.md` first; where it differs from this file, it wins.**
 
 **Parse `$ARGUMENTS` (strip flags first):**
 - Treat any `--`-prefixed token as a non-positional **flag**; strip them out BEFORE computing the

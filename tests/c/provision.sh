@@ -61,7 +61,7 @@ autowp_egress_check "$BASE"
 note "step 1: packages"
 autowp_exec_root "$BASE" bash -c 'export DEBIAN_FRONTEND=noninteractive
     apt-get update -q
-    apt-get install -y -q git python3 tmux curl opam build-essential pkg-config \
+    apt-get install -y -q git python3 tmux curl bubblewrap opam build-essential pkg-config \
         libgtk-3-dev libgraphviz-dev graphviz libgtksourceview-3.0-dev \
         bear \
         autoconf automake autopoint gettext bison flex libtool \

@@ -119,12 +119,17 @@ cd framac-src
 dune build @install
 dune install --prefix "$(opam var prefix)" frama-c frama-c-wp frama-c-rtegen \
     frama-c-region frama-c-server qed
+cp .awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"
 cd ..
 ```
 
 WP is a dynamic plugin: after changing a patched file under `framac-src/`,
 `dune build @install` (and the `dune install` line) must run again, or the
 change is not in the binary that runs.
+
+The `cp` installs the patch stamp that `bin/fetch-sources.sh` wrote: the
+tool-identity gate `bin/framac-identity.sh` reads the installed copy, since
+`frama-c -version` prints the stock version whether or not the patches are in.
 
 ## 6. The macsl plugin (Plane H)
 

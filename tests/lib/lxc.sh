@@ -266,11 +266,17 @@ autowp_push() {
     lxc exec "$c" -- chown -R ubuntu:ubuntu "$dst"
 }
 
-# auto-wp.py alone is not enough: it reads templates/ next to itself.
+# auto-wp.py alone is not enough: it reads templates/ next to itself, and the
+# fips and cc drivers read the manifests of specs/ and cc-specs/. Only the
+# tracked files of the two corpora go in: never a document (.kb/fips-corpus.md,
+# .kb/cc-corpus.md).
 autowp_push_project() {
     local c=$1
     autowp_push "$c" "$AUTOWP_REPO" /home/ubuntu/auto-wp \
-        --exclude='*~' --exclude='__pycache__' auto-wp.py templates
+        --exclude='*~' --exclude='__pycache__' --exclude='*.pdf' \
+        --exclude='specs/pdf' --exclude='specs/text' --exclude='specs/checklist' \
+        --exclude='cc-specs/pdf' --exclude='cc-specs/text' \
+        auto-wp.py templates specs cc-specs
 }
 
 # Manifest of a directory tree (types, modes, link targets, sha256), for

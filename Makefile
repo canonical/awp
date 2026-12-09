@@ -12,7 +12,12 @@ PYTHON ?= python3
 OUT    := tests/out
 STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
 
-SCRIPTS := $(wildcard tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh)
+# The five scripts of the cc driver are checked with the test scripts; the
+# other template scripts are checked by tests/test_templates.py (bash -n).
+CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/cc-lint.sh \
+              templates/c/tools/bin/cc-baseline-verify.sh templates/c/tools/bin/cc-pre-push.sh \
+              templates/c/tools/bin/framac-identity.sh
+SCRIPTS := $(wildcard tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 
 .PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts \
         provision-c provision-rust smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \

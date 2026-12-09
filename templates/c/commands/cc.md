@@ -1,0 +1,324 @@
+---
+description: Run the cleanroom (English extraction, code-blind Lean model, WP enforcement) then the CC-EAL7-ready evaluation on a directory
+argument-hint: <source-dir> [artifact-prefix] [--from=<phase>] [--to=<phase>] [--dir=<subdir>] [--readiness-only] [--fresh] [--no-coq] [--machdep=<name>]
+---
+
+Run the `cc` campaign on the target directory: the **Three-Step Cleanroom Methodology** (English
+extraction, code-blind Lean model, WP enforcement), then the **CC-EAL7-ready process** (the Common
+Criteria CC:2022 evaluator workflow at EAL7 over the model, the pristine C and the ACSL/WP overlay).
+
+> This is a CC-EAL7-ready assessment, not a certification. No certificate is granted or implied: a
+> real certification requires a certification body working with a licensed evaluation facility.
+
+The skills this command drives, all under `config/skills/`:
+
+| Phase | Skill | Its references |
+|---|---|---|
+| 1, 2 (`extract`, `model`) | `cleanroom-sl` | `config/skills/cleanroom-sl/references/barrier.md` (the barrier policy, the launcher, the record), `outline-format.md`, `architecture-outline.md`, `model-authoring.md`, `prompts/` |
+| 3 (`enforce`) | `frama-c-launch`, then `lean-acsl-monitoring` driving `lean-acsl-sl` | `config/skills/lean-acsl-sl/references/obligation-kinds.md`, `config/skills/lean-acsl-monitoring/references/overlay-ledgers.md` |
+| 4, 5 (`evaluate`) | `cc7-sl`, with the evaluator knowledge of `cc-eal7` | `config/skills/cc7-sl/references/report-format.md` (every format, one home), `toe-profile.md`, `decisions.md`; `config/skills/cc-eal7/references/` |
+
+Under `/time-loop` this command is driven as `config/skills/time-loop/references/cc-cycle.md` says.
+
+**`/cc` itself neither commits nor pushes, and it never signs, sends, publishes or lands
+anything.** The checkpoint commit is `/time-loop`'s, and a push needs decision `H6` (see
+`config/skills/time-loop/references/cc-cycle.md`).
+
+## Resolve these placeholders first
+
+Parse the raw arguments `$ARGUMENTS`. **Any `--`-prefixed token is a flag and is stripped before the
+positionals are read** (value-bearing flags such as `--from=model` or `--dir=src/lib` carry their
+value after `=`; it is not a positional).
+
+- `DIR` = the **first** positional token: the source directory under analysis (may be nested). If
+  there is none, stop and ask which directory.
+- `PREFIX` = the **second** positional token if present, else a short **root-safe slug** of `DIR`
+  (replace `/` with `-`; `zephyr/kernel` -> `zephyr-kernel`). So `/cc toy toy-analysis` gives
+  DIR=`toy`, PREFIX=`toy-analysis`.
+- **Verify `DIR/` exists** (`ls -d DIR`); if not, stop and report rather than proceeding on a
+  mis-parsed path.
+- **Every artifact lives at the project root, never inside `DIR/`**, which stays pristine: the
+  baseline (`bin/cc-baseline-verify.sh`) pins it and the overlay must only add annotations to it.
+- Substitute `DIR` and `PREFIX` in every path below.
+
+## Flags
+
+The phases have names: `extract` (phase 1), `model` (phase 2), `enforce` (phase 3), `evaluate`
+(phases 4 and 5). Phase 0 always runs.
+
+| Flag | Effect |
+|---|---|
+| `--from=extract\|model\|enforce\|evaluate` | start at that phase and reuse what the earlier phases left. Default: `extract`. It is an error when the input of that phase is missing: `model` needs the two step-1 files; `enforce` and `evaluate` need a model (`record` or `adopted`) |
+| `--to=extract\|model\|enforce\|evaluate` | stop after that phase and report its gate. Default: `evaluate`. `--to` earlier than `--from` is an error |
+| `--readiness-only` | stop after phase R of phase 4, at `READINESS-DONE`. With `--from=evaluate` it needs the model only: the overlay may be absent (`overlay_dir` is then `null`) and the tool-identity check is not required |
+| `--dir=<subdir>` | the scope of the campaign: a subdirectory of `DIR/`, recorded as `scope_dir` in `toe.json` on the first run. Later runs reuse the recorded value; a different value is an error without `--fresh`. Default: `.` |
+| `--fresh` (`--force` is a synonym: `/time-loop` forwards both) | skip the reuse decisions of phase 0 and run every requested phase again; the model is rebuilt by an Author B that is not given the old one, and promoted with `changed-modules: ALL`. It does not re-pin the baseline, and it never deletes `gaps/`, a `DECIDED` row, a row of `PREFIX-barrier.tsv`, or a file whose approval is a `human:` row |
+| `--no-coq`, `--machdep=<name>` | as in the other campaign commands: no escalation of hard goals to interactive Coq in phase 3; Frama-C's machine model for phase 3 (forwarded to `frama-c-launch`, which pins it in the onboarding package; the real build is still required) |
+
+`--linux` and `--full-tu` are **refused** with a message: `/cc` has no Linux-kernel onboarding profile.
+Any other unknown flag is refused the same way.
+
+**What the scope changes.** `--dir` gives a campaign a TOE smaller than `DIR/`, which EAL7 needs in
+practice. In phase 1 the function list and the outline cover the functions defined in files under
+`DIR/<subdir>`; the default boundary of decision `H1` is `DIR/<subdir>`; in phase 3 the onboarding
+still covers the real build of the whole of `DIR/`, the catalogue targets units under the scope, and
+a function outside the scope that the scope calls is a stub with a contract, hence a row of
+`tcb.tsv`. The baseline and the search for documentation cover the whole of `DIR/`.
+
+## Artifacts
+
+| Artifact | Written by | Kind |
+|---|---|---|
+| `PREFIX-fun.json` | phase 1, Author A | the outline |
+| `PREFIX-architecture.md` | phase 1, the intent author; or a human | the architectural intent |
+| `PREFIX-barrier.tsv` | `bin/cc-actor.sh` and the coordinator; a human for `human:` rows | the barrier record |
+| `PREFIX-intent/` | a human, optional | documents a human supplies as sources of intent |
+| `PREFIX-fun.next.json`, `PREFIX-architecture.next.md`, `PREFIX-formal.next/` | phases 1 and 2, a model change | candidates; none is ever read as a file of record |
+| `PREFIX-formal/` | phase 2, by promotion; or a human, for an adopted model | the Lake project |
+| `PREFIX-formal.rejected/` | the coordinator | a model set aside after a breach, or a replaced adopted model: kept for a human, never staged, enforced or evaluated |
+| `PREFIX-acsl/` | phase 3 | the overlay, with `catalogue.tsv`, `tcb.tsv`, `verdicts.tsv`, `scripts/`, `patches/` (the name of the other drivers, so `bin/ledger` and `bin/check-delivery` find it) |
+| `PREFIX-found-issues.md` | phase 3 and phase 4 | consolidated |
+| `PREFIX-cc7/` | phases 0, 4, 5 | the evaluation's write target (`toe.json`, `DECISIONS.md`, `GAPS.tsv`, `gaps/`, `repro/`, the reports) |
+
+**The state of the model** is one word, printed by `bin/cc-lint.sh --state PREFIX` (`model:`):
+`record` when `PREFIX-barrier.tsv` exists and `PREFIX-formal/AUDIT.md` starts with the computed head
+(the *model of record*); `adopted` when `PREFIX-formal/` exists and there is no
+`PREFIX-barrier.tsv` (a model made elsewhere); `none` otherwise.
+
+---
+
+## Phase 0 — reconcile and preflight
+
+The campaign is resumable and idempotent. In order:
+
+1. Create `PREFIX-cc7/` if needed, with `gaps/`, `repro/` and a `GAPS.tsv` that holds its header
+   (`report-format.md`). On the first run pin the baseline with
+   `bin/cc-baseline-verify.sh --pin PREFIX DIR` and store the printed `baseline` object in
+   `toe.json`. On later runs `bin/cc-baseline-verify.sh PREFIX` must exit 0 (hold reason
+   `baseline`). A baseline is pinned once: `--fresh` does not re-pin, and a campaign on a changed
+   source tree uses a new prefix.
+2. **Recover.** If `PREFIX-cc7/repro/promotion.txt` exists, complete the promotion
+   (`config/skills/cleanroom-sl/references/barrier.md`, *Promoting a model*). For each launch record
+   `PREFIX-cc7/repro/launch-<actor>.txt` without a `collected:` line, run
+   `bin/cc-actor.sh status ACTOR PREFIX` and, unless the session is still running,
+   `bin/cc-actor.sh collect ACTOR PREFIX`. Candidates are kept: a step that spans several runs
+   resumes from them.
+3. **The push guard.** Run `bin/cc-pre-push.sh --install`, then `bin/cc-pre-push.sh --check`, and
+   store the answer in `toe.json` (`push_guard`: `EFFECTIVE`, `INEFFECTIVE` or `NO-REPOSITORY`). A
+   guard that is not `EFFECTIVE` blocks no phase of `/cc`, which never pushes; the report says so in
+   its first lines.
+4. Write or update `toe.json` (`config/skills/cc7-sl/references/toe-profile.md`): the computed keys
+   are pasted from `bin/cc-lint.sh --state PREFIX`; `barrier` is the path of the barrier file, or
+   `null` when there is none. Create `DECISIONS.md` if needed and add every `H#` row that is
+   missing, at `PENDING` (a human may have written the file before the first run). Add the missing
+   `H3.<n>` rows for the home lines of `IDEALIZATIONS.md` and refresh the digest of those that are
+   not `DECIDED`. **Never change a `DECIDED` row**, and never write one.
+5. **The record, when the model is `record`.** Run `bin/cc-lint.sh --barrier PREFIX` and
+   `bin/cc-lint.sh --audit PREFIX`. A step-1 file that no longer has an approved row, or a model
+   whose digest is not the recorded one (a `mismatch` line), was edited outside the process: it is
+   restored from the last commit when the committed version has the recorded digest; otherwise the
+   hold is `record-mismatch`. A breach shown by either command is handled as `barrier.md` says (*A
+   breach is a gate*): the model is set aside to `PREFIX-formal.rejected/` and rebuilt.
+6. The checks each requested phase needs:
+
+   | Check | Needed by | Hold reason when it fails |
+   |---|---|---|
+   | the skill of the phase is installed (`config/skills/<name>/SKILL.md`) | each phase, for its own skill | `missing-skill:<name>` |
+   | `bin/framac-identity.sh` exits 0 | `enforce`; `evaluate` without `--readiness-only` | `tool-identity:<suffix>` |
+   | `cc-specs/text/` holds `CC2022-P3`, `CC2022-P5` and `CEM2022` | `evaluate` | `corpus:<ids>` |
+
+   A failed check does not stop the phases that do not need it: `/cc` runs every requested phase
+   that precedes the first blocked one, then ends at `PREFLIGHT-HOLD`. A run with `--to=model`
+   needs neither the corpus nor Frama-C. Store the identity line of `bin/framac-identity.sh` in
+   `PREFIX-cc7/repro/tool-identity.txt` and in `toe.json` (`tool_identity`). A missing corpus text
+   is fixed with `cc-specs/import-cc-specs.py <directory holding the PDFs>` (see
+   `cc-specs/README.md`); its ids go to `corpus_missing`.
+7. Store the holds found in steps 1, 5 and 6 and by the barrier gate in `toe.json` (`hold`, in the
+   order of the hold table below), replacing the previous list: a hold that is not found again is
+   lifted.
+8. Decide, per phase, `reuse`, `continue` or `(re)generate`, and **say so up front**. A phase is
+   reused when its output exists and passes its gate:
+
+   | Phase | Reused when | Otherwise |
+   |---|---|---|
+   | 1 | `bin/cc-lint.sh --outline PREFIX-fun.json --functions PREFIX-cc7/repro/functions.txt` (with `--exclude PREFIX-cc7/repro/functions-excluded.txt` once that list exists) exits 0, `bin/cc-lint.sh --barrier PREFIX` exits 0, and no open gap document addressed to `cleanroom-sl` is due (one that carries a `**Waiting:**` line for the current inputs is not due) | with a model of record and a due gap: `continue`, the model-change transaction of `barrier.md`. Without a model: (re)generate, resuming from the files and launch records that exist |
+   | 2 | `lake build` is green in `PREFIX-formal/` and, for a model of record, `bin/cc-lint.sh --audit PREFIX` exits 0 and prints the digests of the two current step-1 files | input digests that differ: `continue`, a new Author B updates the model, which is promoted with the computed `changed-modules:`. A breach: regenerate |
+   | 3 | `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0 and no open gap document is addressed to `lean-acsl-monitoring` | `continue` on the `OPEN` rows and on those gaps |
+   | 4 | never as a whole | when `.workunits.tsv` exists: `continue` on the `PENDING` rows, the absent-evidence rows, the rows the open gaps name, and the rows of gaps closed since the last pass |
+
+**Adopting a model.** `/cc DIR PREFIX --from=evaluate` (or `--from=enforce`) on a prefix that has no
+`PREFIX-barrier.tsv` adopts a model made elsewhere. A human first gives the files the pinned names:
+`PREFIX-fun.json` (it must pass rules C-O0 to C-O2 of `bin/cc-lint.sh --outline`),
+`PREFIX-architecture.md` (any Markdown), `PREFIX-formal/` (a Lake project in which `lake build` is
+green) and, optionally, `PREFIX-acsl/`. `PREFIX-cc7/` is written by the run. Then `barrier` is `null`
+and the model is `adopted`: step 5 of phase 0, rules C-B0 to C-B7 and `--audit` are not run; an
+absent `IDEALIZATIONS.md` means no idealization; `cleanroom` is `NOT-ATTESTED` and cap `R-CLEANROOM`
+applies (`config/skills/cc7-sl/references/decisions.md`). Without `catalogue.tsv` in the overlay,
+step 3 is not DONE and the evaluation records the proofs as absent evidence. `--from=extract` or
+`--from=model` on an adopted model is an error without `--fresh`, which moves it to
+`PREFIX-formal.rejected/`.
+
+**A step that needs a code-blind actor** (the screener, the intent author, Author B, the model
+auditor) is always `bin/cc-actor.sh start ROLE PREFIX`, a wait, `bin/cc-actor.sh collect ACTOR PREFIX`
+(`barrier.md`, *Launching a code-blind actor*). **Never a sub-agent of this session**, and the
+coordinator writes no word that the session reads. The session runs in the background and can last
+hours. `/cc` waits with `bin/cc-actor.sh status ACTOR PREFIX --wait 540`, repeated; run by
+`/time-loop`, it stops waiting when the cycle's time box ends and ends at `PHASE-INCOMPLETE:<phase>`
+with the first report line `waiting: <actor>`. The next run collects in phase 0. A phase starts no
+session while a launch record of that role is not collected. Under the harnesses `copilot` and `none`
+there is no fresh context: `BARRIER-HOLD`, `no-fresh-context`. `start` also exits 1, with its reason
+on stderr, when the stage would lie in a git work tree or under a directory that holds an instruction
+file of a harness (set `TMPDIR` elsewhere), and when a source of intent leaves the project. The log
+is strict by design (`barrier.md`, *The record*): a Lean role that runs any shell command but the
+few its prompt lists ends `NOT-HELD`, and that is a breach like any other, not a fault to work around.
+
+**The sandbox.** `start` runs every code-blind session inside `bwrap` (`barrier.md`, *The sandbox*):
+the session's file system holds its stage, the system, the harness and, for a Lean role, the Lean
+toolchain, and no file of the project or of the user's home. The launch record says `sandbox: yes`
+and lists what was shown. When the sandbox cannot be built (`bwrap` missing, user namespaces
+refused), **this is not a hold**: the session runs as it would without it, the launch record says
+`sandbox: no (<reason>)`, and the barrier log of a Lean role is `UNVERIFIED` at best with
+`cap: R-SANDBOX`. The model is then used, `--audit` prints `sandbox: no`, `cleanroom` is
+`NOT-ATTESTED` and the caps `R-CLEANROOM` and `R-SANDBOX` apply. Run
+`bin/cc-actor.sh sandbox model-author` in phase 0 before the first session; when it prints
+`sandbox: no (…)`, put that line first in the report of the run, with what a human supplies:
+the `bubblewrap` package (`.workshop/autowp-packages/hooks/setup-base` installs it; then
+`workshop refresh`) or a container that allows unprivileged user namespaces. Never work around it:
+the coordinator sets no variable and edits no record to make a session count as sandboxed.
+
+**The user's own files.** `start` never refuses a launch because an instruction or settings file of
+the user's account exists (`~/.claude/CLAUDE.md`, `~/.claude/settings.json`,
+`~/.config/opencode/opencode.json` and the others `barrier.md` lists). In the sandbox they are not
+shown to the session and the launch record says `user-instructions: not-exposed`. Without it `start`
+warns on stderr and the record holds one `user-file: <sha256>  <path>` line each under a
+`user-instructions:` digest: the session is used, `--audit` prints `records: R-USERFILES`, `cleanroom`
+is `NOT-ATTESTED` and the cap `R-USERFILES` applies, for any of the four roles. A `stage-changed:`
+line, which `collect` writes when a stage was edited after `start`, does the same under the name
+`R-STAGE`. Report both with the actor and the lines; never edit a launch record.
+
+## Phase 1 — English Extraction (code visible, no math)
+
+Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-format.md` and
+`architecture-outline.md`.
+
+1. The coordinator extracts the function list **mechanically**, not through Author A: the names of
+   the functions defined in files under the scope, `sort -u`, one per line, in
+   `PREFIX-cc7/repro/functions.txt`, for example
+   `ctags -x --c-kinds=f -R DIR/<subdir> | awk '{print $1}' | sort -u`. That command needs Universal
+   Ctags (`ctags --version` names it); another `ctags`, such as the one of Emacs, prints nothing and
+   exits 0, so check that the list is not empty (rule C-O3 fails on an empty list). Where Universal
+   Ctags is absent, use an equivalent mechanical extraction (a parser or a compiler's symbol
+   listing), never Author A. The
+   tool does not know the build configuration, so the list can hold names the build leaves out (code
+   under `#if 0`, an unbuilt port, tests), and on the first pass Author A describes them all. Once
+   the build of phase 3 has shown which names are left out, they go to
+   `PREFIX-cc7/repro/functions-excluded.txt`, and an outline entry for such a name is allowed and not
+   required (rule C-O3).
+2. Author A writes `PREFIX-fun.json`. It reads `DIR/` and writes no Lean, no ACSL and no intent.
+   Gate: `bin/cc-lint.sh --outline PREFIX-fun.json --functions PREFIX-cc7/repro/functions.txt` exits
+   0. The coordinator appends the outline's row of origin `code` to `PREFIX-barrier.tsv`.
+3. The screener (code-blind, `bin/cc-actor.sh start screener PREFIX`) accepts the outline, or
+   returns entries to rewrite; after a rejection Author A rewrites them and a new screener reads the
+   whole file again. Three rejections in a row are the hold `outline-rejected`.
+4. The intent author (code-blind) writes the candidate architecture from the admissible sources,
+   the output of `bin/cc-lint.sh --sources PREFIX`. Rules C-B1 and C-B2 are run on the candidate
+   (`bin/cc-lint.sh --barrier PREFIX --candidate`); when they pass it becomes
+   `PREFIX-architecture.md`. On a failure the coordinator appends a `rejected:<n>` row and a new
+   intent author tries again, three attempts in all (hold `intent-rejected`). A file that a human
+   wrote or approved is kept as it is. **Author A is never asked to write the intent.**
+5. Gate: `bin/cc-lint.sh --barrier PREFIX` exits 0; otherwise the command ends at `BARRIER-HOLD`.
+   When the gate prints `ROW` lines (missing `human:` approvals), report them for the human: **no
+   agent writes a `human:` row or sets a decision to `DECIDED`.**
+
+## Phase 2 — Code-Blind Formalization (code forbidden, math only)
+
+Author B (`bin/cc-actor.sh start model-author PREFIX`) is started with the two step-1 files and, on a
+`continue`, the model of record or its own work in progress. Its result leaves the stage only as
+`PREFIX-formal.next/` and only after the breach gate. The gates of step 2 run there, with the model
+auditor (`config/skills/cleanroom-sl/references/model-authoring.md`): `lake build` green with no
+`sorry`; `#print axioms` on every `[thm]` shows only `propext`, `Classical.choice`, `Quot.sound` and
+the axioms named in `IDEALIZATIONS.md`; every outline function has a contract and every architecture
+section a module; the auditor's body says `Auditor: PASS`; `bin/cc-lint.sh --audit PREFIX --model
+PREFIX-formal.next --actors "model-author-<n> model-auditor-<m>"` (exactly those two ids: the
+author whose log records the staged model, and its auditor) prints a head without a breach. When they pass, the directory is
+promoted to `PREFIX-formal/` (`barrier.md`, *Promoting a model*). When they do not, it is kept as work
+in progress and the command ends at `PHASE-INCOMPLETE:model`.
+
+## Phase 3 — Enforcement (code meets math)
+
+Run `frama-c-launch` for the onboarding (the real build, the preprocessing context, the overlay
+scaffold `PREFIX-acsl/`), then `lean-acsl-monitoring`, which drives `lean-acsl-sl` on each unit, leaf
+first. The build runs **out of tree or on a copy of `DIR/`**: an in-tree build that touches a tracked
+file would fail the baseline check and hold the campaign. The phase runs unsupervised as the two
+loaded skills say (pure WP, no EVA; a Timeout is unfinished work; parallel units each in their own
+worktree). There is no crosswalk and no feedback packet: the return path is the gap documents. Real
+defects and the residue that survives the refutation probe go to `PREFIX-found-issues.md`. Gate: the
+DONE of `lean-acsl-monitoring` — `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0
+(no catalogue row `OPEN`), `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits
+0 and no open gap document is addressed to it. A phase 3 that is not DONE does not stop phase 4: the
+evaluation records what is absent.
+
+## Phase 4 — the CC-EAL7-ready process
+
+First refresh `toe.json` from `bin/cc-lint.sh --state PREFIX` and the `H3.<n>` rows of `DECISIONS.md`:
+phase 0 ran before phases 1 to 3 changed them. Then run `cc7-sl`: **phase R**, which writes
+`READINESS.md`, the gap register and the frozen `.workunits.tsv` with `PENDING` rows (gate
+`bin/cc-lint.sh --phase R PREFIX-cc7`); then, unless the show-stopper was found (no boundary on which
+ADV_SPM.1 and ADV_FSP.6 are both reachable) or `--readiness-only` was given, **phase E**, which writes
+the verdict records, `ETR.md`, `traceability-matrix.tsv` and `cb-monitor-review.md`. Section 6 of the
+ETR is pasted from `bin/cc-lint.sh --rollup PREFIX-cc7`: the roll-up is computed, never declared. A
+later pass that changes no record and no computed verdict writes nothing and says "no delta".
+
+The evaluation writes only under `PREFIX-cc7/`. `DIR/`, the step-1 files, `PREFIX-formal/` and
+`PREFIX-acsl/` are read-only evidence for it; a finding that needs a change there leaves as a gap
+document addressed to that tree's own loop.
+
+## Phase 5 — the list for the human
+
+Write or update `SOFT-RESIDUAL.md`, run `bin/cc-lint.sh PREFIX-cc7`, and report: the roll-up, the
+lint result, the open decisions, **every `human:` row on record**, row `H6` when it is `DECIDED`, and
+the sign-off state. `bin/cc-lint.sh --delta PREFIX` lists trust that entered and regressions since
+`HEAD`; an `UNNAMED` line is reported first.
+
+## End states and holds
+
+| State | Kind | Reached when | What is left |
+|---|---|---|---|
+| `BARRIER-HOLD`, `PREFLIGHT-HOLD` | hold | a row of the hold table below applies; for a preflight hold, the phases before the blocked one have run | what the row names |
+| `PHASE-INCOMPLETE:<phase>` | end | phase 1 or 2 ended without passing its gate for a reason that is not a hold (a session still running, a model that does not build yet), or the run was `--to=enforce` and step 3 is not DONE | the next run continues the phase; nothing waits for a human |
+| `READINESS-DONE` | end | `--readiness-only`, or the show-stopper in phase R, and `bin/cc-lint.sh --phase R PREFIX-cc7` exits 0 | `PENDING` rows; the show-stopper, if any, is a `Blocker` row of `GAPS.tsv` |
+| `LOOP-DONE` | end | phase 5 ends: the ledger is complete; every finding is recorded in `PREFIX-found-issues.md`, routed by a gap document or named as a residual; `SOFT-RESIDUAL.md` lists what is left; `hold` is empty; and `bin/cc-lint.sh PREFIX-cc7` exits 0 | the list for the human |
+| `SIGNED` | end | a human ticked the sign-off line of `SOFT-RESIDUAL.md` | nothing the loop can do |
+
+`PHASE-INCOMPLETE:extract` and `:model` end the command, since the next phase has no input. An
+incomplete phase 3 inside a run that goes on to phase 4 is not an end state: the report's first line
+reads `enforcement: INCOMPLETE (<n> OPEN)` and the end state is the evaluation's. `LOOP-DONE` does not
+mean PASS; its lint condition is machine-checked, and the others are the coordinator's statement.
+`SIGNED` needs a human: no agent may tick the box, so the command reports the signature state and
+does not wait for it. A failing linter at the end of phase 5 is an error, reported with its findings.
+
+**The hold table.** This is the one statement of the holds; `barrier.md` and `cc-cycle.md` point to
+it. A hold is reported as a hold, never as progress and never as an error.
+
+| State | Reason | Raised when | A human supplies | Phases blocked |
+|---|---|---|---|---|
+| `BARRIER-HOLD` | the failed rule ids, for example `C-B6` | the barrier gate fails and no row below applies | the row the gate prints, or documentation | all |
+| `BARRIER-HOLD` | `outline-rejected` | the last three screeners rejected the outline; a run that finds `rejected:3` on the unchanged outline holds at once | a `human:` approval of the outline, or `--fresh` | all |
+| `BARRIER-HOLD` | `intent-rejected` | three intent authors in a row wrote a text that fails C-B1 or C-B2, and the source list is unchanged | documentation that states the intent, or an architecture with its `human:` row | all |
+| `BARRIER-HOLD` | `barrier-breach:<actor>` | two breaches in a row for one product | an inspection of the logs, then the acknowledgement row. Lines `tool Bash:<word>` alone are stray commands that the harness ran instead of refusing (`barrier.md`, *Launching a code-blind actor*): read the words | all |
+| `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot` or `none`, or two sessions in a row for one product ended `DEAD` | a supported harness; for dead sessions, the acknowledgement row | all |
+| `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills | a commit of the generated files | all |
+| `BARRIER-HOLD` | `record-mismatch` | an input or the model of record was edited outside the process and the last commit has no recorded version (phase 0, step 5) | the file as recorded, an approval of the new text, or `--fresh` | all |
+| `PREFLIGHT-HOLD` | `baseline` | `bin/cc-baseline-verify.sh PREFIX` fails | the pristine tree restored | all |
+| `PREFLIGHT-HOLD` | `missing-skill:<name>` | a skill is not installed | a project generated by a later `auto-wp.py` | `cleanroom-sl`: extract and model. `lean-acsl-sl`, `lean-acsl-monitoring`: enforce. `cc-eal7`, `cc7-sl`: evaluate |
+| `PREFLIGHT-HOLD` | `tool-identity:<suffix>` | `bin/framac-identity.sh` fails | the patched Frama-C | enforce, and phase E of evaluate |
+| `PREFLIGHT-HOLD` | `corpus:<ids>` | a required text is missing | the import of `cc-specs/import-cc-specs.py` | evaluate |
+
+A phase whose input is missing because an earlier phase is blocked is blocked too. Three things are
+not holds: a model change that failed (the gap waits with its `**Waiting:**` line and the run
+continues on the model of record); a `PHASE-INCOMPLETE` end; a push guard that is not effective.
+`hold` in `toe.json` lists every hold that stands; what `/time-loop` does with them is in
+`config/skills/time-loop/references/cc-cycle.md` (*Holds and waits*).
+
+A project generated before a skill existed holds with `missing-skill:<name>` for the phases that need
+it; the phases that do not still run (for example an adopted model evaluated with `--from=evaluate`).

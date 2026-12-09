@@ -32,8 +32,8 @@ set -e
 printf '%s\n' "$out" | sed 's/^/    | /'
 if [ "$rc" -ne 0 ]; then
     fail C2.1 "auto-wp.py --c foobar exited $rc"
-elif ! grep -qx '  skills:   23' <<<"$out"; then
-    fail C2.1 "output lacks 'skills:   23'"
+elif ! grep -qx '  skills:   28' <<<"$out"; then
+    fail C2.1 "output lacks 'skills:   28'"
 elif ! grep -qx '  commands: 3' <<<"$out"; then
     fail C2.1 "output lacks 'commands: 3'"
 else
@@ -131,8 +131,8 @@ if [ "$fips_rc" -ne 0 ]; then
     fail C2.6 "auto-wp.py --driver fips --level 2 exited $fips_rc"
 elif ! grep -qxF '  driver:   fips (FIPS 140-3 level 2)' <<<"$fips_out"; then
     fail C2.6 "output lacks the fips driver line"
-elif ! grep -qxF '  skills:   23' <<<"$fips_out"; then
-    fail C2.6 "output lacks 'skills:   23'"
+elif ! grep -qxF '  skills:   28' <<<"$fips_out"; then
+    fail C2.6 "output lacks 'skills:   28'"
 elif ! grep -qxF '  commands: 3' <<<"$fips_out"; then
     fail C2.6 "output lacks 'commands: 3'"
 elif ! autowp_exec_user "$C" \
@@ -143,6 +143,54 @@ elif autowp_exec_user "$C" "python3 -c \"import json,sys; m=json.load(open('/hom
     info C2.6 "manifest: driver=fips, fips_level=2"
 else
     fail C2.6 "the manifest lacks driver=fips / fips_level=2"
+fi
+
+# --- C2.7: the cc driver (cc driver spec 12) --------------------------------
+set +e
+cc_out=$(autowp_exec_user "$C" "cd ~ && python3 auto-wp/auto-wp.py --c --driver cc --harness '$HARNESS' ccbar" 2>&1)
+cc_rc=$?
+set -e
+printf '%s\n' "$cc_out" | sed 's/^/    | /'
+if [ "$cc_rc" -ne 0 ]; then
+    fail C2.7 "auto-wp.py --driver cc exited $cc_rc"
+elif ! grep -qxF '  driver:   cc (CC:2022 EAL7-ready)' <<<"$cc_out"; then
+    fail C2.7 "output lacks the cc driver line"
+elif ! grep -qxF '  skills:   28' <<<"$cc_out"; then
+    fail C2.7 "output lacks 'skills:   28'"
+elif ! grep -qxF '  commands: 3' <<<"$cc_out"; then
+    fail C2.7 "output lacks 'commands: 3'"
+elif ! autowp_exec_user "$C" \
+        'test -f ~/ccbar/config/commands/cc.md && test ! -e ~/ccbar/config/commands/rmf.md && test ! -e ~/ccbar/config/commands/fips.md && test -f ~/ccbar/cc-specs/MANIFEST.tsv && test -x ~/ccbar/.git/hooks/pre-push'; then
+    fail C2.7 "ccbar lacks cc.md, cc-specs/MANIFEST.tsv or the push guard, or has rmf.md/fips.md"
+elif autowp_exec_user "$C" "python3 -c \"import json,sys; m=json.load(open('/home/ubuntu/ccbar/config/auto-wp.json')); sys.exit(0 if (m.get('driver')=='cc' and 'fips_level' not in m) else 1)\""; then
+    pass C2.7
+    info C2.7 "manifest: driver=cc, no fips_level"
+else
+    fail C2.7 "the manifest lacks driver=cc, or has fips_level"
+fi
+
+# --- C2.8: the sandbox of the code-blind sessions (barrier.md, The sandbox) ---
+# Whether bwrap can create a user namespace in this container is not known in
+# advance (an unprivileged LXD container needs security.nesting, a workshop
+# may differ): the check passes when the probe runs and answers, and reports
+# the answer. `sandbox: no` means every Lean session of a campaign here is
+# UNVERIFIED at best (cap R-SANDBOX).
+set +e
+sb_out=$(autowp_exec_user "$C" "command -v bwrap >/dev/null && bwrap --version; cd ~/ccbar && bin/cc-actor.sh sandbox model-author" 2>&1)
+sb_rc=$?
+set -e
+printf '%s\n' "$sb_out" | sed 's/^/    | /'
+if [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ]; then
+    pass C2.8
+    info C2.8 "harness $HARNESS starts no code-blind session: the probe does not apply"
+elif grep -qxF 'sandbox: yes' <<<"$sb_out" && [ "$sb_rc" -eq 0 ]; then
+    pass C2.8
+    info C2.8 "sandbox available: $(grep -m1 '^sandbox-bwrap: ' <<<"$sb_out")"
+elif grep -q '^sandbox: no (' <<<"$sb_out" && [ "$sb_rc" -eq 1 ]; then
+    pass C2.8
+    info C2.8 "SANDBOX NOT AVAILABLE in this container: $(grep -m1 '^sandbox: no' <<<"$sb_out")"
+else
+    fail C2.8 "bin/cc-actor.sh sandbox model-author exited $sb_rc without a sandbox: line"
 fi
 
 autowp_summary

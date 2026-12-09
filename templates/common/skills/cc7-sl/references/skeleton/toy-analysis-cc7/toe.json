@@ -1,0 +1,47 @@
+{
+  "toe_name": "Toy checksum service",
+  "source_dir": "toy",
+  "scope_dir": ".",
+  "baseline": {
+    "kind": "sha256",
+    "anchor": "toy-analysis-cc7/repro/baseline.sha256",
+    "files": 2
+  },
+  "outline": "toy-analysis-fun.json",
+  "architecture": "toy-analysis-architecture.md",
+  "barrier": "toy-analysis-barrier.tsv",
+  "model_dir": "toy-analysis-formal",
+  "overlay_dir": "toy-analysis-acsl",
+  "cleanroom": "NOT-ATTESTED",
+  "push_guard": "NO-REPOSITORY",
+  "hold": [],
+  "corpus_missing": [],
+  "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
+  "oracles": {
+    "lean": [
+      {
+        "id": "build",
+        "cmd": "cd toy-analysis-formal && lake build"
+      }
+    ],
+    "wp": [
+      {
+        "id": "T1",
+        "cmd": "frama-c -wp -wp-rte toy/main.c"
+      }
+    ],
+    "gates": [
+      {
+        "id": "baseline",
+        "cmd": "bin/cc-baseline-verify.sh toy-analysis"
+      }
+    ],
+    "tests": [
+      {
+        "id": "ate",
+        "cmd": "make -C toy check"
+      }
+    ],
+    "witnesses": []
+  }
+}
