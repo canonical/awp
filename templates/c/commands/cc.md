@@ -112,7 +112,10 @@ The campaign is resumable and idempotent. In order:
    `null` when there is none. Create `DECISIONS.md` if needed and add every `H#` row that is
    missing, at `PENDING` (a human may have written the file before the first run). Add the missing
    `H3.<n>` rows for the home lines of `IDEALIZATIONS.md` and refresh the digest of those that are
-   not `DECIDED`. **Never change a `DECIDED` row**, and never write one.
+   not `DECIDED`. **Never change a `DECIDED` row**, and never write one. The file is one Markdown
+   table in the fixed form of `config/skills/cc7-sl/references/report-format.md` (*`DECISIONS.md`*):
+   every row from `|` to `|`, no `|` outside the table, no escaped pipe, no HTML tag. Rule C-C17
+   fails and the push guard refuses on any other form.
 5. **The record, when the model is `record`.** Run `bin/cc-lint.sh --barrier PREFIX` and
    `bin/cc-lint.sh --audit PREFIX`. A step-1 file that no longer has an approved row, or a model
    whose digest is not the recorded one (a `mismatch` line), was edited outside the process: it is
@@ -171,6 +174,19 @@ on stderr, when the stage would lie in a git work tree or under a directory that
 file of a harness (set `TMPDIR` elsewhere), and when a source of intent leaves the project. The log
 is strict by design (`barrier.md`, *The record*): a Lean role that runs any shell command but the
 few its prompt lists ends `NOT-HELD`, and that is a breach like any other, not a fault to work around.
+Under `claude` the two Lean roles run with `--permission-mode dontAsk`, so most other commands are
+refused before they run (`denied` in the log, harmless); the one exception the log makes is an exact
+set of read-only commands (`ls`, `cat`, `head`, `tail`, `wc`, `pwd`, `file`, `stat`, `grep`) over
+files of the stage, for a session that ran in the sandbox: a `read-only` line, no breach.
+
+**A dead session and its reason.** `collect` writes why a session is `DEAD` as a `dead:` line of
+its launch record and its log. `dead: api_error no_credential` (the harness has no login in the
+session) and `dead: api_error usage_limit_reached` (the account's limit) are problems of the harness
+account, not incidents of the barrier: nothing was produced and there is no breach to inspect. They are counted
+like any dead session, since a campaign must not keep starting sessions an account refuses: after
+`dead:1` the step is tried once more, after `dead:2` the run holds (`no-fresh-context`). Under
+`claude` in a workshop the login is `CLAUDE_CODE_OAUTH_TOKEN` in the environment `/cc` runs in:
+`bin/cc-actor.sh` passes it to the session and records only `credential: env-token`.
 
 **The sandbox.** `start` runs every code-blind session inside `bwrap` (`barrier.md`, *The sandbox*):
 the session's file system holds its stage, the system, the harness and, for a Lean role, the Lean
@@ -193,8 +209,8 @@ shown to the session and the launch record says `user-instructions: not-exposed`
 warns on stderr and the record holds one `user-file: <sha256>  <path>` line each under a
 `user-instructions:` digest: the session is used, `--audit` prints `records: R-USERFILES`, `cleanroom`
 is `NOT-ATTESTED` and the cap `R-USERFILES` applies, for any of the four roles. A `stage-changed:`
-line, which `collect` writes when a stage was edited after `start`, does the same under the name
-`R-STAGE`. Report both with the actor and the lines; never edit a launch record.
+line, which `collect` writes when a stage is not, file for file, what `start` staged (the product, `.tmp/`
+and build outputs apart), does the same under the name `R-STAGE`. Report both with the actor and the lines; never edit a launch record.
 
 ## Phase 1 — English Extraction (code visible, no math)
 
@@ -306,7 +322,7 @@ it. A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | `outline-rejected` | the last three screeners rejected the outline; a run that finds `rejected:3` on the unchanged outline holds at once | a `human:` approval of the outline, or `--fresh` | all |
 | `BARRIER-HOLD` | `intent-rejected` | three intent authors in a row wrote a text that fails C-B1 or C-B2, and the source list is unchanged | documentation that states the intent, or an architecture with its `human:` row | all |
 | `BARRIER-HOLD` | `barrier-breach:<actor>` | two breaches in a row for one product | an inspection of the logs, then the acknowledgement row. Lines `tool Bash:<word>` alone are stray commands that the harness ran instead of refusing (`barrier.md`, *Launching a code-blind actor*): read the words | all |
-| `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot` or `none`, or two sessions in a row for one product ended `DEAD` | a supported harness; for dead sessions, the acknowledgement row | all |
+| `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot` or `none`, or two sessions in a row for one product ended `DEAD`, whatever the `dead:` line of their launch records says | a supported harness; for dead sessions, the cause removed, then the acknowledgement row: for `dead: api_error no_credential` a login of the harness for the workshop user (`CLAUDE_CODE_OAUTH_TOKEN`, or the login file), for `dead: api_error usage_limit_reached` the limit reset | all |
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills | a commit of the generated files | all |
 | `BARRIER-HOLD` | `record-mismatch` | an input or the model of record was edited outside the process and the last commit has no recorded version (phase 0, step 5) | the file as recorded, an approval of the new text, or `--fresh` | all |
 | `PREFLIGHT-HOLD` | `baseline` | `bin/cc-baseline-verify.sh PREFIX` fails | the pristine tree restored | all |

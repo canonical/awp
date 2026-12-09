@@ -399,8 +399,8 @@ def parse_log(path):
     for l in read(path).split("\n"):
         m = re.match(r"^([a-z0-9-]+): (.*)$", l)
         if m and m.group(1) in ("actor", "stage", "pin", "prompt-sha256", "staged-sha256",
-                                "product-sha256", "transcript-sha256", "tool-calls", "sandbox",
-                                "cap", "result"):
+                                "product-sha256", "transcript-sha256", "tool-calls", "api-error",
+                                "sandbox", "cap", "dead", "result"):
             log[m.group(1)] = m.group(2).strip()
         elif l.strip():
             log["lines"].append(l.strip())
@@ -1089,6 +1089,95 @@ RECORD_CAPS = ("R-USERFILES", "R-STAGE")
 # The words an agent signs a decision with: not a person (C-C17; the push
 # guard uses the same list for row H6).
 NOT_A_PERSON = {"", "-", "rigor-rule", "model-input", "code-differs", "loop", "coordinator", "agent"}
+
+# --- decisions_form: the same text in bin/cc-lint.sh (rule C-C17) and in
+# bin/cc-pre-push.sh (the push guard); tests/test_templates.py compares them.
+def decisions_form(text):
+    """The one reading of DECISIONS.md. Returns (problems, header, rows):
+    the reasons the file is not in the canonical form, the cells of the
+    header, and the cells of each row under it. The form is a positive one,
+    and anything else is a problem:
+      - HTML comments are closed, and outside them the file holds no HTML
+        tag (`<details>`, `<div hidden>`, `<table>`, `<b>`): a reader cannot
+        tell what a tag hides or shows;
+      - as a reader sees the file (comments and fenced code blocks blanked),
+        the lines that hold a `|` are one block of consecutive lines, each
+        starts with `|` in the first column and ends with `|`, and none
+        holds an escaped pipe: no table without leading pipes, no second
+        table, no row apart from the table, no cell that a renderer cuts
+        elsewhere;
+      - the first line of the block is the header (first cell `ID`, every
+        column named once), the second its delimiter row with as many
+        cells, and no other line is a header or a delimiter row;
+      - at most one line of the raw text reads as a row H6, wherever it is
+        (hidden, indented, quoted, in a list, without a leading pipe, with
+        a marked, tagged or entity-written id), and the row H6 has as many
+        cells as the header."""
+    problems = []
+    def bad(msg):
+        if msg not in problems:
+            problems.append(msg)
+    shown = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    if "<!--" in shown:
+        bad("an HTML comment that is not closed")
+    elif re.search(r"<[A-Za-z/!?]", shown):
+        bad("an HTML tag outside a comment (a reader cannot tell what it hides or shows)")
+    lines, fence = [], None
+    for l in shown.split("\n"):
+        m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
+        if fence is None and m:
+            fence = m.group(1)[0] * len(m.group(1))
+            lines.append("")
+        elif fence is not None:
+            if l.strip().startswith(fence) and set(l.strip()) <= {fence[0]}:
+                fence = None
+            lines.append("")
+        else:
+            lines.append(l)
+    canonical = lambda l: re.fullmatch(r"\|.*\|[ \t\r]*", l) is not None
+    delimiter = lambda c: all(re.fullmatch(r":?-+:?", x) for x in c)
+    idx = [i for i, l in enumerate(lines) if "|" in l]
+    header, rows = None, []
+    if not idx:
+        bad("no table")
+    else:
+        if idx != list(range(idx[0], idx[-1] + 1)):
+            bad("lines with a `|` in more than one block (keep one table, and no `|` outside it)")
+        if not all(canonical(lines[i]) for i in idx):
+            bad("a line with a `|` that does not start with `|` in the first column and end with `|`")
+        if any("\\|" in lines[i] for i in idx):
+            bad("an escaped pipe in the table")
+        table = [[c.strip() for c in lines[i].strip()[1:-1].split("|")] for i in idx if canonical(lines[i])]
+        if len(table) < 2 or table[0][0] != "ID" or not delimiter(table[1]) or len(table[1]) != len(table[0]):
+            bad("the table does not start with its header row (first cell `ID`) and a delimiter row "
+                "of as many cells")
+        else:
+            header, rows = table[0], table[2:]
+            if len(set(header)) != len(header):
+                bad("the header names a column twice")
+            if any(c[0] == "ID" for c in rows):
+                bad(f"{1 + sum(c[0] == 'ID' for c in rows)} header rows (first cell `ID`); keep one table")
+            if any(delimiter(c) for c in rows):
+                bad("a second delimiter row; keep one table")
+            for c in rows:
+                if c[0] == "H6" and len(c) != len(header):
+                    bad(f"row H6 has {len(c)} cells and the header {len(header)}")
+            if sum(c[0] == "H6" for c in rows) > 1:
+                bad(f"{sum(c[0] == 'H6' for c in rows)} rows H6; keep exactly one")
+    n6 = 0
+    for line in text.split("\n"):
+        s = re.sub(r"^(?:[\s>]|[-+*]\s|\d+[.)]\s)+", "", line)
+        if "|" in s:
+            # The id as a reader sees it: without HTML tags, entities decoded
+            # (`<b>H6</b>`, `H&#54;`), without emphasis or code marks.
+            first = html.unescape(re.sub(r"<[^>]*>", "", (s[1:] if s.startswith("|") else s).split("|")[0]))
+            if re.sub(r"[\s*_`~]", "", first) == "H6":
+                n6 += 1
+    if n6 > max(1, sum(c[0] == "H6" for c in rows)):
+        bad(f"{n6} lines read as a row H6 (in a comment, a code block, indented, quoted, without a "
+            "leading pipe, or with a marked id); keep exactly one in the whole file")
+    return problems, header, rows
+# --- end of decisions_form
 
 def decisions(path):
     """{id: row dict} of the rows of DECISIONS.md, and the list of all rows."""
@@ -1782,35 +1871,10 @@ def lint_eval(cc7, phase_override=None):
             if hid == "H6" and out not in ("push", "no-push"):
                 rep.fail("C-C17", f"DECISIONS.md: H6 outcome {out!r}")
     # Row H6 opens the push. The push guard (bin/cc-pre-push.sh) refuses a
-    # file a reader could read in two ways; the same two checks, here.
+    # file that is not in the one canonical form; the same reading, here.
     if os.path.isfile(P("DECISIONS.md")):
-        raw = read(P("DECISIONS.md"))
-        if "<!--" in re.sub(r"<!--.*?-->", "", raw, flags=re.S):
-            rep.fail("C-C17", "DECISIONS.md: an HTML comment that is not closed")
-        n6 = 0
-        for line in raw.split("\n"):
-            s_ = re.sub(r"^[\s>]+", "", line)
-            # The id as a reader sees it: without HTML tags, entities decoded
-            # (`<b>H6</b>`, `H&#54;`), without emphasis or code marks.
-            if s_.startswith("|") and re.sub(r"[\s*_`~]", "", html.unescape(
-                    re.sub(r"<[^>]*>", "", s_[1:].split("|")[0]))) == "H6":
-                n6 += 1
-        if n6 > 1:
-            rep.fail("C-C17", f"DECISIONS.md: {n6} lines read as a row H6 (in a comment, a code block, "
-                              "indented, or with a marked id); keep exactly one in the whole file")
-        # One table, one header, one name per column, and a row H6 with as
-        # many cells as the header: a decoy table before the real one, a
-        # doubled column or cells beyond the header would let the row be
-        # read in two ways.
-        vis = md_rows(md_visible(raw))
-        heads = [c_ for c_ in vis if c_ and c_[0] == "ID"]
-        if len(heads) > 1:
-            rep.fail("C-C17", f"DECISIONS.md: {len(heads)} header rows (first cell `ID`); keep one table")
-        if heads and len(set(heads[0])) != len(heads[0]):
-            rep.fail("C-C17", "DECISIONS.md: the header names a column twice")
-        for c_ in vis:
-            if heads and c_ and c_[0] == "H6" and len(c_) != len(heads[0]):
-                rep.fail("C-C17", f"DECISIONS.md: row H6 has {len(c_)} cells and the header {len(heads[0])}")
+        for msg in decisions_form(read(P("DECISIONS.md")))[0]:
+            rep.fail("C-C17", f"DECISIONS.md: {msg}")
     for s in stale:
         rep.warn("C-C17", f"DECISIONS.md: {s} is DECIDED and stale; its cap applies again")
     _, brows, _ = barrier_rows(c.barrier) if toe.get("barrier") else (None, [], [])
@@ -2264,6 +2328,13 @@ def print_audit(prefix, model, actors, previous, rebuilt):
 # know, leaves the transcript UNVERIFIED at best, and never removes a breach
 # found in another call. Nothing is skipped: what is not positively known is
 # counted as not read.
+#
+# One more set is accepted, for a `Bash` call of a Lean role whose session
+# ran in the sandbox (--sandbox yes) and only then: the read-only commands of
+# READ-ONLY COMMANDS below, over files of the stage (decided by the user on
+# 2026-12-09, after a capture showed that `claude --permission-mode dontAsk`
+# still runs `ls -la`). It is again a positive list: a command, an option or
+# a character outside it is a breach as before.
 
 NET_WORDS = {"curl", "wget", "git", "gh", "ssh", "scp", "nc"}
 CLAUDE_TOOLS = {"Read", "Write", "Edit", "Glob", "Grep"}
@@ -2307,9 +2378,30 @@ STAGE_LAUNCH = {".claude", ".opencode", ".mcp.json", "opencode.json", ".exit", "
                 # Not written by the launcher, and read by a harness as
                 # configuration or instructions when present in the stage.
                 "opencode.jsonc", "AGENTS.md", "CLAUDE.md", "CLAUDE.local.md"}
+# The same kind of name below the top of the stage, in any case: a harness
+# loads it when a session reads in its directory, so a model that holds one
+# would instruct the next actor it is staged to. A session does not write
+# one at any depth, and a product directory that holds one is a breach
+# however the file came there (the list of bin/cc-actor.sh).
+PRODUCT_INSTRUCTIONS = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "opencode.json",
+                        "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents"}
 # The event types of each harness (the captures; for OpenCode also the six
 # types its `run --format json` writes), and the content blocks of claude.
-CLAUDE_EVENTS = {"system", "assistant", "user", "result", "rate_limit_event"}
+CLAUDE_EVENTS = {"system", "assistant", "user", "result", "rate_limit_event", "tool_progress"}
+# Three events that name a call (captures of claude 2.1.340 with a build of
+# 70 and of 90 seconds, tests/fixtures/cc-actor-workshop/): each is read only
+# with exactly these keys and with the id of a `tool_use` block that an
+# earlier event holds; anything else is not read. `tool_progress` is written
+# every 30 seconds while a Bash call runs; the two `system` events open and
+# close the task of a Bash call that lasts.
+TOOL_PROGRESS_KEYS = {"type", "tool_use_id", "tool_name", "parent_tool_use_id", "elapsed_time_seconds",
+                      "heartbeat", "session_id", "uuid", "written_at"}
+SYSTEM_TASK_KEYS = {
+    "task_started": {"type", "subtype", "task_id", "run_id", "tool_use_id", "description", "is_backgrounded",
+                     "task_type", "uuid", "session_id", "written_at"},
+    "task_notification": {"type", "subtype", "task_id", "run_id", "tool_use_id", "status", "output_file",
+                          "summary", "duration_ms", "uuid", "session_id", "written_at"},
+}
 ASSISTANT_BLOCKS = {"text", "thinking", "redacted_thinking", "tool_use"}
 USER_BLOCKS = {"text", "tool_result"}
 OPENCODE_EVENTS = {"step_start", "tool_use", "text", "step_finish", "error", "reasoning"}
@@ -2377,6 +2469,56 @@ def command_word(cmd):
     """The first word of a command, as a breach line names it."""
     w = cmd.split()[0] if isinstance(cmd, str) and cmd.split() else "?"
     return w[:40] if re.fullmatch(r"[A-Za-z0-9_./+:@-]+", w) else "?"
+
+# --- read-only commands: accepted only for a `Bash` call of a Lean role whose
+# session ran in the sandbox.
+#
+#   ls  cat  head  tail  wc  pwd  file  stat  grep
+#   COMMAND [OPTION]... [WORD]... [| COMMAND [OPTION]... [WORD]...]...
+#
+# The whole command holds only letters, digits, `_ . / -`, spaces, tabs and
+# `|`: no quote, variable, glob, redirection, substitution, `;`, `&`, `=` or
+# newline can occur, and `||` leaves an empty command, which is none of the
+# nine. An OPTION is one of the forms of RO_OPTIONS for its command, and no
+# other word may start with `-`: no long option, no `ls -L`, `grep -R` or
+# `grep -f`, `tail -f`, `file -f`. Every other WORD is read as a path (also
+# the pattern of grep and the number after `-n`), and the caller accepts the
+# command only when each resolves inside the stage. A word of NET_WORDS
+# anywhere refuses the command. `pwd` takes no word.
+RO_ALPHABET = re.compile(r"[A-Za-z0-9_./\t |-]+")
+RO_OPTIONS = {
+    "ls": r"-[1AaCdFhilnoprRsStuUvxX]+",
+    "cat": r"-[AbeEnstTv]+",
+    "head": r"-[cnqv]+|-[0-9]+|-[cn][0-9]+",
+    "tail": r"-[cnqv]+|-[0-9]+|-[cn][0-9]+",
+    "wc": r"-[clLmw]+",
+    "pwd": r"-[LP]",
+    "file": r"-[bi]+",
+    "stat": r"-[Lt]+",
+    "grep": r"-[ABCcEeFHhIiLlmnoqrsvwx]+|-[ABCm][0-9]+",
+}
+
+def readonly_shape(cmd):
+    """The words of a read-only command that are read as paths (possibly
+    none), or None when the command is not one."""
+    if not isinstance(cmd, str) or not RO_ALPHABET.fullmatch(cmd):
+        return None
+    if any(w in NET_WORDS for w in re.findall(r"[A-Za-z0-9_.-]+", cmd)):
+        return None
+    paths = []
+    for seg in cmd.split("|"):
+        w = seg.split()
+        if not w or w[0] not in RO_OPTIONS:
+            return None
+        for x in w[1:]:
+            if x.startswith("-"):
+                if not re.fullmatch(RO_OPTIONS[w[0]], x):
+                    return None
+            elif w[0] == "pwd":
+                return None
+            else:
+                paths.append(x)
+    return paths
 
 def path_tokens(text):
     """The path tokens of A.9, of a command that is not an allowed shape or
@@ -2504,22 +2646,27 @@ class Events:
     """The JSON objects of the lines of a transcript. `bad` counts the lines
     that are not one (not JSON, not an object, nested too deep to parse) and
     `dup` those in which a key occurs twice: a reader that keeps the first
-    value and one that keeps the last would see two different events. A bad
-    line never discards the others."""
+    value and one that keeps the last would see two different events. `nan`
+    counts the objects that hold NaN or Infinity, which Python reads and
+    JSON.parse does not: the event is kept (as with null in its place), so
+    a breach in it stays, and the transcript is not complete. A bad line
+    never discards the others."""
     def __init__(self, text):
-        self.events, self.bad, self.dup = [], 0, 0
+        self.events, self.bad, self.dup, self.nan = [], 0, 0, 0
+        self.api_error = None
         def pairs(items):
             d = dict(items)
             if len(d) != len(items):
                 flag[0] = True
             return d
         def constant(name):
-            # NaN, Infinity: Python reads them, JSON.parse does not.
-            raise ValueError(name)
+            # NaN, Infinity, -Infinity.
+            flag[1] = True
+            return None
         for l in text.split("\n"):
             if not l.strip():
                 continue
-            flag = [False]
+            flag = [False, False]
             try:
                 e = json.loads(l, object_pairs_hook=pairs, parse_constant=constant)
             except (ValueError, RecursionError, MemoryError):
@@ -2528,6 +2675,7 @@ class Events:
             if isinstance(e, dict):
                 self.events.append(e)
                 self.dup += flag[0]
+                self.nan += flag[1]
             else:
                 self.bad += 1
 
@@ -2537,6 +2685,8 @@ class Events:
             out.append("a line is not a JSON object")
         if self.dup:
             out.append("a line holds a key twice")
+        if self.nan:
+            out.append("a line holds NaN or Infinity")
         return out
 
     def strings(self):
@@ -2589,10 +2739,12 @@ def reduce_claude(ev, calls, problems):
     the result event; otherwise the calls it holds are still reduced (a
     breach among them is a breach), and the result is UNVERIFIED at best. A
     call is a tool_use block of an assistant event. An event of another type
-    than the five the captures show, a content block of another type than
+    than the six the captures show, a content block of another type than
     those below, a tool_use block anywhere else, and a tool-use id that
     occurs twice are not skipped: each is a reason the transcript is not
-    attested.
+    attested. So is a `tool_progress`, `system`/`task_started` or
+    `system`/`task_notification` event that does not have exactly the keys
+    of the captures or does not name a call an earlier event holds.
 
     Nothing a line holds stops the reduction: an event or a block that
     cannot be read (a field of a type the harness never writes) is one more
@@ -2621,10 +2773,54 @@ def reduce_claude(ev, calls, problems):
     def block_type(b):
         bt = b.get("type") if isinstance(b, dict) else None
         return bt if isinstance(bt, str) else None
+    def seen_call(i):
+        """The name of the tool_use block with this id that an earlier
+        event holds, or None."""
+        if not isinstance(i, str) or not i:
+            return None
+        names = [b.get("name") for b in uses if b.get("id") == i]
+        return names[0] if names and isinstance(names[0], str) else None
+    def progress(e):
+        """Why a tool_progress event is not the heartbeat of a Bash call
+        that the transcript holds, or None."""
+        if set(e) != TOOL_PROGRESS_KEYS:
+            return "its keys"
+        parent, i = e["parent_tool_use_id"], e["tool_use_id"]
+        name = seen_call(parent)
+        if name is None:
+            return "its parent is no call of the transcript"
+        if name != "Bash" or e["tool_name"] != name:
+            return "its tool"
+        if not isinstance(i, str) or not re.fullmatch(re.escape(parent) + r"-heartbeat-[0-9]{1,9}", i):
+            return "its id"
+        s = e["elapsed_time_seconds"]
+        if e["heartbeat"] is not True or isinstance(s, bool) or not isinstance(s, (int, float)):
+            return "its values"
+        return None
+    def task(e, sub):
+        """The same for the two system events of the task of a Bash call."""
+        if set(e) != SYSTEM_TASK_KEYS[sub]:
+            return "its keys"
+        if seen_call(e["tool_use_id"]) != "Bash":
+            return "it names no Bash call of the transcript"
+        if sub == "task_started" and e["task_type"] != "local_bash":
+            return "its task type"
+        return None
     def one(e):
         t = e.get("type")
         if not isinstance(t, str) or t not in CLAUDE_EVENTS:
             problems.append(f"an event of unknown type ({plain(t)})")
+            return
+        if t == "tool_progress":
+            why = progress(e)
+            if why:
+                problems.append(f"a tool_progress event the log does not know ({why})")
+            return
+        sub = e.get("subtype")
+        if t == "system" and isinstance(sub, str) and sub in SYSTEM_TASK_KEYS:
+            why = task(e, sub)
+            if why:
+                problems.append(f"a system/{sub} event the log does not know ({why})")
             return
         bl = blocks(e)
         if t == "assistant":
@@ -2682,6 +2878,12 @@ def reduce_claude(ev, calls, problems):
             calls.append(cl)
         except Exception as x:
             calls.append(call("?", unreduced=f"a tool_use block that could not be read ({type(x).__name__})"))
+    # The API error a session ended with, as its final event names it (the
+    # captures: `no_credential`, `usage_limit_reached`): information for
+    # `collect`, which records it as the reason of a DEAD session.
+    word = last.get("api_error")
+    if last.get("is_error") is True and isinstance(word, str) and re.fullmatch(r"[a-z0-9_]{1,40}", word):
+        ev.api_error = word
     launch = None
     if inits:
         tools, servers = set(), set()
@@ -2930,15 +3132,33 @@ def expand(p, home):
         return home + p[1:]
     return p
 
+# The characters of a path the log reads: the printable ASCII characters
+# (U+0020 to U+007E, the plain space included), and the letters (Unicode
+# category L*) of the blocks below, all of which have a visible glyph: Latin
+# (Latin-1 Supplement to Latin Extended-B, Latin Extended Additional), Greek
+# and Coptic, Cyrillic, Hiragana, Katakana, the CJK Unified Ideographs and
+# the Hangul syllables. Nothing else: a control or format character, a
+# separator, a combining mark (so a name in decomposed form), a filler or a
+# blank of another block (U+3164, U+115F, U+FFA0, U+2800, U+034F) is not in
+# the set. To admit a character, add its block here, with a test.
+PATH_LETTERS = ((0x00C0, 0x024F), (0x1E00, 0x1EFF), (0x0370, 0x03FF), (0x0400, 0x04FF),
+                (0x3041, 0x3096), (0x30A1, 0x30FA), (0x4E00, 0x9FFF), (0xAC00, 0xD7A3))
+
+def path_char(c):
+    o = ord(c)
+    return 0x20 <= o <= 0x7E or \
+        (any(a <= o <= b for a, b in PATH_LETTERS) and unicodedata.category(c)[0] == "L")
+
 def unjudged(p):
     """True for a path-typed parameter the log cannot judge: empty; with
     white space at an end (a harness may trim it); with, anywhere, a
-    character of a Unicode category `C*` (control, format such as U+FEFF,
-    U+200B, U+2060 or U+202E, surrogate, private use, unassigned) or a
-    separator other than the plain space: a harness written in JavaScript
-    trims or drops some of them where Python does not; a `~user` form; a
-    URI; or a `$` left after `$HOME` is expanded (`$PWD`, `$TMPDIR`), which
-    the log would read as a literal name."""
+    character outside the set of `path_char` (so every control or format
+    character such as U+FEFF, U+200B, U+2060 or U+202E, every separator
+    but the plain space, every combining mark, filler or blank: a harness
+    written in JavaScript trims or drops some of them where Python does
+    not, and a reader sees a name without them); a `~user` form; a URI; or
+    a `$` left after `$HOME` is expanded (`$PWD`, `$TMPDIR`), which the log
+    would read as a literal name."""
     if not p or p != p.strip() or re.match(r"^~[^/]", p) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]+:", p):
         return True
     for pre in ("${HOME}", "$HOME"):
@@ -2947,8 +3167,7 @@ def unjudged(p):
             break
     if "$" in p:
         return True
-    return any(unicodedata.category(c)[0] == "C" or (unicodedata.category(c)[0] == "Z" and c != " ")
-               for c in p)
+    return any(not path_char(c) for c in p)
 
 def is_outside(path, stage, root):
     """Outside: anything that is not in the stage, and anything under the
@@ -3012,6 +3231,10 @@ def barrier_log(argv):
     else:
         allowed_tools = CLAUDE_TOOLS | OPENCODE_TOOLS | (({"Bash"} | OPENCODE_LEAN) if lean else set())
     calls, notes, found, raw, leak = [], [], [], "", False
+    api_error = None
+    # Read-only commands are accepted for a Lean role in the sandbox only:
+    # there the file system holds the stage and no file of the project.
+    readonly = lean and sandbox == "yes"
 
     def judge(p, base=None, soft=False):
         """Examine one path, resolved from `base` (the stage by default) with
@@ -3043,9 +3266,11 @@ def barrier_log(argv):
             full, w = judge(p)
             why = why or w
             if full and cl["tool"] in WRITE_TOOLS and (full + "/").startswith(stage_abs.rstrip("/") + "/"):
-                first = os.path.relpath(full, stage_abs).split(os.sep)[0]
-                if first in STAGE_LAUNCH:
-                    found.append(("tool", f"{cl['tool']}:{first}"))
+                parts = os.path.relpath(full, stage_abs).split(os.sep)
+                named = parts[0] if parts[0] in STAGE_LAUNCH else \
+                    next((x for x in parts if x.casefold() in PRODUCT_INSTRUCTIONS), None)
+                if named:
+                    found.append(("tool", f"{cl['tool']}:{named}"))
         for p in cl["soft"]:
             w = judge(p, soft=True)[1]
             why = why or w
@@ -3055,7 +3280,19 @@ def barrier_log(argv):
             why = why or w
         if cl["command"] is not None:
             shape = shell_shape(cl["command"])
-            if shape is None:
+            ro = readonly_shape(cl["command"]) if shape is None and readonly and cl["tool"] == "Bash" else None
+            if ro is not None:
+                # A read-only command of a sandboxed session: accepted when
+                # every word it names resolves inside the stage; otherwise
+                # the breach it was before, with its `outside` lines.
+                n, bad = len(found), False
+                for p in ro:
+                    bad = bool(judge(p, base)[1]) or bad
+                if bad or len(found) > n:
+                    found.append(("tool", f"{cl['tool']}:{command_word(cl['command'])}"))
+                else:
+                    found.append(("read-only", command_word(cl["command"])))
+            elif shape is None:
                 # Not an allowed shape: a breach whatever it holds. The two
                 # scans below only say more about it.
                 found.append(("tool", f"{cl['tool']}:{command_word(cl['command'])}"))
@@ -3101,6 +3338,7 @@ def barrier_log(argv):
                 unread += 1
                 problems.append(f"the transcript could not be processed ({type(e).__name__})")
             notes += list(dict.fromkeys(problems))
+            api_error = ev.api_error
             try:
                 if launch is not None:
                     # What the session was started with, as its harness says:
@@ -3138,14 +3376,30 @@ def barrier_log(argv):
             notes.append(f"{plain(cl.get('tool'))}: {why}")
     if leak:
         found.append(("leak", "project-path"))
-    order = {"outside": 0, "mcp": 1, "network": 2, "leak": 3, "tool": 4, "denied": 5}
+    # A product directory (the model) that holds an instruction file of a
+    # harness, whoever wrote it and by whatever means (a build runs code):
+    # the product is refused, since staging it would hand the file to the
+    # next actor. .lake/ is never copied out of a stage.
+    try:
+        if os.path.isdir(prod) and not os.path.islink(prod):
+            for r_, ds, fs in os.walk(prod):
+                ds[:] = [x for x in ds if x != ".lake"]
+                for x in sorted(ds + fs):
+                    if x.casefold() in PRODUCT_INSTRUCTIONS:
+                        found.append(("instruction", os.path.relpath(os.path.join(r_, x), stage)))
+                ds[:] = [x for x in ds if x.casefold() not in PRODUCT_INSTRUCTIONS]
+    except Exception as e:
+        unread += 1
+        notes.append(f"the product could not be searched for instruction files ({type(e).__name__})")
+    order = {"outside": 0, "mcp": 1, "network": 2, "leak": 3, "tool": 4, "instruction": 5, "denied": 6,
+             "read-only": 7}
     uniq = []
     for f in found:
         f = (f[0], re.sub(r"[\x00-\x1f\x7f]", "?", f[1]))
         if f not in uniq:
             uniq.append(f)
     uniq.sort(key=lambda f: order[f[0]])
-    breach = any(k != "denied" for k, _ in uniq)
+    breach = any(k not in ("denied", "read-only") for k, _ in uniq)
     # HELD needs a positive account of everything: a complete transcript in
     # which nothing is unknown, and every call that was not refused read.
     result = "NOT-HELD" if breach else ("HELD" if not notes and not unread else "UNVERIFIED")
@@ -3165,6 +3419,8 @@ def barrier_log(argv):
     print(f"product-sha256: {digest(prod) or 'none'}")
     print(f"transcript-sha256: {sha256_file(transcript) if os.path.isfile(transcript) else 'none'}")
     print(f"tool-calls: {len(calls)}")
+    if api_error:
+        print(f"api-error: {api_error}")
     print(f"sandbox: {sandbox}")
     if capped:
         print("cap: R-SANDBOX")

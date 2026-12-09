@@ -303,11 +303,36 @@ with a line `Facility: DISCRIMINATING|RUBBER-STAMP|SATURATED`.
 
 ## `DECISIONS.md`
 
-One Markdown table whose rows start with an id:
+One Markdown table whose rows start with an id, and nothing else that
+holds a `|`:
 
 ```
 | ID | Decision | Outcome | Status | By | Date |
+|---|---|---|---|---|---|
+| H1 | … | … | … | … | … |
 ```
+
+**The form is fixed**, and rule C-C17 and the push guard read it with the
+same function (`decisions_form`, the same text in `bin/cc-lint.sh` and in
+`bin/cc-pre-push.sh`). A file in any other form fails C-C17 and refuses
+every push:
+
+- every line of the table starts with `|` in the first column and ends
+  with `|`; the lines are consecutive; the first is the header (first cell
+  `ID`, each column named once), the second its delimiter row with as many
+  cells. A table written without leading pipes, an indented or quoted row,
+  a second header or delimiter row are refused;
+- outside the table no line holds a `|` (as a reader sees the file: HTML
+  comments and fenced code blocks are blanked first). Text around the
+  table is free otherwise. A comment or a code block *between* two rows
+  cuts the table in two and is refused;
+- no cell holds an escaped pipe (a backslash before a `|`): a renderer
+  shows it inside the cell and the reading would cut there. Write a pipe
+  in a cell as `&#124;`;
+- no HTML tag outside a comment: no `<details>`, `<div>`, `<table>`,
+  `<b>`, `<br>`, and no `<https://…>` or `<n>` either (write `H3.n`, or
+  the bare URL). A reader cannot tell what a tag hides or shows. An HTML
+  comment must be closed.
 
 - `H#` rows: `H1`, `H2`, `H4`, `H5`, `H6`, `H7`, and one `H3.<n>` per
   idealization (`decisions.md`). `Status` is `PENDING`, `ASSUMED` (the loop
@@ -320,10 +345,9 @@ One Markdown table whose rows start with an id:
   `no-push`. Rows are read as a reader sees the file: a row inside an HTML
   comment or a fenced code block is not a decision, and an `H#` id occurs
   on one row only. One line only reads as a row `H6` in the whole text (a
-  second one in a comment, in a code block, indented or written `**H6**`,
-  `<b>H6</b>` or `H&#54;` fails, as does an HTML comment that is not
-  closed), the file holds one table header whose columns have distinct
-  names, and the row `H6` has as many cells as the header: the push guard
+  second one in a comment, in a code block, indented, quoted, in a list,
+  without a leading pipe, or written `**H6**`, `<b>H6</b>` or `H&#54;`
+  fails), and the row `H6` has as many cells as the header: the push guard
   refuses any other file. `By` is not one of the words an agent signs with,
   in any case.
 - `L#` rows, decisions the loop took in the human's place: `Status` `TAKEN`,
@@ -388,7 +412,7 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 | C-C14 | `GAPS.tsv` and the gap documents |
 | C-C15 | every non-`PASS` component is named by an open gap or a residual (phase E) |
 | C-C16 | `SOFT-RESIDUAL.md`; §F has exactly one counts line and one `Overall verdict:` line, the computed ones (phase E) |
-| C-C17 | `DECISIONS.md`, read as a reader sees it (no row from an HTML comment or a fenced block); each `H#` id on one row; one line only that reads as a row `H6`, no HTML comment left open, one table header with distinct column names, and a row `H6` with as many cells as the header |
+| C-C17 | `DECISIONS.md`, read as a reader sees it (no row from an HTML comment or a fenced block); each `H#` id on one row; the one form of the file (above: one table from `|` to `|` with its header and delimiter row, no `|` outside it, no escaped pipe, no HTML tag, no comment left open); one line only that reads as a row `H6`, and a row `H6` with as many cells as the header |
 | C-C18 | `traceability-matrix.tsv` (phase E) |
 | C-C19 | `cb-monitor-review.md` (phase E) |
 

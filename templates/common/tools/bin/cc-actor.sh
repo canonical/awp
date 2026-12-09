@@ -24,7 +24,14 @@
 # -m and recorded in the launch record (`default` under claude, which takes
 # no -m); a value with a control character is a usage error. Under claude the
 # environment also holds CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, so that the
-# harness does not offer the session a memory directory outside its stage.
+# harness does not offer the session a memory directory outside its stage,
+# and CLAUDE_CODE_OAUTH_TOKEN when it is set: a workshop logs claude in by
+# that variable alone, and a session without it ends at once with "Not logged
+# in" (captured). The token passes in the environment of the session, in the
+# sandbox or not, and nowhere else: it is on no command line and in no file,
+# record or log; the launch record says only which kinds of credential the
+# session was given (`credential:`). With the token the login file
+# ~/.claude/.credentials.json is not copied into the sandbox.
 # The harness is
 # the `harness` key of config/auto-wp.json; copilot and none have no fresh
 # context (exit 1).
@@ -34,7 +41,13 @@
 #     lake --version | lean --version | lean FILE.lean
 #     lake [-d model|previous] build [TARGET]... | lake [-d model|previous] env lean FILE.lean
 # SHELL_PREFIXES below is the nearest the two harnesses can express: prefixes,
-# so they also admit what the log then reports as a breach.
+# so they also admit what the log then reports as a breach. Under claude the
+# two Lean roles run with --permission-mode dontAsk (decided by the user on
+# 2026-12-09, after the captures of tests/fixtures/cc-actor-workshop/): a
+# call that no --allowedTools entry names is refused instead of run, so the
+# five file tools are named there too. claude still runs some read-only
+# commands by a list of its own (`ls -la`, captured); the log accepts a small
+# set of them for a session that ran in the sandbox, and only there.
 #
 # The stage is refused (exit 1) inside a git work tree and under a directory
 # that holds an instruction file of a harness (CLAUDE.md, CLAUDE.local.md,
@@ -71,16 +84,32 @@
 # it appends the barrier row that carries the actor (the screener's verdict,
 # the intent author's text, or the incident: breach:<n>, dead:<n>); then it
 # removes the stage and appends the `collected:` line of the launch record.
-# Before that it hashes again what start staged for the session to read
-# (outline.json, architecture.md, the prompt, .refs/ and the skill): when one
-# differs from the launch record, a HELD log becomes UNVERIFIED and the
-# launch record gets a `stage-changed:` line, since the session may have read
-# something else than what was recorded. That line caps the cleanroom verdict
-# (R-STAGE, bin/cc-lint.sh).
+# start records every file it staged as a `staged-file:` line of the launch
+# record (`stage-sha256:` is the digest of those lines). Before it removes
+# the stage, collect lists the stage again and compares: a staged file that
+# changed or is gone, and a file that start did not stage, are differences,
+# except under the path the role writes its product to (STAGE_OWN) and for
+# what the launcher and an allowed build write (.tmp/, .exit, the .lake/ and
+# lake-manifest.json of model/ and previous/ for a Lean role). On a
+# difference a HELD log becomes UNVERIFIED and the launch record gets a
+# `stage-changed:` line that names the files, since the session may have
+# read something else than what was recorded. That line caps the cleanroom
+# verdict (R-STAGE, bin/cc-lint.sh).
+#
+# A model that holds a file a harness loads as instructions or configuration
+# (PRODUCT_INSTRUCTIONS, at any depth) is never staged: start refuses it, and
+# the log of the author that left one is NOT-HELD (bin/cc-lint.sh), so the
+# model is not copied out of its stage.
 #
 # A session is `dead` when its stage or its process is gone without an exit
 # status, or when its transcript has not grown for CC_ACTOR_DEAD_MINUTES
-# (default 60) minutes; its process group is then killed.
+# (default 60) minutes; its process group is then killed. collect writes why
+# a session is DEAD as a `dead:` line of the barrier log and of the launch
+# record: `api_error <word>` (the final event of claude names an API error:
+# no_credential, usage_limit_reached), `no-exit-status`, `exit <n>
+# no-product`, or `barrier-log-failed`. Whatever the reason, the session is
+# counted (dead:<n>): two in a row hold the campaign, also when the account
+# is the cause.
 #
 # Exit: 0 done (sandbox: the sandbox can be built); 1 refused (no-skill-pin, no-fresh-context, a stage inside a
 # work tree or under an instruction file, a source path that leaves the
@@ -127,6 +156,18 @@ USER_FILES = {
                    for s in ("", "s")),
                  ".claude/CLAUDE.md", ".claude/skills", ".agents/skills"),
 }
+# The same kind of name inside a model, at any depth and in any case: a
+# harness loads it when a session reads in its directory, so an author would
+# instruct its auditor with it. The list of bin/cc-lint.sh (PRODUCT_INSTRUCTIONS).
+PRODUCT_INSTRUCTIONS = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "opencode.json",
+                        "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents"}
+# Where each role writes: collect does not compare what is under this path.
+STAGE_OWN = {"screener": "answer.md", "intent-author": "architecture.md", "model-author": "model",
+             "model-auditor": "audit-body.md"}
+# What the launcher itself writes into a stage after start, and what an
+# allowed `lake build` creates in a Lean project that was staged without it.
+STAGE_LAUNCHER = (".tmp", ".exit", ".exit.tmp")
+LAKE_DIRS = ("model", "previous")
 # ~/.claude.json exists for every account that has logged in and changes at
 # every start (counters, caches, the login). It is listed only when it holds
 # what can reach a session: MCP servers of the user, or an entry for the
@@ -150,6 +191,10 @@ SANDBOX_ETC = ("resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf",
 # the same schema and the rows of OPENCODE_TABLES only.
 HOME_FILES = {"claude": (".claude/.credentials.json",),
               "opencode": (".local/share/opencode/auth.json",)}
+# The login of claude in a workshop: an OAuth token in this variable and no
+# file (captured with 2.1.340: without it, `api_error: no_credential`). Its
+# value goes into the environment of the session and nowhere else.
+CLAUDE_TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"
 OPENCODE_DB = ".local/share/opencode/opencode.db"
 OPENCODE_TABLES = ("account", "account_state", "control_account", "credential", "migration")
 # The programs a session starts by name, besides those of /usr.
@@ -261,6 +306,74 @@ def staged_digest(stage):
     rels.sort(key=lambda s: s.encode("utf-8", "surrogateescape"))
     listing = "".join(f"{sha_file(os.path.join(stage, r))}  {r}\n" for r in rels)
     return hashlib.sha256(listing.encode("utf-8", "surrogateescape")).hexdigest()
+
+def stage_name(rel):
+    """A path of the stage as a launch record writes it: printable ASCII,
+    every other byte and the backslash as \\xNN, so that a name is one line
+    and two names never read the same."""
+    return "".join(chr(b) if 0x20 <= b < 0x7f and b != 0x5c else f"\\x{b:02x}" for b in os.fsencode(rel))
+
+def stage_listing(stage, skip=()):
+    """{name: digest} of everything in the stage that is not a directory,
+    without the paths of `skip` (relative to the stage) and what is under
+    them. A regular file has its sha256; a symbolic link `link:` and the
+    sha256 of its target text (never followed); anything else `special`; a
+    file that cannot be read `unreadable`."""
+    out = {}
+    def entry(q):
+        try:
+            if os.path.islink(q):
+                return "link:" + hashlib.sha256(os.fsencode(os.readlink(q))).hexdigest()
+            return sha_file(q) if os.path.isfile(q) else "special"
+        except OSError:
+            return "unreadable"
+    for root, dirs, files in os.walk(stage):
+        for x in sorted(dirs):
+            q = os.path.join(root, x)
+            rel = os.path.relpath(q, stage)
+            if rel in skip:
+                dirs.remove(x)
+            elif os.path.islink(q):
+                out[stage_name(rel)] = entry(q)
+        for x in files:
+            q = os.path.join(root, x)
+            rel = os.path.relpath(q, stage)
+            if rel not in skip:
+                out[stage_name(rel)] = entry(q)
+    return out
+
+def listing_lines(listing):
+    return [f"staged-file: {listing[n]}  {n}" for n in sorted(listing)]
+
+def stage_changes(role, stage, staged):
+    """The names that make the stage, at collect, something else than what
+    start staged: a staged file that changed or is gone, and a file start
+    did not stage. Not compared: what is under the path the role writes its
+    product to, what the launcher writes, and what an allowed build creates
+    in model/ and previous/ (.lake/, and lake-manifest.json when it was not
+    staged)."""
+    own = STAGE_OWN[role]
+    mine = lambda n: n == own or n.startswith(own + "/")
+    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if role in LEAN_ROLES else ())
+    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if role in LEAN_ROLES else set()
+    current = stage_listing(stage, skip)
+    changed = [n for n in sorted(staged) if not mine(n) and current.get(n) != staged[n]]
+    changed += [n for n in sorted(current) if n not in staged and not mine(n) and n not in built]
+    return changed
+
+def instruction_paths(tree):
+    """The paths of a model, relative to it, that a harness loads as
+    instructions or configuration: a name of PRODUCT_INSTRUCTIONS at any
+    depth, in any case, whatever it is (file, directory or link). .lake/ is
+    never copied, so it is not searched."""
+    out = []
+    for root, dirs, files in os.walk(tree):
+        dirs[:] = [x for x in dirs if x != ".lake"]
+        for x in dirs + files:
+            if x.casefold() in PRODUCT_INSTRUCTIONS:
+                out.append(os.path.relpath(os.path.join(root, x), tree))
+        dirs[:] = [x for x in dirs if x.casefold() not in PRODUCT_INSTRUCTIONS]
+    return sorted(out)
 
 def git(*args, cwd="."):
     # --no-replace-objects: a `git replace` on a prompt blob must not change
@@ -416,9 +529,18 @@ def record_author(p):
 
 def stage_model(src, dst, why):
     """Copy a model into the stage and check the copy, not the source: its
-    digest must be the product-sha256 of a collected model author's log."""
+    digest must be the product-sha256 of a collected model author's log.
+    A model that holds an instruction file of a harness is refused, never
+    copied without it: the copy would not be the model that was logged."""
+    held = instruction_paths(src)
+    if held:
+        raise SystemExit(f"{src}/ holds {held[0]}, a file a harness loads as instructions: "
+                         f"not staged as {why} (a model holds no such file at any depth)")
     want = sha_dir(src)
     copy_tree(src, dst)
+    held = instruction_paths(dst)
+    if held:
+        raise SystemExit(f"{src}/ changed while it was staged as {why} ({held[0]})")
     if sha_dir(dst) != want:
         raise SystemExit(f"{src}/ changed while it was staged as {why}")
     return want
@@ -486,15 +608,16 @@ def opencode_credentials(src):
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
-def home_files(h, home):
+def home_files(h, home, env):
     """[(path relative to HOME, bytes, note)]: what the HOME of the sandbox
     receives. A file that does not exist is left out; one that cannot be read
     or derived is a reason not to use the sandbox (the session could not
-    authenticate in it)."""
+    authenticate in it). A claude session that has its token in the
+    environment needs no login file: none is copied, so none is required."""
     out = []
     if not home:
         return out
-    for rel in HOME_FILES[h]:
+    for rel in (() if h == "claude" and env.get(CLAUDE_TOKEN) else HOME_FILES[h]):
         p = os.path.join(home, rel)
         if os.path.isfile(p):
             try:
@@ -610,7 +733,7 @@ def sandbox_plan(h, role, stage, env):
     except (KeyError, ImportError):
         pass
     record = []
-    for rel, data, note in home_files(h, os.environ.get("HOME", "")):
+    for rel, data, note in home_files(h, os.environ.get("HOME", ""), env):
         files.append((os.path.join(home, rel), data, "0600"))
         record.append(f"home-file: {hashlib.sha256(data).hexdigest()}  {rel}{note}")
     # The project is never shown, whole or in part; nor the home as a whole,
@@ -706,7 +829,28 @@ def session_env(h, role, stage):
         # to write to: outside the stage, so a breach for following the
         # harness. The name is read from the claude 2.1.339 binary.
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+        # The login of a workshop. Never printed, recorded or written.
+        if os.environ.get(CLAUDE_TOKEN):
+            env[CLAUDE_TOKEN] = os.environ[CLAUDE_TOKEN]
     return env
+
+def credential_kinds(h, env, sandboxed):
+    """The kinds of credential a session was given, for the launch record;
+    never a value. `env-token`: the OAuth token of claude in the environment.
+    `env-key`: a provider variable that holds a key (its name ends in
+    _API_KEY or _AUTH_TOKEN). `home-file`: the login files of the harness,
+    copied into the sandbox or, without it, in the HOME the session keeps."""
+    kinds = []
+    if h == "claude" and env.get(CLAUDE_TOKEN):
+        kinds.append("env-token")
+    if any(k.startswith(PROVIDERS) and k.endswith(("_API_KEY", "_AUTH_TOKEN")) and v for k, v in env.items()):
+        kinds.append("env-key")
+    home = os.environ.get("HOME", "")
+    names = HOME_FILES[h] + ((OPENCODE_DB,) if h == "opencode" else ())
+    if home and any(os.path.isfile(os.path.join(home, n)) for n in names) \
+            and not (sandboxed and "env-token" in kinds):
+        kinds.append("home-file")
+    return " ".join(kinds) or "none"
 
 def sandbox_probe(args):
     if len(args) != 1 or args[0] not in ROLES:
@@ -900,6 +1044,9 @@ def start(args):
         inputs = {n: (sha_file(os.path.join(stage, f)) if os.path.isfile(os.path.join(stage, f)) else "-")
                   for n, f in (("outline", "outline.json"), ("architecture", "architecture.md"))}
         staged_sha = staged_digest(stage)
+        # Everything the session is handed, file by file: collect compares
+        # the stage with this list.
+        stage_lines = listing_lines(stage_listing(stage, (".tmp",)))
     except SystemExit as e:
         shutil.rmtree(stage, ignore_errors=True)
         die(str(e.code) if e.code else "staging failed")
@@ -935,6 +1082,10 @@ def start(args):
             print(f"cc-actor: warning: ~/{n} exists: a harness loads it into the session without a "
                   "tool call, and no barrier log can show it (launch record: user-instructions; "
                   "the cleanroom verdict is capped, R-USERFILES)", file=sys.stderr)
+    # The two roles without a shell keep acceptEdits: with --restricted it
+    # refuses a file tool outside the stage (captured), and they have no
+    # command to refuse. The two Lean roles run with dontAsk (decided by the
+    # user on 2026-12-09): what --allowedTools does not name is refused.
     if h == "claude" and role not in LEAN_ROLES:
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Write,Edit,Glob,Grep", "--restricted", "--strict-mcp-config",
@@ -943,8 +1094,9 @@ def start(args):
     elif h == "claude":
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Write,Edit,Glob,Grep,Bash", "--strict-mcp-config",
-               "--mcp-config", ".mcp.json", "--permission-mode", "acceptEdits",
-               "--allowedTools", *[f"Bash({c})" for c in SHELL_EXACT if c not in SHELL_PREFIXES],
+               "--mcp-config", ".mcp.json", "--permission-mode", "dontAsk",
+               "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep",
+               *[f"Bash({c})" for c in SHELL_EXACT if c not in SHELL_PREFIXES],
                *[f"Bash({c}:*)" for c in SHELL_PREFIXES], "mcp__lean-lsp__*",
                "--disable-slash-commands", "--no-session-persistence", "--permission-prompts", "none"]
     else:
@@ -973,7 +1125,10 @@ def start(args):
                 f"staged-model: {staged_model}\nstaged-sha256: {staged_sha}\n"
                 f"prompt-sha256: {hashlib.sha256(prompt.encode()).hexdigest()}\n"
                 f"user-instructions: {user_sha}\n" + "".join(l + "\n" for l in user_record)
-                + f"sandbox: {sb_state}\n" + "".join(l + "\n" for l in sb_record))
+                + f"sandbox: {sb_state}\n" + "".join(l + "\n" for l in sb_record)
+                + f"credential: {credential_kinds(h, env, bool(bwrap))}\n"
+                + "stage-sha256: " + hashlib.sha256("".join(l + "\n" for l in stage_lines).encode()).hexdigest()
+                + "\n" + "".join(l + "\n" for l in stage_lines))
     print(actor)
     sys.exit(0)
 
@@ -1121,6 +1276,7 @@ def collect(args):
         log = (f"actor: {actor}\nstage: {stage}\npin: {rec.get('pin', 'none')}\n"
                f"transcript-sha256: {sha_file(t) if os.path.isfile(t) else 'none'}\n"
                f"tool-calls: 0\nsandbox: {'yes' if rec.get('sandbox') == 'yes' else 'no'}\nresult: DEAD\n")
+    dead = "barrier-log-failed" if failed else None
     if not failed and re.search(r"(?m)^cap: R-SANDBOX$", log):
         print(f"cc-actor: {actor} ran without the sandbox: R-SANDBOX: a Lean role ran without the "
               "sandbox, so its log is UNVERIFIED at best", file=sys.stderr)
@@ -1128,7 +1284,26 @@ def collect(args):
     # record holds the digests taken at start, and the stage was writable
     # since. A difference means the session may have read something else.
     changed = []
-    if not failed and os.path.isdir(stage):
+    if not failed and os.path.isdir(stage) and "stage-sha256" in rec:
+        # Every line of the record, not the first of a key.
+        lines = [l.rstrip("\n") for l in open(launch_path(p, actor), encoding="utf-8")
+                 if l.startswith("staged-file: ")]
+        staged = {}
+        for l in lines:
+            m = re.match(r"^staged-file: (\S+)  (.+)$", l)
+            if m:
+                staged[m.group(2)] = m.group(1)
+        if hashlib.sha256("".join(l + "\n" for l in lines).encode()).hexdigest() != rec["stage-sha256"] \
+                or len(staged) != len(lines):
+            # The list itself is not the one start wrote: nothing to compare with.
+            changed = ["launch-record"]
+        else:
+            changed = stage_changes(role, stage, staged)
+            if len(changed) > 20:
+                changed = changed[:20] + [f"(+{len(changed) - 20})"]
+    elif not failed and os.path.isdir(stage):
+        # A record written before start listed the stage: the five digests
+        # it holds are all there is to compare.
         seen = parse_log_text(log)
         for key, name, roles in (("outline-sha256", "outline.json", ROLES[:1] + LEAN_ROLES),
                                  ("architecture-sha256", "architecture.md", LEAN_ROLES)):
@@ -1139,10 +1314,10 @@ def collect(args):
         for key, name in (("staged-sha256", ".refs-and-skill"), ("prompt-sha256", ".prompt.md")):
             if key in rec and seen.get(key) != rec[key]:
                 changed.append(name)
-        if changed:
-            print(f"cc-actor: the stage of {actor} changed after start ({', '.join(changed)}): "
-                  "the session is not attested", file=sys.stderr)
-            log = re.sub(r"(?m)^result: HELD$", "result: UNVERIFIED", log)
+    if changed:
+        print(f"cc-actor: the stage of {actor} changed after start ({', '.join(changed)}): "
+              "the session is not attested", file=sys.stderr)
+        log = re.sub(r"(?m)^result: HELD$", "result: UNVERIFIED", log)
     try:
         code = int(open(os.path.join(stage, ".exit")).read().strip())
     except (OSError, ValueError):
@@ -1157,6 +1332,18 @@ def collect(args):
     breach = re.search(r"(?m)^result: NOT-HELD$", log) is not None
     if not failed and not breach and (s == "dead" or (code not in (None, 0) and not made)):
         log = re.sub(r"(?m)^result: .*$", "result: DEAD", log)
+        # Why: the API error the harness's final event names (the log's
+        # `api-error:` line), else what the launcher itself saw.
+        api = parse_log_text(log).get("api-error", "")
+        if re.fullmatch(r"[a-z0-9_]{1,40}", api):
+            dead = f"api_error {api}"
+            print(f"cc-actor: {actor} ended with the API error {api} and left no product: a credential "
+                  "or quota problem of the harness account, not a barrier incident. It is still "
+                  "counted: two dead sessions in a row hold the campaign", file=sys.stderr)
+        else:
+            dead = "no-exit-status" if s == "dead" else f"exit {code} no-product"
+    if dead:
+        log = re.sub(r"(?m)^result: DEAD$", f"dead: {dead}\nresult: DEAD", log)
     with open(f"{p.repro}/barrier-log-{actor}.txt", "w") as f:
         f.write(log)
     result = re.search(r"(?m)^result: (\S+)$", log).group(1)
@@ -1215,6 +1402,8 @@ def collect(args):
     with open(launch_path(p, actor), "a") as f:
         if changed:
             f.write(f"stage-changed: {' '.join(changed)}\n")
+        if dead and result == "DEAD":
+            f.write(f"dead: {dead}\n")
         f.write(f"collected: {now()} {result}\n")
     print(result)
     sys.exit(0)

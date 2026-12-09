@@ -1516,17 +1516,27 @@ Three prerequisites are not code:
   and the readiness pass run, and the enforcement and phase E hold
   (`tool-identity`), which is the gate failing closed as designed. C3.I is
   the check that P2 is done.
-- **P3, before step B: one captured session per harness. Done, except
-  for `lean-lsp`.** Sessions of `claude` 2.1.339 and `opencode` 2.2.5 were
+- **P3, before step B: one captured session per harness. Done for
+  `claude`, with a Lean role in a workshop; not done for a Lean role under
+  `opencode`.** Sessions of `claude` 2.1.339 and `opencode` 2.2.5 were
   captured in a stage outside any work tree, with a prompt that reads and
   writes in the stage, runs shell commands, calls an MCP tool and tries to
   reach the project. The transcripts, with paths made neutral, are in
   `tests/fixtures/cc-actor/` with a README of what each shows; the launch
   table, the staged `opencode.json` and the two adapters of A.3 and A.9
   are written from them. A stand-in MCP server replaced `lean-lsp`, which
-  is not installed on the capture machine: one capture of a Lean role in a
-  workshop, calling `lean-lsp` and `lake build`, remains, and so does a
-  session of several hours.
+  is not installed on the capture machine. **On 2026-12-09 the remaining
+  capture was made**: six `model-author` sessions of `claude` 2.1.340 in
+  a workshop, in the sandbox, with Lean 4.35.0 and the real
+  `lean-lsp-mcp`, one of them with the real prompt (it built a model and
+  its log is `HELD`), two with builds of 70 and 90 seconds, two under
+  `--permission-mode dontAsk`, two that the account refused. Neutralised,
+  they are `tests/fixtures/cc-actor-workshop/`, replayed by T17 and T22.
+  What they changed is in §17.1 (decision A) and §17.2 (row 3), and the
+  barrier file of the skill (`cleanroom-sl/references/barrier.md`) holds
+  the text that the next version of this document takes into A.3 and A.9.
+  A session of several hours, a `model-auditor` session and a Lean role
+  under `opencode` remain uncaptured.
 
 The implementation lands in three steps. Each step leaves `make test` green,
 and a test is added in the step that delivers what it reads:
@@ -1658,6 +1668,69 @@ document absorbs them into A.3, A.9 and C.3):
    ASE_OBJ.2, ASE_REQ.2), and show in `--state` and in the head of
    `AUDIT.md`.
 
+**Decided on 2026-12-09, after the workshop captures (§13, P3): option A
+for the shell of the two Lean roles under `claude`.** The captures showed
+that the launch of A.3 (`--permission-mode acceptEdits`) runs a compound
+command that writes files, that `--permission-mode dontAsk` refuses it,
+and that under `dontAsk` the harness still runs `ls -la` by a list of
+read-only commands of its own. The user decided (the next version of this
+document absorbs it into A.3 and A.9):
+
+1. *The launch.* `model-author` and `model-auditor` run with
+   `--permission-mode dontAsk` and `--allowedTools Read Write Edit Glob
+   Grep`, the shell prefixes of A.3 and `mcp__lean-lsp__*`. The screener
+   and the intent author keep `acceptEdits`: they have no shell, and the
+   captured launch refuses their file tools outside the stage.
+2. *Read-only commands, in the sandbox only.* For a Lean session whose
+   launch record says `sandbox: yes`, the barrier log accepts an exact set
+   of read-only commands (`ls`, `cat`, `head`, `tail`, `wc`, `pwd`, `file`,
+   `stat`, `grep`, with listed options, joined by `|` among themselves)
+   whose every other word resolves inside the stage, and records each as a
+   `read-only` line. No redirection, substitution, `;`, `&&` or `||`; no
+   network word; no command that writes. Anything else stays a breach, and
+   without the sandbox the shapes of A.9 are the only commands. The log
+   still fails closed: the set is a positive list.
+3. *OpenCode is unchanged.* Its staged `opencode.json` refuses every
+   command outside the list before it runs (captured), so the log accepts
+   no read-only command of its `shell` tool.
+
+The same captures added, without a decision of the user being needed:
+`tool_progress` and the two `system` task events of a long `Bash` call are
+read, in the exact form captured (A.9); `CLAUDE_CODE_OAUTH_TOKEN` passes
+to a `claude` session and is recorded only as `credential: env-token`
+(A.3); a session the account refused is `DEAD` with a `dead:` reason and
+counts toward `dead:<n>` (A.3, A.4).
+
+**Changed after the fifth audit of the implementation (2026-12-09)**, each
+a stricter reading of a rule above, none a new decision (the next version
+of this document absorbs them into A.3, A.9, B.10, rule C-C17 and F.4;
+until then `barrier.md`, `report-format.md` and `cc-cycle.md` are the
+text):
+
+1. *`collect` compares the whole stage.* `start` writes one `staged-file:`
+   line per file it staged into the launch record, under a `stage-sha256:`
+   line. `collect` lists the stage again: a staged file that changed or is
+   gone, and a file that was not staged, give the `stage-changed:` line
+   and the cap `R-STAGE`. Not compared: the path the role writes its
+   product to, `.tmp/`, `.exit`, and what a build creates (`.lake/`, a
+   `lake-manifest.json` that was not staged).
+2. *`DECISIONS.md` has one form.* Rule C-C17 and the push guard hold the
+   same function. The file is one Markdown table whose lines run from a
+   `|` in the first column to a final `|`, with one header and its
+   delimiter row; no line outside it holds a `|`; no escaped pipe; no HTML
+   tag outside a comment. Any other file fails C-C17 and refuses the push.
+3. *`--check` compares bytes* (`cmp`), so a hook with a NUL byte is
+   `INEFFECTIVE`.
+4. *No instruction file in a model.* A session does not write a name a
+   harness loads as instructions or configuration, at any depth of its
+   stage (`tool Write:CLAUDE.md`); a model directory that holds one is a
+   breach (`instruction <path>`, `NOT-HELD`), and `start` refuses to stage
+   a model that holds one.
+5. *The characters of a path are a positive set* (printable ASCII and the
+   letters of listed blocks); a path with any other character is not read.
+6. *A transcript line with `NaN` or `Infinity`* is read with `null` in its
+   place and makes the transcript incomplete: a breach in it stays one.
+
 | # | Question | Proposal to defer it, and what follows |
 |---|---|---|
 | D1 | Keep the model-change transaction (A.8) in version 1? | *Proposal:* leave it out. A gap addressed to `cleanroom-sl` is still ruled, and `CODE-DIFFERS` closes it; a `MODEL-INPUT` gap waits for a human, who runs `/cc --fresh --to=model`; the rebuild reopens every catalogue row. *For:* A.8, the candidates, `--candidate`, `--previous`, `changes.txt`, `redescribe.txt` and the `**Waiting:**` line go, a mechanism only a campaign can validate (§17.2, row 2). *Against:* the loop can no longer correct its model unattended, one more departure from the reference time-loop, hence a change under binding decision 3; every correction costs a rebuild and the re-proof of every row |
@@ -1667,9 +1740,9 @@ document absorbs them into A.3, A.9 and C.3):
 
 | # | Point | State |
 |---|---|---|
-| 1 | The prerequisites P2 and P3 (§13) | not done (P1 is done, §4.2). Who publishes the SDK, and whether its own tests should check the stamp, is not settled |
+| 1 | The prerequisites P2 and P3 (§13) | P1 is done (§4.2). P3 is done for `claude` (2026-12-09, §13); a Lean role under `opencode` is not captured. P2 is not done: who publishes the SDK, and whether its own tests should check the stamp, is not settled |
 | 2 | The level-3 target | a smoke test needs a code base of a few functions, with documentation that states one security property that can be written in Lean and enforced by WP, so that all five phases of `/cc` complete in hours. None is chosen |
-| 3 | The launch options and the transcripts | captured (P3, `tests/fixtures/cc-actor/`): the rows of A.3 work together and the session writes its product; `env -i` with `HOME` keeps the `claude` login; under OpenCode the account's default model can be refused. Not verified: `lean-lsp` and `lake` in a workshop, sessions of hours, and the OpenCode user-level MCP servers next to the stage's `opencode.json`. Until an adapter exists the log is `UNVERIFIED`, never `HELD` |
+| 3 | The launch options and the transcripts | captured (P3, `tests/fixtures/cc-actor/`): the rows of A.3 work together and the session writes its product; `env -i` with `HOME` keeps the `claude` login; under OpenCode the account's default model can be refused. **Captured on 2026-12-09 in a workshop (`tests/fixtures/cc-actor-workshop/`)**: `lake`, `lean` and `lean-lsp` run in the sandbox, and a `model-author` session with the real prompt ends `HELD`; a workshop logs `claude` in by `CLAUDE_CODE_OAUTH_TOKEN` alone, which `env -i` dropped (now passed, never recorded); a `Bash` call over 30 s writes `tool_progress` and two `system` task events (now read); `acceptEdits` runs commands outside the list and `dontAsk` refuses them, but for the harness's own read-only commands (decision A, §17.1); `lean-lsp` serves only files of the Lean project under `model/` (the prompts say so). Not verified: a file tool aimed outside the stage under `dontAsk`, sessions of hours, a `model-auditor` session, a Lean role under OpenCode, and the OpenCode user-level MCP servers next to the stage's `opencode.json` |
 | 4 | What a headless session still loads | the user-level instruction and memory files of the harness (for example `~/.claude/CLAUDE.md`), and under OpenCode the user-level MCP servers. A campaign agent that wrote to them would defeat the barrier unseen. The skills forbid it; the log shows a call of a server that is not allowed; nothing else enforces it |
 | 5 | Three numbers are guesses | three rejections of the outline, three attempts of the intent author, 60 minutes without output before a session counts as dead. The screener has not seen the code: it cannot tell whether a description is accurate; a wrong one is found later, by step 3 |
 | 6 | Documentation that restates the code | a README written after the code can describe a defect as a feature. The barrier rule is about who writes the intent, not about how good the source is; decision `H2` and its cap are where a person judges that. The markers that exclude generated pages (A.2) are a short list |

@@ -84,8 +84,17 @@ digest to a human decision.
   shell is only for the commands your prompt lists: `lake -d model build`,
   `lake -d model build <Module>`, `lake -d model env lean
   .tmp/<File>.lean`, `lake -d model env lean model/<File>.lean`, `lean
-  <File>.lean`. Any other command, a pipe or a redirection included, is
-  recorded as a breach and the session's product is discarded.
+  <File>.lean`. No other command is allowed, a pipe or a redirection
+  included: the harness refuses most of them, and one that runs can be
+  recorded as a breach, and then the session's product is discarded.
+- A refusal concerns the one command that was refused. The commands of the
+  list still run after it: a build or a check is never skipped because
+  another command was refused.
+- The `lean-lsp` tools work only on files of the Lean project under
+  `model/` (`previous/` for the auditor). For a file of `.tmp/` they answer
+  that no Lean project holds it, and `lean_run_code` can answer "No valid
+  Lean project path found". A scratch file is checked with `lake -d model
+  env lean .tmp/Check.lean`.
 - A file that prints axioms holds `import` lines and its `#print axioms`
   lines. It is a scratch file, not part of the model: it goes to the
   stage's `.tmp/` (`.tmp/Check.lean`) and is checked with `lake -d model

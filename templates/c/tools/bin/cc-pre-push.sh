@@ -5,17 +5,23 @@
 # pushed or published without a recorded human decision. git itself refuses a
 # push until every <prefix>-cc7/ directory of the project has a DECISIONS.md
 # whose row H6 is DECIDED, by a named person, with the outcome `push` and
-# nothing else; only a human writes it. The row is read as a reader sees the
-# file, and a file that could be read in two ways refuses the push:
-#   - a row inside an HTML comment, a fenced code block or an indented code
-#     block (four spaces or a tab) does not count;
-#   - exactly one row H6 may occur in the whole text, counted or not: a second
-#     one that is hidden, indented, written `**H6**` or placed before the
-#     table header refuses the push, and so does an HTML comment that is not
-#     closed; the id is compared as a reader sees it (`<b>H6</b>` and `H&#54;`
-#     are H6);
-#   - the file holds one table header (a row whose first cell is `ID`), which
-#     names no column twice, and the row H6 has as many cells as the header;
+# nothing else; only a human writes it. The file is read in one way
+# (decisions_form below, the same text as rule C-C17 of bin/cc-lint.sh), and
+# a file that is not in the one form that reading knows refuses the push:
+#   - DECISIONS.md is one Markdown table: as a reader sees the file (HTML
+#     comments and fenced code blocks blanked), the lines that hold a `|` are
+#     one block of consecutive lines, each from a `|` in the first column to
+#     a final `|`. A table without leading pipes, an indented or quoted row,
+#     a second table and a `|` anywhere else refuse the push;
+#   - the block starts with one header (first cell `ID`, every column named
+#     once) and its delimiter row; no escaped pipe (a backslash before a
+#     `|`), which a renderer shows inside a cell and this reading would cut;
+#   - no HTML tag outside a comment (`<details>`, `<div hidden>`, `<table>`:
+#     a reader cannot tell what it hides), and no comment left open;
+#   - exactly one row H6, with as many cells as the header, and one line
+#     only that reads as a row H6 in the whole text, counted or not: a second
+#     one that is hidden, indented, quoted, without a leading pipe or written
+#     `**H6**`, `<b>H6</b>` or `H&#54;` refuses the push;
 #   - the By cell is not empty, `-`, or one of the words an agent signs with
 #     (rigor-rule, MODEL-INPUT, CODE-DIFFERS, loop, coordinator, agent: the
 #     list of rule C-C17 of bin/cc-lint.sh).
@@ -54,8 +60,9 @@
 # pre-push.chained being the guard itself, or a work tree that still reads
 # its hooks elsewhere);
 # --check 0 EFFECTIVE or NO-REPOSITORY, 1 INEFFECTIVE; 2 usage error.
-# --check is EFFECTIVE only when the hook is, byte for byte, the text
-# --install writes: a hook that holds the guard line after `exit 0` is not.
+# --check is EFFECTIVE only when the hook is, byte for byte (cmp), the text
+# --install writes: a hook that holds the guard line after `exit 0` is not,
+# nor one with a NUL byte anywhere.
 set -uo pipefail
 PY=python3
 usage() { echo "usage: bin/cc-pre-push.sh --install | --check | --hook ROOT" >&2; exit 2; }
@@ -79,47 +86,94 @@ if not dirs:
 # The words an agent signs a row with (rule C-C17 of bin/cc-lint.sh).
 NOT_A_PERSON = {"", "-", "rigor-rule", "model-input", "code-differs", "loop", "coordinator", "agent"}
 
-def cells(line):
-    """The cells of a table row. A line indented by four spaces or a tab is
-    code, not a row."""
-    if not re.match(r"^ {0,3}\|", line):
-        return None
-    s = line.strip()
-    s = s[1:-1] if s.endswith("|") else s[1:]
-    return [c.strip() for c in s.split("|")]
-
-def raw_h6(text):
-    """The lines of the raw text that a reader could take for a row H6,
-    wherever they are: indented, quoted, in a comment or a code block, and
-    with the id in emphasis or code marks, in HTML tags or written with a
-    character entity."""
-    n = 0
-    for line in text.split("\n"):
-        s = re.sub(r"^[\s>]+", "", line)
-        if s.startswith("|"):
-            first = html.unescape(re.sub(r"<[^>]*>", "", s[1:].split("|")[0]))
-            if re.sub(r"[\s*_`~]", "", first) == "H6":
-                n += 1
-    return n
-
-def visible(text):
-    """Markdown as a reader sees it (the rule of bin/cc-lint.sh): HTML
-    comments and the lines of fenced code blocks are blanked."""
-    text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-    out, fence = [], None
-    for l in text.split("\n"):
+# --- decisions_form: the same text in bin/cc-lint.sh (rule C-C17) and in
+# bin/cc-pre-push.sh (the push guard); tests/test_templates.py compares them.
+def decisions_form(text):
+    """The one reading of DECISIONS.md. Returns (problems, header, rows):
+    the reasons the file is not in the canonical form, the cells of the
+    header, and the cells of each row under it. The form is a positive one,
+    and anything else is a problem:
+      - HTML comments are closed, and outside them the file holds no HTML
+        tag (`<details>`, `<div hidden>`, `<table>`, `<b>`): a reader cannot
+        tell what a tag hides or shows;
+      - as a reader sees the file (comments and fenced code blocks blanked),
+        the lines that hold a `|` are one block of consecutive lines, each
+        starts with `|` in the first column and ends with `|`, and none
+        holds an escaped pipe: no table without leading pipes, no second
+        table, no row apart from the table, no cell that a renderer cuts
+        elsewhere;
+      - the first line of the block is the header (first cell `ID`, every
+        column named once), the second its delimiter row with as many
+        cells, and no other line is a header or a delimiter row;
+      - at most one line of the raw text reads as a row H6, wherever it is
+        (hidden, indented, quoted, in a list, without a leading pipe, with
+        a marked, tagged or entity-written id), and the row H6 has as many
+        cells as the header."""
+    problems = []
+    def bad(msg):
+        if msg not in problems:
+            problems.append(msg)
+    shown = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    if "<!--" in shown:
+        bad("an HTML comment that is not closed")
+    elif re.search(r"<[A-Za-z/!?]", shown):
+        bad("an HTML tag outside a comment (a reader cannot tell what it hides or shows)")
+    lines, fence = [], None
+    for l in shown.split("\n"):
         m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
         if fence is None and m:
             fence = m.group(1)[0] * len(m.group(1))
-            out.append("")
-            continue
-        if fence is not None:
+            lines.append("")
+        elif fence is not None:
             if l.strip().startswith(fence) and set(l.strip()) <= {fence[0]}:
                 fence = None
-            out.append("")
-            continue
-        out.append(l)
-    return out
+            lines.append("")
+        else:
+            lines.append(l)
+    canonical = lambda l: re.fullmatch(r"\|.*\|[ \t\r]*", l) is not None
+    delimiter = lambda c: all(re.fullmatch(r":?-+:?", x) for x in c)
+    idx = [i for i, l in enumerate(lines) if "|" in l]
+    header, rows = None, []
+    if not idx:
+        bad("no table")
+    else:
+        if idx != list(range(idx[0], idx[-1] + 1)):
+            bad("lines with a `|` in more than one block (keep one table, and no `|` outside it)")
+        if not all(canonical(lines[i]) for i in idx):
+            bad("a line with a `|` that does not start with `|` in the first column and end with `|`")
+        if any("\\|" in lines[i] for i in idx):
+            bad("an escaped pipe in the table")
+        table = [[c.strip() for c in lines[i].strip()[1:-1].split("|")] for i in idx if canonical(lines[i])]
+        if len(table) < 2 or table[0][0] != "ID" or not delimiter(table[1]) or len(table[1]) != len(table[0]):
+            bad("the table does not start with its header row (first cell `ID`) and a delimiter row "
+                "of as many cells")
+        else:
+            header, rows = table[0], table[2:]
+            if len(set(header)) != len(header):
+                bad("the header names a column twice")
+            if any(c[0] == "ID" for c in rows):
+                bad(f"{1 + sum(c[0] == 'ID' for c in rows)} header rows (first cell `ID`); keep one table")
+            if any(delimiter(c) for c in rows):
+                bad("a second delimiter row; keep one table")
+            for c in rows:
+                if c[0] == "H6" and len(c) != len(header):
+                    bad(f"row H6 has {len(c)} cells and the header {len(header)}")
+            if sum(c[0] == "H6" for c in rows) > 1:
+                bad(f"{sum(c[0] == 'H6' for c in rows)} rows H6; keep exactly one")
+    n6 = 0
+    for line in text.split("\n"):
+        s = re.sub(r"^(?:[\s>]|[-+*]\s|\d+[.)]\s)+", "", line)
+        if "|" in s:
+            # The id as a reader sees it: without HTML tags, entities decoded
+            # (`<b>H6</b>`, `H&#54;`), without emphasis or code marks.
+            first = html.unescape(re.sub(r"<[^>]*>", "", (s[1:] if s.startswith("|") else s).split("|")[0]))
+            if re.sub(r"[\s*_`~]", "", first) == "H6":
+                n6 += 1
+    if n6 > max(1, sum(c[0] == "H6" for c in rows)):
+        bad(f"{n6} lines read as a row H6 (in a comment, a code block, indented, quoted, without a "
+            "leading pipe, or with a marked id); keep exactly one in the whole file")
+    return problems, header, rows
+# --- end of decisions_form
 
 for d in dirs:
     f = os.path.join(d, "DECISIONS.md")
@@ -128,38 +182,15 @@ for d in dirs:
         refuse(f"{rel} does not exist; every campaign decides H6 (push or no-push) "
                "before any push")
     text = open(f, encoding="utf-8", errors="replace").read()
-    if "<!--" in re.sub(r"<!--.*?-->", "", text, flags=re.S):
-        refuse(f"{rel} holds an HTML comment that is not closed; a reader cannot tell "
-               "which rows it hides")
-    header, verdicts, headers = None, [], 0
-    for line in visible(text):
-        c = cells(line)
-        if not c:
-            continue
-        if c[0] == "ID":
-            # One table: a second header would let a row be read under either.
-            headers += 1
-            header = header or c
-            continue
-        if header and c and c[0] == "H6":
-            if len(c) != len(header):
-                refuse(f"row H6 of {rel} has {len(c)} cells and the header {len(header)}; "
-                       "a reader cannot tell which cell is the outcome")
-            row = dict(zip(header, c))
-            verdicts.append((row.get("Status", ""), row.get("Outcome", ""), row.get("By", "")))
-    if headers > 1:
-        refuse(f"{rel} has {headers} header rows (first cell ID); keep one table")
-    if header and len(set(header)) != len(header):
-        refuse(f"the header of {rel} names a column twice")
-    if len(verdicts) > 1:
-        refuse(f"{rel} has {len(verdicts)} rows H6; keep exactly one")
-    if not verdicts:
-        refuse(f"{rel} has no row H6; decide H6 (push or no-push) before any push")
-    if raw_h6(text) != 1:
-        refuse(f"{rel} holds {raw_h6(text)} lines that read as a row H6 (in a comment, a code "
-               "block, indented, or with a marked id) and only one counts; keep exactly "
-               "one row H6 in the whole file")
-    status, outcome, by = verdicts[0]
+    problems, header, rows = decisions_form(text)
+    if problems:
+        refuse(f"{rel} is not in the form the push guard reads: {problems[0]}; DECISIONS.md is one "
+               "Markdown table, every line of it from `|` to `|`, and nothing else that holds a `|`")
+    verdicts = [dict(zip(header, c)) for c in rows if c[0] == "H6"]
+    if len(verdicts) != 1:
+        refuse(f"{rel} has {len(verdicts) or 'no'} row{'s' if len(verdicts) > 1 else ''} H6; decide H6 "
+               "(push or no-push) on exactly one row before any push")
+    status, outcome, by = (verdicts[0].get(k, "") for k in ("Status", "Outcome", "By"))
     # The outcome is exactly `push`: `pushing is forbidden`, `push-back` and
     # `push is forbidden until review` are not a decision to push. A decision
     # names the person who took it.
@@ -243,7 +274,13 @@ guard_text() {
         'exit 0'
 }
 
-is_guard() { [ -f "$1" ] && sed -n 2p "$1" | grep -qx '# cc push guard'; }
+# A hook this script wrote, by its second line; NUL bytes are dropped first,
+# so that a guard with one is rewritten, not chained after the new guard.
+is_guard() { [ -f "$1" ] && tr -d '\000' < "$1" | sed -n 2p | grep -qx '# cc push guard'; }
+
+# Byte for byte the text --install writes. Not "$(cat …)": a command
+# substitution drops NUL bytes and trailing newlines.
+same_as_guard() { guard_text | cmp -s -- "$1" -; }
 
 case "${1:-}" in
     --hook)
@@ -295,7 +332,7 @@ case "${1:-}" in
             mv "$hook" "$HOOKS/pre-push.chained" || exit 1
             echo "push-guard: the existing pre-push hook now runs after the guard, as pre-push.chained"
         fi
-        if [ -f "$hook" ] && [ "$(cat "$hook"; echo x)" = "$(guard_text; echo x)" ] && [ -x "$hook" ]; then
+        if [ -f "$hook" ] && same_as_guard "$hook" && [ -x "$hook" ]; then
             echo "push-guard: installed (unchanged) $hook"
             exit 0
         fi
@@ -320,7 +357,7 @@ case "${1:-}" in
             why="$hook is not executable"
         elif ! grep -qxF "'$ROOT/bin/cc-pre-push.sh' --hook '$ROOT' </dev/null || exit 1" "$hook"; then
             why="$hook does not hold the guard line for $ROOT (moved project, or another hook)"
-        elif [ "$(cat "$hook"; echo x)" != "$(guard_text; echo x)" ]; then
+        elif ! same_as_guard "$hook"; then
             # The guard line alone proves nothing: after `exit 0`, or inside
             # `if false`, it never runs. Only the text --install writes counts.
             why="$hook is not the hook --install writes (edited: the guard line may never run); run --install"

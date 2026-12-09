@@ -288,7 +288,14 @@ way is never attested (cap `R-SANDBOX`). A launch is never refused because
 of a file of the user's account: without the sandbox, the instruction and
 settings files a harness would load (`~/.claude/settings.json`,
 `~/.config/opencode/opencode.json`, …) are announced and recorded, and such
-a record caps the verdict (`R-USERFILES`). The network is not confined: a
+a record caps the verdict (`R-USERFILES`). Under Claude Code the two Lean
+sessions run with `--permission-mode dontAsk`, which refuses a shell
+command outside the few their prompt lists; the harness still runs some
+read-only commands (`ls -la`), and the log accepts an exact set of those
+over files of the stage, for a session in the sandbox only. In a workshop
+the sessions log in with `CLAUDE_CODE_OAUTH_TOKEN`, which the launcher
+passes to them and never records; a session the account refuses is
+recorded `DEAD` with its reason. The network is not confined: a
 harness must reach its provider
 (`config/skills/cleanroom-sl/references/barrier.md` in a generated project,
 *The sandbox*). The generated workshop installs the `bubblewrap` package;
@@ -323,18 +330,21 @@ cc-specs/import-cc-specs.py ~/Downloads/cc2022
   author writes still runs when `lake build` elaborates it. In the sandbox
   it finds no file of the project, but it can open a connection. Under
   OpenCode a Lean session that calls `lean-lsp` is never `HELD`.
-- **The `cc` sandbox was not run in a workshop.** It works on the
-  development host (bubblewrap 0.11.1); whether a workshop or an LXD
-  container allows the user namespace it needs is not verified. Without it
-  the code-blind sessions keep `HOME`, so `~/.claude/CLAUDE.md`,
+- **The `cc` sandbox was run in one workshop, not in an LXD container.**
+  It works on the development host (bubblewrap 0.11.1) and in a workshop
+  (0.9.0, captured sessions of 2026-12-09); whether an LXD container
+  allows the user namespace it needs is not verified. Without it the
+  code-blind sessions keep `HOME`, so `~/.claude/CLAUDE.md`,
   `~/.claude/rules/`, `~/.claude/settings.json` and
   `~/.config/opencode/` reach them without a tool call, a model is never
   attested, and the launch record says so.
-- **Whether a Lean session can end `HELD` under Claude Code is not yet
-  observed.** The barrier log treats every event it does not know as
-  unread, and no session with a build of a minute was captured: if the
-  harness writes progress events during a build, every Lean session is
-  `UNVERIFIED` (the model is used, `cleanroom` is `NOT-ATTESTED`).
+- **A Lean session can end `HELD` under Claude Code; long ones are only
+  partly observed.** A captured `model-author` session ends `HELD`, and
+  the progress events of a build of 70 and of 90 seconds are read. The
+  barrier log still treats every event it does not know as unread: a
+  session of hours, a long `lean-lsp` call or a context compaction may
+  write one, and such a session is `UNVERIFIED` (the model is used,
+  `cleanroom` is `NOT-ATTESTED`).
 - **Only level 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
   token ([`spec/tests.md`](spec/tests.md)).
 

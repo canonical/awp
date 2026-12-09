@@ -5,7 +5,10 @@ project root and is replaced by the test. The content written by
 `write-lean-comment` holds `/--` and ` / `, which are content, not paths.
 A shell command is accepted only in one of the shapes of
 `cleanroom-sl/references/barrier.md` (*The record*); any other is a breach,
-`tool Bash:<first word>`, whatever it does. Every row is run with
+`tool Bash:<first word>`, whatever it does, but for the exact set of
+read-only commands over files of the stage that the same section admits
+for a Lean session in the sandbox (none of these rows is one: `cat ../x`
+leaves the stage). Every row is run with
 `--sandbox yes`: without it a `model-author` row that says HELD is
 UNVERIFIED with `cap: R-SANDBOX` (the session of a Lean role is attested
 only when it ran in the sandbox of `bin/cc-actor.sh`).

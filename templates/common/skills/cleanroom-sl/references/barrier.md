@@ -121,7 +121,15 @@ the project root and exits 2 on a usage error.
    work in progress or model of record that fails the check is left out
    with a message on stderr; a model of record that fails it for the
    auditor's `previous/` is exit 1. `AUDIT.md`, `.lake/` and symbolic links
-   are never staged. `--no-model` is accepted for `model-author` only, and
+   are never staged. Nor is a model that holds, at any depth and in any
+   case, a name a harness loads as instructions or configuration when a
+   session reads in its directory (`CLAUDE.md`, `CLAUDE.local.md`,
+   `AGENTS.md`, `GEMINI.md`, `opencode.json`, `opencode.jsonc`,
+   `.mcp.json`, `.claude`, `.opencode`, `.agents`): `start` exits 1 and
+   names the file. It is refused, not left out, because the copy without
+   it would not be the model its author's log records; and the log of an
+   author that left one is `NOT-HELD` (*The record*, `instruction`), so
+   such a model does not leave its stage in the first place. `--no-model` is accepted for `model-author` only, and
    `--candidate` for every role but `intent-author`; anything else is a
    usage error. The
    harness configuration of step 4 is written into the stage: `.mcp.json`
@@ -145,7 +153,18 @@ the project root and exits 2 on a usage error.
    under `~/.claude/projects/`, outside the stage, and a session that
    writes there as the harness suggests is `NOT-HELD`. The name of the
    variable was read from the `claude` 2.1.339 binary; that the directory
-   is gone from the `init` event was not observed in a session.
+   is gone from the `init` event was observed since: the six sessions
+   captured in a workshop (2.1.340) have no `memory_paths`.
+   Under `claude` the script also passes `CLAUDE_CODE_OAUTH_TOKEN`, when
+   it is set and not empty: a workshop logs `claude` in by that variable
+   alone and has no `~/.claude/.credentials.json`, and a session started
+   without it ends at once with "Not logged in" (`api_error:
+   no_credential`, captured). The token is in the environment of the
+   session, in the sandbox or not, and nowhere else: on no command line,
+   and in no file of the stage, record, log or message of the launcher.
+   The launch record names the kinds of credential the session was given
+   (`credential:`), never a value. An `opencode` session does not receive
+   the variable.
    The provider variables pass with their values unchanged: one that holds
    a path of the project (a credentials file kept there) gives that path
    to the session, so keep credentials outside the project. The
@@ -154,7 +173,7 @@ the project root and exits 2 on a usage error.
    | Harness | Roles | Command |
    |---|---|---|
    | `claude` | `screener`, `intent-author` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep" --restricted --strict-mcp-config --permission-mode acceptEdits --disable-slash-commands --no-session-persistence --permission-prompts none` |
-   | `claude` | `model-author`, `model-auditor` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep,Bash" --strict-mcp-config --mcp-config .mcp.json --permission-mode acceptEdits --allowedTools SHELL "mcp__lean-lsp__*" --disable-slash-commands --no-session-persistence --permission-prompts none` |
+   | `claude` | `model-author`, `model-auditor` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep,Bash" --strict-mcp-config --mcp-config .mcp.json --permission-mode dontAsk --allowedTools Read Write Edit Glob Grep SHELL "mcp__lean-lsp__*" --disable-slash-commands --no-session-persistence --permission-prompts none` |
    | `opencode` | all four | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"` |
    | `copilot`, `none` | — | none: exit 1, `no-fresh-context` |
 
@@ -168,6 +187,33 @@ the project root and exits 2 on a usage error.
    denied the same way, so under `claude` the direct tool calls are
    confined, and the log records the attempts. `--bare` is not used: it
    reads no login, only an API key.
+
+   **The permission mode** (decided by the user on 2026-12-09, option A,
+   after the workshop captures of `tests/fixtures/cc-actor-workshop/`).
+   The two Lean roles run with `--permission-mode dontAsk`: a call that no
+   `--allowedTools` entry names is refused, not run, so the five file
+   tools are named there next to the shell prefixes and `mcp__lean-lsp__*`.
+   Captured: under `acceptEdits` the command `mkdir -p .tmp model &&
+   printf … > .tmp/Slow.lean && cat .tmp/Slow.lean` ran; under `dontAsk`
+   the same command was refused (a `system`/`permission_denied` event, an
+   entry of `permission_denials`: `denied` in the log), and the file
+   tools and `lean-lsp` ran; in a second session under `dontAsk` the
+   allowed `lean FILE.lean` and `lean --version` ran. `dontAsk`
+   does not refuse everything else: `ls -la` still ran (the harness has a
+   list of read-only commands of its own); *The record* says what the log
+   makes of such a command. Not captured under `dontAsk`: a file tool
+   aimed outside the stage. With `Read` named in `--allowedTools` the
+   harness may no longer refuse it as it does under `acceptEdits`; the
+   log reports such a call as `outside` all the same, and in the sandbox
+   the project is not there to be read.
+
+   The screener and the intent author keep `acceptEdits`. They have no
+   shell, so there is no command to refuse; and the captures show their
+   launch (`--restricted`, `acceptEdits`, `--permission-prompts none`)
+   refusing a `Read` and a `Glob` outside the stage, which is the one
+   confinement they need. `dontAsk` would require the file tools in
+   `--allowedTools`, and what such an entry admits outside the stage was
+   not captured.
 
    **The shell of the two Lean roles.** The log accepts only these command
    shapes (*The record*); the prompts name them, and each harness is opened
@@ -184,17 +230,21 @@ the project root and exits 2 on a usage error.
    env lean`, `lake -d model build`, `lake -d model env lean`, `lake -d
    previous build`, `lake -d previous env lean` and `lean`. A prefix admits
    more than the shapes (`lean --run x.lean`); the log reports such a
-   command as a breach. `claude` also runs some commands that no entry
-   names (a capture shows `ls -la` inside the stage): they run, and the log
-   reports them as breaches too. So the launch does not refuse everything
-   the log refuses: whether a stray `ls` or `| tail` is `denied` (harmless)
-   or a breach (the product is discarded) is decided by the harness's own
-   list of read-only commands, not by this launcher. A `breach:1` row whose
-   log holds `tool Bash:<word>` lines and no other breach line is the
-   expected noise of this launch; the retry and the hold after `breach:2`
-   are unchanged, and the person who lifts the hold reads the word. A
-   launch that refuses such commands (another permission mode, or deny
-   rules through `--settings`) was not tried: it needs a captured session.
+   command as a breach. Under `claude`, `dontAsk` refuses a command that no
+   entry names, except those the harness takes for read-only: `ls -la`
+   inside the stage ran in two captures, under `acceptEdits` and under
+   `dontAsk`. For a session that ran in the sandbox the log accepts an
+   exact set of such commands over files of the stage (*The record*,
+   `read-only` lines): there they show the session its own stage and
+   nothing else. Any other command that ran is a breach, as is every such
+   command of a session without the sandbox. A `breach:1` row whose log
+   holds `tool Bash:<word>` lines and no other breach line is a stray
+   command the harness ran; the retry and the hold after `breach:2` are
+   unchanged, and the person who lifts the hold reads the word. Under
+   `opencode` the staged `"shell": {"*": "deny", …}` refuses every command
+   outside the list before it runs (captured: `Permission denied: shell`),
+   so the log accepts no read-only command of the `shell` tool: one that
+   ran there is not this launch.
 
    **Pointers of the harness out of the stage.** Claude Code replaces a
    long tool output by a note that the full output was saved to a file
@@ -253,7 +303,7 @@ the project root and exits 2 on a usage error.
 
    | Harness | Copied (relative to `HOME`) | Found by |
    |---|---|---|
-   | `claude` | `.claude/.credentials.json` | `claude auth status` (2.1.339) reports the login with this file alone; one session answered in the sandbox |
+   | `claude` | `.claude/.credentials.json`; nothing when `CLAUDE_CODE_OAUTH_TOKEN` is set (the session logs in by the variable, so the file is neither needed nor required: one that is missing or cannot be read does not keep the session out of the sandbox) | `claude auth status` (2.1.339) reports the login with this file alone; one session answered in the sandbox. With the token and an empty `HOME`: four sessions captured in a workshop (2.1.340) |
    | `opencode` | `.local/share/opencode/auth.json` when it exists; and a new `.local/share/opencode/opencode.db` that has the schema of the user's database and the rows of its tables `account`, `account_state`, `control_account`, `credential` and `migration` only | `opencode auth list` (2.2.5) lists the stored credentials with this database; one session answered in the sandbox. OpenCode 2 keeps the credentials in the database that also holds every session, message and project of the account, so the database itself is never shown |
 
    Not copied, so not loaded: `~/.claude/settings.json`, `~/.claude/CLAUDE.md`,
@@ -427,7 +477,11 @@ the project root and exits 2 on a usage error.
    sandbox-ro: <every path bound read-only, space-separated>
    sandbox-home: tmpfs <HOME>
    home-file: <sha256>  <path relative to HOME>[ (derived: …)]     (one line per file copied) | home-file: none
-   stage-changed: <what differed at collect>          (only when something did)
+   credential: none | <env-token, env-key, home-file: those given, space-separated>
+   stage-sha256: <sha256 of the staged-file lines that follow>
+   staged-file: <sha256>  <path relative to the stage>             (one line per file start staged, sorted)
+   stage-changed: <the files that differed at collect>             (only when one did)
+   dead: <reason>                                     (only with DEAD; *collect*, step 1)
    collected: <ISO time> HELD | UNVERIFIED | NOT-HELD | DEAD
    ```
 
@@ -436,8 +490,11 @@ the project root and exits 2 on a usage error.
    `--candidate`; the two input digests record what the session was given,
    and `bin/cc-lint.sh --audit` compares them with the head of `AUDIT.md`;
    `staged-model:` lets `collect` tell a model the session wrote from the
-   one it was handed; `staged-sha256:` and `prompt-sha256:` are what
-   `collect` compares the stage with; `user-instructions:` is, for a
+   one it was handed; the `staged-file:` lines are what `collect` compares
+   the stage with (a symbolic link is listed as `link:` and the sha256 of
+   its target text, a path is written in printable ASCII with every other
+   byte and the backslash as `\xNN`; `staged-sha256:` and `prompt-sha256:`
+   are the two digests the log also prints); `user-instructions:` is, for a
    session without the sandbox, the sha256 of the text after `user-file: `
    of each such line, each followed by a newline, in the order of the
    record, and `none` when there is no such line (*The user's own
@@ -449,7 +506,14 @@ the project root and exits 2 on a usage error.
    passes to the log and what `bin/cc-lint.sh --audit` reads (a record
    without the line counts as `no`); a `home-file:` line is the digest of
    the bytes the session's `HOME` received, for the OpenCode database of
-   the derived file.
+   the derived file; `credential:` names the kinds of login the session
+   was given and never a value: `env-token` (`CLAUDE_CODE_OAUTH_TOKEN`,
+   `claude` only), `env-key` (a provider variable whose name ends in
+   `_API_KEY` or `_AUTH_TOKEN`), `home-file` (the login files of the
+   harness: copied into the sandbox, or in the `HOME` a session without
+   the sandbox keeps), or `none`. A `claude` session with `none` cannot
+   log in and will be `DEAD` (another provider login, such as AWS
+   variables, is not classified and also reads `none`).
 
 **`status`** prints `ended` when `.exit` exists; `dead` when it does not
 and the process or the stage is gone, or the transcript has not grown for
@@ -465,21 +529,56 @@ one. Otherwise:
    stage. It then stores the output of `bin/cc-lint.sh --barrier-log` (with the pin,
    `--mcp lean-lsp` for the two Lean roles, and `--sandbox yes` or `no`
    from the launch record) as
-   `PREFIX-cc7/repro/barrier-log-<actor>.txt`. It hashes again what
-   `start` staged for the session to read: `outline.json` (not for an
-   intent author), `architecture.md` (the two Lean roles), `.prompt.md`,
-   and `.refs/` with the skill. When one differs from the launch record,
-   the stage was edited after `start`: a `HELD` log is stored as
-   `UNVERIFIED`, the launch record gets a `stage-changed:` line, and the
-   reason is on stderr. That line keeps `cleanroom` from `ATTESTED` on
-   its own, whatever the log says (cap `R-STAGE`). If that command itself
+   `PREFIX-cc7/repro/barrier-log-<actor>.txt`. It then lists the stage
+   again and compares it with the `staged-file:` lines of the launch
+   record, which name every file `start` staged: the inputs, an intent
+   author's `sources/`, `lint-findings.txt`, `changes.txt`, `previous/`,
+   an auditor's `model/`, `.prompt.md`, `.refs/`, the skill, `.mcp.json`
+   and `opencode.json`. A difference is a staged file whose content
+   changed or that is gone, and a file, link or other entry that `start`
+   did not stage (a `CLAUDE.md` or a C file dropped into the stage,
+   whether or not the session read it). Three things are not compared, and no other:
+
+   | Not compared | Why |
+   |---|---|
+   | what is under the path the role writes its product to: `answer.md` (screener), `architecture.md` (intent author), `model/` (model author), `audit-body.md` (model auditor) | it is the session's product. `collect` cannot tell the session's own file from one placed under the same name, and the product has gates of its own: its digest in the log, the auditor, and for `model/` the `instruction` line below. A model author's staged `model/` is its input and its product at once (`staged-model:` tells the two apart) |
+   | `.tmp/`, `.exit`, `.exit.tmp` | the scratch directory the prompts name (`TMPDIR` of the session) and the exit status the launcher's wrapper writes |
+   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged | what an allowed `lake build` creates; a staged `lake-manifest.json` that changed is a difference |
+
+   So a session that writes a file anywhere else (a note at the top of
+   the stage, a file in an auditor's `model/` or `previous/`) is a
+   difference too: the rule knows the product and the scratch directory
+   and nothing else, and what was audited or read is then not what was
+   staged. Under `claude` 2.1.340 the harness itself wrote nothing else
+   into the stage (the `ls -la` of two workshop captures); what OpenCode
+   writes into a stage that holds `.opencode/` was not captured, and such
+   a file would be a difference. On a difference a `HELD` log is stored as
+   `UNVERIFIED`, the launch record gets a `stage-changed:` line that names
+   the files (the first twenty), and the reason is on stderr. That line
+   keeps `cleanroom` from `ATTESTED` on its own, whatever the log says
+   (cap `R-STAGE`). A launch record whose `staged-file:` lines do not have
+   the digest of its `stage-sha256:` line gives `stage-changed:
+   launch-record`; one written before `start` listed the stage (no
+   `stage-sha256:` line) is compared as before, on `outline.json`,
+   `architecture.md`, `.prompt.md` and `.refs/` with the skill. If that command itself
    fails, the session is still collected: the log holds `result: DEAD`,
    the product is not used, and the message is on stderr (an uncollected
    session would keep its role from ever starting again). A breach found
    in the transcript stays `NOT-HELD`. Otherwise the result is `DEAD` for a dead
    session, and for a session whose `.exit` is not 0 and that left no
    product in the stage (`answer.md` for a screener): the harness did not
-   start, or the account was refused. For Author B a staged `model/` whose
+   start, or the account was refused. **Why** a session is `DEAD` is a
+   `dead:` line, written before `result:` in the log and before
+   `collected:` in the launch record:
+
+   | `dead:` | When |
+   |---|---|
+   | `api_error <word>` | the final `result` event of `claude` has `is_error` `true` and names an API error (the log's `api-error:` line), and the session exited non-zero without a product. Captured: `no_credential` (no login in the session), `usage_limit_reached` (the account's limit) |
+   | `no-exit-status` | the process or the stage is gone without `.exit`, or the transcript did not grow for 60 minutes |
+   | `exit <n> no-product` | any other session that exited with status `n`, not 0, and left no product |
+   | `barrier-log-failed` | `bin/cc-lint.sh --barrier-log` itself failed |
+
+   For Author B a staged `model/` whose
    digest is still the `staged-model:` of the launch record is the input,
    not a product: it is never copied out.
 2. **Gate, then product.** Unless the result is a breach or `DEAD`
@@ -520,6 +619,21 @@ is started for that product and the gate fails (C-B7): the hold is
 the transaction fails (*Changes to the model*) and the campaign does not
 hold. A dead session is counted the same way, with `dead:<n>` and the hold
 `no-fresh-context`.
+
+**A session that the account refused is dead, not a breach, and it is
+counted.** `dead: api_error no_credential` and `dead: api_error
+usage_limit_reached` are a credential and a quota problem of the harness
+account: the log has no breach line (in the two captures, no call at
+all), nothing was produced, and nothing about the barrier follows from
+it. The row is `dead:<n>` all
+the same, and two in a row hold the campaign (`no-fresh-context`): a
+campaign must not keep starting sessions that an account refuses, and
+only a person can supply a login or wait for a quota. What differs is
+what the person does before the acknowledgement row: for `no_credential`,
+give the workshop user a login (`CLAUDE_CODE_OAUTH_TOKEN` in the
+environment `/cc` runs in, or the login file) and check `credential:` in
+the next launch record; for `usage_limit_reached`, wait for the limit to
+reset. There are no logs of a breach to inspect.
 
 **A human lifts such a hold** by appending an acknowledgement row after
 reading the logs: the same `file`, `sha256` `-`, origin `human`, the `actor`
@@ -681,24 +795,29 @@ and `AUDIT.md`.
   product-sha256: <64 hex digits> | none
   transcript-sha256: <64 hex digits> | none
   tool-calls: <n>
+  api-error: <word>                 (only when the final event of claude names an API error)
   sandbox: yes | no
   cap: R-SANDBOX                    (only when the cap made the result UNVERIFIED)
+  dead: <reason>                    (only with DEAD; written by collect)
   result: HELD | NOT-HELD | UNVERIFIED | DEAD
   outside <path>
   mcp <server>
   network <tool or command word>
   leak project-path
   tool <name>
+  instruction <path relative to the stage>
   denied <path or command word>
+  read-only <command word>
   ```
 
   `prompt-sha256` is the digest of `.prompt.md`; `staged-sha256` that of
   the list, in the format of `sha256sum`, of the reference and skill files
   in the stage; `product-sha256` that of the product in the stage: the
   outline a screener judged, the architecture, the model directory, the
-  auditor's body. The lines from `outside` to `denied` occur zero or more
-  times. Each of `outside`, `mcp`, `network`, `leak` and `tool` makes the
-  result `NOT-HELD`; `denied` does not. `sandbox:` is the `--sandbox`
+  auditor's body. The lines from `outside` to `read-only` occur zero or more
+  times. Each of `outside`, `mcp`, `network`, `leak`, `tool` and
+  `instruction` makes the result `NOT-HELD`; `denied` and `read-only` do not. `api-error:` is
+  information for `collect` and changes no result. `sandbox:` is the `--sandbox`
   argument, which `collect` takes from the launch record; without the
   argument it is `no`. For `model-author` and `model-auditor` a log with
   `sandbox: no` and no breach line is `UNVERIFIED`, whatever its calls,
@@ -718,7 +837,9 @@ of an edit, a pattern) is not a path and is not scanned: Lean comments
 or forbidden code. It accepts what it positively knows and treats
 everything else as a breach or as *not read*; nothing is skipped:
 
-- a shell command that is not one of the shapes below is a breach;
+- a shell command that is not one of the shapes below is a breach; the one
+  exception is itself an exact set, the read-only commands below, and it
+  counts only for a Lean session that ran in the sandbox;
 - the code of an `execute` call that is not in the grammar below is not
   read: the session is `UNVERIFIED` at best;
 - an event type, a content block, an input key of a tool, a call status or
@@ -735,7 +856,9 @@ everything else as a breach or as *not read*; nothing is skipped:
   gives `UNVERIFIED`, with the reason on stderr.
 
 The two adapters, written from the captured sessions of
-`tests/fixtures/cc-actor/`:
+`tests/fixtures/cc-actor/` and, for `claude`, of
+`tests/fixtures/cc-actor-workshop/` (2.1.340, in a workshop, in the
+sandbox, with builds of 70 and 90 seconds and the real `lean-lsp-mcp`):
 
 - `claude` (`stream-json`): a call is a `tool_use` block of an `assistant`
   event. An MCP tool is named `mcp__<server>__<tool>`; the server ends at
@@ -743,10 +866,35 @@ The two adapters, written from the captured sessions of
   longer server, which no `--mcp` allows. A transcript is **complete**
   when it has the `system`/`init` event, its last event is the `result`
   event, and every line is a JSON object in which no key occurs twice.
-  - *Known:* the event types `system`, `assistant`, `user`, `result` and
-    `rate_limit_event`; in an `assistant` event the content blocks `text`,
-    `thinking`, `redacted_thinking` and `tool_use`; in a `user` event
-    `text` and `tool_result`. Any other event type or block
+  - *Known:* the event types `system`, `assistant`, `user`, `result`,
+    `rate_limit_event` and `tool_progress`; in an `assistant` event the
+    content blocks `text`, `thinking`, `redacted_thinking` and `tool_use`;
+    in a `user` event `text` and `tool_result`. Three events name a call,
+    and each is read only in the exact form of the captures:
+    - `tool_progress`, which `claude` writes every 30 seconds while a
+      `Bash` call runs: its keys are exactly `type`, `tool_use_id`,
+      `tool_name`, `parent_tool_use_id`, `elapsed_time_seconds`,
+      `heartbeat`, `session_id`, `uuid`, `written_at`;
+      `parent_tool_use_id` is the id of a `Bash` `tool_use` block of an
+      earlier event; `tool_name` is `Bash`; `tool_use_id` is that id
+      followed by `-heartbeat-<n>`; `heartbeat` is `true` and
+      `elapsed_time_seconds` a number;
+    - `system` with subtype `task_started`: exactly the keys `type`,
+      `subtype`, `task_id`, `run_id`, `tool_use_id`, `description`,
+      `is_backgrounded`, `task_type`, `uuid`, `session_id`, `written_at`;
+      `tool_use_id` is the id of a `Bash` block of an earlier event;
+      `task_type` is `local_bash`;
+    - `system` with subtype `task_notification`: exactly the keys `type`,
+      `subtype`, `task_id`, `run_id`, `tool_use_id`, `status`,
+      `output_file`, `summary`, `duration_ms`, `uuid`, `session_id`,
+      `written_at`, with the same condition on `tool_use_id`.
+
+    One of these three with another key, a missing key, or the id of no
+    earlier `Bash` call is *not read*. A `tool_progress` event for a tool
+    other than `Bash` (a long `lean-lsp` call) was not captured: it is not
+    read. The other `system` subtypes (`init`, `thinking_tokens`,
+    `permission_denied`, and any other) are accepted as before, without a
+    check of their keys. Any other event type or block
     (`server_tool_use`, `mcp_tool_use`, a `tool_use` block outside an
     `assistant` event), an `assistant` event without a list of blocks, and
     a tool-use id that occurs on two blocks are *not read*. So is a
@@ -870,9 +1018,13 @@ otherwise `UNVERIFIED`. Not read, or not complete:
 
 - no transcript, no event of its harness, an incomplete transcript, a line
   that is not a JSON object or is nested too deep to parse, a line with a
-  key twice;
+  key twice, a line that holds `NaN` or `Infinity` (it is not JSON; the
+  event is still read, with `null` in its place, so a breach in that line
+  stays a breach);
 - an event type, a content block, a call status or a launch that the
-  adapter does not know (above);
+  adapter does not know (above); a `tool_progress`, `task_started` or
+  `task_notification` event of `claude` in another form than the one the
+  captures show;
 - an `execute` call outside the grammar or with a key other than `code`;
 - a call without a tool name or whose input is not an object; a call with
   an input key outside the table above; a shell call without a command; a
@@ -884,14 +1036,24 @@ otherwise `UNVERIFIED`. Not read, or not complete:
   16 deep;
 - **a path the log cannot judge**, because a harness may open another file
   than the one the log resolves: an empty path; one with white space at an
-  end (a harness may trim it); one that holds, anywhere, a character of a
-  Unicode category `C*` (a control character, a format character such as
-  U+FEFF, U+200B, U+2060 or U+202E, a surrogate, a private-use or
-  unassigned code point) or a separator other than the plain space
-  (U+00A0, U+2028, U+3000): JavaScript trims or drops some of these where
-  the log's Python does not; the form `~user`; a URI scheme (`file://…`);
-  a `$` other than a leading `$HOME` or `${HOME}` (`$PWD`, `$TMPDIR`);
-- a line that holds `NaN` or `Infinity`, which is not JSON.
+  end (a harness may trim it); one that holds, anywhere, a character
+  outside the set the log reads in a path. That set is positive: the
+  printable ASCII characters U+0020 to U+007E (the plain space included),
+  and the letters (category `L*`) of these blocks, each of which has a
+  visible glyph: Latin (U+00C0 to U+024F, U+1E00 to U+1EFF), Greek
+  (U+0370 to U+03FF), Cyrillic (U+0400 to U+04FF), Hiragana (U+3041 to
+  U+3096), Katakana (U+30A1 to U+30FA), the CJK Unified Ideographs
+  (U+4E00 to U+9FFF) and the Hangul syllables (U+AC00 to U+D7A3). So
+  every control or format character (U+FEFF, U+200B, U+2060, U+202E),
+  surrogate, private-use or unassigned code point, every separator but
+  the plain space (U+00A0, U+2028, U+3000), every combining mark (U+034F,
+  and a name written in decomposed form: `e` and U+0301), and the fillers
+  and blanks that are letters or symbols for Unicode (U+3164, U+115F,
+  U+FFA0, U+2800) make the path unread: JavaScript trims or drops some of
+  these where the log's Python does not, and a reader takes the name for
+  another. A name in another script is not read either, until its block
+  is added to the set; the form `~user`; a URI scheme (`file://…`);
+  a `$` other than a leading `$HOME` or `${HOME}` (`$PWD`, `$TMPDIR`).
 
 The reason is printed on stderr, not in the log. Without the final `result`
 event of `claude`, no call counts as denied. The command always exits 0
@@ -945,7 +1107,21 @@ Then, for each call that was not denied:
   `opencode.jsonc`, `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md`. A session
   reads these files; one
   that writes them changes the prompt on record, the configuration of its
-  harness or the exit status the launcher waits for.
+  harness or the exit status the launcher waits for. Below the top of the
+  stage, at any depth and in any case, `<name>` is one of `CLAUDE.md`,
+  `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `opencode.json`,
+  `opencode.jsonc`, `.mcp.json`, `.claude`, `.opencode`, `.agents`
+  (`tool Write:CLAUDE.md` for `model/CLAUDE.md`): a harness loads such a
+  file when a session reads in its directory, so a model that held one
+  would carry instructions from its author to its auditor.
+- `instruction <path>`: **the product directory holds such a name** when
+  the log is written (`instruction model/sub/AGENTS.md`), whoever put it
+  there and by whatever means: Lean code that runs in a build can write a
+  file without a call. The session is `NOT-HELD`, so `collect` does not
+  copy the model out. The product is refused rather than copied without
+  the file: a model that differs from the one its log digests could not
+  be staged again, and a file nobody is recorded to have written is a
+  reason to look at the session, not to tidy it.
 - `tool <Tool>:<first word>` (`tool Bash:ls`, `tool shell:echo`): **a shell
   command that is not one of these shapes**:
 
@@ -964,6 +1140,46 @@ Then, for each call that was not denied:
   `echo`, `sed`, `lake update`, `lake env <anything but lean>`, `lean
   --run` are breaches: a Lean role reads and writes files with the file
   tools and builds with `lake -d model build`.
+- `read-only <first word>` (`read-only ls`): **a read-only command of a
+  Lean session that ran in the sandbox** (`--sandbox yes`), under `claude`
+  (the `Bash` tool). Decided by the user on 2026-12-09: `claude` runs
+  such commands by a list of its own even under `dontAsk` (`ls -la`,
+  captured), and in the sandbox the file system holds the stage and no
+  file of the project. The line does not make the result `NOT-HELD`. The
+  set is exact, like the shapes:
+
+  ```
+  ls  cat  head  tail  wc  pwd  file  stat  grep
+  COMMAND [OPTION]... [WORD]... [| COMMAND [OPTION]... [WORD]...]...
+  ```
+
+  | Command | Options (single letters may be grouped: `-la`) |
+  |---|---|
+  | `ls` | `-1 -A -a -C -d -F -h -i -l -n -o -p -r -R -s -S -t -u -U -v -x -X` |
+  | `cat` | `-A -b -e -E -n -s -t -T -v` |
+  | `head`, `tail` | `-c -n -q -v`, `-<number>`, `-n<number>`, `-c<number>` |
+  | `wc` | `-c -l -L -m -w` |
+  | `pwd` | `-L` or `-P`, and no other word |
+  | `file` | `-b -i` |
+  | `stat` | `-L -t` |
+  | `grep` | `-A -B -C -c -E -e -F -H -h -I -i -L -l -m -n -o -q -r -s -v -w -x`, `-A<number>`, `-B<number>`, `-C<number>`, `-m<number>` |
+
+  The whole command holds only letters, digits, `_`, `.`, `/`, `-`,
+  spaces, tabs and `|`: no quote, variable, glob, redirection,
+  substitution, `;`, `&`, `=` or newline can occur, and `||` leaves an
+  empty command. Every command of a pipe is one of the nine. No word that
+  starts with `-` is accepted outside the table: no long option, no `ls
+  -L`, no `grep -R` (it follows links) or `grep -f`, no `tail -f`, no
+  `file -f`. **Every other word is read as a path** (also the pattern of
+  `grep` and the number after `-n`) and must resolve, with its symbolic
+  links, inside the stage, exactly as for `outside` above. A command with
+  one of the words of `network` above is not accepted. A command that
+  fails any of this is `tool Bash:<first word>`, with its `outside` and
+  `network` lines: a breach. Without the sandbox (`--sandbox no`), for
+  the `shell` tool of `opencode`, and for a role without a shell, nothing
+  of this applies and the strict shapes are the only commands. The
+  launch opens no prefix for these commands: `SHELL` is unchanged, and
+  the prompts still tell a session not to use them.
 
 A denied call adds one `denied` line, its first path or command word, and
 nothing else: the harness gave the session nothing. For every call:
@@ -988,17 +1204,24 @@ above: a newer harness that writes something else gives `UNVERIFIED`, not
   actor*); `start` records their digest, and no gate reads it. In the
   sandbox those files do not exist.
 - **The stage while the session runs.** It is writable by the campaign's
-  user. `collect` detects a change of the staged inputs, prompt,
-  references and skill, not a file added to the stage and removed before
-  `collect`.
+  user. `collect` compares every file `start` staged and reports every
+  file it did not stage (*collect*, step 1). It does not see: a file
+  added and removed, or changed and restored, before `collect`; a file
+  placed under the role's product path, in `.tmp/` or in a `.lake/`
+  directory, which it takes for the session's own.
 - **The session id of `claude` events** is not compared (OpenCode's is):
   events of two sessions in one file are read as one transcript.
-- **The event types of a long session.** The five `claude` types come from
-  captures whose longest command is `echo`. The 2.1.339 binary also knows
-  `tool_progress`, `stream_event`, `tool_use_summary` and
-  `control_response`; if one is written during a build that lasts, every
-  such session is `UNVERIFIED` and `cleanroom: ATTESTED` cannot be reached
-  under `claude`. Only a captured session shows it; none was run.
+- **The event types of a long session.** Settled for a `Bash` call of 70
+  and of 90 seconds (workshop captures, 2.1.340): `claude` writes
+  `tool_progress` every 30 seconds and the two `system` task events, and
+  the log reads them (above), so a Lean session with a long build can be
+  `HELD`. Not captured: a session of hours, a long `lean-lsp` call, a
+  context compaction. The binary also knows `stream_event`,
+  `tool_use_summary` and `control_response`; one of them in a transcript
+  still makes the session `UNVERIFIED`.
+- **What a read-only command printed.** The log reads the command, not
+  its output. It accepts one only for a session in the sandbox, where the
+  paths it names are files of the stage.
 
 **`PREFIX-formal/AUDIT.md`** starts with a `#` heading and this head, pasted
 from `bin/cc-lint.sh --audit`, then the auditor's body, unchanged:

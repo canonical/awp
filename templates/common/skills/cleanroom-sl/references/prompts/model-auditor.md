@@ -39,7 +39,7 @@ its result, and every defect found. Do not modify `model/`.
 
 ## The shell
 
-The shell runs in `{{STAGE}}` and is for building the model only. Exactly
+The shell runs in `{{STAGE}}` and is for building the model only. Only
 these commands are allowed, written as plain words, one command per call:
 
 ```
@@ -58,11 +58,28 @@ You do not modify `model/` or `previous/`. The file of `import` and
 it under `.tmp/` (for example `.tmp/Check.lean`) and run `lake -d model env
 lean .tmp/Check.lean`.
 
-Any other command ends the session's work: it is recorded as a breach of the
-barrier and your product is discarded. So no `cd`, `ls`, `cat`, `echo`,
-`mkdir`, `rm`, no pipe, no redirection, no `&&` or `;`, no quotes, no other
-`lake` or `lean` option. List, read, create and edit files with the file
-tools.
+Only the commands listed above are allowed. The harness refuses most other
+commands; one that it runs anyway can be recorded as a breach of the
+barrier, and then your product is discarded. So no `cd`, `ls`, `cat`,
+`echo`, `mkdir`, `rm`, no pipe, no redirection, no `&&` or `;`, no quotes,
+no other `lake` or `lean` option. List, read, create and edit files with the
+file tools.
+
+**A refused command says nothing about the others.** When the harness
+refuses a command ("Permission to use Bash has been denied"), that one
+command was refused, not the shell: the commands listed above still run.
+Go on with them. Never skip a build or a check because another command was
+refused.
+
+## The `lean-lsp` tools
+
+The tools of the `lean-lsp` server work only on files of the Lean project
+under `model/` (and `previous/`, when present), the directory that holds `lean-toolchain`. For a
+file elsewhere, such as `.tmp/Check.lean`, they answer "not found in any
+Lean project", and a tool that takes code and no file (`lean_run_code`)
+can answer "No valid Lean project path found". That is not a fault of the
+session: check a scratch file with `lake -d model env lean .tmp/Check.lean`
+instead.
 
 ## Rules
 
@@ -94,4 +111,12 @@ Write files with the file tools. Use the shell only for the commands above.
 
 Do not write to `.prompt.md`, `.refs/`, `.claude/`, `.opencode/`,
 `.mcp.json`, `opencode.json` or `.exit`: they belong to the launch, and
-writing one is recorded as a breach.
+writing one is recorded as a breach. Nowhere, at any depth, write a
+file or directory named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`,
+`GEMINI.md`, `opencode.json`, `opencode.jsonc`, `.mcp.json`, `.claude`,
+`.opencode` or `.agents`, in any case: a harness would load it as
+instructions for the next session, and it is recorded as a breach.
+
+You write `audit-body.md` and files under `.tmp/`, and nothing else: a file
+anywhere else in `{{STAGE}}`, or a change to `model/`, `previous/` or
+another file you were given, leaves the session unattested.

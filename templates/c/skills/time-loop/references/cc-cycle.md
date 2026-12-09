@@ -142,15 +142,20 @@ that the main work tree and every linked worktree share.
   review` are refused), and a `By` cell that names someone: not empty, not
   `-`, and none of the words an agent signs with (`rigor-rule`,
   `MODEL-INPUT`, `CODE-DIFFERS`, `loop`, `coordinator`, `agent`, in any
-  case; the list of rule C-C17). The file is read as a reader sees it: a
-  row inside an HTML comment, a fenced code block or an indented code
-  block (four spaces or a tab) does not count. A file that can be read in
-  two ways refuses the push: one line only may read as a row `H6` in the
-  whole text, so a second one that is hidden, indented, quoted, written
+  case; the list of rule C-C17). The file is read in one way, by the
+  function rule C-C17 of `bin/cc-lint.sh` also holds, and only the one
+  form of `report-format.md` (*`DECISIONS.md`*) is read; any other file
+  refuses the push. That form: one Markdown table, each line from a `|`
+  in the first column to a final `|`, consecutive, starting with one
+  header (first cell `ID`, no column named twice) and its delimiter row;
+  no `|` anywhere else in the file as a reader sees it (HTML comments and
+  fenced code blocks blanked), so no table without leading pipes and no
+  indented or quoted row; no escaped pipe; no HTML tag outside a comment
+  (`<details>`, `<div hidden>`, `<table>`), and no comment left open. One
+  line only may read as a row `H6` in the whole text, so a second one
+  that is hidden, indented, quoted, without a leading pipe, written
   `**H6**`, `<b>H6</b>` or `H&#54;`, or placed before the table header is
-  refused, and so is an HTML comment that is not closed. The file holds one
-  table header (a row whose first cell is `ID`), no column is named twice,
-  and the row `H6` has as many cells as the header.
+  refused; and the row `H6` has as many cells as the header.
   Otherwise it prints one line on stderr that names the row to decide and
   exits 1, and git aborts the push. A push from a linked worktree is judged
   on the campaign's own `DECISIONS.md`, not on the worktree's checkout. The
@@ -288,8 +293,9 @@ the loop runs **idle cycles**:
   `user-file:` line under a `user-instructions:` digest. The cycle goes
   on; `--audit` then prints `records: R-USERFILES`, `cleanroom` is
   `NOT-ATTESTED` and the cap `R-USERFILES` applies (`R-STAGE` for a
-  `stage-changed:` line, which `collect` writes when a stage was edited
-  after `start`). The checkpoint and the handoff name the actor and the
+  `stage-changed:` line, which `collect` writes when a stage holds, at
+  `collect`, a file `start` did not stage or lacks one it staged
+  unchanged). The checkpoint and the handoff name the actor and the
   lines.
 
 ## Departures from the reference time-loop

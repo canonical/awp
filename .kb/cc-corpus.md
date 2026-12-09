@@ -47,12 +47,15 @@ as a gitlink.
 
 ## §6 - Captured transcripts are neutral and all replayed
 
-`tests/fixtures/cc-actor/` holds real harness sessions. Before a capture is
-committed, rewrite every path, name, session id, account or rate-limit
-value and cost to the neutral form its README tabulates, changing values
-only (every event, key, tool name, input and status kept), and add one row
-per new kind of value. Every capture has an expectation in T17
-(`test_T17_captured_transcripts`): a new file without one fails the test.
+`tests/fixtures/cc-actor/` and `tests/fixtures/cc-actor-workshop/` hold
+real harness sessions. Before a capture is committed, rewrite every path,
+name, session id, account or rate-limit value and cost to the neutral form
+the README of its directory tabulates, changing values only (every event,
+key, tool name, input and status kept), and add one row per new kind of
+value. Every capture has an expectation in T17
+(`test_T17_captured_transcripts`, `test_T17_workshop_captures`): a new
+file without one fails the test. Never commit a token, an e-mail address,
+an account id or a real session id; the second test searches for them.
 
 
 # Concepts
@@ -85,24 +88,57 @@ it positively knows, and everything else is a breach or is *not read*
   (`lake [-d model|previous] build …`, `lake … env lean FILE.lean`, `lean
   FILE.lean`, the two `--version`), over an alphabet without quotes or
   operators. Any other command is a breach, `tool <Tool>:<word>`.
+- One exception, decided by the user on 2026-12-09 (option A) and itself a
+  positive list: `readonly_shape` accepts `ls`, `cat`, `head`, `tail`,
+  `wc`, `pwd`, `file`, `stat` and `grep`, with the options of `RO_OPTIONS`
+  and nothing else that starts with `-`, joined by `|` among themselves,
+  over an alphabet without quotes, redirections or operators; every other
+  word is judged as a path and must resolve inside the stage. Only for the
+  `Bash` tool of a Lean role with `--sandbox yes`: without the sandbox, and
+  under OpenCode (whose staged permissions refuse such a command before it
+  runs), the strict shapes stay the only commands. The log records it as a
+  `read-only <word>` line. Never widen it by a rule that excludes
+  something (`no curl`): add a command or an option to the list, with its
+  T17 rows in `RO_ALLOWED` and `RO_REFUSED`.
 - The code of an OpenCode `execute` call is read only when the whole string
   is in the grammar of `ExecCode`.
 - Event types, content blocks, the input keys of each tool (`TOOL_KEYS`)
   and call statuses are lists of what the two harness versions write. An
-  unknown one is not read.
+  unknown one is not read. An event that names a call (`tool_progress`,
+  `system`/`task_started`, `system`/`task_notification` of `claude`) is
+  known only with the exact keys of the captures and the id of a `Bash`
+  call that an earlier event holds.
 - A path is inside only when it resolves into the stage. No toolchain
   directory is exempt (`/dev/shm`, `/usr/include`, `~/.elan` were). A path
   a harness may open otherwise than Python resolves it (white space at an
-  end; anywhere a character of category `C*` or a separator other than the
-  plain space, since JavaScript's `trim()` removes U+FEFF and Python's
-  `strip()` does not; `~user`; a URI; a `$` other than `$HOME`) is not
-  read.
+  end; `~user`; a URI; a `$` other than `$HOME`) is not read, nor is a
+  path with a character outside `path_char` of `cc-lint.sh`: printable
+  ASCII and the letters of the blocks of `PATH_LETTERS`. That set is
+  positive because two rules by Unicode category were each incomplete:
+  JavaScript's `trim()` removes U+FEFF and Python's `strip()` does not
+  (category `Cf`), and U+3164, U+115F, U+FFA0 (`Lo`), U+2800 (`So`) and
+  U+034F (`Mn`) show nothing and are in no category one would exclude.
+  Never go back to excluding categories; to admit a script, add its
+  block, after checking that every letter of it has a glyph, with a row
+  in `test_T17_path_characters_are_a_positive_set`.
 - A call is "denied" only on proof that the harness refused it before it
   ran (`OPENCODE_REFUSAL`, no output, never `execute`; under `claude` the
   `permission_denials` of the final event). Never on a prefix of a text a
   session can choose.
 - A transcript is complete only with its harness's terminal event, one
-  session id, and no line that is not a JSON object or holds a key twice.
+  session id, and no line that is not a JSON object, holds a key twice or
+  holds `NaN` or `Infinity`. Such a line is still read (the constant as
+  `null`): dropping it dropped a breach in the same line.
+- A name a harness loads as instructions or configuration
+  (`PRODUCT_INSTRUCTIONS`, the same set in `cc-lint.sh` and
+  `cc-actor.sh`) is never written by a session at any depth of its stage,
+  never present in a model directory when the log is written
+  (`instruction <path>`, `NOT-HELD`: Lean code can write a file at build
+  time, so the write rule alone is not enough), and never staged (`start`
+  exits 1). The product is refused, not stripped: a stripped copy would
+  not have the digest its author's log records. A new harness or a new
+  file name it loads goes into both sets, `barrier.md` and the two Lean
+  prompts.
 - A call or line that cannot be read never removes a breach found in
   another call, and no transcript makes the command fail: `collect` must
   always be able to close a session, or its role never starts again. The
@@ -138,7 +174,8 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
   and never an environment variable that turns the sandbox off: a host
   without `bwrap` is the only "off", and it is recorded.
 - The `HOME` of the sandbox receives the login of the harness and nothing
-  else: `.claude/.credentials.json`; for OpenCode 2 a database made on the
+  else: `.claude/.credentials.json`, and not even that when
+  `CLAUDE_CODE_OAUTH_TOKEN` is set (below); for OpenCode 2 a database made on the
   fly with the schema of the user's and the rows of five tables, because
   the user's `opencode.db` also holds every session of the account. Never
   bind or copy that database, `~/.claude.json`, `~/.claude/projects` or a
@@ -164,10 +201,27 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
   launcher must never run with the home of whoever runs the tests. The
   stand-in cannot show a mount-order mistake: a `--file` placed before the
   `--tmpfs` that covers it was found by the real test only.
-- Not verified: the sandbox in a workshop or an LXD container (C2.8 of
-  `tests/c/install-test.sh` reports it; level 2 was not run), a session
-  that outlives its OAuth token (the refreshed token stays in the
-  sandbox), `lean-lsp-mcp` inside the sandbox.
+- Verified by the workshop captures of 2026-12-09: the sandbox in a
+  workshop (bubblewrap 0.9.0, `sandbox: yes`, elan's home, the harness and
+  the environment of `lean-lsp-mcp` bound read-only), and `lean-lsp-mcp`
+  inside it (the server connects and answers; the four captured calls
+  name a file outside a Lean project and get the server's error, so no
+  call that succeeded is captured). Not verified: an LXD
+  container (C2.8 of `tests/c/install-test.sh` reports it; level 2 was not
+  run), a session that outlives its OAuth token.
+- **The token of a workshop.** A workshop logs `claude` in by
+  `CLAUDE_CODE_OAUTH_TOKEN` and has no `~/.claude/.credentials.json`; the
+  launcher's empty environment dropped it and the first captured session
+  ended with `api_error: no_credential`. `session_env` passes it to a
+  `claude` session, sandboxed or not. Its value goes nowhere else: not on
+  a command line (`/proc/<pid>/cmdline` is world-readable), not into the
+  launch record (`credential: env-token` names the kind), a log, a message
+  or a file of the stage. With the token the login file is not copied, so
+  the sandbox never requires it. `CcScripts.run_script` removes the
+  variable from the environment of every script under test: a stub
+  harness records its environment, and a failing assertion would print
+  the login of whoever runs the tests. A test that needs a token sets a
+  fake one (`TestCcActor.TOKEN`).
 
 OpenCode's `tools["lean-lsp"]` spelling stays outside the grammar: the
 user kept D2 as specified (2026-12-09), recorded in `barrier.md`. Changing
@@ -192,37 +246,106 @@ caps the verdict.
   records of every actor behind the model, the screener and the intent
   author included: `clean`, or the caps `R-USERFILES` (a
   `user-instructions:` value other than `none` and `not-exposed`) and
-  `R-STAGE` (a `stage-changed:` line, which `collect` writes when it
-  hashes the staged inputs, prompt, references and skill again and one
-  differs). Anything but `clean` keeps `cleanroom` from `ATTESTED`; the
+  `R-STAGE` (a `stage-changed:` line, which `collect` writes when the
+  stage is not, file for file, what the `staged-file:` lines of the
+  record say `start` staged). Anything but `clean` keeps `cleanroom` from `ATTESTED`; the
   caps have the components of `R-CLEANROOM` and need a line each in
   `SOFT-RESIDUAL.md`. A record without the line caps nothing: only what
   `start` or `collect` wrote does.
 - Which of these files a given launch really loads was never observed
   (`--restricted` says it ignores the user's settings): the list errs on
   the side of the cap.
+- **The stage comparison knows three places a session writes, and no
+  other** (`STAGE_OWN`, `STAGE_LAUNCHER`, `LAKE_DIRS` of `cc-actor.sh`):
+  the path of the role's product, `.tmp/` with `.exit`, and the `.lake/`
+  and unstaged `lake-manifest.json` of `model/` and `previous/`. Any
+  other new file, and any staged file that differs or is gone, is a
+  difference, also when the session wrote it with a recorded call: a
+  rule "written by a recorded call" was considered and dropped, because
+  a transcript names a path and not a content (a file dropped under a
+  name the session then writes is the same line), and because the stub
+  harnesses and the replayed captures leave a product with no call. So
+  a file added under the product path is not seen; the product's own
+  gates judge it. A test harness that writes into its stage must clean
+  up (`test_T22_sandbox_real` removes its `cc-w`). Not captured: what
+  OpenCode writes into a stage that holds `.opencode/`; a file there
+  would make every OpenCode Lean session `UNVERIFIED`, which is the
+  fail-closed side. Add a path to the three lists only from a capture.
 
-## What only a captured session can settle
+## One reading of DECISIONS.md
 
-No harness session is run by the tests or by a fixing pass (two were, by
-the user's leave, to check that each harness logs in inside the sandbox:
-one prompt, no tool call, nothing kept). Three things
-about Claude Code stay open until one Lean-role session with a build of a
-minute, the real `lean-lsp-mcp` and the final launch options is captured
-(then neutralised and added to T17, §6):
+Four audits each found a new Markdown form that the push guard read as
+`push` and a reader as `no-push` (a hidden row, a marked id, a decoy
+table, then a table without leading pipes, escaped pipes, `<details>`).
+The guard no longer tries to read Markdown as a renderer does. It reads
+one form (`decisions_form`: one table, each line from `|` to `|`,
+consecutive, header and delimiter row first, no `|` elsewhere, no escaped
+pipe, no HTML tag outside a comment) and refuses the rest. Rule C-C17 of
+`cc-lint.sh` holds the same function, byte for byte
+(`test_T17_decisions_one_canonical_form` compares the two copies): change
+both together, never one. A new evasion is answered by narrowing the
+form, with a row in `test_T21_one_canonical_table`, not by recognising
+the evasion. The lenient reader `decisions()` still feeds the caps; it
+only ever reads a `DECIDED` row that the strict form also has, or C-C17
+fails.
 
-- whether `tool_progress` or another event type outside `CLAUDE_EVENTS` is
-  written during a long build (then every Lean session is `UNVERIFIED`);
-- which launch makes the harness refuse a command outside the allowed
-  list instead of running it (`--permission-mode dontAsk`, deny rules
-  through `--settings`), so that a stray `ls` is `denied`, not a breach;
-- that `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` removes `memory_paths` from the
-  `init` event of a Lean launch (the one screener session run in the
-  sandbox on 2026-12-09 had none, and no skill, command or MCP server of
-  the account), and what `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` does.
+## What the workshop captures settled
 
-The names of these variables and events were read from the 2.1.339 binary,
-not observed. Do not add an event type to the lists from the binary alone.
+Six `model-author` sessions were captured on 2026-12-09 in a workshop, in
+the sandbox, with `claude` 2.1.340, Lean 4.35.0 and the real
+`lean-lsp-mcp`; neutralised, they are `tests/fixtures/cc-actor-workshop/`
+(§6; its README tabulates each). They answered the three points this
+section used to list as open, and raised two:
+
+- **`tool_progress` is written during a long build**: every 30 seconds
+  while a `Bash` call runs, with `system`/`task_started` and
+  `system`/`task_notification` around it. Before, any of them left every
+  Lean session with a build over 30 s `UNVERIFIED`. They are now known, in
+  the exact form of the captures (*The barrier log fails closed*). Not
+  captured, so still unread: `tool_progress` for another tool (a long
+  `lean-lsp` call), `stream_event`, `tool_use_summary`,
+  `control_response`, what a context compaction writes.
+- **`--permission-mode dontAsk` refuses a command instead of running
+  it**, when the five file tools are named in `--allowedTools` next to
+  the shell prefixes and `mcp__lean-lsp__*`: a compound command that
+  writes ran under `acceptEdits` and was `denied` under `dontAsk`, while
+  `lean FILE.lean` and the file tools ran. The user chose it for the two
+  Lean roles (option A, 2026-12-09). It does not refuse everything: `ls
+  -la` still ran, by the harness's own list of read-only commands, hence
+  the read-only set of the log. The screener and the intent author keep
+  `acceptEdits`: they have no shell, and their captured launch refuses a
+  file tool outside the stage, which `dontAsk` with `Read` in
+  `--allowedTools` was not seen to do. Deny rules through `--settings`
+  were not tried.
+- **`memory_paths` is absent** from the `init` event of all six Lean
+  launches (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), as are skills, slash
+  commands and servers of the account. `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`
+  was not tried and is not set.
+- **A model takes a refusal for a closed shell.** After one `denied`
+  command a session skipped the allowed `lean` call. The two Lean prompts
+  and `model-authoring.md` now say that a refusal concerns one command.
+- **`lean-lsp` serves the Lean project only.** For a file of `.tmp/` its
+  tools answer "not found in any Lean project", and `lean_run_code`
+  "No valid Lean project path found". The prompts say so and send the
+  scratch file to `lake -d model env lean`.
+
+**A session that the account refused is DEAD with its reason.** The first
+two captures ended at once (`api_error: no_credential`, `usage_limit_reached`):
+complete transcripts without a call, which the log alone would call
+`HELD`. `--barrier-log` prints an `api-error:` line from the final event;
+`collect` writes `dead: api_error <word>` (or `no-exit-status`, `exit <n>
+no-product`, `barrier-log-failed`) into the log and the launch record. An
+API-error DEAD is not a barrier incident and is still counted (`dead:<n>`;
+two in a row hold with `no-fresh-context`): not counting it would let a
+campaign start a session at every cycle against an account that refuses
+them, and only a person can supply a login or a quota. Keep it counted.
+
+Still open, and only a capture can settle each: a file tool aimed outside
+the stage under `dontAsk` (the log says `outside` whatever the harness
+does); a `lean-lsp` call that succeeds on a file of `model/`; a session of
+hours; a `model-auditor` session; any OpenCode Lean session. No harness session is run by the tests or by a fixing pass. Do
+not add an event type, a key or a command to the lists from a binary or
+from memory alone: capture it, neutralise it, add it to T17.
 
 ## A new edition
 
