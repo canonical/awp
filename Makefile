@@ -14,7 +14,7 @@ STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
 
 SCRIPTS := $(wildcard tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh)
 
-.PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts \
+.PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts sdk-check-tools \
         provision-c provision-rust smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
         smoke-rust sudo-rs-rust sudo-rs-rust-ws workspace-rust \
         sdk-lean sdk-rocq sdk-framac sdk-creusot test-sdks clean clean-lxc
@@ -95,20 +95,34 @@ smoke-rust: | $(OUT) ## Level 3, Rust: creusot-launch smoke test (token)
 # Each target packs the SDK with `sdkcraft try` and runs sdks/test-sdk.sh on a
 # throwaway workshop. Needs sdkcraft, workshop and LXD 6.8+. Not run by `test`.
 
-sdk-lean: | $(OUT) ## Pack and test the lean SDK
+# Stops before packing when LXD or sdkcraft is missing, and says in green how
+# to install each one that is.
+sdk-check-tools:
+	@missing=0; \
+	if ! command -v lxd >/dev/null 2>&1 && ! snap list lxd >/dev/null 2>&1; then \
+	    printf '\033[32mLXD is not installed. Install it with: sudo snap install --channel=6/stable lxd\033[0m\n' >&2; \
+	    missing=1; \
+	fi; \
+	if ! command -v sdkcraft >/dev/null 2>&1; then \
+	    printf '\033[32msdkcraft is not installed. Install it with: sudo snap install --classic sdkcraft\033[0m\n' >&2; \
+	    missing=1; \
+	fi; \
+	exit $$missing
+
+sdk-lean: sdk-check-tools | $(OUT) ## Pack and test the lean SDK
 	cd sdks/lean && sdkcraft try
 	sdks/test-sdk.sh lean 2>&1 | tee $(OUT)/sdk-lean-$(STAMP).log
 
-sdk-rocq: | $(OUT) ## Pack and test the rocq SDK (about an hour)
+sdk-rocq: sdk-check-tools | $(OUT) ## Pack and test the rocq SDK (about an hour)
 	cd sdks/rocq && sdkcraft try
 	sdks/test-sdk.sh rocq 2>&1 | tee $(OUT)/sdk-rocq-$(STAMP).log
 
-sdk-framac: | $(OUT) ## Pack and test the frama-c-sdk SDK (hours)
+sdk-framac: sdk-check-tools | $(OUT) ## Pack and test the frama-c-sdk SDK (hours)
 	sdks/frama-c-sdk/prepare.sh
 	cd sdks/frama-c-sdk && sdkcraft try
 	sdks/test-sdk.sh frama-c-sdk 2>&1 | tee $(OUT)/sdk-framac-$(STAMP).log
 
-sdk-creusot: | $(OUT) ## Pack and test the creusot SDK (hours)
+sdk-creusot: sdk-check-tools | $(OUT) ## Pack and test the creusot SDK (hours)
 	cd sdks/creusot && sdkcraft try
 	sdks/test-sdk.sh creusot 2>&1 | tee $(OUT)/sdk-creusot-$(STAMP).log
 
