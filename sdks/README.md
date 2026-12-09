@@ -48,6 +48,10 @@ tools, and removes the workshop (`KEEP=1` keeps it). The workshop's base is
 `frama-c-sdk/prepare.sh` first copies `bin/fetch-sources.sh` and
 `frama-c-patches/` from `templates/c/tools/` into `frama-c-sdk/vendor/`,
 because `sdkcraft` builds in a container that only sees the SDK's directory.
+`bin/fetch-sources.sh` writes the digest of the patch set it applied to
+`framac-src/.awp-patches.sha256`, and the build copies it to the installed
+share directory as `awp-patches.sha256`, the stamp `bin/framac-identity.sh`
+reads. Rebuild and publish the SDK whenever `frama-c-patches/` changes.
 
 ### arm64 (Apple Silicon, arm64 servers)
 

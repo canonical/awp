@@ -4,7 +4,10 @@
 #
 #   framac-src/  Frama-C 32.1 source (the release archive that opam's
 #                frama-c.32.1 package uses, checksum verified), with
-#                frama-c-patches/ applied. frama-c-launch builds and installs it.
+#                frama-c-patches/ applied, and the digest of that patch set in
+#                framac-src/.awp-patches.sha256 (the stamp the install step
+#                copies for bin/framac-identity.sh). frama-c-launch builds and
+#                installs it.
 #   macsl/       the macsl Frama-C plugin, pinned to the commit below.
 #
 # Usage: bin/fetch-sources.sh      (needs curl, sha256sum, tar, git, patch, network)
@@ -47,6 +50,15 @@ else
         >> "$tmp/src/plugins/wp/share/coqwp/Cbits.v"
     find "$tmp" -name '*.orig' -delete
     grep -q land_le_l "$tmp/src/plugins/wp/share/why3/frama_c_wp/cbits.mlw"
+    # The identity of the patch set just applied (bin/framac-identity.sh):
+    # exactly the files applied above, in a fixed order. Each recipe that
+    # installs Frama-C from this tree copies the stamp to
+    # $(frama-c -print-share-path)/awp-patches.sha256.
+    (cd "$P" && export LC_ALL=C && sha256sum apply.sh 0*.patch \
+        cabs2cil-c23-auto/cabs2cil-c23-auto.patch \
+        wp-cbits-bound-lemmas/cbits.mlw.patch \
+        wp-cbits-bound-lemmas/Cbits.v.realization) | sha256sum | cut -d' ' -f1 \
+        > "$tmp/.awp-patches.sha256"
     mv "$tmp" framac-src
     echo "framac-src/ ready: Frama-C $FRAMAC_VERSION with $P/ applied"
 fi

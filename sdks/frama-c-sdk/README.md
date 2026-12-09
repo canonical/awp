@@ -5,6 +5,14 @@ built from source with auto-wp's `frama-c-patches`, the `macsl` plugin, Why3
 1.8 with its Coq 8.20.1 realizations, Alt-Ergo and Z3, in a read-only opam
 switch. Build it with `make sdk-framac` from the auto-wp repository.
 
+The build also installs the patch-set stamp,
+`$(frama-c -print-share-path)/awp-patches.sha256`: the digest of the
+`frama-c-patches/` files that `bin/fetch-sources.sh` applied. A project's
+`bin/framac-identity.sh` (the tool-identity gate of the `cc` driver) compares
+it with the project's own patch set, so a `cc` campaign needs an SDK built
+from the same auto-wp revision as the project; an SDK built before the stamp
+existed makes the gate print `+UNKNOWN` and `/cc` hold its enforcement phase.
+
 > Alt-Ergo 2.6.4 is bundled under the OCamlPro Non-Commercial Purpose License
 > (research use only); see `share/licenses/alt-ergo/` in the SDK.
 
