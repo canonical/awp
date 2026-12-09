@@ -1,10 +1,12 @@
-# Builds the arm64 versions of the four auto-wp SDKs on GitHub's arm64
-# runners: sdkcraft builds in an LXD container of the host's architecture and
-# does not cross-build, so the amd64 host that builds the other platforms
-# cannot build these. The .sdk files are kept as workflow artifacts; test them
-# in an arm64 Ubuntu VM (e.g. Multipass on an Apple Silicon Mac) with
-# sdks/test-sdk.sh and each SDK's tests/.
-name: SDKs (arm64)
+# Builds the four auto-wp SDKs for every platform their sdkcraft.yaml
+# declares: amd64 (noble, resolute) on GitHub's x86 runners and arm64
+# (noble-arm64, resolute-arm64) on its arm64 runners. sdkcraft builds in an
+# LXD container of the host's architecture and does not cross-build, so each
+# platform runs on a runner of its own architecture. The .sdk files are kept
+# as workflow artifacts, not uploaded: test them (sdks/test-sdk.sh and each
+# SDK's tests/; arm64 in an arm64 Ubuntu VM, e.g. Multipass on an Apple
+# Silicon Mac), then `sdkcraft upload <file>.sdk --release latest/edge`.
+name: SDKs
 
 on:
   workflow_dispatch:
@@ -12,29 +14,42 @@ on:
       sdks:
         description: "SDK directories under sdks/ to build (space-separated)"
         default: "lean rocq frama-c-sdk creusot"
+      arches:
+        description: "Architectures to build (space-separated: amd64 arm64)"
+        default: "amd64 arm64"
   push:
     branches: [main]
-    paths: ["sdks/**", "templates/c/tools/**", ".github/workflows/sdks-arm64.yml"]
+    paths: ["sdks/**", "templates/c/tools/**", ".github/workflows/sdks.yml"]
 
 permissions:
   contents: read
 
 jobs:
   pack:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     # The first Frama-C and Creusot builds take hours (opam, Z3, Coq, rustc).
     timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
         sdk: [lean, rocq, frama-c-sdk, creusot]
-        platform: [noble-arm64, resolute-arm64]
+        platform: [noble, resolute, noble-arm64, resolute-arm64]
+        include:
+          - {platform: noble, arch: amd64, runner: ubuntu-24.04}
+          - {platform: resolute, arch: amd64, runner: ubuntu-24.04}
+          - {platform: noble-arm64, arch: arm64, runner: ubuntu-24.04-arm}
+          - {platform: resolute-arm64, arch: arm64, runner: ubuntu-24.04-arm}
     steps:
       - name: Select
         id: sel
         run: |
           want="${{ github.event.inputs.sdks || 'lean rocq frama-c-sdk creusot' }}"
-          case " $want " in *" ${{ matrix.sdk }} "*) echo "run=true" >> "$GITHUB_OUTPUT" ;; *) echo "run=false" >> "$GITHUB_OUTPUT" ;; esac
+          arches="${{ github.event.inputs.arches || 'amd64 arm64' }}"
+          run=false
+          case " $want " in *" ${{ matrix.sdk }} "*)
+              case " $arches " in *" ${{ matrix.arch }} "*) run=true ;; esac ;;
+          esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         if: steps.sel.outputs.run == 'true'

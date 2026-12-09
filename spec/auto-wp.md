@@ -1274,7 +1274,7 @@ user cannot use the definition as written: the VM must build the SDKs with
 and Creusot), and the definition's entries must be edited to `try-<name>`
 in the VM's copy of the project. The README's 2B says so in one paragraph,
 which leaves it with the arm64 publication; whether the arm64 `.sdk` files
-that `.github/workflows/sdks-arm64.yml` keeps as artifacts can be used
+that `.github/workflows/sdks.yml` keeps as artifacts can be used
 without rebuilding (copied into `~/.local/share/workshop/try/` by hand) is
 not verified (§7). This is the one remaining dependency of a generated
 project on this repository, and it is temporary and arm64-only; the
@@ -2061,7 +2061,7 @@ files ship in the SDK); the READMEs say so (§3.4).
   in one workshop (`make test-sdks`), with `sdkcraft` 0.9.4, `workshop`
   0.9.9 and LXD 6.10.1 (results in the two SDK specs, §11).
 - *Declared, not verified:* the arm64 platforms (`ubuntu@24.04:arm64`,
-  `ubuntu@26.04:arm64`), built by `.github/workflows/sdks-arm64.yml` on
+  `ubuntu@26.04:arm64`), built by `.github/workflows/sdks.yml` on
   GitHub's `ubuntu-24.04-arm` runner and kept as workflow artifacts; no
   arm64 workshop has run them. Known difference: the Creusot SDK ships no
   CVC4 on arm64 (no arm64 build exists) and builds Alt-Ergo from opam, so

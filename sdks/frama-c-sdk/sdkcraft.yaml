@@ -19,7 +19,7 @@ platforms:
     build-on: [ubuntu@26.04:amd64]
     build-for: [ubuntu@26.04:amd64]
   # arm64 (Apple Silicon VMs, arm64 servers): built on an arm64 host, e.g.
-  # the GitHub ubuntu-24.04-arm runner (.github/workflows/sdks-arm64.yml);
+  # the GitHub ubuntu-24.04-arm runner (.github/workflows/sdks.yml);
   # sdkcraft does not cross-build.
   noble-arm64:
     build-on: [ubuntu@24.04:arm64]

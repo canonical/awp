@@ -56,10 +56,14 @@ reads. Rebuild and publish the SDK whenever `frama-c-patches/` changes.
 ### arm64 (Apple Silicon, arm64 servers)
 
 Each SDK also declares `noble-arm64` and `resolute-arm64`. `sdkcraft` does
-not cross-build, so an amd64 host packs only the amd64 platforms; the arm64
-ones are built by `.github/workflows/sdks-arm64.yml` on GitHub's
-`ubuntu-24.04-arm` runner (run it by hand, or on a push to `main` that
-touches `sdks/`), which keeps each `.sdk` as a workflow artifact. Workshop
+not cross-build, so an amd64 host packs only the amd64 platforms. CI builds
+both: `.github/workflows/sdks.yml` packs every platform on a GitHub runner of
+its own architecture (`ubuntu-24.04` for `noble` and `resolute`,
+`ubuntu-24.04-arm` for the arm64 ones), by hand (choosing SDKs and
+architectures) or on a push to `main` that touches `sdks/` or
+`templates/c/tools/`, and keeps each `.sdk` as a workflow artifact for 30
+days. Nothing is uploaded: test an artifact, then
+`sdkcraft upload <file>.sdk --release latest/edge`. Workshop
 itself only runs on Linux: on a Mac, use it inside an arm64 Ubuntu VM
 (Multipass, UTM, Lima), and test the arm64 SDKs there with `test-sdk.sh`.
 Differences on arm64: Creusot's Alt-Ergo 2.6.4 is built from opam (there is
