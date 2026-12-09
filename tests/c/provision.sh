@@ -100,7 +100,10 @@ else
         cd ~/toolchain/framac-src
         dune build @install
         dune install --prefix "$(opam var prefix)" frama-c frama-c-wp frama-c-rtegen \
-            frama-c-region frama-c-server qed'
+            frama-c-region frama-c-server qed
+        # The patch-set stamp fetch-sources.sh wrote, for bin/framac-identity.sh
+        # (the tool-identity gate of the cc driver; checked by C3.I).
+        cp .awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"'
     ver=$(autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"; frama-c -version')
     detect=$(autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"; frama-c -wp-detect 2>&1')
     case "$ver" in 32.1*) pass C-prov.3-version ;; *) fail C-prov.3-version "frama-c -version: $ver" ;; esac
@@ -112,6 +115,9 @@ else
         autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"
             grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw" \
             || grep -rqs land_le_l "$(frama-c -print-share-path)"'
+    check C-prov.3-stamp "installed Frama-C share lacks the patch-set stamp awp-patches.sha256" \
+        autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"
+            grep -qE "^[0-9a-f]{64}$" "$(frama-c -print-share-path)/awp-patches.sha256"'
 fi
 
 # --- 4. Agent harnesses (no credentials) and git --------------------------------

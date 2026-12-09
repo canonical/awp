@@ -99,8 +99,10 @@ elif autowp_exec_user "$C" 'cd ~/foobar && git ls-files --error-unmatch grub >/d
     fail C2.4 "grub/ is tracked by foobar"
 elif autowp_exec_user "$C" 'test -e ~/foobar/.gitmodules'; then
     fail C2.4 "foobar has a .gitmodules"
-elif [ -n "$(autowp_exec_user "$C" 'git -C ~/foobar rev-list --all 2>/dev/null')" ]; then
-    fail C2.4 "foobar has commits (auto-wp.py must not commit)"
+elif [ "$(autowp_exec_user "$C" 'git -C ~/foobar rev-list --all 2>/dev/null | wc -l')" != 1 ]; then
+    # auto-wp.py commits the generated project as its one baseline commit
+    # (auto-wp.md, the initial commit); the clone adds none to foobar.
+    fail C2.4 "foobar does not have exactly one commit (auto-wp.py's baseline)"
 else
     pass C2.4
 fi
@@ -175,6 +177,9 @@ fi
 # may differ): the check passes when the probe runs and answers, and reports
 # the answer. `sandbox: no` means every Lean session of a campaign here is
 # UNVERIFIED at best (cap R-SANDBOX).
+# bubblewrap as the generated workshop installs it (its setup-base hook,
+# templates/common/harness/cc-sandbox.sh); a plain container has none.
+autowp_exec_root "$C" sh -c 'command -v bwrap >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q bubblewrap >/dev/null' || true
 set +e
 sb_out=$(autowp_exec_user "$C" "command -v bwrap >/dev/null && bwrap --version; cd ~/ccbar && bin/cc-actor.sh sandbox model-author" 2>&1)
 sb_rc=$?
