@@ -26,5 +26,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the test-only dependency
         run: python -m pip install -r tests/requirements.txt
+      # auto-wp.py commits the project it generates; without an identity the
+      # runner's git refuses the commit and the initial-commit tests fail.
+      - name: Git identity
+        run: git config --global user.name "github-actions[bot]" && git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: make test
         run: make test PYTHON=python
