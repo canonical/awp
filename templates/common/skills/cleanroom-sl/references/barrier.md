@@ -246,6 +246,18 @@ the project root and exits 2 on a usage error.
    so the log accepts no read-only command of the `shell` tool: one that
    ran there is not this launch.
 
+   **Output plumbing** (decided on 2026-12-09, after a workshop capture in
+   which the model ran `lake -d model build 2>&1 | tail -20`, which the
+   harness allows as a prefix of an allowed command). For a session that
+   ran in the sandbox, an allowed command followed only by ` 2>&1` and at
+   most one `| head` or `| tail` with a line count (`-N`, `N` or `-n N`,
+   at most six digits) is judged as the allowed command, and named on a
+   `read-only output` line, which is not a breach: the suffixes only trim
+   what the allowed command printed. Anything else after it (a second pipe,
+   `;`, `&&`, a file redirection, `tail -f`), and the same form in a
+   session without the sandbox or under `opencode`, is a breach as before.
+   The prompts still ask for plain commands.
+
    **Pointers of the harness out of the stage.** Claude Code replaces a
    long tool output by a note that the full output was saved to a file
    under `~/.claude/projects/`, and (without the variable above) offers a
@@ -264,7 +276,7 @@ the project root and exits 2 on a usage error.
    bwrap --unshare-all --share-net --die-with-parent --new-session
          --ro-bind /usr /usr   --symlink usr/bin /bin   …        the system, read-only
          --proc /proc   --dev /dev
-         --ro-bind /etc/<name> /etc/<name>   …                    ten names, below
+         --ro-bind /etc/<name> /etc/<name>   …                    eleven names, below
          --tmpfs /tmp   --tmpfs "$HOME"
          --perms 0644 --file <fd> /etc/passwd   --perms 0644 --file <fd> /etc/group
          --perms 0600 --file <fd> "$HOME/<credential file>"   …  the login of the harness
@@ -279,7 +291,7 @@ the project root and exits 2 on a usage error.
    |---|---|---|
    | the stage | the one directory of a disk the session can write; `TMPDIR` is `.tmp/` in it | read-write, at its own path |
    | `/usr`, and `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, `/libx32` as the host has them (a link is recreated as a link) | the programs and libraries of the system | read-only |
-   | `/etc/resolv.conf`, `hosts`, `nsswitch.conf`, `host.conf`, `gai.conf`, `ssl`, `ca-certificates`, `pki`, `ld.so.cache`, `alternatives`, those that exist | name resolution and certificates for the provider, the loader's cache, the links of `/usr/bin` | read-only |
+   | `/etc/resolv.conf`, `hosts`, `nsswitch.conf`, `host.conf`, `gai.conf`, `ssl`, `ca-certificates`, `pki`, `ld.so.cache`, `alternatives`, `localtime`, those that exist | name resolution and certificates for the provider, the loader's cache, the links of `/usr/bin`, the time zone (the Lean server that `lean-lsp-mcp` starts exits at its first request without it) | read-only |
    | `/etc/passwd`, `/etc/group` | one line each, for the user of the session | written by the launcher |
    | `/proc`, `/dev` | of the sandbox's own process namespace; `/dev/shm` is empty | `--proc`, `--dev` |
    | `/tmp` | empty | in memory, gone with the session |

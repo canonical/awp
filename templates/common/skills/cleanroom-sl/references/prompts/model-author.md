@@ -61,7 +61,8 @@ commands; one that it runs anyway can be recorded as a breach of the
 barrier, and then your product is discarded. So no `cd`, `ls`, `cat`,
 `echo`, `mkdir`, `rm`, no pipe, no redirection, no `&&` or `;`, no quotes,
 no other `lake` or `lean` option. List, read, create and edit files with the
-file tools.
+file tools. Run each command exactly as listed, without `2>&1` or `| tail`:
+its whole output comes back to you anyway.
 
 **A refused command says nothing about the others.** When the harness
 refuses a command ("Permission to use Bash has been denied"), that one

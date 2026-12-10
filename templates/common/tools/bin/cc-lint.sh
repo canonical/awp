@@ -2465,6 +2465,29 @@ def shell_shape(cmd):
         return base + [rest[2]] + [f"{b}/{rest[2]}" for b in base]
     return None
 
+# --- output plumbing: accepted only for a `Bash` call of a Lean role whose
+# session ran in the sandbox (user decision, 2026-12-09, after a workshop
+# capture in which the model ran `lake -d model build 2>&1 | tail -20`).
+#
+#   SHAPE [2>&1] [| head|tail [-n] [-]N]
+#
+# SHAPE is one of the allowed shapes above, judged as itself; at least one of
+# the two suffixes is present, N has at most six digits, and nothing else
+# follows. The suffixes only trim what the allowed command printed. Anything
+# else (a second pipe, `;`, `&&`, a file redirection) is not this form.
+PLUMBING = re.compile(r"(?P<cmd>[A-Za-z0-9_./\t -]+?)(?P<err>[ \t]+2>&1)?"
+                      r"(?P<pipe>[ \t]*\|[ \t]*(?:head|tail)(?:[ \t]+-n)?[ \t]+-?[0-9]{1,6})?[ \t]*")
+
+def plumbing_base(cmd):
+    """The allowed command of `SHAPE 2>&1 | tail -N` and its kin, or None."""
+    if not isinstance(cmd, str):
+        return None
+    m = PLUMBING.fullmatch(cmd)
+    if not m or not (m.group("err") or m.group("pipe")):
+        return None
+    base = m.group("cmd").strip()
+    return base if shell_shape(base) is not None else None
+
 def command_word(cmd):
     """The first word of a command, as a breach line names it."""
     w = cmd.split()[0] if isinstance(cmd, str) and cmd.split() else "?"
@@ -3280,6 +3303,13 @@ def barrier_log(argv):
             why = why or w
         if cl["command"] is not None:
             shape = shell_shape(cl["command"])
+            if shape is None and readonly and cl["tool"] == "Bash":
+                plumbed = plumbing_base(cl["command"])
+                if plumbed is not None:
+                    # An allowed command with its output trimmed: judged as
+                    # the allowed command, and named on a `read-only` line.
+                    shape = shell_shape(plumbed)
+                    found.append(("read-only", "output"))
             ro = readonly_shape(cl["command"]) if shape is None and readonly and cl["tool"] == "Bash" else None
             if ro is not None:
                 # A read-only command of a sandboxed session: accepted when

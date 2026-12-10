@@ -100,6 +100,11 @@ it positively knows, and everything else is a breach or is *not read*
   `read-only <word>` line. Never widen it by a rule that excludes
   something (`no curl`): add a command or an option to the list, with its
   T17 rows in `RO_ALLOWED` and `RO_REFUSED`.
+- Output plumbing (decided 2026-12-09): in the same sandboxed case, an
+  allowed shape followed only by ` 2>&1` and one `| head|tail N` is judged
+  as the shape and logged `read-only output` (`PLUMBING` in `cc-lint.sh`,
+  T17 `PLUMBING_ACCEPTED`/`PLUMBING_REFUSED`). Models append it although the
+  prompts say not to; widen it only with the same kind of exact form.
 - The code of an OpenCode `execute` call is read only when the whole string
   is in the grammar of `ExecCode`.
 - Event types, content blocks, the input keys of each tool (`TOOL_KEYS`)
@@ -165,7 +170,8 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
 - The sandbox is built from the stage and from fixed lists in
   `cc-actor.sh` (`SANDBOX_SYSTEM`, `SANDBOX_ETC`, `HOME_FILES`,
   `OPENCODE_TABLES`, `LEAN_PROGRAMS`), never from the project. Read-write:
-  the stage. Read-only: `/usr`, ten names of `/etc`, the harness, for a
+  the stage. Read-only: `/usr`, eleven names of `/etc` (with `localtime`,
+  without which the Lean server of `lean-lsp-mcp` exits), the harness, for a
   Lean role elan's home and the environment of `lean-lsp-mcp`. In memory:
   `/tmp` and `HOME`. The network is shared (the harness needs its
   provider), so Lean code can still open a connection: that residual is

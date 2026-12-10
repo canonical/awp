@@ -182,7 +182,10 @@ CLAUDE_JSON_PROJECT_KEYS = ("allowedTools", "mcpServers", "enabledMcpjsonServers
 # program (ld.so.cache) and to follow a link of /usr/bin (alternatives).
 SANDBOX_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32")
 SANDBOX_ETC = ("resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf", "ssl",
-               "ca-certificates", "pki", "ld.so.cache", "alternatives")
+               "ca-certificates", "pki", "ld.so.cache", "alternatives",
+               # The Lean server (lake serve, started by lean-lsp-mcp) exits at
+               # its first request without it: found in a workshop, 2026-12-09.
+               "localtime")
 # The files of the user's home a harness needs to authenticate, relative to
 # HOME: copied into the HOME of the sandbox, which is otherwise empty. Found
 # by running `claude auth status` (2.1.339) and `opencode auth list` (2.2.5)

