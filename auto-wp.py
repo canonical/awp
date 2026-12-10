@@ -34,6 +34,8 @@ SPECS = Path(__file__).resolve().parent / "specs"
 # The CC:2022 corpus (cc driver spec 4): MANIFEST.tsv is committed;
 # the PDFs and their text are local copies (cc-specs/README.md).
 CC_SPECS = Path(__file__).resolve().parent / "cc-specs"
+# The committed files of cc-specs/ that a project gets, besides text/.
+CC_SPECS_FILES = ("MANIFEST.tsv", "README.md", "import-cc-specs.py", ".gitignore")
 LANGUAGES = {"c": "C (Frama-C/WP)", "rust": "Rust (Creusot)"}
 # The campaign driver (§2 of spec/fips-skill-spec.md): each driver installs its
 # own campaign command and the other's is left out; everything else (both
@@ -455,8 +457,9 @@ class Run:
     def install_cc_specs(self):
         """Copy cc-specs/ (the CC:2022 corpus) under --driver cc (4.3).
 
-        The count is that of the texts, not the PDFs: the skills read only
-        text/<id>.txt. The project's own copy holds the manifest and
+        Only the four committed files and text/ are copied, never a PDF: the
+        skills read only text/<id>.txt, and the count is that of the texts.
+        The project's own copy holds the manifest and
         cc-specs/import-cc-specs.py, so it can be completed in place.
         """
         manifest = CC_SPECS / "MANIFEST.tsv"
@@ -467,10 +470,20 @@ class Run:
             self.out.append(f"kept    {self.show('cc-specs')} (already exists)")
             return
         self.created.append(("tree", dest))
-        shutil.copytree(CC_SPECS, dest, symlinks=False,
-                        ignore=shutil.ignore_patterns(*IGNORED_COPIES))
+        dest.mkdir()
+        for name in CC_SPECS_FILES:
+            if (CC_SPECS / name).is_file():
+                shutil.copy2(CC_SPECS / name, dest / name)
         ids = [line.split("\t", 1)[0] for line in manifest.read_text().splitlines()
                if line and not line.startswith("#")][1:]
+        # Only the texts the skills read, and the digest record of each; never
+        # a PDF, even one an older import left in cc-specs/pdf/.
+        (dest / "text").mkdir()
+        for i in ids:
+            for ext in (".txt", ".source"):
+                src = CC_SPECS / "text" / f"{i}{ext}"
+                if src.is_file():
+                    shutil.copy2(src, dest / "text" / f"{i}{ext}")
         present = sum((dest / "text" / f"{i}.txt").is_file() for i in ids)
         self.out.append(f"copied  {self.show('cc-specs')} (corpus: {present} of {len(ids)} documents)")
         if present < len(ids):

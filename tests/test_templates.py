@@ -996,6 +996,41 @@ class TestCcCorpus(unittest.TestCase):
             self.assertTrue((d / f).is_file(), f)
         self.assertTrue(os.access(d / "import-cc-specs.py", os.X_OK))
 
+    def test_T16_import_writes_text_only(self):
+        """The import extracts the text of a PDF the manifest lists and records
+        its digest next to it; it copies no PDF (no pdf/ directory)."""
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            d = t / "cc-specs"
+            d.mkdir()
+            shutil.copy2(REPO / "cc-specs/import-cc-specs.py", d)
+            src = t / "downloads"
+            src.mkdir()
+            (src / "CEM2022R1.pdf").write_bytes(b"%PDF-1.4 stand-in\n")
+            (src / "other.pdf").write_bytes(b"%PDF-1.4 another\n")
+            digest = hashlib.sha256(b"%PDF-1.4 stand-in\n").hexdigest()
+            (d / "MANIFEST.tsv").write_text(
+                "id\tkind\tstatus\tlicense\tpages\tsha256\tsource_name\ttitle\n"
+                f"CEM2022\tcore\tfinal\tpublic\t1\t{digest}\tCEM2022R1.pdf\tCEM\n")
+            fake = t / "bin"
+            fake.mkdir()
+            (fake / "pdftotext").write_text('#!/bin/sh\n# pdftotext -enc UTF-8 IN OUT\necho "text of $3" > "$4"\n')
+            (fake / "pdftotext").chmod(0o755)
+            env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}")
+            r = subprocess.run([str(d / "import-cc-specs.py"), str(src)], capture_output=True,
+                               text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertFalse((d / "pdf").exists(), "the import copied a PDF")
+            self.assertEqual(sorted(p.name for p in (d / "text").iterdir()),
+                             ["CEM2022.source", "CEM2022.txt"])
+            self.assertIn("CEM2022R1.pdf", (d / "text/CEM2022.txt").read_text())
+            self.assertEqual((d / "text/CEM2022.source").read_text(), f"{digest}  CEM2022R1.pdf\n")
+            self.assertIn("not imported", r.stdout)          # other.pdf: no row
+            st = subprocess.run([str(d / "import-cc-specs.py"), "--status"], capture_output=True,
+                                text=True, env=env)
+            self.assertIn("present  CEM2022", st.stdout)
+            self.assertIn("(source digest checked)", st.stdout)
+
     def test_T16_import_acceptance(self):
         cem = REPO / "cc-specs/text/CEM2022.txt"
         if not cem.is_file():

@@ -2862,7 +2862,8 @@ class TestInitialCommit(AutoWpTestCase):
                         "cc-specs/README.md", "cc-specs/import-cc-specs.py"]
 
     def test_the_cc_corpus_is_never_committed(self):
-        """Even when the program copy holds a stub PDF and a stub text."""
+        """Even when the program copy holds a stub PDF and a stub text; and
+        the project gets the text only, never the PDF."""
         prog = self._copy_program()
         (prog / "cc-specs/pdf").mkdir()
         (prog / "cc-specs/pdf/CEM2022.pdf").write_bytes(b"%PDF stub")
@@ -2872,6 +2873,10 @@ class TestInitialCommit(AutoWpTestCase):
                                        "corpus", script=prog / "auto-wp.py"))
         project = self.tmp / "corpus"
         self.assertTrue((project / "cc-specs/text/CEM2022.txt").is_file())
+        # Only the texts reach a project: no PDF, not even an old import's.
+        self.assertFalse((project / "cc-specs/pdf").exists())
+        self.assertEqual(sorted(p.name for p in (project / "cc-specs").iterdir()),
+                         [".gitignore", "MANIFEST.tsv", "README.md", "import-cc-specs.py", "text"])
         tracked = self.tracked(project)
         self.assertEqual(sorted(p for p in tracked if p.startswith("cc-specs/")),
                          self.CC_SPECS_TRACKED)

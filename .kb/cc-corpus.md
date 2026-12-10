@@ -17,7 +17,10 @@ Never commit a PDF or `cc-specs/text/`. Only `cc-specs/MANIFEST.tsv`,
 `cc-specs/README.md`, `cc-specs/import-cc-specs.py` and
 `cc-specs/.gitignore` are tracked. The skills cite elements by identifier
 and paraphrase them; a committed file never quotes the standard at length.
-Check `git status --short cc-specs` before committing.
+Check `git status --short cc-specs` before committing. The import copies no
+PDF into `cc-specs/` (decided 2026-12-10): it writes `text/<id>.txt` and
+`text/<id>.source` (the PDF's digest) only, and a project gets those, never
+a PDF.
 
 ## §2 - Tests must not depend on local imports
 

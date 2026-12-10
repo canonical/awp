@@ -4,17 +4,19 @@
 Usage: cc-specs/import-cc-specs.py SRC_DIR [SRC_DIR ...]
        cc-specs/import-cc-specs.py --status
 
-Each PDF found under SRC_DIR whose sha256 is a MANIFEST.tsv row is copied to
-cc-specs/pdf/<id>.pdf and its text extracted to cc-specs/text/<id>.txt with
-`pdftotext -enc UTF-8`, without -layout (.kb/cc-corpus.md). The text is not
-post-processed: the skills search it case-insensitively. A file with a
+Each PDF found under SRC_DIR whose sha256 is a MANIFEST.tsv row has its text
+extracted to cc-specs/text/<id>.txt with `pdftotext -enc UTF-8`, without
+-layout (.kb/cc-corpus.md), and the digest of that PDF recorded next to it in
+cc-specs/text/<id>.source (`<sha256>  <file name>`). The PDF is not copied:
+the skills read only the text, and the original stays where it is. The text
+is not post-processed: the skills search it case-insensitively. A file with a
 manifest source_name but another digest is a different edition (for example
 the ISO/IEC 15408 or 18045 one): it is reported and not imported.
 
 --status prints one line per manifest row, present or MISSING; a row counts
 as present when its text exists, since the skills read only the text.
 
-PDFs and text are never committed (cc-specs/.gitignore).
+The text is never committed (cc-specs/.gitignore).
 """
 
 import argparse
@@ -52,11 +54,15 @@ def status(rows):
     present = 0
     for r in rows:
         txt = CC_SPECS / "text" / f"{r['id']}.txt"
-        pdf = CC_SPECS / "pdf" / f"{r['id']}.pdf"
+        src = CC_SPECS / "text" / f"{r['id']}.source"
         ok = txt.is_file()
         present += ok
-        extra = " +pdf" if pdf.is_file() else ""
-        print(f"{'present' if ok else 'MISSING':8} {r['id']:10} {r['source_name']}{extra}")
+        # The text came from the published PDF when its record names the
+        # manifest's digest.
+        rec = src.read_text().split()[:1] if src.is_file() else []
+        origin = "" if not ok else (" (source digest checked)" if rec == [r["sha256"]]
+                                    else " (no matching source record)")
+        print(f"{'present' if ok else 'MISSING':8} {r['id']:10} {r['source_name']}{origin}")
     print(f"{present} of {len(rows)} documents present")
     return 0
 
@@ -82,7 +88,6 @@ def main(argv=None):
         p.error("give at least one SRC_DIR or --status")
     by_hash = {r["sha256"]: r for r in rows}
     by_name = {r["source_name"]: r for r in rows}
-    (CC_SPECS / "pdf").mkdir(exist_ok=True)
     (CC_SPECS / "text").mkdir(exist_ok=True)
     rc = 0
     for src in a.sources:
@@ -99,11 +104,11 @@ def main(argv=None):
                     print(f"skipped  {f}: its sha256 is in no row of MANIFEST.tsv "
                           "(not a CCMB document of this edition); not imported")
                 continue
-            pdf = CC_SPECS / "pdf" / f"{r['id']}.pdf"
-            shutil.copy2(f, pdf)
             txt = CC_SPECS / "text" / f"{r['id']}.txt"
-            ok = extract(pdf, txt)
-            if not ok:
+            ok = extract(f, txt)
+            if ok:
+                (CC_SPECS / "text" / f"{r['id']}.source").write_text(f"{digest}  {f.name}\n")
+            else:
                 rc = 1
             print(f"imported {r['id']:10} <- {f.name}"
                   f"{'' if ok else ' (no text: pdftotext failed or missing)'}")

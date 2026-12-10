@@ -251,10 +251,10 @@ a manifest makes a missing document a visible row.
 cc-specs/
 ├── MANIFEST.tsv        committed: one row per document
 ├── README.md           committed: where to obtain the documents, usage
-├── import-cc-specs.py  committed: populate pdf/ and text/
+├── import-cc-specs.py  committed: populate text/
 ├── .gitignore          committed: *.pdf, /pdf/, /text/
-├── pdf/<ID>.pdf        local
-└── text/<ID>.txt       local
+├── text/<ID>.txt       local: the text the skills read
+└── text/<ID>.source    local: the sha256 and name of the PDF it came from
 ```
 
 It is a sibling of `specs/`, not part of it: `specs/MANIFEST.tsv` is the
@@ -296,9 +296,11 @@ Each document prints "Revision 1" and "November 2022". The notice of each
 grants a non-exclusive licence to use the text in the evaluation of IT
 products, which is what `license` `public` records.
 
-`import-cc-specs.py DIR…` works as `specs/import-specs.py` does: it matches
-PDFs to rows by sha256, copies them to `pdf/<id>.pdf` and writes
-`text/<id>.txt` with `pdftotext -enc UTF-8`, without `-layout`
+`import-cc-specs.py DIR…` matches PDFs to rows by sha256, writes
+`text/<id>.txt` with `pdftotext -enc UTF-8`, without `-layout`, and records
+the PDF's digest and name in `text/<id>.source`; it copies no PDF (decided
+2026-12-10: the skills read only the text, and the originals stay where
+they are). Unlike `specs/import-specs.py`, there is no `pdf/`
 (`.kb/fips-corpus.md` §4). `--status` prints one line per row, present or
 `MISSING`. **The text is not post-processed.** The skills navigate it with
 two searches, both case-insensitive and tolerant of leading section numbers:

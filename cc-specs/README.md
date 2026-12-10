@@ -9,9 +9,9 @@ committed; the documents themselves are local copies, never in git
 | Path | In git | Contents |
 |---|---|---|
 | `MANIFEST.tsv` | yes | One row per document: `id`, kind, status, licence, pages, sha256, original file name, title |
-| `import-cc-specs.py` | yes | Copies matching PDFs in and extracts their text |
-| `pdf/<id>.pdf` | no | The documents, renamed to their id |
+| `import-cc-specs.py` | yes | Extracts the text of matching PDFs; copies no PDF |
 | `text/<id>.txt` | no | `pdftotext -enc UTF-8` output, without `-layout` and not post-processed: what the skills read |
+| `text/<id>.source` | no | `<sha256>  <file name>` of the PDF the text came from; `--status` checks it against the manifest |
 
 | `id` | Document | Identifier | Needed for |
 |---|---|---|---|
@@ -37,8 +37,10 @@ known name and another digest is reported as a different edition and is not
 imported. The ISO/IEC 15408 and 18045 editions of the same texts are sold
 under licence and are never imported.
 
-`auto-wp.py --driver cc` copies this directory to the project's `cc-specs/`
-and counts the documents whose text is present. A project generated without
+`auto-wp.py --driver cc` copies the four committed files and `text/` (never
+a PDF) to the project's `cc-specs/`, and counts the documents whose text is
+present. Keep the PDFs where you downloaded them; nothing here needs them
+after the import. A project generated without
 the texts, or cloned elsewhere, is completed in place with
 `cc-specs/import-cc-specs.py <directory holding the PDFs>`.
 
