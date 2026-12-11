@@ -30,6 +30,10 @@ fresh clone.
 
 ## §3 - Extract without -layout
 
+`import-cc-specs.py --download` fetches the six PDFs from the portal
+(`PORTAL` in the script, + `source_name`), only after the person answers
+`y` (or `--yes`), and refuses any whose sha256 is not the manifest's: never
+weaken that check to follow a changed file; a new edition is a new manifest.
 `import-cc-specs.py` runs `pdftotext -enc UTF-8` without `-layout` and does
 not post-process the text: the skills search it case-insensitively and
 tolerate leading section numbers.

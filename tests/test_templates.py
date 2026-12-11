@@ -1031,6 +1031,59 @@ class TestCcCorpus(unittest.TestCase):
             self.assertIn("present  CEM2022", st.stdout)
             self.assertIn("(source digest checked)", st.stdout)
 
+    def test_T16_download(self):
+        """--download fetches the missing documents from the portal (here a
+        local HTTP server, through CC_SPECS_PORTAL), checks each sha256
+        against the manifest, keeps only the text, and asks first: without a
+        terminal it needs --yes. A file whose digest differs is refused."""
+        import http.server, threading, functools
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            d = t / "cc-specs"
+            d.mkdir()
+            shutil.copy2(REPO / "cc-specs/import-cc-specs.py", d)
+            served = t / "portal"
+            served.mkdir()
+            good, bad = b"%PDF-1.4 part one\n", b"%PDF-1.4 changed by the portal\n"
+            (served / "P1.pdf").write_bytes(good)
+            (served / "P2.pdf").write_bytes(bad)
+            (d / "MANIFEST.tsv").write_text(
+                "id\tkind\tstatus\tlicense\tpages\tsha256\tsource_name\ttitle\n"
+                f"CC2022-P1\tcore\tfinal\tpublic\t1\t{hashlib.sha256(good).hexdigest()}\tP1.pdf\tone\n"
+                f"CC2022-P2\tcore\tfinal\tpublic\t1\t{hashlib.sha256(b'the published one').hexdigest()}\tP2.pdf\ttwo\n")
+            fake = t / "bin"
+            fake.mkdir()
+            (fake / "pdftotext").write_text('#!/bin/sh\necho "text of $3" > "$4"\n')
+            (fake / "pdftotext").chmod(0o755)
+            handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(served))
+            http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}",
+                           CC_SPECS_PORTAL=f"http://127.0.0.1:{srv.server_address[1]}/")
+                run = lambda *a: subprocess.run([str(d / "import-cc-specs.py"), *a], capture_output=True,
+                                                text=True, env=env, stdin=subprocess.DEVNULL)
+                # No terminal, no --yes: nothing downloaded.
+                r = run("--download")
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("rerun with --yes", r.stderr)
+                self.assertFalse((d / "text").exists() and any((d / "text").iterdir()))
+                self.assertEqual(run("--yes").returncode, 2)            # --yes alone: usage
+                r = run("--download", "--yes")
+                self.assertEqual(r.returncode, 1, r.stdout)             # P2 is still missing
+                self.assertIn("fetched  CC2022-P1", r.stdout)
+                self.assertIn("refused  CC2022-P2", r.stdout)
+                self.assertEqual(sorted(p.name for p in (d / "text").iterdir()),
+                                 ["CC2022-P1.source", "CC2022-P1.txt"])
+                self.assertFalse((d / "pdf").exists())
+                # Again: only the missing one is asked for, and refused again.
+                r = run("--download", "--yes")
+                self.assertNotIn("P1.pdf", r.stdout.split("Each file")[0])
+                self.assertIn("refused  CC2022-P2", r.stdout)
+            finally:
+                srv.shutdown()
+
     def test_T16_import_acceptance(self):
         cem = REPO / "cc-specs/text/CEM2022.txt"
         if not cem.is_file():

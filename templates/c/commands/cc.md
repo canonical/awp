@@ -134,8 +134,9 @@ The campaign is resumable and idempotent. In order:
    that precedes the first blocked one, then ends at `PREFLIGHT-HOLD`. A run with `--to=model`
    needs neither the corpus nor Frama-C. Store the identity line of `bin/framac-identity.sh` in
    `PREFIX-cc7/repro/tool-identity.txt` and in `toe.json` (`tool_identity`). A missing corpus text
-   is fixed with `cc-specs/import-cc-specs.py <directory holding the PDFs>` (see
-   `cc-specs/README.md`); its ids go to `corpus_missing`.
+   is fixed with `cc-specs/import-cc-specs.py --download` (it asks the person first) or
+   `cc-specs/import-cc-specs.py <directory holding the PDFs>` (see `cc-specs/README.md`); its ids
+   go to `corpus_missing`.
 7. Store the holds found in steps 1, 5 and 6 and by the barrier gate in `toe.json` (`hold`, in the
    order of the hold table below), replacing the previous list: a hold that is not found again is
    lifted.

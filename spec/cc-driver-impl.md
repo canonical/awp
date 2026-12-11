@@ -296,7 +296,11 @@ Each document prints "Revision 1" and "November 2022". The notice of each
 grants a non-exclusive licence to use the text in the evaluation of IT
 products, which is what `license` `public` records.
 
-`import-cc-specs.py DIR…` matches PDFs to rows by sha256, writes
+`import-cc-specs.py --download` fetches the PDFs of the missing documents
+from the Common Criteria portal (`https://www.commoncriteriaportal.org/files/ccfiles/`
++ `source_name`, checked 2026-12-11), after asking on the terminal (`--yes`
+for a script), refuses a file whose sha256 is not the manifest's, imports it
+as below and removes it. `import-cc-specs.py DIR…` matches PDFs to rows by sha256, writes
 `text/<id>.txt` with `pdftotext -enc UTF-8`, without `-layout`, and records
 the PDF's digest and name in `text/<id>.source`; it copies no PDF (decided
 2026-12-10: the skills read only the text, and the originals stay where
@@ -333,7 +337,7 @@ whose `text/<id>.txt` exists: the text is counted, not the PDF as under
 `fips`, because the skills read only the text. When `N < 6`, stderr gets:
 
 ```
-warning: K of 6 CC corpus documents are not in <repo>/cc-specs; run cc-specs/import-cc-specs.py (see cc-specs/README.md)
+warning: K of 6 CC corpus documents are not in <repo>/cc-specs; run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)
 ```
 
 The project's own `cc-specs/` holds the manifest and the import script, so a

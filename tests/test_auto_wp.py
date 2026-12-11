@@ -1713,7 +1713,7 @@ class TestCcDriver(AutoWpTestCase):
         self.assertOk(r)
         self.assertIn("copied  foobar/cc-specs (corpus: 1 of 6 documents)", r.stdout.splitlines())
         self.assertIn(f"warning: 5 of 6 CC corpus documents are not in {prog / 'cc-specs'}; "
-                      "run cc-specs/import-cc-specs.py (see cc-specs/README.md)", r.stderr)
+                      "run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)", r.stderr)
         d = self.tmp / "foobar/cc-specs"
         self.assertEqual((d / "MANIFEST.tsv").read_text(), (prog / "cc-specs/MANIFEST.tsv").read_text())
         self.assertTrue((d / "text/CEM2022.txt").is_file())

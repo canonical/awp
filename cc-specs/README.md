@@ -24,12 +24,23 @@ committed; the documents themselves are local copies, never in git
 
 ## Obtain and populate
 
-Download the six PDFs of the CCMB edition from the Common Criteria portal
-(commoncriteriaportal.org, "Publications", CC:2022 Release 1), then:
+One command fetches the six PDFs of the CCMB edition from the Common
+Criteria portal, checks each against `MANIFEST.tsv`, and keeps only their
+text (it asks first; `--yes` answers for a script). It needs `pdftotext`
+(Ubuntu: `sudo apt-get install poppler-utils`):
+
+```bash
+cc-specs/import-cc-specs.py --download
+cc-specs/import-cc-specs.py --status
+```
+
+If the portal is unreachable or a file there has changed (its sha256 no
+longer matches, and it is refused), download the six PDFs by hand from
+commoncriteriaportal.org ("Publications", CC:2022 Release 1) and import them
+from their directory:
 
 ```bash
 cc-specs/import-cc-specs.py ~/Downloads/cc2022
-cc-specs/import-cc-specs.py --status
 ```
 
 A PDF is imported only if its sha256 is in `MANIFEST.tsv`; a file with a
@@ -42,7 +53,7 @@ a PDF) to the project's `cc-specs/`, and counts the documents whose text is
 present. Keep the PDFs where you downloaded them; nothing here needs them
 after the import. A project generated without
 the texts, or cloned elsewhere, is completed in place with
-`cc-specs/import-cc-specs.py <directory holding the PDFs>`.
+`cc-specs/import-cc-specs.py --download` (or `… <directory holding the PDFs>`).
 
 ## What a missing document costs
 

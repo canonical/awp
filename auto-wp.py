@@ -489,7 +489,7 @@ class Run:
         if present < len(ids):
             self.warnings.append(
                 f"warning: {len(ids) - present} of {len(ids)} CC corpus documents are not in "
-                f"{CC_SPECS}; run cc-specs/import-cc-specs.py (see cc-specs/README.md)")
+                f"{CC_SPECS}; run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)")
 
     def install_workshop(self):
         """Copy the language layer's workshop/ into .workshop/ (§3.7).

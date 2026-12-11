@@ -303,7 +303,7 @@ and `universal-ctags` for the function list of phase 1;
 `bin/cc-actor.sh sandbox model-author` says whether the sandbox works there.
 
 ```sh
-cc-specs/import-cc-specs.py ~/Downloads/cc2022
+cc-specs/import-cc-specs.py --download    # the six CC:2022 PDFs, after asking; keeps their text
 ./auto-wp.py --c --harness claude --driver cc toy-eal7
 ```
 
