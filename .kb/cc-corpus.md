@@ -103,6 +103,11 @@ it positively knows, and everything else is a breach or is *not read*
   `read-only <word>` line. Never widen it by a rule that excludes
   something (`no curl`): add a command or an option to the list, with its
   T17 rows in `RO_ALLOWED` and `RO_REFUSED`.
+- The function list of phase 1 is `ctags -x --languages=C --map-C=+.h
+  --kinds-C=f -R` (Universal Ctags, installed by the cc workshop hook).
+  Without `--languages=C`, `-R` also lists Kconfig symbols; without
+  `--map-C=+.h`, functions defined in headers are missed (both seen on
+  Pouch's `src/`, 2026-12-11: 327 and 248 names against 257).
 - The project root leaks only as a whole path component (`leak` is
   `root` not followed by a letter, digit, `.`, `_` or `-`): a workshop's
   root is `/project`, and sources quote URLs with `/projects/`. Found in

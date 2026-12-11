@@ -1628,13 +1628,17 @@ class TestCcDriver(AutoWpTestCase):
         self.assertIn("/*-formal*/.lake/", (d / ".gitignore").read_text())
 
     def test_cc_workshop_installs_bubblewrap(self):
-        """The sandbox of the code-blind sessions: under --driver cc the
-        workshop's setup-base installs bubblewrap when it is missing, before
-        the harness snippet; under rmf and fips the hook is unchanged."""
+        """The packages of the cc driver: under --driver cc the workshop's
+        setup-base installs bubblewrap (the sandbox of the code-blind
+        sessions) and Universal Ctags (the function list of phase 1) when
+        they are missing, before the harness snippet; under rmf and fips the
+        hook is unchanged."""
         hook = ".workshop/autowp-packages/hooks/setup-base"
         base = (TEMPLATES / "c/workshop/autowp-packages/hooks/setup-base").read_text()
         snippet = (TEMPLATES / "common/harness/cc-sandbox.sh").read_text()
         self.assertIn("command -v bwrap >/dev/null || apt-get install bubblewrap", snippet)
+        self.assertIn('ctags --version 2>/dev/null | grep -q "Universal Ctags" || apt-get install universal-ctags',
+                      snippet)
         for harness in ("claude", "opencode", "none"):
             with self.subTest(harness=harness):
                 self.assertOk(self.run_auto_wp("--c", "--harness", harness, "--driver", "cc", f"cc-{harness}"))
@@ -1648,7 +1652,9 @@ class TestCcDriver(AutoWpTestCase):
             with self.subTest(driver=driver):
                 self.assertOk(self.run_auto_wp("--c", "--harness", "none", "--driver", driver, *extra,
                                                f"p-{driver}"))
-                self.assertEqual((self.tmp / f"p-{driver}" / hook).read_text(), base)
+                text = (self.tmp / f"p-{driver}" / hook).read_text()
+                self.assertEqual(text, base)
+                self.assertNotIn("ctags", text)
 
     def test_cc_implies_c(self):
         r = self.run_auto_wp("--driver", "cc", "--harness", "none", "foo")

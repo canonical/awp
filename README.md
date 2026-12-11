@@ -298,7 +298,8 @@ passes to them and never records; a session the account refuses is
 recorded `DEAD` with its reason. The network is not confined: a
 harness must reach its provider
 (`config/skills/cleanroom-sl/references/barrier.md` in a generated project,
-*The sandbox*). The generated workshop installs the `bubblewrap` package;
+*The sandbox*). The generated workshop installs the `bubblewrap` package,
+and `universal-ctags` for the function list of phase 1;
 `bin/cc-actor.sh sandbox model-author` says whether the sandbox works there.
 
 ```sh
