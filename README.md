@@ -299,7 +299,8 @@ recorded `DEAD` with its reason. The network is not confined: a
 harness must reach its provider
 (`config/skills/cleanroom-sl/references/barrier.md` in a generated project,
 *The sandbox*). The generated workshop installs the `bubblewrap` package,
-and `universal-ctags` for the function list of phase 1;
+`universal-ctags` for the function list of phase 1, and `poppler-utils`
+(`pdftotext`) for `cc-specs/import-cc-specs.py`;
 `bin/cc-actor.sh sandbox model-author` says whether the sandbox works there.
 
 ```sh

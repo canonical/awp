@@ -27,7 +27,8 @@ committed; the documents themselves are local copies, never in git
 One command fetches the six PDFs of the CCMB edition from the Common
 Criteria portal, checks each against `MANIFEST.tsv`, and keeps only their
 text (it asks first; `--yes` answers for a script). It needs `pdftotext`
-(Ubuntu: `sudo apt-get install poppler-utils`):
+(Ubuntu: `sudo apt-get install poppler-utils`; a `cc` project's workshop
+installs it):
 
 ```bash
 cc-specs/import-cc-specs.py --download

@@ -1639,6 +1639,7 @@ class TestCcDriver(AutoWpTestCase):
         self.assertIn("command -v bwrap >/dev/null || apt-get install bubblewrap", snippet)
         self.assertIn('ctags --version 2>/dev/null | grep -q "Universal Ctags" || apt-get install universal-ctags',
                       snippet)
+        self.assertIn("command -v pdftotext >/dev/null || apt-get install poppler-utils", snippet)
         for harness in ("claude", "opencode", "none"):
             with self.subTest(harness=harness):
                 self.assertOk(self.run_auto_wp("--c", "--harness", harness, "--driver", "cc", f"cc-{harness}"))
@@ -1655,6 +1656,7 @@ class TestCcDriver(AutoWpTestCase):
                 text = (self.tmp / f"p-{driver}" / hook).read_text()
                 self.assertEqual(text, base)
                 self.assertNotIn("ctags", text)
+                self.assertNotIn("poppler-utils", text)
 
     def test_cc_implies_c(self):
         r = self.run_auto_wp("--driver", "cc", "--harness", "none", "foo")
