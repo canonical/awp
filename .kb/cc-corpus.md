@@ -103,6 +103,13 @@ it positively knows, and everything else is a breach or is *not read*
   `read-only <word>` line. Never widen it by a rule that excludes
   something (`no curl`): add a command or an option to the list, with its
   T17 rows in `RO_ALLOWED` and `RO_REFUSED`.
+- The project root leaks only as a whole path component (`leak` is
+  `root` not followed by a letter, digit, `.`, `_` or `-`): a workshop's
+  root is `/project`, and sources quote URLs with `/projects/`. Found in
+  the Pouch campaign (2026-12-11); T17 `test_T17_leak_at_a_path_boundary`.
+- An uninitialised submodule of the baseline (an empty directory without
+  `.git`) is checked as an empty directory, never with `git -C`, which
+  would climb to the parent repository (`cc-baseline-verify.sh`, T20).
 - Output plumbing (decided 2026-12-09): in the same sandboxed case, an
   allowed shape followed only by ` 2>&1` and one `| head|tail N` is judged
   as the shape and logged `read-only output` (`PLUMBING` in `cc-lint.sh`,

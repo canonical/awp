@@ -2307,6 +2307,33 @@ class TestCcLint(CcScripts):
                         "lake update 2>&1 | tail -3", "curl http://e.x/ 2>&1 | tail -2", "ls 2>&1",
                         "lake build 2>&1 | tail -3 &", "lake build | head -3 | tail -1"]
 
+    def test_T17_leak_at_a_path_boundary(self):
+        """The project root counts as leaked only as a whole path component:
+        with the root `/project` (a workshop), a URL holding `/projects/` that
+        the sources quote is no leak (found in the Pouch campaign,
+        2026-12-11); `/project/…`, `/project` at the end of a string, and the
+        JSON-escaped `\\/project\\/` still are."""
+        cases = [
+            ("See https://docs.espressif.com/projects/esp-idf/en/latest/ for the port.\n", False),
+            ("Copied from /projects-archive/old.md\n", False),
+            ("/project-other/x\n", False),
+            ("Read /project/pouch/src/block.c here\n", True),
+            ("the root is /project\n", True),
+            ("cd /project; ls\n", True),
+        ]
+        for i, (text, leak) in enumerate(cases):
+            with self.subTest(text=text):
+                t = self.claude_session(f"lk{i}", [("Write", {"file_path": "/tmp/s/notes.md", "content": text})])
+                head, body = self.barrier_log("model-author-1", t, "claude", root="/project")
+                self.assertEqual("leak project-path" in body, leak, body)
+        # Escaped in the JSON of the transcript: still the root.
+        t = self.tmp / "lk-esc.jsonl"
+        ev = [{"type": "system", "subtype": "init", "cwd": "/tmp/s", "tools": ["Write"], "mcp_servers": []},
+              {"type": "result", "subtype": "success", "permission_denials": []}]
+        t.write_text("".join(json.dumps(e) + "\n" for e in ev).replace('"/tmp/s"', '"\\/project\\/pouch"'))
+        head, body = self.barrier_log("model-author-1", t, "claude", root="/project")
+        self.assertIn("leak project-path", body)
+
     def test_T17_output_plumbing(self):
         """An allowed command followed only by `2>&1` and one `| head|tail N`
         is judged as the allowed command, in a sandboxed Lean session only,
@@ -3746,6 +3773,47 @@ class TestCcBaseline(CcScripts):
         r = self.run_script(self.SCRIPT, "gitty", cwd=root)
         self.assertEqual(r.returncode, 1)
         self.assertIn("tracked file", r.stderr)
+
+    def test_T20_uninitialised_submodule(self):
+        """A clone whose submodule was never initialised (an empty directory,
+        no `.git`), as Pouch's zcbor: the check must not climb to the parent
+        repository and read its HEAD (found in the Pouch campaign,
+        2026-12-11). The empty directory passes; anything written into it fails."""
+        root = self.root()
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@e", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CEILING_DIRECTORIES=str(self.tmp.parent))
+        def git(cwd, *args):
+            return subprocess.run(["git", "-c", "protocol.file.allow=always", *args], cwd=cwd, check=True,
+                                  env=env, capture_output=True, text=True).stdout.strip()
+        lib = self.tmp / "lib"
+        lib.mkdir()
+        (lib / "lib.c").write_text("int lib;\n")
+        for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-q", "-m", "lib")):
+            git(lib, *args)
+        upstream = self.tmp / "upstream"
+        upstream.mkdir()
+        for args in (("init", "-q", "-b", "main"), ("submodule", "add", "-q", str(lib), "vendor/lib"),
+                     ("add", "-A"), ("commit", "-q", "-m", "toy")):
+            git(upstream, *args)
+        shutil.rmtree(root / "toy")                             # the skeleton's, replaced by a clone
+        git(root, "clone", "-q", str(upstream), "toy")          # no --recurse-submodules
+        toy = root / "toy"
+        self.assertEqual(os.listdir(toy / "vendor/lib"), [])
+        (root / "sub-cc7").mkdir()
+        r = self.run_script(self.SCRIPT, "--pin", "sub", "toy", cwd=root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        toe = json.loads((root / "toy-analysis-cc7/toe.json").read_text())
+        toe["baseline"] = json.loads(r.stdout)
+        toe["overlay_dir"] = None
+        (root / "sub-cc7/toe.json").write_text(json.dumps(toe))
+        r = self.run_script(self.SCRIPT, "sub", cwd=root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # Something written into the never-initialised submodule.
+        (toy / "vendor/lib/lib.c").write_text("int planted;\n")
+        r = self.run_script(self.SCRIPT, "sub", cwd=root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("uninitialised submodule", r.stderr)
 
     def test_T20_submodule(self):
         """5.7: a git baseline records the commit of each submodule and checks it (audit-1 finding 33)."""

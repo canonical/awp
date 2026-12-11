@@ -165,6 +165,15 @@ def check(prefix):
                 commit, _, path = line.rstrip("\n").partition(" ")
                 if not commit:
                     continue
+                sub = os.path.join(d, path)
+                if not os.path.lexists(os.path.join(sub, ".git")):
+                    # An uninitialised submodule: an empty directory with no
+                    # `.git`. `git -C` there would climb to the parent
+                    # repository and read its HEAD, so it is checked as what
+                    # it is: still empty, nothing written into it.
+                    if not os.path.isdir(sub) or os.listdir(sub):
+                        err(f"{d}/{path}: the uninitialised submodule is not an empty directory")
+                    continue
                 r = git(os.path.join(d, path), "rev-parse", "HEAD")
                 if r.stdout.strip() != commit:
                     err(f"{d}/{path}: the submodule is at {r.stdout.strip() or '<none>'}, "

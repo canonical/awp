@@ -3351,10 +3351,13 @@ def barrier_log(argv):
     try:
         if os.path.isfile(transcript):
             raw = read(transcript)
-            leak = bool(root) and root != "/" and root in raw
+            # The root counts only at a path boundary: `/project` must not
+            # match inside `/projects/` (a URL the source tree quotes).
+            root_re = re.compile(re.escape(root) + r"(?![A-Za-z0-9._-])") if root else None
+            leak = bool(root) and root != "/" and bool(root_re.search(raw))
             ev = Events(raw)
             # The root may be written with JSON escapes (`\/`, `p`).
-            leak = leak or (bool(root) and root != "/" and any(root in s for s in ev.strings()))
+            leak = leak or (bool(root) and root != "/" and any(root_re.search(s) for s in ev.strings()))
             # The adapter appends to `calls` and `problems`: whatever stops
             # it, the calls it has read are examined and a breach among them
             # stays.
