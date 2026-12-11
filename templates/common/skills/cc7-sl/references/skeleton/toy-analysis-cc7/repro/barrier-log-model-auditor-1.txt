@@ -1,0 +1,9 @@
+actor: model-auditor-1
+stage: /tmp/cc-stage.toy
+pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+prompt-sha256: 249958541a1f248c726c5ef7c4cdf2ba55fa258d20c8e30126e863c053ba0e88
+staged-sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+product-sha256: 4f0d7f33944eeb7ddc0282aae511ac5c44a83c842c05d851413eef9a2f2ea438
+transcript-sha256: caffec0e38dc7935f4163215b99aa0de41553285c473b8ec7ae796650bcf1300
+tool-calls: 4
+result: HELD

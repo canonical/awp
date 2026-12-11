@@ -37,8 +37,13 @@ opam install -y --deps-only frama-c.32.1                    # dependencies only
 bin/fetch-sources.sh                                        # patched framac-src/, macsl/
 (cd framac-src && dune build @install && dune install --prefix "$(opam var prefix)" \
     frama-c frama-c-wp frama-c-rtegen frama-c-region frama-c-server qed)
+cp framac-src/.awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"  # patch stamp
 frama-c -version && frama-c -wp-detect                      # 32.1; Alt-Ergo, Z3, Coq
 ```
+
+The `cp` copies the digest of the applied patch set next to the installed
+Frama-C: `frama-c -version` prints the stock version either way, and the
+tool-identity gate `bin/framac-identity.sh` reads that installed stamp.
 
 The system packages, the AppArmor fix needed inside an LXD container, the
 macsl build, the check that the patches are in the installed binary, and the

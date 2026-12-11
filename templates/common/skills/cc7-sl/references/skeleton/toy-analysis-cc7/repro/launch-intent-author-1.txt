@@ -1,0 +1,15 @@
+actor: intent-author-1
+product: architecture
+stage: /tmp/cc-stage.toy
+pid: 4711
+started: 2026-12-01T10:00:00Z
+pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+model: default
+harness: claude
+sources: cebde2e08aa62796d1be369441da511e4a7abfaedba05d7aeb4a41d6baf50d7b
+candidate: no
+outline-sha256: -
+architecture-sha256: -
+staged-model: -
+sandbox: yes
+collected: 2026-12-01T11:00:00Z HELD

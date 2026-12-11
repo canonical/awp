@@ -1,0 +1,420 @@
+# Report formats of the CC-EAL7-ready process
+
+A format is changed here and in `bin/cc-lint.sh` together.
+
+## Layout of `PREFIX-cc7/`
+
+```
+PREFIX-cc7/
+├── toe.json                    the TOE profile
+├── DECISIONS.md                H#, L#, O# rows
+├── READINESS.md                phase R
+├── ETR.md                      phase E
+├── .workunits.tsv              the verdict ledger
+├── GAPS.tsv                    the gap register
+├── SOFT-RESIDUAL.md            the sign-off sheet
+├── traceability-matrix.tsv     ETR Annex B, machine-readable
+├── cb-monitor-review.md        the monitor's report
+├── evidence/<CLASS>/           the staged evidence; ASE/ST.md and ADV/ADV_FSP.md are pinned names
+├── workunits/<COMPONENT>.md    the verdict records, one file per component
+├── gaps/<gap_id>.md            the gap documents
+└── repro/                      the evaluator's own re-runs, and: tool-identity.txt, baseline.sha256,
+                                baseline-submodules.txt, functions.txt, functions-excluded.txt,
+                                and the cleanroom record (cleanroom-sl/references/barrier.md):
+                                source lists, launch records, prompts, answers, audit bodies,
+                                barrier logs, transcripts (not committed), promotion.txt
+```
+
+The phase is read from the tree: **phase E** when `ETR.md` exists, **phase
+R** otherwise.
+
+`toe.json`, with every key:
+
+```json
+{
+  "toe_name": "Example TOE",
+  "source_dir": "grub",
+  "scope_dir": "grub-core/lib/libgcrypt",
+  "baseline": {"kind": "git", "anchor": "<commit>", "files": 523},
+  "outline": "grub-analysis-fun.json",
+  "architecture": "grub-analysis-architecture.md",
+  "barrier": "grub-analysis-barrier.tsv",
+  "model_dir": "grub-analysis-formal",
+  "overlay_dir": "grub-analysis-acsl",
+  "cleanroom": "ATTESTED",
+  "push_guard": "EFFECTIVE",
+  "hold": [],
+  "corpus_missing": ["CC2022-P2"],
+  "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
+  "oracles": {
+    "lean": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
+    "wp": [], "gates": [], "tests": [], "witnesses": []
+  }
+}
+```
+
+`baseline.kind` is `git` or `sha256` (then `anchor` is the path of the
+manifest, `PREFIX-cc7/repro/baseline.sha256`); `files` is the number of
+files the baseline lists. `scope_dir` is relative to `source_dir`, `.` for
+the whole tree. `cleanroom` is `ATTESTED` or `NOT-ATTESTED`; `push_guard` is
+the answer of `bin/cc-pre-push.sh --check`. `hold` is the list, possibly
+empty, of the holds that stand, each `{"state": "BARRIER-HOLD" |
+"PREFLIGHT-HOLD", "reason": "…", "needs": "…", "since": "<ISO date>"}`, in
+the order of the hold table of the `/cc` command; phase 0 of `/cc` rewrites
+it at every run. `barrier` is `null` for an adopted model, one that has no
+barrier file (`cleanroom` is then `NOT-ATTESTED`); `overlay_dir` may be
+`null` until step 3 has started, and `tool_identity` until a phase that
+needs Frama-C has run. `corpus_missing` lists manifest ids, possibly none.
+Each entry of `oracles` has an `id`, unique in its plane, and the command
+that re-runs it from the project root. `cleanroom` and `corpus_missing` are
+pasted from `bin/cc-lint.sh --state PREFIX`.
+
+## The scope-honesty statement
+
+One sentence, verbatim:
+
+> This is a CC-EAL7-ready assessment, not a certification. No certificate is
+> granted or implied: a real certification requires a certification body
+> working with a licensed evaluation facility.
+
+It stands inside section 1 of `READINESS.md` and of `ETR.md`, and before the
+first `##` heading of `SOFT-RESIDUAL.md` and `cb-monitor-review.md`.
+
+## The verdict ledger `.workunits.tsv`
+
+Tab-separated; the first line is this header; one row per row of the
+denominator, `cc-eal7/references/workunits-eal7.tsv`.
+
+```
+work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
+```
+
+| Column | Values |
+|---|---|
+| `work_unit`, `component`, `class`, `source` | as in the denominator |
+| `verdict` | `PASS`, `FAIL` or `INCONCLUSIVE`. `PENDING` is allowed in phase R only. Nothing else |
+| `bucket` | `-`, or one exemption bucket: `NOT-APPLICABLE`, `OUT-OF-SCOPE`, `ENFORCED-BY-CONFIG`, `BEYOND-HIGH`, `ASSUMED-IN-TCB`, `BLOCKED-ON-TOOLING`, `NOT-OBSERVABLE` |
+| `attest` | `-`, `CANDIDATE` or `ATTESTED:human` |
+| `plane` | `DOC` (a document was examined), `LEAN`, `WP`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
+| `evidence_ref` | a path, optionally followed by `#` and an anchor, resolved against `PREFIX-cc7/` first, then against the project root. `-` on a `PENDING` row; `-` or `gaps/<gap_id>.md` on an absent-evidence row |
+
+**Absent evidence.** A row is an *absent-evidence row* when its verdict is
+`INCONCLUSIVE`, its bucket `-` and its plane `-`: nothing was examined on
+any plane, which is the CEM's definition of INCONCLUSIVE. Its record says
+`Evidence examined: none` and states what is missing in its `Gap:` line.
+Every other non-`PENDING` row has a plane and an evidence path.
+
+**Verdicts and exemptions are kept apart.** The verdict column holds a CEM
+verdict and nothing else. An exemption is a claim that a work unit need not
+be met in the ordinary way; it is recorded in `bucket`, and who stands
+behind it in `attest`:
+
+- `bucket` is `-` exactly when `attest` is `-`;
+- a `FAIL` row has no bucket;
+- a `CANDIDATE` row is `INCONCLUSIVE`: no agent turns an exemption into a
+  verdict;
+- an `ATTESTED:human` row may be `PASS` only in the four buckets where the
+  exemption means the requirement is met by other means (`NOT-APPLICABLE`,
+  `OUT-OF-SCOPE`, `ENFORCED-BY-CONFIG`, `BEYOND-HIGH`). In the other three
+  it stays `INCONCLUSIVE`: an assumption, a tool ceiling or an unobservable
+  site is not evidence.
+
+The human is the only attestor: an agent proposes a `CANDIDATE`; a human
+turns it into `ATTESTED:human` and ticks the sign-off line; the evaluator
+then sets the verdict on its next pass, and the record's `Analysis:` line
+cites the attestation.
+
+**Not applicable by the CEM's own text is not an exemption.** When the text
+of a work unit states the condition under which it does not apply (an ST
+that claims conformance to no PP makes several ASE_CCL.1 work units so), and
+the condition holds, the row is `PASS` with bucket `-`, and the `Analysis:`
+line states that condition and why it holds. The bucket `NOT-APPLICABLE` is
+for the other case only: the evaluator judges that a work unit does not
+apply and the CEM does not say so. That is a claim and needs the human.
+
+**No blend of planes.** On `PASS` rows: a row of class ATE is `EXEC` or
+`DOC` (a WP proof cannot discharge a test element); a row of ADV_SPM.1 is
+never `EXEC` or `CONFIG`; a derived row of ADV_FSP.6 or ADV_TDS.6 is never
+`EXEC` or `CONFIG`. On every row: `BEYOND-HIGH` only occurs in AVA_VAN.5.
+Progress annotations ("content written", "capped by …") live in the
+annotation cells of the reports, never in the ledger.
+
+## The verdict record
+
+`workunits/<COMPONENT>.md` starts with the heading `# <COMPONENT>` and holds
+exactly one record per row of that component that is not `PENDING`. A
+record is:
+
+```
+[<work unit id>] <PASS | FAIL | INCONCLUSIVE>
+Evidence examined: <document, version, section> | none
+Analysis: <what was checked and what was found>
+Re-run: repro/<file>
+Bucket: <BUCKET> (<attest>)
+Gap: <exactly what is missing or wrong>
+Remediation: <a concrete action>
+```
+
+- The first line is exactly that: no emphasis, nothing after the verdict.
+- `Evidence examined:` and `Analysis:` are always present and not empty.
+- `Re-run:` is present when the row's plane is `LEAN`, `WP` or `EXEC`, and
+  when the row has a bucket. It names an existing file under `repro/`.
+- `Bucket:` is present exactly when the row has a bucket, and agrees with
+  it.
+- `Gap:` and `Remediation:` are present when the verdict is not `PASS`.
+- A record ends at the next record line, the next heading, or the end of the
+  file. Its verdict equals the ledger's.
+
+## The roll-up rule
+
+Computed, never declared: `bin/cc-lint.sh --rollup PREFIX-cc7` prints it.
+
+1. **A component's own verdict**, from its rows: `FAIL` if any row is
+   `FAIL`; `PASS` if every row is `PASS`; otherwise `INCONCLUSIVE`.
+2. **Caps and dependency admissibility.** Let *P* be the largest set of
+   components whose own verdict is `PASS`, that are under no active cap
+   (`decisions.md`), and whose dependencies
+   (`cc-eal7/references/dependencies-eal7.tsv`) are all in *P*. A
+   component's verdict is `FAIL` if its own verdict is `FAIL`; `PASS` if it
+   is in *P*; otherwise `INCONCLUSIVE`. A component whose own verdict is
+   `PASS` and that is not in *P* is *capped*, and its annotation is `capped
+   by` followed by the ids that keep it out: its active caps and its
+   dependencies that are not `PASS`.
+3. **The evaluation**: `PASS` if all 26 components are `PASS`; `FAIL` if any
+   is `FAIL`; otherwise `INCONCLUSIVE`.
+
+`FAIL` comes only from a row, never from a dependency or a cap: it asserts
+that a deficiency was demonstrated. The definition of *P* as a largest set
+makes the cycles of the dependency map harmless: two components that depend
+on each other pass together or not at all. The output of `--rollup` is the
+table and the two lines of section 6 of the ETR, ready to paste: 26 rows in
+the order of the package table, with `-` as the annotation of a component
+that is not capped.
+
+## The traceability matrix
+
+`traceability-matrix.tsv`; `#` lines are comments:
+
+```
+sfr	tsfi	class	module_c	impl_unit	spm_theorem	discharge	plane	status
+```
+
+`discharge` is `proof`, `test`, `config`, `assumed` or `KNOWN-GAP`. `plane`
+is `LEAN`, `WP`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
+`KNOWN-GAP:<a gap id or a residual id>`. No cell is empty (`-` when a column
+does not apply). Two home-line conventions make the two-way check
+line-local: in `evidence/ASE/ST.md`, each security functional requirement
+has one line starting `- SFR <id> —`; in `evidence/ADV/ADV_FSP.md`, each TSF
+interface has one line starting `- TSFI <id> —`. Every SFR home id and every
+TSFI home id appears in the matrix, and every `sfr` and `tsfi` cell has a
+home line. `proof` goes with `LEAN` or `WP`, `test` with `EXEC`, `config`
+with `CONFIG`, `assumed` with `ASSUMED`. A row whose discharge is `assumed`
+or `KNOWN-GAP` has a `KNOWN-GAP:` status, and an SFR with no `TRACED` row is
+named in `SOFT-RESIDUAL.md`.
+
+## The gap register and the gap documents
+
+`GAPS.tsv` exists from phase 0 of `/cc`, with this header:
+
+```
+gap_id	components	class	description	severity	remediation	effort	blocks	source_record	status
+```
+
+| Column | Values |
+|---|---|
+| `gap_id` | `GAP-<class>-<n>`, unique |
+| `components` | package components, space-separated, or `-` |
+| `class` | `ASE`, `ADV`, `AGD`, `ALC`, `ATE`, `AVA`, or one of the loop's own: `FID` (fidelity), `DENOM` (the denominator), `LOOP`, `META` |
+| `severity` | `Blocker`, `Major` or `Minor` |
+| `effort` | `S`, `M`, `L` or `XL` |
+| `status` | `OPEN`, `ROUTED` (a gap document exists and is addressed to another loop) or `CLOSED` |
+
+A `ROUTED` row has a document `gaps/<gap_id>.md` whose first lines are:
+
+```
+# <gap_id> — <title>
+**Raised by:** <actor>
+**Against:** <the artifact the finding is about>
+**Addressed to:** cleanroom-sl | lean-acsl-monitoring | cc7-sl | human
+**Wants:** proof | document evidence/<CLASS>/<file> | model | verdict | decision
+**Status:** OPEN | CLOSED
+```
+
+Rules C-C14 and C-C15 check the register: in phase E nothing is left without
+an owner.
+
+**Who writes.** Any loop may raise a gap: it adds the document and its
+register row (class `FID` or `LOOP` when it is not the evaluator) and
+nothing else under `PREFIX-cc7/`. Step 3 raises a request for a model change
+this way. The receiver writes two lines in the document when its work is
+done: `**Status:** CLOSED` and `**Closed by:**` followed by what closed it
+(catalogue ids, the path of the evidence file, or the id of an `L#` or `O#`
+row). **Only the evaluator sets a register row to `CLOSED`**, after it has
+re-run what the gap was about.
+
+**Who receives.** At the start of each of its cycles, each loop lists the
+open documents addressed to it:
+
+| Addressed to | Wants | Receiver | What it does |
+|---|---|---|---|
+| `lean-acsl-monitoring` | `proof` | that loop, in step 3 | sets the catalogue rows the finding concerns to `OPEN`, or adds rows, with the gap path as `evidence`; works them like any `OPEN` row |
+| `lean-acsl-monitoring` | `document <path>` | the developer of record, an actor of that loop | writes the named file under `PREFIX-cc7/evidence/<CLASS>/`, in the form CC requires (the functional specification, the design, guidance, test documentation), from the overlay and the model. It writes nothing else under `PREFIX-cc7/`, and no other actor writes developer evidence |
+| `cleanroom-sl` | `model` | the coordinator of the cleanroom | the transaction of `cleanroom-sl/references/barrier.md`, which rules `MODEL-INPUT` or `CODE-DIFFERS`. Author B never reads the document |
+| `cc7-sl` | `verdict` | the evaluator | re-evaluates the rows the document names |
+| `human` | `decision` | nobody in the loop | the id is listed in `SOFT-RESIDUAL.md` §E |
+
+## The sign-off sheet `SOFT-RESIDUAL.md`
+
+The scope-honesty statement, then these sections, in this order:
+
+| Section | Content |
+|---|---|
+| `## A. Exemptions reserved to the human` | one table row per ledger row that has a bucket: the work unit id, the bucket, what is proposed, the decision to record |
+| `## B. Standing prerequisites` | the caps that no decision of this project lifts (`R-SITE`, and `R-CORPUS`, `R-CLEANROOM`, `R-SANDBOX`, `R-USERFILES` or `R-STAGE` when active), each with the components it keeps from PASS, as `--rollup` annotates them |
+| `## C. Decisions and inputs awaited` | every `H#` row that is not `DECIDED` or is stale, every `O#` row, and every input only the sponsor has |
+| `## D. Named residuals` | one line per residual: `- R-<NAME> — <components, space-separated, or -> — <text>` |
+| `## E. Routed work` | every `ROUTED` gap id |
+| `## F. Overall disposition` | the counts line and the line `Overall verdict: PASS\|FAIL\|INCONCLUSIVE`, equal to the computed ones |
+| `## Sign-off` | one line, `- [ ] Human —`, followed by a name and a date once ticked |
+
+The residuals of §D are those of the caps (`decisions.md`: `R-INTENT`,
+`R-CLEANROOM`, `R-SANDBOX`, `R-USERFILES`, `R-STAGE`, `R-CORPUS`, `R-SITE`, each present while its cap is active,
+with the cap's components) and five that cap nothing, with components `-`:
+
+| Residual | Present | Says |
+|---|---|---|
+| `R-CERT` | always | no agent issues a certificate |
+| `R-DERIVED` | always | four components were evaluated with methods no scheme approved |
+| `R-BLIND` | always | the code-blind actors are blind in context only: a model may know a public code base from its training |
+| `R-ST` | always | the authors of the Security Target and of the security policy model were kept from the C and the overlay by instruction only; no log attests it |
+| `R-PHI` | unless `H5` is `DECIDED` with `accepted <commit>` and is not stale | the fidelity of the ACSL to the Lean is not machine-checked and no human accepted it |
+
+A ledger row with `ATTESTED:human` requires the sign-off line to be ticked.
+An unsigned sheet is the normal state at `LOOP-DONE`.
+
+## The monitor's report `cb-monitor-review.md`
+
+The scope-honesty statement, then: `## (a) Completeness`, `## (b)
+Dependency admissibility`, `## (c) Flag-rate band`, `## (d) Exemption
+attestation`, each with a line `Result: PASS|OBSERVATION`; `## Observation
+reports`, with one `### OR-<nn> —` heading per observation and a line
+`Disposition: OPEN|CLOSED` under each; and `## Facility-health verdict`,
+with a line `Facility: DISCRIMINATING|RUBBER-STAMP|SATURATED`.
+
+## `DECISIONS.md`
+
+One Markdown table whose rows start with an id, and nothing else that
+holds a `|`:
+
+```
+| ID | Decision | Outcome | Status | By | Date |
+|---|---|---|---|---|---|
+| H1 | … | … | … | … | … |
+```
+
+**The form is fixed**, and rule C-C17 and the push guard read it with the
+same function (`decisions_form`, the same text in `bin/cc-lint.sh` and in
+`bin/cc-pre-push.sh`). A file in any other form fails C-C17 and refuses
+every push:
+
+- every line of the table starts with `|` in the first column and ends
+  with `|`; the lines are consecutive; the first is the header (first cell
+  `ID`, each column named once), the second its delimiter row with as many
+  cells. A table written without leading pipes, an indented or quoted row,
+  a second header or delimiter row are refused;
+- outside the table no line holds a `|` (as a reader sees the file: HTML
+  comments and fenced code blocks are blanked first). Text around the
+  table is free otherwise. A comment or a code block *between* two rows
+  cuts the table in two and is refused;
+- no cell holds an escaped pipe (a backslash before a `|`): a renderer
+  shows it inside the cell and the reading would cut there. Write a pipe
+  in a cell as `&#124;`;
+- no HTML tag outside a comment: no `<details>`, `<div>`, `<table>`,
+  `<b>`, `<br>`, and no `<https://…>` or `<n>` either (write `H3.n`, or
+  the bare URL). A reader cannot tell what a tag hides or shows. An HTML
+  comment must be closed.
+
+- `H#` rows: `H1`, `H2`, `H4`, `H5`, `H6`, `H7`, and one `H3.<n>` per
+  idealization (`decisions.md`). `Status` is `PENDING`, `ASSUMED` (the loop
+  applied the default) or `DECIDED`. A `DECIDED` row has a date and a `By`
+  that names a person; only a human writes it. The `Decision` cell of
+  `H3.<n>` reads `idealization I<n> [<12 hex digits>]`, the digest that
+  `bin/cc-lint.sh --state` prints for the home line. The `Outcome` of a
+  `DECIDED` `H3.<n>` starts with `accepted` or `rejected`; that of `H5`
+  with `accepted <commit>` or `rejected`; that of `H6` is exactly `push` or
+  `no-push`. Rows are read as a reader sees the file: a row inside an HTML
+  comment or a fenced code block is not a decision, and an `H#` id occurs
+  on one row only. One line only reads as a row `H6` in the whole text (a
+  second one in a comment, in a code block, indented, quoted, in a list,
+  without a leading pipe, or written `**H6**`, `<b>H6</b>` or `H&#54;`
+  fails), and the row `H6` has as many cells as the header: the push guard
+  refuses any other file. `By` is not one of the words an agent signs with,
+  in any case.
+- `L#` rows, decisions the loop took in the human's place: `Status` `TAKEN`,
+  and `By` is the rule that decided: `rigor-rule`, or the ruling
+  `MODEL-INPUT` or `CODE-DIFFERS`, in which case the `Decision` cell names
+  the gap id.
+- `O#` rows, items prepared for the human and not performed: `Status`
+  `PREPARED` or `DONE-BY-HUMAN`.
+
+## `READINESS.md` and the ETR
+
+`READINESS.md` has these sections, in this order: `## 1. Executive summary`,
+`## 2. TOE and boundary review`, `## 3. Deliverables inventory`, `## 4. Gap
+register`, `## 5. Formal-methods readiness`, `## 6. Roadmap`, `## Sign-off
+status`.
+
+`ETR.md` has: `## 1. Executive summary`, `## 2. Identification`, `## 3. TOE
+description and boundary`, `## 4. Evaluation evidence inventory`, `## 5.
+Results by class` with `### 5.1 ASE`, `### 5.2 ADV`, `### 5.3 AGD`, `###
+5.4 ALC`, `### 5.5 ATE`, `### 5.6 AVA`, `## 6. Verdict summary table`, `##
+7. Observations and recommendations`, `## Annex A. Attack potential
+calculations`, `## Annex B. Traceability`, `## Sign-off status`.
+
+Section 6 holds one table and two lines:
+
+```
+| Component | Verdict | Annotation |
+|---|---|---|
+| ASE_CCL.1 | INCONCLUSIVE | capped by ASE_REQ.2 |
+…
+Components (26): 1 PASS · 10 FAIL · 15 INCONCLUSIVE.
+Overall verdict: FAIL
+```
+
+The verdict cell is a CEM verdict, with no emphasis; everything else goes in
+the annotation, where the author may add words to the ids that `--rollup`
+prints. Other tables of the two reports are free.
+
+## Rules of `bin/cc-lint.sh` for an evaluation directory
+
+`bin/cc-lint.sh [--phase R|E] PREFIX-cc7` checks the formats above. Exit 0
+means pass (`WARN` and `INFO` allowed), 1 violations, 2 a usage or format
+error. When C-C0 fails it is reported alone; when C-C4 or C-C5 fails, the
+checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
+
+| Rule | Checks |
+|---|---|
+| C-C0 | the layout of *Layout of `PREFIX-cc7/`*; `toe.json` valid, every key with its type, every path it names exists; with a barrier file, the recomputed audit shows no breach and no mismatch; when `cleanroom` is `ATTESTED`, the barrier rules pass and the recomputed head is `HELD`/`TEMPLATE` on the current files |
+| C-C1 | the scope-honesty statement in the four reports, at its place; not inside an HTML comment or a fenced code block (neither counts, here or for any heading or pinned line the linter reads) |
+| C-C2 | the sections of `READINESS.md`, in order |
+| C-C3 | the sections of `ETR.md`, in order (phase E) |
+| C-C4 | `.workunits.tsv`: header, nine cells, unique ids, the denominator's `component`, `class`, `source` |
+| C-C5 | the vocabulary of the ledger; plane `-` only on a `PENDING` or absent-evidence row |
+| C-C6 | coverage: the ids equal the denominator; no `PENDING` in phase E |
+| C-C7 | the four implications between `verdict`, `bucket` and `attest`; the `Bucket:` line agrees |
+| C-C8 | each record file starts with `# <COMPONENT>`; one record per non-`PENDING` row, with the lines its verdict requires; `Evidence examined: none` exactly on absent-evidence rows |
+| C-C9 | every `evidence_ref` names an existing regular file by a relative path with no `..`; every `Re-run:` names an existing regular file under `repro/`, with no `..` |
+| C-C10 | a clean `repro/tool-identity.txt` of the form `<version> (<codename>)+awp-patches-<12 hex>`, equal to `tool_identity`, when any row has plane `WP` |
+| C-C11 | the plane rules on `PASS` rows; `BEYOND-HIGH` only in AVA_VAN.5 |
+| C-C12 | section 6 of `ETR.md` equals the computed roll-up, with exactly one counts line and one `Overall verdict:` line (phase E) |
+| C-C13 | the annotation of a capped component names its computed ids (phase E) |
+| C-C14 | `GAPS.tsv` and the gap documents |
+| C-C15 | every non-`PASS` component is named by an open gap or a residual (phase E) |
+| C-C16 | `SOFT-RESIDUAL.md`; §F has exactly one counts line and one `Overall verdict:` line, the computed ones (phase E) |
+| C-C17 | `DECISIONS.md`, read as a reader sees it (no row from an HTML comment or a fenced block); each `H#` id on one row; the one form of the file (above: one table from `|` to `|` with its header and delimiter row, no `|` outside it, no escaped pipe, no HTML tag, no comment left open); one line only that reads as a row `H6`, and a row `H6` with as many cells as the header |
+| C-C18 | `traceability-matrix.tsv` (phase E) |
+| C-C19 | `cb-monitor-review.md` (phase E) |
+
+A format is changed here and in `bin/cc-lint.sh` together, and the canaries
+of `skeleton/CANARIES.md` are updated with it.

@@ -1,0 +1,3 @@
+id	kind	statement	where_used	reducibility
+S1	idealization	the checksum of the model is that of crc32	main.c:crc32	IRREDUCIBLE
+F1	frame	the stub of open writes nothing	main.c:open	LOOP-DISCHARGEABLE

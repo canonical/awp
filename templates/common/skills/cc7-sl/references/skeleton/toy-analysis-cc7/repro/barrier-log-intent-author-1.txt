@@ -1,0 +1,9 @@
+actor: intent-author-1
+stage: /tmp/cc-stage.toy
+pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+prompt-sha256: 54675218bab2c8a49ff5e05831496a3361303d72d74adfa25443946fcfb9f9af
+staged-sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+product-sha256: f1cd24efe0ebc961836b3b76d8e7ade28dc156803b0618f0241bbf3e5f30c297
+transcript-sha256: 2a627125424d0977d1b218a9cc5d4679c87a7a1ddd3521f94c74acbb21bef0ba
+tool-calls: 4
+result: HELD

@@ -20,6 +20,7 @@ tests/
 │   ├── install-test.sh      level 2: auto-wp.py --c + git clone grub (§5.2)
 │   ├── smoke-test.sh        level 3: 3-hour /time-loop run (§5.3)
 │   ├── gzip-test.sh         level 3: /time-loop run on gzip 1.9 (96 h by default), LXD or Workshop (§5.5)
+│   ├── identity-test.sh     level 3, tool level: the cc driver's tool-identity gate (§5.6)
 │   └── acceptance.sh        level 4: /time-loop grub 72 (§5.4)
 └── rust/
     ├── provision.sh         builds the reusable Rust base container (§6.1)
@@ -258,9 +259,13 @@ hours, mostly building the toolchain.
      (`yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind`).
    - `~/toolchain/bin/fetch-sources.sh`, which downloads Frama-C 32.1 with
      its release archive (sha256 checked), applies `frama-c-patches/`, and clones `macsl/`; then
-     build and install Frama-C from `~/toolchain/framac-src/`.
+     build and install Frama-C from `~/toolchain/framac-src/`, then copy
+     the patch-set stamp `framac-src/.awp-patches.sha256` that
+     `fetch-sources.sh` wrote to `$(frama-c -print-share-path)/awp-patches.sha256`
+     (read by the `cc` driver's `bin/framac-identity.sh`, §5.6).
    - Success check: `frama-c -version` is 32.1, `frama-c -wp-detect` lists
-     Alt-Ergo, Z3 and Coq, and the installed binary is the patched build.
+     Alt-Ergo, Z3 and Coq, the installed binary is the patched build, and the
+     stamp is installed (`C-prov.3-stamp`).
 4. **Claude Code** as in §3.3, **git** as in §3.4.
 5. Stop the container, then `lxc snapshot autowp-c-base ready`.
 
@@ -313,7 +318,7 @@ git clone https://gitlab.freedesktop.org/gnu-grub/grub.git
 | C2.1 | `auto-wp.py` exits 0 with the stock `python3`, and prints `skills:   23` and `commands: 3`. |
 | C2.2 | `foobar/README.md` exists, and the in-container block of its quick start (step 2, the code block that starts with `cd foobar`), extracted from the file, starts with exactly the lines this test ran and ends with `claude --dangerously-skip-permissions`; the README also documents the OpenCode harness (its install URL and `opencode` start line). |
 | C2.3 | `git clone` exits 0 and `foobar/grub/` is a git work tree. |
-| C2.4 | `foobar` is a git work tree and `grub/` is not tracked by it. |
+| C2.4 | `foobar` is a git work tree with exactly one commit (the baseline `auto-wp.py` makes), and `grub/` is not tracked by it. |
 | C2.5 | A second `auto-wp.py --c --harness claude foobar` exits 1 and changes nothing: a `sha256sum` manifest of `foobar/` (excluding `grub/` and `.git/`), plus the file list, is identical before and after. |
 | C2.6 | `auto-wp.py --c --harness claude --driver fips --level 2 fipsbar` exits 0, prints `driver:   fips (FIPS 140-3 level 2)`, `skills:   23` and `commands: 3`, installs `ebios.md`, `fips.md` and `time-loop.md` (no `rmf.md`), and the manifest carries `driver: fips` and `fips_level: 2`. |
 
@@ -432,6 +437,22 @@ from the SDK) and W.4 (`framac-src` linked to the SDK's sources,
 token). The helpers run in a workshop through `autowp_use_workshop`
 (`tests/lib/lxc.sh`), and the campaign's directory is `CAMPAIGN_DIR`
 (`/project`).
+
+### 5.6 `identity-test.sh` — level 3, tool level
+
+C3.I, the tool-identity gate of the `cc` driver, in a copy of
+`autowp-c-base/ready`. No harness credential; minutes. The base must have
+been provisioned with the patch-set stamp installed (§5.1, check
+`C-prov.3-stamp`); a base provisioned before it gives `+UNKNOWN`.
+
+1. `python3 auto-wp.py --c --harness none --driver cc ccid` in the container.
+2. `bin/fetch-sources.sh` in `ccid`, which writes
+   `framac-src/.awp-patches.sha256`.
+3. `bin/framac-identity.sh` in `ccid`, with the base's `framac-coq8` switch.
+
+| # | Check |
+|---|---|
+| C3.I | `bin/framac-identity.sh` exits 0, prints `32.1 …+awp-patches-<12 hex>`, and prints neither `+UNKNOWN` nor `+DIRTY`: the installed Frama-C carries the stamp of exactly this project's `frama-c-patches/`. |
 
 ## 6. Rust tests (`tests/rust/`)
 

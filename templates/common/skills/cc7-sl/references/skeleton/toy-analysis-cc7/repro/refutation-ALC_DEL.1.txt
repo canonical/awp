@@ -1,0 +1,1 @@
+refutation_probe.py: the candidate exemption survives (no counter-example)

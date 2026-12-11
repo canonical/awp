@@ -391,7 +391,8 @@ These skills can also be asked for by name:
   `tmux` and `curl` and is where the crate's own apt packages go (then
   `workshop refresh`).
 - `bin/` — `bin/rmf-lint.sh`, the lint check of `rmf-sl`'s risk study, run
-  from the project root. Two read-only queries keep the campaign's own
+  from the project root; `bin/cc-lint.sh` and `bin/cc-actor.sh`, the linter
+  and the launcher of the C-only `cc` driver, inert here. Two read-only queries keep the campaign's own
   bookkeeping out of the agent's context: `bin/ledger` filters and clips
   `verdicts.tsv` instead of `cat`-ing it, and `bin/check-delivery` answers in
   one line whether a cycle really delivered its report, logs and commit. The

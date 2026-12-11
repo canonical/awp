@@ -52,8 +52,8 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
      guessed config are NOT a substitute: a unit whose generated dependencies were never produced is
      *not* onboarded, it is **un-built**, and the loop **fails** rather than recording it BLOCKED and
      falling back to a lifted leaf driver (see the build oracle in §1 and Gate B_launch in §4).
-     - **`-machdep` override — the one preprocess value the caller may PIN (`--machdep=<name>` via `/rmf` or `/fips`).**
-       When `/rmf` or `/fips` forwards `--machdep=<name>`, pin `-machdep` to it for the campaign (record it in the
+     - **`-machdep` override — the one preprocess value the caller may PIN (`--machdep=<name>` via `/rmf`, `/fips` or `/cc`).**
+       When `/rmf`, `/fips` or `/cc` forwards `--machdep=<name>`, pin `-machdep` to it for the campaign (record it in the
        onboarding package and the generated `verify.sh`; do **not** re-derive it from the build). This is
        the sanctioned override for **cross/embedded** targets Frama-C has no exact machdep for: `<name>`
        must be one `frama-c -machdep help` lists, and the ABI-faithful proxies are **`gcc_x86_32` for
@@ -200,6 +200,14 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
       system-level classes; `approved-only` is a call-graph check outside both planes). EBIOS, RMF
       and FIPS are interchangeable peer sources of the exogenous ranking — use whichever the
       engagement mandates (the project's `driver` key in `config/auto-wp.json` names the default).
+    - **Or a code-blind Lean model (the `cc` driver).** Under `driver: cc` the exogenous bound is
+      the Lean model `PREFIX-formal/`, written code-blind by the `cleanroom-sl` loop from the
+      outline and the architectural intent; the queue is ranked by `PREFIX-acsl/catalogue.tsv`,
+      which the Phase-0 architect writes (`lean-acsl-monitoring/references/overlay-ledgers.md`)
+      and `lean-acsl-monitoring` works. The build runs out of tree or on a copy of `DIR/`, never
+      in place: an in-tree build that touches a tracked file fails `bin/cc-baseline-verify.sh` and
+      holds the campaign. There is no crosswalk and no feedback packet; the return path is the gap
+      documents of `PREFIX-cc7/gaps/`, and a model change is a gap addressed to `cleanroom-sl`.
 - **Lower bound `L` (executable, ground truth):** the onboarding **oracles**, which no prep actor
   can argue with:
   0. **Build oracle (precedes all others)** — the target **actually compiled** for the chosen
@@ -371,6 +379,9 @@ artifact before the next step builds on it.
         frama-c-rtegen frama-c-region frama-c-server qed` (name the packages — a blanket `dune install`
         fails if optional plugins alias/region/volatile lack `.install`). The wp plugin must land in
         `$PREFIX/lib/frama-c/plugins/wp/`.
+     4. **Install the patch stamp:** `cp framac-src/.awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"`
+        — the tool-identity gate `bin/framac-identity.sh` reads this installed copy (`frama-c -version`
+        prints the stock version whether or not the patches are applied).
    - **macsl (Plane H)** builds on top: `dune build` in the `macsl/` submodule → `macsl.cmxs`; smoke it with
      `frama-c -no-autoload-plugins -load-module <macsl.cmxs> -macsl-list-contexts`.
    - **Gate before proceeding:** `frama-c -wp-detect` lists both provers **and** a trivial `-wp -wp-rte`

@@ -44,13 +44,14 @@ TEMPLATES = REPO / "templates"
 # --- what the specification says (auto-wp.md 4.1, 4.2, 4.3.2) -------------
 
 COMMON_SKILLS = [
-    "directory-structure", "ebios-risk-manager", "ebios-sl", "fips-sl", "lean",
-    "polish-skill", "rmf-sl", "rocq", "sl-auditor", "sl-builder",
+    "cc-eal7", "cc7-sl", "cleanroom-sl", "directory-structure", "ebios-risk-manager", "ebios-sl",
+    "fips-sl", "lean", "polish-skill", "rmf-sl", "rocq", "sl-auditor", "sl-builder",
     "sl-internal", "sl-monitoring-sl", "stride", "workshop",
 ]
 C_LAYER_SKILLS = [
     "frama-c", "frama-c-api", "frama-c-internals", "frama-c-launch",
-    "frama-c-monitoring", "framac-sl", "linux-api", "ocaml", "time-loop",
+    "frama-c-monitoring", "framac-sl", "lean-acsl-monitoring", "lean-acsl-sl", "linux-api",
+    "ocaml", "time-loop",
 ]
 C_COMMANDS = ["ebios", "rmf", "time-loop"]
 RUST_LAYER_SKILLS = [
@@ -59,8 +60,12 @@ RUST_LAYER_SKILLS = [
 ]
 RUST_COMMANDS = ["time-loop"]
 
-C_SKILLS = sorted(set(COMMON_SKILLS) | set(C_LAYER_SKILLS))            # 23
-RUST_SPEC_SKILLS = sorted(set(COMMON_SKILLS) | set(RUST_LAYER_SKILLS))  # 19
+C_SKILLS = sorted(set(COMMON_SKILLS) | set(C_LAYER_SKILLS))            # 28 (cc driver spec 10.4)
+RUST_SPEC_SKILLS = sorted(set(COMMON_SKILLS) | set(RUST_LAYER_SKILLS))  # 22
+# The scripts of the cc driver (cc driver spec 10.3): common, then C layer.
+CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh"]
+CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
+VERSION = "0.10.0"
 
 # Rust-layer skills the roadmap has not delivered yet (auto-wp.md 4.3.7).
 PENDING_RUST = {"creusot-launch": "roadmap step 1 (auto-wp.md 4.3.7)"}
@@ -185,6 +190,10 @@ class AutoWpTestCase(unittest.TestCase):
         # The corpus index only: the local PDFs/text are not in git (specs/README.md).
         (prog / "specs").mkdir()
         shutil.copy2(SCRIPT.parent / "specs/MANIFEST.tsv", prog / "specs/MANIFEST.tsv")
+        # The CC corpus: its four tracked files, never the local texts (.kb/cc-corpus.md).
+        (prog / "cc-specs").mkdir()
+        for name in ("MANIFEST.tsv", "README.md", "import-cc-specs.py", ".gitignore"):
+            shutil.copy2(SCRIPT.parent / "cc-specs" / name, prog / "cc-specs" / name)
         return prog
 
 
@@ -199,7 +208,7 @@ class TestAutoWp(AutoWpTestCase):
                     "config/skills/sl-internal/SKILL.md"]:
             self.assertTrue((foo / rel).is_file(), f"missing {rel}")
         skills = skill_dirs(foo)
-        self.assertEqual(len(skills), 23, skills)
+        self.assertEqual(len(skills), len(C_SKILLS), skills)
         self.assertEqual(skills, C_SKILLS)
         self.assertEqual(command_names(foo), C_COMMANDS)
         self.assertEqual([s for s in skills if s.startswith("creusot")], [])
@@ -217,9 +226,9 @@ class TestAutoWp(AutoWpTestCase):
                             f"missing config/skills/{s}/SKILL.md")
         skills = skill_dirs(foo)
         self.assertEqual(skills, RUST_SKILLS,
-                         f"expected the 19 skills of auto-wp.md 4.3.2 minus "
-                         f"{RUST_ABSENT_PENDING or 'nothing'}")
-        self.assertEqual(len(skills), 19 - len(RUST_ABSENT_PENDING))
+                         f"expected the {len(RUST_SPEC_SKILLS)} skills of auto-wp.md 4.3.2 "
+                         f"and cc driver spec 10.4 minus {RUST_ABSENT_PENDING or 'nothing'}")
+        self.assertEqual(len(skills), len(RUST_SPEC_SKILLS) - len(RUST_ABSENT_PENDING))
         self.assertEqual(command_names(foo), RUST_COMMANDS)
         self.assertEqual([s for s in skills if s.startswith("frama-c")], [])
         self.assertEqual(
@@ -229,14 +238,15 @@ class TestAutoWp(AutoWpTestCase):
             foo / "config/skills/sl-internal/scripts/no_ceiling_gate.py"))
 
     def test_02b_rust_creusot_launch_installed(self):
-        """The part of test 2 that needs creusot-launch (spec count: 19)."""
+        """The part of test 2 that needs creusot-launch (spec count: 22)."""
         if RUST_ABSENT_PENDING:
             self.skipTest(pending_note(RUST_ABSENT_PENDING) +
-                          "; --rust installs %d skills instead of 19" % len(RUST_SKILLS))
+                          "; --rust installs %d skills instead of %d" % (len(RUST_SKILLS),
+                                                                         len(RUST_SPEC_SKILLS)))
         r = self.run_auto_wp("--rust", "--harness", "claude", "foo")
         self.assertOk(r)
         self.assertTrue((self.tmp / "foo/config/skills/creusot-launch/SKILL.md").is_file())
-        self.assertEqual(len(skill_dirs(self.tmp / "foo")), 19)
+        self.assertEqual(len(skill_dirs(self.tmp / "foo")), len(RUST_SPEC_SKILLS))
 
     def test_02c_rust_only_pending_skills_absent(self):
         """Every Rust-layer skill of 4.3.2 that is not pending has a template."""
@@ -287,8 +297,12 @@ class TestAutoWp(AutoWpTestCase):
             (("--level", "3", "foo"), "--level is only valid with --driver fips"),
             (("--driver", "fips", "--level", "5", "foo"), "invalid choice"),
             (("--driver", "ebios", "foo"), "invalid choice"),
+            # cc driver spec 2: --level stays a fips option; there is no --eal.
+            (("--driver", "cc", "--level", "3", "foo"), "--level is only valid with --driver fips"),
+            (("--driver", "cc", "--eal", "7", "foo"), "unrecognized arguments"),
             (("--level", "3", "--driver", "fips", "drv-ok1"), None),   # order-free: accepted
             (("--driver", "fips", "--level", "3", "drv-ok2"), None),
+            (("--driver", "cc", "drv-ok3"), None),
         ]
         for args, err in cases:
             with self.subTest(args=args):
@@ -471,7 +485,7 @@ class TestAutoWp(AutoWpTestCase):
                 self.assertOk(self.run_auto_wp("--" + lang, "--harness", "claude", foo.name))
                 m = json.loads((foo / "config/auto-wp.json").read_text())
                 self.assertEqual(m["language"], lang)
-                self.assertEqual(m["auto_wp_version"], "0.9.0")
+                self.assertEqual(m["auto_wp_version"], VERSION)
                 self.assertEqual(m["driver"], "rmf")
                 self.assertNotIn("fips_level", m)
                 self.assertRegex(m["created"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
@@ -488,7 +502,7 @@ class TestAutoWp(AutoWpTestCase):
         elsewhere.mkdir()
         r = self.run_auto_wp("--c", "--harness", "claude", "foo", cwd=elsewhere)
         self.assertOk(r)
-        self.assertEqual(len(skill_dirs(elsewhere / "foo")), 23)
+        self.assertEqual(len(skill_dirs(elsewhere / "foo")), len(C_SKILLS))
         # absolute target path as well
         r = self.run_auto_wp("--rust", "--harness", "claude", str(self.tmp / "abs"), cwd=elsewhere)
         self.assertOk(r)
@@ -526,8 +540,18 @@ class TestAutoWp(AutoWpTestCase):
                     "frama-c-patches/apply.sh", "framac-gold"):
             self.assertTrue(os.path.lexists(d / rel), rel)
             self.assertFalse((d / rel).is_symlink(), rel)
-        # bin/ merges the common layer (rmf-lint.sh) and the C layer (22): 4.1, 4.2.1.
-        self.assertEqual(len(list(d.glob("bin/*.sh"))), 23)
+        # bin/ merges the common layer (rmf-lint.sh and the cc driver's common
+        # scripts) and the C layer (22 and the cc driver's): 4.1, 4.2.1, cc 10.4.
+        self.assertEqual(len(list(d.glob("bin/*.sh"))),
+                         23 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS))
+        for name in CC_COMMON_SCRIPTS:
+            self.assertEqual((d / "bin" / name).read_bytes(),
+                             (TEMPLATES / "common/tools/bin" / name).read_bytes(), name)
+            self.assertTrue(os.access(d / "bin" / name, os.X_OK), name)
+        for name in CC_C_SCRIPTS:
+            self.assertEqual((d / "bin" / name).read_bytes(),
+                             (TEMPLATES / "c/tools/bin" / name).read_bytes(), name)
+            self.assertTrue(os.access(d / "bin" / name, os.X_OK), name)
         self.assertEqual((d / "bin/rmf-lint.sh").read_bytes(),
                          (TEMPLATES / "common/tools/bin/rmf-lint.sh").read_bytes())
         self.assertEqual((d / "bin/fips-lint.sh").read_bytes(),
@@ -546,8 +570,11 @@ class TestAutoWp(AutoWpTestCase):
         self.assertOk(self.run_auto_wp("--rust", "--harness", "claude", "foobar"))
         d = self.tmp / "foobar"
         self.assertEqual(sorted(p.name for p in (d / "bin").iterdir()),
-                         ["check-delivery", "heavy", "ledger", "mem-watchdog",
-                          "rmf-lint.sh", "time-loop-watchdog.py"])
+                         sorted(["check-delivery", "heavy", "ledger", "mem-watchdog",
+                                 "rmf-lint.sh", "time-loop-watchdog.py"] + CC_COMMON_SCRIPTS))
+        for name in CC_COMMON_SCRIPTS:
+            self.assertEqual((d / "bin" / name).read_bytes(),
+                             (TEMPLATES / "common/tools/bin" / name).read_bytes(), name)
         # The R6 resource guard (2026-11-15 OOM crash) ships from the common layer, executable.
         for name in ("heavy", "mem-watchdog"):
             g = d / "bin" / name
@@ -674,7 +701,7 @@ class TestAutoWp(AutoWpTestCase):
         self.assertIn("warning: git not found; run 'git init -b main' in foo before /time-loop",
                       r.stderr)
         self.assertFalse(os.path.lexists(self.tmp / "foo/.git"))
-        self.assertEqual(len(skill_dirs(self.tmp / "foo")), 23)
+        self.assertEqual(len(skill_dirs(self.tmp / "foo")), len(C_SKILLS))
 
     # 19 ---------------------------------------------------------------------
     def test_19_rollback(self):
@@ -716,7 +743,7 @@ class TestAutoWp(AutoWpTestCase):
             victim.chmod(0o644)
             r = self.run_auto_wp("--c", "--harness", "claude", "foo", cwd=work, script=script)
             self.assertOk(r)
-            self.assertEqual(len(skill_dirs(work / "foo")), 23)
+            self.assertEqual(len(skill_dirs(work / "foo")), len(C_SKILLS))
 
     def test_19b_rollback_missing_template_dir(self):
         """Missing template directory: run-time error, exit 1, nothing created."""
@@ -1222,6 +1249,8 @@ with patch.object(owner, method, interrupt):
             (("--level", "3"), "--level is only valid with --driver fips"),
             (("--driver", "typo"), "invalid choice"),
             (("--driver", "fips", "--level", "5"), "invalid choice"),
+            # cc driver spec 2: refused before any prompt.
+            (("--rust", "--driver", "cc"), "--driver cc is only available with --c"),
         ]
         for args, error in cases:
             with self.subTest(args=args):
@@ -1342,7 +1371,7 @@ class TestOutputAndConstraints(AutoWpTestCase):
             "created foobar/config (language: c)\n"
             "  driver:   rmf\n"
             "  harness:  claude\n"
-            "  skills:   23\n"
+            f"  skills:   {len(C_SKILLS)}\n"
             "  commands: 3\n"
             "copied  foobar/.gitignore\n"
             "copied  foobar/bin\n"
@@ -1376,12 +1405,13 @@ class TestOutputAndConstraints(AutoWpTestCase):
                                       "copied  foobar/bin",
                                       "copied  foobar/.workshop (workshop: autowp)"])
 
-    def test_rust_output_spec_count_19(self):
+    def test_rust_output_spec_count_22(self):
         if RUST_ABSENT_PENDING:
             self.skipTest(pending_note(RUST_ABSENT_PENDING) +
-                          f"; prints 'skills:   {len(RUST_SKILLS)}', spec says 19")
+                          f"; prints 'skills:   {len(RUST_SKILLS)}', spec says "
+                          f"{len(RUST_SPEC_SKILLS)}")
         r = self.run_auto_wp("--rust", "--harness", "claude", "foobar")
-        self.assertIn("  skills:   19", r.stdout.splitlines())
+        self.assertIn(f"  skills:   {len(RUST_SPEC_SKILLS)}", r.stdout.splitlines())
 
     def test_script_header_and_mode(self):
         self.assertTrue(SCRIPT.read_text().startswith("#!/usr/bin/env python3\n"))
@@ -1520,6 +1550,273 @@ class TestFipsDriver(AutoWpTestCase):
         self.assertEqual(r.stdout, "")
         self.assertFalse(os.path.lexists(work / "foo"))
         self.assertEqual(os.listdir(work), [])
+
+
+class TestCcDriver(AutoWpTestCase):
+    """cc driver spec 2, 3, 4.3, 10 and 11.3: --driver cc."""
+
+    CC_COMMANDS = ["cc", "ebios", "time-loop"]
+    CC_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl", "lean-acsl-monitoring", "lean-acsl-sl"]
+    IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+
+    @staticmethod
+    def corpus_count():
+        ids = [l.split("\t", 1)[0] for l in (REPO / "cc-specs/MANIFEST.tsv").read_text().splitlines()
+               if l and not l.startswith("#")][1:]
+        return sum((REPO / "cc-specs/text" / f"{i}.txt").is_file() for i in ids), len(ids)
+
+    def installed_cc_skills(self):
+        return [s for s in self.CC_SKILLS if s in C_SKILLS]
+
+    def test_cc_output_exact(self):
+        r = self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "foobar")
+        self.assertOk(r)
+        n, total = self.corpus_count()
+        self.assertEqual(total, 6)
+        self.assertEqual(r.stdout, (
+            "created foobar/config (language: c)\n"
+            "  driver:   cc (CC:2022 EAL7-ready)\n"
+            "  harness:  claude\n"
+            f"  skills:   {len(C_SKILLS)}\n"
+            "  commands: 3\n"
+            "copied  foobar/.gitignore\n"
+            "copied  foobar/bin\n"
+            "copied  foobar/frama-c-patches\n"
+            "copied  foobar/framac-gold\n"
+            "copied  foobar/no-ceiling.md\n"
+            f"copied  foobar/cc-specs (corpus: {n} of 6 documents)\n"
+            "copied  foobar/.workshop (workshop: autowp)\n"
+            "linked  foobar/.agents            -> config\n"
+            "linked  foobar/.claude/skills     -> ../config/skills\n"
+            "linked  foobar/.claude/commands   -> ../config/commands\n"
+            "linked  foobar/.opencode/skills   -> ../config/skills\n"
+            "linked  foobar/.opencode/commands -> ../config/commands\n"
+            "wrote   foobar/README.md\n"
+            "git     initialized foobar\n"
+            + r.stdout.splitlines(keepends=True)[-1]))
+        self.assertRegex(r.stdout.splitlines()[-1],
+                         r"^git     committed foobar \(\d+ files\) on main$")
+        if n < 6:
+            self.assertIn(f"warning: {6 - n} of 6 CC corpus documents are not in", r.stderr)
+        else:
+            self.assertNotIn("CC corpus", r.stderr)
+
+    def test_cc_generation(self):
+        self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "default"))
+        r = self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "foobar")
+        self.assertOk(r)
+        d = self.tmp / "foobar"
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        base = json.loads((self.tmp / "default/config/auto-wp.json").read_text())
+        self.assertEqual(m["driver"], "cc")
+        self.assertEqual(sorted(m), sorted(base), "no key is added under cc")
+        self.assertNotIn("fips_level", m)
+        self.assertEqual(m["commands"], self.CC_COMMANDS)
+        self.assertEqual(command_names(d), self.CC_COMMANDS)
+        self.assertTrue((d / "config/commands/cc.md").is_file())
+        for other in ("rmf.md", "fips.md"):
+            self.assertFalse(os.path.lexists(d / "config/commands" / other), other)
+        for skill in self.installed_cc_skills():
+            self.assertTrue((d / "config/skills" / skill / "SKILL.md").is_file(), skill)
+        for name in CC_COMMON_SCRIPTS + CC_C_SCRIPTS:
+            self.assertTrue(os.access(d / "bin" / name, os.X_OK), name)
+        self.assertTrue((d / "cc-specs/MANIFEST.tsv").is_file())
+        self.assertTrue(os.access(d / "cc-specs/import-cc-specs.py", os.X_OK))
+        self.assertFalse(os.path.lexists(d / "specs"))
+        self.assertIn("/*-cc7/repro/transcripts/", (d / ".gitignore").read_text())
+        self.assertIn("/*-formal*/.lake/", (d / ".gitignore").read_text())
+
+    def test_cc_workshop_installs_bubblewrap(self):
+        """The packages of the cc driver: under --driver cc the workshop's
+        setup-base installs bubblewrap (the sandbox of the code-blind
+        sessions) and Universal Ctags (the function list of phase 1) when
+        they are missing, before the harness snippet; under rmf and fips the
+        hook is unchanged."""
+        hook = ".workshop/autowp-packages/hooks/setup-base"
+        base = (TEMPLATES / "c/workshop/autowp-packages/hooks/setup-base").read_text()
+        snippet = (TEMPLATES / "common/harness/cc-sandbox.sh").read_text()
+        self.assertIn("command -v bwrap >/dev/null || apt-get install bubblewrap", snippet)
+        self.assertIn('ctags --version 2>/dev/null | grep -q "Universal Ctags" || apt-get install universal-ctags',
+                      snippet)
+        for harness in ("claude", "opencode", "none"):
+            with self.subTest(harness=harness):
+                self.assertOk(self.run_auto_wp("--c", "--harness", harness, "--driver", "cc", f"cc-{harness}"))
+                text = (self.tmp / f"cc-{harness}" / hook).read_text()
+                self.assertTrue(text.startswith(base + "\n" + snippet), text[-600:])
+                self.assertEqual(text.count("bubblewrap"), snippet.count("bubblewrap"))
+                self.assertEqual(text == base + "\n" + snippet, harness == "none")
+                r = subprocess.run(["bash", "-n", str(self.tmp / f"cc-{harness}" / hook)], capture_output=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+        for driver, extra in (("rmf", ()), ("fips", ("--level", "2"))):
+            with self.subTest(driver=driver):
+                self.assertOk(self.run_auto_wp("--c", "--harness", "none", "--driver", driver, *extra,
+                                               f"p-{driver}"))
+                text = (self.tmp / f"p-{driver}" / hook).read_text()
+                self.assertEqual(text, base)
+                self.assertNotIn("ctags", text)
+
+    def test_cc_implies_c(self):
+        r = self.run_auto_wp("--driver", "cc", "--harness", "none", "foo")
+        self.assertOk(r)
+        self.assertEqual(r.stdout.splitlines()[0], "created foo/config (language: c)")
+        self.assertTrue((self.tmp / "foo/config/commands/cc.md").is_file())
+        # On a terminal the language question is not asked either.
+        t = TerminalProcess(self, "--driver", "cc", "--harness", "none")
+        t.wait_for("Project directory:")
+        t.send(b"bar\n")
+        r = t.finish()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Choose the language:", r.stderr)
+        self.assertIn("created bar/config (language: c)", r.stdout)
+
+    def test_other_drivers_have_no_cc_command_or_corpus(self):
+        for name, extra in (("rmf", []), ("fips", ["--driver", "fips", "--level", "2"])):
+            with self.subTest(driver=name):
+                self.assertOk(self.run_auto_wp("--c", "--harness", "none", *extra, name))
+                d = self.tmp / name
+                self.assertFalse(os.path.lexists(d / "config/commands/cc.md"))
+                self.assertFalse(os.path.lexists(d / "cc-specs"))
+                self.assertFalse(os.path.lexists(d / ".git/hooks/pre-push"))
+                for skill in self.installed_cc_skills():
+                    self.assertTrue((d / "config/skills" / skill / "SKILL.md").is_file(), skill)
+                for script in CC_COMMON_SCRIPTS + CC_C_SCRIPTS:
+                    self.assertTrue((d / "bin" / script).is_file(), script)
+
+    def test_cc_readme(self):
+        self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "foobar"))
+        text = (self.tmp / "foobar/README.md").read_text()
+        lines = text.splitlines()
+        self.assertEqual(lines[2], "Evaluation: Common Criteria CC:2022, EAL7-ready process "
+                                   "(cleanroom-sl, cc7-sl). No certificate is granted or implied.")
+        self.assertEqual(lines[3], "")
+        self.assertEqual(lines[4], "**This project uses the `cc` driver.** The list here replaces the file")
+        self.assertIn("Linter: `bin/cc-lint.sh grub-analysis-cc7`.", text)
+        self.assertIn("(`PREFLIGHT-HOLD`).\n", text)
+        self.assertIn("/time-loop grub 72\n```\n\nEAL7 is only tractable for a small, "
+                      "security-focused code base: scope the campaign to it with "
+                      "`/time-loop <dir> <hours> --dir=<subdir>`.", text)
+        self.assertNotIn("{{", text)
+        self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "plain"))
+        plain = (self.tmp / "plain/README.md").read_text()
+        self.assertNotIn("This project uses the `cc` driver", plain)
+        self.assertNotIn("EAL7 is only tractable", plain)
+        self.assertEqual(plain.splitlines()[2:4], ["Risk study: NIST RMF (rmf-sl).", ""])
+
+    def test_cc_specs(self):
+        prog = self._copy_program()
+        (prog / "cc-specs/text").mkdir()
+        (prog / "cc-specs/text/CEM2022.txt").write_text("stub\n")
+        (prog / "cc-specs/notes~").write_text("editor backup")
+        r = self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "foobar",
+                             script=prog / "auto-wp.py")
+        self.assertOk(r)
+        self.assertIn("copied  foobar/cc-specs (corpus: 1 of 6 documents)", r.stdout.splitlines())
+        self.assertIn(f"warning: 5 of 6 CC corpus documents are not in {prog / 'cc-specs'}; "
+                      "run cc-specs/import-cc-specs.py (see cc-specs/README.md)", r.stderr)
+        d = self.tmp / "foobar/cc-specs"
+        self.assertEqual((d / "MANIFEST.tsv").read_text(), (prog / "cc-specs/MANIFEST.tsv").read_text())
+        self.assertTrue((d / "text/CEM2022.txt").is_file())
+        self.assertFalse(os.path.lexists(d / "notes~"))
+        # A target that already has cc-specs/ keeps it.
+        target = self.tmp / "kept"
+        (target / "cc-specs").mkdir(parents=True)
+        r = self.run_auto_wp("--c", "--harness", "none", "--driver", "cc", "kept",
+                             script=prog / "auto-wp.py")
+        self.assertOk(r)
+        self.assertIn("kept    kept/cc-specs (already exists)", r.stdout.splitlines())
+
+    def test_cc_specs_missing_manifest(self):
+        prog = self._copy_program()
+        (prog / "cc-specs/MANIFEST.tsv").unlink()
+        r = self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "foobar",
+                             script=prog / "auto-wp.py")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("MANIFEST.tsv", r.stderr)
+        self.assertFalse(os.path.lexists(self.tmp / "foobar"))
+
+    def test_cc_refused_with_rust(self):
+        for args in (("--rust", "--driver", "cc"), ("--driver", "cc", "--rust")):
+            with self.subTest(args=args):
+                r = self.run_auto_wp(*args, "--harness", "claude", "foobar")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("--driver cc is only available with --c", r.stderr)
+                self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_cc_rollback(self):
+        if os.geteuid() == 0:
+            self.skipTest("running as root: an unreadable file is still readable")
+        prog = self._copy_program()
+        victim = prog / "templates/c/skills/time-loop/SKILL.md"
+        victim.chmod(0)
+        work = self.tmp / "work"
+        work.mkdir()
+        r = self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "foo",
+                             cwd=work, script=prog / "auto-wp.py")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(os.listdir(work), [])
+        victim.chmod(0o644)
+        # A guard that cannot be installed rolls back the repository with its hooks.
+        guard = prog / "templates/c/tools/bin/cc-pre-push.sh"
+        guard.write_text("#!/bin/sh\necho broken >&2\nexit 1\n")
+        r = self.run_auto_wp("--c", "--harness", "none", "--driver", "cc", "foo",
+                             cwd=work, script=prog / "auto-wp.py")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("cc-pre-push.sh --install failed", r.stderr)
+        self.assertEqual(os.listdir(work), [])
+
+    def git(self, cwd, *args, env=None):
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+                              env={**os.environ, **self.IDENT, **(env or {})}, timeout=60)
+
+    def test_cc_push_guard(self):
+        gitcfg = self.tmp / "gitconfig"
+        gitcfg.write_text("")
+        env = dict(self.IDENT, GIT_CONFIG_GLOBAL=str(gitcfg), GIT_CONFIG_NOSYSTEM="1")
+        with self.subTest(case="a repository the generator creates"):
+            self.assertOk(self.run_auto_wp("--c", "--harness", "none", "--driver", "cc", "made",
+                                           env=env))
+            d = self.tmp / "made"
+            hook = d / ".git/hooks/pre-push"
+            self.assertTrue(os.access(hook, os.X_OK))
+            self.assertIn(f"'{d}/bin/cc-pre-push.sh' --hook '{d}'", hook.read_text())
+            r = subprocess.run([str(d / "bin/cc-pre-push.sh"), "--check"], cwd=d,
+                               capture_output=True, text=True, env=dict(os.environ, **env))
+            self.assertEqual(r.stdout, "push-guard: EFFECTIVE\n")
+            self.git(self.tmp, "init", "-q", "--bare", "remote.git", env=env)
+            self.git(d, "remote", "add", "origin", str(self.tmp / "remote.git"), env=env)
+            self.assertNotEqual(self.git(d, "push", "-q", "origin", "main", env=env).returncode, 0)
+            # The hook is not a tracked file.
+            self.assertEqual(self.git(d, "status", "--porcelain", env=env).stdout, "")
+        with self.subTest(case="a .git that already existed"):
+            old = self.tmp / "old"
+            old.mkdir()
+            self.git(old, "init", "-q", "-b", "main", env=env)
+            self.assertOk(self.run_auto_wp("--c", "--harness", "none", "--driver", "cc", "old",
+                                           env=env))
+            self.assertFalse(os.path.lexists(old / ".git/hooks/pre-push"),
+                             "phase 0 of the first /cc installs it, not the generator")
+        with self.subTest(case="global core.hooksPath and a template directory"):
+            glob = self.tmp / "global-hooks"
+            glob.mkdir()
+            tmpl = self.tmp / "template/hooks"
+            tmpl.mkdir(parents=True)
+            (tmpl / "pre-push").write_text("#!/bin/sh\nexit 0\n")
+            (tmpl / "pre-push").chmod(0o755)
+            gitcfg.write_text(f"[core]\n\thooksPath = {glob}\n[init]\n\ttemplateDir = {tmpl.parent}\n")
+            self.assertOk(self.run_auto_wp("--c", "--harness", "none", "--driver", "cc", "glob",
+                                           env=env))
+            d = self.tmp / "glob"
+            self.assertEqual(self.git(d, "config", "--local", "core.hooksPath", env=env).stdout.strip(),
+                             str(d / ".git/hooks"))
+            self.assertTrue((d / ".git/hooks/pre-push.chained").is_file())
+            r = subprocess.run([str(d / "bin/cc-pre-push.sh"), "--check"], cwd=d,
+                               capture_output=True, text=True, env=dict(os.environ, **env))
+            self.assertEqual(r.stdout, "push-guard: EFFECTIVE\n")
+            self.git(self.tmp, "init", "-q", "--bare", "remote2.git", env=env)
+            self.git(d, "remote", "add", "origin", str(self.tmp / "remote2.git"), env=env)
+            self.assertNotEqual(self.git(d, "push", "-q", "origin", "main", env=env).returncode, 0)
 
 
 class TestCampaignTools(AutoWpTestCase):
@@ -2521,7 +2818,9 @@ class TestInitialCommit(AutoWpTestCase):
 
     def test_every_language_and_driver_commits_once(self):
         for language in ("c", "rust"):
-            for driver in ("rmf", "fips"):
+            for driver in ("rmf", "fips", "cc"):
+                if (language, driver) == ("rust", "cc"):
+                    continue    # refused (cc driver spec 2; TestCcDriver)
                 with self.subTest(language=language, driver=driver):
                     target = f"{language}-{driver}"
                     args = ["--" + language, "--harness", "none",
@@ -2546,7 +2845,7 @@ class TestInitialCommit(AutoWpTestCase):
                     msg = subprocess.run(
                         ["git", "-C", str(project), "log", "-1", "--format=%B"],
                         capture_output=True, text=True, timeout=30).stdout
-                    self.assertIn("auto-wp 0.9.0", msg)   # VERSION, as test_11 pins it
+                    self.assertIn(f"auto-wp {VERSION}", msg)   # as test_11 pins it
                     self.assertIn(f"language {language}", msg)
                     self.assertIn(f"driver {driver}", msg)
                     if driver == "fips":
@@ -2563,6 +2862,32 @@ class TestInitialCommit(AutoWpTestCase):
             self.assertFalse(path.endswith(".pdf"), f"{path} is a corpus document")
             self.assertFalse(path.startswith(("specs/pdf/", "specs/text/",
                                               "specs/checklist/")), path)
+
+    # .kb/cc-corpus.md §1: these four and nothing else.
+    CC_SPECS_TRACKED = ["cc-specs/.gitignore", "cc-specs/MANIFEST.tsv",
+                        "cc-specs/README.md", "cc-specs/import-cc-specs.py"]
+
+    def test_the_cc_corpus_is_never_committed(self):
+        """Even when the program copy holds a stub PDF and a stub text; and
+        the project gets the text only, never the PDF."""
+        prog = self._copy_program()
+        (prog / "cc-specs/pdf").mkdir()
+        (prog / "cc-specs/pdf/CEM2022.pdf").write_bytes(b"%PDF stub")
+        (prog / "cc-specs/text").mkdir()
+        (prog / "cc-specs/text/CEM2022.txt").write_text("stub text\n")
+        self.assertOk(self.run_auto_wp("--c", "--harness", "none", "--driver", "cc",
+                                       "corpus", script=prog / "auto-wp.py"))
+        project = self.tmp / "corpus"
+        self.assertTrue((project / "cc-specs/text/CEM2022.txt").is_file())
+        # Only the texts reach a project: no PDF, not even an old import's.
+        self.assertFalse((project / "cc-specs/pdf").exists())
+        self.assertEqual(sorted(p.name for p in (project / "cc-specs").iterdir()),
+                         [".gitignore", "MANIFEST.tsv", "README.md", "import-cc-specs.py", "text"])
+        tracked = self.tracked(project)
+        self.assertEqual(sorted(p for p in tracked if p.startswith("cc-specs/")),
+                         self.CC_SPECS_TRACKED)
+        for path in tracked:
+            self.assertFalse(path.endswith(".pdf"), f"{path} is a corpus document")
 
     def test_gitignored_paths_stay_out_of_the_commit(self):
         self.assertOk(self.run_auto_wp("--c", "--harness", "none", "ignored"))

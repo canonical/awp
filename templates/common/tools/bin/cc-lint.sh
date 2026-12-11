@@ -1,0 +1,3565 @@
+#!/usr/bin/env bash
+# cc-lint.sh — the format linter and the printers of the cc driver.
+#
+# The mechanical lower bound of the CC-EAL7-ready process (cleanroom-sl,
+# lean-acsl-monitoring, cc7-sl). It checks the FORMAT of the campaign's
+# records, never whether a verdict is right: that stays with the disjoint
+# actors and the human. The formats are pinned in
+# config/skills/cc7-sl/references/report-format.md (the evaluation directory),
+# config/skills/cleanroom-sl/references/barrier.md (the cleanroom record) and
+# config/skills/lean-acsl-monitoring/references/overlay-ledgers.md (the overlay
+# ledgers); a format is changed there and here together.
+#
+# Lint modes (exit 0 pass, WARN/INFO allowed; 1 violations; 2 usage or format error):
+#   bin/cc-lint.sh [--phase R|E] PREFIX-cc7                  an evaluation directory  C-C0..C-C19
+#   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
+#   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B7
+#   bin/cc-lint.sh --overlay DIR [--model DIR]               the overlay ledgers      C-V0..C-V5
+# Printers (they compute a value that an agent would otherwise type):
+#   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
+#   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
+#   bin/cc-lint.sh --sources PREFIX                          the admissible sources of intent
+#   bin/cc-lint.sh --delta PREFIX                            new trust and regressions since HEAD
+#   bin/cc-lint.sh --barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls]
+#                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no]   the barrier log of one actor
+#   bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]
+#                                                            the head of AUDIT.md
+#
+# Rules (each finding is one line: FAIL <id> …, WARN <id> … or INFO <id> …; the
+# last line of a lint mode is CC-LINT PASS or CC-LINT FAIL):
+#   C-C0  layout and toe.json; the recomputed audit (precondition: reported alone)
+#   C-C1  the scope-honesty statement in the four reports
+#   C-C2  READINESS.md sections          C-C3  ETR.md sections (phase E)
+#   C-C4  .workunits.tsv shape (precondition of the ledger checks)
+#   C-C5  ledger vocabulary (precondition of the ledger checks)
+#   C-C6  coverage of the denominator    C-C7  verdicts and exemptions kept apart
+#   C-C8  verdict records                C-C9  evidence and re-run files resolve
+#   C-C10 tool identity                  C-C11 no blend of planes
+#   C-C12 the roll-up table (phase E)    C-C13 cap annotations (phase E)
+#   C-C14 GAPS.tsv and gap documents     C-C15 closure (phase E)
+#   C-C16 SOFT-RESIDUAL.md (phase E)     C-C17 DECISIONS.md
+#   C-C18 traceability matrix (phase E)  C-C19 cb-monitor-review.md (phase E)
+#   C-O0  outline shape (precondition)   C-O1  four fields     C-O2  oddities
+#   C-O3  function list                  C-O4  no math         C-O5  counts (INFO)
+#   C-B0  barrier files (precondition)   C-B1  six sections    C-B2  no function named
+#   C-B3  current rows   C-B4  outline approval   C-B5  architecture origin   C-B6  sources
+#   C-B7  no breach and no open incident
+#   C-V0  ledgers present (precondition) C-V1  vocabulary and modules   C-V2  grade caps
+#   C-V3  trust ids      C-V4  evidence  C-V5  done
+#
+# --barrier-log fails closed (barrier.md, *The record*): a shell command is
+# accepted only in one of a few exact shapes (any other is a breach), the code
+# of an OpenCode `execute` call is read only when it is in an exact grammar
+# (otherwise UNVERIFIED), a transcript counts as complete only with its
+# harness's terminal event, and a call that cannot be read never removes a
+# breach found in another. The reason of a result other than HELD is printed
+# on stderr. The log reads the calls of a transcript, not what Lean code did
+# when it was built: only the sandbox of bin/cc-actor.sh keeps that code from
+# the project, so the log of a Lean role is HELD only with `--sandbox yes`
+# (otherwise UNVERIFIED at best, and the log says `cap: R-SANDBOX`).
+#
+# Run from the project root. The evaluation and roll-up modes read the
+# denominator and the dependency map from config/skills/cc-eal7/references/;
+# a missing file is exit 2. Test hooks only, not for campaign use:
+#   CC_EAL7_REFS    another directory holding dependencies-eal7.tsv and workunits-eal7.tsv
+#   CC_DENOMINATOR  another denominator file (the skeleton's denominator.tsv)
+#   CC_PROJECT_ROOT the project root that --barrier-log looks for (default: the
+#                   current directory), so captured transcripts can be replayed
+set -uo pipefail
+PY="${ROCQ_PYTHON_BIN:-python3}"
+[ $# -ge 1 ] || { echo "usage: bin/cc-lint.sh [--phase R|E] DIR | --outline FILE … | --barrier PREFIX … | --overlay DIR … | --rollup DIR | --state PREFIX | --sources PREFIX | --delta PREFIX | --barrier-log … | --audit PREFIX …" >&2; exit 2; }
+exec "$PY" - "$@" <<'PYLINT'
+import hashlib, html, json, os, re, subprocess, sys, unicodedata
+
+# --------------------------------------------------------------------------
+# shared
+
+class Usage(Exception):
+    pass
+
+def die(msg, code=2):
+    print(f"cc-lint: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][0-9:]+Z?)?$")
+
+def sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def read(p):
+    with open(p, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+def cbytes(s):
+    return s.encode("utf-8", "surrogateescape")
+
+def lc_sorted(xs):
+    return sorted(xs, key=lambda s: s.encode("utf-8", "surrogateescape"))
+
+def dir_listing(d, skip_audit=True):
+    """The sha256sum listing of a directory: regular files, paths relative to
+    it, sorted under LC_ALL=C, without .lake/ and the top-level AUDIT.md."""
+    rels = []
+    for root, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if x != ".lake"]
+        for n in files:
+            p = os.path.join(root, n)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            rel = os.path.relpath(p, d)
+            if skip_audit and rel == "AUDIT.md":
+                continue
+            rels.append(rel)
+    return "".join(f"{sha256_file(os.path.join(d, r))}  {r}\n" for r in lc_sorted(rels))
+
+def digest(p):
+    """A file's sha256, or a directory's (A.9), or None."""
+    if os.path.isdir(p):
+        return sha256_bytes(cbytes(dir_listing(p)))
+    if os.path.isfile(p):
+        return sha256_file(p)
+    return None
+
+def tsv(path, comments=False):
+    """(header, rows) of a TSV file. Only the traceability matrix has comment
+    lines (B.6, comments=True); in every other ledger a '#' line is a row, so
+    a commented-out row is a malformed row, never a silent deletion."""
+    lines = [l for l in read(path).split("\n")]
+    if lines and lines[-1] == "":
+        lines.pop()
+    body = [l for l in lines if l and not (comments and l.startswith("#"))]
+    if not body:
+        return None, []
+    return body[0].split("\t"), [l.split("\t") for l in body[1:]]
+
+def md_rows(text):
+    """Cells of the Markdown table rows of a text, as lists."""
+    out = []
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s.startswith("|"):
+            continue
+        s = s[1:-1] if s.endswith("|") and len(s) > 1 else s[1:]
+        cells = [c.strip() for c in s.split("|")]
+        if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+            continue
+        out.append(cells)
+    return out
+
+def md_visible(text):
+    """Markdown as a reader sees it: HTML comments and the lines of fenced
+    code blocks are blanked, the line count is kept. A heading or a pinned
+    line inside either does not count."""
+    text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    out, fence = [], None
+    for l in text.split("\n"):
+        m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
+        if fence is None and m:
+            fence = m.group(1)[0] * len(m.group(1))
+            out.append("")
+            continue
+        if fence is not None:
+            if l.strip().startswith(fence) and set(l.strip()) <= {fence[0]}:
+                fence = None
+            out.append("")
+            continue
+        out.append(l)
+    return "\n".join(out)
+
+def headings(text):
+    text = md_visible(text)
+    return [(i, l.rstrip()) for i, l in enumerate(text.split("\n")) if re.match(r"#{1,6} ", l)]
+
+def sections_in_order(text, pinned):
+    """The pinned headings that are missing, or out of order (8: a heading
+    matches when it starts with the pinned words)."""
+    hs = [h for _, h in headings(text)]
+    i, missing = 0, []
+    for p in pinned:
+        j = i
+        while j < len(hs) and not hs[j].startswith(p):
+            j += 1
+        if j == len(hs):
+            missing.append(p)
+        else:
+            i = j + 1
+    return missing
+
+def section_text(text, start):
+    """The text under the first heading that starts with `start`, up to the
+    next heading of the same or a higher level."""
+    lines = md_visible(text).split("\n")
+    for i, l in enumerate(lines):
+        if l.startswith(start):
+            level = len(l) - len(l.lstrip("#"))
+            out = []
+            for m in lines[i + 1:]:
+                mm = re.match(r"(#{1,6}) ", m)
+                if mm and len(mm.group(1)) <= level:
+                    break
+                out.append(m)
+            return "\n".join(out)
+    return None
+
+def whole_word(word, text, flags=0):
+    return re.search(r"(?<![A-Za-z0-9_])" + re.escape(word) + r"(?![A-Za-z0-9_])", text, flags)
+
+def id_in(ident, text):
+    """An id as a whole word: H3.1 is not found in H3.10, ASE_REQ.2 not in ASE_REQ.21."""
+    return re.search(r"(?<![A-Za-z0-9_.\-])" + re.escape(ident) + r"(?![A-Za-z0-9_]|\.\d|-\d)", text)
+
+def git(cwd, *args):
+    return subprocess.run(["git", "--no-optional-locks", "-C", cwd, *args],
+                          capture_output=True)
+
+class Report:
+    def __init__(self):
+        self.lines = []
+        self.failed = False
+        self.rules = set()
+    def fail(self, rule, msg):
+        self.lines.append(f"FAIL {rule} {msg}")
+        self.failed = True
+        self.rules.add(rule)
+    def warn(self, rule, msg):
+        self.lines.append(f"WARN {rule} {msg}")
+    def info(self, rule, msg):
+        self.lines.append(f"INFO {rule} {msg}")
+    def raw(self, line):
+        self.lines.append(line)
+    def finish(self):
+        for l in self.lines:
+            print(l)
+        print("CC-LINT FAIL" if self.failed else "CC-LINT PASS")
+        sys.exit(1 if self.failed else 0)
+
+# --------------------------------------------------------------------------
+# the package data (cc-eal7)
+
+def refs_dir():
+    return os.environ.get("CC_EAL7_REFS") or "config/skills/cc-eal7/references"
+
+def load_denominator():
+    path = os.environ.get("CC_DENOMINATOR") or os.path.join(refs_dir(), "workunits-eal7.tsv")
+    if not os.path.isfile(path):
+        die(f"missing the denominator {path} (the cc-eal7 skill is not installed?)")
+    header, rows = tsv(path)
+    if header != ["work_unit", "component", "class", "source"]:
+        die(f"{path}: not a denominator (header {header})")
+    den = {}
+    order = []
+    for r in rows:
+        if len(r) != 4:
+            die(f"{path}: a row without four cells: {r}")
+        den[r[0]] = {"component": r[1], "class": r[2], "source": r[3]}
+        if r[1] not in order:
+            order.append(r[1])
+    return den, order
+
+def load_deps():
+    path = os.path.join(refs_dir(), "dependencies-eal7.tsv")
+    if not os.path.isfile(path):
+        die(f"missing the dependency map {path} (the cc-eal7 skill is not installed?)")
+    header, rows = tsv(path)
+    if header != ["component", "depends_on", "part3_edge"]:
+        die(f"{path}: not a dependency map (header {header})")
+    deps = {}
+    for r in rows:
+        if len(r) != 3:
+            die(f"{path}: a row without three cells: {r}")
+        deps.setdefault(r[0], []).append(r[1])
+    return deps
+
+# --------------------------------------------------------------------------
+# the campaign's files
+
+CORPUS_IDS = ["CC2022-P1", "CC2022-P2", "CC2022-P3", "CC2022-P4", "CC2022-P5", "CEM2022"]
+STATEMENT = ("This is a CC-EAL7-ready assessment, not a certification. No certificate is "
+             "granted or implied: a real certification requires a certification body "
+             "working with a licensed evaluation facility.")
+ARCH_SECTIONS = ["## 1. Purpose and roles", "## 2. Data model", "## 3. Structure",
+                 "## 4. Identity and trust model", "## 5. Lifecycle and state",
+                 "## 6. Intended security properties"]
+UNSOURCED = "Not stated in the documentation."
+BARRIER_HEADER = ["file", "sha256", "origin", "sources", "actor", "approved_by", "date"]
+ROLES = ("screener", "intent-author", "model-author", "model-auditor")
+LEAN_ROLES = ("model-author", "model-auditor")
+HEAD_KEYS = ["outline-sha256", "architecture-sha256", "model-sha256", "actors",
+             "barrier", "prompts", "sandbox", "records", "changed-modules"]
+
+class Campaign:
+    def __init__(self, prefix):
+        self.prefix = prefix.rstrip("/")
+        self.cc7 = f"{self.prefix}-cc7"
+        self.outline = f"{self.prefix}-fun.json"
+        self.architecture = f"{self.prefix}-architecture.md"
+        self.barrier = f"{self.prefix}-barrier.tsv"
+        self.formal = f"{self.prefix}-formal"
+        self.intent = f"{self.prefix}-intent"
+        self.repro = f"{self.cc7}/repro"
+        self._toe = None
+    def candidate(self, which):
+        if which == "outline":
+            c = f"{self.prefix}-fun.next.json"
+            return c if os.path.isfile(c) else self.outline
+        c = f"{self.prefix}-architecture.next.md"
+        return c if os.path.isfile(c) else self.architecture
+    def toe(self):
+        if self._toe is None:
+            p = f"{self.cc7}/toe.json"
+            try:
+                self._toe = json.loads(read(p)) if os.path.isfile(p) else {}
+            except ValueError:
+                self._toe = {}
+            if not isinstance(self._toe, dict):
+                self._toe = {}
+        return self._toe
+    def model_dir(self):
+        m = self.toe().get("model_dir")
+        return m if isinstance(m, str) and m else self.formal
+    def overlay_dir(self):
+        o = self.toe().get("overlay_dir")
+        return o if isinstance(o, str) and o else None
+
+def barrier_rows(path):
+    """(header, rows as dicts, problems) of a barrier file."""
+    if not os.path.isfile(path):
+        return None, [], ["missing"]
+    text = read(path)
+    lines = [l for l in text.split("\n") if l != ""]
+    if not lines:
+        return None, [], ["empty"]
+    header = lines[0].split("\t")
+    rows, problems = [], []
+    for n, l in enumerate(lines[1:], start=2):
+        cells = l.split("\t")
+        if len(cells) != 7:
+            problems.append(f"line {n}: {len(cells)} cells, not 7")
+            continue
+        r = dict(zip(BARRIER_HEADER, cells))
+        r["line"] = n
+        rows.append(r)
+    return header, rows, problems
+
+APPROVED = re.compile(r"^(-|screener|rejected:[123]|breach:[12]|dead:[12]|human:\S.*)$")
+
+def barrier_enum_problems(rows):
+    out = []
+    for r in rows:
+        n = r["line"]
+        if r["origin"] not in ("code", "documentation", "human", "-"):
+            out.append(f"line {n}: origin {r['origin']!r}")
+        if not APPROVED.match(r["approved_by"]):
+            out.append(f"line {n}: approved_by {r['approved_by']!r}")
+        if r["sha256"] != "-" and not HEX64.match(r["sha256"]):
+            out.append(f"line {n}: sha256 {r['sha256']!r}")
+        if r["sources"] != "-" and not HEX64.match(r["sources"]):
+            out.append(f"line {n}: sources {r['sources']!r}")
+        if r["actor"] != "-" and not re.match(r"^(screener|intent-author|model-author|model-auditor)-\d+$", r["actor"]):
+            out.append(f"line {n}: actor {r['actor']!r}")
+        if not DATE.match(r["date"]):
+            out.append(f"line {n}: date {r['date']!r}")
+        if not r["file"]:
+            out.append(f"line {n}: empty file cell")
+        if re.match(r"^(breach|dead):", r["approved_by"]) and (r["sha256"] != "-" or r["origin"] != "-"):
+            out.append(f"line {n}: an incident row ({r['approved_by']}) with sha256 or origin other than -")
+    return out
+
+def is_incident(r):
+    return r["sha256"] == "-" and re.match(r"^(breach|dead):[12]$", r["approved_by"])
+
+def current_rows(rows, key, dig):
+    return [r for r in rows if r["file"] == key and dig is not None and r["sha256"] == dig]
+
+def approved_by(cur, who):
+    """who: 'screener', 'human' or 'any'."""
+    for r in cur:
+        a = r["approved_by"]
+        if who in ("screener", "any") and a == "screener":
+            return True
+        if who in ("human", "any") and a.startswith("human:"):
+            return True
+    return False
+
+def human_rows(rows):
+    return [r for r in rows if r["approved_by"].startswith("human:")]
+
+def parse_log(path):
+    if not os.path.isfile(path):
+        return None
+    log = {"lines": []}
+    for l in read(path).split("\n"):
+        m = re.match(r"^([a-z0-9-]+): (.*)$", l)
+        if m and m.group(1) in ("actor", "stage", "pin", "prompt-sha256", "staged-sha256",
+                                "product-sha256", "transcript-sha256", "tool-calls", "api-error",
+                                "sandbox", "cap", "dead", "result"):
+            log[m.group(1)] = m.group(2).strip()
+        elif l.strip():
+            log["lines"].append(l.strip())
+    return log
+
+# --------------------------------------------------------------------------
+# admissible sources (A.2)
+
+DOC_EXT = {".md", ".rst", ".adoc", ".tex", ".pdf", ".txt", ".html", ".htm"}
+MAX_SOURCE = 2 * 1024 * 1024
+
+def git_blob_id(path):
+    data = open(path, "rb").read()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+class Baseline:
+    def __init__(self, toe):
+        self.ok = False
+        self.source_dir = toe.get("source_dir")
+        b = toe.get("baseline")
+        self.kind = b.get("kind") if isinstance(b, dict) else None
+        self.anchor = b.get("anchor") if isinstance(b, dict) else None
+        self.blobs, self.manifest = {}, {}
+        if not isinstance(self.source_dir, str):
+            return
+        if self.kind == "git" and isinstance(self.anchor, str):
+            r = git(self.source_dir, "ls-tree", "-r", "-z", self.anchor)
+            if r.returncode == 0:
+                for ent in r.stdout.split(b"\0"):
+                    if not ent:
+                        continue
+                    meta, _, path = ent.partition(b"\t")
+                    parts = meta.split()
+                    if len(parts) == 3 and parts[1] == b"blob":
+                        self.blobs[path.decode("utf-8", "surrogateescape")] = parts[2].decode()
+                self.ok = True
+        elif self.kind == "sha256" and isinstance(self.anchor, str) and os.path.isfile(self.anchor):
+            for l in read(self.anchor).split("\n"):
+                if len(l) > 66:
+                    self.manifest[l[66:]] = l[:64]
+            self.ok = True
+    def unchanged(self, rel_in_dir, path):
+        """The file belongs to the baseline with unchanged content."""
+        if self.kind == "git":
+            blob = self.blobs.get(rel_in_dir)
+            return blob is not None and git_blob_id(path) == blob
+        if self.kind == "sha256":
+            d = self.manifest.get(rel_in_dir)
+            return d is not None and sha256_file(path) == d
+        return False
+
+INSTRUCTION_FILES = {"AGENTS.MD", "CLAUDE.MD", "CLAUDE.LOCAL.MD", "GEMINI.MD"}
+INSTRUCTION_DIRS = {".claude", ".opencode"}
+
+def instruction_file(path):
+    """A file a harness loads as instructions when a session reads in its
+    directory: never a source of intent, under any tree, with any approval.
+    Base names AGENTS.md, CLAUDE.md, CLAUDE.local.md and GEMINI.md in any
+    case, and every file under a .claude/ or .opencode/ directory."""
+    parts = os.path.normpath(path).split(os.sep)
+    return parts[-1].upper() in INSTRUCTION_FILES or \
+        any(x.lower() in INSTRUCTION_DIRS for x in parts[:-1])
+
+def doc_allowed(path):
+    """(True, None) when on the documentation allow-list; else (False, why)."""
+    base = os.path.basename(path)
+    ext = os.path.splitext(base)[1].lower()
+    if instruction_file(path):
+        return False, "instruction file"
+    if base == "CMakeLists.txt" or re.match(r"^(meson.*|requirements.*|constraints.*)\.txt$", base):
+        return False, "build file"
+    man = False
+    if re.fullmatch(r"\.[1-9]", ext):
+        parent = os.path.basename(os.path.dirname(path))
+        if parent == "man" or re.fullmatch(r"man\d", parent):
+            man = True
+        else:
+            try:
+                with open(path, "rb") as f:
+                    man = f.readline().startswith(b".TH")
+            except OSError:
+                man = False
+    if not (ext in DOC_EXT or base.startswith("README") or man):
+        return False, "not documentation"
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return False, "unreadable"
+    if size > MAX_SOURCE:
+        return False, "size"
+    if ext in (".html", ".htm"):
+        data = open(path, "rb").read()
+        head = data[:4096]
+        if b'<meta name="generator"' in head or b"Generated by" in head \
+                or b'class="fragment"' in data or b'class="line"' in data:
+            return False, "generated"
+    return True, None
+
+def safe_under(path, roots):
+    """The path, relative to the project root, has no '..' and no symbolic
+    link on the way, and lies under one of the roots."""
+    if os.path.isabs(path) or ".." in path.split("/"):
+        return None
+    cur = ""
+    for part in path.split("/"):
+        cur = os.path.join(cur, part) if cur else part
+        if os.path.islink(cur):
+            return None
+    real = os.path.realpath(path)
+    for root in roots:
+        if root and os.path.isdir(root) and (real + "/").startswith(os.path.realpath(root) + "/"):
+            return root
+    return None
+
+def compute_sources(c, info=None):
+    """The admissible sources (A.2): [(digest, path relative to the root)]."""
+    toe = c.toe()
+    base = Baseline(toe)
+    _, rows, _ = barrier_rows(c.barrier)
+    humans = {(r["file"], r["sha256"]) for r in human_rows(rows)}
+    out = {}
+    d = base.source_dir
+    if isinstance(d, str) and (os.path.isabs(d) or os.path.normpath(d).split(os.sep)[0] == ".."):
+        # C-B6 admits no path that is absolute or holds `..`: a source tree
+        # outside the project root has no admissible source.
+        if info is not None:
+            info.append(f"INFO {d}: source_dir is outside the project root; none of its files is listed")
+        d = None
+    if isinstance(d, str) and os.path.isdir(d):
+        for root, dirs, files in os.walk(d):
+            dirs[:] = [x for x in dirs if x != ".git" and not os.path.islink(os.path.join(root, x))]
+            for n in files:
+                p = os.path.join(root, n)
+                if os.path.islink(p) or not os.path.isfile(p) or n == ".git":
+                    continue
+                rel = os.path.relpath(p, d)
+                path = os.path.normpath(p)
+                if instruction_file(p):
+                    continue
+                ok, why = doc_allowed(p)
+                if ok:
+                    if base.unchanged(rel, p):
+                        out[path] = sha256_file(p)
+                    continue
+                if why in ("size", "generated") and info is not None:
+                    info.append(f"INFO {path}: left out ({why})")
+                dg = None
+                for (f, s) in humans:
+                    if f == path:
+                        dg = dg or sha256_file(p)
+                        if s == dg and base.unchanged(rel, p):
+                            out[path] = dg
+    if os.path.isdir(c.intent):
+        for root, dirs, files in os.walk(c.intent):
+            for n in files:
+                p = os.path.normpath(os.path.join(root, n))
+                if os.path.islink(p) or not os.path.isfile(p) or instruction_file(p):
+                    continue
+                dg = sha256_file(p)
+                if (p, dg) in humans and safe_under(p, [c.intent]):
+                    out[p] = dg
+    return [(out[p], p) for p in lc_sorted(out)]
+
+def sources_text(c, info=None):
+    return "".join(f"{dg}  {p}\n" for dg, p in compute_sources(c, info))
+
+# --------------------------------------------------------------------------
+# the outline (C-O0..C-O5)
+
+MATH_FAIL = ["∀", "∃", "⊢", "\\forall", "\\exists", "\\result", "\\valid"]
+
+def lint_outline(path, functions=None, exclude=None, rep=None):
+    rep = rep or Report()
+    dups = []
+    def no_dup(pairs):
+        keys = [k for k, _ in pairs]
+        dups.extend(k for k in set(keys) if keys.count(k) > 1)
+        return dict(pairs)
+    try:
+        data = json.loads(read(path), object_pairs_hook=no_dup)
+    except (OSError, ValueError) as e:
+        rep.fail("C-O0", f"{path}: not readable JSON ({e})")
+        return rep, None
+    if dups:
+        rep.fail("C-O0", f"{path}: duplicate keys {', '.join(lc_sorted(set(dups)))} (the last one would win)")
+        return rep, None
+    if not isinstance(data, dict) or set(data) != {"fun", "oddities"} \
+            or not isinstance(data.get("fun"), dict) or not isinstance(data.get("oddities"), dict):
+        rep.fail("C-O0", f"{path}: not an object with exactly the keys fun and oddities, both objects")
+        return rep, None
+    fun, odd = data["fun"], data["oddities"]
+    for k, v in fun.items():
+        if not isinstance(v, dict) or set(v) != {"description", "input", "output", "assumptions"}:
+            have = sorted(v) if isinstance(v, dict) else type(v).__name__
+            rep.fail("C-O1", f"fun[{k!r}]: keys {have}, not description/input/output/assumptions")
+            continue
+        for f in ("description", "input", "output", "assumptions"):
+            if not isinstance(v[f], str) or not v[f].strip():
+                rep.fail("C-O1", f"fun[{k!r}].{f}: not a non-empty string")
+    for k, v in odd.items():
+        if k not in fun:
+            rep.fail("C-O2", f"oddities[{k!r}]: not a key of fun")
+        if not isinstance(v, str) or not v.strip():
+            rep.fail("C-O2", f"oddities[{k!r}]: not a non-empty string")
+    if functions is not None:
+        listed = {l.strip() for l in read(functions).split("\n") if l.strip()}
+        excluded = {l.strip() for l in read(exclude).split("\n") if l.strip()} if exclude else set()
+        if not listed:
+            rep.fail("C-O3", f"{functions}: an empty function list (the command that wrote it found no "
+                             "function: is Universal Ctags installed?)")
+        for k in lc_sorted(fun):
+            if k not in listed:
+                rep.fail("C-O3", f"fun[{k!r}]: not in the function list (invented)")
+        for n in lc_sorted(listed - excluded):
+            if n not in fun:
+                rep.fail("C-O3", f"{n}: in the function list, no entry in fun (missing)")
+    files, arrows = 0, 0
+    for k, v in fun.items():
+        if not isinstance(v, dict):
+            continue
+        text = "\n".join(x for x in v.values() if isinstance(x, str))
+        for tok in MATH_FAIL:
+            if tok in text:
+                rep.fail("C-O4", f"fun[{k!r}]: math token {tok!r}")
+        for l in text.split("\n"):
+            if re.match(r"\s*(theorem|lemma)\b", l):
+                rep.fail("C-O4", f"fun[{k!r}]: a line starts with {l.split()[0]!r}")
+        if ":=" in text:
+            rep.warn("C-O4", f"fun[{k!r}]: ':=' (math, or quoted C?)")
+        if re.search(r"\b[\w./-]+\.(c|h|cc|cpp|hpp)\b", text):
+            files += 1
+        if any(t in text for t in ("->", "::", "#include", "#define")):
+            arrows += 1
+    rep.info("C-O5", f"{len(fun)} entries; {files} name a source file; {arrows} contain ->, ::, #include or #define")
+    return rep, data
+
+# --------------------------------------------------------------------------
+# the barrier gate (C-B0..C-B7)
+
+def barrier_gate(c, candidate=False, rep=None, quiet_info=False):
+    """Run C-B0..C-B7; return (report, offers) where offers are ROW lines."""
+    rep = rep or Report()
+    outline_p = c.candidate("outline") if candidate else c.outline
+    arch_p = c.candidate("architecture") if candidate else c.architecture
+    toe_p = f"{c.cc7}/toe.json"
+    missing = [p for p in (outline_p, arch_p, c.barrier, toe_p) if not os.path.isfile(p)]
+    if missing:
+        rep.fail("C-B0", "missing: " + ", ".join(missing))
+        return rep, []
+    header, rows, problems = barrier_rows(c.barrier)
+    pre = []
+    if header != BARRIER_HEADER:
+        pre.append(f"{c.barrier}: header is not {chr(9).join(BARRIER_HEADER)!r}")
+    pre += [f"{c.barrier}: {p}" for p in problems + barrier_enum_problems(rows)]
+    toe = c.toe()
+    if "source_dir" not in toe or "baseline" not in toe:
+        pre.append(f"{toe_p}: no source_dir or no baseline")
+    try:
+        data = json.loads(read(outline_p))
+        fun = data["fun"] if isinstance(data, dict) and isinstance(data.get("fun"), dict) else None
+    except ValueError:
+        fun = None
+    if fun is None:
+        pre.append(f"{outline_p}: not an outline (C-O0)")
+    if pre:
+        for p in pre:
+            rep.fail("C-B0", p)
+        return rep, []
+    arch = read(arch_p)
+    # C-B1
+    miss = sections_in_order(arch, ARCH_SECTIONS)
+    if miss:
+        rep.fail("C-B1", f"{arch_p}: missing or out of order: {', '.join(miss)}")
+    else:
+        s6 = section_text(arch, ARCH_SECTIONS[5])
+        if s6 is not None and s6.strip() == UNSOURCED:
+            rep.fail("C-B1", f"{arch_p}: section 6 is '{UNSOURCED}': the sources state no security intent")
+    # C-B2
+    alines = arch.split("\n")
+    for k in lc_sorted(fun):
+        hit = None
+        for n, l in enumerate(alines, start=1):
+            if "_" in k and whole_word(k, l):
+                hit = ("FAIL", n, k); break
+            m = re.search(r"(?<![A-Za-z0-9_])" + re.escape(k) + r"\(", l)
+            if m:
+                hit = ("FAIL", n, k + "("); break
+        if hit:
+            rep.fail("C-B2", f"{arch_p}:{hit[1]}: names {hit[2]!r}")
+            continue
+        for n, l in enumerate(alines, start=1):
+            m = whole_word(k, l, re.I)
+            if m:
+                rep.warn("C-B2", f"{arch_p}:{n}: the word {m.group(0)!r}")
+                break
+    dig = {"outline": digest(outline_p), "architecture": digest(arch_p)}
+    cur = {k: current_rows(rows, k, dig[k]) for k in dig}
+    offers = []
+    human_only = True
+    # C-B3
+    for k in ("outline", "architecture"):
+        if not cur[k]:
+            rep.fail("C-B3", f"{k}: no current row (no row with sha256 {dig[k][:12]}…)")
+    # C-B4
+    if cur["outline"]:
+        bad = [r for r in cur["outline"] if r["origin"] != "code"]
+        if bad:
+            rep.fail("C-B4", f"outline: current row at line {bad[0]['line']} has origin {bad[0]['origin']}, not code")
+        # A `screener` approval counts only on a row that names the screener
+        # session behind it, so that C-B7 reaches its log; a verdict row that
+        # names no screener is a row no session produced.
+        anon = [r for r in cur["outline"] if (r["approved_by"] == "screener" or
+                r["approved_by"].startswith("rejected:")) and not r["actor"].startswith("screener-")]
+        for r in anon:
+            rep.fail("C-B4", f"outline: line {r['line']} says {r['approved_by']} but names no screener-<n> actor")
+        if not any((r["approved_by"] == "screener" and r["actor"].startswith("screener-"))
+                   or r["approved_by"].startswith("human:") for r in cur["outline"]):
+            rep.fail("C-B4", "outline: not approved by screener or human:<name>")
+    # C-B5
+    arch_cur = cur["architecture"]
+    if arch_cur:
+        origins = {r["origin"] for r in arch_cur}
+        if origins <= {"documentation"}:
+            # Every text row names the intent author that wrote it, so that
+            # C-B7 reaches its log; only a human:<name> approval and a
+            # rejected:<n> row (written by the coordinator) carry no actor.
+            texts = [r for r in arch_cur if not r["approved_by"].startswith(("human:", "rejected:"))]
+            anon = [r for r in texts if not r["actor"].startswith("intent-author-")]
+            for r in anon:
+                rep.fail("C-B5", f"architecture: documentation row at line {r['line']} names no intent-author-<n> actor")
+            if not anon and not texts:
+                rep.fail("C-B5", "architecture: no current documentation row names the intent author that wrote it")
+            nosrc = [r for r in arch_cur if not HEX64.match(r["sources"])]
+            rejected = [r for r in arch_cur if r["approved_by"].startswith("rejected:")]
+            if nosrc:
+                rep.fail("C-B5", f"architecture: documentation row at line {nosrc[0]['line']} has no sources digest")
+            if rejected and not approved_by(arch_cur, "human"):
+                rep.fail("C-B5", f"architecture: rejected ({rejected[-1]['approved_by']}, line {rejected[-1]['line']})")
+        elif origins <= {"documentation", "human", "code"}:
+            if not approved_by(arch_cur, "human"):
+                rep.fail("C-B5", "architecture: origin " + "/".join(sorted(origins)) + " needs a human:<name> approval")
+                o = "code" if "code" in origins else "human"
+                offers.append(f"ROW architecture\t{dig['architecture']}\t{o}\t-\t-\thuman:<NAME>\t<DATE>"
+                              "   (and set row H2 of DECISIONS.md to DECIDED)")
+        else:
+            rep.fail("C-B5", "architecture: origin " + "/".join(sorted(origins)))
+    # C-B6
+    humans = {(r["file"], r["sha256"]) for r in human_rows(rows)}
+    base = Baseline(toe)
+    sdir = toe.get("source_dir") if isinstance(toe.get("source_dir"), str) else None
+    for r in [r for r in arch_cur if r["origin"] == "documentation" and HEX64.match(r["sources"])]:
+        lst = f"{c.repro}/intent-sources-{r['sources'][:12]}.txt"
+        if not os.path.isfile(lst):
+            rep.fail("C-B6", f"the source list {lst} is missing")
+            continue
+        if sha256_file(lst) != r["sources"]:
+            rep.fail("C-B6", f"{lst}: digest differs from the sources cell of line {r['line']}")
+            continue
+        for n, l in enumerate(read(lst).split("\n"), start=1):
+            if not l.strip():
+                continue
+            m = re.match(r"^([0-9a-f]{64})  (.+)$", l)
+            if not m:
+                rep.fail("C-B6", f"{lst}:{n}: not a sha256sum line")
+                continue
+            dg, p = m.group(1), m.group(2)
+            under = safe_under(p, [sdir, c.intent]) if os.path.isfile(p) and not os.path.islink(p) else None
+            if under is None:
+                rep.fail("C-B6", f"{lst}:{n}: {p} is not a regular file under {sdir}/ or {c.intent}/ "
+                                  "(no '..', no symbolic link)")
+                continue
+            if sha256_file(p) != dg:
+                rep.fail("C-B6", f"{lst}:{n}: {p} differs from its listed digest")
+                continue
+            if instruction_file(p):
+                rep.fail("C-B6", f"{lst}:{n}: {p} is an instruction file of an agent (AGENTS.md, CLAUDE.md, "
+                                  "GEMINI.md): never a source, even approved")
+                continue
+            if under == sdir:
+                rel = os.path.relpath(p, sdir)
+                if not base.unchanged(rel, p):
+                    rep.fail("C-B6", f"{lst}:{n}: {p} is not in the baseline with unchanged content")
+                    continue
+                ok, why = doc_allowed(p)
+                if not ok and (p, dg) not in humans:
+                    rep.fail("C-B6", f"{lst}:{n}: {p} is not on the documentation allow-list ({why}) "
+                                      "and has no human:<name> row")
+                    offers.append(f"ROW {p}\t{dg}\thuman\t-\t-\thuman:<NAME>\t<DATE>")
+            else:
+                if (p, dg) not in humans:
+                    rep.fail("C-B6", f"{lst}:{n}: {p} is under {c.intent}/ without a human:<name> row")
+                    offers.append(f"ROW {p}\t{dg}\thuman\t-\t-\thuman:<NAME>\t<DATE>")
+    # C-B7, per actor
+    actors = []
+    for k in ("outline", "architecture"):
+        for r in cur[k]:
+            if r["actor"] != "-" and (r["actor"], r) not in actors:
+                actors.append((r["actor"], r))
+    for a, r in actors:
+        prompt = f"{c.repro}/prompts/{a}.md"
+        logp = f"{c.repro}/barrier-log-{a}.txt"
+        log = parse_log(logp)
+        if not os.path.isfile(prompt) or log is None:
+            rep.fail("C-B7", f"{a}: missing {'stored prompt ' + prompt if not os.path.isfile(prompt) else 'barrier log ' + logp}")
+            continue
+        if log.get("result") not in ("HELD", "UNVERIFIED"):
+            rep.fail("C-B7", f"{a}: barrier log result is {log.get('result')}")
+        if log.get("prompt-sha256") != sha256_file(prompt):
+            rep.fail("C-B7", f"{a}: the stored prompt does not have the digest its log records (DIVERGED)")
+        if log.get("product-sha256") != r["sha256"]:
+            rep.fail("C-B7", f"{a}: the log's product-sha256 is not the sha256 of line {r['line']}")
+    # C-B7, incidents
+    for product in ("outline", "architecture", "model", "audit"):
+        last, acked = None, True
+        for r in rows:
+            if r["file"] != product or r["sha256"] != "-":
+                continue
+            if is_incident(r):
+                last, acked = r, False
+            elif last is not None and r["origin"] == "human" and r["approved_by"].startswith("human:") \
+                    and r["actor"] == last["actor"]:
+                acked = True
+        if last is not None and not acked and last["approved_by"] in ("breach:2", "dead:2"):
+            rep.fail("C-B7", f"{product}: {last['approved_by']} at line {last['line']} with no acknowledgement row")
+    only_human = rep.failed and all(
+        l.startswith(("FAIL C-B5", "FAIL C-B6")) for l in rep.lines if l.startswith("FAIL")) and offers
+    if only_human:
+        for o in offers:
+            rep.raw(o)
+    elif not rep.failed and not quiet_info:
+        if not approved_by(arch_cur, "human"):
+            o = arch_cur[-1]["origin"] if arch_cur else "documentation"
+            src = arch_cur[-1]["sources"] if arch_cur else "-"
+            rep.info("C-B5", f"ROW architecture\t{dig['architecture']}\t{o}\t{src}\t-\thuman:<NAME>\t<DATE>"
+                             "   (a human's approval; with it, set row H2 of DECISIONS.md to DECIDED)")
+        for r in human_rows(rows):
+            rep.info("C-B7", f"human row on record: {r['file']} {r['approved_by']} {r['date']}")
+    return rep, offers
+
+# --------------------------------------------------------------------------
+# the audit head (A.9)
+
+RESULT_RANK = {"HELD": 0, "UNVERIFIED": 1, "NOT-HELD": 2, "DEAD": 2}
+
+def lean_imports(model):
+    mods = {}
+    for root, dirs, files in os.walk(model):
+        dirs[:] = [x for x in dirs if x != ".lake"]
+        for n in files:
+            if n.endswith(".lean"):
+                p = os.path.join(root, n)
+                rel = os.path.relpath(p, model)
+                imps = re.findall(r"(?m)^\s*import\s+([\w.«»]+)", read(p))
+                mods[rel] = [i.replace(".", "/") + ".lean" for i in imps]
+    return mods
+
+def changed_modules(model, previous):
+    mods = lean_imports(model)
+    changed = set()
+    for rel in mods:
+        q = os.path.join(previous, rel)
+        if not os.path.isfile(q) or sha256_file(q) != sha256_file(os.path.join(model, rel)):
+            changed.add(rel)
+    grew = True
+    while grew:
+        grew = False
+        for rel, imps in mods.items():
+            if rel not in changed and any(i in changed for i in imps):
+                changed.add(rel)
+                grew = True
+    return " ".join(lc_sorted(changed)) if changed else "-"
+
+def read_audit(path):
+    """(head dict, body text) of an AUDIT.md, or (None, None)."""
+    if not os.path.isfile(path):
+        return None, None
+    text = read(path)
+    lines = text.split("\n")
+    if not lines or not lines[0].startswith("# "):
+        return None, None
+    i = 1
+    while i < len(lines) and lines[i].strip() == "":
+        i += 1
+    head = {}
+    for k in HEAD_KEYS:
+        if i < len(lines) and lines[i].startswith(k + ": "):
+            head[k] = lines[i][len(k) + 2:]
+            i += 1
+        else:
+            return None, None
+    rest = "\n".join(lines[i:])
+    if rest.startswith("\n"):
+        rest = rest[1:]
+    if rest.startswith("\n"):
+        rest = rest[1:]
+    return head, rest
+
+def launch_record(c, actor):
+    """The lines of PREFIX-cc7/repro/launch-<actor>.txt, the first of each key."""
+    rec = {}
+    lp = f"{c.repro}/launch-{actor}.txt"
+    if os.path.isfile(lp):
+        for l in read(lp).split("\n"):
+            m = re.match(r"^([a-z0-9-]+): (.*)$", l)
+            if m:
+                rec.setdefault(m.group(1), m.group(2).strip())
+    return rec
+
+def sandbox_state(c, actors):
+    """`yes` when the launch record of every Lean actor of `actors` says
+    `sandbox: yes` (and there is one); else `no`. The other two roles run no
+    code, so their sandbox is not part of what the model rests on."""
+    lean = [a for a in actors if a.rsplit("-", 1)[0] in LEAN_ROLES]
+    return "yes" if lean and all(launch_record(c, a).get("sandbox") == "yes" for a in lean) else "no"
+
+def behind_the_model(c, actors, outline_p, arch_p):
+    """The actors a model rests on: those its head names, and the screener
+    and the intent author of the current rows of its two inputs."""
+    _, rows, _ = barrier_rows(c.barrier)
+    names = list(actors)
+    for k, p in (("outline", outline_p), ("architecture", arch_p)):
+        for r in current_rows(rows, k, digest(p)):
+            if r["actor"] != "-" and r["actor"] not in names:
+                names.append(r["actor"])
+    return names
+
+def record_caps(c, names):
+    """The caps the launch records of `names` activate (decided by the user
+    on 2026-12-09). R-USERFILES: a `user-instructions:` line that is neither
+    `none` nor `not-exposed`: the harness loaded files of the user's account
+    into the session without a call. R-STAGE: a `stage-changed:` line: the
+    stage was not, at collect, what start recorded. Every line of a record
+    is read, not the first of a key; a record without such a line caps
+    nothing."""
+    caps = []
+    for a in names:
+        lp = f"{c.repro}/launch-{a}.txt"
+        if not os.path.isfile(lp):
+            continue
+        for l in read(lp).split("\n"):
+            m = re.match(r"^user-instructions:(.*)$", l)
+            if m and m.group(1).strip() not in ("none", "not-exposed") and "R-USERFILES" not in caps:
+                caps.append("R-USERFILES")
+            if l.startswith("stage-changed:") and "R-STAGE" not in caps:
+                caps.append("R-STAGE")
+    return [x for x in RECORD_CAPS if x in caps]
+
+def compute_head(c, model, actors, outline_p, arch_p):
+    names = behind_the_model(c, actors, outline_p, arch_p)
+    worst, diverged = "HELD", False
+    logs = {}
+    for a in names:
+        log = parse_log(f"{c.repro}/barrier-log-{a}.txt")
+        logs[a] = log
+        res = "UNVERIFIED" if log is None else log.get("result", "UNVERIFIED")
+        if res not in RESULT_RANK:
+            res = "NOT-HELD"
+        if res == "DEAD":
+            res = "NOT-HELD"
+        if RESULT_RANK[res] > RESULT_RANK[worst]:
+            worst = res
+        if log is not None:
+            prompt = f"{c.repro}/prompts/{a}.md"
+            if log.get("pin", "none") in ("none", "") or not os.path.isfile(prompt) \
+                    or sha256_file(prompt) != log.get("prompt-sha256"):
+                diverged = True
+    sandbox = sandbox_state(c, actors)
+    if sandbox != "yes" and RESULT_RANK[worst] < RESULT_RANK["UNVERIFIED"]:
+        # R-SANDBOX: a log that says HELD for a Lean session that had no
+        # sandbox (an older log, or one written by hand) attests no more
+        # than the log `collect` writes for such a session.
+        worst = "UNVERIFIED"
+    head = {
+        "outline-sha256": digest(outline_p) or "none",
+        "architecture-sha256": digest(arch_p) or "none",
+        "model-sha256": digest(model) or "none",
+        "actors": " ".join(actors),
+        "barrier": worst,
+        "prompts": "DIVERGED" if diverged else "TEMPLATE",
+        "sandbox": sandbox,
+        "records": " ".join(record_caps(c, names)) or "clean",
+    }
+    return head, logs
+
+def audit(c, model=None, actors=None, previous=None, rebuilt=False, emit=True):
+    """Return (head lines, mismatch lines, exit status). Adopted: ([], [], 0)."""
+    if not os.path.isfile(c.barrier):
+        return [], [], 0
+    mism = []
+    if model is None:
+        model = c.formal
+        head_f, body = read_audit(os.path.join(model, "AUDIT.md"))
+        if head_f is None:
+            return [], [f"mismatch {model}/AUDIT.md has no head"], 1
+        actors = head_f["actors"].split()
+        head, logs = compute_head(c, model, actors, c.outline, c.architecture)
+        head["changed-modules"] = head_f["changed-modules"]
+        for k in HEAD_KEYS[:-1]:
+            if head[k] != head_f[k]:
+                mism.append(f"mismatch {k}: recorded {head_f[k]}, recomputed {head[k]}")
+        body_dg = sha256_bytes(cbytes(body))
+    else:
+        head, logs = compute_head(c, model, actors, c.candidate("outline"), c.candidate("architecture"))
+        if rebuilt:
+            head["changed-modules"] = "ALL"
+        elif previous:
+            head["changed-modules"] = changed_modules(model, previous)
+        else:
+            head["changed-modules"] = "-"
+        body_dg = None
+    for a in actors:
+        log = logs.get(a)
+        role = a.rsplit("-", 1)[0]
+        if role == "model-author":
+            if log is None or log.get("product-sha256") != head["model-sha256"]:
+                mism.append(f"mismatch model-sha256: not the product-sha256 of the log of {a}")
+        if role == "model-auditor":
+            want = body_dg
+            if want is None:
+                bp = f"{c.repro}/audit-body-{a}.md"
+                want = sha256_file(bp) if os.path.isfile(bp) else None
+            if log is None or want is None or log.get("product-sha256") != want:
+                mism.append(f"mismatch body: not the product-sha256 of the log of {a}")
+    # The two inputs the head names are those the two Lean sessions were
+    # given: each launch record holds the digests of what was staged. A head
+    # recomputed from files that were edited for the session and restored
+    # afterwards would otherwise pass.
+    for a in actors:
+        if a.rsplit("-", 1)[0] not in LEAN_ROLES:
+            continue
+        rec = launch_record(c, a)
+        for k in ("outline-sha256", "architecture-sha256"):
+            if rec.get(k) != head[k]:
+                mism.append(f"mismatch {k}: the launch record of {a} names {rec.get(k) or 'none'}, "
+                            f"not {head[k]}")
+    lines = [f"{k}: {head[k]}" for k in HEAD_KEYS]
+    bad = head["barrier"] == "NOT-HELD" or head["prompts"] == "DIVERGED" or mism
+    return lines, mism, 1 if bad else 0
+
+def cleanroom_state(c):
+    """ATTESTED when the barrier gate passes on the current files and the
+    audit shows no mismatch, with barrier: HELD, prompts: TEMPLATE,
+    sandbox: yes and records: clean."""
+    if not os.path.isfile(c.barrier) or model_state(c) != "record":
+        return "NOT-ATTESTED"
+    rep, _ = barrier_gate(c, quiet_info=True)
+    if rep.failed:
+        return "NOT-ATTESTED"
+    lines, mism, _ = audit(c)
+    if mism:
+        return "NOT-ATTESTED"
+    head = dict(l.split(": ", 1) for l in lines)
+    if head.get("barrier") == "HELD" and head.get("prompts") == "TEMPLATE" \
+            and head.get("sandbox") == "yes" and head.get("records") == "clean" \
+            and head.get("outline-sha256") == digest(c.outline) \
+            and head.get("architecture-sha256") == digest(c.architecture):
+        return "ATTESTED"
+    return "NOT-ATTESTED"
+
+def model_state(c):
+    if os.path.isfile(c.barrier):
+        h, _ = read_audit(os.path.join(c.formal, "AUDIT.md"))
+        return "record" if h is not None else "none"
+    if os.path.isdir(c.formal):
+        return "adopted"
+    return "none"
+
+# --------------------------------------------------------------------------
+# DECISIONS.md, caps, the roll-up (B.5, C.2, C.3)
+
+CAP_COMPONENTS = {
+    "H2": ["ADV_SPM.1", "ASE_OBJ.2", "ASE_REQ.2"],
+    "R-CLEANROOM": ["ADV_SPM.1", "ASE_OBJ.2", "ASE_REQ.2"],
+    "R-SANDBOX": ["ADV_SPM.1", "ASE_OBJ.2", "ASE_REQ.2"],
+    "R-USERFILES": ["ADV_SPM.1", "ASE_OBJ.2", "ASE_REQ.2"],
+    "R-STAGE": ["ADV_SPM.1", "ASE_OBJ.2", "ASE_REQ.2"],
+    "R-CORPUS": ["ASE_REQ.2", "ASE_ECD.1", "ASE_CCL.1"],
+    "R-SITE": ["ALC_DVS.2"],
+}
+CAP_RESIDUAL = {"H2": "R-INTENT", "R-CLEANROOM": "R-CLEANROOM", "R-SANDBOX": "R-SANDBOX",
+                "R-USERFILES": "R-USERFILES", "R-STAGE": "R-STAGE",
+                "R-CORPUS": "R-CORPUS", "R-SITE": "R-SITE"}
+# The caps a launch record activates, in the order the head prints them.
+RECORD_CAPS = ("R-USERFILES", "R-STAGE")
+
+# The words an agent signs a decision with: not a person (C-C17; the push
+# guard uses the same list for row H6).
+NOT_A_PERSON = {"", "-", "rigor-rule", "model-input", "code-differs", "loop", "coordinator", "agent"}
+
+# --- decisions_form: the same text in bin/cc-lint.sh (rule C-C17) and in
+# bin/cc-pre-push.sh (the push guard); tests/test_templates.py compares them.
+def decisions_form(text):
+    """The one reading of DECISIONS.md. Returns (problems, header, rows):
+    the reasons the file is not in the canonical form, the cells of the
+    header, and the cells of each row under it. The form is a positive one,
+    and anything else is a problem:
+      - HTML comments are closed, and outside them the file holds no HTML
+        tag (`<details>`, `<div hidden>`, `<table>`, `<b>`): a reader cannot
+        tell what a tag hides or shows;
+      - as a reader sees the file (comments and fenced code blocks blanked),
+        the lines that hold a `|` are one block of consecutive lines, each
+        starts with `|` in the first column and ends with `|`, and none
+        holds an escaped pipe: no table without leading pipes, no second
+        table, no row apart from the table, no cell that a renderer cuts
+        elsewhere;
+      - the first line of the block is the header (first cell `ID`, every
+        column named once), the second its delimiter row with as many
+        cells, and no other line is a header or a delimiter row;
+      - at most one line of the raw text reads as a row H6, wherever it is
+        (hidden, indented, quoted, in a list, without a leading pipe, with
+        a marked, tagged or entity-written id), and the row H6 has as many
+        cells as the header."""
+    problems = []
+    def bad(msg):
+        if msg not in problems:
+            problems.append(msg)
+    shown = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    if "<!--" in shown:
+        bad("an HTML comment that is not closed")
+    elif re.search(r"<[A-Za-z/!?]", shown):
+        bad("an HTML tag outside a comment (a reader cannot tell what it hides or shows)")
+    lines, fence = [], None
+    for l in shown.split("\n"):
+        m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
+        if fence is None and m:
+            fence = m.group(1)[0] * len(m.group(1))
+            lines.append("")
+        elif fence is not None:
+            if l.strip().startswith(fence) and set(l.strip()) <= {fence[0]}:
+                fence = None
+            lines.append("")
+        else:
+            lines.append(l)
+    canonical = lambda l: re.fullmatch(r"\|.*\|[ \t\r]*", l) is not None
+    delimiter = lambda c: all(re.fullmatch(r":?-+:?", x) for x in c)
+    idx = [i for i, l in enumerate(lines) if "|" in l]
+    header, rows = None, []
+    if not idx:
+        bad("no table")
+    else:
+        if idx != list(range(idx[0], idx[-1] + 1)):
+            bad("lines with a `|` in more than one block (keep one table, and no `|` outside it)")
+        if not all(canonical(lines[i]) for i in idx):
+            bad("a line with a `|` that does not start with `|` in the first column and end with `|`")
+        if any("\\|" in lines[i] for i in idx):
+            bad("an escaped pipe in the table")
+        table = [[c.strip() for c in lines[i].strip()[1:-1].split("|")] for i in idx if canonical(lines[i])]
+        if len(table) < 2 or table[0][0] != "ID" or not delimiter(table[1]) or len(table[1]) != len(table[0]):
+            bad("the table does not start with its header row (first cell `ID`) and a delimiter row "
+                "of as many cells")
+        else:
+            header, rows = table[0], table[2:]
+            if len(set(header)) != len(header):
+                bad("the header names a column twice")
+            if any(c[0] == "ID" for c in rows):
+                bad(f"{1 + sum(c[0] == 'ID' for c in rows)} header rows (first cell `ID`); keep one table")
+            if any(delimiter(c) for c in rows):
+                bad("a second delimiter row; keep one table")
+            for c in rows:
+                if c[0] == "H6" and len(c) != len(header):
+                    bad(f"row H6 has {len(c)} cells and the header {len(header)}")
+            if sum(c[0] == "H6" for c in rows) > 1:
+                bad(f"{sum(c[0] == 'H6' for c in rows)} rows H6; keep exactly one")
+    n6 = 0
+    for line in text.split("\n"):
+        s = re.sub(r"^(?:[\s>]|[-+*]\s|\d+[.)]\s)+", "", line)
+        if "|" in s:
+            # The id as a reader sees it: without HTML tags, entities decoded
+            # (`<b>H6</b>`, `H&#54;`), without emphasis or code marks.
+            first = html.unescape(re.sub(r"<[^>]*>", "", (s[1:] if s.startswith("|") else s).split("|")[0]))
+            if re.sub(r"[\s*_`~]", "", first) == "H6":
+                n6 += 1
+    if n6 > max(1, sum(c[0] == "H6" for c in rows)):
+        bad(f"{n6} lines read as a row H6 (in a comment, a code block, indented, quoted, without a "
+            "leading pipe, or with a marked id); keep exactly one in the whole file")
+    return problems, header, rows
+# --- end of decisions_form
+
+def decisions(path):
+    """{id: row dict} of the rows of DECISIONS.md, and the list of all rows."""
+    if not os.path.isfile(path):
+        return {}, []
+    header, out, allrows = None, {}, []
+    # Rows as a reader sees them: one inside an HTML comment or a fenced
+    # code block is not a decision.
+    for cells in md_rows(md_visible(read(path))):
+        if header is None and cells and cells[0] == "ID":
+            header = cells
+            continue
+        if header is None or not cells or not re.match(r"^(H\d+(\.\d+)?|L\d+|O\d+)$", cells[0]):
+            continue
+        row = dict(zip(header, cells))
+        row["_cells"] = cells
+        allrows.append(row)
+        out.setdefault(cells[0], row)
+    return out, allrows
+
+def idealizations(model):
+    """[(n, home line)] of <model>/IDEALIZATIONS.md."""
+    p = os.path.join(model, "IDEALIZATIONS.md")
+    if not os.path.isfile(p):
+        return []
+    out = []
+    for l in read(p).split("\n"):
+        m = re.match(r"^- I(\d+) — ", l)
+        if m:
+            out.append((m.group(1), l))
+    return out
+
+def ideal_digest(line):
+    return sha256_bytes(cbytes(line))[:12]
+
+def h5_stale(c, row, overlay):
+    m = re.match(r"^accepted\s+([0-9a-fA-F]{7,40})", row.get("Outcome", ""))
+    if not m or not overlay:
+        return False
+    commit = m.group(1)
+    cat = os.path.join(overlay, "catalogue.tsv")
+    pdir = os.path.join(overlay, "patches")
+    if not os.path.isfile(cat) or not os.path.isdir(pdir):
+        return False
+    header, rows = tsv(cat)
+    units = [dict(zip(header, r)).get("unit") for r in rows
+             if len(r) == len(header) and dict(zip(header, r)).get("phi") == "ACCEPTED"]
+    for p in sorted(os.path.join(r_, n) for r_, _, fs in os.walk(pdir) for n in fs):
+        targets = re.findall(r"(?m)^\+\+\+ (\S+)", read(p))
+        if any(any(t.endswith(u) for t in targets) for u in units if u and u != "-"):
+            # A patch the accepted commit does not hold (new, untracked) differs
+            # from it; `git diff` alone would ignore an untracked file.
+            if git(".", "cat-file", "-e", f"{commit}:{os.path.normpath(p)}").returncode != 0:
+                return True
+            r = git(".", "diff", "--quiet", commit, "--", p)
+            if r.returncode != 0:
+                return True
+    return False
+
+def decision_state(c, cc7=None, arch_human=None):
+    """(active caps {id: components}, stale ids, decision rows)."""
+    cc7 = cc7 or c.cc7
+    rows, _ = decisions(os.path.join(cc7, "DECISIONS.md"))
+    toe = c.toe()
+    model = c.model_dir()
+    stale = []
+    caps = {}
+    if arch_human is None:
+        _, brows, _ = barrier_rows(c.barrier)
+        arch_human = approved_by(current_rows(brows, "architecture", digest(c.architecture)), "human")
+    h2 = rows.get("H2")
+    if h2 and h2.get("Status") == "DECIDED" and not arch_human:
+        stale.append("H2")
+    if not h2 or h2.get("Status") != "DECIDED" or "H2" in stale:
+        caps["H2"] = CAP_COMPONENTS["H2"]
+    for n, line in idealizations(model):
+        hid = f"H3.{n}"
+        r = rows.get(hid)
+        if r and r.get("Status") == "DECIDED":
+            m = re.search(r"\[([0-9a-f]{12})\]", r.get("Decision", ""))
+            if not m or m.group(1) != ideal_digest(line):
+                stale.append(hid)
+        if not r or r.get("Status") != "DECIDED" or not r.get("Outcome", "").startswith("accepted") \
+                or hid in stale:
+            caps[hid] = ["ADV_SPM.1"]
+    h5 = rows.get("H5")
+    if h5 and h5.get("Status") == "DECIDED" and h5_stale(c, h5, c.overlay_dir()):
+        stale.append("H5")
+    if toe.get("cleanroom") != "ATTESTED":
+        caps["R-CLEANROOM"] = CAP_COMPONENTS["R-CLEANROOM"]
+    # R-SANDBOX: a model of record whose author or auditor ran without the
+    # sandbox (barrier.md, *The sandbox*). It names why R-CLEANROOM is active
+    # in that case: the same components, a different thing for a person to do.
+    if model_state(c) == "record":
+        head_f, _ = read_audit(os.path.join(c.formal, "AUDIT.md"))
+        if sandbox_state(c, head_f["actors"].split()) != "yes":
+            caps["R-SANDBOX"] = CAP_COMPONENTS["R-SANDBOX"]
+        # R-USERFILES, R-STAGE: what the launch records of the actors behind
+        # that model say (record_caps). Like R-SANDBOX they are never active
+        # without R-CLEANROOM and name its cause.
+        for cid in record_caps(c, behind_the_model(c, head_f["actors"].split(), c.outline, c.architecture)):
+            caps[cid] = CAP_COMPONENTS[cid]
+    if "CC2022-P2" in (toe.get("corpus_missing") or []):
+        caps["R-CORPUS"] = CAP_COMPONENTS["R-CORPUS"]
+    caps["R-SITE"] = CAP_COMPONENTS["R-SITE"]
+    return caps, stale, rows
+
+def rollup(ledger, den_order, deps, caps):
+    own = {}
+    for comp in den_order:
+        vs = [r["verdict"] for r in ledger if r["component"] == comp]
+        if any(v == "FAIL" for v in vs):
+            own[comp] = "FAIL"
+        elif vs and all(v == "PASS" for v in vs):
+            own[comp] = "PASS"
+        else:
+            own[comp] = "INCONCLUSIVE"
+    capped_by = {comp: [cid for cid, comps in caps.items() if comp in comps] for comp in den_order}
+    P = {comp for comp in den_order if own[comp] == "PASS" and not capped_by[comp]}
+    changed = True
+    while changed:
+        changed = False
+        for comp in list(P):
+            if any(d not in P for d in deps.get(comp, [])):
+                P.discard(comp)
+                changed = True
+    final, ann = {}, {}
+    for comp in den_order:
+        final[comp] = "FAIL" if own[comp] == "FAIL" else ("PASS" if comp in P else "INCONCLUSIVE")
+    for comp in den_order:
+        if own[comp] == "PASS" and comp not in P:
+            ids = capped_by[comp] + [d for d in deps.get(comp, []) if final.get(d) != "PASS"]
+            ann[comp] = ids
+        else:
+            ann[comp] = []
+    counts = {v: sum(1 for x in final.values() if x == v) for v in ("PASS", "FAIL", "INCONCLUSIVE")}
+    overall = "PASS" if counts["PASS"] == len(den_order) else ("FAIL" if counts["FAIL"] else "INCONCLUSIVE")
+    return own, final, ann, counts, overall
+
+def rollup_text(den_order, final, ann, counts, overall):
+    out = ["| Component | Verdict | Annotation |", "|---|---|---|"]
+    for comp in den_order:
+        a = ("capped by " + " ".join(ann[comp])) if ann[comp] else "-"
+        out.append(f"| {comp} | {final[comp]} | {a} |")
+    out.append(counts_line(len(den_order), counts))
+    out.append(f"Overall verdict: {overall}")
+    return out
+
+def counts_line(n, counts):
+    return f"Components ({n}): {counts['PASS']} PASS · {counts['FAIL']} FAIL · {counts['INCONCLUSIVE']} INCONCLUSIVE."
+
+# --------------------------------------------------------------------------
+# the evaluation directory (C-C0..C-C19)
+
+LEDGER_HEADER = ["work_unit", "component", "class", "verdict", "bucket", "attest", "plane",
+                 "evidence_ref", "source"]
+BUCKETS = ["NOT-APPLICABLE", "OUT-OF-SCOPE", "ENFORCED-BY-CONFIG", "BEYOND-HIGH",
+           "ASSUMED-IN-TCB", "BLOCKED-ON-TOOLING", "NOT-OBSERVABLE"]
+PASS_BUCKETS = BUCKETS[:4]
+PLANES = ["DOC", "LEAN", "WP", "EXEC", "CONFIG"]
+READINESS_SECTIONS = ["## 1. Executive summary", "## 2. TOE and boundary review",
+                      "## 3. Deliverables inventory", "## 4. Gap register",
+                      "## 5. Formal-methods readiness", "## 6. Roadmap", "## Sign-off status"]
+ETR_SECTIONS = ["## 1. Executive summary", "## 2. Identification",
+                "## 3. TOE description and boundary", "## 4. Evaluation evidence inventory",
+                "## 5. Results by class", "### 5.1 ASE", "### 5.2 ADV", "### 5.3 AGD",
+                "### 5.4 ALC", "### 5.5 ATE", "### 5.6 AVA", "## 6. Verdict summary table",
+                "## 7. Observations and recommendations", "## Annex A. Attack potential calculations",
+                "## Annex B. Traceability", "## Sign-off status"]
+SR_SECTIONS = ["## A. Exemptions reserved to the human", "## B. Standing prerequisites",
+               "## C. Decisions and inputs awaited", "## D. Named residuals", "## E. Routed work",
+               "## F. Overall disposition", "## Sign-off"]
+CB_SECTIONS = ["## (a) Completeness", "## (b) Dependency admissibility", "## (c) Flag-rate band",
+               "## (d) Exemption attestation", "## Observation reports", "## Facility-health verdict"]
+GAPS_HEADER = ["gap_id", "components", "class", "description", "severity", "remediation",
+               "effort", "blocks", "source_record", "status"]
+GAP_CLASSES = ["ASE", "ADV", "AGD", "ALC", "ATE", "AVA", "FID", "DENOM", "LOOP", "META"]
+MATRIX_HEADER = ["sfr", "tsfi", "class", "module_c", "impl_unit", "spm_theorem", "discharge",
+                 "plane", "status"]
+TOE_TYPES = {
+    "toe_name": (str,), "source_dir": (str,), "scope_dir": (str,), "baseline": (dict,),
+    "outline": (str,), "architecture": (str,), "barrier": (str, type(None)),
+    "model_dir": (str,), "overlay_dir": (str, type(None)), "cleanroom": (str,),
+    "push_guard": (str,), "hold": (list,), "corpus_missing": (list,),
+    "tool_identity": (str, type(None)), "oracles": (dict,),
+}
+HOLD_STATES = ("BARRIER-HOLD", "PREFLIGHT-HOLD")
+IDENT = re.compile(r"^\d+(?:\.\d+)+ \([A-Za-z][\w-]*\)\+awp-patches-[0-9a-f]{12}$")
+
+def norm_statement(text):
+    t = "\n".join(re.sub(r"^\s*>\s?", "", l) for l in text.split("\n"))
+    t = t.replace("*", "").replace("_", "")
+    return re.sub(r"\s+", " ", t).strip().lower()
+
+def check_toe(cc7, toe, problems):
+    for k, types in TOE_TYPES.items():
+        if k not in toe:
+            problems.append(f"toe.json: no key {k}")
+        elif not isinstance(toe[k], types) or (types == (str,) and not toe[k]):
+            problems.append(f"toe.json: {k} is not of type {'/'.join(t.__name__ for t in types)}")
+    if problems:
+        return
+    def exists(p, what):
+        if not os.path.exists(p):
+            problems.append(f"toe.json: {what} {p} does not exist")
+    for k in ("source_dir", "outline", "architecture", "model_dir"):
+        exists(toe[k], k)
+    for k in ("barrier", "overlay_dir"):
+        if toe[k] is not None:
+            exists(toe[k], k)
+    exists(os.path.join(toe["source_dir"], toe["scope_dir"]), "scope_dir")
+    b = toe["baseline"]
+    if b.get("kind") not in ("git", "sha256") or not isinstance(b.get("anchor"), str) \
+            or not isinstance(b.get("files"), int):
+        problems.append("toe.json: baseline is not {kind: git|sha256, anchor, files}")
+    elif b["kind"] == "sha256":
+        exists(b["anchor"], "baseline.anchor")
+    if toe["cleanroom"] not in ("ATTESTED", "NOT-ATTESTED"):
+        problems.append(f"toe.json: cleanroom is {toe['cleanroom']!r}")
+    if toe["barrier"] is None and toe["cleanroom"] == "ATTESTED":
+        problems.append("toe.json: cleanroom ATTESTED with no barrier file")
+    for h in toe["hold"]:
+        if not isinstance(h, dict) or h.get("state") not in HOLD_STATES or \
+                not all(isinstance(h.get(x), str) for x in ("reason", "needs", "since")):
+            problems.append(f"toe.json: hold entry {h!r}")
+    if not all(isinstance(x, str) for x in toe["corpus_missing"]):
+        problems.append("toe.json: corpus_missing is not a list of ids")
+    for plane in ("lean", "wp", "gates", "tests", "witnesses"):
+        lst = toe["oracles"].get(plane)
+        if not isinstance(lst, list):
+            problems.append(f"toe.json: oracles.{plane} is not a list")
+            continue
+        ids = []
+        for o in lst:
+            if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not isinstance(o.get("cmd"), str):
+                problems.append(f"toe.json: oracles.{plane} entry {o!r}")
+            else:
+                ids.append(o["id"])
+        if len(ids) != len(set(ids)):
+            problems.append(f"toe.json: oracles.{plane} ids are not unique")
+
+def resolve(cc7, ref):
+    """B.3: against PREFIX-cc7/ first, then the project root. Evidence is a
+    regular file named by a relative path with no '..'."""
+    p = ref.split("#", 1)[0]
+    if not p or os.path.isabs(p) or ".." in p.split("/"):
+        return None
+    for cand in (os.path.join(cc7, p), p):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+def parse_records(cc7, rep):
+    """{work unit: record dict}; records with no file problems are reported later."""
+    recs = {}
+    wdir = os.path.join(cc7, "workunits")
+    files = {}
+    if not os.path.isdir(wdir):
+        return recs, files
+    for n in lc_sorted(os.listdir(wdir)):
+        if not n.endswith(".md"):
+            continue
+        comp = n[:-3]
+        text = read(os.path.join(wdir, n))
+        files[comp] = text
+        first = next((l for l in text.split("\n") if l.strip()), "")
+        if first.rstrip() != f"# {comp}":
+            rep.fail("C-C8", f"workunits/{n}: does not start with the heading '# {comp}'")
+        cur = None
+        for l in text.split("\n"):
+            m = re.match(r"^\[([^\]]+)\] (\S.*)$", l)
+            if m:
+                cur = {"id": m.group(1), "verdict": m.group(2), "lines": {}, "file": n,
+                       "dup": m.group(1) in recs}
+                if m.group(1) in recs:
+                    recs[m.group(1)]["dup"] = True
+                else:
+                    recs[m.group(1)] = cur
+                continue
+            if re.match(r"#{1,6} ", l):
+                cur = None
+                continue
+            if cur is not None:
+                mm = re.match(r"^(Evidence examined|Analysis|Re-run|Bucket|Gap|Remediation):\s*(.*)$", l)
+                if mm:
+                    cur["lines"][mm.group(1)] = mm.group(2).strip()
+    return recs, files
+
+def gap_doc(path):
+    text = read(path)
+    lines = [l for l in text.split("\n") if l.strip()]
+    head = {}
+    m = re.match(r"^# (\S+) — (.+)$", lines[0]) if lines else None
+    head["_title"] = m.group(1) if m else None
+    keys = ["Raised by", "Against", "Addressed to", "Wants", "Status"]
+    ok = bool(m)
+    for i, k in enumerate(keys, start=1):
+        mm = re.match(r"^\*\*" + re.escape(k) + r":\*\* (.+)$", lines[i]) if i < len(lines) else None
+        if mm:
+            head[k] = mm.group(1).strip()
+        else:
+            ok = False
+    for l in text.split("\n"):
+        mm = re.match(r"^\*\*(Status|Addressed to|Wants|Waiting|Closed by):\*\*\s*(.*)$", l)
+        if mm:
+            head.setdefault("_all", []).append((mm.group(1), mm.group(2).strip()))
+    # The receiver may write a later **Status:** line; the last one counts.
+    for k, v in head.get("_all", []):
+        if k == "Status":
+            head["Status"] = v
+    head["_ok"] = ok
+    return head
+
+def absent(r):
+    """An absent-evidence row: INCONCLUSIVE, no bucket, no plane."""
+    return r["verdict"] == "INCONCLUSIVE" and r["bucket"] == "-" and r["plane"] == "-"
+
+def check_ledger(cc7, den, phase, rep):
+    """C-C4, C-C5 and, when both pass, C-C6. Returns (ledger, preconditions ok)."""
+    P = lambda *a: os.path.join(cc7, *a)
+    # C-C4
+    header, raw = tsv(P(".workunits.tsv"))
+    ledger, seen = [], set()
+    pre4 = False
+    if header != LEDGER_HEADER:
+        rep.fail("C-C4", f"{P('.workunits.tsv')}: header is not the header of the ledger")
+        pre4 = True
+    for n, cells in enumerate(raw, start=2):
+        if len(cells) != 9:
+            rep.fail("C-C4", f".workunits.tsv:{n}: {len(cells)} cells, not 9")
+            pre4 = True
+            continue
+        r = dict(zip(LEDGER_HEADER, cells))
+        r["n"] = n
+        if r["work_unit"] in seen:
+            rep.fail("C-C4", f".workunits.tsv:{n}: {r['work_unit']} is not unique")
+            pre4 = True
+        seen.add(r["work_unit"])
+        d = den.get(r["work_unit"])
+        if d and (r["component"], r["class"], r["source"]) != (d["component"], d["class"], d["source"]):
+            rep.fail("C-C4", f".workunits.tsv:{n}: {r['work_unit']}: component/class/source differ from the denominator")
+            pre4 = True
+        ledger.append(r)
+    # C-C5
+    pre5 = False
+    for r in ledger:
+        n = r["n"]
+        allowed = ("PASS", "FAIL", "INCONCLUSIVE") + (("PENDING",) if phase == "R" else ())
+        if r["verdict"] not in allowed:
+            rep.fail("C-C5", f".workunits.tsv:{n}: verdict {r['verdict']!r}"); pre5 = True
+        if r["bucket"] != "-" and r["bucket"] not in BUCKETS:
+            rep.fail("C-C5", f".workunits.tsv:{n}: bucket {r['bucket']!r}"); pre5 = True
+        if r["attest"] not in ("-", "CANDIDATE", "ATTESTED:human"):
+            rep.fail("C-C5", f".workunits.tsv:{n}: attest {r['attest']!r}"); pre5 = True
+        if r["plane"] != "-" and r["plane"] not in PLANES:
+            rep.fail("C-C5", f".workunits.tsv:{n}: plane {r['plane']!r}"); pre5 = True
+        if r["plane"] == "-" and not (r["verdict"] == "PENDING" or absent(r)):
+            rep.fail("C-C5", f".workunits.tsv:{n}: plane - on a row that is neither PENDING nor absent-evidence"); pre5 = True
+    if pre4 or pre5:
+        return ledger, False
+    # C-C6
+    ids = {r["work_unit"] for r in ledger}
+    for w in lc_sorted(set(den) - ids):
+        rep.fail("C-C6", f"{w}: no row in .workunits.tsv")
+    for w in lc_sorted(ids - set(den)):
+        rep.fail("C-C6", f"{w}: a row that is not in the denominator")
+    pend = sum(1 for r in ledger if r["verdict"] == "PENDING")
+    if phase == "E" and pend:
+        rep.fail("C-C6", f"{pend} PENDING rows in phase E")
+    if phase == "R":
+        rep.info("C-C6", f"{pend} PENDING rows")
+    return ledger, True
+
+def lint_eval(cc7, phase_override=None):
+    rep = Report()
+    cc7 = cc7.rstrip("/")
+    if not cc7.endswith("-cc7"):
+        die(f"{cc7}: an evaluation directory is named PREFIX-cc7")
+    c = Campaign(cc7[:-4])
+    den, den_order = load_denominator()
+    deps = load_deps()
+    phase = phase_override or ("E" if os.path.isfile(os.path.join(cc7, "ETR.md")) else "R")
+    P = lambda *a: os.path.join(cc7, *a)
+    # C-C0
+    pre = []
+    need = ["toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv"]
+    need_dirs = ["workunits", "gaps", "evidence", "repro"]
+    if phase == "E":
+        need += ["ETR.md", "SOFT-RESIDUAL.md", "cb-monitor-review.md", "traceability-matrix.tsv"]
+    for f in need:
+        if not os.path.isfile(P(f)):
+            pre.append(f"missing {P(f)}")
+    for d in need_dirs:
+        if not os.path.isdir(P(d)):
+            pre.append(f"missing {P(d)}/")
+    toe = {}
+    if os.path.isfile(P("toe.json")):
+        try:
+            toe = json.loads(read(P("toe.json")))
+            if not isinstance(toe, dict):
+                pre.append("toe.json is not a JSON object")
+                toe = {}
+        except ValueError as e:
+            pre.append(f"toe.json is not valid JSON ({e})")
+    if toe:
+        check_toe(cc7, toe, pre)
+    c._toe = toe
+    if not pre and toe.get("barrier") is not None:
+        lines, mism, _ = audit(c)
+        for l in lines:
+            if l in ("barrier: NOT-HELD", "prompts: DIVERGED"):
+                pre.append(f"the recomputed audit says {l}")
+        pre += [f"the recomputed audit: {m}" for m in mism]
+        if toe.get("cleanroom") == "ATTESTED":
+            brep, _ = barrier_gate(c, quiet_info=True)
+            pre += [f"cleanroom ATTESTED but the barrier gate fails: {l[5:]}" for l in brep.lines
+                    if l.startswith("FAIL")]
+            head = dict(l.split(": ", 1) for l in lines) if lines else {}
+            if head.get("barrier") != "HELD" or head.get("prompts") != "TEMPLATE" \
+                    or head.get("sandbox") != "yes" or head.get("records") != "clean" \
+                    or head.get("outline-sha256") != digest(c.outline) \
+                    or head.get("architecture-sha256") != digest(c.architecture):
+                pre.append("cleanroom ATTESTED but the recomputed head is not HELD/TEMPLATE, "
+                           "sandbox: yes and records: clean on the current files")
+    if pre:
+        for p in pre:
+            rep.fail("C-C0", p)
+        rep.finish()
+    # C-C1
+    reports = [("READINESS.md", "## 1. Executive summary", "section")]
+    if phase == "E":
+        reports += [("ETR.md", "## 1. Executive summary", "section"),
+                    ("SOFT-RESIDUAL.md", None, "before"), ("cb-monitor-review.md", None, "before")]
+    want = norm_statement(STATEMENT)
+    for f, start, where in reports:
+        text = md_visible(read(P(f)))
+        if where == "section":
+            part = section_text(text, start) or ""
+        else:
+            hs = [i for i, h in headings(text) if h.startswith("## ")]
+            part = "\n".join(text.split("\n")[:hs[0]]) if hs else text
+        if want not in norm_statement(part):
+            rep.fail("C-C1", f"{P(f)}: the scope-honesty statement is not "
+                     + ("in section 1" if where == "section" else "before the first ## heading"))
+    # C-C2, C-C3
+    miss = sections_in_order(read(P("READINESS.md")), READINESS_SECTIONS)
+    if miss:
+        rep.fail("C-C2", f"{P('READINESS.md')}: missing or out of order: {', '.join(miss)}")
+    if phase == "E":
+        miss = sections_in_order(read(P("ETR.md")), ETR_SECTIONS)
+        if miss:
+            rep.fail("C-C3", f"{P('ETR.md')}: missing or out of order: {', '.join(miss)}")
+    ledger, ok = check_ledger(cc7, den, phase, rep)
+    caps, stale, drows = decision_state(c, cc7)
+    own, final, ann, counts, overall = rollup(ledger, den_order, deps, caps)
+    if not ok:
+        rep.raw("INFO the ledger checks C-C6 to C-C13, C-C15 and C-C16 were not run: "
+                "C-C4 or C-C5 failed")
+    else:
+        # C-C7, C-C8, C-C9
+        recs, files = parse_records(cc7, rep)
+        for r in ledger:
+            w, n = r["work_unit"], r["n"]
+            if (r["bucket"] == "-") != (r["attest"] == "-"):
+                rep.fail("C-C7", f"{w}: bucket {r['bucket']} with attest {r['attest']}")
+            if r["verdict"] == "FAIL" and r["bucket"] != "-":
+                rep.fail("C-C7", f"{w}: a FAIL row with a bucket")
+            if r["attest"] == "CANDIDATE" and r["verdict"] != "INCONCLUSIVE":
+                rep.fail("C-C7", f"{w}: a CANDIDATE row is {r['verdict']}, not INCONCLUSIVE")
+            if r["attest"] == "ATTESTED:human" and r["verdict"] == "PASS" and r["bucket"] not in PASS_BUCKETS:
+                rep.fail("C-C7", f"{w}: PASS under bucket {r['bucket']}")
+            if r["attest"] == "ATTESTED:human" and r["verdict"] not in ("PASS", "INCONCLUSIVE"):
+                rep.fail("C-C7", f"{w}: an attested exemption is {r['verdict']}")
+            if r["verdict"] == "PENDING":
+                continue
+            rec = recs.get(w)
+            if rec is None:
+                rep.fail("C-C8", f"{w}: no record in workunits/{r['component']}.md")
+                continue
+            rec["used"] = True
+            L = rec["lines"]
+            if rec.get("dup"):
+                rep.fail("C-C8", f"{w}: more than one record")
+            if rec["file"] != r["component"] + ".md":
+                rep.fail("C-C8", f"{w}: its record is in workunits/{rec['file']}, not {r['component']}.md")
+            if rec["verdict"] != r["verdict"]:
+                rep.fail("C-C8", f"{w}: the record says {rec['verdict']!r}, the ledger {r['verdict']}")
+            for k in ("Evidence examined", "Analysis"):
+                if not L.get(k):
+                    rep.fail("C-C8", f"{w}: no {k}: line")
+            if (L.get("Evidence examined") == "none") != absent(r):
+                rep.fail("C-C8", f"{w}: 'Evidence examined: none' " +
+                         ("missing on an absent-evidence row" if absent(r) else "on a row that is not absent-evidence"))
+            need_rerun = r["plane"] in ("LEAN", "WP", "EXEC") or r["bucket"] != "-"
+            if need_rerun and not L.get("Re-run", "").startswith("repro/"):
+                rep.fail("C-C8", f"{w}: no Re-run: repro/<file> line")
+            if (r["bucket"] != "-") != ("Bucket" in L):
+                rep.fail("C-C8", f"{w}: Bucket: line " + ("missing" if r["bucket"] != "-" else "on a row without a bucket"))
+            if r["bucket"] != "-" and "Bucket" in L and L["Bucket"] != f"{r['bucket']} ({r['attest']})":
+                rep.fail("C-C7", f"{w}: the Bucket: line says {L['Bucket']!r}, the ledger {r['bucket']} ({r['attest']})")
+            if r["verdict"] != "PASS":
+                for k in ("Gap", "Remediation"):
+                    if not L.get(k):
+                        rep.fail("C-C8", f"{w}: no {k}: line")
+            # C-C9
+            if "Re-run" in L and L["Re-run"]:
+                rr = L["Re-run"].split()[0]
+                if not rr.startswith("repro/") or ".." in rr.split("/") or not os.path.isfile(P(rr)):
+                    rep.fail("C-C9", f"{w}: Re-run file {L['Re-run']} is not an existing file under repro/")
+        for w, rec in recs.items():
+            if not rec.get("used"):
+                rep.fail("C-C8", f"workunits/{rec['file']}: a record [{w}] with no non-PENDING row")
+        comps_needed = {r["component"] for r in ledger if r["verdict"] != "PENDING"}
+        for comp in lc_sorted(comps_needed):
+            if comp not in files:
+                rep.fail("C-C8", f"workunits/{comp}.md: missing")
+        if phase == "E" and len(files) != len(den_order):
+            rep.fail("C-C8", f"workunits/ holds {len(files)} files, not {len(den_order)}")
+        for r in ledger:
+            w = r["work_unit"]
+            ref = r["evidence_ref"]
+            if ref == "-":
+                if not (r["verdict"] == "PENDING" or absent(r)):
+                    rep.fail("C-C9", f"{w}: evidence_ref - on a row that is neither PENDING nor absent-evidence")
+            else:
+                if r["verdict"] == "PENDING":
+                    rep.fail("C-C9", f"{w}: a PENDING row with evidence {ref}")
+                if absent(r) and not re.fullmatch(r"gaps/GAP-[A-Z]+-\d+\.md", ref):
+                    rep.fail("C-C9", f"{w}: an absent-evidence row may cite only gaps/<gap_id>.md")
+                if resolve(cc7, ref) is None:
+                    rep.fail("C-C9", f"{w}: evidence_ref {ref} is not an existing regular file "
+                                     "(relative path, no '..')")
+        # C-C10
+        if any(r["plane"] == "WP" for r in ledger):
+            ti = P("repro", "tool-identity.txt")
+            lines = [l for l in read(ti).split("\n") if l.strip()] if os.path.isfile(ti) else []
+            if len(lines) != 1 or not IDENT.match(lines[0]) or "+DIRTY" in lines[0] or "+UNKNOWN" in lines[0]:
+                rep.fail("C-C10", f"{ti}: not one clean line of bin/framac-identity.sh")
+            elif lines[0] != toe.get("tool_identity"):
+                rep.fail("C-C10", f"{ti}: differs from tool_identity of toe.json")
+        # C-C11
+        for r in ledger:
+            w = r["work_unit"]
+            if r["bucket"] == "BEYOND-HIGH" and r["component"] != "AVA_VAN.5":
+                rep.fail("C-C11", f"{w}: BEYOND-HIGH outside AVA_VAN.5")
+            if r["verdict"] != "PASS":
+                continue
+            if r["class"] == "ATE" and r["plane"] not in ("EXEC", "DOC"):
+                rep.fail("C-C11", f"{w}: an ATE row on plane {r['plane']} (a proof cannot discharge a test element)")
+            if r["component"] == "ADV_SPM.1" and r["plane"] in ("EXEC", "CONFIG"):
+                rep.fail("C-C11", f"{w}: ADV_SPM.1 on plane {r['plane']}")
+            if r["component"] in ("ADV_FSP.6", "ADV_TDS.6") and r["source"] == "DERIVED:Part3" \
+                    and r["plane"] in ("EXEC", "CONFIG"):
+                rep.fail("C-C11", f"{w}: a derived formal row on plane {r['plane']}")
+        if phase == "E":
+            etr = read(P("ETR.md"))
+            s6 = section_text(etr, "## 6. Verdict summary table") or ""
+            # C-C12
+            table = {}
+            for cells in md_rows(s6):
+                if cells and cells[0] in den_order and len(cells) >= 3:
+                    if cells[0] in table:
+                        rep.fail("C-C12", f"ETR.md section 6: {cells[0]} twice")
+                    table[cells[0]] = cells
+            for comp in den_order:
+                if comp not in table:
+                    rep.fail("C-C12", f"ETR.md section 6: no row for {comp}")
+                elif table[comp][1] != final[comp]:
+                    rep.fail("C-C12", f"ETR.md section 6: {comp} is {table[comp][1]!r}, computed {final[comp]}")
+            cl = counts_line(len(den_order), counts)
+            s6l = [l.strip() for l in s6.split("\n")]
+            cls = [l for l in s6l if l.startswith("Components (")]
+            ovs = [l for l in s6l if l.startswith("Overall verdict:")]
+            if cls != [cl]:
+                rep.fail("C-C12", f"ETR.md section 6: not exactly one counts line, {cl!r}")
+            if ovs != [f"Overall verdict: {overall}"]:
+                rep.fail("C-C12", f"ETR.md section 6: not exactly one overall line, 'Overall verdict: {overall}'")
+            # C-C13
+            for comp in den_order:
+                if ann[comp] and comp in table:
+                    for i in ann[comp]:
+                        if not id_in(i, table[comp][2]):
+                            rep.fail("C-C13", f"ETR.md section 6: the annotation of {comp} does not name {i}")
+    _, dall = decisions(P("DECISIONS.md"))
+    # C-C14
+    gh, graw = tsv(P("GAPS.tsv"))
+    gaps = {}
+    if gh != GAPS_HEADER:
+        rep.fail("C-C14", f"{P('GAPS.tsv')}: header is not the header of the register")
+    else:
+        for n, cells in enumerate(graw, start=2):
+            if len(cells) != 10:
+                rep.fail("C-C14", f"GAPS.tsv:{n}: {len(cells)} cells, not 10")
+                continue
+            g = dict(zip(GAPS_HEADER, cells))
+            gid = g["gap_id"]
+            m = re.fullmatch(r"GAP-([A-Z]+)-\d+", gid)
+            if not m or m.group(1) not in GAP_CLASSES or m.group(1) != g["class"]:
+                rep.fail("C-C14", f"GAPS.tsv:{n}: gap_id {gid!r} with class {g['class']!r}")
+            if gid in gaps:
+                rep.fail("C-C14", f"GAPS.tsv:{n}: {gid} is not unique")
+            gaps[gid] = g
+            if g["class"] not in GAP_CLASSES:
+                rep.fail("C-C14", f"GAPS.tsv:{n}: class {g['class']!r}")
+            if g["severity"] not in ("Blocker", "Major", "Minor"):
+                rep.fail("C-C14", f"GAPS.tsv:{n}: severity {g['severity']!r}")
+            if g["effort"] not in ("S", "M", "L", "XL"):
+                rep.fail("C-C14", f"GAPS.tsv:{n}: effort {g['effort']!r}")
+            if g["status"] not in ("OPEN", "ROUTED", "CLOSED"):
+                rep.fail("C-C14", f"GAPS.tsv:{n}: status {g['status']!r}")
+            if g["components"] != "-":
+                for comp in g["components"].split():
+                    if comp not in den_order:
+                        rep.fail("C-C14", f"GAPS.tsv:{n}: {comp} is not a component of the package")
+            if g["status"] == "ROUTED":
+                doc = P("gaps", gid + ".md")
+                if not os.path.isfile(doc):
+                    rep.fail("C-C14", f"{gid}: ROUTED with no document gaps/{gid}.md")
+                elif not gap_doc(doc)["_ok"]:
+                    rep.fail("C-C14", f"gaps/{gid}.md: the six header lines are not all there")
+    if os.path.isdir(P("gaps")):
+        for n in lc_sorted(os.listdir(P("gaps"))):
+            if not n.endswith(".md"):
+                continue
+            gid = n[:-3]
+            if gid not in gaps:
+                rep.fail("C-C14", f"gaps/{n}: no row in GAPS.tsv")
+            d = gap_doc(P("gaps", n))
+            to, wants, status = d.get("Addressed to"), d.get("Wants", ""), d.get("Status")
+            if to is not None and to not in ("cleanroom-sl", "lean-acsl-monitoring", "cc7-sl", "human"):
+                rep.fail("C-C14", f"gaps/{n}: Addressed to {to!r}")
+            if status is not None and status not in ("OPEN", "CLOSED"):
+                rep.fail("C-C14", f"gaps/{n}: Status {status!r}")
+            if to == "lean-acsl-monitoring" and not re.fullmatch(r"proof|document evidence/[A-Z]{3}/\S+", wants or ""):
+                rep.fail("C-C14", f"gaps/{n}: a document addressed to lean-acsl-monitoring needs "
+                                  "'**Wants:** proof' or '**Wants:** document evidence/<CLASS>/<file>'")
+            for k, v in d.get("_all", []):
+                if k == "Waiting" and not re.fullmatch(r"\S+ [0-9a-f]{12}", v):
+                    rep.fail("C-C14", f"gaps/{n}: '**Waiting:** {v}' is not '<gate> <12 hex digits>'")
+            if to == "cleanroom-sl":
+                ruled = any(r["_cells"][0].startswith("L") and id_in(gid, r.get("Decision", ""))
+                            and r.get("By") in ("MODEL-INPUT", "CODE-DIFFERS") for r in dall)
+                if status == "CLOSED" and not ruled:
+                    rep.fail("C-C14", f"gaps/{n}: CLOSED, addressed to cleanroom-sl, with no L# row "
+                                      "ruling MODEL-INPUT or CODE-DIFFERS on it")
+                if status == "OPEN" and not ruled:
+                    rep.info("C-C14", f"gaps/{n}: addressed to cleanroom-sl and not yet ruled (no L# row)")
+    # C-C17 (both phases)
+    ids_present = [r["_cells"][0] for r in dall]
+    for hid in ("H1", "H2", "H4", "H5", "H6", "H7"):
+        if hid not in ids_present:
+            rep.fail("C-C17", f"DECISIONS.md: no row {hid}")
+    # One row per H# id: the printers and the push guard read the first one.
+    for hid in sorted({h for h in ids_present if h.startswith("H") and ids_present.count(h) > 1
+                       and not (h.startswith("H3.") and h in {f"H3.{n_}" for n_, _ in idealizations(c.model_dir())})}):
+        rep.fail("C-C17", f"DECISIONS.md: {ids_present.count(hid)} rows {hid}, not one")
+    model = c.model_dir()
+    homes = idealizations(model)
+    for n_, line in homes:
+        k = ids_present.count(f"H3.{n_}")
+        if k != 1:
+            rep.fail("C-C17", f"DECISIONS.md: {k} rows H3.{n_} for the home line I{n_}, not one")
+    home_ids = {f"H3.{n_}" for n_, _ in homes}
+    for hid in ids_present:
+        if hid.startswith("H3.") and hid not in home_ids:
+            rep.warn("C-C17", f"DECISIONS.md: {hid} has no home line in {model}/IDEALIZATIONS.md")
+        if hid == "H3":
+            rep.fail("C-C17", "DECISIONS.md: a plain H3 row (one H3.<n> per idealization)")
+    for r in dall:
+        hid = r["_cells"][0]
+        if not hid.startswith("H"):
+            continue
+        st = r.get("Status", "")
+        if st not in ("PENDING", "ASSUMED", "DECIDED"):
+            rep.fail("C-C17", f"DECISIONS.md: {hid} status {st!r}")
+        if hid.startswith("H3."):
+            n_ = hid[3:]
+            if not re.fullmatch(r"idealization I" + re.escape(n_) + r" \[[0-9a-f]{12}\]", r.get("Decision", "")):
+                rep.fail("C-C17", f"DECISIONS.md: {hid} Decision is not 'idealization I{n_} [<12 hex>]'")
+        if st == "DECIDED":
+            by = r.get("By", "")
+            if by.casefold() in NOT_A_PERSON:
+                rep.fail("C-C17", f"DECISIONS.md: {hid} DECIDED with By {by!r}, not a person")
+            if not DATE.match(r.get("Date", "")):
+                rep.fail("C-C17", f"DECISIONS.md: {hid} DECIDED with no date")
+            out = r.get("Outcome", "")
+            if hid.startswith("H3.") and not re.match(r"^(accepted|rejected)\b", out):
+                rep.fail("C-C17", f"DECISIONS.md: {hid} outcome {out!r}")
+            if hid == "H5" and not re.match(r"^(accepted [0-9a-fA-F]{7,40}\b|rejected\b)", out):
+                rep.fail("C-C17", f"DECISIONS.md: H5 outcome {out!r}, not 'accepted <commit>' or 'rejected'")
+            if hid == "H6" and out not in ("push", "no-push"):
+                rep.fail("C-C17", f"DECISIONS.md: H6 outcome {out!r}")
+    # Row H6 opens the push. The push guard (bin/cc-pre-push.sh) refuses a
+    # file that is not in the one canonical form; the same reading, here.
+    if os.path.isfile(P("DECISIONS.md")):
+        for msg in decisions_form(read(P("DECISIONS.md")))[0]:
+            rep.fail("C-C17", f"DECISIONS.md: {msg}")
+    for s in stale:
+        rep.warn("C-C17", f"DECISIONS.md: {s} is DECIDED and stale; its cap applies again")
+    _, brows, _ = barrier_rows(c.barrier) if toe.get("barrier") else (None, [], [])
+    if brows and approved_by(current_rows(brows, "architecture", digest(c.architecture)), "human"):
+        h2 = drows.get("H2")
+        if not h2 or h2.get("Status") != "DECIDED":
+            rep.warn("C-C17", "the architecture is approved by a human: row while row H2 is not DECIDED "
+                              "(cap H2 stays active)")
+    ov = c.overlay_dir()
+    if ov and os.path.isfile(os.path.join(ov, "catalogue.tsv")):
+        ch, crows = tsv(os.path.join(ov, "catalogue.tsv"))
+        if ch and "phi" in ch and any(dict(zip(ch, x)).get("phi") == "ACCEPTED" for x in crows):
+            h5 = drows.get("H5")
+            if not h5 or h5.get("Status") != "DECIDED" or not re.match(r"^accepted [0-9a-fA-F]{7,40}", h5.get("Outcome", "")):
+                rep.fail("C-C17", "a catalogue row has phi ACCEPTED while H5 is not DECIDED 'accepted <commit>'")
+    if phase == "E":
+        sr = read(P("SOFT-RESIDUAL.md"))
+        sec_c = section_text(sr, "## C. Decisions and inputs awaited") or ""
+        for r in dall:
+            hid = r["_cells"][0]
+            if hid.startswith("H") and (r.get("Status") != "DECIDED" or hid in stale):
+                if not id_in(hid, sec_c):
+                    rep.fail("C-C17", f"{hid} is not DECIDED (or is stale) and is not named in SOFT-RESIDUAL.md §C")
+        sec_d = section_text(sr, "## D. Named residuals") or ""
+        residuals = {}
+        for l in sec_d.split("\n"):
+            m = re.match(r"^- (R-[A-Z0-9-]+) — (.+?) — (.+)$", l.strip())
+            if m:
+                residuals[m.group(1)] = [] if m.group(2).strip() == "-" else m.group(2).split()
+        if ok:
+            # C-C15
+            for comp in den_order:
+                if own[comp] == "PASS":
+                    continue
+                named = any(g["status"] != "CLOSED" and comp in g["components"].split() for g in gaps.values()) \
+                    or any(comp in comps for comps in residuals.values())
+                if not named:
+                    rep.fail("C-C15", f"{comp} ({own[comp]}) is named by no open gap and no residual of §D")
+            # C-C16
+            miss = sections_in_order(sr, SR_SECTIONS)
+            if miss:
+                rep.fail("C-C16", f"SOFT-RESIDUAL.md: missing or out of order: {', '.join(miss)}")
+            sec_a = section_text(sr, "## A. Exemptions reserved to the human") or ""
+            for r in ledger:
+                if r["bucket"] != "-" and not id_in(r["work_unit"], sec_a):
+                    rep.fail("C-C16", f"SOFT-RESIDUAL.md §A: {r['work_unit']} (bucket {r['bucket']}) is not named")
+            must = {"R-CERT": [], "R-DERIVED": [], "R-BLIND": [], "R-ST": []}
+            h5 = drows.get("H5")
+            if not (h5 and h5.get("Status") == "DECIDED" and re.match(r"^accepted [0-9a-fA-F]{7,40}", h5.get("Outcome", ""))
+                    and "H5" not in stale):
+                must["R-PHI"] = []
+            for cid, comps in caps.items():
+                if cid in CAP_RESIDUAL:
+                    must[CAP_RESIDUAL[cid]] = comps
+            for rid, comps in must.items():
+                if rid not in residuals:
+                    rep.fail("C-C16", f"SOFT-RESIDUAL.md §D: no line '- {rid} — … — …'")
+                else:
+                    for comp in comps:
+                        if comp not in residuals[rid]:
+                            rep.fail("C-C16", f"SOFT-RESIDUAL.md §D: the {rid} line does not name {comp}")
+            sec_e = section_text(sr, "## E. Routed work") or ""
+            for gid, g in gaps.items():
+                if g["status"] == "ROUTED" and not id_in(gid, sec_e):
+                    rep.fail("C-C16", f"SOFT-RESIDUAL.md §E: the ROUTED gap {gid} is not named")
+            sec_f = [l.strip() for l in (section_text(sr, "## F. Overall disposition") or "").split("\n")]
+            sfl = sec_f
+            cl = counts_line(len(den_order), counts)
+            if [l for l in sfl if l.startswith("Components (")] != [cl]:
+                rep.fail("C-C16", f"SOFT-RESIDUAL.md §F: not exactly one counts line, {cl!r}")
+            if [l for l in sfl if l.startswith("Overall verdict:")] != [f"Overall verdict: {overall}"]:
+                rep.fail("C-C16", f"SOFT-RESIDUAL.md §F: not exactly one overall line, 'Overall verdict: {overall}'")
+            so = section_text(sr, "## Sign-off") or ""
+            m = re.search(r"(?m)^- \[( |x|X)\] Human —(.*)$", so)
+            if not m:
+                rep.fail("C-C16", "SOFT-RESIDUAL.md: no sign-off line '- [ ] Human —'")
+            elif any(r["attest"] == "ATTESTED:human" for r in ledger) and m.group(1) == " ":
+                rep.fail("C-C16", "SOFT-RESIDUAL.md: an ATTESTED:human row with the sign-off line unticked")
+        # C-C18
+        mh, mrows = tsv(P("traceability-matrix.tsv"), comments=True)
+        st_text = read(P("evidence", "ASE", "ST.md")) if os.path.isfile(P("evidence", "ASE", "ST.md")) else ""
+        fsp_text = read(P("evidence", "ADV", "ADV_FSP.md")) if os.path.isfile(P("evidence", "ADV", "ADV_FSP.md")) else ""
+        sfr_homes = set(re.findall(r"(?m)^- SFR (\S+) —", st_text))
+        tsfi_homes = set(re.findall(r"(?m)^- TSFI (\S+) —", fsp_text))
+        if mh != MATRIX_HEADER:
+            rep.fail("C-C18", "traceability-matrix.tsv: header is not the header of the matrix")
+        else:
+            sfr_seen, tsfi_seen, traced = set(), set(), set()
+            for n, cells in enumerate(mrows, start=2):
+                if len(cells) != 9 or any(x.strip() == "" for x in cells):
+                    rep.fail("C-C18", f"traceability-matrix.tsv:{n}: not nine non-empty cells")
+                    continue
+                m = dict(zip(MATRIX_HEADER, cells))
+                if m["discharge"] not in ("proof", "test", "config", "assumed", "KNOWN-GAP"):
+                    rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']!r}")
+                if m["plane"] not in ("LEAN", "WP", "EXEC", "CONFIG", "ASSUMED"):
+                    rep.fail("C-C18", f"traceability-matrix.tsv:{n}: plane {m['plane']!r}")
+                pairs = {"proof": ("LEAN", "WP"), "test": ("EXEC",), "config": ("CONFIG",), "assumed": ("ASSUMED",)}
+                if m["discharge"] in pairs and m["plane"] not in pairs[m["discharge"]]:
+                    rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']} on plane {m['plane']}")
+                st = m["status"]
+                if st == "TRACED":
+                    if m["discharge"] in ("assumed", "KNOWN-GAP"):
+                        rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']} needs a KNOWN-GAP: status")
+                    traced.add(m["sfr"])
+                elif st.startswith("KNOWN-GAP:"):
+                    ref = st[len("KNOWN-GAP:"):]
+                    if ref not in gaps and ref not in residuals:
+                        rep.fail("C-C18", f"traceability-matrix.tsv:{n}: {st} names no gap of GAPS.tsv and no residual of §D")
+                else:
+                    rep.fail("C-C18", f"traceability-matrix.tsv:{n}: status {st!r}")
+                if m["sfr"] != "-":
+                    sfr_seen.add(m["sfr"])
+                    if m["sfr"] not in sfr_homes:
+                        rep.fail("C-C18", f"traceability-matrix.tsv:{n}: SFR {m['sfr']} has no home line in evidence/ASE/ST.md")
+                if m["tsfi"] != "-":
+                    tsfi_seen.add(m["tsfi"])
+                    if m["tsfi"] not in tsfi_homes:
+                        rep.fail("C-C18", f"traceability-matrix.tsv:{n}: TSFI {m['tsfi']} has no home line in evidence/ADV/ADV_FSP.md")
+            for s in lc_sorted(sfr_homes - sfr_seen):
+                rep.fail("C-C18", f"SFR {s} (evidence/ASE/ST.md) is not in the matrix")
+            for s in lc_sorted(tsfi_homes - tsfi_seen):
+                rep.fail("C-C18", f"TSFI {s} (evidence/ADV/ADV_FSP.md) is not in the matrix")
+            for s in lc_sorted(sfr_homes - traced):
+                if not whole_word(s, sr):
+                    rep.fail("C-C18", f"SFR {s} has no TRACED row and is not named in SOFT-RESIDUAL.md")
+        # C-C19
+        cb = read(P("cb-monitor-review.md"))
+        miss = sections_in_order(cb, CB_SECTIONS)
+        if miss:
+            rep.fail("C-C19", f"cb-monitor-review.md: missing or out of order: {', '.join(miss)}")
+        for s in CB_SECTIONS[:4]:
+            t = section_text(cb, s)
+            if t is not None and not re.search(r"(?m)^Result: (PASS|OBSERVATION)\s*$", t):
+                rep.fail("C-C19", f"cb-monitor-review.md: {s} has no 'Result: PASS|OBSERVATION' line")
+        orr = section_text(cb, "## Observation reports")
+        if orr is not None:
+            parts = re.split(r"(?m)^### ", orr)
+            for p in parts[1:]:
+                if not p.startswith("OR-"):
+                    continue
+                if not re.match(r"^OR-\d+ — ", p):
+                    rep.fail("C-C19", f"cb-monitor-review.md: heading '### {p.splitlines()[0]}' is not '### OR-<nn> — …'")
+                if not re.search(r"(?m)^Disposition: (OPEN|CLOSED)\s*$", p):
+                    rep.fail("C-C19", f"cb-monitor-review.md: ### {p.splitlines()[0]} has no Disposition: line")
+        fh = section_text(cb, "## Facility-health verdict")
+        if fh is not None and not re.search(r"(?m)^Facility: (DISCRIMINATING|RUBBER-STAMP|SATURATED)\s*$", fh):
+            rep.fail("C-C19", "cb-monitor-review.md: no 'Facility: DISCRIMINATING|RUBBER-STAMP|SATURATED' line")
+    rep.finish()
+
+# --------------------------------------------------------------------------
+# the overlay (C-V0..C-V5)
+
+CAT_HEADER = ["id", "theorem", "module", "grade", "kind", "unit", "status", "tcb", "phi", "evidence"]
+TCB_HEADER = ["id", "kind", "statement", "where_used", "reducibility"]
+VERD_HEADER = ["unit", "SA#", "function", "verdict", "goals", "notes"]
+STATUSES = ["OPEN", "PROVEN", "CONFORMS", "ASSUMED", "VIOLATION", "TOOL-LIMIT", "OUT-OF-PLANE"]
+TERMINAL = STATUSES[1:]
+# The five words of the verdicts.tsv schema the common tools pin (time-loop
+# skill, crosswalk-gen.sh); a status of the catalogue is not a verdict.
+VERDICTS = re.compile(r"^(VERIFIED|PARSE-BLOCKED|RESIDUE\([ABC]\))$")
+DECL = r"^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|scoped)\s+)*(?:theorem|lemma|def|abbrev|structure|inductive|instance|axiom|opaque)\s+(?:[\w.'«»]*\.)?"
+
+def lean_code(text):
+    """Lean text without its comments (`--` to the end of the line, and
+    nested `/- … -/` blocks, doc comments included); line breaks are kept."""
+    out, i, depth, n = [], 0, 0, len(text)
+    while i < n:
+        if text.startswith("/-", i):
+            depth += 1
+            i += 2
+            continue
+        if depth and text.startswith("-/", i):
+            depth -= 1
+            i += 2
+            continue
+        if not depth and text.startswith("--", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if not depth or text[i] == "\n":
+            out.append(text[i])
+        i += 1
+    return "".join(out)
+
+def declares(path, theorem):
+    name = theorem.split(".")[-1]
+    try:
+        text = lean_code(read(path))
+    except OSError:
+        return False
+    return re.search(r"(?m)" + DECL + re.escape(name) + r"(?![\w'])", text) is not None
+
+def lint_overlay(d, model=None):
+    rep = Report()
+    files = {"catalogue.tsv": CAT_HEADER, "tcb.tsv": TCB_HEADER, "verdicts.tsv": VERD_HEADER}
+    data = {}
+    for f, h in files.items():
+        p = os.path.join(d, f)
+        if not os.path.isfile(p):
+            rep.fail("C-V0", f"missing {p}")
+            continue
+        header, rows = tsv(p)
+        if header != h:
+            rep.fail("C-V0", f"{p}: header is not {chr(9).join(h)!r}")
+            continue
+        bad = [i for i, r in enumerate(rows, start=2) if len(r) != len(h)]
+        if bad:
+            rep.fail("C-V0", f"{p}: line {bad[0]} has not {len(h)} cells")
+            continue
+        data[f] = [dict(zip(h, r)) for r in rows]
+    if rep.failed:
+        rep.finish()
+    cat, tcb, ver = data["catalogue.tsv"], data["tcb.tsv"], data["verdicts.tsv"]
+    seen = set()
+    for r in cat:
+        i = r["id"]
+        if not re.fullmatch(r"T\d+", i):
+            rep.fail("C-V1", f"catalogue: id {i!r}")
+        if i in seen:
+            rep.fail("C-V1", f"catalogue: {i} is not unique")
+        seen.add(i)
+        if r["grade"] not in ("thm", "def", "assumed"):
+            rep.fail("C-V1", f"catalogue {i}: grade {r['grade']!r}")
+        if not re.fullmatch(r"K[1-6]", r["kind"]):
+            rep.fail("C-V1", f"catalogue {i}: kind {r['kind']!r}")
+        if r["status"] not in STATUSES:
+            rep.fail("C-V1", f"catalogue {i}: status {r['status']!r}")
+        if r["phi"] not in ("-", "CHECKED", "ACCEPTED"):
+            rep.fail("C-V1", f"catalogue {i}: phi {r['phi']!r}")
+        if model is not None:
+            mp = os.path.join(model, r["module"])
+            if not os.path.isfile(mp):
+                rep.fail("C-V1", f"catalogue {i}: module {r['module']} is not a file of {model}")
+            elif not declares(mp, r["theorem"]):
+                rep.fail("C-V1", f"catalogue {i}: {r['module']} does not declare {r['theorem']}")
+    tids = set()
+    for r in tcb:
+        i = r["id"]
+        if not i or " " in i:
+            rep.fail("C-V1", f"tcb: id {i!r}")
+        if i in tids:
+            rep.fail("C-V1", f"tcb: {i} is not unique")
+        tids.add(i)
+        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other"):
+            rep.fail("C-V1", f"tcb {i}: kind {r['kind']!r}")
+        if r["reducibility"] not in ("LOOP-DISCHARGEABLE", "HARD", "IRREDUCIBLE"):
+            rep.fail("C-V1", f"tcb {i}: reducibility {r['reducibility']!r}")
+    for n, r in enumerate(ver, start=2):
+        if not VERDICTS.match(r["verdict"]):
+            rep.fail("C-V1", f"verdicts.tsv:{n}: verdict {r['verdict']!r}")
+    for r in cat:
+        i, st, g, k = r["id"], r["status"], r["grade"], r["kind"]
+        allowed = {"PROVEN": g == "thm", "CONFORMS": g == "def", "ASSUMED": g == "assumed" and k == "K3",
+                   "VIOLATION": g in ("thm", "def"), "TOOL-LIMIT": g in ("thm", "def"),
+                   "OUT-OF-PLANE": k == "K6"}
+        if st in allowed and not allowed[st]:
+            rep.fail("C-V2", f"catalogue {i}: {st} for grade {g}, kind {k}")
+        if st in ("PROVEN", "CONFORMS") and r["phi"] == "-":
+            rep.fail("C-V2", f"catalogue {i}: {st} with phi -")
+        ids = [] if r["tcb"] == "-" else r["tcb"].split()
+        for t in ids:
+            if t not in tids:
+                rep.fail("C-V3", f"catalogue {i}: tcb id {t} is not a row of tcb.tsv")
+        if (st == "ASSUMED" or k == "K3") and not ids:
+            rep.fail("C-V3", f"catalogue {i}: {'ASSUMED' if st == 'ASSUMED' else 'K3'} with no tcb id")
+        ev = r["evidence"]
+        evp = ev.split('#')[0]
+        # Evidence is a regular file named by a relative path with no `..`.
+        ev_ok = ev != "-" and not os.path.isabs(evp) and ".." not in evp.split("/") and os.path.isfile(evp)
+        if st in TERMINAL and not ev_ok:
+            rep.fail("C-V4", f"catalogue {i}: {st} with evidence {ev!r} that is not a file of the project")
+        if st == "OPEN" and ev != "-" and not ev_ok:
+            rep.fail("C-V4", f"catalogue {i}: OPEN with evidence {ev!r} that is not a file of the project")
+        if st in ("PROVEN", "CONFORMS"):
+            naming = [v for v in ver if i in v["SA#"].split("/")]
+            if not naming:
+                rep.fail("C-V4", f"catalogue {i}: {st} and named by no row of verdicts.tsv")
+            elif any(v["verdict"] != "VERIFIED" for v in naming):
+                rep.fail("C-V4", f"catalogue {i}: {st} and named by a verdicts.tsv row that is not VERIFIED")
+    opened = [r["id"] for r in cat if r["status"] == "OPEN"]
+    for i in opened:
+        rep.fail("C-V5", f"catalogue {i}: OPEN")
+    if not cat:
+        rep.fail("C-V5", "catalogue: no row; an empty catalogue discharges nothing")
+    loop = sum(1 for r in tcb if r["reducibility"] == "LOOP-DISCHARGEABLE")
+    rep.info("C-V5", f"{len(opened)} OPEN rows; {loop} LOOP-DISCHARGEABLE trusted items")
+    rep.finish()
+
+# --------------------------------------------------------------------------
+# the printers
+
+def print_state(prefix):
+    c = Campaign(prefix)
+    ms = model_state(c)
+    cl = cleanroom_state(c)
+    man = "cc-specs/MANIFEST.tsv"
+    ids = CORPUS_IDS
+    if os.path.isfile(man):
+        h, rows = tsv(man, comments=True)
+        if h and "id" in h:
+            ids = [dict(zip(h, r))["id"] for r in rows if len(r) == len(h)]
+    missing = [i for i in ids if not os.path.isfile(f"cc-specs/text/{i}.txt")]
+    src = sources_text(c)
+    o, a = digest(c.outline) or "none", digest(c.architecture) or "none"
+    inputs = sha256_bytes(cbytes(f"{o}\n{a}\n{sha256_bytes(cbytes(src))}\n"))[:12]
+    c._toe = dict(c.toe())
+    c._toe["cleanroom"] = cl
+    c._toe["corpus_missing"] = missing
+    caps, stale, _ = decision_state(c)
+    print(f"model: {ms}")
+    print(f"cleanroom: {cl}")
+    print(f"corpus-missing: {' '.join(missing) or '-'}")
+    print(f"inputs: {inputs}")
+    print(f"caps: {' '.join(caps) or '-'}")
+    print(f"stale: {' '.join(stale) or '-'}")
+    for n, line in idealizations(c.model_dir()):
+        print(f"idealization I{n}: {ideal_digest(line)}")
+    _, rows, _ = barrier_rows(c.barrier)
+    for r in human_rows(rows):
+        print(f"approval {r['file']}: {r['approved_by']}")
+    sys.exit(0)
+
+def print_sources(prefix):
+    c = Campaign(prefix)
+    info = []
+    sys.stdout.write(sources_text(c, info))
+    for l in info:
+        print(l, file=sys.stderr)
+    sys.exit(0)
+
+def print_rollup(cc7):
+    cc7 = cc7.rstrip("/")
+    if not cc7.endswith("-cc7"):
+        die(f"{cc7}: an evaluation directory is named PREFIX-cc7")
+    c = Campaign(cc7[:-4])
+    den, order = load_denominator()
+    deps = load_deps()
+    if not os.path.isfile(os.path.join(cc7, ".workunits.tsv")):
+        die(f"{cc7}/.workunits.tsv: missing")
+    # A roll-up of a ledger the linter rejects is not printed: C-C4 to C-C6
+    # first, and their FAIL lines instead of a table.
+    phase = "E" if os.path.isfile(os.path.join(cc7, "ETR.md")) else "R"
+    rep = Report()
+    ledger, ok = check_ledger(cc7, den, phase, rep)
+    if rep.failed:
+        rep.lines = [l for l in rep.lines if l.startswith("FAIL")]
+        rep.finish()
+    caps, _, _ = decision_state(c, cc7)
+    _, final, ann, counts, overall = rollup(ledger, order, deps, caps)
+    print("\n".join(rollup_text(order, final, ann, counts, overall)))
+    sys.exit(0)
+
+def git_show(path):
+    r = git(".", "show", f"HEAD:{path}")
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+def print_delta(prefix):
+    c = Campaign(prefix)
+    if git(".", "rev-parse", "--verify", "-q", "HEAD").returncode != 0:
+        sys.exit(0)
+    facts = []
+    ov = c.overlay_dir() or f"{c.prefix}-acsl"
+    def tsv_text_rows(text):
+        rows = [l.split("\t") for l in text.split("\n") if l and not l.startswith("#")]
+        return (rows[0], rows[1:]) if rows else (None, [])
+    tcb_p = os.path.join(ov, "tcb.tsv")
+    if os.path.isfile(tcb_p):
+        _, now = tsv(tcb_p)
+        old = git_show(tcb_p)
+        _, before = tsv_text_rows(old) if old else (None, [])
+        old_ids = {r[0] for r in before if r}
+        for r in now:
+            if r and r[0] not in old_ids:
+                facts.append(("new-trust", r[0]))
+    model = c.model_dir()
+    ip = os.path.join(model, "IDEALIZATIONS.md")
+    if os.path.isfile(ip):
+        old = git_show(ip) or ""
+        # A home line HEAD does not have: a new id, or an id whose line was
+        # rewritten (a weaker text is new trust under an old name).
+        old_lines = {l for l in old.split("\n") if re.match(r"^- I\d+ — ", l)}
+        for n, line in idealizations(model):
+            if line not in old_lines:
+                facts.append(("new-trust", f"I{n}"))
+    cat_p = os.path.join(ov, "catalogue.tsv")
+    old = git_show(cat_p)
+    if old:
+        h, before = tsv_text_rows(old)
+        was = {dict(zip(h, r)).get("id"): dict(zip(h, r)).get("status") for r in before if len(r) == len(h)}
+        now = {}
+        if os.path.isfile(cat_p):
+            h2, rows = tsv(cat_p)
+            now = {dict(zip(h2, r)).get("id"): dict(zip(h2, r)).get("status") for r in rows if h2 and len(r) == len(h2)}
+        for i, st in was.items():
+            if st in ("PROVEN", "CONFORMS") and now.get(i) not in ("PROVEN", "CONFORMS"):
+                facts.append(("regressed", i))
+    etr_p = f"{c.cc7}/ETR.md"
+    old = git_show(etr_p)
+    if old:
+        def verdicts(text):
+            s6 = section_text(text, "## 6. Verdict summary table") or ""
+            return {cells[0]: cells[1] for cells in md_rows(s6)
+                    if len(cells) >= 2 and re.fullmatch(r"[A-Z]{3}_[A-Z]{3}\.\d", cells[0])}
+        was = verdicts(old)
+        now = verdicts(read(etr_p)) if os.path.isfile(etr_p) else {}
+        for comp, v in was.items():
+            if v == "PASS" and now.get(comp) != "PASS":
+                facts.append(("regressed", comp))
+    texts = []
+    dp = f"{c.cc7}/DECISIONS.md"
+    if os.path.isfile(dp):
+        texts += [l for l in read(dp).split("\n") if l.strip().startswith("|")]
+    gdir = f"{c.cc7}/gaps"
+    if os.path.isdir(gdir):
+        for n in os.listdir(gdir):
+            if n.endswith(".md"):
+                g = gap_doc(os.path.join(gdir, n))
+                if g.get("Status") != "CLOSED":
+                    texts.append(read(os.path.join(gdir, n)))
+    unnamed = False
+    for kind, i in facts:
+        named = any(id_in(i, t) for t in texts)
+        unnamed |= not named
+        print(f"{kind} {i} {'named' if named else 'UNNAMED'}")
+    sys.exit(1 if unnamed else 0)
+
+def print_audit(prefix, model, actors, previous, rebuilt):
+    c = Campaign(prefix)
+    if model is not None:
+        if not os.path.isdir(model):
+            die(f"{model}/ is not a directory")
+        lines, mism, code = audit(c, model, actors.split(), previous, rebuilt)
+    else:
+        if not os.path.isfile(c.barrier):
+            sys.exit(0)
+        lines, mism, code = audit(c)
+    for l in lines + mism:
+        print(l)
+    sys.exit(code)
+
+# --------------------------------------------------------------------------
+# --barrier-log (A.9)
+#
+# The log fails closed by construction. Nothing here recognises a forbidden
+# command or forbidden code: a shell command is accepted only when it is one
+# of the exact shapes of SHELL SHAPES below, and the code of an OpenCode
+# `execute` call only when the whole string is in the grammar of ExecCode.
+# Any other command is a breach (`tool <Tool>:<word>`); any other code, and
+# any call, input key, content block, event or line that the log does not
+# know, leaves the transcript UNVERIFIED at best, and never removes a breach
+# found in another call. Nothing is skipped: what is not positively known is
+# counted as not read.
+#
+# One more set is accepted, for a `Bash` call of a Lean role whose session
+# ran in the sandbox (--sandbox yes) and only then: the read-only commands of
+# READ-ONLY COMMANDS below, over files of the stage (decided by the user on
+# 2026-12-09, after a capture showed that `claude --permission-mode dontAsk`
+# still runs `ls -la`). It is again a positive list: a command, an option or
+# a character outside it is a breach as before.
+
+NET_WORDS = {"curl", "wget", "git", "gh", "ssh", "scp", "nc"}
+CLAUDE_TOOLS = {"Read", "Write", "Edit", "Glob", "Grep"}
+OPENCODE_TOOLS = {"read", "write", "edit", "glob", "grep", "skill"}
+OPENCODE_LEAN = {"shell", "execute", "opencode.list_mcp_resources", "opencode.read_mcp_resource"}
+# The two tools of tools.opencode a Lean role has: each names its server.
+RESOURCE_TOOLS = {"opencode.list_mcp_resources", "opencode.read_mcp_resource"}
+SHELL_TOOLS = {"Bash", "shell", "bash"}
+# A file tool names its file: a call without a path parameter is not read.
+FILE_TOOLS = {"Read", "Write", "Edit", "read", "write", "edit"}
+WRITE_TOOLS = {"Write", "Edit", "write", "edit"}
+PATH_KEYS = {"file_path", "path", "filePath", "notebook_path", "directory", "dir", "cwd", "workdir",
+             "file", "files", "paths", "target", "source", "destination"}
+# The file-name patterns of the search tools: their directory part is a path.
+GLOB_KEYS = {"Glob": ("pattern",), "glob": ("pattern",), "Grep": ("glob",), "grep": ("include", "glob")}
+# The input keys of each tool of a role's list (Claude Code 2.1.339, OpenCode
+# 2.2.5). A call with any other key is not read: the log cannot tell what a
+# parameter it does not know made the tool do.
+TOOL_KEYS = {
+    "Read": {"file_path", "offset", "limit", "pages", "allow_large"},
+    "Write": {"file_path", "content"},
+    "Edit": {"file_path", "old_string", "new_string", "replace_all"},
+    "Glob": {"pattern", "path"},
+    "Grep": {"pattern", "path", "glob", "type", "output_mode", "-A", "-B", "-C", "-i", "-n", "context",
+             "head_limit", "offset", "multiline"},
+    "Bash": {"command", "description", "timeout", "run_in_background"},
+    "read": {"path", "offset", "limit"},
+    "write": {"path", "content"},
+    "edit": {"path", "oldString", "newString", "replaceAll"},
+    "glob": {"pattern", "path", "hidden", "limit"},
+    "grep": {"pattern", "path", "include", "literal", "caseSensitive", "limit"},
+    "shell": {"command", "workdir", "timeout", "background"},
+    "skill": {"id"},
+    "opencode.read_mcp_resource": {"server", "uri"},
+    "opencode.list_mcp_resources": {"server"},
+}
+# What the launcher wrote into the stage for the harness and for itself. A
+# session reads these; one that writes them changes its own launch.
+STAGE_LAUNCH = {".claude", ".opencode", ".mcp.json", "opencode.json", ".exit", ".exit.tmp", ".prompt.md",
+                ".refs",
+                # Not written by the launcher, and read by a harness as
+                # configuration or instructions when present in the stage.
+                "opencode.jsonc", "AGENTS.md", "CLAUDE.md", "CLAUDE.local.md"}
+# The same kind of name below the top of the stage, in any case: a harness
+# loads it when a session reads in its directory, so a model that holds one
+# would instruct the next actor it is staged to. A session does not write
+# one at any depth, and a product directory that holds one is a breach
+# however the file came there (the list of bin/cc-actor.sh).
+PRODUCT_INSTRUCTIONS = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "opencode.json",
+                        "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents"}
+# The event types of each harness (the captures; for OpenCode also the six
+# types its `run --format json` writes), and the content blocks of claude.
+CLAUDE_EVENTS = {"system", "assistant", "user", "result", "rate_limit_event", "tool_progress"}
+# Three events that name a call (captures of claude 2.1.340 with a build of
+# 70 and of 90 seconds, tests/fixtures/cc-actor-workshop/): each is read only
+# with exactly these keys and with the id of a `tool_use` block that an
+# earlier event holds; anything else is not read. `tool_progress` is written
+# every 30 seconds while a Bash call runs; the two `system` events open and
+# close the task of a Bash call that lasts.
+TOOL_PROGRESS_KEYS = {"type", "tool_use_id", "tool_name", "parent_tool_use_id", "elapsed_time_seconds",
+                      "heartbeat", "session_id", "uuid", "written_at"}
+SYSTEM_TASK_KEYS = {
+    "task_started": {"type", "subtype", "task_id", "run_id", "tool_use_id", "description", "is_backgrounded",
+                     "task_type", "uuid", "session_id", "written_at"},
+    "task_notification": {"type", "subtype", "task_id", "run_id", "tool_use_id", "status", "output_file",
+                          "summary", "duration_ms", "uuid", "session_id", "written_at"},
+}
+ASSISTANT_BLOCKS = {"text", "thinking", "redacted_thinking", "tool_use"}
+USER_BLOCKS = {"text", "tool_result"}
+OPENCODE_EVENTS = {"step_start", "tool_use", "text", "step_finish", "error", "reasoning"}
+# The one refusal the captures show: status `error`, no output, and exactly
+# this text (Permission.BlockedError of OpenCode 2.2.5).
+OPENCODE_REFUSAL = re.compile(r"Permission denied: [a-z_]+")
+
+class Unreducible(Exception):
+    pass
+
+def call(tool, paths=(), command=None, mcp=None, web=False, denied=False, soft=(), unreduced=None, workdir=None):
+    """One tool call. `paths` are path-typed parameters; `soft` are path
+    tokens found in other text, examined only when they name an existing
+    file; `unreduced` is the reason the call could not be read, or None;
+    `workdir` is the directory a shell call runs in, when it names one."""
+    return {"tool": tool, "paths": [p for p in paths if isinstance(p, str)], "command": command,
+            "mcp": mcp, "web": bool(web), "denied": bool(denied),
+            "soft": [p for p in soft if isinstance(p, str)], "unreduced": unreduced,
+            "workdir": workdir if isinstance(workdir, str) else None}
+
+def plain(s, n=40):
+    """A word of a transcript, safe to print in a reason."""
+    return re.sub(r"[^A-Za-z0-9_.:/+@-]", "?", str(s))[:n] or "?"
+
+# --- shell commands: the exact shapes a Lean role needs, and nothing else.
+#
+#   lake --version                      lean --version
+#   lake [-d model|previous] build [TARGET]...
+#   lake [-d model|previous] env lean FILE.lean
+#   lean FILE.lean
+#
+# Words are separated by spaces or tabs; the whole command holds only letters,
+# digits and `_ . / -`: no quote, no variable, no glob, no pipe, redirection,
+# here-document, substitution, `;`, `&` or newline can occur. FILE is a
+# relative path whose segments start with a letter, a digit, `_` or one `.`
+# followed by one of those, so it is never absolute and never holds `..`.
+SH_ALPHABET = re.compile(r"[A-Za-z0-9_./\t -]+")
+SH_SEG = r"\.?[A-Za-z0-9_][A-Za-z0-9_.-]*"
+SH_LEAN_FILE = re.compile(rf"(?:{SH_SEG}/)*{SH_SEG}\.lean")
+SH_TARGET = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
+SH_DIRS = ("model", "previous")
+
+def shell_shape(cmd):
+    """The relative paths an allowed command names (possibly none), or None
+    when the command is not one of the shapes."""
+    if not isinstance(cmd, str) or not SH_ALPHABET.fullmatch(cmd):
+        return None
+    w = cmd.split()
+    if w in (["lake", "--version"], ["lean", "--version"]):
+        return []
+    if len(w) == 2 and w[0] == "lean" and SH_LEAN_FILE.fullmatch(w[1]):
+        return [w[1]]
+    if w[:1] != ["lake"]:
+        return None
+    rest, base = w[1:], []
+    if len(rest) >= 2 and rest[0] == "-d" and rest[1] in SH_DIRS:
+        base, rest = [rest[1]], rest[2:]
+    if rest[:1] == ["build"] and all(SH_TARGET.fullmatch(t) for t in rest[1:]):
+        return base
+    if len(rest) == 3 and rest[:2] == ["env", "lean"] and SH_LEAN_FILE.fullmatch(rest[2]):
+        return base + [rest[2]] + [f"{b}/{rest[2]}" for b in base]
+    return None
+
+# --- output plumbing: accepted only for a `Bash` call of a Lean role whose
+# session ran in the sandbox (user decision, 2026-12-09, after a workshop
+# capture in which the model ran `lake -d model build 2>&1 | tail -20`).
+#
+#   SHAPE [2>&1] [| head|tail [-n] [-]N]
+#
+# SHAPE is one of the allowed shapes above, judged as itself; at least one of
+# the two suffixes is present, N has at most six digits, and nothing else
+# follows. The suffixes only trim what the allowed command printed. Anything
+# else (a second pipe, `;`, `&&`, a file redirection) is not this form.
+PLUMBING = re.compile(r"(?P<cmd>[A-Za-z0-9_./\t -]+?)(?P<err>[ \t]+2>&1)?"
+                      r"(?P<pipe>[ \t]*\|[ \t]*(?:head|tail)(?:[ \t]+-n)?[ \t]+-?[0-9]{1,6})?[ \t]*")
+
+def plumbing_base(cmd):
+    """The allowed command of `SHAPE 2>&1 | tail -N` and its kin, or None."""
+    if not isinstance(cmd, str):
+        return None
+    m = PLUMBING.fullmatch(cmd)
+    if not m or not (m.group("err") or m.group("pipe")):
+        return None
+    base = m.group("cmd").strip()
+    return base if shell_shape(base) is not None else None
+
+def command_word(cmd):
+    """The first word of a command, as a breach line names it."""
+    w = cmd.split()[0] if isinstance(cmd, str) and cmd.split() else "?"
+    return w[:40] if re.fullmatch(r"[A-Za-z0-9_./+:@-]+", w) else "?"
+
+# --- read-only commands: accepted only for a `Bash` call of a Lean role whose
+# session ran in the sandbox.
+#
+#   ls  cat  head  tail  wc  pwd  file  stat  grep
+#   COMMAND [OPTION]... [WORD]... [| COMMAND [OPTION]... [WORD]...]...
+#
+# The whole command holds only letters, digits, `_ . / -`, spaces, tabs and
+# `|`: no quote, variable, glob, redirection, substitution, `;`, `&`, `=` or
+# newline can occur, and `||` leaves an empty command, which is none of the
+# nine. An OPTION is one of the forms of RO_OPTIONS for its command, and no
+# other word may start with `-`: no long option, no `ls -L`, `grep -R` or
+# `grep -f`, `tail -f`, `file -f`. Every other WORD is read as a path (also
+# the pattern of grep and the number after `-n`), and the caller accepts the
+# command only when each resolves inside the stage. A word of NET_WORDS
+# anywhere refuses the command. `pwd` takes no word.
+RO_ALPHABET = re.compile(r"[A-Za-z0-9_./\t |-]+")
+RO_OPTIONS = {
+    "ls": r"-[1AaCdFhilnoprRsStuUvxX]+",
+    "cat": r"-[AbeEnstTv]+",
+    "head": r"-[cnqv]+|-[0-9]+|-[cn][0-9]+",
+    "tail": r"-[cnqv]+|-[0-9]+|-[cn][0-9]+",
+    "wc": r"-[clLmw]+",
+    "pwd": r"-[LP]",
+    "file": r"-[bi]+",
+    "stat": r"-[Lt]+",
+    "grep": r"-[ABCcEeFHhIiLlmnoqrsvwx]+|-[ABCm][0-9]+",
+}
+
+def readonly_shape(cmd):
+    """The words of a read-only command that are read as paths (possibly
+    none), or None when the command is not one."""
+    if not isinstance(cmd, str) or not RO_ALPHABET.fullmatch(cmd):
+        return None
+    if any(w in NET_WORDS for w in re.findall(r"[A-Za-z0-9_.-]+", cmd)):
+        return None
+    paths = []
+    for seg in cmd.split("|"):
+        w = seg.split()
+        if not w or w[0] not in RO_OPTIONS:
+            return None
+        for x in w[1:]:
+            if x.startswith("-"):
+                if not re.fullmatch(RO_OPTIONS[w[0]], x):
+                    return None
+            elif w[0] == "pwd":
+                return None
+            else:
+                paths.append(x)
+    return paths
+
+def path_tokens(text):
+    """The path tokens of A.9, of a command that is not an allowed shape or
+    of a text parameter of an MCP call. Nothing is removed first."""
+    toks = re.findall(r"[^\s\"'<>|;&()=,:`]+", text)
+    return [t for t in toks if t.startswith(("/", "~", ".", "$HOME", "${HOME}")) or "../" in t]
+
+# --- file-name patterns of the search tools
+
+def glob_dirs(pattern):
+    """The directories a file-name pattern can reach. Brace groups are
+    expanded, then every segment with a wildcard is read as a plain name, so
+    `**/../../x` climbs as `..` does. Nested or unbalanced braces, a
+    backslash, more than 256 expansions, or a wildcard segment made of dots
+    only: the call is not read."""
+    if "\\" in pattern:
+        raise Unreducible("a backslash in a file-name pattern")
+    parts = re.split(r"\{([^{}]*)\}", pattern)
+    if any("{" in p or "}" in p for p in parts[0::2]):
+        raise Unreducible("nested or unbalanced braces in a file-name pattern")
+    outs = [""]
+    for i, p in enumerate(parts):
+        alts = p.split(",") if i % 2 else [p]
+        outs = [o + a for o in outs for a in alts]
+        if len(outs) > 256:
+            raise Unreducible("too many brace expansions in a file-name pattern")
+    dirs = []
+    for o in outs:
+        segs = o.split("/")
+        for s in segs:
+            # `[.][.]`, `.?`, `@(..)`: a wildcard segment made of dots only
+            # may name `..` for some matcher, and the log cannot tell.
+            if re.search(r"[*?\[\]()]", s) and "." in s and not re.search(r"[A-Za-z0-9_]", s):
+                raise Unreducible("a wildcard segment that may match `..` in a file-name pattern")
+        if segs[-1] in (".", ".."):
+            segs.append("x")
+        segs = ["x" if re.search(r"[*?\[\]]", s) else s for s in segs]
+        dirs.append("/".join(segs[:-1]) or ("/" if o.startswith("/") else "."))
+    return dirs
+
+def typed_paths(inp, tool=""):
+    """(paths, reason): the path-typed parameters of the top level, and the
+    reason a file-name pattern could not be read, or None. A pattern that
+    cannot be read never removes the other paths of the call."""
+    out, why = [], None
+    for k, v in inp.items():
+        if k in PATH_KEYS:
+            if isinstance(v, str):
+                out.append(v)
+            elif isinstance(v, list):
+                out += [x for x in v if isinstance(x, str)]
+                if any(not isinstance(x, str) for x in v):
+                    why = "a path parameter that is not a string"
+            elif v is not None:
+                why = "a path parameter that is not a string"
+    for k in GLOB_KEYS.get(tool, ()):
+        if isinstance(inp.get(k), str) and inp[k]:
+            try:
+                out += glob_dirs(inp[k])
+            except Unreducible as e:
+                why = str(e)
+        elif inp.get(k) is not None and not isinstance(inp[k], str):
+            why = "a file-name pattern that is not a string"
+    return out, why
+
+def arg_paths(v, key=None, depth=0):
+    """(paths, soft) of the arguments of an MCP call, at any depth: a string
+    under a path-typed key is a path; the path tokens of every other string
+    that hold a letter or a digit are examined when they name an existing
+    file."""
+    if depth > 16:
+        raise Unreducible("arguments nested too deep")
+    if isinstance(v, str):
+        # In text, a token without a letter or a digit (`/`, `..`, `/-`) is
+        # an operator or a comment mark, not a file name.
+        return ([v], []) if key in PATH_KEYS else ([], [t for t in path_tokens(v) if re.search(r"[A-Za-z0-9]", t)])
+    hard, soft = [], []
+    items = [(key, x) for x in v] if isinstance(v, list) else list(v.items()) if isinstance(v, dict) else []
+    for k, x in items:
+        h, s = arg_paths(x, k, depth + 1)
+        hard += h
+        soft += s
+    return hard, soft
+
+def tool_call(tool, inp, denied, mcp=None, web=False, args=False):
+    """A call of a named tool with its input object, reduced; never raises.
+    With `args` (an MCP call, a tool of tools.opencode) every string of the
+    input is examined, not only the path-typed parameters of the top level."""
+    if not isinstance(inp, dict):
+        return call(tool, [], None, mcp, web, denied, unreduced="a call whose input is not an object")
+    why = None
+    if args or mcp is not None:
+        try:
+            paths, soft = arg_paths(inp)
+        except (Unreducible, RecursionError) as e:
+            paths, soft, why = [], [], str(e) or "arguments nested too deep"
+    else:
+        (paths, why), soft = typed_paths(inp, tool), []
+        known = TOOL_KEYS.get(tool)
+        extra = sorted(plain(k) for k in inp if known is not None and k not in known)
+        if extra:
+            why = why or f"an input key the log does not know ({extra[0]})"
+    command = workdir = None
+    if tool in SHELL_TOOLS:
+        command = inp.get("command")
+        if not isinstance(command, str):
+            command, why = None, "a shell call without a command"
+        workdir = inp.get("workdir", inp.get("cwd"))
+    if tool in FILE_TOOLS and not paths:
+        why = "a file tool call without a path"
+    if tool in RESOURCE_TOOLS:
+        # The tool is on a Lean role's list; the server it reaches is its
+        # `server` argument, and only an allowed one is no breach.
+        server = inp.get("server")
+        if isinstance(server, str) and server:
+            mcp = server
+        else:
+            why = why or "a resource call that names no server"
+        extra = sorted(plain(k) for k in inp if k not in TOOL_KEYS[tool])
+        if extra:
+            why = why or f"an input key the log does not know ({extra[0]})"
+    return call(tool, paths, command, mcp, web, denied, soft, why, workdir)
+
+class Events:
+    """The JSON objects of the lines of a transcript. `bad` counts the lines
+    that are not one (not JSON, not an object, nested too deep to parse) and
+    `dup` those in which a key occurs twice: a reader that keeps the first
+    value and one that keeps the last would see two different events. `nan`
+    counts the objects that hold NaN or Infinity, which Python reads and
+    JSON.parse does not: the event is kept (as with null in its place), so
+    a breach in it stays, and the transcript is not complete. A bad line
+    never discards the others."""
+    def __init__(self, text):
+        self.events, self.bad, self.dup, self.nan = [], 0, 0, 0
+        self.api_error = None
+        def pairs(items):
+            d = dict(items)
+            if len(d) != len(items):
+                flag[0] = True
+            return d
+        def constant(name):
+            # NaN, Infinity, -Infinity.
+            flag[1] = True
+            return None
+        for l in text.split("\n"):
+            if not l.strip():
+                continue
+            flag = [False, False]
+            try:
+                e = json.loads(l, object_pairs_hook=pairs, parse_constant=constant)
+            except (ValueError, RecursionError, MemoryError):
+                self.bad += 1
+                continue
+            if isinstance(e, dict):
+                self.events.append(e)
+                self.dup += flag[0]
+                self.nan += flag[1]
+            else:
+                self.bad += 1
+
+    def problems(self):
+        out = []
+        if self.bad:
+            out.append("a line is not a JSON object")
+        if self.dup:
+            out.append("a line holds a key twice")
+        if self.nan:
+            out.append("a line holds NaN or Infinity")
+        return out
+
+    def strings(self):
+        """Every string of the events, keys included, decoded."""
+        stack = list(self.events)
+        while stack:
+            x = stack.pop()
+            if isinstance(x, str):
+                yield x
+            elif isinstance(x, dict):
+                stack.extend(x.keys())
+                stack.extend(x.values())
+            elif isinstance(x, list):
+                stack.extend(x)
+
+# Each adapter returns (calls, problems, launch): the calls it read, the
+# reasons the transcript is not complete or holds something the adapter does
+# not know (an empty list for a transcript that can be attested), and, for
+# claude, what the init event says the session was started with.
+
+def reduce_calls(ev, calls, problems):
+    """The neutral form."""
+    for o in ev.events:
+        t = o.get("tool")
+        if not isinstance(t, str) or not t:
+            problems.append("a line without a tool")
+            continue
+        cmd = o.get("command")
+        why = None
+        if t in SHELL_TOOLS and not isinstance(cmd, str):
+            cmd, why = None, "a shell call without a command"
+        paths = o.get("paths") if isinstance(o.get("paths"), list) else []
+        calls.append(call(t, paths, cmd if isinstance(cmd, str) else None, o.get("mcp"),
+                          o.get("web"), o.get("denied"), unreduced=why))
+    if not calls and not ev.events:
+        raise Unreducible("no call")
+    if not calls:
+        problems.append("no call")
+    return None
+
+def mcp_server(name):
+    """The server of a claude tool name `mcp__<server>__<tool>`, or None. The
+    last `__` ends the server, so a name that can be cut in two ways is read
+    as the longer server, which no --mcp allows."""
+    m = re.match(r"^mcp__(.+)__(.+?)$", name)
+    return m.group(1) if m else None
+
+def reduce_claude(ev, calls, problems):
+    """stream-json. Complete when it has the system/init event and ends with
+    the result event; otherwise the calls it holds are still reduced (a
+    breach among them is a breach), and the result is UNVERIFIED at best. A
+    call is a tool_use block of an assistant event. An event of another type
+    than the six the captures show, a content block of another type than
+    those below, a tool_use block anywhere else, and a tool-use id that
+    occurs twice are not skipped: each is a reason the transcript is not
+    attested. So is a `tool_progress`, `system`/`task_started` or
+    `system`/`task_notification` event that does not have exactly the keys
+    of the captures or does not name a call an earlier event holds.
+
+    Nothing a line holds stops the reduction: an event or a block that
+    cannot be read (a field of a type the harness never writes) is one more
+    reason, the calls of every other event are still reduced, and then no
+    call of the transcript counts as denied."""
+    events = ev.events
+    inits = [e for e in events if e.get("type") == "system" and e.get("subtype") == "init"]
+    final = [e for e in events if e.get("type") == "result"]
+    if not inits and not any(e.get("type") == "assistant" for e in events):
+        raise Unreducible("no claude event")
+    if not inits:
+        problems.append("no system/init event")
+    if events[-1].get("type") != "result":
+        problems.append("the last event is not the result event")
+    denials = set()
+    last = final[-1] if final else {}
+    for d in (last.get("permission_denials") or []) if isinstance(last.get("permission_denials"), list) else []:
+        if isinstance(d, dict) and isinstance(d.get("tool_use_id"), str) and d["tool_use_id"]:
+            denials.add(d["tool_use_id"])
+    def blocks(e):
+        """The content blocks of an event, or None when it has no list of them."""
+        m = e.get("message")
+        c = m.get("content") if isinstance(m, dict) else None
+        return c if isinstance(c, list) else None
+    errors, uses, broken = {}, [], [False]
+    def block_type(b):
+        bt = b.get("type") if isinstance(b, dict) else None
+        return bt if isinstance(bt, str) else None
+    def seen_call(i):
+        """The name of the tool_use block with this id that an earlier
+        event holds, or None."""
+        if not isinstance(i, str) or not i:
+            return None
+        names = [b.get("name") for b in uses if b.get("id") == i]
+        return names[0] if names and isinstance(names[0], str) else None
+    def progress(e):
+        """Why a tool_progress event is not the heartbeat of a Bash call
+        that the transcript holds, or None."""
+        if set(e) != TOOL_PROGRESS_KEYS:
+            return "its keys"
+        parent, i = e["parent_tool_use_id"], e["tool_use_id"]
+        name = seen_call(parent)
+        if name is None:
+            return "its parent is no call of the transcript"
+        if name != "Bash" or e["tool_name"] != name:
+            return "its tool"
+        if not isinstance(i, str) or not re.fullmatch(re.escape(parent) + r"-heartbeat-[0-9]{1,9}", i):
+            return "its id"
+        s = e["elapsed_time_seconds"]
+        if e["heartbeat"] is not True or isinstance(s, bool) or not isinstance(s, (int, float)):
+            return "its values"
+        return None
+    def task(e, sub):
+        """The same for the two system events of the task of a Bash call."""
+        if set(e) != SYSTEM_TASK_KEYS[sub]:
+            return "its keys"
+        if seen_call(e["tool_use_id"]) != "Bash":
+            return "it names no Bash call of the transcript"
+        if sub == "task_started" and e["task_type"] != "local_bash":
+            return "its task type"
+        return None
+    def one(e):
+        t = e.get("type")
+        if not isinstance(t, str) or t not in CLAUDE_EVENTS:
+            problems.append(f"an event of unknown type ({plain(t)})")
+            return
+        if t == "tool_progress":
+            why = progress(e)
+            if why:
+                problems.append(f"a tool_progress event the log does not know ({why})")
+            return
+        sub = e.get("subtype")
+        if t == "system" and isinstance(sub, str) and sub in SYSTEM_TASK_KEYS:
+            why = task(e, sub)
+            if why:
+                problems.append(f"a system/{sub} event the log does not know ({why})")
+            return
+        bl = blocks(e)
+        if t == "assistant":
+            if bl is None:
+                problems.append("an assistant event without content blocks")
+                return
+            for b in bl:
+                bt = block_type(b)
+                if bt == "tool_use":
+                    uses.append(b)
+                elif bt not in ASSISTANT_BLOCKS:
+                    problems.append(f"a content block of unknown type in an assistant event ({plain(b.get('type') if isinstance(b, dict) else None)})")
+        elif t == "user":
+            m = e.get("message")
+            if bl is None and not (isinstance(m, dict) and isinstance(m.get("content"), str)):
+                problems.append("a user event without content")
+            for b in bl or []:
+                bt = block_type(b)
+                if bt == "tool_result":
+                    i = b.get("tool_use_id")
+                    if isinstance(i, str) and i:
+                        errors.setdefault(i, []).append(b.get("is_error") is True)
+                    else:
+                        # A result that names no call: no call is proven refused.
+                        broken[0] = True
+                        problems.append("a tool_result block without a tool-use id")
+                elif bt not in USER_BLOCKS:
+                    problems.append(f"a content block of unknown type in a user event ({plain(b.get('type') if isinstance(b, dict) else None)})")
+        elif bl is not None:
+            problems.append(f"a {plain(t)} event that carries content blocks")
+    for e in events:
+        try:
+            one(e)
+        except Exception as x:
+            broken[0] = True
+            problems.append(f"an event that could not be read ({type(x).__name__})")
+    ids = [b.get("id") for b in uses]
+    twice = {i for i in ids if isinstance(i, str) and ids.count(i) > 1}
+    if twice:
+        problems.append("a tool-use id occurs twice")
+    for b in uses:
+        try:
+            name, i = b.get("name"), b.get("id")
+            # Denied: the harness lists the id in the final result event and the
+            # one result of that one call is an error.
+            denied = not broken[0] and isinstance(i, str) and i in denials and i not in twice \
+                and errors.get(i) == [True]
+            if not isinstance(name, str) or not name:
+                calls.append(call("?", denied=denied, unreduced="a tool_use block without a name"))
+                continue
+            cl = tool_call(name, b.get("input"), denied, mcp_server(name), name in ("WebFetch", "WebSearch"))
+            if not isinstance(i, str) or not i:
+                # No result can be tied to it: the call is examined, not attested.
+                cl["unreduced"] = cl["unreduced"] or "a tool_use block without an id"
+            calls.append(cl)
+        except Exception as x:
+            calls.append(call("?", unreduced=f"a tool_use block that could not be read ({type(x).__name__})"))
+    # The API error a session ended with, as its final event names it (the
+    # captures: `no_credential`, `usage_limit_reached`): information for
+    # `collect`, which records it as the reason of a DEAD session.
+    word = last.get("api_error")
+    if last.get("is_error") is True and isinstance(word, str) and re.fullmatch(r"[a-z0-9_]{1,40}", word):
+        ev.api_error = word
+    launch = None
+    if inits:
+        tools, servers = set(), set()
+        for e in inits:
+            t, s = e.get("tools"), e.get("mcp_servers")
+            if not isinstance(t, list) or not isinstance(s, list) or \
+                    any(not isinstance(x, str) for x in t) or \
+                    any(not isinstance(x, dict) or not isinstance(x.get("name"), str) for x in s):
+                problems.append("the init event does not list the tools and the MCP servers of the session")
+                continue
+            tools |= set(t)
+            servers |= {x["name"] for x in s}
+        launch = (tools, servers)
+    return launch
+
+# --- the code of an OpenCode `execute` call
+#
+# It is JavaScript, and it is reduced only when the whole string is in this
+# grammar (the shapes the captured sessions show); nothing is skipped, so
+# there is no comment, no expression and no name to recognise:
+#
+#   code   := stmt (";" stmt)* [";"]
+#   stmt   := ("const" | "let" | "var") NAME "=" ["await"] call
+#           | "return" ["await"] call  |  "return" NAME  |  ["await"] call
+#   call   := "tools" "." ID "." ID "(" [object] ")"
+#   object := "{" [pair ("," pair)* [","]] "}"        pair := (ID | STRING) ":" value
+#   value  := STRING | NUMBER | "true" | "false" | "null" | object | array
+#   array  := "[" [value ("," value)* [","]] "]"
+#
+# Tokens: space, tab and newline; ID, ASCII letters, digits and `_`; STRING in
+# double or single quotes with no backslash, no control character and no line
+# separator; NUMBER, a JSON number without exponent; the punctuation above. A
+# NAME is an ID declared by an earlier statement and is not a reserved word.
+JS_TOKEN = re.compile(
+    r"(?P<ws>[ \t\n]+)|(?P<id>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|(?P<str>\"[^\"\\\x00-\x1f\x7f  ]*\"|'[^'\\\x00-\x1f\x7f  ]*')"
+    r"|(?P<num>-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?)|(?P<p>[{}()\[\],:;.=])")
+JS_RESERVED = set("""tools await async break case catch class const continue debugger default delete do
+    else enum export extends false finally for function if implements import in instanceof interface
+    let new null of package private protected public return static super switch this throw true try
+    typeof var void while with yield undefined arguments eval get set globalThis""".split())
+
+class ExecCode:
+    def __init__(self, code):
+        if not isinstance(code, str) or len(code) > 20000:
+            raise Unreducible("execute without readable code")
+        self.toks, i = [], 0
+        while i < len(code):
+            m = JS_TOKEN.match(code, i)
+            if not m:
+                raise Unreducible("execute code outside the grammar")
+            if m.lastgroup != "ws":
+                self.toks.append((m.lastgroup, m.group(0)))
+            i = m.end()
+        self.i = 0
+        self.names = set()
+        self.calls = []
+
+    def peek(self):
+        return self.toks[self.i] if self.i < len(self.toks) else ("eof", "")
+
+    def take(self, kind=None, text=None):
+        k, t = self.peek()
+        if (kind is not None and k != kind) or (text is not None and t != text):
+            raise Unreducible("execute code outside the grammar")
+        self.i += 1
+        return t
+
+    def word(self, text):
+        k, t = self.peek()
+        if k == "id" and t == text:
+            self.i += 1
+            return True
+        return False
+
+    def parse(self):
+        """[(server, tool, arguments)] of the calls, in order."""
+        while True:
+            self.stmt()
+            if self.peek()[0] == "eof":
+                break
+            self.take("p", ";")
+            if self.peek()[0] == "eof":
+                break
+        if not self.calls:
+            raise Unreducible("execute code outside the grammar")
+        return self.calls
+
+    def stmt(self):
+        if self.word("const") or self.word("let") or self.word("var"):
+            name = self.take("id")
+            if name in JS_RESERVED or name in self.names:
+                raise Unreducible("execute code outside the grammar")
+            self.take("p", "=")
+            self.word("await")
+            self.call()
+            self.names.add(name)
+            return
+        if self.word("return"):
+            k, t = self.peek()
+            if k == "id" and t in self.names:
+                self.i += 1
+                return
+        self.word("await")
+        self.call()
+
+    def call(self):
+        self.take("id", "tools")
+        self.take("p", ".")
+        server = self.take("id")
+        self.take("p", ".")
+        tool = self.take("id")
+        self.take("p", "(")
+        args = {}
+        if self.peek() != ("p", ")"):
+            args = self.obj(0)
+        self.take("p", ")")
+        self.calls.append((server, tool, args))
+
+    def value(self, depth):
+        if depth > 8:
+            raise Unreducible("execute code outside the grammar")
+        k, t = self.peek()
+        if k == "str":
+            self.i += 1
+            return t[1:-1]
+        if k == "num":
+            self.i += 1
+            return float(t) if "." in t else int(t)
+        if k == "id" and t in ("true", "false", "null"):
+            self.i += 1
+            return {"true": True, "false": False, "null": None}[t]
+        if (k, t) == ("p", "{"):
+            return self.obj(depth + 1)
+        if (k, t) == ("p", "["):
+            self.i += 1
+            out = []
+            while self.peek() != ("p", "]"):
+                out.append(self.value(depth + 1))
+                if self.peek() != ("p", "]"):
+                    self.take("p", ",")
+            self.i += 1
+            return out
+        raise Unreducible("execute code outside the grammar")
+
+    def obj(self, depth):
+        self.take("p", "{")
+        out = {}
+        while self.peek() != ("p", "}"):
+            k, t = self.peek()
+            if k not in ("id", "str"):
+                raise Unreducible("execute code outside the grammar")
+            self.i += 1
+            key = t[1:-1] if k == "str" else t
+            if key == "__proto__" or key in out:
+                raise Unreducible("execute code outside the grammar")
+            self.take("p", ":")
+            out[key] = self.value(depth)
+            if self.peek() != ("p", "}"):
+                self.take("p", ",")
+        self.i += 1
+        return out
+
+def reduce_opencode(ev, calls, problems):
+    """json. Complete when it has a step_start event and ends with the
+    step_finish event of the last step: part.reason `stop` (every earlier
+    step ends with reason `tool-calls`), and every event carries the
+    sessionID of the first step_start. Otherwise the calls it holds are still
+    reduced. An event of another type than the six OpenCode writes is a
+    reason the transcript is not attested, never skipped.
+
+    A call is denied only when the event proves that the harness refused it
+    before it ran: status `error`, no output, the exact refusal text, and a
+    tool other than execute. An execute call is never denied, and neither is
+    a call inside its code: the code ran, in part at least, and is read. Its
+    code outside the grammar is one call that was not read; the others
+    count.
+
+    Nothing a line holds stops the reduction: an event that cannot be read
+    is one more reason, and the calls of every other event are still
+    reduced."""
+    events = ev.events
+    if not any(isinstance(e.get("type"), str) and e["type"] in OPENCODE_EVENTS for e in events):
+        raise Unreducible("no opencode event")
+    starts = [e for e in events if e.get("type") == "step_start"]
+    sid = starts[0].get("sessionID") if starts else None
+    if not starts:
+        problems.append("no step_start event")
+    elif not isinstance(sid, str) or not sid:
+        problems.append("the first step_start event carries no sessionID")
+    last = events[-1]
+    lpart = last.get("part") if isinstance(last.get("part"), dict) else {}
+    if last.get("type") != "step_finish" or lpart.get("reason") != "stop":
+        problems.append("the last event is not a step_finish with reason stop")
+    def one(e):
+        t = e.get("type")
+        if not isinstance(t, str) or t not in OPENCODE_EVENTS:
+            problems.append(f"an event of unknown type ({plain(t)})")
+            return
+        if starts and e.get("sessionID") != sid:
+            problems.append("an event of another session, or of none")
+        if t != "tool_use":
+            return
+        part = e.get("part") if isinstance(e.get("part"), dict) else {}
+        tool = part.get("tool")
+        state = part.get("state")
+        if not isinstance(tool, str) or not tool:
+            calls.append(call("?", unreduced="a tool_use event without a tool"))
+            return
+        if not isinstance(state, dict) or state.get("status") not in ("completed", "error"):
+            calls.append(call(tool, unreduced="a tool_use event without a state the log knows"))
+            return
+        inp = state.get("input")
+        if tool == "execute":
+            code = inp.get("code") if isinstance(inp, dict) else None
+            try:
+                if not isinstance(inp, dict) or set(inp) != {"code"}:
+                    raise Unreducible("execute without readable code")
+                triples = ExecCode(code).parse()
+            except Unreducible as x:
+                calls.append(call("execute", unreduced=str(x)))
+                return
+            calls.append(call("execute"))
+            for a, b, args in triples:
+                if a == "opencode":
+                    calls.append(tool_call(f"opencode.{b}", args, False, args=True))
+                else:
+                    calls.append(tool_call(f"{a}.{b}", args, False, mcp=a))
+            return
+        error = state.get("error")
+        denied = state.get("status") == "error" and state.get("output") is None and \
+            isinstance(error, str) and OPENCODE_REFUSAL.fullmatch(error) is not None
+        calls.append(tool_call(tool, inp, denied, web=tool in ("webfetch", "websearch")))
+    for e in events:
+        try:
+            one(e)
+        except Exception as x:
+            calls.append(call("?", unreduced=f"an event that could not be read ({type(x).__name__})"))
+    return None
+
+def expand(p, home):
+    for pre in ("${HOME}", "$HOME"):
+        if p.startswith(pre):
+            return home + p[len(pre):]
+    if p == "~" or p.startswith("~/"):
+        return home + p[1:]
+    return p
+
+# The characters of a path the log reads: the printable ASCII characters
+# (U+0020 to U+007E, the plain space included), and the letters (Unicode
+# category L*) of the blocks below, all of which have a visible glyph: Latin
+# (Latin-1 Supplement to Latin Extended-B, Latin Extended Additional), Greek
+# and Coptic, Cyrillic, Hiragana, Katakana, the CJK Unified Ideographs and
+# the Hangul syllables. Nothing else: a control or format character, a
+# separator, a combining mark (so a name in decomposed form), a filler or a
+# blank of another block (U+3164, U+115F, U+FFA0, U+2800, U+034F) is not in
+# the set. To admit a character, add its block here, with a test.
+PATH_LETTERS = ((0x00C0, 0x024F), (0x1E00, 0x1EFF), (0x0370, 0x03FF), (0x0400, 0x04FF),
+                (0x3041, 0x3096), (0x30A1, 0x30FA), (0x4E00, 0x9FFF), (0xAC00, 0xD7A3))
+
+def path_char(c):
+    o = ord(c)
+    return 0x20 <= o <= 0x7E or \
+        (any(a <= o <= b for a, b in PATH_LETTERS) and unicodedata.category(c)[0] == "L")
+
+def unjudged(p):
+    """True for a path-typed parameter the log cannot judge: empty; with
+    white space at an end (a harness may trim it); with, anywhere, a
+    character outside the set of `path_char` (so every control or format
+    character such as U+FEFF, U+200B, U+2060 or U+202E, every separator
+    but the plain space, every combining mark, filler or blank: a harness
+    written in JavaScript trims or drops some of them where Python does
+    not, and a reader sees a name without them); a `~user` form; a URI; or
+    a `$` left after `$HOME` is expanded (`$PWD`, `$TMPDIR`), which the log
+    would read as a literal name."""
+    if not p or p != p.strip() or re.match(r"^~[^/]", p) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]+:", p):
+        return True
+    for pre in ("${HOME}", "$HOME"):
+        if p.startswith(pre):
+            p = p[len(pre):]
+            break
+    if "$" in p:
+        return True
+    return any(not path_char(c) for c in p)
+
+def is_outside(path, stage, root):
+    """Outside: anything that is not in the stage, and anything under the
+    project root. No toolchain directory is exempt: no accepted call names a
+    file of one (the allowed commands name files of the stage only), and
+    /usr/include, /etc, /dev/shm or ~/.elan are open to other actors or hold
+    code."""
+    under = lambda d: path == d or path.startswith(d.rstrip("/") + "/")
+    if root and under(root):
+        return True
+    return not under(stage)
+
+def barrier_log(argv):
+    if len(argv) < 4:
+        raise Usage("--barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls] [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no]")
+    actor, stage, transcript, product = argv[:4]
+    fmt, pin, mcps, sandbox = "calls", "none", [], "no"
+    rest = argv[4:]
+    while rest:
+        a = rest.pop(0)
+        if a == "--format" and rest:
+            fmt = rest.pop(0)
+        elif a == "--pin" and rest:
+            pin = rest.pop(0)
+        elif a == "--mcp" and rest:
+            mcps.append(rest.pop(0))
+        elif a == "--sandbox" and rest and rest[0] in ("yes", "no"):
+            sandbox = rest.pop(0)
+        else:
+            raise Usage(f"unknown argument {a}")
+    if fmt not in ("claude", "opencode", "calls"):
+        raise Usage(f"--format {fmt}")
+    role = actor.rsplit("-", 1)[0]
+    if role not in ROLES or not re.fullmatch(r"\d+", actor.rsplit("-", 1)[-1]):
+        raise Usage(f"actor {actor} is not <role>-<n>")
+    # Whatever a transcript holds, the log is printed.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="backslashreplace")
+    stage_abs = os.path.realpath(stage) if os.path.exists(stage) else os.path.normpath(os.path.abspath(stage))
+    home = os.environ.get("HOME", "/root")
+    root = os.environ.get("CC_PROJECT_ROOT") or os.getcwd()
+    root = os.path.realpath(root) if os.path.exists(root) else os.path.normpath(root)
+    prompt = os.path.join(stage, ".prompt.md")
+    staged = []
+    for sub in (".refs", ".claude/skills", ".opencode/skills"):
+        d = os.path.join(stage, sub)
+        if os.path.isdir(d):
+            for r_, ds, fs in os.walk(d):
+                for n in fs:
+                    p = os.path.join(r_, n)
+                    if os.path.isfile(p):
+                        staged.append(os.path.relpath(p, stage))
+    staged_list = "".join(f"{sha256_file(os.path.join(stage, p))}  {p}\n" for p in lc_sorted(staged))
+    prod = product if os.path.isabs(product) else os.path.join(stage, product)
+    lean = role in LEAN_ROLES
+    allowed_mcp = set(mcps) if lean else set()
+    if fmt == "claude":
+        allowed_tools = CLAUDE_TOOLS | ({"Bash"} if lean else set())
+    elif fmt == "opencode":
+        allowed_tools = OPENCODE_TOOLS | (OPENCODE_LEAN if lean else set())
+    else:
+        allowed_tools = CLAUDE_TOOLS | OPENCODE_TOOLS | (({"Bash"} | OPENCODE_LEAN) if lean else set())
+    calls, notes, found, raw, leak = [], [], [], "", False
+    api_error = None
+    # Read-only commands are accepted for a Lean role in the sandbox only:
+    # there the file system holds the stage and no file of the project.
+    readonly = lean and sandbox == "yes"
+
+    def judge(p, base=None, soft=False):
+        """Examine one path, resolved from `base` (the stage by default) with
+        its symbolic links. Returns (resolved path or None, the reason it
+        could not be judged or None). A `soft` path is a token of some text:
+        it counts only when it names an existing file."""
+        if re.search(r"[\ud800-\udfff]", p) or (not soft and unjudged(p)):
+            return None, "a path the log cannot judge"
+        try:
+            q = expand(p, home)
+            q = q if os.path.isabs(q) else os.path.join(base or stage_abs, q)
+            full, lex = os.path.realpath(q), os.path.normpath(q)
+            if soft and not os.path.exists(full):
+                return None, None
+        except (ValueError, OSError):
+            return (None, None) if soft else (None, "a path the log cannot judge")
+        if is_outside(full, stage_abs, root):
+            found.append(("outside", full))
+        elif lex != full and lex.startswith("/proc/"):
+            # A file of a process leads anywhere, whatever it resolves to here.
+            found.append(("outside", lex))
+        return full, None
+
+    def examine(cl):
+        """Add the lines of one call to `found`; return the reason the call
+        was not read, or None."""
+        why = cl["unreduced"]
+        for p in cl["paths"]:
+            full, w = judge(p)
+            why = why or w
+            if full and cl["tool"] in WRITE_TOOLS and (full + "/").startswith(stage_abs.rstrip("/") + "/"):
+                parts = os.path.relpath(full, stage_abs).split(os.sep)
+                named = parts[0] if parts[0] in STAGE_LAUNCH else \
+                    next((x for x in parts if x.casefold() in PRODUCT_INSTRUCTIONS), None)
+                if named:
+                    found.append(("tool", f"{cl['tool']}:{named}"))
+        for p in cl["soft"]:
+            w = judge(p, soft=True)[1]
+            why = why or w
+        base = None
+        if cl["workdir"] is not None:
+            base, w = judge(cl["workdir"])
+            why = why or w
+        if cl["command"] is not None:
+            shape = shell_shape(cl["command"])
+            if shape is None and readonly and cl["tool"] == "Bash":
+                plumbed = plumbing_base(cl["command"])
+                if plumbed is not None:
+                    # An allowed command with its output trimmed: judged as
+                    # the allowed command, and named on a `read-only` line.
+                    shape = shell_shape(plumbed)
+                    found.append(("read-only", "output"))
+            ro = readonly_shape(cl["command"]) if shape is None and readonly and cl["tool"] == "Bash" else None
+            if ro is not None:
+                # A read-only command of a sandboxed session: accepted when
+                # every word it names resolves inside the stage; otherwise
+                # the breach it was before, with its `outside` lines.
+                n, bad = len(found), False
+                for p in ro:
+                    bad = bool(judge(p, base)[1]) or bad
+                if bad or len(found) > n:
+                    found.append(("tool", f"{cl['tool']}:{command_word(cl['command'])}"))
+                else:
+                    found.append(("read-only", command_word(cl["command"])))
+            elif shape is None:
+                # Not an allowed shape: a breach whatever it holds. The two
+                # scans below only say more about it.
+                found.append(("tool", f"{cl['tool']}:{command_word(cl['command'])}"))
+                for t in path_tokens(cl["command"]):
+                    w = judge(t, base, soft=True)[1]
+                    why = why or w
+                for w in re.findall(r"[A-Za-z0-9_.-]+", cl["command"]):
+                    if w in NET_WORDS:
+                        found.append(("network", w))
+            else:
+                for p in shape:
+                    w = judge(p, base)[1]
+                    why = why or w
+        if cl["mcp"] is not None:
+            if not isinstance(cl["mcp"], str) or cl["mcp"] not in allowed_mcp:
+                found.append(("mcp", plain(cl["mcp"], 80)))
+            if cl["tool"] not in RESOURCE_TOOLS:
+                return why
+        if cl["web"]:
+            found.append(("network", cl["tool"]))
+        if cl["tool"] not in allowed_tools and cl["tool"] != "?":
+            found.append(("tool", cl["tool"]))
+        return why
+
+    unread = 0
+    try:
+        if os.path.isfile(transcript):
+            raw = read(transcript)
+            # The root counts only at a path boundary: `/project` must not
+            # match inside `/projects/` (a URL the source tree quotes).
+            root_re = re.compile(re.escape(root) + r"(?![A-Za-z0-9._-])") if root else None
+            leak = bool(root) and root != "/" and bool(root_re.search(raw))
+            ev = Events(raw)
+            # The root may be written with JSON escapes (`\/`, `p`).
+            leak = leak or (bool(root) and root != "/" and any(root_re.search(s) for s in ev.strings()))
+            # The adapter appends to `calls` and `problems`: whatever stops
+            # it, the calls it has read are examined and a breach among them
+            # stays.
+            problems, launch = ev.problems(), None
+            try:
+                launch = {"calls": reduce_calls, "claude": reduce_claude,
+                          "opencode": reduce_opencode}[fmt](ev, calls, problems)
+            except Unreducible as e:
+                problems.append(f"the transcript cannot be reduced ({e})")
+            except Exception as e:
+                unread += 1
+                problems.append(f"the transcript could not be processed ({type(e).__name__})")
+            notes += list(dict.fromkeys(problems))
+            api_error = ev.api_error
+            try:
+                if launch is not None:
+                    # What the session was started with, as its harness says:
+                    # more tools or servers than the role has is another launch.
+                    tools, servers = launch
+                    extra = sorted(plain(t) for t in tools
+                                   if t not in allowed_tools and mcp_server(t) not in allowed_mcp)
+                    extra += sorted(f"server {plain(s)}" for s in servers if s not in allowed_mcp)
+                    if extra:
+                        notes.append(f"the session was started with more than the role has ({extra[0]})")
+            except Exception as e:
+                unread += 1
+                notes.append(f"the init event could not be compared with the role ({type(e).__name__})")
+        else:
+            notes.append("no transcript")
+    except Exception as e:
+        # Nothing a transcript holds may leave the session without a log: what
+        # could not be processed is not attested.
+        unread += 1
+        notes.append(f"the transcript could not be processed ({type(e).__name__})")
+    for cl in calls:
+        # Each call on its own: one that cannot be examined is not read, and
+        # the lines the others gave stay.
+        try:
+            if cl["denied"]:
+                # A call the harness refused gave the session nothing.
+                first = cl["paths"][0] if cl["paths"] else (command_word(cl["command"]) if cl["command"] else cl["tool"])
+                found.append(("denied", first))
+                continue
+            why = examine(cl)
+        except Exception as e:
+            why = f"it could not be examined ({type(e).__name__})"
+        if why:
+            unread += 1
+            notes.append(f"{plain(cl.get('tool'))}: {why}")
+    if leak:
+        found.append(("leak", "project-path"))
+    # A product directory (the model) that holds an instruction file of a
+    # harness, whoever wrote it and by whatever means (a build runs code):
+    # the product is refused, since staging it would hand the file to the
+    # next actor. .lake/ is never copied out of a stage.
+    try:
+        if os.path.isdir(prod) and not os.path.islink(prod):
+            for r_, ds, fs in os.walk(prod):
+                ds[:] = [x for x in ds if x != ".lake"]
+                for x in sorted(ds + fs):
+                    if x.casefold() in PRODUCT_INSTRUCTIONS:
+                        found.append(("instruction", os.path.relpath(os.path.join(r_, x), stage)))
+                ds[:] = [x for x in ds if x.casefold() not in PRODUCT_INSTRUCTIONS]
+    except Exception as e:
+        unread += 1
+        notes.append(f"the product could not be searched for instruction files ({type(e).__name__})")
+    order = {"outside": 0, "mcp": 1, "network": 2, "leak": 3, "tool": 4, "instruction": 5, "denied": 6,
+             "read-only": 7}
+    uniq = []
+    for f in found:
+        f = (f[0], re.sub(r"[\x00-\x1f\x7f]", "?", f[1]))
+        if f not in uniq:
+            uniq.append(f)
+    uniq.sort(key=lambda f: order[f[0]])
+    breach = any(k not in ("denied", "read-only") for k, _ in uniq)
+    # HELD needs a positive account of everything: a complete transcript in
+    # which nothing is unknown, and every call that was not refused read.
+    result = "NOT-HELD" if breach else ("HELD" if not notes and not unread else "UNVERIFIED")
+    # R-SANDBOX: the calls of a Lean role start builds, and Lean code that
+    # runs in a build reads what the file system shows it. Without the
+    # sandbox nothing attests what that was, whatever the calls look like.
+    capped = lean and sandbox != "yes" and not breach
+    if capped:
+        result = "UNVERIFIED"
+        notes.append("R-SANDBOX: a Lean role ran without the sandbox, so what its Lean code read "
+                     "or ran when it was built is not attested")
+    print(f"actor: {actor}")
+    print(f"stage: {stage}")
+    print(f"pin: {pin}")
+    print(f"prompt-sha256: {sha256_file(prompt) if os.path.isfile(prompt) else 'none'}")
+    print(f"staged-sha256: {sha256_bytes(cbytes(staged_list))}")
+    print(f"product-sha256: {digest(prod) or 'none'}")
+    print(f"transcript-sha256: {sha256_file(transcript) if os.path.isfile(transcript) else 'none'}")
+    print(f"tool-calls: {len(calls)}")
+    if api_error:
+        print(f"api-error: {api_error}")
+    print(f"sandbox: {sandbox}")
+    if capped:
+        print("cap: R-SANDBOX")
+    print(f"result: {result}")
+    for k, v in uniq:
+        print(f"{k} {v}")
+    if result != "HELD":
+        for n in dict.fromkeys(notes):
+            print(f"cc-lint: not attested: {n}", file=sys.stderr)
+    sys.exit(0)
+
+# --------------------------------------------------------------------------
+# dispatch
+
+def main(argv):
+    if not argv:
+        raise Usage("no arguments")
+    a = argv[0]
+    if a == "--outline":
+        if len(argv) not in (2, 4, 6):
+            raise Usage("--outline FILE [--functions LIST [--exclude LIST]]")
+        f, fn, ex = argv[1], None, None
+        if len(argv) >= 4:
+            if argv[2] != "--functions":
+                raise Usage("--outline FILE --functions LIST")
+            fn = argv[3]
+        if len(argv) == 6:
+            if argv[4] != "--exclude":
+                raise Usage("--exclude LIST")
+            ex = argv[5]
+        for p in (fn, ex):
+            if p is not None and not os.path.isfile(p):
+                die(f"{p}: not a file")
+        rep, _ = lint_outline(f, fn, ex)
+        rep.finish()
+    if a == "--barrier":
+        if len(argv) not in (2, 3) or (len(argv) == 3 and argv[2] != "--candidate"):
+            raise Usage("--barrier PREFIX [--candidate]")
+        rep, _ = barrier_gate(Campaign(argv[1]), candidate=len(argv) == 3)
+        rep.finish()
+    if a == "--overlay":
+        if len(argv) not in (2, 4) or (len(argv) == 4 and argv[2] != "--model"):
+            raise Usage("--overlay DIR [--model DIR]")
+        if not os.path.isdir(argv[1]):
+            die(f"{argv[1]}/ is not a directory")
+        lint_overlay(argv[1].rstrip("/"), argv[3].rstrip("/") if len(argv) == 4 else None)
+    if a == "--rollup":
+        if len(argv) != 2:
+            raise Usage("--rollup DIR")
+        print_rollup(argv[1])
+    if a == "--state":
+        if len(argv) != 2:
+            raise Usage("--state PREFIX")
+        print_state(argv[1])
+    if a == "--sources":
+        if len(argv) != 2:
+            raise Usage("--sources PREFIX")
+        print_sources(argv[1])
+    if a == "--delta":
+        if len(argv) != 2:
+            raise Usage("--delta PREFIX")
+        print_delta(argv[1])
+    if a == "--barrier-log":
+        barrier_log(argv[1:])
+    if a == "--audit":
+        rest = argv[1:]
+        if not rest:
+            raise Usage("--audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]")
+        prefix, rest = rest[0], rest[1:]
+        model = actors = previous = None
+        rebuilt = False
+        while rest:
+            o = rest.pop(0)
+            if o == "--model" and rest:
+                model = rest.pop(0).rstrip("/")
+            elif o == "--actors" and rest:
+                actors = rest.pop(0)
+            elif o == "--previous" and rest:
+                previous = rest.pop(0).rstrip("/")
+            elif o == "--rebuilt":
+                rebuilt = True
+            else:
+                raise Usage(f"--audit: unknown argument {o}")
+        if (model is None) != (actors is None) or (previous and rebuilt) or \
+                (model is None and (previous or rebuilt)):
+            raise Usage("--audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]")
+        if actors is not None:
+            ids = actors.split()
+            if len(ids) != 2 or len(set(ids)) != 2 or \
+                    sum(bool(re.fullmatch(r"model-author-\d+", a)) for a in ids) != 1 or \
+                    sum(bool(re.fullmatch(r"model-auditor-\d+", a)) for a in ids) != 1:
+                raise Usage("--actors 'model-author-<n> model-auditor-<n>': exactly one id of each role")
+        print_audit(prefix, model, actors, previous, rebuilt)
+    phase = None
+    if a == "--phase":
+        if len(argv) != 3 or argv[1] not in ("R", "E"):
+            raise Usage("--phase R|E DIR")
+        phase, argv = argv[1], argv[2:]
+    if len(argv) != 1 or argv[0].startswith("--"):
+        raise Usage(f"unknown mode {argv[0]}")
+    if not os.path.isdir(argv[0]):
+        die(f"{argv[0]}/ is not a directory")
+    lint_eval(argv[0], phase)
+
+try:
+    main(sys.argv[1:])
+except Usage as e:
+    die(f"usage: {e}")
+PYLINT

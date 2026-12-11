@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """auto-wp: bootstrap a formal-verification project for C (Frama-C/WP) or Rust (Creusot).
 
-Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips] [--level 1|2|3|4]
+Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
                    [--harness claude|opencode|copilot|none]
                    [--local-inference|--no-local-inference] [--no-byobu]
                    [<directory-name>]
@@ -26,19 +26,26 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 # The FIPS 140-3 corpus (spec/fips-corpus-spec.md): MANIFEST.tsv is committed;
 # the PDFs, their text and the checklist are local copies (specs/README.md).
 SPECS = Path(__file__).resolve().parent / "specs"
+# The CC:2022 corpus (cc driver spec 4): MANIFEST.tsv is committed;
+# the PDFs and their text are local copies (cc-specs/README.md).
+CC_SPECS = Path(__file__).resolve().parent / "cc-specs"
+# The committed files of cc-specs/ that a project gets, besides text/.
+CC_SPECS_FILES = ("MANIFEST.tsv", "README.md", "import-cc-specs.py", ".gitignore")
 LANGUAGES = {"c": "C (Frama-C/WP)", "rust": "Rust (Creusot)"}
 # The campaign driver (§2 of spec/fips-skill-spec.md): each driver installs its
 # own campaign command and the other's is left out; everything else (both
 # skills, both linters) is installed whatever the driver. The fips driver also
-# installs the corpus, specs/ (spec/fips-corpus-spec.md).
-DRIVERS = ["rmf", "fips"]
+# installs the corpus, specs/ (spec/fips-corpus-spec.md). The cc driver
+# (cc driver spec) is a C driver: it installs /cc, the corpus
+# cc-specs/ and, in a repository it creates, the push guard.
+DRIVERS = ["rmf", "fips", "cc"]
 HARNESSES = ["claude", "opencode", "copilot", "none"]
-DRIVER_COMMANDS = {"rmf": "rmf.md", "fips": "fips.md"}
+DRIVER_COMMANDS = {"rmf": "rmf.md", "fips": "fips.md", "cc": "cc.md"}
 # The harness that can be pointed at a local inference server: its generated
 # `opencode.json` names a local OpenAI-compatible provider instead of a cloud
 # one (templates/common/harness/opencode-local-inference.sh).
@@ -90,6 +97,26 @@ IGNORED_COPIES = ("*~", "__pycache__", "*.pyc", "*.pyo")
 
 WORKSHOP_NAME = "autowp"
 
+# The README of a cc project (cc driver spec 11.3): {{DRIVER_LINE}} and
+# {{CC_NOTE}}, which follows it on line 3; empty under the other drivers.
+CC_DRIVER_LINE = ("Evaluation: Common Criteria CC:2022, EAL7-ready process "
+                  "(cleanroom-sl, cc7-sl). No certificate is granted or implied.")
+CC_NOTE = (
+    "**This project uses the `cc` driver.** The list here replaces the file\n"
+    "names this README composes from the driver. Results:\n"
+    "`grub-analysis-fun.json`, `grub-analysis-architecture.md`,\n"
+    "`grub-analysis-barrier.tsv`, `grub-analysis-formal/`,\n"
+    "`grub-analysis-acsl/`, `grub-analysis-found-issues.md` and\n"
+    "`grub-analysis-cc7/` (the readiness report, the simulated ETR and the list\n"
+    "for a human); there is no `-cc-report.md` and no numbered feedback file.\n"
+    "Single pass: `/cc grub grub-analysis`; `--from=evaluate` runs the\n"
+    "evaluation alone. Linter: `bin/cc-lint.sh grub-analysis-cc7`. The campaign\n"
+    "commits locally, and git refuses a push until decision `H6` in\n"
+    "`grub-analysis-cc7/DECISIONS.md` says `push`, so a lost disk loses the\n"
+    "campaign. The run holds, and says what it waits for, when no intent can be\n"
+    "written from the documentation or approved by a person (`BARRIER-HOLD`)\n"
+    "and when the corpus or the patched Frama-C is missing (`PREFLIGHT-HOLD`).")
+
 
 class AutoWpError(Exception):
     """A run-time error: reported on stderr, exit status 1."""
@@ -128,7 +155,9 @@ def parse_args(argv):
                       help="install the Rust configuration (Creusot)")
     parser.add_argument("--driver", choices=DRIVERS, default="rmf",
                         help="which skill drives the campaign: rmf (NIST RMF, "
-                        "the default) or fips (FIPS 140-3)")
+                        "the default), fips (FIPS 140-3) or cc (the cleanroom "
+                        "then the Common Criteria EAL7-ready process; a C "
+                        "driver, which implies --c)")
     parser.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=None,
                         help="the target FIPS 140-3 security level; required "
                         "with --driver fips, refused otherwise (Ann. 7: the "
@@ -158,6 +187,13 @@ def parse_args(argv):
         parser.error("--driver fips needs --level 1, 2, 3 or 4")
     if args.driver != "fips" and args.level is not None:
         parser.error("--level is only valid with --driver fips")
+    # The cc driver is C only (cc driver spec 2): no path from a
+    # Lean model to Creusot contracts is described. Without a language
+    # option it sets C, so the language is neither asked nor missing.
+    if args.driver == "cc" and args.language == "rust":
+        parser.error("--driver cc is only available with --c")
+    if args.driver == "cc" and args.language is None:
+        args.language = "c"
     # Local inference is a property of one harness, so it is only accepted
     # next to that harness spelled out: with --harness omitted the answer
     # would have to be validated after the harness question, and with another
@@ -301,6 +337,8 @@ class Run:
         (config / "auto-wp.json").write_text(json.dumps(manifest, indent=2) + "\n")
         if self.driver == "fips":
             driver_line = f"  driver:   {self.driver} (FIPS 140-3 level {self.level})"
+        elif self.driver == "cc":
+            driver_line = f"  driver:   {self.driver} (CC:2022 EAL7-ready)"
         else:
             driver_line = f"  driver:   {self.driver}"
         harness_line = f"  harness:  {self.harness}"
@@ -383,13 +421,18 @@ class Run:
             self.out.append(f"copied  {self.show(name)}")
 
     def install_specs(self):
-        """Copy specs/ (the FIPS 140-3 corpus) to the project under --driver fips.
+        """Copy the driver's corpus: specs/ under --driver fips, cc-specs/ under cc.
 
         Whatever has been imported is copied: the manifest always, the PDFs,
         their text and the checklist when present. Missing documents are a
         warning, not an error: fips-sl cites what is there and the linter
-        reports what it could not check (fips-corpus-spec.md 3).
+        reports what it could not check (fips-corpus-spec.md 3); under cc,
+        /cc holds the evaluation when a required text is missing
+        (cc driver spec 4.4).
         """
+        if self.driver == "cc":
+            self.install_cc_specs()
+            return
         if self.driver != "fips":
             return
         manifest = SPECS / "MANIFEST.tsv"
@@ -410,6 +453,43 @@ class Run:
             self.warnings.append(
                 f"warning: {len(ids) - present} of {len(ids)} FIPS corpus documents are not in "
                 f"{SPECS}; run specs/import-specs.py (see specs/README.md)")
+
+    def install_cc_specs(self):
+        """Copy cc-specs/ (the CC:2022 corpus) under --driver cc (4.3).
+
+        Only the four committed files and text/ are copied, never a PDF: the
+        skills read only text/<id>.txt, and the count is that of the texts.
+        The project's own copy holds the manifest and
+        cc-specs/import-cc-specs.py, so it can be completed in place.
+        """
+        manifest = CC_SPECS / "MANIFEST.tsv"
+        if not manifest.is_file():
+            raise AutoWpError(f"missing {manifest}")
+        dest = self.target / "cc-specs"
+        if os.path.lexists(dest):
+            self.out.append(f"kept    {self.show('cc-specs')} (already exists)")
+            return
+        self.created.append(("tree", dest))
+        dest.mkdir()
+        for name in CC_SPECS_FILES:
+            if (CC_SPECS / name).is_file():
+                shutil.copy2(CC_SPECS / name, dest / name)
+        ids = [line.split("\t", 1)[0] for line in manifest.read_text().splitlines()
+               if line and not line.startswith("#")][1:]
+        # Only the texts the skills read, and the digest record of each; never
+        # a PDF, even one an older import left in cc-specs/pdf/.
+        (dest / "text").mkdir()
+        for i in ids:
+            for ext in (".txt", ".source"):
+                src = CC_SPECS / "text" / f"{i}{ext}"
+                if src.is_file():
+                    shutil.copy2(src, dest / "text" / f"{i}{ext}")
+        present = sum((dest / "text" / f"{i}.txt").is_file() for i in ids)
+        self.out.append(f"copied  {self.show('cc-specs')} (corpus: {present} of {len(ids)} documents)")
+        if present < len(ids):
+            self.warnings.append(
+                f"warning: {len(ids) - present} of {len(ids)} CC corpus documents are not in "
+                f"{CC_SPECS}; run cc-specs/import-cc-specs.py (see cc-specs/README.md)")
 
     def install_workshop(self):
         """Copy the language layer's workshop/ into .workshop/ (§3.7).
@@ -437,6 +517,11 @@ class Run:
                 shutil.copy2(entry, dest, follow_symlinks=False)
         if not self.byobu:
             self.disable_byobu(dest_dir)
+        if self.driver == "cc":
+            # The sandbox of the code-blind sessions (bin/cc-actor.sh) needs
+            # bubblewrap; only this driver adds it, so the hook of rmf and
+            # fips is unchanged byte for byte.
+            self.append_hook(dest_dir / "autowp-packages/hooks/setup-base", "cc-sandbox.sh")
         if self.harness != "none":
             hooks = dest_dir / "autowp-packages/hooks"
             # The installer needs root and a system path: `setup-base`.
@@ -609,7 +694,14 @@ class Run:
         text = text.replace("{{HARNESS_CAMPAIGN_NOTE}}", manual_note)
         text = text.replace("{{DIR}}", self.target.resolve().name)
         text = text.replace("{{LANGUAGE}}", LANGUAGES[self.language])
-        if self.driver == "fips":
+        if self.driver == "cc":
+            # cc driver spec 11.3: the composed names do not exist in a
+            # cc campaign, so CC_NOTE lists the real ones.
+            text = text.replace("{{DRIVER}}", "cc")
+            text = text.replace("{{FEEDBACK}}", "cc-feedback")
+            text = text.replace("{{DRIVER_LINE}}", CC_DRIVER_LINE)
+            text = text.replace("{{CC_NOTE}}", "\n\n" + CC_NOTE)
+        elif self.driver == "fips":
             text = text.replace("{{DRIVER}}", "fips")
             text = text.replace("{{FEEDBACK}}", "fips-feedback")
             text = text.replace("{{DRIVER_LINE}}",
@@ -619,6 +711,8 @@ class Run:
             text = text.replace("{{DRIVER}}", "rmf")
             text = text.replace("{{FEEDBACK}}", "monitor-feedback")
             text = text.replace("{{DRIVER_LINE}}", "Risk study: NIST RMF (rmf-sl).")
+        # Empty under rmf and fips, so their README is unchanged byte for byte.
+        text = text.replace("{{CC_NOTE}}", "")
         if self.driver == "fips" and self.language == "c":
             # fips-skill-spec.md 7.3: the one fips sentence after the
             # quick-start command (GRUB as a whole is not a module; its crypto
@@ -627,6 +721,16 @@ class Run:
             anchor = "/time-loop grub 72\n```"
             note = ("\n\nTo study GRUB's cryptographic library as the module, "
                     "use `/time-loop grub 72 --dir=grub-core/lib/libgcrypt`.")
+            if anchor in text:
+                text = text.replace(anchor, anchor + note, 1)
+        if self.driver == "cc":
+            # cc driver spec 11.3: EAL7 is tractable only for a small,
+            # security-focused code base. No path is suggested: none has been
+            # verified.
+            anchor = "/time-loop grub 72\n```"
+            note = ("\n\nEAL7 is only tractable for a small, security-focused code "
+                    "base: scope the campaign to it with "
+                    "`/time-loop <dir> <hours> --dir=<subdir>`.")
             if anchor in text:
                 text = text.replace(anchor, anchor + note, 1)
         self.created.append(("file", readme))
@@ -659,7 +763,24 @@ class Run:
         if result.returncode != 0:
             raise AutoWpError(f"git init failed: {result.stderr.strip()}")
         self.out.append(f"git     initialized {self.arg}")
+        if self.driver == "cc":
+            self.install_push_guard()
         self.commit_generated()
+
+    def install_push_guard(self):
+        """Install the push guard in the repository this run created (10.2).
+
+        `bin/cc-pre-push.sh --install` is the program phase 0 of /cc runs, so
+        a hook copied by `git init` from a template directory is chained and
+        a global core.hooksPath is overridden for this repository only. The
+        hook lives in `.git/hooks`, which rollback removes with the rest.
+        """
+        guard = self.target / "bin" / "cc-pre-push.sh"
+        result = subprocess.run([str(guard.resolve()), "--install"],
+                                cwd=str(self.target), capture_output=True, text=True)
+        if result.returncode != 0:
+            raise AutoWpError("bin/cc-pre-push.sh --install failed: "
+                              f"{(result.stderr or result.stdout).strip()}")
 
     def commit_generated(self):
         """Commit what was just generated, so the project starts from a baseline.
@@ -678,7 +799,8 @@ class Run:
         `_build/` and the watchdog's runtime files out, and under
         `--driver fips` the corpus's own `specs/.gitignore` keeps every
         document out (`.kb/fips-corpus.md` §1: only `MANIFEST.tsv`,
-        `README.md`, `import-specs.py` and that `.gitignore` are tracked).
+        `README.md`, `import-specs.py` and that `.gitignore` are tracked), as
+        `cc-specs/.gitignore` does under `--driver cc` (`.kb/cc-corpus.md`).
         """
         add = subprocess.run(["git", "-C", str(self.target), "add", "-A"],
                              capture_output=True, text=True)

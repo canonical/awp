@@ -1,0 +1,1 @@
+{"tool": "Write", "paths": ["model/Toy.lean"], "command": null, "mcp": null, "web": false, "denied": false, "content": "/-- the spec -/\ntheorem t : 4 / 2 = 2 := rfl\n"}

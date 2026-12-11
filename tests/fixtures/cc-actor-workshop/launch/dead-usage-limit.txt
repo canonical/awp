@@ -1,0 +1,23 @@
+actor: model-author-2
+product: model
+stage: /tmp/cc-stage.dead-usage-limit
+pid: 0
+started: 2026-12-09T13:41:49Z
+pin: 0000000000000000000000000000000000000000
+model: default
+harness: claude
+sources: -
+candidate: no
+outline-sha256: c4332e6850639e0f752e527199b17f31018d8fa509e53bb321978b3b52a1d2f0
+architecture-sha256: f1cd24efe0ebc961836b3b76d8e7ade28dc156803b0618f0241bbf3e5f30c297
+staged-model: -
+staged-sha256: 5114df62fe713761b2e1ce81480f17842d77d39862d4b955abbf0ad7c8fef292
+prompt-sha256: 66b0fed0f36d0613e77f3e8e9ed83647f9c51dd451d37cc8aca1d527fabfeac7
+user-instructions: not-exposed
+user-file-not-exposed: 0000000000000000000000000000000000000000000000000000000000000000  .claude.json
+sandbox: yes
+sandbox-bwrap: /usr/bin/bwrap 0.9.0
+sandbox-ro: /usr /etc/resolv.conf /etc/hosts /etc/nsswitch.conf /etc/host.conf /etc/gai.conf /etc/ssl /etc/ca-certificates /etc/pki /etc/ld.so.cache /etc/alternatives /home/user/.elan /opt/harness/claude/versions/2.1.340 /opt/lean-lsp/venv
+sandbox-home: tmpfs /home/user
+home-file: none
+collected: 2026-12-09T13:41:54Z DEAD

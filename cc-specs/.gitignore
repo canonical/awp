@@ -1,0 +1,4 @@
+# The corpus itself is never committed: local copies only (see README.md, .kb/cc-corpus.md).
+*.pdf
+/pdf/
+/text/

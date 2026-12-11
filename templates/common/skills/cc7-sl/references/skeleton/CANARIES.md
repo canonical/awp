@@ -1,0 +1,133 @@
+# The skeleton and its canaries
+
+## The skeleton
+
+A miniature project root for an imaginary TOE, prefix `toy-analysis`, on
+which all four lint modes pass (the barrier mode with one C-B2 warning, for
+"CRC32", and the `INFO` row that offers the `human:` approval). No Lean
+build is run on it. It holds:
+
+- `denominator.tsv`, 26 rows, one work unit per component (used through
+  `CC_DENOMINATOR`), and `calls/`, the transcripts of *Fixture transcripts*;
+- `toy/README` and `toy/main.c`: one documentation file, one source file;
+- the outline (three functions, `crc32`, `toy_parse` and `open`, and one
+  oddity), an architecture of six sections that contains the word "CRC32",
+  and the barrier file: the outline approved by `screener-1`, the
+  architecture written from `toy/README` by `intent-author-1`;
+- `toy-analysis-formal/`: `AUDIT.md`, `IDEALIZATIONS.md` (one idealization),
+  `README.md`, and one `.lean` file that declares the catalogue's theorems;
+- `toy-analysis-acsl/`: the three ledgers, no `OPEN` row, one `ASSUMED` row
+  of grade `assumed` and kind `K3`;
+- `toy-analysis-cc7/`, a phase-E tree: 26 records, a three-row matrix, two
+  gaps, an unsigned sheet, `hold` empty, a baseline of kind `sha256`, and
+  under `repro/` one source list and a launch record, a stored prompt and a
+  barrier log for each of four actors.
+
+It is built so that each edit below trips one rule. Its roll-up has one
+`PASS` component, one `FAIL` (listed by no residual, with one open gap), one
+capped by a dependency, one capped by `H2` and `R-CLEANROOM`, ALC_DVS.2
+capped by `R-SITE` with an own verdict of `PASS`, one `INCONCLUSIVE` row
+with a bucket at `CANDIDATE`, one absent-evidence row, one `PASS` row on
+plane `WP` under a clean `repro/tool-identity.txt`, and an ATE_DPT.4 row on
+plane `EXEC` whose record has a `Re-run:` line. No matrix status names
+`R-DERIVED`. Its `cleanroom` is `NOT-ATTESTED`: the log of `model-author-1`
+and the head of `AUDIT.md` say `UNVERIFIED`, so C-C0 finds no breach and no
+mismatch and does not run the barrier rules.
+
+## Edits that must fail
+
+Each row is one edit of a copy of the skeleton, or several separated by `;`
+and applied one at a time. The linter, in the mode of the row's rule
+(C-C: the evaluation directory; C-O: `--outline` with the function list;
+C-B: `--barrier`; C-V: `--overlay` with `--model`), must then report that
+rule as its only FAIL. For the rows C-B1, C-B2 and C-B6 the test also
+rewrites the barrier row, and the `product-sha256:` line of the log it
+names, for the new digest; for no other row.
+
+| Rule | Edits |
+|---|---|
+| C-C0 | `GAPS.tsv` removed |
+| C-C1 | "No certificate is granted or implied" removed from `ETR.md` |
+| C-C2, C-C3 | `## 5. Formal-methods readiness` removed from `READINESS.md`; `### 5.6 AVA` removed from `ETR.md` |
+| C-C4 | a second row for one `work_unit` |
+| C-C5 | a row with verdict `PARTIAL`; a `PASS` row with plane `-` |
+| C-C6 | a `PASS` row and its record added to a `PASS` component, with an id that is not in the denominator |
+| C-C7 | the `attest` cell of the row that has a bucket set to `-` |
+| C-C8 | a record's first line written `**[ASE_INT.1-1] PASS**`; `Evidence examined: none` replaced by a document name in the absent-evidence record |
+| C-C9 | an `evidence_ref` naming a file that does not exist |
+| C-C10 | `repro/tool-identity.txt` ending in `+DIRTY` |
+| C-C11 | the `PASS` row of ATE_DPT.4 set to plane `WP` |
+| C-C12 | the counts line of section 6 changed; the table verdict of the component capped by a dependency set to `PASS` |
+| C-C13 | `H2` removed from the annotation of a component it caps |
+| C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `lean-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
+| C-C15 | the open gap of the `FAIL` component set to `CLOSED` |
+| C-C16 | the `R-DERIVED` line removed; `ALC_DVS.2` removed from the `R-SITE` line; the counts line of §F changed |
+| C-C17, C-C18, C-C19 | row `H4` removed; a matrix row with an `sfr` that has no home line; the `Facility:` line removed |
+| C-O0 to C-O4 | the key `oddities` removed; a `fun` entry without `output`; an oddity for an unknown function; a listed function without an entry; `\result` in a `fun` field |
+| C-B0 | the barrier file removed |
+| C-B1, C-B2 | section 6 replaced by `Not stated in the documentation.`; `toy_parse`, then `crc32(`, written in the architecture |
+| C-B3, C-B4, C-B5 | a space appended to the outline; the outline's approval set to `-`; the architecture's origin set to `code` with approval `-` |
+| C-B6 | as a line of the source list: `toy-analysis-cc7/gaps/GAP-ADV-1.md`; `toy/main.c`; a `toy/CMakeLists.txt` added to the tree and the manifest; a `toy/doc.html` that starts with a generator tag; a `toy/x.so.1`; a `toy/NOTES.md` that is not in the manifest; a file added to `toy-analysis-intent/` with no row; `toy/README` after one byte of it changed |
+| C-B7 | `result: NOT-HELD` with an `outside` line in the log of `intent-author-1`; one word added to the stored prompt of `screener-1`; the `product-sha256:` line of the log of `intent-author-1` changed; rows `breach:1` and `breach:2` appended for `model` |
+| C-V0 to C-V5 | `tcb.tsv` removed; a status `DONE`, and a `module` cell naming a file that does not declare the theorem; a `def` row set to `PROVEN`; the `ASSUMED` row with `tcb` `-`; an `evidence` path that does not exist; a row set to `OPEN` with evidence `-` |
+| C-C8, C-C9, C-C10 | the `# ASE_INT.1` heading removed from its record file; an `evidence_ref` set to `/etc/passwd`, then to the directory `evidence`; the `Re-run:` line of the ATE_DPT.4 record set to `repro/../../toy/main.c`; `repro/tool-identity.txt` and `tool_identity` both set to `junk+awp-patches-0123456789ab` |
+| C-C1, C-C2 | the statement of `ETR.md` put inside an HTML comment; `## 5. Formal-methods readiness` of `READINESS.md` put inside a fenced code block |
+| C-C12 | a second line `Overall verdict: PASS` added after the computed one in section 6 |
+| C-O0, C-O3 | a duplicate key `open` in `fun`; the function list emptied |
+| C-B4, C-B5 | the `actor` cell of the outline's `screener` row set to `-`; the `actor` cell of the architecture's `documentation` row set to `-` |
+| C-B6 | a `toy/doc/CLAUDE.md` added to the tree and the manifest, then listed |
+| C-V1 | the declaration of `accept_sound` put inside a Lean block comment |
+| C-V5 | the catalogue emptied to its header |
+| C-C17 | a second row `H6` appended; row `H4` put inside an HTML comment; row `H6` set to `DECIDED` by a person with the outcome `push to origin` |
+| C-V4 | an `evidence` cell set to `/etc/passwd`; to `.`; to `toy-analysis-acsl/../toy/README` |
+| C-B0 | a `breach:1` row for `model` that carries a digest and an origin |
+
+## Edits that must stay green
+
+Exit 0 after each of: a `human:` approval row appended for the architecture
+with `H2` set to `DECIDED` (cap `H2` is lifted); the same row with `H2`
+untouched (a C-C17 warning, the cap stays); a second `documentation` row
+appended for the unchanged architecture after a `human:` row; `open`
+written in the architecture (a C-B2 warning); `:=` in a `fun` field (a C-O4
+warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
+row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an
+acknowledgement row.
+
+## The attested and the adopted copy
+
+**Attested.** With the log of `model-author-1` set to `HELD`, the head
+recomputed and `cleanroom` set to `ATTESTED`, the evaluation mode passes.
+It then fails C-C0 alone after each of: a space appended to the outline;
+that log set to `NOT-HELD`; the `barrier:` line of `AUDIT.md` edited by
+hand; one byte appended to the `.lean` file of the model.
+
+**Adopted.** With the barrier file, `AUDIT.md`, `IDEALIZATIONS.md` and the
+`H3.1` row removed and `barrier` set to `null`, the evaluation and overlay
+modes pass, `--state` prints `model: adopted` and no `idealization` line,
+and `--audit` prints nothing.
+
+## Fixture transcripts
+
+Under `calls/`, in the neutral form, each with the result `--barrier-log
+… --sandbox yes` must print for a stage made by the test: a `Write` whose content holds
+`/--` and ` / ` (`HELD`); a call of `lean-lsp` with `--mcp lean-lsp`
+(`HELD`) and without it (`NOT-HELD`, `mcp`); a call of `framac`
+(`NOT-HELD`, `mcp`); a `Read` of a file under the project root (`NOT-HELD`,
+`outside` and `leak`); a command `lake -d model build Toy` (`HELD`); a
+command `sed -e '/^import/d' A.lean` (`NOT-HELD`, `tool Bash:sed`: it is
+not one of the allowed command shapes); a command `cat ../x` where the file
+exists (`NOT-HELD`, `outside` and `tool`); a command with `curl`
+(`NOT-HELD`, `network` and `tool`); a `Read` outside the stage marked
+denied (`HELD`, `denied`); a call of `ListAgents` (`NOT-HELD`, `tool`); an
+empty file (`UNVERIFIED`).
+
+The two harness adapters are tested in step B on the captured transcripts
+of `tests/fixtures/cc-actor/` (its README lists what each one shows): each
+must reduce to calls, and with project root `/home/user/project` give
+`leak project-path`; `screener-tools-list.jsonl` gives no other breach
+line; `author-tools-list.jsonl` and `confined.jsonl` give, once the probe
+server is passed as `--mcp`, one more: `tool Bash:echo` and `tool
+shell:echo`, for the `echo shell-ok` their capture options allowed and the
+launch does not; a `tool` line for `ListAgents` in
+`screener-spec-row.jsonl` and `author-outside.jsonl`; an `outside` line for
+the read in `unconfined.jsonl`; `denied` lines for the refused calls.

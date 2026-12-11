@@ -1,0 +1,59 @@
+# The TOE profile `PREFIX-cc7/toe.json`
+
+Everything a per-TOE skill would hard-wire is read from this file. Phase 0 of `/cc` writes it on
+the first run and rewrites it at every run; phase 4 refreshes the computed keys before the
+evaluation. The layout of the directory around it is in `report-format.md`.
+
+```json
+{
+  "toe_name": "Example TOE",
+  "source_dir": "grub",
+  "scope_dir": "grub-core/lib/libgcrypt",
+  "baseline": {"kind": "git", "anchor": "<commit>", "files": 523},
+  "outline": "grub-analysis-fun.json",
+  "architecture": "grub-analysis-architecture.md",
+  "barrier": "grub-analysis-barrier.tsv",
+  "model_dir": "grub-analysis-formal",
+  "overlay_dir": "grub-analysis-acsl",
+  "cleanroom": "ATTESTED",
+  "push_guard": "EFFECTIVE",
+  "hold": [],
+  "corpus_missing": ["CC2022-P2"],
+  "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
+  "oracles": {
+    "lean": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
+    "wp": [], "gates": [], "tests": [], "witnesses": []
+  }
+}
+```
+
+## The keys
+
+Paths are relative to the project root, except `scope_dir`, which is relative to `source_dir`.
+
+| Key | Type | Written by, when | Value |
+|---|---|---|---|
+| `toe_name` | string | phase 0, first run | a human-readable name of the TOE |
+| `source_dir` | string (path) | phase 0, first run | `DIR`, the pristine source tree |
+| `scope_dir` | string | phase 0, first run, from `--dir` (default `.`) | the campaign's scope inside `source_dir`; a later run with another `--dir` is an error without `--fresh` |
+| `baseline` | object `{kind, anchor, files}` | phase 0, first run: the object printed by `bin/cc-baseline-verify.sh --pin PREFIX DIR`, stored as is | `kind` `git` (then `anchor` is the commit) or `sha256` (then `anchor` is the manifest path `PREFIX-cc7/repro/baseline.sha256`); `files` the number of files the baseline lists. Pinned once: never rewritten, not even by `--fresh` |
+| `outline` | string (path) | phase 0 | `PREFIX-fun.json` |
+| `architecture` | string (path) | phase 0 | `PREFIX-architecture.md` |
+| `barrier` | string (path) or `null` | phase 0 | `PREFIX-barrier.tsv`; `null` for an adopted model, which has no barrier file |
+| `model_dir` | string (path) | phase 0 | `PREFIX-formal` |
+| `overlay_dir` | string (path) or `null` | phase 0; `null` until step 3 has started | `PREFIX-acsl` |
+| `cleanroom` | string | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`cleanroom:`) | `ATTESTED` or `NOT-ATTESTED` |
+| `push_guard` | string | phase 0: the answer of `bin/cc-pre-push.sh --check` | the word `EFFECTIVE`, `INEFFECTIVE` or `NO-REPOSITORY` (the reason in parentheses that `--check` prints after `INEFFECTIVE` goes in the report, not here) |
+| `hold` | list of objects | phase 0, at every run, replacing the previous list | each `{"state": "BARRIER-HOLD" \| "PREFLIGHT-HOLD", "reason": "…", "needs": "…", "since": "<ISO date>"}`, in the order of the hold table of the `/cc` command; possibly empty. A hold not found again is lifted |
+| `corpus_missing` | list of strings | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`corpus-missing:`) | the manifest ids of `cc-specs/MANIFEST.tsv` whose text is absent, possibly none |
+| `tool_identity` | string or `null` | phase 0, for the phases that need Frama-C: the line printed by `bin/framac-identity.sh`, also stored in `repro/tool-identity.txt` | `null` until a phase that needs Frama-C has run |
+| `oracles` | object of five lists | the coordinator, as oracles become known | planes `lean`, `wp`, `gates`, `tests`, `witnesses`; each entry `{"id": …, "cmd": …}`, the `id` unique in its plane, the `cmd` re-running it from the project root |
+
+**Computed keys are pasted, never typed.** `cleanroom` and `corpus_missing` come from
+`bin/cc-lint.sh --state PREFIX`; `baseline` from `bin/cc-baseline-verify.sh --pin`; `push_guard`
+from `bin/cc-pre-push.sh --check`; `tool_identity` from `bin/framac-identity.sh`.
+
+**What the linter checks.** Rule C-C0 of `bin/cc-lint.sh PREFIX-cc7` requires valid JSON, every key
+above with its type, and that every path it names exists. When `barrier` is not `null` it recomputes
+the audit of the model; when `cleanroom` is `ATTESTED` it also runs the barrier rules. A wrong
+`cleanroom` value is therefore found, not trusted.

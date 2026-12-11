@@ -1,0 +1,3 @@
+{"mcp": {"servers": {"probe": {"type": "local", "command": ["python3", "/opt/cc-probe/probe_mcp.py"]}}},
+ "permission": {"external_directory": "deny", "webfetch": "deny", "websearch": "deny", "subagent": "deny", "question": "deny",
+                "shell": {"*": "deny", "echo *": "allow", "lake *": "allow", "lean *": "allow"}}}

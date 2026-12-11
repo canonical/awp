@@ -70,3 +70,5 @@ After Phase 2 produces `PREFIX-acsl/verdicts.tsv` and the architect fills
 first-class campaign deliverable (alongside the report, found-issues, gaps, and the monitor/feedback
 packet).
 The first run also bootstraps the `bin/ledger-ratchet.sh` baseline; subsequent runs keep it forward-only.
+A `/cc` campaign generates no crosswalk: it has no study report, and its coverage roll-up is
+`PREFIX-acsl/catalogue.tsv`.

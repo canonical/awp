@@ -1,0 +1,3 @@
+unit	SA#	function	verdict	goals	notes
+main.c	T1	toy_parse	VERIFIED	12/12	length bound
+main.c	T2	crc32	VERIFIED	4/4	conforms to Toy.crcSpec

@@ -12,10 +12,15 @@ PYTHON ?= python3
 OUT    := tests/out
 STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
 
-SCRIPTS := $(wildcard tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh)
+# The five scripts of the cc driver are checked with the test scripts; the
+# other template scripts are checked by tests/test_templates.py (bash -n).
+CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/cc-lint.sh \
+              templates/c/tools/bin/cc-baseline-verify.sh templates/c/tools/bin/cc-pre-push.sh \
+              templates/c/tools/bin/framac-identity.sh
+SCRIPTS := $(wildcard tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 
 .PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts sdk-check-tools \
-        provision-c provision-rust smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
+        provision-c provision-rust identity-c smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
         smoke-rust sudo-rs-rust sudo-rs-rust-ws workspace-rust \
         sdk-lean sdk-rocq sdk-framac sdk-creusot test-sdks clean clean-lxc
 
@@ -78,6 +83,9 @@ smoke-c-mbedtls: | $(OUT) ## Level 3, C: a fips `/time-loop mbedtls` campaign on
 
 smoke-c-mbedtls-ws: | $(OUT) ## Level 3, C: the mbedtls fips campaign in a generated project's workshop (token)
 	WORKSHOP=1 tests/c/mbed-tls-test.sh 2>&1 | tee $(OUT)/c-mbedtls-ws-$(STAMP).log
+
+identity-c: | $(OUT) ## Level 3, C: C3.I, the cc driver's tool-identity gate (minutes, no token)
+	tests/c/identity-test.sh 2>&1 | tee $(OUT)/c-identity-$(STAMP).log
 
 sudo-rs-rust: | $(OUT) ## Level 3, Rust: a Creusot campaign on sudo-rs (token)
 	tests/rust/sudo-rs-test.sh 2>&1 | tee $(OUT)/rust-sudo-rs-$(STAMP).log

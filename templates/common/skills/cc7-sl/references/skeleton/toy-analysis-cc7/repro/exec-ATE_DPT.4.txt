@@ -1,0 +1,1 @@
+ate-dpt: 3/3 subsystem tests pass on the compiled TOE

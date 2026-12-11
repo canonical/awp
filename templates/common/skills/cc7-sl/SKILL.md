@@ -1,0 +1,148 @@
+---
+name: cc7-sl
+description: >-
+  Run the Common Criteria CC:2022 EAL7-ready evaluation of a TOE (a code-blind Lean model, the
+  pristine C and its ACSL/WP overlay) as a squeeze loop of disjoint actors, only in a project
+  generated with `--driver cc`. It is the evaluator workflow, parametrised by PREFIX-cc7/toe.json:
+  an ST author barriered from the C, an SPM author, the developer of record, an evaluator that
+  re-runs every oracle itself, an independent tester, a vulnerability analyst, a Lean-to-ACSL
+  correspondence auditor (Gate Φ), an ALC auditor, a probe, a certification-body monitor that
+  squeezes the evaluator, and a human terminus. It writes the readiness report, the verdict
+  ledger and records, a simulated ETR, the traceability matrix and the sign-off sheet under
+  PREFIX-cc7/, in the formats bin/cc-lint.sh checks. No certificate is granted or implied. Use
+  when /cc reaches its evaluate phase, or to run phase R or E of an EAL7-ready evaluation.
+---
+
+# cc7-sl — the CC-EAL7-ready evaluation as a squeeze loop
+
+> This is a CC-EAL7-ready assessment, not a certification. No certificate is granted or implied: a
+> real certification requires a certification body working with a licensed evaluation facility.
+
+The loop performs the Common Criteria evaluator workflow at EAL7 on the three artifacts the cleanroom
+leaves (the Lean model `PREFIX-formal/`, the pristine C `DIR/`, the overlay `PREFIX-acsl/`): every
+row of the denominator gets a CEM verdict against real evidence, and the result is a readiness
+report and a simulated Evaluation Technical Report. Actor 11 is named "certification-body monitor";
+it is an agent that reviews the evaluator's records, not a scheme, and its review is not a
+certification.
+
+It is driven by the `/cc` command (phases 4 and 5) and, under `/time-loop`, by
+`config/skills/time-loop/references/cc-cycle.md`. The evaluator knowledge (the package, the
+dependency map, the denominator, the derived methods, where the texts are read) is the `cc-eal7`
+skill, `config/skills/cc-eal7/`.
+
+| Reference | What it holds |
+|---|---|
+| `references/report-format.md` | every format under `PREFIX-cc7/`: the single home. A format is changed there and in `bin/cc-lint.sh` together |
+| `references/toe-profile.md` | `toe.json`: each key, its type, who writes it and when |
+| `references/decisions.md` | the decisions reserved to a human, their defaults, staleness and the caps |
+| `references/skeleton/` | a miniature project on which every lint mode passes, and `CANARIES.md`, the edits that must trip each rule |
+
+## 1. Parameters, not text
+
+Everything that a per-TOE skill would hard-wire is read from `PREFIX-cc7/toe.json`, which `/cc`
+writes in phase 0: the source directory and scope, the pinned baseline, the outline, the
+architecture, the barrier file, the model and overlay directories, the `cleanroom` state, the push
+guard, the holds, the missing corpus documents, the tool identity and the oracles, each with the
+command that re-runs it from the project root.
+
+## 2. Who writes where
+
+`PREFIX-cc7/` is the only directory the actors of the evaluation write. `DIR/`, the two step-1 files
+(`PREFIX-fun.json`, `PREFIX-architecture.md`), `PREFIX-formal/` and `PREFIX-acsl/` are read-only
+evidence for them, at every moment. A finding that needs a change in one of those leaves as a gap
+document addressed to that tree's own loop (`cleanroom-sl` or `lean-acsl-monitoring`); this is the
+only way the evaluation sends work back to steps 1 to 3.
+
+Conversely, exactly three things under `PREFIX-cc7/` are written by another loop
+(`report-format.md`, the gap register): a gap document with its register row; the status lines of a
+gap document, by its receiver; and a file of `evidence/` that a gap of kind *document* names, by the
+developer of record. `bin/cc-baseline-verify.sh PREFIX` must exit 0 before any verdict that relies on
+faithfulness.
+
+## 3. Bounds
+
+The upper bound is the corpus (`cc-specs/text/`) and the references of `cc-eal7`, cited by
+identifier in every verdict. For the ST author it is also the outline and the architecture, and
+deliberately not the C. The lower bound is the set of oracles of `toe.json`. **The evaluator never
+accepts a log; it re-runs the recipe.** A figure quoted from a ledger of the overlay is a claim, not
+evidence. The evaluation never answers from memory: without `CC2022-P3`, `CC2022-P5` or `CEM2022` in
+`cc-specs/text/` it does not start (`/cc` holds with `corpus:<ids>`).
+
+## 4. The cast
+
+Every actor is a fresh context that receives files, never a transcript.
+
+| # | Actor | Upper bound | Lower bound | Must not see |
+|---|---|---|---|---|
+| 1 | coordinator | Part 5 Table 8, the dependency map | the gate outputs | developer rationale, evaluator deliberation |
+| 2 | ST author (ASE) | the architecture, the outline, Part 1 | every SFR is statable in Lean | `PREFIX-acsl/`, `DIR/`, the submission |
+| 3 | SPM author (ADV_SPM.1) | the ST's SFRs, Part 3 | `lake build`, `#print axioms` | the C |
+| 4 | developer of record (sub-loop `lean-acsl-monitoring`) | the ST, the FSP and TDS obligations | the WP recipes, the gates | the independent tests, the flaw hypotheses |
+| 5 | evaluator | Part 3 elements, the work units | its own re-run of every oracle | developer rationale |
+| 6 | independent tester (ATE_IND.3) | the documented surface | execution of the compiled TOE | the developer's tests while devising its own; the C |
+| 7 | vulnerability analyst (AVA_VAN.5) | the AVA work units, the attack-potential annex, public sources | penetration witnesses, Gate E | developer rationale (not the source: CC gives the analyst everything) |
+| 8 | correspondence auditor (Gate Φ) | the Lean theorem statements | the ACSL text, a WP re-run, the canary | the annotator's rationale |
+| 9 | ALC auditor | the ALC elements | repository forensics | developer rationale |
+| 10 | probe | one design claim | the tool's actual behaviour | developer rationale |
+| 11 | certification-body monitor | the verdict rules, Table 8 | the evaluator's records and spot re-runs | the TOE-side rationale |
+| 12 | human | the ST and the package | none | — |
+
+Actor 11 squeezes the evaluator. It reads records, not the TOE, and checks: every work unit has a
+verdict; no PASS sits on a non-PASS dependency; the rate of non-PASS verdicts is neither zero (a
+rubber stamp) nor everything (saturation); every exemption is a `CANDIDATE` or is attested by the
+human. It writes `cb-monitor-review.md` and issues no certificate.
+
+## 5. Gates
+
+| Gate | Check |
+|---|---|
+| A, editorial | The coordinator approves each evidence plan and each work-unit interpretation before work, and challenges the TOE boundary both ways: a boundary that excludes a component with a known confirmed defect needs a non-bypassability argument (ADV_ARC.1) and is recorded in ETR §3 |
+| B, machine | `bin/cc-baseline-verify.sh PREFIX`, then the tool-identity gate `bin/framac-identity.sh`, then the evaluator's own re-run of every cited oracle |
+| C, coverage and no blend | One verdict per row of the denominator; two-way traceability from SFR to TSFI to module to implementation to proof or test; every leaf claim carries a plane and planes are not blended |
+| D, dependency admissibility | `PASS(c)` implies `PASS(d)` for every dependency `d` of `c` (the roll-up rule) |
+| E, exemption | The exemption buckets are named, so none can be invented quietly. No agent may issue an exemption: the most an agent produces is a `CANDIDATE`, and the verdict belongs to the human. A `CANDIDATE` is evidence-bearing. Its lower bound is the three scripts under `config/skills/sl-internal/scripts/`: `refutation_probe.py` for every candidate, `no_ceiling_gate.py` for a `BLOCKED-ON-TOOLING` claim, `conservation_gate.py` where an artifact was transformed. Their output is stored under `repro/` and named by the record's `Re-run:` line |
+| Φ, fidelity | inherited from step 3 (`lean-acsl-sl`): the mechanical half, and decision `H5` for the human half |
+| S | learned notes are squeezed before being cited |
+
+Gates C and D, the form of Gate E and the format of every record are mechanised in `bin/cc-lint.sh`:
+`bin/cc-lint.sh --phase R PREFIX-cc7` after phase R, `bin/cc-lint.sh PREFIX-cc7` after phase E, and
+`bin/cc-lint.sh --rollup PREFIX-cc7` prints section 6 of the ETR, to paste, never to retype.
+
+## 6. Fixed rules
+
+Settled in the reference runs as rules of the process, not open per TOE:
+
+- **Readiness first, then the full ETR.** The ETR proceeds unless readiness finds the one
+  show-stopper: no boundary on which ADV_SPM.1 and ADV_FSP.6 are both reachable. A projected FAIL is
+  not a show-stopper. (A failing baseline never reaches phase R, nor a failing tool identity phase
+  E: phase 0 of `/cc` holds first.)
+- Any verdict the evidence supports may be emitted, including AVA_VAN.5 = FAIL and an overall FAIL.
+  Verdicts are the CEM's three, rolled up and never averaged; "evidence absent" is INCONCLUSIVE,
+  "examined and inadequate" is FAIL.
+- The cast has a developer side (actors 2 to 4, who write the ST, the SPM and the files of
+  `evidence/`) and an evaluation side (actors 5 to 11), which never writes developer evidence. An
+  evaluator re-run that diverges, or evidence that CC requires and that does not exist (above all the
+  functional specification, ADV_FSP.6, and the design, ADV_TDS.6), is a gap document addressed to
+  `lean-acsl-monitoring`, of kind *proof* or *document*. The evaluation never starts that loop
+  itself.
+- Actors 2 and 3 are kept from the C and the overlay by their instructions only: they are ordinary
+  fresh contexts, not code-blind sessions of `bin/cc-actor.sh`, and no log covers them. Residual
+  `R-ST` says so in every report.
+- **No agent writes a `human:` row, sets a decision to `DECIDED`, attests an exemption or ticks the
+  sign-off line** (`references/decisions.md`). The loop applies the rigorous default, marks the row
+  `ASSUMED` and continues.
+
+## 7. Order
+
+Phase R (readiness over the whole package; `PENDING` rows and absent evidence are allowed), then phase
+E (the ETR). In each: the E-0 pilot on ADV_SPM.1; ASE whole class; ADV (FSP.6, TDS.6, SPM.1 against
+the real ST, IMP.2, INT.3, ARC.1); AGD; ALC; ATE; AVA_VAN.5 last.
+
+Each component goes: stage the evidence, Gate A, evaluator, class-specific actors, gates B, D, C, E,
+the monitor's review, then close or a gap document.
+
+Phase R writes `READINESS.md`, `GAPS.tsv` and `gaps/`, and the frozen `.workunits.tsv` with `PENDING`
+rows. Phase E writes `workunits/<COMPONENT>.md`, `ETR.md`, `traceability-matrix.tsv`,
+`cb-monitor-review.md` and a first `SOFT-RESIDUAL.md` (rule C-C0 requires it in phase E); phase 5 of
+`/cc` updates `SOFT-RESIDUAL.md` and hands it to the human. A later pass that changes no record and no computed
+verdict writes nothing and says "no delta".
