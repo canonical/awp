@@ -1808,6 +1808,67 @@ class TestCcLint(CcScripts):
     def workshop_events(self, name="probe-dont-ask-ls"):
         return [json.loads(l) for l in (self.WORKSHOP / "claude" / f"{name}.jsonl").read_text().splitlines()]
 
+    def test_T17_mcp_heartbeat_and_grep_o(self):
+        """Found in the Pouch campaign (2026-12-11): Claude Code writes
+        `tool_progress` heartbeats for a long MCP call too (a lean-lsp
+        build), and its Grep tool takes `-o`. Both are read; the MCP call is
+        still judged by --mcp, so a heartbeat adds no access of its own."""
+        base = self.workshop_events()
+        stage = "/tmp/cc-stage.probe-dont-ask-ls"
+        hb = next(i for i, e in enumerate(base) if e["type"] == "tool_progress")
+        last = len(base) - 1
+        self.assertEqual(base[last]["type"], "result")
+        def with_mcp(server):
+            ev = json.loads(json.dumps(base))
+            name = f"mcp__{server}__lean_build"
+            call = {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "toolu_mcp1", "name": name, "input": {}}]}}
+            beat = dict(ev[hb], tool_use_id="toolu_mcp1-heartbeat-0", parent_tool_use_id="toolu_mcp1",
+                        tool_name=name)
+            res = {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "toolu_mcp1", "content": "built"}]}}
+            ev[last:last] = [call, beat, res]
+            return self.events_file(f"mcp-hb-{server}", ev)
+        head, body = self.barrier_log("model-author-1", with_mcp("lean-lsp"), "claude", "--mcp", "lean-lsp",
+                                      root="/srv/elsewhere", stage=stage)
+        self.assertEqual(head["result"], "HELD", body)
+        head, body = self.barrier_log("model-author-1", with_mcp("framac"), "claude", "--mcp", "lean-lsp",
+                                      root="/srv/elsewhere", stage=stage)
+        self.assertEqual(head["result"], "NOT-HELD", body)
+        self.assertIn("mcp framac", body)
+        t = self.claude_session("grep-o", [("Grep", {"pattern": "theorem", "path": ".", "-o": True})])
+        head, body = self.barrier_log("screener-1", t, "claude")
+        self.assertEqual(head["result"], "HELD", body)
+
+    def test_T17_log_records_why_not_attested(self):
+        """Found in the Pouch campaign (2026-12-12): the reason a session is
+        not HELD went only to stderr, which collect drops. The log now holds
+        it as `not-attested:` lines; a HELD log holds none."""
+        base = self.workshop_events()
+        stage = "/tmp/cc-stage.probe-dont-ask-ls"
+        r = self.run_script(CC_LINT, "--barrier-log", "model-author-1", stage,
+                            self.events_file("why-held", base), "product.md", "--format", "claude",
+                            "--sandbox", "yes", "--mcp", "lean-lsp", cwd=self.tmp,
+                            env={"CC_PROJECT_ROOT": "/srv/elsewhere"})
+        self.assertIn("result: HELD", r.stdout)
+        self.assertNotIn("not-attested:", r.stdout)
+        ev = json.loads(json.dumps(base))
+        ev.insert(2, {"type": "made_up_event"})
+        r = self.run_script(CC_LINT, "--barrier-log", "model-author-1", stage,
+                            self.events_file("why-unverified", ev), "product.md", "--format", "claude",
+                            "--sandbox", "yes", "--mcp", "lean-lsp", cwd=self.tmp,
+                            env={"CC_PROJECT_ROOT": "/srv/elsewhere"})
+        self.assertIn("result: UNVERIFIED", r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^not-attested: .*unknown type.*made_up_event")
+        # Without the sandbox a Lean role is capped: the cap is a reason too.
+        t = self.claude_session("why-capped", [("Write", {"file_path": "model/A.lean", "content": "x"})])
+        head, body = self.barrier_log("model-author-1", t, "claude", "--sandbox", "no")
+        self.assertEqual(head["result"], "UNVERIFIED", body)
+        r = self.run_script(CC_LINT, "--barrier-log", "model-author-1", f"/tmp/cc-stage.{Path(t).stem}", t,
+                            "product.md", "--format", "claude", "--sandbox", "no", cwd=self.tmp,
+                            env={"CC_PROJECT_ROOT": "/home/user/project"})
+        self.assertRegex(r.stdout, r"(?m)^not-attested: R-SANDBOX")
+
     def test_T17_progress_and_task_events_are_read_strictly(self):
         """`tool_progress`, `system`/`task_started` and `system`/`task_notification`
         are known in the exact form the captures show: the keys of the
@@ -3120,6 +3181,34 @@ class TestCcLint(CcScripts):
         root = self.copy("sb-adopted")
         (root / f"{P}-barrier.tsv").unlink()
         self.assertNotIn("R-SANDBOX", self.lint(root, "--state", P).stdout)
+
+    def test_T17_held_screener_supersedes_unverified(self):
+        """User decision of 2026-12-11 (Pouch campaign): for the same outline
+        digest, a later screener approval whose log is HELD supersedes an
+        earlier one whose log is only UNVERIFIED. A NOT-HELD earlier log is
+        never superseded, and an UNVERIFIED later one supersedes nothing."""
+        P, C = self.PREFIX, self.CC7
+        def setup(name, first, second):
+            root = self.copy(name)
+            self.attest(root)
+            repro = root / C / "repro"
+            for kind in ("barrier-log", "launch"):
+                src = (repro / f"{kind}-screener-1.txt").read_text()
+                (repro / f"{kind}-screener-2.txt").write_text(src.replace("screener-1", "screener-2"))
+            for f in (repro / "prompts").glob("screener-1*"):
+                shutil.copy2(f, repro / "prompts" / f.name.replace("screener-1", "screener-2"))
+            self.sub(root, f"{C}/repro/barrier-log-screener-1.txt", "result: HELD", f"result: {first}")
+            self.sub(root, f"{C}/repro/barrier-log-screener-2.txt", "result: HELD", f"result: {second}")
+            bar = root / f"{P}-barrier.tsv"
+            row = next(l for l in bar.read_text().splitlines() if "\tscreener-1\tscreener\t" in l)
+            bar.write_text(bar.read_text() + row.replace("screener-1", "screener-2").rsplit("\t", 1)[0]
+                           + "\t2026-12-02\n")
+            r = self.lint(root, "--audit", P)
+            return re.search(r"(?m)^barrier: (\S+)$", r.stdout).group(1)
+        self.assertEqual(setup("scr-ctrl", "HELD", "HELD"), "HELD")
+        self.assertEqual(setup("scr-sup", "UNVERIFIED", "HELD"), "HELD")
+        self.assertEqual(setup("scr-breach", "NOT-HELD", "HELD"), "NOT-HELD")
+        self.assertEqual(setup("scr-later-unverified", "HELD", "UNVERIFIED"), "UNVERIFIED")
 
     def test_T17_records_in_the_head_and_the_caps(self):
         """Decision of 2026-12-09: a launch record of an actor behind the

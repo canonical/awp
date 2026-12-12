@@ -820,6 +820,7 @@ and `AUDIT.md`.
   instruction <path relative to the stage>
   denied <path or command word>
   read-only <command word>
+  not-attested: <reason>            (zero or more, only when the result is not HELD)
   ```
 
   `prompt-sha256` is the digest of `.prompt.md`; `staged-sha256` that of
@@ -829,7 +830,10 @@ and `AUDIT.md`.
   auditor's body. The lines from `outside` to `read-only` occur zero or more
   times. Each of `outside`, `mcp`, `network`, `leak`, `tool` and
   `instruction` makes the result `NOT-HELD`; `denied` and `read-only` do not. `api-error:` is
-  information for `collect` and changes no result. `sandbox:` is the `--sandbox`
+  information for `collect` and changes no result. Each `not-attested:`
+  line gives one reason the session is not `HELD` (an unread call, an
+  incomplete transcript, an unknown event, the R-SANDBOX cap…), so that the
+  log `collect` keeps says why; it changes no result. `sandbox:` is the `--sandbox`
   argument, which `collect` takes from the launch record; without the
   argument it is `no`. For `model-author` and `model-auditor` a log with
   `sandbox: no` and no breach line is `UNVERIFIED`, whatever its calls,

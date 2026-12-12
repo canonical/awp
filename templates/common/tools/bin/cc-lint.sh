@@ -922,8 +922,20 @@ def behind_the_model(c, actors, outline_p, arch_p):
     _, rows, _ = barrier_rows(c.barrier)
     names = list(actors)
     for k, p in (("outline", outline_p), ("architecture", arch_p)):
-        for r in current_rows(rows, k, digest(p)):
-            if r["actor"] != "-" and r["actor"] not in names:
+        cur = current_rows(rows, k, digest(p))
+        # A later screener approval of the same digest whose log is HELD
+        # supersedes earlier screener approvals whose logs are only
+        # UNVERIFIED (decided by the operator on 2026-12-11). A NOT-HELD,
+        # DEAD or missing log is never superseded, so no breach is hidden.
+        scr = [r for r in cur if r.get("approved_by") == "screener" and r["actor"] != "-"]
+        def res(a):
+            log = parse_log(f"{c.repro}/barrier-log-{a}.txt")
+            return None if log is None else log.get("result")
+        drop = set()
+        if scr and res(scr[-1]["actor"]) == "HELD":
+            drop = {r["actor"] for r in scr[:-1] if res(r["actor"]) == "UNVERIFIED"}
+        for r in cur:
+            if r["actor"] != "-" and r["actor"] not in names and r["actor"] not in drop:
                 names.append(r["actor"])
     return names
 
@@ -2380,7 +2392,7 @@ TOOL_KEYS = {
     "Write": {"file_path", "content"},
     "Edit": {"file_path", "old_string", "new_string", "replace_all"},
     "Glob": {"pattern", "path"},
-    "Grep": {"pattern", "path", "glob", "type", "output_mode", "-A", "-B", "-C", "-i", "-n", "context",
+    "Grep": {"pattern", "path", "glob", "type", "output_mode", "-A", "-B", "-C", "-i", "-n", "-o", "context",
              "head_limit", "offset", "multiline"},
     "Bash": {"command", "description", "timeout", "run_in_background"},
     "read": {"path", "offset", "limit"},
@@ -2826,15 +2838,17 @@ def reduce_claude(ev, calls, problems):
         names = [b.get("name") for b in uses if b.get("id") == i]
         return names[0] if names and isinstance(names[0], str) else None
     def progress(e):
-        """Why a tool_progress event is not the heartbeat of a Bash call
-        that the transcript holds, or None."""
+        """Why a tool_progress event is not the heartbeat of a Bash or MCP
+        call that the transcript holds, or None. The parent call itself is
+        judged with the other calls (an MCP server that no --mcp allows is
+        reported there), so the heartbeat adds no access of its own."""
         if set(e) != TOOL_PROGRESS_KEYS:
             return "its keys"
         parent, i = e["parent_tool_use_id"], e["tool_use_id"]
         name = seen_call(parent)
         if name is None:
             return "its parent is no call of the transcript"
-        if name != "Bash" or e["tool_name"] != name:
+        if (name != "Bash" and mcp_server(name) is None) or e["tool_name"] != name:
             return "its tool"
         if not isinstance(i, str) or not re.fullmatch(re.escape(parent) + r"-heartbeat-[0-9]{1,9}", i):
             return "its id"
@@ -3483,7 +3497,11 @@ def barrier_log(argv):
     for k, v in uniq:
         print(f"{k} {v}")
     if result != "HELD":
+        # Why the session is not attested, in the log that collect keeps (a
+        # reason only on stderr was lost: found in the Pouch campaign,
+        # 2026-12-12), and on stderr as before.
         for n in dict.fromkeys(notes):
+            print("not-attested: " + "".join(ch if ch.isprintable() else "?" for ch in str(n))[:300])
             print(f"cc-lint: not attested: {n}", file=sys.stderr)
     sys.exit(0)
 
