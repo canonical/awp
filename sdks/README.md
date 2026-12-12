@@ -147,8 +147,8 @@ generated project; on arm64 it is, for now, the only route (above).
 
 An opam root embeds absolute paths, so it cannot be moved after it is
 built. `frama-c-sdk` and `rocq` build their switch at
-`/opt/autowp-<name>/opam` in the build container and ship that tree; at run
-time, `setup-base` links `/opt/autowp-<name>` to the SDK's install directory
+`/opt/<name>/opam` in the build container and ship that tree; at run
+time, `setup-base` links `/opt/<name>` to the SDK's install directory
 (`$SDK`), so every embedded path resolves. The switch is read-only: users run
 its tools but do not `opam install` into it. Each SDK's `env.sh` prepends the
 switch's `bin/` to `PATH` and never replaces it.

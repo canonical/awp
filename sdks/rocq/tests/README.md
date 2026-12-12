@@ -114,10 +114,13 @@ passes 35/35 on ubuntu@24.04 and ubuntu@26.04.
 
 ## Notes
 
-- The SDK has no MathComp, no Rocq MCP server and nothing sets
+- The SDK has no MathComp, and nothing sets
   `$ROCQ_SCRIPTS` (the `rocq` skill lists it as required); the skill is left
   with `coqc` alone. The ssreflect tactics come from `Stdlib.ssr`, not
   MathComp (no `ssrnat`, `seq`, …).
+- The Rocq MCP adapter is installed (`/opt/rocq-mcp/venv`), but it has no
+  proof backend yet: every `tools/call` answers `backend_unavailable`
+  (`spec/rocq-mcp.md`).
 - `lia` does not see through `Nat.div2` (`1 <= S (Nat.div2 m)` fails with
   *Cannot find witness*); `Recursion.v` rewrites it to `/ 2` first.
 - With `Program.Wf` imported, `Fix_eq` is Program's lemma about `Fix_sub`;

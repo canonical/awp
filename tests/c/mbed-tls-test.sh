@@ -58,7 +58,7 @@ grep -q -- '--driver' <(python3 "$AUTOWP_REPO/auto-wp.py" --help 2>/dev/null) \
 grep -q 'config/auto-wp.json' "$AUTOWP_REPO/templates/c/skills/time-loop/SKILL.md" \
     || PENDING="$PENDING the time-loop driver table"
 if [ -n "$PENDING" ]; then
-    echo "SKIP: the fips driver is not implemented yet:$PENDING (fips-skill-spec.md 6-7)"
+    echo "SKIP: this tree lacks part of the fips driver:$PENDING (fips-skill-spec.md 6-7)"
     exit 0
 fi
 

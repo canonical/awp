@@ -3,3 +3,4 @@
 /.time-loop-watchdog.stop
 /.time-loop-watchdog.pid
 /.time-loop-watchdog.log
+/.time-loop-watchdog.alert

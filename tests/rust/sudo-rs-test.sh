@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Level 3, Rust (sudo-rs-test.md, tests.md 6.5): a time-boxed Creusot
-# campaign on sudo-rs v0.2.15, driven by creusot-monitoring through the
-# interactive harness. The Rust counterpart of tests/c/gzip-test.sh.
+# campaign on sudo-rs v0.2.15, started with `/time-loop sudo-rs <hours>`
+# (which drives creusot-monitoring) through the interactive harness. The Rust counterpart of tests/c/gzip-test.sh.
 #
 #   tests/rust/sudo-rs-test.sh             in a copy of autowp-rust-base/ready
 #   WORKSHOP=1 tests/rust/sudo-rs-test.sh  in the generated project's workshop,

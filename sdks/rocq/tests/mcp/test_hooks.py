@@ -31,7 +31,9 @@ class VenvPin(unittest.TestCase):
         self.assertIn("/opt/rocq-mcp/venv", s)
         self.assertIn("ROCQ_MCP_VERSION", s)
         self.assertIn("python3 -m venv", s)
-        self.assertIn('"$VENV/bin/pip" install --quiet "$SDK/rocq-mcp"', s)
+        # Built offline from a writable copy: the SDK mount is read-only.
+        self.assertIn('cp -a "$SDK/rocq-mcp/." "$mcp_src/"', s)
+        self.assertIn('"$VENV/bin/pip" install --quiet --no-build-isolation --no-index "$mcp_src"', s)
         # The venv must NOT be under the read-only /opt/rocq switch link.
         self.assertNotIn("/opt/rocq/venv", s)
         self.assertIn("python3-venv", s)

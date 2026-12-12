@@ -35,6 +35,11 @@ $(OUT):
 
 test: | $(OUT) ## Level 1: program and template tests on the host (seconds)
 	$(PYTHON) -m unittest discover -s tests -v 2>&1 | tee $(OUT)/level1-$(STAMP).log
+	@# The unit tests of the three MCP adapters of the SDKs (standard library only).
+	@for d in frama-c-sdk creusot rocq; do \
+	    echo "== sdks/$$d/tests/mcp"; \
+	    (cd sdks/$$d && $(PYTHON) -m unittest discover -s tests/mcp -q) || exit 1; \
+	done 2>&1 | tee -a $(OUT)/level1-$(STAMP).log
 
 test-l2: ## Level 2: C and Rust install tests in fresh LXD containers (minutes)
 	@rc=0; \

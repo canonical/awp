@@ -2806,7 +2806,7 @@ class TestHarnessReadmeTemplates(AutoWpTestCase):
 
 
 class TestInitialCommit(AutoWpTestCase):
-    """The generated project starts from a committed baseline (§3.9)."""
+    """The generated project starts from a committed baseline (§3.5)."""
 
     # .kb/fips-corpus.md §1: these four and nothing else.
     SPECS_TRACKED = ["specs/.gitignore", "specs/MANIFEST.tsv",

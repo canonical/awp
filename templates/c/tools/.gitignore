@@ -10,6 +10,7 @@ _build/
 /.time-loop-watchdog.stop
 /.time-loop-watchdog.pid
 /.time-loop-watchdog.log
+/.time-loop-watchdog.alert
 # cc driver: the transcripts of the code-blind sessions hold their
 # deliberation and are never committed; Lake builds of the model.
 /*-cc7/repro/transcripts/

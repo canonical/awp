@@ -4,7 +4,7 @@
 #
 #   tests/rust/install-test.sh         KEEP=1 keeps the container
 #
-# Expected skills: the 19 of auto-wp.md 4.3.2, minus the pending roadmap
+# Expected skills: the 22 of auto-wp.md 4.3.2, minus the pending roadmap
 # skills whose template is absent (auto-wp.md 4.3.7: "Until a step is done,
 # its files are absent"). Today that is creusot-launch (step 1); it is
 # reported as SKIP, not passed silently.
@@ -14,7 +14,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/../lib/lxc.sh"
 
 T=$AUTOWP_REPO/templates
-COMMON_SPEC=(directory-structure ebios-risk-manager ebios-sl fips-sl lean polish-skill rmf-sl rocq stride workshop)
+COMMON_SPEC=(cc-eal7 cc7-sl cleanroom-sl directory-structure ebios-risk-manager ebios-sl fips-sl lean polish-skill rmf-sl rocq stride workshop)
 RUST_SPEC=(creusot creusot-launch creusot-monitoring creusot-sl sl-auditor sl-builder sl-internal sl-monitoring-sl time-loop)
 PENDING=(creusot-launch)   # roadmap step 1 (auto-wp.md 4.3.7)
 
@@ -46,7 +46,7 @@ autowp_push_project "$C"
 info versions "$(autowp_exec_user "$C" 'python3 --version; git --version' | tr '\n' ' ')"
 
 for s in "${absent_pending[@]}"; do
-    skip "R2.1-$s" "$s not written yet (auto-wp.md 4.3.7 roadmap step 1); expecting $n_expected skills instead of 19"
+    skip "R2.1-$s" "$s not written yet (auto-wp.md 4.3.7 roadmap step 1); expecting $n_expected skills instead of 22"
 done
 if [ "${#absent_other[@]}" -gt 0 ]; then
     fail R2.1-templates "templates missing for skills of auto-wp.md 4.3.2 that are not pending: ${absent_other[*]}"
@@ -71,7 +71,7 @@ else
     pass R2.1
 fi
 if [ "${#absent_pending[@]}" -eq 0 ]; then
-    check R2.1-19 "spec count is 19" grep -qx '  skills:   19' <<<"$out"
+    check R2.1-22 "spec count is 22" grep -qx '  skills:   22' <<<"$out"
 fi
 
 # --- R2.2 ------------------------------------------------------------------

@@ -4,7 +4,7 @@ HARNESS=${HARNESS:-claude}
 HARNESS_CREDENTIAL=${HARNESS_CREDENTIAL:-file}
 case $HARNESS in
     claude|opencode) ;;
-    *) echo "ERROR: HARNESS=$HARNESS: unknown harness (copilot is not implemented yet)" >&2; exit 2 ;;
+    *) echo "ERROR: HARNESS=$HARNESS: unknown harness (the container tests run claude or opencode; campaigns under copilot are gated, spec/choose-harness.md)" >&2; exit 2 ;;
 esac
 case $HARNESS_CREDENTIAL in
     file) ;;

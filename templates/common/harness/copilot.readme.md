@@ -19,7 +19,7 @@ Inside the container, run `copilot login --device-code` and complete the display
 write path to GitHub with your credential) and account session sync; the
 SDKs' own servers — `framac`, `rocq`, `creusot`, `lean-lsp` — are registered
 locally at launch and still load, so `copilot mcp list` should show them.
-It also and keeps trust and tool-approval prompts enabled. Do not use `/delegate`, `/share` or `/remote` for campaign source code.
+It also keeps trust and tool-approval prompts enabled. Do not use `/delegate`, `/share` or `/remote` for campaign source code.
 
 <!-- HARNESS_HOST -->
 Outside a container, keep trust and tool-approval prompts enabled; do not use `--allow-all` or `--allow-all-tools`.
