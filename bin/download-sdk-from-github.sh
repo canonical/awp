@@ -96,4 +96,12 @@ while IFS=$'\t' read -r id name size expired; do
 done < "$TMP/sdks"
 
 echo "done: $got downloaded, $skipped expired, into $(pwd)"
-[ "$got" -gt 0 ]
+[ "$got" -gt 0 ] || exit 1
+
+# The upload command, in green on a terminal (plain text in a log or a pipe).
+green='' reset=''
+if [ -t 1 ]; then green=$'\e[32m' reset=$'\e[0m'; fi
+echo
+echo "In order to upload to the store type:"
+# shellcheck disable=SC2016  # $f is for the user's shell, not this one
+printf '%s%s%s\n' "$green" 'for f in *.sdk; do echo "== $f"; sdkcraft upload "$f" --release latest/edge || break; done' "$reset"
