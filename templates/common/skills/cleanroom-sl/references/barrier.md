@@ -16,6 +16,13 @@ of that exact file is recorded.**
   written from *admissible sources* only, by an actor that never opens a
   source file, or by a human. An intent drafted by any actor that read the C
   needs a human's approval of that file.
+- **The architectural intent is reviewed by a person before any model is
+  built from it**, whoever wrote it: the architecture of record, and a
+  candidate that is to replace it, is an input of Author B only when a
+  `human:<name>` row approves the digest the file has now. A row for an
+  older text is a stale approval and does not count. Until the row is there
+  the gate fails (rule C-B5), Author B is not started, and `/cc` ends at
+  `BARRIER-HOLD` with the reason `intent-unreviewed`.
 
 Approvals are rows of `PREFIX-barrier.tsv`, each bound to the sha256 of the
 file it approves. Nothing is written into the approved file, so an approval
@@ -24,9 +31,17 @@ The gate is `bin/cc-lint.sh --barrier PREFIX`; step 2 does not start unless
 it exits 0. **No agent writes a `human:` row or sets a decision to
 `DECIDED`.**
 
-When the barrier is met without a human, what is missing is a human's
-judgment that this is the right intent: decision `H2` is `ASSUMED`, the
-model is built, and cap `H2` applies (`cc7-sl/references/decisions.md`).
+The intent is the one input for which there is no default: a text an agent
+wrote from the documentation may be faithful to it and still not be what
+the system is meant to guarantee, and every later step proves properties of
+that text. So the person's reading is a gate, not a residual. The row is
+the reading; decision `H2` of `DECISIONS.md` is where the person records
+that the intent is accepted, and cap `H2` applies while that row is not
+`DECIDED` or is stale (`cc7-sl/references/decisions.md`): the gate asks
+for the `human:` row, the cap for the decision. The person is helped,
+never replaced, by an *intent review* that a code-blind session on a
+Fable-class model writes for each text that waits (*Actors*, *The intent
+review*): it is encouraged, it is not required, and it approves nothing.
 
 ## Admissible sources of intent
 
@@ -68,8 +83,8 @@ an agent placed in `PREFIX-intent/`.
 
 ## Launching a code-blind actor
 
-The screener, the intent author, Author B and the model auditor are
-*code-blind*. The actors share one machine. The barrier is built into what
+The screener, the intent author, Author B, the model auditor and the intent
+reviewer are *code-blind*. The actors share one machine. The barrier is built into what
 each of these sessions is given, recorded and gated, and it is made
 physical by a sandbox (*The sandbox*, below): the session runs in a file
 system that holds its stage and no file of the project. **A code-blind actor is never a sub-agent of the running
@@ -85,8 +100,8 @@ bin/cc-actor.sh collect ACTOR PREFIX                            log, gate, produ
 bin/cc-actor.sh sandbox ROLE                                    probe the sandbox of a role; exit 0 yes, 1 no
 ```
 
-`ROLE` is `screener`, `intent-author`, `model-author` or `model-auditor`;
-the actor id is `<role>-<n>`, with the next free `n`. The script runs from
+`ROLE` is `screener`, `intent-author`, `model-author`, `model-auditor` or
+`intent-reviewer`; the actor id is `<role>-<n>`, with the next free `n`. The script runs from
 the project root and exits 2 on a usage error.
 
 **`start`**, in order:
@@ -173,8 +188,9 @@ the project root and exits 2 on a usage error.
    | Harness | Roles | Command |
    |---|---|---|
    | `claude` | `screener`, `intent-author` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep" --restricted --strict-mcp-config --permission-mode acceptEdits --disable-slash-commands --no-session-persistence --permission-prompts none` |
+   | `claude` | `intent-reviewer` | the same command, followed by `--model "${CC_REVIEW_MODEL:-claude-fable-5-2}"` |
    | `claude` | `model-author`, `model-auditor` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep,Bash" --strict-mcp-config --mcp-config .mcp.json --permission-mode dontAsk --allowedTools Read Write Edit Glob Grep SHELL "mcp__lean-lsp__*" --disable-slash-commands --no-session-persistence --permission-prompts none` |
-   | `opencode` | all four | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"` |
+   | `opencode` | all five | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"`; for `intent-reviewer` the `-m` value is `CC_REVIEW_MODEL` when it has the form `provider/model` |
    | `copilot`, `none` | — | none: exit 1, `no-fresh-context` |
 
    Under `claude`, `--tools` is the whole list of built-in tools: without it
@@ -266,7 +282,7 @@ the project root and exits 2 on a usage error.
 
    **The sandbox** (decided on 2026-12-09; before, the session ran with
    the file system of the campaign's user). Every code-blind session, of
-   the four roles and under both harnesses, runs inside
+   the five roles and under both harnesses, runs inside
    [bubblewrap](https://github.com/containers/bubblewrap): `bwrap` gives
    it a file system built from nothing, in which the C sources, the
    project and the user's home do not exist. `start` builds the command
@@ -344,8 +360,9 @@ the project root and exits 2 on a usage error.
      product is used, `cleanroom` is `NOT-ATTESTED`, and the caps
      `R-CLEANROOM` and `R-SANDBOX` apply. The calls of such a session
      start builds, and the log cannot see what a build read.
-   - **`screener`, `intent-author`: not capped by `R-SANDBOX`.** These
-     two roles have no shell and no MCP server; they have the file tools,
+   - **`screener`, `intent-author`, `intent-reviewer`: not capped by
+     `R-SANDBOX`.** These
+     roles have no shell and no MCP server; they have the file tools,
      which each harness confines to the stage and of which the log reads
      every call. Nothing they are given runs code, so the log accounts for
      everything they could open. What the sandbox adds for them is the
@@ -389,7 +406,8 @@ the project root and exits 2 on a usage error.
    neither `none` nor `not-exposed`, in the launch record of an actor
    behind the model of record (*The record*, the head of `AUDIT.md`),
    keeps `cleanroom` from `ATTESTED` and activates the cap `R-USERFILES`,
-   for any of the four roles. The remedy is to run the role again in the
+   for any of the four roles behind a model (the intent reviewer is behind
+   none: its record caps nothing). The remedy is to run the role again in the
    sandbox, or with those files moved away. In the sandbox the line is
    `not-exposed`: none of these files exists for the session. Those of
    the host are still listed, as `user-file-not-exposed:` lines, for
@@ -434,7 +452,7 @@ the project root and exits 2 on a usage error.
 
    Under `opencode` the stage's `opencode.json` confines the session; with
    `--auto` alone a session reads and runs anything outside the stage. For
-   the two Lean roles (the other two have no `mcp` key and `"shell":
+   the two Lean roles (the others have no `mcp` key and `"shell":
    "deny"`):
 
    ```json
@@ -460,6 +478,21 @@ the project root and exits 2 on a usage error.
    A value that holds a control character is a usage error. Under `claude`
    no `-m` is passed and the record says `default`.
 
+   **The model of the intent review.** The intent reviewer alone is
+   started with a model of its own, since its use is to be read next to a
+   text that another session wrote: `CC_REVIEW_MODEL`, read from the
+   coordinator's environment, by default `claude-fable-5-2` (a Fable-class
+   model; set the variable to an equivalent one where that model is not
+   offered). Under `claude` the value is passed as `--model`. Under
+   `opencode` a model is named `provider/model`: a `CC_REVIEW_MODEL` of
+   that form is passed as `-m`; any other value, the default included,
+   leaves `CC_OPENCODE_MODEL` or the account's default in place. The
+   `model:` line of the launch record names what the session was started
+   with, so the person sees which model wrote the review. A value that
+   holds a control character or starts with `-` is a usage error. An
+   account that refuses the model gives a `DEAD` session and no review,
+   which holds nothing (*A breach is a gate*).
+
    `.mcp.json` and the `mcp` key name the `lean-lsp` server when
    `lean-lsp-mcp` is on `PATH`, and no other. The exit status of the session
    is written to `.exit` in the stage.
@@ -468,14 +501,14 @@ the project root and exits 2 on a usage error.
 
    ```
    actor: model-author-2
-   product: outline | architecture | model | audit
+   product: outline | architecture | model | audit | review
    stage: /tmp/cc-stage.Xk3f9a
    pid: 4711
    started: <ISO time>
    pin: <commit>
-   model: <the -m value> | default
+   model: <the -m value, or the --model value of an intent reviewer> | default
    harness: claude | opencode
-   sources: <sha256 of the source list given to an intent author> | -
+   sources: <sha256 of the source list given to an intent author or an intent reviewer> | -
    candidate: yes | no
    outline-sha256: <digest of the staged outline.json> | -
    architecture-sha256: <digest of the staged architecture.md> | -
@@ -499,7 +532,9 @@ the project root and exits 2 on a usage error.
    ```
 
    `harness:` selects the transcript format at `collect`; `sources:` is the
-   `sources` cell of the intent author's row; `candidate:` records
+   `sources` cell of the intent author's row; for an intent reviewer
+   `architecture-sha256:` is the text it reviewed, which is how the gate
+   finds the reviews of a digest; `candidate:` records
    `--candidate`; the two input digests record what the session was given,
    and `bin/cc-lint.sh --audit` compares them with the head of `AUDIT.md`;
    `staged-model:` lets `collect` tell a model the session wrote from the
@@ -554,7 +589,7 @@ one. Otherwise:
 
    | Not compared | Why |
    |---|---|
-   | what is under the path the role writes its product to: `answer.md` (screener), `architecture.md` (intent author), `model/` (model author), `audit-body.md` (model auditor) | it is the session's product. `collect` cannot tell the session's own file from one placed under the same name, and the product has gates of its own: its digest in the log, the auditor, and for `model/` the `instruction` line below. A model author's staged `model/` is its input and its product at once (`staged-model:` tells the two apart) |
+   | what is under the path the role writes its product to: `answer.md` (screener), `architecture.md` (intent author), `model/` (model author), `audit-body.md` (model auditor), `review.md` (intent reviewer, whose staged `architecture.md` is compared like any input) | it is the session's product. `collect` cannot tell the session's own file from one placed under the same name, and the product has gates of its own: its digest in the log, the auditor, and for `model/` the `instruction` line below. A model author's staged `model/` is its input and its product at once (`staged-model:` tells the two apart) |
    | `.tmp/`, `.exit`, `.exit.tmp` | the scratch directory the prompts name (`TMPDIR` of the session) and the exit status the launcher's wrapper writes |
    | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged | what an allowed `lake build` creates; a staged `lake-manifest.json` that changed is a difference |
 
@@ -604,13 +639,17 @@ one. Otherwise:
    (*A breach is a gate*), the product is copied out, always to a candidate
    name: `PREFIX-cc7/repro/answer-<actor>.md` for a screener,
    `PREFIX-architecture.next.md`, `PREFIX-formal.next/` (without `.lake/`),
-   `PREFIX-cc7/repro/audit-body-<actor>.md`.
+   `PREFIX-cc7/repro/audit-body-<actor>.md`. The review of an intent
+   reviewer goes to `PREFIX-cc7/repro/intent-review-<actor>.md`: it is read
+   by a person and is the candidate of nothing.
 3. It appends the row of *The record* that carries the actor: the
    screener's verdict on the outline, the intent author's text, or the
    incident. A screener that leaves no `answer.md`, or one whose first line
    is neither `accepted` nor `rejected`, is counted as a rejection
    (`rejected:<n>`), with a message on stderr. Another role that exits 0
-   without its product gets no row and a message on stderr.
+   without its product gets no row and a message on stderr. **An intent
+   reviewer gets no row, whatever its result**: not an approval, since a
+   review approves nothing, and not an incident (*A breach is a gate*).
 4. It removes the stage and appends the `collected:` line.
 
 The transcript holds the actor's deliberation: no other actor reads it, and
@@ -654,6 +693,19 @@ environment `/cc` runs in, or the login file) and check `credential:` in
 the next launch record; for `usage_limit_reached`, wait for the limit to
 reset. There are no logs of a breach to inspect.
 
+**An intent review opens no incident.** The session of an intent reviewer
+is logged and gated like any other: a `NOT-HELD` or `DEAD` one leaves
+nothing behind but its barrier log and the `collected:` line of its launch
+record, and its `review.md` is not copied out of the stage. But no row is
+appended: there is no `review` product in the barrier file, a failed
+review counts toward no `breach:<n>` or `dead:<n>` of the architecture or
+of anything else, and it raises no hold. The incident counts are kept per
+product, and the products that hold a campaign are the four an Author B
+rests on; a review is advice to a person, who may approve the text without
+it. Nor does a review that ended well reset a count. One review is started
+per text that waits (*Actors*, *The intent review*), so a failing account
+is not retried in a loop.
+
 **A human lifts such a hold** by appending an acknowledgement row after
 reading the logs: the same `file`, `sha256` `-`, origin `human`, the `actor`
 of the last incident, and `human:<name>`. The count starts again.
@@ -684,9 +736,9 @@ lifted when the gate passes again.
 |---|---|---|---|---|
 | coordinator | the gate outputs, the file digests, the logs | the deliberation of the code-blind actors | the schedule, the calls of `bin/cc-actor.sh`, the rows of `PREFIX-barrier.tsv` that carry no actor and the `rejected:<n>` rows of an architecture (never a `human:` row), pasted printer output, the routing of gaps. It writes no outline text, no architecture text, no Lean and no prompt text | the gates |
 | Author A, extractor | `DIR/`; in a model change, also `redescribe.txt` | Lean, ACSL, any proof artifact, the architecture, every gap document | `PREFIX-fun.json` | `bin/cc-lint.sh --outline` |
-| human reviewer of intent | the architecture | — | decision `H2` and the `human:` row | none: a terminus |
+| human reviewer of intent | the architecture; the intent reviews of its digest, when there are any; the sources, if the person wishes | — | the `human:` row for the digest that was read, which the gate requires (C-B5), and decision `H2` | none: a terminus |
 
-The four code-blind roles, with the names their files have in the stage.
+The five code-blind roles, with the names their files have in the stage.
 None sees anything else: no file of `DIR/` but the admissible sources, no
 gap document, no proof log, nothing of `PREFIX-acsl/` or `PREFIX-cc7/`.
 
@@ -696,6 +748,7 @@ gap document, no proof log, nothing of `PREFIX-acsl/` or `PREFIX-cc7/`.
 | `intent-author` | every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`; on a later attempt `lint-findings.txt` | `architecture-outline.md` | `architecture.md` | rules C-B1, C-B2 and C-B6 |
 | `model-author` (Author B) | `outline.json`, `architecture.md`; the model of record, or its own work in progress, as `model/`; in a model change `changes.txt` | `model-authoring.md`, the `lean` skill | `model/` | `lake build`; `#print axioms` |
 | `model-auditor` | `outline.json`, `architecture.md`, the staged model as `model/`, the model of record as `previous/` on an update | `model-authoring.md`, the `lean` skill | `audit-body.md` | the same oracles, re-run |
+| `intent-reviewer` (advisory) | the architecture, or with `--candidate` its candidate, as `architecture.md`; every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`. Never the outline, the model or a file of the C | `architecture-outline.md` | `review.md` | none: the person who reads it |
 
 Two inputs are computed by the script, so that no word of the coordinator
 enters a stage: `lint-findings.txt` (the `FAIL C-B1` and `FAIL C-B2` lines
@@ -704,6 +757,63 @@ of the gate on `PREFIX-architecture.next.md`, when its last row is
 `--candidate`: the outline keys whose entry differs between the file of
 record and the candidate, and the architecture headings whose section
 differs, and nothing else).
+
+**The intent review.** A person must approve the architecture (*The
+rule*), and reading a text against its sources is slow. For each
+architecture text that has no `human:` row for its digest, the coordinator
+starts one intent reviewer before it reports the hold:
+
+```
+bin/cc-actor.sh start intent-reviewer PREFIX [--candidate]
+```
+
+The session is given what an intent author may read and the text itself,
+in the same sandbox and under the same barrier log as the screener and the
+intent author; it is not a Lean role and has no shell. Its prompt
+(`prompts/intent-reviewer.md`) asks for a review for the person: each claim
+of the text that no source supports, with the source cited; the gaps
+against the sources (behaviour that matters for security, documented and
+absent from the text); the ambiguities a formaliser would have to guess;
+the contradictions inside the text; and the statements that read like
+implementation detail rather than intent. It runs on the model of
+`CC_REVIEW_MODEL`, a Fable-class model by default (*Launching a code-blind
+actor*, *The model of the intent review*): the review is worth reading
+because a second reader wrote it, on a model chosen for that reading.
+
+- **It is advice.** The review appends no row, makes no gate pass and
+  changes no file of record. Only a `human:` row does, and no agent writes
+  one.
+- **It is encouraged, not required.** A person may approve a text without
+  a review. A review that is missing, `DEAD` or `NOT-HELD`, a harness that
+  cannot start one, an account that refuses the model, a project whose
+  skill pin predates the role (`start` exits 1, `no-review-prompt`): none
+  of these blocks anything or adds a hold. The hold message then says that
+  no review is available.
+- **One per text.** The coordinator starts a review of a digest only when
+  no launch record of an intent reviewer has that `architecture-sha256:`;
+  it does not try again after a failure. A person who wants another runs
+  the command above.
+- **The gate names it.** While the approval is all that is missing,
+  `bin/cc-lint.sh --barrier` prints, after the `ROW` line, one `INFO C-B5` line per review
+  of the current digest with its path, its actor and its result, or the
+  command that starts one. A review of another digest is not listed: like
+  an approval, a review does not outlive the text it read.
+- **It is behind no model.** The reviewer is named by no row of the
+  barrier file (C-B0 refuses an `actor` cell that names one), so it is not
+  among the actors behind the model: `barrier:`, `prompts:`, `sandbox:`
+  and `records:` of the head of `AUDIT.md` never read its log or its launch
+  record, and nothing it does caps the cleanroom verdict.
+- **What the person does with it.** The person reads the architecture and
+  the review, then either appends the `ROW` line the gate printed, with
+  their name and the date, or edits the text first. An edited text has a
+  new digest and no row: the gate then prints the row of origin `human`
+  for it (C-B3), and the person who edited it is the one who approves it.
+  A text a person edited is never overwritten by an intent author. That
+  is the way while there is no model. Once there is a model of record its
+  inputs are not edited in place (phase 0 of `/cc` restores an edited one,
+  or holds with `record-mismatch`): a changed text is written as
+  `PREFIX-architecture.next.md` and enters by the transaction of *Changes
+  to the model*, where it waits for its own `human:` row.
 
 ## Promoting a model
 
@@ -756,10 +866,10 @@ sessions need; the files of record are not touched before the promotion.
 |---|---|
 | 1. Ruling | The coordinator rules on the finding and records the ruling as an `L#` row of `DECISIONS.md` that names the gap id. **`CODE-DIFFERS`**: the code does something other than what the model requires. The model is not touched; the finding goes to `PREFIX-found-issues.md`; the catalogue rows the gap names become `VIOLATION` with that entry as `evidence`; the document is closed with `**Closed by:** L<n>`, which ends the transaction. **`MODEL-INPUT`**: the model is silent or wrong about what a function does, or about the intent. A proof that fails is never by itself a reason for `MODEL-INPUT`, and an unclear case is `CODE-DIFFERS`: the specification is never bent toward the code |
 | 2. Candidates | The missing fact enters through one of the two inputs. *A fact about a function*: Author A writes `PREFIX-fun.next.json`; it is given `redescribe.txt`, the outline keys to describe again, and never the gap document, which quotes proof artifacts. *A fact about intent*: when `bin/cc-lint.sh --sources` prints a list other than the one the architecture was written from, an intent author writes `PREFIX-architecture.next.md` from it; a human may supply that file instead. With an unchanged list and no human file the intent author would rewrite the same text: it is not started and the transaction fails (step 6) |
-| 3. Gates on the candidates | The outline lint and a new screener on a candidate outline; C-B1 and C-B2 on a candidate architecture, with the three attempts of the first one; the rows carry the candidates' digests; `bin/cc-lint.sh --barrier PREFIX --candidate` exits 0 |
+| 3. Gates on the candidates | The outline lint and a new screener on a candidate outline; C-B1 and C-B2 on a candidate architecture, with the three attempts of the first one; the rows carry the candidates' digests; `bin/cc-lint.sh --barrier PREFIX --candidate` exits 0. For a candidate architecture that needs a `human:` row for its digest, like the architecture of record. **A candidate that only waits for that row is not a failure**: the coordinator starts one intent review of it (`bin/cc-actor.sh start intent-reviewer PREFIX --candidate`, *Actors*), the candidates are kept, the document gets the line `**Waiting:** intent-unreviewed <inputs>`, and the run reports the candidate, its digest, the `ROW` line and the review. Each later run runs this gate again, whatever `inputs` is, and goes on to step 4 once it exits 0 |
 | 4. Model | `bin/cc-actor.sh start model-author PREFIX --candidate`: a new Author B is staged with the candidates, the model of record and `changes.txt`. After the breach gate its result is `PREFIX-formal.next/`. The gates of step 2 run there with a new model auditor, and the head is computed with `--previous PREFIX-formal` |
 | 5. Promotion | Only when steps 3 and 4 passed: *Promoting a model*, with the gap id in the marker |
-| 6. Failure | If a gate of step 3 or 4 fails (three rejections, a failing barrier gate, two incidents in a row, a model that does not build, an auditor's `FAIL`), the candidates are deleted and nothing of record changes. The document gets the line `**Waiting:** <gate> <inputs>`, with the `inputs` value of `bin/cc-lint.sh --state`, and an `O#` row names the gate. **The transaction is not tried again** while the line is there and `inputs` is unchanged: only when a source, the outline or the architecture changed, or a human deleted the line. **This is not a hold of the campaign**: only that gap waits, and the run continues on the model of record |
+| 6. Failure | If a gate of step 3 or 4 fails (three rejections, a barrier gate that fails for another reason than the missing `human:` row of the candidate architecture, two incidents in a row, a model that does not build, an auditor's `FAIL`), the candidates are deleted and nothing of record changes. The document gets the line `**Waiting:** <gate> <inputs>`, with the `inputs` value of `bin/cc-lint.sh --state`, and an `O#` row names the gate. **The transaction is not tried again** while the line is there and `inputs` is unchanged: only when a source, the outline or the architecture changed, or a human deleted the line. **This is not a hold of the campaign**: only that gap waits, and the run continues on the model of record |
 
 ## The record
 
@@ -776,7 +886,7 @@ file	sha256	origin	sources	actor	approved_by	date
 | `sha256` | the digest of that file when the row was written; for `outline` and `architecture`, possibly of a candidate. `-` on an incident row and its acknowledgement |
 | `origin` | who wrote the content: `code` (an actor that read the C), `documentation` (an intent author) or `human`. A source row and an acknowledgement have `human`; an incident row has `-` |
 | `sources` | for `documentation`: the sha256 of the source list the intent author was given. Otherwise `-` |
-| `actor` | the id of the code-blind actor behind the row: the intent author that wrote the text, the screener that judged it, the actor of an incident. Otherwise `-` |
+| `actor` | the id of the code-blind actor behind the row: the intent author that wrote the text, the screener that judged it, the actor of an incident. Otherwise `-`. Never an intent reviewer |
 | `approved_by` | `-`, `screener`, `rejected:<n>` (the `n`-th rejection in a row, 1 to 3), `breach:<n>` or `dead:<n>` (1 or 2), or `human:<name>` |
 | `date` | an ISO date |
 
@@ -799,7 +909,8 @@ and `AUDIT.md`.
 - `intent-sources-<first 12 hex digits of its sha256>.txt`: a source list as
   it was given to an intent author; never rewritten.
 - `launch-<actor>.txt`, `prompts/<actor>.md`, `answer-<actor>.md`,
-  `audit-body-<actor>.md`: *Launching a code-blind actor*.
+  `audit-body-<actor>.md`, `intent-review-<actor>.md`: *Launching a
+  code-blind actor*.
 - `transcripts/<actor>.jsonl`: the output of the session; ignored by git.
 - `promotion.txt`: the marker of *Promoting a model*, present only during a
   promotion.
@@ -1266,7 +1377,7 @@ The first two digests are those of the files Author B was given;
 worst result (`NOT-HELD`, then `UNVERIFIED`, then `HELD`; a missing log is
 `UNVERIFIED`) over the logs of the actors behind the model: those of the
 `actors:` line, and the screener and the intent author named by the current
-rows of the two inputs. `prompts:` is `DIVERGED` when a stored prompt of
+rows of the two inputs (never an intent reviewer, which no row names). `prompts:` is `DIVERGED` when a stored prompt of
 one of them does not have the digest its log records, or a log names no
 pin; otherwise `TEMPLATE`. `sandbox:` is `yes` when the launch record of
 the model author and that of the model auditor both say `sandbox: yes`,
@@ -1306,14 +1417,23 @@ part of C-B7 are not run for a file that has no current row.
 | C-B2 | the architecture names no function of the outline: FAIL for a key with an underscore as a whole word (case-sensitive) or any key followed by `(`; WARN for any other key as a whole word, whatever the case | FAIL / WARN |
 | C-B3 | each of the two files has a current row | FAIL |
 | C-B4 | the outline's current rows have origin `code`; the outline is approved by `screener` or `human:<name>`; a `screener` or `rejected:<n>` row names a `screener-<n>` actor (an approval no screener session produced does not count) | FAIL |
-| C-B5 | the architecture's current rows are of origin `documentation`, with a `sources` digest, and not `rejected`, and every one of them that is not a `human:` or `rejected:<n>` row names an `intent-author-<n>` actor (at least one does); or of origin `human` or `code`, and then approved by `human:<name>` | FAIL |
+| C-B5 | the architecture's current rows are of origin `documentation`, with a `sources` digest, and not `rejected`, and every one of them that is not a `human:` or `rejected:<n>` row names an `intent-author-<n>` actor (at least one does); or of origin `human` or `code`. **Whatever the origin, the architecture is approved by `human:<name>`**: one of its current rows is a `human:` row, so the approval is of the digest the file has now | FAIL |
 | C-B6 | the admissible sources: the source list exists under `repro/` with the digest of the `sources` cell, and each of its files passes *Admissible sources of intent* | FAIL |
 | C-B7 | no breach and no open incident: for every actor of a current row, its stored prompt and barrier log exist, the log's result is `HELD` or `UNVERIFIED`, the prompt has the log's `prompt-sha256`, the log's `product-sha256` is the row's `sha256`; no product's last incident is `breach:2` or `dead:2` without an acknowledgement row after it | FAIL |
 
-When the only failures are missing `human:` approvals (C-B5 on an
-architecture of origin `code` or `human`, C-B6 on a source), the gate prints
-the row to append as a `ROW` line, with `human:<NAME>` left for the person.
-No agent writes that row. When the gate passes and the architecture has no
-`human:` approval, the same line is printed as `INFO`, with every `human:`
-row on record. The holds the gate raises, and what a human supplies for each,
+When the only failures are missing `human:` approvals (C-B5 on the
+architecture, C-B3 on an architecture that has no row at all because a
+person wrote or edited it, C-B6 on a source), the gate prints the row to
+append as a `ROW` line, with `human:<NAME>` and `<DATE>` left for the
+person. The row of an architecture repeats the origin and the `sources`
+cell of its text row; that of a text without a row has the origin `human`.
+No agent writes that row. When the architecture's approval is among them,
+the gate also prints the intent reviews of its digest, or the command that
+starts one, as `INFO C-B5` lines (*Actors*, *The intent review*); it
+prints none for a text that fails another rule, which is not ready to be
+read. The C-B5
+message names the file and its whole digest, and says so when a `human:`
+row approves another text of the architecture (a stale approval). When the
+gate passes, every `human:` row on record is printed as `INFO`.
+The holds the gate raises, and what a human supplies for each,
 are the hold table of the `/cc` command (`config/commands/cc.md`).

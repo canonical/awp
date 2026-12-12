@@ -411,6 +411,41 @@ so nothing stood out.
   verdict rows are all `VERIFIED`, and counts the `VERIFIED` rows without
   an id.
 
+## The intent is approved by a person, and reviewed by a model
+
+Decided by the user on 2026-12-12; before, an architecture of origin
+`documentation` passed the gate without a person, under cap `H2`.
+
+- C-B5 fails for every origin until a `human:<name>` row approves the
+  digest `PREFIX-architecture.md` has now (a row for an older text is
+  stale); the hold is `intent-unreviewed`, and Author B is not started. A
+  candidate of a model change is held to the same rule but is a wait of
+  that gap (`**Waiting:** intent-unreviewed`), not a hold: the candidates
+  are kept, never deleted, since a person has to read one. Never let an
+  agent write the row, and never make a review count as one.
+- The gate also offers the row of origin `human` for an architecture
+  that has no row at all (C-B3): that is the person who edited the text
+  after reading a review.
+- `intent-reviewer` is a fifth code-blind role and the only advisory one.
+  It is in `ROLES` of `cc-actor.sh` and `cc-lint.sh` (so it has a stage, a
+  sandbox, a launch record and a barrier log) and in nothing else: no row
+  of the barrier file names it (the `actor` enumeration of C-B0 leaves it
+  out on purpose), so `collect` appends nothing for it, a `DEAD` or
+  `NOT-HELD` review is no incident (the counts are per product, and
+  `review` is not one the gate reads), and it is not behind the model
+  (`behind_the_model` reads rows). Keep it out of every list that feeds
+  `barrier:`, `records:` or C-B7.
+- Its model is `CC_REVIEW_MODEL` (default `claude-fable-5-2`), passed as
+  `--model` under `claude`; under `opencode` only a `provider/model`
+  value is passed as `-m`. The other four roles still take no model
+  under `claude`.
+- Its prompt is read from the skill pin like the others, so a project
+  generated before the role existed cannot start one (`no-review-prompt`,
+  exit 1): that must stay a message and never a hold.
+- The skeleton's architecture has the row of a fixture person
+  (`human:Ann`) with `H2` left `PENDING`, so its evaluation mode prints
+  one C-C17 warning and cap `H2` stays (the C-C13 canary needs that cap).
+
 ## A new edition
 
 A new revision of CC or CEM is a new manifest row set, a new denominator

@@ -24,6 +24,16 @@ and what a human supplies are the hold table of the `/cc` command
 `DECIDED`.** Only a person does. Every run and every handoff lists the
 `human:` rows on record.
 
+**A person reviews the architectural intent before any model is built from
+it.** Whoever wrote `PREFIX-architecture.md`, the gate of step 1 fails until
+a `human:<name>` row approves the digest the file has now (rule C-B5), and
+`/cc` holds with the reason `intent-unreviewed`. To help that person, the
+coordinator starts an *intent review* of the text: a code-blind session on
+a Fable-class model (`CC_REVIEW_MODEL`, default `claude-fable-5-2`) that
+compares the text with its sources. The review is encouraged, not
+required, and it approves nothing (`references/barrier.md`, *The intent
+review*).
+
 `PREFIX` and `DIR` are the placeholders of `/cc`: the artifact prefix and
 the source directory. Every file lives at the project root, never in `DIR/`.
 
@@ -52,7 +62,11 @@ documentation.` and the run holds: a human supplies documentation or writes
 the page.
 
 The gate of step 1 is `bin/cc-lint.sh --barrier PREFIX`: rules C-B0 to C-B7
-(`references/barrier.md`). Step 2 does not start unless it exits 0.
+(`references/barrier.md`). Step 2 does not start unless it exits 0, and it
+exits 0 only for an architecture a person approved: while the `human:` row
+is missing the gate prints it as a `ROW` line, with the intent reviews of
+that text (`PREFIX-cc7/repro/intent-review-<actor>.md`) or the command
+that starts one, `bin/cc-actor.sh start intent-reviewer PREFIX`.
 
 ## 2. Step 2 — Code-Blind Formalization (code forbidden, math only)
 
@@ -102,7 +116,8 @@ ends at `PHASE-INCOMPLETE:model`; the next run continues it.
 | intent author (code-blind) | the admissible sources | everything else | `architecture.md` |
 | Author B, model author (code-blind) | the outline, the architecture, its own model | everything else | `model/` |
 | model auditor (code-blind) | the outline, the architecture, the staged model | everything else | `audit-body.md` |
-| human reviewer | the architecture, the logs | — | decision `H2`, `human:` rows |
+| intent reviewer (code-blind, advisory) | the architecture and the admissible sources | everything else: no outline, no model | `review.md`, for the human reviewer; no row, no approval |
+| human reviewer | the architecture, its intent reviews, the logs | — | the `human:` row of the architecture, which the gate requires; decision `H2`; the other `human:` rows |
 
 **A code-blind actor is never a sub-agent of the running session**, which
 works in the project and is handed its instruction files and git status. It

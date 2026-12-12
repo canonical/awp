@@ -727,11 +727,11 @@ CC_SKILL_FILES = {
                      "references/architecture-outline.md", "references/barrier.md",
                      "references/model-authoring.md", "references/prompts/screener.md",
                      "references/prompts/intent-author.md", "references/prompts/model-author.md",
-                     "references/prompts/model-auditor.md"],
+                     "references/prompts/model-auditor.md", "references/prompts/intent-reviewer.md"],
     "lean-acsl-sl": ["SKILL.md", "references/obligation-kinds.md"],
     "lean-acsl-monitoring": ["SKILL.md", "references/overlay-ledgers.md"],
 }
-HOLD_REASONS = ["C-B6", "outline-rejected", "intent-rejected", "barrier-breach:<actor>",
+HOLD_REASONS = ["C-B6", "outline-rejected", "intent-rejected", "intent-unreviewed", "barrier-breach:<actor>",
                 "no-fresh-context", "no-skill-pin", "record-mismatch", "baseline",
                 "missing-skill:<name>", "tool-identity:<suffix>", "corpus:<ids>"]
 
@@ -839,7 +839,8 @@ class TestCcSkills(unittest.TestCase):
         d = cc_skill_dir("cleanroom-sl")
         self.assertIsNotNone(d, "the cleanroom-sl skill is missing")
         prompts = sorted(p.stem for p in (d / "references/prompts").glob("*.md"))
-        self.assertEqual(prompts, ["intent-author", "model-auditor", "model-author", "screener"])
+        self.assertEqual(prompts, ["intent-author", "intent-reviewer", "model-auditor", "model-author",
+                                   "screener"])
         for role in prompts:
             with self.subTest(role=role):
                 text = (d / "references/prompts" / f"{role}.md").read_text()
@@ -1165,7 +1166,7 @@ class TestCcLint(CcScripts):
         new_sha = hashlib.sha256(text.encode()).hexdigest()
         old.unlink()
         (repro / f"intent-sources-{new_sha[:12]}.txt").write_text(text)
-        self.sub(root, f"{self.PREFIX}-barrier.tsv", old_sha, new_sha)
+        self.sub(root, f"{self.PREFIX}-barrier.tsv", old_sha, new_sha, count=-1)
 
     def add_to_tree(self, root, rel, text, manifest=True):
         p = root / "toy" / rel
@@ -1174,6 +1175,14 @@ class TestCcLint(CcScripts):
             m = root / self.CC7 / "repro/baseline.sha256"
             m.write_text(m.read_text() + f"{self.sha(p)}  {rel}\n")
         return f"toy/{rel}"
+
+    def drop_human_row(self, root):
+        """The architecture as an intent author left it: no person approved it."""
+        p = root / f"{self.PREFIX}-barrier.tsv"
+        lines = p.read_text().splitlines(keepends=True)
+        kept = [l for l in lines if not (l.startswith("architecture\t") and "\thuman:" in l)]
+        assert len(kept) == len(lines) - 1
+        p.write_text("".join(kept))
 
     def barrier_row(self, root, *cells):
         p = root / f"{self.PREFIX}-barrier.tsv"
@@ -1288,7 +1297,12 @@ class TestCcLint(CcScripts):
             ("C-B2", lambda r: self.edit_arch(r, "One component checks frames", "One component, crc32(), checks frames")),
             ("C-B3", lambda r: append(r, f"{P}-fun.json", " ")),
             ("C-B4", lambda r: self.sub(r, f"{P}-barrier.tsv", "\tscreener-1\tscreener\t", "\tscreener-1\t-\t")),
-            ("C-B5", lambda r: self.sub(r, f"{P}-barrier.tsv", "\tdocumentation\t", "\tcode\t")),
+            # The human review of the intent: no row, then a row for an older text.
+            ("C-B5", lambda r: self.drop_human_row(r)),
+            ("C-B5", lambda r: self.sub(r, f"{P}-barrier.tsv", f"{self.sha(r / A)}\tdocumentation\t"
+                                        f"{self.sha(next((r / C / 'repro').glob('intent-sources-*.txt')))}\t-\thuman:Ann",
+                                        f"{'0' * 64}\tdocumentation\t"
+                                        f"{self.sha(next((r / C / 'repro').glob('intent-sources-*.txt')))}\t-\thuman:Ann")),
             ("C-B6", lambda r: self.source_list(r, [f"{C}/gaps/GAP-ADV-1.md"])),
             ("C-B6", lambda r: self.source_list(r, ["toy/main.c"])),
             ("C-B6", lambda r: self.source_list(r, [self.add_to_tree(r, "CMakeLists.txt", "project(toy)\n")])),
@@ -1388,7 +1402,115 @@ class TestCcLint(CcScripts):
                 self.assertTrue(r.stdout.rstrip().endswith("CC-LINT PASS"), r.stdout)
         r = self.mode(root, "C-B")
         self.assertEqual(re.findall(r"(?m)^WARN (C-B\d) .*'(\w+)'", r.stdout), [("C-B2", "CRC32")])
-        self.assertRegex(r.stdout, r"(?m)^INFO C-B5 ROW architecture\t[0-9a-f]{64}\t")
+        # The architecture is approved by a person; no row is offered any more.
+        self.assertRegex(r.stdout, r"(?m)^INFO C-B7 human row on record: architecture human:Ann 2026-12-02$")
+        self.assertNotIn("ROW architecture", r.stdout)
+        # The row is there and the decision is not recorded: cap H2 stays.
+        self.assertRegex(self.mode(root, "C-C").stdout, r"(?m)^WARN C-C17 .*H2")
+
+    def test_T17_architecture_needs_a_human_row(self):
+        """The forced review: whatever wrote the architecture, the gate fails
+        until a human:<name> row approves the digest the file has now, and it
+        prints the row for the person and the intent reviews of that digest."""
+        P, C = self.PREFIX, self.CC7
+        A = f"{P}-architecture.md"
+        root = self.copy("hr")
+        a_sha = self.sha(root / A)
+        src = self.sha(next((root / C / "repro").glob("intent-sources-*.txt")))
+        self.assertEqual(self.mode(root, "C-B").returncode, 0)
+        # Written from the documentation by an intent author, read by no one.
+        self.drop_human_row(root)
+        r = self.mode(root, "C-B")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertEqual(self.fails(r), ["C-B5"], r.stdout)
+        self.assertRegex(r.stdout, rf"(?m)^FAIL C-B5 architecture: {re.escape(A)} \(sha256 {a_sha}, origin "
+                                   r"documentation\) is not approved by a human:<name> row for this digest$")
+        row = f"ROW architecture\t{a_sha}\tdocumentation\t{src}\t-\thuman:<NAME>\t<DATE>"
+        self.assertEqual([l for l in r.stdout.splitlines() if l.startswith("ROW ")][0].split("   ")[0], row)
+        self.assertRegex(r.stdout, rf"(?m)^INFO C-B5 no intent review of this digest: bin/cc-actor\.sh start "
+                                   rf"intent-reviewer {P} ")
+        self.assertNotIn("cleanroom: ATTESTED", self.lint(root, "--state", P).stdout)
+        # An approval of an older text does not count.
+        self.barrier_row(root, "architecture", "0" * 64, "documentation", src, "-", "human:Ann", "2026-11-30")
+        r = self.mode(root, "C-B")
+        self.assertEqual((r.returncode, self.fails(r)), (1, ["C-B5"]), r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^FAIL C-B5 .*the human:Ann row at line \d+ approves another text "
+                                   r"\(a stale approval does not count\)$")
+        self.assertIn(row, r.stdout)
+        # The row the gate printed, with a name and a date: the gate passes.
+        self.barrier_row(root, *row[len("ROW "):].replace("human:<NAME>", "human:Ann")
+                         .replace("<DATE>", "2026-12-02").split("\t"))
+        r = self.mode(root, "C-B")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("ROW ", r.stdout)
+        # The person edits the text: the approval does not outlive it, and
+        # the row of the new text is the editor's own.
+        (root / A).write_text((root / A).read_text() + "\nA frame is never delivered twice.\n")
+        new = self.sha(root / A)
+        r = self.mode(root, "C-B")
+        self.assertEqual((r.returncode, self.fails(r)), (1, ["C-B3"]), r.stdout)
+        self.assertIn(f"ROW architecture\t{new}\thuman\t-\t-\thuman:<NAME>\t<DATE>", r.stdout)
+        self.barrier_row(root, "architecture", new, "human", "-", "-", "human:Ann", "2026-12-03")
+        self.assertEqual(self.mode(root, "C-B").returncode, 0)
+        # A text an actor that read the C drafted: the same rule, the same row.
+        root = self.copy("hr-code")
+        self.drop_human_row(root)
+        self.sub(root, f"{P}-barrier.tsv", "\tdocumentation\t", "\tcode\t")
+        r = self.mode(root, "C-B")
+        self.assertEqual((r.returncode, self.fails(r)), (1, ["C-B5"]), r.stdout)
+        self.assertIn(f"ROW architecture\t{a_sha}\tcode\t-\t-\thuman:<NAME>\t<DATE>", r.stdout)
+        # The candidate of a model change is held to the same rule.
+        root = self.copy("hr-cand")
+        (root / f"{P}-architecture.next.md").write_text((root / A).read_text() + "\nMore.\n")
+        c_sha = self.sha(root / f"{P}-architecture.next.md")
+        self.barrier_row(root, "architecture", c_sha, "documentation", src, "intent-author-1", "-", "2026-12-04")
+        self.sub(root, f"{C}/repro/barrier-log-intent-author-1.txt", f"product-sha256: {a_sha}",
+                 f"product-sha256: {c_sha}")
+        r = self.lint(root, "--barrier", P, "--candidate")
+        self.assertEqual((r.returncode, self.fails(r)), (1, ["C-B5"]), r.stdout)
+        self.assertIn(f"ROW architecture\t{c_sha}\tdocumentation\t{src}\t-\thuman:<NAME>\t<DATE>", r.stdout)
+        self.assertRegex(r.stdout, rf"(?m)^INFO C-B5 no intent review .* intent-reviewer {P} --candidate ")
+        self.barrier_row(root, "architecture", c_sha, "documentation", src, "-", "human:Ann", "2026-12-04")
+        self.assertEqual(self.lint(root, "--barrier", P, "--candidate").returncode, 0)
+
+    def test_T17_gate_lists_the_intent_reviews(self):
+        """While the approval is missing, the gate names the intent reviews of
+        the digest that waits, and no other. A review never makes it pass, and
+        an actor cell that names a reviewer is refused."""
+        P, C = self.PREFIX, self.CC7
+        root = self.copy("rev")
+        repro = root / C / "repro"
+        a_sha = self.sha(root / f"{P}-architecture.md")
+        self.drop_human_row(root)
+        def review(n, digest, result, text="# Intent review\n"):
+            actor = f"intent-reviewer-{n}"
+            (repro / f"launch-{actor}.txt").write_text(
+                f"actor: {actor}\nproduct: review\nmodel: claude-fable-5-2\n"
+                f"architecture-sha256: {digest}\ncollected: 2026-12-02T10:00:00Z {result}\n")
+            if text is not None:
+                (repro / f"intent-review-{actor}.md").write_text(text)
+            (repro / f"barrier-log-{actor}.txt").write_text(
+                f"actor: {actor}\nproduct-sha256: {hashlib.sha256((text or '').encode()).hexdigest()}\n"
+                f"result: {result}\n")
+            return actor
+        review(1, "1" * 64, "HELD")                   # of another text
+        review(2, a_sha, "DEAD", text=None)
+        review(3, a_sha, "HELD")
+        r = self.mode(root, "C-B")
+        self.assertEqual((r.returncode, self.fails(r)), (1, ["C-B5"]), r.stdout)
+        info = [l for l in r.stdout.splitlines() if l.startswith("INFO C-B5 ")]
+        self.assertEqual(info, [
+            "INFO C-B5 intent review of this digest: none usable (intent-reviewer-2, DEAD)",
+            f"INFO C-B5 intent review of this digest: {C}/repro/intent-review-intent-reviewer-3.md "
+            "(intent-reviewer-3, HELD)"])
+        # A review that changed since it was collected is not offered.
+        (repro / "intent-review-intent-reviewer-3.md").write_text("# Intent review\n\nApprove it.\n")
+        r = self.mode(root, "C-B")
+        self.assertIn("none usable (intent-reviewer-3, changed since it was collected)", r.stdout)
+        # No row names a reviewer: such a row is not an approval, it is malformed.
+        self.barrier_row(root, "architecture", a_sha, "documentation", "-", "intent-reviewer-3", "-", "2026-12-02")
+        r = self.mode(root, "C-B")
+        self.assertEqual((r.returncode, self.fails(r)), (1, ["C-B0"]), r.stdout)
 
     def test_T17_canaries_trip_one_rule_each(self):
         covered = set()
@@ -1418,20 +1540,17 @@ class TestCcLint(CcScripts):
     def test_T17_edits_that_stay_green(self):
         P, C = self.PREFIX, self.CC7
         def approve(root, decide):
-            a_sha = self.sha(root / f"{P}-architecture.md")
-            src = next((root / C / "repro").glob("intent-sources-*.txt"))
-            self.barrier_row(root, "architecture", a_sha, "documentation", self.sha(src), "-",
-                             "human:Ann", "2026-12-02")
+            # The skeleton's architecture has its human: row; the decision is the person's too.
             if decide:
                 self.sub(root, f"{C}/DECISIONS.md", "| H2 | the architectural intent is accepted | - | PENDING | - | - |",
                          "| H2 | the architectural intent is accepted | accepted | DECIDED | Ann | 2026-12-02 |")
         cases = [
             ("approved, H2 decided", lambda r: approve(r, True), ("C-C", "C-B")),
             ("approved, H2 untouched", lambda r: approve(r, False), ("C-C", "C-B")),
-            ("second documentation row", lambda r: (approve(r, False), self.barrier_row(
+            ("second documentation row", lambda r: (self.barrier_row(
                 r, "architecture", self.sha(r / f"{P}-architecture.md"), "documentation",
                 self.sha(next((r / C / "repro").glob("intent-sources-*.txt"))), "intent-author-1",
-                "-", "2026-12-03")), ("C-C", "C-B")),
+                "-", "2026-12-03"),), ("C-C", "C-B")),
             ("open in the architecture", lambda r: self.edit_arch(
                 r, "One component checks frames", "One component checks frames and keeps none open"), ("C-B",)),
             (":= in a fun field", lambda r: self.sub(r, f"{P}-fun.json", "one bit at a time.",
@@ -4957,6 +5076,9 @@ if mode.startswith("replay "):
     sys.exit(int(code))
 if mode == "noanswer":
     sys.exit(0)
+if mode == "review":
+    open("review.md", "w").write("# Intent review\n\n## Summary\nOne unsupported claim.\n")
+    sys.exit(0)
 if mode == "edit-model":
     os.makedirs("model", exist_ok=True)
     open("model/New.lean", "w").write("theorem new : True := trivial\n")
@@ -5009,13 +5131,14 @@ if mode == "oc-held":
         (fbin / "lean-lsp-mcp").chmod(0o755)
         return proj, fbin
 
-    def run_role(self, proj, fbin, harness, *args, mode="", expect=0):
+    def run_role(self, proj, fbin, harness, *args, mode="", expect=0, env=None):
         (fbin / f"{harness}.ctl").write_text(mode)
         last = fbin / f"{harness}.seen/last.json"
         if last.exists():
             last.unlink()
         e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages), "CC_OPENCODE_MODEL": "prov/model-x",
              "CC_TEST_SECRET": "leak"}
+        e.update(env or {})
         r = self.run_script(proj / "bin/cc-actor.sh", "start", *args, cwd=proj, env=e)
         self.assertEqual(r.returncode, expect, r.stderr)
         if expect:
@@ -5124,6 +5247,127 @@ if mode == "oc-held":
     @staticmethod
     def sha(path):
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+    def test_T22_intent_reviewer(self):
+        """The advisory role: staged with the architecture and the admissible
+        sources and nothing else, started on the review model, its review
+        copied out for the person. It appends no row of the barrier file,
+        whatever its result, and makes no gate pass."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("review", "claude")
+        repro = proj / f"{P}-cc7/repro"
+        barrier = proj / f"{P}-barrier.tsv"
+        gate = lambda *a: self.run_script(proj / "bin/cc-lint.sh", "--barrier", P, *a, cwd=proj)
+        sources = [l.split("  ", 1)[1] for l in next(repro.glob("intent-sources-*.txt")).read_text().splitlines()]
+        want = sorted([".prompt.md", ".refs/architecture-outline.md", "architecture.md"]
+                      + [f"sources/{x}" for x in sources])
+        a_sha = self.sha(proj / f"{P}-architecture.md")
+        before = barrier.read_bytes()
+        r, seen, c = self.run_role(proj, fbin, "claude", "intent-reviewer", P, mode="review")
+        actor = r.stdout.strip()
+        self.assertEqual(actor, "intent-reviewer-1")
+        # Only the text and its sources: no outline, no model, no C.
+        self.assertEqual(sorted(seen["files"]), want)
+        self.assertFalse([f for f in seen["files"] if f.endswith((".c", ".json", ".lean"))], seen["files"])
+        self.assertNotIn(str(proj), json.dumps(seen["env"]) + json.dumps(seen["argv"]))
+        self.assertNotIn("CC_REVIEW_MODEL", seen["env"])
+        prompt = (repro / f"prompts/{actor}.md").read_text()
+        self.assertIn("review.md", prompt)
+        # The command of the screener and the intent author, on the review model.
+        self.assertEqual(seen["argv"], ["-p", prompt] + self.BASE_ARGS + [
+            "--tools", "Read,Write,Edit,Glob,Grep", "--restricted", "--strict-mcp-config",
+            "--permission-mode", "acceptEdits", "--disable-slash-commands",
+            "--no-session-persistence", "--permission-prompts", "none", "--model", "claude-fable-5-2"])
+        rec = (repro / f"launch-{actor}.txt").read_text()
+        for line in ("product: review", "model: claude-fable-5-2", "outline-sha256: -",
+                     f"architecture-sha256: {a_sha}", "staged-model: -", "candidate: no", "sandbox: yes",
+                     f"sources: {self.sha(next(repro.glob('intent-sources-*.txt')))}"):
+            self.assertIn(line + "\n", rec)
+        # The review leaves the stage for the person; the barrier file is untouched.
+        self.assertEqual(c.stdout.strip(), "UNVERIFIED", "an empty transcript is never HELD")
+        review = repro / f"intent-review-{actor}.md"
+        self.assertTrue(review.read_text().startswith("# Intent review\n"))
+        self.assertIn(f"product-sha256: {self.sha(review)}\n", (repro / f"barrier-log-{actor}.txt").read_text())
+        self.assertEqual(barrier.read_bytes(), before, "a review appends no row")
+        self.assertFalse((proj / f"{P}-architecture.next.md").exists())
+        # It approves nothing: without the human: row the gate still fails, and names the review.
+        approved = barrier.read_text()
+        barrier.write_text("".join(l for l in approved.splitlines(keepends=True)
+                                   if not (l.startswith("architecture\t") and "\thuman:" in l)))
+        g = gate()
+        self.assertEqual(g.returncode, 1, g.stdout)
+        self.assertRegex(g.stdout, r"(?m)^FAIL C-B5 architecture: .* is not approved by a human:<name> row")
+        self.assertIn(f"INFO C-B5 intent review of this digest: {P}-cc7/repro/intent-review-{actor}.md "
+                      f"({actor}, UNVERIFIED)", g.stdout)
+        self.assertEqual(len(re.findall(r"(?m)^ROW architecture\t", g.stdout)), 1)
+        barrier.write_text(approved)
+        # CC_REVIEW_MODEL names another model.
+        r, seen, c = self.run_role(proj, fbin, "claude", "intent-reviewer", P, mode="review",
+                                   env={"CC_REVIEW_MODEL": "claude-other-9"})
+        self.assertEqual(seen["argv"][-2:], ["--model", "claude-other-9"])
+        self.assertIn("model: claude-other-9\n", (repro / f"launch-{r.stdout.strip()}.txt").read_text())
+        # A review that fails is not usable and nothing more: no row, no
+        # incident, no hold, however many fail in a row.
+        for mode, result in (("fail", "DEAD"), ("fail", "DEAD"), ("noanswer", "UNVERIFIED")):
+            r, seen, c = self.run_role(proj, fbin, "claude", "intent-reviewer", P, mode=mode)
+            actor = r.stdout.strip()
+            self.assertEqual(c.stdout.strip(), result, c.stderr)
+            self.assertFalse((repro / f"intent-review-{actor}.md").exists())
+            self.assertRegex((repro / f"launch-{actor}.txt").read_text(), rf"(?m)^collected: \S+ {result}$")
+            if result == "DEAD":
+                self.assertIn("not an incident", c.stderr)
+        self.assertEqual(barrier.read_bytes(), before)
+        g = gate()
+        self.assertEqual(g.returncode, 0, g.stdout)
+        self.assertNotIn("C-B7", g.stdout.replace("INFO C-B7", ""))
+        # The other roles still start: a reviewer blocks none of them.
+        r, seen, c = self.run_role(proj, fbin, "claude", "screener", P)
+        self.assertEqual(r.stdout.strip(), "screener-2")
+        self.assertNotIn("--model", seen["argv"], "only the review has a model of its own")
+        # --candidate: the candidate text is the one reviewed.
+        cand = proj / f"{P}-architecture.next.md"
+        cand.write_text((proj / f"{P}-architecture.md").read_text() + "\nMore.\n")
+        r, seen, c = self.run_role(proj, fbin, "claude", "intent-reviewer", P, "--candidate", mode="review")
+        rec = (repro / f"launch-{r.stdout.strip()}.txt").read_text()
+        self.assertIn(f"architecture-sha256: {self.sha(cand)}\n", rec)
+        self.assertIn("candidate: yes\n", rec)
+        self.assertEqual(sorted(seen["files"]), want)
+        # Usage errors.
+        for args, env in ((("intent-reviewer", P, "--no-model"), {}),
+                          (("intent-reviewer", P), {"CC_REVIEW_MODEL": "a\tb"}),
+                          (("intent-reviewer", P), {"CC_REVIEW_MODEL": "--resume"})):
+            r, _, _ = self.run_role(proj, fbin, "claude", *args, expect=2, env=env)
+        self.assertEqual(list(self.stages.iterdir()), [])
+
+    def test_T22_intent_reviewer_under_opencode_and_an_old_pin(self):
+        P = "toy-analysis"
+        proj, fbin = self.full_project("review-oc", "opencode")
+        repro = proj / f"{P}-cc7/repro"
+        before = (proj / f"{P}-barrier.tsv").read_bytes()
+        # opencode names a model provider/model: the default review model is
+        # not one, so CC_OPENCODE_MODEL stays; a CC_REVIEW_MODEL of that form wins.
+        for env, model in (({}, "prov/model-x"),
+                           ({"CC_REVIEW_MODEL": "anthropic/claude-fable-5-2"}, "anthropic/claude-fable-5-2"),
+                           ({"CC_REVIEW_MODEL": "claude-fable-5-2", "CC_OPENCODE_MODEL": ""}, None)):
+            with self.subTest(env=env):
+                r, seen, c = self.run_role(proj, fbin, "opencode", "intent-reviewer", P, mode="review", env=env)
+                actor = r.stdout.strip()
+                prompt = (repro / f"prompts/{actor}.md").read_text()
+                self.assertEqual(seen["argv"], ["run", "--standalone", "--format", "json", "--auto"]
+                                 + (["-m", model] if model else []) + [prompt])
+                self.assertIn(f"model: {model or 'default'}\n", (repro / f"launch-{actor}.txt").read_text())
+                self.assertEqual(seen["conf"]["opencode.json"], {"permission": dict(self.PERMISSION, shell="deny")})
+                self.assertTrue((repro / f"intent-review-{actor}.md").is_file())
+        self.assertEqual((proj / f"{P}-barrier.tsv").read_bytes(), before)
+        # A project whose pin predates the role: no review, and a reason.
+        (self.proj / "config/skills/cleanroom-sl/references/prompts/intent-reviewer.md").unlink()
+        self.commit()
+        self.ctl.write_text("held")
+        r = self.actor("start", "intent-reviewer", "toy-analysis")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no-review-prompt", r.stderr)
+        self.assertIn("optional", r.stderr)
+        self.assertEqual(list(self.stages.iterdir()), [])
 
     def test_T22_model_digest_checks(self):
         """A.3 step 2: a model directory is staged only under its author's log."""

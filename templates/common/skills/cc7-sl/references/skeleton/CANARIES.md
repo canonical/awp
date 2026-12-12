@@ -4,8 +4,9 @@
 
 A miniature project root for an imaginary TOE, prefix `toy-analysis`, on
 which all four lint modes pass (the barrier mode with one C-B2 warning, for
-"CRC32", and the `INFO` row that offers the `human:` approval). No Lean
-build is run on it. It holds:
+"CRC32", and the `INFO` line of the `human:` row on record; the evaluation
+mode with one C-C17 warning, since that row is there and `H2` is not
+`DECIDED`). No Lean build is run on it. It holds:
 
 - `denominator.tsv`, 26 rows, one work unit per component (used through
   `CC_DENOMINATOR`), and `calls/`, the transcripts of *Fixture transcripts*;
@@ -13,7 +14,8 @@ build is run on it. It holds:
 - the outline (three functions, `crc32`, `toy_parse` and `open`, and one
   oddity), an architecture of six sections that contains the word "CRC32",
   and the barrier file: the outline approved by `screener-1`, the
-  architecture written from `toy/README` by `intent-author-1`;
+  architecture written from `toy/README` by `intent-author-1` and approved
+  for that digest by a fixture person, `human:Ann`;
 - `toy-analysis-formal/`: `AUDIT.md`, `IDEALIZATIONS.md` (one idealization),
   `README.md`, and one `.lean` file that declares the catalogue's theorems;
 - `toy-analysis-acsl/`: the three ledgers, no `OPEN` row, one `ASSUMED` row
@@ -41,8 +43,9 @@ and applied one at a time. The linter, in the mode of the row's rule
 (C-C: the evaluation directory; C-O: `--outline` with the function list;
 C-B: `--barrier`; C-V: `--overlay` with `--model`), must then report that
 rule as its only FAIL. For the rows C-B1, C-B2 and C-B6 the test also
-rewrites the barrier row, and the `product-sha256:` line of the log it
-names, for the new digest; for no other row.
+rewrites the barrier rows (the text row and the `human:` row), and the
+`product-sha256:` line of the log the text row names, for the new digest;
+for no other row.
 
 | Rule | Edits |
 |---|---|
@@ -66,7 +69,8 @@ names, for the new digest; for no other row.
 | C-O0 to C-O4 | the key `oddities` removed; a `fun` entry without `output`; an oddity for an unknown function; a listed function without an entry; `\result` in a `fun` field |
 | C-B0 | the barrier file removed |
 | C-B1, C-B2 | section 6 replaced by `Not stated in the documentation.`; `toy_parse`, then `crc32(`, written in the architecture |
-| C-B3, C-B4, C-B5 | a space appended to the outline; the outline's approval set to `-`; the architecture's origin set to `code` with approval `-` |
+| C-B3, C-B4 | a space appended to the outline; the outline's approval set to `-` |
+| C-B5 | the `human:` row of the architecture removed (the gate then prints the `ROW` line to append, with `human:<NAME>` and `<DATE>` left for the person); the digest of that row set to another one, an approval of an older text, which does not count |
 | C-B6 | as a line of the source list: `toy-analysis-cc7/gaps/GAP-ADV-1.md`; `toy/main.c`; a `toy/CMakeLists.txt` added to the tree and the manifest; a `toy/doc.html` that starts with a generator tag; a `toy/x.so.1`; a `toy/NOTES.md` that is not in the manifest; a file added to `toy-analysis-intent/` with no row; `toy/README` after one byte of it changed |
 | C-B7 | `result: NOT-HELD` with an `outside` line in the log of `intent-author-1`; one word added to the stored prompt of `screener-1`; the `product-sha256:` line of the log of `intent-author-1` changed; rows `breach:1` and `breach:2` appended for `model` |
 | C-V0 to C-V5 | `tcb.tsv` removed; a status `DONE`, and a `module` cell naming a file that does not declare the theorem; a `def` row set to `PROVEN`; the `ASSUMED` row with `tcb` `-`; an `evidence` path that does not exist; a row set to `OPEN` with evidence `-` |
@@ -89,10 +93,11 @@ names, for the new digest; for no other row.
 
 ## Edits that must stay green
 
-Exit 0 after each of: a `human:` approval row appended for the architecture
-with `H2` set to `DECIDED` (cap `H2` is lifted); the same row with `H2`
-untouched (a C-C17 warning, the cap stays); a second `documentation` row
-appended for the unchanged architecture after a `human:` row; `open`
+Exit 0 after each of: `H2` set to `DECIDED` by the person of the
+architecture's `human:` row (cap `H2` is lifted); the skeleton as it is,
+with that row and `H2` untouched (a C-C17 warning, the cap stays); a second
+`documentation` row appended for the unchanged architecture after the
+`human:` row; `open`
 written in the architecture (a C-B2 warning); `:=` in a `fun` field (a C-O4
 warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
 row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an

@@ -22,7 +22,9 @@ PREFIX-cc7/
                                 baseline-submodules.txt, functions.txt, functions-excluded.txt,
                                 and the cleanroom record (cleanroom-sl/references/barrier.md):
                                 source lists, launch records, prompts, answers, audit bodies,
-                                barrier logs, transcripts (not committed), promotion.txt
+                                intent reviews (intent-review-<actor>.md, advice for the person
+                                who approves the architecture), barrier logs, transcripts (not
+                                committed), promotion.txt
 ```
 
 The phase is read from the tree: **phase E** when `ETR.md` exists, **phase
@@ -284,7 +286,9 @@ The scope-honesty statement, then these sections, in this order:
 | `## F. Overall disposition` | the counts line and the line `Overall verdict: PASS\|FAIL\|INCONCLUSIVE`, equal to the computed ones |
 | `## Sign-off` | one line, `- [ ] Human —`, followed by a name and a date once ticked |
 
-The residuals of §D are those of the caps (`decisions.md`: `R-INTENT`,
+The residuals of §D are those of the caps (`decisions.md`: `R-INTENT`, present
+while row `H2` is not `DECIDED` or is stale, also when the `human:` row the
+barrier requires for the architecture is on record,
 `R-CLEANROOM`, `R-SANDBOX`, `R-USERFILES`, `R-STAGE`, `R-CORPUS`, `R-SITE`, each present while its cap is active,
 with the cap's components) and five that cap nothing, with components `-`:
 

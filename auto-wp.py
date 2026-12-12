@@ -113,8 +113,10 @@ CC_NOTE = (
     "evaluation alone. Linter: `bin/cc-lint.sh grub-analysis-cc7`. The campaign\n"
     "commits locally, and git refuses a push until decision `H6` in\n"
     "`grub-analysis-cc7/DECISIONS.md` says `push`, so a lost disk loses the\n"
-    "campaign. The run holds, and says what it waits for, when no intent can be\n"
-    "written from the documentation or approved by a person (`BARRIER-HOLD`)\n"
+    "campaign. The run holds, and says what it waits for, until a person has\n"
+    "read and approved `grub-analysis-architecture.md` (`BARRIER-HOLD`,\n"
+    "`intent-unreviewed`: the message gives the row to append and an intent\n"
+    "review to read), when no intent can be written from the documentation,\n"
     "and when the corpus or the patched Frama-C is missing (`PREFLIGHT-HOLD`).")
 
 

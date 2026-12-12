@@ -7,7 +7,7 @@
 | ID | Decision | Default while not decided | Bound to |
 |---|---|---|---|
 | `H1` | the TOE boundary | the full boundary: everything in scope under the shipped configuration. The ST author may *propose* a smaller TOE; the proposal waits for the human | — |
-| `H2` | the architectural intent is accepted | the file written from admissible sources is used; cap `H2` applies. With no usable file: `BARRIER-HOLD` | the architecture's digest, through a `human:` barrier row |
+| `H2` | the architectural intent is accepted | none for the review itself: the barrier gate requires a `human:` row for the architecture's current digest, and without it the run is at `BARRIER-HOLD`, `intent-unreviewed` (`cleanroom-sl/references/barrier.md`, rule C-B5), as it is with no usable file. Once the row is there the file is used, and while this row is not `DECIDED` cap `H2` applies | the architecture's digest, through a `human:` barrier row |
 | `H3.<n>` | idealization `I<n>` of `IDEALIZATIONS.md`: `accepted` as an environment assumption of the ST, or `rejected` | carried as an assumption, never as a proof; cap `H3.<n>` applies | the home line, by the digest in the `Decision` cell |
 | `H4` | the scope of ALC: this repository's process, or the upstream developer's as well | this repository's process only, and the ETR says so in §2 and in the ALC subsection | — |
 | `H5` | Gate Φ: the transcriptions are faithful | not accepted: residual `R-PHI` | a commit of the project: the outcome is `accepted <commit>` |
@@ -26,7 +26,18 @@ re-evaluates what the decision touches. The default is always the side of
 rigor: the larger boundary, the assumption not counted as a proof, the
 exemption not granted, nothing published. The loop holds in two cases only:
 the barrier, because there is no rigorous default for an intent that does
-not exist, and a failed preflight check.
+not exist or that no person has read, and a failed preflight check.
+
+**`H2` is the one decision with a gate behind it.** The person's review of
+the architecture is enforced by the barrier, not assumed by the loop: no
+model is built from a text without a `human:` row for its digest. Row `H2`
+records the decision that goes with the row (the intent is accepted), and
+the two are written together: the gate prints the row and reminds of
+`H2`. A campaign can therefore be past the gate with `H2` still `PENDING`
+or `ASSUMED` (the person appended the row and did not record the
+decision): the linter warns (C-C17) and cap `H2` stays. An *intent review*
+by a code-blind session helps the person and decides nothing: it lifts no
+cap and sets no row.
 
 **A decision does not outlive what it decided.** A `DECIDED` row is *stale*
 when its object changed: `H2` when the architecture is not approved by a
@@ -48,7 +59,7 @@ PASS. The roll-up applies the caps and the linter recomputes them.
 
 | Cap id | Active while | Components capped at INCONCLUSIVE | Residual |
 |---|---|---|---|
-| `H2` | row `H2` is not `DECIDED`, or is stale | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-INTENT`: the intent the model formalises was not accepted by a human |
+| `H2` | row `H2` is not `DECIDED`, or is stale | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-INTENT`: no decision of a human that the intent the model formalises is accepted is on record (for a model of record a person approved the text, by the `human:` row the barrier requires; the decision itself is row `H2`) |
 | `H3.<n>` | row `H3.<n>` is not `DECIDED` with outcome `accepted`, or is stale | ADV_SPM.1 | — (the row is in §C of the sheet) |
 | `R-CLEANROOM` | `toe.json` has `"cleanroom": "NOT-ATTESTED"` | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-CLEANROOM`: nothing attests that the model was written code-blind |
 | `R-SANDBOX` | the model of record has a barrier record, and the launch record of its model author or of its model auditor does not say `sandbox: yes` (`--audit` prints `sandbox: no`) | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-SANDBOX`: a Lean session that built the model, or audited it, ran without the sandbox, so nothing attests what the Lean code it built could read; names the actor and the reason of its launch record |

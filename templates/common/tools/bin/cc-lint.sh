@@ -43,7 +43,8 @@
 #   C-O0  outline shape (precondition)   C-O1  four fields     C-O2  oddities
 #   C-O3  function list                  C-O4  no math         C-O5  counts (INFO)
 #   C-B0  barrier files (precondition)   C-B1  six sections    C-B2  no function named
-#   C-B3  current rows   C-B4  outline approval   C-B5  architecture origin   C-B6  sources
+#   C-B3  current rows   C-B4  outline approval   C-B5  architecture origin, and a
+#         human:<name> row for its current digest               C-B6  sources
 #   C-B7  no breach and no open incident
 #   C-V0  ledgers present (precondition) C-V1  vocabulary and modules   C-V2  grade caps
 #   C-V3  trust ids      C-V4  evidence  C-V5  done
@@ -293,8 +294,12 @@ ARCH_SECTIONS = ["## 1. Purpose and roles", "## 2. Data model", "## 3. Structure
                  "## 6. Intended security properties"]
 UNSOURCED = "Not stated in the documentation."
 BARRIER_HEADER = ["file", "sha256", "origin", "sources", "actor", "approved_by", "date"]
-ROLES = ("screener", "intent-author", "model-author", "model-auditor")
+ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer")
 LEAN_ROLES = ("model-author", "model-auditor")
+# The intent reviewer is a code-blind session like the others (it has a
+# launch record and a barrier log), but it is advisory: it is named by no
+# row of the barrier file (C-B0 refuses one), so it is behind no model, it
+# opens no incident and its record caps nothing.
 HEAD_KEYS = ["outline-sha256", "architecture-sha256", "model-sha256", "actors",
              "barrier", "prompts", "sandbox", "records", "changed-modules"]
 
@@ -703,10 +708,18 @@ def barrier_gate(c, candidate=False, rep=None, quiet_info=False):
     cur = {k: current_rows(rows, k, dig[k]) for k in dig}
     offers = []
     human_only = True
+    unreviewed = False
     # C-B3
     for k in ("outline", "architecture"):
         if not cur[k]:
             rep.fail("C-B3", f"{k}: no current row (no row with sha256 {dig[k][:12]}…)")
+    if not cur["architecture"]:
+        # A text no row records: a person wrote or edited it (after an
+        # intent review, typically) and approves it as its author.
+        unreviewed = True
+        offers.append(f"ROW architecture\t{dig['architecture']}\thuman\t-\t-\thuman:<NAME>\t<DATE>"
+                      "   (a person who wrote or edited the architecture appends it; and sets row H2 "
+                      "of DECISIONS.md to DECIDED)")
     # C-B4
     if cur["outline"]:
         bad = [r for r in cur["outline"] if r["origin"] != "code"]
@@ -742,14 +755,23 @@ def barrier_gate(c, candidate=False, rep=None, quiet_info=False):
                 rep.fail("C-B5", f"architecture: documentation row at line {nosrc[0]['line']} has no sources digest")
             if rejected and not approved_by(arch_cur, "human"):
                 rep.fail("C-B5", f"architecture: rejected ({rejected[-1]['approved_by']}, line {rejected[-1]['line']})")
-        elif origins <= {"documentation", "human", "code"}:
-            if not approved_by(arch_cur, "human"):
-                rep.fail("C-B5", "architecture: origin " + "/".join(sorted(origins)) + " needs a human:<name> approval")
-                o = "code" if "code" in origins else "human"
-                offers.append(f"ROW architecture\t{dig['architecture']}\t{o}\t-\t-\thuman:<NAME>\t<DATE>"
-                              "   (and set row H2 of DECISIONS.md to DECIDED)")
-        else:
+        elif not origins <= {"documentation", "human", "code"}:
             rep.fail("C-B5", "architecture: origin " + "/".join(sorted(origins)))
+        # Whatever wrote the text, a person approves it: a human:<name> row
+        # for the digest the file has now. A row for another digest is a
+        # stale approval and does not count.
+        if origins <= {"documentation", "human", "code"} and not approved_by(arch_cur, "human"):
+            unreviewed = True
+            stale = [r for r in human_rows(rows) if r["file"] == "architecture" and HEX64.match(r["sha256"])]
+            rep.fail("C-B5", f"architecture: {arch_p} (sha256 {dig['architecture']}, origin "
+                             + "/".join(sorted(origins)) + ") is not approved by a human:<name> row for this digest"
+                             + (f"; the {stale[-1]['approved_by']} row at line {stale[-1]['line']} approves "
+                                "another text (a stale approval does not count)" if stale else ""))
+            o = "code" if "code" in origins else "human" if "human" in origins else "documentation"
+            src = arch_cur[-1]["sources"] if o == "documentation" else "-"
+            offers.append(f"ROW architecture\t{dig['architecture']}\t{o}\t{src}\t-\thuman:<NAME>\t<DATE>"
+                          "   (a person who read the architecture appends it; and sets row H2 of "
+                          "DECISIONS.md to DECIDED)")
     # C-B6
     humans = {(r["file"], r["sha256"]) for r in human_rows(rows)}
     base = Baseline(toe)
@@ -829,16 +851,26 @@ def barrier_gate(c, candidate=False, rep=None, quiet_info=False):
         if last is not None and not acked and last["approved_by"] in ("breach:2", "dead:2"):
             rep.fail("C-B7", f"{product}: {last['approved_by']} at line {last['line']} with no acknowledgement row")
     only_human = rep.failed and all(
-        l.startswith(("FAIL C-B5", "FAIL C-B6")) for l in rep.lines if l.startswith("FAIL")) and offers
+        l.startswith(("FAIL C-B5", "FAIL C-B6", "FAIL C-B3 architecture"))
+        for l in rep.lines if l.startswith("FAIL")) and offers
     if only_human:
         for o in offers:
             rep.raw(o)
-    elif not rep.failed and not quiet_info:
-        if not approved_by(arch_cur, "human"):
-            o = arch_cur[-1]["origin"] if arch_cur else "documentation"
-            src = arch_cur[-1]["sources"] if arch_cur else "-"
-            rep.info("C-B5", f"ROW architecture\t{dig['architecture']}\t{o}\t{src}\t-\thuman:<NAME>\t<DATE>"
-                             "   (a human's approval; with it, set row H2 of DECISIONS.md to DECIDED)")
+    if only_human and unreviewed and not quiet_info:
+        # The intent reviews of this text (advisory: none is needed, and
+        # none makes the gate pass). Only for a text that waits for nothing
+        # but approvals: one that fails another rule is not read yet.
+        flag = " --candidate" if candidate and arch_p != c.architecture else ""
+        reviews = intent_reviews(c, dig["architecture"])
+        for actor, state, path in reviews:
+            if path:
+                rep.info("C-B5", f"intent review of this digest: {path} ({actor}, {state})")
+            else:
+                rep.info("C-B5", f"intent review of this digest: none usable ({actor}, {state})")
+        if not reviews:
+            rep.info("C-B5", "no intent review of this digest: bin/cc-actor.sh start intent-reviewer "
+                             f"{c.prefix}{flag}   (encouraged, not required)")
+    if not rep.failed and not quiet_info:
         for r in human_rows(rows):
             rep.info("C-B7", f"human row on record: {r['file']} {r['approved_by']} {r['date']}")
     return rep, offers
@@ -918,6 +950,31 @@ def sandbox_state(c, actors):
     code, so their sandbox is not part of what the model rests on."""
     lean = [a for a in actors if a.rsplit("-", 1)[0] in LEAN_ROLES]
     return "yes" if lean and all(launch_record(c, a).get("sandbox") == "yes" for a in lean) else "no"
+
+def intent_reviews(c, dig):
+    """The intent reviews of the architecture text with digest `dig`: one
+    (actor, state, path or None) per launch record of an intent reviewer
+    that was staged with that text. The path is that of the review, when
+    collect copied one out and it still has the digest its log records."""
+    out = []
+    try:
+        names = os.listdir(c.repro)
+    except OSError:
+        names = []
+    found = [m.group(1) for m in (re.fullmatch(r"launch-(intent-reviewer-\d+)\.txt", n) for n in names) if m]
+    for actor in sorted(found, key=lambda a: int(a.rsplit("-", 1)[1])):
+        rec = launch_record(c, actor)
+        if rec.get("architecture-sha256") != dig:
+            continue
+        state = rec["collected"].split()[-1] if rec.get("collected") else "not collected"
+        path = f"{c.repro}/intent-review-{actor}.md"
+        log = parse_log(f"{c.repro}/barrier-log-{actor}.txt")
+        if state not in ("HELD", "UNVERIFIED") or not os.path.isfile(path):
+            path = None
+        elif log is None or log.get("product-sha256") != sha256_file(path):
+            path, state = None, "changed since it was collected"
+        out.append((actor, state, path))
+    return out
 
 def behind_the_model(c, actors, outline_p, arch_p):
     """The actors a model rests on: those its head names, and the screener

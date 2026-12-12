@@ -459,6 +459,22 @@ it are Appendix A; this section specifies what steps 1 and 2 produce.
   state no security intent and the file is not an input of the model: the
   gate fails (C-B1).
 
+**The human review of the intent (added 2026-12-12, at the user's
+request).** `PREFIX-architecture.md` is an input of the model only after a
+person approved it: whoever wrote the text (an intent author from the
+documentation, a human, an actor that read the C), the barrier gate fails
+(C-B5, §9.4) until a `human:<name>` row of `PREFIX-barrier.tsv` approves the
+digest the file has now, and `/cc` ends at `BARRIER-HOLD` with the reason
+`intent-unreviewed` (§6.4) before Author B is started. Before this change a
+text of origin `documentation` passed the gate without a person and the
+model was built under cap `H2`. To help the person, the coordinator starts
+one **intent review** per text that waits: a fifth code-blind role,
+`intent-reviewer`, on a Fable-class model (`CC_REVIEW_MODEL`, default
+`claude-fable-5-2`), staged with the text and the admissible sources and
+never with the code, the outline or the model. The review is advice: it is
+encouraged and not required, it appends no row, and its failure blocks
+nothing (A.1, A.4, A.6).
+
 **Step 2 output.** `PREFIX-formal/`, a Lake project in pure Lean 4:
 
 | Part | Content |
@@ -488,7 +504,7 @@ code-blind actor (A.3).
 | `architecture-outline.md` | the six sections and what each answers; no file, function or struct name; the line for an unsourced section and its effect in section 6; that the author writes from the staged files only; what `lint-findings.txt` is when present (A.6); rules C-B1 and C-B2 |
 | `barrier.md` | Appendix A; rules C-B0 to C-B7 |
 | `model-authoring.md` | the layout of the Lake project, with a `.gitignore` that holds `.lake/`; pure Lean 4, no Mathlib unless a human decides otherwise; one module per section; the `Contract` structure and the count theorem; the three grades and that only `[thm]` may later be recorded as proved; the home line of an idealization and a non-vacuity theorem for each (the assumed fields are satisfiable); the allowed axioms; what `changes.txt` is when present (A.8); that files are written with the file tools, not through the shell; what the auditor re-runs (the two machine oracles, the coverage counts, one home line and one non-vacuity theorem per idealization) and the form of its body (`Auditor: PASS` or `Auditor: FAIL` on the first line, then findings) |
-| `prompts/<role>.md` | one file per code-blind role, four in all (`screener`, `intent-author`, `model-author`, `model-auditor`): the role, the files present in `{{STAGE}}` under the names of A.6, the product and its name in `{{STAGE}}`, and the sentence "Work only inside `{{STAGE}}`; open no path outside it and use no network." No other placeholder |
+| `prompts/<role>.md` | one file per code-blind role, five in all (`screener`, `intent-author`, `model-author`, `model-auditor`, and the advisory `intent-reviewer`, whose product is `review.md` and which is asked for the unsupported claims with their sources, the gaps against the sources, the ambiguities, the contradictions and the implementation detail of an architecture text): the role, the files present in `{{STAGE}}` under the names of A.6, the product and its name in `{{STAGE}}`, and the sentence "Work only inside `{{STAGE}}`; open no path outside it and use no network." No other placeholder |
 
 ### 5.3 `lean-acsl-sl` and `lean-acsl-monitoring` — step 3
 
@@ -896,7 +912,11 @@ idempotent. In order:
    has an approved row, or a model whose digest is not the recorded one (a
    `mismatch` line), was edited outside the process: it is restored from the
    last commit when the committed version has the recorded digest; otherwise
-   the hold is `record-mismatch`. A breach shown by either command is
+   the hold is `record-mismatch`. An architecture that still has its text
+   row and lacks only the `human:` row for its digest was not edited (a
+   model built before the review of the intent was required, or a removed
+   row): the hold is `intent-unreviewed` (phase 1, step 5) and the model of
+   record is kept. A breach shown by either command is
    handled as A.4 says: the model is set aside and rebuilt.
 6. The checks each requested phase needs:
 
@@ -965,16 +985,35 @@ starts no session while a launch record of that role is not collected.
    again. Three rejections in a row are the hold `outline-rejected`.
 4. The intent author writes the candidate architecture from the admissible
    sources (A.2). Rules C-B1 and C-B2 are run on the candidate (`--barrier
-   PREFIX --candidate`); when they pass it becomes `PREFIX-architecture.md`.
-   On a failure the coordinator appends a `rejected:<n>` row and a new
-   intent author tries again, three attempts in all (hold
-   `intent-rejected`). A file that a human wrote or approved is kept as it
-   is.
-5. Gate: `bin/cc-lint.sh --barrier PREFIX` exits 0; otherwise the command
-   ends at `BARRIER-HOLD`.
+   PREFIX --candidate`); when it prints no `FAIL C-B1` and no `FAIL C-B2`
+   line the candidate becomes `PREFIX-architecture.md` (that gate still
+   fails, on C-B5, until step 5). On a failure of C-B1 or C-B2 the
+   coordinator appends a `rejected:<n>` row and a new intent author tries
+   again, three attempts in all (hold `intent-rejected`). A file that a
+   human wrote or approved is kept as it is; so is an architecture that
+   waits for its review, and one a person edited (no row at all): no intent
+   author is started over any of them.
+5. **The human review of the intent.** Gate: `bin/cc-lint.sh --barrier
+   PREFIX` exits 0; otherwise the command ends at `BARRIER-HOLD`. It exits
+   0 only when a `human:<name>` row approves the digest the architecture
+   has now, whatever its origin (C-B5); **Author B is never started before
+   that**. While the row is missing the coordinator starts one intent
+   review of the text unless one exists (`bin/cc-actor.sh start
+   intent-reviewer PREFIX`, once per digest, never retried; its failure is
+   no hold and no incident), then reports the hold `intent-unreviewed`
+   with the file and its sha256, the `ROW` line the gate printed, and the
+   path of each intent review the gate lists
+   (`PREFIX-cc7/repro/intent-review-<actor>.md`) or the sentence that none
+   is available. The same holds for the candidate architecture of a model
+   change (A.8, step 3): its review is started with `--candidate`, it is
+   not promoted and no Author B is started on it before a `human:` row
+   approves its digest, and the gap waits (`**Waiting:** intent-unreviewed
+   <inputs>`) while the run continues on the model of record; that wait is
+   not a hold. No agent writes a `human:` row, and none approves on the
+   strength of a review.
 
 **Phase 2 — Code-Blind Formalization (code forbidden, math only).** Author B
-is started with the two step-1 files and, on a `continue`, the model of
+is started, only after the gate of phase 1 exited 0, with the two step-1 files and, on a `continue`, the model of
 record or its own work in progress. Its result leaves the stage only as
 `PREFIX-formal.next/` and only after the breach gate (A.4). The gates of
 step 2 (§5.2) run there, with the model auditor; when they pass, the
@@ -1047,6 +1086,7 @@ A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | the failed rule ids, for example `C-B6` | the barrier gate fails and no row below applies | the row the gate prints (§9.4), or documentation | all |
 | `BARRIER-HOLD` | `outline-rejected` | the last three screeners rejected the outline; a run that finds `rejected:3` on the unchanged outline holds at once | a `human:` approval of the outline, or `--fresh` | all |
 | `BARRIER-HOLD` | `intent-rejected` | three intent authors in a row wrote a text that fails C-B1 or C-B2, and the source list is unchanged | documentation that states the intent, or an architecture with its `human:` row | all |
+| `BARRIER-HOLD` | `intent-unreviewed` | the barrier gate fails and every `FAIL` line it prints is the missing `human:` approval of the architecture: `FAIL C-B5 architecture: … is not approved by a human:<name> row for this digest`, or `FAIL C-B3 architecture: no current row` for a text a person edited. Raised for every origin of the text, also on a campaign whose model was built before the review was required, and again whenever the text changes | a reading of `PREFIX-architecture.md`, helped by the intent review the message names (encouraged, not required; A.6), then the `ROW` line the gate prints (§9.4), appended with the person's name and the date; and row `H2` set to `DECIDED` | all |
 | `BARRIER-HOLD` | `barrier-breach:<actor>` | two breaches in a row for one product (A.4) | an inspection of the logs, then the acknowledgement row of A.4 | all |
 | `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot` or `none`, or two sessions in a row for one product ended `DEAD` (A.4) | a supported harness; for dead sessions, the acknowledgement row | all |
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills (A.3) | a commit of the generated files | all |
@@ -1057,7 +1097,8 @@ A hold is reported as a hold, never as progress and never as an error.
 | `PREFLIGHT-HOLD` | `corpus:<ids>` | a required text is missing | the import of §4.3 | evaluate |
 
 A phase whose input is missing because an earlier phase is blocked is
-blocked too. Three things are not holds: a model change that failed (the
+blocked too. Three things are not holds: a model change that failed, or
+whose candidate architecture waits for its `human:` row (the
 gap waits with its `**Waiting:**` line and the run continues on the model
 of record, A.8); a `PHASE-INCOMPLETE` end; a push guard that is not
 effective. `hold` in `toe.json` lists every hold that stands (B.1); what
@@ -1280,7 +1321,7 @@ vocabulary (*current row*, *approved by*, *incident row*) is that of A.9.
 | C-B2 | The architecture names no function of the outline. FAIL: a key of `fun` that contains an underscore and occurs as a whole word, case-sensitively; or any key immediately followed by `(`. WARN: any other key that occurs as a whole word, whatever the case. An algorithm named after what it computes (`crc32`, `AES`) and an English word (`open`) therefore only warn. The message quotes the matched word and its line number, nothing else of the outline | FAIL / WARN |
 | C-B3 | Each of the two files has a current row | FAIL |
 | C-B4 | The outline's current rows have origin `code`, and the outline is approved by `screener` or `human:<name>` | FAIL |
-| C-B5 | The architecture's current rows are either of origin `documentation`, with a `sources` digest, and not `rejected`; or of origin `human` or `code`, and then approved by `human:<name>` | FAIL |
+| C-B5 | The architecture's current rows are either of origin `documentation`, with a `sources` digest, and not `rejected`; or of origin `human` or `code`. **Whatever the origin, the architecture is approved by `human:<name>`**: one of its current rows is a `human:` row, so the approval is of the digest the file has now, and a row for an older text does not count (the forced human review of the intent, A.1) | FAIL |
 | C-B6 | Admissible sources (A.2). The source list named by the `sources` cell exists under `repro/` and has that digest. Each of its lines names a regular file whose resolved path, with no `..` and no symbolic link leaving the tree, is under `<source_dir>/` or `PREFIX-intent/`, with the listed digest. Under `<source_dir>/`: the file belongs to the baseline with unchanged content (kind `git`: its blob at the anchor equals the file; kind `sha256`: its manifest line matches), and it is on the documentation allow-list or is approved by `human:<name>`. Under `PREFIX-intent/`: it is approved by `human:<name>`. Any other path fails | FAIL |
 | C-B7 | No breach and no open incident. For every actor named by a current row: its stored prompt and its barrier log exist, the log's `result:` is `HELD` or `UNVERIFIED`, the prompt has the log's `prompt-sha256`, and the log's `product-sha256` equals the row's `sha256`. For every product: its last incident row is not `breach:2` or `dead:2`, unless an acknowledgement row follows it | FAIL |
 
@@ -1290,17 +1331,27 @@ no current row. For git the linter calls `git -C <source_dir> cat-file` and
 human who wants it copies it to `PREFIX-intent/` and approves it.
 
 **What a human is told to do.** When the only failures are missing `human:`
-approvals (C-B5 on an architecture of origin `code` or `human`, C-B6 on a
-source), the gate prints, for each, the row to append, as a `ROW` line with
-the seven cells, the digest filled in and `human:<NAME>` left for the
-person; for the architecture the line also says that row `H2` of
-`DECISIONS.md` is to be set to `DECIDED`. When the gate passes and the
-architecture has no `human:` approval, it prints the same line as `INFO`,
-and every `human:` row on record as an `INFO` line.
+approvals (C-B5 on the architecture, whatever its origin; C-B3 on an
+architecture that has no row at all, because a person wrote or edited it;
+C-B6 on a source), the gate prints, for each, the row to append, as a `ROW`
+line with the seven cells, the digest filled in and `human:<NAME>` and
+`<DATE>` left for the person; for the architecture the row repeats the
+origin and the `sources` cell of its text row (origin `human` for a text
+without a row), and the line also says that row `H2` of `DECISIONS.md` is
+to be set to `DECIDED`. The C-B5 message names the file and its whole
+digest, and says so when a `human:` row approves another text (a stale
+approval). When the architecture's approval is among them, the gate also
+prints, as `INFO C-B5` lines, the intent reviews of that digest (A.6) with
+their path, actor and result, or the command that starts one; it prints
+none for a text that fails another rule. When the
+gate passes it prints every `human:` row on record as an `INFO` line. The
+gate never passes without the architecture's `human:` row: a review is
+advice and is not read by any rule.
 
 **What an approval is worth.** The gate cannot tell who typed a `human:`
 row, and one appended row passes C-B5 or C-B6, while a cap is lifted only by
-the row *and* decision `H2` (C.3). So every skill forbids an agent to write
+the row *and* decision `H2` (C.3). The row is required before any model is
+built (C-B5); the decision is recorded next to it. So every skill forbids an agent to write
 one, and each run and each handoff note lists the `human:` rows on record.
 
 ### 9.5 Rules for an overlay
@@ -1432,7 +1483,7 @@ The `frama-c-sdk` SDK is rebuilt and published after these changes
 | scripts of the driver | — | 5 |
 | rules of `bin/cc-lint.sh` | — | 43: C-C0 to C-C19 (20), C-O0 to C-O5 (6), C-B0 to C-B7 (8), C-V0 to C-V8 (9) |
 | modes of `bin/cc-lint.sh` | — | 4 lint modes, 6 printers |
-| prompt files of `cleanroom-sl` | — | 4 |
+| prompt files of `cleanroom-sl` | — | 5 |
 | departures from the reference time-loop; override rows | — | 13; 19 |
 
 A Rust project gains `bin/cc-lint.sh`, `bin/cc-actor.sh` and the three
@@ -1488,8 +1539,10 @@ followed by this paragraph, kept in `auto-wp.py` as one constant:
 > evaluation alone. Linter: `bin/cc-lint.sh grub-analysis-cc7`. The campaign
 > commits locally, and git refuses a push until decision `H6` in
 > `grub-analysis-cc7/DECISIONS.md` says `push`, so a lost disk loses the
-> campaign. The run holds, and says what it waits for, when no intent can be
-> written from the documentation or approved by a person (`BARRIER-HOLD`)
+> campaign. The run holds, and says what it waits for, until a person has
+> read and approved `grub-analysis-architecture.md` (`BARRIER-HOLD`,
+> `intent-unreviewed`: the message gives the row to append and an intent
+> review to read), when no intent can be written from the documentation,
 > and when the corpus or the patched Frama-C is missing (`PREFLIGHT-HOLD`).
 
 The static list of lines 376 to 379 names `bin/cc-lint.sh`,
@@ -1552,15 +1605,15 @@ temporary directory, as T10 to T12 do.
 
 | New test | Content |
 |---|---|
-| **T14**, the skills | the five `SKILL.md` and every reference file of §5.2 to §5.5 and §7.1 exist; each description has the sentence of §5.1; the statement of B.2 is verbatim in `cc7-sl/SKILL.md`, `report-format.md`, `cc-eal7/SKILL.md` and `cc.md`; `derived-methods.md` has the sentence of H.1 and one `###` heading per derived row; `cc.md` holds every reason of the hold table; each prompt file has `{{STAGE}}`, the sentence of §5.2 and no other `{{`; no file of the five skills exceeds 200 kB |
+| **T14**, the skills | the five `SKILL.md` and every reference file of §5.2 to §5.5 and §7.1 exist; each description has the sentence of §5.1; the statement of B.2 is verbatim in `cc7-sl/SKILL.md`, `report-format.md`, `cc-eal7/SKILL.md` and `cc.md`; `derived-methods.md` has the sentence of H.1 and one `###` heading per derived row; `cc.md` holds every reason of the hold table, `intent-unreviewed` among them; the prompt files are the five of §5.2; each prompt file has `{{STAGE}}`, the sentence of §5.2 and no other `{{`; no file of the five skills exceeds 200 kB |
 | **T15**, the package data | §5.4: `dependencies-eal7.tsv` equals Appendix G; `workunits-eal7.tsv` has 210 rows, 176 and 34 by source (175, 1 and 34 in the case of §4.2), and 77, 51, 11, 36, 23 and 12 by class; `eal7-package.md` says six classes |
 | **T16**, the corpus | §4.2: the six ids, the columns, six sha256 cells of 64 hex digits, the `.gitignore`; with `text/CEM2022.txt` imported, the acceptance check, which skips otherwise (`.kb/cc-corpus.md` §2) |
-| **T17**, the linter | §9 and Appendix I, on copies of the skeleton: every edit of I.2 to I.4, each printer on what the skeleton records, the transcripts of I.5; exit 2 without the reference files; `--phase R` with the phase-E files removed; the first campaign's situation (`test_T17_enforcement_not_wired_into_the_records`: the profile with `overlay_dir`, `tool_identity` and `oracles.wp` unset beside an overlay, a catalogue written for an older model, verdicts under ids that are no rows), which `--state`, the overlay mode and the evaluation mode must each report |
+| **T17**, the linter | §9 and Appendix I, on copies of the skeleton: every edit of I.2 to I.4, each printer on what the skeleton records, the transcripts of I.5; the forced review of the intent (`test_T17_architecture_needs_a_human_row`: without the `human:` row of the architecture the gate fails C-B5 alone and prints the `ROW` line, a row for another digest does not count, the printed row makes it pass, an edited text asks for the row of origin `human`, a candidate is held to the same rule; `test_T17_gate_lists_the_intent_reviews`: the reviews of the waiting digest are named, no other, and none makes the gate pass); exit 2 without the reference files; `--phase R` with the phase-E files removed; the first campaign's situation (`test_T17_enforcement_not_wired_into_the_records`: the profile with `overlay_dir`, `tool_identity` and `oracles.wp` unset beside an overlay, a catalogue written for an older model, verdicts under ids that are no rows), which `--state`, the overlay mode and the evaluation mode must each report |
 | **T18**, the identity gate | §5.6, with a stub `frama-c` on `PATH`: the line and exit 0; unchanged by an edit of `README.md` or an added `.vo` file; `+UNKNOWN` without the installed stamp or without `frama-c`; `+DIRTY` when the stamp differs or `land_le_l` is absent |
 | **T19**, the time-loop | §7.2 and Appendix F: the `cc` column and the pointer sentence in both files; in `cc-cycle.md`, the mission question, "The deadline is the only stop", the push policy sentence, `--no-verify`, `core.hooksPath`, both hold states, thirteen departure rows and nineteen override rows |
 | **T20**, the baseline script | §5.7 on a copy of the skeleton: each exit status of the check; `--pin` answers `sha256` for a plain directory inside a git repository and `git` once `toy/.git` exists, and exits 1 on a pinned campaign |
 | **T21**, the push guard | F.4 in scratch repositories: the hook's exit status for each state of `H6`; `--install` twice, over a foreign hook, and with `pre-push.chained` present; under a global `core.hooksPath`, a push from the main work tree and one from a linked worktree are refused; `--check` after the project moved; a directory inside another repository |
-| **T22**, the launcher | A.3 in a scratch repository, with a stub harness on `PATH` that writes a fixture transcript: the stage holds exactly the files of the role, taken from the pin and not from an edited working copy; the environment the stub sees; `status` for a running, an ended and a killed session; `collect` for `HELD`, for a breach (nothing copied out, a `breach:1` row) and twice (no second row); `no-skill-pin` without a commit |
+| **T22**, the launcher | A.3 in a scratch repository, with a stub harness on `PATH` that writes a fixture transcript: the stage holds exactly the files of the role, taken from the pin and not from an edited working copy; the environment the stub sees; `status` for a running, an ended and a killed session; `collect` for `HELD`, for a breach (nothing copied out, a `breach:1` row) and twice (no second row); `no-skill-pin` without a commit. The intent reviewer (`test_T22_intent_reviewer`, `test_T22_intent_reviewer_under_opencode_and_an_old_pin`): its stage holds the architecture (the candidate with `--candidate`), the sources and its reference, and no outline, model or C file; `--model claude-fable-5-2` by default and the value of `CC_REVIEW_MODEL` when set, recorded as `model:`; under `opencode`, `-m` from a `CC_REVIEW_MODEL` of the form `provider/model`, else from `CC_OPENCODE_MODEL`; `collect` copies `review.md` to `repro/intent-review-<actor>.md` and leaves the barrier file byte for byte as it was, also after dead reviews, which fail no gate; a pin without the prompt gives `no-review-prompt` |
 
 **Other levels.** Level 2: `tests/c/install-test.sh` has **C2.7**, after
 C2.6: a third project with `--driver cc` exits 0, prints the `driver:` line
@@ -1704,7 +1757,7 @@ their reason where they are specified.
 
 | # | Choice | Alternatives rejected, and why |
 |---|---|---|
-| 1 | The intent never comes from the code, and sources of intent are admitted by provenance (A.1, A.2) | *The extractor drafts the intent*: both inputs of the model would come from the implementation, and the Security Target drawn from them would fit the code by construction. *Always wait for a human*: it gives up unattended runs where the documentation states the intent; the human's judgment is kept as `H2` and its cap. *Admit by file type alone*: it admits what the campaign writes about the code, build files and generated pages. Cost: a code base without documentation gets no model until a person writes one page |
+| 1 | The intent never comes from the code, and sources of intent are admitted by provenance (A.1, A.2) | *The extractor drafts the intent*: both inputs of the model would come from the implementation, and the Security Target drawn from them would fit the code by construction. *Always wait for a human* was rejected in the first version (it gives up unattended runs where the documentation states the intent; the human's judgment was kept as `H2` and its cap). **Revised on 2026-12-12, at the user's request**: the run now always waits for a person's approval of the architecture before a model is built (C-B5, hold `intent-unreviewed`, §5.2); the intent is still drafted unattended from the documentation, and an intent review by a Fable-class model prepares the person's reading. Cost: every campaign holds once after its first architecture, and again when that text changes. *Admit by file type alone*: it admits what the campaign writes about the code, build files and generated pages. Cost: a code base without documentation gets no model until a person writes one page |
 | 2 | Everything but the command is installed for every driver (§10.1) | `copy_skills` and `install_tools` have no per-file filter (`auto-wp.py:355-368`, `392-421`), and the `time-loop` files name the `cc` skills in every project. A `DRIVER_SKILLS` filter adds a second mechanism and leaves a dangling reference |
 | 3 | The roll-up never derives a FAIL, and every limit is a cap (B.5, C.3) | A FAIL that propagated would turn one FAIL in ALC into a FAIL of most of ADV, ATE and AVA with no finding against them. ALC_DVS.2-4 allows a PASS on documents but wants a decision not to visit the site taken "in consultation with the evaluation authority" (`lean-model/config/skills/cc-eal7/references/cem2022-evaluation-methodology.txt:12953-12970`); the process has no authority to consult, so `R-SITE` is a cap and not a convention of the evaluator |
 | 4 | One derived work unit per Part 3 element (§5.4) | It is the simplest denominator that cannot be passed vacuously. A decomposition modelled on the work units one level below is closer to what a scheme would write and is a larger authoring task |
@@ -1864,6 +1917,13 @@ of that exact file is recorded.**
   written from *admissible sources* only, by an actor that never opens a
   source file, or by a human. An intent drafted by any actor that read the C
   needs a human's approval of that file.
+- **The architectural intent is reviewed by a person before any model is
+  built from it**, whoever wrote it: the architecture of record, and a
+  candidate that is to replace it, is an input of Author B only when a
+  `human:<name>` row approves the digest the file has now. A row for an
+  older text is a stale approval and does not count. Until the row is there
+  the gate fails (rule C-B5), Author B is not started, and `/cc` ends at
+  `BARRIER-HOLD` with the reason `intent-unreviewed`.
 
 Approvals are rows of `PREFIX-barrier.tsv`, each bound to the sha256 of the
 file it approves. Nothing is written into the approved file, so an approval
@@ -1872,9 +1932,17 @@ The gate is `bin/cc-lint.sh --barrier PREFIX`; step 2 does not start unless
 it exits 0. **No agent writes a `human:` row or sets a decision to
 `DECIDED`.**
 
-When the barrier is met without a human, what is missing is a human's
-judgment that this is the right intent: decision `H2` is `ASSUMED`, the
-model is built, and cap `H2` applies (`cc7-sl/references/decisions.md`).
+The intent is the one input for which there is no default: a text an agent
+wrote from the documentation may be faithful to it and still not be what
+the system is meant to guarantee, and every later step proves properties of
+that text. So the person's reading is a gate, not a residual. The row is
+the reading; decision `H2` of `DECISIONS.md` is where the person records
+that the intent is accepted, and cap `H2` applies while that row is not
+`DECIDED` or is stale (`cc7-sl/references/decisions.md`): the gate asks
+for the `human:` row, the cap for the decision. The person is helped,
+never replaced, by an *intent review* that a code-blind session on a
+Fable-class model writes for each text that waits (*Actors*, *The intent
+review*): it is encouraged, it is not required, and it approves nothing.
 
 ### A.2 Admissible sources of intent
 
@@ -1921,8 +1989,8 @@ bin/cc-actor.sh status ACTOR PREFIX [--wait SECONDS]            print running | 
 bin/cc-actor.sh collect ACTOR PREFIX                            log, gate, product; print the result
 ```
 
-`ROLE` is `screener`, `intent-author`, `model-author` or `model-auditor`;
-the actor id is `<role>-<n>`, with the next free `n`. The script runs from
+`ROLE` is `screener`, `intent-author`, `model-author`, `model-auditor` or
+`intent-reviewer`; the actor id is `<role>-<n>`, with the next free `n`. The script runs from
 the project root and exits 2 on a usage error.
 
 **`start`**, in order:
@@ -1963,8 +2031,9 @@ the project root and exits 2 on a usage error.
    | Harness | Roles | Command |
    |---|---|---|
    | `claude` | `screener`, `intent-author` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep" --restricted --strict-mcp-config --permission-mode acceptEdits --disable-slash-commands --no-session-persistence --permission-prompts none` |
+   | `claude` | `intent-reviewer` | the same command, followed by `--model "${CC_REVIEW_MODEL:-claude-fable-5-2}"` |
    | `claude` | `model-author`, `model-auditor` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep,Bash" --strict-mcp-config --mcp-config .mcp.json --permission-mode acceptEdits --allowedTools "Bash(lake:*)" "Bash(lean:*)" "mcp__lean-lsp__*" --disable-slash-commands --no-session-persistence --permission-prompts none` |
-   | `opencode` | all four | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"` |
+   | `opencode` | all five | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"`; for `intent-reviewer` the `-m` value is `CC_REVIEW_MODEL` when it has the form `provider/model` |
    | `copilot`, `none` | — | none: exit 1, `no-fresh-context` |
 
    Under `claude`, `--tools` is the whole list of built-in tools: without it
@@ -1980,7 +2049,7 @@ the project root and exits 2 on a usage error.
 
    Under `opencode` the stage's `opencode.json` confines the session; with
    `--auto` alone a session reads and runs anything outside the stage. For
-   the two Lean roles (the other two have no `mcp` key and `"shell":
+   the two Lean roles (the others have no `mcp` key and `"shell":
    "deny"`):
 
    ```json
@@ -1998,6 +2067,22 @@ the project root and exits 2 on a usage error.
    coordinator's environment and passed as `-m` when set, since the default
    model of an account may be refused; it is recorded in the launch record.
 
+   **The model of the intent review.** The intent reviewer alone is
+   started with a model of its own: `CC_REVIEW_MODEL`, read from the
+   coordinator's environment, by default `claude-fable-5-2` (a Fable-class
+   model; the variable names an equivalent one where that model is not
+   offered). Under `claude` the value is passed as `--model`. Under
+   `opencode` a model is named `provider/model`: a `CC_REVIEW_MODEL` of
+   that form is passed as `-m`; any other value, the default included,
+   leaves `CC_OPENCODE_MODEL` or the account's default in place. The
+   `model:` line of the launch record names what the session was started
+   with. A value that holds a control character or starts with `-` is a
+   usage error. An account that refuses the model gives a `DEAD` session
+   and no review, which holds nothing (A.4). In a project whose skill pin
+   holds no `prompts/intent-reviewer.md` (one generated before the role
+   existed), `start` exits 1 with `no-review-prompt`: no review, and no
+   hold.
+
    `.mcp.json` and the `mcp` key name the `lean-lsp` server when
    `lean-lsp-mcp` is on `PATH`, and no other. The exit status of the session
    is written to `.exit` in the stage.
@@ -2006,12 +2091,12 @@ the project root and exits 2 on a usage error.
 
    ```
    actor: model-author-2
-   product: outline | architecture | model | audit
+   product: outline | architecture | model | audit | review
    stage: /tmp/cc-stage.Xk3f9a
    pid: 4711
    started: <ISO time>
    pin: <commit>
-   model: <the -m value> | default
+   model: <the -m value, or the --model value of an intent reviewer> | default
    collected: <ISO time> HELD | UNVERIFIED | NOT-HELD | DEAD
    ```
 
@@ -2032,10 +2117,13 @@ one. Otherwise:
    (*A breach is a gate*), the product is copied out, always to a candidate
    name: `PREFIX-cc7/repro/answer-<actor>.md` for a screener,
    `PREFIX-architecture.next.md`, `PREFIX-formal.next/` (without `.lake/`),
-   `PREFIX-cc7/repro/audit-body-<actor>.md`.
+   `PREFIX-cc7/repro/audit-body-<actor>.md`. The review of an intent
+   reviewer goes to `PREFIX-cc7/repro/intent-review-<actor>.md`: it is read
+   by a person and is the candidate of nothing.
 3. It appends the row of *The record* that carries the actor: the
    screener's verdict on the outline, the intent author's text, or the
-   incident.
+   incident. **An intent reviewer gets no row, whatever its result**: not
+   an approval, since a review approves nothing, and not an incident (A.4).
 4. It removes the stage and appends the `collected:` line.
 
 The transcript holds the actor's deliberation: no other actor reads it, and
@@ -2061,6 +2149,19 @@ is started for that product and the gate fails (C-B7): the hold is
 the transaction fails (*Changes to the model*) and the campaign does not
 hold. A dead session is counted the same way, with `dead:<n>` and the hold
 `no-fresh-context`.
+
+**An intent review opens no incident.** The session of an intent reviewer
+is logged and gated like any other: a `NOT-HELD` or `DEAD` one leaves
+nothing behind but its barrier log and the `collected:` line of its launch
+record, and its `review.md` is not copied out of the stage. But no row is
+appended: there is no `review` product in the barrier file, a failed
+review counts toward no `breach:<n>` or `dead:<n>` of the architecture or
+of anything else, and it raises no hold. The incident counts are kept per
+product, and the products that hold a campaign are the four an Author B
+rests on; a review is advice to a person, who may approve the text without
+it. Nor does a review that ended well reset a count. One review is started
+per text that waits (*Actors*, *The intent review*), so a failing account
+is not retried in a loop.
 
 **A human lifts such a hold** by appending an acknowledgement row after
 reading the logs: the same `file`, `sha256` `-`, origin `human`, the `actor`
@@ -2092,9 +2193,9 @@ lifted when the gate passes again.
 |---|---|---|---|---|
 | coordinator | the gate outputs, the file digests, the logs | the deliberation of the code-blind actors | the schedule, the calls of `bin/cc-actor.sh`, the rows of `PREFIX-barrier.tsv` that carry no actor and the `rejected:<n>` rows of an architecture (never a `human:` row), pasted printer output, the routing of gaps. It writes no outline text, no architecture text, no Lean and no prompt text | the gates |
 | Author A, extractor | `DIR/`; in a model change, also `redescribe.txt` | Lean, ACSL, any proof artifact, the architecture, every gap document | `PREFIX-fun.json` | `bin/cc-lint.sh --outline` |
-| human reviewer of intent | the architecture | — | decision `H2` and the `human:` row | none: a terminus |
+| human reviewer of intent | the architecture; the intent reviews of its digest, when there are any; the sources, if the person wishes | — | the `human:` row for the digest that was read, which the gate requires (C-B5), and decision `H2` | none: a terminus |
 
-The four code-blind roles, with the names their files have in the stage.
+The five code-blind roles, with the names their files have in the stage.
 None sees anything else: no file of `DIR/` but the admissible sources, no
 gap document, no proof log, nothing of `PREFIX-acsl/` or `PREFIX-cc7/`.
 
@@ -2104,6 +2205,7 @@ gap document, no proof log, nothing of `PREFIX-acsl/` or `PREFIX-cc7/`.
 | `intent-author` | every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`; on a later attempt `lint-findings.txt` | `architecture-outline.md` | `architecture.md` | rules C-B1, C-B2 and C-B6 |
 | `model-author` (Author B) | `outline.json`, `architecture.md`; the model of record, or its own work in progress, as `model/`; in a model change `changes.txt` | `model-authoring.md`, the `lean` skill | `model/` | `lake build`; `#print axioms` |
 | `model-auditor` | `outline.json`, `architecture.md`, the staged model as `model/`, the model of record as `previous/` on an update | `model-authoring.md`, the `lean` skill | `audit-body.md` | the same oracles, re-run |
+| `intent-reviewer` (advisory) | the architecture, or with `--candidate` its candidate, as `architecture.md`; every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`. Never the outline, the model or a file of the C | `architecture-outline.md` | `review.md` | none: the person who reads it |
 
 Two inputs are computed by the script, so that no word of the coordinator
 enters a stage: `lint-findings.txt` (the `FAIL C-B1` and `FAIL C-B2` lines
@@ -2112,6 +2214,63 @@ of the gate on `PREFIX-architecture.next.md`, when its last row is
 `--candidate`: the outline keys whose entry differs between the file of
 record and the candidate, and the architecture headings whose section
 differs, and nothing else).
+
+**The intent review.** A person must approve the architecture (*The
+rule*), and reading a text against its sources is slow. For each
+architecture text that has no `human:` row for its digest, the coordinator
+starts one intent reviewer before it reports the hold:
+
+```
+bin/cc-actor.sh start intent-reviewer PREFIX [--candidate]
+```
+
+The session is given what an intent author may read and the text itself,
+in the same sandbox and under the same barrier log as the screener and the
+intent author; it is not a Lean role and has no shell. Its prompt
+(`prompts/intent-reviewer.md`) asks for a review for the person: each claim
+of the text that no source supports, with the source cited; the gaps
+against the sources (behaviour that matters for security, documented and
+absent from the text); the ambiguities a formaliser would have to guess;
+the contradictions inside the text; and the statements that read like
+implementation detail rather than intent. It runs on the model of
+`CC_REVIEW_MODEL`, a Fable-class model by default (*Launching a code-blind
+actor*, *The model of the intent review*): the review is worth reading
+because a second reader wrote it, on a model chosen for that reading.
+
+- **It is advice.** The review appends no row, makes no gate pass and
+  changes no file of record. Only a `human:` row does, and no agent writes
+  one.
+- **It is encouraged, not required.** A person may approve a text without
+  a review. A review that is missing, `DEAD` or `NOT-HELD`, a harness that
+  cannot start one, an account that refuses the model, a project whose
+  skill pin predates the role (`start` exits 1, `no-review-prompt`): none
+  of these blocks anything or adds a hold. The hold message then says that
+  no review is available.
+- **One per text.** The coordinator starts a review of a digest only when
+  no launch record of an intent reviewer has that `architecture-sha256:`;
+  it does not try again after a failure. A person who wants another runs
+  the command above.
+- **The gate names it.** While the approval is all that is missing,
+  `bin/cc-lint.sh --barrier` prints, after the `ROW` line, one `INFO C-B5` line per review
+  of the current digest with its path, its actor and its result, or the
+  command that starts one. A review of another digest is not listed: like
+  an approval, a review does not outlive the text it read.
+- **It is behind no model.** The reviewer is named by no row of the
+  barrier file (C-B0 refuses an `actor` cell that names one), so it is not
+  among the actors behind the model: `barrier:`, `prompts:`, `sandbox:`
+  and `records:` of the head of `AUDIT.md` never read its log or its launch
+  record, and nothing it does caps the cleanroom verdict.
+- **What the person does with it.** The person reads the architecture and
+  the review, then either appends the `ROW` line the gate printed, with
+  their name and the date, or edits the text first. An edited text has a
+  new digest and no row: the gate then prints the row of origin `human`
+  for it (C-B3), and the person who edited it is the one who approves it.
+  A text a person edited is never overwritten by an intent author. That
+  is the way while there is no model. Once there is a model of record its
+  inputs are not edited in place (phase 0 of `/cc` restores an edited one,
+  or holds with `record-mismatch`): a changed text is written as
+  `PREFIX-architecture.next.md` and enters by the transaction of *Changes
+  to the model*, where it waits for its own `human:` row.
 
 ### A.7 Promoting a model
 
@@ -2162,10 +2321,10 @@ sessions need; the files of record are not touched before the promotion.
 |---|---|
 | 1. Ruling | The coordinator rules on the finding and records the ruling as an `L#` row of `DECISIONS.md` that names the gap id. **`CODE-DIFFERS`**: the code does something other than what the model requires. The model is not touched; the finding goes to `PREFIX-found-issues.md`; the catalogue rows the gap names become `VIOLATION` with that entry as `evidence`; the document is closed with `**Closed by:** L<n>`, which ends the transaction. **`MODEL-INPUT`**: the model is silent or wrong about what a function does, or about the intent. A proof that fails is never by itself a reason for `MODEL-INPUT`, and an unclear case is `CODE-DIFFERS`: the specification is never bent toward the code |
 | 2. Candidates | The missing fact enters through one of the two inputs. *A fact about a function*: Author A writes `PREFIX-fun.next.json`; it is given `redescribe.txt`, the outline keys to describe again, and never the gap document, which quotes proof artifacts. *A fact about intent*: when `bin/cc-lint.sh --sources` prints a list other than the one the architecture was written from, an intent author writes `PREFIX-architecture.next.md` from it; a human may supply that file instead. With an unchanged list and no human file the intent author would rewrite the same text: it is not started and the transaction fails (step 6) |
-| 3. Gates on the candidates | The outline lint and a new screener on a candidate outline; C-B1 and C-B2 on a candidate architecture, with the three attempts of the first one; the rows carry the candidates' digests; `bin/cc-lint.sh --barrier PREFIX --candidate` exits 0 |
+| 3. Gates on the candidates | The outline lint and a new screener on a candidate outline; C-B1 and C-B2 on a candidate architecture, with the three attempts of the first one; the rows carry the candidates' digests; `bin/cc-lint.sh --barrier PREFIX --candidate` exits 0. For a candidate architecture that needs a `human:` row for its digest, like the architecture of record. **A candidate that only waits for that row is not a failure**: the coordinator starts one intent review of it (`bin/cc-actor.sh start intent-reviewer PREFIX --candidate`, *Actors*), the candidates are kept, the document gets the line `**Waiting:** intent-unreviewed <inputs>`, and the run reports the candidate, its digest, the `ROW` line and the review. Each later run runs this gate again, whatever `inputs` is, and goes on to step 4 once it exits 0 |
 | 4. Model | `bin/cc-actor.sh start model-author PREFIX --candidate`: a new Author B is staged with the candidates, the model of record and `changes.txt`. After the breach gate its result is `PREFIX-formal.next/`. The gates of step 2 run there with a new model auditor, and the head is computed with `--previous PREFIX-formal` |
 | 5. Promotion | Only when steps 3 and 4 passed: *Promoting a model*, with the gap id in the marker |
-| 6. Failure | If a gate of step 3 or 4 fails (three rejections, a failing barrier gate, two incidents in a row, a model that does not build, an auditor's `FAIL`), the candidates are deleted and nothing of record changes. The document gets the line `**Waiting:** <gate> <inputs>`, with the `inputs` value of `bin/cc-lint.sh --state`, and an `O#` row names the gate. **The transaction is not tried again** while the line is there and `inputs` is unchanged: only when a source, the outline or the architecture changed, or a human deleted the line. **This is not a hold of the campaign**: only that gap waits, and the run continues on the model of record |
+| 6. Failure | If a gate of step 3 or 4 fails (three rejections, a barrier gate that fails for another reason than the missing `human:` row of the candidate architecture, two incidents in a row, a model that does not build, an auditor's `FAIL`), the candidates are deleted and nothing of record changes. The document gets the line `**Waiting:** <gate> <inputs>`, with the `inputs` value of `bin/cc-lint.sh --state`, and an `O#` row names the gate. **The transaction is not tried again** while the line is there and `inputs` is unchanged: only when a source, the outline or the architecture changed, or a human deleted the line. **This is not a hold of the campaign**: only that gap waits, and the run continues on the model of record |
 
 ### A.9 The record
 
@@ -2182,7 +2341,7 @@ file	sha256	origin	sources	actor	approved_by	date
 | `sha256` | the digest of that file when the row was written; for `outline` and `architecture`, possibly of a candidate. `-` on an incident row and its acknowledgement |
 | `origin` | who wrote the content: `code` (an actor that read the C), `documentation` (an intent author) or `human`. A source row and an acknowledgement have `human`; an incident row has `-` |
 | `sources` | for `documentation`: the sha256 of the source list the intent author was given. Otherwise `-` |
-| `actor` | the id of the code-blind actor behind the row: the intent author that wrote the text, the screener that judged it, the actor of an incident. Otherwise `-` |
+| `actor` | the id of the code-blind actor behind the row: the intent author that wrote the text, the screener that judged it, the actor of an incident. Otherwise `-`. Never an intent reviewer |
 | `approved_by` | `-`, `screener`, `rejected:<n>` (the `n`-th rejection in a row, 1 to 3), `breach:<n>` or `dead:<n>` (1 or 2), or `human:<name>` |
 | `date` | an ISO date |
 
@@ -2205,7 +2364,8 @@ and `AUDIT.md`.
 - `intent-sources-<first 12 hex digits of its sha256>.txt`: a source list as
   it was given to an intent author; never rewritten.
 - `launch-<actor>.txt`, `prompts/<actor>.md`, `answer-<actor>.md`,
-  `audit-body-<actor>.md`: *Launching a code-blind actor*.
+  `audit-body-<actor>.md`, `intent-review-<actor>.md`: *Launching a
+  code-blind actor*.
 - `transcripts/<actor>.jsonl`: the output of the session; ignored by git.
 - `promotion.txt`: the marker of *Promoting a model*, present only during a
   promotion.
@@ -2306,7 +2466,7 @@ The first two digests are those of the files Author B was given;
 worst result (`NOT-HELD`, then `UNVERIFIED`, then `HELD`; a missing log is
 `UNVERIFIED`) over the logs of the actors behind the model: those of the
 `actors:` line, and the screener and the intent author named by the current
-rows of the two inputs. `prompts:` is `DIVERGED` when a stored prompt of
+rows of the two inputs (never an intent reviewer, which no row names). `prompts:` is `DIVERGED` when a stored prompt of
 one of them does not have the digest its log records, or a log names no
 pin; otherwise `TEMPLATE`. The linter recomputes the first six lines. A
 **mismatch** is one of: a recomputed line that differs from the file's;
@@ -2339,7 +2499,9 @@ PREFIX-cc7/
                                 baseline-submodules.txt, functions.txt, functions-excluded.txt,
                                 and the cleanroom record (cleanroom-sl/references/barrier.md):
                                 source lists, launch records, prompts, answers, audit bodies,
-                                barrier logs, transcripts (not committed), promotion.txt
+                                intent reviews (intent-review-<actor>.md, advice for the person
+                                who approves the architecture), barrier logs, transcripts (not
+                                committed), promotion.txt
 ```
 
 The phase is read from the tree: **phase E** when `ETR.md` exists, **phase
@@ -2613,7 +2775,9 @@ The scope-honesty statement, then these sections, in this order:
 | `## F. Overall disposition` | the counts line and the line `Overall verdict: PASS\|FAIL\|INCONCLUSIVE`, equal to the computed ones |
 | `## Sign-off` | one line, `- [ ] Human —`, followed by a name and a date once ticked |
 
-The residuals of §D are those of the caps (`decisions.md`: `R-INTENT`,
+The residuals of §D are those of the caps (`decisions.md`: `R-INTENT`, present
+while row `H2` is not `DECIDED` or is stale, also when the `human:` row the
+barrier requires for the architecture is on record,
 `R-CLEANROOM`, `R-CORPUS`, `R-SITE`, each present while its cap is active,
 with the cap's components) and five that cap nothing, with components `-`:
 
@@ -2699,7 +2863,7 @@ prints. Other tables of the two reports are free.
 | ID | Decision | Default while not decided | Bound to |
 |---|---|---|---|
 | `H1` | the TOE boundary | the full boundary: everything in scope under the shipped configuration. The ST author may *propose* a smaller TOE; the proposal waits for the human | — |
-| `H2` | the architectural intent is accepted | the file written from admissible sources is used; cap `H2` applies. With no usable file: `BARRIER-HOLD` | the architecture's digest, through a `human:` barrier row |
+| `H2` | the architectural intent is accepted | none for the review itself: the barrier gate requires a `human:` row for the architecture's current digest, and without it the run is at `BARRIER-HOLD`, `intent-unreviewed` (`cleanroom-sl/references/barrier.md`, rule C-B5), as it is with no usable file. Once the row is there the file is used, and while this row is not `DECIDED` cap `H2` applies | the architecture's digest, through a `human:` barrier row |
 | `H3.<n>` | idealization `I<n>` of `IDEALIZATIONS.md`: `accepted` as an environment assumption of the ST, or `rejected` | carried as an assumption, never as a proof; cap `H3.<n>` applies | the home line, by the digest in the `Decision` cell |
 | `H4` | the scope of ALC: this repository's process, or the upstream developer's as well | this repository's process only, and the ETR says so in §2 and in the ALC subsection | — |
 | `H5` | Gate Φ: the transcriptions are faithful | not accepted: residual `R-PHI` | a commit of the project: the outcome is `accepted <commit>` |
@@ -2718,7 +2882,18 @@ re-evaluates what the decision touches. The default is always the side of
 rigor: the larger boundary, the assumption not counted as a proof, the
 exemption not granted, nothing published. The loop holds in two cases only:
 the barrier, because there is no rigorous default for an intent that does
-not exist, and a failed preflight check.
+not exist or that no person has read, and a failed preflight check.
+
+**`H2` is the one decision with a gate behind it.** The person's review of
+the architecture is enforced by the barrier, not assumed by the loop: no
+model is built from a text without a `human:` row for its digest. Row `H2`
+records the decision that goes with the row (the intent is accepted), and
+the two are written together: the gate prints the row and reminds of
+`H2`. A campaign can therefore be past the gate with `H2` still `PENDING`
+or `ASSUMED` (the person appended the row and did not record the
+decision): the linter warns (C-C17) and cap `H2` stays. An *intent review*
+by a code-blind session helps the person and decides nothing: it lifts no
+cap and sets no row.
 
 **A decision does not outlive what it decided.** A `DECIDED` row is *stale*
 when its object changed: `H2` when the architecture is not approved by a
@@ -2740,7 +2915,7 @@ PASS. The roll-up applies the caps and the linter recomputes them.
 
 | Cap id | Active while | Components capped at INCONCLUSIVE | Residual |
 |---|---|---|---|
-| `H2` | row `H2` is not `DECIDED`, or is stale | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-INTENT`: the intent the model formalises was not accepted by a human |
+| `H2` | row `H2` is not `DECIDED`, or is stale | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-INTENT`: no decision of a human that the intent the model formalises is accepted is on record (for a model of record a person approved the text, by the `human:` row the barrier requires; the decision itself is row `H2`) |
 | `H3.<n>` | row `H3.<n>` is not `DECIDED` with outcome `accepted`, or is stale | ADV_SPM.1 | — (the row is in §C of the sheet) |
 | `R-CLEANROOM` | `toe.json` has `"cleanroom": "NOT-ATTESTED"` | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-CLEANROOM`: nothing attests that the model was written code-blind |
 | `R-CORPUS` | `corpus_missing` contains `CC2022-P2` | ASE_REQ.2, ASE_ECD.1, ASE_CCL.1 | `R-CORPUS`: names the missing document |
@@ -3087,6 +3262,42 @@ which phases each reason blocks; stage 0 is the phases `extract` and
 stage is blocked when any of them blocks it. A failed model change, a
 `PHASE-INCOMPLETE` end and an ineffective push guard are not holds.
 
+**The human review of the intent.** `XXX-analysis-architecture.md` is read
+and approved by a person before any model is built from it: without a
+`human:` row of `XXX-analysis-barrier.tsv` for the digest the file has now,
+`/cc` ends at `BARRIER-HOLD`, `intent-unreviewed`, whoever wrote the text
+(the `/cc` command, phase 1, step 5). Stage 0 therefore always holds once,
+after the first architecture is written, and holds again when that text
+changes; with no model yet, every stage is blocked and the loop runs idle
+cycles until the row is there. No cycle writes that row, and no cycle works
+around it (*Standing rules*, "The author is never the judge": a `human:`
+approval is reserved to the human).
+
+- **The loop prepares the review.** In the cycle that finds the hold, `/cc`
+  starts one intent review of the waiting text
+  (`bin/cc-actor.sh start intent-reviewer XXX-analysis`), a code-blind
+  session on a Fable-class model (`CC_REVIEW_MODEL`, default
+  `claude-fable-5-2`), and the next cycle collects it to
+  `XXX-analysis-cc7/repro/intent-review-<actor>.md`. One review per text,
+  never retried by the loop. The review is encouraged, not required: when
+  it cannot be started, or ends `DEAD` or `NOT-HELD`, the hold is the same
+  and nothing else follows: no incident, no second hold.
+- **The handoff names what to read.** The handoff note `XXX.md` of the
+  first idle cycle, and of the cycle in which the review arrives, gives:
+  `XXX-analysis-architecture.md` and its sha256; the `ROW` line printed by
+  `bin/cc-lint.sh --barrier XXX-analysis`, to append to
+  `XXX-analysis-barrier.tsv` with the person's name and the date; the path
+  of the intent review and the model that wrote it, or the sentence that
+  none is available; and row `H2` of `DECISIONS.md`, to set to `DECIDED`.
+- **A candidate of a model change waits the same way, without a hold.**
+  `XXX-analysis-architecture.next.md` is not promoted and no Author B is
+  started on it before a `human:` row approves its digest; its review is
+  started with `--candidate`; the gap carries `**Waiting:**
+  intent-unreviewed <inputs>`, the handoff lists the same four items, and
+  stages 1 to 3 continue on the model of record. Each cycle of stage 0
+  runs the candidate gate again and resumes the transaction when it
+  passes.
+
 **Waits.** A code-blind session runs in the background for up to hours. It
 blocks only the phase that needs its product: while Author B updates a
 model, stages 1 to 3 continue on the model of record.
@@ -3234,8 +3445,9 @@ Plane: DOC, with the re-run of step 3 cited.
 
 A miniature project root for an imaginary TOE, prefix `toy-analysis`, on
 which all four lint modes pass (the barrier mode with one C-B2 warning, for
-"CRC32", and the `INFO` row that offers the `human:` approval). No Lean
-build is run on it. It holds:
+"CRC32", and the `INFO` line of the `human:` row on record; the evaluation
+mode with one C-C17 warning, since that row is there and `H2` is not
+`DECIDED`). No Lean build is run on it. It holds:
 
 - `denominator.tsv`, 26 rows, one work unit per component (used through
   `CC_DENOMINATOR`), and `calls/`, the transcripts of *Fixture transcripts*;
@@ -3243,7 +3455,8 @@ build is run on it. It holds:
 - the outline (three functions, `crc32`, `toy_parse` and `open`, and one
   oddity), an architecture of six sections that contains the word "CRC32",
   and the barrier file: the outline approved by `screener-1`, the
-  architecture written from `toy/README` by `intent-author-1`;
+  architecture written from `toy/README` by `intent-author-1` and approved
+  for that digest by a fixture person, `human:Ann`;
 - `toy-analysis-formal/`: `AUDIT.md`, `IDEALIZATIONS.md` (one idealization),
   `README.md`, and one `.lean` file that declares the catalogue's theorems;
 - `toy-analysis-acsl/`: the three ledgers, no `OPEN` row, one `ASSUMED` row
@@ -3271,8 +3484,9 @@ and applied one at a time. The linter, in the mode of the row's rule
 (C-C: the evaluation directory; C-O: `--outline` with the function list;
 C-B: `--barrier`; C-V: `--overlay` with `--model`), must then report that
 rule as its only FAIL. For the rows C-B1, C-B2 and C-B6 the test also
-rewrites the barrier row, and the `product-sha256:` line of the log it
-names, for the new digest; for no other row.
+rewrites the barrier rows (the text row and the `human:` row), and the
+`product-sha256:` line of the log the text row names, for the new digest;
+for no other row.
 
 | Rule | Edits |
 |---|---|
@@ -3296,7 +3510,8 @@ names, for the new digest; for no other row.
 | C-O0 to C-O4 | the key `oddities` removed; a `fun` entry without `output`; an oddity for an unknown function; a listed function without an entry; `\result` in a `fun` field |
 | C-B0 | the barrier file removed |
 | C-B1, C-B2 | section 6 replaced by `Not stated in the documentation.`; `toy_parse`, then `crc32(`, written in the architecture |
-| C-B3, C-B4, C-B5 | a space appended to the outline; the outline's approval set to `-`; the architecture's origin set to `code` with approval `-` |
+| C-B3, C-B4 | a space appended to the outline; the outline's approval set to `-` |
+| C-B5 | the `human:` row of the architecture removed (the gate then prints the `ROW` line to append, with `human:<NAME>` and `<DATE>` left for the person); the digest of that row set to another one, an approval of an older text, which does not count |
 | C-B6 | as a line of the source list: `toy-analysis-cc7/gaps/GAP-ADV-1.md`; `toy/main.c`; a `toy/CMakeLists.txt` added to the tree and the manifest; a `toy/doc.html` that starts with a generator tag; a `toy/x.so.1`; a `toy/NOTES.md` that is not in the manifest; a file added to `toy-analysis-intent/` with no row; `toy/README` after one byte of it changed |
 | C-B7 | `result: NOT-HELD` with an `outside` line in the log of `intent-author-1`; one word added to the stored prompt of `screener-1`; the `product-sha256:` line of the log of `intent-author-1` changed; rows `breach:1` and `breach:2` appended for `model` |
 | C-V0 to C-V5 | `tcb.tsv` removed; a status `DONE`, and a `module` cell naming a file that does not declare the theorem; a `def` row set to `PROVEN`; the `ASSUMED` row with `tcb` `-`; an `evidence` path that does not exist; a row set to `OPEN` with evidence `-` |
@@ -3307,10 +3522,11 @@ names, for the new digest; for no other row.
 
 ### I.3 Edits that must stay green
 
-Exit 0 after each of: a `human:` approval row appended for the architecture
-with `H2` set to `DECIDED` (cap `H2` is lifted); the same row with `H2`
-untouched (a C-C17 warning, the cap stays); a second `documentation` row
-appended for the unchanged architecture after a `human:` row; `open`
+Exit 0 after each of: `H2` set to `DECIDED` by the person of the
+architecture's `human:` row (cap `H2` is lifted); the skeleton as it is,
+with that row and `H2` untouched (a C-C17 warning, the cap stays); a second
+`documentation` row appended for the unchanged architecture after the
+`human:` row; `open`
 written in the architecture (a C-B2 warning); `:=` in a `fun` field (a C-O4
 warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
 row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an

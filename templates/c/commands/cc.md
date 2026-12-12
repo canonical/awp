@@ -122,7 +122,10 @@ The campaign is resumable and idempotent. In order:
    `bin/cc-lint.sh --audit PREFIX`. A step-1 file that no longer has an approved row, or a model
    whose digest is not the recorded one (a `mismatch` line), was edited outside the process: it is
    restored from the last commit when the committed version has the recorded digest; otherwise the
-   hold is `record-mismatch`. A breach shown by either command is handled as `barrier.md` says (*A
+   hold is `record-mismatch`. An architecture that still has its text row and lacks only the
+   `human:` row for its digest was not edited: it is a model built before the review of the intent
+   was required, or a row that was removed, and the hold is `intent-unreviewed` (phase 1, step 5;
+   the model of record is kept). A breach shown by either command is handled as `barrier.md` says (*A
    breach is a gate*): the model is set aside to `PREFIX-formal.rejected/` and rebuilt.
 6. The checks each requested phase needs:
 
@@ -148,7 +151,7 @@ The campaign is resumable and idempotent. In order:
 
    | Phase | Reused when | Otherwise |
    |---|---|---|
-   | 1 | `bin/cc-lint.sh --outline PREFIX-fun.json --functions PREFIX-cc7/repro/functions.txt` (with `--exclude PREFIX-cc7/repro/functions-excluded.txt` once that list exists) exits 0, `bin/cc-lint.sh --barrier PREFIX` exits 0, and no open gap document addressed to `cleanroom-sl` is due (one that carries a `**Waiting:**` line for the current inputs is not due) | with a model of record and a due gap: `continue`, the model-change transaction of `barrier.md`. Without a model: (re)generate, resuming from the files and launch records that exist |
+   | 1 | `bin/cc-lint.sh --outline PREFIX-fun.json --functions PREFIX-cc7/repro/functions.txt` (with `--exclude PREFIX-cc7/repro/functions-excluded.txt` once that list exists) exits 0, `bin/cc-lint.sh --barrier PREFIX` exits 0, and no open gap document addressed to `cleanroom-sl` is due (one that carries a `**Waiting:**` line for the current inputs is not due, except `**Waiting:** intent-unreviewed`, whose candidate gate is run again at every run: phase 1, step 5) | with a model of record and a due gap: `continue`, the model-change transaction of `barrier.md`. Without a model: (re)generate, resuming from the files and launch records that exist |
    | 2 | `lake build` is green in `PREFIX-formal/` and, for a model of record, `bin/cc-lint.sh --audit PREFIX` exits 0 and prints the digests of the two current step-1 files | input digests that differ: `continue`, a new Author B updates the model, which is promoted with the computed `changed-modules:`. A breach: regenerate |
    | 3 | `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0 and no open gap document is addressed to `lean-acsl-monitoring` | `continue` on the `OPEN` rows and on those gaps |
    | 4 | never as a whole | when `.workunits.tsv` exists: `continue` on the `PENDING` rows, the absent-evidence rows, the rows the open gaps name, and the rows of gaps closed since the last pass |
@@ -182,6 +185,14 @@ Under `claude` the two Lean roles run with `--permission-mode dontAsk`, so most 
 refused before they run (`denied` in the log, harmless); the one exception the log makes is an exact
 set of read-only commands (`ls`, `cat`, `head`, `tail`, `wc`, `pwd`, `file`, `stat`, `grep`) over
 files of the stage, for a session that ran in the sandbox: a `read-only` line, no breach.
+
+**The intent reviewer** is a fifth code-blind role, started the same way
+(`bin/cc-actor.sh start intent-reviewer PREFIX [--candidate]`), and the only advisory one: it writes a
+review of an architecture text for the person who must approve it (phase 1, step 5). Its result never
+blocks: a review that is `DEAD` or `NOT-HELD` gets no row of the barrier file, counts toward no
+`breach:<n>` or `dead:<n>` and raises no hold (`barrier.md`, *The intent review*). It runs on the model
+of `CC_REVIEW_MODEL` (default `claude-fable-5-2`, a Fable-class model; under `opencode`, a value of the
+form `provider/model`, else `CC_OPENCODE_MODEL`); the launch record names the model.
 
 **A dead session and its reason.** `collect` writes why a session is `DEAD` as a `dead:` line of
 its launch record and its log. `dead: api_error no_credential` (the harness has no login in the
@@ -245,17 +256,45 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
    whole file again. Three rejections in a row are the hold `outline-rejected`.
 4. The intent author (code-blind) writes the candidate architecture from the admissible sources,
    the output of `bin/cc-lint.sh --sources PREFIX`. Rules C-B1 and C-B2 are run on the candidate
-   (`bin/cc-lint.sh --barrier PREFIX --candidate`); when they pass it becomes
-   `PREFIX-architecture.md`. On a failure the coordinator appends a `rejected:<n>` row and a new
-   intent author tries again, three attempts in all (hold `intent-rejected`). A file that a human
-   wrote or approved is kept as it is. **Author A is never asked to write the intent.**
-5. Gate: `bin/cc-lint.sh --barrier PREFIX` exits 0; otherwise the command ends at `BARRIER-HOLD`.
-   When the gate prints `ROW` lines (missing `human:` approvals), report them for the human: **no
-   agent writes a `human:` row or sets a decision to `DECIDED`.**
+   (`bin/cc-lint.sh --barrier PREFIX --candidate`); when it prints no `FAIL C-B1` and no `FAIL C-B2`
+   line the candidate becomes `PREFIX-architecture.md` (that gate still fails, on C-B5: no person has
+   read the text yet, which is step 5). On a failure of C-B1 or C-B2 the coordinator appends a
+   `rejected:<n>` row and a new intent author tries again, three attempts in all (hold
+   `intent-rejected`). A file that a human wrote or approved is kept as it is, and so is an
+   architecture that has a current row and passes C-B1 and C-B2 (it waits for its review), and one
+   that has no row at all because a person edited it: no intent author is started over any of them.
+   **Author A is never asked to write the intent.**
+5. **The human review of the intent.** Gate: `bin/cc-lint.sh --barrier PREFIX` exits 0; otherwise
+   the command ends at `BARRIER-HOLD`. The gate exits 0 only when a `human:<name>` row approves the
+   digest `PREFIX-architecture.md` has now, whoever wrote the text (rule C-B5); a row for an older
+   text does not count. **Author B is never started before that row exists.** While it is missing:
+   - **Start one intent review** of the text, unless one exists: when the gate prints
+     `INFO C-B5 no intent review of this digest`, run `bin/cc-actor.sh start intent-reviewer PREFIX`,
+     wait for it like any code-blind session and collect it. It is started once per digest and never
+     retried. When `start` or the session fails, go on: the review is encouraged, not required, and
+     its failure is no hold and no incident.
+   - **Report the hold `intent-unreviewed`**, with: the file `PREFIX-architecture.md` and its sha256;
+     the `ROW` line the gate printed, to be appended to `PREFIX-barrier.tsv` by the person, with their
+     name and the date; the path of each intent review the gate lists
+     (`PREFIX-cc7/repro/intent-review-<actor>.md`, with its result and the `model:` line of its launch
+     record), which the person is asked to read next to the text, or the sentence that no review is
+     available and why; and the reminder that, while there is no model, the person may edit the
+     text, in which case the next run prints the row for the new digest (with a model of record a
+     changed text is supplied as `PREFIX-architecture.next.md` instead: step 5 of phase 0 does not
+     keep an edit of a file of record).
+   The same holds for a candidate architecture of a model change (`barrier.md`, *Changes to the
+   model*, step 3): the intent review is started with `--candidate`, `PREFIX-architecture.next.md` is
+   not promoted and no Author B is started until a `human:` row approves its digest, and the gap
+   waits with `**Waiting:** intent-unreviewed <inputs>` while the run continues on the model of
+   record; that wait is reported like the hold, with the same four items, but it is not a hold of
+   the campaign. When the gate prints other `ROW` lines (a source that needs a `human:` approval),
+   report them for the human too. **No agent writes a `human:` row or sets a decision to
+   `DECIDED`**, and no agent approves on the strength of a review.
 
 ## Phase 2 — Code-Blind Formalization (code forbidden, math only)
 
-Author B (`bin/cc-actor.sh start model-author PREFIX`) is started with the two step-1 files and, on a
+Author B (`bin/cc-actor.sh start model-author PREFIX`) is started only after the gate of phase 1,
+step 5 exited 0 (so only on an architecture a person approved), with the two step-1 files and, on a
 `continue`, the model of record or its own work in progress. Its result leaves the stage only as
 `PREFIX-formal.next/` and only after the breach gate. The gates of step 2 run there, with the model
 auditor (`config/skills/cleanroom-sl/references/model-authoring.md`): `lake build` green with no
@@ -336,6 +375,7 @@ it. A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | the failed rule ids, for example `C-B6` | the barrier gate fails and no row below applies | the row the gate prints, or documentation | all |
 | `BARRIER-HOLD` | `outline-rejected` | the last three screeners rejected the outline; a run that finds `rejected:3` on the unchanged outline holds at once | a `human:` approval of the outline, or `--fresh` | all |
 | `BARRIER-HOLD` | `intent-rejected` | three intent authors in a row wrote a text that fails C-B1 or C-B2, and the source list is unchanged | documentation that states the intent, or an architecture with its `human:` row | all |
+| `BARRIER-HOLD` | `intent-unreviewed` | the barrier gate fails and every `FAIL` line it prints is the missing `human:` approval of the architecture: `FAIL C-B5 architecture: … is not approved by a human:<name> row for this digest`, or `FAIL C-B3 architecture: no current row` for a text a person edited. It is raised for every origin of the text, also on a campaign whose model was built before the review was required, and again whenever the text changes | a reading of `PREFIX-architecture.md`, helped by the intent review the message names (encouraged, not required), then the `ROW` line the gate prints, appended with the person's name and the date; and row `H2` of `DECISIONS.md` set to `DECIDED` | all |
 | `BARRIER-HOLD` | `barrier-breach:<actor>` | two breaches in a row for one product | an inspection of the logs, then the acknowledgement row. Lines `tool Bash:<word>` alone are stray commands that the harness ran instead of refusing (`barrier.md`, *Launching a code-blind actor*): read the words | all |
 | `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot` or `none`, or two sessions in a row for one product ended `DEAD`, whatever the `dead:` line of their launch records says | a supported harness; for dead sessions, the cause removed, then the acknowledgement row: for `dead: api_error no_credential` a login of the harness for the workshop user (`CLAUDE_CODE_OAUTH_TOKEN`, or the login file), for `dead: api_error usage_limit_reached` the limit reset | all |
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills | a commit of the generated files | all |
@@ -346,8 +386,8 @@ it. A hold is reported as a hold, never as progress and never as an error.
 | `PREFLIGHT-HOLD` | `corpus:<ids>` | a required text is missing | the import of `cc-specs/import-cc-specs.py` | evaluate |
 
 A phase whose input is missing because an earlier phase is blocked is blocked too. Three things are
-not holds: a model change that failed (the gap waits with its `**Waiting:**` line and the run
-continues on the model of record); a `PHASE-INCOMPLETE` end; a push guard that is not effective.
+not holds: a model change that failed, or whose candidate architecture waits for its `human:` row
+(the gap waits with its `**Waiting:**` line and the run continues on the model of record); a `PHASE-INCOMPLETE` end; a push guard that is not effective.
 `hold` in `toe.json` lists every hold that stands; what `/time-loop` does with them is in
 `config/skills/time-loop/references/cc-cycle.md` (*Holds and waits*).
 

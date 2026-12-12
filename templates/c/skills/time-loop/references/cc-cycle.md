@@ -266,6 +266,42 @@ hold states are `BARRIER-HOLD` (the barrier cannot be met or was breached)
 and `PREFLIGHT-HOLD` (a baseline, skill, tool-identity or corpus check
 failed); `/time-loop` treats both the same way.
 
+**The human review of the intent.** `XXX-analysis-architecture.md` is read
+and approved by a person before any model is built from it: without a
+`human:` row of `XXX-analysis-barrier.tsv` for the digest the file has now,
+`/cc` ends at `BARRIER-HOLD`, `intent-unreviewed`, whoever wrote the text
+(the `/cc` command, phase 1, step 5). Stage 0 therefore always holds once,
+after the first architecture is written, and holds again when that text
+changes; with no model yet, every stage is blocked and the loop runs idle
+cycles until the row is there. No cycle writes that row, and no cycle works
+around it (*Standing rules*, "The author is never the judge": a `human:`
+approval is reserved to the human).
+
+- **The loop prepares the review.** In the cycle that finds the hold, `/cc`
+  starts one intent review of the waiting text
+  (`bin/cc-actor.sh start intent-reviewer XXX-analysis`), a code-blind
+  session on a Fable-class model (`CC_REVIEW_MODEL`, default
+  `claude-fable-5-2`), and the next cycle collects it to
+  `XXX-analysis-cc7/repro/intent-review-<actor>.md`. One review per text,
+  never retried by the loop. The review is encouraged, not required: when
+  it cannot be started, or ends `DEAD` or `NOT-HELD`, the hold is the same
+  and nothing else follows: no incident, no second hold.
+- **The handoff names what to read.** The handoff note `XXX.md` of the
+  first idle cycle, and of the cycle in which the review arrives, gives:
+  `XXX-analysis-architecture.md` and its sha256; the `ROW` line printed by
+  `bin/cc-lint.sh --barrier XXX-analysis`, to append to
+  `XXX-analysis-barrier.tsv` with the person's name and the date; the path
+  of the intent review and the model that wrote it, or the sentence that
+  none is available; and row `H2` of `DECISIONS.md`, to set to `DECIDED`.
+- **A candidate of a model change waits the same way, without a hold.**
+  `XXX-analysis-architecture.next.md` is not promoted and no Author B is
+  started on it before a `human:` row approves its digest; its review is
+  started with `--candidate`; the gap carries `**Waiting:**
+  intent-unreviewed <inputs>`, the handoff lists the same four items, and
+  stages 1 to 3 continue on the model of record. Each cycle of stage 0
+  runs the candidate gate again and resumes the transaction when it
+  passes.
+
 **Waits.** A code-blind session runs in the background for up to hours. It
 blocks only the phase that needs its product: while Author B updates a
 model, stages 1 to 3 continue on the model of record.

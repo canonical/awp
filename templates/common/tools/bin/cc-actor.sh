@@ -6,8 +6,8 @@
 #   bin/cc-actor.sh collect ACTOR PREFIX                           log, gate, product; print the result
 #   bin/cc-actor.sh sandbox ROLE                                   probe the sandbox of a role; exit 0 yes, 1 no
 #
-# ROLE is screener, intent-author, model-author or model-auditor; the actor id
-# is <role>-<n>, with the next free n. Run from the project root. The policy
+# ROLE is screener, intent-author, model-author, model-auditor or
+# intent-reviewer; the actor id is <role>-<n>, with the next free n. Run from the project root. The policy
 # this enforces is config/skills/cleanroom-sl/references/barrier.md: a
 # code-blind actor is never a sub-agent of the running session; it is a
 # headless session in a stage outside every git work tree, given exactly the
@@ -22,7 +22,12 @@
 #     ANTHROPIC_  AWS_  GOOGLE_  OPENAI_  OLLAMA_
 # Under opencode, CC_OPENCODE_MODEL (read from this environment) is passed as
 # -m and recorded in the launch record (`default` under claude, which takes
-# no -m); a value with a control character is a usage error. Under claude the
+# no -m); a value with a control character is a usage error. The intent
+# reviewer alone has a model of its own, CC_REVIEW_MODEL (default
+# claude-fable-5-2): under claude it is passed as --model; under opencode a
+# value in the form provider/model is passed as -m, and any other value
+# leaves CC_OPENCODE_MODEL (or the account's default) in place. The launch
+# record names the model the session was started with. Under claude the
 # environment also holds CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, so that the
 # harness does not offer the session a memory directory outside its stage,
 # and CLAUDE_CODE_OAUTH_TOKEN when it is set: a workshop logs claude in by
@@ -96,6 +101,13 @@
 # read something else than what was recorded. That line caps the cleanroom
 # verdict (R-STAGE, bin/cc-lint.sh).
 #
+# The intent reviewer (advisory; barrier.md, *The intent review*) is staged
+# with the architecture, or its candidate with --candidate, and the same
+# sources as an intent author: no outline, no model, no C. Its review.md is
+# copied to PREFIX-cc7/repro/intent-review-<actor>.md. collect never appends
+# a row of the barrier file for it, whatever its result: a review approves
+# nothing, and a dead or breached one opens no incident and holds nothing.
+#
 # A model that holds a file a harness loads as instructions or configuration
 # (PRODUCT_INSTRUCTIONS, at any depth) is never staged: start refuses it, and
 # the log of the author that left one is NOT-HELD (bin/cc-lint.sh), so the
@@ -121,12 +133,17 @@ PY="${ROCQ_PYTHON_BIN:-python3}"
 exec "$PY" - "$@" <<'PYACTOR'
 import datetime, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
-ROLES = ("screener", "intent-author", "model-author", "model-auditor")
+ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer")
 LEAN_ROLES = ("model-author", "model-auditor")
 PRODUCT = {"screener": "outline", "intent-author": "architecture", "model-author": "model",
-           "model-auditor": "audit"}
+           "model-auditor": "audit", "intent-reviewer": "review"}
 REFS = {"screener": ["outline-format.md"], "intent-author": ["architecture-outline.md"],
-        "model-author": ["model-authoring.md"], "model-auditor": ["model-authoring.md"]}
+        "model-author": ["model-authoring.md"], "model-auditor": ["model-authoring.md"],
+        "intent-reviewer": ["architecture-outline.md"]}
+# The advisory role: no row of the barrier file ever names it.
+ADVISORY_ROLES = ("intent-reviewer",)
+# The model of the intent review, unless CC_REVIEW_MODEL names another.
+REVIEW_MODEL = "claude-fable-5-2"
 PROVIDERS = ("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_", "OLLAMA_")
 SKILL = "config/skills/cleanroom-sl"
 # The command prefixes opened to a Lean role; `exact` ones take no argument.
@@ -164,7 +181,7 @@ PRODUCT_INSTRUCTIONS = {"claude.md", "claude.local.md", "agents.md", "gemini.md"
                         "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents"}
 # Where each role writes: collect does not compare what is under this path.
 STAGE_OWN = {"screener": "answer.md", "intent-author": "architecture.md", "model-author": "model",
-             "model-auditor": "audit-body.md"}
+             "model-auditor": "audit-body.md", "intent-reviewer": "review.md"}
 # What the launcher itself writes into a stage after start, and what an
 # allowed `lake build` creates in a Lean project that was staged without it.
 STAGE_LAUNCHER = (".tmp", ".exit", ".exit.tmp")
@@ -889,7 +906,8 @@ def start(args):
     role, prefix = args[0], args[1]
     flags = set(args[2:])
     allowed = {"screener": {"--candidate"}, "intent-author": set(),
-               "model-author": {"--candidate", "--no-model"}, "model-auditor": {"--candidate"}}[role]
+               "model-author": {"--candidate", "--no-model"}, "model-auditor": {"--candidate"},
+               "intent-reviewer": {"--candidate"}}[role]
     if flags - allowed or len(flags) != len(args[2:]):
         usage()
     p = P(prefix)
@@ -899,12 +917,28 @@ def start(args):
     commit = pin()
     if not commit:
         die("no-skill-pin: no commit of this project holds config/skills/cleanroom-sl/SKILL.md")
+    if role in ADVISORY_ROLES and \
+            git("cat-file", "-e", f"{commit}:{SKILL}/references/prompts/{role}.md").returncode != 0:
+        # A project generated before the role existed: its pin has no prompt
+        # for it, and no prompt is ever read from the working copy.
+        die(f"no-review-prompt: the skill pin {commit[:12]} holds no prompt for {role}: no "
+            "intent review can be started in this project. The review is optional: a person "
+            "may approve the architecture without one")
     busy = uncollected(p, role)
     if busy:
         die(f"{busy} is not collected yet: run bin/cc-actor.sh status/collect {busy} {prefix}")
     model = os.environ.get("CC_OPENCODE_MODEL", "") if h == "opencode" else ""
     if re.search(r"[\x00-\x1f\x7f]", model):
         die("CC_OPENCODE_MODEL holds a control character", 2)
+    if role == "intent-reviewer":
+        # The review runs on a model of its own (CC_REVIEW_MODEL). claude
+        # takes it as --model; opencode names a model as provider/model, so
+        # another form leaves CC_OPENCODE_MODEL, or the default, in place.
+        review = os.environ.get("CC_REVIEW_MODEL", "") or REVIEW_MODEL
+        if re.search(r"[\x00-\x1f\x7f]", review) or review.startswith("-"):
+            die("CC_REVIEW_MODEL holds a control character or starts with -", 2)
+        if h == "claude" or re.fullmatch(r"[^/\s]+/\S+", review):
+            model = review
     tmpdir = os.environ.get("TMPDIR") or "/tmp"
     if not os.path.isdir(tmpdir):
         die(f"TMPDIR {tmpdir} is not a directory")
@@ -942,7 +976,13 @@ def start(args):
             if not os.path.isfile(outline_src):
                 raise SystemExit(f"no outline {outline_src}")
             shutil.copyfile(outline_src, os.path.join(stage, "outline.json"))
-        elif role == "intent-author":
+        elif role in ("intent-author", "intent-reviewer"):
+            if role == "intent-reviewer":
+                # The text under review, and nothing else of the campaign:
+                # no outline, no model, no review of another session.
+                if not os.path.isfile(arch_src):
+                    raise SystemExit(f"no architecture {arch_src}")
+                shutil.copyfile(arch_src, os.path.join(stage, "architecture.md"))
             r = lint("--sources", prefix)
             if r.returncode != 0:
                 raise SystemExit(f"bin/cc-lint.sh --sources failed: {r.stderr.strip()}")
@@ -969,13 +1009,14 @@ def start(args):
                     shutil.copyfile(rel, dst)
                     if sha_file(dst) != m.group(1):
                         raise SystemExit(f"the source {rel} changed while it was staged")
+        if role == "intent-author":
             rows = [r for r in barrier_rows(p) if r["file"] == "architecture"]
             if rows and rows[-1]["approved_by"].startswith("rejected:"):
                 g = lint("--barrier", prefix, "--candidate")
                 found = [l for l in g.stdout.split("\n") if l.startswith(("FAIL C-B1", "FAIL C-B2"))]
                 if found:
                     stage_file("lint-findings.txt", "\n".join(found) + "\n")
-        else:
+        if role in LEAN_ROLES:
             for src, name in ((outline_src, "outline.json"), (arch_src, "architecture.md")):
                 if not os.path.isfile(src):
                     raise SystemExit(f"no {src}")
@@ -1094,7 +1135,8 @@ def start(args):
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Write,Edit,Glob,Grep", "--restricted", "--strict-mcp-config",
                "--permission-mode", "acceptEdits", "--disable-slash-commands",
-               "--no-session-persistence", "--permission-prompts", "none"]
+               "--no-session-persistence", "--permission-prompts", "none"] + \
+              (["--model", model] if model else [])
     elif h == "claude":
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Write,Edit,Glob,Grep,Bash", "--strict-mcp-config",
@@ -1269,7 +1311,8 @@ def collect(args):
             f"nothing is recorded; free space, then run collect again", 2)
     product = PRODUCT[role]
     inside = {"screener": "outline.json", "intent-author": "architecture.md",
-              "model-author": "model", "model-auditor": "audit-body.md"}[role]
+              "model-author": "model", "model-auditor": "audit-body.md",
+              "intent-reviewer": "review.md"}[role]
     args_ = ["--barrier-log", actor, stage, f"{p.repro}/transcripts/{actor}.jsonl", inside,
              "--format", rec.get("harness", "claude"), "--pin", rec.get("pin", "none")]
     if role in LEAN_ROLES:
@@ -1391,7 +1434,23 @@ def collect(args):
             "free space, then run collect again", 2)
     result = re.search(r"(?m)^result: (\S+)$", log).group(1)
     date = today()
-    if result in ("NOT-HELD", "DEAD"):
+    if role in ADVISORY_ROLES:
+        # An intent review is advice for the person who approves the
+        # architecture. It appends no row of the barrier file: it approves
+        # nothing, and a review that is dead or a breach is not usable and
+        # nothing more (no incident, no count, no hold). Its result is in
+        # its barrier log and its launch record.
+        src = os.path.join(stage, inside)
+        if result in ("NOT-HELD", "DEAD"):
+            print(f"cc-actor: {actor} is {result}: its review is not used. This is not an incident "
+                  "of the barrier and holds nothing: a person may approve the architecture without "
+                  "a review", file=sys.stderr)
+        elif os.path.isfile(src):
+            shutil.copyfile(src, f"{p.repro}/intent-review-{actor}.md")
+        else:
+            print(f"cc-actor: {actor} left no product ({inside}): there is no review to read",
+                  file=sys.stderr)
+    elif result in ("NOT-HELD", "DEAD"):
         kind = "breach" if result == "NOT-HELD" else "dead"
         n = incident_count(p, product, kind, actor)
         append_row(p, product, "-", "-", "-", actor, f"{kind}:{n}", date)
