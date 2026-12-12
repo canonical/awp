@@ -1,5 +1,7 @@
 # Review of `fips-skill-spec.md`, revision 4
 
+*Historical record: review 3 of 6, of revision 4 of the specification, committed 2026-10-30. Its findings, paths and line numbers are those of that date; the files it names without a directory were moved to `spec/` on 2026-11-05.*
+
 **Verdict.** Not ready as written, for two small reasons; otherwise close. Every finding of report 2 is resolved, and option B is applied consistently in §2, §3, §6, §7.1, §7.3, §8 and the counts; the only option-B leftovers are a stale column label in the open-point-8 table and two stale phrases in §10. Two internal contradictions in the linter rules are blocking because the known-good fixture of §5 cannot pass as specified: F-C0 fails every `AR#` that has requirements (an `AR#` has a home line only when `N/A`, so elsewhere it is "only referenced"), and rule 4 / F-C6 require every `RR#` line to name an `FM#` or `RQ#`, which the standing `physical` residual of a software-only module (the §4.5 AR6 case, and the §7.3 libgcrypt target) cannot do. Both are one-line fixes. The §6 list of installed files that name `/rmf` misses `frama-c-launch/SKILL.md:76-77,472` and miscounts `time-loop.sl.json`. Every PDF claim, every `auto-wp.py`, `time-loop`, `ledger-ratchet.sh`, schema and test citation I re-checked is correct.
 
 ## 1. Report 2's findings

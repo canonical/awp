@@ -20,12 +20,13 @@ The `rocq` skill is **already written MCP-first**: its `SKILL.md` says it
 "prioritizes MCP-based interactive proving", and
 `references/rocq-mcp-tools-api.md` documents a full tool surface
 (`rocq_start`, `rocq_check`, `rocq_step_multi`, `rocq_compile`,
-`rocq_query`, `rocq_toc`, `rocq_notations`, `rocq_verify`). But **no server
-is provisioned**: the `rocq` SDK (`sdks/rocq/`) ships only the Rocq opam
-switch and `coqc` on `PATH` (`sdks/rocq/tests/README.md`: "no Rocq MCP
-server and nothing sets `$ROCQ_SCRIPTS`"), so every MCP-first path in the
-skill currently falls through to the `scripts_only` fallback — which, today,
-is `coqc` alone. `spec/workshop-autowp-c-base-spec.md` §4 left the server
+`rocq_query`, `rocq_toc`, `rocq_notations`, `rocq_verify`). But when this
+spec was written **no server was provisioned**: the `rocq` SDK (`sdks/rocq/`)
+shipped only the Rocq opam switch and `coqc` on `PATH`
+(`sdks/rocq/tests/README.md`: "no Rocq MCP server and nothing sets
+`$ROCQ_SCRIPTS`"), so every MCP-first path in the skill fell through to the
+`scripts_only` fallback — which is `coqc` alone. It still does (see the
+status below). `spec/workshop-autowp-c-base-spec.md` §4 left the server
 "to be identified (open point 5)". This spec closes that gap: it names the
 backend, the adapter, how the SDK installs it, how the harness registers it,
 and how it coexists with the R6 resource guard.
@@ -35,6 +36,31 @@ for the provers?" question: **yes, a proving MCP for the interactive,
 LSP-shaped provers (Lean, done; Rocq, here); read-only (or read-only plus a
 guarded scratch layer) for the batch provers**, where the committed-CLI model
 keeps banking the verdict. See §9 and the sibling specs.
+
+**Implementation status (checked against the code on 2026-12-12).** The
+adapter is installed since 2026-11-24, but it has no live backend, so no
+tool answers yet.
+
+- *Done:* the adapter `rocq-mcp` 0.1.0 in `sdks/rocq/mcp/` (standard
+  library only): the MCP handshake, the eight tools of §2 in `tools/list`,
+  argument checks, and the launch marks of §7.2 as a plan. Every
+  `tools/call` answers with a structured `backend_unavailable` error. The
+  provisioning of §4 except the backend: `python3-venv`, the venv at
+  `/opt/rocq-mcp/venv`, the venv's `bin` on `PATH`, `ROCQ_MCP_BIN`. The
+  canary-gated capability row in the `rocq` skill's `SKILL.md` (§6). Unit
+  tests on synthetic Petanque fixtures in `sdks/rocq/tests/mcp/`.
+- *Not done:* the coq-lsp pin and `pet-server` in the switch (O-2), the
+  `pytanque` pin (`PYTANQUE_COMMIT` is empty in `setup-base`), the Petanque
+  wiring of the tools (O-1), the `check-health` probes of §4, the guard of
+  §7 on a real server, the tests of §8, and the canary alignment of
+  `references/subagent-workflows.md` (§6), which still names `rocq_compile`.
+- *Differs from §5:* since 2026-11-26 `auto-wp.py` appends
+  `templates/common/harness/mcp-register.sh` to the generated project's
+  `setup-project` hook, which registers the server for Claude Code,
+  OpenCode and Copilot. §5 says this is not `auto-wp.py`'s job; the two are
+  not reconciled here.
+
+`sdks/rocq/mcp/MANIFEST.md` has the detail.
 
 ## 1. Background facts the design relies on
 
@@ -184,16 +210,16 @@ value semantics.
 
 **Build vs. vendor.** No upstream `rocq-mcp` exposing this tool surface is
 known. The expected shape is a ~300-line adapter over pytanque shipped in
-the SDK itself: `sdks/rocq/files/rocq-mcp/` is dumped into `$SDK` by the
-`config` part, and `setup-base` pip-installs it from there into the venv.
+the SDK itself: `sdks/rocq/mcp/` is dumped into `$SDK/rocq-mcp` by the
+`mcp` part, and `setup-base` pip-installs it from there into the venv.
 Treat "does a suitable upstream appear, and `pet-server` vs `pet`" as
 **open point O-1**.
 
 ## 4. Provisioning in the `rocq` SDK
 
-Extend `sdks/rocq/hooks/setup-base` (today it only links `/opt/rocq`, apt-
-installs run-time libs, and installs `rocq.profile`). Add, in the
-`lean-lsp-mcp` style:
+Extend `sdks/rocq/hooks/setup-base` (when this was written it only linked
+`/opt/rocq`, apt-installed run-time libs, and installed `rocq.profile`).
+Add, in the `lean-lsp-mcp` style:
 
 ```sh
 # coq-lsp / Petanque: the pet-server (and pet) binaries.  Built into the
@@ -413,7 +439,7 @@ run banks the verdict (§6).
 ## 10. Open points
 
 - **O-1.** Adapter sourcing and backend transport: vendor the ~300-line
-  adapter in `sdks/rocq/files/rocq-mcp/` (default) unless a suitable
+  adapter in `sdks/rocq/mcp/` (default) unless a suitable
   upstream appears; `pet-server` on an adapter-chosen loopback port vs.
   `pet` over stdio. (§3)
 - **O-2.** Pin a coq-lsp / `pet-server` build compatible with the SDK's
@@ -423,15 +449,18 @@ run banks the verdict (§6).
   part. (§4)
 - **O-3.** Watchdog policy for the long-lived-server class (§7.2): the
   `oom_score_adj=1000` mark already makes it a kill candidate with no code
-  change. Two optional refinements the sibling specs lean on and that `frama-c-mcp.md`
-  §7 in particular wants — should `mem-watchdog` **prefer a long-lived
-  server as victim** (kill-server-first, since it is advisory and restartable
-  whereas a batch job loses a unit's run), and **tag** such a kill distinctly
-  in its log? Also: should `ROCQ_PET_MEM_KB` default above `HEAVY_MEM_KB`?
+  change. Two optional refinements, which the sibling specs lean on and
+  `frama-c-mcp.md` §7 in particular wants: should `mem-watchdog` **prefer a
+  long-lived server as victim** (kill-server-first, since it is advisory and
+  restartable whereas a batch job loses a unit's run), and **tag** such a
+  kill distinctly in its log? Also: should `ROCQ_PET_MEM_KB` default above
+  `HEAVY_MEM_KB`?
 - **O-4.** Per-harness registration lines (OpenCode, Copilot) — collect the
   exact commands, or document only Claude Code and leave the rest to the
   canary fallback; and whether the SDK's `setup-project` hook should run the
-  Claude Code registration when `claude` is present.
+  Claude Code registration when `claude` is present. *Collected* in
+  `templates/common/harness/mcp-register.sh`, which the generated project's
+  own `setup-project` hook runs (Implementation status).
 - **O-5.** Worktree/subagent isolation: one `pet-server` per subagent (RAM
   cost, one port each) vs. a shared read-only server — mirror the Lean
   subagent guidance in `rocq/references/subagent-workflows.md`.
@@ -439,7 +468,7 @@ run banks the verdict (§6).
 ## 11. Relationship to existing files
 
 - `sdks/rocq/` — SDK gains the coq-lsp pin in the `rocq` part, the vendored
-  adapter under `files/`, the venv install, the profile export, the
+  adapter under `mcp/`, the venv install, the profile export, the
   `check-health` probe, and the T-mcp tests (§4, §8).
 - `templates/common/skills/rocq/SKILL.md` and `references/rocq-mcp-tools-api.md`
   — already written to this tool surface; this spec makes them real. The

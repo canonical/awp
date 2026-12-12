@@ -1,5 +1,12 @@
 # Deterministic vs. judgment steps in `time-loop`
 
+Written 2026-11-24, against the C skill of that date. This is an analysis
+and a proposal: the lift of §5 is not implemented. Two deterministic
+query tools were added the next day, `bin/ledger` and `bin/check-delivery`
+(`templates/common/tools/bin/`); the skill's §4 step 2 names them. A bare
+"§" cites this document, except where the text says "of the skill" and in
+the first column of the §1 table, which gives the steps of the skill's §4.
+
 A classification of the `time-loop` squeeze loop
 (`templates/c/skills/time-loop/SKILL.md`, structure in
 `templates/c/skills/time-loop/time-loop.sl.json`) into:
@@ -25,14 +32,16 @@ runtime; here they exist only as templates (e.g.
 classifies the *steps*, which is independent of where those files sit.
 
 The point of this document: **which steps can leave the prompt and run as
-deterministic code** (via the repo's own `Workflow` tool + shell), so the model
-is invoked only at the J and H-propose nodes. This is *not* an argument for
-LangChain — see `spec/` discussion; the deterministic parts are already shell,
-and the orchestration schema already exists in `time-loop.sl.json`.
+deterministic code** (via the `Workflow` tool the skills already use, as in
+`templates/c/skills/frama-c-monitoring/references/framac-workflow.md`, plus
+shell), so the model is invoked only at the J and H-propose nodes. This is
+*not* an argument for LangChain or another agent framework (§5, "Wiring"):
+the deterministic parts are already shell, and the orchestration schema
+already exists in `time-loop.sl.json`.
 
 ---
 
-## 1. The per-wake loop (§4), step by step
+## 1. The per-wake loop (§4 of the skill), step by step
 
 | § | Step | Class | Deterministic mechanization (the D part) |
 |---|---|---|---|
@@ -42,8 +51,8 @@ and the orchestration schema already exists in `time-loop.sl.json`.
 | 4.1 | **TRIAGE**: assign each residue class A/B/C/out-of-plane | **H** | *Propose* = J (model reads the residue). *Accept class A* = D gate: `no_ceiling_gate.py <claim.json>` must PASS, else it **defaults to class C** — a pure predicate over the dumped VC + the ≤10-line twin + the WP→Coq escalation log. |
 | 4.1 | The **refutation probe** (the A↔C discriminator) | **H** | The *construction* of the antecedent is J; the *verdict* is D: supply the antecedent, re-run WP; **instant-Valid ⇒ class C** is a mechanical read of the prover exit. |
 | 4.1 | Value-order ranking (finding-bearing → rigor → out-of-plane) | **J** | Risk rank is read from `rmf-report.md`; which thread is "highest-value" is model judgment. (The *tie-break* by `RS#` risk level is D, but the plane/thread choice is J.) |
-| 4.2 | **Drive one `/rmf` continue-converge cycle in a sub-agent** | **J** (authoring) under **D** guards | Authoring the overlay + running WP/macsl is J, and **must** run in a spawned sub-agent (the delegation barrier). The guards around it are D: see §2. |
-| 4.3–4.5 | Record the returned verdicts; checkpoint; commit; arm next wake | **D** | `verdicts.tsv` append; `git commit`; `ScheduleWakeup`. See §3. |
+| 4.2 | **Drive one `/rmf` continue-converge cycle in a sub-agent** | **J** (authoring) under **D** guards | Authoring the overlay + running WP/macsl is J, and **must** run in a spawned sub-agent (the delegation barrier). The guards around it are D: see §2 of this document. |
+| 4.3–4.5 | Record the returned verdicts; checkpoint; commit; arm next wake | **D** | `verdicts.tsv` append; `git commit`; `ScheduleWakeup`. See §3 and §4 of this document. |
 
 ---
 
@@ -70,8 +79,9 @@ it; the prompt only needs to *know they are armed*, not *perform* them.
 
 ## 3. Gates — which are machine, which are editorial
 
-From §3 and the Gate-T checklist (§4 Gate T). The loop already labels these
-"machine" vs "editorial"; that label *is* the D/J split.
+From §3 of the skill, which holds the Gate-T checklist; Gate R is in its
+§4, step 5. The loop already labels these "machine" vs "editorial"; that
+label *is* the D/J split.
 
 | Gate | Class | Deterministic content |
 |---|---|---|
@@ -106,7 +116,8 @@ rule is load-bearing, back it with a D gate.**
 ## 5. The deterministic core worth lifting out of the prompt
 
 Ordered by payoff. Each is **D**, already shell-shaped, and currently narrated
-inside a 1062-line prompt where it costs context and invites drift:
+inside a 1,062-line prompt (1,091 lines today) where it costs context and
+invites drift:
 
 1. **The R6 guard + time box (§2).** Safety-critical, must run during model
    turns. Keep as standing processes (`bin/heavy`, `bin/mem-watchdog`,

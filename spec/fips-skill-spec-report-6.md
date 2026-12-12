@@ -1,5 +1,7 @@
 # Review of `fips-skill-spec.md`, revision 7
 
+*Historical record: review 6 of 6, of revision 7 of the specification, committed 2026-10-30. Its findings, paths and line numbers are those of that date; the files it names without a directory were moved to `spec/` on 2026-11-05.*
+
 **Verdict.** Ready to implement. Report 5's six findings and report 4's B-2 are resolved against the actual files: the FIPS ledger now has one home (§3 of the generated `PREFIX-crosswalk.md`, schema in `crosswalk-template.md` §3), `fips-crosswalk.md` mirrors `rmf-crosswalk.md` without a ledger, the `verdicts.tsv` join is described as header-keyed with the contract located in `crosswalk-generation.md`, the generated FIPS §1 is keyed on `VO#` so its unit and coverage columns fill, and the ratchet, generator, linter and test statements are consistent with the code they cite. Nothing is blocking. One should-fix: the text the spec quotes for insertion into the two `crosswalk-format.md` files names `crosswalk-gen.sh` without its `bin/` prefix, which T7 rejects. Four minor wording items follow. Every PDF passage, code citation, line number and count I checked holds, except one off-by-one (`rmf-feedback.md:54` is `:53-54`).
 
 ## 1. Earlier findings

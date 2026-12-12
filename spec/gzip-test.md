@@ -3,16 +3,22 @@
 This document specifies a container test that runs the C campaign on a
 second, real code base, GNU gzip 1.9. It is a level 3 test in the sense of
 `tests.md` §2: it costs about an hour of the Claude subscription, needs the
-Claude token, and is run by hand (`tests/c/gzip-test.sh`; §7 adds a Workshop mode). The
-review answers of 2026-10-30 are integrated: the budget stays one hour, gnulib
-is in scope, the archive's GPG signature is verified, G.11 has a pass
-threshold, and the download falls back to other mirrors.
+Claude token, and is run by hand (`tests/c/gzip-test.sh`; §7 adds a Workshop
+mode). The review answers of 2026-10-30 are integrated: the budget stays one
+hour, gnulib is in scope, the archive's GPG signature is verified, G.11 has
+a pass threshold, and the download falls back to other mirrors.
+
+**Historical record.** The text describes the test as designed on 2026-10-30,
+with dated additions up to 2026-11-06 (§4 "Timing", §7), and is not updated.
+The default budget is 96 hours since 2026-11-06 (`GZIP_HOURS`); where the
+text says one hour or `/time-loop gzip-1.9 1`, read the `GZIP_HOURS=1` run.
+The counts of step 1 (`skills:   21`) are those of 2026-10-30.
 
 ## 1. What the test does
 
-1. `python3 auto-wp.py gzip-analyze --c --harness claude`. The flags may come after the
-   directory: argparse accepts both orders (checked 2026-10-30, the output is
-   `skills:   21`, `commands: 3`).
+1. `python3 auto-wp.py gzip-analyze --c --harness claude`. The flags may come
+   after the directory: argparse accepts both orders (checked 2026-10-30, the
+   output is `skills:   21`, `commands: 3`).
 2. In `gzip-analyze`, download `gzip-1.9.zip` (with mirror fallbacks),
    check its sha256 and its GPG signature, and unzip it, which gives
    `gzip-analyze/gzip-1.9/`.
@@ -132,8 +138,9 @@ short run. The hard limit is the budget plus 2 hours: the deadline is only
 checked between cycles (`time-loop/SKILL.md` §4 step 0), and one cycle on a
 first run includes the code-blind risk study and the onboarding, which can
 by itself run past an hour. The test refuses to start when the token would
-expire before the hard limit (`secret_check_expiry`). `wait_loop_stopped` returns when the session
-has been idle for `IDLE_S` (default 30 minutes) or at the hard limit.
+expire before the hard limit (`secret_check_expiry`). `wait_loop_stopped`
+returns when the session has been idle for `IDLE_S` (default 30 minutes) or
+at the hard limit.
 
 **Make target.** `make smoke-c-gzip`, logging to
 `tests/out/c-gzip-<stamp>.log`, next to `smoke-c`. Like the other level 3
@@ -191,8 +198,9 @@ the hours-long build and the hour goes to verification.
 ### 7.1 What changes
 
 - **The project is generated on the host**, as the README says: `auto-wp.py
-  --c --harness claude <workdir>/gzip-analyze`, then `workshop launch autowp` there. Unlike §3,
-  the test writes into a host directory, a new one under `~/.awp` (or
+  --c --harness claude <workdir>/gzip-analyze`, then `workshop launch autowp`
+  there. Unlike §3, the test writes into a host directory, a new one under
+  `~/.awp` (or
   `WORKSHOP_DIR`), removed at the end unless `KEEP=1`. It is on disk, not
   under `/tmp`: on a host where `/tmp` is a tmpfs, a reboot would lose a
   campaign's work, and the files would take RAM (seen 2026-11-06).

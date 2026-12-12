@@ -1,5 +1,8 @@
 # Feedback on `spec/choose-harness.md`
 
+Historical record (2026-11-07): the section, line and file:line references
+are those of the revisions reviewed, not of the current files.
+
 Reviewed against `auto-wp.py` 0.5.0, `tests/lib/{harness,secret,workshop,lxc}.sh`,
 `tests/{c,rust}/provision.sh`, the level-3/4 scripts, `spec/{auto-wp,tests}.md`,
 the README templates and `templates/c/skills/time-loop/SKILL.md` +

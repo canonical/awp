@@ -15,6 +15,27 @@ the third of the prover-MCP specs and sits **between** its siblings:
   for the hard VCs — while the authority that **banks verdicts stays the
   batch run**.
 
+**Implementation status (checked against the code on 2026-12-12).** Mode A
+is implemented since 2026-11-24; Mode B is not.
+
+- *Done:* the adapter `creusot-mcp` 0.1.0 in `sdks/creusot/mcp/` (standard
+  library only), with the seven Mode A tools of §3 and the in-flight guard
+  of §8; the provisioning of §5 (`python3-venv`, the venv at
+  `/opt/creusot-mcp/venv`, `CREUSOT_MCP_BIN`); the capability rows in the
+  `creusot`, `creusot-sl` and `creusot-monitoring` skills (§6); unit tests
+  on fixtures taken from the campaign overlay in `sdks/creusot/tests/mcp/`
+  (T-A1 to T-A5 of §10).
+- *Not done:* Mode B (`vc_split`, `vc_try` and `why3_task` are listed and
+  answer with a refusal; O-1), the guard of §7, and the T-B tests and the
+  template test of §10.
+- *Differs from §5 and §6:* since 2026-11-26 `auto-wp.py` appends
+  `templates/common/harness/mcp-register.sh` to the generated project's
+  `setup-project` hook, which registers the server for Claude Code,
+  OpenCode and Copilot. This spec says registration is not wired by
+  `auto-wp.py`; the two are not reconciled here.
+
+`sdks/creusot/mcp/MANIFEST.md` has the detail.
+
 ## 0. Thesis and scope
 
 Creusot's proof model in this repo (grounded in the skills):
@@ -199,8 +220,9 @@ returns a bankable verdict. Mode B works on a scratch copy and reports what
 
 ## 5. Provisioning in the `creusot` SDK
 
-Extend `sdks/creusot/hooks/setup-base` (today: link `/opt/creusot`, apt libs,
-install `creusot.profile`):
+Extend `sdks/creusot/hooks/setup-base` (when this was written: link
+`/opt/creusot`, apt libs, install `creusot.profile`). The changes below are
+made, with the venv at `/opt/creusot-mcp/venv` (Implementation status):
 
 - Add the pinned `creusot-mcp` venv install, `lean-lsp-mcp`-style (`pip show …
   | grep -qx "Version: …"` guard, re-created only on mismatch). `python3`,
@@ -321,7 +343,9 @@ artifacts and **experimenting** off to the side; banking stays with the batch.
 
 Extend the `creusot` SDK tests and `tests/test_templates.py`. Fixtures are
 `verif/` trees in the SDK-test layout (`<fn>.coma` + `<fn>/proof.json`, one
-with a `why3session.xml`, one with `null` leaves):
+with a `why3session.xml`, one with `null` leaves). As implemented so far,
+T-A1 to T-A5 are unit tests in `sdks/creusot/tests/mcp/test_mode_a.py`; the
+others are not written:
 
 - **T-A1 (status/remaining).** `creusot_status` returns exact module/goal/
   unproved counts; `creusot_remaining` lists exactly the `null` leaves.
@@ -365,8 +389,10 @@ with a `why3session.xml`, one with `null` leaves):
   Mode B may be deferred.
 - **O-3.** Where do the venv and Mode-B scratch live, given the read-only
   `/opt/creusot`? (A writable sibling under the project or `$HOME`, never
-  under the overlay's `verif/`.)
-- **O-4.** Per-harness registration lines (OpenCode, Copilot).
+  under the overlay's `verif/`.) *Venv resolved:* `/opt/creusot-mcp/venv`.
+  The scratch of Mode B stays open.
+- **O-4.** Per-harness registration lines (OpenCode, Copilot). *Collected*
+  in `templates/common/harness/mcp-register.sh` (Implementation status).
 - **O-5.** Subagent/worktree model: Mode A everywhere for fan-out; Mode B
   prover budget shared via the one `bin/heavy` slot pool.
 - **O-6.** Which loop benefits — `creusot-sl` (per-unit), `creusot-monitoring`

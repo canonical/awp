@@ -61,7 +61,9 @@ This does not establish arm64 support or authenticated startup.
 | h: available models and credits | Not determined: no authenticated request. |
 
 P2 remains blocked. `--harness copilot`, `HARNESS=copilot` and persisted
-credential mode remain rejected; no route is silently substituted.
+credential mode remain rejected; no route is silently substituted. (As of
+2026-11-09; `--harness copilot` is accepted since the update of 2026-11-11
+above.)
 
 ## OpenCode prerequisite checks
 

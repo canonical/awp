@@ -11,6 +11,28 @@ sibling (batch SMT with an optional interactive layer); the three share one
 stance: read-only by default, interactivity only where the prover offers it,
 the batch run always banks the verdict.
 
+**Implementation status (checked against the code on 2026-12-12).** Mode A
+is implemented since 2026-11-24; Mode B is not.
+
+- *Done:* the adapter `framac-mcp` 0.1.0 in `sdks/frama-c-sdk/mcp/`
+  (standard library only), with the six Mode A tools of §3; the
+  provisioning of §5 (`python3-venv`, the venv at `/opt/frama-c-mcp/venv`,
+  `FRAMAC_MCP_BIN`, the Server-plugin probe in `check-health`); the
+  capability row in `frama-c-monitoring` (§6); unit tests on synthetic
+  reports in `sdks/frama-c-sdk/tests/mcp/` (T-A1 to T-A3 and T-B4 of §10).
+- *Not done:* Mode B (`wp_query` and `wp_property` are listed and answer
+  with a refusal; O-1), the guard of §7, the per-run report of P-A and O-7
+  (the `verify.sh` skeleton of `frama-c-launch` still has no
+  `-wp-report-json`), the other tests of §10, and the pin of an MCP
+  library (§4), which waits for Mode B.
+- *Differs from §5 and §6:* since 2026-11-26 `auto-wp.py` appends
+  `templates/common/harness/mcp-register.sh` to the generated project's
+  `setup-project` hook, which registers the server for Claude Code,
+  OpenCode and Copilot. This spec says registration is not wired by
+  `auto-wp.py`; the two are not reconciled here.
+
+`sdks/frama-c-sdk/mcp/MANIFEST.md` has the detail.
+
 ## 0. Thesis and scope
 
 The `frama-c-monitoring` loop already treats WP output as a **property
@@ -19,7 +41,8 @@ method** is a per-goal diff of `-wp-report-json` records — one record per
 goal, `(file, function, property, line, passed, verdict, provers)`, keyed by
 `(file, function, property, line)` because WP goal *names* are model-prefixed
 (`typed_…`/`bytes_…`) and renumber between runs (`frama-c-internals` §6,
-`frama-c-monitoring` §4b). The loop still spends real effort reconstructing
+`frama-c-monitoring` §5 step 4b). The loop still spends real effort
+reconstructing
 "which obligations remain and why" from console output (the 900-line
 `frama-c-monitoring/references/wp-gotchas.md` is the evidence). An MCP server
 pays for itself **only** as a structured read over that database — so the
@@ -85,8 +108,10 @@ Build/packaging facts (grounded in the repo):
   `qed`) by name. So the Server plugin is present; only the adapter is new.
   Its presence in the shipped switch is **probed, not assumed** — `frama-c
   -plugins` in `check-health` (§5).
-- `/opt/frama-c-sdk/bin` exposes only wrapper binaries; `setup-base`
-  installs `python3` but not `python3-venv` (the Lean SDK installs both).
+- `/opt/frama-c-sdk/bin` exposes only wrapper binaries. When this was
+  written, `setup-base` installed `python3` but not `python3-venv` (the
+  Lean SDK installs both); it installs both since the adapter was added
+  (§5).
 
 ## 2. Architecture — two modes, prefer the cheap one
 
@@ -172,7 +197,9 @@ report json's `line` already use.
 
 ## 5. Provisioning in the `frama-c-sdk`
 
-Extend the SDK (which already ships the Server plugin):
+Extend the SDK (which already ships the Server plugin). The four changes
+below are made, with the venv at `/opt/frama-c-mcp/venv` (Implementation
+status):
 
 - `setup-base`: apt-install `python3-venv`; add the `framac-mcp` venv install,
   pinned, in the `lean-lsp-mcp` style (`pip show … | grep -qx "Version: …"`
@@ -211,8 +238,9 @@ effectively free — normal process hygiene suffices. **Mode B is the dangerous
 one**, and the reason this section exists.
 
 What the guard actually is (`templates/common/tools/bin/heavy`,
-`bin/mem-watchdog`): `bin/heavy` takes one of `HEAVY_SLOTS` (default 4)
-`flock` slots in `$HEAVY_LOCKDIR` (`/tmp/heavy-slots/slot.N`), applies
+`bin/mem-watchdog`): `bin/heavy` takes one of `HEAVY_SLOTS` (default: the
+number of cores divided by `HEAVY_WP_PAR`, which is 2) `flock` slots in
+`$HEAVY_LOCKDIR` (`/tmp/heavy-slots/slot.N`), applies
 `ulimit -v $HEAVY_MEM_KB` (1.5 GiB), sets `oom_score_adj=1000`, runs the job
 in its own `setsid` process group and kills the group on exit. `mem-watchdog`
 selects victims **solely by `oom_score_adj=1000`**: when `MemAvailable` drops
@@ -252,7 +280,7 @@ Requirements (same spirit as `rocq-mcp.md` §7, stricter on contention):
    when a slot becomes held (checked before each Mode-B call), answering
    "Mode A only" (§6). The server is deliberately **not** run *through*
    `bin/heavy`: that would pin a slot for the session and starve the batch of
-   25% of its parallelism while the server idles. It is also never nested
+   one slot of its parallelism while the server idles. It is also never nested
    inside a heavy job (no `HEAVY_DEPTH` inheritance).
 4. **Restart, don't leak.** On server OOM, watchdog kill or idle exit the
    adapter reports the tool error (or restarts transparently on the next
@@ -305,7 +333,9 @@ property database, and that is where this spec stops.
 
 Extend `sdks/frama-c-sdk/tests/run.sh` (whose `behavior-goals` case already
 emits a `-wp-report-json`; its `behaviors.c` report is the fixture) and
-`tests/test_templates.py`:
+`tests/test_templates.py`. As implemented so far, T-A1, T-A2, T-A3 and T-B4
+are unit tests in `sdks/frama-c-sdk/tests/mcp/test_mode_a.py`, on synthetic
+reports (no report from a real WP run yet); the others are not written:
 
 - **T-A1 (status).** On the fixture report, `wp_status` returns the exact
   passed / per-verdict counts; `wp_remaining` lists exactly the open goals.
@@ -344,8 +374,10 @@ emits a `-wp-report-json`; its `behaviors.c` report is the fixture) and
   cover the triage need, Mode B may be deferred indefinitely.
 - **O-3.** Where do the venv, the server socket, and scratch live, given the
   read-only `/opt/frama-c-sdk` switch? (A writable sibling under the project
-  or `$HOME`.)
-- **O-4.** Per-harness registration lines (OpenCode, Copilot).
+  or `$HOME`.) *Venv resolved:* `/opt/frama-c-mcp/venv`. The socket and the
+  scratch of Mode B stay open.
+- **O-4.** Per-harness registration lines (OpenCode, Copilot). *Collected*
+  in `templates/common/harness/mcp-register.sh` (Implementation status).
 - **O-5.** Subagent/worktree model: the loop already runs parallel units in
   separate worktrees; one Mode-B server per subagent multiplies the RAM.
   Default to Mode A for fan-out; at most one Mode-B server per machine is
@@ -366,7 +398,7 @@ emits a `-wp-report-json`; its `behaviors.c` report is the fixture) and
   `verify-bytes.sh` lines gain `-wp-report-json` (P-A, O-7); its Phase-order
   step 3 already installs `frama-c-server`; note the MCP as a downstream
   consumer.
-- `templates/c/skills/frama-c-monitoring/SKILL.md` (§4b banking) and
+- `templates/c/skills/frama-c-monitoring/SKILL.md` (§5 step 4b, banking) and
   `frama-c-internals` (§6, the report-json key) — gain an MCP capability row
   with the canary and the json/console fallback (§6). The loop keeps
   committing `verify.sh` and banking only from batch runs (§0, §8).

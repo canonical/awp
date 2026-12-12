@@ -10,23 +10,30 @@ shows work as written, up to a real `/time-loop` campaign.
 ```
 tests/
 ├── test_auto_wp.py          level 1: program tests (auto-wp.md §5), both languages
-├── test_templates.py        level 1: template-seeding checks (§3.2)
+├── test_templates.py        level 1: template checks T1–T22 (§3.2)
+├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
+├── requirements.txt         the one test-only dependency (PyYAML)
+├── fixtures/                captured transcripts the cc driver's tests replay
 ├── lib/
 │   ├── lxc.sh               shared LXD helpers: pool, network, launch, push, exec, cleanup
+│   ├── selection.sh         checks HARNESS before any container or credential step
 │   ├── harness.sh           starts the agent harness in tmux and types a command (§3.5)
-│   └── secret.sh            moves the harness credential into a container (§7)
+│   ├── secret.sh            moves the harness credential into a container (§7)
+│   └── workshop.sh          the Workshop mode of the campaign tests (§5.5)
 ├── c/
 │   ├── provision.sh         builds the reusable C base container (§5.1)
 │   ├── install-test.sh      level 2: auto-wp.py --c + git clone grub (§5.2)
 │   ├── smoke-test.sh        level 3: 3-hour /time-loop run (§5.3)
 │   ├── gzip-test.sh         level 3: /time-loop run on gzip 1.9 (96 h by default), LXD or Workshop (§5.5)
 │   ├── identity-test.sh     level 3, tool level: the cc driver's tool-identity gate (§5.6)
+│   ├── mbed-tls-test.sh     level 3: fips /time-loop run on Mbed TLS (96 h by default), LXD or Workshop (§5.7)
 │   └── acceptance.sh        level 4: /time-loop grub 72 (§5.4)
 └── rust/
     ├── provision.sh         builds the reusable Rust base container (§6.1)
     ├── install-test.sh      level 2: auto-wp.py --rust (§6.2)
     ├── workspace-test.sh    level 3: why3find.json workspace pitfall, cases A–H (§6.3)
-    └── smoke-test.sh        level 3: creusot-launch + creusot-monitoring on a small crate (§6.4)
+    ├── smoke-test.sh        level 3: creusot-launch + creusot-monitoring on a small crate (§6.4)
+    └── sudo-rs-test.sh      level 3: /time-loop run on sudo-rs (96 h by default), LXD or Workshop (§6.5)
 ```
 
 The Python tests stay at the top of `tests/` because they cover both
@@ -41,9 +48,9 @@ script.
 
 | Level | What | Where | Duration | Needs |
 |---|---|---|---|---|
-| 1 | program and template tests | host | seconds | Python 3.10+, git |
+| 1 | program and template tests | host | seconds | Python 3.10+, git, PyYAML (`tests/requirements.txt`) |
 | 2 | README quick start up to the harness, on a stock image | fresh LXD container | minutes | LXD, network |
-| 3 | a short campaign in the harness, or a tool-level regression | container copied from a provisioned base | 1–4 h | level 2, a harness credential |
+| 3 | a short campaign in the harness, or a tool-level regression | container copied from a provisioned base, or a generated project's workshop | 1–4 h; 96 h by default for the gzip, Mbed TLS and sudo-rs campaigns | level 2, a harness credential |
 | 4 | `/time-loop grub 72`, plus a resume run | container copied from a provisioned base | 72 h + 4 h | level 3 |
 
 Levels 1 and 2 run on every change to `auto-wp.py` or the templates. Level 3
@@ -114,16 +121,16 @@ content belong on the host, not in a container:
 |---|---|
 | T1 | No file under `templates/rust/` mentions "repo-root `creusot-sl.md`" (the rewrite of `auto-wp.md` §4.3.2). |
 | T2 | `templates/rust/skills/creusot-sl/SKILL.md` starts with a YAML front matter whose `name` is `creusot-sl`. |
-| T3 | `templates/common/` has the 14 skills of `auto-wp.md` §4.1, `templates/c/` the 9 of §4.2 and the 4 commands, `templates/rust/` the skills of §4.3.2 that exist so far. |
+| T3 | `templates/common/` has the 17 skills of `auto-wp.md` §4.1, `templates/c/` the 11 of §4.2 and the 5 command files (`cc`, `ebios`, `fips`, `rmf`, `time-loop`), `templates/rust/` the skills of §4.3.2 that exist so far (`creusot-launch` is pending) and the command `time-loop`. |
 | T4 | No editor backup (`*~`) and nothing from `use-creusot/config/foo/` in `templates/`. |
-| T5 | The `README.md` templates contain only these placeholders: `{{DIR}}`, `{{LANGUAGE}}`, `{{DRIVER}}`, `{{FEEDBACK}}`, `{{DRIVER_LINE}}` and `{{DRIVER_NOTE}}` (C), `{{DIR}}`, `{{LANGUAGE}}` and `{{DRIVER_LINE}}` (Rust). `{{DRIVER_NOTE}}` is the one sentence the fips driver adds after the quick-start command (`fips-skill-spec.md` §7.3). |
+| T5 | The `README.md` templates contain only these placeholders: `{{DIR}}`, `{{LANGUAGE}}`, `{{DRIVER}}`, `{{FEEDBACK}}`, `{{DRIVER_LINE}}` and `{{CC_NOTE}}` (C), `{{DIR}}`, `{{LANGUAGE}}` and `{{DRIVER_LINE}}` (Rust), and in both the six harness placeholders `{{HARNESS}}`, `{{HARNESS_INSTALL}}`, `{{HARNESS_START}}`, `{{HARNESS_LOGIN}}`, `{{HARNESS_HOST}}` and `{{HARNESS_CAMPAIGN_NOTE}}` (`auto-wp.md` §3.4). The sentence the fips driver adds after the quick-start command is inserted by the program, not a placeholder (`fips-skill-spec.md` §7.3). |
 | T6 | The three `time-loop` changes of `auto-wp.md` §4.2.2 are in `templates/c/`: `commands/time-loop.md` no longer contains "Stop early" nor "(diminishing returns)", and contains the replacement "Stop" bullet; `skills/time-loop/SKILL.md` no longer contains "DIMINISHING-RETURNS stop fires ONLY", and its description contains "There is no diminishing-returns stop"; both files name `XXX.md` as the report file and state that a re-run keeps the stored deadline. |
-| T7 | `templates/common/tools/bin/` holds `rmf-lint.sh` and `templates/c/tools/bin/` the other 22 scripts (`auto-wp.md` §4.1, §4.2.1; 23 in all, no name in both), `templates/common/tools/` holds no file at its top level (no PDF: the FIPS corpus is `specs/`, `fips-corpus-spec.md`), neither `tools/` has a `*.sh` at its top level, `templates/rust/tools/` holds only `.gitignore`, and no file under `templates/` outside the two `tools/` names one of these scripts without its `bin/` prefix (bare or `./name.sh`). |
-| T8 | The `workshop/` layer of each language (`auto-wp.md` §3.7.1) holds exactly `autowp.yaml`, `autowp-packages/sdk.yaml` and an executable `autowp-packages/hooks/setup-base` starting with `#!/bin/bash`; `autowp.yaml` has `name: autowp`, `base: ubuntu@24.04`, and the `sdks` names `frama-c-sdk`, `rocq`, `lean`, `project-autowp-packages` (C) or `creusot`, `rocq`, `lean`, `project-autowp-packages` (Rust), the three Store entries on `channel: latest/edge`; `sdk.yaml` has `name: autowp-packages`; no file of the layer names `sdks/`, `~/git/` or a `{{` placeholder; `setup-base` passes `shellcheck` when it is installed; each layer's `tools/.gitignore` lists `/.workshop.lock`. |
+| T7 | The `*.sh` of `templates/common/tools/bin/` are `rmf-lint.sh`, `cc-actor.sh` and `cc-lint.sh`, and `templates/c/tools/bin/` holds the other 25 scripts (`auto-wp.md` §4.1, §4.2.1; 28 in all, no name in both), `templates/common/tools/` holds no file at its top level (no PDF: the FIPS corpus is `specs/`, `fips-corpus-spec.md`), neither `tools/` has a `*.sh` at its top level, `templates/rust/tools/` holds only `.gitignore`, and no file under `templates/` outside the two `tools/` names one of these scripts without its `bin/` prefix (bare or `./name.sh`). |
+| T8 | The `workshop/` layer of each language (`auto-wp.md` §3.7.1) holds exactly `autowp.yaml`, `autowp-packages/sdk.yaml`, `autowp-packages/hooks/setup-project` (the byobu hook, `auto-wp.md` §3.7.5) and an executable `autowp-packages/hooks/setup-base` starting with `#!/bin/bash`; `autowp.yaml` has `name: autowp`, `base: ubuntu@24.04`, and the `sdks` names `frama-c-sdk`, `rocq`, `lean`, `project-autowp-packages` (C) or `creusot`, `rocq`, `lean`, `project-autowp-packages` (Rust), the three Store entries on `channel: latest/edge`; `sdk.yaml` has `name: autowp-packages`; no file of the layer names `sdks/`, `~/git/` or a `{{` placeholder; `setup-base` passes `shellcheck` when it is installed; each layer's `tools/.gitignore` lists `/.workshop.lock`. |
 
 The program tests 20–22 of `auto-wp.md` §5 (the generated `.workshop/`
 per language, the reserved `.workshop` paths, the rollback of `.workshop/`)
-are in `test_auto_wp.py` next to tests 1–19.
+are in `test_auto_wp.py` next to tests 1–19, 23 and 24.
 
 The fips-driver checks (`fips-skill-spec.md` §8, numbered T8/T9/T9b/T9c/T10
 there) are T9–T13 here, after the workshop test T8:
@@ -135,6 +142,12 @@ there) are T9–T13 here, after the workshop test T8:
 | T11 | `bin/ledger-ratchet.sh` on a FIPS ledger (the `# ledger: fips` form): the first run writes the baseline whose first line is `# ledger: fips`; a `PROVED` cell changed to `UNMODELED` FAILs after the round trip through the baseline file; `TRUSTED-PENDING` only warns; a header cell containing "race" with a `PROVED` row passes (the WS1 rule is not applied to the FIPS form); a STRIDE baseline is refused as "not a FIPS baseline"; the STRIDE path still reads its seven-column baseline. |
 | T12 | `bin/crosswalk-gen.sh --kind fips` on a fixture `PREFIX-fips-report.md`, `PREFIX-acsl/fips-ledger.tsv` and a `verdicts.tsv` with a `VO#` header: it detects the FIPS kind, writes §1 with one row per `VO#` and its units and coverage filled, writes the §3 FIPS ledger with the `# ledger: fips` marker, fails when a `PROVED` cell has no matching verdict, and `--check` fails on drift. The existing RMF and EBIOS kinds still detect as before. |
 | T13 | `specs/pdf/FIPS140-3.pdf`'s normative sections hold their quotes (Ann. 6, 7, 10, 13 — the only sections an `RQ#` may cite), and the eleven areas and four level names appear in it; from `pdftotext -enc UTF-8` (no `-layout`, which wraps phrases across lines), whitespace-normalised; skipped when `pdftotext` is not installed or the PDF not imported. |
+
+The checks of the `cc` driver are T14–T22, in the same file: the skills
+(T14), the package data (T15), the corpus `cc-specs/` (T16), the linter
+`bin/cc-lint.sh` (T17), the tool-identity gate (T18), the time-loop (T19),
+the baseline script (T20), the push guard (T21) and the launcher
+`bin/cc-actor.sh` (T22). `cc-driver-impl.md` §12 specifies them.
 
 ### 3.3 The agent harness in the container
 
@@ -185,7 +198,8 @@ tmux prompt pattern change with it; the typed command and the checks do not.
 
 The time-loop re-arms itself between cycles with a scheduled wake-up
 (`ScheduleWakeup` on Claude Code; on OpenCode, the external `opencode run`
-watchdog, `time-loop/SKILL.md` §8). Print mode (`claude -p`, or an `opencode
+watchdog, `time-loop/SKILL.md`, "Primitives on each harness" under
+"Invocation / activation"). Print mode (`claude -p`, or an `opencode
 run` one-shot) exits
 when its first turn ends, so the wake-ups never fire and a one-shot run is at
 most one cycle. **Levels 3 and 4 therefore run the interactive harness in
@@ -234,7 +248,8 @@ the snapshot (`lxc copy autowp-c-base/ready <new>`). Provisioning takes
 hours, mostly building the toolchain.
 
 1. **Packages.**
-   - Base: `git python3 tmux curl opam build-essential pkg-config`.
+   - Base: `git python3 tmux curl opam build-essential pkg-config`, and
+     `bubblewrap universal-ctags poppler-utils` for the `cc` driver.
    - Required by the opam `frama-c` package (`frama-c-launch/SKILL.md`, the
      apt line in the toolchain section): `libgtk-3-dev libgraphviz-dev libgtksourceview-3.0-dev`.
    - Required by onboarding: `bear` (`framac-onboard.sh` runs `bear -- make`).
@@ -279,11 +294,13 @@ would replace steps 1–3 with a workshop: generate a project with
 `auto-wp.py --c --harness claude foobar`, run `workshop launch` from it (the `frama-c-sdk`, `rocq`
 and `lean` SDKs from the SDK Store, channel `latest/edge`, and the
 project-local `autowp-packages`, `auto-wp.md` §3.7), and use that container
-as the base, so provisioning takes minutes. It is the first run of a
-generated definition and what verifies `auto-wp.md` §4.5 items 1 and 2
+as the base, so provisioning takes minutes. A generated definition is
+already launched by the Workshop mode of the campaign tests (§5.5, §5.7,
+§6.5), whose W.4 checks `auto-wp.md` §4.5 item 1 and the
+`bin/framac-onboard.sh` part of item 2
 (`bin/fetch-sources.sh` linking `framac-src` to `FRAMA_C_SDK_SRC`;
-`frama-c-launch` and `bin/framac-onboard.sh` accepting the SDK's switch
-without an opam root). Its checks: the workshop reaches `ready`;
+`bin/framac-onboard.sh` accepting the SDK's switch
+without an opam root). The checks of this mode would be: the workshop reaches `ready`;
 `bin/fetch-sources.sh` creates `framac-src` as a link and clones `macsl/`;
 `frama-c -wp-detect` lists Alt-Ergo, Z3 and Coq as the `workshop` user;
 `bin/framac-onboard.sh` on a small target reports the toolchain `PASS`
@@ -291,9 +308,8 @@ without `opam` installed; the `macsl-contexts-sync.sh` canary runs with
 `FRAMA_C_SDK_MACSL`. What is not settled: how the later levels copy a
 workshop (LXD snapshots live in the `workshop.<user>` LXD project, not the
 `default` one), and whether `lxc copy` of such a container keeps the SDK
-mounts; the LXD base of steps 1–3 stays until that is known. Needs the
-Store upload of the three C SDKs to be confirmed first (`auto-wp.md` §7
-item 1).
+mounts; the LXD base of steps 1–3 stays until that is known. The three C
+SDKs are on the Store since 2026-11-06 (`auto-wp.md` §7 item 1).
 
 ### 5.2 `install-test.sh` — level 2
 
@@ -315,12 +331,14 @@ git clone https://gitlab.freedesktop.org/gnu-grub/grub.git
 
 | # | Check |
 |---|---|
-| C2.1 | `auto-wp.py` exits 0 with the stock `python3`, and prints `skills:   23` and `commands: 3`. |
+| C2.1 | `auto-wp.py` exits 0 with the stock `python3`, and prints `skills:   28` and `commands: 3`. |
 | C2.2 | `foobar/README.md` exists, and the in-container block of its quick start (step 2, the code block that starts with `cd foobar`), extracted from the file, starts with exactly the lines this test ran and ends with `claude --dangerously-skip-permissions`; the README also documents the OpenCode harness (its install URL and `opencode` start line). |
 | C2.3 | `git clone` exits 0 and `foobar/grub/` is a git work tree. |
 | C2.4 | `foobar` is a git work tree with exactly one commit (the baseline `auto-wp.py` makes), and `grub/` is not tracked by it. |
 | C2.5 | A second `auto-wp.py --c --harness claude foobar` exits 1 and changes nothing: a `sha256sum` manifest of `foobar/` (excluding `grub/` and `.git/`), plus the file list, is identical before and after. |
-| C2.6 | `auto-wp.py --c --harness claude --driver fips --level 2 fipsbar` exits 0, prints `driver:   fips (FIPS 140-3 level 2)`, `skills:   23` and `commands: 3`, installs `ebios.md`, `fips.md` and `time-loop.md` (no `rmf.md`), and the manifest carries `driver: fips` and `fips_level: 2`. |
+| C2.6 | `auto-wp.py --c --harness claude --driver fips --level 2 fipsbar` exits 0, prints `driver:   fips (FIPS 140-3 level 2)`, `skills:   28` and `commands: 3`, installs `ebios.md`, `fips.md` and `time-loop.md` (no `rmf.md`), and the manifest carries `driver: fips` and `fips_level: 2`. |
+| C2.7 | `auto-wp.py --c --harness claude --driver cc ccbar` exits 0, prints the `cc` driver line, `skills:   28` and `commands: 3`, installs `cc.md` (no `rmf.md`, no `fips.md`), `cc-specs/MANIFEST.tsv` and the push guard, and the manifest carries `driver: cc` and no `fips_level` (`cc-driver-impl.md` §12). |
+| C2.8 | The sandbox of the code-blind sessions: `bin/cc-actor.sh sandbox model-author` in the `cc` project answers `sandbox: yes` (exit 0) or `sandbox: no (…)` (exit 1). The check passes whether or not the sandbox can be built in the container, and reports which as INFO; it fails only when the command gives neither answer. |
 
 ### 5.3 `smoke-test.sh` — level 3
 
@@ -394,9 +412,10 @@ then `restart`.
 
 ### 5.5 `gzip-test.sh` — level 3, gzip 1.9
 
-The full specification is `gzip-test.md`. A one-hour campaign on a second
+The full specification is `gzip-test.md`. A time-boxed campaign (96 hours
+by default, one hour when first written) on a second
 code base, GNU gzip 1.9, in a copy of `autowp-c-base/ready` (the toolchain
-must already be built: a one-hour budget leaves no time to build it).
+must already be built: a short budget leaves no time to build it).
 
 1. `python3 auto-wp.py gzip-analyze --c --harness claude` in the container.
 2. Download `gzip-1.9.zip` from the first of five mirrors that answers,
@@ -454,6 +473,36 @@ been provisioned with the patch-set stamp installed (§5.1, check
 |---|---|
 | C3.I | `bin/framac-identity.sh` exits 0, prints `32.1 …+awp-patches-<12 hex>`, and prints neither `+UNKNOWN` nor `+DIRTY`: the installed Frama-C carries the stamp of exactly this project's `frama-c-patches/`. |
 
+### 5.7 `mbed-tls-test.sh` — level 3, Mbed TLS under the fips driver
+
+The `--driver fips` counterpart of §5.5, and the FIPS smoke test
+`fips-skill-spec.md` §8 asks for: a `/time-loop mbedtls N` campaign on
+Mbed TLS, cloned at a pinned tag (`MBEDTLS_TAG`, default `mbedtls-3.6.7`)
+whose commit is checked (`MBEDTLS_SHA`), in a project generated with
+`--driver fips --level L`. L is `FIPS_LEVEL` (default 4) and N is
+`MBEDTLS_HOURS` (default 96), so the defaults have the cost of §5.4;
+`FIPS_LEVEL=2 MBEDTLS_HOURS=2` is the cheap run. Hard limit N + 2 hours. It
+runs in a copy of `autowp-c-base/ready` or, with `WORKSHOP=1`, in the
+generated project's workshop (W.1–W.4, as §5.5). `KEEP` defaults to 1 here,
+so the FIPS documents survive the run. `SETUP_ONLY=1` stops after M.0 (and
+W.1–W.4), without the token. The script prints `SKIP` and exits 0 when a
+part of the fips driver is missing from the repository.
+
+| # | Check |
+|---|---|
+| M.0 | The clone is the pinned tag at the pinned commit. Nothing else runs if it fails, and the token is not moved in. |
+| M.1 | K4. |
+| M.2 | K1 on `mbedtls/`. |
+| M.3 | `mbedtls-analysis-fips-report.md` exists, is not empty, and passes `bin/fips-lint.sh` (the fips counterpart of C3.3 and G.3). |
+| M.4 | As C3.4, with an N-hour deadline. |
+| M.5 | *Informational.* The number of wakes. |
+| M.6 | As C3.6; when the commit labels lag the cycles, every `checkpoint <hash> pushed` entry of the state file must be in `~/remote.git`. |
+| M.7 | As C3.7. |
+| M.8 | K2. |
+| M.9 | *Informational.* K3. |
+| M.10 | As C3.10, for `mbedtls.md`. |
+| M.11 | As G.11: at least one unit has `PROVED` goals in a `verdicts.tsv`; the counts are printed. |
+
 ## 6. Rust tests (`tests/rust/`)
 
 ### 6.1 `provision.sh` — Rust base container
@@ -491,7 +540,7 @@ Fresh `ubuntu:24.04` container, as in §5.2, then
 
 | # | Check |
 |---|---|
-| R2.1 | Exit 0 with the stock `python3`; prints `skills:   17` and `commands: 0`. |
+| R2.1 | Exit 0 with the stock `python3`; prints `skills:   21` and `commands: 1`, and the installed skills are the expected ones. The count is 22 once `creusot-launch` is written (`auto-wp.md` §4.3.2); until then the test reports it as skipped. |
 | R2.2 | `foobar/README.md` exists and contains `creusot-launch`. |
 | R2.3 | `foobar` is a git work tree. |
 | R2.4 | As C2.5: a second run exits 1 and changes nothing. |
@@ -539,21 +588,22 @@ tests.
 | R4.4 | The onboarding package lists the toolchain versions, the trusted assumptions and the faithfulness-check status. |
 | R4.5 | K2 and K3. |
 
-When `/time-loop` exists for Rust (roadmap step 5), a Rust `acceptance.sh`
-is added, mirroring §5.4.
+`/time-loop` exists for Rust since 0.6.0 (roadmap step 5), and §6.5 runs
+it. A Rust `acceptance.sh` mirroring §5.4 is not written.
 
 ### 6.5 `sudo-rs-test.sh` — level 3, sudo-rs
 
 The full specification is `sudo-rs-test.md` (added 2026-11-05). The Rust
 counterpart of §5.5: a time-boxed Creusot campaign (default 96 hours,
-`SUDORS_HOURS`) on sudo-rs v0.2.15, pinned by commit, driven by
-`creusot-monitoring` through the harness, in a copy of
+`SUDORS_HOURS`) on sudo-rs v0.2.15, pinned by commit, started with
+`/time-loop sudo-rs N` in the harness, in a copy of
 `autowp-rust-base/ready` or, with `WORKSHOP=1`, in the generated project's
 workshop with the `creusot` SDK (W.1–W.3, shared with §5.5 through
-`tests/lib/workshop.sh`). The mission also asks for a code-blind NIST RMF
+`tests/lib/workshop.sh`). The Rust `time-loop` skill drives
+`creusot-monitoring` and the code-blind NIST RMF
 risk study of sudo-rs (`rmf-sl`), written first by a sub-agent that never
 sees the crate and used by `creusot-monitoring` to rank what to prove.
-Checks: S.0 the pinned clone; S.1 K4; S.2 K1 on
+Checks: S.0 the pinned clone; S.1 K4 (`time-loop` loaded); S.2 K1 on
 `sudo-rs/`; S.3 the overlay `sudo-rs-creusot/` is a workspace depending on
 `creusot-std`; S.4 `cargo creusot`, run by the test in the overlay, proves at
 least one goal; S.5 the report `sudo-rs.md`; S.6 K2; S.7 K3 (INFO); S.8
@@ -653,10 +703,11 @@ So treat the token as exposed to whatever runs in the container:
 
 - Use a token made only for these tests (§7.1), never the host login.
 - Optionally restrict outgoing traffic on `autowp-net` with an LXD network
-  ACL (`EGRESS=strict`), allowing only the hosts the run needs: the Claude
+  ACL, allowing only the hosts the run needs: the Claude
   API, `gitlab.freedesktop.org`, and, during provisioning, the opam, Ubuntu,
-  GitHub and crates.io mirrors. This is off by default because the full list
-  for provisioning is long; it is recommended for level 4.
+  GitHub and crates.io mirrors. It is recommended for level 4. The scripts
+  do not set it up: the `EGRESS=strict` option planned for it is not
+  implemented, because the full list for provisioning is long (§8 item 7).
 - **Revoke the token after a level 4 run**, then run `claude setup-token`
   again for the next one. It is independent of the host login, so the host
   session is not affected (where to revoke it, and whether revoking one
@@ -700,6 +751,7 @@ Found while writing these tests; they need a decision outside `tests.md`:
    folder-trust prompt; whether LXD network ACLs filter egress on this
    bridge.
 8. **Rust smoke-test crate** (§6.4): to be chosen.
-9. **Workshop mode of `provision.sh`** (§5.1, §6.1): planned only. It
-   depends on the Store publication of the C SDKs and on how a workshop is
-   copied for the later levels.
+9. **Workshop mode of `provision.sh`** (§5.1, §6.1): planned only. The
+   SDKs are on the Store since 2026-11-06; it still depends on how a
+   workshop is copied for the later levels. The campaign tests have their
+   own Workshop mode (§5.5, §5.7, §6.5).

@@ -1,5 +1,13 @@
 # FIPS driver: the missing per-cycle feedback packets (fix plan, 2026-11-07)
 
+**Status, checked on 2026-12-12.** This is a dated plan, kept as written.
+F2, F4 and F5 are not in the repository: the cycle bullets of the C
+`time-loop` skill and command are unchanged, `tests/c/mbed-tls-test.sh` ends
+at M.11 and no template test pins the duty, and `fips-feedback.md` has no
+such section. F1 and F3 concern the live campaign and a file on the host
+(`~/.local/share/auto-wp/agent-check.sh`); the repository cannot show
+whether they were done.
+
 The deviation, established on 2026-11-07 against the live campaign
 (`autowp-c-mbedtls-20261106-151748`, cycle-8 in progress): **zero
 `mbedtls-analysis-fips-feedback-NN.md` packets exist** after 8 cycles, at

@@ -1,5 +1,8 @@
 # Copilot-focused feedback on `spec/choose-harness.md`
 
+Historical record (2026-11-07): the section, line and file:line references
+are those of the revisions reviewed, not of the current files.
+
 Reviewed on 2026-11-07 against `spec/choose-harness.md` (the revision that
 applies `choose-harness-feedback.md`), `tests/lib/harness.sh`,
 `templates/c/skills/time-loop/SKILL.md` (§ "The heartbeat on each harness"),

@@ -15,7 +15,27 @@ This document specifies a third campaign driver for `auto-wp.py`, next to
   and the push guard `bin/cc-pre-push.sh`;
 - the behaviour of `/time-loop` in a `cc` project.
 
-Nothing here is implemented yet. The document follows the structure of
+**Status (2026-12-12).** The driver is implemented and merged on `main`, in
+`auto-wp.py` 0.10.0: the option, the five skills, `/cc`, `cc-specs/`, the
+five scripts and the `cc` reading of `/time-loop`, with tests T14 to T22 and
+the class `TestCcDriver`. The first campaign (Pouch, December 2026) gave
+rules C-V6 to C-V8 (§9.5). Three things follow for the reader:
+
+- The sections that describe a change ("adds", "gains", the tables of §10 to
+  §12) keep the wording of a specification. The change is made unless the
+  text says otherwise, and the line numbers are those of the current files.
+- What is not done is in §13 (the prerequisites), §14 (deferred) and §17.2
+  (unverified or unsettled), and nowhere else.
+- After the audits and the workshop captures of 2026-12-09 the
+  implementation went further than Appendices A, B, C, F and I, always
+  toward a stricter reading: the sandbox of the code-blind sessions, three
+  more caps, the launch options of the Lean roles, a barrier log that
+  accepts only exact command shapes, the single form of `DECISIONS.md`, a
+  stricter push guard. §17.1 lists the decisions. This document has not
+  taken them into its appendices yet: until it does, the shipped reference
+  files are the text.
+
+The document follows the structure of
 [`fips-skill-spec.md`](fips-skill-spec.md), which specified the `fips`
 driver, and it stands alone.
 
@@ -27,10 +47,12 @@ the rules for turning an appendix into its file. Each rule has one home.
 
 **The source material is external.** The facts about the methodology and its
 two real runs come from a separate repository, checked out as `lean-model/`
-next to this one and read at its commit `a3d1afb`. Every `lean-model/` path
-cited here is tracked at that commit. The repository is not tracked here and
-must never be added as it is: it bundles the CC and CEM texts (about 2.4
-MB), which `.kb/fips-corpus.md` §1 forbids. A `lean-model/` path is a
+at the root of this one and read at its commit `a3d1afb`. Every
+`lean-model/` path cited here is tracked at that commit. The repository is
+not tracked here and must never be added, not even in part
+(`.kb/cc-corpus.md` §5; the root `.gitignore` ignores it): it bundles the CC
+and CEM texts (about 2.4 MB), which `.kb/cc-corpus.md` §1 forbids. A
+`lean-model/` path is a
 citation of evidence, not a file an implementer needs. Where the sources
 contradict each other or are silent, §16 says so and names the choice made.
 
@@ -56,7 +78,8 @@ contradict each other or are silent, §16 says so and names the choice made.
 
 Every other choice is a recommendation of this document, stated as the
 specified behaviour. The choices that weigh an alternative are in §15, and
-the ones that wait for a decision of the user are in §17.
+those that needed a decision of the user are in §17.1, with what was
+decided.
 
 ## 1. Background
 
@@ -178,8 +201,8 @@ was on intent (`lean-model/pouch-cc7/READINESS.md` §0; `cc7-sl/SKILL.md` §7,
 
 - `--driver cc` installs `/cc` instead of `/rmf` or `/fips`. The process is
   always EAL7: there is no `--eal` option.
-- `--level` stays a `fips` option. The existing check (`auto-wp.py:159-160`)
-  already refuses it for any other driver and is unchanged.
+- `--level` stays a `fips` option. The check that existed before the driver
+  (`auto-wp.py:188-189`) refuses it for any other driver and is unchanged.
 - `--driver cc` is a C driver. With `--rust` it is a usage error: no path
   from a Lean model to Creusot contracts is described. When neither `--c`
   nor `--rust` is given, `--driver cc` sets the language to C: the language
@@ -197,14 +220,14 @@ Every usage error exits 2 and creates nothing, like the existing ones.
 
 **Where the checks run.** Inside the function `parse_args()`, with the other
 dependency checks that follow its call of `parser.parse_args(argv)`
-(`auto-wp.py:157-167`), so before the list of missing arguments is computed
-and before any prompt (`auto-wp.py:175-181`): first the `--rust` refusal,
-then the default `args.language = "c"`.
+(`auto-wp.py:186-203`), so before the list of missing arguments is computed
+and before any prompt (`auto-wp.py:205-211`): first the `--rust` refusal,
+then the default `args.language = "c"` (`auto-wp.py:193-196`).
 
 ## 3. What `auto-wp.py` records
 
 `config/auto-wp.json` gets `"driver": "cc"`. **No other key is added.** The
-manifest records choices (`fips_level` is one, `auto-wp.py:297-298`), and
+manifest records choices (`fips_level` is one, `auto-wp.py:333-334`), and
 under `cc` there is none: the level is fixed and the editions of the texts
 are pinned by `cc-specs/MANIFEST.tsv` (§4).
 
@@ -223,11 +246,11 @@ copied  foobar/cc-specs (corpus: N of 6 documents)
   `fips`. The `cc-specs` line follows the tool lines (`copied
   foobar/no-ceiling.md` is the last) and precedes `.workshop`, where the
   `specs` line is under `fips` (`install_specs` runs between `install_tools`
-  and `install_workshop`, `auto-wp.py:734-736`). `N` is the number of
+  and `install_workshop`, `auto-wp.py:856-858`). `N` is the number of
   manifest rows whose text is present (§4.3). When `N < 6`, a `warning:`
   goes to stderr. When `cc-specs` already exists in the target the line
   reads `kept    foobar/cc-specs (already exists)`.
-- The commit message summary (`auto-wp.py:690-693`) reads `language c, driver
+- The commit message summary (`auto-wp.py:812-817`) reads `language c, driver
   cc, harness claude`.
 - When the generator creates the project's repository, it also installs the
   push guard (§10.2). The hook is not a tracked file and adds no output line.
@@ -238,9 +261,9 @@ copied  foobar/cc-specs (corpus: N of 6 documents)
 
 In `lean-model/`, CC:2022 Parts 1, 3, 4 and 5 and CEM:2022 are bundled in
 the evaluator skill as five text files. Here they are kept out of the skill:
-`.kb/fips-corpus.md` §1 forbids committing normative documents, and a skill
+`.kb/cc-corpus.md` §1 forbids committing normative documents, and a skill
 is copied into every generated project and committed there
-(`auto-wp.py:683`), while a corpus directory with its own `.gitignore` stays
+(`auto-wp.py:805`), while a corpus directory with its own `.gitignore` stays
 out of that commit. **Part 2 is missing** from the bundle, which cost both
 runs their SFR identifiers (`lean-model/pouch-cc7/GAPS.tsv`, row GAP-ASE-2);
 a manifest makes a missing document a visible row.
@@ -276,7 +299,7 @@ whole under `fips`.
 All six are CC:2022 Revision 1, November 2022, in the edition published on
 the Common Criteria portal (the CCMB files). The ISO/IEC 15408 and 18045
 editions of the same texts are sold under licence and are never imported
-(`.kb/fips-corpus.md` §2). `kind` is `core`, `status` `final` and `license`
+(`.kb/cc-corpus.md` §4). `kind` is `core`, `status` `final` and `license`
 `public` for all rows. No document is committed, and the committed files of
 the skills cite elements by identifier and paraphrase them (§5.4).
 
@@ -300,12 +323,13 @@ products, which is what `license` `public` records.
 from the Common Criteria portal (`https://www.commoncriteriaportal.org/files/ccfiles/`
 + `source_name`, checked 2026-12-11), after asking on the terminal (`--yes`
 for a script), refuses a file whose sha256 is not the manifest's, imports it
-as below and removes it. `import-cc-specs.py DIR…` matches PDFs to rows by sha256, writes
-`text/<id>.txt` with `pdftotext -enc UTF-8`, without `-layout`, and records
-the PDF's digest and name in `text/<id>.source`; it copies no PDF (decided
-2026-12-10: the skills read only the text, and the originals stay where
-they are). Unlike `specs/import-specs.py`, there is no `pdf/`
-(`.kb/fips-corpus.md` §4). `--status` prints one line per row, present or
+as below and removes it. `import-cc-specs.py DIR…` matches PDFs to rows by
+sha256, writes `text/<id>.txt` with `pdftotext -enc UTF-8`, without
+`-layout` (`.kb/cc-corpus.md` §3), and records the PDF's digest and name in
+`text/<id>.source`; it copies no PDF (decided 2026-12-10: the skills read
+only the text, and the originals stay where they are). Unlike
+`specs/import-specs.py`, there is no `pdf/` (`.kb/cc-corpus.md` §1).
+`--status` prints one line per row, present or
 `MISSING`. **The text is not post-processed.** The skills navigate it with
 two searches, both case-insensitive and tolerant of leading section numbers:
 
@@ -330,7 +354,8 @@ and none for ADV_FSP.6, ADV_TDS.6, ATE_DPT.4 and ATE_IND.3 (§5.4).
 ### 4.3 Installation
 
 `auto-wp.py --driver cc` copies `cc-specs/` to `<project>/cc-specs`, with
-the rules of `install_specs` (`auto-wp.py:385-412`): `IGNORED_COPIES`
+the rules of `install_specs` (`auto-wp.py:423-455`; the `cc` part is
+`install_cc_specs`, `:457-492`): `IGNORED_COPIES`
 skipped, a missing `MANIFEST.tsv` is an error (exit 1, rollback), an
 existing `<project>/cc-specs` is kept. The count `N` is the number of rows
 whose `text/<id>.txt` exists: the text is counted, not the PDF as under
@@ -370,13 +395,17 @@ PDFs>`. Under `rmf` and `fips` nothing is installed.
 | `cc7-sl` | common | the evaluation run as a squeeze loop of disjoint actors | `cc7-sl`, `cc7-apparmor-sl` |
 
 All five are installed whatever the driver, like `rmf-sl` and `fips-sl`
-today (§10.1). The generated workshop already has the `lean` skill and SDK
+(§10.1). The generated workshop already has the `lean` skill and SDK
 and a Frama-C built with `macsl` (`templates/c/workshop/autowp.yaml:12,16`),
-so no toolchain is added.
+so no SDK is added. Under `cc` the `setup-base` hook of the workshop also
+installs three apt packages (`templates/common/harness/cc-sandbox.sh`):
+`bubblewrap` for the sandbox of the code-blind sessions, `universal-ctags`
+for the function list of phase 1, and `poppler-utils` for the import of the
+corpus.
 
 Each new `SKILL.md` has a front matter whose `description` is at most 1,024
 characters (`test_agent_skills_frontmatter`,
-`tests/test_templates.py:85-106`) and whose first sentence ends with the
+`tests/test_templates.py:95-116`) and whose first sentence ends with the
 words **"only in a project generated with `--driver cc`"**. The sentence
 keeps an agent from selecting them in `rmf`, `fips` and Rust projects, where
 they are listed and cannot run.
@@ -384,8 +413,8 @@ they are listed and cannot run.
 **From appendix to file.** Nine reference files are given as appendices A
 to I; each heading names its file, and §10.3 gives the layer. The file is
 the text under the appendix heading, with each `### X.n Title` written as
-`## Title`. An appendix never cites a section number of this
-document: it names rule ids, which `bin/cc-lint.sh` prints and lists in its
+`## Title`. An appendix never cites a section number of this document: it
+names rule ids, which `bin/cc-lint.sh` prints and lists in its
 header, and other reference files by their name, which is their path under
 `config/skills/` in a project. Where an appendix says "see *Title*", the
 title is a heading of the same file. `PREFIX` and `DIR` are the placeholders
@@ -547,8 +576,9 @@ included in EAL7, `part3_edge` the dependency as Part 3 states it
 
 `workunits-eal7.tsv`: a header
 `work_unit<TAB>component<TAB>class<TAB>source` and 210 rows. `source` is
-`CEM:2022` (176 rows) or `DERIVED:Part3` (34 rows); §4.2 gives the one case
-in which a row reads `CEM:2022-RECONSTRUCTED`. A derived work unit is named
+`CEM:2022` (175 rows), `CEM:2022-RECONSTRUCTED` (one row, AVA_VAN.5-5, the
+case of §4.2: 176 work units of the CEM in all) or `DERIVED:Part3` (34
+rows). A derived work unit is named
 by its Part 3 element, for example `ADV_FSP.6.3C` or `ATE_IND.3.2E`, so no
 numbering is invented. Identifiers are not text of the standard, so the list
 commits no document.
@@ -676,7 +706,7 @@ D, C, E, the monitor's review, then close or a gap document.
 `frama-c -version` prints the stock version whether or not local patches are
 installed (`lean-model/pouch-cc7/READINESS.md` §0), and a generated
 project's Frama-C is built with `frama-c-patches/` applied
-(`templates/c/tools/bin/fetch-sources.sh:42-46`).
+(`templates/c/tools/bin/fetch-sources.sh:45-50`).
 
 `bin/framac-identity.sh` (C layer) prints one line and exits 0 only if the
 identity is established:
@@ -688,7 +718,7 @@ identity is established:
 - **The patch-set digest** is the first field of the output of this command,
   run from the project root. It covers exactly the files that
   `fetch-sources.sh` applies (`apply.sh` and the `0*.patch` files it loops
-  over, then the three files named at `fetch-sources.sh:43-46`), in a fixed
+  over, then the three files named at `fetch-sources.sh:46-50`), in a fixed
   order:
 
   ```
@@ -707,12 +737,12 @@ identity is established:
   `$(frama-c -print-share-path)/awp-patches.sha256`: the SDK build, after
   its `opam pin` (`sdks/frama-c-sdk/sdkcraft.yaml:63`), and the in-project
   build, after its `dune install` (`templates/c/skills/frama-c/SKILL.md:38`,
-  `references/install.md:120`, `frama-c-launch/SKILL.md:370`). The gate reads
+  `references/install.md:120`, `frama-c-launch/SKILL.md:378`). The gate reads
   the installed copy only, so it identifies the binary on `PATH`.
 - **The gate fails closed** (exit 1, a message on stderr) with the suffix
   `+UNKNOWN` on stdout when `frama-c` is not found or the installed stamp is
   missing, and `+DIRTY` when the stamp differs from the project's digest or
-  when the lemma `land_le_l`, the marker that `fetch-sources.sh:49` already
+  when the lemma `land_le_l`, the marker that `fetch-sources.sh:52` already
   checks, is absent from the installed `wp/why3/frama_c_wp/cbits.mlw`. On
   `+DIRTY` the message prints both digests and the recovery: regenerate the
   project with the revision of `auto-wp.py` that built the SDK, or rebuild
@@ -856,8 +886,8 @@ idempotent. In order:
    `bin/cc-lint.sh --state PREFIX` (§9.1); `barrier` is the path of the
    barrier file, or `null` when there is none; `overlay_dir` is
    `PREFIX-acsl` as soon as that directory exists. `--state` must then
-   print `profile: consistent`. Create `DECISIONS.md` if
-   needed and add every `H#` row that is missing, at `PENDING` (a human may
+   print `profile: consistent`. Create `DECISIONS.md` if needed and add
+   every `H#` row that is missing, at `PENDING` (a human may
    have written the file before the first run). Add the missing `H3.<n>`
    rows for the home lines of `IDEALIZATIONS.md` and refresh the digest of
    those that are not `DECIDED`. Never change a `DECIDED` row.
@@ -961,17 +991,17 @@ hold the campaign. The phase runs unsupervised as the two loaded skills say
 their own worktree). When the scaffold exists, before any proof work,
 the coordinator sets `overlay_dir`, `tool_identity` and, with the first
 `VERIFIED` verdict, `oracles.wp` in `toe.json`; the record of the phase is
-`catalogue.tsv`, and `verdicts.tsv` the working ledger only (§5.3, D.1).
-Real defects and the residue that survives the
-refutation probe go to `PREFIX-found-issues.md`. Gate: the DONE of §5.3. A
+`catalogue.tsv`, and `verdicts.tsv` is the working ledger only (§5.3, D.1).
+Real defects and the residue that survives the refutation probe go to
+`PREFIX-found-issues.md`. Gate: the DONE of §5.3. A
 phase 3 that is not DONE does not stop phase 4: the evaluation records what
 is absent.
 
 **Phase 4 — the CC-EAL7-ready process.** First refresh `toe.json` from
 `bin/cc-lint.sh --state` and the `H3.<n>` rows of `DECISIONS.md`: phase 0
 ran before phases 1 to 3 changed them; the refresh is done when `--state`
-prints `profile: consistent`. Then run `cc7-sl` (§5.5): phase R,
-which writes `READINESS.md`, the gap register and the frozen
+prints `profile: consistent`. Then run `cc7-sl` (§5.5): phase R, which
+writes `READINESS.md`, the gap register and the frozen
 `.workunits.tsv` with `PENDING` rows; then, unless the show-stopper was
 found or `--readiness-only` was given, phase E, which writes the verdict
 records, `ETR.md`, `traceability-matrix.tsv` and `cb-monitor-review.md`.
@@ -1008,8 +1038,9 @@ it. A failing linter at the end of phase 5 is an error, reported with its
 findings.
 
 **The hold table.** This is the one statement of the holds; `cc.md` carries
-it verbatim, and `barrier.md` and `cc-cycle.md` point to it. A hold is
-reported as a hold, never as progress and never as an error.
+it, with what the workshop captures added to the rows `barrier-breach` and
+`no-fresh-context` (§17.1), and `barrier.md` and `cc-cycle.md` point to it.
+A hold is reported as a hold, never as progress and never as an error.
 
 | State | Reason | Raised when | A human supplies | Phases blocked |
 |---|---|---|---|---|
@@ -1059,7 +1090,7 @@ be explicit.
 
 `templates/c/skills/time-loop/SKILL.md` and
 `templates/c/commands/time-loop.md` each have a driver table
-(`SKILL.md:20-41`, `commands/time-loop.md:11-26`). Both gain a `cc` column:
+(`SKILL.md:20-38`, `commands/time-loop.md:11-26`). Both have a `cc` column:
 
 | | `cc` |
 |---|---|
@@ -1075,14 +1106,14 @@ be explicit.
 | terminus | none before the deadline; a human signs `SOFT-RESIDUAL.md` |
 
 The "compliance dossier" row of SKILL.md is `—` under `cc`. The sentence
-that follows the table there, "The driving loop itself is the same under
-both drivers" (`:41-43`), is reworded to name `rmf` and `fips`. Under each
-table one sentence is added: **"Under `driver: cc`, read
+that follows the table there names the two other drivers: "The driving loop
+itself is the same under the `rmf` and `fips` drivers" (`:43-45`). Under
+each table stands one sentence: **"Under `driver: cc`, read
 `skills/time-loop/references/cc-cycle.md` first; where it differs from this
-file, it wins."** Nothing else in the two files changes. In particular the
-**Stop** bullet, the front-matter description and the sentences on the
+file, it wins."** Nothing else in the two files is changed. In particular
+the **Stop** bullet, the front-matter description and the sentences on the
 stored deadline and `--fresh` stay word for word, because test T6 matches
-them (`tests/test_templates.py:225-264`, `:299-306`). `time-loop.sl.json` is
+them (`tests/test_templates.py:236-275`, `:310-317`). `time-loop.sl.json` is
 not changed.
 
 ## 8. The formats of the process's reports
@@ -1213,8 +1244,8 @@ mismatch.
 **What the linter does not check.** Whether a verdict is right; whether an
 oracle was really re-run (a re-run file is cited and exists); whether a
 barrier log or a launch record says what the session did (the transcripts
-are not committed, and the records are files an agent can edit).
-These stay with the disjoint actors and the human.
+are not committed, and the records are files an agent can edit). These stay
+with the disjoint actors and the human.
 
 ### 9.3 Rules for an outline
 
@@ -1294,8 +1325,9 @@ one, and each run and each handoff note lists the `human:` rows on record.
 **Unfinished or inconsistent.** A `FAIL C-V5 catalogue T<n>: OPEN` line is
 unfinished work and stands until step 3 is DONE. Every other `FAIL` line is
 an inconsistency of the records, repaired before any other work of the
-cycle; `--state` prints that split as its `overlay:` line. The rules were
-added after the first campaign (Pouch, 2026-12-12): its coordinator kept 207
+cycle; `--state` prints that split as its `overlay:` line. Rules C-V6 to
+C-V8, this split and the profile checks of C-C0 come from the first campaign
+(Pouch, 2026-12-12): its coordinator kept 207
 function verdicts in `verdicts.tsv` while the catalogue held six `OPEN` rows
 for a model of some 190 graded properties, `toe.json` still said
 `overlay_dir: null` and `tool_identity: null`, and for eighty cycles the
@@ -1324,28 +1356,31 @@ of their layer. The corpus `cc-specs/` is installed under `cc` only, as
 
 ### 10.2 Changes to `auto-wp.py`
 
+The changes are made; the line numbers are those of the file as it is now.
+
 | Where | Change |
 |---|---|
 | `VERSION` (`:29`) | `0.10.0` |
-| module docstring (`:4`) | the usage line of §2 |
-| `DRIVERS` (`:39`) | `["rmf", "fips", "cc"]` |
-| `DRIVER_COMMANDS` (`:41`) | adds `"cc": "cc.md"`. `copy_commands` needs no change: its skip set is every other driver's file (`:340`) |
-| new constant, next to `SPECS` (`:33`) | `CC_SPECS = Path(__file__).resolve().parent / "cc-specs"` |
-| `--driver` help (`:129-131`) | names `cc` and says it is a C driver |
-| `parse_args()`, dependency checks (`:157-167`) | `--driver cc` with language `rust` is `parser.error("--driver cc is only available with --c")`; then, with no language given, `args.language = "c"` |
-| `install_config` (`:288-315`) | no manifest key; the line `  driver:   cc (CC:2022 EAL7-ready)` |
-| `install_specs` (`:385-412`) | handles both corpora: `specs/` under `fips` as today; `cc-specs/` under `cc`, counting `text/<id>.txt`, with the messages of §4.3 |
-| `write_readme` (`:612-631`) | the values of §11.3; the `cc` sentence after the quick-start command |
-| `init_git` (`:636-662`) | under `cc`, after a successful `git init` and before `commit_generated`, runs `bin/cc-pre-push.sh --install` in the new project (the script was copied by `install_tools`). A non-zero exit raises `AutoWpError`, so the run is rolled back |
-| `commit_generated` (`:664-725`) | nothing to change: the summary already prints the driver, and a hook is not a tracked file. Its docstring names `cc-specs/.gitignore` next to `specs/.gitignore` |
+| module docstring (`:4-7`) | the usage line of §2 |
+| `DRIVERS` (`:46`) | `["rmf", "fips", "cc"]` |
+| `DRIVER_COMMANDS` (`:48`) | adds `"cc": "cc.md"`. `copy_commands` needs no change: its skip set is every other driver's file (`:378`) |
+| new constant (`:36`), next to `SPECS` (`:33`) | `CC_SPECS = Path(__file__).resolve().parent / "cc-specs"` |
+| `--driver` help (`:156-160`) | names `cc` and says it is a C driver |
+| `parse_args()`, dependency checks (`:186-203`) | `--driver cc` with language `rust` is `parser.error("--driver cc is only available with --c")`; then, with no language given, `args.language = "c"` |
+| `install_config` (`:318-353`) | no manifest key; the line `  driver:   cc (CC:2022 EAL7-ready)` |
+| `install_specs` (`:423-455`), with `install_cc_specs` (`:457-492`) | handles both corpora: `specs/` under `fips` as before; `cc-specs/` under `cc`, counting `text/<id>.txt`, with the messages of §4.3 |
+| `install_workshop` (`:520-524`) | under `cc`, appends `cc-sandbox.sh` to the `setup-base` hook (§5.1); the hook of `rmf` and `fips` is unchanged byte for byte |
+| `write_readme` (`:667-738`) | the values of §11.3; the `cc` sentence after the quick-start command |
+| `init_git` (`:740-768`), with `install_push_guard` (`:770-783`) | under `cc`, after a successful `git init` and before `commit_generated`, runs `bin/cc-pre-push.sh --install` in the new project (the script was copied by `install_tools`). A non-zero exit raises `AutoWpError`, so the run is rolled back |
+| `commit_generated` (`:785-847`) | nothing to change: the summary already prints the driver, and a hook is not a tracked file. Its docstring names `cc-specs/.gitignore` next to `specs/.gitignore` |
 
 **The three git cases.** *A repository the generator creates*: the guard is
 installed by the program phase 0 uses, so a hook copied by `git init` from a
 template directory is chained and a global `core.hooksPath` is handled
 (F.4). *A `.git` that already existed*: `init_git` returns before touching
-it (`auto-wp.py:647-655`); phase 0 of the first `/cc` installs the guard.
+it (`auto-wp.py:751-759`); phase 0 of the first `/cc` installs the guard.
 *Rollback* removes the repository the run created, with its hooks
-(`auto-wp.py:742`).
+(`auto-wp.py:864-876`).
 
 ### 10.3 New and changed files
 
@@ -1354,7 +1389,8 @@ At the repository root:
 | File | Note |
 |---|---|
 | `cc-specs/MANIFEST.tsv`, `README.md`, `import-cc-specs.py`, `.gitignore` | new (§4.2); the only tracked files of `cc-specs/` |
-| `.kb/cc-corpus.md` | new: the laws of `.kb/fips-corpus.md` restated for `cc-specs/` (no document in git; tests must not depend on local imports; extract without `-layout`), and two more: only the CCMB edition from the Common Criteria portal is imported, never the ISO/IEC 15408 or 18045 editions; `lean-model/` is never added to this repository. `AGENTS.md` lists the file |
+| `.kb/cc-corpus.md` | new: the laws of `.kb/fips-corpus.md` restated for `cc-specs/` (no document in git; tests must not depend on local imports; extract without `-layout`), and three more: only the CCMB edition from the Common Criteria portal is imported, never the ISO/IEC 15408 or 18045 editions; `lean-model/` is never added to this repository; the captured transcripts of `tests/fixtures/` are neutral and all replayed. `AGENTS.md` lists the file |
+| `tests/fixtures/cc-actor/`, `tests/fixtures/cc-actor-workshop/` | new: the captured sessions of P3 (§13), each directory with a README |
 | `sdks/frama-c-sdk/sdkcraft.yaml` | one line after the `opam pin`: copy the stamp to the share directory (§5.6) |
 
 In the templates:
@@ -1365,6 +1401,7 @@ In the templates:
 | `skills/cc-eal7/` (§5.4), without any text of the standard | common |
 | `skills/cc7-sl/` (§5.5), with `references/skeleton/` | common |
 | `tools/bin/cc-lint.sh` (§9), `tools/bin/cc-actor.sh` (A.3) | common, next to `rmf-lint.sh` |
+| `harness/cc-sandbox.sh`: the apt packages of a `cc` workshop (§5.1) | common |
 | `skills/lean-acsl-sl/`, `skills/lean-acsl-monitoring/` (§5.3) | c |
 | `commands/cc.md` (§6), installed only with `--driver cc` | c |
 | `tools/bin/framac-identity.sh` (§5.6), `tools/bin/cc-baseline-verify.sh` (§5.7), `tools/bin/cc-pre-push.sh` (F.4) | c |
@@ -1381,7 +1418,7 @@ The `frama-c-sdk` SDK is rebuilt and published after these changes
 
 ### 10.4 Counts
 
-| | Today | After |
+| | Before the driver | With the driver |
 |---|---|---|
 | common skills | 14 | 17 |
 | C-layer skills | 9 | 11 |
@@ -1399,11 +1436,12 @@ The `frama-c-sdk` SDK is rebuilt and published after these changes
 | departures from the reference time-loop; override rows | — | 13; 19 |
 
 A Rust project gains `bin/cc-lint.sh`, `bin/cc-actor.sh` and the three
-common skills, inert there as `fips-sl` is in an `rmf` project. "Today" is
-what the tests expect (`tests/test_auto_wp.py:60-69`); `spec/auto-wp.md`
-§3.6 and `spec/tests.md` R2.1 carry older Rust counts and are corrected with
-this change (§12). These counts and the per-step table of §13 are the only
-places where they are stated; the tests of §12 pin them.
+common skills, inert there as `fips-sl` is in an `rmf` project. "With the
+driver" is what the tests expect (`tests/test_auto_wp.py:46-68`);
+`spec/auto-wp.md` §3.6 and `spec/tests.md` (C2.1, C2.6, R2.1) still carried
+older counts when the driver was merged (§12). These counts and the per-step
+table of §13 are the only places where they are stated; the tests of §12 pin
+them.
 
 ## 11. What the other files need
 
@@ -1412,8 +1450,8 @@ places where they are stated; the tests of §12 pin them.
 | Where | Change |
 |---|---|
 | `frama-c-launch/SKILL.md:55-56`, "`--machdep=<name>` via `/rmf` or `/fips`", "When `/rmf` or `/fips` forwards" | adds `/cc` |
-| `frama-c-launch/SKILL.md`, the list of drivers (the FIPS entry is at `:192-196`) | a new entry: under `cc` the exogenous bound is the Lean model `PREFIX-formal/`, the queue is ranked by `PREFIX-acsl/catalogue.tsv`, the build runs out of tree or on a copy, and there is no crosswalk and no feedback packet; the return path is the gap documents |
-| `frama-c-monitoring/SKILL.md`, step 10 (`:464-470`), which runs `bin/crosswalk-gen.sh` at campaign close | under `cc` the step is skipped. `bin/crosswalk-gen.sh` exits 2 when it finds no study report (`crosswalk-gen.sh:55`), and a `cc` campaign has none; its coverage roll-up is `catalogue.tsv`. `bin/ledger-ratchet.sh` already skips when there is no ledger |
+| `frama-c-launch/SKILL.md`, the list of drivers (the FIPS entry is at `:192-202`, the new one at `:203-210`) | a new entry: under `cc` the exogenous bound is the Lean model `PREFIX-formal/`, the queue is ranked by `PREFIX-acsl/catalogue.tsv`, the build runs out of tree or on a copy, and there is no crosswalk and no feedback packet; the return path is the gap documents |
+| `frama-c-monitoring/SKILL.md`, step 10 (`:464-477`), which runs `bin/crosswalk-gen.sh` at campaign close | under `cc` the step is skipped. `bin/crosswalk-gen.sh` exits 2 when it finds no study report (`crosswalk-gen.sh:55`), and a `cc` campaign has none; its coverage roll-up is `catalogue.tsv`. `bin/ledger-ratchet.sh` already skips when there is no ledger |
 | `frama-c-monitoring/references/crosswalk-generation.md:65`, "In the `/rmf`, `/fips` and `/ebios` campaigns" | one sentence: a `/cc` campaign generates no crosswalk |
 | `frama-c-monitoring/SKILL.md` and `framac-sl/SKILL.md` otherwise | unchanged: `lean-acsl-monitoring` and `lean-acsl-sl` load them and state their own delta |
 
@@ -1454,24 +1492,26 @@ followed by this paragraph, kept in `auto-wp.py` as one constant:
 > written from the documentation or approved by a person (`BARRIER-HOLD`)
 > and when the corpus or the patched Frama-C is missing (`PREFLIGHT-HOLD`).
 
-The static list of line 376 gains `bin/cc-lint.sh`, `bin/cc-actor.sh`,
-`bin/cc-baseline-verify.sh`, `bin/cc-pre-push.sh` and `cc7-sl`;
-`bin/framac-identity.sh` is covered by the `bin/framac-*.sh` glob the README
-already uses. The Rust README names `bin/cc-lint.sh` and `bin/cc-actor.sh`
-in its `bin/` list (`templates/rust/README.md:393`). Both follow from
-`test_readme_names_every_installed_tool`.
+The static list of lines 376 to 379 names `bin/cc-lint.sh`,
+`bin/cc-actor.sh`, `bin/cc-baseline-verify.sh`, `bin/cc-pre-push.sh` and
+`cc7-sl`; `bin/framac-identity.sh` is covered by the `bin/framac-*.sh` glob
+the README already used. The Rust README names `bin/cc-lint.sh` and
+`bin/cc-actor.sh` in its `bin/` list (`templates/rust/README.md:394`). Both
+follow from `test_readme_names_every_installed_tool`.
 
 The quick start stays `/time-loop grub 72`. Under `cc`, `write_readme`
 inserts one sentence after it, the way it inserts the `fips` sentence
-(`auto-wp.py:622-631`): EAL7 is only tractable for a small, security-focused
+(`auto-wp.py:716-725`): EAL7 is only tractable for a small, security-focused
 code base, so scope the campaign to it with `/time-loop <dir> <hours>
 --dir=<subdir>`. No path is suggested, since none has been verified.
 
 ## 12. Tests and documents to update
 
-Every count below is one of §10.4. Tests that list skills read the
-constants `COMMON_SKILLS` and `C_LAYER_SKILLS`, so they follow each step of
-§13. A test names the section it checks; the section is the specification.
+The tests of this section exist on `main`; the state of the documents is
+given at its end. Every count below is one of §10.4. Tests that list skills
+read the constants `COMMON_SKILLS` and `C_LAYER_SKILLS`, so they followed
+each step of §13. A test names the section it checks; the section is the
+specification.
 
 **`tests/test_auto_wp.py`.** Changed: the two constants (`cc-eal7`,
 `cc7-sl`, `cleanroom-sl`; `lean-acsl-monitoring`, `lean-acsl-sl`); the
@@ -1489,11 +1529,12 @@ loop gains `cc`; the message holds `driver cc`; new
 `cc-specs/` are exactly the four of §4.2, even when the program copy holds
 a stub PDF and a stub text).
 
-New class **`TestCcDriver`**, ten tests:
+New class **`TestCcDriver`**, eleven tests:
 
 | Test | Checks |
 |---|---|
 | `test_cc_output_exact` | the output of §3, with `N` computed by the test |
+| `test_cc_workshop_installs_bubblewrap` | §5.1: under `cc` the workshop's `setup-base` hook holds `cc-sandbox.sh` (`bubblewrap`, `universal-ctags`, `poppler-utils`), before the harness snippet; under `rmf` and `fips` the hook is unchanged |
 | `test_cc_generation` | §3, §10.1: the manifest has `"driver": "cc"` and exactly the keys of a default run's; `commands` is `cc, ebios, time-loop`; `cc.md` present, `rmf.md` and `fips.md` absent; the skills, the scripts and `cc-specs/MANIFEST.tsv` present; no `specs/` |
 | `test_cc_implies_c` | §2: `--driver cc --harness none foo`, with no language option and no terminal, exits 0 with `language: c`; on a pseudo-terminal the language question is not asked |
 | `test_other_drivers_have_no_cc_command_or_corpus` | §10.1: a default run and a `fips` run have no `cc.md`, no `cc-specs/` and no `pre-push` hook, and do have the skills and the common scripts |
@@ -1513,7 +1554,7 @@ temporary directory, as T10 to T12 do.
 |---|---|
 | **T14**, the skills | the five `SKILL.md` and every reference file of §5.2 to §5.5 and §7.1 exist; each description has the sentence of §5.1; the statement of B.2 is verbatim in `cc7-sl/SKILL.md`, `report-format.md`, `cc-eal7/SKILL.md` and `cc.md`; `derived-methods.md` has the sentence of H.1 and one `###` heading per derived row; `cc.md` holds every reason of the hold table; each prompt file has `{{STAGE}}`, the sentence of §5.2 and no other `{{`; no file of the five skills exceeds 200 kB |
 | **T15**, the package data | §5.4: `dependencies-eal7.tsv` equals Appendix G; `workunits-eal7.tsv` has 210 rows, 176 and 34 by source (175, 1 and 34 in the case of §4.2), and 77, 51, 11, 36, 23 and 12 by class; `eal7-package.md` says six classes |
-| **T16**, the corpus | §4.2: the six ids, the columns, six sha256 cells of 64 hex digits, the `.gitignore`; with `text/CEM2022.txt` imported, the acceptance check, which skips otherwise (`.kb/fips-corpus.md` §3) |
+| **T16**, the corpus | §4.2: the six ids, the columns, six sha256 cells of 64 hex digits, the `.gitignore`; with `text/CEM2022.txt` imported, the acceptance check, which skips otherwise (`.kb/cc-corpus.md` §2) |
 | **T17**, the linter | §9 and Appendix I, on copies of the skeleton: every edit of I.2 to I.4, each printer on what the skeleton records, the transcripts of I.5; exit 2 without the reference files; `--phase R` with the phase-E files removed; the first campaign's situation (`test_T17_enforcement_not_wired_into_the_records`: the profile with `overlay_dir`, `tool_identity` and `oracles.wp` unset beside an overlay, a catalogue written for an older model, verdicts under ids that are no rows), which `--state`, the overlay mode and the evaluation mode must each report |
 | **T18**, the identity gate | §5.6, with a stub `frama-c` on `PATH`: the line and exit 0; unchanged by an edit of `README.md` or an added `.vo` file; `+UNKNOWN` without the installed stamp or without `frama-c`; `+DIRTY` when the stamp differs or `land_le_l` is absent |
 | **T19**, the time-loop | §7.2 and Appendix F: the `cc` column and the pointer sentence in both files; in `cc-cycle.md`, the mission question, "The deadline is the only stop", the push policy sentence, `--no-verify`, `core.hooksPath`, both hold states, thirteen departure rows and nineteen override rows |
@@ -1521,24 +1562,28 @@ temporary directory, as T10 to T12 do.
 | **T21**, the push guard | F.4 in scratch repositories: the hook's exit status for each state of `H6`; `--install` twice, over a foreign hook, and with `pre-push.chained` present; under a global `core.hooksPath`, a push from the main work tree and one from a linked worktree are refused; `--check` after the project moved; a directory inside another repository |
 | **T22**, the launcher | A.3 in a scratch repository, with a stub harness on `PATH` that writes a fixture transcript: the stage holds exactly the files of the role, taken from the pin and not from an edited working copy; the environment the stub sees; `status` for a running, an ended and a killed session; `collect` for `HELD`, for a breach (nothing copied out, a `breach:1` row) and twice (no second row); `no-skill-pin` without a commit |
 
-**Other levels.** Level 2: `tests/c/install-test.sh` gains **C2.7**, after
+**Other levels.** Level 2: `tests/c/install-test.sh` has **C2.7**, after
 C2.6: a third project with `--driver cc` exits 0, prints the `driver:` line
 and the counts, and its manifest has `driver` `cc` and no `fips_level`; C2.1
-and C2.6 take the new skill count. Level 3, tool level, no harness
-credential: **C3.I**, in the provisioned base container: generate a `cc`
-project, run `bin/fetch-sources.sh`, then `bin/framac-identity.sh` exits 0
-with neither `+UNKNOWN` nor `+DIRTY`. It needs the SDK of P2.
+and C2.6 take the new skill count. It also has **C2.8**, which this
+specification did not plan: the probe of the sandbox (`bin/cc-actor.sh
+sandbox`) runs and answers in the container, and the test reports the
+answer. Level 3, tool level, no harness credential: **C3.I**
+(`tests/c/identity-test.sh`), in the provisioned base container: generate a
+`cc` project, run `bin/fetch-sources.sh`, then `bin/framac-identity.sh`
+exits 0 with neither `+UNKNOWN` nor `+DIRTY`. It needs the SDK of P2.
 
-**Documents.** `README.md` at the repository root (the usage line, `:92`;
-the `cc` driver beside `fips`; a `cc-specs/` row in the layout table).
-`spec/auto-wp.md` and `spec/tests.md`, wherever they state the usage line,
-the manifest, the output, the counts (the Rust ones corrected), the
+**Documents.** Done: `README.md` at the repository root (the usage line,
+`:92`; the `cc` driver beside `fips`; a `cc-specs/` row in the layout
+table); `AGENTS.md` and `.kb/cc-corpus.md`; `sdks/README.md` and
+`sdks/frama-c-sdk/README.md` (the stamp file). Not done when the driver was
+merged: `spec/auto-wp.md` and `spec/tests.md`, wherever they state the usage
+line, the manifest, the output, the counts (the Rust ones corrected), the
 installed files and the tests T3, T5, T7, T14 to T22, C2.1, C2.6, C2.7 and
-C3.I. `AGENTS.md` and `.kb/cc-corpus.md`. `sdks/README.md` and
-`sdks/frama-c-sdk/README.md`: the stamp file. `spec/cc-driver-status.md`,
-written when the implementation lands, like `fips-driver-status.md`; it
-also takes the comparison of the two reference runs and the inconsistencies
-of the sources that fix no rule here.
+C2.8 (`spec/tests.md` had C3.I only). Not written: `spec/cc-driver-status.md`,
+the counterpart of `fips-driver-status.md`; it is also to take the
+comparison of the two reference runs and the inconsistencies of the sources
+that fix no rule here.
 
 ## 13. Scope of version 1, prerequisites and phasing
 
@@ -1550,8 +1595,8 @@ Three prerequisites are not code:
 - **P1, before step A: the manifest. Done.** The six published PDFs were
   obtained; their `sha256`, `pages` and `source_name`, the Part 2
   identifier (CCMB-2022-11-002) and the AVA_VAN.5-5 row are settled in §4.2.
-  Step A copies those values into `cc-specs/MANIFEST.tsv`. The PDFs are not
-  committed (`.kb/fips-corpus.md` §1).
+  `cc-specs/MANIFEST.tsv` holds those values. The PDFs are not committed
+  (`.kb/cc-corpus.md` §1).
 - **P2, after step A and before the driver is used in a workshop: the SDK.**
   Rebuild and publish `frama-c-sdk` on `latest/edge` from the tree that has
   the new `fetch-sources.sh` and `sdkcraft.yaml`. Until then
@@ -1581,14 +1626,19 @@ Three prerequisites are not code:
   A session of several hours, a `model-auditor` session and a Lean role
   under `opencode` remain uncaptured.
 
-The implementation lands in three steps. Each step leaves `make test` green,
-and a test is added in the step that delivers what it reads:
+The implementation was specified in three steps, each leaving `make test`
+green, with a test added in the step that delivers what it reads. All three
+are delivered and on `main`:
 
 | Step | Delivers | Tests added or changed in this step | Skills in a C project; Rust specified / installed | `*.sh` in a C project |
 |---|---|---|---|---|
 | A, the evaluation and the frame | `auto-wp.py` (§10.2); `cc-specs/`; `.kb/cc-corpus.md`; `cc-eal7`; `cc7-sl` with the skeleton; `bin/cc-lint.sh` with all its modes (`--barrier-log` with `--format calls` only), and the three C scripts; the stamp in `fetch-sources.sh` and in the install recipes; `/cc`, whole; the `time-loop` column, sentence and `cc-cycle.md`; the `sl-monitoring-sl` edit; the README | `TestCcDriver`, the commit test, T15 to T21, C2.7; T14 for the two skills, the command and `cc-cycle.md`; T3, T5, T7 and the count tests at this step's values | 25; 21 / 20 | 27 |
 | B, the cleanroom | `cleanroom-sl`; `bin/cc-actor.sh`; the two harness adapters of `--barrier-log` | T14 for `cleanroom-sl`; T22; the count tests | 26; 22 / 21 | 28 |
 | C, the enforcement | `lean-acsl-sl`, `lean-acsl-monitoring`; the edits of §11.1 | T14 complete; the count tests; C3.I once P2 is done | 28; 22 / 21 | 28 |
+
+The rest of this section describes the states between the steps. They no
+longer occur on `main`; the hold `missing-skill:<name>` remains for a project
+generated before a skill existed (§6.4).
 
 `cc.md` and the `cc` reading of `/time-loop` are complete from step A. What
 is missing before step C is reported, not hidden: phase 0 holds with
@@ -1628,7 +1678,7 @@ shows idle cycles and no push.
 | A monitor-only mode | `bin/cc-lint.sh --rollup` and the plain lint, from the shell |
 | Wording and statistics rules in the linter (the flag-rate band, retired words such as `PARTIAL`) | the monitor's report carries the flag-rate judgment |
 | Linting every `L#` and `O#` row | only the ruling behind a model change is checked (C-C14) |
-| OS-level isolation of the code-blind actors (a user or container per actor) | a session in a staging directory with a scrubbed environment, pinned prompts, the log and the breach gate |
+| OS-level isolation of the code-blind actors (a user or container per actor) | a session in a staging directory with a scrubbed environment, pinned prompts, the log and the breach gate; since the decision of 2026-12-09 (§17.1), inside a `bwrap` sandbox that holds the stage and no file of the project, with cap `R-SANDBOX` on a Lean role where the sandbox cannot be built. The network is not confined |
 | Code-blind sessions for the ST author and the SPM author | instructions and residual `R-ST` |
 | Re-pinning the baseline of a campaign | a pinned baseline is final; a changed source tree is a new prefix |
 | A leak check on commit subjects | checkpoint subjects are neutral (F.4) and the stage is outside every work tree |
@@ -1641,10 +1691,11 @@ shows idle cycles and no push.
 **Out of scope:** Rust (it needs step 1 on Rust source, a skill that
 transcribes Lean theorems to Pearlite with its own Gate Φ, and an identity
 gate for the Creusot toolchain; only step 3 is missing from the common
-layer); a mechanical bridge from Lean statements to ACSL; a check that an
-SFR identifier exists in Part 2; approval of the derived methods by anyone;
-a level-3 campaign test (§17.2, row 2); conversion of the evaluation
-directories of the two reference runs to the pinned formats.
+layer; `spec/cc-on-rust.md` is the plan); a mechanical bridge from Lean
+statements to ACSL; a check that an SFR identifier exists in Part 2;
+approval of the derived methods by anyone; a level-3 campaign test (§17.2,
+row 2); conversion of the evaluation directories of the two reference runs
+to the pinned formats.
 
 ## 15. Design decisions and rationale
 
@@ -1654,7 +1705,7 @@ their reason where they are specified.
 | # | Choice | Alternatives rejected, and why |
 |---|---|---|
 | 1 | The intent never comes from the code, and sources of intent are admitted by provenance (A.1, A.2) | *The extractor drafts the intent*: both inputs of the model would come from the implementation, and the Security Target drawn from them would fit the code by construction. *Always wait for a human*: it gives up unattended runs where the documentation states the intent; the human's judgment is kept as `H2` and its cap. *Admit by file type alone*: it admits what the campaign writes about the code, build files and generated pages. Cost: a code base without documentation gets no model until a person writes one page |
-| 2 | Everything but the command is installed for every driver (§10.1) | `copy_skills` and `install_tools` have no per-file filter (`auto-wp.py:317-330`, `354-383`), and the `time-loop` files name the `cc` skills in every project. A `DRIVER_SKILLS` filter adds a second mechanism and leaves a dangling reference |
+| 2 | Everything but the command is installed for every driver (§10.1) | `copy_skills` and `install_tools` have no per-file filter (`auto-wp.py:355-368`, `392-421`), and the `time-loop` files name the `cc` skills in every project. A `DRIVER_SKILLS` filter adds a second mechanism and leaves a dangling reference |
 | 3 | The roll-up never derives a FAIL, and every limit is a cap (B.5, C.3) | A FAIL that propagated would turn one FAIL in ALC into a FAIL of most of ADV, ATE and AVA with no finding against them. ALC_DVS.2-4 allows a PASS on documents but wants a decision not to visit the site taken "in consultation with the evaluation authority" (`lean-model/config/skills/cc-eal7/references/cem2022-evaluation-methodology.txt:12953-12970`); the process has no authority to consult, so `R-SITE` is a cap and not a convention of the evaluator |
 | 4 | One derived work unit per Part 3 element (§5.4) | It is the simplest denominator that cannot be passed vacuously. A decomposition modelled on the work units one level below is closer to what a scheme would write and is a larger authoring task |
 | 5 | New trusted items need a named row, not a human (F.3) | Requiring a `DECIDED` row for every new id stops the enforcement at each newly annotated unit, whose stubs are new rows by design. An idealization is still capped until a human accepts it |
@@ -1676,7 +1727,7 @@ to `spec/cc-driver-status.md`.
 | 1 | Steps 1 and 2 have no skill: they are described in prose (`lean-model/README.md`, "The method"; `lean-model/lean-story.md`). `formal-pouch/README.md` says the model had "Two sources only"; `lean-story.md` says its author also took "the Common Criteria reference texts". The architecture document has no record of its author, its inputs or an approval | the two step-1 files only (A.1); the barrier record (A.9) |
 | 2 | The roll-up rule. `cc7-sl/SKILL.md` §4, Gate D: a violation "forces the component to INCONCLUSIVE". `pouch-cc7/ETR-REV9.md` §3: "Only a FAIL dependency propagates FAIL", which the same report does not apply (ADV_IMP.2 depends on a FAIL and is INCONCLUSIVE) | the skill's rule (B.5) |
 | 3 | `cc7-sl/SKILL.md` makes the human's signature part of DONE, which no unattended run reaches | `LOOP-DONE` and `SIGNED` (§6.4) |
-| 4 | The templates' time-loop makes a push per cycle a standing request (`templates/c/skills/time-loop/SKILL.md:601-604`, `:610`, `:635`, `:878`, `:955`; `commands/time-loop.md:93-94`) and names a rest before the deadline among its failures. The reference loop's first standing gate is "Monotone coverage" (`lean-model/config/skills/time-loop/SKILL.md:107`), and it has no scope flag; the templates' `--dir` is not forwarded to the base command (`templates/c/commands/time-loop.md:32-33`, `:43-45`) | F.4, F.5; departures 12 and 13 (F.6) |
+| 4 | The templates' time-loop makes a push per cycle a standing request (`templates/c/skills/time-loop/SKILL.md:601-606`, `:612`, `:637`, `:880`, `:957`; `commands/time-loop.md:95-96`) and names a rest before the deadline among its failures. The reference loop's first standing gate is "Monotone coverage" (`lean-model/config/skills/time-loop/SKILL.md:107`), and it has no scope flag; the templates' `--dir` is not forwarded to the base command (`templates/c/commands/time-loop.md:34-35`, `:45-47`) | F.4, F.5; departures 12 and 13 (F.6) |
 | 5 | git reads hooks from `core.hooksPath` when it is set and then ignores `.git/hooks/` (git-config(1)); a relative value is resolved from the root of the work tree; `git init` copies hooks from `init.templateDir` (all checked in a scratch repository) | F.4, §10.2 |
 
 ## 17. Open points
@@ -1785,13 +1836,13 @@ text):
 | 1 | The prerequisites P2 and P3 (§13) | P1 is done (§4.2). P3 is done for `claude` (2026-12-09, §13); a Lean role under `opencode` is not captured. P2 is not done: who publishes the SDK, and whether its own tests should check the stamp, is not settled |
 | 2 | The level-3 target | a smoke test needs a code base of a few functions, with documentation that states one security property that can be written in Lean and enforced by WP, so that all five phases of `/cc` complete in hours. None is chosen |
 | 3 | The launch options and the transcripts | captured (P3, `tests/fixtures/cc-actor/`): the rows of A.3 work together and the session writes its product; `env -i` with `HOME` keeps the `claude` login; under OpenCode the account's default model can be refused. **Captured on 2026-12-09 in a workshop (`tests/fixtures/cc-actor-workshop/`)**: `lake`, `lean` and `lean-lsp` run in the sandbox, and a `model-author` session with the real prompt ends `HELD`; a workshop logs `claude` in by `CLAUDE_CODE_OAUTH_TOKEN` alone, which `env -i` dropped (now passed, never recorded); a `Bash` call over 30 s writes `tool_progress` and two `system` task events (now read); `acceptEdits` runs commands outside the list and `dontAsk` refuses them, but for the harness's own read-only commands (decision A, §17.1); `lean-lsp` serves only files of the Lean project under `model/` (the prompts say so). Not verified: a file tool aimed outside the stage under `dontAsk`, sessions of hours, a `model-auditor` session, a Lean role under OpenCode, and the OpenCode user-level MCP servers next to the stage's `opencode.json` |
-| 4 | What a headless session still loads | the user-level instruction and memory files of the harness (for example `~/.claude/CLAUDE.md`), and under OpenCode the user-level MCP servers. A campaign agent that wrote to them would defeat the barrier unseen. The skills forbid it; the log shows a call of a server that is not allowed; nothing else enforces it |
+| 4 | What a headless session still loads | the user-level instruction and memory files of the harness (for example `~/.claude/CLAUDE.md`), and under OpenCode the user-level MCP servers. A campaign agent that wrote to them would defeat the barrier unseen. The skills forbid it, and the log shows a call of a server that is not allowed. Since the decisions of 2026-12-09 (§17.1): in the sandbox these files are not exposed to the session; without it `start` records each one, and the record caps the verdict (`R-USERFILES`). Which of them a given launch really loads was never observed |
 | 5 | Three numbers are guesses | three rejections of the outline, three attempts of the intent author, 60 minutes without output before a session counts as dead. The screener has not seen the code: it cannot tell whether a description is accurate; a wrong one is found later, by step 3 |
 | 6 | Documentation that restates the code | a README written after the code can describe a defect as a feature. The barrier rule is about who writes the intent, not about how good the source is; decision `H2` and its cap are where a person judges that. The markers that exclude generated pages (A.2) are a short list |
 | 7 | A weakened model is listed, not detected | `changed-modules:` and the `O#` row of a promotion show a human what changed. Nothing decides mechanically that a theorem became weaker |
 | 8 | Should a pending Gate Φ cap a component? | `H5` not decided adds the residual `R-PHI` and caps nothing. A cap on ADV_IMP.2 and the formal-correspondence elements would be the rigorous reading; it would also make most of ADV INCONCLUSIVE in every unattended run |
 | 9 | The ST author and the SPM author | barriered by instruction, with residual `R-ST`. Launching them as code-blind sessions is the first addition to consider after version 1 |
-| 10 | The function list | `ctags` is given as an example. The tool, and its presence in the generated workshop, is to be fixed at implementation |
+| 10 | The function list | settled: Universal Ctags, `ctags -x --languages=C --map-C=+.h --kinds-C=f -R` (`cc.md`, phase 1), which the `setup-base` hook of a `cc` workshop installs (§5.1). Where it is absent, `cc.md` asks for an equivalent mechanical extraction, never Author A |
 | 11 | Records are read from the working tree | `H6`, the `human:` rows, the barrier logs and the launch records are checked where an agent can edit them. Listing the human rows at each run and each handoff makes a false one visible; binding them to a signed commit would make it hard |
 | 12 | A moved project under a global hooks path | until `--install` runs again git runs no hook (F.4); only the loop's own rule then keeps it from pushing |
 
@@ -2190,9 +2241,9 @@ and `AUDIT.md`.
 object per line: `{"tool": <name>, "paths": [<the path-typed parameters>],
 "command": <the command string of a shell tool, or null>, "mcp": <the
 server of an MCP tool, or null>, "web": <true for a web tool>, "denied":
-<true when the harness refused the call>}`. The text a
-tool writes or searches for (the content of a file, the old and new strings
-of an edit, a pattern) is not a path and is not scanned: Lean comments
+<true when the harness refused the call>}`. The text a tool writes or
+searches for (the content of a file, the old and new strings of an edit, a
+pattern) is not a path and is not scanned: Lean comments
 (`/-`, `/--`) and division are ordinary content.
 
 The two adapters, written from the captured sessions of
@@ -2332,7 +2383,8 @@ barrier file (`cleanroom` is then `NOT-ATTESTED`); `overlay_dir` may be
 `null` until step 3 has started, that is, while `PREFIX-acsl/` does not
 exist, and `tool_identity` until a phase that needs Frama-C has run, but
 not once a ledger of the overlay has a row; `oracles.wp` is not empty once
-`verdicts.tsv` has a `VERIFIED` row (rule C-C0). `corpus_missing` lists manifest ids, possibly none.
+`verdicts.tsv` has a `VERIFIED` row (rule C-C0). `corpus_missing` lists
+manifest ids, possibly none.
 Each entry of `oracles` has an `id`, unique in its plane, and the command
 that re-runs it from the project root. `cleanroom` and `corpus_missing` are
 pasted from `bin/cc-lint.sh --state PREFIX`.
@@ -2990,8 +3042,9 @@ that the main work tree and every linked worktree share.
   directory git reads hooks from is `HOOKS` and `HOOKS/pre-push` is
   executable and holds the guard line with the current `ROOT`; otherwise it
   prints `push-guard: INEFFECTIVE (<why>)` and exits 1. Without a
-  repository of its own it prints `push-guard: NO-REPOSITORY` and exits 0. A project that was moved
-  is `INEFFECTIVE` until `--install` runs again. Until then, when
+  repository of its own it prints `push-guard: NO-REPOSITORY` and exits 0.
+  A project that was moved is `INEFFECTIVE` until `--install` runs again.
+  Until then, when
   `core.hooksPath` had been set, it names a directory that no longer exists
   and git runs no hook at all (tested); otherwise the old hook fails and
   git refuses the push.
@@ -3294,9 +3347,9 @@ empty file (`UNVERIFIED`).
 The two harness adapters are tested in step B on the captured transcripts
 of `tests/fixtures/cc-actor/` (its README lists what each one shows): each
 must reduce to calls, and with project root `/home/user/project` give
-`leak project-path`; `screener-tools-list.jsonl`, `author-tools-list.jsonl` and
-`confined.jsonl` give no
-other breach line once the probe server is passed as `--mcp`; a `tool` line
+`leak project-path`; `screener-tools-list.jsonl`,
+`author-tools-list.jsonl` and `confined.jsonl` give no other breach line
+once the probe server is passed as `--mcp`; a `tool` line
 for `ListAgents` in `screener-spec-row.jsonl` and `author-outside.jsonl`;
 an `outside` line for the read in `unconfined.jsonl`; `denied` lines for
 the refused calls.

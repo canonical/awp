@@ -173,8 +173,9 @@ change; the skills' examples and their C wording do.
 
 ### 3.6 `/time-loop`
 
-The Rust `time-loop` has no driver table yet. It needs the `cc` cycle the
-C one has (`references/cc-cycle.md`), with the Rust phase 3.
+The Rust `time-loop` has a driver table for `rmf` and `fips` only. It needs
+a `cc` column and the `cc` cycle the C one has (`references/cc-cycle.md`),
+with the Rust phase 3.
 
 ### 3.7 Tests
 
@@ -196,8 +197,8 @@ and one real campaign on a small crate.
 3. **The cleanroom on Rust** (§3.2): `bin/rust-functions.sh` over
    `rustdoc` JSON and the key format, rules C-O3 and C-O5, the intent
    sources. Moving `/cc` to the common layer with its language section
-   (§3.1) belongs to step 2, since the evaluation needs it first. Phases 1 and 2 then run on a
-   Rust crate.
+   (§3.1) belongs to step 2, since the evaluation needs it first. Phases 1
+   and 2 then run on a Rust crate.
 4. **Enforcement** (§3.4): `lean-creusot-sl`, `lean-creusot-monitoring`,
    the obligation kinds, Gate Φ, the identity gate and its SDK stamp.
 5. **A first campaign** on a small crate with a documented security

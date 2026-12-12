@@ -1,5 +1,15 @@
 # Review of `workshop-autowp-rust-base-spec.md` (2026-10-31)
 
+*Historical record, noted on 2026-12-12: this review was written on
+2026-10-31 and committed on 2026-11-05. It describes the first draft of the
+spec and the repository as they were then; its findings are integrated in
+the spec. The SDKs were renamed on 2026-11-05 (`autowp-framac` to
+`frama-c-sdk`, `autowp-rocq` to `rocq`, `autowp-lean` to `lean`,
+`autowp-creusot` to `creusot`), so the `autowp-*` names, paths and
+variables below are those of that date. The step numbers of §3 are those
+of the draft: the spec has gained a step since, and its prune is now
+step 7.*
+
 Reviewed against: the Creusot checkout at `f15b98593980ce264a681a275b204891d03e9608`
 (`/home/fabrice/git/creusot`, read-only), `templates/rust/skills/creusot/references/install.md`,
 `tests/rust/provision.sh`, `auto-wp.md` §4.3.5–4.3.6, `/home/fabrice/git/use-creusot/`,

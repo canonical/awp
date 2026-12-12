@@ -19,6 +19,7 @@ According to Alt-Ergo's `LICENSE.md` at tag `v2.6.4`
   and Frama-C's WP set-up expect 2.6.
 
 The SDKs get Alt-Ergo as follows:
+
 - `creusot`: the binary `alt-ergo-v2.6.4-x86_64-linux-musl` from
   GitHub, which Creusot's installer downloads and checks against its
   sha256.
@@ -35,7 +36,8 @@ only".
 2. If it does, which notice is required: in the SDK description, in the
    store listing, or shown to the user at install time?
 3. If it does not, is the expected answer to publish without Alt-Ergo and
-   let users install it themselves? Z3, CVC4 and CVC5 remain in the SDKs.
+   let users install it themselves? Z3 remains in both SDKs, and CVC4 and
+   CVC5 in `creusot`.
 4. Does Canonical, or the Workshop team, have an arrangement with
    OCamlPro, such as Alt-Ergo Club membership?
 

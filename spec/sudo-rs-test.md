@@ -5,8 +5,13 @@ security-relevant crate: [sudo-rs](https://github.com/trifectatechfoundation/sud
 the memory-safe reimplementation of `sudo` and `su`. It is the Rust
 counterpart of `gzip-test.md`: a level 3 test in the sense of `tests.md` §2.
 It costs a few hours of the Claude subscription, needs the Claude token, and
-is run by hand: `tests/rust/sudo-rs-test.sh`. Written 2026-11-05; only its
-setup has run (§7).
+is run by hand: `tests/rust/sudo-rs-test.sh`. Written 2026-11-05; §7 records
+the runs up to 2026-11-06.
+
+**Historical record.** The text describes the test as it was on 2026-11-06
+and is not updated. Since then the Rust layer has its own `/time-loop`
+(`auto-wp.md` §4.3.7 step 5), and the test types `/time-loop sudo-rs <hours>`
+instead of the plain request of §3. `creusot-launch` is still not written.
 
 ## 1. What the test does
 
@@ -120,8 +125,8 @@ once as shipped (INFO), so a build failure caused by the environment is told
 apart from one caused by the overlay. It builds a throwaway copy
 (`/tmp/sudors-baseline`), not `sudo-rs/` itself: the `creusot` SDK sets a
 global `[patch]` for `creusot-std`, and with it any `cargo` command in the
-crate appends `[[patch.unused]]` to `Cargo.lock` (seen 2026-11-06, §7). `SETUP_ONLY=1` stops after S.0 (and
-W.1–W.3), without the token.
+crate appends `[[patch.unused]]` to `Cargo.lock` (seen 2026-11-06, §7).
+`SETUP_ONLY=1` stops after S.0 (and W.1–W.3), without the token.
 
 ## 5. Checks
 
@@ -145,8 +150,9 @@ Creusot's view of a crate full of FFI.
 
 1. **Budget, and nothing to keep the session going.** With
    `SUDORS_HOURS=6` the agent ended its turn after 2 h 34 min (10:46 to
-   13:20 UTC), and the test stopped it about 30 idle minutes later (§7): without a `/time-loop` for
-   Rust nothing re-invokes the session until the budget is spent. A larger
+   13:20 UTC), and the test stopped it about 30 idle minutes later (§7):
+   without a `/time-loop` for Rust nothing re-invokes the session until the
+   budget is spent. A larger
    budget does not help until `creusot-launch` and a Rust `time-loop` exist
    (`auto-wp.md` §4.3.7), or the request asks for a heartbeat explicitly.
    Since 2026-11-06 it does (§3): with the 96-hour default, the request
@@ -213,5 +219,5 @@ Creusot's view of a crate full of FFI.
     `dynamic_fill` can loop forever or panic.
   - Not attempted: most `ast.rs` parsers and the `Hostname`, `Meta`,
     `Username` tokens. The agent worked 2 h 34 min of the 6 hours (task
-    typed 10:46, report written and turn ended 13:20 UTC); the test as a whole,
-    from W.1 to the cleanup, took 3 h 34 min (§6 point 1).
+    typed 10:46, report written and turn ended 13:20 UTC); the test as a
+    whole, from W.1 to the cleanup, took 3 h 34 min (§6 point 1).

@@ -5,7 +5,11 @@ pre-loaded with the agent configuration (skills and slash commands) needed to
 drive a formal-verification campaign on C or Rust code. The configuration is
 modelled on `../use-frama-c/config/` (C) and `../use-creusot/config/` (Rust).
 
-Version described: **0.9.0** (0.9.0: `--driver fips` installs the FIPS 140-3
+Version described: **0.10.0** (0.10.0: `--driver cc`, the cleanroom then the
+Common Criteria EAL7-ready process, specified in
+[`cc-driver-impl.md`](cc-driver-impl.md); this file states only what the
+driver changes in the command line, the output and the installed files.
+0.9.0: `--driver fips` installs the FIPS 140-3
 corpus `specs/`, [`fips-corpus-spec.md`](fips-corpus-spec.md); no PDF ships in
 `templates/` any more). Missing language, harness and directory are
 completed interactively as specified in [`interactive-mode.md`](interactive-mode.md);
@@ -24,8 +28,8 @@ own `/time-loop` command and `time-loop` skill (§4.3.7 step 5), so
 `commands` is `time-loop` under `--rust`. Compared with 0.4.0, the campaign driver of
 `fips-skill-spec.md` is implemented: `--driver rmf|fips` and `--level` choose
 which skill drives the campaign (`/rmf` or `/fips`), the manifest records
-`driver` and `fips_level`, `templates/common/tools/` gains
-`bin/fips-lint.sh` (the vendored `NIST.FIPS.140-3.pdf` of 0.4.0 to 0.8.0 is
+`driver` and `fips_level`, `templates/c/tools/` gains
+`bin/fips-lint.sh` (the vendored `NIST.FIPS.140-3.pdf` of 0.5.0 to 0.8.0 is
 replaced in 0.9.0 by the `specs/` corpus, installed under `--driver fips`
 only, [`fips-corpus-spec.md`](fips-corpus-spec.md)), the `time-loop` skill and command read the driver through their
 table, and `bin/crosswalk-gen.sh` and `bin/ledger-ratchet.sh` learn the FIPS
@@ -46,7 +50,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 ## 1. Command line
 
 ```
-./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips] [--level 1|2|3|4]
+./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--harness claude|opencode|copilot|none]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
@@ -54,9 +58,9 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 
 | Argument           | Meaning                                                                  |
 |--------------------|--------------------------------------------------------------------------|
-| `--c`              | Install the C configuration (Frama-C/WP). No default; language is asked interactively when omitted and stdin and stderr are terminals. |
+| `--c`              | Install the C configuration (Frama-C/WP). No default; language is asked interactively when omitted and stdin and stderr are terminals. `--driver cc` implies it. |
 | `--rust`           | Install the Rust configuration (Creusot).                                |
-| `--driver`         | Which skill drives the campaign: `rmf` (NIST RMF, the default) or `fips` (FIPS 140-3). Each driver installs its own campaign command (`/rmf` or `/fips`); both skills, both linters and the vendored PDF are installed whatever the driver (§4.1). |
+| `--driver`         | Which skill drives the campaign: `rmf` (NIST RMF, the default), `fips` (FIPS 140-3) or `cc` (the cleanroom, then the Common Criteria EAL7-ready process; a C driver, [`cc-driver-impl.md`](cc-driver-impl.md)). Each driver installs its own campaign command (`/rmf`, `/fips` or `/cc`); the skills of the three drivers, and the linters of the project's layers, are installed whatever the driver (§4.1, §4.2.1). A corpus is installed for its driver only: `specs/` under `fips`, `cc-specs/` under `cc` (§3.6). |
 | `--level`          | The target FIPS 140-3 security level, 1–4. Required with `--driver fips` and refused otherwise — Ann. 7 says the level "must be chosen", so there is no default. |
 | `--harness`        | Which agent harness the project is generated for: `claude`, `opencode`, `copilot` (manual use only) or `none`. No default; asked interactively when omitted and stdin and stderr are terminals. It selects the README's harness and what Workshop installs. `none` installs no harness: the user installs one by hand (§1.1). |
 | `--local-inference` | Only with `--harness opencode`: point OpenCode at a local OpenAI-compatible inference server instead of a cloud provider (§1.2). Asked interactively when neither spelling is given; off when it cannot be asked. |
@@ -65,6 +69,9 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 | `<directory-name>` | Path of the project directory to create, asked interactively when omitted and stdin and stderr are terminals. Relative paths resolve against the current working directory. |
 
 - `--c` and `--rust` are mutually exclusive; giving both is a usage error.
+- `--driver cc` with `--rust` is a usage error. With neither language option
+  it sets the language to C, which is then neither asked nor reported as
+  missing (`cc-driver-impl.md` §2).
 - `--driver fips` without `--level` is a usage error; `--level` without
   `--driver fips` is a usage error; `--level` outside 1–4 is a usage error
   (exit 2, nothing created).
@@ -109,7 +116,7 @@ generated files say so and, where possible, install it.
 
 | Value | Meaning |
 |---|---|
-| `claude` | Claude Code; selects its install, login and launch instructions. No harness is the default. |
+| `claude` | Claude Code; selects its install, login and launch instructions. There is no default harness. |
 | `opencode` | OpenCode (`choose-harness.md` §2). |
 | `copilot` | Install GitHub Copilot CLI and document manual login and supervised tasks. Automated campaigns remain gated (`choose-harness.md` §5). |
 | `none` | No harness. The project is the same, the README gives no harness install or start line, and the Workshop definition installs nothing: **the user installs a harness by hand inside the workshop** (`workshop shell`) and starts it in `tmux`. |
@@ -143,7 +150,10 @@ once in `config/` whatever the harness.
    actual generated Workshop launch remains **unverified**. The README's
    conditional install step remains the fallback. Copilot uses its standalone
    installer with `PREFIX=/usr/local`, without Node or login; it skips an
-   existing binary and checks `copilot --version`.
+   existing binary and checks `copilot --version`. For the same three values
+   the program also appends `mcp-register.sh` to `setup-project`: at launch
+   it registers the MCP servers of the mounted SDKs with the harness
+   (§3.7.1).
 4. **The output** (§3.6) gains the line `  harness:  <value>`.
 
 The harness is not asked to authenticate at generation time: no credential is
@@ -179,10 +189,13 @@ without a harness snippet; each of the other values produces a `setup-base`
 with its snippet and the selected harness's instructions. Copilot's README
 explicitly marks the unattended campaign instructions as unsupported,
 keeps approval prompts enabled, and documents `copilot login --device-code`.
-`HARNESS=copilot` still fails in the test drivers. A level 3
-check launches a generated workshop for each of `claude` and `opencode` and
-confirms the harness is on the `workshop` user's `PATH` (the **unverified**
-point of item 3), and one for `none` that confirms none of them is.
+`HARNESS=copilot` still fails in the test drivers. Not written yet: a
+level 3 check that launches a generated workshop for each of `claude` and
+`opencode` and confirms the harness is on the `workshop` user's `PATH` (the
+**unverified** point of item 3), and one for `none` that confirms none of
+them is. Today `ws_install_harness` (`tests/lib/workshop.sh`) only reports a
+harness the workshop already installed, and otherwise installs it as step 2
+of the README does.
 
 ### 1.2 `--local-inference` — OpenCode against a local model
 
@@ -258,7 +271,7 @@ can be created; the fix is to write it and run `workshop refresh`.
 
 **What changes with the value.** Under `--no-local-inference`, nothing: the
 generated tree is byte-identical to one produced before this option existed,
-which `1.2.1` tests directly. Under `--local-inference`:
+which §1.2.1 tests directly. Under `--local-inference`:
 
 1. **`config/auto-wp.json`** records `"local_inference": true` (§3.2).
 2. **The Workshop definition.** A second snippet,
@@ -295,7 +308,8 @@ which `1.2.1` tests directly. Under `--local-inference`:
 **What the written configuration says, and why.** Each setting answers a
 failure mode of a single-slot local runner observed in an Ollama server log,
 or a measured cost of a 96-hour campaign against one (the figures are from
-`mac-optim.md` and the 2026-11-24 session logs):
+`mac-optim.md`, a note that is not in this repository, and the 2026-11-24
+session logs):
 
 | Setting | Reason |
 |---|---|
@@ -337,8 +351,9 @@ generated README names `OLLAMA_CONTEXT_LENGTH` for the first and gives both
 `tests/test_auto_wp.py` gains, for both languages: `--no-local-inference` and
 the flagless default leave `setup-base` byte-identical to the template plus
 `opencode.sh` and record `"local_inference": false`; `--local-inference`
-appends the second snippet after the harness's, keeps the hook valid under
-`bash -n`, and records `true`; either option under another harness, or
+leaves `setup-base` the same, appends the second snippet to `setup-project`
+(after the template's byobu hook and before the MCP registration), keeps both
+hooks valid under `bash -n`, and records `true`; either option under another harness, or
 without `--harness`, exits 2 and creates nothing; the two spellings exclude
 each other; the other harnesses record no `local_inference` key at all. The
 snippet itself is executed against a throw-away home: with a
@@ -387,7 +402,7 @@ file, so no combination of the optional keys can produce invalid JSON.
    `.opencode/skills`, `.opencode/commands`, a
    `.claude` or `.opencode` that is not a directory, `.workshop/autowp.yaml`,
    `.workshop/autowp-packages`, or a `.workshop` that is not a directory
-   (the list `RESERVED` in the program). An existing `.claude/` or
+   (the lists `RESERVED` and `REUSED_DIRS` in the program). An existing `.claude/` or
    `.opencode/` directory is
    fine (it often holds settings) and is reused; so is an existing
    `.workshop/` directory (a checkout that already has workshops of its own,
@@ -450,7 +465,7 @@ Symbolic links in the templates are copied as links.
 ```json
 {
   "language": "c",
-  "auto_wp_version": "0.6.0",
+  "auto_wp_version": "0.10.0",
   "driver": "fips",
   "fips_level": 3,
   "harness": "claude",
@@ -466,11 +481,12 @@ Symbolic links in the templates are copied as links.
 `false` unless `--local-inference` was given or the question was answered
 yes. `created` is the UTC time of the run in ISO 8601. `skills` and `commands` are
 sorted lists of the names actually installed. `driver` is `rmf` (the
-default) or `fips`; `fips_level` is present only under `fips` and is the
+default), `fips` or `cc`; `fips_level` is present only under `fips` and is the
 single place the target level is stored — `fips-sl`, `/fips` and
-`bin/fips-lint.sh` read it from there. Under `--driver rmf` the commands list
-is `ebios, rmf, time-loop` (C), under `--driver fips` it is `ebios, fips,
-time-loop`; with `--rust` it is `time-loop` under both drivers (the Rust
+`bin/fips-lint.sh` read it from there. `cc` adds no key. Under `--driver rmf`
+the commands list is `ebios, rmf, time-loop` (C), under `--driver fips` it is
+`ebios, fips, time-loop`, and under `--driver cc` it is `cc, ebios,
+time-loop`; with `--rust` it is `time-loop` under `rmf` and `fips` (the Rust
 `time-loop` reads the driver to pick the risk study, §4.3.7 step 5).
 
 ### 3.3 Harness wiring
@@ -508,23 +524,32 @@ placeholders in it and changes nothing else:
 |---|---|
 | `{{DIR}}` | `Path(<directory-name>).resolve().name`, so `foobar`, `foobar/` and `./foobar` all give `foobar`, and `.` gives the name of the current directory |
 | `{{LANGUAGE}}` | `C (Frama-C/WP)` or `Rust (Creusot)` |
-| `{{DRIVER}}` | `rmf` or `fips` |
-| `{{FEEDBACK}}` | `monitor-feedback` or `fips-feedback` |
-| `{{DRIVER_LINE}}` | `Risk study: NIST RMF (rmf-sl).`, or `Requirement study: FIPS 140-3, security level N (fips-sl).` |
+| `{{DRIVER}}` | `rmf`, `fips` or `cc` |
+| `{{FEEDBACK}}` | `monitor-feedback`, `fips-feedback` or `cc-feedback` |
+| `{{DRIVER_LINE}}` | `Risk study: NIST RMF (rmf-sl).`, or `Requirement study: FIPS 140-3, security level N (fips-sl).`, or, under `cc`, the evaluation line of `cc-driver-impl.md` §11.3 |
+| `{{CC_NOTE}}` (C README only) | empty under `rmf` and `fips`; under `cc`, the paragraph of `cc-driver-impl.md` §11.3, which lists the file names of a `cc` campaign |
 | `{{HARNESS}}` (0.7.0) | Display name of the selected harness, or `a manually installed harness` |
 | `{{HARNESS_INSTALL}}`, `{{HARNESS_START}}` | Selected install fallback and start commands; empty under `none` |
 | `{{HARNESS_LOGIN}}`, `{{HARNESS_HOST}}` | Selected authentication/manual-install guidance and host permission warning (§1.1) |
+| `{{HARNESS_CAMPAIGN_NOTE}}` | Copilot-only warning that the remaining automated campaign instructions do not apply; directs the user to supervised language-skill tasks. Empty for other choices. |
 
-The five `{{HARNESS…}}` values are **not in the program**: each harness's
+The five `{{HARNESS…}}` values of the two rows before the last are **not in
+the program**: each harness's
 prose is a template of its own, `templates/common/harness/<harness>.readme.md`,
 beside the install snippet it goes with (§4.1). `write_readme` reads one and,
 under `--local-inference`, overlays `opencode-local-inference.readme.md` on top of
 it — which is why that option replaces the login paragraph rather than adding
 to it (§1.2, item 3).
-| `{{HARNESS_CAMPAIGN_NOTE}}` | Copilot-only warning that the remaining automated campaign instructions do not apply; directs the user to supervised language-skill tasks. Empty for other choices. |
-| `{{DRIVER_NOTE}}` | empty under `rmf`; under `fips`, the sentence pointing at `/time-loop grub 72 --dir=grub-core/lib/libgcrypt` (GRUB as a whole is not a module; its crypto library is) |
 
-**Content of the C README** (`--c`, or no flag). In this order:
+One sentence is inserted by the program, not substituted for a placeholder,
+right after the quick-start command of the C README: under `fips`, the
+sentence pointing at `/time-loop grub 72 --dir=grub-core/lib/libgcrypt` (GRUB
+as a whole is not a module; its crypto library is; `fips-skill-spec.md`
+§7.3); under `cc`, the sentence saying that EAL7 is only tractable for a
+small, security-focused code base (`cc-driver-impl.md` §11.3). Under `rmf`
+nothing is inserted.
+
+**Content of the C README** (`--c`). In this order:
 
 The examples below show the default Claude form. Since 0.7.0 the harness
 paragraphs and commands are rendered for the selected value as §1.1
@@ -562,12 +587,14 @@ not depend on the selection.
    back to the run, the command that removes the container. The README
    does not repeat the `/time-loop grub 72` explanation per way.
 
-   Status (2026-11-05): C is the quick start verified on the dates its
-   notes give. A and B are design: the SDKs they rely on are built and
-   tested (§4.5), but no generated project has yet been launched from its
-   `.workshop/autowp.yaml`, and the README must not claim otherwise. The
-   facts of B that were observed on a Mac are dated below; the rest is to
-   be verified (§7).
+   Status: C is the quick start verified on the dates its notes give. A
+   was first run on 2026-11-06: generated `--c` and `--rust` projects were
+   launched from their `.workshop/autowp.yaml` with every SDK from the
+   Store, reached `ready` and ran campaigns (`gzip-test.md` §7.3,
+   `sudo-rs-test.md` §7). B is design: the SDKs it relies on are built
+   (§4.5), but no generated project has been launched in a Multipass VM,
+   and the README must not claim otherwise. The facts of B that were
+   observed on a Mac are dated below; the rest is to be verified (§7).
 
    **2A. Workshop (Linux).**
 
@@ -624,8 +651,8 @@ not depend on the selection.
       opam switch is read-only; `bin/fetch-sources.sh` stays, and in a
       workshop, where `FRAMA_C_SDK_SRC` is set, it links `framac-src` to the
       SDK's patched Frama-C sources instead of downloading the archive, and
-      still clones `macsl/` (§4.5 item 1, written but not yet run in a
-      workshop). The login paragraph (URL and
+      still clones `macsl/` (§4.5 item 1, checked in a workshop on
+      2026-11-05, `gzip-test.md` §7.3). The login paragraph (URL and
       code, never copy `~/.claude/.credentials.json`) is the same as in C.
       One line says that Alt-Ergo, bundled in the Frama-C and Creusot SDKs,
       is under the OCamlPro Non-Commercial Purpose License (research use
@@ -720,8 +747,8 @@ not depend on the selection.
       project from its own path, takes `CT` and `NET` from the environment,
       stops if the container already exists, and the README lists what it
       does in five bullets (network, container, mount, packages, AppArmor).
-      The Rust README, whose project has no `bin/`, gives the same commands
-      inline. The commands: starting in `foobar`, the directory of the
+      The Rust README, whose project has no `bin/launch_lxc.sh`, gives the
+      same commands inline. The commands: starting in `foobar`, the directory of the
       README, `cd ..` (the mount line uses `$PWD/foobar`, and running it from
       inside `foobar` fails with "Missing source path", seen
       2026-10-30); set
@@ -862,7 +889,8 @@ not depend on the selection.
      `/opt/frama-c-sdk`, with `frama-c`, `why3`, `alt-ergo` and `z3` on
      `PATH` and the variables `FRAMA_C_SDK_SWITCH`, `FRAMA_C_SDK_MACSL`,
      `FRAMA_C_SDK_SRC` set; `frama-c-launch` accepts it on its first run
-     (§4.5 item 2, written but not yet run in a workshop). With C,
+     (§4.5 item 2; campaigns have run in a workshop since 2026-11-06,
+     `gzip-test.md` §7.3). With C,
      `frama-c-launch` checks the toolchain on the
      first run and builds it from `framac-src/` (fetched with
      `frama-c-patches/` applied) if it is missing.
@@ -933,13 +961,13 @@ differences:
   with C the Creusot checkout must stay where it was installed from (§4.3.6). No
   `use-frama-c` checkout is needed. The optional
   `~/.local-llm-machine-ip.txt` line is the same as for C.
-- *What is in this directory.* `bin/` holds the six common-layer tools
-  (`rmf-lint.sh`, `heavy`, `mem-watchdog`, `time-loop-watchdog.py`, `ledger`
-  and `check-delivery`, §4.1),
+- *What is in this directory.* `bin/` holds the eight common-layer tools
+  (`rmf-lint.sh`, `heavy`, `mem-watchdog`, `time-loop-watchdog.py`, `ledger`,
+  `check-delivery`, `cc-lint.sh` and `cc-actor.sh`, §4.1),
   run from the project root, and, under `--driver fips`, the project root
   holds `specs/` (§3.6); `.workshop/` as for C, with
-  `autowp-packages/hooks/setup-base` holding only `tmux` and `curl` and a
-  comment where to add the crate's own apt packages (§3.7.2).
+  `autowp-packages/hooks/setup-base` holding only `byobu`, `tmux` and `curl`
+  and a comment where to add the crate's own apt packages (§3.7.2).
 - One extra line says that the generated directory should not be inside a
   Cargo project, and that the crate is cloned next to its overlay, not under
   it. The reason (`cargo creusot new` writes `why3find.json` next to a parent
@@ -975,8 +1003,8 @@ project must be a git repository.
   output says `git     <dir> is already a git repository; nothing staged or
   committed` and the generated files are left for its owner to commit.
 - If `git` is not on the `PATH`, the program prints
-  `warning: git not found; run 'git init' in foobar before /time-loop` on
-  stderr and still succeeds.
+  `warning: git not found; run 'git init -b main' in foobar before /time-loop`
+  on stderr and still succeeds.
 
 **The initial commit.** `git add -A` then one commit, reported as
 `git     committed <dir> (<n> files) on main`. The campaign's own history then
@@ -994,15 +1022,17 @@ watchdog's runtime files out, and under `--driver fips` the corpus's
 `specs/.gitignore` keeps every document out — only `MANIFEST.tsv`,
 `README.md`, `import-specs.py` and that `.gitignore` are tracked
 (`.kb/fips-corpus.md` §1, a rule a commit step must not be the thing that
-breaks). The seeded `.local-llm-machine-ip.txt` (§3.8) is committed:
-`tests.md` §5.2 records that it is not a secret.
+breaks). `cc-specs/.gitignore` does the same under `--driver cc`
+(`.kb/cc-corpus.md` §1). The seeded `.local-llm-machine-ip.txt` (§3.8) is
+committed: `tests.md` §7.4 records that it is not a secret.
 
 A failing commit is a **warning**, not an error: the project is generated and
 staged either way, and the usual cause is a machine with no configured
 `user.name` and `user.email`, which the user fixes in one command and commits
 by hand. The message says so.
 
-Tests: for all four language × driver combinations, exactly one commit, a
+Tests: for the five accepted language × driver combinations (`cc` is C
+only), exactly one commit, a
 clean `git status` afterwards, and a message naming the version, language and
 driver (with the level under `fips`); no corpus document and no ignored path
 is ever tracked; a project generated inside another work tree has its own
@@ -1022,7 +1052,7 @@ generation still exits 0, warns on stderr, and leaves the tree staged.
   created foobar/config (language: c)
     driver:   rmf
     harness:  claude
-    skills:   23
+    skills:   28
     commands: 3
   copied  foobar/.gitignore
   copied  foobar/bin
@@ -1030,34 +1060,41 @@ generation still exits 0, warns on stderr, and leaves the tree staged.
   copied  foobar/framac-gold
   copied  foobar/no-ceiling.md
   copied  foobar/.workshop (workshop: autowp)
-  linked  foobar/.agents           -> config
-  linked  foobar/.claude/skills    -> ../config/skills
-  linked  foobar/.claude/commands  -> ../config/commands
-  linked  foobar/.opencode/skills  -> ../config/skills
+  linked  foobar/.agents            -> config
+  linked  foobar/.claude/skills     -> ../config/skills
+  linked  foobar/.claude/commands   -> ../config/commands
+  linked  foobar/.opencode/skills   -> ../config/skills
   linked  foobar/.opencode/commands -> ../config/commands
   wrote   foobar/README.md
   git     initialized foobar
+  git     committed foobar (654 files) on main
   ```
 
-  and exit 0. The `driver:` line reads `driver:   fips (FIPS 140-3 level N)`
-  under `--driver fips --level N`, right after `created config`; under
+  and exit 0 (the file count of the last line varies with the templates).
+  The `driver:` line reads `driver:   fips (FIPS 140-3 level N)`
+  under `--driver fips --level N` and `driver:   cc (CC:2022 EAL7-ready)`
+  under `--driver cc`, right after `created config`; under
   `--driver fips` a line `copied  foobar/specs (corpus: N of M documents)`
   follows the tool lines and precedes `.workshop` (M the rows of
   `specs/MANIFEST.tsv`, N those whose `specs/pdf/<id>.pdf` exists), and a
   `warning:` on stderr names the missing count when N < M; it reads `kept`
-  when `specs` already exists. With `--rust` the counts are `skills: 17` and `commands: 0`
-  (§4.3.2), and the `copied` lines are `foobar/.gitignore` (the Rust
+  when `specs` already exists. Under `--driver cc` the line at the same
+  place is `copied  foobar/cc-specs (corpus: N of 6 documents)`, N counting
+  the texts `cc-specs/text/<id>.txt`, with the same `warning:` and `kept`
+  cases (`cc-driver-impl.md` §3). With `--rust` the counts are `skills: 21`
+  and `commands: 1` (§4.3.2; 22 skills once `creusot-launch` is written),
+  and the `copied` lines are `foobar/.gitignore` (the Rust
   layer's `tools/` holds nothing else, §4.3.2), `foobar/bin` (the common
-  layer's `bin/rmf-lint.sh`, §4.1) and `foobar/.workshop`. An entry of
+  layer's tools, §4.1) and `foobar/.workshop`. An entry of
   `tools/` present in both layers is merged when it is a directory (`bin/`:
-  the C project's `bin/` holds the common scripts and the 21 C ones; the
+  the C project's `bin/` holds the common tools and the 25 C scripts; the
   language layer's file wins on a same-named file) and is the language
   layer's when it is a file. An entry of `tools/` that already exists in
   the target is not overwritten: the program prints
   `kept    foobar/<name> (already exists)` instead of its `copied` line. The `.workshop` entries have no `kept` case: they are
   reserved (§3.1 item 3), so an existing one is a run-time error. The `git`
-  line reads `git     foobar is already in a git work tree` when nothing
-  was done.
+  lines are replaced by `git     foobar is already a git repository; nothing
+  staged or committed` when `foobar/.git` already existed (§3.5).
 - Usage errors (unknown option, both `--c` and `--rust`, extra positional
   argument, or missing choices when stdin or stderr is not a terminal):
   message on stderr, exit 2 (`argparse` default).
@@ -1128,9 +1165,15 @@ item 3); `opencode-local-inference.sh`, which under
 instead, because it needs the project mount and the workshop user's home and
 neither exists in `setup-base` (§1.2, item 2); and the `setup-project` hook
 that `--no-byobu` removes (§3.7.5) — removed first, so the snippet recreates
-it when it has to. `setup-base` is therefore the template's file plus the
-chosen harness's installer, and `setup-project` the template's file (or a
-header replacing it) plus the local-inference snippet.
+it when it has to. Two more snippets are appended: `cc-sandbox.sh` to
+`setup-base` under `--driver cc`, before the harness's installer (it
+installs the packages of the `cc` driver, bubblewrap for the sandbox of the
+code-blind sessions among them); and `mcp-register.sh` to `setup-project`
+for `claude`, `opencode` and `copilot`, after the local-inference snippet
+(§1.1 item 3). `setup-base` is therefore the template's file plus, under
+`cc`, the driver's packages, plus the chosen harness's installer, and
+`setup-project` the template's file (or a header replacing it) plus the
+local-inference snippet and the MCP registration.
 
 `.workshop/autowp.yaml` for `--c`:
 
@@ -1203,36 +1246,49 @@ unnecessary (opam, the GTK and graphviz development packages, `rsync`,
 # SDK; this installs only what the code under study needs to configure and
 # build (as generated: GRUB), plus tmux and curl for the README's quick
 # start. Edit the list for another code base, then `workshop refresh`.
+#
+# THIS IS THE DURABLE PLACE FOR BUILD TOOLS. `sudo apt-get install` inside
+# the container works and is the right way to test whether a package unblocks
+# the build -- but `workshop refresh` and `workshop restore` rebuild outside
+# /project, so anything installed by hand is gone. Once a package turns out
+# to be needed, add it to the list below and refresh. Never refresh while a
+# campaign is running: it discards the harness login and the in-container git
+# remote. A tool you have to compile yourself belongs under the project
+# (build_<target>-analysis/tools/bin/), which is a mount and survives.
+# See config/skills/frama-c-launch/references/build-context.md section 2.
 apt-get update
-apt-get install tmux curl \
+apt-get install byobu tmux curl \
     autoconf automake autopoint gettext bison flex libtool \
     libdevmapper-dev libfreetype-dev libfuse3-dev liblzma-dev fonts-unifont
 ```
 
 For `--rust`, the same header (with "the creusot SDK") and only
-`apt-get install tmux curl`, with a comment saying where to add the crate's
-own packages (for example a crate with C bindings). Both hooks must be
+`apt-get install byobu tmux curl`, with a comment saying where to add the
+crate's own packages (for example a crate with OpenSSL bindings). `byobu` is
+there for §3.7.5. Both `setup-base` hooks must be
 `bash`, executable, idempotent and ShellCheck-clean, as Workshop's hook
 contract asks, even though in-project SDKs are not packed and so not
-linted. No `setup-project` and no `check-health`: there is nothing to set
-up per user, and Workshop's own in-project examples ship without a health
+linted. `setup-project` holds only the byobu configuration of §3.7.5 (and
+the snippets of §3.7.1). There is no `check-health`: Workshop's own
+in-project examples ship without a health
 hook (`templates/common/skills/workshop/references/sdk-authoring.md`); that
-such an SDK does not keep the workshop from `ready` is confirmed by the
-first launch of a generated project (§7 item 5).
+such an SDK does not keep the workshop from `ready` was confirmed by the
+first launches of generated projects (2026-11-06, §7 item 1).
 
 #### 3.7.3 Store names and the `latest/edge` channel
 
-**Status (2026-11-05).** The four amd64 SDKs, for `ubuntu@24.04` and
-`ubuntu@26.04`, are being uploaded to the SDK Store and released to
-`latest/edge`. `creusot` 0.15.0-f15b985 is confirmed on the Store
+**Status.** On 2026-11-05 the four amd64 SDKs, for `ubuntu@24.04` and
+`ubuntu@26.04`, were being uploaded to the SDK Store and released to
+`latest/edge`. `creusot` 0.15.0-f15b985 was confirmed on the Store that day
 (publisher Fabrice Derepas, licence field
 `LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0`), which
 also settles that the Store accepts an SDK bundling Alt-Ergo under its
-non-commercial licence (C base spec §8, Rust base spec open point 5). The
-upload of `frama-c-sdk`, `rocq` and `lean` is still running and their
-acceptance is unconfirmed. The arm64 builds are not uploaded. Nothing in
-this specification states that a generated project's `workshop launch`
-succeeded; the README must not either until it is checked (§7 item 1).
+non-commercial licence (C base spec §8, Rust base spec open point 5). On
+2026-11-06 `sdk info` showed all four SDKs on both bases, and the generated
+`--c` and `--rust` definitions reached `ready` with every SDK from the
+Store (`gzip-test.md` §7.3, `sudo-rs-test.md` §7). The arm64 builds are not
+uploaded. Left to check: a host without `sdkcraft` and without a try area
+(§7 item 1).
 
 **Decision (2026-11-05): Store names with `channel: latest/edge`.** The
 definition is written for the published state: each SDK by its Store name,
@@ -1263,8 +1319,9 @@ there (for `frama-c-sdk`, `prepare.sh` first), which puts the packed SDK in
 the host's try area, and a test project whose definition names
 `try-<name>` (what `sdks/test-sdk.sh` and the `make sdk-*` targets do;
 `sdks/README.md`). A generated project can be pointed at a tried SDK the
-same way, by editing its `.workshop/autowp.yaml` by hand, which is how item
-5 of §4.5 will be tested before the changes are released. This is a
+same way, by editing its `.workshop/autowp.yaml` by hand (the tests do it
+with `WORKSHOP_TRY`, `tests/lib/workshop.sh`), which is how the template
+changes of §4.5 are tested before an SDK is released. This is a
 developer's route: the README does not describe it for Linux, and a
 generated `.workshop/autowp.yaml` never contains a `try-` name (test 20).
 
@@ -1345,7 +1402,7 @@ every other pre-existing file (§3.6). A missing or empty source is a
 **warning**, not an error — generation succeeds, and the warning names the
 file to create and says to create it before `workshop launch`. Nothing is
 written under `--no-local-inference` or for any other harness. The file is
-not a secret (`tests.md` §5.2 says so of the same file) and is rolled back
+not a secret (`tests.md` §7.4 says so of the same file) and is rolled back
 with the rest of the run on failure.
 
 Tests: with a `HOME` that has the file, `--local-inference` produces a
@@ -1368,6 +1425,8 @@ auto-wp/
 ├── sdks/                 the Workshop SDKs (§4.5); not read by auto-wp.py
 ├── specs/                the FIPS 140-3 corpus (MANIFEST.tsv; PDFs and text local),
 │                         copied under --driver fips (fips-corpus-spec.md)
+├── cc-specs/             the CC:2022 corpus (MANIFEST.tsv; text local, no PDF),
+│                         copied under --driver cc (cc-driver-impl.md §4)
 └── templates/
     ├── common/{skills,commands,tools,harness}/
     ├── c/{skills,commands,tools,workshop}/ + README.md
@@ -1376,9 +1435,10 @@ auto-wp/
 
 A layer's `workshop/` holds the four files of §3.7.1 and is copied to
 `<directory-name>/.workshop/` (§3.7); only the language layers have one.
-`common/harness/` is neither copied nor merged: it holds the per-harness
-material the program reads and substitutes — `<harness>.sh` into a workshop
-hook (§1.1 item 3, §1.2 item 2) and `<harness>.readme.md` into the README's
+`common/harness/` is neither copied nor merged: it holds the
+material the program reads and substitutes — `<harness>.sh` and the other
+snippets into a workshop
+hook (§1.1 item 3, §1.2 item 2, §3.7.1) and `<harness>.readme.md` into the README's
 placeholders (§3.4, §4.1).
 
 They are seeded once from `../use-frama-c/config/` (common and C layers) and
@@ -1388,16 +1448,19 @@ creates do not need them either (§4.2.1).
 
 ### 4.1 `templates/common/` — shared skills
 
-Skills: `directory-structure`, `ebios-risk-manager`, `ebios-sl`, `fips-sl`,
+Skills: `cc-eal7`, `cc7-sl`, `cleanroom-sl`, `directory-structure`,
+`ebios-risk-manager`, `ebios-sl`, `fips-sl`,
 `lean`, `polish-skill`, `rmf-sl`, `rocq`, `sl-auditor`, `sl-builder`,
-`sl-internal`, `sl-monitoring-sl`, `stride`, `workshop` (14).
+`sl-internal`, `sl-monitoring-sl`, `stride`, `workshop` (17). The first
+three are the common skills of the `cc` driver (`cc-driver-impl.md` §5),
+installed whatever the driver.
 
 Commands: none.
 
 Harness material, in `harness/`, read by the program and never copied into a
-project: `claude.sh`, `copilot.sh`, `opencode.sh` and
-`opencode-local-inference.sh`, appended to a workshop hook (§1.1 item 3,
-§1.2 item 2); and `claude.readme.md`, `copilot.readme.md`, `none.readme.md`,
+project: `claude.sh`, `copilot.sh`, `opencode.sh`,
+`opencode-local-inference.sh`, `mcp-register.sh` and `cc-sandbox.sh`,
+appended to a workshop hook (§1.1 item 3, §1.2 item 2, §3.7.1); and `claude.readme.md`, `copilot.readme.md`, `none.readme.md`,
 `opencode.readme.md` and `opencode-local-inference.readme.md`, the README
 prose of each harness (§3.4). The `.readme.md` suffix is not decoration: on a
 case-insensitive filesystem a file named `claude.md` **is** `CLAUDE.md`, and
@@ -1421,7 +1484,7 @@ This is where the prose belongs rather than in `auto-wp.py`: it is
 documentation, it is reviewed as documentation, and `write_readme` was two
 thirds English before it moved (162 lines, 110 of them quoted prose).
 
-Tools, six files in `tools/bin/`, installed by both languages as `bin/`
+Tools, eight files in `tools/bin/`, installed by both languages as `bin/`
 (§3.6: `tools/` directories are merged across layers):
 
 - `rmf-lint.sh`, the structure, coverage and endogeneity linter that is the
@@ -1450,7 +1513,10 @@ Tools, six files in `tools/bin/`, installed by both languages as `bin/`
   neither names a campaign directory: both **discover** it
   (`*-analysis-acsl` for C, `*-creusot` for Rust, then `*-analysis-*`, in the
   current directory and then `$AUTOWP_PROJECT_DIR`), and the ledger's
-  six-column schema is pinned identically in both layers' `time-loop` skill.
+  six-column schema is pinned identically in both layers' `time-loop` skill;
+- `cc-lint.sh` and `cc-actor.sh`, the linter of the `cc` driver and its
+  launcher of code-blind sessions (`cc-driver-impl.md` §9 and A.3). They
+  are installed in every project and are inert outside a `cc` campaign.
 
 `rmf-lint.sh`'s C8 endogeneity tripwire fails on C source artifacts (`.c`/`.h`, `#include`,
 `#define`, `0x` hex, `::`, `->`) and on Rust ones (`.rs`, `fn name(`,
@@ -1489,11 +1555,14 @@ the Rust layer by the `use-creusot` versions (§4.3.3).
 ### 4.2 `templates/c/` — C with Frama-C/WP
 
 Skills: `frama-c`, `frama-c-api`, `frama-c-internals`, `frama-c-launch`,
-`frama-c-monitoring`, `framac-sl`, `linux-api`, `ocaml`, `time-loop` (9).
+`frama-c-monitoring`, `framac-sl`, `lean-acsl-monitoring`, `lean-acsl-sl`,
+`linux-api`, `ocaml`, `time-loop` (11). `lean-acsl-monitoring` and
+`lean-acsl-sl` are step 3 of the `cc` driver (`cc-driver-impl.md` §5.3).
 
-Commands: `ebios`, `rmf`, `time-loop`.
+Commands: `cc`, `ebios`, `fips`, `rmf`, `time-loop` (five files). Of `cc`,
+`fips` and `rmf`, only the driver's own is installed (§3.2).
 
-A `--c` project therefore has 23 skills (14 common + 9) and 3 commands.
+A `--c` project therefore has 28 skills (17 common + 11) and 3 commands.
 
 `meta-penguin` is not included: it is `time-loop` specialised to two Linux
 kernel subsystems of one campaign, not reusable for a new project.
@@ -1516,13 +1585,20 @@ permission bits. The layer holds:
   is in the common layer since 0.3.0 (§4.1) and merged into the same
   `bin/`, so a C project still has 22; `fips-lint.sh`, the machine gate of
   `fips-sl` (the F-C0–F-C9 gates of its pinned format, plus the F-C10 volume
-  WARN and the F-C11 `src:UNSOURCED` count), makes 23 — it reads the target
+  WARN and the F-C11 `src:UNSOURCED` count), also in this layer, makes 23 —
+  it reads the target
   level from `config/auto-wp.json`'s `fips_level` (`FIPS_LEVEL=N` is a test
-  hook);
+  hook); the five scripts of the `cc` driver make 28 `*.sh` in a C project:
+  `framac-identity.sh`, `cc-baseline-verify.sh` and `cc-pre-push.sh` in
+  this layer (25 scripts here), `cc-lint.sh` and `cc-actor.sh` in the
+  common one (`cc-driver-impl.md` §10.3, §10.4);
 - `frama-c-patches/`, `framac-gold/` and `no-ceiling.md`, the data the
   scripts and skills read, at the project root as in `use-frama-c`;
-- a `.gitignore`, written for auto-wp: `/framac-src/`, `/macsl/`, `_build/`
-  and, since 0.2.0, `/.workshop.lock` (§3.7.4).
+- a `.gitignore`, written for auto-wp: `/framac-src/`, `/macsl/`, `_build/`,
+  since 0.2.0 `/.workshop.lock` (§3.7.4), and since then
+  `/build_*-analysis/`, the watchdog's runtime files
+  (`/.time-loop-watchdog.{stop,pid,log}`) and the two lines of the `cc`
+  driver (`/*-cc7/repro/transcripts/`, `/*-formal*/.lake/`).
 
 The scripts are in `bin/`, not at the root as in `use-frama-c`, so the
 project root stays readable. Every caller in the skills and commands calls
@@ -1543,7 +1619,7 @@ public, so `bin/fetch-sources.sh` downloads them into the project root instead;
   checked against the sha256 of opam's `frama-c.32.1` package (`opam source`
   is not used: it needs an opam switch, and a fresh `opam init --bare` has
   none), then the patches: `frama-c-patches/apply.sh`
-  (`0001-*`, `0002-*`), `cabs2cil-c23-auto.patch` (with `patch -p0`), the
+  (`0001-*`, `0002-*` and, added since, `0008-*` to `0015-*`), `cabs2cil-c23-auto.patch` (with `patch -p0`), the
   `wp-cbits-bound-lemmas` axioms into
   `src/plugins/wp/share/why3/frama_c_wp/cbits.mlw`, and its
   `Cbits.v.realization` appended to `src/plugins/wp/share/coqwp/Cbits.v`.
@@ -1713,12 +1789,12 @@ templates/rust/
 ├── commands/
 │   └── time-loop.md           new: the Rust /time-loop entry point (§4.3.7 step 5)
 ├── tools/
-│   └── .gitignore             /.workshop.lock (§3.7.4); bin/rmf-lint.sh and
-│                              bin/fips-lint.sh come from
+│   └── .gitignore             /.workshop.lock (§3.7.4) and the watchdog's
+│                              runtime files; bin/ comes from
 │                              templates/common/tools/ (§4.1)
 └── workshop/                  .workshop/ of a Rust project (§3.7.1)
     ├── autowp.yaml
-    └── autowp-packages/{sdk.yaml,hooks/setup-base}
+    └── autowp-packages/{sdk.yaml,hooks/setup-base,hooks/setup-project}
 ```
 
 `tools/` and `workshop/` are additions of 0.2.0 (written 2026-11-05).
@@ -1755,15 +1831,20 @@ The `creusot-sl` packaging is done **once, when seeding the templates**;
   `use-creusot`.
 - Apart from these, files are copied unchanged.
 
-A `--rust` project therefore has 18 skills: the 8 skills of the Rust layer
-(`creusot`, `creusot-launch`, `creusot-monitoring`, `creusot-sl` and the four
-Creusot-flavoured `sl-*` skills) and the 10 common skills that are not
-overridden (`directory-structure`, `ebios-risk-manager`, `ebios-sl`, `fips-sl`,
-`lean`, `polish-skill`, `rmf-sl`, `rocq`, `stride`, `workshop`). Eight of
-those ten
-are not in `use-creusot`: `ebios-risk-manager`, `ebios-sl`, `fips-sl`, `lean`,
+A `--rust` project therefore has 22 skills: the 9 skills of the Rust layer
+(`creusot`, `creusot-launch`, `creusot-monitoring`, `creusot-sl`, `time-loop`
+and the four Creusot-flavoured `sl-*` skills) and the 13 common skills that
+are not overridden (`cc-eal7`, `cc7-sl`, `cleanroom-sl`,
+`directory-structure`, `ebios-risk-manager`, `ebios-sl`, `fips-sl`,
+`lean`, `polish-skill`, `rmf-sl`, `rocq`, `stride`, `workshop`). Until
+`creusot-launch` is written (§4.3.7 step 1) it installs 21. Eleven of
+those thirteen
+are not in `use-creusot`: `cc-eal7`, `cc7-sl`, `cleanroom-sl`,
+`ebios-risk-manager`, `ebios-sl`, `fips-sl`, `lean`,
 `rmf-sl`, `rocq`, `stride`, `workshop`. `ebios-sl` is still wired to Frama-C; `rmf-sl`
-names both consumers and its linter is installed since 0.3.0 (§4.1).
+names both consumers and its linter is installed since 0.3.0 (§4.1). The
+three `cc` skills are inert in a Rust project: `--driver cc` is refused
+with `--rust` (§1).
 
 #### 4.3.3 Divergent SL skills
 
@@ -1791,7 +1872,8 @@ faithful copies until then.
   depends on `uefi`, `zerocopy` and `fdt`, so `cargo creusot` cannot build it
   in place, and each agent built its own scratch project. `creusot-launch`
   (§4.3.5) closes this gap.
-- There is no `/rmf` or `/time-loop` command, so a Rust campaign is started by
+- There is no `/rmf` command. `/time-loop` exists since 0.6.0 (§4.3.7
+  step 5); without it, a Rust campaign is started by
   asking the agent to apply the `creusot-monitoring` skill to a crate.
 - The RMF risk study is wired into the Creusot loop since 0.3.0: `rmf-sl`
   names `creusot-monitoring` as its Rust consumer, `creusot-monitoring`'s
@@ -1800,8 +1882,9 @@ faithful copies until then.
   `bin/rmf-lint.sh`) refines its value/risk ranking and scope map, and the
   linter is installed. What is still missing: a Rust counterpart of
   `frama-c-launch/templates/rmf-crosswalk.md` and of the Monitor-step
-  feedback, and the `/rmf` command (roadmap step 4); the mission has to ask
-  for the study by name. `ebios-sl` is installed but still hands its result
+  feedback, and the `/rmf` command (roadmap step 4); outside `/time-loop`,
+  which runs the study on its first cycle (§4.3.7 step 5), the mission has
+  to ask for the study by name. `ebios-sl` is installed but still hands its result
   to `frama-c-launch` only.
 - There is no runnable faithfulness check: `monitor-check.sh` depends on a
   `strip-creusot` binary whose source is not in `use-creusot`.
@@ -1817,7 +1900,7 @@ exist in either source repository: it is written in this repository, as
 `templates/rust/skills/creusot-launch/SKILL.md`, and maintained here.
 
 **Installation.** It lives only in the Rust layer, so `auto-wp.py` installs it
-with `--rust` and never with `--c` (or with no flag). This needs no special
+with `--rust` and never with `--c`. This needs no special
 case in the program: it follows from the layer rules of §3.2.
 
 **Role.** A Squeeze Loop that onboards a Rust crate and hands a validated
@@ -2066,23 +2149,23 @@ files ship in the SDK); the READMEs say so (§3.4).
   arm64 workshop has run them. Known difference: the Creusot SDK ships no
   CVC4 on arm64 (no arm64 build exists) and builds Alt-Ergo from opam, so
   Creusot projects there prove with Alt-Ergo, Z3 and CVC5.
-- *In progress (2026-11-05):* publication to the SDK Store (C base spec
-  §8). The four amd64 SDKs, for both bases, are being uploaded and released
-  to `latest/edge`: `creusot` is confirmed on the Store with its licence
-  field accepted; `frama-c-sdk`, `rocq` and `lean` are still uploading and
-  unconfirmed. The arm64 builds are not uploaded. The generated definition
+- *Published (2026-11-06):* the four amd64 SDKs, for both bases, are on
+  the SDK Store, on `latest/edge` (C base spec §8; §3.7.3, §7 item 1). The
+  arm64 builds are not uploaded. The generated definition
   is written for the published state (§3.7.3).
-- *Not done:* launching a generated project's workshop and running a
-  campaign in it.
+- *Done since 2026-11-06:* launching a generated project's workshop and
+  running a campaign in it, for `--c` and for `--rust` (`gzip-test.md`
+  §7.3, `sudo-rs-test.md` §7).
 
 **What the templates must gain** for the skills to use the SDKs, from the C
 base spec §3.5 and the Rust base spec §7. Each item carries its status:
 *written* once its template change exists (and is checked by the level 1
-tests where a static check is possible), *pending* otherwise; none has run
-in a workshop yet (item 5 is what verifies them). Without the SDK (quick
+tests where a static check is possible), *pending* otherwise; what has run
+in a workshop is said per item. Without the SDK (quick
 start C), every behaviour stays as it is.
 
-1. *Written 2026-11-05, unverified in a workshop.* `bin/fetch-sources.sh`: when `FRAMA_C_SDK_SRC` is set and
+1. *Written 2026-11-05; checked in a workshop the same day (W.4,
+   `gzip-test.md` §7.2, §7.3).* `bin/fetch-sources.sh`: when `FRAMA_C_SDK_SRC` is set and
    `framac-src/` is absent, create `framac-src` as a symbolic link to it
    instead of downloading and patching the archive (the SDK's tree is the
    same release with the same patches applied by the same script). For
@@ -2094,7 +2177,10 @@ start C), every behaviour stays as it is.
    and the two files above take `FRAMA_C_SDK_MACSL` as their default when it
    is set, so nothing is built; the C base spec's "same for `macsl/`" is
    read this way.
-2. *Written 2026-11-05, unverified in a workshop.* `frama-c-launch`'s toolchain confirmation (its §0 item 2 and
+2. *Written 2026-11-05. W.4 checks the `bin/framac-onboard.sh` part in a
+   workshop; campaigns have run there on the SDK's toolchain since
+   2026-11-06 (`gzip-test.md` §7.3), but no check records that
+   `frama-c-launch` skipped the build.* `frama-c-launch`'s toolchain confirmation (its §0 item 2 and
    the "toolchain absent" branch): when `FRAMA_C_SDK_SWITCH` is set, the SDK
    is a conformant toolchain if `frama-c -version` is `32.1`,
    `frama-c -wp-detect` lists Alt-Ergo, Z3 and Coq, the patch-liveness
@@ -2117,10 +2203,13 @@ start C), every behaviour stays as it is.
    (§3.7.1), `templates/rust/tools/.gitignore`, the `/.workshop.lock` line
    in `templates/c/tools/.gitignore`, and the three quick starts in both
    READMEs (§3.4); checked by tests 13, 13b, 14, 20 and T8.
-5. *Pending.* `tests/c/provision.sh` and `tests/rust/provision.sh` gain a
-   Workshop mode that launches a workshop from the generated definition
-   instead of building the toolchain (`tests.md`), which is also how item
-   2 and 3 get verified.
+5. *Partly done.* The campaign tests have a Workshop mode that launches a
+   workshop from the generated definition instead of building the
+   toolchain: `WORKSHOP=1` with `tests/c/gzip-test.sh`,
+   `tests/c/mbed-tls-test.sh` and `tests/rust/sudo-rs-test.sh`, through
+   `tests/lib/workshop.sh` (`tests.md` §5.5, §6.5). *Pending:* the same mode
+   for `tests/c/provision.sh` and `tests/rust/provision.sh` (`tests.md`
+   §5.1, §6.1), and the verification of item 3.
 
 Other skills that name the toolchain (`frama-c/SKILL.md`, `ocaml`,
 `frama-c-internals`, `framac-onboard.sh`, `framac-smoke.sh`) refer to the
@@ -2135,10 +2224,12 @@ subprocess.
 
 1. `--c foo` creates `foo/config/skills/frama-c/SKILL.md`,
    `foo/config/commands/rmf.md` and `foo/config/skills/sl-internal/SKILL.md`,
-   23 skill directories and 3 commands, and no `creusot*` skill (in particular
+   28 skill directories and 3 commands, and no `creusot*` skill (in particular
    no `creusot-launch`).
 2. `--rust foo` creates `foo/config/skills/{creusot,creusot-launch,creusot-monitoring,creusot-sl}/SKILL.md`,
-   17 skill directories and no command, and no `frama-c*` skill.
+   22 skill directories and the one command `time-loop`, and no `frama-c*`
+   skill. While `creusot-launch` is pending (§4.3.7 step 1) the test expects
+   the 21 others, and the part that needs it is skipped.
    `foo/config/skills/sl-builder/SKILL.md` is identical to
    `templates/rust/skills/sl-builder/SKILL.md`, and
    `foo/config/skills/sl-internal/scripts/no_ceiling_gate.py` does not exist
@@ -2151,7 +2242,9 @@ subprocess.
    option orders: `--driver fips foo` exits 2 ("needs --level"), `--level 3
    foo` exits 2 ("only valid with --driver fips"), `--level 5` and
    `--driver ebios` exit 2 (argparse `choices`), and `--driver fips --level 3
-   foo` as well as `--level 3 --driver fips foo` succeed.
+   foo` as well as `--level 3 --driver fips foo` succeed. For the `cc`
+   driver (`cc-driver-impl.md` §2): `--driver cc --level 3` and `--driver cc
+   --eal 7` exit 2, and `--driver cc foo` succeeds.
 5. `--help` exits 0.
 6. Running twice on the same directory: the second run exits 1 and leaves the
    first run's files unchanged.
@@ -2187,15 +2280,15 @@ subprocess.
     paragraph of 2B, by the repository's URL and relative paths inside a
     clone of it, never by a host path).
 13b. `--c foobar` copies the tools of §4.2.1 to `foobar/` as regular files
-    (23 `bin/*.sh` and no `*.sh` at the root, `frama-c-patches/apply.sh`,
+    (28 `bin/*.sh` and no `*.sh` at the root, `frama-c-patches/apply.sh`,
     `framac-gold/`, `no-ceiling.md`, `.gitignore` listing `/framac-src/`
     and `/.workshop.lock`; no `specs/` and no `*.pdf` under the default driver),
     with the executable bit on every script, `bin/rmf-lint.sh` identical to
     `templates/common/tools/bin/rmf-lint.sh` and `bin/fips-lint.sh` to its
     template (§4.1); `--rust` creates a
-    `bin/` holding exactly the six common-layer tools of §4.1
-    (`check-delivery`, `heavy`, `ledger`, `mem-watchdog`, `rmf-lint.sh`,
-    `time-loop-watchdog.py`), as regular, executable
+    `bin/` holding exactly the eight common-layer tools of §4.1
+    (`cc-actor.sh`, `cc-lint.sh`, `check-delivery`, `heavy`, `ledger`,
+    `mem-watchdog`, `rmf-lint.sh`, `time-loop-watchdog.py`), as regular, executable
     files, none of the C data (`frama-c-patches/`, `framac-gold/`,
     `no-ceiling.md`) and no `specs/`, and a `.gitignore` listing `/.workshop.lock`; an
     existing `foo/.gitignore` is kept and reported with `kept`.
@@ -2208,8 +2301,9 @@ subprocess.
     starts with `# bar`.
 16. A pre-existing `foo/README.md` is unchanged after a successful run, and
     the output contains `kept    foo/README.md (already exists)`.
-17. `foo` becomes a git work tree after a run; if `foo` is created inside an
-    existing git work tree, no `foo/.git` is created.
+17. `foo` becomes a git repository on branch `main` after a run, with one
+    commit, a clean tree and no remote; if `foo` is created inside an
+    existing git work tree, it still gets its own `foo/.git` (§3.5).
 18. With `PATH` set so that `git` cannot be found, the run succeeds, prints
     the warning of §3.5, and creates no `.git`.
 19. Rollback: with a template file made unreadable (or the copy function
@@ -2218,8 +2312,9 @@ subprocess.
     had created `foo`, `foo` no longer exists.
 20. Workshop definition (§3.7): for both `--c` and `--rust`,
     `foo/.workshop/autowp.yaml`, `foo/.workshop/autowp-packages/sdk.yaml`
-    and `foo/.workshop/autowp-packages/hooks/setup-base` exist, are regular
-    files identical to the language layer's `workshop/` files, and the hook
+    and `foo/.workshop/autowp-packages/hooks/setup-base` exist; the first
+    two are regular files identical to the language layer's `workshop/`
+    files, and the hook, which also carries the harness snippet (§3.7.1),
     is executable. Parsed as YAML (the test may use a minimal line parser,
     the standard library has no YAML module), `autowp.yaml` has
     `name: autowp`, `base: ubuntu@24.04`, and `sdks` whose names are, in
@@ -2275,13 +2370,16 @@ subprocess.
     3 from 6 cores at `-wp-par 2` and never 0 on one core, and still honours
     an explicit `HEAVY_SLOTS`.
 
+The tests of the `cc` driver are the class `TestCcDriver` and the `cc` cases
+of the tests above; `cc-driver-impl.md` §12 lists them.
+
 The template checks of `tests.md` (§3.2 there) gain: the `workshop/` files
-of each language layer are the three of §3.7.1, with the exact `sdks` list
+of each language layer are the four of §3.7.1, with the exact `sdks` list
 of §3.7.1 and an executable `setup-base` that passes `shellcheck` when it is
 installed; no file under `templates/*/workshop/` names `sdks/`; and no file
 under `templates/*/workshop/` or either README names a path under `~/git/`.
 
-## 6. Out of scope for version 0.3.0
+## 6. Out of scope for version 0.10.0
 
 - Updating an existing project from newer templates (`--update`), including
   moving `.workshop/autowp.yaml` from `latest/edge` to a stable channel in
@@ -2289,7 +2387,7 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
 - Merging the divergent SL skills into one common version, and fixing the
   known defects listed in §4.3.3.
 - Generating `CLAUDE.md`/`AGENTS.md` or source scaffolding inside the project.
-- Adding a git remote or making a first commit.
+- Adding a git remote.
 - Running any analysis, `workshop` or `multipass`: the program writes files
   only.
 - Choosing SDKs on the command line (for example `--no-lean`); the user
@@ -2301,11 +2399,10 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
 ## 7. Open points (Workshop)
 
 1. **Publication, amd64.** The upload of the four amd64 SDKs to
-   `latest/edge` was in progress on 2026-11-05 and its acceptance is
+   `latest/edge` was in progress on 2026-11-05 and its acceptance was then
    unconfirmed (§3.7.3). To check: `workshop launch` of a generated `--c`
    project and of a `--rust` project on a host with LXD and Workshop only
-   (no `sdkcraft`, no try area), reaching `ready`. Until that check passes,
-   quick start A is unverified at its first command, and §3.7.3 keeps the
+   (no `sdkcraft`, no try area), reaching `ready`. §3.7.3 keeps the
    `try-` route as the developer's fallback. Promotion to stable channels
    follows the level 3 tests (C base spec §8).
    Status 2026-11-06: the generated `--rust` definition (base
@@ -2334,12 +2431,14 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
    keep the project in the VM (§3.4 item 2B). To verify once, and to drop
    the restriction if it works, which would let the project stay on the
    Mac's disk.
-5. **The first launch of a generated project.** No `workshop launch` has
-   been run from a generated `.workshop/autowp.yaml`, and no campaign has
-   run in a workshop: whether `fetch-sources.sh`, `frama-c-launch`, the
-   canaries and the `opam`-mentioning skills behave with the read-only
-   switch (§4.5 items 1, 2 and the last paragraph) is what item 5 of §4.5
-   will show. Until then quick starts A and B are design.
+5. **The first launch of a generated project.** *Done on amd64,
+   2026-11-06:* generated `--c` and `--rust` projects were launched from
+   their `.workshop/autowp.yaml` and ran campaigns (`gzip-test.md` §7.3,
+   `sudo-rs-test.md` §7), and `fetch-sources.sh` and `framac-onboard.sh`
+   are checked with the read-only switch (W.4). Still open: no check
+   records how `frama-c-launch`, the canaries and the `opam`-mentioning
+   skills behave with that switch (§4.5 item 2 and the last paragraph).
+   Quick start B is still design.
 6. **`workshop refresh` during a campaign.** It removes Claude Code, its
    login and the bare remote `~/foobar.git` (§3.4 item 2A). Whether to move
    the remote into a mount plug of the project-local SDK (a `mount` plug
@@ -2354,5 +2453,5 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
 8. **Workshop and sdkcraft move fast.** The versions the SDKs were tested
    with are recorded in §4.5; the installed `workshop` 0.1.29 found on this
    host on 2026-10-31 could not launch anything on LXD 6.10 (C base spec
-   §11). The README's prerequisite says "the current `latest/stable`" and
-   names no version.
+   §11). The README's prerequisite names LXD 6.8 or later and no Workshop
+   version (`sudo snap install --classic workshop`).

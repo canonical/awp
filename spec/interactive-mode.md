@@ -1,22 +1,25 @@
 # Interactive completion of missing arguments
 
-**Status: implemented in 0.8.0.** This document specifies interactive
-argument completion to `auto-wp.py`. It changes only how the language,
-harness and project directory are obtained; generation, validation,
-credentials and rollback retain the behavior of
-[`auto-wp.md`](auto-wp.md) and [`choose-harness.md`](choose-harness.md),
-except for the sections listed in §7, which the implementing change amends.
-The implementation is version **0.8.0** (`VERSION` in `auto-wp.py`, the
-manifest's `auto_wp_version`, and the `auto-wp.md` header).
+**Status: implemented in 0.8.0** (commit `12ae322`, 2026-11-09; `VERSION`
+in `auto-wp.py` is now 0.10.0). This document specifies interactive argument
+completion for `auto-wp.py`. It changes only how the language, harness and
+project directory are obtained; generation, validation, credentials and
+rollback retain the behavior of [`auto-wp.md`](auto-wp.md) and
+[`choose-harness.md`](choose-harness.md), except for the sections listed in
+§7, which the implementing change amended.
 
 ## 1. Command line
 
 ```text
-./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips] [--level 1|2|3|4]
-             [--harness claude|opencode|copilot|none] [<directory-name>]
+./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
+             [--harness claude|opencode|copilot|none]
+             [--local-inference|--no-local-inference] [--no-byobu]
+             [<directory-name>]
 ```
 
-(The option order matches `auto-wp.md` §1.)
+(The option order matches `auto-wp.md` §1. `--driver cc`,
+`--local-inference`, `--no-local-inference` and `--no-byobu` were added after
+0.8.0; see "Later options" below.)
 
 When an argument is missing, ask for it interactively. Ask only for missing
 arguments, in this fixed order:
@@ -35,8 +38,19 @@ there is no preselected menu answer, and pressing Enter does not choose one.
 The existing default driver, `rmf`, is unchanged. This feature adds no
 driver or FIPS-level questions.
 
-`Run.__init__` keeps no harness default: its `harness` parameter becomes
+`Run.__init__` keeps no harness default: its `harness` parameter is
 required, so "claude by default" lives nowhere in the program.
+
+**Later options.** Two later changes touch the questions; neither changes
+the three above.
+
+- `--driver cc` is a C driver: without a language option it sets C, so the
+  language is neither asked nor missing; with `--rust` it is a usage error.
+- Under `--harness opencode`, given or chosen in the menu, with neither
+  `--local-inference` nor `--no-local-inference`, one more menu is asked
+  after the harness and before the directory (`auto-wp.md` §1.2). It is
+  never a missing argument: when the questions cannot be asked, the answer
+  is "no" and no error is reported.
 
 ## 2. Prompts
 
@@ -173,18 +187,18 @@ For example:
 ```
 
 This intentionally changes invocations that previously relied on implicit
-C or Claude selection. Before the implementation is complete, every
-non-interactive project-generation invocation in the repository's automation
-and documentation must supply its language and `--harness` explicitly
-(§7, test T8). Help/version probes, CLI syntax summaries, interactive
-examples and deliberate missing-argument tests are exceptions.
+C or Claude selection. Every non-interactive project-generation invocation
+in the repository's automation and documentation must supply its language
+and `--harness` explicitly (§7, test T8). Help/version probes, CLI syntax
+summaries, interactive examples and deliberate missing-argument tests are
+exceptions.
 
-The test drivers already pass `--harness "$HARNESS"`, but some generation
-calls still omit the language, including the Mbed TLS campaign and C2.6
-(the FIPS case in `tests/c/install-test.sh`). Existing host tests also
-rely on defaults. Update these as well as the examples in `spec/tests.md`;
-commands run through `lxc exec … <<EOF` have non-terminal stdin and would
-otherwise exit 2.
+Before 0.8.0 the test drivers already passed `--harness "$HARNESS"`, but
+some generation calls omitted the language, including the Mbed TLS campaign
+and C2.6 (the FIPS case in `tests/c/install-test.sh`), and the host tests
+relied on defaults. The implementing change updated them and the examples
+in `spec/tests.md`: commands run through `lxc exec … <<EOF` have
+non-terminal stdin and would otherwise exit 2.
 
 ## 5. Implementation boundaries
 
@@ -205,9 +219,9 @@ capture stdout separately. Every subprocess test has a bounded timeout
 and cleans up its child and file descriptors. No new test dependency is
 added.
 
-Implementation touches `auto-wp.py`, its host tests, the files listed in §7,
-and `README.md`. This specification alone does not change any of those
-files or enable Copilot.
+The implementation touched `auto-wp.py`, its host tests, the files listed
+in §7, and `README.md`. It did not enable Copilot: a later change
+(`82efe85`, 2026-11-11) enabled Copilot generation for manual use (§2.2).
 
 ## 6. Acceptance criteria and tests
 
@@ -238,9 +252,11 @@ files or enable Copilot.
    Automated generator and container tests use explicit choices rather
    than relying on the old defaults.
 
-`tests/test_auto_wp.py` gains these tests (no model session is launched):
+`tests/test_auto_wp.py` has these tests (no model session is launched). T1
+is `test_03_missing_choices_nonterminal`; T2 to T8 are the `test_t2_…` to
+`test_t8_…` methods of `TestInteractiveCompletion`.
 
-- **T1** (replaces `test_03_default_is_c`, the `()` and `("--rust",)` cases
+- **T1** (replaced `test_03_default_is_c`, the `()` and `("--rust",)` cases
   of `test_04b_other_usage_errors`, and `test_default_is_explicit_claude`):
   with `stdin=DEVNULL`, `foo` alone exits 2, stderr names `--c/--rust` and
   `--harness`, and nothing is created; `--rust` alone exits 2 naming
@@ -249,8 +265,8 @@ files or enable Copilot.
 - **T2** (criteria 1–3): on a pty, answers `2\n4\nfoo\n` give a tree
   identical (except `created` and the directory name) to
   `--rust --harness none foo`; likewise both languages with `claude`,
-  `opencode` and `copilot`;
-  `--rust foo` on a pty asks only the harness question (stderr contains
+  `opencode` and `copilot`; `--rust foo` on a pty asks only the harness
+  question (stderr contains
   `Choose the agent harness` and neither `Choose the language` nor
   `Project directory`); all eight combinations of criterion 2.
 - **T3** (criterion 6): a fully explicit invocation with stdin an open pipe
@@ -284,9 +300,9 @@ files or enable Copilot.
 
 ## 7. Sections this change amends
 
-The implementing change edits these, in the same commit:
+The implementing change edited these, in the same commit:
 
-| File | Where | Today | After |
+| File | Where | Before 0.8.0 | Since 0.8.0 |
 |---|---|---|---|
 | `spec/auto-wp.md` | header | "Version described: 0.7.0" | 0.8.0, with a pointer to this spec |
 | `spec/auto-wp.md` | §1 usage and table | `<directory-name>` required; `--c` "This is the default"; `--harness` "`claude` (default)" | optional directory; no defaults, asked interactively (this spec) |

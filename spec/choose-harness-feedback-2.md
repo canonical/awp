@@ -1,5 +1,9 @@
 # Second review of `spec/choose-harness.md`
 
+Historical record (reviewed 2026-11-07, committed 2026-11-09): the section,
+line and file:line references are those of the revisions reviewed, not of
+the current files.
+
 Reviewed on 2026-11-07 against the revision that applies
 `choose-harness-feedback.md` and `choose-harness-copilot-feedback.md`
 (commit 7456bbc), `auto-wp.py` 0.5.0, `tests/lib/{harness,secret,workshop}.sh`,

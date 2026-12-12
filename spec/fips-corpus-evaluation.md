@@ -7,6 +7,9 @@ behind it is a `fips-sl` study of gnutls that a verification campaign can
 discharge. Each section gives a difficulty, its measure, what 0.9.0 does
 about it, and what stays open.
 
+This is a historical record of that date. Its measures and its open items
+are not updated.
+
 ## Summary
 
 | # | Difficulty | Severity | Handled in 0.9.0 | Still open |

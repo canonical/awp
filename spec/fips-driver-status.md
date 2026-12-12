@@ -15,6 +15,18 @@ monitoring/crosswalk doc updates, the README placeholders, and the tests
 (`test_auto_wp.py` driver tests, `test_templates.py` T9–T13, `install-test.sh`
 C2.6). This file records the rest.
 
+**Historical record.** The items below give the status on 2026-11-06, with
+the corpus parts updated for 0.9.0 (2026-11-19). The file is not maintained.
+Checked on 2026-12-12, these items have changed:
+
+- item 3: since 0.10.0 the `choices` are `rmf|fips|cc`; `--driver ebios` is
+  still not implemented;
+- item 6: the Rust layer now has its own `time-loop`, whose driver table
+  reads `driver`; `creusot-launch` is still unwritten;
+- item 8: C2.6 has since passed in a container (2026-12-09);
+- item 9: the campaign has run, from 2026-11-06
+  ([`fips-feedback-packets-fix.md`](fips-feedback-packets-fix.md)).
+
 ## Not implemented — the spec's open points, still open
 
 1. **Corpus (spec §9.1) — mostly closed in 0.9.0.** `specs/` indexes 53

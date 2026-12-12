@@ -12,7 +12,7 @@ It is the Rust counterpart of `workshop-autowp-c-base-spec.md` (the C
 spec), whose §1 (Workshop in brief) and §2 (common decisions) apply here
 unchanged and are not repeated. The C spec's §11 records what building the
 three other SDKs taught, and this design reuses it: an opam root built at a
-fixed `/opt/autowp-<name>` path and linked to `$SDK` at run time, a
+fixed `/opt/<name>` path and linked to `$SDK` at run time, a
 hand-written environment instead of `opam env`, `check-health` through
 `runuser`, and per-user state seeded into `mount` plugs, as `lean`
 does for `~/.elan`. The name of this file keeps the `autowp-rust-base` of the
@@ -159,7 +159,7 @@ description: |
   and the Creusot sources that creusot-std is patched to.
   Alt-Ergo 2.6.4 is bundled under the OCamlPro Non-Commercial Purpose
   License: research use only, see share/licenses/alt-ergo/ in the SDK.
-license: LGPL-2.1-or-later      # Creusot's; the bundle's other licences in the README
+license: LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0   # Creusot's and Alt-Ergo's (§2.1)
 platforms:
   noble:
     build-on: [ubuntu@24.04:amd64]
@@ -193,7 +193,9 @@ parts:
 ```
 
 The platforms are those the three other SDKs build for since 2026-10-31
-(C spec §11). The Z3 binary needs glibc 2.39, which both bases have.
+(C spec §11); the `noble-arm64` and `resolute-arm64` platforms were added
+on 2026-11-05 (open point 6). The Z3 binary needs glibc 2.39, which both
+bases have.
 `autoconf` is a build dependency of Why3 from git (`conf-autoconf`); the
 GTK packages are not needed thanks to `in-creusot-ci`.
 
@@ -456,12 +458,13 @@ research use only, its licence files shipped with the SDK (§2.1).
 1. **Size.** Before pruning: 1.4 GB of `$DATA` and 2.4 GB of nightly, of
    which 967 MB is `rustc-dev`'s rlibs. Step 7's fresh-project experiment
    decides whether `rustc-dev` and `llvm-tools` can go; the packed size is
-   measured by the first build. An old nightly left in `~/.rustup` by a
-   previous revision is not cleaned up.
+   measured by the first build. *Measured* (§11): the two components are
+   not shipped, and each `.sdk` is 438 MB. An old nightly left in
+   `~/.rustup` by a previous revision is still not cleaned up.
 2. **Read-only `$DATA`.** Creusot's sources show no write under
    `$CREUSOT_DATA_HOME` at run time (§1 property 2); the test proofs confirm
    it, since `$SDK` is root-owned. If one does write, that directory moves
-   to a mount plug.
+   to a mount plug. *Confirmed by the tests* (§11).
 3. **Stripping script.** What `creusot-launch`'s faithfulness script needs
    at run time, once written (§5).
 4. **Other Creusot commits.** Projects pinned to another commit (as
@@ -473,7 +476,12 @@ research use only, its licence files shipped with the SDK (§2.1).
    `creusot` 0.15.0-f15b985 is on `latest/edge`.
 6. **arm64.** `tools_versions_urls.rs` has arm64 Linux binaries for Z3 and
    CVC5 but none for Alt-Ergo and CVC4; an arm64 build would need
-   `--external` for both.
+   `--external` for both. *Built, not verified* (2026-11-05): on the
+   `noble-arm64` and `resolute-arm64` platforms the build installs Alt-Ergo
+   2.6.4 from opam and passes it with `--external alt-ergo`; CVC4 is not
+   shipped there and is removed from the default `why3find.json`. No arm64
+   workshop has run the SDK, and the arm64 builds are not uploaded
+   (`auto-wp.md` §4.5).
 7. **`why3 ide`.** Building without `why3-ide` drops Creusot's
    `cargo creusot why3 ide` launcher. The skills do not use it (they run
    headless); if a user wants it, it needs GTK and a display, which the
@@ -539,4 +547,23 @@ SDK (it belongs to `creusot-launch`, roadmap step 1 of `auto-wp.md`
 0.15.0-f15b985, amd64 for both bases, on the SDK Store at `latest/edge`,
 publisher Fabrice Derepas, licence field
 `LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0`; the arm64
-builds are not uploaded (open point 6).
+builds are not uploaded (open point 6). On 2026-11-06 a generated `--rust`
+project's workshop reached `ready` with every SDK from the Store and ran
+its first campaign, through the Workshop mode of the level 3 test
+(`WORKSHOP=1 tests/rust/sudo-rs-test.sh`, `make sudo-rs-rust-ws`; results
+in `sudo-rs-test.md` §7).
+
+**Later changes (checked against the code on 2026-12-12).**
+
+- **arm64.** `sdkcraft.yaml` also declares `noble-arm64` and
+  `resolute-arm64` (open point 6). The build writes the provers of its
+  architecture to `/opt/creusot/share/provers`, and `check-health` expects
+  that list.
+- **`creusot-mcp`.** `setup-base` also installs `python3-venv`,
+  `python3-pip`, `python3-setuptools` and `python3-wheel`, and the
+  read-only `creusot-mcp` adapter in a venv at `/opt/creusot-mcp/venv`,
+  outside the SDK. The profile exports `CREUSOT_MCP_BIN`. The design and
+  its status are in `creusot-mcp.md`.
+- **Real-use tests.** `sdks/creusot/tests/run.sh` proves, refutes and tests
+  the crates of `sdks/creusot/tests/cases/` in a throwaway workshop
+  (`sdks/creusot/tests/README.md`).

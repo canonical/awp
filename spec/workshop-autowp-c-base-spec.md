@@ -64,10 +64,11 @@ under `canonical-workshopubuntucom.readthedocs-hosted.com` need a login):
   `/etc/profile.d/`, user ones in `~/.profile`; environment variables
   prefixed with the SDK name.
 
-On this host, `workshop` 0.1.29 is installed (snap, classic) and the bridge
-`workshopbr0` exists; `sdkcraft` is not installed. The installed `workshop`
-has no `sdk-find` command, which the current documentation lists, so the
-store could not be searched for existing Frama-C, Rocq or Lean SDKs (open
+On this host, when this section was written (2026-10-31, before the builds
+of §11), `workshop` 0.1.29 was installed (snap, classic) and the bridge
+`workshopbr0` existed; `sdkcraft` was not installed. That `workshop` had no
+`sdk-find` command, which the current documentation lists, so the store
+could not be searched for existing Frama-C, Rocq or Lean SDKs (open
 point 1).
 
 ## 2. Common decisions
@@ -79,7 +80,8 @@ point 1).
 - **Platforms.** `ubuntu@24.04:amd64`, the base the auto-wp tests and
   READMEs use, and `ubuntu@26.04:amd64`, the current LTS. Each SDK builds
   one `.sdk` per base (SDKcraft's multi-platform `platforms:` syntax, §11).
-  `arm64` is a later addition (open point 6).
+  The `arm64` platforms of both bases were added on 2026-11-05; CI builds
+  them, but no workshop has run them yet (open point 6).
 - **Immutable toolchains.** Each SDK's toolchain is read-only under `$SDK`
   and owned by root. Users run it; they do not `opam install` or
   `elan toolchain install` into it. What must change per user or per
@@ -91,9 +93,10 @@ point 1).
   spec). Only apt packages go in `setup-base`, per the best practices.
 - **opam is not relocatable, so it is built at a fixed path.** An opam
   root and its switch embed absolute paths. The parts build with
-  `OPAMROOT=/opt/autowp-<name>/opam` and ship that tree; at run time,
-  `setup-base` links `/opt/autowp-<name>` to `$SDK`, so the embedded paths
-  resolve whatever `$SDK` is (implemented and tested, §11).
+  `OPAMROOT=/opt/<name>/opam` and ship that tree; at run time,
+  `setup-base` links `/opt/<name>` to `$SDK`, so the embedded paths
+  resolve whatever `$SDK` is (implemented and tested, §11; the path was
+  `/opt/autowp-<name>` before the renaming of 2026-11-05, §8).
 - **Environment.** `setup-base` writes `/etc/profile.d/<name>.sh`. Each SDK
   puts only its own entry points on `PATH`, and prefixes its variables
   (`FRAMA_C_SDK_…`, `ROCQ_SDK_…`, `LEAN_SDK_…`). §3.4 explains why
@@ -180,7 +183,8 @@ with the opam root at its final path:
 3. `opam install -y yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind dune`
    and `opam install -y --deps-only frama-c.32.1`.
 4. Unpack the archive, apply the patches in the order of
-   `bin/fetch-sources.sh` (`frama-c-patches/apply.sh` for 0001 and 0002;
+   `bin/fetch-sources.sh` (`frama-c-patches/apply.sh` for the numbered
+   patches, which are 0001, 0002 and 0008 to 0015 on 2026-12-12;
    `cabs2cil-c23-auto.patch` with `patch -p0`; `cbits.mlw.patch`; the
    `Cbits.v.realization` appended to `coqwp/Cbits.v`), and check that
    `land_le_l` is in `cbits.mlw`. The SDK build reuses
@@ -340,11 +344,16 @@ In auto-wp:
 - `tests/c/provision.sh` gains a Workshop mode that launches a workshop
   with `frama-c-sdk` instead of building the toolchain, so
   `make provision-c` takes minutes. The LXD base stays for hosts without
-  Workshop.
+  Workshop. This mode is not implemented (§11).
 - `test_auto_wp.py` checks the generated `.workshop/autowp.yaml` per
   language.
 - `make sdk-framac`, `make sdk-rocq`, `make sdk-lean` run `sdkcraft try`
   and `sdkcraft test` in `sdks/<name>/`; they are not part of `make test`.
+
+As built (§11), the checks are in `sdks/test-sdk.sh` and in each SDK's
+`tests/` directory, and only `lean` has spread tasks. The `make sdk-*`
+targets call `sdks/build-sdk.sh`, which runs `sdkcraft try` and then
+`sdks/test-sdk.sh`.
 
 ## 8. Publishing
 
@@ -361,6 +370,11 @@ In auto-wp:
   `latest/edge` on merge (the pattern of `canonical/template-sdk`).
   Promotion to `<track>/stable` is by hand, after the auto-wp level 3 test
   (`make smoke-c` or `make smoke-c-gzip`) passes on the edge revision.
+  *Status 2026-12-12:* `.github/workflows/sdks.yml` packs the four SDKs for
+  amd64 and arm64, by hand or on a push to `main` that touches `sdks/` or
+  `templates/c/tools/`, and keeps each `.sdk` as a workflow artifact. It
+  does not run on pull requests and uploads nothing: the upload is by hand
+  (`sdkcraft upload <file>.sdk --release latest/edge`).
 - Each SDK's README lists the bundled components and their licences
   (Frama-C LGPL-2.1, Why3 LGPL-2.1, Coq/Rocq LGPL-2.1, Alt-Ergo's
   licence, Z3 MIT, Lean Apache-2.0, macsl's licence).
@@ -383,7 +397,8 @@ In auto-wp:
   `LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0`, so the
   question of whether it accepts such a component is settled; the upload of
   `frama-c-sdk` (same Alt-Ergo, same form of licence field) was still
-  running when this was written.
+  running when this was written. *2026-11-06:* the four SDKs each had a
+  revision for both bases on `latest/edge` (`gzip-test.md` §7.3).
 
 ## 9. Documents to update
 
@@ -401,18 +416,27 @@ In auto-wp:
    using them may be better than publishing new ones; Frama-C with these
    patches is specific to auto-wp either way.
 2. **The `$SDK` path.** *Resolved* (§11): a tried SDK is installed under
-   its own name, not `try-<name>`, and the `/opt/autowp-<name>` link makes
+   its own name, not `try-<name>`, and the `/opt/<name>` link makes
    the opam builds independent of the path anyway.
 3. **Craft Parts syntax.** *Resolved* (§11): `nil` with `override-build`
    works; a source outside the SDK directory does not, so `prepare.sh`
    copies it into `vendor/`.
 4. **Rocq contents.** Which Rocq version, and whether to include MathComp
-   (the `rocq` skill mentions it) or other libraries.
+   (the `rocq` skill mentions it) or other libraries. *Version resolved*
+   (§11): Rocq 9.2.0 with `rocq-stdlib` 9.2.0. MathComp is not included;
+   whether to add it or other libraries stays open.
 5. **Rocq MCP server.** The `rocq` skill documents `rocq_query` and other
    MCP tools but does not name the server or how to install it. Without it
-   the skill runs its "scripts + `coqc`" profile.
+   the skill runs its "scripts + `coqc`" profile. *Specified 2026-11-24* in
+   `rocq-mcp.md`: an adapter over coq-lsp's Petanque. The SDK installs the
+   adapter, but it has no live backend yet (`rocq-mcp.md`, open point O-2),
+   so the skill still runs that profile.
 6. **arm64.** All three toolchains build on arm64; the cost is CI time and
-   a test host.
+   a test host. *Built, not verified:* since 2026-11-05 each `sdkcraft.yaml`
+   declares `noble-arm64` and `resolute-arm64`, and
+   `.github/workflows/sdks.yml` packs them on an arm64 runner. No arm64
+   workshop has run them, and they are not uploaded (`auto-wp.md` §4.5 and
+   §7 items 2 and 3).
 7. **Creusot.** *Resolved:* the fourth SDK, `creusot`, is specified in
    `workshop-autowp-rust-base-spec.md`, built, tested and on the Store.
 8. **Default SDKs.** *Resolved 2026-11-05* (`auto-wp.md` §3.7.1): both
@@ -427,7 +451,9 @@ In auto-wp:
     what was read.
 11. **Alt-Ergo licence files in the built SDK.** `files/share/licenses/alt-ergo/`
     and the notice in `description` were added after the 2026-10-31 builds;
-    the next `make sdk-framac` puts them into the `.sdk`.
+    the next `make sdk-framac` puts them into the `.sdk`. The check
+    `alt-ergo-licence` of `sdks/frama-c-sdk/tests/run.sh` now looks for the
+    two files in the installed SDK.
 
 ## 11. Implementation and test results (2026-10-31)
 
@@ -437,7 +463,7 @@ Tools: `sdkcraft` 0.9.4 (snap), `workshop` 0.9.9, LXD 6.10.1.
 
 **Differences from the design above:**
 
-- **opam path.** Built at `/opt/autowp-<name>/opam` and linked to `$SDK` by
+- **opam path.** Built at `/opt/<name>/opam` and linked to `$SDK` by
   `setup-base` (§2), not built at `/var/lib/workshop/sdk/<name>/opam`.
 - **`env.sh`.** Written by hand in the build: `opam env` prints the whole
   build-time `PATH`, which would replace the user's `PATH` at run time; the
@@ -507,12 +533,39 @@ the Workshop, Multipass and LXD quick starts; `bin/fetch-sources.sh` links
 `framac-src` to `FRAMA_C_SDK_SRC`; `frama-c-launch` and
 `bin/framac-onboard.sh` accept the SDK's switch; `install.md` has its "In a
 workshop" section; the macsl canary and catalog default to
-`FRAMA_C_SDK_MACSL`. None of it has run in a workshop yet: that is the
-planned Workshop mode of `tests/c/provision.sh` (`tests.md` §5.1), which
-is **not implemented**.
+`FRAMA_C_SDK_MACSL`. The planned Workshop mode of `tests/c/provision.sh`
+(`tests.md` §5.1) is still **not implemented**. A generated project's
+workshop was first launched on 2026-11-05 and ran its first campaigns on
+2026-11-06, through the Workshop mode of the level 3 tests
+(`WORKSHOP=1 tests/c/gzip-test.sh`, `make smoke-c-gzip-ws`; results in
+`gzip-test.md` §7.3).
 
 **Publishing (§8), in progress on 2026-11-05.** The amd64 SDKs for both
 bases are being uploaded and released to `latest/edge`; `creusot` is
 confirmed on the Store (publisher Fabrice Derepas), `frama-c-sdk`, `rocq`
-and `lean` were still uploading and unconfirmed when this was written. The
-arm64 builds are not uploaded (open point 6).
+and `lean` were still uploading and unconfirmed when this was written. On
+2026-11-06 the four SDKs each had a revision for both bases on
+`latest/edge`, and a generated `--c` project reached `ready` with every
+SDK from the Store (`gzip-test.md` §7.3). The arm64 builds are not
+uploaded (open point 6).
+
+**Later changes (checked against the code on 2026-12-12).**
+
+- **arm64.** Each `sdkcraft.yaml` also declares `noble-arm64` and
+  `resolute-arm64`, and CI packs them (§8, open point 6).
+- **Patch set and stamp.** `frama-c-patches/` holds the numbered patches
+  0001, 0002 and 0008 to 0015. `bin/fetch-sources.sh` writes the digest of
+  the patch set it applied to `framac-src/.awp-patches.sha256`. The SDK
+  build copies it to `$(frama-c -print-share-path)/awp-patches.sha256`, the
+  stamp that `bin/framac-identity.sh` reads (2026-12-09). The SDK must be
+  rebuilt and published whenever `frama-c-patches/` changes.
+- **Alt-Ergo is pinned to 2.6.4** in `frama-c-sdk`: Why3 1.8 does not
+  detect 2.6.5.
+- **Packing inside a container.** `sdks/build-sdk.sh` then packs in place
+  with `sdkcraft pack --destructive-mode`, for the container's own platform
+  only, and does not run the test (`sdks/README.md`).
+- **MCP adapters.** `frama-c-sdk` and `rocq` each ship a read-only MCP
+  adapter. `setup-base` installs it into a venv outside the switch
+  (`/opt/frama-c-mcp/venv`, `/opt/rocq-mcp/venv`), and the profile names
+  it (`FRAMAC_MCP_BIN`, `ROCQ_MCP_BIN`). The designs and their status are
+  in `frama-c-mcp.md` and `rocq-mcp.md`.

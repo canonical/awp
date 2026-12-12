@@ -1,7 +1,7 @@
 # The FIPS 140-3 corpus — `specs/` (0.9.0)
 
 This document specifies the corpus `fips-sl` cites under `--driver fips`.
-It replaces the single vendored `NIST.FIPS.140-3.pdf` of 0.4.0 to 0.8.0
+It replaces the single vendored `NIST.FIPS.140-3.pdf` of 0.5.0 to 0.8.0
 ([`fips-skill-spec.md`](fips-skill-spec.md) §1, §4.4 rule F3, open point
 9.1). How well the framework digests the corpus, with measurements, is in
 [`fips-corpus-evaluation.md`](fips-corpus-evaluation.md).

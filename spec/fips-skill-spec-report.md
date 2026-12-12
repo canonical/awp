@@ -1,5 +1,7 @@
 # Review of `fips-skill-spec.md`
 
+*Historical record: review 1 of 6, of the first draft of the specification, committed 2026-10-30. Its findings, paths and line numbers are those of that date; the files it names without a directory were moved to `spec/` on 2026-11-05.*
+
 **Verdict.** The draft is faithful to the request (new `fips-sl` skill modelled on `rmf-sl`, citing only `./NIST.FIPS.140-3.pdf`; `--driver rmf|fips` with `rmf` as default; `--level 1..4`), and its central factual claim is right: the PDF names the four levels and the eleven areas but contains no per-area, per-level requirement text, so most `RQ#` will be `src:UNSOURCED`. The squeeze-loop properties of `rmf-sl` are preserved on paper. It is not implementable as written, for four reasons: the linter is specified against a "grep/awk only" constraint that `rmf-lint.sh` itself does not meet (it is an embedded Python script), the `src:PDF§<n>` token is ambiguous because the PDF has two independent numberings, the driver skip mechanism ignores how `auto-wp.py` copies `tools/` entries whole and how little the README is parametrised, and skipping `rmf-sl` leaves dangling `../rmf-sl/` references in skills that stay installed. Several linter checks are under-defined, two tags collide with crypto vocabulary (`MD#` vs `MD5`), and the human terminus is misattributed relative to PDF §13. The open points are the right ones; open point 1 (corpus) is the real decision.
 
 ## Blocking

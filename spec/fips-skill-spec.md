@@ -1,4 +1,4 @@
-# fips-sl — specification (draft for review, revision 8)
+# fips-sl — specification (revision 8, implemented)
 
 This document specifies:
 
@@ -8,14 +8,30 @@ This document specifies:
 - two new `auto-wp.py` options, `--driver` and `--level`, that choose which
   of the two skills drives the verification campaign.
 
-Nothing here is implemented yet. Revision 2 addressed the findings of
-`fips-skill-spec-report.md`, and revision 3 those of
-`fips-skill-spec-report-2.md`; §10 maps each finding to the section that
-handles it. Revision 4 applies the choice of option B for what "instead of"
-installs (§6), revision 5 addresses `fips-skill-spec-report-3.md`, and
-revision 6 `fips-skill-spec-report-4.md`, revision 7
-`fips-skill-spec-report-5.md`, and revision 8 `fips-skill-spec-report-6.md`,
-which found it ready to implement. The open points are in §9.
+**Status: implemented** in auto-wp 0.5.0 (2026-11-07). The text is kept as
+the design that was implemented. Its `file:line` citations and its "today"
+describe the tree before the implementation (2026-10-30), and its counts of
+skills, commands and scripts are those of 0.5.0. The repository differs from
+this text as follows:
+
+- the corpus changed in 0.9.0 (next paragraph);
+- the template checks of §8 are numbered T9 to T13 (note in §8);
+- `rmf-lint.sh` is in the common layer, and the Rust layer has its own
+  `/time-loop` with a driver table (note in §7.2);
+- since 0.10.0, `--driver` also accepts `cc`
+  ([`cc-driver-impl.md`](cc-driver-impl.md)), so `DRIVER_COMMANDS` (§6) has
+  a third entry and the usage line of §2 is longer (`auto-wp.py --help`).
+
+What is still open is listed in
+[`fips-driver-status.md`](fips-driver-status.md).
+
+Revision 2 addressed the findings of `fips-skill-spec-report.md`, and
+revision 3 those of `fips-skill-spec-report-2.md`; §10 maps each finding to
+the section that handles it. Revision 4 applies the choice of option B for
+what "instead of" installs (§6). Revisions 5, 6, 7 and 8 address
+`fips-skill-spec-report-3.md`, `-report-4.md`, `-report-5.md` and
+`-report-6.md`; the last found revision 7 ready to implement. The open
+points are in §9.
 
 **Superseded in part (0.9.0).** The single-PDF corpus of §1, the
 `src:PDF-…`-only source rule of §4.4 (F3), the one-source-per-`RQ#` rule and
@@ -160,8 +176,8 @@ design gaps, `other-findings.md` for every finding not tied to a
 requirement, proof evidence, trusted base, residuals and sign-off). It is
 code-aware, so the verification coordinator writes it and the code-blind
 study author never reads it; the return half stays the code-free feedback
-packet. Test T9 checks that the skill, the reference and the three report
-emitters name it.
+packet. Test T9 of `tests.md` §3.2 (`test_T9_fips_sl_skill`) checks that the
+skill, the reference and the three report emitters name it.
 
 `rmf-sl/references/stride-families.md` and `attack-mapping.md` have no
 counterpart. The eleven areas take the place of STRIDE and of the 800-53
@@ -481,9 +497,9 @@ New and changed files in the templates:
 
 New counts: C 22 skills (12 + 1 common, 9 C), 3 commands (`/ebios`,
 `/time-loop` and the driver's), 23 scripts in `bin/`. The C template
-directory holds 4 command files. Rust 17 skills by the spec count (13 common, of which the Rust layer
-replaces 4 with its own versions, plus 4 Creusot skills), 16 while
-`creusot-launch` is pending.
+directory holds 4 command files. Rust 17 skills by the spec count (13
+common, of which the Rust layer replaces 4 with its own versions, plus 4
+Creusot skills), 16 while `creusot-launch` is pending.
 
 The PDF is vendored, so the project stays stand-alone. It is a US government
 work. `test_templates.py` checks its sha256.
@@ -666,6 +682,12 @@ area table of §4.5 applies to Creusot unchanged: the property classes belong
 to the module, not to the tool. A Rust project has neither `bin/rmf-lint.sh`
 nor `bin/fips-lint.sh` (open point 5).
 
+**As implemented.** `rmf-lint.sh` is in `templates/common/tools/bin/`, so a
+Rust project has `bin/rmf-lint.sh`; it still has no `bin/fips-lint.sh`. The
+Rust layer has its own `/time-loop` command and `time-loop` skill, with a
+driver table for `rmf` and `fips`, so `commands` is `time-loop` under
+`--rust`, not empty (§2, §3). `creusot-launch` is still not written.
+
 ### 7.3 README
 
 `write_readme` replaces `{{DIR}}` and `{{LANGUAGE}}` today. It gains three
@@ -748,6 +770,10 @@ open point 2.
   `bin/fips-lint.sh`, as T7 already enforces for the other scripts. T7
   excludes every layer's `tools/` from the scan, not only
   `templates/c/tools` (line 227), so it no longer reads the PDF;
+- (The new checks below were implemented under other numbers, because
+  `tests.md` §3.2 already had a T8: T8 is `test_T9_fips_sl_skill`, T9 is
+  `test_T10_fips_lint`, T9b is `test_T11_ledger_ratchet_fips`, T9c is
+  `test_T12_crosswalk_gen_fips` and T10 is `test_T13_pdf_sections`.)
 - new T8: `fips-sl/SKILL.md` front matter; the PDF's sha256;
   `sl-internal/scripts/sl_disjointness_check.py fips-sl.sl.json` exits 0.
   The two-file mode is not used with `fips-sl.sl.json`: `time-loop.sl.json`
@@ -781,11 +807,12 @@ open point 2.
 
 **Level 2:** `tests/c/install-test.sh` runs a second project with
 `--driver fips --level 2` and checks C2.1 with the new counts (`skills:   22`;
-`commands: 3` is unchanged), plus the
-manifest keys.
+`commands: 3` is unchanged), plus the manifest keys. Implemented as check
+C2.6.
 
-**Level 3:** a FIPS smoke test needs a module target (open point 2). It is
-not specified until the target is chosen.
+**Level 3:** a FIPS smoke test needs a module target (open point 2). The
+target was chosen on 2026-11-06: Mbed TLS, in `tests/c/mbed-tls-test.sh`
+(`make smoke-c-mbedtls`).
 
 **`auto-wp.md`:**
 
@@ -827,7 +854,8 @@ not specified until the target is chosen.
    [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) at a pinned tag —
    `tests/c/mbed-tls-test.sh` (`MBEDTLS_TAG`/`MBEDTLS_SHA`, default
    `mbedtls-3.6.7`), a real cryptographic library per the fips-sl module
-   rule. It prints SKIP until the driver of §6 exists.
+   rule. It prints SKIP when the driver of §6 is absent; the driver now
+   exists, so the guard passes.
 3. **Volume per level.** The numbers of §4.6 are placeholders.
 4. **STRIDE.** Dropped in favour of the eleven areas. Dropping it also
    drops the STRIDE coverage ledger; §7.1 replaces it with a FIPS ledger per
@@ -841,9 +869,13 @@ not specified until the target is chosen.
    (`rmf-sl/SKILL.md:27,36-38`; `rmf-sl.sl.json`, `sources[0].notes`) that
    no template ships. With this change, `fips-sl` would be the only driver
    whose source document is in the project.
+
+   **Partly done:** `rmf-lint.sh` is now in `templates/common/tools/bin/`;
+   `fips-lint.sh` is still in the C layer.
 6. **More drivers.** `--driver ebios` would follow the same pattern, since
    `ebios-sl` and `/ebios` exist. Not requested; `choices` is `rmf, fips`
-   for now.
+   for now. (Since 0.10.0 it is `rmf, fips, cc`; `--driver ebios` is still
+   not implemented.)
 7. **One level or one per area.** One target level for the whole module is
    the only design the PDF supports. In the real standard, the overall level
    is the minimum over the areas, but the PDF does not say so, and a

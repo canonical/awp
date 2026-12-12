@@ -6,7 +6,7 @@ This document specifies:
   provide for a generated project and for the container tests (§1) — the
   table a new harness fills;
 - how to **switch a generated project or a test run to OpenCode** (§2, §3) —
-  implemented since auto-wp 0.4.0, with the fixes §3.2 still requires;
+  implemented since auto-wp 0.4.0, with the fixes of §3.2 since 0.7.0;
 - how to switch to **GitHub Copilot**, by two routes: **Route A** — Copilot as
   a model *provider* inside the OpenCode harness (§4, proposed) — and
   **Route B** — the Copilot CLI as a third harness *binary*, with its BYOK
@@ -21,11 +21,13 @@ This document specifies:
 - the **implementation path for GitHub Copilot**: phases, decision table,
   steps, verification and the definition of "implemented" (§10).
 
-**Status (0.7.0).** `--harness claude|opencode|none`, fail-closed test
-selection, the template limits, the Rust `/time-loop` entry point, and the
-OpenCode fixes of §3.2 are implemented. The OpenCode verifier is explicitly
-inline until delegation is verified. Host regression checks and C/Rust
-level-2 install checks pass; no live OpenCode campaign was run for this change.
+**Status (checked against auto-wp 0.10.0).** `--harness claude|opencode|none`,
+fail-closed test selection, the template limits, the Rust `/time-loop` entry
+point, and the OpenCode fixes of §3.2 are implemented since 0.7.0. A missing
+`--harness` is asked interactively since 0.8.0 (`interactive-mode.md`). The
+OpenCode verifier is explicitly inline until delegation is verified. Host
+regression checks and C/Rust level-2 install checks passed for the 0.7.0
+change; no live OpenCode campaign was run for it.
 **GitHub Copilot: project generation and manual use enabled.**
 `--harness copilot` and interactive choice 3 install the standalone CLI and
 document in-container device-code login, normal approval prompts, and
@@ -33,8 +35,8 @@ supervised skill use. They do not enable unattended campaigns or a Copilot
 watchdog. P0 passes, including unauthenticated skill discovery. The user chose
 to keep automated `HARNESS=copilot` campaigns gated rather than run paid
 sessions; P1's authenticated cells, the P2 route decision and the remaining
-P3–P5 campaign work are pending. `HARNESS_CREDENTIAL=persisted` also fails closed until
-Route A is selected and verified. See the partial evidence record in
+P3–P5 campaign work are pending. `HARNESS_CREDENTIAL=persisted` also fails
+closed until Route A is selected and verified. See the partial evidence record in
 [`choose-harness-copilot-spike.md`](choose-harness-copilot-spike.md).
 
 Facts the repository cannot show are marked **unverified**, or cite the page
@@ -103,8 +105,8 @@ stopgap) stays open (§9, point 2).
 ### 1.1 Credential modes
 
 `HARNESS_CREDENTIAL=file|persisted`, default `file`, validated by the shared
-`selection.sh` before container or credential operations. Only `file` is
-enabled in 0.7.0; the `persisted` behavior below is the gated Route A design:
+`tests/lib/selection.sh` before container or credential operations. Only
+`file` is enabled; the `persisted` behavior below is the gated Route A design:
 
 - **`file`** (today's only mode): `secret_check_file`, `secret_check_expiry`
   and `secret_push` run as now. The launcher requires `/run/autowp/token`,
@@ -120,7 +122,8 @@ enabled in 0.7.0; the `persisted` behavior below is the gated Route A design:
 ### 1.2 Unknown harness values
 
 Before 0.7.0, unknown values fell through to Claude Code. Now `selection.sh`,
-sourced by all three helpers and `lxc.sh`, rejects every value except
+sourced by the three helpers (`harness.sh`, `secret.sh`, `workshop.sh`) and
+`lxc.sh`, rejects every value except
 `claude` and `opencode` before any side effect. This includes `none` and
 `copilot`. Test 4 of §8.2 pins this, including standalone sourcing.
 
@@ -136,7 +139,7 @@ OpenCode the external `opencode run` watchdog, keyed on
 `<dir>-creusot/time-loop.state` instead of `<dir>-analysis-acsl/`. A Rust
 *project* therefore has a heartbeat under both harnesses.
 
-The container tests now use the same entry point:
+The gzip and sudo-rs container tests now use the same entry point:
 
 | | C (`tests/c/gzip-test.sh`) | Rust (`tests/rust/sudo-rs-test.sh`) |
 |---|---|---|
@@ -161,9 +164,9 @@ The Copilot CLI enforces the Agent Skills specification
 valid YAML and its `description` at most 1,024 characters. Claude Code does
 not enforce it; **neither does OpenCode** (verified 2026-11-09, 2.2.5: a
 SKILL.md with a 1,435-character `description` loads through the
-`.opencode/skills` link). In a freshly
-generated C project before 0.7.0, `copilot skill list` (no login needed) **rejected 15
-skills**, `time-loop`, `rmf-sl`, `fips-sl`, `frama-c-launch`,
+`.opencode/skills` link). In a freshly generated C project before 0.7.0,
+`copilot skill list` (no login needed) **rejected 15 skills**, `time-loop`,
+`rmf-sl`, `fips-sl`, `frama-c-launch`,
 `frama-c-monitoring`, `sl-builder` and `sl-auditor` among them, for their
 description length, and two (`polish-skill`, `sl-internal`) for YAML errors
 (unquoted colons in a one-line description). The Rust `creusot-monitoring`
@@ -189,7 +192,7 @@ for the first):
 | | Where | Values | Role |
 |---|---|---|---|
 | `auto-wp.py --harness <v>` | project generation (`auto-wp.md` §1.1, introduced in 0.7.0) | `claude`, `opencode`, `copilot` (manual use only), `none`; no default, asked interactively when omitted and stdin and stderr are terminals (`interactive-mode.md`, 0.8.0) | which harness the README documents and the Workshop definition installs; recorded as `harness` in `config/auto-wp.json` |
-| `HARNESS=<v>` | the test scripts (`tests/lib/*.sh`) | `claude` (default), `opencode`, `copilot` | which harness the test drives |
+| `HARNESS=<v>` | the test scripts (`tests/lib/*.sh`) | `claude` (default), `opencode`; `copilot` is refused (§1.2) | which harness the test drives |
 
 Rules:
 
@@ -198,8 +201,9 @@ Rules:
   (`auto-wp.md` §1.1.1). `HARNESS=none` is rejected by the test scripts
   (§1.2): a test needs a harness to drive.
 - **The tests pass the flag through.** Every test that generates a project
-  runs `auto-wp.py --c --harness "$HARNESS"` (or `--rust`), so the README and `setup-base`
-  under test are the ones for the harness being driven, and C2.2 checks that
+  runs `auto-wp.py --c --harness "$HARNESS"` (or `--rust`), so the README and
+  `setup-base` under test are the ones for the harness being driven, and C2.2
+  checks that
   README against the harness bullet (test 8). `ws_install_harness` is
   skipped when the generated `setup-base` already installed that harness
   (§1.1 of `auto-wp.md`, item 3).
@@ -247,8 +251,8 @@ The project needs nothing: both wirings exist since 0.4.0. In the container
 5. Never copy the host's OpenCode data directory into the container (the same
    rule as `~/.claude/.credentials.json`).
 6. The campaign starts as in §1.3: in a C project with `/time-loop <dir> N`,
-   `/rmf`, `/fips` or `/ebios` (OpenCode lists them from
-   `.opencode/commands/`; type `/`); in a Rust project with
+   the driver's command (`/rmf`, `/fips` or `/cc`) or `/ebios` (OpenCode lists
+   them from `.opencode/commands/`; type `/`); in a Rust project with
    `/time-loop <crate> N`. In both, the skill arms the OpenCode watchdog.
 
 ## 3. Running the container tests with OpenCode (implemented)
@@ -281,7 +285,8 @@ checks unchanged:
 
 **Implemented in 0.7.0.** The numbered list below records the original
 failure modes and their fixes. Both skills share the executable
-`bin/time-loop-watchdog.py` instead of duplicating a shell loop: it owns a
+`bin/time-loop-watchdog.py` (`templates/common/tools/bin/`) instead of
+duplicating a shell loop: it owns a
 locked JSON pidfile (PID and process-start identity), a stop flag and a log.
 This keeps lifecycle behavior testable without a model session. The
 launcher also writes `opencode.json` and `cli.json` separately; previously
@@ -289,19 +294,22 @@ both JSON documents were accidentally concatenated into `opencode.json`.
 The V2 installer is `https://opencode.ai/v2/install`: the legacy endpoint
 was observed installing V1 1.19.5, which lacks the required `service` command.
 
-The OpenCode path has never driven a real campaign. The OpenCode mechanics
-the harness relies on are verified, though (2026-11-09, OpenCode 2.2.5,
-host install): skills and commands are discovered through the `.opencode`
-links, the default base policy let a bare `opencode run` write a file with
-no prompt and no `--auto`, the TUI prompt markers match `HARNESS_PROMPT_RE`,
+The `HARNESS=opencode` test path has no recorded real campaign. A 96-hour
+campaign under the OpenCode watchdog is recorded in `auto-wp.md` §4.1: it
+lost 55 hours to a provider error, and the watchdog fails loudly since then.
+The OpenCode mechanics the harness relies on are verified (2026-11-09,
+OpenCode 2.2.5, host install): skills and commands are discovered through
+the `.opencode` links, the default base policy let a bare `opencode run`
+write a file with no prompt and no `--auto`, the TUI prompt markers match `HARNESS_PROMPT_RE`,
 session text greps out of `opencode.db` with `grep -a`, headless
 `opencode run -m provider/model 'prompt'` runs and answers, and no
 Agent-Skills description-length limit is enforced (§1.4). What remains
 unverified is the harness plumbing around those mechanics. Besides the
 first-contact adjustments that are overridable by environment without code
 changes (`HARNESS_PROMPT_RE`, `HARNESS_START_TIMEOUT`, `HARNESS_SESSION`),
-these defects are known from reading the code. They fix the harness that is
-already implemented, so they come before either Copilot route.
+these defects were known from reading the code. Their fixes repair the
+harness that is already implemented, so they came before either Copilot
+route.
 
 1. **The watchdog's credential.** The watchdog in `time-loop/SKILL.md` runs
    plain `opencode run`, which goes through the shared background service,
@@ -345,9 +353,10 @@ already implemented, so they come before either Copilot route.
    grep patterns `<command-name>` and `"skill":` are Claude Code's JSONL
    shapes; under OpenCode only `/time-loop ` can match, and only if the
    prompt is stored verbatim (**unverified**, §9 point 3).
-4. **The start timeout's message.** `HARNESS_START_TIMEOUT` defaults to
-   300 s, but the failure message says "after 120 s" (`harness.sh:152`), and
-   `tests.md` §3.5 says 120 s. The three must agree (300 s).
+4. **The start timeout's message.** `HARNESS_START_TIMEOUT` defaulted to
+   300 s, but the failure message of `harness_start` said "after 120 s", and
+   `tests.md` §3.5 said 120 s. **Fix:** the message prints the variable and
+   `tests.md` §3.5 says 300 s.
 5. **The Rust test's entry point** (§1.3): type `/time-loop`, not a prompt.
 
 Tests 1–3 of §8.2 turn points 1–4 into checks.
@@ -357,10 +366,11 @@ Tests 1–3 of §8.2 turn points 1–4 into checks.
 Two placements meet §3.2 points 1–2: the skill arms the watchdog (today), or
 the test harness owns it under `HARNESS=opencode` (`harness_start` arms it,
 `harness_stop` kills it), which makes the fixes test-side, keeps the skill
-shorter and would also serve a prompt entry point that loads no skill. A user running
-OpenCode without the tests still needs the skill's version, so the skill keeps
-it either way. **Decision:** the skill owns the shared helper in both cases; tests only
-observe and stop it. There must never be a second test-owned watchdog.
+shorter and would also serve a prompt entry point that loads no skill. A user
+running OpenCode without the tests still needs the skill's version, so the
+skill keeps it either way. **Decision:** the skill owns the shared helper in
+both cases; tests only observe and stop it. There must never be a second
+test-owned watchdog.
 
 ## 4. GitHub Copilot, Route A — as an OpenCode provider (proposed)
 
@@ -415,9 +425,9 @@ container.
 
 `HARNESS=opencode` as in §3, with the model pinned to a Copilot model:
 `/models` in the TUI, or `model:` in the global config. Headless
-re-invocations by the watchdog use the global config's model; the
-`opencode run -m <provider/model>` form and the provider id
-`github-copilot/<model>` are **unverified** (user reports only).
+re-invocations by the watchdog use the global config's model. The
+`opencode run -m <provider/model>` form is verified (§3.2); the provider id
+`github-copilot/<model>` is **unverified** (user reports only).
 
 ### 4.4 The K2 delta
 
@@ -439,8 +449,8 @@ after a kept run.
 ### 4.5 Status
 
 Route A stays **proposed** until one spike has run §4.2 end to end, settled
-the `auth list` oracle and the `-m` flag, and run test 1 of §8.2 with a
-Copilot model. The order between Route A and Route B is decided in §5.5.
+the `auth list` oracle and the Copilot provider id, and run test 1 of §8.2
+with a Copilot model. The order between Route A and Route B is decided in §5.5.
 
 ## 5. GitHub Copilot, Route B — the Copilot CLI as a third harness (sketch)
 
@@ -538,8 +548,9 @@ read, with an unknown 96-hour refresh behaviour (§9, point 5). Route B needs
 no new credential machinery and keeps stream-and-delete and K2 intact, at
 the price of the open questions of §9, points 1, 6 and 7.
 
-**Decision: run Route B's spike first** (phase P1 of §10). If it answers the entry-point and
-sub-agent questions, Route B (or B′) is the recommended route for GitHub
+**Decision: run Route B's spike first** (phase P1 of §10). If it answers the
+entry-point and sub-agent questions, Route B (or B′) is the recommended route
+for GitHub
 Copilot and Route A is dropped; if the CLI cannot carry a long headless
 loop, Route A is the fallback. Until the spike has run, neither is
 recommended. §4.5 and §9 refer here instead of restating it.
@@ -608,9 +619,9 @@ To change harness:
    which reuses the stored start and deadline, ignores `N` and resumes from
    the last checkpoint. (A campaign started from a prompt, like the running
    sudo-rs test, is resumed with the same prompt and the same deadline.)
-3. **A fresh budget** needs `--fresh` (both languages). Under an external watchdog it
-   also needs a re-armed watchdog, because the watchdog's loop embeds the
-   deadline and `N` literally.
+3. **A fresh budget** needs `--fresh` (both languages). Under an external
+   watchdog it also needs a re-armed watchdog, because the watchdog is started
+   with the deadline and the resume prompt (which names `N`) as arguments.
 
 ## 8. Files and acceptance tests
 
@@ -623,10 +634,11 @@ needed whichever Copilot route follows.
 |---|---|---|---|
 | `templates/*/skills/*/SKILL.md` | descriptions ≤ 1,024 characters, strict YAML (§1.4) | — | — |
 | `templates/c/skills/time-loop/SKILL.md` | "Primitives on each harness", the inline-verifier mode (§1); watchdog name and pidfile (§3.2) | — | a Copilot bullet |
-| `templates/{c,rust}/tools/.gitignore` | `.time-loop-watchdog.stop`, `.time-loop-watchdog.pid` | — | — |
+| `templates/{c,rust}/tools/.gitignore` | `.time-loop-watchdog.stop`, `.time-loop-watchdog.pid`, `.time-loop-watchdog.log` | — | — |
 | `auto-wp.py`, `templates/common/harness/{claude,opencode,copilot}.sh`, `templates/{c,rust}/README.md` (harness blocks), `tests/test_auto_wp.py` | All four generation choices, including manual-only `copilot` (§1.5, `auto-wp.md` §1.1), are implemented | — | Lift only the campaign gate after §10 |
 | `templates/{c,rust}/README.md` | §2 steps 3, 4, 6 (API key; credential in the container) | — | the third choice in "The agent harness" |
 | `tests/*/*.sh` (every script that generates a project) | `auto-wp.py --harness "$HARNESS"`; the manifest-mismatch check (§1.5) | — | — |
+| `tests/lib/selection.sh` | the shared fail-closed selection of `HARNESS` and `HARNESS_CREDENTIAL` (§1.1, §1.2) | accept `persisted` (§1.1) | accept `copilot` (§10.6 item 1) |
 | `tests/lib/harness.sh` | unknown values (§1.2); `harness_stop`, `wait_loop_stopped`, DB path and glob, timeout message (§3.2) | credential mode; connect pre-step (§4.2) | the `copilot` case: launcher with `-i` and §5.2 flags, trust, prompt regex, transcript, K3 entries |
 | `tests/lib/secret.sh` | unknown values (§1.2) | `persisted` mode; K2 skipped (§4.4) | default `AUTOWP_TOKEN_FILE` `~/.config/auto-wp/copilot-pat` and its hint |
 | `tests/lib/workshop.sh` | unknown values (§1.2) | — | `ws_install_copilot`, the `ws_install_harness` switch |
@@ -696,14 +708,18 @@ when the previous exit holds.
 
 | Phase | Work | Delivers | Exit |
 |---|---|---|---|
-| **P0 — prerequisites** | Templates under the Agent Skills limits (§1.4); the unknown-harness rejection (§1.2) in `harness.sh`, `secret.sh`, `workshop.sh`. Neither needs Copilot access. | The templates the Copilot CLI can load; `HARNESS=copilot` failing loudly instead of running Claude Code. | Tests 0 and 4 pass. `copilot skill list` in a freshly generated C and Rust project reports no rejected skill. |
+| **P0 — prerequisites** | Templates under the Agent Skills limits (§1.4); the unknown-harness rejection (§1.2) in `harness.sh`, `secret.sh`, `workshop.sh` (through `selection.sh`). Neither needs Copilot access. | The templates the Copilot CLI can load; `HARNESS=copilot` failing loudly instead of running Claude Code. | Tests 0 and 4 pass. `copilot skill list` in a freshly generated C and Rust project reports no rejected skill. |
 | **P1 — spike** | The five steps of §5, in a throwaway container, by hand, with a PAT (or a BYOK key for B′). | A dated report, `spec/choose-harness-copilot-spike.md`, with one answer per open cell (below), the commands that produced it and the raw values (exit causes, usage file, transcript location). Observed facts only. | Every cell of §10.2 has an answer or an explicit "could not be determined, because …". |
 | **P2 — decision gate** | Apply the table of §10.3 to the spike report. | A recorded decision: route (B, B′ or A), entry point, barrier mode. The unchosen routes are marked dropped in §4/§5 and §9. | The decision is in the spec and §5.5 and §9 are updated to say so. |
 | **P3 — implementation** | The steps of §10.4 for the chosen route, in that order. | The `copilot` case in the test scripts, the template wording, the watchdog. | Tests 6, 9, 10, 11 pass at level 1 (no container, no token). |
 | **P4 — verification** | Level 2 (a generated project in a container: `copilot skill list`, README quick start), then the level 3 smoke test, then one short campaign, then the real campaign (§10.5). | Evidence per level; the Copilot column of §1 with its **unverified** marks replaced by observed values. | §10.6 holds. |
 | **P5 — status** | Flip the status line, the §1 column header, §4.5 / §5 titles, and §8.1's "proposed to verified" row; update `README.md`, `tests/README.md`, `spec/tests.md`. | The documents say what the code does. | A reader can tell, from the status line alone, which harnesses work. |
 
-P0 is also the work "OpenCode now" needs (§8.1), so it is not Copilot-only.
+P0 is done (tests 0 and 4 pass; the discovery runs are in
+[`choose-harness-copilot-spike.md`](choose-harness-copilot-spike.md)). P1 has
+not run: that file records every cell that needs a model session as not
+determined. P0 is also the work "OpenCode now" needs (§8.1), so it is not
+Copilot-only.
 Route A additionally needs the §3.2 fixes before its own phase P3; Route B
 and B′ do not.
 
@@ -814,8 +830,8 @@ manual use (§1.5) are available separately and do not satisfy this gate:
    on; the cells that remain unverified are listed in §9.
 5. The spike report exists and the decision of §10.3 is in the spec.
 
-Until then the status line stays "Specified, not yet implemented", and the
-Copilot column keeps its "proposed" header.
+Until then the status line keeps saying that automated Copilot campaigns
+are gated, and the Copilot column keeps its "proposed" header.
 
 ### 10.7 What the user has to provide
 
