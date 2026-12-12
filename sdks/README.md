@@ -77,7 +77,10 @@ its own architecture (`ubuntu-24.04` for `noble` and `resolute`,
 `ubuntu-24.04-arm` for the arm64 ones), by hand (choosing SDKs and
 architectures) or on a push to `main` that touches `sdks/` or
 `templates/c/tools/`, and keeps each `.sdk` as a workflow artifact for 30
-days. Nothing is uploaded: test an artifact, then
+days. Nothing is uploaded. `bin/download-sdk-from-github.sh RUN_ID`
+downloads every `.sdk` of a run, one after the other, into the current
+directory (it needs a GitHub token in `GITHUB_TOKEN`, and about 10 GiB of
+free space for a full run); test an artifact, then
 `sdkcraft upload <file>.sdk --release latest/edge`. Workshop
 itself only runs on Linux: on a Mac, use it inside an arm64 Ubuntu VM
 (Multipass, UTM, Lima), and test the arm64 SDKs there with `test-sdk.sh`.

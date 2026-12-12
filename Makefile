@@ -17,7 +17,7 @@ STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
 CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/cc-lint.sh \
               templates/c/tools/bin/cc-baseline-verify.sh templates/c/tools/bin/cc-pre-push.sh \
               templates/c/tools/bin/framac-identity.sh
-SCRIPTS := $(wildcard tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
+SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 
 .PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts sdk-check-tools \
         provision-c provision-rust identity-c smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
