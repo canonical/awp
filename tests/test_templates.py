@@ -2417,14 +2417,14 @@ class TestCcLint(CcScripts):
         "lake -d model build Toy.Contracts", "lake -d previous build", "lake env lean model/Axioms.lean",
         "lake -d model env lean model/Axioms.lean", "lake -d previous env lean previous/Toy/A.lean",
         "lean A.lean", "lean model/Toy/A.lean", "lean .tmp/scratch.lean", "lean  model/A.lean ",
-        "lake\t-d model build", "lake --version", "lean --version",
+        "lake\t-d model build", "lake --version", "lean --version", "lake --help", "lean\t--help",
     ]
     SHELL_REFUSED = [
         # Other programs, also harmless ones: the set is exact.
         "echo shell-ok", "cd model", "true",
         "sed -e '/^import/d' A.lean", "mkdir model/Toy", "rm -rf model/.lake", "elan show", "git status",
         # Other uses of lake and lean.
-        "lake", "lake update", "lake clean", "lake new x", "lake exe x", "lake env", "lake env sh",
+        "lake", "lake --help build", "lean --help A.lean", "lake update", "lake clean", "lake new x", "lake exe x", "lake env", "lake env sh",
         "lake env lean", "lake env python3 x.py", "lake env lean --run model/A.lean",
         "lake env lean model/A.lean model/B.lean", "lake -d /etc build", "lake -d .. build",
         "lake -d model/sub build", "lake -d model", "lake --dir=model build", "lake -d model update",
@@ -2553,7 +2553,7 @@ class TestCcLint(CcScripts):
                                  "lake -d previous build", "lake -d previous env lean", "lean"]))
         for cmd in self.SHELL_ALLOWED:
             words = " ".join(cmd.split())
-            self.assertTrue(words in ("lake --version", "lean --version") or
+            self.assertTrue(words in ("lake --version", "lean --version", "lake --help", "lean --help") or
                             any(words == p or words.startswith(p + " ") for p in prefixes),
                             f"{cmd!r} is accepted by the log and closed by the launch")
 
@@ -3889,6 +3889,89 @@ class TestCcTimeLoop(unittest.TestCase):
         self.assertEqual(len(rows), 19)
 
 
+
+class TestCcOverlayScripts(unittest.TestCase):
+    """The Gate Phi canary and the trusted-base check, shipped as templates
+    (first written by the Pouch campaign, 2026-12): copied into
+    PREFIX-acsl/scripts/, each finds the overlay and the model by itself."""
+    SCRIPTS = TEMPLATES / "c/skills/lean-acsl-monitoring/references/scripts"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ovscripts-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        ov = self.ov = self.tmp / "toy-analysis-acsl"
+        (ov / "scripts").mkdir(parents=True)
+        (ov / "src").mkdir()
+        for n in ("phi-canary.py", "tcb-check.py"):
+            shutil.copy2(self.SCRIPTS / n, ov / "scripts" / n)
+        (self.tmp / "toy-analysis-formal/Toy").mkdir(parents=True)
+        (self.tmp / "toy-analysis-formal/Toy/Contracts.lean").write_text(
+            "theorem clamp_le (n m : Nat) : min n m ≤ m := Nat.min_le_right n m\n")
+        (ov / "catalogue.tsv").write_text(
+            "id\ttheorem\tmodule\tgrade\tkind\tunit\tstatus\ttcb\tphi\tevidence\n"
+            "T1\tToy.clamp_le\tToy/Contracts.lean\tthm\tK1\tsrc/clamp.c\tOPEN\t-\t-\t-\n")
+        (ov / "tcb.tsv").write_text("id\tkind\tstatement\twhere_used\treducibility\n"
+                                    "S-EXT\tstub\text_get is total\tsrc/clamp.c\tHARD\n")
+        self.good = (
+            "/*@ // stub ext_get: tcb S-EXT\n  @ assigns \\nothing;\n  @ // tcb: S-EXT\n"
+            "  @ ensures \\result >= 0;\n  @*/\nint ext_get(void);\n"
+            "/*@ // lean: Toy.clamp_le\n  @ assigns \\nothing;\n  @ // lean: Toy.clamp_le\n"
+            "  @ ensures \\result <= m;\n  @*/\nunsigned clamp(unsigned n, unsigned m)"
+            " { return n < m ? n : m; }\n")
+        (ov / "src/clamp.c").write_text(self.good)
+
+    def run_py(self, name, *args):
+        return subprocess.run(["python3", "-B", str(self.ov / "scripts" / name), *args],
+                              cwd=self.tmp, capture_output=True, text=True, timeout=60)
+
+    def test_tcb_check(self):
+        r = self.run_py("tcb-check.py")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (self.ov / "src/clamp.c").write_text(self.good.replace("  @ // tcb: S-EXT\n", "")
+                                             + "/*@ axiomatic A { axiom a: \\true; } */\n")
+        r = self.run_py("tcb-check.py")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"T1 ")
+        self.assertRegex(r.stdout, r"T2 ")
+        with open(self.ov / "tcb.tsv", "a") as f:
+            f.write("S-NONE\tframe\tnothing\t-\tHARD\n")
+        self.assertRegex(self.run_py("tcb-check.py").stdout, r"T4 .*S-NONE")
+        (self.ov / "tcb.tsv").unlink()
+        self.assertEqual(self.run_py("tcb-check.py").returncode, 2)
+
+    def test_phi_check_and_score(self):
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("PASS src/clamp.c", r.stdout)
+        # An ensures without its comment, a name the model does not declare,
+        # a catalogue row the unit no longer cites.
+        bad = self.good.replace("  @ // lean: Toy.clamp_le\n  @ ensures", "  @ ensures")
+        (self.ov / "src/clamp.c").write_text(bad.replace("/*@ // lean: Toy.clamp_le", "/*@ // lean: Toy.gone"))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        for rule in ("P1 ", "P2 ", "P4 "):
+            self.assertIn(rule, r.stdout)
+        self.assertEqual(self.run_py("phi-canary.py", "check", "src/none.c").returncode, 2)
+        # The score passes only when the auditor flagged exactly the seeds.
+        out = self.tmp / "canary"
+        out.mkdir()
+        (out / "key.tsv").write_text("case\tclass\tseed\ncase-1\tseed\tdropped-hypothesis\n"
+                                     "case-2\tcontrol\t-\n")
+        flags = out / "flags.tsv"
+        flags.write_text("case-1\tFLAG\tno 0 < len\ncase-2\tOK\t-\n")
+        self.assertEqual(self.run_py("phi-canary.py", "score", str(out), str(flags)).returncode, 0)
+        flags.write_text("case-1\tOK\t-\ncase-2\tOK\t-\n")
+        r = self.run_py("phi-canary.py", "score", str(out), str(flags))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("MISSED-SEED case-1", r.stdout)
+
+    def test_shipped_without_the_campaign(self):
+        for n in ("phi-canary.py", "tcb-check.py"):
+            text = (self.SCRIPTS / n).read_text()
+            self.assertNotIn("pouch-analysis", text, n)
+            self.assertNotIn("bin/heavy", text, n)
+            self.assertTrue(os.access(self.SCRIPTS / n, os.X_OK), n)
+
 class TestCcBaseline(CcScripts):
     """T20 (5.7): the baseline script on a copy of the skeleton."""
 
@@ -4866,8 +4949,11 @@ if mode == "fail":
     sys.exit(3)
 if mode.startswith("replay "):
     # A captured session, with the stage in place, and the exit status given.
-    _, path, old, code = mode.split()
+    _, path, old, code, *more = mode.split()
     sys.stdout.write(open(path).read().replace(old, os.getcwd()))
+    if "enospc" in more:
+        print("Error: Claude Code could not save all of the output sent to a file because the "
+              "disk is full (ENOSPC).", file=sys.stderr)
     sys.exit(int(code))
 if mode == "noanswer":
     sys.exit(0)
@@ -4891,7 +4977,7 @@ if mode == "oc-held":
 '''
     BASE_ARGS = ["--output-format", "stream-json", "--verbose"]
     # The shell of a Lean role: the prefixes nearest to the shapes the log accepts.
-    SHELL_EXACT = ["lake --version", "lean --version", "lake build", "lake -d model build",
+    SHELL_EXACT = ["lake --version", "lean --version", "lake --help", "lean --help", "lake build", "lake -d model build",
                    "lake -d previous build"]
     SHELL_PREFIXES = ["lake build", "lake env lean", "lake -d model build", "lake -d model env lean",
                       "lake -d previous build", "lake -d previous env lean", "lean"]
@@ -4989,7 +5075,7 @@ if mode == "oc-held":
                                 "--tools", "Read,Write,Edit,Glob,Grep,Bash", "--strict-mcp-config",
                                 "--mcp-config", ".mcp.json", "--permission-mode", "dontAsk",
                                 "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep",
-                                "Bash(lake --version)", "Bash(lean --version)",
+                                "Bash(lake --version)", "Bash(lean --version)", "Bash(lake --help)", "Bash(lean --help)",
                                 *[f"Bash({c}:*)" for c in self.SHELL_PREFIXES], "mcp__lean-lsp__*",
                                 "--disable-slash-commands", "--no-session-persistence",
                                 "--permission-prompts", "none"])
@@ -5295,6 +5381,43 @@ sleep 300
         the captured transcript `name` and exits with `code`."""
         mode = f"replay {self.WORKSHOP / (name + '.jsonl')} /tmp/cc-stage.{name} {code}"
         return self.run_role(proj, fbin, "claude", "model-author", "toy-analysis", "--no-model", mode=mode, **kw)
+
+    def test_T22_disk_full(self):
+        """Found in the Pouch campaign (2026-12-11): a harness that ran out
+        of disk left a transcript that may be cut short and a log that said
+        only UNVERIFIED, and its product was used. The session is now DEAD
+        with the reason, and collect refuses to record anything when the
+        records cannot be written."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("disk", "claude")
+        repro = proj / f"{P}-cc7/repro"
+        mode = f"replay {self.WORKSHOP / 'author-real.jsonl'} /tmp/cc-stage.author-real 0 enospc"
+        r, seen, c = self.run_role(proj, fbin, "claude", "model-author", P, "--no-model", mode=mode)
+        actor = r.stdout.strip()
+        self.assertEqual(c.stdout.strip(), "DEAD", c.stderr)
+        self.assertIn("ran out of disk space", c.stderr)
+        self.assertIn("\ndead: disk-full\nresult: DEAD\n", (repro / f"barrier-log-{actor}.txt").read_text())
+        self.assertRegex((repro / f"launch-{actor}.txt").read_text(), r"(?m)^dead: disk-full\ncollected: \S+ DEAD$")
+        self.assertRegex((proj / f"{P}-barrier.tsv").read_text().splitlines()[-1],
+                         rf"^model\t-\t-\t-\t{actor}\tdead:1\t")
+        self.assertFalse((proj / f"{P}-formal.next").exists())
+        # Too little space to write the records: nothing is recorded, and the
+        # same collect succeeds once space is back.
+        e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages)}
+        (fbin / "claude.ctl").write_text(f"replay {self.WORKSHOP / 'author-real.jsonl'} /tmp/cc-stage.author-real 0")
+        r = self.run_script(proj / "bin/cc-actor.sh", "start", "model-author", P, "--no-model", cwd=proj, env=e)
+        actor = r.stdout.strip()
+        self.run_script(proj / "bin/cc-actor.sh", "status", actor, P, "--wait", "30", cwd=proj, env=e)
+        n = (proj / f"{P}-barrier.tsv").read_text()
+        c = self.run_script(proj / "bin/cc-actor.sh", "collect", actor, P, cwd=proj,
+                            env=dict(e, CC_ACTOR_MIN_FREE_MB=str(1 << 40)))
+        self.assertEqual(c.returncode, 2, c.stderr)
+        self.assertIn("nothing is recorded", c.stderr)
+        self.assertFalse((repro / f"barrier-log-{actor}.txt").exists())
+        self.assertNotIn("collected:", (repro / f"launch-{actor}.txt").read_text())
+        self.assertEqual((proj / f"{P}-barrier.tsv").read_text(), n)
+        c = self.run_script(proj / "bin/cc-actor.sh", "collect", actor, P, cwd=proj, env=e)
+        self.assertEqual(c.stdout.strip(), "HELD", c.stderr)
 
     def test_T22_dead_reasons(self):
         """A session that ended at once with an API error (no login in the

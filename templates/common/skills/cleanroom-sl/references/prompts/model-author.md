@@ -47,6 +47,7 @@ lake -d model env lean .tmp/<File>.lean   check a scratch file that imports the 
 lake -d model env lean model/<File>.lean  check one file of the model
 lean <File>.lean                          check a file that imports nothing of the model
 lake --version        lean --version
+lake --help           lean --help
 ```
 
 `-d previous` in place of `-d model` is accepted too; you have no such directory.

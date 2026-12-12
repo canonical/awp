@@ -2712,7 +2712,7 @@ def plain(s, n=40):
 
 # --- shell commands: the exact shapes a Lean role needs, and nothing else.
 #
-#   lake --version                      lean --version
+#   lake --version|--help               lean --version|--help
 #   lake [-d model|previous] build [TARGET]...
 #   lake [-d model|previous] env lean FILE.lean
 #   lean FILE.lean
@@ -2734,7 +2734,7 @@ def shell_shape(cmd):
     if not isinstance(cmd, str) or not SH_ALPHABET.fullmatch(cmd):
         return None
     w = cmd.split()
-    if w in (["lake", "--version"], ["lean", "--version"]):
+    if len(w) == 2 and w[0] in ("lake", "lean") and w[1] in ("--version", "--help"):
         return []
     if len(w) == 2 and w[0] == "lean" and SH_LEAN_FILE.fullmatch(w[1]):
         return [w[1]]

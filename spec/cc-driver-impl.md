@@ -517,7 +517,7 @@ it. The state is computed, not declared. Rows of `tcb.tsv` tagged
 | File | Required content |
 |---|---|
 | `obligation-kinds.md` | Appendix E with one worked ACSL fragment per kind; for K2, how to tie the ghost step to the real state; for K5, how the production configuration is named; the comment form that names the mirrored Lean symbol |
-| `overlay-ledgers.md` | Appendix D; rules C-V0 to C-V8, the split between unfinished and inconsistent, and the definition of DONE; the two per-TOE scripts the Phase-0 audit writes into `PREFIX-acsl/scripts/` and what each must do: a Gate Φ canary (at least three seeded mis-transcriptions and three clean controls; it fails unless the auditor flags exactly the seeded ones), and a trusted-base check (every ACSL `axiom` and every assumed stub clause is named in `tcb.tsv`) |
+| `overlay-ledgers.md` | Appendix D; rules C-V0 to C-V8, the split between unfinished and inconsistent, and the definition of DONE; the two per-TOE scripts the Phase-0 audit copies from `references/scripts/` (`phi-canary.py`, `tcb-check.py`) into `PREFIX-acsl/scripts/` and what each must do: a Gate Φ canary (at least three seeded mis-transcriptions and three clean controls; it fails unless the auditor flags exactly the seeded ones), and a trusted-base check (every ACSL `axiom` and every assumed stub clause is named in `tcb.tsv`) |
 
 ### 5.4 `cc-eal7` — the evaluator knowledge, corrected
 
@@ -1636,7 +1636,6 @@ shows idle cycles and no push.
 | A per-property change list for a model change (a Lean-level dependency analysis) | the module-level list, which reopens more rows than needed |
 | Machine-readable registries of the actors (`<skill>.sl.json`) | the cast tables |
 | Parsing the elements and `Dependencies` clauses from `CC2022-P3.txt` in the corpus test | the committed TSV files and T15 |
-| Shipped templates for the Gate Φ canary and the trusted-base check | `overlay-ledgers.md` says what each must do |
 | Numbered ETR revisions | `ETR.md` is committed every cycle and git keeps its history |
 
 **Out of scope:** Rust (it needs step 1 on Rust source, a skill that

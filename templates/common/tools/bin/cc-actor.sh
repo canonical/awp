@@ -38,7 +38,7 @@
 #
 # The shell of the two Lean roles is opened only for the command shapes that
 # bin/cc-lint.sh --barrier-log accepts (barrier.md, *The record*):
-#     lake --version | lean --version | lean FILE.lean
+#     lake --version|--help | lean --version|--help | lean FILE.lean
 #     lake [-d model|previous] build [TARGET]... | lake [-d model|previous] env lean FILE.lean
 # SHELL_PREFIXES below is the nearest the two harnesses can express: prefixes,
 # so they also admit what the log then reports as a breach. Under claude the
@@ -107,7 +107,8 @@
 # a session is DEAD as a `dead:` line of the barrier log and of the launch
 # record: `api_error <word>` (the final event of claude names an API error:
 # no_credential, usage_limit_reached), `no-exit-status`, `exit <n>
-# no-product`, or `barrier-log-failed`. Whatever the reason, the session is
+# no-product`, `barrier-log-failed`, or `disk-full` (the harness's stderr
+# reports ENOSPC). Whatever the reason, the session is
 # counted (dead:<n>): two in a row hold the campaign, also when the account
 # is the cause.
 #
@@ -129,7 +130,7 @@ REFS = {"screener": ["outline-format.md"], "intent-author": ["architecture-outli
 PROVIDERS = ("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_", "OLLAMA_")
 SKILL = "config/skills/cleanroom-sl"
 # The command prefixes opened to a Lean role; `exact` ones take no argument.
-SHELL_EXACT = ["lake --version", "lean --version", "lake build", "lake -d model build",
+SHELL_EXACT = ["lake --version", "lean --version", "lake --help", "lean --help", "lake build", "lake -d model build",
                "lake -d previous build"]
 SHELL_PREFIXES = ["lake build", "lake env lean", "lake -d model build", "lake -d model env lean",
                   "lake -d previous build", "lake -d previous env lean", "lean"]
@@ -1255,6 +1256,17 @@ def collect(args):
     # An ended session may have left processes behind: nothing of its group
     # runs while the transcript is digested and the product copied.
     kill_session(rec, stage)
+    # A full disk would leave a truncated log, or none, and the session
+    # uncollectable (Pouch campaign, 2026-12-11): nothing is recorded, and
+    # collect is run again once space is freed.
+    need = int(os.environ.get("CC_ACTOR_MIN_FREE_MB", "64"))
+    try:
+        free = shutil.disk_usage(p.repro).free // (1 << 20)
+    except OSError:
+        free = need
+    if free < need:
+        die(f"only {free} MiB free where the records of {actor} are written ({p.repro}): "
+            f"nothing is recorded; free space, then run collect again", 2)
     product = PRODUCT[role]
     inside = {"screener": "outline.json", "intent-author": "architecture.md",
               "model-author": "model", "model-auditor": "audit-body.md"}[role]
@@ -1333,7 +1345,22 @@ def collect(args):
     # that died, or that exited non-zero without leaving its product (the
     # harness did not start, the account was refused), is DEAD.
     breach = re.search(r"(?m)^result: NOT-HELD$", log) is not None
-    if not failed and not breach and (s == "dead" or (code not in (None, 0) and not made)):
+    # The harness ran out of disk (its stderr says so): the transcript, or
+    # the product, may be cut short, so the session is DEAD whatever the
+    # transcript shows, and its product is not used.
+    try:
+        with open(f"{p.repro}/transcripts/{actor}.err", encoding="utf-8", errors="replace") as f:
+            err = f.read()[-20000:]
+    except OSError:
+        err = ""
+    full = re.search(r"ENOSPC|No space left on device|disk is full", err) is not None
+    if not failed and not breach and full:
+        log = re.sub(r"(?m)^result: .*$", "result: DEAD", log)
+        dead = "disk-full"
+        print(f"cc-actor: {actor} ran out of disk space (its stderr says ENOSPC): its transcript and "
+              "product may be cut short, so it is recorded as DEAD and its product is not used. "
+              "Free space before the next start", file=sys.stderr)
+    elif not failed and not breach and (s == "dead" or (code not in (None, 0) and not made)):
         log = re.sub(r"(?m)^result: .*$", "result: DEAD", log)
         # Why: the API error the harness's final event names (the log's
         # `api-error:` line), else what the launcher itself saw.
@@ -1347,8 +1374,21 @@ def collect(args):
             dead = "no-exit-status" if s == "dead" else f"exit {code} no-product"
     if dead:
         log = re.sub(r"(?m)^result: DEAD$", f"dead: {dead}\nresult: DEAD", log)
-    with open(f"{p.repro}/barrier-log-{actor}.txt", "w") as f:
-        f.write(log)
+    # Written whole or not at all: a full disk leaves no truncated log.
+    out = f"{p.repro}/barrier-log-{actor}.txt"
+    try:
+        with open(out + ".tmp", "w") as f:
+            f.write(log)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(out + ".tmp", out)
+    except OSError as e:
+        try:
+            os.unlink(out + ".tmp")
+        except OSError:
+            pass
+        die(f"cannot write the barrier log of {actor} ({e.strerror}): nothing is recorded; "
+            "free space, then run collect again", 2)
     result = re.search(r"(?m)^result: (\S+)$", log).group(1)
     date = today()
     if result in ("NOT-HELD", "DEAD"):

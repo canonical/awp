@@ -220,13 +220,13 @@ the project root and exits 2 on a usage error.
    for the nearest prefixes it can express:
 
    ```
-   lake --version            lean --version            lean FILE.lean
+   lake --version|--help     lean --version|--help     lean FILE.lean
    lake [-d model|previous] build [TARGET]...
    lake [-d model|previous] env lean FILE.lean
    ```
 
    `SHELL` in the table above is `"Bash(lake --version)" "Bash(lean
-   --version)"`, then `"Bash(<prefix>:*)"` for each of `lake build`, `lake
+   --version)" "Bash(lake --help)" "Bash(lean --help)"`, then `"Bash(<prefix>:*)"` for each of `lake build`, `lake
    env lean`, `lake -d model build`, `lake -d model env lean`, `lake -d
    previous build`, `lake -d previous env lean` and `lean`. A prefix admits
    more than the shapes (`lean --run x.lean`); the log reports such a
@@ -442,6 +442,7 @@ the project root and exits 2 on a usage error.
     "permission": {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
                    "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
                    "shell": {"*": "deny", "lake --version": "allow", "lean --version": "allow",
+                             "lake --help": "allow", "lean --help": "allow",
                              "lake build": "allow", "lake -d model build": "allow",
                              "lake -d previous build": "allow", "lake build *": "allow",
                              "lake env lean *": "allow", "lake -d model build *": "allow",
@@ -589,6 +590,12 @@ one. Otherwise:
    | `no-exit-status` | the process or the stage is gone without `.exit`, or the transcript did not grow for 60 minutes |
    | `exit <n> no-product` | any other session that exited with status `n`, not 0, and left no product |
    | `barrier-log-failed` | `bin/cc-lint.sh --barrier-log` itself failed |
+   | `disk-full` | the harness's stderr (`transcripts/<actor>.err`) reports `ENOSPC`, whatever its exit status: the transcript or the product may be cut short (seen in the Pouch campaign, 2026-12-11) |
+
+   Before any of this, `collect` checks that at least 64 MiB are free where
+   the records are written; if not, or if writing the log fails, it records
+   **nothing** (no log, no row, no `collected:`) and exits 2: free space, then
+   run the same `collect` again. The log is written whole or not at all.
 
    For Author B a staged `model/` whose
    digest is still the `staged-model:` of the launch record is the input,
@@ -1142,7 +1149,7 @@ Then, for each call that was not denied:
   command that is not one of these shapes**:
 
   ```
-  lake --version            lean --version            lean FILE.lean
+  lake --version|--help     lean --version|--help     lean FILE.lean
   lake [-d model|previous] build [TARGET]...
   lake [-d model|previous] env lean FILE.lean
   ```

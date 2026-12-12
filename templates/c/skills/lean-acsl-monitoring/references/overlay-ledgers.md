@@ -148,7 +148,30 @@ exists.
 
 ## The two per-TOE scripts of `PREFIX-acsl/scripts/`
 
-The Phase-0 audit writes them for the TOE; they are not shipped as templates.
+Both are shipped as templates in `references/scripts/` of this skill, first
+written by the Pouch campaign (2026-12): the Phase-0 audit copies
+`phi-canary.py` and `tcb-check.py` into `PREFIX-acsl/scripts/`, where each
+finds the overlay as the parent of `scripts/` and the model as
+`PREFIX-formal/` beside it. The copy of `phi-canary.py` **replaces its
+`CASES`** with contracts that mirror the TOE's own Lean statements; the
+shipped cases are placeholders, which an auditor who has seen this file would
+recognize. `phi-canary.py make` runs `$FRAMA_C` (default `frama-c`; use the
+overlay's `verify.sh` wrapper when the patched build is not first on
+`PATH`).
+
+- `tcb-check.py [PREFIX-acsl]` — rules T0 (the ledger's format and
+  vocabulary), T1 (an axiom without `// tcb: <id>`), T2 (an assumed clause
+  of a stub without one), T3 (a cited id with no row), T4 (a row cited by
+  nothing). Exit 0, 1 on a finding, 2 when the overlay or the ledger is
+  missing.
+- `phi-canary.py check <unit>...` — the mechanical half of Gate Φ: P1 every
+  assumed or ensured clause carries a `// lean:` or `// tcb:` comment, P2
+  every `lean:` name is declared by the model, P3 every `tcb:` id is a row,
+  P4 every catalogue row of the unit is cited. `make <outdir>` builds the
+  shuffled packet and its key; `score <outdir> <flags.tsv>` passes only when
+  the auditor flagged exactly the seeds.
+
+What each must do, whatever the copy becomes:
 
 - **The Gate Φ canary.** It seeds at least three contracts that are green
   under WP and mis-transcribed from their Lean statement (a dropped

@@ -80,8 +80,9 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
 Beside faithfulness, Gate B, non-vacuity and completeness, each unit passes **Gate Φ**
 (`config/skills/lean-acsl-sl/SKILL.md`): the fidelity auditor, disjoint from the spec author,
 checks the transcription mechanically (`phi` `CHECKED`), and a human accepts it through decision
-`H5` (`phi` `ACCEPTED`). The Phase-0 audit writes the per-TOE Gate Φ canary and the trusted-base
-check into `PREFIX-acsl/scripts/`; both are run before a unit closes.
+`H5` (`phi` `ACCEPTED`). The Phase-0 audit copies the Gate Φ canary and the trusted-base check
+from `references/scripts/` (`phi-canary.py`, `tcb-check.py`) into `PREFIX-acsl/scripts/`, replacing
+the canary's placeholder cases with the TOE's own; both are run before a unit closes.
 
 ## Every cycle
 

@@ -49,6 +49,7 @@ lake -d model env lean .tmp/<File>.lean   check a scratch file that imports the 
 lake -d model env lean model/<File>.lean  check one file of the model
 lean <File>.lean                          check a file that imports nothing of the model
 lake --version        lean --version
+lake --help           lean --help
 ```
 
 With `previous/` present, the same commands with `-d previous` and `previous/<File>.lean` build and check the model it replaces.
