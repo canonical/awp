@@ -14,7 +14,7 @@
 #   bin/cc-lint.sh [--phase R|E] PREFIX-cc7                  an evaluation directory  C-C0..C-C19
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B7
-#   bin/cc-lint.sh --overlay DIR [--model DIR]               the overlay ledgers      C-V0..C-V5
+#   bin/cc-lint.sh --overlay DIR [--model DIR]               the overlay ledgers      C-V0..C-V8
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -27,7 +27,8 @@
 #
 # Rules (each finding is one line: FAIL <id> …, WARN <id> … or INFO <id> …; the
 # last line of a lint mode is CC-LINT PASS or CC-LINT FAIL):
-#   C-C0  layout and toe.json; the recomputed audit (precondition: reported alone)
+#   C-C0  layout and toe.json, also against the tree and the computed state; the
+#         recomputed audit (precondition: reported alone)
 #   C-C1  the scope-honesty statement in the four reports
 #   C-C2  READINESS.md sections          C-C3  ETR.md sections (phase E)
 #   C-C4  .workunits.tsv shape (precondition of the ledger checks)
@@ -46,6 +47,8 @@
 #   C-B7  no breach and no open incident
 #   C-V0  ledgers present (precondition) C-V1  vocabulary and modules   C-V2  grade caps
 #   C-V3  trust ids      C-V4  evidence  C-V5  done
+#   C-V6  coverage of the model's graded properties (with --model)
+#   C-V7  verdicts.tsv names catalogue rows    C-V8  the profile toe.json follows the overlay
 #
 # --barrier-log fails closed (barrier.md, *The record*): a shell command is
 # accepted only in one of a few exact shapes (any other is a breach), the code
@@ -1448,6 +1451,65 @@ def check_toe(cc7, toe, problems):
         if len(ids) != len(set(ids)):
             problems.append(f"toe.json: oracles.{plane} ids are not unique")
 
+def corpus_missing_now():
+    """(ids whose text is absent, whether the project has the manifest)."""
+    man = "cc-specs/MANIFEST.tsv"
+    ids = CORPUS_IDS
+    if os.path.isfile(man):
+        h, rows = tsv(man, comments=True)
+        if h and "id" in h:
+            ids = [dict(zip(h, r))["id"] for r in rows if len(r) == len(h)]
+    return [i for i in ids if not os.path.isfile(f"cc-specs/text/{i}.txt")], os.path.isfile(man)
+
+def ledger_rows(path):
+    """The data rows of a ledger as dicts; none when it is absent or has no header."""
+    if not os.path.isfile(path):
+        return []
+    h, rows = tsv(path)
+    return [dict(zip(h, r)) for r in rows] if h else []
+
+def profile_problems(c, toe):
+    """What toe.json says against the tree and the computed state (C-C0, C-V8,
+    --state): step 3 that started without the profile following it, and a
+    computed key that is not the computed value. A list of messages."""
+    out = []
+    if not isinstance(toe, dict) or not toe:
+        return out
+    named = toe.get("overlay_dir")
+    conv = f"{c.prefix}-acsl"
+    if named is None and os.path.isdir(conv):
+        out.append(f"toe.json: overlay_dir is null while {conv}/ exists (step 3 has started)")
+    ov = named if isinstance(named, str) and named else (conv if os.path.isdir(conv) else None)
+    work = []
+    verified = False
+    if ov:
+        for f in ("catalogue.tsv", "tcb.tsv", "verdicts.tsv"):
+            rows = ledger_rows(os.path.join(ov, f))
+            if rows:
+                work.append(f"{ov}/{f} has rows")
+            if f == "verdicts.tsv":
+                verified = any(r.get("verdict") == "VERIFIED" for r in rows)
+    if any(r.get("plane") == "PROOF" for r in ledger_rows(f"{c.cc7}/.workunits.tsv")):
+        work.append("a work unit has plane PROOF")
+    if work and toe.get("tool_identity") is None:
+        out.append(f"toe.json: tool_identity is null while {work[0]} "
+                   f"(paste the line of {PROVER_IDENT.get(project_language(), (None, 'the prover identity script'))[1]})")
+    oracles = toe.get("oracles")
+    if verified and isinstance(oracles, dict) and oracles.get("wp") == []:
+        out.append(f"toe.json: oracles.wp is empty while {ov}/verdicts.tsv has VERIFIED rows "
+                   "(the evaluator has no proof recipe to re-run)")
+    if toe.get("cleanroom") in ("ATTESTED", "NOT-ATTESTED"):
+        cl = cleanroom_state(c)
+        if toe["cleanroom"] != cl:
+            out.append(f"toe.json: cleanroom is {toe['cleanroom']} while the records compute {cl} "
+                       "(bin/cc-lint.sh --state)")
+    missing, manifest = corpus_missing_now()
+    cm = toe.get("corpus_missing")
+    if manifest and isinstance(cm, list) and sorted(map(str, cm)) != sorted(missing):
+        out.append(f"toe.json: corpus_missing is [{' '.join(map(str, cm))}] while cc-specs/text/ lacks "
+                   f"[{' '.join(missing)}] (bin/cc-lint.sh --state)")
+    return out
+
 def resolve(cc7, ref):
     """B.3: against PREFIX-cc7/ first, then the project root. Evidence is a
     regular file named by a relative path with no '..'."""
@@ -1614,6 +1676,7 @@ def lint_eval(cc7, phase_override=None):
     if toe:
         check_toe(cc7, toe, pre)
     c._toe = toe
+    toe_ok = bool(toe) and not pre
     if not pre and toe.get("barrier") is not None:
         lines, mism, _ = audit(c)
         for l in lines:
@@ -1631,6 +1694,8 @@ def lint_eval(cc7, phase_override=None):
                     or head.get("architecture-sha256") != digest(c.architecture):
                 pre.append("cleanroom ATTESTED but the recomputed head is not HELD/TEMPLATE, "
                            "sandbox: yes and records: clean on the current files")
+    if toe_ok:
+        pre += profile_problems(c, toe)
     if pre:
         for p in pre:
             rep.fail("C-C0", p)
@@ -2060,7 +2125,7 @@ def lint_eval(cc7, phase_override=None):
     rep.finish()
 
 # --------------------------------------------------------------------------
-# the overlay (C-V0..C-V5)
+# the overlay (C-V0..C-V8)
 
 CAT_HEADER = ["id", "theorem", "module", "grade", "kind", "unit", "status", "tcb", "phi", "evidence"]
 TCB_HEADER = ["id", "kind", "statement", "where_used", "reducibility"]
@@ -2102,7 +2167,93 @@ def declares(path, theorem):
         return False
     return re.search(r"(?m)" + DECL + re.escape(name) + r"(?![\w'])", text) is not None
 
-def lint_overlay(d, model=None):
+GRADE_TOKEN = re.compile(r"`?\[(thm|def|assumed)\]`?|`([^`\n]+)`")
+LEAN_NAME = re.compile(r"[^\W\d][\w.'«»!?]*")
+DECL_NAME = re.compile(r"(?m)^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|scoped)\s+)*"
+                       r"(theorem|lemma|def|abbrev|structure|inductive|instance|axiom|opaque)\s+([\w.'«»!?]+)")
+FIELD_NAME = re.compile(r"(?m)^\s+([^\W\d][\w'!?]*)\s*:(?!=)")
+
+def readme_blocks(text):
+    """The blocks of a Markdown text in which a grade applies: a list item with
+    its continuation lines, a paragraph, a heading, a table cell."""
+    blocks, cur = [], []
+    def flush():
+        if cur:
+            blocks.append(" ".join(cur))
+            del cur[:]
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s:
+            flush()
+        elif s.startswith("|"):
+            flush()
+            blocks.extend(s.split("|"))
+        elif s.startswith("#") or re.match(r"(?:[-*+]|\d+[.)])\s", s):
+            flush()
+            cur.append(s)
+        else:
+            cur.append(s)
+    flush()
+    return blocks
+
+def readme_grades(model):
+    """{name: set of grades} for the names README.md of the model grades, or
+    None without the file. A grade tag is `[thm]`, `[def]` or `[assumed]`, in
+    a code span or not; a name is a code span that holds one Lean name. In a
+    block that starts with a tag, a tag grades the names up to the next tag;
+    in a block that starts with a name, a tag grades the names since the
+    previous tag."""
+    p = os.path.join(model, "README.md")
+    if not os.path.isfile(p):
+        return None
+    grades = {}
+    for b in readme_blocks(read(p)):
+        toks = [(m.group(1), m.group(2)) for m in GRADE_TOKEN.finditer(b)]
+        if not toks:
+            continue
+        before = toks[0][0] is not None
+        tag, pending = None, []
+        for g, name in toks:
+            if g is not None:
+                if not before:
+                    for n in pending:
+                        grades.setdefault(n, set()).add(g)
+                    pending = []
+                tag = g
+            elif LEAN_NAME.fullmatch(name.strip()):
+                if before:
+                    grades.setdefault(name.strip(), set()).add(tag)
+                else:
+                    pending.append(name.strip())
+    return grades
+
+def model_declarations(model):
+    """(last components of the theorems, of every declaration and field) of
+    the .lean files of the model, comments left out."""
+    thms, decls = set(), set()
+    for root, dirs, files in os.walk(model):
+        dirs[:] = sorted(x for x in dirs if x != ".lake")
+        for n in sorted(files):
+            if not n.endswith(".lean"):
+                continue
+            try:
+                code = lean_code(read(os.path.join(root, n)))
+            except (OSError, UnicodeDecodeError):
+                continue
+            for kw, name in DECL_NAME.findall(code):
+                last = name.split(".")[-1]
+                decls.add(last)
+                if kw in ("theorem", "lemma"):
+                    thms.add(last)
+            decls.update(FIELD_NAME.findall(code))
+    return thms, decls
+
+def same_name(a, b):
+    return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+def lint_overlay(d, model=None, profile=None):
+    """The report of the overlay rules; `profile` is the list of
+    profile_problems of the campaign the overlay belongs to, when it has one."""
     rep = Report()
     files = {"catalogue.tsv": CAT_HEADER, "tcb.tsv": TCB_HEADER, "verdicts.tsv": VERD_HEADER}
     data = {}
@@ -2121,7 +2272,7 @@ def lint_overlay(d, model=None):
             continue
         data[f] = [dict(zip(h, r)) for r in rows]
     if rep.failed:
-        rep.finish()
+        return rep
     cat, tcb, ver = data["catalogue.tsv"], data["tcb.tsv"], data["verdicts.tsv"]
     seen = set()
     for r in cat:
@@ -2196,7 +2347,85 @@ def lint_overlay(d, model=None):
         rep.fail("C-V5", "catalogue: no row; an empty catalogue discharges nothing")
     loop = sum(1 for r in tcb if r["reducibility"] == "LOOP-DISCHARGEABLE")
     rep.info("C-V5", f"{len(opened)} OPEN rows; {loop} LOOP-DISCHARGEABLE trusted items")
-    rep.finish()
+    # C-V6: the catalogue against the properties the model grades. Not run on
+    # an empty catalogue, which C-V5 has failed.
+    if model is not None and cat:
+        grades = readme_grades(model)
+        thms, decls = model_declarations(model)
+        need = []
+        for name, gs in sorted((grades or {}).items()):
+            last = name.split(".")[-1]
+            if ("thm" in gs and last in thms) or ("assumed" in gs and last in decls):
+                need.append(name)
+        # A name written twice, once in full and once short, is one property.
+        need = [n for n in need if not any(m != n and m.endswith("." + n) for m in need)]
+        if grades is None:
+            rep.fail("C-V6", f"{model}/README.md is missing: it grades the properties the catalogue must cover")
+        elif not need:
+            rep.fail("C-V6", f"{model}/README.md grades no [thm] or [assumed] name that the model declares: "
+                             "the coverage cannot be computed")
+        else:
+            missing = [n for n in need if not any(same_name(r["theorem"], n) for r in cat)]
+            for n in missing:
+                g = "/".join(x for x in ("thm", "assumed") if x in grades[n])
+                rep.fail("C-V6", f"catalogue: no row for {n}, graded [{g}] in {model}/README.md")
+            for r in cat:
+                gs = set()
+                for n, g in grades.items():
+                    if same_name(r["theorem"], n):
+                        gs |= g
+                if gs and r["grade"] in ("thm", "def", "assumed") and r["grade"] not in gs:
+                    rep.fail("C-V6", f"catalogue {r['id']}: grade {r['grade']} while {model}/README.md grades "
+                                     f"{r['theorem']} [{'/'.join(sorted(gs))}]")
+                elif not gs and r["grade"] in ("thm", "assumed"):
+                    rep.fail("C-V6", f"catalogue {r['id']}: grade {r['grade']} for {r['theorem']}, which "
+                                     f"{model}/README.md does not grade")
+            extra = sum(1 for n, g in grades.items() if g == {"def"}
+                        and not any(same_name(r["theorem"], n) for r in cat))
+            rep.info("C-V6", f"{len(need)} graded [thm] or [assumed] properties, {len(missing)} without a row; "
+                             f"{extra} [def] names without a row (a row is written when a unit is checked against one)")
+    # C-V7: the working ledger names rows of the record. Not run on an empty
+    # catalogue either.
+    if cat:
+        ids = {r["id"] for r in cat}
+        for n, v in enumerate(ver, start=2):
+            if v["SA#"] == "-":
+                continue
+            for i in v["SA#"].split("/"):
+                if i not in ids:
+                    rep.fail("C-V7", f"verdicts.tsv:{n}: SA# names {i!r}, which is not a row of the catalogue")
+        for r in cat:
+            naming = [v for v in ver if r["id"] in v["SA#"].split("/")]
+            if r["status"] == "OPEN" and r["evidence"] == "-" and naming \
+                    and all(v["verdict"] == "VERIFIED" for v in naming):
+                rep.warn("C-V7", f"catalogue {r['id']}: OPEN while every row of verdicts.tsv that names it is "
+                                 "VERIFIED (pass Gate Φ and record the status)")
+        bare = sum(1 for v in ver if v["verdict"] == "VERIFIED" and v["SA#"] == "-")
+        if bare:
+            rep.info("C-V7", f"{bare} VERIFIED rows of verdicts.tsv bear no catalogue id: "
+                             "they are no record of enforcement")
+    # C-V8: the profile of the campaign follows the overlay.
+    for msg in profile or []:
+        rep.fail("C-V8", msg)
+    return rep
+
+def overlay_profile(d):
+    """The profile problems of the campaign an overlay PREFIX-acsl belongs to;
+    none when PREFIX-cc7/toe.json does not exist."""
+    if not d.endswith("-acsl"):
+        return []
+    c = Campaign(d[:-5])
+    p = f"{c.cc7}/toe.json"
+    if not os.path.isfile(p):
+        return []
+    try:
+        toe = json.loads(read(p))
+    except ValueError:
+        return [f"{p} is not valid JSON"]
+    if not isinstance(toe, dict):
+        return [f"{p} is not a JSON object"]
+    c._toe = toe
+    return profile_problems(c, toe)
 
 # --------------------------------------------------------------------------
 # the printers
@@ -2205,13 +2434,13 @@ def print_state(prefix):
     c = Campaign(prefix)
     ms = model_state(c)
     cl = cleanroom_state(c)
-    man = "cc-specs/MANIFEST.tsv"
-    ids = CORPUS_IDS
-    if os.path.isfile(man):
-        h, rows = tsv(man, comments=True)
-        if h and "id" in h:
-            ids = [dict(zip(h, r))["id"] for r in rows if len(r) == len(h)]
-    missing = [i for i in ids if not os.path.isfile(f"cc-specs/text/{i}.txt")]
+    missing, _ = corpus_missing_now()
+    # The profile as it is on disk, before the computed keys replace its own.
+    has_toe = os.path.isfile(f"{c.cc7}/toe.json")
+    problems = profile_problems(c, c.toe()) if c.toe() else (
+        [f"{c.cc7}/toe.json is not a JSON object"] if has_toe else [])
+    conv = f"{c.prefix}-acsl"
+    ov = c.overlay_dir() or (conv if os.path.isdir(conv) else None)
     src = sources_text(c)
     o, a = digest(c.outline) or "none", digest(c.architecture) or "none"
     inputs = sha256_bytes(cbytes(f"{o}\n{a}\n{sha256_bytes(cbytes(src))}\n"))[:12]
@@ -2230,6 +2459,27 @@ def print_state(prefix):
     _, rows, _ = barrier_rows(c.barrier)
     for r in human_rows(rows):
         print(f"approval {r['file']}: {r['approved_by']}")
+    if not has_toe:
+        print("profile: none")
+    elif not problems:
+        print("profile: consistent")
+    for msg in problems:
+        print(f"profile: INCONSISTENT {msg}")
+    if not ov or not os.path.isdir(ov):
+        print("overlay: none")
+    else:
+        model = c.model_dir()
+        orep = lint_overlay(ov.rstrip("/"), model if os.path.isdir(model) else None)
+        counts = {}
+        for l in orep.lines:
+            m = re.match(r"FAIL (C-V\d+) (.*)", l)
+            if m and not (m.group(1) == "C-V5" and m.group(2).endswith(": OPEN")):
+                counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+        if counts:
+            print(f"overlay: {ov} INCONSISTENT " + " ".join(
+                f"{k}:{n}" for k, n in sorted(counts.items(), key=lambda kv: int(kv[0][3:]))))
+        else:
+            print(f"overlay: {ov} consistent")
     sys.exit(0)
 
 def print_sources(prefix):
@@ -3539,7 +3789,8 @@ def main(argv):
             raise Usage("--overlay DIR [--model DIR]")
         if not os.path.isdir(argv[1]):
             die(f"{argv[1]}/ is not a directory")
-        lint_overlay(argv[1].rstrip("/"), argv[3].rstrip("/") if len(argv) == 4 else None)
+        d = argv[1].rstrip("/")
+        lint_overlay(d, argv[3].rstrip("/") if len(argv) == 4 else None, overlay_profile(d)).finish()
     if a == "--rollup":
         if len(argv) != 2:
             raise Usage("--rollup DIR")

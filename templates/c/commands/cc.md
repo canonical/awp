@@ -109,7 +109,9 @@ The campaign is resumable and idempotent. In order:
    its first lines.
 4. Write or update `toe.json` (`config/skills/cc7-sl/references/toe-profile.md`): the computed keys
    are pasted from `bin/cc-lint.sh --state PREFIX`; `barrier` is the path of the barrier file, or
-   `null` when there is none. Create `DECISIONS.md` if needed and add every `H#` row that is
+   `null` when there is none; `overlay_dir` is `PREFIX-acsl` as soon as that directory exists, and
+   `null` only before. Then `--state` must print `profile: consistent`: every `profile:
+   INCONSISTENT` line names a key to set now (rule C-C0 fails on the same). Create `DECISIONS.md` if needed and add every `H#` row that is
    missing, at `PENDING` (a human may have written the file before the first run). Add the missing
    `H3.<n>` rows for the home lines of `IDEALIZATIONS.md` and refresh the digest of those that are
    not `DECIDED`. **Never change a `DECIDED` row**, and never write one. The file is one Markdown
@@ -133,7 +135,8 @@ The campaign is resumable and idempotent. In order:
    A failed check does not stop the phases that do not need it: `/cc` runs every requested phase
    that precedes the first blocked one, then ends at `PREFLIGHT-HOLD`. A run with `--to=model`
    needs neither the corpus nor Frama-C. Store the identity line of `bin/framac-identity.sh` in
-   `PREFIX-cc7/repro/tool-identity.txt` and in `toe.json` (`tool_identity`). A missing corpus text
+   `PREFIX-cc7/repro/tool-identity.txt` and in `toe.json` (`tool_identity`), at every run in which
+   the check ran: it is never `null` once the overlay holds a ledger row. A missing corpus text
    is fixed with `cc-specs/import-cc-specs.py --download` (it asks the person first) or
    `cc-specs/import-cc-specs.py <directory holding the PDFs>` (see `cc-specs/README.md`); its ids
    go to `corpus_missing`.
@@ -268,7 +271,13 @@ in progress and the command ends at `PHASE-INCOMPLETE:model`.
 
 Run `frama-c-launch` for the onboarding (the real build, the preprocessing context, the overlay
 scaffold `PREFIX-acsl/`), then `lean-acsl-monitoring`, which drives `lean-acsl-sl` on each unit, leaf
-first. The build runs **out of tree or on a copy of `DIR/`**: an in-tree build that touches a tracked
+first. **When the scaffold exists, before any proof work, wire the profile**: `overlay_dir`,
+`tool_identity` and, with the first `VERIFIED` verdict, `oracles.wp` in `toe.json`
+(`config/skills/lean-acsl-monitoring/SKILL.md`, *The record of enforcement*). The record of the phase
+is `PREFIX-acsl/catalogue.tsv`, one row per `[thm]` and `[assumed]` property of the model, updated
+as verdicts land; `verdicts.tsv` is the working ledger only. `bin/cc-lint.sh --state PREFIX` must
+print `profile: consistent` and `overlay: PREFIX-acsl consistent`; an `INCONSISTENT` line is
+repaired before other work. The build runs **out of tree or on a copy of `DIR/`**: an in-tree build that touches a tracked
 file would fail the baseline check and hold the campaign. The phase runs unsupervised as the two
 loaded skills say (pure WP, no EVA; a Timeout is unfinished work; parallel units each in their own
 worktree). There is no crosswalk and no feedback packet: the return path is the gap documents. Real
@@ -281,7 +290,9 @@ evaluation records what is absent.
 ## Phase 4 — the CC-EAL7-ready process
 
 First refresh `toe.json` from `bin/cc-lint.sh --state PREFIX` and the `H3.<n>` rows of `DECISIONS.md`:
-phase 0 ran before phases 1 to 3 changed them. Then run `cc7-sl`: **phase R**, which writes
+phase 0 ran before phases 1 to 3 changed them (a promoted model changes `cleanroom`; an overlay sets
+`overlay_dir`, `tool_identity` and `oracles.wp`). The refresh is done when `--state` prints `profile:
+consistent`. Then run `cc7-sl`: **phase R**, which writes
 `READINESS.md`, the gap register and the frozen `.workunits.tsv` with `PENDING` rows (gate
 `bin/cc-lint.sh --phase R PREFIX-cc7`); then, unless the show-stopper was found (no boundary on which
 ADV_SPM.1 and ADV_FSP.6 are both reachable) or `--readiness-only` was given, **phase E**, which writes

@@ -63,8 +63,10 @@ empty, of the holds that stand, each `{"state": "BARRIER-HOLD" |
 the order of the hold table of the `/cc` command; phase 0 of `/cc` rewrites
 it at every run. `barrier` is `null` for an adopted model, one that has no
 barrier file (`cleanroom` is then `NOT-ATTESTED`); `overlay_dir` may be
-`null` until step 3 has started, and `tool_identity` until a phase that
-needs Frama-C has run. `corpus_missing` lists manifest ids, possibly none.
+`null` until step 3 has started, that is, while `PREFIX-acsl/` does not
+exist, and `tool_identity` until a phase that needs Frama-C has run, but
+not once a ledger of the overlay has a row; `oracles.wp` is not empty once
+`verdicts.tsv` has a `VERIFIED` row (rule C-C0). `corpus_missing` lists manifest ids, possibly none.
 Each entry of `oracles` has an `id`, unique in its plane, and the command
 that re-runs it from the project root. `cleanroom` and `corpus_missing` are
 pasted from `bin/cc-lint.sh --state PREFIX`.
@@ -400,7 +402,7 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 
 | Rule | Checks |
 |---|---|
-| C-C0 | the layout of *Layout of `PREFIX-cc7/`*; `toe.json` valid, every key with its type, every path it names exists; with a barrier file, the recomputed audit shows no breach and no mismatch; when `cleanroom` is `ATTESTED`, the barrier rules pass and the recomputed head is `HELD`/`TEMPLATE` on the current files |
+| C-C0 | the layout of *Layout of `PREFIX-cc7/`*; `toe.json` valid, every key with its type, every path it names exists; with a barrier file, the recomputed audit shows no breach and no mismatch; when `cleanroom` is `ATTESTED`, the barrier rules pass and the recomputed head is `HELD`/`TEMPLATE` on the current files; the profile follows the tree and the computed state (`toe-profile.md`, *What the linter checks*): `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing` |
 | C-C1 | the scope-honesty statement in the four reports, at its place; not inside an HTML comment or a fenced code block (neither counts, here or for any heading or pinned line the linter reads) |
 | C-C2 | the sections of `READINESS.md`, in order |
 | C-C3 | the sections of `ETR.md`, in order (phase E) |

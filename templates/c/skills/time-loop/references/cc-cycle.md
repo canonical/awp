@@ -79,6 +79,18 @@ rewritten when the stage changes, and, once it happened, a line
   record: `bin/cc-lint.sh --barrier XXX-analysis` and `bin/cc-lint.sh
   --audit XXX-analysis`. A failure is handled as phase 0 of `/cc` does:
   restore, rebuild, or `BARRIER-HOLD`;
+- the records follow the work: `bin/cc-lint.sh --state XXX-analysis`
+  prints `profile: consistent` and, once `XXX-analysis-acsl/` exists,
+  `overlay: XXX-analysis-acsl consistent`. An `INCONSISTENT` line is
+  repaired before any other work of the cycle: a `toe.json` key that is
+  `null` or is not the computed value (`overlay_dir`, `tool_identity`,
+  `oracles.wp`, `cleanroom`, `corpus_missing`) is set; a `[thm]` or
+  `[assumed]` property of the model without a catalogue row gets one; a
+  verdict of `verdicts.tsv` is carried into the catalogue rows it concerns.
+  `bin/cc-lint.sh --overlay XXX-analysis-acsl --model XXX-analysis-formal`
+  gives the lines; of its failures only `C-V5 catalogue T<n>: OPEN` is
+  unfinished work, every other one is an inconsistency
+  (`lean-acsl-monitoring`, *The record of enforcement*);
 - the overlay is faithful to the pristine tree: `bin/cc-baseline-verify.sh
   XXX-analysis`;
 - the push guard is in place: `bin/cc-pre-push.sh --check`;

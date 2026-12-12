@@ -490,6 +490,15 @@ The catalogue is written in the Phase-0 audit by the code-aware architect:
 this is where the model first meets the code. Its status words are not CEM
 verdicts and never appear in a CC report.
 
+**The record of enforcement.** The coordinator has three duties, stated at
+the head of the skill. It wires the profile when step 3 starts
+(`overlay_dir`, `tool_identity`, then `oracles.wp`). It keeps
+`catalogue.tsv` as the record, one row per `[thm]` and `[assumed]` property
+of the model, updated in the cycle in which a verdict lands, with
+`verdicts.tsv` as the working ledger only. And it runs `bin/cc-lint.sh
+--state` and `--overlay … --model …` every cycle and repairs any
+inconsistency (every `FAIL` but the `OPEN` rows of C-V5) before other work.
+
 **Gap intake.** At the start of each cycle the loop reads the open gap
 documents addressed to it and turns each into work (B.7): catalogue rows for
 a gap that wants a proof, the named evidence file for one that wants a
@@ -508,7 +517,7 @@ it. The state is computed, not declared. Rows of `tcb.tsv` tagged
 | File | Required content |
 |---|---|
 | `obligation-kinds.md` | Appendix E with one worked ACSL fragment per kind; for K2, how to tie the ghost step to the real state; for K5, how the production configuration is named; the comment form that names the mirrored Lean symbol |
-| `overlay-ledgers.md` | Appendix D; rules C-V0 to C-V5 and the definition of DONE; the two per-TOE scripts the Phase-0 audit writes into `PREFIX-acsl/scripts/` and what each must do: a Gate Φ canary (at least three seeded mis-transcriptions and three clean controls; it fails unless the auditor flags exactly the seeded ones), and a trusted-base check (every ACSL `axiom` and every assumed stub clause is named in `tcb.tsv`) |
+| `overlay-ledgers.md` | Appendix D; rules C-V0 to C-V8, the split between unfinished and inconsistent, and the definition of DONE; the two per-TOE scripts the Phase-0 audit writes into `PREFIX-acsl/scripts/` and what each must do: a Gate Φ canary (at least three seeded mis-transcriptions and three clean controls; it fails unless the auditor flags exactly the seeded ones), and a trusted-base check (every ACSL `axiom` and every assumed stub clause is named in `tcb.tsv`) |
 
 ### 5.4 `cc-eal7` — the evaluator knowledge, corrected
 
@@ -845,7 +854,9 @@ idempotent. In order:
    says so in its first lines.
 4. Write or update `toe.json`: the computed keys are pasted from
    `bin/cc-lint.sh --state PREFIX` (§9.1); `barrier` is the path of the
-   barrier file, or `null` when there is none. Create `DECISIONS.md` if
+   barrier file, or `null` when there is none; `overlay_dir` is
+   `PREFIX-acsl` as soon as that directory exists. `--state` must then
+   print `profile: consistent`. Create `DECISIONS.md` if
    needed and add every `H#` row that is missing, at `PENDING` (a human may
    have written the file before the first run). Add the missing `H3.<n>`
    rows for the home lines of `IDEALIZATIONS.md` and refresh the digest of
@@ -947,14 +958,19 @@ unit, leaf first. The build runs out of tree or on a copy of `DIR/`: an
 in-tree build that touches a tracked file would fail the baseline check and
 hold the campaign. The phase runs unsupervised as the two loaded skills say
 (pure WP, no EVA; a Timeout is unfinished work; parallel units each in
-their own worktree). Real defects and the residue that survives the
+their own worktree). When the scaffold exists, before any proof work,
+the coordinator sets `overlay_dir`, `tool_identity` and, with the first
+`VERIFIED` verdict, `oracles.wp` in `toe.json`; the record of the phase is
+`catalogue.tsv`, and `verdicts.tsv` the working ledger only (§5.3, D.1).
+Real defects and the residue that survives the
 refutation probe go to `PREFIX-found-issues.md`. Gate: the DONE of §5.3. A
 phase 3 that is not DONE does not stop phase 4: the evaluation records what
 is absent.
 
 **Phase 4 — the CC-EAL7-ready process.** First refresh `toe.json` from
 `bin/cc-lint.sh --state` and the `H3.<n>` rows of `DECISIONS.md`: phase 0
-ran before phases 1 to 3 changed them. Then run `cc7-sl` (§5.5): phase R,
+ran before phases 1 to 3 changed them; the refresh is done when `--state`
+prints `profile: consistent`. Then run `cc7-sl` (§5.5): phase R,
 which writes `READINESS.md`, the gap register and the frozen
 `.workunits.tsv` with `PENDING` rows; then, unless the show-stopper was
 found or `--readiness-only` was given, phase E, which writes the verdict
@@ -1119,8 +1135,14 @@ bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebu
   digest of the output of `--sources`, in that order, one per line), `caps`
   (the active cap ids), `stale` (the stale `H#` ids), one `idealization
   I<n>: <12 hex>` line per home line of `IDEALIZATIONS.md` (the sha256 of
-  the line without its newline; none when the file is absent), and one
-  `approval <file>: human:<name>` line per `human:` row on record.
+  the line without its newline; none when the file is absent), one
+  `approval <file>: human:<name>` line per `human:` row on record, then the
+  two lines a cycle reads first: `profile: consistent`, `profile: none`
+  (no `toe.json` yet) or one `profile: INCONSISTENT <what>` line per profile
+  check of rule C-C0 that fails; and `overlay: none`, `overlay: <dir>
+  consistent` or `overlay: <dir> INCONSISTENT <rule>:<count> …`, the `FAIL`
+  lines of the overlay rules on `overlay_dir` (or on `PREFIX-acsl/` when it
+  exists) with the model, the `OPEN` rows of C-V5 left out. It still exits 0.
 - `--sources` prints the list in the format of `sha256sum`, paths relative
   to the project root, sorted under `LC_ALL=C`, with one `INFO` line on
   stderr per file left out for its size or as generated.
@@ -1161,7 +1183,7 @@ read from the tree (B.1).
 
 | Check | Rule | Severity |
 |---|---|---|
-| C-C0 | Layout. `DIR` holds `toe.json` (valid JSON, every key of B.1 with its type, every path it names exists), `DECISIONS.md`, `READINESS.md`, `.workunits.tsv`, `GAPS.tsv`, `workunits/`, `gaps/`, `evidence/`, `repro/`; in phase E also `ETR.md`, `SOFT-RESIDUAL.md`, `cb-monitor-review.md`, `traceability-matrix.tsv`. When `barrier` is not `null`, the recomputed audit shows no breach and no mismatch (A.9). When `cleanroom` is `ATTESTED`: rules C-B0 to C-B7 pass on the prefix, and the recomputed head has the digests of the current files `outline` and `architecture`, `barrier: HELD` and `prompts: TEMPLATE` | FAIL, precondition |
+| C-C0 | Layout. `DIR` holds `toe.json` (valid JSON, every key of B.1 with its type, every path it names exists), `DECISIONS.md`, `READINESS.md`, `.workunits.tsv`, `GAPS.tsv`, `workunits/`, `gaps/`, `evidence/`, `repro/`; in phase E also `ETR.md`, `SOFT-RESIDUAL.md`, `cb-monitor-review.md`, `traceability-matrix.tsv`. When `barrier` is not `null`, the recomputed audit shows no breach and no mismatch (A.9). When `cleanroom` is `ATTESTED`: rules C-B0 to C-B7 pass on the prefix, and the recomputed head has the digests of the current files `outline` and `architecture`, `barrier: HELD` and `prompts: TEMPLATE`. The profile follows the tree and the computed state: `overlay_dir` is not `null` while `PREFIX-acsl/` exists; `tool_identity` is not `null` while a ledger of the overlay has a row or a work unit has plane `PROOF`; `oracles.wp` is not empty while `verdicts.tsv` has a `VERIFIED` row; `cleanroom` is the word `--state` computes; `corpus_missing` is the list `--state` computes, when the project has `cc-specs/MANIFEST.tsv` | FAIL, precondition |
 | C-C1 | The scope-honesty statement is in each of the four reports, at the place B.2 gives. Matching ignores case, line breaks and Markdown emphasis | FAIL |
 | C-C2 | `READINESS.md` has the sections of B.11, in order | FAIL |
 | C-C3 | `ETR.md` has the sections of B.11, in order | FAIL (phase E) |
@@ -1253,8 +1275,9 @@ one, and each run and each handoff note lists the `human:` rows on record.
 ### 9.5 Rules for an overlay
 
 `--overlay DIR` reads `DIR/catalogue.tsv`, `DIR/tcb.tsv` and
-`DIR/verdicts.tsv` (Appendix D), and with `--model` the `.lean` files of the
-model.
+`DIR/verdicts.tsv` (Appendix D), with `--model` the `.lean` files and the
+`README.md` of the model, and `PREFIX-cc7/toe.json` when `DIR` is
+`PREFIX-acsl` and that file exists.
 
 | Check | Rule | Severity |
 |---|---|---|
@@ -1264,6 +1287,20 @@ model.
 | C-V3 | Trust: every id in a `tcb` cell is a row of `tcb.tsv`; every `ASSUMED` row and every `K3` row names at least one | FAIL |
 | C-V4 | Evidence: every terminal row has an `evidence` path that exists, and so has an `OPEN` row whose `evidence` is not `-`; every `PROVEN` or `CONFORMS` row is named in the `SA#` cell of at least one row of `verdicts.tsv`, and every row that names it is `VERIFIED` | FAIL |
 | C-V5 | Done: no row is `OPEN`. The count of `OPEN` rows and of `LOOP-DISCHARGEABLE` items is reported | FAIL for `OPEN`, INFO for the counts |
+| C-V6 | Coverage, with `--model`: every name `README.md` of the model grades `[thm]` or `[assumed]`, and the model declares, has a catalogue row; a row of grade `thm` or `assumed` names a property graded so, and a row whose name is graded has that grade (D.1, *What must have a row*). A missing `README.md`, or one that grades no such name, fails. Not run on an empty catalogue, which C-V5 fails | FAIL; INFO for the counts, and for the `[def]` names without a row |
+| C-V7 | The working ledger names the record: every id in an `SA#` cell of `verdicts.tsv` is a row of the catalogue. An `OPEN` row with evidence `-` whose naming verdict rows are all `VERIFIED` is reported, and so is the count of `VERIFIED` rows that bear no catalogue id. Not run on an empty catalogue | FAIL; WARN for the `OPEN` row; INFO for the count |
+| C-V8 | The profile follows the overlay: when `DIR` is `PREFIX-acsl` and `PREFIX-cc7/toe.json` exists, the profile checks of rule C-C0 pass (`overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing`) | FAIL |
+
+**Unfinished or inconsistent.** A `FAIL C-V5 catalogue T<n>: OPEN` line is
+unfinished work and stands until step 3 is DONE. Every other `FAIL` line is
+an inconsistency of the records, repaired before any other work of the
+cycle; `--state` prints that split as its `overlay:` line. The rules were
+added after the first campaign (Pouch, 2026-12-12): its coordinator kept 207
+function verdicts in `verdicts.tsv` while the catalogue held six `OPEN` rows
+for a model of some 190 graded properties, `toe.json` still said
+`overlay_dir: null` and `tool_identity: null`, and for eighty cycles the
+only failure the linter showed was C-V5, which a campaign in progress always
+shows.
 
 ### 9.6 Pilot and canaries
 
@@ -1356,7 +1393,7 @@ The `frama-c-sdk` SDK is rebuilt and published after these changes
 | `*.sh` in `templates/c/tools/bin/` | 22 | 25 |
 | `*.sh` in the `bin/` of a C project | 23 | 28 |
 | scripts of the driver | — | 5 |
-| rules of `bin/cc-lint.sh` | — | 40: C-C0 to C-C19 (20), C-O0 to C-O5 (6), C-B0 to C-B7 (8), C-V0 to C-V5 (6) |
+| rules of `bin/cc-lint.sh` | — | 43: C-C0 to C-C19 (20), C-O0 to C-O5 (6), C-B0 to C-B7 (8), C-V0 to C-V8 (9) |
 | modes of `bin/cc-lint.sh` | — | 4 lint modes, 6 printers |
 | prompt files of `cleanroom-sl` | — | 4 |
 | departures from the reference time-loop; override rows | — | 13; 19 |
@@ -1477,7 +1514,7 @@ temporary directory, as T10 to T12 do.
 | **T14**, the skills | the five `SKILL.md` and every reference file of §5.2 to §5.5 and §7.1 exist; each description has the sentence of §5.1; the statement of B.2 is verbatim in `cc7-sl/SKILL.md`, `report-format.md`, `cc-eal7/SKILL.md` and `cc.md`; `derived-methods.md` has the sentence of H.1 and one `###` heading per derived row; `cc.md` holds every reason of the hold table; each prompt file has `{{STAGE}}`, the sentence of §5.2 and no other `{{`; no file of the five skills exceeds 200 kB |
 | **T15**, the package data | §5.4: `dependencies-eal7.tsv` equals Appendix G; `workunits-eal7.tsv` has 210 rows, 176 and 34 by source (175, 1 and 34 in the case of §4.2), and 77, 51, 11, 36, 23 and 12 by class; `eal7-package.md` says six classes |
 | **T16**, the corpus | §4.2: the six ids, the columns, six sha256 cells of 64 hex digits, the `.gitignore`; with `text/CEM2022.txt` imported, the acceptance check, which skips otherwise (`.kb/fips-corpus.md` §3) |
-| **T17**, the linter | §9 and Appendix I, on copies of the skeleton: every edit of I.2 to I.4, each printer on what the skeleton records, the transcripts of I.5; exit 2 without the reference files; `--phase R` with the phase-E files removed |
+| **T17**, the linter | §9 and Appendix I, on copies of the skeleton: every edit of I.2 to I.4, each printer on what the skeleton records, the transcripts of I.5; exit 2 without the reference files; `--phase R` with the phase-E files removed; the first campaign's situation (`test_T17_enforcement_not_wired_into_the_records`: the profile with `overlay_dir`, `tool_identity` and `oracles.wp` unset beside an overlay, a catalogue written for an older model, verdicts under ids that are no rows), which `--state`, the overlay mode and the evaluation mode must each report |
 | **T18**, the identity gate | §5.6, with a stub `frama-c` on `PATH`: the line and exit 0; unchanged by an edit of `README.md` or an added `.vo` file; `+UNKNOWN` without the installed stamp or without `frama-c`; `+DIRTY` when the stamp differs or `land_le_l` is absent |
 | **T19**, the time-loop | §7.2 and Appendix F: the `cc` column and the pointer sentence in both files; in `cc-cycle.md`, the mission question, "The deadline is the only stop", the push policy sentence, `--no-verify`, `core.hooksPath`, both hold states, thirteen departure rows and nineteen override rows |
 | **T20**, the baseline script | §5.7 on a copy of the skeleton: each exit status of the check; `--pin` answers `sha256` for a plain directory inside a git repository and `git` once `toy/.git` exists, and exits 1 on a pinned campaign |
@@ -2293,8 +2330,10 @@ empty, of the holds that stand, each `{"state": "BARRIER-HOLD" |
 the order of the hold table of the `/cc` command; phase 0 of `/cc` rewrites
 it at every run. `barrier` is `null` for an adopted model, one that has no
 barrier file (`cleanroom` is then `NOT-ATTESTED`); `overlay_dir` may be
-`null` until step 3 has started, and `tool_identity` until a phase that
-needs Frama-C has run. `corpus_missing` lists manifest ids, possibly none.
+`null` until step 3 has started, that is, while `PREFIX-acsl/` does not
+exist, and `tool_identity` until a phase that needs Frama-C has run, but
+not once a ledger of the overlay has a row; `oracles.wp` is not empty once
+`verdicts.tsv` has a `VERIFIED` row (rule C-C0). `corpus_missing` lists manifest ids, possibly none.
 Each entry of `oracles` has an `id`, unique in its plane, and the command
 that re-runs it from the project root. `cleanroom` and `corpus_missing` are
 pasted from `bin/cc-lint.sh --state PREFIX`.
@@ -2708,6 +2747,31 @@ id	theorem	module	grade	kind	unit	status	tcb	phi	evidence
 A Timeout is unfinished work: the row stays `OPEN`. The status words are not
 CEM verdicts and never appear in a CC report.
 
+**What must have a row.** Every name that `PREFIX-formal/README.md` grades
+`[thm]` or `[assumed]` and that the model declares has at least one row, with
+that grade: the helper lemmas the README does not grade need none. A theorem
+about the model alone (a count, a non-vacuity theorem) gets a `K6` row,
+`OUT-OF-PLANE`, whose evidence says so; no graded theorem is left out
+silently. A `[def]` gets its row when a unit is checked against it. A row of
+grade `thm` or `assumed` names a property the README grades so, and a row
+whose name the README grades carries that grade. Rule C-V6 checks all of
+this; a README it cannot read fails it. It reads the README this way: a
+grade tag is `[thm]`, `[def]` or `[assumed]`, in a code span or not; a name
+is a code span that holds one Lean name; in a list item, paragraph or table
+cell that starts with a tag, a tag grades the names up to the next tag; in
+one that starts with a name, a tag grades the names since the previous tag.
+A graded `[thm]` name counts when a `theorem` or `lemma` of the model has
+its last component, an `[assumed]` name when a declaration or a structure
+field has; two names are the same when one is the other or ends with `.` and
+the other.
+
+**The catalogue is the record of enforcement.** The evaluation, Gate Φ and
+DONE read `catalogue.tsv`, never `verdicts.tsv`: a function that is
+`VERIFIED` in `verdicts.tsv` and bears no catalogue id proves nothing the
+evaluation can cite. The coordinator updates the catalogue row in the cycle
+in which a verdict that concerns it lands (`status`, `tcb`, `phi`,
+`evidence`), and writes the row's id in the `SA#` cell of the verdict row.
+
 ### D.2 `PREFIX-acsl/tcb.tsv` and `verdicts.tsv`
 
 `tcb.tsv`: tab-separated, this header, one row per trusted item.
@@ -2724,7 +2788,9 @@ of the environment).
 
 `verdicts.tsv` keeps the schema the common tools pin (`unit`, `SA#`,
 `function`, `verdict`, `goals`, `notes`). Under `cc` the `SA#` cell holds
-the catalogue ids the row bears, separated by `/` (`T3/T7`), or `-`.
+the catalogue ids the row bears, separated by `/` (`T3/T7`), or `-`: no
+other id (rule C-V7). It is the working ledger of the Frama-C loop, per
+function; the record is the catalogue.
 
 The overlay may also keep prose notes; they are not ledgers and no CC report
 cites them as evidence.
@@ -2738,7 +2804,7 @@ cites them as evidence.
 | K3 | an abstract field the model assumes | an opaque stub contract, with a frame, on the external primitive that assumes the field; each assumed clause is a named row of `tcb.tsv` |
 | K4 | a rejection or non-flow fact | `assigns` and frame clauses |
 | K5 | a configuration fact | only the production configuration is verified |
-| K6 | an architectural fact | not a WP goal: the row is `OUT-OF-PLANE`, with a document as evidence |
+| K6 | an architectural fact, or a theorem about the model alone (a count, a non-vacuity theorem) | not a WP goal: the row is `OUT-OF-PLANE`, with a document as evidence |
 
 Only a `[thm]` property can be `PROVEN`; a `[def]` is at most `CONFORMS`; an
 `[assumed]` field is `ASSUMED`, never proved of the C.
@@ -2824,6 +2890,18 @@ rewritten when the stage changes, and, once it happened, a line
   record: `bin/cc-lint.sh --barrier XXX-analysis` and `bin/cc-lint.sh
   --audit XXX-analysis`. A failure is handled as phase 0 of `/cc` does:
   restore, rebuild, or `BARRIER-HOLD`;
+- the records follow the work: `bin/cc-lint.sh --state XXX-analysis`
+  prints `profile: consistent` and, once `XXX-analysis-acsl/` exists,
+  `overlay: XXX-analysis-acsl consistent`. An `INCONSISTENT` line is
+  repaired before any other work of the cycle: a `toe.json` key that is
+  `null` or is not the computed value (`overlay_dir`, `tool_identity`,
+  `oracles.wp`, `cleanroom`, `corpus_missing`) is set; a `[thm]` or
+  `[assumed]` property of the model without a catalogue row gets one; a
+  verdict of `verdicts.tsv` is carried into the catalogue rows it concerns.
+  `bin/cc-lint.sh --overlay XXX-analysis-acsl --model XXX-analysis-formal`
+  gives the lines; of its failures only `C-V5 catalogue T<n>: OPEN` is
+  unfinished work, every other one is an inconsistency
+  (`lean-acsl-monitoring`, *The record of enforcement*);
 - the overlay is faithful to the pristine tree: `bin/cc-baseline-verify.sh
   XXX-analysis`;
 - the push guard is in place: `bin/cc-pre-push.sh --check`;
@@ -3170,6 +3248,10 @@ names, for the new digest; for no other row.
 | C-B6 | as a line of the source list: `toy-analysis-cc7/gaps/GAP-ADV-1.md`; `toy/main.c`; a `toy/CMakeLists.txt` added to the tree and the manifest; a `toy/doc.html` that starts with a generator tag; a `toy/x.so.1`; a `toy/NOTES.md` that is not in the manifest; a file added to `toy-analysis-intent/` with no row; `toy/README` after one byte of it changed |
 | C-B7 | `result: NOT-HELD` with an `outside` line in the log of `intent-author-1`; one word added to the stored prompt of `screener-1`; the `product-sha256:` line of the log of `intent-author-1` changed; rows `breach:1` and `breach:2` appended for `model` |
 | C-V0 to C-V5 | `tcb.tsv` removed; a status `DONE`, and a `module` cell naming a file that does not declare the theorem; a `def` row set to `PROVEN`; the `ASSUMED` row with `tcb` `-`; an `evidence` path that does not exist; a row set to `OPEN` with evidence `-` |
+| C-C0 | in `toe.json`: `overlay_dir` set to `null`; `tool_identity` set to `null`; `oracles.wp` emptied |
+| C-V6 | the catalogue row of `Toy.crcOracle`, graded `[assumed]`, removed; `Toy.crcSpec` graded `[thm]` in the model's `README.md` while its row has grade `def` |
+| C-V7 | a `VERIFIED` row appended to `verdicts.tsv` whose `SA#` is `SA1` |
+| C-V8 | `overlay_dir` set to `null` in `toe.json` (the overlay mode) |
 
 ### I.3 Edits that must stay green
 
@@ -3180,7 +3262,8 @@ appended for the unchanged architecture after a `human:` row; `open`
 written in the architecture (a C-B2 warning); `:=` in a `fun` field (a C-O4
 warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
 row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an
-acknowledgement row.
+acknowledgement row; a `VERIFIED` row with `SA#` `-` appended to
+`verdicts.tsv` (an `INFO` of C-V7).
 
 ### I.4 The attested and the adopted copy
 
@@ -3188,7 +3271,8 @@ acknowledgement row.
 recomputed and `cleanroom` set to `ATTESTED`, the evaluation mode passes.
 It then fails C-C0 alone after each of: a space appended to the outline;
 that log set to `NOT-HELD`; the `barrier:` line of `AUDIT.md` edited by
-hand; one byte appended to the `.lean` file of the model.
+hand; one byte appended to the `.lean` file of the model; `cleanroom` set
+back to `NOT-ATTESTED` in `toe.json` (the records compute `ATTESTED`).
 
 **Adopted.** With the barrier file, `AUDIT.md`, `IDEALIZATIONS.md` and the
 `H3.1` row removed and `barrier` set to `null`, the evaluation and overlay

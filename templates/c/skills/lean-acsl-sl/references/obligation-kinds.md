@@ -7,7 +7,7 @@
 | K3 | an abstract field the model assumes | an opaque stub contract, with a frame, on the external primitive that assumes the field; each assumed clause is a named row of `tcb.tsv` |
 | K4 | a rejection or non-flow fact | `assigns` and frame clauses |
 | K5 | a configuration fact | only the production configuration is verified |
-| K6 | an architectural fact | not a WP goal: the row is `OUT-OF-PLANE`, with a document as evidence |
+| K6 | an architectural fact, or a theorem about the model alone (a count, a non-vacuity theorem) | not a WP goal: the row is `OUT-OF-PLANE`, with a document as evidence |
 
 Only a `[thm]` property can be `PROVEN`; a `[def]` is at most `CONFORMS`; an
 `[assumed]` field is `ASSUMED`, never proved of the C.

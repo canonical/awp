@@ -25,10 +25,41 @@ routing of tooling gaps and bugs, pure WP with **no EVA**, and capitalization. T
 `PREFIX` and `DIR` are those of the `/cc` command. The model `PREFIX-formal/`, the outline and the
 architecture are read-only for this loop; `DIR/` stays pristine.
 
+## The record of enforcement — three duties of the coordinator
+
+The evaluation, Gate Φ and DONE read `PREFIX-cc7/toe.json` and `PREFIX-acsl/catalogue.tsv`. Proof
+work that is not in them does not exist for the CC-EAL7-ready process, however many functions are
+`VERIFIED` in `verdicts.tsv`. The coordinator, and no sub-agent, owns three duties:
+
+1. **When step 3 starts, wire the profile.** As soon as `PREFIX-acsl/` exists, set in
+   `PREFIX-cc7/toe.json`: `overlay_dir` to `PREFIX-acsl`; `tool_identity` to the line printed by
+   `bin/framac-identity.sh`, also stored in `PREFIX-cc7/repro/tool-identity.txt`; and, from the
+   first `VERIFIED` verdict on, one entry of `oracles.wp` per proof recipe (`{"id": …, "cmd": …}`,
+   the command that re-runs it from the project root, normally the overlay's `verify.sh` on the
+   unit). Whenever `bin/cc-lint.sh --state PREFIX` prints a `cleanroom:` or `corpus-missing:` value
+   that `toe.json` does not hold, paste it (`config/skills/cc7-sl/references/toe-profile.md`).
+2. **Keep `catalogue.tsv` as the record.** One row per property the model grades `[thm]` or
+   `[assumed]` in `PREFIX-formal/README.md`, and one per `[def]` a unit is checked against
+   (`references/overlay-ledgers.md`, *What must have a row*). `verdicts.tsv` is the working ledger
+   of the Frama-C loop, per function: when a verdict lands, update in the same cycle the catalogue
+   rows it concerns (`status`, `tcb`, `phi`, `evidence`) and write their ids in its `SA#` cell.
+   After a promotion of the model, the rows are reopened and re-pointed by the promotion
+   (`config/skills/cleanroom-sl/references/barrier.md`), and the rows the new model needs are added
+   before any proof work resumes.
+3. **Run the checks every cycle, and repair first.** `bin/cc-lint.sh --state PREFIX` must print
+   `profile: consistent` and `overlay: PREFIX-acsl consistent`; `bin/cc-lint.sh --overlay
+   PREFIX-acsl --model PREFIX-formal` gives the lines. A `FAIL C-V5 catalogue T<n>: OPEN` line is
+   unfinished work. **Any other `FAIL` line, and any `INCONSISTENT` line of `--state`, is repaired
+   before other work of the cycle**: a missing row is written, a stale one re-pointed or removed
+   by the promotion procedure, a `toe.json` key set. "Only C-V5 fails" is the one acceptable
+   failing state of the overlay lint, and it is read from the output, never assumed.
+
 ## Lever 1 — the mission is the model
 
 - The **mission** and the **completeness reference** are `PREFIX-formal/`: every property the model
-  states for the scope gets a catalogue row, and the coverage roll-up is `catalogue.tsv`.
+  states for the scope gets a catalogue row, and the coverage roll-up is `catalogue.tsv`. Rule C-V6
+  checks it against the grades of `PREFIX-formal/README.md`: every `[thm]` and `[assumed]` name has
+  a row; a theorem about the model alone is a `K6` row, `OUT-OF-PLANE`, never a missing one.
 - **The catalogue** `PREFIX-acsl/catalogue.tsv` is written in the Phase-0 audit by the code-aware
   architect: this is where the model first meets the code. The loop updates `status`, `tcb`, `phi`
   and `evidence`. Its status words (`PROVEN`, `CONFORMS`, `ASSUMED`, `VIOLATION`, `TOOL-LIMIT`,
@@ -41,7 +72,7 @@ architecture are read-only for this loop; `DIR/` stays pristine.
   is a stub with a contract, hence a row of `tcb.tsv`.
 - The build runs out of tree or on a copy of `DIR/`; an in-tree build that touches a tracked file
   fails `bin/cc-baseline-verify.sh PREFIX` and holds the campaign.
-- The formats of the three ledgers, the rules C-V0 to C-V5 and DONE are in
+- The formats of the three ledgers, the rules C-V0 to C-V8 and DONE are in
   `references/overlay-ledgers.md`.
 
 ## Lever 2 — Gate Φ, the fifth per-unit gate
@@ -54,8 +85,13 @@ check into `PREFIX-acsl/scripts/`; both are run before a unit closes.
 
 ## Every cycle
 
+0. **The records.** `bin/cc-lint.sh --state PREFIX` and `bin/cc-lint.sh --overlay PREFIX-acsl
+   --model PREFIX-formal`: an `INCONSISTENT` line, or a `FAIL` line other than `C-V5 catalogue
+   T<n>: OPEN`, is repaired now (*The record of enforcement*, duty 3).
 1. **Tool identity.** `bin/framac-identity.sh` exits 0, or the cycle stops: a mismatch means the
-   Frama-C on `PATH` is not the patched one this project's records cite.
+   Frama-C on `PATH` is not the patched one this project's records cite. Its line is the
+   `tool_identity` of `toe.json`; when it changed (new patches), paste the new line there and in
+   `PREFIX-cc7/repro/tool-identity.txt`.
 2. **Baseline.** `bin/cc-baseline-verify.sh PREFIX` exits 0.
 3. **Gap intake.** List the open gap documents under `PREFIX-cc7/gaps/` whose
    `**Addressed to:**` is `lean-acsl-monitoring`, and turn each into work:
@@ -68,7 +104,9 @@ check into `PREFIX-acsl/scripts/`; both are run before a unit closes.
    - When the work is done, write `**Status:** CLOSED` and `**Closed by:** …` (catalogue ids, or the
      path of the evidence file) in the document. Only the evaluator sets the register row of
      `GAPS.tsv` to `CLOSED`, after its own re-run.
-4. **Work** the `OPEN` rows, `[thm]` first, leaf first, each unit through `lean-acsl-sl`.
+4. **Work** the `OPEN` rows, `[thm]` first, leaf first, each unit through `lean-acsl-sl`. A
+   delivered verdict is recorded in `verdicts.tsv` **and** in the catalogue rows it concerns before
+   the cycle ends.
 5. **Model changes.** A finding that needs a change of the model, the outline or the architecture is
    a gap document addressed to `cleanroom-sl` (with its `GAPS.tsv` row, class `FID` or `LOOP`).
    This loop never edits them; a proof that fails is never by itself a reason to change the model.

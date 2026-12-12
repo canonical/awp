@@ -35,6 +35,31 @@ id	theorem	module	grade	kind	unit	status	tcb	phi	evidence
 A Timeout is unfinished work: the row stays `OPEN`. The status words are not
 CEM verdicts and never appear in a CC report.
 
+**What must have a row.** Every name that `PREFIX-formal/README.md` grades
+`[thm]` or `[assumed]` and that the model declares has at least one row, with
+that grade: the helper lemmas the README does not grade need none. A theorem
+about the model alone (a count, a non-vacuity theorem) gets a `K6` row,
+`OUT-OF-PLANE`, whose evidence says so; no graded theorem is left out
+silently. A `[def]` gets its row when a unit is checked against it. A row of
+grade `thm` or `assumed` names a property the README grades so, and a row
+whose name the README grades carries that grade. Rule C-V6 checks all of
+this; a README it cannot read fails it. It reads the README this way: a
+grade tag is `[thm]`, `[def]` or `[assumed]`, in a code span or not; a name
+is a code span that holds one Lean name; in a list item, paragraph or table
+cell that starts with a tag, a tag grades the names up to the next tag; in
+one that starts with a name, a tag grades the names since the previous tag.
+A graded `[thm]` name counts when a `theorem` or `lemma` of the model has
+its last component, an `[assumed]` name when a declaration or a structure
+field has; two names are the same when one is the other or ends with `.` and
+the other.
+
+**The catalogue is the record of enforcement.** The evaluation, Gate Φ and
+DONE read `catalogue.tsv`, never `verdicts.tsv`: a function that is
+`VERIFIED` in `verdicts.tsv` and bears no catalogue id proves nothing the
+evaluation can cite. The coordinator updates the catalogue row in the cycle
+in which a verdict that concerns it lands (`status`, `tcb`, `phi`,
+`evidence`), and writes the row's id in the `SA#` cell of the verdict row.
+
 ## `PREFIX-acsl/tcb.tsv` and `verdicts.tsv`
 
 `tcb.tsv`: tab-separated, this header, one row per trusted item.
@@ -51,7 +76,9 @@ of the environment).
 
 `verdicts.tsv` keeps the schema the common tools pin (`unit`, `SA#`,
 `function`, `verdict`, `goals`, `notes`). Under `cc` the `SA#` cell holds
-the catalogue ids the row bears, separated by `/` (`T3/T7`), or `-`.
+the catalogue ids the row bears, separated by `/` (`T3/T7`), or `-`: no
+other id (rule C-V7). It is the working ledger of the Frama-C loop, per
+function; the record is the catalogue.
 
 The overlay may also keep prose notes; they are not ledgers and no CC report
 cites them as evidence.
@@ -74,7 +101,8 @@ procedure that removes it, never commented out.
 ## Rules of `bin/cc-lint.sh --overlay`
 
 `bin/cc-lint.sh --overlay PREFIX-acsl [--model PREFIX-formal]` reads the
-three ledgers and, with `--model`, the `.lean` files of the model.
+three ledgers, with `--model` the `.lean` files and the `README.md` of the
+model, and `PREFIX-cc7/toe.json` when it exists.
 
 | Rule | Checks | Severity |
 |---|---|---|
@@ -84,6 +112,16 @@ three ledgers and, with `--model`, the `.lean` files of the model.
 | C-V3 | trust: every id in a `tcb` cell is a row of `tcb.tsv`; every `ASSUMED` row and every `K3` row names at least one | FAIL |
 | C-V4 | evidence: every terminal row has an `evidence` path that names a regular file of the project (relative, no `..`; the part before a `#` is the file), and so has an `OPEN` row whose `evidence` is not `-`; every `PROVEN` or `CONFORMS` row is named in the `SA#` cell of at least one row of `verdicts.tsv`, and every row that names it is `VERIFIED` | FAIL |
 | C-V5 | done: the catalogue has at least one row and no row is `OPEN`; the counts of `OPEN` rows and of `LOOP-DISCHARGEABLE` items are reported | FAIL for an empty catalogue or an `OPEN` row, INFO for the counts |
+| C-V6 | coverage, with `--model`: every name `README.md` of the model grades `[thm]` or `[assumed]`, and the model declares, has a catalogue row; a row of grade `thm` or `assumed` names a property graded so, and a row whose name is graded has that grade (*What must have a row*). A missing `README.md`, or one that grades no such name, fails. Not run on an empty catalogue, which C-V5 fails | FAIL; INFO for the counts, and for the `[def]` names without a row |
+| C-V7 | the working ledger names the record: every id in an `SA#` cell of `verdicts.tsv` is a row of the catalogue. An `OPEN` row with evidence `-` whose naming verdict rows are all `VERIFIED` is reported, and so is the count of `VERIFIED` rows that bear no catalogue id. Not run on an empty catalogue | FAIL; WARN for the `OPEN` row; INFO for the count |
+| C-V8 | the profile follows the overlay: when `DIR` is `PREFIX-acsl` and `PREFIX-cc7/toe.json` exists, the profile checks of rule C-C0 (`config/skills/cc7-sl/references/toe-profile.md`, *What the linter checks*) pass: `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing` | FAIL |
+
+**Unfinished or inconsistent.** A `FAIL C-V5 catalogue T<n>: OPEN` line is
+unfinished work: it stands until step 3 is DONE. Every other `FAIL` line is
+an inconsistency of the records, and is repaired before any other work of
+the cycle. `bin/cc-lint.sh --state PREFIX` prints the same split in one
+line: `overlay: PREFIX-acsl consistent`, or `overlay: PREFIX-acsl
+INCONSISTENT <rule>:<count> …`, which leaves the `OPEN` rows out.
 
 A format is changed here and in `bin/cc-lint.sh` together.
 

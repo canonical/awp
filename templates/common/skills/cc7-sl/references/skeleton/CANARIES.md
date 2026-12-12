@@ -82,6 +82,10 @@ names, for the new digest; for no other row.
 | C-V4 | an `evidence` cell set to `/etc/passwd`; to `.`; to `toy-analysis-acsl/../toy/README` |
 | C-B0 | a `breach:1` row for `model` that carries a digest and an origin |
 | C-C5, C-C10 | the `PROOF` row of ADV_IMP.2 set to the former plane name `WP`; a `config/auto-wp.json` whose `language` is `rust`, a language with no prover identity form defined |
+| C-C0 | in `toe.json`: `overlay_dir` set to `null`; `tool_identity` set to `null`; `oracles.wp` emptied |
+| C-V6 | the catalogue row of `Toy.crcOracle`, graded `[assumed]`, removed; `Toy.crcSpec` graded `[thm]` in the model's `README.md` while its row has grade `def` |
+| C-V7 | a `VERIFIED` row appended to `verdicts.tsv` whose `SA#` is `SA1` |
+| C-V8 | `overlay_dir` set to `null` in `toe.json` (the overlay mode) |
 
 ## Edits that must stay green
 
@@ -92,7 +96,8 @@ appended for the unchanged architecture after a `human:` row; `open`
 written in the architecture (a C-B2 warning); `:=` in a `fun` field (a C-O4
 warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
 row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an
-acknowledgement row.
+acknowledgement row; a `VERIFIED` row with `SA#` `-` appended to
+`verdicts.tsv` (an `INFO` of C-V7).
 
 ## The attested and the adopted copy
 
@@ -100,7 +105,8 @@ acknowledgement row.
 recomputed and `cleanroom` set to `ATTESTED`, the evaluation mode passes.
 It then fails C-C0 alone after each of: a space appended to the outline;
 that log set to `NOT-HELD`; the `barrier:` line of `AUDIT.md` edited by
-hand; one byte appended to the `.lean` file of the model.
+hand; one byte appended to the `.lean` file of the model; `cleanroom` set
+back to `NOT-ATTESTED` in `toe.json` (the records compute `ATTESTED`).
 
 **Adopted.** With the barrier file, `AUDIT.md`, `IDEALIZATIONS.md` and the
 `H3.1` row removed and `barrier` set to `null`, the evaluation and overlay

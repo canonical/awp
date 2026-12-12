@@ -41,13 +41,13 @@ Paths are relative to the project root, except `scope_dir`, which is relative to
 | `architecture` | string (path) | phase 0 | `PREFIX-architecture.md` |
 | `barrier` | string (path) or `null` | phase 0 | `PREFIX-barrier.tsv`; `null` for an adopted model, which has no barrier file |
 | `model_dir` | string (path) | phase 0 | `PREFIX-formal` |
-| `overlay_dir` | string (path) or `null` | phase 0; `null` until step 3 has started | `PREFIX-acsl` |
+| `overlay_dir` | string (path) or `null` | phase 0, and the coordinator of step 3 as soon as the scaffold exists; `null` only while `PREFIX-acsl/` does not exist | `PREFIX-acsl` |
 | `cleanroom` | string | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`cleanroom:`) | `ATTESTED` or `NOT-ATTESTED` |
 | `push_guard` | string | phase 0: the answer of `bin/cc-pre-push.sh --check` | the word `EFFECTIVE`, `INEFFECTIVE` or `NO-REPOSITORY` (the reason in parentheses that `--check` prints after `INEFFECTIVE` goes in the report, not here) |
 | `hold` | list of objects | phase 0, at every run, replacing the previous list | each `{"state": "BARRIER-HOLD" \| "PREFLIGHT-HOLD", "reason": "…", "needs": "…", "since": "<ISO date>"}`, in the order of the hold table of the `/cc` command; possibly empty. A hold not found again is lifted |
 | `corpus_missing` | list of strings | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`corpus-missing:`) | the manifest ids of `cc-specs/MANIFEST.tsv` whose text is absent, possibly none |
-| `tool_identity` | string or `null` | phase 0, for the phases that need Frama-C: the line printed by `bin/framac-identity.sh`, also stored in `repro/tool-identity.txt` | `null` until a phase that needs Frama-C has run. It is the identity of the project's prover, which rule C-C10 requires as soon as a row has plane `PROOF`; in a C project the prover is Frama-C |
-| `oracles` | object of five lists | the coordinator, as oracles become known | planes `lean`, `wp`, `gates`, `tests`, `witnesses`; each entry `{"id": …, "cmd": …}`, the `id` unique in its plane, the `cmd` re-running it from the project root |
+| `tool_identity` | string or `null` | phase 0, for the phases that need Frama-C: the line printed by `bin/framac-identity.sh`, also stored in `repro/tool-identity.txt` | `null` until a phase that needs Frama-C has run, and never once a ledger of the overlay has a row. It is the identity of the project's prover, which rule C-C10 requires as soon as a row has plane `PROOF`; in a C project the prover is Frama-C |
+| `oracles` | object of five lists | the coordinator, as oracles become known | planes `lean`, `wp`, `gates`, `tests`, `witnesses`; each entry `{"id": …, "cmd": …}`, the `id` unique in its plane, the `cmd` re-running it from the project root. `wp` holds the proof recipes of step 3: it is not empty once `verdicts.tsv` has a `VERIFIED` row |
 
 **Computed keys are pasted, never typed.** `cleanroom` and `corpus_missing` come from
 `bin/cc-lint.sh --state PREFIX`; `baseline` from `bin/cc-baseline-verify.sh --pin`; `push_guard`
@@ -57,3 +57,19 @@ from `bin/cc-pre-push.sh --check`; `tool_identity` from `bin/framac-identity.sh`
 above with its type, and that every path it names exists. When `barrier` is not `null` it recomputes
 the audit of the model; when `cleanroom` is `ATTESTED` it also runs the barrier rules. A wrong
 `cleanroom` value is therefore found, not trusted.
+
+The same rule compares the profile with the tree and with the computed state, and fails on each of:
+
+| Key | Fails when |
+|---|---|
+| `overlay_dir` | it is `null` while `PREFIX-acsl/` exists |
+| `tool_identity` | it is `null` while a ledger of the overlay (`catalogue.tsv`, `tcb.tsv`, `verdicts.tsv`) has a row, or a work unit has plane `PROOF` |
+| `oracles.wp` | it is empty while `verdicts.tsv` has a `VERIFIED` row |
+| `cleanroom` | it is not the word `bin/cc-lint.sh --state PREFIX` computes, in either direction: `NOT-ATTESTED` kept after a promotion that attests the model is a failure too |
+| `corpus_missing` | it is not the list `--state` computes (checked when the project has `cc-specs/MANIFEST.tsv`) |
+
+`bin/cc-lint.sh --state PREFIX` prints these as `profile: INCONSISTENT …` lines (`profile:
+consistent` otherwise), and `bin/cc-lint.sh --overlay PREFIX-acsl` fails on them as rule C-V8.
+**Whoever sees such a line sets the key in the same cycle**: the coordinator of `/cc` in phase 0 and
+before phase 4, the coordinator of step 3 when the overlay appears, the `/time-loop` coordinator at
+every cycle. The profile is what the evaluation reads; a `null` there hides the work from it.

@@ -1233,6 +1233,9 @@ class TestCcLint(CcScripts):
         def log_line(root, actor, key, value):
             p = root / C / "repro" / f"barrier-log-{actor}.txt"
             p.write_text(re.sub(rf"(?m)^{key}: .*$", f"{key}: {value}", p.read_text()))
+        def drop_cat_row(root, tid):
+            p = root / f"{P}-acsl/catalogue.tsv"
+            p.write_text("".join(l for l in p.read_text().splitlines(True) if l.split("\t")[0] != tid))
         return [
             ("C-C0", lambda r: (r / C / "GAPS.tsv").unlink()),
             ("C-C1", lambda r: self.sub(r, f"{C}/ETR.md", "No certificate is granted or implied", "")),
@@ -1355,7 +1358,26 @@ class TestCcLint(CcScripts):
             ("C-C5", lambda r: wu_row(r, "ADV_IMP.2-1", "plane", "WP")),
             ("C-C10", lambda r: ((r / "config").mkdir(),
                                  (r / "config/auto-wp.json").write_text('{"language": "rust"}\n'))),
+            # The records of step 3 (Pouch campaign, 2026-12-12; CANARIES.md, last rows of the table).
+            ("C-C0", lambda r: self.toe_set(r, overlay_dir=None)),
+            ("C-C0", lambda r: self.toe_set(r, tool_identity=None)),
+            ("C-C0", lambda r: self.toe_set(r, wp=[])),
+            ("C-V6", lambda r: drop_cat_row(r, "T3")),
+            ("C-V6", lambda r: self.sub(r, f"{P}-formal/README.md", "`Toy.crcSpec` [def]", "`Toy.crcSpec` [thm]")),
+            ("C-V7", lambda r: append(r, f"{P}-acsl/verdicts.tsv", "main.c\tSA1\topen\tVERIFIED\t3/3\tno row\n")),
+            ("C-V8", lambda r: self.toe_set(r, overlay_dir=None)),
         ]
+
+    def toe_set(self, root, **keys):
+        """Set keys of toe.json; `wp` stands for oracles.wp."""
+        p = root / self.CC7 / "toe.json"
+        toe = json.loads(p.read_text())
+        for k, v in keys.items():
+            if k == "wp":
+                toe["oracles"]["wp"] = v
+            else:
+                toe[k] = v
+        p.write_text(json.dumps(toe, indent=2) + "\n")
 
     def test_T17_skeleton_passes_every_mode(self):
         root = self.copy()
@@ -1390,7 +1412,7 @@ class TestCcLint(CcScripts):
                     listed |= {f"{rng.group(1)}{n}" for n in range(int(rng.group(2)), int(rng.group(3)) + 1)}
                 else:
                     listed.add(part)
-        self.assertEqual(len(listed), 39)          # every rule but the INFO-only C-O5
+        self.assertEqual(len(listed), 42)          # every rule but the INFO-only C-O5
         self.assertEqual(listed - covered, set(), "a rule of CANARIES.md without a canary")
 
     def test_T17_edits_that_stay_green(self):
@@ -1423,6 +1445,9 @@ class TestCcLint(CcScripts):
                 self.barrier_row(r, "model", "-", "-", "-", "model-author-3", "breach:2", "2026-12-02"),
                 self.barrier_row(r, "model", "-", "human", "-", "model-author-3", "human:Ann", "2026-12-03")),
              ("C-B", "C-C")),
+            ("a verified function that bears no row", lambda r: (r / f"{P}-acsl/verdicts.tsv").write_text(
+                (r / f"{P}-acsl/verdicts.tsv").read_text() + "main.c\t-\topen\tVERIFIED\t3/3\tno runtime error\n"),
+             ("C-V", "C-C")),
         ]
         for i, (name, edit, modes) in enumerate(cases):
             with self.subTest(case=name):
@@ -1445,6 +1470,8 @@ class TestCcLint(CcScripts):
                     self.assertRegex(self.mode(root, "C-B").stdout, r"(?m)^WARN C-B2 .*'open'")
                 if name == "cleanroom-sl gap left open":
                     self.assertRegex(self.mode(root, "C-C").stdout, r"(?m)^INFO C-C14 ")
+                if name == "a verified function that bears no row":
+                    self.assertRegex(self.mode(root, "C-V").stdout, r"(?m)^INFO C-V7 1 VERIFIED rows")
 
     def attest(self, root):
         P, C = self.PREFIX, self.CC7
@@ -1464,6 +1491,8 @@ class TestCcLint(CcScripts):
             lambda r: self.sub(r, f"{C}/repro/barrier-log-model-author-1.txt", "result: HELD", "result: NOT-HELD"),
             lambda r: self.sub(r, f"{P}-formal/AUDIT.md", "barrier: HELD", "barrier: UNVERIFIED"),
             lambda r: (r / f"{P}-formal/Toy.lean").write_text((r / f"{P}-formal/Toy.lean").read_text() + "x"),
+            # The profile kept an old word after the records attested the model (Pouch, 2026-12-12).
+            lambda r: self.sub(r, f"{C}/toe.json", '"cleanroom": "ATTESTED"', '"cleanroom": "NOT-ATTESTED"'),
         ]
         for i, edit in enumerate(edits):
             with self.subTest(edit=i):
@@ -3497,6 +3526,75 @@ class TestCcLint(CcScripts):
                 self.sub(root, f"{C}/DECISIONS.md", old, new)
                 r = self.mode(root, "C-C")
                 self.assertEqual(self.fails(r), ["C-C17"], r.stdout)
+
+    def test_T17_enforcement_not_wired_into_the_records(self):
+        """The Pouch campaign (2026-12-12): step 3 ran for eighty cycles in
+        the Frama-C loop's verdicts.tsv, the profile still said that it had
+        not started, and the catalogue held a few rows written for an older
+        model. Every mode a cycle runs says so."""
+        P, C = self.PREFIX, self.CC7
+        root = self.copy("pouch")
+        st = self.lint(root, "--state", P).stdout
+        self.assertRegex(st, r"(?m)^profile: consistent$")
+        self.assertRegex(st, rf"(?m)^overlay: {P}-acsl consistent$")
+        # The profile never followed step 3.
+        self.toe_set(root, overlay_dir=None, tool_identity=None, wp=[])
+        # A new model was promoted: one theorem renamed, one added, both
+        # graded; the catalogue still has the rows of the old one.
+        self.sub(root, f"{P}-formal/Toy.lean", "theorem accept_sound", "theorem accept_bounded")
+        lean = root / f"{P}-formal/Toy.lean"
+        lean.write_text(lean.read_text().replace(
+            "end Toy", "theorem accept_empty (w : UInt32) : accept [] w = (crcSpec [] == w) := by\n"
+                       "  simp [accept]\n\nend Toy"))
+        self.sub(root, f"{P}-formal/README.md", "`Toy.accept_sound` [thm]",
+                 "`Toy.accept_bounded` [thm], `Toy.accept_empty` [thm]")
+        # The coordinator kept its verdicts in the working ledger, under ids
+        # of its own or under none.
+        v = root / f"{P}-acsl/verdicts.tsv"
+        v.write_text(v.read_text() + "main.c\tSA1\topen\tVERIFIED\t3/3\t-\n"
+                                     "main.c\t-\ttoy_parse\tVERIFIED\t9/9\t-\n")
+        # --state: what a cycle reads first.
+        st = self.lint(root, "--state", P)
+        self.assertEqual(st.returncode, 0, st.stderr)
+        for what in (rf"overlay_dir is null while {P}-acsl/ exists",
+                     rf"tool_identity is null while {P}-acsl/catalogue\.tsv has rows",
+                     r"oracles\.wp is empty while .*verdicts\.tsv has VERIFIED rows"):
+            self.assertRegex(st.stdout, rf"(?m)^profile: INCONSISTENT toe\.json: {what}")
+        self.assertRegex(st.stdout, rf"(?m)^overlay: {P}-acsl INCONSISTENT C-V1:1 C-V6:3 C-V7:1$")
+        # The overlay mode, as step 3 runs it: not only "work is left".
+        r = self.mode(root, "C-V")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertEqual(self.fails(r), ["C-V1", "C-V6", "C-V7", "C-V8"], r.stdout)
+        self.assertIn(f"FAIL C-V1 catalogue T1: Toy.lean does not declare Toy.accept_sound", r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^FAIL C-V6 catalogue: no row for Toy\.accept_bounded, graded \[thm\]")
+        self.assertRegex(r.stdout, r"(?m)^FAIL C-V6 catalogue: no row for Toy\.accept_empty, graded \[thm\]")
+        self.assertRegex(r.stdout, r"(?m)^FAIL C-V6 catalogue T1: grade thm for Toy\.accept_sound, which .* does not grade")
+        self.assertRegex(r.stdout, r"(?m)^FAIL C-V7 verdicts\.tsv:4: SA# names 'SA1'")
+        self.assertRegex(r.stdout, r"(?m)^INFO C-V7 1 VERIFIED rows")
+        self.assertEqual(len(re.findall(r"(?m)^FAIL C-V8 toe\.json: ", r.stdout)), 3, r.stdout)
+        # The evaluation directory: the profile is a precondition.
+        r = self.mode(root, "C-C")
+        self.assertEqual(self.fails(r), ["C-C0"], r.stdout)
+        self.assertIn("FAIL C-C0 toe.json: overlay_dir is null", r.stdout)
+        self.assertIn("FAIL C-C0 toe.json: tool_identity is null", r.stdout)
+        # A helper lemma the README does not grade needs no row, and a README
+        # that grades nothing does not pass for full coverage.
+        root = self.copy("helper")
+        lean = root / f"{P}-formal/Toy.lean"
+        lean.write_text(lean.read_text().replace("end Toy", "theorem helper : True := trivial\n\nend Toy"))
+        self.assertEqual(self.mode(root, "C-V").returncode, 0)
+        (root / f"{P}-formal/README.md").write_text("# Toy model\n\nSee the source.\n")
+        self.assertEqual(self.fails(self.mode(root, "C-V")), ["C-V6"])
+        (root / f"{P}-formal/README.md").unlink()
+        self.assertEqual(self.fails(self.mode(root, "C-V")), ["C-V6"])
+        # The form of a model README with the tag first, in list items.
+        root = self.copy("tagfirst")
+        (root / f"{P}-formal/README.md").write_text(
+            "# Toy model\n\n- `[thm]` `Toy.accept_sound` — `accept bs w = true` bounds the length\n"
+            "- `[def]` `Toy.crcSpec`,\n  `Toy.accept`\n- `[assumed]` `Toy.crcOracle` (I1)\n")
+        r = self.mode(root, "C-V")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^INFO C-V6 2 graded \[thm\] or \[assumed\] properties, 0 without a row; 1 \[def\]")
 
     def test_T17_overlay_empty_or_commented_catalogue(self):
         """C-V5, D: an empty or commented-out catalogue is not DONE (audit-1 finding 6)."""

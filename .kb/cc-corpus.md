@@ -372,6 +372,45 @@ hours; a `model-auditor` session; any OpenCode Lean session. No harness session 
 not add an event type, a key or a command to the lists from a binary or
 from memory alone: capture it, neutralise it, add it to T17.
 
+## The records of step 3 are checked, not trusted
+
+Found in the Pouch campaign (2026-12-12): for eighty cycles the coordinator
+kept 207 function verdicts in `verdicts.tsv`, the catalogue held six `OPEN`
+rows for a model of 190 graded properties, and `toe.json` said
+`overlay_dir: null`, `tool_identity: null`, `oracles.wp: []` and
+`cleanroom: NOT-ATTESTED` (the records computed `ATTESTED`). The only
+failure the linter showed was C-V5, which every campaign in progress shows,
+so nothing stood out.
+
+- `profile_problems` of `cc-lint.sh` compares `toe.json` with the tree and
+  with the computed state. It is one function behind three outputs: rule
+  C-C0 (precondition of the evaluation mode), rule C-V8 (overlay mode) and
+  the `profile:` lines of `--state`. A new computed or wired key goes
+  there, into `toe-profile.md` (*What the linter checks*) and into a C-C0
+  canary. `corpus_missing` is compared only when the project has
+  `cc-specs/MANIFEST.tsv`: the skeleton has none.
+- C-V6 takes "what must be catalogued" from the grades of the model's
+  `README.md`: every `[thm]` and `[assumed]` name the model declares, not
+  every `theorem` (a model without Mathlib writes its helper lemmas as
+  `theorem`), and not the `[def]` names (a README lists the contracts by
+  bare function name). The README is free text written by a code-blind
+  author, in two forms so far (tag first in list items, Pouch; tag after
+  the name in a table cell, the skeleton); `readme_grades` reads both and
+  C-V6 fails when it reads no name. On Pouch it reads the 183 `[thm]` and
+  7 `[assumed]` names the auditor counted: re-check that figure on the
+  next campaign's README before trusting a new form. Do not change the
+  README form in `model-authoring.md` or the prompts lightly: the stored
+  prompts are compared with the templates (`prompts: TEMPLATE`).
+- C-V6 and C-V7 are not run on an empty catalogue, so that C-V5 stays the
+  only failure there (its canary), and `--state` counts that C-V5 line as
+  an inconsistency; only `C-V5 catalogue T<n>: OPEN` is unfinished work.
+- Not checked, left to the instructions: that a `VERIFIED` function which
+  implements a catalogued obligation is reflected in its row. The link
+  from a function to a property is the `SA#` cell, which the coordinator
+  writes; C-V7 fails an id that is no row, warns on an `OPEN` row whose
+  verdict rows are all `VERIFIED`, and counts the `VERIFIED` rows without
+  an id.
+
 ## A new edition
 
 A new revision of CC or CEM is a new manifest row set, a new denominator
