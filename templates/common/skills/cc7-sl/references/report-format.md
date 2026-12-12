@@ -95,7 +95,7 @@ work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
 | `verdict` | `PASS`, `FAIL` or `INCONCLUSIVE`. `PENDING` is allowed in phase R only. Nothing else |
 | `bucket` | `-`, or one exemption bucket: `NOT-APPLICABLE`, `OUT-OF-SCOPE`, `ENFORCED-BY-CONFIG`, `BEYOND-HIGH`, `ASSUMED-IN-TCB`, `BLOCKED-ON-TOOLING`, `NOT-OBSERVABLE` |
 | `attest` | `-`, `CANDIDATE` or `ATTESTED:human` |
-| `plane` | `DOC` (a document was examined), `LEAN`, `WP`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
+| `plane` | `DOC` (a document was examined), `LEAN`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
 | `evidence_ref` | a path, optionally followed by `#` and an anchor, resolved against `PREFIX-cc7/` first, then against the project root. `-` on a `PENDING` row; `-` or `gaps/<gap_id>.md` on an absent-evidence row |
 
 **Absent evidence.** A row is an *absent-evidence row* when its verdict is
@@ -103,6 +103,11 @@ work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
 any plane, which is the CEM's definition of INCONCLUSIVE. Its record says
 `Evidence examined: none` and states what is missing in its `Gap:` line.
 Every other non-`PENDING` row has a plane and an evidence path.
+
+The plane names the kind of evidence, not the tool that produced it. `PROOF`
+is a machine proof of the code against its contracts: in a C project, a
+Frama-C/WP proof of the C against its ACSL contracts, re-run under the tool
+identity (rule C-C10).
 
 **Verdicts and exemptions are kept apart.** The verdict column holds a CEM
 verdict and nothing else. An exemption is a claim that a work unit need not
@@ -157,7 +162,7 @@ Remediation: <a concrete action>
 
 - The first line is exactly that: no emphasis, nothing after the verdict.
 - `Evidence examined:` and `Analysis:` are always present and not empty.
-- `Re-run:` is present when the row's plane is `LEAN`, `WP` or `EXEC`, and
+- `Re-run:` is present when the row's plane is `LEAN`, `PROOF` or `EXEC`, and
   when the row has a bucket. It names an existing file under `repro/`.
 - `Bucket:` is present exactly when the row has a bucket, and agrees with
   it.
@@ -200,14 +205,14 @@ sfr	tsfi	class	module_c	impl_unit	spm_theorem	discharge	plane	status
 ```
 
 `discharge` is `proof`, `test`, `config`, `assumed` or `KNOWN-GAP`. `plane`
-is `LEAN`, `WP`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
+is `LEAN`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
 `KNOWN-GAP:<a gap id or a residual id>`. No cell is empty (`-` when a column
 does not apply). Two home-line conventions make the two-way check
 line-local: in `evidence/ASE/ST.md`, each security functional requirement
 has one line starting `- SFR <id> —`; in `evidence/ADV/ADV_FSP.md`, each TSF
 interface has one line starting `- TSFI <id> —`. Every SFR home id and every
 TSFI home id appears in the matrix, and every `sfr` and `tsfi` cell has a
-home line. `proof` goes with `LEAN` or `WP`, `test` with `EXEC`, `config`
+home line. `proof` goes with `LEAN` or `PROOF`, `test` with `EXEC`, `config`
 with `CONFIG`, `assumed` with `ASSUMED`. A row whose discharge is `assumed`
 or `KNOWN-GAP` has a `KNOWN-GAP:` status, and an SFR with no `TRACED` row is
 named in `SOFT-RESIDUAL.md`.
@@ -405,7 +410,7 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 | C-C7 | the four implications between `verdict`, `bucket` and `attest`; the `Bucket:` line agrees |
 | C-C8 | each record file starts with `# <COMPONENT>`; one record per non-`PENDING` row, with the lines its verdict requires; `Evidence examined: none` exactly on absent-evidence rows |
 | C-C9 | every `evidence_ref` names an existing regular file by a relative path with no `..`; every `Re-run:` names an existing regular file under `repro/`, with no `..` |
-| C-C10 | a clean `repro/tool-identity.txt` of the form `<version> (<codename>)+awp-patches-<12 hex>`, equal to `tool_identity`, when any row has plane `WP` |
+| C-C10 | when any row has plane `PROOF`: a clean `repro/tool-identity.txt`, one line, the identity of the project's prover, equal to `tool_identity`. The form of the line goes with the project's language (`language` of `config/auto-wp.json`; absent, C). For C it is the line of `bin/framac-identity.sh`, `<version> (<codename>)+awp-patches-<12 hex>`; a language with no identity form defined fails the rule |
 | C-C11 | the plane rules on `PASS` rows; `BEYOND-HIGH` only in AVA_VAN.5 |
 | C-C12 | section 6 of `ETR.md` equals the computed roll-up, with exactly one counts line and one `Overall verdict:` line (phase E) |
 | C-C13 | the annotation of a capped component names its computed ids (phase E) |

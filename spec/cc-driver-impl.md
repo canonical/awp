@@ -711,7 +711,7 @@ identity is established:
 
 Use: `/cc` runs it in phase 0 for the phases that need Frama-C (§6.3) and
 stores the line in `PREFIX-cc7/repro/tool-identity.txt` and in `toe.json`;
-every record on the WP plane cites a re-run made under it;
+every record on the `PROOF` plane cites a re-run made under it;
 `lean-acsl-monitoring` runs it at the start of every cycle, and a mismatch
 stops the cycle. The gate attests what the install step wrote: a stamp
 copied by hand would pass.
@@ -1171,7 +1171,7 @@ read from the tree (B.1).
 | C-C7 | Exemptions kept apart: the four implications of B.3 between `verdict`, `bucket` and `attest`; the `Bucket:` line of the record agrees with the row | FAIL |
 | C-C8 | Records: `workunits/` holds one file per component with a non-`PENDING` row, 26 in phase E; every non-`PENDING` row has exactly one record, with the ledger's verdict and the lines B.4 requires for it; `Evidence examined: none` stands on the absent-evidence rows and on no other; a record with no row fails | FAIL |
 | C-C9 | Evidence resolves: every `evidence_ref` other than `-` names an existing path (resolved as B.3 says); `-` occurs only on a `PENDING` or an absent-evidence row; every `Re-run:` file exists | FAIL |
-| C-C10 | Tool identity: when any row has plane `WP`, `repro/tool-identity.txt` holds one line of the form of §5.6, without `+DIRTY` or `+UNKNOWN`, equal to `tool_identity` in `toe.json` | FAIL |
+| C-C10 | Prover identity: when any row has plane `PROOF`, `repro/tool-identity.txt` holds one line, the identity of the project's prover, without `+DIRTY` or `+UNKNOWN`, equal to `tool_identity` in `toe.json`. The form of the line goes with the project's language (`language` of `config/auto-wp.json`; absent, C): for C, the only language implemented, it is the Frama-C line of §5.6 (`bin/framac-identity.sh`). A language with no identity form defined fails the rule | FAIL |
 | C-C11 | No blend of planes: the three plane rules of B.3 on `PASS` rows, and `BEYOND-HIGH` only in AVA_VAN.5 | FAIL |
 | C-C12 | Roll-up: the table of section 6 of `ETR.md` has the 26 components once each, with the verdicts B.5 computes; the counts line and the `Overall verdict:` line equal the computed ones. Dependency admissibility and "no `PASS` under an active cap" hold by construction of the computed verdicts | FAIL (phase E) |
 | C-C13 | Annotations: the annotation of every capped component contains, as whole words, the ids B.5 computes for it (`H3.1` is not found in `H3.10`) | FAIL (phase E) |
@@ -2325,7 +2325,7 @@ work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
 | `verdict` | `PASS`, `FAIL` or `INCONCLUSIVE`. `PENDING` is allowed in phase R only. Nothing else |
 | `bucket` | `-`, or one exemption bucket: `NOT-APPLICABLE`, `OUT-OF-SCOPE`, `ENFORCED-BY-CONFIG`, `BEYOND-HIGH`, `ASSUMED-IN-TCB`, `BLOCKED-ON-TOOLING`, `NOT-OBSERVABLE` |
 | `attest` | `-`, `CANDIDATE` or `ATTESTED:human` |
-| `plane` | `DOC` (a document was examined), `LEAN`, `WP`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
+| `plane` | `DOC` (a document was examined), `LEAN`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
 | `evidence_ref` | a path, optionally followed by `#` and an anchor, resolved against `PREFIX-cc7/` first, then against the project root. `-` on a `PENDING` row; `-` or `gaps/<gap_id>.md` on an absent-evidence row |
 
 **Absent evidence.** A row is an *absent-evidence row* when its verdict is
@@ -2333,6 +2333,22 @@ work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
 any plane, which is the CEM's definition of INCONCLUSIVE. Its record says
 `Evidence examined: none` and states what is missing in its `Gap:` line.
 Every other non-`PENDING` row has a plane and an evidence path.
+
+The plane names the kind of evidence, not the tool that produced it. `PROOF`
+is a machine proof of the code against its contracts: in a C project, a
+Frama-C/WP proof of the C against its ACSL contracts, re-run under the tool
+identity (rule C-C10).
+
+*Note, 2026-12-11.* This plane was named `WP` until that date. It was renamed
+`PROOF` so that the plane describes the kind of evidence and not the tool: a
+Rust version of the driver would get its proofs from Creusot
+(`spec/cc-on-rust.md` §3.5), and they are the same kind of evidence. Only the
+plane value changed; the tool is still called Frama-C/WP wherever the text
+means the tool. Rule C-C10 follows the project's language, so another
+language adds the identity form of its prover and keeps the plane. There is
+no compatibility alias: a generated project carries its own copy of the
+linter and the skills, so a campaign that already runs keeps `WP` until its
+project is regenerated.
 
 **Verdicts and exemptions are kept apart.** The verdict column holds a CEM
 verdict and nothing else. An exemption is a claim that a work unit need not
@@ -2387,7 +2403,7 @@ Remediation: <a concrete action>
 
 - The first line is exactly that: no emphasis, nothing after the verdict.
 - `Evidence examined:` and `Analysis:` are always present and not empty.
-- `Re-run:` is present when the row's plane is `LEAN`, `WP` or `EXEC`, and
+- `Re-run:` is present when the row's plane is `LEAN`, `PROOF` or `EXEC`, and
   when the row has a bucket. It names an existing file under `repro/`.
 - `Bucket:` is present exactly when the row has a bucket, and agrees with
   it.
@@ -2430,14 +2446,14 @@ sfr	tsfi	class	module_c	impl_unit	spm_theorem	discharge	plane	status
 ```
 
 `discharge` is `proof`, `test`, `config`, `assumed` or `KNOWN-GAP`. `plane`
-is `LEAN`, `WP`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
+is `LEAN`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
 `KNOWN-GAP:<a gap id or a residual id>`. No cell is empty (`-` when a column
 does not apply). Two home-line conventions make the two-way check
 line-local: in `evidence/ASE/ST.md`, each security functional requirement
 has one line starting `- SFR <id> —`; in `evidence/ADV/ADV_FSP.md`, each TSF
 interface has one line starting `- TSFI <id> —`. Every SFR home id and every
 TSFI home id appears in the matrix, and every `sfr` and `tsfi` cell has a
-home line. `proof` goes with `LEAN` or `WP`, `test` with `EXEC`, `config`
+home line. `proof` goes with `LEAN` or `PROOF`, `test` with `EXEC`, `config`
 with `CONFIG`, `assumed` with `ASSUMED`. A row whose discharge is `assumed`
 or `KNOWN-GAP` has a `KNOWN-GAP:` status, and an SFR with no `TRACED` row is
 named in `SOFT-RESIDUAL.md`.
@@ -3112,7 +3128,7 @@ It is built so that each edit below trips one rule. Its roll-up has one
 capped by a dependency, one capped by `H2` and `R-CLEANROOM`, ALC_DVS.2
 capped by `R-SITE` with an own verdict of `PASS`, one `INCONCLUSIVE` row
 with a bucket at `CANDIDATE`, one absent-evidence row, one `PASS` row on
-plane `WP` under a clean `repro/tool-identity.txt`, and an ATE_DPT.4 row on
+plane `PROOF` under a clean `repro/tool-identity.txt`, and an ATE_DPT.4 row on
 plane `EXEC` whose record has a `Re-run:` line. No matrix status names
 `R-DERIVED`. Its `cleanroom` is `NOT-ATTESTED`: the log of `model-author-1`
 and the head of `AUDIT.md` say `UNVERIFIED`, so C-C0 finds no breach and no
@@ -3140,7 +3156,7 @@ names, for the new digest; for no other row.
 | C-C8 | a record's first line written `**[ASE_INT.1-1] PASS**`; `Evidence examined: none` replaced by a document name in the absent-evidence record |
 | C-C9 | an `evidence_ref` naming a file that does not exist |
 | C-C10 | `repro/tool-identity.txt` ending in `+DIRTY` |
-| C-C11 | the `PASS` row of ATE_DPT.4 set to plane `WP` |
+| C-C11 | the `PASS` row of ATE_DPT.4 set to plane `PROOF` |
 | C-C12 | the counts line of section 6 changed; the table verdict of the component capped by a dependency set to `PASS` |
 | C-C13 | `H2` removed from the annotation of a component it caps |
 | C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `lean-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |

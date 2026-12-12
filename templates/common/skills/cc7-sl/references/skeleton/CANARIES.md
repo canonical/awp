@@ -28,7 +28,7 @@ It is built so that each edit below trips one rule. Its roll-up has one
 capped by a dependency, one capped by `H2` and `R-CLEANROOM`, ALC_DVS.2
 capped by `R-SITE` with an own verdict of `PASS`, one `INCONCLUSIVE` row
 with a bucket at `CANDIDATE`, one absent-evidence row, one `PASS` row on
-plane `WP` under a clean `repro/tool-identity.txt`, and an ATE_DPT.4 row on
+plane `PROOF` under a clean `repro/tool-identity.txt`, and an ATE_DPT.4 row on
 plane `EXEC` whose record has a `Re-run:` line. No matrix status names
 `R-DERIVED`. Its `cleanroom` is `NOT-ATTESTED`: the log of `model-author-1`
 and the head of `AUDIT.md` say `UNVERIFIED`, so C-C0 finds no breach and no
@@ -56,7 +56,7 @@ names, for the new digest; for no other row.
 | C-C8 | a record's first line written `**[ASE_INT.1-1] PASS**`; `Evidence examined: none` replaced by a document name in the absent-evidence record |
 | C-C9 | an `evidence_ref` naming a file that does not exist |
 | C-C10 | `repro/tool-identity.txt` ending in `+DIRTY` |
-| C-C11 | the `PASS` row of ATE_DPT.4 set to plane `WP` |
+| C-C11 | the `PASS` row of ATE_DPT.4 set to plane `PROOF` |
 | C-C12 | the counts line of section 6 changed; the table verdict of the component capped by a dependency set to `PASS` |
 | C-C13 | `H2` removed from the annotation of a component it caps |
 | C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `lean-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
@@ -81,6 +81,7 @@ names, for the new digest; for no other row.
 | C-C17 | a second row `H6` appended; row `H4` put inside an HTML comment; row `H6` set to `DECIDED` by a person with the outcome `push to origin` |
 | C-V4 | an `evidence` cell set to `/etc/passwd`; to `.`; to `toy-analysis-acsl/../toy/README` |
 | C-B0 | a `breach:1` row for `model` that carries a digest and an origin |
+| C-C5, C-C10 | the `PROOF` row of ADV_IMP.2 set to the former plane name `WP`; a `config/auto-wp.json` whose `language` is `rust`, a language with no prover identity form defined |
 
 ## Edits that must stay green
 

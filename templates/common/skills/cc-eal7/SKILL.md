@@ -150,7 +150,7 @@ verdict with the evidence cited by document and section.
 
 ATE_COV.3 (every TSFI tested, completeness shown), ATE_FUN.2 (test documentation,
 ordering dependencies), ATE_DPT.4 and ATE_IND.3 (derived methods). A WP proof is not
-a test: an ATE row is discharged on plane `EXEC` or `DOC`, never `WP`.
+a test: an ATE row is discharged on plane `EXEC` or `DOC`, never `PROOF`.
 
 ### Step 5 — AVA_VAN.5, last
 

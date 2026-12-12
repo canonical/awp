@@ -46,7 +46,7 @@ Paths are relative to the project root, except `scope_dir`, which is relative to
 | `push_guard` | string | phase 0: the answer of `bin/cc-pre-push.sh --check` | the word `EFFECTIVE`, `INEFFECTIVE` or `NO-REPOSITORY` (the reason in parentheses that `--check` prints after `INEFFECTIVE` goes in the report, not here) |
 | `hold` | list of objects | phase 0, at every run, replacing the previous list | each `{"state": "BARRIER-HOLD" \| "PREFLIGHT-HOLD", "reason": "…", "needs": "…", "since": "<ISO date>"}`, in the order of the hold table of the `/cc` command; possibly empty. A hold not found again is lifted |
 | `corpus_missing` | list of strings | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`corpus-missing:`) | the manifest ids of `cc-specs/MANIFEST.tsv` whose text is absent, possibly none |
-| `tool_identity` | string or `null` | phase 0, for the phases that need Frama-C: the line printed by `bin/framac-identity.sh`, also stored in `repro/tool-identity.txt` | `null` until a phase that needs Frama-C has run |
+| `tool_identity` | string or `null` | phase 0, for the phases that need Frama-C: the line printed by `bin/framac-identity.sh`, also stored in `repro/tool-identity.txt` | `null` until a phase that needs Frama-C has run. It is the identity of the project's prover, which rule C-C10 requires as soon as a row has plane `PROOF`; in a C project the prover is Frama-C |
 | `oracles` | object of five lists | the coordinator, as oracles become known | planes `lean`, `wp`, `gates`, `tests`, `witnesses`; each entry `{"id": …, "cmd": …}`, the `id` unique in its plane, the `cmd` re-running it from the project root |
 
 **Computed keys are pasted, never typed.** `cleanroom` and `corpus_missing` come from

@@ -34,7 +34,7 @@
 #   C-C5  ledger vocabulary (precondition of the ledger checks)
 #   C-C6  coverage of the denominator    C-C7  verdicts and exemptions kept apart
 #   C-C8  verdict records                C-C9  evidence and re-run files resolve
-#   C-C10 tool identity                  C-C11 no blend of planes
+#   C-C10 prover identity (plane PROOF)  C-C11 no blend of planes
 #   C-C12 the roll-up table (phase E)    C-C13 cap annotations (phase E)
 #   C-C14 GAPS.tsv and gap documents     C-C15 closure (phase E)
 #   C-C16 SOFT-RESIDUAL.md (phase E)     C-C17 DECISIONS.md
@@ -1337,7 +1337,7 @@ LEDGER_HEADER = ["work_unit", "component", "class", "verdict", "bucket", "attest
 BUCKETS = ["NOT-APPLICABLE", "OUT-OF-SCOPE", "ENFORCED-BY-CONFIG", "BEYOND-HIGH",
            "ASSUMED-IN-TCB", "BLOCKED-ON-TOOLING", "NOT-OBSERVABLE"]
 PASS_BUCKETS = BUCKETS[:4]
-PLANES = ["DOC", "LEAN", "WP", "EXEC", "CONFIG"]
+PLANES = ["DOC", "LEAN", "PROOF", "EXEC", "CONFIG"]
 READINESS_SECTIONS = ["## 1. Executive summary", "## 2. TOE and boundary review",
                       "## 3. Deliverables inventory", "## 4. Gap register",
                       "## 5. Formal-methods readiness", "## 6. Roadmap", "## Sign-off status"]
@@ -1366,6 +1366,23 @@ TOE_TYPES = {
 }
 HOLD_STATES = ("BARRIER-HOLD", "PREFLIGHT-HOLD")
 IDENT = re.compile(r"^\d+(?:\.\d+)+ \([A-Za-z][\w-]*\)\+awp-patches-[0-9a-f]{12}$")
+# C-C10: the identity line of the project's prover, by the project's language
+# (`language` of config/auto-wp.json; absent, it is C). Plane PROOF names the
+# kind of evidence, a machine proof of the code against its contracts, not the
+# tool: another language adds its entry here and keeps the plane.
+PROVER_IDENT = {
+    "c": (IDENT, "bin/framac-identity.sh"),
+}
+
+def project_language():
+    """The language of the project the linter runs in (its root is the
+    working directory); C when config/auto-wp.json does not say."""
+    try:
+        with open(os.path.join("config", "auto-wp.json"), encoding="utf-8") as f:
+            lang = json.load(f).get("language")
+    except (OSError, ValueError, AttributeError):
+        return "c"
+    return lang if isinstance(lang, str) and lang else "c"
 
 def norm_statement(text):
     t = "\n".join(re.sub(r"^\s*>\s?", "", l) for l in text.split("\n"))
@@ -1671,7 +1688,7 @@ def lint_eval(cc7, phase_override=None):
             if (L.get("Evidence examined") == "none") != absent(r):
                 rep.fail("C-C8", f"{w}: 'Evidence examined: none' " +
                          ("missing on an absent-evidence row" if absent(r) else "on a row that is not absent-evidence"))
-            need_rerun = r["plane"] in ("LEAN", "WP", "EXEC") or r["bucket"] != "-"
+            need_rerun = r["plane"] in ("LEAN", "PROOF", "EXEC") or r["bucket"] != "-"
             if need_rerun and not L.get("Re-run", "").startswith("repro/"):
                 rep.fail("C-C8", f"{w}: no Re-run: repro/<file> line")
             if (r["bucket"] != "-") != ("Bucket" in L):
@@ -1711,11 +1728,16 @@ def lint_eval(cc7, phase_override=None):
                     rep.fail("C-C9", f"{w}: evidence_ref {ref} is not an existing regular file "
                                      "(relative path, no '..')")
         # C-C10
-        if any(r["plane"] == "WP" for r in ledger):
+        if any(r["plane"] == "PROOF" for r in ledger):
             ti = P("repro", "tool-identity.txt")
+            lang = project_language()
             lines = [l for l in read(ti).split("\n") if l.strip()] if os.path.isfile(ti) else []
-            if len(lines) != 1 or not IDENT.match(lines[0]) or "+DIRTY" in lines[0] or "+UNKNOWN" in lines[0]:
-                rep.fail("C-C10", f"{ti}: not one clean line of bin/framac-identity.sh")
+            if lang not in PROVER_IDENT:
+                rep.fail("C-C10", f"{ti}: no prover identity is defined for the language "
+                                  f"{lang!r} of config/auto-wp.json, and a row has plane PROOF")
+            elif len(lines) != 1 or not PROVER_IDENT[lang][0].match(lines[0]) \
+                    or "+DIRTY" in lines[0] or "+UNKNOWN" in lines[0]:
+                rep.fail("C-C10", f"{ti}: not one clean line of {PROVER_IDENT[lang][1]}")
             elif lines[0] != toe.get("tool_identity"):
                 rep.fail("C-C10", f"{ti}: differs from tool_identity of toe.json")
         # C-C11
@@ -1970,9 +1992,9 @@ def lint_eval(cc7, phase_override=None):
                 m = dict(zip(MATRIX_HEADER, cells))
                 if m["discharge"] not in ("proof", "test", "config", "assumed", "KNOWN-GAP"):
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']!r}")
-                if m["plane"] not in ("LEAN", "WP", "EXEC", "CONFIG", "ASSUMED"):
+                if m["plane"] not in ("LEAN", "PROOF", "EXEC", "CONFIG", "ASSUMED"):
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: plane {m['plane']!r}")
-                pairs = {"proof": ("LEAN", "WP"), "test": ("EXEC",), "config": ("CONFIG",), "assumed": ("ASSUMED",)}
+                pairs = {"proof": ("LEAN", "PROOF"), "test": ("EXEC",), "config": ("CONFIG",), "assumed": ("ASSUMED",)}
                 if m["discharge"] in pairs and m["plane"] not in pairs[m["discharge"]]:
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']} on plane {m['plane']}")
                 st = m["status"]

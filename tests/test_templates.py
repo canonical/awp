@@ -1249,7 +1249,7 @@ class TestCcLint(CcScripts):
                                         "Evidence examined: evidence/ASE/ST.md")),
             ("C-C9", lambda r: wu_row(r, "ASE_INT.1-1", "evidence_ref", "evidence/ASE/NOPE.md")),
             ("C-C10", lambda r: (r / C / "repro/tool-identity.txt").write_text("32.1 (Germanium)+DIRTY\n")),
-            ("C-C11", lambda r: wu_row(r, "ATE_DPT.4.1C", "plane", "WP")),
+            ("C-C11", lambda r: wu_row(r, "ATE_DPT.4.1C", "plane", "PROOF")),
             ("C-C12", lambda r: self.sub(r, f"{C}/ETR.md", "Components (26): 1 PASS · 1 FAIL · 24",
                                          "Components (26): 2 PASS · 1 FAIL · 23")),
             ("C-C12", lambda r: self.sub(r, f"{C}/ETR.md", "| AGD_OPE.1 | INCONCLUSIVE |",
@@ -1351,6 +1351,10 @@ class TestCcLint(CcScripts):
             ("C-V4", lambda r: cat_row(r, "T1", "evidence", f"{P}-acsl/../toy/README")),
             ("C-B0", lambda r: self.barrier_row(r, "model", "0" * 64, "code", "-", "model-author-2",
                                                 "breach:1", "2026-12-02")),
+            # The plane WP renamed PROOF (2026-12-11; CANARIES.md, last row of the table).
+            ("C-C5", lambda r: wu_row(r, "ADV_IMP.2-1", "plane", "WP")),
+            ("C-C10", lambda r: ((r / "config").mkdir(),
+                                 (r / "config/auto-wp.json").write_text('{"language": "rust"}\n'))),
         ]
 
     def test_T17_skeleton_passes_every_mode(self):
