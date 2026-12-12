@@ -42,7 +42,7 @@ else
     mkdir "$tmp"
     tar -C "$tmp" --strip-components=1 -xzf "$tmp.tar.gz"
     rm "$tmp.tar.gz"
-    FRAMAC_SRC=$tmp "$P"/apply.sh | grep -e "^==" -e applied   # 0001, 0002, 0008-0014
+    FRAMAC_SRC=$tmp "$P"/apply.sh | grep -e "^==" -e applied   # 0001, 0002, 0008-0015
     (cd "$tmp" && patch -s -p0 < "../$P/cabs2cil-c23-auto/cabs2cil-c23-auto.patch")
     patch -s "$tmp/src/plugins/wp/share/why3/frama_c_wp/cbits.mlw" \
         < "$P/wp-cbits-bound-lemmas/cbits.mlw.patch"

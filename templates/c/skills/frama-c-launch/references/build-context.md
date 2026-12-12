@@ -70,7 +70,17 @@ Rules that follow from how Workshop works:
 - The SDK tree (`/opt/frama-c-sdk`) is **read-only**. Build nothing into it.
   A tool you compile yourself belongs under the project
   (`build_<target>-analysis/tools/bin/`), which is also how it survives a
-  refresh — `/project` is a mount, not part of the image.
+  refresh — `/project` is a mount, not part of the image. That directory is
+  git-ignored (`/build_*-analysis/`): record in the onboarding notes how it
+  is rebuilt, since history does not keep it.
+- **Out-of-tree fetches of the build** (Zephyr's `west` modules such as
+  `bsim`, `hal/nordic`, `nrf_hw_models`, `littlefs`, `picolibc`; any SDK or
+  module the build downloads) are not apt packages, so the hook does not
+  install them. Fetch them into `build_<target>-analysis/`, pin each to the
+  revision the build manifest names (`west.yml`, lock files), and record the
+  commands and revisions in the onboarding notes, so a re-launch reproduces
+  the same build context. They are target-specific: do not add them to
+  `setup-base`.
 
 ### 2.2 In an LXD container (`bin/launch_lxc.sh`, way C)
 

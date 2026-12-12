@@ -3,6 +3,9 @@
 /framac-src/
 /macsl/
 _build/
+# frama-c-launch's out-of-tree build of the target, regenerable from the
+# onboarding notes (build-context.md); found in the Pouch campaign.
+/build_*-analysis/
 /.workshop.lock
 /.time-loop-watchdog.stop
 /.time-loop-watchdog.pid

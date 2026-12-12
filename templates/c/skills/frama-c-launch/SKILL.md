@@ -383,7 +383,10 @@ artifact before the next step builds on it.
         — the tool-identity gate `bin/framac-identity.sh` reads this installed copy (`frama-c -version`
         prints the stock version whether or not the patches are applied).
    - **macsl (Plane H)** builds on top: `dune build` in the `macsl/` submodule → `macsl.cmxs`; smoke it with
-     `frama-c -no-autoload-plugins -load-module <macsl.cmxs> -macsl-list-contexts`.
+     `frama-c -no-autoload-plugins -load-module <macsl.cmxs> -macsl-list-contexts`. **Rebuild macsl after
+     every rebuild of the Frama-C kernel** (a new patch, a changed `framac-src/` file): a `macsl.cmxs`
+     built against the previous kernel no longer loads (seen in the Pouch campaign, 2026-12-11, after
+     patch 0015). Re-run the smoke line each time.
    - **Gate before proceeding:** `frama-c -wp-detect` lists both provers **and** a trivial `-wp -wp-rte`
      proof discharges (e.g. `set42`/`add` → all `Valid`) **AND the running binary is the PATCHED
      `framac-src` build** (§0 item 2) — confirm with a patch-liveness probe: `land_le_l` present in the

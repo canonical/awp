@@ -125,7 +125,8 @@ cd ..
 
 WP is a dynamic plugin: after changing a patched file under `framac-src/`,
 `dune build @install` (and the `dune install` line) must run again, or the
-change is not in the binary that runs.
+change is not in the binary that runs. macsl (§6) must then be rebuilt too:
+a `macsl.cmxs` built against the previous kernel no longer loads.
 
 The `cp` installs the patch stamp that `bin/fetch-sources.sh` wrote: the
 tool-identity gate `bin/framac-identity.sh` reads the installed copy, since

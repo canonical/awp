@@ -1,0 +1,402 @@
+From: auto-wp cc campaign (pouch, cycle 6 frontend lever)
+Subject: [PATCH] cabs2cil/clexer: GCC generic __atomic_*_n builtins, clz/ctz in
+ integer constant expressions, GCC `__alignof`
+
+Frama-C 32.1 (Germanium) -- src/kernel_internals/typing/cabs2cil.ml,
+                            src/kernel_internals/parsing/clexer.mll
+
+PROBLEM
+-------
+15 of 18 units of a Zephyr code base (pouch) abort at parse time:
+
+(1) `zephyr/sys/atomic_builtin.h` calls GCC's type-generic builtins
+    `__atomic_compare_exchange_n`, `__atomic_load_n`, `__atomic_exchange_n`
+    (GCC also has `__atomic_store_n`), undeclared in Frama-C
+    (`typing:implicit-function-declaration`), and `__atomic_fetch_{add,sub,
+    or,xor,and,nand}`, which stock cabs2cil resolves to the sized
+    `__atomic_fetch_add_N` of `__fc_gcc_builtins.h`, declared over
+    `__UINTn_T`: on `atomic_t` = `long` that inserts `long *` -> `unsigned
+    int *` casts (typing:incompatible-types-call), and the stock rule maps the
+    pointer forms `__atomic_store(T*,T*,m)` / `__atomic_compare_exchange(T*,
+    T*,T*,...)` onto the value-taking `_N` builtins (pointer -> integer
+    conversion, typing:int-conversion). GCC performs none of these
+    conversions: the elaborated program is not GCC's.
+(2) `BUILD_ASSERT(Z_IS_POW2(Z_POW2_CEIL(...)))` (`zephyr/sys/cbprintf.h:145`)
+    uses `__builtin_clzl` in a `_Static_assert`: "Call to __builtin_clzl in
+    constant." GCC folds clz/ctz on constant arguments.
+(3) GCC's `__alignof` (synonym of `__alignof__`) is lexed only as MSVC's
+    keyword; under a GCC machdep it is a parser:conditional-feature error,
+    worked around with `-D__alignof=__alignof__`.
+
+FIX
+---
+(1) cabs2cil.ml, new `gcc_atomic_generic_kind` + a doExp case on
+    Cabs.CALL (GCC machdeps) placed before the polymorphic-builtin lookup:
+    the generic forms are typed by the pointee type T of the first argument
+    exactly as GCC does (T *ptr, values of type T, T *expected, result T)
+    and elaborated, with T itself, into their sequential effect, a GNU
+    statement expression evaluating each argument once, in order:
+      load_n(p,m) = *p;  store_n(p,v,m) = *p = v;  store(p,q,m) = *p = *q;
+      exchange_n(p,v,m) = { o = *p; *p = v; o };
+      compare_exchange_n(p,e,d,0,s,f) / compare_exchange(p,e,&d,0,s,f) =
+        { r = ( *p == *e ); if (r) *p = d; else *e = *p; r }  (_Bool);
+      fetch_OP(p,v,m) / OP_fetch(p,v,m) =
+        { o = *p; *p = (T)((U)o OP (U)v); o or the new value },
+    U the unsigned type of sizeof(T) (GCC's wrap-around arithmetic: no
+    signed-overflow obligation GCC does not have). No sized `_N` builtin,
+    no cast of the pointer, no contract: WP sees GCC's single-threaded
+    effect itself. Rejected (User Error): T not integral or pointer
+    (integral only for fetch/op), sizeof(T) not 1/2/4/8 (16-byte types),
+    `expected`/value pointer not to T (qualifiers aside, e.g. long vs
+    unsigned long), weak flag not folding to 0 (spurious failure not
+    modelled), volatile T where a T temporary is needed (exchange, CAS,
+    fetch/op), wrong arity, non-pointer. Temporaries are named
+    `__fc_atomic_*`. Generic `__atomic_load`/`__atomic_exchange` (pointer
+    forms) stay "not yet supported"; the stock `_N` rule (and `__sync_*`)
+    is unchanged, only reachable under non-GCC machdeps for `__atomic_*`.
+(2) cabs2cil.ml, new `fold_bit_scan` + a case in doExp's builtin special
+    cases: in a constant context only (asconst = CConst), `__builtin_clz`,
+    `clzl`, `clzll`, `ctz`, `ctzl`, `ctzll` whose argument folds to an integer
+    v with 0 < v < 2^w (w = machdep width of unsigned int / long / long long)
+    become the int constant w - bitlength(v) (clz) or the number of trailing
+    zeros (ctz). v = 0 (undefined in GCC), a non-constant or out-of-range
+    argument is not folded: it still hits "Call to ... in constant." Outside
+    constant contexts the call is unchanged (its contract is still used).
+    In that constant context the builtin's argument is elaborated with
+    CConst instead of CNoConst (doExp / loopArgs), so a `?:` on `sizeof`
+    (Zephyr's MAX) folds instead of becoming a temporary + `if` chunk.
+(3) clexer.mll: `__alignof` is ALIGNOF under an MSVC machdep (unchanged) and
+    GCC_ALIGNOF (= `__alignof__`) otherwise, behind the same GCC
+    conditional-feature check as `__alignof__`.
+Typing stage only: no check weakened, no new axiom or contract, no change
+to WP.
+
+VERIFIED (gcc_x86_32 and gcc_x86_64, implicit-function-declaration=error)
+--------
+pos.c (all _Static_asserts hold, parse OK): clz(1u)==31, clz(0x80000000u)==0,
+  clzl(7ul)==8*sizeof(long)-3, clzll(1ull)==63, ctz(8u)==3,
+  ctzl(1ul<<(8*sizeof(long)-1))==8*sizeof(long)-1, ctzll(1ull<<40)==40,
+  Zephyr Z_POW2_CEIL(sizeof(long long))==8, __alignof(long long) ==
+  __alignof__(long long); `return __builtin_clz(x)` (runtime x) stays a call.
+atomics (amended): the 14 Zephyr atomic_builtin.h wrappers verbatim
+  (atomic_t = long, atomic_ptr_t = void *) + struct S ** CAS/load, unsigned
+  char exchange, short add_fetch, (unsigned) long long load/store, generic
+  __atomic_store / __atomic_compare_exchange on long: parse with 0 warnings
+  (x86_32 and x86_64), no `_N` call nor pointer cast in -print. Rejected:
+  16-byte struct / 16-byte array type / struct S{int} / double pointee,
+  weak=1 and weak=runtime, expected `int *` / `unsigned long *` for long,
+  fetch_add on int **, exchange on volatile long, store_n on const long *,
+  wrong arity, non-pointer, mismatched __atomic_store value pointer.
+  WP (-wp-rte, alt-ergo, gcc_x86_32): atomic_cas (hit/miss behaviors),
+  atomic_get, atomic_add (\result == \old(*t), *t == \old(*t)+v when in
+  range) and a caller `claim` proved 41/41; attack (4 wrong ensures) fails
+  exactly those 4 goals (37/41).
+negatives (still rejected): _Static_assert(__builtin_clz(0)==32) and
+  ctz(0) -> "Call to __builtin_clz in constant."; clz(1u)==30 -> "static
+  assertion failed"; enum { E = __builtin_clz(x) } with runtime x -> "Call
+  in constant"; __atomic_load_n on a 16-byte struct -> User Error.
+  clzl((sizeof(double) > 4 ? 1u : 4u) - 1) (folds to 0) -> "Call in constant".
+pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
+  without -D__alignof=__alignof__. WP smoke set42 5/5 as stock; -wp-model
+  bytes probe `extern int t[]` does not abort.
+---
+--- a/src/kernel_internals/typing/cabs2cil.ml
++++ b/src/kernel_internals/typing/cabs2cil.ml
+@@ -4064,6 +4064,67 @@
+ let current_condition_mark : Cil_types.attribute option ref = ref None
+ let condition_mark_counter = ref 0
+ 
++(* The GCC type-generic __atomic builtins elaborated by doExp into their
++   sequential effect, typed by the pointee of their first argument. *)
++let gcc_atomic_generic_kind = function
++  | "__atomic_load_n" -> Some `Load
++  | "__atomic_store_n" -> Some (`Store false)
++  | "__atomic_store" -> Some (`Store true)
++  | "__atomic_exchange_n" -> Some `Exchange
++  | "__atomic_compare_exchange_n" -> Some (`Cas false)
++  | "__atomic_compare_exchange" -> Some (`Cas true)
++  | "__atomic_fetch_add" -> Some (`Fetch (`Op Cabs.ADD, false))
++  | "__atomic_fetch_sub" -> Some (`Fetch (`Op Cabs.SUB, false))
++  | "__atomic_fetch_and" -> Some (`Fetch (`Op Cabs.BAND, false))
++  | "__atomic_fetch_or" -> Some (`Fetch (`Op Cabs.BOR, false))
++  | "__atomic_fetch_xor" -> Some (`Fetch (`Op Cabs.XOR, false))
++  | "__atomic_fetch_nand" -> Some (`Fetch (`Nand, false))
++  | "__atomic_add_fetch" -> Some (`Fetch (`Op Cabs.ADD, true))
++  | "__atomic_sub_fetch" -> Some (`Fetch (`Op Cabs.SUB, true))
++  | "__atomic_and_fetch" -> Some (`Fetch (`Op Cabs.BAND, true))
++  | "__atomic_or_fetch" -> Some (`Fetch (`Op Cabs.BOR, true))
++  | "__atomic_xor_fetch" -> Some (`Fetch (`Op Cabs.XOR, true))
++  | "__atomic_nand_fetch" -> Some (`Fetch (`Nand, true))
++  | _ -> None
++
++(* Value of `__builtin_clz{,l,ll}` / `__builtin_ctz{,l,ll}` on a single
++   argument that folds to an integer constant in ]0, 2^w[, w being the width
++   in bits, for the current machdep, of the builtin's parameter type
++   (unsigned int, unsigned long, unsigned long long). None otherwise: 0
++   (undefined result), a non-constant or an out-of-range argument. *)
++let is_bit_scan_builtin = function
++  | "__builtin_clz" | "__builtin_clzl" | "__builtin_clzll"
++  | "__builtin_ctz" | "__builtin_ctzl" | "__builtin_ctzll" -> true
++  | _ -> false
++
++let fold_bit_scan name args =
++  let typ = match name with
++    | "__builtin_clz" | "__builtin_ctz" -> Cil_const.uintType
++    | "__builtin_clzl" | "__builtin_ctzl" -> Cil_const.ulongType
++    | _ -> Cil_const.ulongLongType
++  in
++  match args with
++  | [ arg ] -> begin
++      let w = Cil.bitsSizeOf typ in
++      match Cil.constFoldToInt ~machdep:true arg with
++      | Some v
++        when Integer.gt v Integer.zero
++          && Integer.lt v (Integer.two_power_of_int w) ->
++        let rec numbits v n =
++          if Integer.is_zero v then n
++          else numbits (Integer.shift_right v Integer.one) (n + 1)
++        in
++        let rec trailing v n =
++          if Integer.is_zero (Integer.logand v Integer.one) then
++            trailing (Integer.shift_right v Integer.one) (n + 1)
++          else n
++        in
++        let is_clz = String.length name > 12 && String.sub name 10 3 = "clz" in
++        Some (if is_clz then w - numbits v 0 else trailing v 0)
++      | _ -> None
++    end
++  | _ -> None
++
+ let rec doSpecList loc ghost
+     (* This string will be part of the names for anonymous structs and enums *)
+     (suggestedAnonName: string)
+@@ -5420,6 +5481,7 @@
+  * - the CIL expression
+  * - its type.
+ *)
++
+ and doExp local_env
+     (asconst: expConst)   (* This expression is used as a constant *)
+     (e: Cabs.expression)
+@@ -6343,6 +6405,163 @@
+             (new_exp ~loc (Lval (var tmp)))
+             intType
+       end
++    | Cabs.CALL({ expr_node = VARIABLE n }, args, [])
++      when Machine.gccMode () && gcc_atomic_generic_kind n <> None ->
++      (* GCC's type-generic __atomic builtins (value forms `_n`, pointer
++         forms `__atomic_store` / `__atomic_compare_exchange`, fetch-and-op
++         and op-and-fetch) are typed by the pointee type T of their first
++         argument: `T *ptr`, values of type T, `T *expected`, result T.
++         Resolving them to the sized `__atomic_*_N` of __fc_gcc_builtins.h
++         (declared over __UINTn_T) would insert pointer casts and integer
++         conversions GCC does not perform. They are instead elaborated, with
++         T itself, into their sequential effect, as a GNU statement
++         expression evaluating every argument exactly once, in order:
++           load_n(p,m)            (void)m, *p
++           store_n(p,v,m)         *p = v                      (void)
++           store(p,q,m)           *p = *q                     (void)
++           exchange_n(p,v,m)      o = *p, *p = v, o
++           compare_exchange_n(p,e,d,0,s,f) / compare_exchange(p,e,&d,0,s,f)
++             r = ( *p == *e ); if (r) *p = d; else *e = *p; r   (_Bool)
++           fetch_OP(p,v,m)        o = *p, *p = (T)((U)o OP (U)v), o
++           OP_fetch(p,v,m)        same, the new value
++         with U the unsigned integer type of sizeof(T) (GCC's wrap-around
++         arithmetic, no signed overflow). Accepted: T integral or pointer
++         (integral only for fetch/op), sizeof(T) in {1,2,4,8}, no volatile
++         T where a temporary of type T is needed, a T* `expected`/value
++         pointer, and a weak flag that folds to 0 (a weak CAS may fail
++         spuriously, which is not modelled). Anything else is rejected. *)
++      let kind = Option.get (gcc_atomic_generic_kind n) in
++      let loc = e.expr_loc in
++      let mk node = { expr_loc = loc; expr_node = node } in
++      let v s = mk (Cabs.VARIABLE s) in
++      let deref x = mk (Cabs.UNARY (MEMOF, x)) in
++      let assign a b = mk (Cabs.BINARY (ASSIGN, a, b)) in
++      let to_void x = mk (Cabs.CAST (([SpecType Tvoid], JUSTBASE), SINGLE_INIT x)) in
++      let stmt node = { stmt_ghost = local_env.is_ghost; stmt_node = node } in
++      let comp x = stmt (Cabs.COMPUTATION (x, loc)) in
++      let decl spec name init =
++        stmt (Cabs.DEFINITION
++                (DECDEF (None, (spec, [((name, JUSTBASE, [], loc),
++                                        SINGLE_INIT init)]), loc)))
++      in
++      let typeof x = [SpecType (TtypeofE x)] in
++      let body l = mk (Cabs.GNU_BODY { blabels = []; battrs = []; bstmts = l }) in
++      let type_of a =
++        let _, c, _, t = doExp (no_paren_local_env local_env) CNoConst a AType in
++        clean_up_chunk_locals c; t
++      in
++      let pointee what a =
++        let t = Ast_types.unroll (type_of a) in
++        match t.tnode with
++        | TPtr t' -> t'
++        | TArray (t', _) -> t'
++        | _ ->
++          Errorloc.abort_context
++            "%s argument of %s must be a pointer, not %a"
++            what n Cil_datatype.Typ.pretty t
++      in
++      let expected_arity = match kind with
++        | `Load -> 2 | `Store _ | `Exchange | `Fetch _ -> 3 | `Cas _ -> 6 in
++      if List.length args <> expected_arity then
++        Errorloc.abort_context "%s expects %d arguments, %d given"
++          n expected_arity (List.length args);
++      let a_ptr = List.hd args in
++      let t = pointee "first" a_ptr in
++      let tu = Ast_types.unroll t in
++      let size = try bytesSizeOf t with _ -> 0 in
++      let integral_only = match kind with `Fetch _ -> true | _ -> false in
++      if not (Ast_types.is_integral tu
++              || (not integral_only && Ast_types.is_ptr tu))
++      || not (List.mem size [1; 2; 4; 8]) then
++        Errorloc.abort_context
++          "%s: pointee type %a of the first argument must be an %s type \
++           of size 1, 2, 4 or 8 bytes"
++          n Cil_datatype.Typ.pretty t
++          (if integral_only then "integral" else "integral or pointer");
++      let needs_temp = match kind with
++        | `Load | `Store _ -> false | _ -> true in
++      if needs_temp && Ast_types.is_volatile t then
++        Errorloc.abort_context
++          "%s on a volatile-qualified pointee %a is not supported"
++          n Cil_datatype.Typ.pretty t;
++      let check_same_pointee what a =
++        let t' = pointee what a in
++        if not (areCompatibleTypes
++                  (Ast_types.remove_qualifiers t) (Ast_types.remove_qualifiers t'))
++        then
++          Errorloc.abort_context
++            "%s argument of %s must point to %a, not to %a"
++            what n Cil_datatype.Typ.pretty t Cil_datatype.Typ.pretty t'
++      in
++      let p = "__fc_atomic_ptr" in
++      let ptr_decl = decl (typeof (mk (Cabs.UNARY (ADDROF, deref a_ptr)))) p a_ptr in
++      let t_spec = typeof (deref (v p)) in
++      let e' =
++        match kind, args with
++        | `Load, [ _; m ] ->
++          mk (Cabs.COMMA [ to_void m; deref a_ptr ])
++        | `Store by_ptr, [ _; x; m ] ->
++          let x = if by_ptr then (check_same_pointee "second" x; deref x) else x in
++          to_void (mk (Cabs.COMMA [ assign (deref a_ptr) x; to_void m ]))
++        | `Exchange, [ _; x; m ] ->
++          body [ ptr_decl;
++                 decl t_spec "__fc_atomic_val" x;
++                 comp (to_void m);
++                 decl t_spec "__fc_atomic_old" (deref (v p));
++                 comp (assign (deref (v p)) (v "__fc_atomic_val"));
++                 comp (v "__fc_atomic_old") ]
++        | `Cas by_ptr, [ _; ex; d; w; s; f ] ->
++          check_same_pointee "second (expected)" ex;
++          if by_ptr then check_same_pointee "third (desired)" d;
++          let _, c, w', _ =
++            doExp (no_paren_local_env local_env) CNoConst w (AExp None) in
++          clean_up_chunk_locals c;
++          (match constFoldToInt ~machdep:true w' with
++           | Some z when Integer.is_zero z -> ()
++           | _ ->
++             Errorloc.abort_context
++               "%s: only a strong compare-and-exchange (weak argument \
++                folding to 0) is supported" n);
++          let pe = "__fc_atomic_expected" in
++          let ok = "__fc_atomic_ok" in
++          body [ ptr_decl;
++                 decl (typeof ex) pe ex;
++                 decl t_spec "__fc_atomic_desired" (if by_ptr then deref d else d);
++                 comp (to_void w); comp (to_void s); comp (to_void f);
++                 decl [SpecType Tbool] ok
++                   (mk (Cabs.BINARY (EQ, deref (v p), deref (v pe))));
++                 stmt (Cabs.IF (v ok,
++                                comp (assign (deref (v p)) (v "__fc_atomic_desired")),
++                                comp (assign (deref (v pe)) (deref (v p))),
++                                loc));
++                 comp (v ok) ]
++        | `Fetch (op, return_new), [ _; x; m ] ->
++          let uspec =
++            let cands = [ [Tunsigned; Tchar], ucharType;
++                          [Tunsigned; Tshort], ushortType;
++                          [Tunsigned; Tint], uintType;
++                          [Tunsigned; Tlong], ulongType;
++                          [Tunsigned; Tlong; Tlong], ulongLongType ] in
++            let s, _ = List.find (fun (_, ty) -> bytesSizeOf ty = size) cands in
++            List.map (fun ts -> SpecType ts) s
++          in
++          let ucast x = mk (Cabs.CAST ((uspec, JUSTBASE), SINGLE_INIT x)) in
++          let old = v "__fc_atomic_old" and value = v "__fc_atomic_val" in
++          let r = match op with
++            | `Nand -> mk (Cabs.UNARY (BNOT, mk (Cabs.BINARY (BAND, ucast old, ucast value))))
++            | `Op o -> mk (Cabs.BINARY (o, ucast old, ucast value))
++          in
++          let tcast x = mk (Cabs.CAST ((t_spec, JUSTBASE), SINGLE_INIT x)) in
++          body [ ptr_decl;
++                 decl t_spec "__fc_atomic_val" x;
++                 comp (to_void m);
++                 decl t_spec "__fc_atomic_old" (deref (v p));
++                 decl t_spec "__fc_atomic_new" (tcast r);
++                 comp (assign (deref (v p)) (v "__fc_atomic_new"));
++                 comp (if return_new then v "__fc_atomic_new" else old) ]
++        | _ -> assert false
++      in
++      doExp local_env asconst e' what
+     | Cabs.CALL({ expr_node = VARIABLE "__builtin_choose_expr"},
+                 args, ghost_args)
+       when Machine.gccMode() ->
+@@ -6538,6 +6757,15 @@
+         | Var fv -> Cil_builtins.is_special_builtin fv.vname
+         | _ -> false
+       in
++      (* The argument of a bit-scan builtin inside an integer constant
++         expression is itself one: elaborate it as such, so that e.g. a
++         `?:` on `sizeof` is folded instead of becoming a temporary (see
++         [fold_bit_scan]). Other calls keep CNoConst. *)
++      let arg_const =
++        match f'' with
++        | Var fv when asconst = CConst && is_bit_scan_builtin fv.vname -> CConst
++        | _ -> CNoConst
++      in
+       let init_chunk = unspecified_chunk empty in
+       (* Do the arguments. In REVERSE order !!! Both GCC and MSVC do this *)
+       let rec loopArgs ?(are_ghost=false) = function
+@@ -6572,7 +6800,7 @@
+           let (sa, a', att) =
+             let local_env = add_ghost_to_local_env local_env are_ghost in
+             let (r, c, e, t) =
+-              doExp (no_paren_local_env local_env) CNoConst a (AExp None)
++              doExp (no_paren_local_env local_env) arg_const a (AExp None)
+             in
+             (add_reads ~ghost:local_env.is_ghost loc r c, e, t)
+           in
+@@ -7075,6 +7303,18 @@
+                  expected but %d are provided."
+                 (List.length !pargs)
+               end*)
++           | name
++             when is_bit_scan_builtin name && asconst = CConst
++               && Option.is_some (fold_bit_scan name !pargs) ->
++             (* GCC folds these in integer constant expressions, e.g. in
++                `_Static_assert`. Only a nonzero argument is folded: the
++                result for 0 is undefined, so `__builtin_clz(0)` keeps the
++                "Call in constant" error below. Side effects of the
++                argument chunk are kept. *)
++             piscall := false;
++             pres := integer ~loc:e.expr_loc
++                 (Option.get (fold_bit_scan name !pargs));
++             prestype := intType
+            | _ ->
+              if asconst = CConst then
+                (* last special case: we cannot allow a function call
+--- a/src/kernel_internals/parsing/clexer.mll
++++ b/src/kernel_internals/parsing/clexer.mll
+@@ -190,7 +190,10 @@
+   valid "__fastcall" (fun _ -> MSATTR ("__fastcall", currentLoc ())) ;
+   valid "__w64" (fun _ -> MSATTR("__w64", currentLoc ())) ;
+   valid "__declspec" (fun loc -> DECLSPEC loc) ;
+-  msvc  "__alignof" (fun loc -> ALIGNOF loc) ;
++  (* `__alignof` is MSVC's `_Alignof` and, in GCC, a synonym of
++     `__alignof__`: each machdep gets its own compiler's meaning. *)
++  (if Machine.msvcMode () then msvc "__alignof" (fun loc -> ALIGNOF loc)
++   else gcc "__alignof" (fun loc -> GCC_ALIGNOF loc)) ;
+   (* !! we turn forceinline into inline *)
+   valid "__forceinline" (fun loc -> INLINE loc) ;
+   (* Some files produced by 'GCC -E' expect this type to be defined *)
