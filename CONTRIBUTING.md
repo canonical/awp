@@ -101,5 +101,9 @@ Record user-visible changes in [CHANGELOG.md](CHANGELOG.md), under
    which test levels you ran.
 5. CI must pass before the pull request is merged.
 
+This applies to the maintainers too: from 0.11.0 on, every change reaches
+`main` through a pull request, never a direct push. The only exception is
+an urgent repair of a broken `main`, and it is said so in the commit.
+
 Report a security problem privately, as [SECURITY.md](SECURITY.md) says,
 not in a pull request or an issue.

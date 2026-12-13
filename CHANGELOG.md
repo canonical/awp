@@ -10,6 +10,11 @@ under that version.
 
 ## [Unreleased]
 
+### Changed
+
+- Every change, the maintainers' included, reaches `main` through a pull
+  request (`CONTRIBUTING.md`).
+
 ## [0.11.0] - 2026-12-13
 
 Changes made in answer to an external review of the repository.
