@@ -1,5 +1,5 @@
 """Provisioning: the edited hooks parse (bash -n) and carry the venv pin and
-the profile marker the spec mandates (spec/rocq-mcp.md §4)."""
+the profile marker the spec mandates (design/rocq-mcp.md §4)."""
 import os
 import subprocess
 import unittest

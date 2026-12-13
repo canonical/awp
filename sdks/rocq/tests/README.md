@@ -120,7 +120,7 @@ passes 35/35 on ubuntu@24.04 and ubuntu@26.04.
   MathComp (no `ssrnat`, `seq`, …).
 - The Rocq MCP adapter is installed (`/opt/rocq-mcp/venv`), but it has no
   proof backend yet: every `tools/call` answers `backend_unavailable`
-  (`spec/rocq-mcp.md`).
+  (`design/rocq-mcp.md`).
 - `lia` does not see through `Nat.div2` (`1 <= S (Nat.div2 m)` fails with
   *Cannot find witness*); `Recursion.v` rewrites it to `/ 2` first.
 - With `Program.Wf` imported, `Fix_eq` is Program's lemma about `Fix_sub`;

@@ -1,0 +1,211 @@
+# Changelog
+
+All notable changes to auto-wp are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+Releases are tagged from 0.11.0 on (`v0.11.0`). Before that, a version is
+the value of `VERSION` in `auto-wp.py`, and its date is the day it reached
+`main`; changes made after a version bump, without a new bump, are listed
+under that version.
+
+## [Unreleased]
+
+## [0.11.0] - 2026-12-13
+
+Changes made in answer to an external review of the repository.
+
+### Added
+
+- `CONTRIBUTING.md`, `SECURITY.md` and this changelog.
+- `docs/`: usage, known limitations, local inference, campaign tests,
+  repository layout and licensing, moved out of the README without loss.
+- An end-to-end CI job (`.github/workflows/e2e.yml`, `make e2e`,
+  `tests/e2e/run.sh`): a generated project proves a small C file with the
+  stock Frama-C 32.1 image, and two mutants of it must fail to prove.
+- A lint job in CI and `make lint`: shellcheck and ruff, at pinned versions
+  (`tests/requirements-lint.txt`, `.shellcheckrc`, `ruff.toml`).
+- `tests/hermetic.py` and `tests/parallel.py`: the level-1 tests run in a
+  scrubbed environment with a scratch `HOME`, in parallel.
+
+### Changed
+
+- `spec/` is renamed `design/`; the review, feedback and evaluation reports
+  are in `design/reviews/`. `specs/` and `cc-specs/` keep their names, which
+  generated projects use; `docs/layout.md` explains the three.
+- The README is cut to one screen: what the tool is, its status, a quick
+  start and links.
+- The `fips` and `cc` drivers are marked experimental. `auto-wp.py` prints
+  a `note:` line saying so, and the generated README carries the same
+  sentence. "EAL7-ready" is introduced as a simulated evaluation with no
+  certificate in the output, the generated README and the `--help` text.
+- No installer is piped into a shell: Claude Code (signed manifest),
+  OpenCode and the Copilot CLI (release checksums), rustup-init (published
+  sha256) and opam (pinned sha256) are pinned to a release and verified;
+  Renovate updates the versions.
+- `--dangerously-skip-permissions` is documented as for the disposable
+  container only, next to every occurrence.
+- The level-1 tests no longer depend on the host's environment, git
+  configuration, `bwrap` or exported provider and `CC_*` variables, and run
+  in about half the time.
+
+### Security
+
+- The network gap of the code-blind sandbox is documented in `SECURITY.md`,
+  `docs/limitations.md` and `barrier.md`: the cleanroom is attested for the
+  file system only, and what closing the gap would take.
+
+### Fixed
+
+- The level-3 token check (K2/G.8) flagged every file when the token file
+  ended with a blank line.
+- The level-3 Workshop helper did not find the hook's install line once
+  `byobu` was added to it.
+
+## [0.10.0] - 2026-12-11
+
+### Added
+
+- `--driver cc`: a C code base goes through the three-step cleanroom
+  (English extraction, a code-blind Lean model, WP enforcement of the
+  model), then through a simulated Common Criteria CC:2022 EAL7 evaluation.
+  It installs `/cc`, the skills `cleanroom-sl`, `cc-eal7`, `cc7-sl`,
+  `lean-acsl-sl` and `lean-acsl-monitoring`, `bin/cc-lint.sh`,
+  `bin/cc-actor.sh`, a git push guard and the tool-identity scripts.
+- The bubblewrap sandbox for the code-blind sessions of the `cc` driver.
+- `cc-specs/`, the index of the CC:2022 corpus; `import-cc-specs.py
+  --download` fetches the documents after asking. No document is
+  committed, and projects get the text only.
+- Captured harness transcripts as test fixtures, and template tests T14 to
+  T22.
+- The `cc` workshop installs Universal Ctags and `poppler-utils`.
+- Frama-C patch 0015 for frontend gaps met on Zephyr.
+- `bin/download-sdk-from-github.sh`: download the SDKs a CI run built.
+- A forced human review of the architecture before the `cc` campaign goes
+  on, with an optional model review.
+
+### Changed
+
+- `cc` driver: step 3 is wired into the records the evaluation reads, and
+  checked; plane WP becomes PROOF; barrier-log fixes from the Pouch
+  campaign; sessions that hit a full disk are `DEAD`.
+- `design/`: all documents proofread; status claims checked against the
+  code.
+
+## [0.9.0] - 2026-11-19
+
+### Added
+
+- `specs/`, the FIPS 140-3 corpus: an index of 53 documents pinned by
+  sha256, and `import-specs.py`. It replaces the single vendored FIPS PDF.
+  ISO documents are imported only on opt-in.
+- `fips-lint.sh` checks `src:<DOC>:<LOC>` citations against the corpus.
+- `--no-byobu`, and byobu auto-attach for Rust projects too.
+- `--local-inference` for the OpenCode harness, with the tuning for a
+  single-slot local server; the configuration is written from
+  `setup-project`, and the configured model is checked against the server.
+- The SDKs' MCP servers (`framac-mcp`, `creusot-mcp`, `rocq-mcp`,
+  `lean-lsp`) are registered in the container at launch, for Claude Code,
+  OpenCode and Copilot.
+- Specifications for the Rocq, Frama-C and Creusot MCP servers.
+- Frama-C patches 0008 to 0014, several for WP soundness.
+- CI runs `make test` on Python 3.10 and 3.12; SDKs are built for amd64
+  and arm64.
+- README: what you get, what it costs, known limitations, licensing.
+- The frama-c-sdk SDK installs the patch-set stamp `awp-patches.sha256`.
+
+### Changed
+
+- The generated project is always its own git repository, with the
+  generated files as its first commit.
+- The harness prose of the generated README lives in template files.
+- frama-c-sdk pins Alt-Ergo 2.6.4; the SDKs install their MCP servers
+  offline.
+
+## [0.8.0] - 2026-11-09
+
+### Added
+
+- Interactive completion of missing arguments (language, harness,
+  directory) when stdin and stderr are terminals. Scripts must give every
+  choice.
+- `--harness copilot` for project generation and supervised manual use.
+- `fips-sl` always generates the compliance dossier `XXX-fips-compliance/`.
+- The R6 resource guard for heavy jobs, shipped by default.
+- byobu configuration for shell sessions.
+- Example reports under `examples/` (Mbed TLS, OpenSSL, sudo-rs).
+
+### Changed
+
+- New project repositories start on branch `main`.
+
+## [0.7.0] - 2026-11-09
+
+### Added
+
+- `--harness claude|opencode|copilot|none`; Copilot stays gated for
+  automated campaigns.
+- The specification of interactive completion.
+
+### Fixed
+
+- Fixes to the OpenCode lifecycle.
+
+## [0.6.0] - 2026-11-08
+
+### Added
+
+- `/time-loop` for Rust projects (Creusot).
+- The knowledge base (`.kb/`), seeded with the verified OpenCode claims.
+- The specification of `--harness` and its reviews.
+
+## [0.5.0] - 2026-11-07
+
+### Added
+
+- `--driver rmf|fips` and `--level 1-4`: the `fips-sl` skill, `/fips`,
+  `bin/fips-lint.sh`, and the Mbed TLS fips campaign test.
+
+## [0.4.0] - 2026-11-06
+
+### Added
+
+- OpenCode as a second harness: `.opencode/` links to the same skills and
+  commands.
+
+### Changed
+
+- Campaign tests run 96 hours by default, with a deadline and a heartbeat.
+- Skills time-box their verifiers and build in a copy.
+
+### Fixed
+
+- The Claude Code prompt pattern accepts the no-break space after the
+  prompt character.
+
+## [0.3.0] - 2026-11-06
+
+### Added
+
+- The gzip and sudo-rs campaign tests in a generated project's Workshop.
+- `rmf-sl` and `rmf-lint.sh` for Rust projects.
+
+## [0.2.0] - 2026-11-05
+
+### Added
+
+- Each generated project gets a Workshop definition in `.workshop/`, with
+  the SDKs from the SDK Store and a project-local SDK for apt packages.
+
+## [0.1.0] - 2026-10-28
+
+### Added
+
+- `auto-wp.py`: a project directory with the Frama-C (`--c`) or Creusot
+  (`--rust`) agent configuration, a README and a git repository.
+- Templates, specifications and tests (unit tests and LXD container
+  tests).
+- Projects run in LXD; the C tools are vendored, and Frama-C and macsl are
+  fetched from public sources.
+- Workshop SDKs (Frama-C, Creusot, Rocq, Lean) with their tests and arm64
+  builds.
+- The GPL-3.0 licence.

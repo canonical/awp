@@ -1,0 +1,45 @@
+# Repository layout
+
+Back to the [README](../README.md).
+
+| Path | Contents |
+|---|---|
+| `auto-wp.py` | The generator |
+| `templates/` | What it copies: `common/` (all projects), `c/`, `rust/` |
+| `specs/` | The FIPS 140-3 corpus for `--driver fips`: `MANIFEST.tsv` and the import script in git, the PDFs and their text local ([`specs/README.md`](../specs/README.md)) |
+| `cc-specs/` | The CC:2022 corpus for `--driver cc`: `MANIFEST.tsv` and the import script in git, the PDFs and their text local ([`cc-specs/README.md`](../cc-specs/README.md)) |
+| `sdks/` | [Workshop](https://ubuntu.com/workshop/docs/) SDKs with the toolchains: `frama-c-sdk`, `creusot`, `rocq`, `lean` ([`sdks/README.md`](../sdks/README.md)) |
+| `tests/` | Program, template, container and SDK tests ([`tests/README.md`](../tests/README.md)) |
+| `design/` | The specifications |
+| `docs/` | The user documentation linked from the README |
+| `bin/` | Maintainer scripts: download the SDKs a CI run built |
+| `examples/` | Reports of earlier campaigns (`rmf`, `fips`) |
+
+## `design/`, `specs/` and `cc-specs/`
+
+Three directories have similar names and unrelated contents:
+
+- `design/` holds the design documents of this repository: what `auto-wp.py`,
+  the drivers, the SDKs and the tests must do, with their review reports.
+  It is never copied into a generated project.
+- `specs/` is the FIPS 140-3 corpus. `--driver fips` copies it into the
+  generated project. Only its index and import script are in git; the
+  documents are imported locally ([`specs/README.md`](../specs/README.md)).
+- `cc-specs/` is the Common Criteria CC:2022 corpus. `--driver cc` copies it
+  into the generated project. Only its index and import script are in git
+  ([`cc-specs/README.md`](../cc-specs/README.md)).
+
+## Specifications
+
+- [`design/auto-wp.md`](../design/auto-wp.md): `auto-wp.py`, the generated project, and its README
+- [`design/interactive-mode.md`](../design/interactive-mode.md): interactive completion and non-terminal usage
+- [`design/choose-harness.md`](../design/choose-harness.md): selecting and switching the agent harness — Claude Code, OpenCode, GitHub Copilot
+- [`design/tests.md`](../design/tests.md): the test plan
+- [`design/workshop-autowp-c-base-spec.md`](../design/workshop-autowp-c-base-spec.md),
+  [`design/workshop-autowp-rust-base-spec.md`](../design/workshop-autowp-rust-base-spec.md): the Workshop SDKs
+- [`design/gzip-test.md`](../design/gzip-test.md), [`design/sudo-rs-test.md`](../design/sudo-rs-test.md): the GNU gzip 1.9 (C) and sudo-rs (Rust) campaign tests
+- [`design/fips-skill-spec.md`](../design/fips-skill-spec.md): the `fips-sl` skill (FIPS 140-3), draft
+- [`design/cc-driver-impl.md`](../design/cc-driver-impl.md): the `cc` driver (cleanroom, Lean model, WP enforcement, a simulated CC:2022 EAL7-ready evaluation, no certificate), version 1
+- [`design/fips-corpus-spec.md`](../design/fips-corpus-spec.md): the FIPS 140-3 corpus `specs/` and the `src:<DOC>:<LOC>` citations;
+  [`design/reviews/fips-corpus-evaluation.md`](../design/reviews/fips-corpus-evaluation.md): how well the framework digests it
+- [`design/`](../design/): all of them, with review reports

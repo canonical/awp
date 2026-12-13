@@ -1,7 +1,7 @@
 # C tests
 
 Container tests for a C project generated with `auto-wp.py`, on GRUB.
-Every check is specified in `../../spec/tests.md` §5; the IDs below are those of
+Every check is specified in `../../design/tests.md` §5; the IDs below are those of
 that section. Run the scripts from any directory, or through the `make`
 targets at the repository root. See `../README.md` for the levels, the LXD
 objects and the harness credential.
@@ -23,8 +23,10 @@ runs `auto-wp.py --c --harness "$HARNESS" foobar`, checks the README, clones GRU
 
 - C2.1 — `auto-wp.py` exits 0 and prints `skills:   23` and `commands: 3`.
 - C2.2 — the in-container block of `foobar/README.md` starts with the lines
-  this test runs and ends with `claude --dangerously-skip-permissions`, and
-  the README documents the OpenCode alternative.
+  this test runs and ends with `claude --dangerously-skip-permissions` (the
+  flag is for the disposable container only; the README says so on the line
+  before it and documents the host path), and the README documents the
+  OpenCode alternative.
 - C2.3 — `git clone` of GRUB works, and `foobar/grub/` is its own work tree.
 - C2.4 — `foobar` is a git work tree with no commits, and does not track
   `grub/`.
@@ -61,7 +63,7 @@ Copies `autowp-c-base/ready`, generates `foobar`, clones GRUB, and runs
 
 ## `gzip-test.sh` — level 3, gzip 1.9
 
-A one-hour campaign on GNU gzip 1.9 (`../../spec/gzip-test.md`, `tests.md`
+A one-hour campaign on GNU gzip 1.9 (`../../design/gzip-test.md`, `tests.md`
 §5.5), in a copy of `autowp-c-base/ready`. In the container it generates
 `gzip-analyze`, downloads `gzip-1.9.zip` from the first of five mirrors that
 answers, checks its sha256 and its GPG signature (signing key pinned), unzips

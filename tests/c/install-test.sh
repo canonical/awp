@@ -54,7 +54,7 @@ last_line=$(printf '%s\n' "$readme_block" | tail -n 1)
 expected=$(printf '%s\n' "${RUN_LINES[@]}")
 case $HARNESS in
     claude) expected_start="claude --dangerously-skip-permissions"; install_url=https://claude.ai/install.sh ;;
-    opencode) expected_start=opencode; install_url=https://opencode.ai/v2/install ;;
+    opencode) expected_start=opencode; install_url=https://github.com/anomalyco/opencode/releases/download/ ;;
 esac
 if ! autowp_exec_user "$C" 'test -f ~/foobar/README.md'; then
     fail C2.2 "foobar/README.md does not exist"

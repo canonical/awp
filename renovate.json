@@ -2,5 +2,44 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Pinned installers: a `# renovate:` comment above `NAME=<version>` or `NAME=${NAME:-<version>}` (templates/common/harness/*.sh, tests/rust/provision.sh)",
+      "managerFilePatterns": [
+        "/^templates/common/harness/[^/]+\\.sh$/",
+        "/^tests/rust/provision\\.sh$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n\\s*[A-Z_]+=(?:\\$\\{[A-Z_]+:-)?(?<currentValue>[^\\s}]+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "rustup-init and the stable toolchain in the copy-paste blocks of the Rust docs",
+      "managerFilePatterns": [
+        "/^templates/rust/README\\.md$/",
+        "/^templates/rust/skills/creusot/.+\\.md$/"
+      ],
+      "matchStrings": [
+        "RUSTUP_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "rust-lang/rustup"
+    },
+    {
+      "customType": "regex",
+      "description": "rustup-init and the stable toolchain in the copy-paste blocks of the Rust docs",
+      "managerFilePatterns": [
+        "/^templates/rust/README\\.md$/",
+        "/^templates/rust/skills/creusot/.+\\.md$/"
+      ],
+      "matchStrings": [
+        "RUST_TOOLCHAIN=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "rust-lang/rust"
+    }
   ]
 }

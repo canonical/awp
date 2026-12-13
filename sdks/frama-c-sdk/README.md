@@ -19,7 +19,7 @@ existed makes the gate print `+UNKNOWN` and `/cc` hold its enforcement phase.
 ## Query WP results with framac-mcp
 
 `framac-mcp` is a read-only MCP query surface over the Frama-C/WP property
-database (`spec/frama-c-mcp.md`). The SDK's `setup-base` hook installs it into
+database (`design/frama-c-mcp.md`). The SDK's `setup-base` hook installs it into
 a pinned venv, and `/etc/profile.d/frama-c-sdk.sh` puts it on `PATH` and
 exports `FRAMAC_MCP_BIN=/opt/frama-c-mcp/venv/bin/framac-mcp`.
 

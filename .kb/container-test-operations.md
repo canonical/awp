@@ -3,7 +3,7 @@
 Operational lessons for running the LXD container tests
 (`tests/c`, `tests/rust`) and following a long campaign, distilled from the
 Mbed TLS fips campaign of 2026-11-06..09. Read with `tests/README.md` and
-`spec/tests.md`.
+`design/tests.md`.
 
 IMPORTANT: Read the `.kb/agents.md` file.
 
@@ -67,12 +67,22 @@ process-start identity. Stop it with the helper's `stop` action before
 closing tmux; deleting only the tmux session leaves detached wakes alive.
 The shared OpenCode service must be disabled so wakes inherit the key.
 
-Use `https://opencode.ai/v2/install` for the specified V2 harness.
-The legacy `/install` endpoint installs V1, which cannot run the
-`service set disabled true` pre-step. Root installers use an accessible
-HOME under `/opt/autowp/` and link to `/usr/local/bin`, not into `/root`.
-Copilot's standalone installer instead supports `PREFIX=/usr/local`
-directly; it requires neither Node nor authentication during installation.
+The harness snippets (`templates/common/harness/<name>.sh`) never pipe an
+installer into a shell (decided 2026-12-13, after an external review). Each
+pins `<TOOL>_VERSION=` on one line under a `# renovate:` comment, the only
+place of that version: `auto-wp.py` substitutes it into the README's
+`{{HARNESS_VERSION}}`. Claude Code: the release's `manifest.json` is checked
+against Anthropic's signing key (fingerprint pinned), the binary against the
+manifest's sha256, and the installed file once more. OpenCode V2 and Copilot:
+the GitHub release asset, checked against the release's `SHA256SUMS`
+(OpenCode, `anomalyco/opencode`) or `SHA256SUMS.txt` (Copilot), by the
+asset's own line, never `--ignore-missing`. The legacy
+`opencode.ai/install` endpoint installs V1, which cannot run the
+`service set disabled true` pre-step. Root installs go under `/opt/autowp/`
+(Copilot: `/usr/local/bin`) and link to `/usr/local/bin`, not into `/root`;
+none needs Node or authentication. `tests/lib/workshop.sh` still pipes the
+official installers at its level-3 harness probe (not changed while a
+campaign ran from it).
 
 ## Harness prompt regex (Claude Code)
 

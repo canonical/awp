@@ -117,7 +117,7 @@ order + cross-unit Gate B.
     `proof.json` + the `cargo creusot` summary directly (`proofjson-check.py`
     shape). **The MCP NEVER banks a verdict:** Gate B_top is still the committed
     `cargo creusot` runs and the aggregated `creusot-sl` DONEs
-    (`spec/creusot-mcp.md` §0, §8). Mode A honours oracle-integrity: it refuses
+    (`design/creusot-mcp.md` §0, §8). Mode A honours oracle-integrity: it refuses
     to summarize a `verif/` tree while a `why3find prove` is active on it.
 - **Gate S — skill-consistency (both levels).** The base loop's learned skills are
   audited by the monitor (§6). The monitoring loop's **own** learned skills are

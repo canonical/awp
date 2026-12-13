@@ -1,4 +1,4 @@
-# auto-wp — test targets (see spec/tests.md).
+# auto-wp — test targets (see design/tests.md).
 #
 # Levels 1 and 2 are run by `make test` and `make test-l2`. Levels 3 and 4
 # (provision, smoke, workspace, acceptance) take hours and need a Claude
@@ -10,6 +10,13 @@ SHELL := /bin/bash
 
 PYTHON ?= python3
 OUT    := tests/out
+# Parallel jobs of `make test` (default: the CPUs make may run on).
+JOBS   ?= $(shell $(PYTHON) -c 'import os; print(len(os.sched_getaffinity(0)))' 2>/dev/null || echo 2)
+# The linters; CI installs the versions of tests/requirements-lint.txt.
+SHELLCHECK ?= shellcheck
+RUFF       ?= ruff
+# 1: check-scripts fails, instead of skipping, when shellcheck is missing (CI).
+REQUIRE_SHELLCHECK ?= 0
 STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
 
 # The five scripts of the cc driver are checked with the test scripts; the
@@ -19,7 +26,7 @@ CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/
               templates/c/tools/bin/framac-identity.sh
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 
-.PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts sdk-check-tools \
+.PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts lint e2e sdk-check-tools \
         provision-c provision-rust identity-c smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
         smoke-rust sudo-rs-rust sudo-rs-rust-ws workspace-rust \
         sdk-lean sdk-rocq sdk-framac sdk-creusot test-sdks clean clean-lxc
@@ -33,8 +40,10 @@ help: ## Show this help
 $(OUT):
 	@mkdir -p $(OUT)
 
-test: | $(OUT) ## Level 1: program and template tests on the host (seconds)
-	$(PYTHON) -m unittest discover -s tests -v 2>&1 | tee $(OUT)/level1-$(STAMP).log
+test: | $(OUT) ## Level 1: program and template tests on the host (minutes; JOBS=n)
+	@# The test classes run in JOBS processes, each in a scrubbed environment
+	@# (tests/hermetic.py); `python -m unittest discover -s tests` runs them in one.
+	$(PYTHON) tests/parallel.py -v -j $(JOBS) 2>&1 | tee $(OUT)/level1-$(STAMP).log
 	@# The unit tests of the three MCP adapters of the SDKs (standard library only).
 	@for d in frama-c-sdk creusot rocq; do \
 	    echo "== sdks/$$d/tests/mcp"; \
@@ -53,18 +62,26 @@ test-c-l2: | $(OUT) ## Level 2, C: tests/c/install-test.sh
 test-rust-l2: | $(OUT) ## Level 2, Rust: tests/rust/install-test.sh
 	tests/rust/install-test.sh 2>&1 | tee $(OUT)/rust-install-$(STAMP).log
 
-check-scripts: ## bash -n on every script (+ shellcheck if installed), modes
+check-scripts: ## bash -n on every script, shellcheck (if installed), modes
 	@rc=0; \
 	for f in $(SCRIPTS); do \
 	    if bash -n "$$f"; then echo "ok    bash -n $$f"; else echo "FAIL  bash -n $$f"; rc=1; fi; \
 	    if [ ! -x "$$f" ]; then echo "FAIL  not executable: $$f"; rc=1; fi; \
 	done; \
-	if command -v shellcheck >/dev/null; then \
-	    shellcheck -x -S warning $(SCRIPTS) && echo "ok    shellcheck" || rc=1; \
+	if command -v $(SHELLCHECK) >/dev/null; then \
+	    $(SHELLCHECK) -x -S warning $(SCRIPTS) && echo "ok    shellcheck" || rc=1; \
+	elif [ "$(REQUIRE_SHELLCHECK)" = 1 ]; then echo "FAIL  shellcheck (not installed)"; rc=1; \
 	else echo "skip  shellcheck (not installed)"; fi; \
-	$(PYTHON) -m py_compile tests/test_auto_wp.py tests/test_templates.py \
+	$(PYTHON) -m py_compile tests/*.py \
 	    && echo "ok    py_compile tests/*.py" || rc=1; \
 	exit $$rc
+
+e2e: ## End-to-end: a generated project proves tests/e2e/sum.c, its mutants are refuted (docker/podman/bwrap)
+	tests/e2e/run.sh
+
+lint: check-scripts ## check-scripts, then ruff on the Python code (ruff.toml)
+	@command -v $(RUFF) >/dev/null || { echo "FAIL  ruff not installed (python3 -m pip install -r tests/requirements-lint.txt)"; exit 1; }
+	$(RUFF) check . && echo "ok    ruff"
 
 # --- levels 3 and 4: by hand only (hours; need a Claude token) -------------
 
@@ -104,7 +121,7 @@ workspace-rust: | $(OUT) ## Level 3, Rust: why3find.json workspace cases A-H
 smoke-rust: | $(OUT) ## Level 3, Rust: creusot-launch smoke test (token)
 	tests/rust/smoke-test.sh 2>&1 | tee $(OUT)/rust-smoke-$(STAMP).log
 
-# --- Workshop SDKs (spec/workshop-autowp-c-base-spec.md) ------------------------
+# --- Workshop SDKs (design/workshop-autowp-c-base-spec.md) ------------------------
 # Each target runs sdks/build-sdk.sh. On a host it packs the SDK with
 # `sdkcraft try` and runs sdks/test-sdk.sh on a throwaway workshop (needs
 # sdkcraft, workshop and LXD 6.8+). Inside a container (a workshop), where

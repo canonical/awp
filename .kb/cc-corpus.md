@@ -3,7 +3,7 @@
 Rules for the CC:2022 corpus `cc-specs/` of the `cc` driver, for the
 external source material of that driver and for the captured transcripts
 its tests replay. Read with `cc-specs/README.md` and §4 of the latest
-`cc` driver specification under `spec/`; they restate the laws of
+`cc` driver specification under `design/`; they restate the laws of
 `.kb/fips-corpus.md` for this corpus and add three.
 
 IMPORTANT: Read the `.kb/agents.md` file.
@@ -242,8 +242,9 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
   a command line (`/proc/<pid>/cmdline` is world-readable), not into the
   launch record (`credential: env-token` names the kind), a log, a message
   or a file of the stage. With the token the login file is not copied, so
-  the sandbox never requires it. `CcScripts.run_script` removes the
-  variable from the environment of every script under test: a stub
+  the sandbox never requires it. `CcScripts.run_script` gives every
+  script under test the minimal environment of `tests/hermetic.py`, so
+  the variable never reaches it (level1-tests.md§1): a stub
   harness records its environment, and a failing assertion would print
   the login of whoever runs the tests. A test that needs a token sets a
   fake one (`TestCcActor.TOKEN`).

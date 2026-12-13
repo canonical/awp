@@ -1,6 +1,6 @@
 # creusot-mcp — implementation manifest
 
-Implements the testable core of `spec/creusot-mcp.md`: **Mode A** (read-only
+Implements the testable core of `design/creusot-mcp.md`: **Mode A** (read-only
 over the committed why3find proof artifacts) plus the in-flight oracle-integrity
 guard and the blocked-Mode-B path. Standard library only, `-I`-safe.
 

@@ -65,12 +65,18 @@ sudo apparmor_parser -R /etc/apparmor.d/opam
 
 ```sh
 opam init --disable-sandboxing -y --bare
-curl -sSf https://sh.rustup.rs | sh -s -- -y
+RUSTUP_VERSION=1.29.3 RUST_TOOLCHAIN=1.100.1
+u=https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init
+curl -fsSLo /tmp/rustup-init "$u" && echo "$(curl -fsSL "$u.sha256" | cut -d' ' -f1)  /tmp/rustup-init" | sha256sum -c - &&
+    chmod +x /tmp/rustup-init && /tmp/rustup-init -y --default-toolchain "$RUST_TOOLCHAIN"
 . ~/.cargo/env
 ```
 
 `./INSTALL` installs the Rust nightly it needs through rustup; the stable
-toolchain rustup installs here is only the entry point.
+toolchain rustup installs here is only the entry point. Not `curl
+https://sh.rustup.rs | sh`: the lines above download the pinned `rustup-init`
+for this machine, check it against the `.sha256` that static.rust-lang.org
+publishes beside it, and pin the stable toolchain.
 
 ## 3. Creusot, pinned
 

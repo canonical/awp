@@ -217,8 +217,8 @@ onboarding_manifest() {
 }
 
 wait_first_cycle() {
-    local c=$1 i
-    for i in $(seq 1 120); do   # up to 10 h
+    local c=$1
+    for _ in $(seq 1 120); do   # up to 10 h
         sleep 300
         [ "$(python3 -c 'import json,sys; print(len(json.loads(sys.argv[1]).get("cycles") or []))' \
             "$(state_json "$c" "$F")")" -ge 1 ] && return 0

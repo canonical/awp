@@ -129,7 +129,7 @@ harness_running() {
 # harness_start <container> <project-dir> '<command>'
 # The token must already be in /run/autowp/token (secret_push).
 harness_start() {
-    local c=$1 dir=$2 cmd=$3 i
+    local c=$1 dir=$2 cmd=$3
     autowp_exec_user_argv "$c" python3 - "$dir/config/auto-wp.json" "$HARNESS" <<'PY' || return 1
 import json, sys
 with open(sys.argv[1]) as f:
@@ -149,7 +149,7 @@ PY
     #    a cold first start — binary just pushed, page cache empty, a large
     #    project tree to scan — can take minutes before the input box shows)
     local tries=$(( HARNESS_START_TIMEOUT / 2 ))
-    for i in $(seq 1 "$tries"); do
+    for _ in $(seq 1 "$tries"); do
         if harness_pane "$c" | grep -qE "$HARNESS_PROMPT_RE"; then
             break
         fi
@@ -484,7 +484,7 @@ PY
 # C3.2-C3.9 of tests.md 5.3 (C3.1 is K4, checked when the harness starts;
 # C3.10 is report_check_c).
 campaign_checks_c() {
-    local c=$1 hours=$2 p=$3 st S start deadline wakes ncyc longest last n missing=""
+    local c=$1 hours=$2 p=$3 S start deadline wakes ncyc longest last n missing=""
     local F D=$CAMPAIGN_DIR X=$CAMPAIGN_SRC base
     F=$(campaign_state_file)
     base=$(autowp_exec_user "$c" "cat ~/$CAMPAIGN_COMMIT_FILE")

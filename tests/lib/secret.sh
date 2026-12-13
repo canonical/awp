@@ -107,6 +107,11 @@ secret_remove() {
 secret_k2() {
     local c=$1 id=${2:-K2} hits rc=0
     secret_push "$c" k2pattern || { fail "$id" "could not stream the token for the check"; return; }
+    # grep -F -f takes every line as a pattern: a blank line (a token file
+    # saved with a trailing empty line) would match every file. Keep only
+    # the token's own line(s).
+    autowp_exec_user "$c" "sed -i '/^[[:space:]]*\$/d' /run/autowp/k2pattern; [ -s /run/autowp/k2pattern ]" \
+        || { fail "$id" "the token file holds no token"; return; }
     hits=$(autowp_exec_user "$c" \
         "grep -rlF -f /run/autowp/k2pattern ~ /tmp '${CAMPAIGN_DIR:-$AUTOWP_HOME}' 2>/dev/null | sort -u; true")
     if [ -n "$hits" ]; then

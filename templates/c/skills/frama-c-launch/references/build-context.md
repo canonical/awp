@@ -114,7 +114,7 @@ config in `~/.copilot/mcp-config.json`). Three things to know:
 - **Copilot gets them too**, despite being launched with
   `--disable-builtin-mcps`. That flag turns off the *built-in* servers — the
   GitHub one, which is a write path to GitHub with the signed-in credential
-  (`spec/choose-harness.md` §5.2) — and a locally registered stdio server is
+  (`design/choose-harness.md` §5.2) — and a locally registered stdio server is
   not built-in. The flag keeps its security value; these servers still load.
 
 - The names are the ones the **specs and the consuming skills** use. A server

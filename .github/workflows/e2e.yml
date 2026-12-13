@@ -1,0 +1,40 @@
+# End-to-end check (design/tests.md §2, "e2e"): generate a C project with
+# auto-wp.py, prove tests/e2e/sum.c with the project's bin/framac-smoke.sh
+# (frama-c -wp -wp-rte, Alt-Ergo: the image has no Z3), and require that
+# two mutants of it do not prove. Minutes, no secrets, no harness.
+#
+# Frama-C is the STOCK 32.1 of the official image framac/frama-c, pinned by
+# digest in tests/e2e/run.sh, not the patched SDK of the campaigns: the
+# patch-stamp identity gate (bin/framac-identity.sh) is not exercised here.
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # auto-wp.py commits the project it generates (as in tests.yml).
+      - name: Git identity
+        run: git config --global user.name "github-actions[bot]" && git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Generate, prove, refute the mutants
+        run: tests/e2e/run.sh
+        env:
+          ENGINE: docker
+          E2E_OUT: ${{ runner.temp }}/e2e
+      - name: Upload the WP reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-wp-reports
+          path: ${{ runner.temp }}/e2e/
+          if-no-files-found: ignore

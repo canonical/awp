@@ -11,7 +11,7 @@ switch via `/etc/profile.d/rocq.sh`. Users do not `opam install` into it.
 ## Inspect proofs with rocq-mcp
 
 `rocq-mcp` is the vendored stdio MCP adapter for coq-lsp/Petanque
-(`spec/rocq-mcp.md`). The SDK's `setup-base` hook installs it into a pinned
+(`design/rocq-mcp.md`). The SDK's `setup-base` hook installs it into a pinned
 venv **outside** the read-only switch, and `/etc/profile.d/rocq.sh` puts it on
 `PATH` and exports `ROCQ_MCP_BIN=/opt/rocq-mcp/venv/bin/rocq-mcp`.
 

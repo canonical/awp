@@ -1,7 +1,7 @@
-# Level-1 tests (spec/tests.md): the generator and template tests on the
-# host. Seconds, no containers, no tokens. Levels 2-4 need LXD and a Claude
-# token and stay manual. `make check-scripts` is not run yet: shellcheck
-# (preinstalled on the runner) still reports warnings in the test scripts.
+# Level-1 tests (design/tests.md): the generator and template tests on the
+# host. Minutes, no containers, no tokens. Levels 2-4 need LXD and a Claude
+# token and stay manual. The lint job runs `make lint`: bash -n, shellcheck
+# and ruff, at the versions pinned in tests/requirements-lint.txt.
 name: Tests
 
 on:
@@ -13,6 +13,20 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # shellcheck-py puts its own shellcheck binary first on PATH, ahead of
+      # the runner's /usr/bin/shellcheck, whose version drifts with the image.
+      - name: Install the pinned linters
+        run: python -m pip install -r tests/requirements-lint.txt && shellcheck --version && ruff --version
+      - name: make lint
+        run: make lint PYTHON=python REQUIRE_SHELLCHECK=1
+
   level1:
     runs-on: ubuntu-24.04
     strategy:
@@ -26,9 +40,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the test-only dependency
         run: python -m pip install -r tests/requirements.txt
-      # auto-wp.py commits the project it generates; without an identity the
-      # runner's git refuses the commit and the initial-commit tests fail.
-      - name: Git identity
-        run: git config --global user.name "github-actions[bot]" && git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      # No git identity step: the tests run with a scratch HOME that has
+      # one (tests/hermetic.py), whatever the runner's.
       - name: make test
         run: make test PYTHON=python

@@ -442,6 +442,11 @@ the project root and exits 2 on a usage error.
      that listens on a loopback or abstract socket is reachable too. This
      is the residual of `R-BLIND` by another road: the sandbox attests
      what the file system gave the session, not what the network could.
+     In particular, code the session runs could fetch the project's public
+     source code, and the log would not see it. Closing this needs
+     `--unshare-net` and a proxy, run by the launcher, that lets only the
+     provider's API through and records refused hosts; it is not
+     implemented (`SECURITY.md`, *Known residual risks*).
    - **The harness's own state.** A token the harness refreshes during a
      session is not written back; a session that outlives its login fails
      and is `DEAD`.

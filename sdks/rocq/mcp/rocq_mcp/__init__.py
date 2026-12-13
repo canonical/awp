@@ -1,5 +1,5 @@
 """rocq-mcp: a thin stdio-MCP adapter mapping the rocq skill's tool surface
-onto coq-lsp / Petanque (see spec/rocq-mcp.md).
+onto coq-lsp / Petanque (see design/rocq-mcp.md).
 
 Mode A (this package) is the harness-facing, standard-library-only core:
 protocol handling, the tool registry, pure Petanque-response parsers, the

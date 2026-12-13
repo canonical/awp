@@ -11,7 +11,6 @@
 # try-<name>, in a temporary project. Prints PASS/FAIL per check; exit 0 only
 # if every check passed.
 set -uo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 1 ] || { echo "usage: $0 <sdk> [<sdk>...]" >&2; exit 2; }
 BASE=${BASE:-ubuntu@24.04}
 

@@ -1016,7 +1016,7 @@ not re-arming. The primitives differ:
   isolated study actor can be created, require an independently prepared report before reading
   source. Stop tool processes by their recorded PID. Never use name-based process killing.
 - **Copilot:** not enabled; entry point, heartbeat and delegation are gated on the spike in
-  `spec/choose-harness.md` of the generator repository. Do not assume Claude primitives exist.
+  `design/choose-harness.md` of the generator repository. Do not assume Claude primitives exist.
 
 **`--dir=<subdir>` — focus an EXISTING campaign on a subdirectory (a scope filter, not a new campaign).**
 When present, `XXX` still names the existing campaign — its `XXX-analysis-rmf-report.md`, onboarding,

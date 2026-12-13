@@ -1,0 +1,19 @@
+# ruff (`make lint`, CI): pyflakes and the pycodestyle errors, nothing else.
+# The version is pinned in .github/workflows/tests.yml and the Makefile.
+target-version = "py310"
+# The longest line of the code base, the embedded PlantUML of sl2plantuml.py
+# aside; most lines stay under 120.
+line-length = 160
+# Captured stage files of the launcher tests, replayed as they are.
+extend-exclude = ["tests/fixtures"]
+
+[lint]
+select = ["E", "F"]
+# The compact style the code base uses on purpose: `import a, b`, a short
+# body on the `if`/`for` line, `a; b`, named lambdas in the tests, and `l`
+# for a line in comprehensions.
+ignore = ["E401", "E701", "E702", "E731", "E741"]
+
+[lint.per-file-ignores]
+# The PlantUML skin and legend are long string literals.
+"**/sl2plantuml.py" = ["E501"]

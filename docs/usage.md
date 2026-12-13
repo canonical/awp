@@ -1,0 +1,207 @@
+# Using auto-wp
+
+How to generate a project and run a campaign. Back to the
+[README](../README.md).
+
+## What you get and what it costs
+
+**What you get.** One command produces a self-contained project: a
+[Workshop](https://ubuntu.com/workshop/docs/) container with the provers
+(Frama-C/WP or Creusot, with Alt-Ergo, Z3, CVC4/CVC5), the agent skills and
+slash commands, and a git baseline. Inside it, `/time-loop <repo> <hours>`
+runs an unattended campaign that writes specifications, proves what it can,
+and keeps a ledger of verdicts, residues and suspected tool bugs.
+
+**What it costs.**
+
+- *Model usage.* A campaign is an agent that runs for as long as you ask it
+  to: the example below runs for 96 hours. With a cloud model, that much
+  frontier-model usage costs real money. Start with a few hours on one
+  directory, or use a local model (see
+  [Local inference](local-inference.md)).
+- *Machine.* A host with LXD, enough RAM for the provers, and disk for the
+  SDKs. The first SDK build takes hours; installing a published SDK does not.
+- *Your time.* The output is evidence to review, not a certificate. Each
+  verdict comes with a trusted base (assumptions, patched tools) that someone
+  has to read.
+
+## Example with gzip
+
+Things to install
+```bash
+# install lxd if not installed
+sudo snap install --channel=6/stable lxd
+# install workshop if not installed
+sudo snap install --classic workshop
+```
+
+Clone the awp repo:
+```bash
+git clone git@github.com:canonical/awp.git
+cd awp/
+# create a directory named `gzip-1.15-analyze` (or any other name) to analyze a C program
+# and install harness opencode (could be also claude|copilot|none)
+./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
+cd gzip-1.15-analyze
+# now launch  the Workshop:
+workshop launch
+workshop shell
+```
+That opens a shell in `/project` in the container pointing to `awp/` on the host. Now in the
+Workshop container type:
+```bash
+# get the source code we want to analyse, gzip in this example
+wget https://ftp.gnu.org/gnu/gzip/gzip-1.15.zip
+sudo apt install unzip
+unzip gzip-1.15.zip
+# launch the harness that was installed previously by `auto-wp.py`
+# --dangerously-skip-permissions: only in this disposable container, never on the host
+opencode --dangerously-skip-permissions   # log in with /connect and choose model
+```
+Once logged in, to run a loop for 96 hours on the repo `gzip-1.15/` type:
+```
+/time-loop gzip-1.15 96
+```
+
+### Get back to it
+
+1. Detach — F6 (or Ctrl-b d, since the backend is tmux). The campaign keeps
+   running. Then `exit` leaves the container.
+2. Reconnect — from the host, in the generated directory:
+
+```
+workshop shell
+```
+
+Unless the project was generated with `--no-byobu`, `workshop shell`
+auto-attaches to the persistent byobu session, so the running campaign is
+right there again.
+
+## Command line options
+
+```
+./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
+             [--harness claude|opencode|copilot|none]
+             [--local-inference|--no-local-inference] [--no-byobu]
+             [<directory-name>]
+```
+
+Missing choices are asked in order: language, harness, then directory, only
+when both stdin and stderr are terminals. There are no language or harness
+defaults; Enter does not select an answer. Fully explicit commands never
+prompt. Scripts must supply all three choices, for example:
+
+```sh
+./auto-wp.py --c --harness claude foobar
+```
+
+Run `./auto-wp.py` in a terminal to answer all three questions, or
+`./auto-wp.py --rust foobar` to choose just the harness. Directory answers
+are literal paths: internal spaces need no quotes, and `~` is not expanded.
+EOF exits 1; Ctrl-C exits 130 and rolls back generation.
+
+`claude` selects Claude Code; `opencode` selects OpenCode; `copilot`
+selects GitHub Copilot CLI for supervised, manual use; `none` leaves
+harness installation to you inside `workshop shell`. Workshop installs the
+selected harness without credentials; login happens inside the container.
+`--harness copilot` and interactive choice 3 install the standalone CLI
+and document in-container login. Automated `HARNESS=copilot` campaigns
+remain gated on the runtime spike ([`design/choose-harness.md`](../design/choose-harness.md)).
+
+Local inference (`--local-inference`, `--no-local-inference`) is described
+in [local-inference.md](local-inference.md).
+
+By default the workshop is set up so that `workshop shell` auto-attaches to a
+persistent [byobu](https://www.byobu.org/) session (tmux backend, with
+tmux-resurrect/continuum so the session survives a container restart): detach
+with F6, reconnect with `workshop shell`, and the running campaign is right
+there again. Pass `--no-byobu` to skip that configuration; `workshop shell`
+then opens a plain shell and you manage `tmux` yourself. `--no-byobu` removes
+the `setup-project` hook that configures byobu, so under `--local-inference`
+that hook is recreated carrying only the configuration writer.
+
+## The generated directory
+
+The generated directory is stand-alone. It has its own `README.md` with the
+quick start: clone the code to analyse next to the configuration, then run
+your agent harness in a container (for example `/time-loop grub 72` for a
+72-hour campaign on GRUB). Python 3.10 or later, standard library only.
+
+It is also a git repository with one commit already in it: `auto-wp.py` runs
+`git init -b main` in the project and commits what it generated, so the
+campaign's own checkpoints have a baseline to diff against instead of starting
+from `No commits yet on main`. `./auto-wp.py foobar` always yields
+`foobar/.git`, including inside another repository — the project then is a
+nested repository, which keeps the campaign's checkpoints in its own history
+and leaves the containing one untouched (git does not recurse into a nested
+repository, so it sees one untracked directory). A directory that is *already*
+a repository is left exactly as it is, with the generated files unstaged for
+its owner to commit. If git has no `user.name` and `user.email` the commit is
+skipped with a warning and the tree is left staged.
+
+## Drivers
+
+`--driver rmf` (NIST RMF) is the default and the main path. `--driver fips`
+and `--driver cc` are experimental: `auto-wp.py` prints a `note:` line
+saying so, and the generated README carries the same sentence. Their known
+weak points are in [limitations.md](limitations.md).
+
+### fips (experimental)
+
+`--driver fips` also copies the FIPS 140-3 corpus, `specs/`, into the
+project. Only its index is in git; import the documents once before
+generating ([`specs/README.md`](../specs/README.md)):
+
+```sh
+specs/import-specs.py --checklist ../NIST-Specs/FIPS-Checklist ../NIST-Specs
+./auto-wp.py --c --harness claude --driver fips --level 1 gnutls-fips
+```
+
+### cc (experimental)
+
+`--driver cc` carries a C code base through the three-step cleanroom
+(English extraction, a code-blind Lean model, WP enforcement of the model)
+and then through a simulated Common Criteria CC:2022 EAL7 evaluation
+([`design/cc-driver-impl.md`](../design/cc-driver-impl.md)). It is a C driver:
+it implies `--c` and is refused with `--rust`; `--level` is refused. It
+installs `/cc`, copies the CC:2022 corpus `cc-specs/` (only its index is in
+git; import the six CCMB PDFs once, [`cc-specs/README.md`](../cc-specs/README.md)),
+and installs a git push guard: the campaign commits locally and git refuses
+a push until a human decides `H6`. The result is a readiness report and a
+simulated ETR; no certificate is granted or implied.
+
+The cleanroom barrier of this driver is a record and a sandbox. The
+sessions that screen the outline, write the intent, and write and audit
+the Lean model are started without the code, inside
+[bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`): their
+file system holds a stage, the system, the harness and the Lean toolchain,
+and no file of the project or of the user's home beyond the harness login.
+Their tool calls are logged and judged (`HELD`, `UNVERIFIED`, `NOT-HELD`).
+The sandbox is what confines Lean code, which runs when it is built
+(`#eval IO.FS.readFile …` in a model, then the allowed `lake build`): the
+log cannot see such code, and in the sandbox it finds nothing to read.
+Where `bwrap` is missing or cannot create a user namespace the sessions
+still run, the launch record says `sandbox: no`, and a model built that
+way is never attested (cap `R-SANDBOX`). A launch is never refused because
+of a file of the user's account: without the sandbox, the instruction and
+settings files a harness would load (`~/.claude/settings.json`,
+`~/.config/opencode/opencode.json`, …) are announced and recorded, and such
+a record caps the verdict (`R-USERFILES`). Under Claude Code the two Lean
+sessions run with `--permission-mode dontAsk`, which refuses a shell
+command outside the few their prompt lists; the harness still runs some
+read-only commands (`ls -la`), and the log accepts an exact set of those
+over files of the stage, for a session in the sandbox only. In a workshop
+the sessions log in with `CLAUDE_CODE_OAUTH_TOKEN`, which the launcher
+passes to them and never records; a session the account refuses is
+recorded `DEAD` with its reason. The network is not confined: a
+harness must reach its provider
+(`config/skills/cleanroom-sl/references/barrier.md` in a generated project,
+*The sandbox*). The generated workshop installs the `bubblewrap` package,
+`universal-ctags` for the function list of phase 1, and `poppler-utils`
+(`pdftotext`) for `cc-specs/import-cc-specs.py`;
+`bin/cc-actor.sh sandbox model-author` says whether the sandbox works there.
+
+```sh
+cc-specs/import-cc-specs.py --download    # the six CC:2022 PDFs, after asking; keeps their text
+./auto-wp.py --c --harness claude --driver cc toy-eal7
+```

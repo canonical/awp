@@ -1,7 +1,7 @@
 """The MCP tool registry.
 
 One entry per tool the `rocq` skill documents (references/rocq-mcp-tools-api.md
-and spec/rocq-mcp.md §3).  Each carries the JSON-schema the harness needs for
+and design/rocq-mcp.md §3).  Each carries the JSON-schema the harness needs for
 `tools/list`, and the *backend class* it requires:
 
   - "petanque": needs a live coq-lsp/pet-server session (rocq_start, rocq_check,

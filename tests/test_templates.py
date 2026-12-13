@@ -16,10 +16,17 @@ import signal
 import subprocess
 import tempfile
 import time
+import sys
 import unittest
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hermetic  # noqa: E402
+
+# No variable of the host reaches a test (tests/hermetic.py).
+setUpModule, tearDownModule = hermetic.scrub, hermetic.restore
 
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "templates"
@@ -420,7 +427,7 @@ class TestFipsSkill(unittest.TestCase):
     PDF_SHA256 = "942a4f929dfbd2b4af2e4e03df7f6e6377054346afd9bee346ed0ebac5db384b"
 
     def run_script(self, script, *args, cwd=None, env=None):
-        e = dict(os.environ)
+        e = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
         if env:
             e.update(env)
         return subprocess.run([str(script), *args], capture_output=True, text=True,
@@ -757,14 +764,12 @@ class CcScripts(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def run_script(self, script, *args, cwd=None, env=None, stdin=None):
-        e = dict(os.environ)
-        e["GIT_CEILING_DIRECTORIES"] = str(self.tmp.parent)
-        # CLAUDE_CODE_OAUTH_TOKEN: the launcher passes it to a session, and a
-        # test must never hand the login of whoever runs the tests to a stub
-        # harness, which records its environment.
-        for k in ("GIT_DIR", "GIT_WORK_TREE", "CC_EAL7_REFS", "CC_DENOMINATOR", "CC_PROJECT_ROOT",
-                  "CLAUDE_CODE_OAUTH_TOKEN"):
-            e.pop(k, None)
+        # The minimal environment of tests/hermetic.py, never the host's:
+        # no CC_* knob, no GIT_DIR, and no CLAUDE_CODE_OAUTH_TOKEN (the
+        # launcher passes it to a session, and a stub harness records its
+        # environment). A test that needs a variable sets it.
+        e = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"],
+                                 GIT_CEILING_DIRECTORIES=self.tmp.parent)
         if env:
             e.update(env)
         return subprocess.run([str(script), *map(str, args)], capture_output=True, text=True,
@@ -3252,7 +3257,7 @@ class TestCcLint(CcScripts):
     def test_T17_lean_code_run_at_build_time_with_a_real_lake(self):
         """The same limit, shown with a real Lake: the allowed command prints
         the content of a file outside the stage. Skipped without a toolchain."""
-        lake = os.environ.get("CC_TEST_LAKE") or shutil.which("lake")
+        lake = hermetic.host_env("CC_TEST_LAKE") or shutil.which("lake")
         if not lake or not os.access(lake, os.X_OK):
             self.skipTest("no Lean toolchain: `lake` is not on PATH and CC_TEST_LAKE does not name one")
         stage, outside = self.a3_stage()
@@ -3651,7 +3656,7 @@ class TestCcLint(CcScripts):
         the Frama-C loop's verdicts.tsv, the profile still said that it had
         not started, and the catalogue held a few rows written for an older
         model. Every mode a cycle runs says so."""
-        P, C = self.PREFIX, self.CC7
+        P = self.PREFIX
         root = self.copy("pouch")
         st = self.lint(root, "--state", P).stdout
         self.assertRegex(st, r"(?m)^profile: consistent$")
@@ -3684,7 +3689,7 @@ class TestCcLint(CcScripts):
         r = self.mode(root, "C-V")
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertEqual(self.fails(r), ["C-V1", "C-V6", "C-V7", "C-V8"], r.stdout)
-        self.assertIn(f"FAIL C-V1 catalogue T1: Toy.lean does not declare Toy.accept_sound", r.stdout)
+        self.assertIn("FAIL C-V1 catalogue T1: Toy.lean does not declare Toy.accept_sound", r.stdout)
         self.assertRegex(r.stdout, r"(?m)^FAIL C-V6 catalogue: no row for Toy\.accept_bounded, graded \[thm\]")
         self.assertRegex(r.stdout, r"(?m)^FAIL C-V6 catalogue: no row for Toy\.accept_empty, graded \[thm\]")
         self.assertRegex(r.stdout, r"(?m)^FAIL C-V6 catalogue T1: grade thm for Toy\.accept_sound, which .* does not grade")
@@ -4922,7 +4927,25 @@ exec "$@"
         e.update(env or {})
         if bwrap == "stub":
             e["PATH"] = f"{self.bwrap_dir}:{e.get('PATH', os.environ.get('PATH', '/usr/bin:/bin'))}"
+        if self.FAST_WAIT and len(args) == 5 and args[0] == "status" and args[3] == "--wait" \
+                and str(args[4]).isdigit():
+            self.wait_not_running(script, args[1], args[2], cwd, e, int(args[4]))
         return super().run_script(script, *args, cwd=cwd, env=e, stdin=stdin)
+
+    # `status --wait` looks again every 5 s, and a stub session ends within
+    # the first look: each wait cost 5 s. run_script asks `status` without
+    # --wait until the session is no longer running, then runs the call it
+    # was given, which answers at once. test_T22_status_wait_polls keeps one
+    # real wait.
+    FAST_WAIT = True
+
+    def wait_not_running(self, script, actor, prefix, cwd, env, limit):
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            r = super().run_script(script, "status", actor, prefix, cwd=cwd, env=env)
+            if r.returncode != 0 or r.stdout.strip() != "running":
+                return
+            time.sleep(0.05)
 
     def bwrap_argv(self):
         return (self.seen / "bwrap-argv").read_text().split("\0")[:-1]
@@ -4951,6 +4974,12 @@ exec "$@"
         r = self.actor("status", actor, "toy-analysis", "--wait", "30")
         self.assertEqual(r.stdout.strip(), "ended", r.stderr)
         return actor
+
+    def test_T22_status_wait_polls(self):
+        """The real `status --wait`: it waits for the session to end."""
+        self.FAST_WAIT = False
+        self.commit()
+        self.assertEqual(self.run_to_end("held"), "screener-1")
 
     def test_T22_no_skill_pin(self):
         self.ctl.write_text("held")
@@ -5460,7 +5489,7 @@ if mode == "oc-held":
         (ext / "README").write_text("outside the project\n")
         lint = proj / "bin/cc-lint.sh"
         real = lint.read_text()
-        for bad in (f"../ext/toy2/README", str(ext / "README"), "toy/../../ext/toy2/README"):
+        for bad in ("../ext/toy2/README", str(ext / "README"), "toy/../../ext/toy2/README"):
             with self.subTest(source=bad):
                 lint.write_text("#!/bin/sh\n[ \"$1\" = --sources ] && "
                                 f"{{ printf '%s  %s\\n' {self.sha(ext / 'README')} '{bad}'; exit 0; }}\n"
@@ -5884,7 +5913,6 @@ sleep 300
         r, seen, c = self.run_role(proj, fbin, "claude", "model-author", P, "--no-model", mode="emit")
         self.assertEqual(c.stdout.strip(), "HELD", c.stderr)
         # Four inputs that made the log fail with a traceback.
-        deep = {"type": "rate_limit_event", "x": 0}
         for name, call_ in (("nul", ("Read", {"file_path": "model/A\u0000.lean"})),
                             ("surrogate", ("Read", {"file_path": "model/\ud800.lean"})),
                             ("server-surrogate", ("mcp__\ud800__x", {})),
@@ -6492,7 +6520,7 @@ sleep 300
         # The probe on its own: what /cc and the container test run.
         r = run("sandbox", "model-author")
         self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "sandbox: yes"), r.stderr)
-        self.assertIn(f"sandbox-ro: ", r.stdout)
+        self.assertIn("sandbox-ro: ", r.stdout)
         self.assertEqual(list(self.stages.iterdir()), [], "the probe leaves no stage")
         self.assertEqual(run("sandbox").returncode, 2)
         self.assertEqual(run("sandbox", "coordinator").returncode, 2)
@@ -6699,7 +6727,7 @@ sed "s#/tmp/cc-stage.screener-tools-list#$PWD#g" <<'CC_FIXTURE_END'
         code in both cases, and the transcript shows two calls inside the
         stage. Without the sandbox the build prints the file (and the log is
         capped: UNVERIFIED). In the sandbox the file does not exist."""
-        lake = os.environ.get("CC_TEST_LAKE") or shutil.which("lake")
+        lake = hermetic.host_env("CC_TEST_LAKE") or shutil.which("lake")
         if not lake or not os.access(lake, os.X_OK):
             self.skipTest("no Lean toolchain: `lake` is not on PATH and CC_TEST_LAKE does not name one")
         bwrap, why = self.real_bwrap()

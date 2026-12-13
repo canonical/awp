@@ -1,6 +1,6 @@
 # rocq-mcp (Mode A) — implementation manifest
 
-Scope of this delivery: the **testable core** of `spec/rocq-mcp.md` — the Mode A
+Scope of this delivery: the **testable core** of `design/rocq-mcp.md` — the Mode A
 adapter logic, the SDK provisioning edits, the skill capability row, and
 harness-free unit tests — on a host with **no Rocq toolchain** (`coqc`, `rocq`,
 `pet-server`, `pet`, `coq-lsp` all absent; `mcp`/`pytanque` not installed).

@@ -1,6 +1,6 @@
 <!-- The README text of one harness: auto-wp.py substitutes each section
      into the placeholder of the same name in the language layer's
-     README.md (spec/auto-wp.md 3.4). A section ends at the next marker
+     README.md (design/auto-wp.md 3.4). A section ends at the next marker
      or at end of file; its single trailing newline is not part of it,
      and an empty section is a placeholder that expands to nothing. -->
 
@@ -9,7 +9,10 @@ GitHub Copilot CLI
 
 <!-- HARNESS_INSTALL -->
 export PATH="$HOME/.local/bin:$PATH"
-command -v copilot >/dev/null || curl -fsSL https://gh.io/copilot-install | bash
+command -v copilot >/dev/null || (cd "$(mktemp -d)" && a=copilot-linux-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/') &&
+    u=https://github.com/github/copilot-cli/releases/download/v{{HARNESS_VERSION}} &&
+    curl -fsSLO "$u/$a.tar.gz" -O "$u/SHA256SUMS.txt" && grep "  $a.tar.gz\$" SHA256SUMS.txt | sha256sum -c - &&
+    mkdir -p ~/.local/bin && tar -xzf "$a.tar.gz" -C ~/.local/bin copilot)
 
 <!-- HARNESS_START -->
 copilot --disable-builtin-mcps --sync-session=off

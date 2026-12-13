@@ -12,7 +12,7 @@ apt-get update
 apt-get install libgmp10 zlib1g python3 python3-venv python3-pip \
     python3-setuptools python3-wheel ripgrep make gcc libc6-dev
 
-# coq-lsp / Petanque adapter (spec/rocq-mcp.md §4).  pet-server and pet are
+# coq-lsp / Petanque adapter (design/rocq-mcp.md §4).  pet-server and pet are
 # built into the read-only opam switch at pack time (O-2) and reach PATH via
 # /opt/rocq/env.sh.  rocq-mcp + pytanque are pinned in a venv at a FIXED path
 # OUTSIDE /opt/rocq (that path is a link to the read-only, root-owned $SDK; a

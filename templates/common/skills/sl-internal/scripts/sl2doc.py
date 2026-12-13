@@ -10,7 +10,7 @@ Reads the coordinator-owned *.sl.json and writes a docs/<id>.md with the three
 table, the catchability table, the terminus) — all from the registry, so the doc
 cannot drift from the .sl.json. Pair with sl2plantuml.py (which renders the SVG/PNG).
 """
-import json, sys, argparse
+import json, argparse
 
 
 def cell(x):

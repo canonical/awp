@@ -3,7 +3,7 @@
 **These are hand-written, NOT captured from a real coq-lsp/pet-server.** This
 host has no Rocq toolchain (no `coqc`, `rocq`, `pet-server`, `pet`, `coq-lsp`),
 so a genuine Petanque capture is impossible here. Each fixture is a plausible
-shape per `spec/rocq-mcp.md` §1 (pytanque JSON) and carries a `_synthetic` key
+shape per `design/rocq-mcp.md` §1 (pytanque JSON) and carries a `_synthetic` key
 to make its origin unmistakable. They exercise the adapter's *pure parsing*
 (`rocq_mcp.parse`), never a prover.
 

@@ -2,7 +2,7 @@
 
 Container tests for a Rust project generated with `auto-wp.py`, which
 verifies Rust code with Creusot. Every check is specified in
-`../../spec/tests.md` §6; the IDs below are those of that section. Run the
+`../../design/tests.md` §6; the IDs below are those of that section. Run the
 scripts from any directory, or through the `make` targets at the repository
 root. See `../README.md` for the levels, the LXD objects and the harness
 credential.
@@ -83,7 +83,7 @@ yet.
 
 ## `sudo-rs-test.sh` — level 3, sudo-rs
 
-A time-boxed Creusot campaign on sudo-rs v0.2.15 (`../../spec/sudo-rs-test.md`,
+A time-boxed Creusot campaign on sudo-rs v0.2.15 (`../../design/sudo-rs-test.md`,
 `tests.md` §6.5): a code-blind NIST RMF risk study of the crate is written
 first with `rmf-sl` (`sudo-rs-analysis-rmf-report.md`), then
 `creusot-monitoring` is asked to audit the crate, ranked by that study and

@@ -11,7 +11,14 @@ import unittest
 import json
 import tempfile
 import time
+import sys
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hermetic  # noqa: E402
+
+# No variable of the host reaches a test (tests/hermetic.py).
+setUpModule, tearDownModule = hermetic.scrub, hermetic.restore
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)

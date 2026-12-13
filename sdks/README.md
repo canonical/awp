@@ -2,8 +2,8 @@
 
 Four [Workshop](https://ubuntu.com/workshop/docs/) SDKs that package the
 proof environments auto-wp's skills need. The designs are
-`../spec/workshop-autowp-c-base-spec.md` (Frama-C, Rocq, Lean) and
-`../spec/workshop-autowp-rust-base-spec.md` (Creusot).
+`../design/workshop-autowp-c-base-spec.md` (Frama-C, Rocq, Lean) and
+`../design/workshop-autowp-rust-base-spec.md` (Creusot).
 
 | SDK | Version | Contents |
 |---|---|---|
@@ -114,7 +114,7 @@ sdks:
 
 then `workshop launch` and `workshop shell`. The project is at `/project`.
 This is what `auto-wp.py` writes into a generated project as
-`.workshop/autowp.yaml` (`../spec/auto-wp.md` §3.7), with a project-local
+`.workshop/autowp.yaml` (`../design/auto-wp.md` §3.7), with a project-local
 SDK for the project's own apt packages. Stable channels per track
 (`32/stable`, `0.15/stable`, `latest/stable`) come after the auto-wp
 level 3 tests pass on an edge revision.

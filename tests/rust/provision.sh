@@ -6,6 +6,10 @@
 #
 # Environment:
 #   CREUSOT_COMMIT=<sha>   Creusot commit (default f15b985, auto-wp.md 4.3.6)
+#   RUSTUP_VERSION=<v>     rustup-init release (default below), checked against
+#                          the .sha256 static.rust-lang.org publishes beside it
+#   RUST_TOOLCHAIN=<v>     rustup's default toolchain (Creusot's ./INSTALL adds
+#                          the nightly it pins itself)
 #   FORCE=1                delete an existing autowp-rust-base first
 #   KEEP=1                 keep a half-built base on failure
 set -euo pipefail
@@ -15,6 +19,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 BASE=autowp-rust-base
 CREUSOT_COMMIT=${CREUSOT_COMMIT:-f15b985}
+# renovate: datasource=github-tags depName=rust-lang/rustup
+RUSTUP_VERSION=${RUSTUP_VERSION:-1.29.3}
+# renovate: datasource=github-releases depName=rust-lang/rust
+RUST_TOOLCHAIN=${RUST_TOOLCHAIN:-1.100.1}
 
 command -v claude >/dev/null || die "claude not found on the host PATH (tests.md 3.3)"
 autowp_require_lxc
@@ -63,10 +71,21 @@ autowp_exec_root "$BASE" sh -c 'ln -sf /etc/apparmor.d/opam /etc/apparmor.d/disa
 pass R-prov.1
 
 # --- 2. opam, rustup, Creusot ----------------------------------------------------
-note "step 2: opam, rustup, Creusot $CREUSOT_COMMIT (long)"
+note "step 2: opam, rustup $RUSTUP_VERSION, Rust $RUST_TOOLCHAIN, Creusot $CREUSOT_COMMIT (long)"
+# rustup-init, not `curl | sh`: the pinned release for the container's
+# architecture (the host's), checked against its published .sha256. The URL and
+# digest are computed here, so the script below holds no variable of its own
+# (container-test-operations.md §1).
+rustup_url=https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init
+rustup_sha=$(curl -fsSL "$rustup_url.sha256" | cut -d' ' -f1)
+[[ $rustup_sha =~ ^[0-9a-f]{64}$ ]] || die "no sha256 published for $rustup_url"
 autowp_exec_user "$BASE" "set -euo pipefail
     opam init --disable-sandboxing -y --bare
-    curl -sSf https://sh.rustup.rs | sh -s -- -y
+    curl -fsSL -o /tmp/rustup-init '$rustup_url'
+    echo '$rustup_sha  /tmp/rustup-init' | sha256sum -c -
+    chmod +x /tmp/rustup-init
+    /tmp/rustup-init -y --default-toolchain '$RUST_TOOLCHAIN'
+    rm /tmp/rustup-init
     . ~/.cargo/env
     mkdir -p ~/git
     git clone https://github.com/creusot-rs/creusot.git ~/git/creusot

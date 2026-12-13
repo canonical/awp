@@ -3,7 +3,7 @@
 **These files are HAND-WRITTEN. They were NOT produced by Frama-C/WP.**
 This host has no `frama-c` (see `../../mcp/MANIFEST.md`), so a real report
 cannot be generated here. The records follow the shape the spec cites from
-`frama-c-internals` SKILL.md section 6 and `spec/frama-c-mcp.md` section 0:
+`frama-c-internals` SKILL.md section 6 and `design/frama-c-mcp.md` section 0:
 one record per goal with `file`, `function`, `property`, `line`, `passed`,
 `verdict`, `provers` (per-prover sub-records with `name`/`verdict`/`time`,
 including a `Coq:8.20.1` success entry as the spec cites).

@@ -1,0 +1,50 @@
+# Known limitations
+
+What this project does not do, or does not do yet. Read it before relying
+on a result. Back to the [README](../README.md).
+
+- **FIPS level budgets are placeholders.** The Gate-A volume per level
+  (about 1–3 `RQ#` per area at level 1, up to 3–6 at level 4) is not sourced
+  from FIPS 140-3 ([`design/fips-skill-spec.md`](../design/fips-skill-spec.md) §4.6,
+  open point 3). Read `--level` as a scope dial, not a compliance claim.
+- **ISO/IEC 19790 and 24759 citations are unchecked by default.** These
+  standards are licensed per licensee, so `specs/import-specs.py` skips them
+  unless you pass `--with-restricted`. Without them, `src:ISO19790:…` and
+  `src:ISO24759:…` citations are accepted but not verified (F-C12 INFO)
+  ([`specs/README.md`](../specs/README.md)).
+- **Frama-C runs patched.** `templates/c/tools/frama-c-patches/` carries
+  local fixes to Frama-C 32.1, several of them for WP soundness. None has
+  been submitted upstream yet. A proof that depends on one of them depends
+  on an unreviewed patch.
+- **Evidence from earlier campaigns is referenced but not shipped.** Patch
+  headers and some skill notes cite `bugs-to-report/<item>/`, `spec-to-do/`,
+  `23-0545-*.md` and `strongswan-analysis-acsl/` from the campaigns that
+  found the defects. Those workspaces are not part of this repository. Each
+  patch header still states its rationale and verification.
+- **The `cc` sandbox does not confine the network.** The harness must
+  reach its provider, so the sandbox shares the host's network. Lean code a
+  model author writes still runs when `lake build` elaborates it. In the
+  sandbox it finds no file of the project, but it can open a connection:
+  to send out what the session was given, or to fetch the project's public
+  source code, which the barrier log does not see. The cleanroom is
+  therefore attested for the file system only. Closing it needs a network
+  namespace with a proxy that lets only the provider's API through; see
+  [SECURITY.md](../SECURITY.md). Under
+  OpenCode a Lean session that calls `lean-lsp` is never `HELD`.
+- **The `cc` sandbox was run in one workshop, not in an LXD container.**
+  It works on the development host (bubblewrap 0.11.1) and in a workshop
+  (0.9.0, captured sessions of 2026-12-09); whether an LXD container
+  allows the user namespace it needs is not verified. Without it the
+  code-blind sessions keep `HOME`, so `~/.claude/CLAUDE.md`,
+  `~/.claude/rules/`, `~/.claude/settings.json` and
+  `~/.config/opencode/` reach them without a tool call, a model is never
+  attested, and the launch record says so.
+- **A Lean session can end `HELD` under Claude Code; long ones are only
+  partly observed.** A captured `model-author` session ends `HELD`, and
+  the progress events of a build of 70 and of 90 seconds are read. The
+  barrier log still treats every event it does not know as unread: a
+  session of hours, a long `lean-lsp` call or a context compaction may
+  write one, and such a session is `UNVERIFIED` (the model is used,
+  `cleanroom` is `NOT-ATTESTED`).
+- **Only level 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
+  token ([`design/tests.md`](../design/tests.md)).

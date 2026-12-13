@@ -14,7 +14,7 @@
 # absent variable means an absent SDK.
 #
 # The server names are the ones the SPECS and the consuming skills use --
-# `framac`, `rocq`, `creusot`, `lean-lsp` (spec/{frama-c,rocq,creusot}-mcp.md,
+# `framac`, `rocq`, `creusot`, `lean-lsp` (design/{frama-c,rocq,creusot}-mcp.md,
 # and `frama-c-monitoring` §4b probes "the registered `framac` MCP"). A server
 # registered under any other name is invisible to the skill that would use it:
 # the capability silently stays off. `sdks/frama-c-sdk/README.md` said
@@ -26,7 +26,7 @@
 # like a reason to skip it, and that was the first mistake here: its own help
 # text is "Disable all BUILT-IN MCP servers", and what it exists for is the
 # built-in `github-mcp-server` -- a write path to GitHub with the signed-in
-# credential (`spec/choose-harness.md` §5.2). A server registered locally is
+# credential (`design/choose-harness.md` §5.2). A server registered locally is
 # not built-in, so the flag keeps its security value and these servers still
 # load. Copilot's spelling differs again: no `--global`, no `--transport`, and
 # the config is `~/.copilot/mcp-config.json`, not the harness's own file.

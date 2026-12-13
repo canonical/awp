@@ -320,7 +320,7 @@ stop by not re-arming.
   the verifier inline**, a known weakening of the delegation barrier. If no fresh isolated
   study actor can be created, require an independently prepared code-blind risk report before
   reading source. Stop tool processes by recorded PID, never by name.
-- **Copilot:** not enabled; the spike in the generator's `spec/choose-harness.md` must
+- **Copilot:** not enabled; the spike in the generator's `design/choose-harness.md` must
   settle entry point, heartbeat and delegation first. Do not assume Claude primitives exist.
 
 ## Pairs with

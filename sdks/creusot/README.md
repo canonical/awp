@@ -12,7 +12,7 @@ switch.
 ## Query proof results with creusot-mcp
 
 `creusot-mcp` is a read-only MCP query surface over the committed `why3find`
-proof artifacts (`spec/creusot-mcp.md`). The SDK's `setup-base` hook installs
+proof artifacts (`design/creusot-mcp.md`). The SDK's `setup-base` hook installs
 it into a pinned venv, and `/etc/profile.d/creusot.sh` puts it on `PATH` and
 exports `CREUSOT_MCP_BIN=/opt/creusot-mcp/venv/bin/creusot-mcp`.
 

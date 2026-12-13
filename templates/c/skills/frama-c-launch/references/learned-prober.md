@@ -86,18 +86,20 @@ specs, no proof scaffolding, no scope rankings. Future onboardings load this at 
   `assigns …(0..)`) aborts whole-file WP, and `-wp-model +cast` for `void*`-callback code. Confirm
   the Coq path (`framac-coq8`) at onboarding since byte parsers recur into bitmask SMT-incompleteness.
 
-### opam installation — use the official installer script, not the system package
+### opam installation — use the pinned release binary, not the system package
 - Kind: defer-to-oracle
 - Gate S: PASS
 - Arose from: grub2-2.12 campaign (2026-07-07); opam 2.1.5 was the system default, uninitialized
 - Heuristic: the system opam (`/usr/bin/opam` on Ubuntu 24.04 noble) may be an OLD version
   (2.1.5) and is typically **uninitialized** (`opam init` not run). The canonical fix is the
-  official installer: `curl -fsSL https://opam.ocaml.org/install.sh | bash -s -- --version 2.5.1`
-  — it detects that `sudo` is available and installs opam 2.5.1 to `/usr/bin` automatically
-  (backs up the old binary as `opam.2.1.5`). **Do NOT prompt interactively** — `bash -s` (not
-  `sh <(curl …)`) prevents the "where should it be installed?" prompt from stalling. After install,
+  release binary of opam 2.5.1, checked against a pinned sha256 and installed to `/usr/local/bin`,
+  which comes before `/usr/bin` in `PATH` (step 0 of the sequence below). Never pipe
+  `https://opam.ocaml.org/install.sh` into a shell: that script changes with every opam release
+  (no digest to pin), and the binary's own digest is fixed for good. It asks nothing, so it
+  cannot stall on a prompt. After install,
   `opam init --no-setup --bare -y` then `opam switch create framac-coq8 ocaml-base-compiler.4.14.2`.
-  Confirmed working recipe, grub2-2.12 2026-07.
+  Confirmed working recipe, grub2-2.12 2026-07 (with install.sh; the pinned binary of step 0
+  installed and ran in an Ubuntu 24.04 container on 2026-12-13).
 
 ### Frama-C 32.1 (Germanium) IS now in the public opam repo — `opam install frama-c` gives 32.1
 - Kind: ignore-signal (update to SKILL.md claim)
@@ -149,8 +151,13 @@ specs, no proof scaffolding, no scope rankings. Future onboardings load this at 
 - Arose from: grub2-2.12 campaign (2026-07-07); replaces the stale SKILL.md §0 recipe
 - Heuristic:
   ```bash
-  # 0. Install opam 2.5.1 (if absent or old)
-  curl -fsSL https://opam.ocaml.org/install.sh | bash -s -- --version 2.5.1
+  # 0. Install opam 2.5.1 (if absent or old): the release binary, checked against its sha256
+  #    (GitHub release 2.5.1; arm64: opam-2.5.1-arm64-linux,
+  #    fab63e2a594afeb0acc2cbc3f796d365a0ee1d55447d1dd4104f2ea2dbd9a0d3)
+  OPAM_VERSION=2.5.1
+  curl -fsSLo /tmp/opam "https://github.com/ocaml/opam/releases/download/$OPAM_VERSION/opam-$OPAM_VERSION-x86_64-linux" &&
+    echo "33705e328d9f740026ce182079e2457639791bcf04a0e4bafbdb2024dd4d6092  /tmp/opam" | sha256sum -c - &&
+    sudo install -m 755 /tmp/opam /usr/local/bin/opam && hash -r && opam --version
   opam init --no-setup --bare -y
 
   # 1. Create switch

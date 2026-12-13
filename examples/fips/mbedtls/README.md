@@ -20,8 +20,13 @@ workshop shell
 Now in the workshop type: (the shell opens in /project)
 ```bash
 git clone https://github.com/Mbed-TLS/mbedtls.git
-opencode --dangerously-skip-permissions   # log in with /connection and choose model
+opencode --dangerously-skip-permissions   # workshop only; log in with /connection and choose model
 ```
+
+`--dangerously-skip-permissions` lets the agent run every command without asking. Use it only
+here, inside the disposable workshop container (whose network is not confined); on the host,
+start the agent without it and approve actions, or allow only the commands you trust
+(`permissions` in `.claude/settings.json` or `opencode.json`).
 
 Now in Opencode type:
 ```

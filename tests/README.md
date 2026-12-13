@@ -1,14 +1,14 @@
 # auto-wp tests
 
 Tests for `auto-wp.py` and the projects it generates. The full specification,
-with every check and its rationale, is `../spec/tests.md`. This file says what is
+with every check and its rationale, is `../design/tests.md`. This file says what is
 here and how to run it.
 
 ## Levels
 
 | Level | What | Where | Duration | Needs |
 |---|---|---|---|---|
-| 1 | program and template tests | host | seconds | Python 3.10+, git, PyYAML (`requirements.txt`) |
+| 1 | program and template tests | host | minutes (in parallel) | Python 3.10+, git, PyYAML (`requirements.txt`) |
 | 2 | `auto-wp.py` and the README clone step, on a stock image | fresh LXD container | minutes | LXD, network |
 | 3 | a short campaign in the harness, or a tool-level regression | copy of a provisioned base container | 1–4 h | level 2, a harness credential |
 | 4 | `/time-loop grub 72`, plus a resume run (C only) | copy of a provisioned base container | 72 h + 4 h | level 3 |
@@ -23,9 +23,10 @@ From the repository root:
 
 ```
 python3 -m pip install -r tests/requirements.txt
-make test            # level 1
+make test            # level 1, JOBS processes (default: every CPU)
 make test-l2         # level 2, C and Rust (or test-c-l2, test-rust-l2)
 make check-scripts   # bash -n and shellcheck on every script
+make lint            # check-scripts, then ruff (tests/requirements-lint.txt)
 make help            # every target
 ```
 
@@ -55,6 +56,11 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
   open pipes, EOF and deterministic SIGINT injection during generation.
   It runs `auto-wp.py` in isolated directories and touches nothing else;
   `TMPDIR` may point inside the checkout (git discovery is bounded).
+- `hermetic.py` — the environment every level-1 test module runs in: the
+  host's `PATH`, a scratch `HOME` (with a git identity) and `TMPDIR`, and
+  no other variable of the host (`../.kb/level1-tests.md`).
+- `parallel.py` — what `make test` runs: the test classes in parallel
+  processes. `python3 -m unittest discover -s tests` runs them in one.
 - `test_templates.py` — level 1 template checks T1–T7 (`tests.md` §3.2):
   it reads `templates/` and checks what `auto-wp.py` copies byte for byte.
 - `lib/` — shell helpers sourced by the container tests:

@@ -1,7 +1,7 @@
 # specs/ — the FIPS 140-3 corpus
 
 The documents `fips-sl` cites under `--driver fips`
-([`spec/fips-corpus-spec.md`](../spec/fips-corpus-spec.md)). Only the
+([`design/fips-corpus-spec.md`](../design/fips-corpus-spec.md)). Only the
 index is committed; the documents themselves are local copies, never in git
 (`.gitignore`).
 
@@ -45,5 +45,5 @@ name, title) in the same commit as the skill or study changes it causes.
 
 The checklist is machine-extracted and is not a NIST product. Several of
 its citations do not resolve (see
-[`spec/fips-corpus-evaluation.md`](../spec/fips-corpus-evaluation.md)).
+[`design/reviews/fips-corpus-evaluation.md`](../design/reviews/fips-corpus-evaluation.md)).
 That is why `chk:` is a cross-reference and never a `src:`.

@@ -2,7 +2,7 @@
 
 Rules for the FIPS 140-3 corpus `specs/` and the `src:<DOC>:<LOC>`
 citations of `fips-sl` (0.9.0). Read with `specs/README.md`,
-`spec/fips-corpus-spec.md` and `spec/fips-corpus-evaluation.md`.
+`design/fips-corpus-spec.md` and `design/reviews/fips-corpus-evaluation.md`.
 
 IMPORTANT: Read the `.kb/agents.md` file.
 

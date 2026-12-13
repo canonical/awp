@@ -36,7 +36,11 @@ Creusot installs from its repository with its own `./INSTALL`, which builds
 
 ```sh
 opam init --disable-sandboxing -y --bare
-curl -sSf https://sh.rustup.rs | sh -s -- -y && . ~/.cargo/env
+RUSTUP_VERSION=1.29.3 RUST_TOOLCHAIN=1.100.1
+u=https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init
+curl -fsSLo /tmp/rustup-init "$u" && echo "$(curl -fsSL "$u.sha256" | cut -d' ' -f1)  /tmp/rustup-init" | sha256sum -c - &&
+    chmod +x /tmp/rustup-init && /tmp/rustup-init -y --default-toolchain "$RUST_TOOLCHAIN"
+. ~/.cargo/env
 git clone https://github.com/creusot-rs/creusot.git ~/git/creusot
 cd ~/git/creusot && git checkout f15b985 && ./INSTALL     # an hour or more
 cargo creusot version                                      # lists Why3, why3find and the four provers
@@ -400,7 +404,7 @@ A `creusot-mcp` server may expose the why3find proof artifacts as typed queries
 
 **The MCP NEVER banks a verdict.** `DONE`/Gate B still come only from a
 committed `cargo creusot` batch run over the real crate (§0, §8 of
-`spec/creusot-mcp.md`). The MCP reads and (optionally, Mode B — blocked without
+`design/creusot-mcp.md`). The MCP reads and (optionally, Mode B — blocked without
 the toolchain) experiments off to the side; it cannot close a goal of record,
 and its "regressed" signal is computed only between committed revisions. When
 the canary fails, fall back to the script parsing above — triage still works.

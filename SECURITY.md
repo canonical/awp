@@ -1,0 +1,104 @@
+# Security policy
+
+## Report a vulnerability
+
+Report it privately through GitHub's private vulnerability reporting on
+[canonical/awp](https://github.com/canonical/awp): the *Security* tab, then
+*Report a vulnerability*. Do not open a public issue or pull request for it.
+
+Say what is affected (a file, a generated project, an SDK), how to
+reproduce it, and what an attacker gains. The report opens a private
+advisory, where the discussion continues.
+
+## Supported versions
+
+Only `main` is supported. There are no releases and no maintained
+branches; a fix lands on `main`.
+
+## Threat model in brief
+
+auto-wp generates a project in which an agent works for hours on code it
+did not write. The design assumes that the agent, or a prompt injection in
+the code under study, may do anything its permissions allow.
+
+**Agents run in a container, not on the host.** The harnesses run with
+broad permissions (for example Claude Code with
+`--dangerously-skip-permissions`). That is acceptable only inside the
+generated project's Workshop container or a test LXD container. Do not run
+a campaign on your host. The container shares the project directory with
+the host, which the agent can change. Heavy verification jobs run under a
+resource guard (`heavy`: a slot pool, a memory limit per process, a high
+OOM score) so that a runaway prover is the first process killed.
+
+**Credentials.** Do not copy your host login into a container. The
+campaign tests use a token made only for them
+([`design/tests.md`](design/tests.md) §7): it is streamed through stdin into a
+tmpfs file in the container, read by the launcher into the harness's
+environment, and the file is removed. It never appears on a command line
+or in LXD's configuration, and check K2 verifies it was written nowhere.
+The token is still visible to the agent and to every command the agent
+runs, so treat it as exposed to the container: use a dedicated token and
+revoke it after a long run. No SSH key or git credential is forwarded.
+
+**The code-blind sessions of the `cc` driver (experimental).** The
+sessions that must not see the code run inside
+[bubblewrap](https://github.com/containers/bubblewrap): their file system
+holds no file of the project and none of the user's home beyond the
+harness login. Their tool calls are logged and judged. Where the sandbox
+cannot start, the sessions still run, the launch record says so, and the
+model they build is never attested.
+
+## Supply chain of the harnesses and toolchains
+
+No installer is piped into a shell. Each is pinned to a release, and its
+version is set in one place, the `<TOOL>_VERSION=` line of
+`templates/common/harness/<tool>.sh`, which Renovate updates; the manual
+install lines of the generated README reuse it.
+
+- **Claude Code:** the signature of the release manifest is checked
+  against Anthropic's release signing key (fingerprint
+  `31DD DE24 DDFA B679 F42D 7BD2 BAA9 29FF 1A7E CACE`), then the binary and
+  the installed file against the manifest's sha256.
+- **OpenCode and the GitHub Copilot CLI:** the GitHub release asset is
+  checked against the `SHA256SUMS` published with the same release. This
+  catches a corrupted or swapped download, not a compromised release.
+- **rustup-init:** checked against the `.sha256` static.rust-lang.org
+  publishes beside it; the Rust toolchain is pinned.
+- **opam:** the release binary is checked against a sha256 written in the
+  instructions.
+- **Toolchain downloads of the SDKs** are pinned by checksum in their
+  build recipes (`sdks/`).
+
+The level-3 test helper `tests/lib/workshop.sh` still uses the vendors'
+pipe installers to probe a harness.
+
+## Known residual risks
+
+- **The network is not confined.** Neither the container nor the `cc`
+  sandbox restricts outgoing traffic: a harness must reach its provider, so
+  the sandbox shares the host's network (`bwrap --share-net`). Two
+  consequences:
+  - **Exfiltration.** Code the agent runs, including Lean code elaborated
+    by `lake build`, can open a connection and send out what it can read.
+    In the container that is the whole project; in the `cc` sandbox it is
+    what the session was given (the outline, the architecture, the model),
+    never the C.
+  - **The cleanroom is attested for the file system only.** A code-blind
+    session finds no file of the project, but it could fetch the project's
+    public source code from the internet. A tool call that reaches the
+    network is a `network` or `tool` line of the barrier log and makes the
+    session `NOT-HELD`; a connection opened by code the session runs (a
+    build, `lean_run_code`) is not seen by the log.
+
+  Closing the gap needs the sandbox to run without a network
+  (`--unshare-net`) and to reach only the model provider's API through a
+  proxy the launcher runs, which refuses every other host and records the
+  attempts. This is not implemented. Meanwhile, an LXD network ACL or a
+  host firewall can restrict the container's egress; the scripts do not
+  set one up.
+- **The token is readable by the agent** while the harness runs (see
+  above).
+- **Frama-C runs with local patches** that have not been reviewed upstream;
+  see [docs/limitations.md](docs/limitations.md).
+- **The `cc` sandbox was verified on a development host and in one
+  workshop**, not in an LXD container.

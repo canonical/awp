@@ -1,7 +1,7 @@
 # framac-mcp — implementation manifest
 
 Read-only MCP query surface over the Frama-C/WP property database, per
-`spec/frama-c-mcp.md`. This manifest records **what is implemented and tested
+`design/frama-c-mcp.md`. This manifest records **what is implemented and tested
 here**, and **what is blocked and why** — claimed only from observed output.
 
 ## Host reality (why Mode B is not runnable here)

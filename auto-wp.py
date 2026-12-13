@@ -14,7 +14,7 @@ Under --harness opencode, local inference is asked for too when neither
 terminals; it defaults to off, so scripts keep the previous behavior.
 
 The generated project works with Claude Code and with OpenCode: both find the
-same skills and commands through the links of §3.3. See spec/auto-wp.md.
+same skills and commands through the links of §3.3. See design/auto-wp.md.
 """
 
 import argparse
@@ -26,9 +26,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 TEMPLATES = Path(__file__).resolve().parent / "templates"
-# The FIPS 140-3 corpus (spec/fips-corpus-spec.md): MANIFEST.tsv is committed;
+# The FIPS 140-3 corpus (design/fips-corpus-spec.md): MANIFEST.tsv is committed;
 # the PDFs, their text and the checklist are local copies (specs/README.md).
 SPECS = Path(__file__).resolve().parent / "specs"
 # The CC:2022 corpus (cc driver spec 4): MANIFEST.tsv is committed;
@@ -37,10 +37,10 @@ CC_SPECS = Path(__file__).resolve().parent / "cc-specs"
 # The committed files of cc-specs/ that a project gets, besides text/.
 CC_SPECS_FILES = ("MANIFEST.tsv", "README.md", "import-cc-specs.py", ".gitignore")
 LANGUAGES = {"c": "C (Frama-C/WP)", "rust": "Rust (Creusot)"}
-# The campaign driver (§2 of spec/fips-skill-spec.md): each driver installs its
+# The campaign driver (§2 of design/fips-skill-spec.md): each driver installs its
 # own campaign command and the other's is left out; everything else (both
 # skills, both linters) is installed whatever the driver. The fips driver also
-# installs the corpus, specs/ (spec/fips-corpus-spec.md). The cc driver
+# installs the corpus, specs/ (design/fips-corpus-spec.md). The cc driver
 # (cc driver spec) is a C driver: it installs /cc, the corpus
 # cc-specs/ and, in a repository it creates, the push guard.
 DRIVERS = ["rmf", "fips", "cc"]
@@ -99,8 +99,16 @@ WORKSHOP_NAME = "autowp"
 
 # The README of a cc project (cc driver spec 11.3): {{DRIVER_LINE}} and
 # {{CC_NOTE}}, which follows it on line 3; empty under the other drivers.
-CC_DRIVER_LINE = ("Evaluation: Common Criteria CC:2022, EAL7-ready process "
+CC_DRIVER_LINE = ("Evaluation: Common Criteria CC:2022, simulated EAL7-ready process "
                   "(cleanroom-sl, cc7-sl). No certificate is granted or implied.")
+# The one-line notice of an experimental driver: printed after the driver
+# line of the output, and appended to {{DRIVER_LINE}} in the README.
+EXPERIMENTAL = {
+    "fips": ("The fips driver is experimental: its level budgets are "
+             "placeholders, and it is no FIPS 140-3 validation."),
+    "cc": ("The cc driver is experimental: the evaluation is simulated, "
+           "no certification body takes part, and no certificate results."),
+}
 CC_NOTE = (
     "**This project uses the `cc` driver.** The list here replaces the file\n"
     "names this README composes from the driver. Results:\n"
@@ -158,8 +166,9 @@ def parse_args(argv):
     parser.add_argument("--driver", choices=DRIVERS, default="rmf",
                         help="which skill drives the campaign: rmf (NIST RMF, "
                         "the default), fips (FIPS 140-3) or cc (the cleanroom "
-                        "then the Common Criteria EAL7-ready process; a C "
-                        "driver, which implies --c)")
+                        "then a simulated Common Criteria EAL7-ready evaluation, "
+                        "no certificate; a C driver, which implies --c). fips "
+                        "and cc are experimental")
     parser.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=None,
                         help="the target FIPS 140-3 security level; required "
                         "with --driver fips, refused otherwise (Ann. 7: the "
@@ -340,7 +349,7 @@ class Run:
         if self.driver == "fips":
             driver_line = f"  driver:   {self.driver} (FIPS 140-3 level {self.level})"
         elif self.driver == "cc":
-            driver_line = f"  driver:   {self.driver} (CC:2022 EAL7-ready)"
+            driver_line = f"  driver:   {self.driver} (CC:2022 EAL7-ready, simulated)"
         else:
             driver_line = f"  driver:   {self.driver}"
         harness_line = f"  harness:  {self.harness}"
@@ -349,6 +358,8 @@ class Run:
         self.out += [
             f"created {self.show('config')} (language: {self.language})",
             driver_line,
+            *([f"  note:     {EXPERIMENTAL[self.driver]}"]
+              if self.driver in EXPERIMENTAL else []),
             harness_line,
             f"  skills:   {len(skills)}",
             f"  commands: {len(commands)}",
@@ -373,7 +384,7 @@ class Run:
         """Copy command files (*.md); a language-layer file replaces the common one.
 
         Each driver installs its own campaign command only (§6 of
-        spec/fips-skill-spec.md): rmf.md under --driver rmf, fips.md under
+        design/fips-skill-spec.md): rmf.md under --driver rmf, fips.md under
         --driver fips; the other driver's file is skipped here. Both skills
         and both linters are installed whatever the driver.
         """
@@ -666,6 +677,23 @@ class Run:
             raise AutoWpError(f"{path} defines no sections")
         return {k: v.rstrip("\n") for k, v in sections.items()}
 
+    @staticmethod
+    def harness_version(name):
+        """The release pinned at the top of `templates/common/harness/<name>.sh`.
+
+        The install snippet is the one place a harness's version is written
+        (`<TOOL>_VERSION=<release>` on a line of its own, which a Renovate
+        regex manager can bump); the README's manual install line takes the
+        same value through `{{HARNESS_VERSION}}`, so the two cannot drift.
+        """
+        path = TEMPLATES / "common/harness" / f"{name}.sh"
+        for line in path.read_text().splitlines():
+            key, sep, value = line.strip().partition("=")
+            if sep and key.endswith("_VERSION") and key.replace("_", "").isalpha() \
+                    and key.isupper() and value and " " not in value:
+                return value
+        raise AutoWpError(f"{path} pins no <TOOL>_VERSION")
+
     def write_readme(self):
         readme = self.target / "README.md"
         if os.path.lexists(readme):
@@ -681,6 +709,8 @@ class Run:
             harness_text = {**harness_text, **override}
         for key, value in harness_text.items():
             text = text.replace("{{" + key + "}}", value)
+        if "{{HARNESS_VERSION}}" in text:
+            text = text.replace("{{HARNESS_VERSION}}", self.harness_version(self.harness))
         manual_note = ""
         if self.harness == "copilot":
             skill = "frama-c" if self.language == "c" else "creusot"
@@ -701,14 +731,15 @@ class Run:
             # cc campaign, so CC_NOTE lists the real ones.
             text = text.replace("{{DRIVER}}", "cc")
             text = text.replace("{{FEEDBACK}}", "cc-feedback")
-            text = text.replace("{{DRIVER_LINE}}", CC_DRIVER_LINE)
+            text = text.replace("{{DRIVER_LINE}}",
+                                CC_DRIVER_LINE + " " + EXPERIMENTAL["cc"])
             text = text.replace("{{CC_NOTE}}", "\n\n" + CC_NOTE)
         elif self.driver == "fips":
             text = text.replace("{{DRIVER}}", "fips")
             text = text.replace("{{FEEDBACK}}", "fips-feedback")
             text = text.replace("{{DRIVER_LINE}}",
                                 f"Requirement study: FIPS 140-3, security level "
-                                f"{self.level} (fips-sl).")
+                                f"{self.level} (fips-sl). " + EXPERIMENTAL["fips"])
         else:
             text = text.replace("{{DRIVER}}", "rmf")
             text = text.replace("{{FEEDBACK}}", "monitor-feedback")

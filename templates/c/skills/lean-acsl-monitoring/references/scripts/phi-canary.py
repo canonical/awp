@@ -39,7 +39,7 @@ tell a canary case from a real one). The overlay is the parent of scripts/
       1 on a missed seed, a flagged control, or a missing case; 2 on bad input.
       The auditor's CHECKED counts only after a score that exits 0.
 """
-import json, os, random, re, subprocess, sys
+import os, random, re, subprocess, sys
 
 # The overlay is the parent of scripts/, or $ACSL_OVERLAY; the model is PREFIX-formal/ beside it.
 ACSL = os.path.abspath(os.environ.get("ACSL_OVERLAY") or

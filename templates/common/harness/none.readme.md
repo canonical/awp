@@ -1,6 +1,6 @@
 <!-- The README text of one harness: auto-wp.py substitutes each section
      into the placeholder of the same name in the language layer's
-     README.md (spec/auto-wp.md 3.4). A section ends at the next marker
+     README.md (design/auto-wp.md 3.4). A section ends at the next marker
      or at end of file; its single trailing newline is not part of it,
      and an empty section is a placeholder that expands to nothing. -->
 

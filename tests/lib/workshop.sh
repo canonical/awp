@@ -39,8 +39,8 @@ ws_init() {
     fi
     WS_PROJECT=$WS_PARENT/$name
     autowp_use_workshop "$WS_PROJECT"
-    CAMPAIGN_DIR=/project
-    CAMPAIGN_GENERATED=1
+    # shellcheck disable=SC2034  # read by lib/harness.sh, sourced after this file
+    CAMPAIGN_DIR=/project CAMPAIGN_GENERATED=1
     trap ws_cleanup EXIT
     trap 'exit 130' INT TERM
 }
@@ -101,8 +101,9 @@ PY
         info W.1 "$s replaced by try-$s (WORKSHOP_TRY)"
     done
     if [ $# -gt 0 ]; then
-        sed -i "s/^apt-get install tmux curl/apt-get install tmux curl $*/" "$hook"
-        grep -q "^apt-get install tmux curl $*" "$hook" || die "could not add $* to $hook"
+        # The line is `apt-get install [byobu ]tmux curl …` (byobu unless --no-byobu).
+        sed -i -E "s/^(apt-get install (byobu )?tmux curl)/\1 $*/" "$hook"
+        grep -Eq "^apt-get install (byobu )?tmux curl $*" "$hook" || die "could not add $* to $hook"
         info W.1 "added to .workshop/autowp-packages/hooks/setup-base: $*"
     fi
 }

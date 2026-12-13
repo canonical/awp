@@ -37,6 +37,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hermetic  # noqa: E402
+
+# No variable of the host reaches a test (tests/hermetic.py).
+setUpModule, tearDownModule = hermetic.scrub, hermetic.restore
+
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "auto-wp.py"
 TEMPLATES = REPO / "templates"
@@ -65,7 +71,7 @@ RUST_SPEC_SKILLS = sorted(set(COMMON_SKILLS) | set(RUST_LAYER_SKILLS))  # 22
 # The scripts of the cc driver (cc driver spec 10.3): common, then C layer.
 CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 
 # Rust-layer skills the roadmap has not delivered yet (auto-wp.md 4.3.7).
 PENDING_RUST = {"creusot-launch": "roadmap step 1 (auto-wp.md 4.3.7)"}
@@ -1274,7 +1280,7 @@ with patch.object(owner, method, interrupt):
                 forwarded = re.search(r"\bws_generate\s+(\S+)", line)
                 if forwarded:
                     self.assertIn(forwarded[1], ("c", "rust"), f"{path}: {line}")
-        doc = REPO / "spec/tests.md"
+        doc = REPO / "design/tests.md"
         doc_calls = re.findall(
             r"`[^`\n]*auto-wp\.py\s+([^`\n]+)`|^python3\s+\S*auto-wp\.py\s+(.+)$",
             doc.read_text(), re.M)
@@ -1314,14 +1320,27 @@ class TestHarnessSelection(AutoWpTestCase):
                         self.assertIn("workshop shell", readme)
                         self.assertNotIn("https://claude.ai", readme)
                         self.assertNotIn("https://opencode.ai", readme)
-                        self.assertNotIn("https://gh.io/copilot-install", readme)
+                        self.assertNotIn("github.com/github/copilot-cli", readme)
+                        self.assertNotIn("anomalyco/opencode", readme)
                         self.assertNotIn("--dangerously-skip-permissions", readme)
                     else:
                         snippet = (TEMPLATES / "common/harness" / f"{harness}.sh").read_text()
                         self.assertEqual(hook, base + "\n" + snippet)
+                        # Pinned, verified installs (no `curl | sh`); the README's
+                        # manual line takes the snippet's version.
+                        version = re.search(r"(?m)^\s*[A-Z_]+_VERSION=(\S+)$", snippet).group(1)
+                        self.assertIn(version, readme)
+                        self.assertIn("sha256sum -c", hook)
+                        for text in (hook, readme):
+                            code = "\n".join(l for l in text.splitlines()
+                                             if not l.lstrip().startswith("#"))
+                            self.assertNotRegex(code, r"curl[^\n|`]*\|\s*(\S+=\S+\s+)*(ba)?sh\b")
+                        if harness == "claude":
+                            self.assertIn("VALIDSIG", hook)
+                            self.assertIn("only in this disposable container", readme)
                         if harness == "copilot":
-                            self.assertIn("PREFIX=/usr/local", hook)
-                            self.assertIn("https://gh.io/copilot-install", readme)
+                            self.assertIn("/usr/local/bin/copilot", hook)
+                            self.assertIn("github.com/github/copilot-cli/releases/download/v" + version, readme)
                             self.assertIn("copilot login --device-code", readme)
                             self.assertIn("copilot --disable-builtin-mcps --sync-session=off", readme)
                             self.assertIn("**Copilot: manual use only.**", readme)
@@ -1334,8 +1353,8 @@ class TestHarnessSelection(AutoWpTestCase):
                         subprocess.run(["bash", "-n"], input=hook, text=True,
                                        check=True, timeout=15)
                         for other, url in (("claude", "claude.ai"),
-                                           ("opencode", "opencode.ai"),
-                                           ("copilot", "gh.io/copilot-install")):
+                                           ("opencode", "anomalyco/opencode"),
+                                           ("copilot", "github/copilot-cli")):
                             if other != harness:
                                 self.assertNotIn(url, readme)
                         self.assertIn(f"  harness:  {harness}", result.stdout)
@@ -1451,6 +1470,8 @@ class TestFipsDriver(AutoWpTestCase):
         r = self.run_auto_wp("--c", "--harness", "claude", "--driver", "fips", "--level", "3", "foobar")
         self.assertOk(r)
         self.assertIn("  driver:   fips (FIPS 140-3 level 3)", r.stdout.splitlines())
+        self.assertIn("  note:     The fips driver is experimental: its level budgets are "
+                      "placeholders, and it is no FIPS 140-3 validation.", r.stdout.splitlines())
         d = self.tmp / "foobar"
         m = json.loads((d / "config/auto-wp.json").read_text())
         self.assertEqual(m["driver"], "fips")
@@ -1481,7 +1502,8 @@ class TestFipsDriver(AutoWpTestCase):
     def test_fips_readme(self):
         self.run_auto_wp("--c", "--harness", "claude", "--driver", "fips", "--level", "2", "foobar")
         text = (self.tmp / "foobar/README.md").read_text()
-        self.assertIn("Requirement study: FIPS 140-3, security level 2 (fips-sl).", text)
+        self.assertIn("Requirement study: FIPS 140-3, security level 2 (fips-sl). "
+                      "The fips driver is experimental:", text)
         self.assertIn("/fips <dir> <dir>-analysis", text)
         self.assertIn("bin/fips-lint.sh grub-analysis-fips-report.md", text)
         self.assertIn("--dir=grub-core/lib/libgcrypt", text)
@@ -1491,6 +1513,7 @@ class TestFipsDriver(AutoWpTestCase):
         self.run_auto_wp("--c", "--harness", "claude", "rmfbar")
         text = (self.tmp / "rmfbar/README.md").read_text()
         self.assertIn("Risk study: NIST RMF (rmf-sl).", text)
+        self.assertNotIn("experimental", text)
         self.assertNotIn("libgcrypt", text)
         self.assertNotIn("{{", text)
 
@@ -1576,7 +1599,9 @@ class TestCcDriver(AutoWpTestCase):
         self.assertEqual(total, 6)
         self.assertEqual(r.stdout, (
             "created foobar/config (language: c)\n"
-            "  driver:   cc (CC:2022 EAL7-ready)\n"
+            "  driver:   cc (CC:2022 EAL7-ready, simulated)\n"
+            "  note:     The cc driver is experimental: the evaluation is simulated, "
+            "no certification body takes part, and no certificate results.\n"
             "  harness:  claude\n"
             f"  skills:   {len(C_SKILLS)}\n"
             "  commands: 3\n"
@@ -1689,8 +1714,11 @@ class TestCcDriver(AutoWpTestCase):
         self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "foobar"))
         text = (self.tmp / "foobar/README.md").read_text()
         lines = text.splitlines()
-        self.assertEqual(lines[2], "Evaluation: Common Criteria CC:2022, EAL7-ready process "
-                                   "(cleanroom-sl, cc7-sl). No certificate is granted or implied.")
+        self.assertEqual(lines[2], "Evaluation: Common Criteria CC:2022, simulated EAL7-ready "
+                                   "process (cleanroom-sl, cc7-sl). No certificate is granted or "
+                                   "implied. The cc driver is experimental: the evaluation is "
+                                   "simulated, no certification body takes part, and no "
+                                   "certificate results.")
         self.assertEqual(lines[3], "")
         self.assertEqual(lines[4], "**This project uses the `cc` driver.** The list here replaces the file")
         self.assertIn("Linter: `bin/cc-lint.sh grub-analysis-cc7`.", text)
@@ -2211,9 +2239,9 @@ class TestLocalInference(AutoWpTestCase):
         self.assertNotRegex(snippet, r"'frama-c %s",
                             "registers `frama-c`, which no skill looks for")
         # And every producer of the name agrees.
-        for spec, name in (("spec/frama-c-mcp.md", "framac"),
-                           ("spec/rocq-mcp.md", "rocq"),
-                           ("spec/creusot-mcp.md", "creusot")):
+        for spec, name in (("design/frama-c-mcp.md", "framac"),
+                           ("design/rocq-mcp.md", "rocq"),
+                           ("design/creusot-mcp.md", "creusot")):
             path = REPO / spec
             if path.is_file():
                 self.assertIn(f"user {name} --", path.read_text(), spec)

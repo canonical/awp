@@ -113,7 +113,7 @@ same requirement — and no single actor can certify it alone.
     which prover closed the rest / whether a standing proof regressed
     (`creusot_diff` between committed revisions). **The MCP NEVER banks a
     verdict:** Gate B is still a committed `cargo creusot` batch run over the
-    real crate, re-runnable from committed files (`spec/creusot-mcp.md` §0, §8).
+    real crate, re-runnable from committed files (`design/creusot-mcp.md` §0, §8).
 - **Gate C — coverage / no-blend / coherent-and-wrong.** Every requirement clause
   maps to a *proven* contract clause, **and the proved theorem is the intended one**:
   the **mutation probe** must break the proof (non-vacuity); the **proof plane**

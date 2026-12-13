@@ -117,7 +117,7 @@ fips_report_check() {
 # fips report and linter of M.3. Mirrors it locally; promote to harness.sh if a
 # second fips campaign test appears.
 campaign_checks_c_fips() {
-    local c=$1 hours=$2 p=$3 st S start deadline wakes ncyc longest last
+    local c=$1 hours=$2 p=$3 S start deadline wakes ncyc longest last
     local D=$CAMPAIGN_DIR X=$CAMPAIGN_SRC base
     base=$(autowp_exec_user "$c" "cat ~/$CAMPAIGN_COMMIT_FILE")
     k1 "$c" "$D/$X" "$base" "${p}2"
