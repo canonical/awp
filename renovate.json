@@ -41,5 +41,17 @@
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "rust-lang/rust"
     }
+  ],
+  "packageRules": [
+    {
+      "description": "Claude Code: follow Anthropic's stable channel (the npm `stable` dist-tag), not `latest`: a multi-day campaign runs on the pinned version (templates/common/harness/claude.sh)",
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "@anthropic-ai/claude-code"
+      ],
+      "followTag": "stable"
+    }
   ]
 }
