@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.15"
       # shellcheck-py puts its own shellcheck binary first on PATH, ahead of
       # the runner's /usr/bin/shellcheck, whose version drifts with the image.
       - name: Install the pinned linters
