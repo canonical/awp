@@ -40,6 +40,11 @@ under that version.
   `design/release-notes/v0.11.0.md` holds the notes of the GitHub Release,
   and `design/reviews/` the external review these changes answer
   (`gemini-review.md`) with its plan (`gemini-plan.md`).
+- The generated READMEs no longer say that the arm64 SDKs are missing from
+  the SDK Store: it lists arm64 revisions of the four SDKs on
+  `latest/edge`. They are published, not tested in a workshop, and the
+  READMEs say so; way B takes them from the Store and keeps the build in
+  the VM as a fallback (`design/auto-wp.md` §3.4, §3.7.3, §4.5, §7).
 
 ### Fixed
 
