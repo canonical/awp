@@ -2471,6 +2471,32 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
 - Automated harness authentication remains out of scope. Since 0.7.0 the
   Workshop hook installs the selected binary, but login stays interactive
   and inside the container (§1.1).
+- **Packaging (deferred, decided 2026-12-14).** `auto-wp.py` is run from a
+  clone, as `python3 auto-wp.py`, and reads `templates/`, `specs/` and
+  `cc-specs/` next to it. There is no `pyproject.toml`, no `auto-wp` entry
+  point and no `src/autowp/` package, so `pipx install` and `uv tool
+  install` do not work; an external review asked for them
+  (`design/reviews/gemini-review.md` §1, `design/reviews/gemini-plan.md`
+  item 5). It stays so while the tool is a clone-and-run prototype. What a
+  packaged tool must settle first:
+  - *The corpora.* The `fips` and `cc` drivers read documents that users
+    import into `specs/` and `cc-specs/` next to the script. Installed with
+    pipx, that directory is inside site-packages, which an upgrade wipes: a
+    user data directory or a `--corpus-dir` option is needed.
+  - *No corpus text in a distribution.* `.kb/fips-corpus.md` and
+    `.kb/cc-corpus.md` forbid shipping the documents. A clean CI clone never
+    has them, so the check must plant sentinel files in `specs/text/`,
+    `specs/checklist/`, `specs/pdf/` and `cc-specs/text/`, build the sdist
+    and the wheel, and fail if one appears; package data is an explicit
+    allowlist, never a glob.
+  - *Also:* one place for `VERSION`, the executable bits of the template
+    scripts through a wheel, and the test that copies `auto-wp.py` and
+    `templates/` as a private program.
+
+  A first step, if this is reopened: the `rmf` driver only, with `fips` and
+  `cc` refused from an installed copy until the corpus location is settled.
+  The single module is kept for now as well (939 lines); the split is
+  revisited when it passes about 1,500 lines or gains a second entry point.
 
 ## 7. Open points (Workshop)
 

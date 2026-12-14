@@ -45,6 +45,9 @@ under that version.
   `latest/edge`. They are published, not tested in a workshop, and the
   READMEs say so; way B takes them from the Store and keeps the build in
   the VM as a fallback (`design/auto-wp.md` §3.4, §3.7.3, §4.5, §7).
+- Packaging (`pyproject.toml`, an `auto-wp` entry point, `pipx`/`uv`
+  installs) is deferred, with what it must settle first: `auto-wp.py` stays
+  a script run from a clone (`design/auto-wp.md` §6).
 
 ### Fixed
 
