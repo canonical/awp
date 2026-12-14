@@ -29,6 +29,7 @@ tests/
 │   ├── identity-test.sh     level 3, tool level: the cc driver's tool-identity gate (§5.6)
 │   ├── preflight-test.sh    level 2, on the host: bin/preflight.sh against the real LXD, Workshop and Store (§5.8)
 │   ├── provers-test.sh      level 2, in a workshop: --provers no-alt-ergo with the SDK's Frama-C (§5.9)
+│   ├── provers-measure.sh   not a test: the measurement of docs/provers.md, run in a workshop (§5.9)
 │   ├── mbed-tls-test.sh     level 3: fips /time-loop run on Mbed TLS (96 h by default), LXD or Workshop (§5.7)
 │   └── acceptance.sh        level 4: /time-loop grub 72 (§5.4)
 └── rust/
@@ -557,6 +558,13 @@ CI.
 The INFO lines of PV.2 to PV.4 give the verdict, the seconds and the goals
 closed per prover; `docs/provers.md` holds the figures of the run of
 2026-12-14 and those of a sample of gzip units.
+
+The test re-runs the `sum.c` rows of `docs/provers.md` only. The gzip rows
+were measured with `tests/c/provers-measure.sh` (not a test: it prints
+figures, in the workshop, for a unit given as `frama-c` arguments) on
+annotated units of a kept campaign, which are not in the repository; the
+script's header gives the calls. Those rows cannot be re-run from the
+repository.
 
 ## 6. Rust tests (`tests/rust/`)
 

@@ -45,7 +45,8 @@ Frama-C image of the e2e check has no Z3, so it cannot show this.
 
 Each unit was run once per list with
 `frama-c -machdep gcc_x86_64 -wp -wp-rte -wp-prover <list> -wp-timeout 10 -wp-par 4`,
-on a 12-CPU host:
+on a 12-CPU host, by [`tests/c/provers-measure.sh`](../tests/c/provers-measure.sh),
+whose header gives the calls:
 
 | Unit | Goals | `alt-ergo,z3` | `z3,coq` | `z3` |
 |---|---|---|---|---|
@@ -83,7 +84,12 @@ What these figures say, and what they do not:
 
 `tests/c/provers-test.sh` (`make test-provers`) repeats the `sum.c` rows in
 a fresh workshop and checks that the unit is proved without Alt-Ergo and
-that its two mutants are not.
+that its two mutants are not. The gzip rows cannot be re-run from this
+repository: `unzip.c`, `unlzh.c` and `unpack.c` are the annotated units
+(`gzip-1.9-analysis-acsl/units/`, with `stubs.c` and the configured build
+directory) of the kept project of the one-hour gzip campaign of 2026-11-06
+(`design/gzip-test.md` §7), which is on the maintainer's machine and not in
+git.
 
 Adding CVC5 to `frama-c-sdk` would give `no-alt-ergo` a second SMT solver.
 It is not done: it needs an SDK rebuild on four platforms, and these

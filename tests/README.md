@@ -84,6 +84,9 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
   real tools (`c/preflight-test.sh`, level 2, no container).
 - `c/provers-test.sh` — level 2 (`make test-provers`): a project generated
   with `--provers no-alt-ergo`, in its workshop, with the SDK's Frama-C.
+  `c/provers-measure.sh` is not a test: it is the script that measured the
+  figures of `docs/provers.md`, to run in a workshop on units given as
+  arguments.
 - `test_harness.py` — fail-closed selection, prompt matching, OpenCode WAL
   transcripts, private-server configuration and the shared watchdog lifecycle.
 - `c/` and `rust/` — the container tests for each language; see their
