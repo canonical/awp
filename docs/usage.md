@@ -84,6 +84,7 @@ right there again.
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--harness claude|opencode|copilot|none]
+             [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
 ```
@@ -112,6 +113,12 @@ remain gated on the runtime spike ([`design/choose-harness.md`](../design/choose
 
 Local inference (`--local-inference`, `--no-local-inference`) is described
 in [local-inference.md](local-inference.md).
+
+`--provers all|no-alt-ergo` chooses which provers the project's tools and
+skills use; the default, `all`, is what every project used before the
+option. `no-alt-ergo` leaves Alt-Ergo out (C: `z3,coq`; Rust: Alt-Ergo
+removed from each `why3find.json`). What it changes and what it costs is in
+[provers.md](provers.md).
 
 By default the workshop is set up so that `workshop shell` auto-attaches to a
 persistent [byobu](https://www.byobu.org/) session (tmux backend, with

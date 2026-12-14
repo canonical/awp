@@ -54,6 +54,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--harness claude|opencode|copilot|none]
+             [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
 ```
@@ -67,6 +68,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 | `--harness`        | Which agent harness the project is generated for: `claude`, `opencode`, `copilot` (manual use only) or `none`. No default; asked interactively when omitted and stdin and stderr are terminals. It selects the README's harness and what Workshop installs. `none` installs no harness: the user installs one by hand (§1.1). |
 | `--local-inference` | Only with `--harness opencode`: point OpenCode at a local OpenAI-compatible inference server instead of a cloud provider (§1.2). Asked interactively when neither spelling is given; off when it cannot be asked. |
 | `--no-local-inference` | Only with `--harness opencode`: keep the cloud provider and ask no question. The generated project is then identical to one from before §1.2 existed. |
+| `--provers`        | Which provers the project's tools and skills use: `all` (the default) or `no-alt-ergo` (§4.2.3). Recorded as `prover_set` in the manifest. Alt-Ergo stays installed in the SDK either way. |
 | `--no-byobu`       | Do not configure the byobu auto-attach session in the workshop (§3.7.5): the `setup-project` hook is dropped and the `byobu` package is taken out of `setup-base`'s apt line, so `workshop shell` opens a plain shell and `tmux` is the user's to manage. Byobu is configured by default. |
 | `<directory-name>` | Path of the project directory to create, asked interactively when omitted and stdin and stderr are terminals. Relative paths resolve against the current working directory. |
 
@@ -474,6 +476,7 @@ Symbolic links in the templates are copied as links.
   "created": "2026-10-27T21:30:00Z",
   "skills": ["directory-structure", "ebios-risk-manager", "..."],
   "commands": ["ebios", "fips", "time-loop"],
+  "prover_set": "all",
   "provers": "alt-ergo,z3"
 }
 ```
@@ -486,8 +489,10 @@ yes. `created` is the UTC time of the run in ISO 8601. `skills` and `commands` a
 sorted lists of the names actually installed. `driver` is `rmf` (the
 default), `fips` or `cc`; `fips_level` is present only under `fips` and is the
 single place the target level is stored — `fips-sl`, `/fips` and
-`bin/fips-lint.sh` read it from there. `cc` adds no key. `provers` (0.12.0,
-§4.2.3) is the prover list of a C project, as `-wp-prover` takes it; a Rust
+`bin/fips-lint.sh` read it from there. `cc` adds no key. `prover_set` (0.12.0,
+§4.2.3) is the value of `--provers`, `all` or `no-alt-ergo`, in both
+languages. `provers` is the prover list of a C project, as `-wp-prover`
+takes it: `alt-ergo,z3` under `all`, `z3,coq` under `no-alt-ergo`; a Rust
 project has no such key. Under `--driver rmf`
 the commands list is `ebios, rmf, time-loop` (C), under `--driver fips` it is
 `ebios, fips, time-loop`, and under `--driver cc` it is `cc, ebios,
@@ -536,6 +541,7 @@ placeholders in it and changes nothing else:
 | `{{HARNESS}}` (0.7.0) | Display name of the selected harness, or `a manually installed harness` |
 | `{{HARNESS_INSTALL}}`, `{{HARNESS_START}}` | Selected install fallback and start commands; empty under `none` |
 | `{{HARNESS_LOGIN}}`, `{{HARNESS_HOST}}` | Selected authentication/manual-install guidance and host permission warning (§1.1) |
+| `{{PROVERS_NOTE}}` (0.12.0) | One paragraph after the Alt-Ergo licence notice: the project's prover list (C) or prover set (Rust), and that it is fixed for the campaign (§4.2.3) |
 | `{{HARNESS_CAMPAIGN_NOTE}}` | Copilot-only warning that the remaining automated campaign instructions do not apply; directs the user to supervised language-skill tasks. Empty for other choices. |
 
 The five `{{HARNESS…}}` values of the two rows before the last are **not in
@@ -1079,6 +1085,9 @@ generation still exits 0, warns on stderr, and leaves the tree staged.
   ```
 
   and exit 0 (the file count of the last line varies with the templates).
+  Under `--provers no-alt-ergo` a line `provers:  no-alt-ergo (z3,coq)`
+  (C) or `provers:  no-alt-ergo` (Rust) follows `harness:`; the default
+  prints none (§4.2.3).
   The `driver:` line reads `driver:   fips (FIPS 140-3 level N)`
   under `--driver fips --level N` and
   `driver:   cc (CC:2022 EAL7-ready, simulated)` under `--driver cc`, right
@@ -1860,6 +1869,45 @@ The list now has one source.
   implementation and fixed).
 - **No change in behaviour** for the list `alt-ergo,z3`, except that the
   skills no longer name `cvc5`.
+
+**The option.** `auto-wp.py --provers all|no-alt-ergo`, default `all`,
+chooses the list when the project is generated. An unknown value is a usage
+error (exit 2). Alt-Ergo 2.6.4 is under the OCamlPro Non-Commercial Purpose
+Licence (`non-commercial-licence-alt-ergo.md`); `no-alt-ergo` is a
+configuration choice with a descriptive name. It makes no legal claim and
+does not police use: a program cannot tell under which licence a binary is
+used.
+
+| | `all` (default) | `no-alt-ergo` |
+|---|---|---|
+| manifest, both languages | `"prover_set": "all"` | `"prover_set": "no-alt-ergo"` |
+| manifest, C | `"provers": "alt-ergo,z3"` | `"provers": "z3,coq"` |
+| C scripts and skills | the list, through `bin/framac-provers.sh` | the same, so `z3,coq` |
+| Rust | every prover of the `why3find.json` that `cargo creusot new` writes | the `creusot` skill removes `alt-ergo` from `provers` and `profile` of each such file before the first proof; `time-loop` says so at the overlay step |
+| output (§3.6) | unchanged | one more line after `harness:`: `  provers:  no-alt-ergo (z3,coq)` for C, `  provers:  no-alt-ergo` for Rust |
+| README, `{{PROVERS_NOTE}}` | the list (C) or "keeps them all" (Rust) | the list or the removal, and that Alt-Ergo is still installed in the SDK: the option sets what the tools and skills use, not what an agent can call |
+
+- **Coq** is in `frama-c-sdk` and is a WP prover; in the list it runs on the
+  goals Z3 leaves, and proves one only where a proof script exists.
+- **Not changed:** the SDKs, `.workshop/autowp.yaml`, and the `check-health`
+  hook of `frama-c-sdk`, which requires Alt-Ergo, Z3 and Coq in
+  `frama-c -wp-detect`. Alt-Ergo stays installed.
+- **Fixed for the campaign.** Both READMEs say not to change the choice
+  during a campaign and to generate a new project instead: verdicts recorded
+  before and after would come from different provers, and WP caches and
+  sessions (Creusot: `proof.json` files) recorded under the old list would
+  be replayed under the new one.
+- **What it costs** is measured, in [`docs/provers.md`](../docs/provers.md).
+- **CVC5 in `frama-c-sdk`** is not added; it is decided after that
+  measurement.
+
+Tests (`TestProversOption` in `tests/test_auto_wp.py`): the default equals
+`--provers all` (manifest, README, output); `no-alt-ergo` in C (manifest,
+output line, the helper prints `z3,coq`, the README paragraph, the Workshop
+definition unchanged) and in Rust (manifest, README, the skill section);
+the skill's `why3find.json` edit run on the file Creusot 0.15.0 writes; the
+refusal of an unknown value; a project without the keys falls back to
+`alt-ergo,z3`. `tests/c/provers-test.sh` (level 2) runs the measurement.
 
 Tests (`tests/test_templates.py`, `TestProverList`): the helper's four
 outputs, the fallback without the key, the override, the refusal of a
