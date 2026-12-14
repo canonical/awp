@@ -7032,6 +7032,66 @@ class TestProverList(unittest.TestCase):
         self.assertIn("the project's prover list", text)
         self.assertIn('-wp-prover "$(bin/framac-provers.sh)"', text)
 
+    @staticmethod
+    def fenced_commands(text):
+        """(line, command) for each line of a fenced block, a `\\` continuation joined to its line."""
+        out, fenced, cur, start = [], False, None, 0
+        for n, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                fenced, cur = not fenced, None
+                continue
+            if not fenced:
+                continue
+            if cur is None:
+                cur, start = line.strip(), n
+            else:
+                cur += " " + line.strip()
+            if cur.endswith("\\"):
+                cur = cur[:-1].rstrip()
+                continue
+            out.append((start, cur))
+            cur = None
+        return out
+
+    def wp_commands_without_prover(self, text):
+        """A fenced `frama-c ... -wp ...` command runs WP's default prover, Alt-Ergo,
+        whatever the project's list says, unless it has -wp-prover. A command
+        abbreviated with a bare `...` (outside quotes) is not a full command."""
+        hits = []
+        for n, cmd in self.fenced_commands(text):
+            bare = re.sub(r"\"[^\"]*\"|'[^']*'", "", cmd)
+            if re.match(r"(\$ +)?frama-c\s", cmd) and re.search(r"\s-wp(-rte)?(\s|$)", bare) \
+                    and "-wp-prover" not in cmd and not re.search(r"(^|\s)\.\.\.(\s|$)", bare):
+                hits.append(n)
+        return hits
+
+    def test_no_skill_runs_wp_without_the_list(self):
+        """No C skill gives a fenced frama-c -wp command without -wp-prover."""
+        for f in sorted((TEMPLATES / "c").rglob("*.md")):
+            rel = f.relative_to(TEMPLATES).as_posix()
+            if "/getting-better/" in rel or "/frama-c-patches/" in rel:
+                continue
+            self.assertEqual(self.wp_commands_without_prover(f.read_text(errors="replace")), [], rel)
+        # The check sees what it must: the command linux-api gave, and a one-line one.
+        was = ("### Step 3\n```bash\nframa-c -wp -wp-rte -machdep gcc_x86_64 \\\n"
+               '  -cpp-extra-args="-I include ..." \\\n  linux/linux-acsl/<unit>.c\n```\n')
+        self.assertEqual(self.wp_commands_without_prover(was), [3])
+        self.assertEqual(self.wp_commands_without_prover("```\nframa-c -wp f.c\n```\n"), [2])
+        self.assertEqual(self.wp_commands_without_prover(was.replace("  linux/", '  -wp-prover "$(bin/framac-provers.sh)" \\\n  linux/')), [])
+        # Not commands to run as written: prose, an abbreviation, another plugin.
+        for ok in ("frama-c -wp f.c\n", "```\nframa-c -wp ... harness/good.c\n```\n", "```\nframa-c -wp-detect\n```\n",
+                   "```\nstage 1  agent framac-sl -> annotate + frama-c -wp -wp-rte\n```\n"):
+            self.assertEqual(self.wp_commands_without_prover(ok), [], ok)
+
+    def test_no_c_skill_names_cvc5_as_a_prover(self):
+        """The C SDK ships no CVC5: outside dated notes, no C skill lists it among WP's provers."""
+        for f in sorted((TEMPLATES / "c/skills").rglob("*.md")):
+            rel = f.relative_to(TEMPLATES).as_posix()
+            if "/getting-better/" in rel:
+                continue
+            for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                self.assertNotRegex(line, r"(?i)\bcvc5\b", f"{rel}:{n}")
+
 
 if __name__ == "__main__":
     unittest.main()
