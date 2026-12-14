@@ -29,6 +29,11 @@ under that version.
 
 ### Changed
 
+- The prover list of a C project has one source: the `provers` key of
+  `config/auto-wp.json`, printed by the new `bin/framac-provers.sh`. The
+  `bin/framac-*.sh` scripts and the skills read it instead of naming
+  provers; the list is `alt-ergo,z3` as before, and the skills no longer
+  name `cvc5`, which the C SDK does not ship (`design/auto-wp.md` §4.2.3).
 - `make lint` and the CI `lint` job also run mypy, at a pinned version, on
   `auto-wp.py`, the two helpers of the level-1 tests and the three MCP
   adapters of the SDKs (`mypy.ini`).

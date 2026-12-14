@@ -41,7 +41,7 @@ the two confirmed WP defects are in `getting-better/`.
   `framac-coq8` switch (Coq 8.20.1, not Rocq 9.x).
 - **SMT cache masks new Coq scripts** → replay with `-wp-cache none`/`replay`, not a plain run.
 - **Multi-prover scheduling can mask the Coq verdict** — discharge lemmas with `-wp-prover coq`
-  *alone* (or read `-wp-report-json`), not in a combined `alt-ergo,z3,coq` summary.
+  *alone* (or read `-wp-report-json`), not in a combined SMT-plus-`coq` summary (`bin/framac-provers.sh --with coq`).
 - `Require` imports go **inside** `Proof.` (WP regenerates the prelude); audit each `.v` with
   `Print Assumptions` — only definitional axioms + proved upstream lemmas, **0 admits**.
 - `coqc` passing ≠ `coqtop -batch -l` passing: the latter loads module `Top`, so filename-qualified
