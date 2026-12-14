@@ -1907,7 +1907,10 @@ output line, the helper prints `z3,coq`, the README paragraph, the Workshop
 definition unchanged) and in Rust (manifest, README, the skill section);
 the skill's `why3find.json` edit run on the file Creusot 0.15.0 writes; the
 refusal of an unknown value; a project without the keys falls back to
-`alt-ergo,z3`. `tests/c/provers-test.sh` (level 2) runs the measurement.
+`alt-ergo,z3`. `tests/c/provers-test.sh` (level 2) re-runs the `sum.c` rows
+of the measurement; `tests/c/provers-measure.sh` is the script that
+produced every row, the gzip ones on units that are not in the repository
+(`tests.md` §5.9).
 
 Tests (`tests/test_templates.py`, `TestProverList`): the helper's four
 outputs, the fallback without the key, the override, the refusal of a

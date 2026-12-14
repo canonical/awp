@@ -32,6 +32,8 @@ under that version.
   it from each `why3find.json`. Alt-Ergo stays installed in the SDKs, and
   the option makes no legal claim. What it costs is measured in
   `docs/provers.md` (`design/auto-wp.md` §4.2.3; `make test-provers`).
+  The script of that measurement is `tests/c/provers-measure.sh`; its gzip
+  rows used units of a kept campaign that are not in the repository.
 
 ### Changed
 
