@@ -63,7 +63,7 @@ context exercised until a real kernel `\prop` discharges in-situ with its paired
 ```
 frama-c -no-autoload-plugins -load-module $MACSL_CMXS -load-plugin wp \
         -macsl -macsl-list-targets <unit.c> \
-        -wp -wp-rte -wp-prover alt-ergo,z3 -wp-timeout 25
+        -wp -wp-rte -wp-prover "$(bin/framac-provers.sh)" -wp-timeout 25
 ```
 A file-level `//@ happy \prop \name(…) \targets(…) \context(…)[ \secret(…) ];` cannot name function
 params → bind them through a request-scoped global. `\postcond` binds no `\result`.

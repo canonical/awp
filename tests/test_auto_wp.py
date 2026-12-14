@@ -494,6 +494,13 @@ class TestAutoWp(AutoWpTestCase):
                 self.assertEqual(m["auto_wp_version"], VERSION)
                 self.assertEqual(m["driver"], "rmf")
                 self.assertNotIn("fips_level", m)
+                # The prover list (4.2.3): a C project's, as -wp-prover takes it.
+                if lang == "c":
+                    self.assertEqual(m["provers"], "alt-ergo,z3")
+                    r = subprocess.run([str(foo / "bin/framac-provers.sh")], capture_output=True, text=True)
+                    self.assertEqual(r.stdout, "alt-ergo,z3\n", r.stderr)
+                else:
+                    self.assertNotIn("provers", m)
                 self.assertRegex(m["created"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
                 self.assertEqual(m["skills"], sorted(m["skills"]))
                 self.assertEqual(m["commands"], sorted(m["commands"]))
@@ -547,10 +554,10 @@ class TestAutoWp(AutoWpTestCase):
             self.assertTrue(os.path.lexists(d / rel), rel)
             self.assertFalse((d / rel).is_symlink(), rel)
         # bin/ merges the common layer (rmf-lint.sh, preflight.sh and the cc
-        # driver's common scripts) and the C layer (22 and the cc driver's):
+        # driver's common scripts) and the C layer (23 and the cc driver's):
         # 4.1, 4.2.1, cc 10.4.
         self.assertEqual(len(list(d.glob("bin/*.sh"))),
-                         24 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS))
+                         25 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS))
         for name in CC_COMMON_SCRIPTS:
             self.assertEqual((d / "bin" / name).read_bytes(),
                              (TEMPLATES / "common/tools/bin" / name).read_bytes(), name)

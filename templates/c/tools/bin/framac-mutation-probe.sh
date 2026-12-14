@@ -15,13 +15,19 @@ set -uo pipefail
 rel="$1"
 SRC="framac/$rel"
 [ -f "$SRC" ] || { echo "NOFILE"; exit 0; }
+# The project's prover list (config/auto-wp.json); alt-ergo,z3 only when the
+# helper is not there (a script copied out of a project). A list the helper
+# refuses stops the script: it never falls back to other provers.
+PROVERS_SH="$(dirname "$0")/framac-provers.sh"
+if [ -x "$PROVERS_SH" ]; then PROVERS=$("$PROVERS_SH") || exit 2
+else PROVERS="alt-ergo,z3"; fi
 INCS="-Iframac -Iframac/BinarySearch -Iframac/Heap -Iframac/MinMax -Iframac/Mutating -Iframac/Nonmutating -Iframac/Numeric -Iframac/Sorting -Iframac/Stack -include typedefs.h -include size_type_pair.h -include Stack.h"
 
 # Echo "<proved> <total>" for a given .c, or "ERR" if it does not parse/translate.
 wp_counts() {
   local out
   out=$(frama-c -machdep gcc_x86_64 -cpp-extra-args="$INCS" \
-         -wp -wp-rte -wp-prover alt-ergo,z3 -wp-timeout 15 "$1" 2>&1 \
+         -wp -wp-rte -wp-prover "$PROVERS" -wp-timeout 15 "$1" 2>&1 \
         | grep -oE 'Proved goals: +[0-9]+ */ *[0-9]+' | head -1)
   [ -n "$out" ] && echo "$out" | grep -oE '[0-9]+' | paste -sd' ' || echo "ERR"
 }

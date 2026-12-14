@@ -12,7 +12,8 @@
 #   --fct LIST        scope goals to functions LIST            (-wp-fct LIST)
 #   --model M         memory model, e.g. +cast                 (-wp-model M)
 #   --machdep MD      machine model            (default gcc_x86_64)
-#   --prover P        prover set               (default alt-ergo,z3; add ,coq for Coq escalation)
+#   --prover P        prover set               (default: the project's list, bin/framac-provers.sh;
+#                                              `--prover "$(bin/framac-provers.sh --with coq)"` for Coq escalation)
 #   --timeout N       per-goal timeout seconds (default 20)
 #   --cpp "FLAGS"     -I/-D/force-includes, appended to -cpp-extra-args
 #   --switch NAME     eval `opam env --switch=NAME --set-switch` first (e.g. framac-coq8 for Coq)
@@ -21,7 +22,13 @@
 # Prints "SMOKE-PASS N/N" (exit 0) | "SMOKE-FAIL N/M" | "SMOKE-ERROR ..." (exit 1).
 set -uo pipefail
 
-FCT=""; MODEL=""; MACHDEP="gcc_x86_64"; PROVER="alt-ergo,z3"; TIMEOUT="20"
+# The project's prover list (config/auto-wp.json); alt-ergo,z3 only when the
+# helper is not there (a script copied out of a project). A list the helper
+# refuses stops the script: it never falls back to other provers.
+PROVERS_SH="$(dirname "$0")/framac-provers.sh"
+if [ -x "$PROVERS_SH" ]; then PROVER=$("$PROVERS_SH") || { echo "SMOKE-ERROR no usable prover list"; exit 1; }
+else PROVER="alt-ergo,z3"; fi
+FCT=""; MODEL=""; MACHDEP="gcc_x86_64"; TIMEOUT="20"
 CPP=""; SWITCH=""; RTE="-wp-rte"; CACHE=""; FILES=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -34,7 +41,7 @@ while [ $# -gt 0 ]; do
     --switch)  SWITCH="$2"; shift 2;;
     --no-rte)  RTE=""; shift;;
     --cache)   CACHE="$2"; shift 2;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0;;
     --)        shift; while [ $# -gt 0 ]; do FILES+=("$1"); shift; done;;
     -*)        echo "SMOKE-ERROR unknown option $1" >&2; exit 1;;
     *)         FILES+=("$1"); shift;;

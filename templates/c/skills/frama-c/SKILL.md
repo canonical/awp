@@ -310,7 +310,12 @@ callee is in scope, its proven `ensures` must imply the stub.
 
 - `-machdep gcc_x86_64` — the machine model (integer widths, `sizeof`, endianness).
   Overflow bounds depend on it; fix it so re-runs agree.
-- `-wp-prover alt-ergo,z3,cvc5` and `-wp-timeout 10` — prover set and per-goal timeout.
+- `-wp-prover "$(bin/framac-provers.sh)"` and `-wp-timeout 10` — prover set and per-goal timeout.
+  The prover set is **the project's prover list**: it is fixed when the project is generated
+  (`provers` in `config/auto-wp.json`; `alt-ergo,z3` when the key is absent) and
+  `bin/framac-provers.sh` prints it. Never write a literal list in a command, a script or a
+  report: every verdict of a campaign must come from the same provers. For the Coq
+  escalation, `bin/framac-provers.sh --with coq` appends `coq` when the list lacks it.
   A goal that only closes at a longer timeout is a probe finding, not a silent win.
 - `-wp-rte` — add runtime-error goals (above).
 - `-eva` — the abstract-interpretation plugin; whole-program, automatic, sound but

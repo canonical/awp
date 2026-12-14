@@ -96,6 +96,13 @@ REUSED_DIRS = [".claude", ".opencode", ".workshop"]
 IGNORED_COPIES = ("*~", "__pycache__", "*.pyc", "*.pyo")
 
 WORKSHOP_NAME = "autowp"
+# The prover list of a C project, the `provers` key of config/auto-wp.json
+# (4.2.3): the one place the list is written, read by bin/framac-provers.sh
+# and, through it, by every bin/framac-*.sh script. A project without the
+# key (generated before 0.12.0) gets the same list from the script. A Rust
+# project has no key: Creusot's provers are in each crate's why3find.json,
+# which `cargo creusot new` writes during the campaign.
+C_PROVERS = "alt-ergo,z3"
 
 # The README of a cc project (cc driver spec 11.3): {{DRIVER_LINE}} and
 # {{CC_NOTE}}, which follows it on line 3; empty under the other drivers.
@@ -341,6 +348,8 @@ class Run:
             "skills": skills,
             "commands": commands,
         }
+        if self.language == "c":
+            manifest["provers"] = C_PROVERS
         if self.driver == "fips":
             manifest["fips_level"] = self.level
         if self.harness == LOCAL_INFERENCE_HARNESS:

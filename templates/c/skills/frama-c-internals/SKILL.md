@@ -118,7 +118,7 @@ cd framac-src
 eval $(opam env --switch=framac-coq8 --set-switch)
 dune exec --root . -- frama-c -version             # builds kernel+WP, sets runtime env (32.1)
 # edit src/plugins/wp/*.ml, then RELINK the plugin (see below), then:
-dune exec --root . -- frama-c -wp -wp-rte -wp-prover alt-ergo,z3 <file.c>
+dune exec --root . -- frama-c -wp -wp-rte -wp-prover <the project's prover list> <file.c>   # bin/framac-provers.sh prints it
 ```
 - **A WP `.ml` edit needs `dune build @install` to take effect — `dune exec frama-c` alone runs the
   STALE plugin** ([[framac-dev-plugin-relink]]). WP is a *dynamically-loaded* plugin: the boot exe

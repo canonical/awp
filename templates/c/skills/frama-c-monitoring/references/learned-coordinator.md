@@ -42,7 +42,7 @@ this file at delegation time.
      the SPEC the issue and route it (see the dedicated entry below), never escalate to Coq and
      never record "unprovable / not addressable." Escalating a non-entailed goal to Coq is a
      category error that wastes the budget and can never succeed.
-  1. **Recognize the trigger (case a only).** A residual VC that survives `-wp-prover alt-ergo,z3`,
+  1. **Recognize the trigger (case a only).** A residual VC that survives the project's prover list (`bin/framac-provers.sh`),
      is entailed, and needs **induction or non-linear reasoning** (a recursive-`logic`-function
      consequence, a greatest/maximality quantifier over a variable divisor, a divisibility/order
      fact). Loop preservation, RTE, and range goals are NOT escalation candidates — re-triage them

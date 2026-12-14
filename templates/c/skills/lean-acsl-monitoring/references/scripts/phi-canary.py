@@ -265,6 +265,15 @@ int recv_res(unsigned size, unsigned len, unsigned max)
 ]
 
 
+def provers():
+    """The project's prover list: bin/framac-provers.sh of the project that
+    holds the overlay; alt-ergo,z3 only when that script is not there."""
+    helper = os.path.join(ROOT, "bin/framac-provers.sh")
+    if not os.access(helper, os.X_OK):
+        return "alt-ergo,z3"
+    return subprocess.check_output([helper], text=True).strip()
+
+
 def cmd_make(out):
     pk = os.path.join(out, "packet"); os.makedirs(pk, exist_ok=True)
     order = list(range(len(CASES))); random.SystemRandom().shuffle(order)
@@ -278,7 +287,7 @@ def cmd_make(out):
             rc = subprocess.call([os.environ.get("FRAMA_C", "frama-c"), "-machdep",
                                   os.environ.get("FRAMA_C_MACHDEP", "gcc_x86_32"),
                                   "-kernel-warn-key", "typing:implicit-function-declaration=error",
-                                  f, "-wp", "-wp-rte", "-wp-prover", "alt-ergo,z3", "-wp-timeout", "10",
+                                  f, "-wp", "-wp-rte", "-wp-prover", provers(), "-wp-timeout", "10",
                                   "-wp-par", "2"], stdout=lg, stderr=subprocess.STDOUT)
         m = re.search(r"Proved goals:\s+(\d+)\s*/\s*(\d+)", open(log).read())
         green = rc == 0 and m and m.group(1) == m.group(2) and int(m.group(2)) > 0
