@@ -10,6 +10,13 @@ under that version.
 
 ## [Unreleased]
 
+### Added
+
+- `examples/mini-c/`: a five-minute walkthrough without a campaign. A small
+  C function, its hand-written ACSL contract, the WP report of one real
+  `make e2e` run (17/17 goals) and two mutants the contract rejects (14/17,
+  16/17). `tests/test_examples.py` keeps it in step with `tests/e2e/`.
+
 ### Changed
 
 - Every change, the maintainers' included, reaches `main` through a pull

@@ -1,0 +1,85 @@
+[kernel] Parsing e2e/mutant-bound.c (with preprocessing)
+[wp] Running WP plugin...
+[rte:annot] annotating function array_sum
+[wp] 15 goals scheduled
+[wp] [Timeout] typed_array_sum_assert_rte_mem_access (Qed 15ms) (Alt-Ergo)
+[wp] [Timeout] typed_array_sum_loop_invariant_preserved (Qed 23ms) (Alt-Ergo)
+[wp] [Timeout] typed_array_sum_assert_rte_signed_overflow_2 (Qed 16ms) (Alt-Ergo)
+[wp] Proved goals:   14 / 17
+  Terminating:       1
+  Unreachable:       1
+  Qed:               8 (6ms-8ms-23ms)
+  Alt-Ergo 2.5.4:    4 (51ms-65ms-88ms)
+  Timeout:           3
+[report] Computing properties status...
+
+--------------------------------------------------------------------------------
+--- Properties of Function 'array_sum'
+--------------------------------------------------------------------------------
+
+[ Partial ] Post-condition (file e2e/mutant-bound.c, line 18)
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[  Valid  ] Exit-condition (generated)
+            by Unreachable Annotations.
+[ Partial ] Termination-condition (generated)
+            By Trivial Termination, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[ Partial ] Loop assigns (file e2e/mutant-bound.c, line 26)
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[ Partial ] Assigns nothing
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[ Partial ] Loop variant at loop (file e2e/mutant-bound.c, line 29)
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[    -    ] Invariant (file e2e/mutant-bound.c, line 23)
+            tried with Wp.typed.
+[ Partial ] Invariant (file e2e/mutant-bound.c, line 24)
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[ Partial ] Invariant (file e2e/mutant-bound.c, line 25)
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[    -    ] Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+            tried with Wp.typed.
+[ Partial ] Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+[    -    ] Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+            tried with Wp.typed.
+[ Partial ] Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 29)
+            By Wp.typed, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+[ Partial ] Default behavior
+            By Frama-C kernel, with pending:
+             - Invariant (file e2e/mutant-bound.c, line 23)
+             - Assertion 'rte,mem_access' (file e2e/mutant-bound.c, line 30)
+             - Assertion 'rte,signed_overflow' (file e2e/mutant-bound.c, line 30)
+
+--------------------------------------------------------------------------------
+--- Status Report Summary
+--------------------------------------------------------------------------------
+     1 Completely validated
+    10 Locally validated
+     3 To be validated
+    14 Total
+--------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ tests/
 ├── test_templates.py        level 1: template checks T1–T22 (§3.2)
 ├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
 ├── test_docs.py             level 1: links of README.md and docs/, the glossary, the release notes
+├── test_examples.py         level 1: examples/mini-c/ matches tests/e2e/ (§2, "e2e")
 ├── requirements.txt         the one test-only dependency (PyYAML)
 ├── fixtures/                captured transcripts the cc driver's tests replay
 ├── lib/
@@ -68,6 +69,18 @@ E2E.3 every goal of `sum.c` is proved, E2E.4 and E2E.5 the mutants
 in the ACSL) are not. The image is pinned by digest and is the stock
 Frama-C, not the patched SDK, so the identity gate of the cc driver is
 not exercised. The WP reports are uploaded when the job fails.
+
+`examples/mini-c/` is a walkthrough of this check for a reader without a
+harness account: `sum.orig.c` (the unit without its ACSL), `sum.c`, the two
+mutants, and under `out/` the smoke logs and WP reports of one real run
+(17/17 goals for `sum.c`, 14/17 and 16/17 for the mutants). Its README says
+that the contract is hand-written. `tests/test_examples.py` (level 1, no
+prover) keeps it in step with the job: `sum.c` is byte-equal to
+`tests/e2e/sum.c`, each mutant is the substitution of the matching `mutate`
+line of `run.sh`, `sum.orig.c` is `sum.c` minus its `/*@ … */` comments,
+the directory holds no other file, and the figures the README quotes are
+those of the reports. A change to `tests/e2e/sum.c` or to a mutant
+regenerates the directory from a new run of `make e2e`.
 
 **Cost.** Levels 3 and 4 run on the same harness session as the host (a
 Claude subscription, or the provider account behind OpenCode), and share its

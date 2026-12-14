@@ -1,0 +1,50 @@
+[kernel] Parsing e2e/sum.c (with preprocessing)
+[wp] Running WP plugin...
+[rte:annot] annotating function array_sum
+[wp] 15 goals scheduled
+[wp] Proved goals:   17 / 17
+  Terminating:       1
+  Unreachable:       1
+  Qed:               9 (5ms-6ms-18ms)
+  Alt-Ergo 2.5.4:    6 (35ms-55ms-87ms)
+[report] Computing properties status...
+
+--------------------------------------------------------------------------------
+--- Properties of Function 'array_sum'
+--------------------------------------------------------------------------------
+
+[  Valid  ] Post-condition (file e2e/sum.c, line 18)
+            by Wp.typed.
+[  Valid  ] Exit-condition (generated)
+            by Unreachable Annotations.
+[  Valid  ] Termination-condition (generated)
+            by Trivial Termination.
+[  Valid  ] Loop assigns (file e2e/sum.c, line 26)
+            by Wp.typed.
+[  Valid  ] Assigns nothing
+            by Wp.typed.
+[  Valid  ] Loop variant at loop (file e2e/sum.c, line 29)
+            by Wp.typed.
+[  Valid  ] Invariant (file e2e/sum.c, line 23)
+            by Wp.typed.
+[  Valid  ] Invariant (file e2e/sum.c, line 24)
+            by Wp.typed.
+[  Valid  ] Invariant (file e2e/sum.c, line 25)
+            by Wp.typed.
+[  Valid  ] Assertion 'rte,mem_access' (file e2e/sum.c, line 30)
+            by Wp.typed.
+[  Valid  ] Assertion 'rte,signed_overflow' (file e2e/sum.c, line 30)
+            by Wp.typed.
+[  Valid  ] Assertion 'rte,signed_overflow' (file e2e/sum.c, line 30)
+            by Wp.typed.
+[  Valid  ] Assertion 'rte,signed_overflow' (file e2e/sum.c, line 29)
+            by Wp.typed.
+[  Valid  ] Default behavior
+            by Frama-C kernel.
+
+--------------------------------------------------------------------------------
+--- Status Report Summary
+--------------------------------------------------------------------------------
+    14 Completely validated
+    14 Total
+--------------------------------------------------------------------------------
