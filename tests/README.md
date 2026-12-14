@@ -80,6 +80,9 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
     only enabled mode; persisted credentials remain gated on Route A.
 - `test_harness.py` — fail-closed selection, prompt matching, OpenCode WAL
   transcripts, private-server configuration and the shared watchdog lifecycle.
+- `test_docs.py` — the local links of the README and `docs/` resolve, the
+  glossary holds its terms, and `design/release-notes/v*.md` is the
+  matching section of `CHANGELOG.md`.
 - `c/` and `rust/` — the container tests for each language; see their
   README files.
 - `out/` — logs written by the `make` targets. `make clean` removes it.

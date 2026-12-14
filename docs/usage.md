@@ -37,7 +37,7 @@ sudo snap install --classic workshop
 
 Clone the awp repo:
 ```bash
-git clone git@github.com:canonical/awp.git
+git clone https://github.com/canonical/awp.git
 cd awp/
 # create a directory named `gzip-1.15-analyze` (or any other name) to analyze a C program
 # and install harness opencode (could be also claude|copilot|none)
@@ -119,6 +119,23 @@ there again. Pass `--no-byobu` to skip that configuration; `workshop shell`
 then opens a plain shell and you manage `tmux` yourself. `--no-byobu` removes
 the `setup-project` hook that configures byobu, so under `--local-inference`
 that hook is recreated carrying only the configuration writer.
+
+## Platforms
+
+Workshop runs on Linux only. What is tested where:
+
+| Platform | State |
+|---|---|
+| amd64 Linux with snapd, LXD and Workshop | The tested route: the container tests and the campaigns run there, and the SDK Store has the amd64 SDKs (channel `latest/edge`). |
+| arm64 Linux | The four SDKs are built for arm64 in CI (`.github/workflows/sdks.yml`), and the SDK Store lists arm64 revisions on `latest/edge` for both bases (`sdk info <name> --arch arm64`, seen 2026-12-14). They have not been tested in an arm64 machine, and no generated project has been launched on one: treat arm64 as untested. [`sdks/README.md`](../sdks/README.md) ("arm64") and the generated READMEs still describe the earlier state, in which an arm64 host had to build the SDKs. |
+| macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)): designed, not yet run. Copy the project into the VM; do not use `multipass mount`. |
+| Stock GitHub runners | `ubuntu-24.04` runs the level-1 tests, the linters and the end-to-end job (`.github/workflows/e2e.yml`: a generated project proves a small C file with the stock Frama-C image, without LXD). The SDK workflow builds the SDKs there with LXD, on `ubuntu-24.04` and `ubuntu-24.04-arm`. |
+
+A generated project can also run in a plain LXD container, without
+Workshop and the SDKs (way C of its README). There is no OCI image or
+devcontainer of the toolchain; `make e2e` (docker, podman or bubblewrap)
+runs one smoke proof without LXD, with the stock Frama-C, not the patched
+one of the campaigns.
 
 ## The generated directory
 
