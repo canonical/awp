@@ -19,7 +19,17 @@ on:
         default: "amd64 arm64"
   push:
     branches: [main]
-    paths: ["sdks/**", "templates/c/tools/**", ".github/workflows/sdks.yml"]
+    # Documentation alone builds nothing: a push whose only changes under
+    # these paths are the notes of the patch directory or a README does not
+    # start the 16 jobs (a `!` pattern placed after the positive ones wins
+    # for the files it matches). The .md files an SDK ships still build:
+    # files/share/licenses/**/LICENSE.md and mcp/MANIFEST.md.
+    paths:
+      - "sdks/**"
+      - "templates/c/tools/**"
+      - ".github/workflows/sdks.yml"
+      - "!templates/c/tools/**/*.md"
+      - "!sdks/**/README.md"
 
 permissions:
   contents: read

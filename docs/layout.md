@@ -42,4 +42,5 @@ Three directories have similar names and unrelated contents:
 - [`design/cc-driver-impl.md`](../design/cc-driver-impl.md): the `cc` driver (cleanroom, Lean model, WP enforcement, a simulated CC:2022 EAL7-ready evaluation, no certificate), version 1
 - [`design/fips-corpus-spec.md`](../design/fips-corpus-spec.md): the FIPS 140-3 corpus `specs/` and the `src:<DOC>:<LOC>` citations;
   [`design/reviews/fips-corpus-evaluation.md`](../design/reviews/fips-corpus-evaluation.md): how well the framework digests it
+- [`design/frama-c-upstream/`](../design/frama-c-upstream/README.md): draft reports to Frama-C for the patches the C toolchain carries (none filed)
 - [`design/`](../design/): all of them, with review reports (`design/reviews/`); `design/release-notes/` holds the notes of each GitHub Release

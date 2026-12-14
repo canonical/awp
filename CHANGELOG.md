@@ -36,6 +36,17 @@ under that version.
   and `design/reviews/` the external review these changes answer
   (`gemini-review.md`) with its plan (`gemini-plan.md`).
 
+### Fixed
+
+- Frama-C patch tracking: the table of
+  `templates/c/tools/frama-c-patches/README.md` gains the columns
+  *upstream reference* and *drop when*, lists the three unnumbered
+  directories, and names the Alt-Ergo the SDK pins (2.6.4, not 2.6.3).
+  `design/frama-c-upstream/` holds a draft report for each patch, with a
+  reproducer run on the stock Frama-C 32.1; 0009 to 0011 are soundness
+  defects. None is filed. A push that changes only the notes of the
+  patch directory or an SDK README no longer starts the SDK builds.
+
 ## [0.11.0] - 2026-12-13
 
 Changes made in answer to an external review of the repository.
