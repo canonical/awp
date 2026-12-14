@@ -409,7 +409,7 @@ class Run:
         language layer's files are added to the common layer's and replace
         those with the same name. A file entry is the language layer's.
         """
-        chosen = {}  # entry name -> its entries, one per layer that has it
+        chosen: dict[str, list[Path]] = {}  # entry name -> its entries, one per layer that has it
         for layer in self.layers:
             src = layer / "tools"
             if src.is_dir():
