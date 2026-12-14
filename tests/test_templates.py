@@ -7007,11 +7007,15 @@ class TestProverList(unittest.TestCase):
     def wp_commands_without_prover(self, text):
         """A fenced `frama-c ... -wp ...` command runs WP's default prover, Alt-Ergo,
         whatever the project's list says, unless it has -wp-prover. A command
-        abbreviated with a bare `...` (outside quotes) is not a full command."""
+        abbreviated with a bare `...` (outside quotes) is not a full command.
+        `frama-c` counts wherever a command can start: at the start of the line,
+        after `;`, `&`, `|` or `(`, and after any word (`cd d && frama-c`,
+        `dune exec -- frama-c`, `eval frama-c`). Only `+ frama-c` does not: it
+        is how the pipeline diagrams write "annotate + frama-c -wp"."""
         hits = []
         for n, cmd in self.fenced_commands(text):
             bare = re.sub(r"\"[^\"]*\"|'[^']*'", "", cmd)
-            if re.match(r"(\$ +)?frama-c\s", cmd) and re.search(r"\s-wp(-rte)?(\s|$)", bare) \
+            if re.search(r"(^|[;&|(]|(?<![+\s])\s+)frama-c\s", cmd) and re.search(r"\s-wp(-rte)?(\s|$)", bare) \
                     and "-wp-prover" not in cmd and not re.search(r"(^|\s)\.\.\.(\s|$)", bare):
                 hits.append(n)
         return hits
@@ -7028,6 +7032,13 @@ class TestProverList(unittest.TestCase):
                '  -cpp-extra-args="-I include ..." \\\n  linux/linux-acsl/<unit>.c\n```\n')
         self.assertEqual(self.wp_commands_without_prover(was), [3])
         self.assertEqual(self.wp_commands_without_prover("```\nframa-c -wp f.c\n```\n"), [2])
+        # frama-c is not always the first word of the command.
+        for hit in ("cd repo && frama-c -wp f.c", "dune exec --root . -- frama-c -wp f.c", "eval frama-c -wp f.c",
+                    "$ frama-c -wp f.c", "make -C repo; frama-c -wp-rte -wp f.c", "(cd repo &&frama-c -wp f.c)"):
+            self.assertEqual(self.wp_commands_without_prover(f"```\n{hit}\n```\n"), [2], hit)
+        for ok in ('cd repo && frama-c -wp -wp-prover "$(bin/framac-provers.sh)" f.c',
+                   "dune exec --root . -- frama-c -wp -wp-rte -wp-prover alt-ergo,z3 f.c"):
+            self.assertEqual(self.wp_commands_without_prover(f"```\n{ok}\n```\n"), [], ok)
         self.assertEqual(self.wp_commands_without_prover(was.replace("  linux/", '  -wp-prover "$(bin/framac-provers.sh)" \\\n  linux/')), [])
         # Not commands to run as written: prose, an abbreviation, another plugin.
         for ok in ("frama-c -wp f.c\n", "```\nframa-c -wp ... harness/good.c\n```\n", "```\nframa-c -wp-detect\n```\n",
