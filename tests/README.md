@@ -25,6 +25,7 @@ From the repository root:
 python3 -m pip install -r tests/requirements.txt
 make test            # level 1, JOBS processes (default: every CPU)
 make test-l2         # level 2, C and Rust (or test-c-l2, test-rust-l2)
+make test-c-mount-l2 # level 2, C: bin/launch_lxc.sh and its mounted project
 make check-scripts   # bash -n and shellcheck on every script
 make lint            # check-scripts, then ruff (tests/requirements-lint.txt)
 make help            # every target
@@ -68,7 +69,8 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
   them, and the figures its README quotes from the reports of one real run.
 - `lib/` — shell helpers sourced by the container tests:
   - `lxc.sh` — LXD setup and container handling (pool, bridge, launch,
-    copy, exec, push, cleanup) and the PASS/FAIL reporting;
+    copy, exec, push, cleanup), the PASS/FAIL reporting, and the mount
+    round trip of the two checks that mount a host directory;
   - `secret.sh` — moves the harness credential into a container
     (`tests.md` §7);
   - `harness.sh` — starts the agent harness in `tmux` in a container and
@@ -101,6 +103,10 @@ The container tests create only objects named `autowp*`:
 - test containers `autowp-*`, deleted at the end of each script unless
   `KEEP=1` is set.
 
+`c/mount-test.sh` runs the generated `bin/launch_lxc.sh`, which launches
+its container with the default profile: that one container, also named
+`autowp-*`, is on the default profile's pool.
+
 They never change other containers, networks, profiles or pools. `make
 clean-lxc` deletes leftover test containers and keeps the two bases.
 Override the defaults with `AUTOWP_POOL`, `AUTOWP_NET` and `IMAGE`
@@ -128,3 +134,18 @@ copy the project into the container instead of mounting it, and use
 `~/remote.git` as the checkpoint remote instead of `~/foobar.git`, so that a
 test run never writes into a host directory. Level 2 checks that the
 in-container block of the C README starts with the lines it runs (C2.2).
+
+Two checks mount on purpose, because that is the path users take and a copy
+hides ownership problems. Both mount a project the test generated under
+`~/.awp/`, never the checkout:
+
+- **W.5**, in the Workshop mode of the campaign tests (run it without a
+  token with `WORKSHOP=1 SETUP_ONLY=1 tests/c/gzip-test.sh`): the `workshop`
+  user creates and commits a file under `/project`, and on the host the file
+  and the commit must belong to the user who launched the workshop.
+- **C2.9 and C2.10**, `c/mount-test.sh` (`make test-c-mount-l2`): the
+  generated `bin/launch_lxc.sh` itself, with its `shift=true` mount, then
+  the same round trip. They SKIP with LXD's reason when LXD refuses the
+  shift.
+
+Neither is in CI, like all of level 2: run them by hand.

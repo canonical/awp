@@ -9,6 +9,7 @@
 #   containers  autowp_launch_fresh, autowp_copy_snapshot, autowp_register,
 #               autowp_wait_ready, autowp_egress_check, autowp_cleanup (trap)
 #   in-guest    autowp_exec_root, autowp_exec_user, autowp_push, autowp_push_project
+#   mounts      autowp_mount_roundtrip (the only checks that mount a host directory)
 #
 # Environment:
 #   KEEP=1             keep the containers this script created
@@ -289,4 +290,54 @@ autowp_manifest() {
     for n in "$@"; do prune="$prune -path ./$n -prune -o"; done
     autowp_exec_user "$c" "cd $dir && find . $prune -printf '%y %m %p -> %l\n' | LC_ALL=C sort \
         && find . $prune -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum"
+}
+
+# --- a mounted project (tests.md 3.1, "Mounting on purpose") ---------------
+
+# autowp_mount_roundtrip <id> <container> <guest-dir> <host-dir>: the project
+# is a host directory mounted in the guest, as the generated READMEs set it
+# up (W.5 in a workshop, C2.10 after bin/launch_lxc.sh). The guest's user
+# creates and commits a file in it; on the host the file, the commit object
+# and everything else in the project must belong to the user running the
+# test, and the host's git must read the commit. The guest then takes the
+# commit back (the file is deleted, HEAD is where it was). <host-dir> must be
+# a directory the test owns: this is the one place where a test lets a guest
+# write on the host.
+autowp_mount_roundtrip() {
+    local id=$1 c=$2 gdir=$3 hdir=$4 f=.autowp-mount-check
+    local me before out head owner obj stray undo
+    me=$(id -u):$(id -g)
+    before=$(git -C "$hdir" rev-parse HEAD 2>/dev/null) \
+        || { fail "$id" "$hdir is not a git work tree with a commit, on the host"; return 0; }
+    undo="cd '$gdir' && { git reset -q --hard $before; rm -f $f; }"
+    if ! out=$(autowp_exec_user "$c" "set -e; cd '$gdir'; echo mount-check > $f; git add -f $f
+            git -c user.name=autowp-test -c user.email=autowp-test@localhost commit -q --no-verify -m 'autowp: mount check' -- $f
+            git rev-parse HEAD" 2>&1); then
+        fail "$id" "the $AUTOWP_USER user could not create and commit a file in $gdir: $(tail -3 <<<"$out" | tr '\n' ' ')"
+        autowp_exec_user "$c" "$undo" >/dev/null 2>&1 || true
+        return 0
+    fi
+    head=$(tail -1 <<<"$out")
+    owner=$(stat -c '%u:%g' "$hdir/$f" 2>/dev/null || echo missing)
+    obj=$(stat -c '%u:%g' "$hdir/.git/objects/${head:0:2}/${head:2}" 2>/dev/null || echo missing)
+    stray=$(find "$hdir" -xdev \( ! -uid "${me%:*}" -o ! -gid "${me#*:}" \) -print -quit 2>/dev/null || true)
+    if [ "$owner" != "$me" ]; then
+        fail "$id" "on the host, $hdir/$f belongs to $owner, not to $me ($(id -un)): the mount does not map the guest's $AUTOWP_USER user to the host user"
+    elif [ "$obj" != "$me" ]; then
+        fail "$id" "on the host, the commit object $head belongs to $obj, not to $me"
+    elif [ -n "$stray" ]; then
+        fail "$id" "on the host, $stray does not belong to $me"
+    elif [ "$(git -C "$hdir" rev-parse HEAD 2>&1)" != "$head" ] \
+            || [ "$(git -C "$hdir" cat-file -t "$head" 2>&1)" != commit ]; then
+        fail "$id" "the host's git does not read the guest's commit $head: $(git -C "$hdir" rev-parse HEAD 2>&1 | tail -1)"
+    elif ! out=$(autowp_exec_user "$c" "$undo" 2>&1); then
+        fail "$id" "the $AUTOWP_USER user could not delete the file and take the commit back: $(tail -2 <<<"$out" | tr '\n' ' ')"
+    elif [ -e "$hdir/$f" ] || [ "$(git -C "$hdir" rev-parse HEAD 2>&1)" != "$before" ]; then
+        fail "$id" "after the guest deleted it, $hdir/$f is still there or HEAD is not $before"
+    else
+        pass "$id"
+        info "$id" "$gdir is $hdir: file and commit owned by $me on the host, deleted again from the guest"
+        return 0
+    fi
+    autowp_exec_user "$c" "$undo" >/dev/null 2>&1 || true
 }

@@ -117,7 +117,9 @@ Two modes, sharing the steps and the checks:
   `tests/lib/workshop.sh` (W.1 the generated definition lists `creusot`,
   `rocq`, `lean`, `project-autowp-packages`; W.2 launch and `ready`), and
   W.3 checks that `cargo creusot version` is 0.15 and `CREUSOT_SDK_SRC` is
-  under `/opt/creusot/`. `WORKSHOP_BASE`, `WORKSHOP_TRY`, `WORKSHOP_DIR` and
+  under `/opt/creusot/`. W.5 (shared, `tests.md` §3.1) checks that what the
+  `workshop` user writes under `/project` belongs to the host user.
+  `WORKSHOP_BASE`, `WORKSHOP_TRY`, `WORKSHOP_DIR` and
   `KEEP` work as for gzip.
 
 In both, the checkpoint remote is `~/remote.git`, and the test builds sudo-rs
@@ -126,7 +128,7 @@ apart from one caused by the overlay. It builds a throwaway copy
 (`/tmp/sudors-baseline`), not `sudo-rs/` itself: the `creusot` SDK sets a
 global `[patch]` for `creusot-std`, and with it any `cargo` command in the
 crate appends `[[patch.unused]]` to `Cargo.lock` (seen 2026-11-06, §7).
-`SETUP_ONLY=1` stops after S.0 (and W.1–W.3), without the token.
+`SETUP_ONLY=1` stops after S.0 (and W.1–W.3, W.5), without the token.
 
 ## 5. Checks
 

@@ -26,7 +26,7 @@ CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/
               templates/c/tools/bin/framac-identity.sh
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 
-.PHONY: help test test-l2 test-c-l2 test-rust-l2 check-scripts lint e2e sdk-check-tools \
+.PHONY: help test test-l2 test-c-l2 test-c-mount-l2 test-rust-l2 check-scripts lint e2e sdk-check-tools \
         provision-c provision-rust identity-c smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
         smoke-rust sudo-rs-rust sudo-rs-rust-ws workspace-rust \
         sdk-lean sdk-rocq sdk-framac sdk-creusot test-sdks clean clean-lxc
@@ -58,6 +58,9 @@ test-l2: ## Level 2: C and Rust install tests in fresh LXD containers (minutes)
 
 test-c-l2: | $(OUT) ## Level 2, C: tests/c/install-test.sh
 	tests/c/install-test.sh 2>&1 | tee $(OUT)/c-install-$(STAMP).log
+
+test-c-mount-l2: | $(OUT) ## Level 2, C: bin/launch_lxc.sh and its mounted project (by hand, minutes)
+	tests/c/mount-test.sh 2>&1 | tee $(OUT)/c-mount-$(STAMP).log
 
 test-rust-l2: | $(OUT) ## Level 2, Rust: tests/rust/install-test.sh
 	tests/rust/install-test.sh 2>&1 | tee $(OUT)/rust-install-$(STAMP).log
