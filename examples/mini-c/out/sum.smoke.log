@@ -1,0 +1,3 @@
++ frama-c -wp -machdep gcc_x86_64 -wp-prover alt-ergo -wp-timeout 20 -wp-rte e2e/sum.c
+[wp] Proved goals:   17 / 17
+SMOKE-PASS 17/17

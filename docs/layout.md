@@ -13,7 +13,7 @@ Back to the [README](../README.md).
 | `design/` | The specifications |
 | `docs/` | The user documentation linked from the README, with a [glossary](glossary.md) |
 | `bin/` | Maintainer scripts: download the SDKs a CI run built |
-| `examples/` | Reports of earlier campaigns (`rmf`, `fips`) |
+| `examples/` | Reports of earlier campaigns (`rmf`, `fips`), and `mini-c`: a five-minute walkthrough of one hand-written contract, its proof and two refuted mutants |
 
 ## `design/`, `specs/` and `cc-specs/`
 

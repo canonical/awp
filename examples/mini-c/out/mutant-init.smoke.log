@@ -1,0 +1,3 @@
++ frama-c -wp -machdep gcc_x86_64 -wp-prover alt-ergo -wp-timeout 20 -wp-rte e2e/mutant-init.c
+[wp] Proved goals:   16 / 17
+SMOKE-FAIL 16/17
