@@ -76,7 +76,8 @@ both: `.github/workflows/sdks.yml` packs every platform on a GitHub runner of
 its own architecture (`ubuntu-24.04` for `noble` and `resolute`,
 `ubuntu-24.04-arm` for the arm64 ones), by hand (choosing SDKs and
 architectures) or on a push to `main` that touches `sdks/` or
-`templates/c/tools/`, and keeps each `.sdk` as a workflow artifact for 30
+`templates/c/tools/` (a push that changes only a `README.md` under `sdks/`
+or `*.md` notes under `templates/c/tools/` starts nothing), and keeps each `.sdk` as a workflow artifact for 30
 days. Nothing is uploaded. `bin/download-sdk-from-github.sh RUN_ID`
 downloads every `.sdk` of a run, one after the other, into the current
 directory (it needs a GitHub token in `GITHUB_TOKEN`, and about 10 GiB of

@@ -122,6 +122,53 @@ class TestTemplates(unittest.TestCase):
                 self.assertTrue(1 <= len(data["description"]) <= 1024)
         self.assertEqual(list(TEMPLATES.glob("**/.github/hooks")), [])
 
+    def test_frama_c_patch_tracking(self):
+        """Every patch has a row with the upstream columns and a draft report
+        (design/frama-c-upstream/); the SDK workflow ignores notes."""
+        patches = TEMPLATES / "c/tools/frama-c-patches"
+        drafts = REPO / "design/frama-c-upstream"
+        readme = (patches / "README.md").read_text()
+        rows = [[c.strip() for c in line.strip().strip("|").split(" | ")]
+                for line in readme.splitlines() if re.match(r"\| 00\d\d \|", line)]
+        header = next(line for line in readme.splitlines() if line.startswith("| # | file |"))
+        self.assertTrue(header.rstrip().endswith("| upstream status | upstream reference | drop when |"), header)
+        numbered = sorted(p.name for p in patches.glob("0*.patch"))
+        self.assertEqual(sorted(r[1].strip("`") for r in rows), numbered)
+        index = (drafts / "README.md").read_text()
+        self.assertIn("None is filed", index)
+        for r in rows:
+            with self.subTest(patch=r[0]):
+                self.assertEqual(len(r), 7, r)
+                # '-' until a report is filed, then its URL.
+                self.assertRegex(r[5], r"^(-|https://\S+)$")
+                self.assertTrue(r[6])
+                self.assertTrue((drafts / f"{r[0]}.md").is_file())
+                self.assertIn(f"]({r[0]}.md)", index)
+        unnumbered = sorted(d.name for d in patches.iterdir() if d.is_dir())
+        for name in unnumbered:
+            with self.subTest(directory=name):
+                self.assertIn(f"| `{name}/` |", readme)
+        for name in ("cabs2cil-c23-auto", "wp-cbits-bound-lemmas"):
+            self.assertTrue((drafts / f"{name}.md").is_file())
+        # A draft says how it was checked and never claims to be filed.
+        for d in drafts.glob("*.md"):
+            if d.name != "README.md":
+                with self.subTest(draft=d.name):
+                    text = d.read_text()
+                    self.assertIn("**Status:** draft. Not filed", text)
+                    self.assertIn("## Observed on stock 32.1", text)
+        # The pinned version is the SDK's.
+        sdk = (REPO / "sdks/frama-c-sdk/sdkcraft.yaml").read_text()
+        pinned = re.search(r"alt-ergo\.(\d+\.\d+\.\d+)", sdk).group(1)
+        section = readme.split("## Pinned version")[1].split("## Patches")[0]
+        self.assertIn(f"Alt-Ergo {pinned}", section)
+        # A notes-only push does not start the SDK builds; the README is not stamped.
+        paths = yaml.safe_load((REPO / ".github/workflows/sdks.yml").read_text())[True]["push"]["paths"]
+        self.assertIn("templates/c/tools/**", paths)
+        self.assertGreater(paths.index("!templates/c/tools/**/*.md"), paths.index("templates/c/tools/**"))
+        stamp = (TEMPLATES / "c/tools/bin/framac-identity.sh").read_text()
+        self.assertNotIn("README", stamp.split("sha256sum apply.sh")[1].split("\n\n")[0][:400])
+
     # T1
     def test_T1_no_repo_root_creusot_sl(self):
         pat = re.compile(r"repo-root\s*\\?[`'\"]?\s*creusot-sl\.md")
