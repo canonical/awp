@@ -299,17 +299,25 @@ autowp_manifest() {
 # up (W.5 in a workshop, C2.10 after bin/launch_lxc.sh). The guest's user
 # creates and commits a file in it; on the host the file, the commit object
 # and everything else in the project must belong to the user running the
-# test, and the host's git must read the commit. The guest then takes the
-# commit back (the file is deleted, HEAD is where it was). <host-dir> must be
-# a directory the test owns: this is the one place where a test lets a guest
-# write on the host.
+# test, and the host's git must read the commit. The guest then takes its
+# own commit and file back and nothing else: HEAD is where it was, and
+# `git status --short` is what it was, so the edits the test made before
+# (ws_adapt: tracked files, not committed) are still in the work tree. Never
+# `git reset --hard` here: the launched workshop would no longer match the
+# definition on disk. <host-dir> must be a directory the test owns: this is
+# the one place where a test lets a guest write on the host.
+autowp_mount_status() { git --no-optional-locks -C "$1" status --short 2>&1; }
+
 autowp_mount_roundtrip() {
     local id=$1 c=$2 gdir=$3 hdir=$4 f=.autowp-mount-check
-    local me before out head owner obj stray undo
+    local me before status out head owner obj stray undo
     me=$(id -u):$(id -g)
     before=$(git -C "$hdir" rev-parse HEAD 2>/dev/null) \
         || { fail "$id" "$hdir is not a git work tree with a commit, on the host"; return 0; }
-    undo="cd '$gdir' && { git reset -q --hard $before; rm -f $f; }"
+    status=$(autowp_mount_status "$hdir")
+    # --soft moves HEAD back and leaves the index and the work tree (a no-op
+    # when the commit was not made); the second reset takes $f out of the index.
+    undo="cd '$gdir' && git reset -q --soft $before && git reset -q -- $f && rm -f $f"
     if ! out=$(autowp_exec_user "$c" "set -e; cd '$gdir'; echo mount-check > $f; git add -f $f
             git -c user.name=autowp-test -c user.email=autowp-test@localhost commit -q --no-verify -m 'autowp: mount check' -- $f
             git rev-parse HEAD" 2>&1); then
@@ -334,9 +342,11 @@ autowp_mount_roundtrip() {
         fail "$id" "the $AUTOWP_USER user could not delete the file and take the commit back: $(tail -2 <<<"$out" | tr '\n' ' ')"
     elif [ -e "$hdir/$f" ] || [ "$(git -C "$hdir" rev-parse HEAD 2>&1)" != "$before" ]; then
         fail "$id" "after the guest deleted it, $hdir/$f is still there or HEAD is not $before"
+    elif [ "$(autowp_mount_status "$hdir")" != "$status" ]; then
+        fail "$id" "the check changed the work tree of $hdir: git status --short was [$(tr '\n' ';' <<<"$status")], is [$(autowp_mount_status "$hdir" | tr '\n' ';')]"
     else
         pass "$id"
-        info "$id" "$gdir is $hdir: file and commit owned by $me on the host, deleted again from the guest"
+        info "$id" "$gdir is $hdir: file and commit owned by $me on the host, deleted again from the guest; git status --short unchanged ($(grep -c . <<<"$status" || true) line(s))"
         return 0
     fi
     autowp_exec_user "$c" "$undo" >/dev/null 2>&1 || true

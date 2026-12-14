@@ -25,7 +25,7 @@ tests/
 ├── c/
 │   ├── provision.sh         builds the reusable C base container (§5.1)
 │   ├── install-test.sh      level 2: auto-wp.py --c + git clone grub (§5.2)
-│   ├── mount-test.sh        level 2: bin/launch_lxc.sh and its mounted project (§5.8)
+│   ├── mount-test.sh        level 2: bin/launch_lxc.sh and its mounted project (§5.10)
 │   ├── smoke-test.sh        level 3: 3-hour /time-loop run (§5.3)
 │   ├── gzip-test.sh         level 3: /time-loop run on gzip 1.9 (96 h by default), LXD or Workshop (§5.5)
 │   ├── identity-test.sh     level 3, tool level: the cc driver's tool-identity gate (§5.6)
@@ -137,13 +137,18 @@ belong to other projects; the `default` storage pool uses the `dir` driver;
 - **Mounting on purpose.** Two checks are the exception, because users
   mount the project and the copy hides ownership problems: W.5 (§5.5), in
   the workshop that `workshop launch` made with the project at `/project`,
-  and C2.10 (§5.8), after the generated `bin/launch_lxc.sh` mounted the
+  and C2.10 (§5.10), after the generated `bin/launch_lxc.sh` mounted the
   project with `shift=true`. Both call `autowp_mount_roundtrip`
   (`tests/lib/lxc.sh`): the guest's user creates and commits a file in the
   project; on the host the file, the commit object and every other file of
   the project must belong to the user running the test, and the host's git
   must read the commit; the guest then deletes the file and takes the
-  commit back. The mounted directory is always one the test generated and
+  commit back, and only that: `git reset --soft` to the previous `HEAD`,
+  the file taken out of the index and removed. The test's own edits of
+  tracked files (`ws_adapt`: the base, the `try-` SDKs, the apt packages
+  of `setup-base`) are not committed and must survive, since the workshop
+  was launched from them: `git status --short`, read on the host before
+  and after, must be the same. The mounted directory is always one the test generated and
   owns, under `~/.awp/` (never the checkout, never `/tmp`, which may be a
   tmpfs without idmapped mounts). No other test mounts a host directory.
 - **Cleanup.** Each script registers a `trap` on `EXIT` that deletes the
@@ -545,7 +550,7 @@ part of the fips driver is missing from the repository.
 | M.10 | As C3.10, for `mbedtls.md`. |
 | M.11 | As G.11: at least one unit has `PROVED` goals in a `verdicts.tsv`; the counts are printed. |
 
-### 5.8 `mount-test.sh` — level 2, the mounted project
+### 5.10 `mount-test.sh` — level 2, the mounted project
 
 Added 2026-12-14, after an external review noted that the container tests
 copy the project while users mount it. The README's host-side step 1, which
