@@ -39,15 +39,15 @@ def _normalize(raw, source):
     change does not silently misread records.
     """
     meta = {}
+    records: list
     if isinstance(raw, list):
         records = raw
     elif isinstance(raw, dict):
-        records = None
         for key in ("goals", "wp:goals", "records"):
             if isinstance(raw.get(key), list):
                 records = raw[key]
                 break
-        if records is None:
+        else:
             raise ReportError("%s: object has no goals/wp:goals array" % source)
         for mk, out in (("wp:timeout", "timeout"), ("wp:model", "model")):
             if mk in raw:
@@ -115,7 +115,7 @@ def _model_of(record):
 
 def wp_status(report):
     """Summary: total, passed, per-verdict counts, and which run it was read from."""
-    verdicts = {}
+    verdicts: dict[str, int] = {}
     passed = 0
     for rec in report.records:
         v = str(rec.get("verdict", "unknown"))
