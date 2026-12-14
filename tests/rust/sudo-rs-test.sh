@@ -10,7 +10,7 @@
 #                                          workshop and its project
 #   SUDORS_HOURS=<n>                       the budget (default 96): the run is
 #                                          stopped at n hours + 30 min
-#   SETUP_ONLY=1                           stops after S.0 (and W.1-W.3): no
+#   SETUP_ONLY=1                           stops after S.0 (and W.1-W.3, W.5): no
 #                                          token, minutes instead of hours
 #   WORKSHOP_BASE, WORKSHOP_TRY, WORKSHOP_DIR   see tests/lib/workshop.sh
 #
@@ -95,6 +95,7 @@ if [ "$WORKSHOP" = 1 ]; then
     ws_adapt libpam0g-dev      # sudo-rs links libpam (its README)
     ws_launch || { autowp_summary; exit 1; }
     w3
+    ws_mounted_project
     ws_egress
     [ "$SETUP_ONLY" = 1 ] || ws_install_harness
 else

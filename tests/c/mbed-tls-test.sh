@@ -16,7 +16,7 @@
 #
 # Workshop mode: WORKSHOP_BASE, WORKSHOP_TRY, WORKSHOP_DIR (tests/lib/workshop.sh).
 #
-# SETUP_ONLY=1 stops after the setup checks (M.0, and W.1-W.4 in workshop
+# SETUP_ONLY=1 stops after the setup checks (M.0, and W.1-W.5 in workshop
 # mode): no token needed, no harness session, minutes instead of hours.
 #
 # Environment:
@@ -37,7 +37,7 @@
 # and exits 0, like smoke-test.sh does for creusot-launch. Needs the harness
 # credential (tests.md 7, AUTOWP_TOKEN_FILE). Clones the pinned tag (M.0)
 # before the credential is moved in, waits for the loop to stop, at most
-# MBEDTLS_HOURS + 2 hours, then runs M.1-M.11 (and W.1-W.4 in workshop mode).
+# MBEDTLS_HOURS + 2 hours, then runs M.1-M.11 (and W.1-W.5 in workshop mode).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # This test's artifacts (the FIPS documents in the project) outlive the run by
@@ -266,6 +266,7 @@ if [ "$WORKSHOP" = 1 ]; then
                                # base may not ship git
     ws_launch || { autowp_summary; exit 1; }
     ws_toolchain
+    ws_mounted_project
     ws_egress
     [ "$SETUP_ONLY" = 1 ] || ws_install_harness
 else

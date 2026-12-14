@@ -8,6 +8,8 @@
 #   ws_generate <c|rust> <sdk>      W.1: auto-wp.py on the host, the definition
 #   ws_adapt <apt-package>...       the test's edits of the generated files
 #   ws_launch                       W.2: workshop launch, status ready
+#   ws_mounted_project              W.5: /project is the host's directory,
+#                                   written as the host user
 #   ws_egress                       gitlab.freedesktop.org and github.com
 #   ws_install_claude               step 2 of the README's quick start A
 #
@@ -123,6 +125,13 @@ ws_launch() {
     sed -n '/^sdks:/,$p' <<<"$out" | sed 's/^/    | /'
     if grep -qE '^status: +ready' <<<"$out"; then pass W.2
     else fail W.2 "workshop not ready: $(grep -E '^(status|notes):' <<<"$out" | tr '\n' ' ')"; return 1; fi
+}
+
+# W.5: the path users take. `workshop launch` mounted the project at
+# $CAMPAIGN_DIR; what the workshop user writes there must belong, on the
+# host, to the user who launched it (autowp_mount_roundtrip, lib/lxc.sh).
+ws_mounted_project() {
+    autowp_mount_roundtrip W.5 "$WS" "$CAMPAIGN_DIR" "$WS_PROJECT"
 }
 
 # Egress, as autowp_egress_check does for a container; exits on failure.

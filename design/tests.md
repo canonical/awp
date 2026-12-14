@@ -17,7 +17,7 @@ tests/
 ├── requirements.txt         the one test-only dependency (PyYAML)
 ├── fixtures/                captured transcripts the cc driver's tests replay
 ├── lib/
-│   ├── lxc.sh               shared LXD helpers: pool, network, launch, push, exec, cleanup
+│   ├── lxc.sh               shared LXD helpers: pool, network, launch, push, exec, cleanup, the mount round trip
 │   ├── selection.sh         checks HARNESS before any container or credential step
 │   ├── harness.sh           starts the agent harness in tmux and types a command (§3.5)
 │   ├── secret.sh            moves the harness credential into a container (§7)
@@ -25,6 +25,7 @@ tests/
 ├── c/
 │   ├── provision.sh         builds the reusable C base container (§5.1)
 │   ├── install-test.sh      level 2: auto-wp.py --c + git clone grub (§5.2)
+│   ├── mount-test.sh        level 2: bin/launch_lxc.sh and its mounted project (§5.8)
 │   ├── smoke-test.sh        level 3: 3-hour /time-loop run (§5.3)
 │   ├── gzip-test.sh         level 3: /time-loop run on gzip 1.9 (96 h by default), LXD or Workshop (§5.5)
 │   ├── identity-test.sh     level 3, tool level: the cc driver's tool-identity gate (§5.6)
@@ -133,6 +134,18 @@ belong to other projects; the `default` storage pool uses the `dir` driver;
   `auto-wp.py` and `templates/` into `/home/ubuntu/auto-wp/`: `auto-wp.py`
   alone is not enough, because it reads its templates from `templates/` next
   to itself (`auto-wp.md` §4).
+- **Mounting on purpose.** Two checks are the exception, because users
+  mount the project and the copy hides ownership problems: W.5 (§5.5), in
+  the workshop that `workshop launch` made with the project at `/project`,
+  and C2.10 (§5.8), after the generated `bin/launch_lxc.sh` mounted the
+  project with `shift=true`. Both call `autowp_mount_roundtrip`
+  (`tests/lib/lxc.sh`): the guest's user creates and commits a file in the
+  project; on the host the file, the commit object and every other file of
+  the project must belong to the user running the test, and the host's git
+  must read the commit; the guest then deletes the file and takes the
+  commit back. The mounted directory is always one the test generated and
+  owns, under `~/.awp/` (never the checkout, never `/tmp`, which may be a
+  tmpfs without idmapped mounts). No other test mounts a host directory.
 - **Cleanup.** Each script registers a `trap` on `EXIT` that deletes the
   containers it created, whether it passed or failed, unless `KEEP=1` is set.
   `provision.sh` deletes a half-built base container on failure. Base
@@ -476,8 +489,11 @@ campaign from `CAMPAIGN_PROJECT`, `CAMPAIGN_SRC`, `CAMPAIGN_SRC_KIND`,
 generates the project on the host and runs the same steps and checks in its
 workshop (`workshop launch autowp`; the toolchain from `frama-c-sdk`), plus
 W.1 (the generated definition), W.2 (launch, `ready`), W.3 (`frama-c` 32.1
-from the SDK) and W.4 (`framac-src` linked to the SDK's sources,
-`framac-onboard.sh` accepts the SDK). `WORKSHOP_BASE`, `WORKSHOP_TRY` and
+from the SDK), W.4 (`framac-src` linked to the SDK's sources,
+`framac-onboard.sh` accepts the SDK) and W.5 (the mounted project: what the
+`workshop` user creates and commits under `/project` belongs to the host
+user on the host, §3.1 "Mounting on purpose"; added 2026-12-14, shared by
+the three Workshop-mode tests). `WORKSHOP_BASE`, `WORKSHOP_TRY` and
 `WORKSHOP_DIR` adapt it; `SETUP_ONLY=1` stops before the campaign (no
 token). The helpers run in a workshop through `autowp_use_workshop`
 (`tests/lib/lxc.sh`), and the campaign's directory is `CAMPAIGN_DIR`
@@ -509,9 +525,9 @@ whose commit is checked (`MBEDTLS_SHA`), in a project generated with
 `MBEDTLS_HOURS` (default 96), so the defaults have the cost of §5.4;
 `FIPS_LEVEL=2 MBEDTLS_HOURS=2` is the cheap run. Hard limit N + 2 hours. It
 runs in a copy of `autowp-c-base/ready` or, with `WORKSHOP=1`, in the
-generated project's workshop (W.1–W.4, as §5.5). `KEEP` defaults to 1 here,
+generated project's workshop (W.1–W.5, as §5.5). `KEEP` defaults to 1 here,
 so the FIPS documents survive the run. `SETUP_ONLY=1` stops after M.0 (and
-W.1–W.4), without the token. The script prints `SKIP` and exits 0 when a
+W.1–W.5), without the token. The script prints `SKIP` and exits 0 when a
 part of the fips driver is missing from the repository.
 
 | # | Check |
@@ -528,6 +544,26 @@ part of the fips driver is missing from the repository.
 | M.9 | *Informational.* K3. |
 | M.10 | As C3.10, for `mbedtls.md`. |
 | M.11 | As G.11: at least one unit has `PROVED` goals in a `verdicts.tsv`; the counts are printed. |
+
+### 5.8 `mount-test.sh` — level 2, the mounted project
+
+Added 2026-12-14, after an external review noted that the container tests
+copy the project while users mount it. The README's host-side step 1, which
+§5.2 does not run, is run here: the test generates a C project `foobar` in a
+new directory `~/.awp/autowp-c-mount.XXXXXX/` on the host and runs its own
+`bin/launch_lxc.sh`, with `CT=autowp-c-mount-<timestamp>` and
+`NET=autowp-net`, stdin closed (the shell the script opens at the end exits
+at once). The script launches `ubuntu:24.04` with the default profile, so
+this container is on the default profile's storage pool, not on
+`AUTOWP_POOL`. The container and the directory are removed at the end
+unless `KEEP=1`. It takes the time of the script's `apt-get install`
+(minutes), runs by hand (`make test-c-mount-l2`) and is not part of
+`make test-l2`.
+
+| # | Check |
+|---|---|
+| C2.9 | `bin/launch_lxc.sh` exits 0, the container has the disk device `foobar` with the project as its source and `shift=true`, and `~/foobar` and `git` are there for `ubuntu`. **SKIP**, with LXD's message, when the script fails at the device and its output names the shift or the idmapping (a kernel or file system without idmapped mounts); C2.10 is then skipped too. Any other failure is a FAIL. |
+| C2.10 | The mount round trip of §3.1 on `/home/ubuntu/foobar`. With `shift=true` the container's uid 1000 is the host's uid 1000: on a host whose user has another uid, this check fails and says so. |
 
 ## 6. Rust tests (`tests/rust/`)
 
@@ -624,7 +660,7 @@ counterpart of §5.5: a time-boxed Creusot campaign (default 96 hours,
 `SUDORS_HOURS`) on sudo-rs v0.2.15, pinned by commit, started with
 `/time-loop sudo-rs N` in the harness, in a copy of
 `autowp-rust-base/ready` or, with `WORKSHOP=1`, in the generated project's
-workshop with the `creusot` SDK (W.1–W.3, shared with §5.5 through
+workshop with the `creusot` SDK (W.1–W.3 and W.5, shared with §5.5 through
 `tests/lib/workshop.sh`). The Rust `time-loop` skill drives
 `creusot-monitoring` and the code-blind NIST RMF
 risk study of sudo-rs (`rmf-sl`), written first by a sub-agent that never

@@ -97,7 +97,8 @@ workshop); 16 GB of RAM is tight for two, 32 GB is comfortable.
    `libpam0g-dev` for sudo-rs), as the generated README tells users to.
 3. `workshop launch autowp`: the SDKs are downloaded once per host (about 40
    minutes the first time, 3 minutes after), and the workshop must reach
-   `ready` (W.2). W.3 checks the toolchain is the SDK's.
+   `ready` (W.2). W.3 checks the toolchain is the SDK's, and W.5 that a file
+   the `workshop` user commits under `/project` belongs to you on the host.
 4. Fetches the code to analyse and checks it (G.0: gzip's archive, checksum
    and signature; S.0: sudo-rs at its pinned commit), installs Claude Code,
    moves the token in.

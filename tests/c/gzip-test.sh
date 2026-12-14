@@ -14,12 +14,12 @@
 # Workshop mode: WORKSHOP_BASE, WORKSHOP_TRY, WORKSHOP_DIR (tests/lib/workshop.sh,
 # gzip-test.md 7.1).
 #
-# SETUP_ONLY=1 stops after the setup checks (G.0, and W.1-W.4 in workshop
+# SETUP_ONLY=1 stops after the setup checks (G.0, and W.1-W.5 in workshop
 # mode): no token needed, no Claude Code session, minutes instead of hours.
 #
 # Needs the harness credential (tests.md 7, AUTOWP_TOKEN_FILE). Downloads and checks
 # gzip-1.9.zip (G.0) before the token is moved in, waits for the loop to stop,
-# at most GZIP_HOURS + 2 hours, then runs G.1-G.11 (and W.1-W.4 in workshop
+# at most GZIP_HOURS + 2 hours, then runs G.1-G.11 (and W.1-W.5 in workshop
 # mode). The token must not expire before then (secret_check_expiry).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -136,6 +136,7 @@ if [ "$WORKSHOP" = 1 ]; then
     ws_adapt unzip             # gzip ships as a zip; the base image has no unzip
     ws_launch || { autowp_summary; exit 1; }
     ws_toolchain
+    ws_mounted_project
     ws_egress
     [ "$SETUP_ONLY" = 1 ] || ws_install_harness
 else

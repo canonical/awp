@@ -9,6 +9,7 @@ objects and the harness credential.
 | Script | Level | `make` target | Duration | Token |
 |---|---|---|---|---|
 | `install-test.sh` | 2 | `test-c-l2` | minutes | no |
+| `mount-test.sh` | 2 | `test-c-mount-l2` | minutes | no |
 | `provision.sh` | — | `provision-c` | hours | no |
 | `smoke-test.sh` | 3 | `smoke-c` | 3–5 h | yes |
 | `gzip-test.sh` | 3 | `smoke-c-gzip`, `smoke-c-gzip-ws` | 96–98 h (`GZIP_HOURS`) | yes (not with `SETUP_ONLY=1`) |
@@ -33,6 +34,20 @@ runs `auto-wp.py --c --harness "$HARNESS" foobar`, checks the README, clones GRU
 - C2.5 — a second run exits 1 and changes nothing in `foobar/`.
 
 It does not install a harness or the toolchain; level 3 covers the rest.
+
+## `mount-test.sh` — level 2
+
+On the host, generates a C project under `~/.awp/` and runs its own
+`bin/launch_lxc.sh` (step 1 of the README's quick start), which mounts the
+project in a new container with `shift=true`. Not part of `make test-l2`.
+
+- C2.9 — `launch_lxc.sh` exits 0 and the project is mounted, `shift=true`.
+  SKIP with LXD's message when LXD refuses the shifted mount.
+- C2.10 — `ubuntu` creates and commits a file in `~/foobar`; on the host the
+  file and the commit belong to the user running the test, the host's git
+  reads the commit; `ubuntu` deletes it again.
+
+`KEEP=1` keeps the container and the project.
 
 ## `provision.sh` — base container
 
@@ -85,13 +100,14 @@ harness. Budget `GZIP_HOURS` (default 96), hard limit that plus 2 hours.
 its workshop, the toolchain coming from the `frama-c-sdk` SDK instead of
 `autowp-c-base`. Extra checks W.1 (the generated `.workshop/autowp.yaml`),
 W.2 (launch, `ready`), W.3 (`frama-c` 32.1 from the SDK), W.4
-(`framac-src` linked to the SDK's sources). Options:
+(`framac-src` linked to the SDK's sources), W.5 (a file the `workshop`
+user creates and commits under `/project` belongs to the host user). Options:
 
 - `WORKSHOP_BASE=ubuntu@26.04` — the base of the definition;
 - `WORKSHOP_TRY="rocq lean"` — use `try-<name>` (packed here with
   `sdkcraft try`) for SDKs not released on the Store for that base
   (`sdk info <name>` lists the bases released per channel);
-- `SETUP_ONLY=1` — stop after G.0 and W.1–W.4: no token, a few minutes.
+- `SETUP_ONLY=1` — stop after G.0 and W.1–W.5: no token, a few minutes.
 
 ```
 WORKSHOP=1 SETUP_ONLY=1 tests/c/gzip-test.sh

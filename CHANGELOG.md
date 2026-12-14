@@ -31,6 +31,13 @@ under that version.
   and `design/reviews/` the external review these changes answer
   (`gemini-review.md`) with its plan (`gemini-plan.md`).
 
+### Added
+
+- Tests of the mounted project directory, the path users take: W.5 in the
+  Workshop mode of the campaign tests, and `tests/c/mount-test.sh`
+  (`make test-c-mount-l2`), which runs the generated `bin/launch_lxc.sh`.
+  Both check that what the guest writes belongs to the host user.
+
 ## [0.11.0] - 2026-12-13
 
 Changes made in answer to an external review of the repository.
