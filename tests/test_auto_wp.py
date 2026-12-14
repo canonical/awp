@@ -546,10 +546,11 @@ class TestAutoWp(AutoWpTestCase):
                     "frama-c-patches/apply.sh", "framac-gold"):
             self.assertTrue(os.path.lexists(d / rel), rel)
             self.assertFalse((d / rel).is_symlink(), rel)
-        # bin/ merges the common layer (rmf-lint.sh and the cc driver's common
-        # scripts) and the C layer (22 and the cc driver's): 4.1, 4.2.1, cc 10.4.
+        # bin/ merges the common layer (rmf-lint.sh, preflight.sh and the cc
+        # driver's common scripts) and the C layer (22 and the cc driver's):
+        # 4.1, 4.2.1, cc 10.4.
         self.assertEqual(len(list(d.glob("bin/*.sh"))),
-                         23 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS))
+                         24 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS))
         for name in CC_COMMON_SCRIPTS:
             self.assertEqual((d / "bin" / name).read_bytes(),
                              (TEMPLATES / "common/tools/bin" / name).read_bytes(), name)
@@ -576,7 +577,7 @@ class TestAutoWp(AutoWpTestCase):
         self.assertOk(self.run_auto_wp("--rust", "--harness", "claude", "foobar"))
         d = self.tmp / "foobar"
         self.assertEqual(sorted(p.name for p in (d / "bin").iterdir()),
-                         sorted(["check-delivery", "heavy", "ledger", "mem-watchdog",
+                         sorted(["check-delivery", "heavy", "ledger", "mem-watchdog", "preflight.sh",
                                  "rmf-lint.sh", "time-loop-watchdog.py"] + CC_COMMON_SCRIPTS))
         for name in CC_COMMON_SCRIPTS:
             self.assertEqual((d / "bin" / name).read_bytes(),
