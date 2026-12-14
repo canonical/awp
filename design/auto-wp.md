@@ -2490,8 +2490,8 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
     and the wheel, and fail if one appears; package data is an explicit
     allowlist, never a glob.
   - *Also:* one place for `VERSION`, the executable bits of the template
-    scripts through a wheel, and the test that copies `auto-wp.py` and
-    `templates/` as a private program.
+    scripts through a wheel, the test that copies `auto-wp.py` and
+    `templates/` as a private program, and whether to reserve a PyPI name.
 
   A first step, if this is reopened: the `rmf` driver only, with `fips` and
   `cc` refused from an installed copy until the corpus location is settled.
