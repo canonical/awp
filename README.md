@@ -2,7 +2,10 @@
 
 `auto-wp.py` creates a project directory pre-loaded with the agent skills and
 slash commands for a long-running formal-verification campaign, driven by
-[Squeeze Loops](https://github.com/canonical/squeeze-loop). It supports C with
+[Squeeze Loops](https://github.com/canonical/squeeze-loop). In a Squeeze
+Loop, disjoint actors check each other's work between an upper bound (the
+specification or norm) and a lower bound (a prover or another executable
+check), so that a plausible but wrong result is caught. It supports C with
 [Frama-C/WP](https://frama-c.com) and [macsl](https://github.com/canonical/macsl),
 and Rust with [Creusot](https://github.com/creusot-rs/creusot). The project
 runs in a [Workshop](https://ubuntu.com/workshop/docs/) container with the
@@ -13,8 +16,9 @@ and suspected tool bugs. The output is evidence to review, not a certificate.
 
 ## Status
 
-An early research prototype (first commit 2026-10-28). There are no
-releases, and interfaces still change.
+An early research prototype (first commit 2026-10-28). Versions are tagged
+from 0.11.0 on (`v0.11.0`, see the [changelog](CHANGELOG.md)); interfaces
+still change.
 
 - `--driver rmf` (NIST RMF risk study, the default) is the main path.
 - `--driver fips` (FIPS 140-3) and `--driver cc` (Common Criteria) are
@@ -34,7 +38,7 @@ On a Linux host, with LXD and Workshop:
 ```bash
 sudo snap install --channel=6/stable lxd
 sudo snap install --classic workshop
-git clone git@github.com:canonical/awp.git && cd awp
+git clone https://github.com/canonical/awp.git && cd awp
 ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
 cd gzip-1.15-analyze && workshop launch && workshop shell
 ```
@@ -52,8 +56,9 @@ uses a model for as long as it runs: start with a few hours.
 
 ## Documentation
 
-- [docs/usage.md](docs/usage.md): costs, the full example, command line options, drivers
+- [docs/usage.md](docs/usage.md): costs, the full example, command line options, platforms, drivers
 - [docs/limitations.md](docs/limitations.md): known limitations
+- [docs/glossary.md](docs/glossary.md): Squeeze Loop, ledger, verdict, residue, gates and the other terms
 - [docs/local-inference.md](docs/local-inference.md): OpenCode with a local model
 - [docs/campaign-tests.md](docs/campaign-tests.md): host tests and campaign tests in Workshop
 - [docs/layout.md](docs/layout.md): repository layout, `design/` vs `specs/` vs `cc-specs/`, the specifications

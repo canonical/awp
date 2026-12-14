@@ -1,10 +1,12 @@
 # Known limitations
 
 What this project does not do, or does not do yet. Read it before relying
-on a result. Back to the [README](../README.md).
+on a result. The terms are defined in the [glossary](glossary.md). Back to
+the [README](../README.md).
 
-- **FIPS level budgets are placeholders.** The Gate-A volume per level
-  (about 1–3 `RQ#` per area at level 1, up to 3–6 at level 4) is not sourced
+- **[FIPS level budgets](glossary.md#fips-level-budget) are placeholders.**
+  The [Gate-A volume](glossary.md#gate-a-volume) per level
+  (about 1–3 [`RQ#`](glossary.md#rq) per area at level 1, up to 3–6 at level 4) is not sourced
   from FIPS 140-3 ([`design/fips-skill-spec.md`](../design/fips-skill-spec.md) §4.6,
   open point 3). Read `--level` as a scope dial, not a compliance claim.
 - **ISO/IEC 19790 and 24759 citations are unchecked by default.** These
@@ -16,21 +18,24 @@ on a result. Back to the [README](../README.md).
   local fixes to Frama-C 32.1, several of them for WP soundness. None has
   been submitted upstream yet. A proof that depends on one of them depends
   on an unreviewed patch.
-- **Evidence from earlier campaigns is referenced but not shipped.** Patch
+- **Evidence from earlier [campaigns](glossary.md#campaign) is referenced but not shipped.** Patch
   headers and some skill notes cite `bugs-to-report/<item>/`, `spec-to-do/`,
   `23-0545-*.md` and `strongswan-analysis-acsl/` from the campaigns that
   found the defects. Those workspaces are not part of this repository. Each
   patch header still states its rationale and verification.
-- **The `cc` sandbox does not confine the network.** The harness must
+- **The `cc` sandbox does not confine the network.** The
+  [harness](glossary.md#harness) must
   reach its provider, so the sandbox shares the host's network. Lean code a
   model author writes still runs when `lake build` elaborates it. In the
   sandbox it finds no file of the project, but it can open a connection:
   to send out what the session was given, or to fetch the project's public
-  source code, which the barrier log does not see. The cleanroom is
+  source code, which the [barrier log](glossary.md#cleanroom-and-barrier-log)
+  does not see. The cleanroom is
   therefore attested for the file system only. Closing it needs a network
   namespace with a proxy that lets only the provider's API through; see
   [SECURITY.md](../SECURITY.md). Under
-  OpenCode a Lean session that calls `lean-lsp` is never `HELD`.
+  OpenCode a Lean session that calls `lean-lsp` is never
+  [`HELD`](glossary.md#cleanroom-and-barrier-log).
 - **The `cc` sandbox was run in one workshop, not in an LXD container.**
   It works on the development host (bubblewrap 0.11.1) and in a workshop
   (0.9.0, captured sessions of 2026-12-09); whether an LXD container
@@ -46,5 +51,5 @@ on a result. Back to the [README](../README.md).
   session of hours, a long `lean-lsp` call or a context compaction may
   write one, and such a session is `UNVERIFIED` (the model is used,
   `cleanroom` is `NOT-ATTESTED`).
-- **Only level 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
+- **Only [level](glossary.md#test-levels) 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
   token ([`design/tests.md`](../design/tests.md)).

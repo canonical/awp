@@ -14,6 +14,15 @@ under that version.
 
 - Every change, the maintainers' included, reaches `main` through a pull
   request (`CONTRIBUTING.md`).
+- Docs for newcomers: the README defines a Squeeze Loop in one sentence,
+  states that versions are tagged from 0.11.0 and clones over https;
+  `docs/glossary.md` defines the terms (ledger, verdict, residue, the
+  gates, FIPS level budget…) and `docs/limitations.md` links them;
+  `docs/usage.md` gains "Platforms" (what is tested where; arm64 is
+  on the Store but untested).
+  `design/release-notes/v0.11.0.md` holds the notes of the GitHub Release,
+  and `design/reviews/` the external review these changes answer
+  (`gemini-review.md`) with its plan (`gemini-plan.md`).
 
 ## [0.11.0] - 2026-12-13
 

@@ -12,6 +12,7 @@ tests/
 ├── test_auto_wp.py          level 1: program tests (auto-wp.md §5), both languages
 ├── test_templates.py        level 1: template checks T1–T22 (§3.2)
 ├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
+├── test_docs.py             level 1: links of README.md and docs/, the glossary, the release notes
 ├── requirements.txt         the one test-only dependency (PyYAML)
 ├── fixtures/                captured transcripts the cc driver's tests replay
 ├── lib/

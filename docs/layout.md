@@ -11,7 +11,7 @@ Back to the [README](../README.md).
 | `sdks/` | [Workshop](https://ubuntu.com/workshop/docs/) SDKs with the toolchains: `frama-c-sdk`, `creusot`, `rocq`, `lean` ([`sdks/README.md`](../sdks/README.md)) |
 | `tests/` | Program, template, container and SDK tests ([`tests/README.md`](../tests/README.md)) |
 | `design/` | The specifications |
-| `docs/` | The user documentation linked from the README |
+| `docs/` | The user documentation linked from the README, with a [glossary](glossary.md) |
 | `bin/` | Maintainer scripts: download the SDKs a CI run built |
 | `examples/` | Reports of earlier campaigns (`rmf`, `fips`) |
 
@@ -42,4 +42,4 @@ Three directories have similar names and unrelated contents:
 - [`design/cc-driver-impl.md`](../design/cc-driver-impl.md): the `cc` driver (cleanroom, Lean model, WP enforcement, a simulated CC:2022 EAL7-ready evaluation, no certificate), version 1
 - [`design/fips-corpus-spec.md`](../design/fips-corpus-spec.md): the FIPS 140-3 corpus `specs/` and the `src:<DOC>:<LOC>` citations;
   [`design/reviews/fips-corpus-evaluation.md`](../design/reviews/fips-corpus-evaluation.md): how well the framework digests it
-- [`design/`](../design/): all of them, with review reports
+- [`design/`](../design/): all of them, with review reports (`design/reviews/`); `design/release-notes/` holds the notes of each GitHub Release
