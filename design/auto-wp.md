@@ -578,8 +578,7 @@ not depend on the selection.
      it, with the arm64 builds of the SDKs.
    - **C. LXD (fallback)**: a plain LXD container, in which the toolchain is
      built, by `frama-c-launch` on its first run (C) or by hand (Rust). It is
-     the way for a Linux host without Workshop (and, until the arm64 SDKs
-     are on the SDK Store, §3.7.3, the simpler way on an arm64 host).
+     the way for a Linux host without Workshop.
 
    Each way has a step 1 (*on the host*) and a step 2 (*in the container*)
    that end with `claude --dangerously-skip-permissions`. Step 3 (*in the
@@ -691,30 +690,28 @@ not depend on the selection.
       holds the VM's LXD storage pool for the workshop (the SDKs, the
       Frama-C sources and the project's builds), so it is the value to be
       generous with. *In the VM*, install LXD 6 (Ubuntu 24.04 images ship
-      LXD as a snap; Workshop needs 6.8 or later), Workshop and, until the
-      arm64 SDKs are on the SDK Store (§3.7.3), sdkcraft:
+      LXD as a snap; Workshop needs 6.8 or later) and Workshop:
 
       ```
       sudo snap refresh lxd --channel=6/stable || sudo snap install lxd --channel=6/stable
       sudo lxd init --auto
       sudo usermod -aG lxd "$USER"
       sudo snap install --classic workshop
-      sudo snap install --classic sdkcraft
       ```
 
       then leave the VM shell and open it again, so the group change
-      applies. Until the arm64 SDKs are on the Store, one paragraph says
-      that the VM must get them another way: `sdkcraft try` in each
-      `sdks/<name>/` of a clone of the auto-wp repository (hours for
-      Frama-C and Creusot), then `try-<name>` in place of each Store entry
-      of `.workshop/autowp.yaml`, by hand, in the VM's copy of the project
-      (§3.7.3; whether the arm64 `.sdk` files built by CI can be used
-      instead is open, §7). This paragraph leaves the README with the arm64
-      publication.
+      applies. One paragraph says where the SDKs come from: the SDK
+      Store, as in 2A, which has arm64 revisions on `latest/edge`
+      (`sdk info <name> --arch arm64`, seen 2026-12-14), published but not
+      tested in a workshop (§3.7.3, §4.5). The same paragraph gives the
+      fallback, should a published SDK fail there: install `sdkcraft`,
+      `sdkcraft try` in `sdks/<name>/` of a clone of the auto-wp
+      repository (hours for Frama-C and Creusot), then `try-<name>` in
+      place of that Store entry of `.workshop/autowp.yaml`, by hand, in
+      the VM's copy of the project.
    2. *Get the project into the VM.* The project must be in the VM's own
       filesystem. Either generate it there (`auto-wp.py` runs on Linux; the
-      auto-wp repository is cloned in the VM for that, and until the arm64
-      publication it is needed there anyway), or copy a project
+      auto-wp repository is cloned in the VM for that), or copy a project
       generated on the Mac with `multipass transfer -r foobar autowp:`, or
       push it to a remote and clone it in the VM. The README says not to use
       `multipass mount`: Multipass mounts are SSHFS, and whether LXD can
@@ -873,21 +870,23 @@ not depend on the selection.
        (`sudo snap install --channel=6/stable lxd`, or a `snap refresh` to
        that channel, then `sudo snap install --classic workshop`), and
        nothing else: the SDKs come from the SDK Store (§3.7.3). Only
-       Linux, amd64: Workshop does not run on macOS or Windows, and the
-       arm64 SDKs are not on the Store yet.
+       Linux: Workshop does not run on macOS or Windows. amd64 is the
+       tested architecture; the arm64 SDKs are on the Store, on
+       `latest/edge`, published but not tested in a workshop, and the
+       README says "arm64 is untested".
      - *B, macOS:* Multipass on an Apple Silicon Mac; the rest is installed
-       in the VM (2B), including, until the arm64 SDKs are published,
-       `sdkcraft` and a clone of the auto-wp repository to build them.
+       in the VM (2B). The arm64 SDKs come from the Store, with the same
+       qualifier.
      - *C:* LXD usable by the user, and nothing else.
 
      The project is stand-alone: it never refers to a checkout on the host
      such as `~/git/use-frama-c`. The tools the C skills call from the
      project root are copied into it (§4.2.1), and `bin/fetch-sources.sh`
      (step 2) downloads, or in a workshop links, the two trees too large to
-     ship. The one exception, stated as such and temporary, is B until the
-     arm64 SDKs are published: the SDKs must then be built in the VM from
-     the auto-wp repository (§3.7.3, §7). The generated project itself
-     still names no host path.
+     ship. The one exception, stated as such, is the fallback of 2B: an
+     arm64 SDK that fails in the workshop is built in the VM from the
+     auto-wp repository (§3.7.3, §7). The generated project itself still
+     names no host path.
    - In the container: an agent harness — Claude Code or OpenCode (installed
      in step 2) — and Frama-C 32.1
      with WP and the provers, in the `framac-coq8` opam switch. With A and
@@ -1295,8 +1294,10 @@ also settles that the Store accepts an SDK bundling Alt-Ergo under its
 non-commercial licence (C base spec §8, Rust base spec open point 5). On
 2026-11-06 `sdk info` showed all four SDKs on both bases, and the generated
 `--c` and `--rust` definitions reached `ready` with every SDK from the
-Store (`gzip-test.md` §7.3, `sudo-rs-test.md` §7). The arm64 builds are not
-uploaded. Left to check: a host without `sdkcraft` and without a try area
+Store (`gzip-test.md` §7.3, `sudo-rs-test.md` §7). The arm64 builds were
+not uploaded then; on 2026-12-14 `sdk info <name> --arch arm64` lists a
+`latest/edge` revision of each of the four SDKs for both bases, built
+2026-12-12. None has been tested in a workshop. Left to check: a host without `sdkcraft` and without a try area
 (§7 item 1).
 
 **Decision (2026-11-05): Store names with `channel: latest/edge`.** The
@@ -1334,17 +1335,17 @@ changes of §4.5 are tested before an SDK is released. This is a
 developer's route: the README does not describe it for Linux, and a
 generated `.workshop/autowp.yaml` never contains a `try-` name (test 20).
 
-**arm64 (quick start B).** Until the arm64 SDKs are on the Store, a Mac
-user cannot use the definition as written: the VM must build the SDKs with
-`sdkcraft try` from a clone of the auto-wp repository (hours for Frama-C
-and Creusot), and the definition's entries must be edited to `try-<name>`
-in the VM's copy of the project. The README's 2B says so in one paragraph,
-which leaves it with the arm64 publication; whether the arm64 `.sdk` files
-that `.github/workflows/sdks.yml` keeps as artifacts can be used
-without rebuilding (copied into `~/.local/share/workshop/try/` by hand) is
-not verified (§7). This is the one remaining dependency of a generated
-project on this repository, and it is temporary and arm64-only; the
-project's files still name no host path.
+**arm64 (quick start B).** The arm64 SDKs are on the Store (above), so a
+Mac user's VM uses the definition as written. They are untested: the
+README's 2B says so and gives a fallback in one paragraph, building the
+failing SDK with `sdkcraft try` from a clone of the auto-wp repository
+(hours for Frama-C and Creusot) and editing its entry to `try-<name>` in
+the VM's copy of the project. Whether the arm64 `.sdk` files that
+`.github/workflows/sdks.yml` keeps as artifacts can be used without
+rebuilding (copied into `~/.local/share/workshop/try/` by hand) is not
+verified (§7). The fallback is the one remaining dependency of a generated
+project on this repository, and it is arm64-only; the project's files
+still name no host path.
 
 #### 3.7.4 Existing files, rollback, git
 
@@ -2223,7 +2224,10 @@ files ship in the SDK); the READMEs say so (§3.4).
   Creusot projects there prove with Alt-Ergo, Z3 and CVC5.
 - *Published (2026-11-06):* the four amd64 SDKs, for both bases, are on
   the SDK Store, on `latest/edge` (C base spec §8; §3.7.3, §7 item 1). The
-  arm64 builds are not uploaded. The generated definition
+  arm64 builds were not uploaded then.
+- *Published, not tested (seen 2026-12-14):* the four arm64 SDKs, for both
+  bases, on `latest/edge` (`sdk info <name> --arch arm64`). No arm64
+  workshop has run them (§7 item 3). The generated definition
   is written for the published state (§3.7.3).
 - *Done since 2026-11-06:* launching a generated project's workshop and
   running a campaign in it, for `--c` and for `--rust` (`gzip-test.md`
@@ -2347,9 +2351,9 @@ subprocess.
     launch` before `multipass launch` before `bin/launch_lxc.sh`), the
     strings `/project`, `workshop shell`, `workshop remove`, `caffeinate`
     and `multipass transfer`, and contains no `{{`,
-    no `~/git/` and no `UFC` (until the arm64 publication the README does
+    no `~/git/` and no `UFC` (the README does
     name the auto-wp repository's `sdks/` directory, in the arm64
-    paragraph of 2B, by the repository's URL and relative paths inside a
+    fallback of 2B, by the repository's URL and relative paths inside a
     clone of it, never by a host path).
 13b. `--c foobar` copies the tools of §4.2.1 to `foobar/` as regular files
     (29 `bin/*.sh` and no `*.sh` at the root, `frama-c-patches/apply.sh`,
@@ -2485,14 +2489,15 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
    day `sdk info` showed all four SDKs on both bases, and the generated
    `--c` definition reached `ready` from the Store too (`gzip-test.md`
    §7.3). Left to check: a host without `sdkcraft` and without a try area.
-2. **Publication, arm64, and prebuilt `.sdk` files.** The arm64 SDKs are
-   not uploaded, so quick start B depends on building them in the VM from
-   this repository (§3.7.3), a temporary exception to the stand-alone rule.
-   Two things end it: uploading the arm64 builds (after §7 item 3), or,
-   sooner, finding whether a packed `.sdk` copied into
+2. **Publication, arm64, and prebuilt `.sdk` files.** *Published,
+   2026-12-14:* the Store lists arm64 revisions of the four SDKs on
+   `latest/edge`, so quick start B no longer depends on building them in
+   the VM; that build is kept in the README as the fallback for an SDK
+   that fails (§3.7.3), the arm64 SDKs being untested (item 3). Still
+   open: whether a packed `.sdk` copied into
    `~/.local/share/workshop/try/` by hand is accepted by `workshop launch`
-   as `try-<name>` without `sdkcraft`, which would let a Mac user take the
-   CI artifacts. To test on amd64 first with one of the built files in
+   as `try-<name>` without `sdkcraft`, which would let the fallback take
+   the CI artifacts. To test on amd64 first with one of the built files in
    `sdks/*/`.
 3. **arm64.** The arm64 SDKs have never been installed in a workshop. The
    first test is `sdks/test-sdk.sh` in an arm64 VM (quick start B's VM),
