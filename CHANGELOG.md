@@ -22,6 +22,11 @@ under that version.
 
 - Every change, the maintainers' included, reaches `main` through a pull
   request (`CONTRIBUTING.md`).
+- The generated READMEs no longer say that the arm64 SDKs are missing from
+  the SDK Store: it lists arm64 revisions of the four SDKs on
+  `latest/edge`. They are published, not tested in a workshop, and the
+  READMEs say so; way B takes them from the Store and keeps the build in
+  the VM as a fallback (`design/auto-wp.md` §3.4, §3.7.3, §4.5, §7).
 
 ## [0.11.0] - 2026-12-13
 
