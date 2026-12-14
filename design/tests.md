@@ -11,8 +11,8 @@ shows work as written, up to a real `/time-loop` campaign.
 tests/
 ├── test_auto_wp.py          level 1: program tests (auto-wp.md §5), both languages
 ├── test_templates.py        level 1: template checks T1–T22 (§3.2)
-├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
 ├── test_preflight.py        level 1: bin/preflight.sh with stubs of lxc, workshop and sdk (auto-wp.md §4.1.1)
+├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
 ├── requirements.txt         the one test-only dependency (PyYAML)
 ├── fixtures/                captured transcripts the cc driver's tests replay; preflight/: tool output test_preflight.py replays
 ├── lib/
