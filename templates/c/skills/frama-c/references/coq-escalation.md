@@ -1,6 +1,7 @@
 # Escalating SMT-undischargeable WP goals to Coq/Rocq
 
-Reference for the case the SMT back-ends (Alt-Ergo, Z3, CVC5) **cannot** close: goals
+Reference for the case the SMT back-ends (the SMT solvers of the project's prover list:
+Alt-Ergo and Z3 by default) **cannot** close: goals
 needing **induction or non-linear reasoning**. The canonical example is proving the
 Euclidean algorithm returns the *greatest* common divisor — `∀k. k>0 ∧ k|a ∧ k|b ⇒ k ≤ gcd(a,b)`
 quantifies over a *variable* divisor with no useful e-matching trigger, so SMT cannot

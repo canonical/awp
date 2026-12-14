@@ -224,6 +224,7 @@ rules. Anchor every clause with a `// cite:` to its kernel-doc/source line.
 ```bash
 frama-c -wp -wp-rte -machdep gcc_x86_64 \
   -cpp-extra-args="-I linux/linux-acsl/include -I linux/linux-7.1.1/include ..." \
+  -wp-prover "$(bin/framac-provers.sh)" \
   linux/linux-acsl/<unit>.c
 ```
 Fix ACSL well-formedness, machdep, includes, name clashes. (Exact invocation, the

@@ -1854,6 +1854,10 @@ The list now has one source.
   `frama-c-internals`, `linux-api`, and `phi-canary.py` of
   `lean-acsl-monitoring`). The dated notes under `getting-better/` and
   `frama-c-patches/` record what was run then and keep their literal lists.
+  A fenced `frama-c -wp` command of a skill always carries `-wp-prover`:
+  without it WP runs its default prover, Alt-Ergo, whatever the list says
+  (one such command, in `linux-api/SKILL.md`, was found by a check of the
+  implementation and fixed).
 - **No change in behaviour** for the list `alt-ergo,z3`, except that the
   skills no longer name `cvc5`.
 
@@ -1862,7 +1866,9 @@ outputs, the fallback without the key, the override, the refusal of a
 malformed list; each of the five scripts, run with a stub `frama-c` that
 records its arguments, passes the list of the manifest and the fallback
 without the key; no skill file outside the dated notes gives a literal
-`-wp-prover` list. `tests/test_auto_wp.py`: the key under `--c`, none under
+`-wp-prover` list, a fenced `frama-c -wp` command without `-wp-prover`
+(a command abbreviated with a bare `...` is not counted), or the name
+`cvc5`. `tests/test_auto_wp.py`: the key under `--c`, none under
 `--rust`.
 
 ### 4.3 `templates/rust/` — Rust with Creusot
