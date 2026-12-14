@@ -603,10 +603,14 @@ not depend on the selection.
    1. *On the host*, in `foobar`, the directory of the README:
 
       ```
+      bin/preflight.sh     # optional: checks this host, changes nothing
       workshop launch
       workshop shell
       ```
 
+      A paragraph says what `bin/preflight.sh` checks (§4.1.1) and that,
+      without it, a missing SDK revision stops the launch late with
+      `"<SDK>" SDK: Revision not found`.
       The README says what `workshop launch` does: it reads
       `.workshop/autowp.yaml`, creates an LXD container named `autowp`,
       installs the SDKs listed there (for C: Frama-C 32.1 with WP, macsl,
@@ -963,9 +967,9 @@ differences:
   with C the Creusot checkout must stay where it was installed from (§4.3.6). No
   `use-frama-c` checkout is needed. The optional
   `~/.local-llm-machine-ip.txt` line is the same as for C.
-- *What is in this directory.* `bin/` holds the eight common-layer tools
+- *What is in this directory.* `bin/` holds the nine common-layer tools
   (`rmf-lint.sh`, `heavy`, `mem-watchdog`, `time-loop-watchdog.py`, `ledger`,
-  `check-delivery`, `cc-lint.sh` and `cc-actor.sh`, §4.1),
+  `check-delivery`, `cc-lint.sh`, `cc-actor.sh` and `preflight.sh`, §4.1),
   run from the project root, and, under `--driver fips`, the project root
   holds `specs/` (§3.6); `.workshop/` as for C, with
   `autowp-packages/hooks/setup-base` holding only `byobu`, `tmux` and `curl`
@@ -1489,7 +1493,7 @@ This is where the prose belongs rather than in `auto-wp.py`: it is
 documentation, it is reviewed as documentation, and `write_readme` was two
 thirds English before it moved (162 lines, 110 of them quoted prose).
 
-Tools, eight files in `tools/bin/`, installed by both languages as `bin/`
+Tools, nine files in `tools/bin/`, installed by both languages as `bin/`
 (§3.6: `tools/` directories are merged across layers):
 
 - `rmf-lint.sh`, the structure, coverage and endogeneity linter that is the
@@ -1521,7 +1525,69 @@ Tools, eight files in `tools/bin/`, installed by both languages as `bin/`
   six-column schema is pinned identically in both layers' `time-loop` skill;
 - `cc-lint.sh` and `cc-actor.sh`, the linter of the `cc` driver and its
   launcher of code-blind sessions (`cc-driver-impl.md` §9 and A.3). They
-  are installed in every project and are inert outside a `cc` campaign.
+  are installed in every project and are inert outside a `cc` campaign;
+- `preflight.sh`, the host check run before `workshop launch` (§4.1.1).
+
+#### 4.1.1 `bin/preflight.sh` — the pre-flight check (0.12.0)
+
+A launch fails late, after the container is created, when an SDK has no
+revision for the project's base on its channel (`"<SDK>" SDK: Revision not
+found`), and earlier but obscurely when LXD is old, not initialised or
+closed to the user. `bin/preflight.sh [--offline] [PROJECT_DIR]` checks
+these on the **host**, before the launch, and changes nothing. It is in the
+generated project, not an option of `auto-wp.py`: it then works without the
+clone of this repository, generation keeps working offline and in CI, and
+the positional argument of `auto-wp.py` keeps one meaning ("create").
+`PROJECT_DIR` defaults to the project the script is in.
+
+Each check prints one line, `ok`, `skip`, `FAIL` or `UNKNOWN`, with its
+identifier; a `FAIL` is followed by a `fix:` line giving the command that
+repairs it.
+
+| # | Check | Fix printed |
+|---|---|---|
+| P1 | `uname -m` is amd64 or arm64, the architectures the SDKs are built for | use such a host, or way C |
+| P2 | `lxc` is on `PATH` | `sudo snap install --channel=6/stable lxd && sudo lxd init --auto` |
+| P3 | LXD is 6.8 or later: the server's version of `lxc version`, the client's when the server is `unreachable` | `sudo snap refresh lxd --channel=6/stable` |
+| P4 | the user is in the `lxd` group, or is root | `sudo usermod -aG lxd <user>`, then log in again |
+| P5 | `lxc storage list` answers and lists a pool (LXD is initialised) | `sudo lxd init --auto` |
+| P6 | `workshop` and `sdk` are on `PATH` | `sudo snap install --classic workshop` |
+| P7 | at least `PREFLIGHT_MIN_FREE_GB` GiB (default 10) are free on the filesystem of `/var/snap/lxd/common/lxd` (else `/var/lib/lxd`, else `/`) | free space, or lower the floor |
+| P8 | `.workshop/autowp.yaml` has a `base:` and at least one SDK | restore the file |
+| P9 | for each SDK of the definition, `sdk info <name> --base <base> --arch <arch>` lists a revision on the SDK's channel | `sdk info <name> --arch <arch>`, then change the base or the channel |
+
+- **The floor of P7** is a choice, not a measurement: the SDKs are a
+  download of about 2 GB and are unpacked next to the container's root.
+- **Parsing (P8).** The definition has a fixed shape (§3.7.1), so a line
+  parser reads it, without a YAML library: the `base:` line, and under
+  `sdks:` each `- name:` with the `channel:` that follows it; comments are
+  dropped. `project-autowp-packages` (local to the project) and `try-<name>`
+  entries (packed on the host, as `tests/lib/workshop.sh` writes them) are
+  not in the Store: P9 skips them, and an entry without a channel.
+- **The Store (P9)** needs the network. Three answers are told apart: a
+  channel row with a version is `ok`; no row, a row whose version is `-`, or
+  no `CHANNELS` table at all (a base no revision exists for) is `FAIL`, as is
+  `no matching SDKs` (a wrong name); any other failure of `sdk info` is
+  `UNKNOWN: could not ask the SDK Store`, never a missing revision.
+  `--offline` skips P9. The Store is asked for the host's architecture, so
+  the check holds on arm64 as on amd64.
+- **No credential is checked:** users sign in inside the container (§1.1).
+- **Exit status:** 0 when no check failed (skips allowed), 1 on a `FAIL`,
+  2 on a usage error, 3 when nothing failed but the Store could not be
+  asked. The last line is `PREFLIGHT-OK`, `PREFLIGHT-FAIL` or
+  `PREFLIGHT-UNKNOWN`.
+
+Tests: `tests/test_preflight.py` (level 1) runs the script of a generated
+project with stubs of `lxc`, `workshop`, `sdk`, `id`, `uname` and `df` on a
+`PATH` that holds nothing else of the host; the `sdk` stub replays
+`tests/fixtures/preflight/`, real output of Workshop 0.9.11 with the
+publisher and the project paths of its `INSTALLED` table rewritten. It
+covers a ready host for both languages, each failing check with its fix
+line, the three Store answers, `--offline`, the skipped entries, and that
+nothing in the project changes. No output of an unreachable Store has been
+captured: that case is a stub failing with another message.
+`tests/c/preflight-test.sh` (level 2, `tests.md` §5.8) runs it against the
+host's real LXD, Workshop and Store.
 
 `rmf-lint.sh`'s C8 endogeneity tripwire fails on C source artifacts (`.c`/`.h`, `#include`,
 `#define`, `0x` hex, `::`, `->`) and on Rust ones (`.rs`, `fn name(`,
@@ -1596,7 +1662,8 @@ permission bits. The layer holds:
   hook); the five scripts of the `cc` driver make 28 `*.sh` in a C project:
   `framac-identity.sh`, `cc-baseline-verify.sh` and `cc-pre-push.sh` in
   this layer (25 scripts here), `cc-lint.sh` and `cc-actor.sh` in the
-  common one (`cc-driver-impl.md` §10.3, §10.4);
+  common one (`cc-driver-impl.md` §10.3, §10.4); `preflight.sh`, in the
+  common layer since 0.12.0 (§4.1.1), makes 29;
 - `frama-c-patches/`, `framac-gold/` and `no-ceiling.md`, the data the
   scripts and skills read, at the project root as in `use-frama-c`;
 - a `.gitignore`, written for auto-wp: `/framac-src/`, `/macsl/`, `_build/`,
@@ -2285,15 +2352,15 @@ subprocess.
     paragraph of 2B, by the repository's URL and relative paths inside a
     clone of it, never by a host path).
 13b. `--c foobar` copies the tools of §4.2.1 to `foobar/` as regular files
-    (28 `bin/*.sh` and no `*.sh` at the root, `frama-c-patches/apply.sh`,
+    (29 `bin/*.sh` and no `*.sh` at the root, `frama-c-patches/apply.sh`,
     `framac-gold/`, `no-ceiling.md`, `.gitignore` listing `/framac-src/`
     and `/.workshop.lock`; no `specs/` and no `*.pdf` under the default driver),
     with the executable bit on every script, `bin/rmf-lint.sh` identical to
     `templates/common/tools/bin/rmf-lint.sh` and `bin/fips-lint.sh` to its
     template (§4.1); `--rust` creates a
-    `bin/` holding exactly the eight common-layer tools of §4.1
+    `bin/` holding exactly the nine common-layer tools of §4.1
     (`cc-actor.sh`, `cc-lint.sh`, `check-delivery`, `heavy`, `ledger`,
-    `mem-watchdog`, `rmf-lint.sh`, `time-loop-watchdog.py`), as regular, executable
+    `mem-watchdog`, `preflight.sh`, `rmf-lint.sh`, `time-loop-watchdog.py`), as regular, executable
     files, none of the C data (`frama-c-patches/`, `framac-gold/`,
     `no-ceiling.md`) and no `specs/`, and a `.gitignore` listing `/.workshop.lock`; an
     existing `foo/.gitignore` is kept and reported with `kept`.

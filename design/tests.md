@@ -14,8 +14,9 @@ tests/
 ├── test_templates.py        level 1: template checks T1–T22 (§3.2)
 ├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
 ├── test_docs.py             level 1: links of README.md and docs/, the glossary, the release notes
+├── test_preflight.py        level 1: bin/preflight.sh with stubs of lxc, workshop and sdk (auto-wp.md §4.1.1)
 ├── requirements.txt         the one test-only dependency (PyYAML)
-├── fixtures/                captured transcripts the cc driver's tests replay
+├── fixtures/                captured transcripts the cc driver's tests replay; preflight/: tool output test_preflight.py replays
 ├── lib/
 │   ├── lxc.sh               shared LXD helpers: pool, network, launch, push, exec, cleanup, the mount round trip
 │   ├── selection.sh         checks HARNESS before any container or credential step
@@ -29,6 +30,7 @@ tests/
 │   ├── smoke-test.sh        level 3: 3-hour /time-loop run (§5.3)
 │   ├── gzip-test.sh         level 3: /time-loop run on gzip 1.9 (96 h by default), LXD or Workshop (§5.5)
 │   ├── identity-test.sh     level 3, tool level: the cc driver's tool-identity gate (§5.6)
+│   ├── preflight-test.sh    level 2, on the host: bin/preflight.sh against the real LXD, Workshop and Store (§5.8)
 │   ├── mbed-tls-test.sh     level 3: fips /time-loop run on Mbed TLS (96 h by default), LXD or Workshop (§5.7)
 │   └── acceptance.sh        level 4: /time-loop grub 72 (§5.4)
 └── rust/
@@ -169,7 +171,7 @@ content belong on the host, not in a container:
 | T4 | No editor backup (`*~`) and nothing from `use-creusot/config/foo/` in `templates/`. |
 | T5 | The `README.md` templates contain only these placeholders: `{{DIR}}`, `{{LANGUAGE}}`, `{{DRIVER}}`, `{{FEEDBACK}}`, `{{DRIVER_LINE}}` and `{{CC_NOTE}}` (C), `{{DIR}}`, `{{LANGUAGE}}` and `{{DRIVER_LINE}}` (Rust), and in both the six harness placeholders `{{HARNESS}}`, `{{HARNESS_INSTALL}}`, `{{HARNESS_START}}`, `{{HARNESS_LOGIN}}`, `{{HARNESS_HOST}}` and `{{HARNESS_CAMPAIGN_NOTE}}` (`auto-wp.md` §3.4). The sentence the fips driver adds after the quick-start command is inserted by the program, not a placeholder (`fips-skill-spec.md` §7.3). |
 | T6 | The three `time-loop` changes of `auto-wp.md` §4.2.2 are in `templates/c/`: `commands/time-loop.md` no longer contains "Stop early" nor "(diminishing returns)", and contains the replacement "Stop" bullet; `skills/time-loop/SKILL.md` no longer contains "DIMINISHING-RETURNS stop fires ONLY", and its description contains "There is no diminishing-returns stop"; both files name `XXX.md` as the report file and state that a re-run keeps the stored deadline. |
-| T7 | The `*.sh` of `templates/common/tools/bin/` are `rmf-lint.sh`, `cc-actor.sh` and `cc-lint.sh`, and `templates/c/tools/bin/` holds the other 25 scripts (`auto-wp.md` §4.1, §4.2.1; 28 in all, no name in both), `templates/common/tools/` holds no file at its top level (no PDF: the FIPS corpus is `specs/`, `fips-corpus-spec.md`), neither `tools/` has a `*.sh` at its top level, `templates/rust/tools/` holds only `.gitignore`, and no file under `templates/` outside the two `tools/` names one of these scripts without its `bin/` prefix (bare or `./name.sh`). |
+| T7 | The `*.sh` of `templates/common/tools/bin/` are `rmf-lint.sh`, `preflight.sh`, `cc-actor.sh` and `cc-lint.sh`, and `templates/c/tools/bin/` holds the other 25 scripts (`auto-wp.md` §4.1, §4.2.1; 29 in all, no name in both), `templates/common/tools/` holds no file at its top level (no PDF: the FIPS corpus is `specs/`, `fips-corpus-spec.md`), neither `tools/` has a `*.sh` at its top level, `templates/rust/tools/` holds only `.gitignore`, and no file under `templates/` outside the two `tools/` names one of these scripts without its `bin/` prefix (bare or `./name.sh`). |
 | T8 | The `workshop/` layer of each language (`auto-wp.md` §3.7.1) holds exactly `autowp.yaml`, `autowp-packages/sdk.yaml`, `autowp-packages/hooks/setup-project` (the byobu hook, `auto-wp.md` §3.7.5) and an executable `autowp-packages/hooks/setup-base` starting with `#!/bin/bash`; `autowp.yaml` has `name: autowp`, `base: ubuntu@24.04`, and the `sdks` names `frama-c-sdk`, `rocq`, `lean`, `project-autowp-packages` (C) or `creusot`, `rocq`, `lean`, `project-autowp-packages` (Rust), the three Store entries on `channel: latest/edge`; `sdk.yaml` has `name: autowp-packages`; no file of the layer names `sdks/`, `~/git/` or a `{{` placeholder; `setup-base` passes `shellcheck` when it is installed; each layer's `tools/.gitignore` lists `/.workshop.lock`. |
 
 The program tests 20–22 of `auto-wp.md` §5 (the generated `.workshop/`
@@ -549,6 +551,24 @@ part of the fips driver is missing from the repository.
 | M.9 | *Informational.* K3. |
 | M.10 | As C3.10, for `mbedtls.md`. |
 | M.11 | As G.11: at least one unit has `PROVED` goals in a `verdicts.tsv`; the counts are printed. |
+
+### 5.8 `preflight-test.sh` — level 2, on the host
+
+`bin/preflight.sh` (`auto-wp.md` §4.1.1) against the real LXD, Workshop and
+SDK Store of the host: what the stubs of `tests/test_preflight.py` cannot
+show, that the script still reads what the installed tools print. It
+creates no container and needs no credential; about a minute, with the
+network. It skips (`SKIP: PF.0`, exit 0) when `lxc`, `workshop` or `sdk` is
+not installed. `make test-preflight`; not part of `make test-l2`, which runs
+in containers, and not in CI.
+
+| # | Check |
+|---|---|
+| PF.1 | In a `--c` project, `bin/preflight.sh` exits 0, ends with `PREFLIGHT-OK` and reports a `frama-c-sdk` revision. |
+| PF.2 | In a `--rust` project it exits 0 and reports a `creusot` revision. |
+| PF.3 | With `base:` set to `ubuntu@22.04`, which no SDK is built for, it exits 1 with one `Revision not found` line per Store SDK and no `UNKNOWN`. |
+| PF.4 | With an SDK name the Store does not have, it exits 1 and says `the SDK Store has no SDK of that name`. |
+| PF.5 | `--offline` on the project of PF.3 exits 0 and skips the Store check. |
 
 ### 5.10 `mount-test.sh` — level 2, the mounted project
 

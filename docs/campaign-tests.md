@@ -39,7 +39,9 @@ for i in rocq lean creusot frama-c-sdk; do sdk info $i; done
 ```
 
 A base missing from a channel makes `workshop launch` fail with
-`"<SDK>" SDK: Revision not found`.
+`"<SDK>" SDK: Revision not found`. In a generated project,
+`bin/preflight.sh` checks all of this before the launch and prints the
+command that fixes each failure.
 
 ### 2. The Claude token, once
 

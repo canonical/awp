@@ -1,0 +1,8 @@
+name:       rocq
+publisher:  Example Publisher (example)
+license:    LGPL-2.1-only
+
+The Rocq environment the auto-wp `rocq` skill expects: Rocq 9.2.0 and
+rocq-stdlib 9.2.0, with the `coq` compatibility binaries (coqc, coqtop,
+coqdep), built from opam once at SDK build time. Independent of the Coq
+8.20.1 that frama-c-sdk ships for Frama-C's WP.

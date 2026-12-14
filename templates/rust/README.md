@@ -40,9 +40,17 @@ the arm64 SDKs are not on the SDK Store yet (see B).
 **1. On the host**, in `{{DIR}}`, the directory of this README:
 
 ```
+bin/preflight.sh     # optional: checks this host, changes nothing
 workshop launch
 workshop shell
 ```
+
+`bin/preflight.sh` checks what a launch needs before it starts: LXD (installed,
+6.8 or later, initialised, your user in the `lxd` group), Workshop, free disk
+space, and that the SDK Store has a revision of each SDK of
+`.workshop/autowp.yaml` for its base and your architecture. A failed check
+prints the command that fixes it. Without it, a missing revision stops the
+launch late with `"<SDK>" SDK: Revision not found`.
 
 `workshop launch` reads `.workshop/autowp.yaml`, creates an LXD container
 named `autowp`, installs the SDKs it lists (Creusot at commit `f15b985`

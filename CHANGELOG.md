@@ -21,6 +21,11 @@ under that version.
   (`make test-c-mount-l2`), which runs the generated `bin/launch_lxc.sh`.
   Both check that what the guest writes belongs to the host user, and
   that the check leaves `git status --short` of the project as it was.
+- `bin/preflight.sh` in every generated project: run on the host before
+  `workshop launch`, it checks LXD, Workshop, free disk space and that the
+  SDK Store has a revision of each SDK for the project's base and the
+  host's architecture, and prints the command that fixes each failure
+  (`design/auto-wp.md` §4.1.1; `make test-preflight`).
 
 ### Changed
 

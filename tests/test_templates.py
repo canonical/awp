@@ -376,13 +376,13 @@ class TestTemplates(unittest.TestCase):
     def test_T7_scripts_in_bin(self):
         tools = [TEMPLATES / "common/tools", TEMPLATES / "c/tools"]
         common = sorted(p.name for p in (tools[0] / "bin").glob("*.sh"))
-        self.assertEqual(common, sorted(["rmf-lint.sh"] + CC_COMMON_SCRIPTS))
+        self.assertEqual(common, sorted(["rmf-lint.sh", "preflight.sh"] + CC_COMMON_SCRIPTS))
         c_only = sorted(p.name for p in (tools[1] / "bin").glob("*.sh"))
         self.assertEqual(len(c_only), 22 + len(CC_C_SCRIPTS))
         for s in CC_C_SCRIPTS:
             self.assertIn(s, c_only)
         names = sorted(common + c_only)
-        n = 23 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS)
+        n = 24 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS)
         self.assertEqual(len(names), n)
         self.assertEqual(len(set(names)), n, "a script in both layers")
         # No PDF in the templates: the FIPS corpus is specs/ (fips-corpus-spec.md).
