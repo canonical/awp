@@ -47,7 +47,8 @@ ignored) + `mypy` on `MYPY_FILES` of the Makefile (`mypy.ini`: the defaults
 plus `check_untyped_defs`, since the code has no annotations; `auto-wp.py`
 is passed as a path, its name is not a module name; never `--strict`, and
 never `ruff format`, which would rewrite the compact style). A file joins
-`MYPY_FILES` once its findings are fixed. CI pins the three in
+`MYPY_FILES` once its findings are fixed, in the code: `mypy.ini` has no
+per-module override. CI pins the three in
 `tests/requirements-lint.txt`. `.shellcheckrc`
 sets `source-path=SCRIPTDIR` so the `# shellcheck source=../lib/…`
 directives resolve from any working directory; without it shellcheck
