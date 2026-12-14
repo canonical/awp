@@ -15,6 +15,12 @@ JOBS   ?= $(shell $(PYTHON) -c 'import os; print(len(os.sched_getaffinity(0)))' 
 # The linters; CI installs the versions of tests/requirements-lint.txt.
 SHELLCHECK ?= shellcheck
 RUFF       ?= ruff
+MYPY       ?= mypy
+# What mypy checks (mypy.ini): the generator, the two helpers of the level-1
+# tests and the three MCP adapters of the SDKs. auto-wp.py is given as a path:
+# its name is not a module name.
+MYPY_FILES := auto-wp.py tests/hermetic.py tests/parallel.py \
+              sdks/frama-c-sdk/mcp/framac_mcp sdks/creusot/mcp/creusot_mcp sdks/rocq/mcp/rocq_mcp
 # 1: check-scripts fails, instead of skipping, when shellcheck is missing (CI).
 REQUIRE_SHELLCHECK ?= 0
 STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
@@ -86,9 +92,11 @@ check-scripts: ## bash -n on every script, shellcheck (if installed), modes
 e2e: ## End-to-end: a generated project proves tests/e2e/sum.c, its mutants are refuted (docker/podman/bwrap)
 	tests/e2e/run.sh
 
-lint: check-scripts ## check-scripts, then ruff on the Python code (ruff.toml)
+lint: check-scripts ## check-scripts, then ruff (ruff.toml) and mypy (mypy.ini) on the Python code
 	@command -v $(RUFF) >/dev/null || { echo "FAIL  ruff not installed (python3 -m pip install -r tests/requirements-lint.txt)"; exit 1; }
 	$(RUFF) check . && echo "ok    ruff"
+	@command -v $(MYPY) >/dev/null || { echo "FAIL  mypy not installed (python3 -m pip install -r tests/requirements-lint.txt)"; exit 1; }
+	$(MYPY) $(MYPY_FILES) && echo "ok    mypy"
 
 # --- levels 3 and 4: by hand only (hours; need a Claude token) -------------
 

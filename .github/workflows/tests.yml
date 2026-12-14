@@ -1,7 +1,7 @@
 # Level-1 tests (design/tests.md): the generator and template tests on the
 # host. Minutes, no containers, no tokens. Levels 2-4 need LXD and a Claude
-# token and stay manual. The lint job runs `make lint`: bash -n, shellcheck
-# and ruff, at the versions pinned in tests/requirements-lint.txt.
+# token and stay manual. The lint job runs `make lint`: bash -n, shellcheck,
+# ruff and mypy, at the versions pinned in tests/requirements-lint.txt.
 name: Tests
 
 on:
@@ -23,7 +23,7 @@ jobs:
       # shellcheck-py puts its own shellcheck binary first on PATH, ahead of
       # the runner's /usr/bin/shellcheck, whose version drifts with the image.
       - name: Install the pinned linters
-        run: python -m pip install -r tests/requirements-lint.txt && shellcheck --version && ruff --version
+        run: python -m pip install -r tests/requirements-lint.txt && shellcheck --version && ruff --version && mypy --version
       - name: make lint
         run: make lint PYTHON=python REQUIRE_SHELLCHECK=1
 
