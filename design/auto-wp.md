@@ -1529,6 +1529,40 @@ Tools, nine files in `tools/bin/`, installed by both languages as `bin/`
   are installed in every project and are inert outside a `cc` campaign;
 - `preflight.sh`, the host check run before `workshop launch` (§4.1.1).
 
+`rmf-lint.sh`'s C8 endogeneity tripwire fails on C source artifacts (`.c`/`.h`, `#include`,
+`#define`, `0x` hex, `::`, `->`) and on Rust ones (`.rs`, `fn name(`,
+`impl X`, `unsafe {`, `#[attr]`, `&mut`, `Vec<`/`Option<`/`Result<`/`Box<`,
+`macro!(`, `.unwrap()`) in R1–R4, whatever the language of the project; the
+pinned format (`rmf-sl/references/report-format.md`, Rule 5) says so.
+The documents `fips-sl` cites are not in `templates/`: they are the corpus
+`specs/` at the repository root (`MANIFEST.tsv` committed, the PDFs and their
+text local, [`fips-corpus-spec.md`](fips-corpus-spec.md)), copied to the
+project by `install_specs` under `--driver fips`; `test_templates.py` T9
+checks the manifest pins FIPS 140-3's sha256.
+
+`workshop` is written for auto-wp, not seeded from a source repository: it
+documents Workshop itself (definitions, the `workshop` commands, interfaces,
+SDK authoring and publishing), so that the agent can operate the project's
+workshop (§3.7) and diagnose it. It is in the common layer because both
+languages use the same definition layout.
+
+These cover the Squeeze Loop machinery, risk studies done without reading the
+code (RMF, EBIOS, STRIDE) and the proof assistants used to discharge goals the
+automatic provers cannot close. **They are not all language-independent
+yet**: they were written for the Frama-C flow and still mention it (Frama-C,
+ACSL or WP mentions per `SKILL.md`: `rmf-sl` 82, `sl-monitoring-sl` 61,
+`ebios-sl` 48, `sl-builder` 47, `rocq` 10, `sl-internal` 10; counted before
+0.3.0). `ebios-sl` hands its result to `frama-c-launch` and uses
+`ebios-lint.sh` from the C layer as its machine gate. Since 0.3.0 `rmf-sl`
+names both consumers — "the launch loop": `frama-c-launch` for C,
+`creusot-launch` / `creusot-monitoring` (its Phase 0) for Rust — and its
+gate `bin/rmf-lint.sh` ships with both languages (above); its Frama-C
+examples and the C crosswalk references are kept. For `sl-builder`,
+`sl-internal` and `sl-monitoring-sl` the mentions are examples and the method
+applies to any language. For `ebios-sl` they are wiring, which roadmap step 3
+(§4.3.7) makes language-independent. The four `sl-*` skills are replaced in
+the Rust layer by the `use-creusot` versions (§4.3.3).
+
 #### 4.1.1 `bin/preflight.sh` — the pre-flight check (0.12.0)
 
 A launch fails late, after the container is created, when an SDK has no
@@ -1589,40 +1623,6 @@ nothing in the project changes. No output of an unreachable Store has been
 captured: that case is a stub failing with another message.
 `tests/c/preflight-test.sh` (level 2, `tests.md` §5.8) runs it against the
 host's real LXD, Workshop and Store.
-
-`rmf-lint.sh`'s C8 endogeneity tripwire fails on C source artifacts (`.c`/`.h`, `#include`,
-`#define`, `0x` hex, `::`, `->`) and on Rust ones (`.rs`, `fn name(`,
-`impl X`, `unsafe {`, `#[attr]`, `&mut`, `Vec<`/`Option<`/`Result<`/`Box<`,
-`macro!(`, `.unwrap()`) in R1–R4, whatever the language of the project; the
-pinned format (`rmf-sl/references/report-format.md`, Rule 5) says so.
-The documents `fips-sl` cites are not in `templates/`: they are the corpus
-`specs/` at the repository root (`MANIFEST.tsv` committed, the PDFs and their
-text local, [`fips-corpus-spec.md`](fips-corpus-spec.md)), copied to the
-project by `install_specs` under `--driver fips`; `test_templates.py` T9
-checks the manifest pins FIPS 140-3's sha256.
-
-`workshop` is written for auto-wp, not seeded from a source repository: it
-documents Workshop itself (definitions, the `workshop` commands, interfaces,
-SDK authoring and publishing), so that the agent can operate the project's
-workshop (§3.7) and diagnose it. It is in the common layer because both
-languages use the same definition layout.
-
-These cover the Squeeze Loop machinery, risk studies done without reading the
-code (RMF, EBIOS, STRIDE) and the proof assistants used to discharge goals the
-automatic provers cannot close. **They are not all language-independent
-yet**: they were written for the Frama-C flow and still mention it (Frama-C,
-ACSL or WP mentions per `SKILL.md`: `rmf-sl` 82, `sl-monitoring-sl` 61,
-`ebios-sl` 48, `sl-builder` 47, `rocq` 10, `sl-internal` 10; counted before
-0.3.0). `ebios-sl` hands its result to `frama-c-launch` and uses
-`ebios-lint.sh` from the C layer as its machine gate. Since 0.3.0 `rmf-sl`
-names both consumers — "the launch loop": `frama-c-launch` for C,
-`creusot-launch` / `creusot-monitoring` (its Phase 0) for Rust — and its
-gate `bin/rmf-lint.sh` ships with both languages (above); its Frama-C
-examples and the C crosswalk references are kept. For `sl-builder`,
-`sl-internal` and `sl-monitoring-sl` the mentions are examples and the method
-applies to any language. For `ebios-sl` they are wiring, which roadmap step 3
-(§4.3.7) makes language-independent. The four `sl-*` skills are replaced in
-the Rust layer by the `use-creusot` versions (§4.3.3).
 
 ### 4.2 `templates/c/` — C with Frama-C/WP
 
