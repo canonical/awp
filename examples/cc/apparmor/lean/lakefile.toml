@@ -1,0 +1,6 @@
+name = "apparmor-formal"
+version = "0.1.0"
+defaultTargets = ["AppArmor"]
+
+[[lean_lib]]
+name = "AppArmor"
