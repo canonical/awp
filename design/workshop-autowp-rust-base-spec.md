@@ -480,7 +480,9 @@ research use only, its licence files shipped with the SDK (§2.1).
    `noble-arm64` and `resolute-arm64` platforms the build installs Alt-Ergo
    2.6.4 from opam and passes it with `--external alt-ergo`; CVC4 is not
    shipped there and is removed from the default `why3find.json`. No arm64
-   workshop has run the SDK, and the arm64 builds are not uploaded
+   workshop has run the SDK. The arm64 builds were not uploaded then; on
+   2026-12-14 the Store lists arm64 revisions on `latest/edge` for both
+   bases (`sdk info creusot --arch arm64`), still not tested in a workshop
    (`auto-wp.md` §4.5).
 7. **`why3 ide`.** Building without `why3-ide` drops Creusot's
    `cargo creusot why3 ide` launcher. The skills do not use it (they run

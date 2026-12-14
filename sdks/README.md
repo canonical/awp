@@ -78,7 +78,7 @@ its own architecture (`ubuntu-24.04` for `noble` and `resolute`,
 architectures) or on a push to `main` that touches `sdks/` or
 `templates/c/tools/` (a push that changes only a `README.md` under `sdks/`
 or `*.md` notes under `templates/c/tools/` starts nothing), and keeps each `.sdk` as a workflow artifact for 30
-days. Nothing is uploaded. `bin/download-sdk-from-github.sh RUN_ID`
+days. CI uploads nothing to the Store. `bin/download-sdk-from-github.sh RUN_ID`
 downloads every `.sdk` of a run, one after the other, into the current
 directory (it needs a GitHub token in `GITHUB_TOKEN`, and about 10 GiB of
 free space for a full run); test an artifact, then
@@ -91,13 +91,16 @@ supersedes it), so `cargo creusot new` projects use Alt-Ergo, Z3 and CVC5.
 
 ## Using them
 
-The SDKs are published on the SDK Store, channel `latest/edge` (the amd64
-builds for both bases; started 2026-11-05: `creusot` 0.15.0-f15b985 is
-confirmed on the Store, with the licence field
-`LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0` accepted;
-`frama-c-sdk`, `rocq` and `lean` were still uploading when this was
-written; the arm64 builds are not uploaded). In a project,
-`.workshop/<name>.yaml`:
+The four SDKs are published on the SDK Store, channel `latest/edge`, for
+both bases and both architectures (`sdk info <name>` for the host's
+architecture, `sdk info <name> --arch arm64`; seen 2026-12-14:
+`frama-c-sdk` 32.1, `creusot` 0.15.0-f15b985, `rocq` 9.2.0 and `lean`
+4.35.0, built 2026-12-12; the licence field
+`LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0` of `creusot`
+was accepted). The amd64 revisions are the ones the tests launch. The arm64
+revisions are published but have not been tested in a workshop: no arm64
+machine has run `test-sdk.sh` on them or launched a generated project.
+Treat arm64 as untested. In a project, `.workshop/<name>.yaml`:
 
 ```yaml
 name: dev
@@ -124,7 +127,8 @@ level 3 tests pass on an edge revision.
 targets above), which puts the packed SDK in the host's try area; a
 definition then names it `try-<name>` with no channel, as `test-sdk.sh`
 does. The try route is for developing the SDKs, not for users of a
-generated project; on arm64 it is, for now, the only route (above).
+generated project. On arm64 it is also the way to test a build before
+relying on the Store's untested revision (above).
 
 - `frama-c`, `frama-c-gui`, `why3`, `alt-ergo`, `z3`, `dune` and
   `ocamlfind` are wrappers in `/opt/frama-c-sdk/bin` that run the tool in

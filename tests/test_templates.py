@@ -166,6 +166,8 @@ class TestTemplates(unittest.TestCase):
         paths = yaml.safe_load((REPO / ".github/workflows/sdks.yml").read_text())[True]["push"]["paths"]
         self.assertIn("templates/c/tools/**", paths)
         self.assertGreater(paths.index("!templates/c/tools/**/*.md"), paths.index("templates/c/tools/**"))
+        # Nor does a README under sdks/, sdks/README.md included (`**/` also matches no directory).
+        self.assertGreater(paths.index("!sdks/**/README.md"), paths.index("sdks/**"))
         stamp = (TEMPLATES / "c/tools/bin/framac-identity.sh").read_text()
         self.assertNotIn("README", stamp.split("sha256sum apply.sh")[1].split("\n\n")[0][:400])
 

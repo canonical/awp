@@ -435,8 +435,10 @@ targets call `sdks/build-sdk.sh`, which runs `sdkcraft try` and then
    a test host. *Built, not verified:* since 2026-11-05 each `sdkcraft.yaml`
    declares `noble-arm64` and `resolute-arm64`, and
    `.github/workflows/sdks.yml` packs them on an arm64 runner. No arm64
-   workshop has run them, and they are not uploaded (`auto-wp.md` §4.5 and
-   §7 items 2 and 3).
+   workshop has run them. They were not uploaded then; on 2026-12-14 the
+   Store lists arm64 revisions on `latest/edge` for the four SDKs and both
+   bases (`sdk info <name> --arch arm64`), still not tested in a workshop
+   (`auto-wp.md` §4.5 and §7 items 2 and 3).
 7. **Creusot.** *Resolved:* the fourth SDK, `creusot`, is specified in
    `workshop-autowp-rust-base-spec.md`, built, tested and on the Store.
 8. **Default SDKs.** *Resolved 2026-11-05* (`auto-wp.md` §3.7.1): both
@@ -546,8 +548,8 @@ confirmed on the Store (publisher Fabrice Derepas), `frama-c-sdk`, `rocq`
 and `lean` were still uploading and unconfirmed when this was written. On
 2026-11-06 the four SDKs each had a revision for both bases on
 `latest/edge`, and a generated `--c` project reached `ready` with every
-SDK from the Store (`gzip-test.md` §7.3). The arm64 builds are not
-uploaded (open point 6).
+SDK from the Store (`gzip-test.md` §7.3). The arm64 builds were not
+uploaded then; they are on `latest/edge` since, untested (open point 6).
 
 **Later changes (checked against the code on 2026-12-12).**
 

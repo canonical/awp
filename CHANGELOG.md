@@ -46,6 +46,9 @@ under that version.
   reproducer run on the stock Frama-C 32.1; 0009 to 0011 are soundness
   defects. None is filed. A push that changes only the notes of the
   patch directory or an SDK README no longer starts the SDK builds.
+- `sdks/README.md` and the two SDK specifications said the arm64 builds
+  were not uploaded. The Store lists arm64 revisions of the four SDKs on
+  `latest/edge`; they are published, not tested in a workshop.
 
 ## [0.11.0] - 2026-12-13
 
