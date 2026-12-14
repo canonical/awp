@@ -16,6 +16,11 @@ under that version.
   C function, its hand-written ACSL contract, the WP report of one real
   `make e2e` run (17/17 goals) and two mutants the contract rejects (14/17,
   16/17). `tests/test_examples.py` keeps it in step with `tests/e2e/`.
+- Tests of the mounted project directory, the path users take: W.5 in the
+  Workshop mode of the campaign tests, and `tests/c/mount-test.sh`
+  (`make test-c-mount-l2`), which runs the generated `bin/launch_lxc.sh`.
+  Both check that what the guest writes belongs to the host user, and
+  that the check leaves `git status --short` of the project as it was.
 
 ### Changed
 
@@ -30,14 +35,6 @@ under that version.
   `design/release-notes/v0.11.0.md` holds the notes of the GitHub Release,
   and `design/reviews/` the external review these changes answer
   (`gemini-review.md`) with its plan (`gemini-plan.md`).
-
-### Added
-
-- Tests of the mounted project directory, the path users take: W.5 in the
-  Workshop mode of the campaign tests, and `tests/c/mount-test.sh`
-  (`make test-c-mount-l2`), which runs the generated `bin/launch_lxc.sh`.
-  Both check that what the guest writes belongs to the host user, and
-  that the check leaves `git status --short` of the project as it was.
 
 ## [0.11.0] - 2026-12-13
 
