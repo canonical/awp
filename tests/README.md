@@ -63,6 +63,9 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
   processes. `python3 -m unittest discover -s tests` runs them in one.
 - `test_templates.py` — level 1 template checks T1–T7 (`tests.md` §3.2):
   it reads `templates/` and checks what `auto-wp.py` copies byte for byte.
+- `test_examples.py` — `examples/mini-c/` (the walkthrough of the e2e check)
+  matches `tests/e2e/`: the unit, the mutants derived as `e2e/run.sh` derives
+  them, and the figures its README quotes from the reports of one real run.
 - `lib/` — shell helpers sourced by the container tests:
   - `lxc.sh` — LXD setup and container handling (pool, bridge, launch,
     copy, exec, push, cleanup) and the PASS/FAIL reporting;
@@ -83,9 +86,6 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
 - `test_docs.py` — the local links of the README and `docs/` resolve, the
   glossary holds its terms, and `design/release-notes/v*.md` is the
   matching section of `CHANGELOG.md`.
-- `test_examples.py` — `examples/mini-c/` (the walkthrough of the e2e check)
-  matches `tests/e2e/`: the unit, the mutants derived as `e2e/run.sh` derives
-  them, and the figures its README quotes from the reports of one real run.
 - `c/` and `rust/` — the container tests for each language; see their
   README files.
 - `out/` — logs written by the `make` targets. `make clean` removes it.
