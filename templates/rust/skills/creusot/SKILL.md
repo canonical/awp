@@ -53,6 +53,36 @@ The system packages, the AppArmor fix needed inside an LXD container, the
 tested versions, the smoke test and the workaround for a parent `Cargo.toml`
 are in **`references/install.md`**.
 
+## The project's prover set
+
+`prover_set` in `config/auto-wp.json` says which provers this project uses:
+`all` (also when the key is absent) or `no-alt-ergo`. It was chosen when the
+project was generated (`auto-wp.py --provers`) and does not change during a
+campaign.
+
+Under `no-alt-ergo`, no `why3find.json` of the campaign may name Alt-Ergo.
+Right after each `cargo creusot new` (or `init`), and before the first
+`cargo creusot prove`, remove it from the file that command wrote:
+
+```sh
+python3 - why3find.json <<'EOF'
+import json, sys
+p = sys.argv[1]
+c = json.load(open(p))
+c["provers"] = [x for x in c.get("provers", []) if not x.startswith("alt-ergo")]
+c["profile"] = [e for e in c.get("profile", []) if not e.get("prover", "").startswith("alt-ergo")]
+with open(p, "w") as f:
+    json.dump(c, f, indent=2)
+    f.write("\n")
+EOF
+grep -c alt-ergo why3find.json        # 0
+```
+
+Never add it back, and do not replay a `proof.json` recorded with Alt-Ergo
+as a result of this project. Alt-Ergo is still installed in the SDK
+(`cargo creusot version` lists it): the setting is about what this project's
+proofs use, and the report says which provers they used.
+
 ## Preamble every file needs
 
 ```rust

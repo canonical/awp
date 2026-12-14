@@ -99,7 +99,11 @@ and clones `macsl/`.
 
 Alt-Ergo, bundled in the Frama-C SDK, is under the OCamlPro Non-Commercial
 Purpose License: research use only (the licence files are in the SDK under
-`share/licenses/alt-ergo/`). Without it, WP still has Z3.
+`share/licenses/alt-ergo/`). Without it, WP still has Z3 and Coq:
+`auto-wp.py --provers no-alt-ergo` generates a project whose tools and
+skills leave Alt-Ergo out.
+
+{{PROVERS_NOTE}}
 
 Do not run `workshop refresh` or `workshop restore` while a run is going:
 they rebuild the container outside `/project` and the SDK mounts, so the

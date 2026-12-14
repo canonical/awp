@@ -195,6 +195,7 @@ was on intent (`lean-model/pouch-cc7/READINESS.md` §0; `cc7-sl/SKILL.md` §7,
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--harness claude|opencode|copilot|none]
+             [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
 ```

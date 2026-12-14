@@ -1304,6 +1304,142 @@ with patch.object(owner, method, interrupt):
                 self.assertIn("--harness", args)
 
 
+class TestProversOption(AutoWpTestCase):
+    """auto-wp.md 4.2.3: --provers all|no-alt-ergo."""
+
+    def generate(self, language, *options, name=None):
+        name = name or f"p-{language}-{len(options)}"
+        r = self.run_auto_wp(f"--{language}", "--harness", "none", *options, name)
+        self.assertOk(r)
+        d = self.tmp / name
+        return r, d, json.loads((d / "config/auto-wp.json").read_text()), (d / "README.md").read_text()
+
+    def note(self, readme):
+        """The one paragraph {{PROVERS_NOTE}} becomes."""
+        self.assertNotIn("{{PROVERS_NOTE}}", readme)
+        notes = [p for p in readme.split("\n\n") if "config/auto-wp.json" in p and "prover" in p]
+        self.assertEqual(len(notes), 1, notes)
+        return notes[0]
+
+    def test_default_is_all(self):
+        """Without the option, and with --provers all: the same project."""
+        for language, provers in (("c", "alt-ergo,z3"), ("rust", None)):
+            with self.subTest(language=language):
+                r0, d0, m0, readme0 = self.generate(language, name=f"dflt-{language}")
+                r1, d1, m1, readme1 = self.generate(language, "--provers", "all", name=f"allp-{language}")
+                self.assertEqual(m0["prover_set"], "all")
+                self.assertEqual(m0.get("provers"), provers)
+                self.assertEqual({k: v for k, v in m0.items() if k != "created"},
+                                 {k: v for k, v in m1.items() if k != "created"})
+                self.assertEqual(readme0.replace(f"dflt-{language}", "X"), readme1.replace(f"allp-{language}", "X"))
+                # The default output has no provers line.
+                self.assertNotIn("provers:", r0.stdout)
+                self.assertNotIn("provers:", r1.stdout)
+                note = self.note(readme0)
+                self.assertNotIn("no-alt-ergo`:", note)
+                self.assertNotIn("still installed", note)
+                self.assertIn("Do not change it during a campaign", note)
+                self.assertIn("Generate a new project instead", note)
+        c_note = self.note((self.tmp / "dflt-c/README.md").read_text())
+        self.assertIn("prover list is `alt-ergo,z3`", c_note)
+        self.assertIn("bin/framac-provers.sh", c_note)
+        self.assertIn("this project keeps them all", self.note((self.tmp / "dflt-rust/README.md").read_text()))
+
+    def test_no_alt_ergo_c(self):
+        r, d, m, readme = self.generate("c", "--provers", "no-alt-ergo")
+        self.assertEqual((m["prover_set"], m["provers"]), ("no-alt-ergo", "z3,coq"))
+        self.assertIn("  provers:  no-alt-ergo (z3,coq)\n", r.stdout)
+        # The scripts and skills read the list through the one helper.
+        out = subprocess.run([str(d / "bin/framac-provers.sh")], capture_output=True, text=True)
+        self.assertEqual(out.stdout, "z3,coq\n", out.stderr)
+        out = subprocess.run([str(d / "bin/framac-provers.sh"), "--with", "coq"], capture_output=True, text=True)
+        self.assertEqual(out.stdout, "z3,coq\n")
+        note = self.note(readme)
+        self.assertIn("generated with `--provers no-alt-ergo`", note)
+        self.assertIn("prover list is `z3,coq`", note)
+        self.assertIn("Alt-Ergo is still installed in the SDK", note)
+        self.assertIn("not what an agent can call", note)
+        self.assertIn("WP caches and sessions", note)
+        self.assertIn("Generate a new project instead", note)
+        # The licence notice stays, whatever the option.
+        self.assertIn("OCamlPro Non-Commercial", readme)
+        # The SDK and its definition are not changed by the option.
+        _, d_all, _, _ = self.generate("c", name="c-all")
+        for rel in (".workshop/autowp.yaml", ".workshop/autowp-packages/hooks/setup-base"):
+            self.assertEqual((d / rel).read_bytes(), (d_all / rel).read_bytes(), rel)
+
+    def test_no_alt_ergo_rust(self):
+        r, d, m, readme = self.generate("rust", "--provers", "no-alt-ergo")
+        self.assertEqual(m["prover_set"], "no-alt-ergo")
+        self.assertNotIn("provers", m)
+        self.assertIn("  provers:  no-alt-ergo\n", r.stdout)
+        note = self.note(readme)
+        self.assertIn("generated with `--provers no-alt-ergo`", note)
+        self.assertIn("why3find.json", note)
+        self.assertIn("Alt-Ergo is still installed in the SDK", note)
+        self.assertIn("Creusot `proof.json` files", note)
+        # The skills carry the instruction the README promises.
+        skill = (d / "config/skills/creusot/SKILL.md").read_text()
+        self.assertIn("## The project's prover set", skill)
+        self.assertIn("prover_set", skill)
+        self.assertIn("prover_set", (d / "config/skills/time-loop/SKILL.md").read_text())
+
+    def test_creusot_skill_snippet_removes_alt_ergo(self):
+        """The why3find.json edit the creusot skill gives, run on what
+        `cargo creusot new` writes (Creusot 0.15.0-f15b985)."""
+        skill = (TEMPLATES / "rust/skills/creusot/SKILL.md").read_text()
+        section = skill.split("## The project's prover set", 1)[1].split("\n## ", 1)[0]
+        code = section.split("<<'EOF'\n", 1)[1].split("\nEOF\n", 1)[0]
+        f = self.tmp / "why3find.json"
+        f.write_text(json.dumps({
+            "fast": 0.2, "time": 1.0, "depth": 6, "packages": ["creusot"],
+            "provers": ["alt-ergo", "z3", "cvc5", "cvc4"],
+            "tactics": ["compute_specified", "split_vc"], "drivers": [],
+            "warnoff": ["unused_variable", "axiom_abstract"],
+            "profile": [{"prover": "cvc5@", "size": 47, "time": 0.541}, {"prover": "z3@", "size": 33, "time": 0.793},
+                        {"prover": "alt-ergo@", "size": 17, "time": 0.58}, {"prover": "cvc4@", "size": 45, "time": 0.432}],
+        }, indent=2) + "\n")
+        before = json.loads(f.read_text())
+        r = subprocess.run([sys.executable, "-", str(f)], input=code, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        after = json.loads(f.read_text())
+        self.assertEqual(after["provers"], ["z3", "cvc5", "cvc4"])
+        self.assertEqual([e["prover"] for e in after["profile"]], ["cvc5@", "z3@", "cvc4@"])
+        self.assertNotIn("alt-ergo", f.read_text())
+        for key in before:
+            if key not in ("provers", "profile"):
+                self.assertEqual(after[key], before[key], key)
+
+    def test_unknown_value_is_refused(self):
+        for value in ("z3", "none", "no-alt-ergo,z3", ""):
+            with self.subTest(value=value):
+                r = self.run_auto_wp("--c", "--harness", "none", "--provers", value, "refused")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("usage:", r.stderr)
+                self.assertIn("--provers", r.stderr)
+                self.assertFalse((self.tmp / "refused").exists())
+
+    def test_with_the_other_drivers(self):
+        """The option is independent of the driver."""
+        _, d, m, readme = self.generate("c", "--driver", "cc", "--provers", "no-alt-ergo", name="ccp")
+        self.assertEqual((m["driver"], m["provers"]), ("cc", "z3,coq"))
+        self.note(readme)
+
+    def test_project_without_the_key_falls_back(self):
+        """A project generated before the option: the scripts use alt-ergo,z3."""
+        _, d, m, _ = self.generate("c", "--provers", "no-alt-ergo", name="old")
+        m.pop("provers"); m.pop("prover_set")
+        (d / "config/auto-wp.json").write_text(json.dumps(m, indent=2) + "\n")
+        out = subprocess.run([str(d / "bin/framac-provers.sh")], capture_output=True, text=True)
+        self.assertEqual(out.stdout, "alt-ergo,z3\n", out.stderr)
+
+    def test_help_and_docs_name_the_option(self):
+        r = self.run_auto_wp("--help")
+        self.assertIn("--provers {all,no-alt-ergo}", r.stdout)
+        for doc in ("docs/usage.md", "design/auto-wp.md", "docs/provers.md"):
+            self.assertIn("--provers all|no-alt-ergo", (REPO / doc).read_text(), doc)
+
+
 class TestHarnessSelection(AutoWpTestCase):
     def test_selected_harness_in_both_languages(self):
         for language in ("c", "rust"):
