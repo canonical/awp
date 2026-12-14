@@ -21,7 +21,7 @@ The topology is identical; only the *materials* of each squeeze change.
 | Concept | Creusot (done) | Frama-C (this spec) |
 |---|---|---|
 | Spec language | Pearlite (`#[requires]`/`#[ensures]`) | **ACSL** (`/*@ requires/ensures/assigns/loop invariant */`) |
-| Oracle `L` | `cargo creusot` → Why3 → SMT | **`frama-c -wp`** → VCs → SMT (Alt-Ergo, Z3, CVC5) |
+| Oracle `L` | `cargo creusot` → Why3 → SMT | **`frama-c -wp`** → VCs → SMT (the project's prover list: Alt-Ergo and Z3 by default) |
 | Second oracle | — | **none — WP is the sole oracle** (EVA excluded; TCB-minimization, §6.2) |
 | Unit of work | one `.rs` file | one **translation unit** (`.c` + its preprocessing flags) |
 | "Robustness spec" | total-robustness Pearlite | **`-rte` / `-wp-rte`** auto-generated runtime-error VCs |

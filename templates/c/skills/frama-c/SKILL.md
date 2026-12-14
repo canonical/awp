@@ -10,8 +10,8 @@ Annotate C programs with ACSL specifications for verification with Frama-C (the 
 
 Frama-C verifies C by parsing it together with **ACSL** (ANSI/ISO C Specification
 Language) annotations, and — through the **WP** plugin — computing verification
-conditions (proof obligations) that it discharges with SMT solvers (Alt-Ergo, Z3,
-CVC5) via the Why3 platform. You write specifications in ACSL, carried entirely in
+conditions (proof obligations) that it discharges with SMT solvers (the project's
+prover list: Alt-Ergo and Z3 by default) via the Why3 platform. You write specifications in ACSL, carried entirely in
 special comments. This skill is the reference for *writing those annotations
 correctly*.
 
