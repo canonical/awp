@@ -2495,7 +2495,7 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
 
   A first step, if this is reopened: the `rmf` driver only, with `fips` and
   `cc` refused from an installed copy until the corpus location is settled.
-  The single module is kept for now as well (939 lines); the split is
+  The single module is kept for now as well (about 1,000 lines); the split is
   revisited when it passes about 1,500 lines or gains a second entry point.
 
 ## 7. Open points (Workshop)
