@@ -78,6 +78,10 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
     mismatching manifest. `none`, unknown values and `copilot` fail before
     container or credential operations. `HARNESS_CREDENTIAL=file` is the
     only enabled mode; persisted credentials remain gated on Route A.
+- `test_preflight.py` — level 1: `bin/preflight.sh` of a generated project,
+  with stubs of `lxc`, `workshop` and `sdk` that replay `fixtures/preflight/`
+  (`auto-wp.md` §4.1.1). `make test-preflight` runs it against the host's
+  real tools (`c/preflight-test.sh`, level 2, no container).
 - `test_harness.py` — fail-closed selection, prompt matching, OpenCode WAL
   transcripts, private-server configuration and the shared watchdog lifecycle.
 - `c/` and `rust/` — the container tests for each language; see their

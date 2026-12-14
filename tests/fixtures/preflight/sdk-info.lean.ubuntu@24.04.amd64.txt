@@ -1,0 +1,24 @@
+name:       lean
+publisher:  Example Publisher (example)
+license:    Apache-2.0
+
+This SDK provides the Lean 4 theorem prover for the auto-wp `lean` skill:
+elan with the toolchain leanprover/lean4:v4.35.0 preinstalled, Lake,
+ripgrep for lemma search and the lean-lsp-mcp server for interactive proof
+inspection. elan's home, with its toolchains, and Mathlib's cache are
+persisted on the host across workshop updates. Mathlib itself is not
+bundled.
+
+CHANNELS
+  CHANNEL           VERSION  BUILD       REV      SIZE
+  latest/stable     -                         
+  latest/candidate  -                         
+  latest/beta       -                         
+  latest/edge       4.35.0   2026-12-12    7  683.94MB
+
+INSTALLED
+  PROJECT                                            WORKSHOP  CHANNEL      VERSION  REV
+  ~/projects/p1                                      autowp    latest/edge  4.35.0     7
+  ~/projects/p2                                      autowp    latest/edge  4.35.0     1
+  ~/projects/p3                                      autowp    latest/edge  4.35.0     1
+  ~/projects/p4                                      autowp    latest/edge  4.35.0     1

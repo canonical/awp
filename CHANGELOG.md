@@ -10,6 +10,14 @@ under that version.
 
 ## [Unreleased]
 
+### Added
+
+- `bin/preflight.sh` in every generated project: run on the host before
+  `workshop launch`, it checks LXD, Workshop, free disk space and that the
+  SDK Store has a revision of each SDK for the project's base and the
+  host's architecture, and prints the command that fixes each failure
+  (`design/auto-wp.md` §4.1.1; `make test-preflight`).
+
 ### Changed
 
 - Every change, the maintainers' included, reaches `main` through a pull

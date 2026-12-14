@@ -43,6 +43,8 @@ cd awp/
 # and install harness opencode (could be also claude|copilot|none)
 ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
 cd gzip-1.15-analyze
+# optional: check LXD, Workshop, disk space and the Store's SDK revisions
+bin/preflight.sh
 # now launch  the Workshop:
 workshop launch
 workshop shell
