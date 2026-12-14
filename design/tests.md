@@ -12,9 +12,9 @@ tests/
 ├── test_auto_wp.py          level 1: program tests (auto-wp.md §5), both languages
 ├── test_examples.py         level 1: examples/mini-c/ matches tests/e2e/ (§2, "e2e")
 ├── test_templates.py        level 1: template checks T1–T22 (§3.2)
+├── test_preflight.py        level 1: bin/preflight.sh with stubs of lxc, workshop and sdk (auto-wp.md §4.1.1)
 ├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
 ├── test_docs.py             level 1: links of README.md and docs/, the glossary, the release notes
-├── test_preflight.py        level 1: bin/preflight.sh with stubs of lxc, workshop and sdk (auto-wp.md §4.1.1)
 ├── requirements.txt         the one test-only dependency (PyYAML)
 ├── fixtures/                captured transcripts the cc driver's tests replay; preflight/: tool output test_preflight.py replays
 ├── lib/
