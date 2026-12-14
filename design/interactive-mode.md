@@ -13,6 +13,7 @@ rollback retain the behavior of [`auto-wp.md`](auto-wp.md) and
 ```text
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--harness claude|opencode|copilot|none]
+             [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
 ```

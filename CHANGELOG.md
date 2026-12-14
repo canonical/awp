@@ -17,6 +17,12 @@ under that version.
   SDK Store has a revision of each SDK for the project's base and the
   host's architecture, and prints the command that fixes each failure
   (`design/auto-wp.md` §4.1.1; `make test-preflight`).
+- `auto-wp.py --provers all|no-alt-ergo`. The default, `all`, is the
+  behaviour so far. `no-alt-ergo` generates a project whose tools and skills
+  leave Alt-Ergo out: `z3,coq` for C, and for Rust the Creusot skills remove
+  it from each `why3find.json`. Alt-Ergo stays installed in the SDKs, and
+  the option makes no legal claim. What it costs is measured in
+  `docs/provers.md` (`design/auto-wp.md` §4.2.3; `make test-provers`).
 
 ### Changed
 

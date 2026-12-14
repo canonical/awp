@@ -100,7 +100,9 @@ line first; never delete the old log).
    `creusot-std` (`config/skills/creusot/references/install.md`), and check the toolchain once
    (`cargo creusot version`, `cargo creusot config`). Each member models one area: the crate's
    functions transcribed verbatim (or as close as Creusot allows; every deviation goes in
-   `trusted-base.md`), with their contracts.
+   `trusted-base.md`), with their contracts. When `prover_set` in `config/auto-wp.json` is
+   `no-alt-ergo`, remove Alt-Ergo from every `why3find.json` the overlay gets, before the first
+   proof (`config/skills/creusot/SKILL.md`, "The project's prover set").
 3. **Baseline build in a copy:** `cp -a XXX /tmp/XXX-build && cargo build` there. Record whether
    the crate builds as shipped (a missing system library is an apt package for
    `.workshop/autowp-packages/hooks/setup-base`; with sudo in the container, install it and record

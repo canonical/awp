@@ -3,6 +3,7 @@
 
 Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
                    [--harness claude|opencode|copilot|none]
+                   [--provers all|no-alt-ergo]
                    [--local-inference|--no-local-inference] [--no-byobu]
                    [<directory-name>]
 
@@ -96,13 +97,50 @@ REUSED_DIRS = [".claude", ".opencode", ".workshop"]
 IGNORED_COPIES = ("*~", "__pycache__", "*.pyc", "*.pyo")
 
 WORKSHOP_NAME = "autowp"
-# The prover list of a C project, the `provers` key of config/auto-wp.json
-# (4.2.3): the one place the list is written, read by bin/framac-provers.sh
-# and, through it, by every bin/framac-*.sh script. A project without the
-# key (generated before 0.12.0) gets the same list from the script. A Rust
-# project has no key: Creusot's provers are in each crate's why3find.json,
-# which `cargo creusot new` writes during the campaign.
-C_PROVERS = "alt-ergo,z3"
+# --provers (4.2.3): which provers the tools and skills of the project use.
+# `all` is what every project used before the option. `no-alt-ergo` leaves
+# Alt-Ergo out; it is a configuration choice with a descriptive name, makes
+# no legal claim and removes nothing from the SDK.
+PROVER_SETS = ["all", "no-alt-ergo"]
+# The prover list of a C project, the `provers` key of config/auto-wp.json:
+# the one place the list is written, read by bin/framac-provers.sh and,
+# through it, by every bin/framac-*.sh script. A project without the key
+# (generated before 0.12.0) gets alt-ergo,z3 from the script. Coq is in the
+# SDK and is a WP prover. A Rust project has no list: Creusot's provers are
+# in each crate's why3find.json, which `cargo creusot new` writes during the
+# campaign; its skills read `prover_set` and edit that file.
+C_PROVERS = {"all": "alt-ergo,z3", "no-alt-ergo": "z3,coq"}
+# {{PROVERS_NOTE}} of the README, by language and prover set.
+PROVERS_STILL_INSTALLED = (
+    " Alt-Ergo is still installed in the SDK: the option sets what the tools "
+    "and skills of this project use, not what an agent can call.")
+PROVERS_FIXED = (
+    " The choice is fixed when the project is generated. Do not change it "
+    "during a campaign: verdicts recorded before and after would come from "
+    "different provers, and {stale} recorded under the old list would be "
+    "replayed under the new one. Generate a new project instead "
+    "(`auto-wp.py --provers all|no-alt-ergo`).")
+PROVERS_NOTE = {
+    ("c", "all"): (
+        "This project's prover list is `alt-ergo,z3` (`provers` in "
+        "`config/auto-wp.json`; `bin/framac-provers.sh` prints it, and the "
+        "scripts and skills take it from there)."),
+    ("c", "no-alt-ergo"): (
+        "This project was generated with `--provers no-alt-ergo`: its prover "
+        "list is `z3,coq` (`provers` in `config/auto-wp.json`; "
+        "`bin/framac-provers.sh` prints it, and the scripts and skills take "
+        "it from there)."),
+    ("rust", "all"): (
+        "Creusot's provers are those of each crate's `why3find.json`, which "
+        "`cargo creusot new` writes: this project keeps them all "
+        "(`prover_set` in `config/auto-wp.json` is `all`)."),
+    ("rust", "no-alt-ergo"): (
+        "This project was generated with `--provers no-alt-ergo` "
+        "(`prover_set` in `config/auto-wp.json`): the Creusot skills remove "
+        "`alt-ergo` from the `provers` and `profile` of each `why3find.json` "
+        "that `cargo creusot new` writes, before the first proof."),
+}
+PROVERS_STALE = {"c": "WP caches and sessions", "rust": "Creusot `proof.json` files"}
 
 # The README of a cc project (cc driver spec 11.3): {{DRIVER_LINE}} and
 # {{CC_NOTE}}, which follows it on line 3; empty under the other drivers.
@@ -195,6 +233,11 @@ def parse_args(argv):
                            action="store_const", const=False,
                            help="with --harness opencode: keep the cloud "
                            "provider and ask no question about local inference")
+    parser.add_argument("--provers", dest="prover_set", choices=PROVER_SETS, default="all",
+                        help="which provers the project's tools and skills "
+                        "use: all (the default) or no-alt-ergo (C: z3,coq; "
+                        "Rust: Alt-Ergo removed from each why3find.json). "
+                        "Alt-Ergo stays installed in the SDK either way")
     parser.add_argument("--no-byobu", dest="byobu", action="store_false",
                         help="do not configure the byobu auto-attach session in "
                         "the workshop; `workshop shell` then opens a plain shell")
@@ -282,7 +325,7 @@ class Run:
     """One invocation. Records what it creates so it can be rolled back."""
 
     def __init__(self, directory, language, harness, driver="rmf", level=None,
-                 byobu=True, local_inference=False):
+                 byobu=True, local_inference=False, prover_set="all"):
         self.arg = directory
         self.target = Path(directory)
         self.language = language
@@ -290,6 +333,7 @@ class Run:
         self.level = level
         self.harness = harness
         self.byobu = byobu
+        self.prover_set = prover_set
         # Only meaningful for the one harness it configures; a true value with
         # any other harness is a usage error caught in parse_args.
         self.local_inference = local_inference and harness == LOCAL_INFERENCE_HARNESS
@@ -348,8 +392,9 @@ class Run:
             "skills": skills,
             "commands": commands,
         }
+        manifest["prover_set"] = self.prover_set
         if self.language == "c":
-            manifest["provers"] = C_PROVERS
+            manifest["provers"] = C_PROVERS[self.prover_set]
         if self.driver == "fips":
             manifest["fips_level"] = self.level
         if self.harness == LOCAL_INFERENCE_HARNESS:
@@ -370,6 +415,10 @@ class Run:
             *([f"  note:     {EXPERIMENTAL[self.driver]}"]
               if self.driver in EXPERIMENTAL else []),
             harness_line,
+            # Only when it is not the default, so the default output is unchanged.
+            *([f"  provers:  {self.prover_set}"
+               + (f" ({C_PROVERS[self.prover_set]})" if self.language == "c" else "")]
+              if self.prover_set != "all" else []),
             f"  skills:   {len(skills)}",
             f"  commands: {len(commands)}",
         ]
@@ -703,6 +752,13 @@ class Run:
                 return value
         raise AutoWpError(f"{path} pins no <TOOL>_VERSION")
 
+    def provers_note(self):
+        """{{PROVERS_NOTE}} (3.4): the project's provers, in one paragraph."""
+        note = PROVERS_NOTE[self.language, self.prover_set]
+        if self.prover_set != "all":
+            note += PROVERS_STILL_INSTALLED
+        return note + PROVERS_FIXED.format(stale=PROVERS_STALE[self.language])
+
     def write_readme(self):
         readme = self.target / "README.md"
         if os.path.lexists(readme):
@@ -733,6 +789,7 @@ class Run:
                 "quick start. No Copilot watchdog is installed, so do not rely on "
                 "the session to continue unattended or enforce a campaign deadline.")
         text = text.replace("{{HARNESS_CAMPAIGN_NOTE}}", manual_note)
+        text = text.replace("{{PROVERS_NOTE}}", self.provers_note())
         text = text.replace("{{DIR}}", self.target.resolve().name)
         text = text.replace("{{LANGUAGE}}", LANGUAGES[self.language])
         if self.driver == "cc":
@@ -924,7 +981,8 @@ def main(argv=None):
     try:
         args = parse_args(argv)
         run = Run(args.directory, args.language, args.harness, args.driver, args.level,
-                  byobu=args.byobu, local_inference=args.local_inference)
+                  byobu=args.byobu, local_inference=args.local_inference,
+                  prover_set=args.prover_set)
         run.execute()
         print("\n".join(run.out))
         for w in run.warnings:

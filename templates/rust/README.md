@@ -98,8 +98,10 @@ SDK's Creusot sources.
 Alt-Ergo, bundled in the Creusot SDK, is under the OCamlPro Non-Commercial
 Purpose License: research use only (the licence files are in the SDK under
 `share/licenses/alt-ergo/`). Without it, Creusot still has Z3, CVC4 and
-CVC5; a commercial user removes Alt-Ergo from the strategy in the project's
-`why3find.json`.
+CVC5: `auto-wp.py --provers no-alt-ergo` generates a project whose skills
+remove Alt-Ergo from the strategy in each `why3find.json`.
+
+{{PROVERS_NOTE}}
 
 Do not run `workshop refresh` or `workshop restore` while a run is going:
 they rebuild the container outside `/project` and the SDK mounts, so the

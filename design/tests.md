@@ -28,6 +28,7 @@ tests/
 │   ├── gzip-test.sh         level 3: /time-loop run on gzip 1.9 (96 h by default), LXD or Workshop (§5.5)
 │   ├── identity-test.sh     level 3, tool level: the cc driver's tool-identity gate (§5.6)
 │   ├── preflight-test.sh    level 2, on the host: bin/preflight.sh against the real LXD, Workshop and Store (§5.8)
+│   ├── provers-test.sh      level 2, in a workshop: --provers no-alt-ergo with the SDK's Frama-C (§5.9)
 │   ├── mbed-tls-test.sh     level 3: fips /time-loop run on Mbed TLS (96 h by default), LXD or Workshop (§5.7)
 │   └── acceptance.sh        level 4: /time-loop grub 72 (§5.4)
 └── rust/
@@ -534,6 +535,28 @@ in containers, and not in CI.
 | PF.3 | With `base:` set to `ubuntu@22.04`, which no SDK is built for, it exits 1 with one `Revision not found` line per Store SDK and no `UNKNOWN`. |
 | PF.4 | With an SDK name the Store does not have, it exits 1 and says `the SDK Store has no SDK of that name`. |
 | PF.5 | `--offline` on the project of PF.3 exits 0 and skips the Store check. |
+
+### 5.9 `provers-test.sh` — level 2, in a workshop
+
+The `--provers no-alt-ergo` option of the generator (`auto-wp.md` §4.2.3) with the Frama-C of
+`frama-c-sdk`: the stock image of the e2e check has Alt-Ergo only, so only
+the SDK can show a proof without it. The test generates a `--c` project
+with the option on the host, launches its workshop (`tests/lib/workshop.sh`,
+checks W.1 and W.2) and runs the project's own scripts in it. No harness
+credential; minutes once the SDKs are cached. `make test-provers`; not in
+CI.
+
+| # | Check |
+|---|---|
+| PV.1 | In the workshop, `bin/framac-provers.sh` prints `z3,coq`, and `frama-c -wp-detect` still lists Alt-Ergo, Z3 and Coq: the SDK is unchanged. |
+| PV.2 | `bin/framac-smoke.sh e2e/sum.c` gives `SMOKE-PASS` with the project's list, and the WP summary of the same run names no goal closed by Alt-Ergo. |
+| PV.3 | The same unit under `AUTOWP_PROVERS=alt-ergo,z3` gives `SMOKE-PASS` too. |
+| PV.4 | The two mutants of the e2e check give `SMOKE-FAIL` under the project's list: the contract is not vacuous without Alt-Ergo. |
+| PV.5 | `bin/framac-canary.sh` ends with `CANARY OK`, run with the first prover of the list (`z3`). |
+
+The INFO lines of PV.2 to PV.4 give the verdict, the seconds and the goals
+closed per prover; `docs/provers.md` holds the figures of the run of
+2026-12-14 and those of a sample of gzip units.
 
 ## 6. Rust tests (`tests/rust/`)
 
