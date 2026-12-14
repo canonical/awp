@@ -549,9 +549,10 @@ SDK (it belongs to `creusot-launch`, roadmap step 1 of `auto-wp.md`
 0.15.0-f15b985, amd64 for both bases, on the SDK Store at `latest/edge`,
 publisher Fabrice Derepas, licence field
 `LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0`; the arm64
-builds are not uploaded (open point 6). On 2026-11-06 a generated `--rust`
-project's workshop reached `ready` with every SDK from the Store and ran
-its first campaign, through the Workshop mode of the level 3 test
+builds were not uploaded then; they are on `latest/edge` since, untested
+(open point 6). On 2026-11-06 a generated `--rust` project's workshop
+reached `ready` with every SDK from the Store and ran its first campaign,
+through the Workshop mode of the level 3 test
 (`WORKSHOP=1 tests/rust/sudo-rs-test.sh`, `make sudo-rs-rust-ws`; results
 in `sudo-rs-test.md` §7).
 
