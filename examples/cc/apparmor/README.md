@@ -231,16 +231,9 @@ The two text files beside the sources:
 
 ## Findings
 
-The campaign recorded six candidate findings in the authorization and
-mediation logic. They concern:
-
-- the namespace scoping of administrative and peer checks;
-- the handling of the change_hat token;
-- the matching of unix socket peers;
-- a race on the secctx length.
-
-They are handled privately and are not published here until they have
-been reported upstream.
+The campaign recorded six candidate findings in AppArmor's authorization
+and mediation logic. They are kept private pending upstream reporting and
+are not part of this example.
 
 ## How to reproduce
 
