@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Level 2, C (tests.md 5.8): the generated project's own bin/launch_lxc.sh,
+# Level 2, C (tests.md 5.10): the generated project's own bin/launch_lxc.sh,
 # which mounts the project in the container with shift=true, as step 1 of
 # the README's quick start. The other container tests copy the project in;
 # this one mounts on purpose, a project it generates under ~/.awp.

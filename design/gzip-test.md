@@ -230,7 +230,7 @@ the hours-long build and the hour goes to verification.
 | W.2 | `workshop launch autowp` succeeds and `workshop info` says `status: ready`, i.e. every SDK's `check-health` passed. The launch time is INFO. |
 | W.3 | Before the campaign: `frama-c -version` is 32.1, `frama-c` is `/opt/frama-c-sdk/bin/frama-c`, and `FRAMA_C_SDK_SWITCH`/`FRAMA_C_SDK_SRC` are set. |
 | W.4 | After the setup: `bin/fetch-sources.sh` made `framac-src` a link to `/opt/frama-c-sdk/src/frama-c-32.1` (no download), and `bin/framac-onboard.sh` reports the switch present through the SDK. |
-| W.5 | After W.3, before anything is fetched: the `workshop` user creates and commits a file under `/project`; on the host the file, the commit object and every other file of the project belong to the user who launched the workshop, and the host's git reads the commit; the `workshop` user then deletes the file and takes the commit back (`tests.md` §3.1, "Mounting on purpose"). |
+| W.5 | After W.3, before anything is fetched: the `workshop` user creates and commits a file under `/project`; on the host the file, the commit object and every other file of the project belong to the user who launched the workshop, and the host's git reads the commit; the `workshop` user then deletes the file and takes the commit back, and `git status --short` on the host is what it was before the check, so the edits of W.1 are kept (`tests.md` §3.1, "Mounting on purpose"). |
 
 `SETUP_ONLY=1` stops after G.0 (and W.1–W.5): no token, no Claude Code
 session, a few minutes. It checks the Workshop route without spending the
@@ -308,6 +308,13 @@ subscription.
   `tests/c/mount-test.sh` passed C2.9 (`launch_lxc.sh` in 175 s, the
   project under `~/.awp/` on ext4, `shift=true` accepted) and C2.10. Its
   SKIP branch has not been seen: LXD did not refuse the shift here.
+- 2026-12-14, later, `WORKSHOP=1 SETUP_ONLY=1` again, after a check of the
+  implementation found that W.5 took its commit back with
+  `git reset --hard`, which also reverted the `unzip` that W.1 had added
+  to `setup-base`. W.5 now resets `--soft` and compares
+  `git status --short` on the host before and after: 6 passed, 0 failed,
+  W.5 with "git status --short unchanged (1 line(s))", the line being the
+  modified `setup-base` (launch in 104 s).
 
 ## 8. Documents to update
 

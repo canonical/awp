@@ -36,7 +36,8 @@ under that version.
 - Tests of the mounted project directory, the path users take: W.5 in the
   Workshop mode of the campaign tests, and `tests/c/mount-test.sh`
   (`make test-c-mount-l2`), which runs the generated `bin/launch_lxc.sh`.
-  Both check that what the guest writes belongs to the host user.
+  Both check that what the guest writes belongs to the host user, and
+  that the check leaves `git status --short` of the project as it was.
 
 ## [0.11.0] - 2026-12-13
 
