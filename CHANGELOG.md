@@ -20,6 +20,9 @@ under that version.
 
 ### Changed
 
+- `make lint` and the CI `lint` job also run mypy, at a pinned version, on
+  `auto-wp.py`, the two helpers of the level-1 tests and the three MCP
+  adapters of the SDKs (`mypy.ini`).
 - Every change, the maintainers' included, reaches `main` through a pull
   request (`CONTRIBUTING.md`).
 - The generated READMEs no longer say that the arm64 SDKs are missing from

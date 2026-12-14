@@ -32,7 +32,7 @@ def test_ids(suite):
 def chunks(ids):
     """Classes in discovery order; a large class is cut in parts of CHUNK.
     The largest classes are the slowest: they go first."""
-    by_class = OrderedDict()
+    by_class: OrderedDict[str, list[str]] = OrderedDict()
     for i in ids:
         by_class.setdefault(i.rsplit(".", 1)[0], []).append(i)
     out = []
@@ -57,7 +57,7 @@ def main():
     loader = unittest.TestLoader()
     suite = loader.discover(HERE, top_level_dir=HERE)
     if loader.errors:
-        print("\n".join(loader.errors))
+        print("\n".join(map(str, loader.errors)))
         return 1
     work = chunks(list(test_ids(suite)))
     t0 = time.monotonic()

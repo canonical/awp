@@ -26,7 +26,7 @@ python3 -m pip install -r tests/requirements.txt
 make test            # level 1, JOBS processes (default: every CPU)
 make test-l2         # level 2, C and Rust (or test-c-l2, test-rust-l2)
 make check-scripts   # bash -n and shellcheck on every script
-make lint            # check-scripts, then ruff (tests/requirements-lint.txt)
+make lint            # check-scripts, then ruff and mypy (tests/requirements-lint.txt)
 make help            # every target
 ```
 

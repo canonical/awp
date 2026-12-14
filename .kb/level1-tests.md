@@ -1,8 +1,8 @@
 # Preface
 
 Rules for the level-1 tests (`make test`: `tests/test_*.py`) and the
-linters (`make lint`): hermeticity, the parallel runner, shellcheck and
-ruff. Read with `tests/README.md` and `design/tests.md`.
+linters (`make lint`): hermeticity, the parallel runner, shellcheck,
+ruff and mypy. Read with `tests/README.md` and `design/tests.md`.
 
 IMPORTANT: Read the `.kb/agents.md` file.
 
@@ -43,7 +43,12 @@ another `TMPDIR`; a `bwrap` first on `PATH` that cannot create a namespace;
 `make lint` = `make check-scripts` (bash -n, modes, `shellcheck -x -S
 warning` over `SCRIPTS` of the Makefile) + `ruff check .` (`ruff.toml`:
 pyflakes and pycodestyle errors, line length 160, the compact style
-ignored). CI pins both in `tests/requirements-lint.txt`. `.shellcheckrc`
+ignored) + `mypy` on `MYPY_FILES` of the Makefile (`mypy.ini`: the defaults
+plus `check_untyped_defs`, since the code has no annotations; `auto-wp.py`
+is passed as a path, its name is not a module name; never `--strict`, and
+never `ruff format`, which would rewrite the compact style). A file joins
+`MYPY_FILES` once its findings are fixed. CI pins the three in
+`tests/requirements-lint.txt`. `.shellcheckrc`
 sets `source-path=SCRIPTDIR` so the `# shellcheck source=../lib/…`
 directives resolve from any working directory; without it shellcheck
 silently skipped the sourced libraries and reported their variables as
