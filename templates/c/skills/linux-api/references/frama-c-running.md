@@ -45,7 +45,7 @@ frama-c -wp -wp-rte \
       -I linux/linux-7.1.1/include \
       -I linux/linux-7.1.1/arch/x86/include \
       -D__KERNEL__ -DCONFIG_64BIT" \
-  -wp-prover alt-ergo,z3 -wp-timeout 20 \
+  -wp-prover "$(bin/framac-provers.sh)" -wp-timeout 20 \
   -wp-session linux/linux-acsl/sessions \
   linux/linux-acsl/harness/sec03_user_boundary_good.c
 ```

@@ -73,7 +73,7 @@ installed stock MetAcsl (if present in the switch) registers the same `\prop`/`\
 # In a workshop the SDK ships the built plugin; prefer it and never rebuild from source.
 MACSL="${FRAMA_C_SDK_MACSL:-macsl/_build/install/default/lib/macsl/core/macsl.cmxs}"
 frama-c -no-autoload-plugins -load-module "$MACSL" -load-plugin wp \
-        <preprocess flags> -macsl -wp -wp-rte -wp-prover alt-ergo,z3 file.c
+        <preprocess flags> -macsl -wp -wp-rte -wp-prover "$(bin/framac-provers.sh)" file.c
 ```
 Diagnostics: `-macsl-print` shows the generated `/*@ assert <name>: meta: … */`; `-macsl-list-targets`
 reports how many sites each policy expanded over; `-macsl-set <name>` selects a subset. A zero-expansion

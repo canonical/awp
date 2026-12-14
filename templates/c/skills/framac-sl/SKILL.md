@@ -217,7 +217,7 @@ DRAFT → APPROVED → DONE; the only backward motion is a numbered **gap docume
 ## 6. Executable oracle setup
 `frama-c [FLAGS] -wp -wp-rte FILE.c` over the unit; **a verdict = the per-goal status**
 (`Valid` / `Unknown` / `Timeout`) reported by WP, plus a determinism re-run. Pin the
-machine model (`-machdep gcc_x86_64`), prover set (`-wp-prover alt-ergo,z3,cvc5`), and
+machine model (`-machdep gcc_x86_64`), prover set (the project's prover list: `-wp-prover "$(bin/framac-provers.sh)"`), and
 timeout (`-wp-timeout 10`) so the re-run is meaningful. The mutation probe is scripted
 (flip a comparator, drop a `+1`, widen a bound, loosen a guard) and **required to turn some
 goal RED**. The file's `-I`/`-D` (from the compilation database) must be passed **inside
@@ -332,7 +332,7 @@ it the `-x` RTE goal cannot discharge — *the missing precondition is itself th
 **Annotator** adds the ACSL to the original body (no executable change) and runs:
 ```sh
 frama-c -machdep gcc_x86_64 -wp -wp-rte \
-        -wp-prover alt-ergo,z3,cvc5 -wp-timeout 10 framac/pilot/abs.c
+        -wp-prover "$(bin/framac-provers.sh)" -wp-timeout 10 framac/pilot/abs.c
 ```
 Expect: all goals `Valid` (the `ensures`, the `assigns`, and the RTE `-x` overflow goal,
 the last discharged by the `x > INT_MIN` precondition).

@@ -149,7 +149,7 @@ RUN (pin the model/prover/timeout so it is deterministic). NOTE: Frama-C rejects
 preprocessor flags MUST go inside -cpp-extra-args:
   cd ${REPO} && frama-c -machdep ${MACHDEP} \\
        -cpp-extra-args="${flags(u)} ${CPP_EXTRA}" \\
-       -wp -wp-rte -wp-prover alt-ergo,z3,cvc5 -wp-timeout 10 framac/${rel(f)}
+       -wp -wp-rte -wp-prover "$(bin/framac-provers.sh)" -wp-timeout 10 framac/${rel(f)}
 Iterate <=3 times. Reference ${REPO}/config/skills/frama-c/SKILL.md and
 .../references/learned-annotator.md. If ALL goals are Valid, leave the annotated file in place and
 return PROVED; if some stay Unknown, return PARTIAL with the goal list. Return the structured verdict.`

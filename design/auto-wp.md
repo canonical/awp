@@ -473,7 +473,8 @@ Symbolic links in the templates are copied as links.
   "harness": "claude",
   "created": "2026-10-27T21:30:00Z",
   "skills": ["directory-structure", "ebios-risk-manager", "..."],
-  "commands": ["ebios", "fips", "time-loop"]
+  "commands": ["ebios", "fips", "time-loop"],
+  "provers": "alt-ergo,z3"
 }
 ```
 
@@ -485,7 +486,9 @@ yes. `created` is the UTC time of the run in ISO 8601. `skills` and `commands` a
 sorted lists of the names actually installed. `driver` is `rmf` (the
 default), `fips` or `cc`; `fips_level` is present only under `fips` and is the
 single place the target level is stored — `fips-sl`, `/fips` and
-`bin/fips-lint.sh` read it from there. `cc` adds no key. Under `--driver rmf`
+`bin/fips-lint.sh` read it from there. `cc` adds no key. `provers` (0.12.0,
+§4.2.3) is the prover list of a C project, as `-wp-prover` takes it; a Rust
+project has no such key. Under `--driver rmf`
 the commands list is `ebios, rmf, time-loop` (C), under `--driver fips` it is
 `ebios, fips, time-loop`, and under `--driver cc` it is `cc, ebios,
 time-loop`; with `--rust` it is `time-loop` under `rmf` and `fips` (the Rust
@@ -1664,7 +1667,8 @@ permission bits. The layer holds:
   `framac-identity.sh`, `cc-baseline-verify.sh` and `cc-pre-push.sh` in
   this layer (25 scripts here), `cc-lint.sh` and `cc-actor.sh` in the
   common one (`cc-driver-impl.md` §10.3, §10.4); `preflight.sh`, in the
-  common layer since 0.12.0 (§4.1.1), makes 29;
+  common layer since 0.12.0 (§4.1.1), makes 29, and `framac-provers.sh`
+  (§4.2.3), in this layer (26 scripts here), makes 30;
 - `frama-c-patches/`, `framac-gold/` and `no-ceiling.md`, the data the
   scripts and skills read, at the project root as in `use-frama-c`;
 - a `.gitignore`, written for auto-wp: `/framac-src/`, `/macsl/`, `_build/`,
@@ -1817,6 +1821,49 @@ two with C3.x and C4.x, and the third with C4.2 and template check T6.
 `test_auto_wp.py`'s `TestCampaignTools` covers item 4: both layers' skill
 carries the block, names both tools and the absolute spill path, and no
 longer states the old flat `HEAVY_SLOTS` default.
+
+#### 4.2.3 The project's prover list (0.12.0)
+
+Which provers WP calls was written in many places: `alt-ergo,z3` in
+`framac-smoke.sh`, `framac-mutation-probe.sh` and
+`framac-consistency-probe.sh`, Alt-Ergo alone in `framac-canary.sh`,
+"Alt-Ergo / Z3 / CVC5" in the report line of `framac-gen-verdicts.sh`, and
+`alt-ergo,z3` or `alt-ergo,z3,cvc5` in the commands the skills give (the C
+SDK ships no CVC5, so the last one stops WP with `Prover 'cvc5' not found`).
+The list now has one source.
+
+- **The key.** `auto-wp.py --c` writes `"provers": "alt-ergo,z3"` in
+  `config/auto-wp.json` (§3.2). It is fixed when the project is generated.
+- **The reader.** `bin/framac-provers.sh` prints the list: the value of the
+  key, and `alt-ergo,z3` when the manifest has none, so a project generated
+  before 0.12.0 behaves as before. `--first` prints its first prover,
+  `--with P` the list with `P` appended unless it is there (`--with coq`,
+  for the Coq escalation), `--names` the form of a report (`Alt-Ergo / Z3`).
+  `AUTOWP_PROVERS=<list>` overrides the manifest for one call: a test hook,
+  and the way to compare two lists; a campaign keeps the project's. A value
+  that is not `name[,name...]` is refused with exit 2.
+- **The scripts.** The five scripts above call it: the three probes take the
+  list, the canary its first prover, the verdict report its names.
+  `framac-smoke.sh --prover` still overrides the default. A script copied
+  out of a project, with no `framac-provers.sh` beside it, uses
+  `alt-ergo,z3`; a list the helper refuses stops the script, which never
+  falls back to other provers.
+- **The skills** say *the project's prover list* and give
+  `-wp-prover "$(bin/framac-provers.sh)"` where they gave a literal list
+  (`frama-c`, `framac-sl`, `frama-c-monitoring`, `frama-c-api`,
+  `frama-c-internals`, `linux-api`, and `phi-canary.py` of
+  `lean-acsl-monitoring`). The dated notes under `getting-better/` and
+  `frama-c-patches/` record what was run then and keep their literal lists.
+- **No change in behaviour** for the list `alt-ergo,z3`, except that the
+  skills no longer name `cvc5`.
+
+Tests (`tests/test_templates.py`, `TestProverList`): the helper's four
+outputs, the fallback without the key, the override, the refusal of a
+malformed list; each of the five scripts, run with a stub `frama-c` that
+records its arguments, passes the list of the manifest and the fallback
+without the key; no skill file outside the dated notes gives a literal
+`-wp-prover` list. `tests/test_auto_wp.py`: the key under `--c`, none under
+`--rust`.
 
 ### 4.3 `templates/rust/` — Rust with Creusot
 
@@ -2356,7 +2403,7 @@ subprocess.
     fallback of 2B, by the repository's URL and relative paths inside a
     clone of it, never by a host path).
 13b. `--c foobar` copies the tools of §4.2.1 to `foobar/` as regular files
-    (29 `bin/*.sh` and no `*.sh` at the root, `frama-c-patches/apply.sh`,
+    (30 `bin/*.sh` and no `*.sh` at the root, `frama-c-patches/apply.sh`,
     `framac-gold/`, `no-ceiling.md`, `.gitignore` listing `/framac-src/`
     and `/.workshop.lock`; no `specs/` and no `*.pdf` under the default driver),
     with the executable bit on every script, `bin/rmf-lint.sh` identical to

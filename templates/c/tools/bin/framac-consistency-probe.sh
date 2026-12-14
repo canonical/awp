@@ -34,7 +34,13 @@ if [ -z "$probe_lemma" ]; then
   exit 1
 fi
 
-out=$(eval frama-c -wp -wp-prover alt-ergo,z3 -wp-timeout 15 -wp-prop "$probe_lemma" $EXTRA "\"$F\"" 2>&1 || true)
+# The project's prover list (config/auto-wp.json); alt-ergo,z3 only when the
+# helper is not there (a script copied out of a project). A list the helper
+# refuses stops the script: it never falls back to other provers.
+PROVERS_SH="$(dirname "$0")/framac-provers.sh"
+if [ -x "$PROVERS_SH" ]; then PROVERS=$("$PROVERS_SH") || exit 2
+else PROVERS="alt-ergo,z3"; fi
+out=$(eval frama-c -wp -wp-prover "$PROVERS" -wp-timeout 15 -wp-prop "$probe_lemma" $EXTRA "\"$F\"" 2>&1 || true)
 res=$(echo "$out" | grep -oE 'Proved goals:[ ]*[0-9]+ / [0-9]+' | tail -1)
 if echo "$res" | grep -qE '[1-9][0-9]* / '; then
   echo "CONSISTENCY-PROBE FAIL: the probe lemma '$probe_lemma' PROVED ($res) — axiom set INCONSISTENT;"

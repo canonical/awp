@@ -329,11 +329,11 @@ class TestTemplates(unittest.TestCase):
         common = sorted(p.name for p in (tools[0] / "bin").glob("*.sh"))
         self.assertEqual(common, sorted(["rmf-lint.sh", "preflight.sh"] + CC_COMMON_SCRIPTS))
         c_only = sorted(p.name for p in (tools[1] / "bin").glob("*.sh"))
-        self.assertEqual(len(c_only), 22 + len(CC_C_SCRIPTS))
+        self.assertEqual(len(c_only), 23 + len(CC_C_SCRIPTS))
         for s in CC_C_SCRIPTS:
             self.assertIn(s, c_only)
         names = sorted(common + c_only)
-        n = 24 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS)
+        n = 25 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS)
         self.assertEqual(len(names), n)
         self.assertEqual(len(set(names)), n, "a script in both layers")
         # No PDF in the templates: the FIPS corpus is specs/ (fips-corpus-spec.md).
@@ -6811,6 +6811,177 @@ cat <<'CC_TRANSCRIPT_END'
 def pwd_name():
     import pwd
     return pwd.getpwuid(os.getuid()).pw_name
+
+
+class TestProverList(unittest.TestCase):
+    """auto-wp.md 4.2.3: the prover list has one source, config/auto-wp.json,
+    read by bin/framac-provers.sh and through it by the framac scripts."""
+
+    BIN = TEMPLATES / "c/tools/bin"
+    READERS = ("framac-smoke.sh", "framac-mutation-probe.sh", "framac-consistency-probe.sh",
+               "framac-canary.sh", "framac-gen-verdicts.sh")
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="autowp-provers-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.proj = self.tmp / "proj"
+        (self.proj / "config").mkdir(parents=True)
+        shutil.copytree(self.BIN, self.proj / "bin")
+        shutil.copytree(TEMPLATES / "c/skills/frama-c-monitoring/canaries",
+                        self.proj / "config/skills/frama-c-monitoring/canaries")
+        # A frama-c that records its arguments and proves every goal.
+        self.fbin = self.tmp / "fbin"
+        self.fbin.mkdir()
+        self.calls = self.tmp / "frama-c.calls"
+        stub = self.fbin / "frama-c"
+        stub.write_text(f'#!/bin/sh\necho "$*" >> "{self.calls}"\necho "[wp] Proved goals:    3 / 3"\n')
+        stub.chmod(0o755)
+
+    def manifest(self, provers=None):
+        m = {"language": "c", "driver": "rmf"}
+        if provers is not None:
+            m["provers"] = provers
+        # As auto-wp.py writes it: one key per line.
+        (self.proj / "config/auto-wp.json").write_text(json.dumps(m, indent=2) + "\n")
+
+    def run_bin(self, script, *args, **env):
+        e = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"], **env)
+        e["PATH"] = f"{self.fbin}:{e['PATH']}"
+        return subprocess.run([str(self.proj / "bin" / script), *args], cwd=self.proj, env=e,
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def provers_passed(self):
+        """The value of every -wp-prover the stub frama-c received."""
+        calls = self.calls.read_text() if self.calls.exists() else ""
+        self.calls.unlink(missing_ok=True)
+        return re.findall(r"-wp-prover (\S+)", calls)
+
+    def test_helper_outputs(self):
+        self.manifest("z3,coq")
+        for args, out in (((), "z3,coq"), (("--first",), "z3"), (("--names",), "Z3 / Coq"),
+                          (("--with", "coq"), "z3,coq"), (("--with", "cvc5"), "z3,coq,cvc5")):
+            r = self.run_bin("framac-provers.sh", *args)
+            self.assertEqual((r.returncode, r.stdout), (0, out + "\n"), (args, r.stderr))
+        self.manifest("alt-ergo,z3")
+        self.assertEqual(self.run_bin("framac-provers.sh", "--names").stdout, "Alt-Ergo / Z3\n")
+        self.assertEqual(self.run_bin("framac-provers.sh", "--with", "coq").stdout, "alt-ergo,z3,coq\n")
+
+    def test_helper_fallback_without_the_key(self):
+        """A project generated before the key existed, and one with no manifest."""
+        self.manifest(None)
+        self.assertEqual(self.run_bin("framac-provers.sh").stdout, "alt-ergo,z3\n")
+        (self.proj / "config/auto-wp.json").unlink()
+        self.assertEqual(self.run_bin("framac-provers.sh").stdout, "alt-ergo,z3\n")
+
+    def test_helper_override_and_refusals(self):
+        self.manifest("alt-ergo,z3")
+        self.assertEqual(self.run_bin("framac-provers.sh", AUTOWP_PROVERS="z3").stdout, "z3\n")
+        for bad in ("z3 coq", "z3,,coq", "z3;rm -rf x", ",z3"):
+            r = self.run_bin("framac-provers.sh", AUTOWP_PROVERS=bad)
+            self.assertEqual((r.returncode, r.stdout), (2, ""), bad)
+            self.assertIn("not a prover list", r.stderr)
+        self.manifest("z3 coq")
+        self.assertEqual(self.run_bin("framac-provers.sh").returncode, 2)
+        self.manifest("z3")
+        self.assertEqual(self.run_bin("framac-provers.sh", "--bogus").returncode, 2)
+        self.assertEqual(self.run_bin("framac-provers.sh", "--with").returncode, 2)
+
+    def run_readers(self):
+        """Run the five scripts; return {script: the -wp-prover values it passed}."""
+        got = {}
+        (self.proj / "unit.c").write_text("int f(int x) { return x + 1; }\n")
+        self.run_bin("framac-smoke.sh", "unit.c")
+        got["framac-smoke.sh"] = self.provers_passed()
+        (self.proj / "framac").mkdir(exist_ok=True)
+        (self.proj / "framac/unit.c").write_text("int f(int x) { return x + 1; }\n")
+        r = self.run_bin("framac-mutation-probe.sh", "unit.c")
+        self.assertIn("VACUOUS", r.stdout, r.stderr)        # the stub proves every mutant
+        got["framac-mutation-probe.sh"] = self.provers_passed()
+        (self.proj / "ax.c").write_text("/*@ axiomatic A { logic integer g(integer x); }\n"
+                                        "    lemma probe_consistency: g(0) == g(0) + 1; */\n")
+        self.run_bin("framac-consistency-probe.sh", "ax.c")
+        got["framac-consistency-probe.sh"] = self.provers_passed()
+        self.run_bin("framac-canary.sh")
+        got["framac-canary.sh"] = self.provers_passed()
+        (self.proj / "framac/.verdicts.tsv").write_text("unit.c\tPROVED\t-\n")
+        r = self.run_bin("framac-gen-verdicts.sh")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        line = [l for l in (self.proj / "framac/VERDICTS.md").read_text().splitlines() if "Ground truth" in l]
+        got["framac-gen-verdicts.sh"] = re.findall(r"WP -> Why3 -> ([^)]+)\)", line[0])
+        return got
+
+    def test_scripts_use_the_manifest_list(self):
+        self.manifest("z3,coq")
+        got = self.run_readers()
+        for script in self.READERS[:3]:
+            self.assertTrue(got[script], script)
+            self.assertEqual(set(got[script]), {"z3,coq"}, script)
+        self.assertTrue(got["framac-canary.sh"])
+        self.assertEqual(set(got["framac-canary.sh"]), {"z3"})
+        self.assertEqual(got["framac-gen-verdicts.sh"], ["Z3 / Coq"])
+
+    def test_scripts_without_the_key_behave_as_before(self):
+        """No `provers` key: alt-ergo,z3 in the probes, Alt-Ergo alone in the canary."""
+        self.manifest(None)
+        got = self.run_readers()
+        for script in self.READERS[:3]:
+            self.assertEqual(set(got[script]), {"alt-ergo,z3"}, script)
+        self.assertEqual(set(got["framac-canary.sh"]), {"alt-ergo"})
+        self.assertEqual(got["framac-gen-verdicts.sh"], ["Alt-Ergo / Z3"])
+
+    def test_scripts_without_the_helper_use_the_old_list(self):
+        """A script copied out of a project has no framac-provers.sh beside it."""
+        self.manifest("z3,coq")
+        (self.proj / "bin/framac-provers.sh").unlink()
+        got = self.run_readers()
+        for script in self.READERS[:3]:
+            self.assertEqual(set(got[script]), {"alt-ergo,z3"}, script)
+        self.assertEqual(set(got["framac-canary.sh"]), {"alt-ergo"})
+        self.assertEqual(got["framac-gen-verdicts.sh"], ["Alt-Ergo / Z3"])
+
+    def test_smoke_option_overrides_and_bad_list_stops(self):
+        self.manifest("z3,coq")
+        (self.proj / "unit.c").write_text("int f(int x) { return x + 1; }\n")
+        self.run_bin("framac-smoke.sh", "--prover", "alt-ergo", "unit.c")
+        self.assertEqual(self.provers_passed(), ["alt-ergo"])
+        # A list the helper refuses stops the script: no fallback to other provers.
+        self.manifest("z3 coq")
+        r = self.run_bin("framac-smoke.sh", "unit.c")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SMOKE-ERROR", r.stdout)
+        self.assertEqual(self.provers_passed(), [])
+        (self.proj / "framac").mkdir()
+        shutil.copy2(self.proj / "unit.c", self.proj / "framac/unit.c")
+        self.assertNotEqual(self.run_bin("framac-mutation-probe.sh", "unit.c").returncode, 0)
+        self.assertEqual(self.provers_passed(), [])
+
+    def test_no_script_names_a_prover_list(self):
+        """Only framac-provers.sh, and the fallback lines of its readers, name provers."""
+        for script in sorted(self.BIN.glob("*.sh")):
+            if script.name == "framac-provers.sh":
+                continue
+            for n, line in enumerate(script.read_text().splitlines(), 1):
+                if line.lstrip().startswith("#"):
+                    continue
+                self.assertNotRegex(line, r"-wp-prover +[\"']?[a-z]", f"{script.name}:{n}: a literal prover")
+                if re.search(r"alt-ergo|Alt-Ergo", line):
+                    self.assertRegex(line, r"^\s*else PROVERS?=\"?alt-ergo(,z3)?\"?; fi$|^else provers=\"Alt-Ergo / Z3\"; fi$",
+                                     f"{script.name}:{n}")
+
+    def test_no_skill_gives_a_literal_list(self):
+        """The skills give the project's list; dated notes keep what was run then."""
+        literal = re.compile(r"-wp-prover[\"', ]+(alt-ergo|z3|cvc[45])\b")
+        for layer in ("c", "common"):
+            for f in sorted((TEMPLATES / layer).rglob("*")):
+                rel = f.relative_to(TEMPLATES).as_posix()
+                if not f.is_file() or f.suffix not in (".md", ".py", ".sh", ".json") \
+                        or "/getting-better/" in rel or "/frama-c-patches/" in rel or "/tools/bin/" in rel:
+                    continue
+                for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                    self.assertIsNone(literal.search(line), f"{rel}:{n}: {line.strip()[:100]}")
+        text = (TEMPLATES / "c/skills/frama-c/SKILL.md").read_text()
+        self.assertIn("the project's prover list", text)
+        self.assertIn('-wp-prover "$(bin/framac-provers.sh)"', text)
 
 
 if __name__ == "__main__":

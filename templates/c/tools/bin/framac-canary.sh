@@ -8,9 +8,14 @@ CAN="$HERE/config/skills/frama-c-monitoring/canaries"
 PY="${ROCQ_PYTHON_BIN:-python3}"
 eval "$(opam env --switch=framac-coq8 --set-switch)" 2>/dev/null || true
 
+# One prover is enough for the canaries: the first of the project's list
+# (config/auto-wp.json); alt-ergo only when the helper is not there.
+if [ -x "$HERE/bin/framac-provers.sh" ]; then PROVER=$("$HERE/bin/framac-provers.sh" --first)
+else PROVER=alt-ergo; fi
+
 # all-proved? prints "yes"/"no" given a C file
 wp_green() {
-  out=$(frama-c -wp -wp-prover alt-ergo -wp-timeout 10 "$1" 2>&1 | grep -oE 'Proved goals:[ ]*[0-9]+ / [0-9]+' | tail -1)
+  out=$(frama-c -wp -wp-prover "$PROVER" -wp-timeout 10 "$1" 2>&1 | grep -oE 'Proved goals:[ ]*[0-9]+ / [0-9]+' | tail -1)
   echo "$out" | "$PY" -c "import sys,re;m=re.search(r'(\d+) / (\d+)',sys.stdin.read());print('yes' if m and m.group(1)==m.group(2) and int(m.group(2))>0 else 'no')"
 }
 # executable-C fingerprint (strip comments+whitespace) — the faithfulness gate's core

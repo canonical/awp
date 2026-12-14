@@ -84,12 +84,12 @@ Traps that cost real time (every one verified on Frama-C 32.1 / Why3 1.8.2 / Coq
    (`[Timeout] … (Cached)`) and never invokes your script. Force it with **`-wp-cache none`**
    (recompute) or `-wp-cache replay`.
 3. **Multi-prover scheduling can mask the Coq verdict — discharge lemmas with `-wp-prover coq`
-   ALONE.** With `-wp-prover alt-ergo,z3,coq`, WP may settle a lemma goal on the cached SMT
+   ALONE.** With the SMT provers and `coq` together (`-wp-prover "$(bin/framac-provers.sh --with coq)"`), WP may settle a lemma goal on the cached SMT
    `[Timeout]` and never dispatch the interactive Coq script, so the console summary shows it
    unproven even though the script is valid. Do the **lemma pass separately** (`-wp-prover coq
    -wp-cache none`) and the **function-VC pass** with SMT; the authoritative per-goal verdict is in
    `-wp-report-json out.json` (`"verdict":"valid"`, `"Coq:8.20.1" success=1`), not the multi-prover
-   console line. (A combined `alt-ergo,z3,coq -wp-cache none` *can* report N/N — as on the GCD gate —
+   console line. (A combined SMT-plus-`coq` run with `-wp-cache none` *can* report N/N — as on the GCD gate —
    but don't trust it when a lemma silently stays red; split the passes.)
 4. **`coqc` passing is NOT enough — Why3 runs `coqtop -batch -R %l/coq Why3 -l file.v`.** `coqtop -l`
    *loads* the file into module **`Top`**, not as module `<basename>`. So any name qualified with the
@@ -124,7 +124,7 @@ Traps that cost real time (every one verified on Frama-C 32.1 / Why3 1.8.2 / Coq
 
 ## 3. Methodology principles (what separates a maintainable proof from a brittle one)
 
-- **SMT-first, escalate last.** Run `-wp-prover alt-ergo,z3 -wp-rte` first; find *exactly which*
+- **SMT-first, escalate last.** Run the project's prover list first (`-wp-prover "$(bin/framac-provers.sh)" -wp-rte`); find *exactly which*
   VC is red. Most of a contract (loop preservation, exit, range checks) is SMT-tractable; only
   the residue goes to Coq.
 - **First try to DISSOLVE the obligation, not prove it — the `reads`-footprint reformulation.** A
@@ -285,7 +285,7 @@ PARTIAL into 14/14 SMT — see §0 on classifying non-entailment as a spec defec
 - [ ] The lemmas are proved in Coq, scripts saved into the session; each is **load-bearing** (removing it reddens a VC).
 - [ ] `Print Assumptions wp_goal` on each: only definitional axioms (+ proved upstream lemmas), **0 admits**.
 - [ ] A **fresh, headless** replay reaches 100% proved, reproducible on a clean checkout:
-      `frama-c -wp -wp-rte -wp-prover alt-ergo,z3,coq -wp-cache replay -wp-session SESS file.c`.
+      `frama-c -wp -wp-rte -wp-prover "$(bin/framac-provers.sh --with coq)" -wp-cache replay -wp-session SESS file.c`.
 
 ---
 
