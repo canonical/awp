@@ -26,6 +26,14 @@ an exemption, and burning the clock — on one hard function, or on idle cycles.
 It is the Rust port of the C `time-loop` (Frama-C/WP). The cycle, the state file, the heartbeat
 and the report are the same; the verifier, the residue classes and the oracles are Creusot's.
 
+**Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill either through
+`config/commands/time-loop.md` (Claude Code, OpenCode: the command parses `$ARGUMENTS`) or
+directly (GitHub Copilot CLI and Google Antigravity CLI, which load this skill under that name in
+place of the command, so there is no `$ARGUMENTS`). When loaded directly, the arguments are the
+text after `/time-loop` in the user's message: read `config/commands/time-loop.md` and apply its
+argument parsing to that text. Ask only for a positional that is really missing, never for one
+already given.
+
 ## The campaign driver
 
 The `driver` key of `config/auto-wp.json` selects the code-blind risk study. Without it, `rmf`.
@@ -322,16 +330,25 @@ stop by not re-arming.
   the verifier inline**, a known weakening of the delegation barrier. If no fresh isolated
   study actor can be created, require an independently prepared code-blind risk report before
   reading source. Stop tool processes by recorded PID, never by name.
-- **Copilot:** not enabled; the spike in the generator's `design/choose-harness.md` must
-  settle entry point, heartbeat and delegation first. Do not assume Claude primitives exist.
+- **Copilot (supervised only):** Entry point: `/time-loop XXX N` typed in the CLI, which loads
+  this skill with the arguments in the message ("Invocation and arguments" above). Do not stop to
+  ask which harness mode to use: state once that the session has no self-firing heartbeat, then
+  start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated
+  on the spike in the generator's `design/choose-harness.md`), so chain cycles within the turn
+  for as long as the session runs. At the end of every cycle, checkpoint and commit so that the
+  human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
+  assume Claude primitives exist. Delegation is unverified: **run the verifier inline**. If no
+  fresh isolated study actor can be created, require an independently prepared code-blind risk
+  report before reading source. Stop tool processes by their recorded PID, never by name.
 - **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the
   cycle's last action, plus a recurring `CronExpression` idle watchdog checked via `manage_task`
   `Action="list"` at the start of every cycle and re-armed if absent). At the terminus or deadline,
   cancel active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with
   `invoke_subagent`, read its delivered `send_message` report, and stop subagents with
   `manage_subagents` (`Action="kill"` / `"kill_all"`). Entry point: `/time-loop XXX N` (expands
-  `.agents/skills/time-loop/SKILL.md`). Short idle wakes and subagent return were verified in the
-  spike (`agy 1.5.31`); multi-hour compaction survival is pending Level 3 campaign verification.
+  `.agents/skills/time-loop/SKILL.md`; see "Invocation and arguments" above). Short idle wakes
+  and subagent return were verified in the spike (`agy 1.5.31`); multi-hour compaction survival
+  is pending Level 3 campaign verification.
 
 ## Pairs with
 
