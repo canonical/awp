@@ -36,7 +36,8 @@ lemma of ours, described in
 ## How each draft was checked (2026-12-14)
 
 - **Stock 32.1.** Every reproducer was run in the image
-  `framac/frama-c:32.1` at the digest pinned in `tests/e2e/run.sh`, with
+  `framac/frama-c:32.1` at the digest pinned in `tests/e2e/run.sh` until
+  2026-12-15 (`sha256:4f0b7a2b…`; the e2e check is on 34.0 since), with
   bubblewrap as that script does (`fc_run`). The outputs in the drafts are
   copied from those runs. The image has Alt-Ergo 2.5.4 and no Z3.
 - **Upstream `master`.** The source of `f796548e` (`VERSION` 35~dev, committed 2026-12-11) was read for the code each

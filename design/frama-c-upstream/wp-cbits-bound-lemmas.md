@@ -3,7 +3,7 @@
 - **Status:** draft. Not filed; nothing has been sent to Frama-C.
 - **Class:** prover incompleteness
 - **Affected version:** Frama-C 32.1 (Germanium), reproduced on the stock
-  image `framac/frama-c:32.1` (the digest pinned in `tests/e2e/run.sh`;
+  image `framac/frama-c:32.1` (digest `sha256:4f0b7a2b…`, pinned in `tests/e2e/run.sh` until 2026-12-15;
   Alt-Ergo 2.5.4, no Z3).
 - **Upstream `master`:** not fixed, as far as reading goes. `plugins/wp/share/why3/frama_c_wp/cbits.mlw` has changed a lot since 32.1 (156 lines added) but states none of these facts: no `land x y <= x`, no `x <= lor x y`, no `land x (lnot x) = 0`, no `lsl`/multiplication lemma. Checked by reading the source of
   `f796548e` (`VERSION` 35~dev, committed 2026-12-11); `master` was not built or run.

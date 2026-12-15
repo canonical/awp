@@ -50,8 +50,10 @@ under that version.
   `frama-c-sdk` in its `.workshop/autowp.yaml`. Coq scripts saved under
   32.1 are not replayed by WP 34.0 (`-wp-interactive update`, then move
   the proof). On the measured units 34.0 proves two goals more and none
-  less (`docs/provers.md`). The e2e check stays on the 32.1 image until
-  `framac/frama-c:34.0` is published.
+  less (`docs/provers.md`). The e2e check runs on the stock
+  `framac/frama-c:34.0` image (pinned by digest; its only prover is
+  `alt-ergo-free` 2.4.3), with the same figures; `examples/mini-c/` was
+  regenerated from that run.
 
 - The prover list of a C project has one source: the `provers` key of
   `config/auto-wp.json`, printed by the new `bin/framac-provers.sh`. The

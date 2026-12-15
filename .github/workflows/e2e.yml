@@ -3,7 +3,7 @@
 # (frama-c -wp -wp-rte, Alt-Ergo: the image has no Z3), and require that
 # two mutants of it do not prove. Minutes, no secrets, no harness.
 #
-# Frama-C is the STOCK 32.1 of the official image framac/frama-c, pinned by
+# Frama-C is the STOCK 34.0 of the official image framac/frama-c, pinned by
 # digest in tests/e2e/run.sh, not the patched SDK of the campaigns: the
 # patch-stamp identity gate (bin/framac-identity.sh) is not exercised here.
 name: E2E

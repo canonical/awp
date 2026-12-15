@@ -4030,7 +4030,7 @@ class TestCcIdentity(CcScripts):
 
     def test_T18_stamp_is_written_and_copied(self):
         fetch = (TEMPLATES / "c/tools/bin/fetch-sources.sh").read_text()
-        self.assertIn('> "$tmp/.awp-patches.sha256"', fetch)
+        self.assertIn('> "$tree/.awp-patches.sha256"', fetch)
         sdk = (REPO / "sdks/frama-c-sdk/sdkcraft.yaml").read_text()
         self.assertIn('cp framac-src/.awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"', sdk)
         for rel in ("c/skills/frama-c/SKILL.md", "c/skills/frama-c/references/install.md",
