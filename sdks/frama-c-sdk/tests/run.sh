@@ -235,12 +235,75 @@ out=$(run neg-coq "mkdir -p sess/interactive && for f in coq/*.v; do sed 's/lia\
 unproved "$out" 'lemma_sum_nonneg' && pass neg-coq-bad-script \
     || fail neg-coq-bad-script "$(grep -E "^\[wp\] \[|Proved goals|rror|Coq" <<<"$out" | head -6 | tr '\n' ' ')"
 
-# --- the patched frontend (frama-c-patches) ----------------------------
+# --- the patch set (frama-c-patches): one reproducer per patch ---------
+# The reproducers of design/frama-c-upstream/ (auto-wp repository). Each
+# check fails on stock Frama-C and passes on the patched build; for the three
+# soundness patches the check is that the FALSE property stays unproved.
+patch_parses() {   # patch_parses <check> <frama-c arguments>
+    local out
+    out=$(run "$1" "frama-c $2")
+    if grep -qx "EXIT=0" <<<"$out" && ! grep -qE "User Error|Failure|aborted" <<<"$out"; then pass "$1"
+    else fail "$1" "$(grep -E "Error|Failure|aborted|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"; fi
+}
+patch_proved() {   # patch_proved <check> <WP arguments>
+    local out
+    out=$(run "$1" "$WP -wp-prover alt-ergo,z3 $2")
+    if all_proved "$out"; then pass "$1: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"
+    else fail "$1" "$(grep -E "^\[wp\] \[|Proved goals|rror|Failure|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"; fi
+}
+patch_unproved() {   # patch_unproved <check> <goal regex> <WP arguments>
+    local out
+    out=$(run "$1" "$WP -wp-prover alt-ergo,z3 $3")
+    if unproved "$out" "$2"; then pass "$1: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), unproved: $(grep -E "^\[wp\] \[[A-Z]" <<<"$out" | grep -oE "(typed|bytes)_[a-zA-Z0-9_]+" | tr '\n' ' ')"
+    else fail "$1" "$(grep -E "^\[wp\] \[|Proved goals|rror|Failure|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"; fi
+}
+# 0001: -wp-model bytes on an unknown-size array no longer aborts.
+out=$(run patch-0001 "$WP -wp-model bytes -wp-prover alt-ergo,z3 patches/p0001.c")
+clean_run "$out" && ! grep -q "Sizeof unknown-size array" <<<"$out" \
+    && pass "patch-0001-bytes-unknown-size-array: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail patch-0001-bytes-unknown-size-array "$(grep -E "Failure|aborted|Proved goals|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+# 0002: a GNU zero-length array in a non-final field.
 out=$(run patch-0002 'frama-c -machdep gcc_x86_64 patches/zero_length_nonfinal.c -print')
 grep -qx "EXIT=0" <<<"$out" && grep -q "struct outer" <<<"$out" \
     && pass patch-gnu-zero-length-nonfinal || fail patch-gnu-zero-length-nonfinal "$(last "$out")"
+# 0008: `calls` binds the calls hoisted out of a cast and an `if` condition.
+patch_proved patch-0008-calls-hoisted patches/p0008.c
+# 0009, 0010, 0011: SOUNDNESS. The false property is not proved.
+patch_unproved patch-0009-sound-init-const 'typed_g_ensures_bad' patches/p0009.c
+patch_unproved patch-0010-sound-comprehension 'typed_caller_assert_keep' patches/p0010.c
+patch_unproved patch-0010-sound-stored-address 'typed_caller_assert_keep' patches/p0010b.c
+out=$(run patch-0011 "$WP -wp-prover alt-ergo,z3 -wp-model bytes -machdep gcc_x86_64 patches/p0011.c")
+if unproved "$out" 'bytes_f_check_stride_false' && unproved "$out" 'bytes_f_check_oob' \
+    && ! grep -qE "^\[wp\] \[[A-Z][a-z]+\] .*bytes_f_check_stride_true" <<<"$out"; then
+    pass "patch-0011-sound-void-stride: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), stride_true proved"
+else
+    fail patch-0011-sound-void-stride "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+# 0012: -wp-rte generates the function_pointer goal (\valid_function), and
+# WP proves it when the pointer is known; it stays unproved for a pointer
+# that may be NULL (so the goal exists and is not proved by default).
+out=$(run patch-0012 "$WP -wp-prover alt-ergo,z3 patches/p0012.c")
+all_proved "$out" && ! grep -qE "valid_function (not|is not)|Skipped RTE guards: invalid function pointer" <<<"$out" \
+    && pass "patch-0012-valid-function: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail patch-0012-valid-function "$(grep -E "^\[wp\] \[|Proved goals|valid_function|Skipped|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+patch_unproved patch-0012-null-pointer 'typed_call_assert_rte_function_pointer' patches/p0012neg.c
+# 0013: two indirect calls in one statement under one `calls`: no abort.
+patch_proved patch-0013-calls-two-indirect "-rte-no-pointer-call patches/p0013.c"
+# 0014: strndup reads at most n bytes.
+patch_proved patch-0014-strndup patches/p0014.c
+# 0015: GCC __atomic_*_n, __builtin_clz* in constants, __alignof.
+patch_parses patch-0015-atomic-load-n "-machdep gcc_x86_64 -kernel-warn-key typing:implicit-function-declaration=error patches/p0015a.c"
+patch_parses patch-0015-clzl-constant "-machdep gcc_x86_64 patches/p0015b.c"
+patch_parses patch-0015-alignof "-machdep gcc_x86_64 patches/p0015c.c"
+# cabs2cil-c23-auto: C23 auto, return of a void expression, runtime offsetof.
+out=$(run patch-c23-auto 'frama-c -machdep gcc_x86_64 patches/c23a.c -print')
+grep -qx "EXIT=0" <<<"$out" && grep -qE "unsigned long \* *const x" <<<"$out" \
+    && pass patch-c23-auto || fail patch-c23-auto "$(last "$out")"
 out=$(run patch-void-return 'frama-c patches/return_void.c -print')
 grep -qx "EXIT=0" <<<"$out" && pass patch-return-void-expr || fail patch-return-void-expr "$(last "$out")"
+patch_parses patch-c23-runtime-offsetof "-machdep gcc_x86_64 patches/c23c.c"
+# wp-cbits-bound-lemmas: the bound and nilpotence lemmas reach the provers.
+patch_proved patch-cbits-bound-lemmas patches/cbits.c
 
 echo "INFO: total $(( $(date +%s) - t0 ))s"
 echo "SUMMARY: $PASS passed, $FAIL failed"
