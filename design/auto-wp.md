@@ -1639,9 +1639,9 @@ host's real LXD, Workshop and Store.
 ### 4.2 `templates/c/` — C with Frama-C/WP
 
 Skills: `frama-c`, `frama-c-api`, `frama-c-internals`, `frama-c-launch`,
-`frama-c-monitoring`, `framac-sl`, `lean-acsl-monitoring`, `lean-acsl-sl`,
-`linux-api`, `ocaml`, `time-loop` (11). `lean-acsl-monitoring` and
-`lean-acsl-sl` are step 3 of the `cc` driver (`cc-driver-impl.md` §5.3).
+`frama-c-monitoring`, `framac-sl`, `linux-api`, `model-acsl-monitoring`,
+`model-acsl-sl`, `ocaml`, `time-loop` (11). `model-acsl-monitoring` and
+`model-acsl-sl` are step 3 of the `cc` driver (`cc-driver-impl.md` §5.3).
 
 Commands: `cc`, `ebios`, `fips`, `rmf`, `time-loop` (five files). Of `cc`,
 `fips` and `rmf`, only the driver's own is installed (§3.2).
@@ -1861,7 +1861,7 @@ The list now has one source.
   `-wp-prover "$(bin/framac-provers.sh)"` where they gave a literal list
   (`frama-c`, `framac-sl`, `frama-c-monitoring`, `frama-c-api`,
   `frama-c-internals`, `linux-api`, and `phi-canary.py` of
-  `lean-acsl-monitoring`). The dated notes under `getting-better/` and
+  `model-acsl-monitoring`). The dated notes under `getting-better/` and
   `frama-c-patches/` record what was run then and keep their literal lists.
   A fenced `frama-c -wp` command of a skill always carries `-wp-prover`:
   without it WP runs its default prover, Alt-Ergo, whatever the list says

@@ -21,7 +21,7 @@ evaluation. The layout of the directory around it is in `report-format.md`.
   "corpus_missing": ["CC2022-P2"],
   "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
   "oracles": {
-    "lean": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
+    "model": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
     "wp": [], "gates": [], "tests": [], "witnesses": []
   }
 }

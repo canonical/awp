@@ -56,7 +56,7 @@ COMMON_SKILLS = [
 ]
 C_LAYER_SKILLS = [
     "frama-c", "frama-c-api", "frama-c-internals", "frama-c-launch",
-    "frama-c-monitoring", "framac-sl", "lean-acsl-monitoring", "lean-acsl-sl", "linux-api",
+    "frama-c-monitoring", "framac-sl", "linux-api", "model-acsl-monitoring", "model-acsl-sl",
     "ocaml", "time-loop",
 ]
 C_COMMANDS = ["ebios", "rmf", "time-loop"]
@@ -1723,7 +1723,7 @@ class TestCcDriver(AutoWpTestCase):
     """cc driver spec 2, 3, 4.3, 10 and 11.3: --driver cc."""
 
     CC_COMMANDS = ["cc", "ebios", "time-loop"]
-    CC_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl", "lean-acsl-monitoring", "lean-acsl-sl"]
+    CC_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl", "model-acsl-monitoring", "model-acsl-sl"]
     IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
              "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
 

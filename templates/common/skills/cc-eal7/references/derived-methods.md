@@ -15,12 +15,12 @@ this level (the formal ones), the method names the oracle the evaluator re-runs.
 
 Every method has the same fields: Element, Modelled on, Input, Procedure, PASS,
 FAIL, INCONCLUSIVE, Plane. The verdict is recorded in the format of
-`cc7-sl/references/report-format.md`; a plane `LEAN`, `PROOF` or `EXEC` needs a
+`cc7-sl/references/report-format.md`; a plane `MODEL`, `PROOF` or `EXEC` needs a
 `Re-run:` file under `repro/`. Rules that hold for all of them:
 
 - A derived row of ADV_FSP.6 or ADV_TDS.6 is never on plane `EXEC` or `CONFIG`; a
   method for a formal-correspondence element (ADV_FSP.6.2C, ADV_FSP.6.9C,
-  ADV_TDS.6.8C, ADV_TDS.6.10C) accepts only `LEAN` (or `PROOF` where it says so).
+  ADV_TDS.6.8C, ADV_TDS.6.10C) accepts only `MODEL` (or `PROOF` where it says so).
 - An ATE row is on plane `EXEC` or `DOC`: a WP proof is not a test.
 - A Lean re-run is `lake build` in the model directory of `toe.json`, then
   `#print axioms` on each cited theorem: only `propext`, `Classical.choice`,
@@ -69,7 +69,7 @@ PASS: every TSFI has a formal description that builds (or is proved) with only
 FAIL: a TSFI is described only in prose or semiformally, or its formal
   description does not build or rests on an axiom that is not allowed.
 INCONCLUSIVE: the functional specification or the formal presentation is absent.
-Plane: LEAN, or PROOF for a TSFI described by an ACSL contract; never EXEC or CONFIG.
+Plane: MODEL, or PROOF for a TSFI described by an ACSL contract; never EXEC or CONFIG.
 
 ### ADV_FSP.6.3C
 Element: the purpose and the method of use of every TSFI are described.
@@ -176,7 +176,7 @@ PASS: the formal presentation covers every TSFI, builds or is proved with only
 FAIL: a TSFI is missing from the formal presentation, a proof does not build, or
   the text claims what the formal object does not state.
 INCONCLUSIVE: the formal presentation is absent.
-Plane: LEAN, or PROOF for ACSL contracts; never EXEC or CONFIG.
+Plane: MODEL, or PROOF for ACSL contracts; never EXEC or CONFIG.
 
 ### ADV_FSP.6.10C
 Element: the tracing shows that the SFRs trace to TSFIs.
@@ -221,7 +221,7 @@ PASS: every SFR is realised by the specification and nothing in it contradicts
   an SFR.
 FAIL: an SFR element is not realised, or is contradicted.
 INCONCLUSIVE: the ST or the functional specification is absent.
-Plane: DOC, or LEAN when step 2 re-ran a theorem; never EXEC or CONFIG.
+Plane: DOC, or MODEL when step 2 re-ran a theorem; never EXEC or CONFIG.
 
 ## ADV_TDS.6
 
@@ -335,7 +335,7 @@ PASS: every subsystem is specified formally, builds with only the allowed axioms
 FAIL: a subsystem has no formal specification, or it does not build, or rests on
   an axiom that is not allowed.
 INCONCLUSIVE: the design or the formal specification is absent.
-Plane: LEAN; never EXEC or CONFIG.
+Plane: MODEL; never EXEC or CONFIG.
 
 ### ADV_TDS.6.9C
 Element: the mapping shows that every TSFI traces to the design behaviour it
@@ -371,7 +371,7 @@ PASS: every TSFI has a refinement theorem that builds with only the allowed
 FAIL: a theorem is missing, does not build, rests on an axiom that is not
   allowed, or states less than refinement.
 INCONCLUSIVE: the formal specifications or the proofs are absent.
-Plane: LEAN; never EXEC or CONFIG.
+Plane: MODEL; never EXEC or CONFIG.
 
 ### ADV_TDS.6.1E
 Element: the evaluator confirms that the information provided meets every

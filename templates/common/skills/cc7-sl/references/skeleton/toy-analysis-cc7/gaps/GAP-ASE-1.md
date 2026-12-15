@@ -1,7 +1,7 @@
 # GAP-ASE-1 — developer evidence absent or incomplete
 **Raised by:** evaluator
 **Against:** evidence/ASE/ST.md
-**Addressed to:** lean-acsl-monitoring
+**Addressed to:** model-acsl-monitoring
 **Wants:** document evidence/ASE/ST.md
 **Status:** OPEN
 

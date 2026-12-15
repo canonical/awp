@@ -134,7 +134,7 @@ exec "$PY" - "$@" <<'PYACTOR'
 import datetime, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer")
-LEAN_ROLES = ("model-author", "model-auditor")
+MODEL_ROLES = ("model-author", "model-auditor")
 PRODUCT = {"screener": "outline", "intent-author": "architecture", "model-author": "model",
            "model-auditor": "audit", "intent-reviewer": "review"}
 REFS = {"screener": ["outline-format.md"], "intent-author": ["architecture-outline.md"],
@@ -375,8 +375,8 @@ def stage_changes(role, stage, staged):
     staged)."""
     own = STAGE_OWN[role]
     mine = lambda n: n == own or n.startswith(own + "/")
-    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if role in LEAN_ROLES else ())
-    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if role in LEAN_ROLES else set()
+    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if role in MODEL_ROLES else ())
+    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if role in MODEL_ROLES else set()
     current = stage_listing(stage, skip)
     changed = [n for n in sorted(staged) if not mine(n) and current.get(n) != staged[n]]
     changed += [n for n in sorted(current) if n not in staged and not mine(n) and n not in built]
@@ -761,7 +761,7 @@ def sandbox_plan(h, role, stage, env):
     # nor a directory that holds either. A program below the home is fine.
     forbidden = [os.path.realpath(home), root, os.path.realpath(stage)]
     binds, links, programs = [], [], []
-    for name in (h,) + (LEAN_PROGRAMS if role in LEAN_ROLES else ()):
+    for name in (h,) + (LEAN_PROGRAMS if role in MODEL_ROLES else ()):
         if program_files(name, visible, forbidden, binds, links):
             programs.append(name)
     binds = sorted(set(binds))
@@ -842,7 +842,7 @@ def session_env(h, role, stage):
     env = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "USER") if k in os.environ}
     env["TMPDIR"] = os.path.join(stage, ".tmp")
     env.update({k: v for k, v in os.environ.items() if k.startswith(PROVIDERS)})
-    if role in LEAN_ROLES and os.environ.get("ELAN_HOME"):
+    if role in MODEL_ROLES and os.environ.get("ELAN_HOME"):
         # Where elan keeps its toolchains, when that is not ~/.elan.
         env["ELAN_HOME"] = os.environ["ELAN_HOME"]
     if h == "claude":
@@ -1016,7 +1016,7 @@ def start(args):
                 found = [l for l in g.stdout.split("\n") if l.startswith(("FAIL C-B1", "FAIL C-B2"))]
                 if found:
                     stage_file("lint-findings.txt", "\n".join(found) + "\n")
-        if role in LEAN_ROLES:
+        if role in MODEL_ROLES:
             for src, name in ((outline_src, "outline.json"), (arch_src, "architecture.md")):
                 if not os.path.isfile(src):
                     raise SystemExit(f"no {src}")
@@ -1059,21 +1059,21 @@ def start(args):
                         raise SystemExit(f"{p.formal}/ changed while it was staged")
         for ref in REFS[role]:
             stage_file(f".refs/{ref}", show(commit, f"{SKILL}/references/{ref}"))
-        if role in LEAN_ROLES:
+        if role in MODEL_ROLES:
             r = git("ls-tree", "-r", "--name-only", commit, "config/skills/lean")
             base = ".claude/skills/lean" if h == "claude" else ".opencode/skills/lean"
             for f in r.stdout.decode().split("\n"):
                 if f:
                     stage_file(os.path.join(base, os.path.relpath(f, "config/skills/lean")), show(commit, f))
         lsp = shutil.which("lean-lsp-mcp") is not None
-        if h == "claude" and role in LEAN_ROLES:
+        if h == "claude" and role in MODEL_ROLES:
             servers = {"lean-lsp": {"command": "lean-lsp-mcp", "args": []}} if lsp else {}
             stage_file(".mcp.json", json.dumps({"mcpServers": servers}) + "\n")
         if h == "opencode":
             perm = {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
                     "subagent": "deny", "question": "deny", "experimental_image_generate": "deny"}
             conf = {}
-            if role in LEAN_ROLES:
+            if role in MODEL_ROLES:
                 perm["shell"] = {"*": "deny"}
                 perm["shell"].update({c: "allow" for c in SHELL_EXACT})
                 perm["shell"].update({f"{c} *": "allow" for c in SHELL_PREFIXES})
@@ -1111,7 +1111,7 @@ def start(args):
     except NoSandbox as e:
         bwrap, sb_state, sb_record = None, f"no ({e})", []
         print(f"cc-actor: warning: no sandbox ({e}): the session runs with the file system of "
-              "this user" + ("; its barrier log is UNVERIFIED at best (R-SANDBOX)" if role in LEAN_ROLES
+              "this user" + ("; its barrier log is UNVERIFIED at best (R-SANDBOX)" if role in MODEL_ROLES
                              else "") + " (launch record: sandbox)", file=sys.stderr)
     user_sha, found = user_files(env.get("HOME", ""), h, stage)
     if bwrap:
@@ -1131,7 +1131,7 @@ def start(args):
     # refuses a file tool outside the stage (captured), and they have no
     # command to refuse. The two Lean roles run with dontAsk (decided by the
     # user on 2026-12-09): what --allowedTools does not name is refused.
-    if h == "claude" and role not in LEAN_ROLES:
+    if h == "claude" and role not in MODEL_ROLES:
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Write,Edit,Glob,Grep", "--restricted", "--strict-mcp-config",
                "--permission-mode", "acceptEdits", "--disable-slash-commands",
@@ -1315,7 +1315,7 @@ def collect(args):
               "intent-reviewer": "review.md"}[role]
     args_ = ["--barrier-log", actor, stage, f"{p.repro}/transcripts/{actor}.jsonl", inside,
              "--format", rec.get("harness", "claude"), "--pin", rec.get("pin", "none")]
-    if role in LEAN_ROLES:
+    if role in MODEL_ROLES:
         args_ += ["--mcp", "lean-lsp"]
     # Without the sandbox the log of a Lean role is never HELD (R-SANDBOX);
     # a launch record without the line is one of a session that had none.
@@ -1363,8 +1363,8 @@ def collect(args):
         # A record written before start listed the stage: the five digests
         # it holds are all there is to compare.
         seen = parse_log_text(log)
-        for key, name, roles in (("outline-sha256", "outline.json", ROLES[:1] + LEAN_ROLES),
-                                 ("architecture-sha256", "architecture.md", LEAN_ROLES)):
+        for key, name, roles in (("outline-sha256", "outline.json", ROLES[:1] + MODEL_ROLES),
+                                 ("architecture-sha256", "architecture.md", MODEL_ROLES)):
             f = os.path.join(stage, name)
             if role in roles and rec.get(key, "-") != "-" and \
                     (sha_file(f) if os.path.isfile(f) else "-") != rec[key]:

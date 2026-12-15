@@ -1,4 +1,7 @@
-Status: specification for review, 2026-12-14. Nothing is implemented.
+Status: specification for review, 2026-12-14. Decisions D1 to D8 and D10
+taken on 2026-12-15 (§8.2); implemented from 2026-12-15 on the branch
+`rocq-models`, phase by phase (§7.1). Dated notes record where the
+implementation departs from the text or a run settled a claim.
 
 # The `cc` driver with a Rocq model — specification
 
@@ -691,6 +694,17 @@ The plane `LEAN` names a tool, where `PROOF` names a kind of evidence
 As for `WP`, the old word is not kept as an alias: the skeleton's canary
 sets a row to the former name and expects a failure (`CANARIES.md:88`).
 
+*Note, 2026-12-15 (implementation of phase 1).* Unlike `WP`, the former
+names stay readable, so that a campaign started before the rename lints as
+before when its linter is updated: a `toe.json` that lists its model
+oracles under `lean`, and not under `model`, makes the linter read the
+campaign's records with the former names (plane `LEAN`, the addressee
+`lean-acsl-monitoring`), and only with them. Any other campaign uses the new
+names only, so the skeleton's canary (a row of plane `LEAN`) still fails,
+and so does a `toe.json` with both lists. `phi-canary.py` reads the tags
+`model:` and `lean:`. This is the migration rule; no file of a running
+campaign is rewritten.
+
 ### 5.5 The WP to Rocq route: evaluation
 
 **What exists.** `frama-c -wp -wp-prover coq` writes one `.v` file per goal
@@ -1046,6 +1060,21 @@ neutralised and has a T17 expectation before it is committed
 | D8 | The option's name and default (§2.1) | `--model-language`, default `lean` (specified); another name | — |
 | D9 | The ANSSI and Inria requirements on Coq | read them and align §3 before phase 2; ignore | they may ask for more than §3.4 and §3.5 do; they are not in the corpus and are not imported |
 | D10 | Whether a Rocq result may relax `R-SANDBOX` later | no (specified); yes after the tests of §4.3 | relaxing needs more than a test of the commands known today |
+
+**Decided 2026-12-15** (by the maintainer, for the implementation):
+
+| Id | Decision |
+|---|---|
+| D1 | now; decided 2026-12-15 |
+| D2 | option A, the language-neutral rename (`model-acsl-sl`, `model-acsl-monitoring`, `// model: <name>`, plane `MODEL`, `oracles.model`), as phase 1 with no change of behaviour; decided 2026-12-15 |
+| D3 | `rocq compile`, file by file; no `make`, no `dune`; decided 2026-12-15 |
+| D4 | `rocq dep` and `rocqchk` kept; `coqc` refused; decided 2026-12-15 |
+| D5 | no allowed axiom; a logical axiom only as a recorded idealization with its own decision `H3.<n>`; decided 2026-12-15 |
+| D6 | both `rocq` and `lean` in the workshop of a Rocq project (the specified option); decided 2026-12-15 |
+| D7 | the model's toolchain identity is the second half of C-C10; decided 2026-12-15 |
+| D8 | `--model-language lean\|rocq`, default `lean`; decided 2026-12-15 |
+| D9 | not decided: reading the ANSSI and Inria document is a maintainer action (§8.3) |
+| D10 | `R-SANDBOX` is never relaxed for Rocq; decided 2026-12-15 |
 
 ### 8.3 Not established
 

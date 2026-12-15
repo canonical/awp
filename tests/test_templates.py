@@ -47,14 +47,14 @@ COMMON_SKILLS = [
 ]
 C_LAYER_SKILLS = [
     "frama-c", "frama-c-api", "frama-c-internals", "frama-c-launch",
-    "frama-c-monitoring", "framac-sl", "lean-acsl-monitoring", "lean-acsl-sl", "linux-api",
+    "frama-c-monitoring", "framac-sl", "linux-api", "model-acsl-monitoring", "model-acsl-sl",
     "ocaml", "time-loop",
 ]
 C_COMMANDS = ["cc", "ebios", "fips", "rmf", "time-loop"]
 # The skills of the cc driver (cc driver spec 5, 13): the step that
 # delivers a skill adds it here; COMMON_SKILLS and C_LAYER_SKILLS follow.
 CC_COMMON_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl"]
-CC_C_SKILLS = ["lean-acsl-monitoring", "lean-acsl-sl"]
+CC_C_SKILLS = ["model-acsl-monitoring", "model-acsl-sl"]
 # The scripts of the cc driver (10.3): common, then C layer.
 CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
@@ -785,8 +785,8 @@ CC_SKILL_FILES = {
                      "references/model-authoring.md", "references/prompts/screener.md",
                      "references/prompts/intent-author.md", "references/prompts/model-author.md",
                      "references/prompts/model-auditor.md", "references/prompts/intent-reviewer.md"],
-    "lean-acsl-sl": ["SKILL.md", "references/obligation-kinds.md"],
-    "lean-acsl-monitoring": ["SKILL.md", "references/overlay-ledgers.md"],
+    "model-acsl-sl": ["SKILL.md", "references/obligation-kinds.md"],
+    "model-acsl-monitoring": ["SKILL.md", "references/overlay-ledgers.md"],
 }
 HOLD_REASONS = ["C-B6", "outline-rejected", "intent-rejected", "intent-unreviewed", "barrier-breach:<actor>",
                 "no-fresh-context", "no-skill-pin", "record-mismatch", "baseline",
@@ -1288,7 +1288,7 @@ class TestCcLint(CcScripts):
                                          "Analysis: checked.\n")
         def gap_to_cleanroom(root, status):
             g = f"{C}/gaps/GAP-ADV-1.md"
-            self.sub(root, g, "**Addressed to:** lean-acsl-monitoring", "**Addressed to:** cleanroom-sl")
+            self.sub(root, g, "**Addressed to:** model-acsl-monitoring", "**Addressed to:** cleanroom-sl")
             self.sub(root, g, "**Wants:** document evidence/ADV/ADV_ARC.md", "**Wants:** model")
             self.sub(root, g, "**Status:** OPEN", f"**Status:** {status}")
         def append(root, rel, text):
@@ -1425,6 +1425,8 @@ class TestCcLint(CcScripts):
                                                 "breach:1", "2026-12-02")),
             # The plane WP renamed PROOF (2026-12-11; CANARIES.md, last row of the table).
             ("C-C5", lambda r: wu_row(r, "ADV_IMP.2-1", "plane", "WP")),
+            # The plane LEAN renamed MODEL (2026-12-15, proove-with-rocq.md 5.4).
+            ("C-C5", lambda r: wu_row(r, "ADV_SPM.1-1", "plane", "LEAN")),
             ("C-C10", lambda r: ((r / "config").mkdir(),
                                  (r / "config/auto-wp.json").write_text('{"language": "rust"}\n'))),
             # The records of step 3 (Pouch campaign, 2026-12-12; CANARIES.md, last rows of the table).
@@ -1447,6 +1449,49 @@ class TestCcLint(CcScripts):
             else:
                 toe[k] = v
         p.write_text(json.dumps(toe, indent=2) + "\n")
+
+    def former_names(self, root):
+        """The skeleton as a campaign started before 2026-12-15 wrote it: plane
+        LEAN, oracles.lean, the gaps addressed to lean-acsl-monitoring."""
+        C = self.CC7
+        self.sub(root, f"{C}/.workunits.tsv", "\tMODEL\t", "\tLEAN\t")
+        self.sub(root, f"{C}/toe.json", '"model": [', '"lean": [')
+        for g in ("GAP-ADV-1.md", "GAP-ASE-1.md"):
+            self.sub(root, f"{C}/gaps/{g}", "**Addressed to:** model-acsl-monitoring",
+                     "**Addressed to:** lean-acsl-monitoring")
+        self.sub(root, f"{C}/workunits/ADV_SPM.1.md", "on plane MODEL.", "on plane LEAN.")
+
+    def test_T17_former_names_still_lint(self):
+        # Compatibility (phase 1 of proove-with-rocq.md): a campaign whose
+        # toe.json keeps oracles.lean keeps the former names, and every mode
+        # passes on it as on the skeleton; one set of names per campaign.
+        root = self.copy("old")
+        self.former_names(root)
+        for rule in ("C-C", "C-O", "C-B", "C-V"):
+            with self.subTest(mode=rule):
+                r = self.mode(root, rule)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        new = self.copy("new")
+        for name, base, edit, rule in (
+                ("a new plane in a campaign of the former names", root,
+                 lambda r: self.sub(r, f"{self.CC7}/.workunits.tsv", "\tLEAN\t", "\tMODEL\t"), "C-C5"),
+                ("the former addressee in a new campaign", new,
+                 lambda r: self.sub(r, f"{self.CC7}/gaps/GAP-ADV-1.md", "**Addressed to:** model-acsl-monitoring",
+                                    "**Addressed to:** lean-acsl-monitoring"), "C-C14"),
+                ("the new addressee in a campaign of the former names", root,
+                 lambda r: self.sub(r, f"{self.CC7}/gaps/GAP-ADV-1.md", "**Addressed to:** lean-acsl-monitoring",
+                                    "**Addressed to:** model-acsl-monitoring"), "C-C14"),
+                ("both oracle lists", new,
+                 lambda r: self.sub(r, f"{self.CC7}/toe.json", '"model": [', '"lean": [], "model": ['), "C-C0")):
+            with self.subTest(edit=name):
+                c = self.tmp / f"case-{rule}-{len(name)}"
+                shutil.copytree(base, c)
+                edit(c)
+                r = self.mode(c, rule)
+                self.assertEqual(self.fails(r), [rule], r.stdout)
+        # The printers agree: --state reads the copy of the former names as consistent.
+        r = self.lint(root, "--state", self.PREFIX)
+        self.assertIn("profile: consistent", r.stdout)
 
     def test_T17_skeleton_passes_every_mode(self):
         root = self.copy()
@@ -1611,7 +1656,7 @@ class TestCcLint(CcScripts):
             (":= in a fun field", lambda r: self.sub(r, f"{P}-fun.json", "one bit at a time.",
                                                      "one bit at a time (c := c >> 1)."), ("C-O",)),
             ("cleanroom-sl gap left open", lambda r: (
-                self.sub(r, f"{C}/gaps/GAP-ADV-1.md", "**Addressed to:** lean-acsl-monitoring", "**Addressed to:** cleanroom-sl"),
+                self.sub(r, f"{C}/gaps/GAP-ADV-1.md", "**Addressed to:** model-acsl-monitoring", "**Addressed to:** cleanroom-sl"),
                 self.sub(r, f"{C}/gaps/GAP-ADV-1.md", "**Wants:** document evidence/ADV/ADV_ARC.md", "**Wants:** model")),
              ("C-C",)),
             ("breaches acknowledged", lambda r: (
@@ -4068,7 +4113,7 @@ class TestCcOverlayScripts(unittest.TestCase):
     """The Gate Phi canary and the trusted-base check, shipped as templates
     (first written by the Pouch campaign, 2026-12): copied into
     PREFIX-acsl/scripts/, each finds the overlay and the model by itself."""
-    SCRIPTS = TEMPLATES / "c/skills/lean-acsl-monitoring/references/scripts"
+    SCRIPTS = TEMPLATES / "c/skills/model-acsl-monitoring/references/scripts"
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="ovscripts-"))
@@ -4089,7 +4134,7 @@ class TestCcOverlayScripts(unittest.TestCase):
         self.good = (
             "/*@ // stub ext_get: tcb S-EXT\n  @ assigns \\nothing;\n  @ // tcb: S-EXT\n"
             "  @ ensures \\result >= 0;\n  @*/\nint ext_get(void);\n"
-            "/*@ // lean: Toy.clamp_le\n  @ assigns \\nothing;\n  @ // lean: Toy.clamp_le\n"
+            "/*@ // model: Toy.clamp_le\n  @ assigns \\nothing;\n  @ // model: Toy.clamp_le\n"
             "  @ ensures \\result <= m;\n  @*/\nunsigned clamp(unsigned n, unsigned m)"
             " { return n < m ? n : m; }\n")
         (ov / "src/clamp.c").write_text(self.good)
@@ -4119,8 +4164,8 @@ class TestCcOverlayScripts(unittest.TestCase):
         self.assertIn("PASS src/clamp.c", r.stdout)
         # An ensures without its comment, a name the model does not declare,
         # a catalogue row the unit no longer cites.
-        bad = self.good.replace("  @ // lean: Toy.clamp_le\n  @ ensures", "  @ ensures")
-        (self.ov / "src/clamp.c").write_text(bad.replace("/*@ // lean: Toy.clamp_le", "/*@ // lean: Toy.gone"))
+        bad = self.good.replace("  @ // model: Toy.clamp_le\n  @ ensures", "  @ ensures")
+        (self.ov / "src/clamp.c").write_text(bad.replace("/*@ // model: Toy.clamp_le", "/*@ // model: Toy.gone"))
         r = self.run_py("phi-canary.py", "check", "src/clamp.c")
         self.assertEqual(r.returncode, 1, r.stdout)
         for rule in ("P1 ", "P2 ", "P4 "):
@@ -4138,6 +4183,19 @@ class TestCcOverlayScripts(unittest.TestCase):
         r = self.run_py("phi-canary.py", "score", str(out), str(flags))
         self.assertEqual(r.returncode, 1)
         self.assertIn("MISSED-SEED case-1", r.stdout)
+
+    def test_phi_check_reads_the_former_tag(self):
+        # An overlay written before 2026-12-15 names its symbols with `lean:`:
+        # the check reads it as `model:` (proove-with-rocq.md 5.3).
+        (self.ov / "src/clamp.c").write_text(self.good.replace("// model: ", "// lean: "))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("PASS src/clamp.c (2 model:, 1 tcb: comments)", r.stdout)
+        (self.ov / "src/clamp.c").write_text(self.good.replace("// model: Toy.clamp_le\n  @ ensures",
+                                                               "// lean: Toy.gone\n  @ ensures"))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("P2 ", r.stdout)
 
     def test_shipped_without_the_campaign(self):
         for n in ("phi-canary.py", "tcb-check.py"):

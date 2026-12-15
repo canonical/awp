@@ -49,7 +49,7 @@ R** otherwise.
   "corpus_missing": ["CC2022-P2"],
   "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
   "oracles": {
-    "lean": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
+    "model": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
     "wp": [], "gates": [], "tests": [], "witnesses": []
   }
 }
@@ -99,7 +99,7 @@ work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
 | `verdict` | `PASS`, `FAIL` or `INCONCLUSIVE`. `PENDING` is allowed in phase R only. Nothing else |
 | `bucket` | `-`, or one exemption bucket: `NOT-APPLICABLE`, `OUT-OF-SCOPE`, `ENFORCED-BY-CONFIG`, `BEYOND-HIGH`, `ASSUMED-IN-TCB`, `BLOCKED-ON-TOOLING`, `NOT-OBSERVABLE` |
 | `attest` | `-`, `CANDIDATE` or `ATTESTED:human` |
-| `plane` | `DOC` (a document was examined), `LEAN`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
+| `plane` | `DOC` (a document was examined), `MODEL`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
 | `evidence_ref` | a path, optionally followed by `#` and an anchor, resolved against `PREFIX-cc7/` first, then against the project root. `-` on a `PENDING` row; `-` or `gaps/<gap_id>.md` on an absent-evidence row |
 
 **Absent evidence.** A row is an *absent-evidence row* when its verdict is
@@ -166,7 +166,7 @@ Remediation: <a concrete action>
 
 - The first line is exactly that: no emphasis, nothing after the verdict.
 - `Evidence examined:` and `Analysis:` are always present and not empty.
-- `Re-run:` is present when the row's plane is `LEAN`, `PROOF` or `EXEC`, and
+- `Re-run:` is present when the row's plane is `MODEL`, `PROOF` or `EXEC`, and
   when the row has a bucket. It names an existing file under `repro/`.
 - `Bucket:` is present exactly when the row has a bucket, and agrees with
   it.
@@ -209,14 +209,14 @@ sfr	tsfi	class	module_c	impl_unit	spm_theorem	discharge	plane	status
 ```
 
 `discharge` is `proof`, `test`, `config`, `assumed` or `KNOWN-GAP`. `plane`
-is `LEAN`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
+is `MODEL`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
 `KNOWN-GAP:<a gap id or a residual id>`. No cell is empty (`-` when a column
 does not apply). Two home-line conventions make the two-way check
 line-local: in `evidence/ASE/ST.md`, each security functional requirement
 has one line starting `- SFR <id> —`; in `evidence/ADV/ADV_FSP.md`, each TSF
 interface has one line starting `- TSFI <id> —`. Every SFR home id and every
 TSFI home id appears in the matrix, and every `sfr` and `tsfi` cell has a
-home line. `proof` goes with `LEAN` or `PROOF`, `test` with `EXEC`, `config`
+home line. `proof` goes with `MODEL` or `PROOF`, `test` with `EXEC`, `config`
 with `CONFIG`, `assumed` with `ASSUMED`. A row whose discharge is `assumed`
 or `KNOWN-GAP` has a `KNOWN-GAP:` status, and an SFR with no `TRACED` row is
 named in `SOFT-RESIDUAL.md`.
@@ -244,7 +244,7 @@ A `ROUTED` row has a document `gaps/<gap_id>.md` whose first lines are:
 # <gap_id> — <title>
 **Raised by:** <actor>
 **Against:** <the artifact the finding is about>
-**Addressed to:** cleanroom-sl | lean-acsl-monitoring | cc7-sl | human
+**Addressed to:** cleanroom-sl | model-acsl-monitoring | cc7-sl | human
 **Wants:** proof | document evidence/<CLASS>/<file> | model | verdict | decision
 **Status:** OPEN | CLOSED
 ```
@@ -266,8 +266,8 @@ open documents addressed to it:
 
 | Addressed to | Wants | Receiver | What it does |
 |---|---|---|---|
-| `lean-acsl-monitoring` | `proof` | that loop, in step 3 | sets the catalogue rows the finding concerns to `OPEN`, or adds rows, with the gap path as `evidence`; works them like any `OPEN` row |
-| `lean-acsl-monitoring` | `document <path>` | the developer of record, an actor of that loop | writes the named file under `PREFIX-cc7/evidence/<CLASS>/`, in the form CC requires (the functional specification, the design, guidance, test documentation), from the overlay and the model. It writes nothing else under `PREFIX-cc7/`, and no other actor writes developer evidence |
+| `model-acsl-monitoring` | `proof` | that loop, in step 3 | sets the catalogue rows the finding concerns to `OPEN`, or adds rows, with the gap path as `evidence`; works them like any `OPEN` row |
+| `model-acsl-monitoring` | `document <path>` | the developer of record, an actor of that loop | writes the named file under `PREFIX-cc7/evidence/<CLASS>/`, in the form CC requires (the functional specification, the design, guidance, test documentation), from the overlay and the model. It writes nothing else under `PREFIX-cc7/`, and no other actor writes developer evidence |
 | `cleanroom-sl` | `model` | the coordinator of the cleanroom | the transaction of `cleanroom-sl/references/barrier.md`, which rules `MODEL-INPUT` or `CODE-DIFFERS`. Author B never reads the document |
 | `cc7-sl` | `verdict` | the evaluator | re-evaluates the rows the document names |
 | `human` | `decision` | nobody in the loop | the id is listed in `SOFT-RESIDUAL.md` §E |

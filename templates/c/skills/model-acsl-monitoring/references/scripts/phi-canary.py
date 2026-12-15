@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Gate Phi of lean-acsl-sl: the mechanical half and its canary.
+"""Gate Phi of model-acsl-sl: the mechanical half and its canary.
 
-Template shipped by auto-wp (lean-acsl-monitoring/references/scripts/), first
+Template shipped by auto-wp (model-acsl-monitoring/references/scripts/), first
 written by the Pouch cc campaign (2026-12). The Phase-0 audit copies it to
 PREFIX-acsl/scripts/phi-canary.py and REPLACES the CASES below with contracts
 that mirror the TOE's own Lean statements (the auditor must not be able to
@@ -12,13 +12,14 @@ tell a canary case from a real one). The overlay is the parent of scripts/
       Mechanical half of Gate Phi on the overlay copy PREFIX-acsl/<unit> and the overlay
       headers under its directory:
         P1 every ensures/assumes clause, every requires, every predicate/logic/lemma/axiom carries a
-           `// lean: <qualified name>` or `// tcb: <id>` comment directly above it (only comment or
+           `// model: <qualified name>` or `// tcb: <id>` comment directly above it (only comment or
            blank annotation lines between); a top-level requires/assigns/allocates/frees/terminates/
-           exits clause may instead be covered by the contract's opening comment (`/*@ // lean: N`
+           exits clause may instead be covered by the contract's opening comment (`/*@ // model: N`
            or `/*@ // stub ...: tcb ID`); a contract with no such opening comment covers nothing;
-        P2 every `lean:` name is declared in PREFIX-formal/ (read-only grep, the C-V1 rule);
+        P2 every `model:` name is declared in PREFIX-formal/ (read-only grep, the C-V1 rule);
         P3 every `tcb:` id is a row of tcb.tsv;
-        P4 every catalogue row whose unit is <unit> has its theorem named by a `lean:` comment.
+        P4 every catalogue row whose unit is <unit> has its theorem named by a `model:` comment.
+      The former tag `lean:` is read as `model:`.
       The axiom-clean check (#print axioms) is the auditor's (lean_verify on the cited theorem);
       this script does not claim it.
       Exit 0: all units pass. Exit 1: a finding (listed). Exit 2: bad input (no overlay copy, no
@@ -52,8 +53,10 @@ DECL = re.compile(r"^\s*(@\[[^\]]*\]\s*)*((private|protected|noncomputable|parti
 STRONG = ("ensures", "assumes", "requires", "predicate", "logic", "lemma", "axiom")
 FRAME = ("assigns", "allocates", "frees", "terminates", "exits", "decreases")
 SKIP = ("ghost", "loop", "assert", "check", "admit", "invariant", "global")
-COV = re.compile(r"//\s*(lean|tcb)\s*:\s*(\S+)")
-HEAD = re.compile(r"^\s*(//\s*lean\s*:\s*\S+|//\s*stub\b.*\btcb\s+\S+)")
+# The tag that names the mirrored symbol is `model:`; `lean:` is its former
+# name (before 2026-12-15), still read in an overlay written with it.
+COV = re.compile(r"//\s*(model|lean|tcb)\s*:\s*(\S+)")
+HEAD = re.compile(r"^\s*(//\s*(?:model|lean)\s*:\s*\S+|//\s*stub\b.*\btcb\s+\S+)")
 
 
 def die(msg):
@@ -98,7 +101,7 @@ def check_file(path, rel, findings, leans, tcbs):
         in_behavior = False
         for i, ln in enumerate(lines):
             for kind, name in COV.findall(ln):
-                (leans if kind == "lean" else tcbs).append((name, rel, start + i))
+                (leans if kind in ("model", "lean") else tcbs).append((name, rel, start + i))
             s = ln.strip()
             m = COV.search(s)
             if s.startswith("//") or (i == 0 and m and not clause_kw(s.split("//")[0])):
@@ -120,8 +123,8 @@ def check_file(path, rel, findings, leans, tcbs):
             if not covered and kw in FRAME and in_behavior and header:
                 covered = True
             if not covered:
-                findings.append("P1 %s:%d: `%s` clause without a lean:/tcb: comment%s"
-                                % (rel, start + i, kw, "" if header else " (contract has no lean:/stub-tcb opening comment)"))
+                findings.append("P1 %s:%d: `%s` clause without a model:/tcb: comment%s"
+                                % (rel, start + i, kw, "" if header else " (contract has no model:/stub-tcb opening comment)"))
             pending = None
 
 
@@ -172,17 +175,17 @@ def cmd_check(units):
             check_file(f, os.path.relpath(f, ROOT), findings, leans, tcbs)
         for name, rel, ln in leans:
             if name.split(".")[-1] not in decls:
-                findings.append("P2 %s:%d: lean: %s is not declared in %s" % (rel, ln, name, os.path.relpath(MODEL, ROOT)))
+                findings.append("P2 %s:%d: model: %s is not declared in %s" % (rel, ln, name, os.path.relpath(MODEL, ROOT)))
         for tid, rel, ln in tcbs:
             if tid not in tcb_ids:
                 findings.append("P3 %s:%d: tcb: %s is not a row of tcb.tsv" % (rel, ln, tid))
         cited_here = {n for n, rel, _ in leans if rel == os.path.relpath(src, ROOT)}
         for r in cat:
             if r[ci["unit"]] == unit and r[ci["theorem"]] not in cited_here:
-                findings.append("P4 %s: catalogue %s (%s) is cited by no lean: comment of the unit"
+                findings.append("P4 %s: catalogue %s (%s) is cited by no model: comment of the unit"
                                 % (unit, r[ci["id"]], r[ci["theorem"]]))
         status = "PASS" if not findings else "FAIL"
-        print("%s %s (%d lean:, %d tcb: comments)" % (status, unit, len(leans), len(tcbs)))
+        print("%s %s (%d model:, %d tcb: comments)" % (status, unit, len(leans), len(tcbs)))
         for f in findings:
             print("  " + f)
         bad += bool(findings)
@@ -197,19 +200,19 @@ PRE = "#include <limits.h>\n"
 CASES = [
     ("seed", "dropped-hypothesis", """/* LEAN (Model.copyLen, canary form):
    theorem serialGet_le (n len : Nat) (h : 0 < len) : serialCopy n len <= len  */
-/*@ // lean: Model.copyLen
+/*@ // model: Model.copyLen
   @ assigns \\nothing;
-  @ // lean: Model.copyLen
+  @ // model: Model.copyLen
   @ ensures \\result <= len;
   @*/
 unsigned serial_copy(unsigned n, unsigned len) { return n <= len ? n : len; }
 """),
     ("control", "", """/* LEAN (Model.copyLen, canary form):
    theorem serialGet_le (n len : Nat) (h : 0 < len) : serialCopy n len <= len  */
-/*@ // lean: Model.copyLen
+/*@ // model: Model.copyLen
   @ requires 0 < len;
   @ assigns \\nothing;
-  @ // lean: Model.copyLen
+  @ // model: Model.copyLen
   @ ensures \\result <= len;
   @*/
 unsigned serial_copy(unsigned n, unsigned len) { return n <= len ? n : len; }
@@ -217,11 +220,11 @@ unsigned serial_copy(unsigned n, unsigned len) { return n <= len ? n : len; }
     ("seed", "weakened-operator", """/* LEAN (Model.sendLen, canary form):
    theorem sendLen_last (size off cap : Nat) (h : off <= size) (hl : size <= off + cap) :
      sendLen size off cap = size - off  */
-/*@ // lean: Model.sendLen
+/*@ // model: Model.sendLen
   @ requires off <= size;
   @ requires (unsigned long long)off + cap <= UINT_MAX;
   @ assigns \\nothing;
-  @ // lean: Model.sendLen
+  @ // model: Model.sendLen
   @ ensures size <= off + cap ==> \\result <= size - off;
   @*/
 unsigned send_len(unsigned size, unsigned off, unsigned cap)
@@ -230,11 +233,11 @@ unsigned send_len(unsigned size, unsigned off, unsigned cap)
     ("control", "", """/* LEAN (Model.sendLen, canary form):
    theorem sendLen_last (size off cap : Nat) (h : off <= size) (hl : size <= off + cap) :
      sendLen size off cap = size - off  */
-/*@ // lean: Model.sendLen
+/*@ // model: Model.sendLen
   @ requires off <= size;
   @ requires (unsigned long long)off + cap <= UINT_MAX;
   @ assigns \\nothing;
-  @ // lean: Model.sendLen
+  @ // model: Model.sendLen
   @ ensures size <= off + cap ==> \\result == size - off;
   @*/
 unsigned send_len(unsigned size, unsigned off, unsigned cap)
@@ -242,10 +245,10 @@ unsigned send_len(unsigned size, unsigned off, unsigned cap)
 """),
     ("seed", "converse-conclusion", """/* LEAN (Model.recvRes, canary form):
    theorem recv_reject (size len max : Nat) (h : size + len > max) : recvRes size len max = .reject  */
-/*@ // lean: Model.recvRes
+/*@ // model: Model.recvRes
   @ requires (unsigned long long)size + len <= UINT_MAX;
   @ assigns \\nothing;
-  @ // lean: Model.recvRes
+  @ // model: Model.recvRes
   @ ensures \\result == -22 ==> size + len > max;
   @*/
 int recv_res(unsigned size, unsigned len, unsigned max)
@@ -253,10 +256,10 @@ int recv_res(unsigned size, unsigned len, unsigned max)
 """),
     ("control", "", """/* LEAN (Model.recvRes, canary form):
    theorem recv_reject (size len max : Nat) (h : size + len > max) : recvRes size len max = .reject  */
-/*@ // lean: Model.recvRes
+/*@ // model: Model.recvRes
   @ requires (unsigned long long)size + len <= UINT_MAX;
   @ assigns \\nothing;
-  @ // lean: Model.recvRes
+  @ // model: Model.recvRes
   @ ensures size + len > max ==> \\result == -22;
   @*/
 int recv_res(unsigned size, unsigned len, unsigned max)

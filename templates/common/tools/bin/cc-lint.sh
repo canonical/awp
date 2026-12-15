@@ -2,12 +2,12 @@
 # cc-lint.sh — the format linter and the printers of the cc driver.
 #
 # The mechanical lower bound of the CC-EAL7-ready process (cleanroom-sl,
-# lean-acsl-monitoring, cc7-sl). It checks the FORMAT of the campaign's
+# model-acsl-monitoring, cc7-sl). It checks the FORMAT of the campaign's
 # records, never whether a verdict is right: that stays with the disjoint
 # actors and the human. The formats are pinned in
 # config/skills/cc7-sl/references/report-format.md (the evaluation directory),
 # config/skills/cleanroom-sl/references/barrier.md (the cleanroom record) and
-# config/skills/lean-acsl-monitoring/references/overlay-ledgers.md (the overlay
+# config/skills/model-acsl-monitoring/references/overlay-ledgers.md (the overlay
 # ledgers); a format is changed there and here together.
 #
 # Lint modes (exit 0 pass, WARN/INFO allowed; 1 violations; 2 usage or format error):
@@ -295,7 +295,7 @@ ARCH_SECTIONS = ["## 1. Purpose and roles", "## 2. Data model", "## 3. Structure
 UNSOURCED = "Not stated in the documentation."
 BARRIER_HEADER = ["file", "sha256", "origin", "sources", "actor", "approved_by", "date"]
 ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer")
-LEAN_ROLES = ("model-author", "model-auditor")
+MODEL_ROLES = ("model-author", "model-auditor")
 # The intent reviewer is a code-blind session like the others (it has a
 # launch record and a barrier log), but it is advisory: it is named by no
 # row of the barrier file (C-B0 refuses one), so it is behind no model, it
@@ -948,7 +948,7 @@ def sandbox_state(c, actors):
     """`yes` when the launch record of every Lean actor of `actors` says
     `sandbox: yes` (and there is one); else `no`. The other two roles run no
     code, so their sandbox is not part of what the model rests on."""
-    lean = [a for a in actors if a.rsplit("-", 1)[0] in LEAN_ROLES]
+    lean = [a for a in actors if a.rsplit("-", 1)[0] in MODEL_ROLES]
     return "yes" if lean and all(launch_record(c, a).get("sandbox") == "yes" for a in lean) else "no"
 
 def intent_reviews(c, dig):
@@ -1101,7 +1101,7 @@ def audit(c, model=None, actors=None, previous=None, rebuilt=False, emit=True):
     # recomputed from files that were edited for the session and restored
     # afterwards would otherwise pass.
     for a in actors:
-        if a.rsplit("-", 1)[0] not in LEAN_ROLES:
+        if a.rsplit("-", 1)[0] not in MODEL_ROLES:
             continue
         rec = launch_record(c, a)
         for k in ("outline-sha256", "architecture-sha256"):
@@ -1409,7 +1409,37 @@ LEDGER_HEADER = ["work_unit", "component", "class", "verdict", "bucket", "attest
 BUCKETS = ["NOT-APPLICABLE", "OUT-OF-SCOPE", "ENFORCED-BY-CONFIG", "BEYOND-HIGH",
            "ASSUMED-IN-TCB", "BLOCKED-ON-TOOLING", "NOT-OBSERVABLE"]
 PASS_BUCKETS = BUCKETS[:4]
-PLANES = ["DOC", "LEAN", "PROOF", "EXEC", "CONFIG"]
+PLANES = ["DOC", "MODEL", "PROOF", "EXEC", "CONFIG"]
+# The names of a campaign. Plane MODEL is a machine proof about the model,
+# oracles.model its re-run, and model-acsl-monitoring the loop of step 3
+# (renamed from LEAN, oracles.lean and lean-acsl-monitoring on 2026-12-15,
+# design/proove-with-rocq.md 5.1, 5.4). A generated project carries its own
+# copy of this linter, but a campaign started before the rename keeps its
+# records when the linter is updated: a toe.json that lists its model oracles
+# under `lean`, and not under `model`, names the campaign's records with the
+# former names, and only with them. One campaign has one set of names, so the
+# former names fail in any other campaign (the skeleton's canary) and the new
+# ones fail in a campaign of the former names.
+LEGACY_NAMES = {"MODEL": "LEAN", "model": "lean", "model-acsl-monitoring": "lean-acsl-monitoring"}
+
+def legacy_toe(toe):
+    o = toe.get("oracles") if isinstance(toe, dict) else None
+    return isinstance(o, dict) and "lean" in o and "model" not in o
+
+def legacy_names(cc7):
+    """True for a campaign whose toe.json keeps the former names."""
+    p = os.path.join(cc7, "toe.json")
+    try:
+        return legacy_toe(json.loads(read(p))) if os.path.isfile(p) else False
+    except ValueError:
+        return False
+
+def name_of(cc7, new):
+    """The word of the campaign for a name: the new one, or its former one."""
+    return LEGACY_NAMES[new] if legacy_names(cc7) else new
+
+def planes(cc7):
+    return [name_of(cc7, p) if p == "MODEL" else p for p in PLANES]
 READINESS_SECTIONS = ["## 1. Executive summary", "## 2. TOE and boundary review",
                       "## 3. Deliverables inventory", "## 4. Gap register",
                       "## 5. Formal-methods readiness", "## 6. Roadmap", "## Sign-off status"]
@@ -1494,7 +1524,9 @@ def check_toe(cc7, toe, problems):
             problems.append(f"toe.json: hold entry {h!r}")
     if not all(isinstance(x, str) for x in toe["corpus_missing"]):
         problems.append("toe.json: corpus_missing is not a list of ids")
-    for plane in ("lean", "wp", "gates", "tests", "witnesses"):
+    if "lean" in toe["oracles"] and "model" in toe["oracles"]:
+        problems.append("toe.json: oracles.lean beside oracles.model (lean is the former name of model)")
+    for plane in ("lean" if legacy_toe(toe) else "model", "wp", "gates", "tests", "witnesses"):
         lst = toe["oracles"].get(plane)
         if not isinstance(lst, list):
             problems.append(f"toe.json: oracles.{plane} is not a list")
@@ -1680,7 +1712,7 @@ def check_ledger(cc7, den, phase, rep):
             rep.fail("C-C5", f".workunits.tsv:{n}: bucket {r['bucket']!r}"); pre5 = True
         if r["attest"] not in ("-", "CANDIDATE", "ATTESTED:human"):
             rep.fail("C-C5", f".workunits.tsv:{n}: attest {r['attest']!r}"); pre5 = True
-        if r["plane"] != "-" and r["plane"] not in PLANES:
+        if r["plane"] != "-" and r["plane"] not in planes(cc7):
             rep.fail("C-C5", f".workunits.tsv:{n}: plane {r['plane']!r}"); pre5 = True
         if r["plane"] == "-" and not (r["verdict"] == "PENDING" or absent(r)):
             rep.fail("C-C5", f".workunits.tsv:{n}: plane - on a row that is neither PENDING nor absent-evidence"); pre5 = True
@@ -1822,7 +1854,7 @@ def lint_eval(cc7, phase_override=None):
             if (L.get("Evidence examined") == "none") != absent(r):
                 rep.fail("C-C8", f"{w}: 'Evidence examined: none' " +
                          ("missing on an absent-evidence row" if absent(r) else "on a row that is not absent-evidence"))
-            need_rerun = r["plane"] in ("LEAN", "PROOF", "EXEC") or r["bucket"] != "-"
+            need_rerun = r["plane"] in (name_of(cc7, "MODEL"), "PROOF", "EXEC") or r["bucket"] != "-"
             if need_rerun and not L.get("Re-run", "").startswith("repro/"):
                 rep.fail("C-C8", f"{w}: no Re-run: repro/<file> line")
             if (r["bucket"] != "-") != ("Bucket" in L):
@@ -1963,12 +1995,13 @@ def lint_eval(cc7, phase_override=None):
                 rep.fail("C-C14", f"gaps/{n}: no row in GAPS.tsv")
             d = gap_doc(P("gaps", n))
             to, wants, status = d.get("Addressed to"), d.get("Wants", ""), d.get("Status")
-            if to is not None and to not in ("cleanroom-sl", "lean-acsl-monitoring", "cc7-sl", "human"):
+            enforcer = name_of(cc7, "model-acsl-monitoring")
+            if to is not None and to not in ("cleanroom-sl", enforcer, "cc7-sl", "human"):
                 rep.fail("C-C14", f"gaps/{n}: Addressed to {to!r}")
             if status is not None and status not in ("OPEN", "CLOSED"):
                 rep.fail("C-C14", f"gaps/{n}: Status {status!r}")
-            if to == "lean-acsl-monitoring" and not re.fullmatch(r"proof|document evidence/[A-Z]{3}/\S+", wants or ""):
-                rep.fail("C-C14", f"gaps/{n}: a document addressed to lean-acsl-monitoring needs "
+            if to == enforcer and not re.fullmatch(r"proof|document evidence/[A-Z]{3}/\S+", wants or ""):
+                rep.fail("C-C14", f"gaps/{n}: a document addressed to {enforcer} needs "
                                   "'**Wants:** proof' or '**Wants:** document evidence/<CLASS>/<file>'")
             for k, v in d.get("_all", []):
                 if k == "Waiting" and not re.fullmatch(r"\S+ [0-9a-f]{12}", v):
@@ -2126,9 +2159,10 @@ def lint_eval(cc7, phase_override=None):
                 m = dict(zip(MATRIX_HEADER, cells))
                 if m["discharge"] not in ("proof", "test", "config", "assumed", "KNOWN-GAP"):
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']!r}")
-                if m["plane"] not in ("LEAN", "PROOF", "EXEC", "CONFIG", "ASSUMED"):
+                mp = name_of(cc7, "MODEL")
+                if m["plane"] not in (mp, "PROOF", "EXEC", "CONFIG", "ASSUMED"):
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: plane {m['plane']!r}")
-                pairs = {"proof": ("LEAN", "PROOF"), "test": ("EXEC",), "config": ("CONFIG",), "assumed": ("ASSUMED",)}
+                pairs = {"proof": (mp, "PROOF"), "test": ("EXEC",), "config": ("CONFIG",), "assumed": ("ASSUMED",)}
                 if m["discharge"] in pairs and m["plane"] not in pairs[m["discharge"]]:
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']} on plane {m['plane']}")
                 st = m["status"]
@@ -3588,7 +3622,7 @@ def barrier_log(argv):
                         staged.append(os.path.relpath(p, stage))
     staged_list = "".join(f"{sha256_file(os.path.join(stage, p))}  {p}\n" for p in lc_sorted(staged))
     prod = product if os.path.isabs(product) else os.path.join(stage, product)
-    lean = role in LEAN_ROLES
+    lean = role in MODEL_ROLES
     allowed_mcp = set(mcps) if lean else set()
     if fmt == "claude":
         allowed_tools = CLAUDE_TOOLS | ({"Bash"} if lean else set())
