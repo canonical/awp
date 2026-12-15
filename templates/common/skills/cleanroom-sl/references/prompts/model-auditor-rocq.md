@@ -44,9 +44,17 @@ implementation, no proofs about it and no other document.
    Qualified.` before `Print Assumptions` to see full names, and `Locate`
    the span to see every object it names.
 
+   For each such axiom, `About <full name>` must place it at the `Parameter`
+   or `Axiom` the span names, outside any section and module type: an
+   admitted lemma, an instance, an obligation or the parameter of an
+   included module type is no idealization, whatever its name.
+
 Also note any property whose grade does not match what Rocq proved, a
-functor of the model, and an assumption binder without a name or a type:
-`.refs/model-authoring-rocq.md` refuses both.
+functor of the model, an assumption binder without a name or a type, and
+the sentences `.refs/model-authoring-rocq.md` refuses: a control prefix
+(`Time`, `Fail`, `Redirect`, …), `Include`, `Declare`, `Let`, an obligation
+command, an `Instance` without a name, a theorem with a second statement,
+a name that does not start with an ASCII letter or `_`.
 
 ## Your product
 

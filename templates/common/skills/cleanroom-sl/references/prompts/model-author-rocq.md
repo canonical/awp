@@ -41,8 +41,15 @@ Every file of `model/theories/` must compile, in the order of
 Write every assumption with names and a type (`a b : T`, `(a b : T)`, `{a :
 T}`, `` `{a : T} ``), use no functor of your own (`Module F (X : S).`), and
 let each code span of `IDEALIZATIONS.md` name one declaration of the model,
-written in full (`<Root>.A.B.x`) when two declarations end with it. The
-linter and the gate fail on anything else; `.refs/model-authoring-rocq.md`
+written in full (`<Root>.A.B.x`) when two declarations end with it: a
+`Parameter` or `Axiom` outside any section and module type, never a section
+variable. Do not write a control prefix (`Time`, `Timeout`, `Redirect`,
+`Fail`, `Succeed`, `Instructions`, `Optimize`, `Profile`), `Include`,
+`Declare`, `Let`, `Canonical`, `Add`, `Primitive`, an obligation command
+(`Admit Obligations`, `Next Obligation`, `Obligation`, `Solve Obligations`),
+an `Instance` without a name, a theorem with a second statement (`Lemma a :
+A with b : B.`), or a name that does not start with an ASCII letter or `_`.
+The linter and the gate fail on anything else; `.refs/model-authoring-rocq.md`
 says why.
 
 ## The shell

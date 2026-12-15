@@ -89,6 +89,24 @@ PREFIX-formal/
 - **No functor of the model** (`Module F (X : S).`, `Module G (X : S) :=
   F X.`, `Module Type T (X : S).`): `Print Assumptions` cannot name a
   theorem inside one, and the linter fails on it.
+- **Sentences that are not read.** A sentence that can declare a name, an
+  axiom or an admitted constant that the linter does not see is refused,
+  and its file then declares nothing (rule C-V6 and the gate fail):
+  - a control prefix before a command: `Time`, `Timeout`, `Redirect`,
+    `Fail`, `Succeed`, `Instructions`, `Optimize`, `Profile`
+    (`Time Axiom foo : False.` hides an `Axiom`);
+  - `Include`, `Declare Module`, `Declare Instance` (the parameters of a
+    module type become axioms of the module that includes it);
+  - the obligations of `Program`: `Admit Obligations`, `Next Obligation`,
+    `Obligation`, `Solve Obligations`, `Final Obligation` (a `Program`
+    definition is allowed only when Rocq solves its obligations itself);
+  - `Let` (an admitted `Let` of a section is a global axiom), `Canonical`,
+    `Add` (`Add Morphism … as m.`), `Primitive`, `Load`;
+  - an `Instance` without a name (Rocq names it `C_instance_0`), and a
+    theorem with a second statement (`Lemma a : A with b : B.`).
+- **ASCII names.** Every name the model declares (a theorem, a definition,
+  an assumption, a field, a module, a section) starts with an ASCII letter
+  or `_`; a name that starts with another letter is not read.
 - **Assumptions name every variable.** `Parameter`, `Axiom`, `Conjecture`,
   `Variable`, `Hypothesis` and `Context` (and their plurals) are written
   `a b : T` or as binders `(a b : T)`, `{a : T}`, `[a : T]`, `` `{a : T} ``,
@@ -97,7 +115,12 @@ PREFIX-formal/
   the name (`x@{u}`), is a form the linter does not read: it fails, rather
   than lose the name. `Variable`, `Hypothesis` and `Context` belong in a
   section (outside one, Rocq 9.2 refuses them unless a warning is turned
-  off, and they are then axioms).
+  off, and they are then axioms). A section discharges them at its `End`:
+  they are no axioms, and an idealization never names one. The `Parameter`
+  or `Axiom` of an idealization is written outside any section and any
+  module type (`Module Type S. Parameter t : Type. End S.` declares no
+  axiom of the model; an `Axiom` inside a section is refused, as Rocq's
+  record of it cannot be told from an admitted `Let`).
 - **A string literal is text.** Nothing inside a string (`"Qed."`, `"End
   M."`) is read as a sentence, by Rocq or by the linter.
 
@@ -145,8 +168,13 @@ the idealization introduces (`crcOracle`). **A span names exactly one
 declaration of the model**: the gate (`bin/cc-model-check.sh`) resolves it
 with the linter's reader to the one declaration whose name it is or ends
 with, and accepts an axiom only when the axiom's full name is that
-declaration, declared by `Parameter`, `Axiom`, `Conjecture`, `Variable`,
-`Hypothesis` or `Context`. A short name that two declarations end with (a
+declaration, declared by `Parameter`, `Axiom` or `Conjecture` (or a
+`Variable`, `Hypothesis` or `Context` outside a section), outside any
+section and module type, **and Rocq confirms it**: `About <full name>`
+places the constant at that declaration's name (`Declared in library …,
+line …, characters …`), and the `.glob` file of the gate's build records
+there an assumption (`ax`), not an admitted lemma (`prf`), an admitted
+definition (`def`), an instance (`inst`) or a section variable (`var`). A short name that two declarations end with (a
 field `crcOracle` and an `Axiom crcOracle` of an inner module `Evil`) fails
 the gate until the span is written in full (`<Root>.A.B.crcOracle`), and
 Rocq's `Locate` of the span must find no other object of the model. A
