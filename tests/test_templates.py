@@ -3250,6 +3250,15 @@ class TestCcLint(CcScripts):
         "rocq compile -Q model/theories ToyModel previous/theories/A.v",
         "rocq compile -Q model/theories toymodel model/theories/A.v",
         "rocq dep -Q model/theories ToyModel model/theories/A.v",
+        # rocq dep sorts files of the -Q directory only (4.2: DIR/theories/PATH.v)
+        "rocq dep -Q model/theories ToyModel -sort .tmp/A.v",
+        "rocq dep -Q model/theories ToyModel -sort model/theories/A.v previous/theories/B.v",
+        "rocq dep -Q model/theories ToyModel -sort A.v",
+        # the root of a library of the switch would shadow it
+        "rocq compile -Q model/theories Stdlib model/theories/A.v",
+        "rocq compile -Q model/theories Corelib .tmp/A.v",
+        "rocq dep -Q model/theories Ltac2 -sort model/theories/A.v",
+        "rocqchk -silent -o -Q model/theories Coq Coq.A",
         "rocqchk -o -Q model/theories ToyModel ToyModel.A",
         "rocqchk -silent -o -Q model/theories ToyModel",
         "rocq compile .tmp/A.v; cat /etc/passwd", "rocq compile '.tmp/A.v'",

@@ -49,7 +49,7 @@
 # For a Rocq model (design/proove-with-rocq.md 4.2):
 #     rocq --version|--help | rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
 #     rocq compile -Q DIR/theories ROOT .tmp/FILE.v | rocq compile FILE.v
-#     rocq dep -Q DIR/theories ROOT -sort FILE.v... | rocqchk -silent -o -Q DIR/theories ROOT MODULE...
+#     rocq dep -Q DIR/theories ROOT -sort DIR/theories/PATH.v... | rocqchk -silent -o -Q DIR/theories ROOT MODULE...
 # A Rocq model role gets the `-rocq` prompt and model-authoring-rocq.md from
 # the pin (no-rocq-prompt, exit 1, when the pin has none), the `rocq` skill,
 # no MCP server, `rocq` and `rocqchk` in its sandbox (the opam switch, read

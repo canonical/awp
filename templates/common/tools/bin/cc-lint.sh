@@ -3432,10 +3432,11 @@ SH_DIRS = ("model", "previous")
 #   rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
 #   rocq compile -Q DIR/theories ROOT .tmp/FILE.v
 #   rocq compile FILE.v
-#   rocq dep -Q DIR/theories ROOT -sort FILE.v...
+#   rocq dep -Q DIR/theories ROOT -sort DIR/theories/PATH.v...
 #   rocqchk -silent -o -Q DIR/theories ROOT MODULE...
 #
-# DIR is model or previous, ROOT a module root, FILE.v and PATH.v relative
+# DIR is model or previous (the same in one command), ROOT a module root that
+# is not the root of a library of the switch (ROCQ_LIBRARY_ROOTS), FILE.v and PATH.v relative
 # paths of SH_SEG segments ending in .v, MODULE a dotted module name. Nothing
 # else: no `coqc` (a workshop has two), no -R, -I, -l, -load-vernac-source,
 # -init-file, -o, no second -Q, no `rocq makefile`, `rocq repl`, `rocq doc`.
@@ -3444,23 +3445,24 @@ SH_ROOT = re.compile(r"[A-Z][A-Za-z0-9_]*")
 SH_MODULE = re.compile(r"[A-Z][A-Za-z0-9_.]*")
 
 def rocq_shape(w):
+    root_ok = lambda x: bool(SH_ROOT.fullmatch(x)) and x not in ROCQ_LIBRARY_ROOTS
     if len(w) == 2 and w[0] == "rocq" and w[1] in ("--version", "--help"):
         return []
     q = len(w) >= 4 and w[2] == "-Q" and w[3] in tuple(f"{d}/theories" for d in SH_DIRS)
     if w[:2] == ["rocq", "compile"]:
         if len(w) == 3 and SH_V_FILE.fullmatch(w[2]):
             return [w[2]]
-        if len(w) == 6 and q and SH_ROOT.fullmatch(w[4]) and SH_V_FILE.fullmatch(w[5]) and \
+        if len(w) == 6 and q and root_ok(w[4]) and SH_V_FILE.fullmatch(w[5]) and \
                 (w[5].startswith(w[3] + "/") or w[5].startswith(".tmp/")):
             return [w[3], w[5]]
         return None
     if w[:2] == ["rocq", "dep"]:
-        if len(w) >= 7 and q and SH_ROOT.fullmatch(w[4]) and w[5] == "-sort" and \
-                all(SH_V_FILE.fullmatch(x) for x in w[6:]):
+        if len(w) >= 7 and q and root_ok(w[4]) and w[5] == "-sort" and \
+                all(SH_V_FILE.fullmatch(x) and x.startswith(w[3] + "/") for x in w[6:]):
             return [w[3]] + w[6:]
         return None
     if w[:1] == ["rocqchk"] and len(w) >= 7 and w[1:3] == ["-silent", "-o"] and w[3] == "-Q" and \
-            w[4] in tuple(f"{d}/theories" for d in SH_DIRS) and SH_ROOT.fullmatch(w[5]) and \
+            w[4] in tuple(f"{d}/theories" for d in SH_DIRS) and root_ok(w[5]) and \
             all(SH_MODULE.fullmatch(x) for x in w[6:]):
         return [w[4]]
     return None

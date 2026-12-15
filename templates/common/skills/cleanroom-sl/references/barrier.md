@@ -689,11 +689,13 @@ differs, all positive lists:
   rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
   rocq compile -Q DIR/theories ROOT .tmp/FILE.v
   rocq compile FILE.v
-  rocq dep -Q DIR/theories ROOT -sort FILE.v...
+  rocq dep -Q DIR/theories ROOT -sort DIR/theories/PATH.v...
   rocqchk -silent -o -Q DIR/theories ROOT MODULE...
   ```
 
-  `DIR` is `model` or `previous`, `ROOT` a capitalised module root,
+  `DIR` is `model` or `previous`, the same in one command, `ROOT` a
+  capitalised module root that is not the root of a library of the switch
+  (`Corelib`, `Stdlib`, `Ltac2`, `Coq`, `Rocq`, `Top`: it would shadow it),
   `FILE.v` and `PATH.v` relative paths without `..`, `MODULE` a dotted
   module name, over the alphabet of the Lean shapes. `coqc`, `coqtop`,
   `coqdep`, `coqchk` are refused (a workshop has the Coq 8.20.1 of
