@@ -1,9 +1,12 @@
 # frama-c-sdk SDK
 
-The Frama-C toolchain auto-wp's C campaigns run: Frama-C 32.1 (Germanium)
+The Frama-C toolchain auto-wp's C campaigns run: Frama-C 34.0 (Selenium)
 built from source with auto-wp's `frama-c-patches`, the `macsl` plugin, Why3
 1.8 with its Coq 8.20.1 realizations, Alt-Ergo and Z3, in a read-only opam
-switch. Build it with `make sdk-framac` from the auto-wp repository.
+switch (OCaml 5.4.1). Build it with `make sdk-framac` from the auto-wp
+repository. The Frama-C 32.1 SDK of auto-wp 0.11 is kept on the Store's
+`32` track (`32/stable`, `32/edge`) for the projects generated before the
+move to 34.0 (decision D2 of `design/frama-c-34-plan.md`).
 
 The build also installs the patch-set stamp,
 `$(frama-c -print-share-path)/awp-patches.sha256`: the digest of the

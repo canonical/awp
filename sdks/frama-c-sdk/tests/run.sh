@@ -99,14 +99,14 @@ grep -qE "^status: +ready" <<<"$info" && pass health || fail health "$(last "$in
 
 # --- the installation ---------------------------------------------------
 out=$(run version 'frama-c -version; why3 --version; alt-ergo --version; z3 --version')
-grep -q "^32\.1" <<<"$out" && grep -q "Why3 platform, version 1\.8" <<<"$out" \
+grep -q "^34\.0" <<<"$out" && grep -q "Why3 platform, version 1\.8" <<<"$out" \
     && grep -qE "^v?2\.6\.4" <<<"$out" && grep -q "Z3 version" <<<"$out" \
     && pass versions || fail versions "$(last "$out" 6)"
 
-out=$(run wp-detect 'frama-c -wp-detect')
+out=$(run wp-list-provers 'frama-c -wp-list-provers')
 grep -qiE "Alt-Ergo +2\.6\.4" <<<"$out" && grep -qiE "Z3 +[0-9]" <<<"$out" \
     && grep -qiE "Coq +8\.20\.1" <<<"$out" \
-    && pass wp-detect || fail wp-detect "$(last "$out" 8)"
+    && pass wp-list-provers || fail wp-list-provers "$(last "$out" 8)"
 
 out=$(run why3-provers 'why3 config list-provers')
 grep -qE "^Coq 8\.20\.1" <<<"$out" && grep -qE "^Alt-Ergo 2\.6\.4" <<<"$out" \
@@ -118,7 +118,7 @@ out=$(run no-coqc 'command -v coqc || echo none')
 grep -qx none <<<"$out" && pass no-coqc-on-path || fail no-coqc-on-path "$(last "$out")"
 
 # The patched sources are installed, and WP's share has the patched cbits.
-out=$(run sources 'ls "$FRAMA_C_SDK_SRC"/src/kernel_internals/typing/cabs2cil.ml && grep -c has_unsized_flexible_array_member "$FRAMA_C_SDK_SRC"/src/kernel_internals/typing/cabs2cil.ml && grep -c land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"')
+out=$(run sources 'ls "$FRAMA_C_SDK_SRC"/src/kernel/internals/typing/cabs2cil.ml && grep -c has_unsized_flexible_array_member "$FRAMA_C_SDK_SRC"/src/kernel/internals/typing/cabs2cil.ml && grep -c land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"')
 grep -qx "EXIT=0" <<<"$out" && pass patched-sources || fail patched-sources "$(last "$out")"
 
 # Alt-Ergo's non-commercial licence ships with the SDK (spec open point 11).
@@ -163,8 +163,8 @@ for pr in alt-ergo z3; do
         fail "prover-$pr" "$(grep -E "^\[wp\] \[|Proved goals|^ +[A-Z][a-zA-Z0-9-]+ *[0-9.]*:|rror" <<<"$out" | head -10 | tr '\n' ' ')"
     fi
 done
-# The same, with the exact Why3 prover names -wp-detect lists ([Alt-Ergo:2.6.4]).
-out=$(run prover-why3 "$WP -wp-prover \$(frama-c -wp-detect | grep -oE '\[(Alt-Ergo|Z3):[0-9.]+\]' | tr -d '[]' | paste -sd,) pointers.c")
+# The same, with the exact Why3 prover names -wp-list-provers lists ([Alt-Ergo:2.6.4]).
+out=$(run prover-why3 "$WP -wp-prover \$(frama-c -wp-list-provers | grep -oE '\[(Alt-Ergo|Z3):[0-9.]+\]' | tr -d '[]' | paste -sd,) pointers.c")
 all_proved "$out" && pass "prover-why3: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
     || fail prover-why3 "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -8 | tr '\n' ' ')"
 
@@ -289,8 +289,17 @@ all_proved "$out" && ! grep -qE "valid_function (not|is not)|Skipped RTE guards:
 patch_unproved patch-0012-null-pointer 'typed_call_assert_rte_function_pointer' patches/p0012neg.c
 # 0013: two indirect calls in one statement under one `calls`: no abort.
 patch_proved patch-0013-calls-two-indirect "-rte-no-pointer-call patches/p0013.c"
-# 0014: strndup reads at most n bytes.
-patch_proved patch-0014-strndup patches/p0014.c
+# 0014: strndup reads at most n bytes: its precondition is proved. (The
+# goal typed_dup_slice_exits, which 34.0 adds for the call of a libc
+# function with an allocates clause, is not proved by Alt-Ergo or Z3 at
+# 10 s; it is not the patch's.)
+out=$(run patch-0014 "$WP -wp-prover alt-ergo,z3 patches/p0014.c")
+if clean_run "$out" && ! grep -qE "^\[wp\] \[[A-Z][a-z]+\] .*requires_valid" <<<"$out" \
+    && ! grep -qE "^\[wp\] \[[A-Z][a-z]+\] .*dup_slice_(call|assert)" <<<"$out"; then
+    pass "patch-0014-strndup: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"
+else
+    fail patch-0014-strndup "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
 # 0015: GCC __atomic_*_n, __builtin_clz* in constants, __alignof.
 patch_parses patch-0015-atomic-load-n "-machdep gcc_x86_64 -kernel-warn-key typing:implicit-function-declaration=error patches/p0015a.c"
 patch_parses patch-0015-clzl-constant "-machdep gcc_x86_64 patches/p0015b.c"

@@ -7,7 +7,7 @@ proof environments auto-wp's skills need. The designs are
 
 | SDK | Version | Contents |
 |---|---|---|
-| `frama-c-sdk/` | 32.1 | Frama-C 32.1 built from source with `templates/c/tools/frama-c-patches/`, macsl, Why3 1.8, Coq 8.20.1 (pinned) for WP, Alt-Ergo, Z3; `bear` and the C build tools at run time |
+| `frama-c-sdk/` | 34.0 | Frama-C 34.0 built from source with `templates/c/tools/frama-c-patches/`, macsl, Why3 1.8, Coq 8.20.1 (pinned) for WP, Alt-Ergo, Z3; `bear` and the C build tools at run time |
 | `rocq/` | 9.2.0 | Rocq 9.2.0 and its standard library, with `coqc`, `coqtop`, `coqdep` |
 | `lean/` | 4.35.0 | elan 4.2.4 with the toolchain `leanprover/lean4:v4.35.0`, Lake, ripgrep, lean-lsp-mcp 0.32.0 |
 | `creusot/` | 0.15.0-f15b985 | Creusot at `f15b985` (cargo-creusot, creusot-rustc), Rust `nightly-2026-08-03`, Creusot's Why3 1.8.2 and why3find switch, Alt-Ergo 2.6.4, Z3 5.3.2, CVC4 1.8, CVC5 1.4.1, the Creusot sources `creusot-std` is patched to |
@@ -121,7 +121,11 @@ This is what `auto-wp.py` writes into a generated project as
 `.workshop/autowp.yaml` (`../design/auto-wp.md` §3.7), with a project-local
 SDK for the project's own apt packages. Stable channels per track
 (`32/stable`, `0.15/stable`, `latest/stable`) come after the auto-wp
-level 3 tests pass on an edge revision.
+level 3 tests pass on an edge revision. One track exists ahead of that
+rule: `32` for `frama-c-sdk`, which keeps the Frama-C 32.1 revisions for
+the projects generated before the move to 34.0 (decision D2 of
+`../design/frama-c-34-plan.md`; such a project sets
+`channel: 32/stable` for `frama-c-sdk` in its `.workshop/autowp.yaml`).
 
 **Unpublished changes** are tested with `sdkcraft try` (the `make sdk-*`
 targets above), which puts the packed SDK in the host's try area; a
@@ -130,10 +134,11 @@ does. The try route is for developing the SDKs, not for users of a
 generated project. On arm64 it is also the way to test a build before
 relying on the Store's untested revision (above).
 
-- `frama-c`, `frama-c-gui`, `why3`, `alt-ergo`, `z3`, `dune` and
+- `frama-c`, `why3`, `alt-ergo`, `z3`, `dune` and
   `ocamlfind` are wrappers in `/opt/frama-c-sdk/bin` that run the tool in
   the SDK's opam switch; `frama-c-sdk-exec <cmd>` runs any other command
-  there. The switch's `coqc` (8.20.1) is not on `PATH`, so it does not shadow
+  there. There is no `frama-c-gui` since 34.0: the GTK GUI is gone, and
+  34.0's `frama-c-gui` builds Ivette, which needs Node. The switch's `coqc` (8.20.1) is not on `PATH`, so it does not shadow
   `rocq`'s. `FRAMA_C_SDK_MACSL` is the macsl plugin for
   `-load-module`, `FRAMA_C_SDK_SRC` the patched Frama-C sources.
 - `coqc` and `rocq` come from `rocq`.
