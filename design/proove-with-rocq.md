@@ -1293,6 +1293,27 @@ Each item names what settles it.
 | That the Rocq toy of §7.3 compiles | phase 2 |
 | Any OpenCode model session, in either language | a capture |
 
+*Note, 2026-12-15: the workshop of a generated project.* A project
+generated with `--driver cc --model-language rocq --harness claude` was
+launched unchanged (the SDKs `frama-c-sdk`, `rocq`, `lean`, the project's
+packages) and checked there: `bin/cc-model-check.sh --identity` prints
+`Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0`; `bin/cc-actor.sh sandbox`
+answers `sandbox: yes` for `model-author` and `model-auditor` with
+`/var/lib/workshop/sdk/rocq/opam/rocq` in `sandbox-ro:` (and not for the
+screener); `bin/cc-model-check.sh` passes on the Rocq twin of the skeleton
+laid as the campaign; and a launcher run with a stand-in harness (a
+`model-auditor` whose script runs the three allowed `rocq compile` and
+`rocqchk` shapes with the real toolchain inside the real sandbox) prints
+`Print Assumptions` and the `rocqchk` summary, cannot read
+`/project/toy/main.c`, leaves its build products beside the staged source
+without a `stage-changed:` line, and is collected `HELD` with
+`model-language: rocq` in its log and `model-tool:` in its launch record.
+In that workshop `coqc` on `PATH` is the Rocq 9.2 compatibility binary of
+the `rocq` SDK (its switch comes first on the login `PATH`); the Coq 8.20.1
+of `frama-c-sdk` is not on `PATH` (Why3 finds it through its own
+configuration). So "two `coqc`" of §1.4 is two installations, one of them on
+`PATH`; refusing `coqc` (D4) still keeps one spelling per command.
+
 *Note, 2026-12-15: what the implementation settled.* Runs on the `rocq`
 SDK (Rocq 9.2.0, rocq-stdlib 9.2.0, OCaml 4.14.2) in a workshop with
 bubblewrap 0.9.0; each is a dated note above.
