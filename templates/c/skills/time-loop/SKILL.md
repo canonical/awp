@@ -17,6 +17,13 @@ discipline against (burning the clock re-grinding the Frama-C ceiling). It is th
 meta-pattern instantiated, time-boxed, for any target. **`meta-penguin` is the worked Linux instance
 of exactly this design** — consult it for a concrete activation.
 
+**Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill either through
+`config/commands/time-loop.md` (Claude Code, OpenCode: the command parses `$ARGUMENTS`) or
+directly (GitHub Copilot CLI, which loads this skill under that name in place of the command, so
+there is no `$ARGUMENTS`). When loaded directly, the arguments are the text after `/time-loop`
+in the user's message: read `config/commands/time-loop.md` and apply its argument parsing to
+that text. Ask only for a positional that is really missing, never for one already given.
+
 ## The campaign driver — read the RMF wording through this table
 
 `/time-loop` drives the project's campaign driver: the `driver` key of `config/auto-wp.json`
@@ -1015,8 +1022,17 @@ not re-arming. The primitives differ:
   rather than calling unavailable Claude tools. Keep the risk study code-blind: if no fresh
   isolated study actor can be created, require an independently prepared report before reading
   source. Stop tool processes by their recorded PID. Never use name-based process killing.
-- **Copilot:** not enabled; entry point, heartbeat and delegation are gated on the spike in
-  `design/choose-harness.md` of the generator repository. Do not assume Claude primitives exist.
+- **Copilot (supervised only):** Entry point: `/time-loop XXX N` typed in the CLI, which loads
+  this skill with the arguments in the message ("Invocation and arguments" above). Do not stop to
+  ask which harness mode to use: state once that the session has no self-firing heartbeat, then
+  start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated on
+  the spike in `design/choose-harness.md` of the generator repository), so chain cycles within the
+  turn for as long as the session runs. At the end of every cycle, checkpoint and commit so that
+  the human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
+  assume Claude primitives exist. Delegation is unverified: **run the verifier inline**, a known
+  weakening of the delegation barrier. Keep the study code-blind: if no fresh isolated study actor
+  can be created, require an independently prepared report before reading source. Stop tool
+  processes by their recorded PID, never by name.
 
 **`--dir=<subdir>` — focus an EXISTING campaign on a subdirectory (a scope filter, not a new campaign).**
 When present, `XXX` still names the existing campaign — its `XXX-analysis-rmf-report.md`, onboarding,

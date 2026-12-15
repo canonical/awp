@@ -1489,6 +1489,8 @@ class TestHarnessSelection(AutoWpTestCase):
                             self.assertIn("copilot --disable-builtin-mcps --sync-session=off", readme)
                             self.assertIn("**Copilot: manual use only.**", readme)
                             self.assertIn("No Copilot watchdog is installed", readme)
+                            self.assertIn("type `/time-loop <dir> <hours>`", readme)
+                            self.assertNotIn("skip their `/time-loop`", readme)
                             skill = "frama-c" if language == "c" else "creusot"
                             self.assertIn(f"Load the {skill} skill", readme)
                             self.assertNotIn("COPILOT_ALLOW_ALL", readme)

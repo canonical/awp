@@ -38,6 +38,12 @@ sessions; P1's authenticated cells, the P2 route decision and the remaining
 P3–P5 campaign work are pending. `HARNESS_CREDENTIAL=persisted` also fails
 closed until Route A is selected and verified. See the partial evidence record in
 [`choose-harness-copilot-spike.md`](reviews/choose-harness-copilot-spike.md).
+Spike step 2 (§5) is answered for the typed form, verified on 2026-12-15 with
+Copilot CLI 1.0.109: typing `/time-loop <dir> N` loads the `time-loop`
+**skill** (it hides the same-named `.claude/commands/time-loop.md`), and the
+text after the name reaches the model. The skill therefore parses those
+arguments itself and runs a supervised, in-session campaign with the
+verifier inline; the heartbeat and delegation stay gated.
 
 Facts the repository cannot show are marked **unverified**, or cite the page
 or command they come from. The Copilot CLI facts come from its documentation
