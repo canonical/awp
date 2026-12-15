@@ -324,6 +324,14 @@ stop by not re-arming.
   reading source. Stop tool processes by recorded PID, never by name.
 - **Copilot:** not enabled; the spike in the generator's `design/choose-harness.md` must
   settle entry point, heartbeat and delegation first. Do not assume Claude primitives exist.
+- **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the
+  cycle's last action, plus a recurring `CronExpression` idle watchdog checked via `manage_task`
+  `Action="list"` at the start of every cycle and re-armed if absent). At the terminus or deadline,
+  cancel active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with
+  `invoke_subagent`, read its delivered `send_message` report, and stop subagents with
+  `manage_subagents` (`Action="kill"` / `"kill_all"`). Entry point: `/time-loop XXX N` (expands
+  `.agents/skills/time-loop/SKILL.md`). Short idle wakes and subagent return were verified in the
+  spike (`agy 1.5.31`); multi-hour compaction survival is pending Level 3 campaign verification.
 
 ## Pairs with
 

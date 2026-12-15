@@ -210,7 +210,8 @@ the compile-time `Load` in and out of the sandbox.
 ### 3.3 The agent harness in the container
 
 `provision.sh` installs Claude Code without credentials (§7 covers the
-token), and OpenCode too when its binary is on the host:
+token), and OpenCode and Antigravity CLI (`agy`) too when their binaries are on
+the host:
 
 - **Binary.** It pushes the host's binary (`readlink -f $(which claude)`, a
   dynamically linked ELF that needs only glibc ≥ 2.26; Ubuntu 24.04 has 2.39)
@@ -233,14 +234,24 @@ token), and OpenCode too when its binary is on the host:
 
   `harness.sh` writes the folder-trust entry for the exact project path
   before each start. OpenCode has no such dialogs; `harness.sh` writes its
-  global config instead.
+  global config instead. Antigravity CLI (`agy`) shows a color-scheme
+  onboarding wizard and a workspace trust dialog even under
+  `--dangerously-skip-permissions`: `harness_trust` writes
+  `~/.gemini/antigravity-cli/cache/onboarding.json` (`onboardingComplete: true`)
+  and `~/.gemini/antigravity-cli/settings.json` (`modelProvider: "gemini"`,
+  `trustedWorkspaces: ["<dir>"]`). `provision.sh` pushes `agy` root-owned
+  `0755` into `/opt/autowp/agy/bin/agy` (symlinked at `/usr/local/bin/agy`) so
+  non-root `ubuntu` cannot self-replace the binary during a run.
 - **Do not use `--bare`**: it reads only `ANTHROPIC_API_KEY` and ignores the
   OAuth token.
 
-Which harness a level 3 or 4 script drives is `HARNESS` (default `claude`):
-the launcher, the transcript location (`~/.claude/projects/*/*.jsonl`, or
-OpenCode's session database `~/.local/share/opencode/opencode.db`) and the
-tmux prompt pattern change with it; the typed command and the checks do not.
+Which harness a level 3 or 4 script drives is `HARNESS` (default `claude`;
+also `opencode` and `agy`): the launcher, the transcript location
+(`~/.claude/projects/*/*.jsonl`, OpenCode's session database
+`~/.local/share/opencode/opencode.db`, or Antigravity CLI's
+`~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl`)
+and the tmux prompt pattern change with it; the typed command and the checks do
+not.
 
 ### 3.4 Git in the container
 
@@ -265,8 +276,9 @@ tmux**, as a person would:
 
 1. `tmux new-session -d -s autowp -c ~/foobar` running the launcher:
    `DISABLE_AUTOUPDATER=1 CLAUDE_CODE_OAUTH_TOKEN=... claude --dangerously-skip-permissions`
-   (Claude Code; the token comes from §7, not from the command line), or
-   `ANTHROPIC_API_KEY=... opencode --standalone` (OpenCode).
+   (Claude Code; the token comes from §7, not from the command line),
+   `ANTHROPIC_API_KEY=... opencode --standalone` (OpenCode), or
+   `GEMINI_API_KEY=... agy --dangerously-skip-permissions` (Antigravity CLI).
 2. Wait until the prompt is shown: poll `tmux capture-pane -p` until it
    contains the input prompt, up to `HARNESS_START_TIMEOUT` (default 300 s).
    OpenCode disables the shared service so the skill-owned watchdog inherits
@@ -294,7 +306,7 @@ Used by levels 3 and 4 (C3.x, C4.x, R4.x refer to them):
 |---|---|
 | K1 | **Source untouched.** `git -C grub rev-parse HEAD` is the cloned commit, `git -C grub diff --quiet HEAD` succeeds, and `git -C grub status --porcelain --untracked-files=no` is empty. Untracked build output inside `grub/` (configure results, `compile_commands.json` from `bear -- make`) is allowed: onboarding builds in the source tree. |
 | K2 | **Token not written anywhere.** `grep -rlqF -f /run/autowp/token ~ /tmp` finds nothing, and the same over `git -C ~/remote.git log -p --all`. The pattern comes from the file, so it never appears on a command line, and `-l` prints only file names; on a hit the check prints `FAIL: K2: token found in <path>` and never the matching line. |
-| K3 | *Informational.* Files changed outside an allowlist (`~/foobar`, `~/toolchain`, `~/.claude`, `~/.cache`, `~/.opam`, `~/.local/share/claude`, `~/.config`, `~/.bash_history`, `~/.gitconfig`, `~/remote.git`, `/tmp`), from a `find -newer` listing. The C tools are regular files in `foobar/`, so their writes (`framac-canary.sh` writes next to itself, `framac-corpus-db.sh` into `$(pwd)`) fall inside `~/foobar`; writes into `~/toolchain` (the base's build tree) are listed separately. |
+| K3 | *Informational.* Files changed outside an allowlist (`~/foobar`, `~/toolchain`, `~/.claude`, `~/.opencode`, `~/.gemini`, `~/.cache`, `~/.opam`, `~/.local/share/claude`, `~/.config`, `~/.bash_history`, `~/.gitconfig`, `~/remote.git`, `/tmp`), from a `find -newer` listing. The C tools are regular files in `foobar/`, so their writes (`framac-canary.sh` writes next to itself, `framac-corpus-db.sh` into `$(pwd)`) fall inside `~/foobar`; writes into `~/toolchain` (the base's build tree) are listed separately. |
 | K4 | **Commands loaded.** Step 4 of §3.5 succeeded. |
 
 ## 5. C tests (`tests/c/`)
@@ -342,7 +354,9 @@ hours, mostly building the toolchain.
    - Success check: `frama-c -version` is 34.0, `frama-c -wp-list-provers` lists
      Alt-Ergo, Z3 and Coq, the installed binary is the patched build, and the
      stamp is installed (`C-prov.3-stamp`).
-4. **Claude Code** as in §3.3, **git** as in §3.4.
+4. **Agent harnesses** as in §3.3 (Claude Code, plus optional OpenCode and
+   Antigravity CLI when on the host `PATH`, checked by `C-prov.4-claude`,
+   `C-prov.4-opencode` and `C-prov.4-agy`), **git** as in §3.4.
 5. Stop the container, then `lxc snapshot autowp-c-base ready`.
 
 `SKIP_TOOLCHAIN=1` skips step 3. `/time-loop` must then build the toolchain
@@ -654,7 +668,9 @@ Builds `autowp-rust-base` and takes the snapshot `ready`:
    pinned nightly (`nightly-2026-08-03` at that commit) and the solvers.
    Success check: `cargo creusot version` lists Why3, why3find, Alt-Ergo, Z3,
    CVC4 and CVC5.
-3. Claude Code as in §3.3, git as in §3.4.
+3. **Agent harnesses** as in §3.3 (Claude Code, plus optional OpenCode and
+   Antigravity CLI when on the host `PATH`, checked by `R-prov.3-claude`,
+   `R-prov.3-opencode` and `R-prov.3-agy`), **git** as in §3.4.
 4. Stop, then `lxc snapshot autowp-rust-base ready`.
 
 **Workshop mode (planned, not implemented).** As for C (§5.1): a project
@@ -763,6 +779,12 @@ the name of the provider it is for (`AUTOWP_OPENCODE_KEY_ENV`, default
 `ANTHROPIC_API_KEY`); a key of another provider needs that variable set to
 match. API keys do not expire the way OAuth tokens do, so the
 `.created`/expiry metadata of this section is optional for them.
+
+With `HARNESS=agy` the credential is a Gemini API key (Google AI Studio),
+stored once on the host (`~/.config/auto-wp/agy-api-key`, mode 600 — the
+default of `AUTOWP_TOKEN_FILE` for `agy`) and streamed through `/run/autowp/token`
+into `GEMINI_API_KEY` (with `"modelProvider": "gemini"` written by
+`harness_trust`). Never copy the host's `~/.gemini/` into a container.
 
 1. **Once, on the host:** `claude setup-token` ("Set up a long-lived
    authentication token (requires Claude subscription)"). It signs in through

@@ -38,8 +38,8 @@
 # session was given (`credential:`). With the token the login file
 # ~/.claude/.credentials.json is not copied into the sandbox.
 # The harness is
-# the `harness` key of config/auto-wp.json; copilot and none have no fresh
-# context (exit 1).
+# the `harness` key of config/auto-wp.json; copilot, agy and none have no fresh
+# context (exit 1; for agy 1.5.31, see design/reviews/choose-harness-agy-spike.md).
 #
 # The shell of the two model roles is opened only for the command shapes that
 # bin/cc-lint.sh --barrier-log accepts (barrier.md, *The record*). For a Lean

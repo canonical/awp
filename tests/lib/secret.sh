@@ -7,13 +7,15 @@
 # launcher (lib/harness.sh) reads into its environment and deletes.
 #
 # Environment:
-#   HARNESS             claude (default) or opencode: which credential the
+#   HARNESS             claude (default), opencode or agy: which credential the
 #                       default file holds
 #   AUTOWP_TOKEN_FILE   default ~/.config/auto-wp/claude-oauth-token
 #                       (created once with `claude setup-token`, mode 600);
 #                       with HARNESS=opencode, the provider API key the
 #                       launcher exports (AUTOWP_OPENCODE_KEY_ENV, default
-#                       ANTHROPIC_API_KEY), same mode
+#                       ANTHROPIC_API_KEY), same mode; with HARNESS=agy,
+#                       ~/.config/auto-wp/agy-api-key holding a Gemini API key
+#                       exported as GEMINI_API_KEY, same mode
 #   ACCEPT_TOKEN_EXPIRY=1  accept an unknown token lifetime (acceptance.sh)
 
 # shellcheck source=selection.sh
@@ -21,6 +23,7 @@
 
 case $HARNESS in
     opencode) AUTOWP_TOKEN_FILE=${AUTOWP_TOKEN_FILE:-$HOME/.config/auto-wp/opencode-provider-key} ;;
+    agy)      AUTOWP_TOKEN_FILE=${AUTOWP_TOKEN_FILE:-$HOME/.config/auto-wp/agy-api-key} ;;
     claude)   AUTOWP_TOKEN_FILE=${AUTOWP_TOKEN_FILE:-$HOME/.config/auto-wp/claude-oauth-token} ;;
 esac
 
@@ -32,6 +35,8 @@ secret_check_file() {
         echo "ERROR: token file $f not found." >&2
         case ${HARNESS:-claude} in
             opencode) echo "       Write the provider API key the launcher exports into it," >&2
+                      echo "       once on the host, with mode 600 (tests.md 7.1)." >&2 ;;
+            agy)      echo "       Write the Gemini API key (Google AI Studio) into it," >&2
                       echo "       once on the host, with mode 600 (tests.md 7.1)." >&2 ;;
             claude)   echo "       Create it once on the host with 'claude setup-token' (tests.md 7.1)." >&2 ;;
         esac

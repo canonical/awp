@@ -1017,6 +1017,14 @@ not re-arming. The primitives differ:
   source. Stop tool processes by their recorded PID. Never use name-based process killing.
 - **Copilot:** not enabled; entry point, heartbeat and delegation are gated on the spike in
   `design/choose-harness.md` of the generator repository. Do not assume Claude primitives exist.
+- **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the cycle's
+  LAST action, plus a recurring `CronExpression` idle watchdog checked at the start of every cycle via
+  `manage_task` `Action="list"` and re-armed if absent). Stop at the terminus or deadline by cancelling
+  active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with `invoke_subagent`, read
+  its delivered `send_message` report, and stop subagents with `manage_subagents` (`Action="kill"` /
+  `"kill_all"`). Entry point: `/time-loop XXX N` (expands `.agents/skills/time-loop/SKILL.md`). Short
+  idle wakes and subagent return were verified in the spike (`agy 1.5.31`); multi-hour compaction
+  survival is pending Level 3 campaign verification.
 
 **`--dir=<subdir>` — focus an EXISTING campaign on a subdirectory (a scope filter, not a new campaign).**
 When present, `XXX` still names the existing campaign — its `XXX-analysis-rmf-report.md`, onboarding,

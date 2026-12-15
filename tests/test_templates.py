@@ -7684,10 +7684,13 @@ sleep 300
 
     def test_T22_harness_without_fresh_context(self):
         self.commit()
-        (self.proj / "config/auto-wp.json").write_text('{"driver": "cc", "harness": "copilot"}\n')
-        r = self.actor("start", "screener", "toy-analysis")
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("no-fresh-context", r.stderr)
+        for harness in ("copilot", "agy", "none"):
+            with self.subTest(harness=harness):
+                (self.proj / "config/auto-wp.json").write_text(f'{{"driver": "cc", "harness": "{harness}"}}\n')
+                for args in (("start", "screener", "toy-analysis"), ("sandbox", "model-author")):
+                    r = self.actor(*args)
+                    self.assertEqual(r.returncode, 1)
+                    self.assertIn("no-fresh-context", r.stderr)
 
     def test_T22_collect_never_blocks_the_role(self):
         """Audit-3 finding 4: nothing a session writes into its transcript, and

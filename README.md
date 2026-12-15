@@ -9,7 +9,8 @@ check), so that a plausible but wrong result is caught. It supports C with
 [Frama-C/WP](https://frama-c.com) and [macsl](https://github.com/canonical/macsl),
 and Rust with [Creusot](https://github.com/creusot-rs/creusot). The project
 runs in a [Workshop](https://ubuntu.com/workshop/docs/) container with the
-provers, and works with Claude Code, GitHub Copilot or OpenCode. Inside it,
+provers, and works with Claude Code, OpenCode, GitHub Copilot or Google
+Antigravity CLI (`agy`). Inside it,
 `/time-loop <repo> <hours>` runs an unattended campaign that writes
 specifications, proves what it can, and keeps a ledger of verdicts, residues
 and suspected tool bugs. The output is evidence to review, not a certificate.

@@ -78,5 +78,17 @@ the [README](../README.md).
   command opened a connection (the reference manual was not read for
   this). A proof by `nia` or `psatz` writes a cache file into the stage,
   which leaves the session `UNVERIFIED`.
+- **Code-blind `--driver cc` sessions are not supported under `agy` (Google
+  Antigravity CLI).** Observed on `agy 1.5.31` (2026-12-15,
+  [`design/reviews/choose-harness-agy-spike.md`](../design/reviews/choose-harness-agy-spike.md)):
+  `agy -p` cannot confine tools, shell commands and MCP at the harness boundary
+  (`search_web` and `invoke_subagent` bypass `permissions.deny`; custom
+  `--agent` definitions lack directory-listing/glob/grep tools for shell-less
+  roles; `Deny > Ask > Allow` precedence aborts the headless turn on any
+  unlisted command; and there is no `--strict-mcp-config` flag outside `bwrap`).
+  `bin/cc-actor.sh` refuses `agy` with `no-fresh-context`, as it does for
+  `copilot` and `none`. Unattended multi-hour `/time-loop` campaigns under
+  `agy` also remain pending Level 3 verification (only short `schedule` wakes
+  and `invoke_subagent` delegation have been verified).
 - **Only [level](glossary.md#test-levels) 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
   token ([`design/tests.md`](../design/tests.md)).

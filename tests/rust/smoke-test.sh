@@ -86,6 +86,6 @@ fi
 # R4.5
 secret_k2 "$C" R4.5-K2
 info R4.5-K3 "$(autowp_exec_user "$C" 'find ~ /tmp -xdev -newer ~/.autowp-t0 -type f 2>/dev/null \
-    | grep -vE "^/home/ubuntu/(foobar|\.claude|\.opencode|\.cache|\.local/share/claude|\.local/share/opencode|\.local/state/opencode|\.config|\.cargo|\.rustup|\.opam|\.local/share/creusot|remote\.git|\.bash_history|\.gitconfig|\.claude\.json)|^/tmp/" | head -20 | tr "\n" " "')"
+    | grep -vE "^/home/ubuntu/(foobar|\.claude|\.opencode|\.gemini|\.cache|\.local/share/claude|\.local/share/opencode|\.local/state/opencode|\.config|\.cargo|\.rustup|\.opam|\.local/share/creusot|remote\.git|\.bash_history|\.gitconfig|\.claude\.json)|^/tmp/" | head -20 | tr "\n" " "')"
 
 autowp_summary

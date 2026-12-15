@@ -21,13 +21,27 @@ This document specifies:
 - the **implementation path for GitHub Copilot**: phases, decision table,
   steps, verification and the definition of "implemented" (§10).
 
-**Status (checked against auto-wp 0.10.0).** `--harness claude|opencode|none`,
+**Status (checked against auto-wp 0.11.0).** `--harness claude|opencode|copilot|agy|none`,
 fail-closed test selection, the template limits, the Rust `/time-loop` entry
-point, and the OpenCode fixes of §3.2 are implemented since 0.7.0. A missing
+point, and the OpenCode fixes of §3.2 are implemented. A missing
 `--harness` is asked interactively since 0.8.0 (`interactive-mode.md`). The
 OpenCode verifier is explicitly inline until delegation is verified. Host
 regression checks and C/Rust level-2 install checks passed for the 0.7.0
 change; no live OpenCode campaign was run for it.
+**Google Antigravity CLI (`agy`): Phases 0–2 implemented; Level 3 campaign
+verification pending.** `--harness agy` (interactive choice 4) installs pinned,
+sha256-verified `agy 1.5.31` under `/opt/autowp/agy/bin/agy`, registers SDK MCP
+servers, and enables `HARNESS=agy` in the container test helpers (`GEMINI_API_KEY`
+with `"modelProvider": "gemini"` in `file` mode). Native `schedule` wakes and
+`invoke_subagent` delegation were observed in the spike
+([`choose-harness-agy-spike.md`](reviews/choose-harness-agy-spike.md)), and
+Level 1 plus LXD Level 2 (`HARNESS=agy make test-c-l2` and `make test-rust-l2`)
+pass; an actual generated Workshop launch remains **unverified** (matching
+`auto-wp.md` §1.1), and full multi-hour Level 3 smoke and campaign runs remain
+pending a Gemini API key.
+Phase 3 (`cc` driver code-blind sessions) is dropped per the §3 gate of
+`design/agy-as-harness.md`: `bin/cc-actor.sh` refuses `agy` with
+`no-fresh-context`.
 **GitHub Copilot: project generation and manual use enabled.**
 `--harness copilot` and interactive choice 3 install the standalone CLI and
 document in-container device-code login, normal approval prompts, and
@@ -62,24 +76,24 @@ where the harness allows it (Copilot's `-i`) — and its transcript checked).
 Everything harness-specific in this repository is one row of this table. Cells
 are short; the details are in the section each one cites.
 
-| Capability | Claude Code | OpenCode | Copilot CLI (Route B, proposed) |
-|---|---|---|---|
-| install, README route | `curl -fsSL https://claude.ai/install.sh \| bash` | `curl -fsSL https://opencode.ai/v2/install \| bash` (the non-V2 endpoint installs incompatible V1) | `curl -fsSL https://gh.io/copilot-install \| bash` (npm needs Node ≥ 22, which Ubuntu 24.04 lacks) |
-| install, test route | the host binary pushed by `provision.sh`, version-checked, `DISABLE_AUTOUPDATER=1` (`tests.md` §3.3) | the host binary pushed (`C-prov.4-opencode`, `R-prov.3-opencode`) | the host's **standalone** binary pushed (an npm install cannot be pushed); `COPILOT_AUTO_UPDATE=false` |
-| wiring the project | `.claude/{skills,commands}` → `config/` | `.opencode/{skills,commands}` → `config/`; also reads `.claude/skills`, `.agents/skills`. Commands only from `.opencode/commands/` | skills from `.agents/skills` or `.claude/skills`, **subject to the limits of §1.4**; `.claude/commands/*.md` load as skills named after the file (§1.4); agents from `.github/agents/` |
-| campaign entry point | §1.3 | §1.3 | §1.3, §5.1 |
-| credential mode (§1.1) | `file` | `file`; `persisted` under Route A | `file` |
-| credential | OAuth token (`claude setup-token`) → `/run/autowp/token` → `CLAUDE_CODE_OAUTH_TOKEN`, deleted after read | a provider **API key** → `AUTOWP_OPENCODE_KEY_ENV` (default `ANTHROPIC_API_KEY`); Route A: device flow (§4) | a fine-grained PAT ("Copilot Requests") → `COPILOT_GITHUB_TOKEN` (§5.2); B′: an API key → `COPILOT_PROVIDER_API_KEY` (§5.4) |
-| permission posture | `--dangerously-skip-permissions` + `skipDangerousModePermissionPrompt` | global `opencode.json` with the documented rule-array form (`"action": "*"` first); the default base policy also allows actions with no config — a bare `opencode run` wrote a file with no prompt and no `--auto` (verified 2026-11-09, 2.2.5) | `--allow-all-tools` (§5.2) |
-| trust / onboarding | `~/.claude.json` onboarding + folder trust (`harness_trust`) | none; the global config | `COPILOT_ALLOW_ALL=true`, which also loads the project's hooks: a generated project ships no `.github/hooks` (§5.2) |
-| input-box prompt (tmux regex) | `❯` + space or no-break space (`$'… '`) | `Ask anything…` / `shift+tab agents` (verified 2026-11-09: capture-pane in tmux, the regex matches) | **unverified** (spike); needed only for the idle check |
-| transcript | `~/.claude/projects/*/*.jsonl` | the database `opencode debug paths` reports (default `~/.local/share/opencode/opencode.db*`), which also holds stored credentials (§3.2); session text greps out of it with `grep -a` (verified 2026-11-09) | `~/.copilot` (`COPILOT_HOME`); format **unverified**; in `-p` runs `--output-format json` |
-| headless mode | `claude -p`, `--bare`: never for campaigns (`tests.md` §3.3, §3.5) | `opencode run` (verified 2026-11-09: `opencode run -m provider/model 'prompt'` ran and answered; `-c`, `--auto`, `--agent`, `--session`, `--format` in the help); `opencode mini` | `copilot -p … --allow-all-tools --no-ask-user` (§5.2) |
-| time-loop heartbeat | `ScheduleWakeup` (armed last) + `CronCreate`/`CronList` watchdog | external watchdog re-invoking `opencode run` (`time-loop/SKILL.md`; §3.2) | external watchdog, one `copilot -p` session per wake (§5.3) |
-| sub-agent spawn | `Agent`/`Task` (`time-loop/SKILL.md` §4 step 2) | the `subagent` tool; agents of mode `subagent`; commands with `subagent: true` run in a background child session (opencode.ai/docs/agents, /commands). The parent receiving the report: **unverified** | custom agents, `/fleet`, `/subagents`; report read-back **unverified** (spike) |
-| background task + stop | background sub-agents re-invoke the session on completion; `TaskStop` | background child sessions; a stop primitive **unverified** | `/tasks` (**unverified** as stop) |
-| spend limit | none | none known | `--max-ai-credits`, `--usage-output-file` (§5.3, §6) |
-| test switch | `HARNESS=claude` (default) | `HARNESS=opencode` | `HARNESS=copilot`: **rejected** until Route B lands (§1.2) |
+| Capability | Claude Code | OpenCode | Antigravity CLI (`agy`, 1.5.31, verified 2026-12-15 except where noted) | Copilot CLI (Route B, proposed) |
+|---|---|---|---|---|
+| install, README route | `curl -fsSL https://claude.ai/install.sh \| bash` | `curl -fsSL https://opencode.ai/v2/install \| bash` (the non-V2 endpoint installs incompatible V1) | pinned GCS tarball (`1.5.31-6688508300099584`) checked with `sha256sum -c` (verified 2026-12-15) | `curl -fsSL https://gh.io/copilot-install \| bash` (npm needs Node ≥ 22, which Ubuntu 24.04 lacks) |
+| install, test route | the host binary pushed by `provision.sh`, version-checked, `DISABLE_AUTOUPDATER=1` (`tests.md` §3.3) | the host binary pushed (`C-prov.4-opencode`, `R-prov.3-opencode`) | host binary pushed root-owned `0755` to `/opt/autowp/agy/bin/agy`, linked to `/usr/local/bin/agy`, version-checked (`C-prov.4-agy`, `R-prov.3-agy`; prevents non-root self-replacement) | the host's **standalone** binary pushed (an npm install cannot be pushed); `COPILOT_AUTO_UPDATE=false` |
+| wiring the project | `.claude/{skills,commands}` → `config/` | `.opencode/{skills,commands}` → `config/`; also reads `.claude/skills`, `.agents/skills`. Commands only from `.opencode/commands/` | `.agents -> config` (all 28 C and 21 Rust skills discovered; no rules loaded from `auto-wp.json` or `commands/`; verified 2026-12-15) | skills from `.agents/skills` or `.claude/skills`, **subject to the limits of §1.4**; `.claude/commands/*.md` load as skills named after the file (§1.4); agents from `.github/agents/` |
+| campaign entry point | §1.3 | §1.3 | §1.3 (typed `/time-loop <dir> N` expands `.agents/skills/time-loop/SKILL.md`; verified 2026-12-15) | §1.3, §5.1 |
+| credential mode (§1.1) | `file` | `file`; `persisted` under Route A | `file` (verified 2026-12-15) | `file` |
+| credential | OAuth token (`claude setup-token`) → `/run/autowp/token` → `CLAUDE_CODE_OAUTH_TOKEN`, deleted after read | a provider **API key** → `AUTOWP_OPENCODE_KEY_ENV` (default `ANTHROPIC_API_KEY`); Route A: device flow (§4) | Gemini API key → `/run/autowp/token` → `GEMINI_API_KEY` (with `"modelProvider": "gemini"` in `settings.json`), deleted after read; manual: `agy login --no-browser` | a fine-grained PAT ("Copilot Requests") → `COPILOT_GITHUB_TOKEN` (§5.2); B′: an API key → `COPILOT_PROVIDER_API_KEY` (§5.4) |
+| permission posture | `--dangerously-skip-permissions` + `skipDangerousModePermissionPrompt` | global `opencode.json` with the documented rule-array form (`"action": "*"` first); the default base policy also allows actions with no config — a bare `opencode run` wrote a file with no prompt and no `--auto` (verified 2026-11-09, 2.2.5) | `--dangerously-skip-permissions` | `--allow-all-tools` (§5.2) |
+| trust / onboarding | `~/.claude.json` onboarding + folder trust (`harness_trust`) | none; the global config | `~/.gemini/antigravity-cli/cache/onboarding.json` (`onboardingComplete: true`) + `settings.json` (`trustedWorkspaces: ["<dir>"]`, `modelProvider: "gemini"`; verified 2026-12-15) | `COPILOT_ALLOW_ALL=true`, which also loads the project's hooks: a generated project ships no `.github/hooks` (§5.2) |
+| input-box prompt (tmux regex) | `❯` + space or no-break space (`$'… '`) | `Ask anything…` / `shift+tab agents` (verified 2026-11-09: capture-pane in tmux, the regex matches) | `\? for shortcuts` (idle bottom status bar; absent on onboarding, trust prompt and active turns; verified 2026-12-15) | **unverified** (spike); needed only for the idle check |
+| transcript | `~/.claude/projects/*/*.jsonl` | the database `opencode debug paths` reports (default `~/.local/share/opencode/opencode.db*`), which also holds stored credentials (§3.2); session text greps out of it with `grep -a` (verified 2026-11-09) | `~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl` (JSONL; skill load shows `<SKILL>The user has explicitly invoked the (time-loop) skill.`; verified 2026-12-15) | `~/.copilot` (`COPILOT_HOME`); format **unverified**; in `-p` runs `--output-format json` |
+| headless mode | `claude -p`, `--bare`: never for campaigns (`tests.md` §3.3, §3.5) | `opencode run` (verified 2026-11-09: `opencode run -m provider/model 'prompt'` ran and answered; `-c`, `--auto`, `--agent`, `--session`, `--format` in the help); `opencode mini` | `agy -p --output-format stream-json` (cannot confine `cc` code-blind roles at the harness boundary; `cc-actor.sh` refuses `agy` with `no-fresh-context`) | `copilot -p … --allow-all-tools --no-ask-user` (§5.2) |
+| time-loop heartbeat | `ScheduleWakeup` (armed last) + `CronCreate`/`CronList` watchdog | external watchdog re-invoking `opencode run` (`time-loop/SKILL.md`; §3.2) | `schedule` (`DurationSeconds` one-shot + `CronExpression` watchdog; short idle wake verified 2026-12-15; multi-hour compaction **unverified**, pending Level 3) | external watchdog, one `copilot -p` session per wake (§5.3) |
+| sub-agent spawn | `Agent`/`Task` (`time-loop/SKILL.md` §4 step 2) | the `subagent` tool; agents of mode `subagent`; commands with `subagent: true` run in a background child session (opencode.ai/docs/agents, /commands). The parent receiving the report: **unverified** | `invoke_subagent` + `send_message` (report delivery verified 2026-12-15) | custom agents, `/fleet`, `/subagents`; report read-back **unverified** (spike) |
+| background task + stop | background sub-agents re-invoke the session on completion; `TaskStop` | background child sessions; a stop primitive **unverified** | `manage_task` (`Action="kill"`) and `manage_subagents` (`Action="kill"`/`"kill_all"`) | `/tasks` (**unverified** as stop) |
+| spend limit | none | none known | none built-in (enforce via Gemini API quotas / billing alerts) | `--max-ai-credits`, `--usage-output-file` (§5.3, §6) |
+| test switch | `HARNESS=claude` (default) | `HARNESS=opencode` | `HARNESS=agy` (accepted; Level 1 and LXD Level 2 pass; generated Workshop launch unverified; Level 3 pending credential) | `HARNESS=copilot`: **rejected** until Route B lands (§1.2) |
 
 **The rule the table enforces.** The skills and commands live once in
 `config/` and every harness reads the same files through links. They are
@@ -124,7 +138,7 @@ stopgap) stays open (§9, point 2).
 Before 0.7.0, unknown values fell through to Claude Code. Now `selection.sh`,
 sourced by the three helpers (`harness.sh`, `secret.sh`, `workshop.sh`) and
 `lxc.sh`, rejects every value except
-`claude` and `opencode` before any side effect. This includes `none` and
+`claude`, `opencode` and `agy` before any side effect. This includes `none` and
 `copilot`. Test 4 of §8.2 pins this, including standalone sourcing.
 
 ### 1.3 One campaign shape, two test entry points
@@ -186,13 +200,13 @@ copy is rejected, because it would break "the skills live once in
 
 ### 1.5 Selecting a harness: `--harness` and `HARNESS`
 
-Two selectors, one vocabulary (`claude`, `opencode`, `copilot`, plus `none`
+Two selectors, one vocabulary (`claude`, `opencode`, `copilot`, `agy`, plus `none`
 for the first):
 
 | | Where | Values | Role |
 |---|---|---|---|
-| `auto-wp.py --harness <v>` | project generation (`auto-wp.md` §1.1, introduced in 0.7.0) | `claude`, `opencode`, `copilot` (manual use only), `none`; no default, asked interactively when omitted and stdin and stderr are terminals (`interactive-mode.md`, 0.8.0) | which harness the README documents and the Workshop definition installs; recorded as `harness` in `config/auto-wp.json` |
-| `HARNESS=<v>` | the test scripts (`tests/lib/*.sh`) | `claude` (default), `opencode`; `copilot` is refused (§1.2) | which harness the test drives |
+| `auto-wp.py --harness <v>` | project generation (`auto-wp.md` §1.1, introduced in 0.7.0) | `claude`, `opencode`, `copilot` (manual use only), `agy` (Level 3 campaign verification pending), `none`; no default, asked interactively when omitted and stdin and stderr are terminals (`interactive-mode.md`, 0.8.0) | which harness the README documents and the Workshop definition installs; recorded as `harness` in `config/auto-wp.json` |
+| `HARNESS=<v>` | the test scripts (`tests/lib/*.sh`) | `claude` (default), `opencode`, `agy`; `copilot` and `none` are refused (§1.2) | which harness the test drives |
 
 Rules:
 
@@ -635,7 +649,7 @@ needed whichever Copilot route follows.
 | `templates/*/skills/*/SKILL.md` | descriptions ≤ 1,024 characters, strict YAML (§1.4) | — | — |
 | `templates/c/skills/time-loop/SKILL.md` | "Primitives on each harness", the inline-verifier mode (§1); watchdog name and pidfile (§3.2) | — | a Copilot bullet |
 | `templates/{c,rust}/tools/.gitignore` | `.time-loop-watchdog.stop`, `.time-loop-watchdog.pid`, `.time-loop-watchdog.log` | — | — |
-| `auto-wp.py`, `templates/common/harness/{claude,opencode,copilot}.sh`, `templates/{c,rust}/README.md` (harness blocks), `tests/test_auto_wp.py` | All four generation choices, including manual-only `copilot` (§1.5, `auto-wp.md` §1.1), are implemented | — | Lift only the campaign gate after §10 |
+| `auto-wp.py`, `templates/common/harness/{claude,opencode,copilot,agy}.sh`, `templates/{c,rust}/README.md` (harness blocks), `tests/test_auto_wp.py` | All five generation choices, including manual-only `copilot` and `agy` (§1.5, `auto-wp.md` §1.1, `agy-as-harness.md`), are implemented | — | Lift only the campaign gate after §10 |
 | `templates/{c,rust}/README.md` | §2 steps 3, 4, 6 (API key; credential in the container) | — | the third choice in "The agent harness" |
 | `tests/*/*.sh` (every script that generates a project) | `auto-wp.py --harness "$HARNESS"`; the manifest-mismatch check (§1.5) | — | — |
 | `tests/lib/selection.sh` | the shared fail-closed selection of `HARNESS` and `HARNESS_CREDENTIAL` (§1.1, §1.2) | accept `persisted` (§1.1) | accept `copilot` (§10.6 item 1) |

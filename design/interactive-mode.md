@@ -12,7 +12,7 @@ rollback retain the behavior of [`auto-wp.md`](auto-wp.md) and
 
 ```text
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
-             [--harness claude|opencode|copilot|none]
+             [--harness claude|opencode|copilot|agy|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
@@ -80,21 +80,24 @@ Choose the agent harness:
 1. Claude Code (claude)
 2. OpenCode (opencode)
 3. GitHub Copilot (copilot)
-4. None (install a harness manually inside Workshop)
-Type 1, 2, 3 or 4:
+4. Google Antigravity CLI (agy)
+5. None (install a harness manually inside Workshop)
+Type 1, 2, 3, 4 or 5:
 ```
 
-The four answers map to `--harness claude`, `--harness opencode`,
-`--harness copilot` and `--harness none`, respectively. `none` is an explicit
-choice, not a missing value: it generates the project without installing a
-harness and keeps the manual-install instructions.
+The five answers map to `--harness claude`, `--harness opencode`,
+`--harness copilot`, `--harness agy` and `--harness none`, respectively.
+`none` stays last as an explicit choice, not a missing value: it generates
+the project without installing a harness and keeps the manual-install
+instructions.
 
 **Copilot generation is enabled for manual use.** Selecting `3` has the same
 effect as `--harness copilot`: continue to the directory question if needed,
 install the standalone CLI through the generated Workshop hook, and document
 manual login and supervised tasks. Automated `HARNESS=copilot` campaigns
-remain gated by `choose-harness.md` §10.6. Generation must not silently
-substitute another harness or claim unattended campaign support.
+remain gated by `choose-harness.md` §10.6. Selecting `4` has the same effect
+as `--harness agy` (`agy-as-harness.md`). Generation must not silently
+substitute another harness or claim unverified unattended campaign support.
 
 ### 2.3 Directory
 
@@ -125,7 +128,7 @@ the questionnaire.
   for the existing successful-generation output.
 - Strip surrounding whitespace from menu answers. Accept only the listed
   numeric strings. An empty or invalid menu answer prints `Type 1 or 2.`
-  (or `Type 1, 2, 3 or 4.`) on its own line, then the **whole menu** again,
+  (or `Type 1, 2, 3, 4 or 5.`) on its own line, then the **whole menu** again,
   without losing previous answers.
 - Input that is not valid UTF-8 prints `Input must be valid UTF-8.` on its
   own line, then repeats the menu or directory prompt. Decode each raw line
@@ -227,7 +230,7 @@ in §7, and `README.md`. It did not enable Copilot: a later change
 ## 6. Acceptance criteria and tests
 
 1. With no arguments and terminal input, the three questions appear in
-   order. Answers `2`, `4`, and a directory generate a Rust project whose
+   order. Answers `2`, `5`, and a directory generate a Rust project whose
    manifest records `"harness": "none"`, whose stdout shows
    `harness:  none`, and whose Workshop hook installs no harness.
 2. All eight combinations of missing and explicit language, harness and
@@ -263,16 +266,16 @@ is `test_03_missing_choices_nonterminal`; T2 to T8 are the `test_t2_…` to
   `--harness`, and nothing is created; `--rust` alone exits 2 naming
   `--harness` and `<directory-name>`; `--c --harness claude` alone exits 2
   naming `<directory-name>`.
-- **T2** (criteria 1–3): on a pty, answers `2\n4\nfoo\n` give a tree
+- **T2** (criteria 1–3): on a pty, answers `2\n5\nfoo\n` give a tree
   identical (except `created` and the directory name) to
   `--rust --harness none foo`; likewise both languages with `claude`,
-  `opencode` and `copilot`; `--rust foo` on a pty asks only the harness
+  `opencode`, `copilot` and `agy`; `--rust foo` on a pty asks only the harness
   question (stderr contains
   `Choose the agent harness` and neither `Choose the language` nor
   `Project directory`); all eight combinations of criterion 2.
 - **T3** (criterion 6): a fully explicit invocation with stdin an open pipe
   that is never written exits 0 within the timeout; a missing-argument
-  invocation with `input="2\n4\nfoo\n"` exits 2 and creates nothing; a pty
+  invocation with `input="2\n5\nfoo\n"` exits 2 and creates nothing; a pty
   stdin with stderr redirected to a file also exits 2.
 - **T4** (criterion 4): on a pty, `\n`, `3 \n`, `x\n`, `\xff\n`, `1\n` for
   the language give four re-prompts and then proceed; directory `  \n`

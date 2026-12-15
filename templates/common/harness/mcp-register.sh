@@ -1,5 +1,5 @@
 
-# Register the SDKs' MCP servers with the harness (--harness claude|opencode).
+# Register the SDKs' MCP servers with the harness (--harness claude|opencode|copilot|agy).
 #
 # Appended to `setup-project`, after the local-inference snippet when there is
 # one: both write the same `~/.config/opencode/opencode.json`, and that
@@ -28,8 +28,13 @@
 # built-in `github-mcp-server` -- a write path to GitHub with the signed-in
 # credential (`design/choose-harness.md` §5.2). A server registered locally is
 # not built-in, so the flag keeps its security value and these servers still
-# load. Copilot's spelling differs again: no `--global`, no `--transport`, and
-# the config is `~/.copilot/mcp-config.json`, not the harness's own file.
+# load. Copilot's spelling differs
+# again: no `--global`, no `--transport`, and the config is
+# `~/.copilot/mcp-config.json`, not the harness's own file.
+#
+# Antigravity CLI (`agy`) is included too: `agy mcp add --type stdio <name> -- <bin>`
+# (flags must precede `<name>`) writes `~/.gemini/config/mcp_config.json`, and
+# `agy mcp list` answers without a login.
 (
     set -eu
     set -o pipefail
@@ -69,7 +74,7 @@
         exit 0
     fi
     case $harness in
-        claude|opencode|copilot) ;;
+        claude|opencode|copilot|agy) ;;
         *) printf 'auto-wp: harness %s does not take MCP servers; skipped\n' \
                "$harness" >&2; exit 0 ;;
     esac
@@ -99,6 +104,8 @@
             claude)   out=$(HOME=$home claude mcp add --transport stdio \
                            --scope user "$name" -- "$bin" 2>&1) || out=$out ;;
             copilot)  out=$(HOME=$home copilot mcp add "$name" \
+                           -- "$bin" 2>&1) || out=$out ;;
+            agy)      out=$(HOME=$home agy mcp add --type stdio "$name" \
                            -- "$bin" 2>&1) || out=$out ;;
         esac
         if HOME=$home "$harness" mcp list 2>/dev/null | grep -qw -- "$name"; then

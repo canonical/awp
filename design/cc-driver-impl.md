@@ -195,7 +195,7 @@ was on intent (`lean-model/pouch-cc7/READINESS.md` §0; `cc7-sl/SKILL.md` §7,
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--model-language lean|rocq]
-             [--harness claude|opencode|copilot|none]
+             [--harness claude|opencode|copilot|agy|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
@@ -1136,7 +1136,7 @@ A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | `intent-rejected` | three intent authors in a row wrote a text that fails C-B1 or C-B2, and the source list is unchanged | documentation that states the intent, or an architecture with its `human:` row | all |
 | `BARRIER-HOLD` | `intent-unreviewed` | the barrier gate fails and every `FAIL` line it prints is the missing `human:` approval of the architecture: `FAIL C-B5 architecture: … is not approved by a human:<name> row for this digest`, or `FAIL C-B3 architecture: no current row` for a text a person edited. Raised for every origin of the text, also on a campaign whose model was built before the review was required, and again whenever the text changes | a reading of `PREFIX-architecture.md`, helped by the intent review the message names (encouraged, not required; A.6), then the `ROW` line the gate prints (§9.4), appended with the person's name and the date; and row `H2` set to `DECIDED` | all |
 | `BARRIER-HOLD` | `barrier-breach:<actor>` | two breaches in a row for one product (A.4) | an inspection of the logs, then the acknowledgement row of A.4 | all |
-| `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot` or `none`, or two sessions in a row for one product ended `DEAD` (A.4) | a supported harness; for dead sessions, the acknowledgement row | all |
+| `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot`, `agy` or `none`, or two sessions in a row for one product ended `DEAD` (A.4); for `agy` 1.5.31 `agy -p` cannot confine tools, shell and MCP at the harness boundary (`design/reviews/choose-harness-agy-spike.md`, spike (g)) | a supported harness; for dead sessions, the acknowledgement row | all |
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills (A.3) | a commit of the generated files | all |
 | `BARRIER-HOLD` | `record-mismatch` | an input or the model of record was edited outside the process and the last commit has no recorded version (phase 0, step 5) | the file as recorded, an approval of the new text, or `--fresh` | all |
 | `PREFLIGHT-HOLD` | `baseline` | `bin/cc-baseline-verify.sh PREFIX` fails | the pristine tree restored | all |

@@ -976,7 +976,7 @@ class TerminalProcess:
 
 class TestInteractiveCompletion(AutoWpTestCase):
     PROMPTS = ("Choose the language:", "Choose the agent harness:", "Project directory:")
-    QUESTIONS = ("Type 1 or 2: ", "Type 1, 2, 3 or 4: ", "Project directory: ")
+    QUESTIONS = ("Type 1 or 2: ", "Type 1, 2, 3, 4 or 5: ", "Project directory: ")
     # Asked only under --harness opencode, so it is not one of PROMPTS.
     LOCAL_QUESTION = "Use a local inference server for OpenCode?"
 
@@ -1008,7 +1008,7 @@ class TestInteractiveCompletion(AutoWpTestCase):
                         if supplied for arg in choice]
                 p = TerminalProcess(self, *args)
                 for supplied, question, answer in zip(
-                        explicit, self.QUESTIONS, (b"2\n", b"4\n", name.encode() + b"\n")):
+                        explicit, self.QUESTIONS, (b"2\n", b"5\n", name.encode() + b"\n")):
                     if not supplied:
                         p.wait_for(question)
                         self.assertTrue(p.output["stderr"].endswith(question.encode()))
@@ -1050,7 +1050,7 @@ class TestInteractiveCompletion(AutoWpTestCase):
     def test_t2_interactive_matches_explicit_tree(self):
         for language, number in (("c", "1"), ("rust", "2")):
             for harness, selection in (("claude", "1"), ("opencode", "2"),
-                                       ("copilot", "3"), ("none", "4")):
+                                       ("copilot", "3"), ("agy", "4"), ("none", "5")):
                 with self.subTest(language=language, harness=harness):
                     name = f"prompted-{language}-{harness}"
                     other = f"explicit-{language}-{harness}"
@@ -1096,7 +1096,7 @@ class TestInteractiveCompletion(AutoWpTestCase):
             with self.subTest(args=args):
                 read_fd, write_fd = os.pipe()
                 try:
-                    data = b"2\n4\nunwanted\n"
+                    data = b"2\n5\nunwanted\n"
                     os.write(write_fd, data)
                     r = subprocess.run(
                         [sys.executable, str(SCRIPT), *args], cwd=self.tmp,
@@ -1131,13 +1131,13 @@ class TestInteractiveCompletion(AutoWpTestCase):
     def test_t4_invalid_lines_recover_without_losing_buffered_answers(self):
         p = TerminalProcess(self, env={"PYTHONIOENCODING": "latin-1"})
         p.wait_for(self.QUESTIONS[0])
-        p.send(b"\n3 \nx\n\xff\n 1 \n\n0\nx\n\xff\n 4 \n  \n\xff\n  my dir  \n")
+        p.send(b"\n3 \nx\n\xff\n 1 \n\n0\nx\n\xff\n 5 \n  \n\xff\n  my dir  \n")
         r = p.finish()
         self.assertOk(r)
         self.assertPrompts(r, [self.PROMPTS[0]] * 5 + [self.PROMPTS[1]] * 5 +
                            [self.PROMPTS[2]] * 3)
         self.assertEqual(r.stderr.count("Type 1 or 2.\n"), 3)
-        self.assertEqual(r.stderr.count("Type 1, 2, 3 or 4.\n"), 3)
+        self.assertEqual(r.stderr.count("Type 1, 2, 3, 4 or 5.\n"), 3)
         self.assertEqual(r.stderr.count("Input must be valid UTF-8.\n"), 3)
         self.assertEqual(r.stderr.count("Enter a project directory.\n"), 1)
         self.assertTrue((self.tmp / "my dir/config/auto-wp.json").is_file())
@@ -1443,7 +1443,7 @@ class TestProversOption(AutoWpTestCase):
 class TestHarnessSelection(AutoWpTestCase):
     def test_selected_harness_in_both_languages(self):
         for language in ("c", "rust"):
-            for harness in ("claude", "opencode", "copilot", "none"):
+            for harness in ("claude", "opencode", "copilot", "agy", "none"):
                 with self.subTest(language=language, harness=harness):
                     target = f"{language}-{harness}"
                     result = self.run_auto_wp("--" + language, "--harness", harness, target)
@@ -1466,6 +1466,7 @@ class TestHarnessSelection(AutoWpTestCase):
                         self.assertNotIn("https://opencode.ai", readme)
                         self.assertNotIn("github.com/github/copilot-cli", readme)
                         self.assertNotIn("anomalyco/opencode", readme)
+                        self.assertNotIn("antigravity-public", readme)
                         self.assertNotIn("--dangerously-skip-permissions", readme)
                     else:
                         snippet = (TEMPLATES / "common/harness" / f"{harness}.sh").read_text()
@@ -1482,7 +1483,22 @@ class TestHarnessSelection(AutoWpTestCase):
                         if harness == "claude":
                             self.assertIn("VALIDSIG", hook)
                             self.assertIn("only in this disposable container", readme)
-                        if harness == "copilot":
+                        if harness == "agy":
+                            build = re.search(r"(?m)^\s*AGY_BUILD=(\S+)$", snippet).group(1)
+                            digests = re.findall(r"(?m)^\s*sha256=([0-9a-f]{64})$", snippet)
+                            self.assertEqual(len(digests), 2)
+                            self.assertIn("/usr/local/bin/agy", hook)
+                            self.assertIn(
+                                f"storage.googleapis.com/antigravity-public/antigravity-cli/{version}-{build}",
+                                readme,
+                            )
+                            for digest in digests:
+                                self.assertIn(digest, readme)
+                            self.assertIn("agy login --no-browser", readme)
+                            self.assertIn("GEMINI_API_KEY", readme)
+                            self.assertIn("agy --dangerously-skip-permissions", readme)
+                            self.assertIn("**Google Antigravity CLI (`agy`): campaign verification pending.**", readme)
+                        elif harness == "copilot":
                             self.assertIn("/usr/local/bin/copilot", hook)
                             self.assertIn("github.com/github/copilot-cli/releases/download/v" + version, readme)
                             self.assertIn("copilot login --device-code", readme)
@@ -1498,7 +1514,8 @@ class TestHarnessSelection(AutoWpTestCase):
                                        check=True, timeout=15)
                         for other, url in (("claude", "claude.ai"),
                                            ("opencode", "anomalyco/opencode"),
-                                           ("copilot", "github/copilot-cli")):
+                                           ("copilot", "github/copilot-cli"),
+                                           ("agy", "antigravity-public")):
                             if other != harness:
                                 self.assertNotIn(url, readme)
                         self.assertIn(f"  harness:  {harness}", result.stdout)
@@ -2386,7 +2403,7 @@ class TestLocalInference(AutoWpTestCase):
         CLI to register with.
         """
         for harness, expected in (("opencode", True), ("claude", True),
-                                  ("copilot", True), ("none", False)):
+                                  ("copilot", True), ("agy", True), ("none", False)):
             with self.subTest(harness=harness):
                 target = f"mcp-{harness}"
                 self.assertOk(self.run_auto_wp("--c", "--harness", harness, target))
@@ -2412,14 +2429,16 @@ class TestLocalInference(AutoWpTestCase):
         self.assertIn("does not take MCP servers", snippet)
 
     def test_each_harness_gets_its_documented_mcp_syntax(self):
-        """The three CLIs spell registration differently; none may be guessed."""
+        """The four CLIs spell registration differently; none may be guessed."""
         snippet = self.MCP_SNIPPET.read_text()
         for harness, fragment in (
                 ("opencode", 'opencode mcp add "$name" --global'),
                 ("claude", "claude mcp add --transport stdio"),
                 # Copilot takes no --global and no --transport, and keeps its
                 # own config at ~/.copilot/mcp-config.json.
-                ("copilot", 'copilot mcp add "$name"')):
+                ("copilot", 'copilot mcp add "$name"'),
+                # Antigravity CLI requires flags before <name>.
+                ("agy", 'agy mcp add --type stdio "$name"')):
             with self.subTest(harness=harness):
                 self.assertIn(fragment, snippet)
         self.assertNotIn('copilot mcp add "$name" --global', snippet)
@@ -2854,7 +2873,7 @@ class TestLocalInference(AutoWpTestCase):
         self.assertIn("left as it is", r.stderr)
 
     def test_flag_requires_harness_opencode(self):
-        for harness in ("claude", "copilot", "none"):
+        for harness in ("claude", "copilot", "agy", "none"):
             for flag in ("--local-inference", "--no-local-inference"):
                 with self.subTest(harness=harness, flag=flag):
                     r = self.run_auto_wp("--c", "--harness", harness, flag, "foo")
@@ -2874,7 +2893,7 @@ class TestLocalInference(AutoWpTestCase):
         self.assertEqual(os.listdir(self.tmp), [])
 
     def test_other_harnesses_record_no_local_inference(self):
-        for harness in ("claude", "copilot", "none"):
+        for harness in ("claude", "copilot", "agy", "none"):
             with self.subTest(harness=harness):
                 self.assertOk(self.run_auto_wp("--c", "--harness", harness, harness))
                 manifest = json.loads(
@@ -2951,7 +2970,7 @@ class TestHarnessReadmeTemplates(AutoWpTestCase):
         return {k: v.rstrip("\n") for k, v in out.items()}
 
     def test_one_file_per_harness_with_every_placeholder(self):
-        for harness in ("claude", "opencode", "copilot", "none"):
+        for harness in ("claude", "opencode", "copilot", "agy", "none"):
             with self.subTest(harness=harness):
                 self.assertEqual(set(self.sections(harness)), self.PLACEHOLDERS)
                 # Each has a shell snippet beside it, except `none`.
@@ -2985,7 +3004,7 @@ class TestHarnessReadmeTemplates(AutoWpTestCase):
         a value carrying a trailing newline breaks the line it lands in --
         which is exactly what a first version of the parser did.
         """
-        for name in ("claude", "opencode", "copilot", "none",
+        for name in ("claude", "opencode", "copilot", "agy", "none",
                      "opencode-local-inference"):
             with self.subTest(name=name):
                 for key, value in self.sections(name).items():
@@ -3011,7 +3030,7 @@ class TestHarnessReadmeTemplates(AutoWpTestCase):
         stripped one newline instead of all of them.
         """
         for language in ("c", "rust"):
-            for harness in ("claude", "opencode", "copilot", "none"):
+            for harness in ("claude", "opencode", "copilot", "agy", "none"):
                 with self.subTest(language=language, harness=harness):
                     target = f"sub-{language}-{harness}"
                     self.assertOk(self.run_auto_wp("--" + language, "--harness",

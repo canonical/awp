@@ -12,6 +12,22 @@ under that version.
 
 ### Added
 
+- Google Antigravity CLI (`agy`) harness support (`design/agy-as-harness.md`,
+  spike report `design/reviews/choose-harness-agy-spike.md`):
+  `auto-wp.py --harness agy` (interactive menu choice 4; `None` moves to 5),
+  pinned sha256-verified installer (`templates/common/harness/agy.sh`,
+  `agy 1.5.31`, installed root-owned under `/opt/autowp/agy/bin/agy` and linked
+  to `/usr/local/bin/agy`), README prose (`agy.readme.md`), SDK MCP registration
+  (`mcp-register.sh`: `agy mcp add --type stdio <name> -- <bin>`), native
+  `schedule` / `invoke_subagent` / `manage_task` / `manage_subagents` heartbeat
+  and delegation bullets in both `time-loop/SKILL.md` templates, and
+  `HARNESS=agy` container test plumbing (`tests/lib/{selection,secret,harness,workshop}.sh`,
+  `tests/{c,rust}/{provision,install-test}.sh`, `tests/test_harness.py`).
+  Level 1 and LXD Level 2 (`HARNESS=agy make test-c-l2` and `make test-rust-l2`)
+  checks pass; an actual generated Workshop launch remains unverified, and full
+  multi-hour Level 3 campaign verification remains pending a Gemini API key.
+  Code-blind `--driver cc` sessions are refused under `agy` (`no-fresh-context`)
+  per the Phase 0 confinement gate.
 - `examples/mini-c/`: a five-minute walkthrough without a campaign. A small
   C function, its hand-written ACSL contract, the WP report of one real
   `make e2e` run (17/17 goals) and two mutants the contract rejects (14/17,

@@ -16,7 +16,8 @@ corpus `specs/`, [`fips-corpus-spec.md`](fips-corpus-spec.md); no PDF ships in
 `templates/` any more). Missing language, harness and directory are
 completed interactively as specified in [`interactive-mode.md`](interactive-mode.md);
 scripts must supply all three explicitly. The `--harness` option (§1.1) selects
-`claude`, `opencode`, `copilot` (manual use only) or `none`.
+`claude`, `opencode`, `copilot` (manual use only), `agy` (Level 3 campaign
+verification pending) or `none`.
 Two further options take no choice away from a script, because each has a
 default that reproduces earlier behavior: `--local-inference` /
 `--no-local-inference` (§1.2) points OpenCode at a local inference server
@@ -54,7 +55,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--model-language lean|rocq]
-             [--harness claude|opencode|copilot|none]
+             [--harness claude|opencode|copilot|agy|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
@@ -66,7 +67,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 | `--rust`           | Install the Rust configuration (Creusot).                                |
 | `--driver`         | Which skill drives the campaign: `rmf` (NIST RMF, the default), `fips` (FIPS 140-3) or `cc` (the cleanroom, then the Common Criteria EAL7-ready process; a C driver, [`cc-driver-impl.md`](cc-driver-impl.md)). Each driver installs its own campaign command (`/rmf`, `/fips` or `/cc`); the skills of the three drivers, and the linters of the project's layers, are installed whatever the driver (§4.1, §4.2.1). A corpus is installed for its driver only: `specs/` under `fips`, `cc-specs/` under `cc` (§3.6). |
 | `--level`          | The target FIPS 140-3 security level, 1–4. Required with `--driver fips` and refused otherwise — Ann. 7 says the level "must be chosen", so there is no default. |
-| `--harness`        | Which agent harness the project is generated for: `claude`, `opencode`, `copilot` (manual use only) or `none`. No default; asked interactively when omitted and stdin and stderr are terminals. It selects the README's harness and what Workshop installs. `none` installs no harness: the user installs one by hand (§1.1). |
+| `--harness`        | Which agent harness the project is generated for: `claude`, `opencode`, `copilot` (manual use only), `agy` (Google Antigravity CLI; Level 3 campaign verification pending) or `none`. No default; asked interactively when omitted and stdin and stderr are terminals. It selects the README's harness and what Workshop installs. `none` installs no harness: the user installs one by hand (§1.1). |
 | `--local-inference` | Only with `--harness opencode`: point OpenCode at a local OpenAI-compatible inference server instead of a cloud provider (§1.2). Asked interactively when neither spelling is given; off when it cannot be asked. |
 | `--no-local-inference` | Only with `--harness opencode`: keep the cloud provider and ask no question. The generated project is then identical to one from before §1.2 existed. |
 | `--model-language` | With `--driver cc` only: the language of the code-blind model, `lean` (the default) or `rocq` (`design/proove-with-rocq.md`). Recorded as `model_language` in the manifest, under `cc` only; refused with another driver. |
@@ -81,9 +82,10 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 - `--driver fips` without `--level` is a usage error; `--level` without
   `--driver fips` is a usage error; `--level` outside 1–4 is a usage error
   (exit 2, nothing created).
-- `--harness` takes one of the four values above; any other is a usage
+- `--harness` takes one of the five values above; any other is a usage
   error. Copilot generation does not enable automated campaigns
-  (`choose-harness.md` §1.5).
+  (`choose-harness.md` §1.5), and `agy` keeps a pending-verification note
+  until Level 3 passes (`agy-as-harness.md` §7.2).
 - `--local-inference` and `--no-local-inference` exclude each other, and
   either one without an explicit `--harness opencode` is a usage error
   (exit 2, nothing created): the option configures that one harness, and with
@@ -125,6 +127,7 @@ generated files say so and, where possible, install it.
 | `claude` | Claude Code; selects its install, login and launch instructions. There is no default harness. |
 | `opencode` | OpenCode (`choose-harness.md` §2). |
 | `copilot` | Install GitHub Copilot CLI and document manual login and supervised tasks. Automated campaigns remain gated (`choose-harness.md` §5). |
+| `agy` | Install Google Antigravity CLI (`agy`, pinned and sha256-verified under `/opt/autowp/agy/bin/agy`, linked to `/usr/local/bin/agy`), register SDK MCP servers, and document `agy login --no-browser` and `GEMINI_API_KEY` (`agy-as-harness.md`). Full Level 3 campaign verification is pending; `--driver cc` code-blind sessions are refused (`no-fresh-context`). |
 | `none` | No harness. The project is the same, the README gives no harness install or start line, and the Workshop definition installs nothing: **the user installs a harness by hand inside the workshop** (`workshop shell`) and starts it in `tmux`. |
 
 **What does not change with the value.** The skills and commands, the tools,
@@ -142,21 +145,22 @@ once in `config/` whatever the harness.
    start lines, and its section "The agent harness" describes only that one
    (login, credential rules, permission flag). Under `none` the install and
    start lines are replaced by one paragraph (§1.1.1).
-3. **The Workshop definition** (§3.7). For `claude`, `opencode` and
-   `copilot`, the project-local SDK installs the harness at launch: the
+3. **The Workshop definition** (§3.7). For `claude`, `opencode`, `copilot` and
+   `agy`, the project-local SDK installs the harness at launch: the
    program appends the harness's install snippet
    (`templates/common/harness/<value>.sh`, one per enabled harness) to
    `.workshop/autowp-packages/hooks/setup-base`.
    Under `none` nothing is appended. The snippet installs for every user of
    the workshop (a system-wide location such as `/usr/local/bin`), since
-   `setup-base` runs as root. The Claude and OpenCode installers use `/opt/autowp/<harness>`
-   as HOME and link into `/usr/local/bin`, avoiding inaccessible `/root`
-   paths. Both were executed successfully as root and then as the non-root
-   `ubuntu` user in a throwaway Ubuntu 24.04 container (2026-11-09); an
+   `setup-base` runs as root. The Claude, OpenCode and Antigravity CLI installers
+   install under `/opt/autowp/<harness>` and link into `/usr/local/bin`, avoiding
+   inaccessible `/root` paths. Both Claude and OpenCode were executed successfully
+   as root and then as the non-root `ubuntu` user in a throwaway Ubuntu 24.04
+   container (2026-11-09), and `agy` was verified the same way (2026-12-15); an
    actual generated Workshop launch remains **unverified**. The README's
    conditional install step remains the fallback. Copilot uses its standalone
    installer with `PREFIX=/usr/local`, without Node or login; it skips an
-   existing binary and checks `copilot --version`. For the same three values
+   existing binary and checks `copilot --version`. For the same four values
    the program also appends `mcp-register.sh` to `setup-project`: at launch
    it registers the MCP servers of the mounted SDKs with the harness
    (§3.7.1).
@@ -483,7 +487,7 @@ Symbolic links in the templates are copied as links.
 }
 ```
 
-`harness` (0.7.0, §1.1) is `claude`, `opencode`, `copilot` or `none`.
+`harness` (0.7.0, §1.1) is `claude`, `opencode`, `copilot`, `agy` or `none`.
 `local_inference` (§1.2) is a boolean, present only under
 `"harness": "opencode"` — the only harness it means anything for — and
 `false` unless `--local-inference` was given or the question was answered
@@ -544,7 +548,7 @@ placeholders in it and changes nothing else:
 | `{{HARNESS_INSTALL}}`, `{{HARNESS_START}}` | Selected install fallback and start commands; empty under `none` |
 | `{{HARNESS_LOGIN}}`, `{{HARNESS_HOST}}` | Selected authentication/manual-install guidance and host permission warning (§1.1) |
 | `{{PROVERS_NOTE}}` (0.12.0) | One paragraph after the Alt-Ergo licence notice: the project's prover list (C) or prover set (Rust), and that it is fixed for the campaign (§4.2.3) |
-| `{{HARNESS_CAMPAIGN_NOTE}}` | Copilot-only warning that the remaining automated campaign instructions do not apply; directs the user to supervised language-skill tasks. Empty for other choices. |
+| `{{HARNESS_CAMPAIGN_NOTE}}` | Warning for harnesses without a completed Level 3 campaign (`copilot`: manual use only; `agy`: Level 3 campaign verification pending, `--driver cc` refused). Empty for `claude`, `opencode` and `none`. |
 
 The five `{{HARNESS…}}` values of the two rows before the last are **not in
 the program**: each harness's

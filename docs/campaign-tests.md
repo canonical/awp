@@ -59,7 +59,10 @@ ls -l ~/.config/auto-wp/                   # -rw------- claude-oauth-token
 ```
 
 The tests only check that the file exists, is not empty and has mode 600 or
-400; `AUTOWP_TOKEN_FILE=<path>` points them at another file. The token is
+400; `AUTOWP_TOKEN_FILE=<path>` points them at another file. With
+`HARNESS=opencode` the default file is `~/.config/auto-wp/opencode-provider-key`
+(provider API key); with `HARNESS=agy` it is `~/.config/auto-wp/agy-api-key`
+(Gemini API key, exported as `GEMINI_API_KEY`). The token is
 streamed through stdin into a tmpfs file in the workshop, read by the
 launcher, then deleted; it never appears on a command line or in LXD's
 configuration, and check K2 (G.8, S.6) verifies it was written nowhere.

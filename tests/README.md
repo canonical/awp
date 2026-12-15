@@ -84,7 +84,9 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
     types a command (`tests.md` §3.5). `HARNESS=claude` (default) drives
     Claude Code; `HARNESS=opencode` drives OpenCode (its launcher exports
     the provider API key named by `AUTOWP_OPENCODE_KEY_ENV`, default
-    `ANTHROPIC_API_KEY`, and runs `opencode --standalone`).
+    `ANTHROPIC_API_KEY`, and runs `opencode --standalone`); `HARNESS=agy`
+    drives Google Antigravity CLI (`agy --dangerously-skip-permissions`,
+    exporting `GEMINI_API_KEY` with `"modelProvider": "gemini"`).
     Generation receives an explicit language and the same `--harness`
     value (the generator has no defaults), and launch rejects a
     mismatching manifest. `none`, unknown values and `copilot` fail before
@@ -132,12 +134,14 @@ Override the defaults with `AUTOWP_POOL`, `AUTOWP_NET` and `IMAGE`
 
 Levels 3 and 4 read a long-lived credential from `AUTOWP_TOKEN_FILE` (default
 `~/.config/auto-wp/claude-oauth-token`, mode 600; with `HARNESS=opencode`,
-`~/.config/auto-wp/opencode-provider-key`). For Claude Code, create it
+`~/.config/auto-wp/opencode-provider-key`; with `HARNESS=agy`,
+`~/.config/auto-wp/agy-api-key`). For Claude Code, create it
 yourself once with `claude setup-token`. For OpenCode, write the provider API
 key its launcher exports (an Anthropic key by default) into the file, mode
-600. The scripts never read the host's `~/.claude/.credentials.json` or
-OpenCode data directory (`opencode debug paths`, including its database),
-and never put the credential on a
+600. For Antigravity CLI (`agy`), write a Gemini API key (Google AI Studio)
+into the file, mode 600. The scripts never read the host's
+`~/.claude/.credentials.json`, OpenCode data directory (`opencode debug paths`,
+including its database) or `~/.gemini/`, and never put the credential on a
 command line, in LXD's configuration or in their output: it goes through
 stdin into a tmpfs file in the container, which the launcher reads and
 deletes. `tests.md` §7 explains why, and what an agent in the container can
