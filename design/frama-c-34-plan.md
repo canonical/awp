@@ -1,13 +1,16 @@
 # Frama-C 34.0 (Selenium): migration plan for the C toolchain
 
-**Status: plan for review, 2026-12-14. Executed on the integration branch
-`frama-c-34` on 2026-12-15 (decisions in §7, execution and what is left in
-§10); the switch to `main` is the maintainer's.**
+**Status: executed on the integration branch `frama-c-34`, 2026-12-15;
+the switch to `main` (step 9) is the maintainer's. Written 2026-12-14 as a
+plan for review; decisions in §7, execution, checks and what is left in
+§9.**
 
 This document plans the move of auto-wp's C toolchain from Frama-C 32.1
-(Germanium) to Frama-C 34.0 (Selenium). It changes nothing: no patch is
-ported, no SDK is rebuilt, no pin is moved. The maintainer reads it, takes
-the decisions of §7, and the work starts after that.
+(Germanium) to Frama-C 34.0 (Selenium). Sections 1 to 8 are the plan as it
+was reviewed, written before any change: their present tense ("no patch is
+ported", "not established") is that of 2026-12-14, and the decisions of §7
+carry the date they were taken. §9 records what was done on the
+integration branch, and corrects the plan where the work proved it wrong.
 
 Read first:
 [`templates/c/tools/frama-c-patches/README.md`](../templates/c/tools/frama-c-patches/README.md)
@@ -467,7 +470,7 @@ campaign runs was not checked here.
 - **Decided 2026-12-15: (a), a `32` track** for the 32.1 SDK before 34.0
   reaches `latest/edge`. Store actions are the maintainer's; the commands,
   the revisions and the one-line change of each running project are in
-  §10. New projects keep `latest/edge` in `templates/c/workshop/autowp.yaml`
+  §9. New projects keep `latest/edge` in `templates/c/workshop/autowp.yaml`
   (its comment names `32/stable` for projects generated before the move).
   The switch to `main` is conditional on the track (description of the
   final pull request).
@@ -485,11 +488,11 @@ campaign runs was not checked here.
 - **Decided 2026-12-15: (a).** `tests/e2e/run.sh` stays on the 32.1 image
   until `framac/frama-c:34.0` is published (an early check of Docker Hub
   on 2026-12-15 showed `34.0-beta` as the newest tag). Step 7 was prepared
-  in §10; no beta is pinned.
+  in §9; no beta is pinned.
 - **Superseded 2026-12-15: the image exists.** `framac/frama-c:34.0` was
   pushed at 2026-12-15T00:10:56Z (amd64, digest
   `sha256:592fe7451fa13ff977d741d37127ec885e55778e5b69b7b01cb9085508418037`;
-  the earlier check missed it). Step 7 is applied (§10 "Step 7").
+  the earlier check missed it). Step 7 is applied (§9 "Step 7").
 
 **D4. Patch 0012 and the function-pointer RTE.**
 - (a) Port the translation and add the `wpRTE.ml` hunk that keeps the
@@ -613,7 +616,7 @@ The maintainer sets the condition.
 - **Frama-C's own test suite** on a patched 34.0 tree: not run on 32.1
   either, as far as the patch headers say.
 
-## 10. Execution (2026-12-15)
+## 9. Execution (2026-12-15)
 
 The steps were done on the integration branch `frama-c-34`, each as a pull
 request into it (D8). The final pull request brings the branch to `main`;
@@ -657,6 +660,18 @@ its description states the conditions of the switch (D9).
   `-macsl-list-contexts` (#42).
 - **34.0's `frama-c-gui` builds Ivette** (needs Node): the SDK ships no
   `frama-c-gui` wrapper and no GTK libraries.
+- **`bin/fetch-sources.sh` stamped an unpatched tree in a project**
+  (found by an independent check of the branch, fixed in #PRN here and in
+  #49 on `main`, where the bug is the same for 0008 to 0014): inside a git
+  repository, `git apply` run from `framac-src.tmp/` skips every path of a
+  `diff --git` patch and exits 0. Every `git apply` now runs with
+  `GIT_CEILING_DIRECTORIES` at the tree's parent, and the stamp is written
+  only after `apply.sh --verify`. Reproduced and checked with the 34.0
+  archive in a scratch committed repository: before, nothing patched and
+  the stamp written; after, the tree identical to one patched outside any
+  repository. The SDK builds were not affected (their reproducers pass).
+  `apply.sh` is part of the stamp, which is now `688e8bd0165a…` (was
+  `ae6f54a45c6c…`); the SDK of §9 "Validation" was rebuilt for it.
 - **`make test-l2`**: C2.7 fails on `main` as well (it expects the cc
   driver line without ", simulated"); not a 34.0 matter.
 
@@ -696,7 +711,7 @@ maintainer's).
 
 **§8, now established:** a patched 34.0 was built and run; the 34.0 SDK
 prover results (above); Coq under 34.0 (works; 32.1 scripts must be moved,
-§10 notes; `coqwp/` is file for file that of 32.1 and is still not
+§9 notes; `coqwp/` is file for file that of 32.1 and is still not
 compiled at build time); macsl beyond its first error (one more change:
 the plug-in name); no new stride site for 0011 (the `object_of` calls of
 the seven WP files are as many as in 32.1). Still not established: new
