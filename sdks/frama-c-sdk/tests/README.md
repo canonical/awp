@@ -67,8 +67,23 @@ goals than goals, **and** lists the expected goal as unproved.
 | `coq-script` | the script `cases/coq/lemma_sum_nonneg.v` (induction with `natlike_ind`), copied into the WP session's `interactive/`, proves it with `-wp-prover coq` alone (the switch's Coq 8.20.1, through Why3); WP credits Coq with 1 goal |
 | `coq-and-smt` | the whole file with `alt-ergo,z3,coq`: the lemma by Coq, `triangle` (which needs it) by SMT |
 | `neg-coq-bad-script` | the same script with every `lia.` replaced by `idtac.` does not prove the lemma (the green above comes from the script) |
-| `patch-gnu-zero-length-nonfinal` | `cases/patches/zero_length_nonfinal.c` parses (frama-c-patches 0002; stock 32.1 aborts) |
-| `patch-return-void-expr` | `cases/patches/return_void.c` parses (`cabs2cil-c23-auto` fix 2; stock 32.1 rejects it) |
+| `patch-0001-bytes-unknown-size-array` | `cases/patches/p0001.c`: `-wp-model bytes` on `extern int tbl[]` runs to its summary (0001; stock aborts with `Sizeof unknown-size array`) |
+| `patch-gnu-zero-length-nonfinal` | `cases/patches/zero_length_nonfinal.c` parses (0002; stock aborts) |
+| `patch-0008-calls-hoisted` | `cases/patches/p0008.c`: the `calls` annotations bind the calls hoisted out of a cast and an `if` condition; every goal proved (0008; stock leaves `K` unproved) |
+| `patch-0009-sound-init-const` | **soundness** `cases/patches/p0009.c`: the false `ensures bad` is unproved (0009; stock proves it) |
+| `patch-0010-sound-comprehension`, `patch-0010-sound-stored-address` | **soundness** `cases/patches/p0010.c`, `p0010b.c`: the false `assert keep` is unproved (0010; stock proves it) |
+| `patch-0011-sound-void-stride` | **soundness** `cases/patches/p0011.c`, `-wp-model bytes`: the false `stride_false` and `oob` are unproved, the true `stride_true` is proved (0011; stock proves the two false ones) |
+| `patch-0012-valid-function` | `cases/patches/p0012.c`: `-wp-rte` generates the `function_pointer` goal and WP proves it (0012; stock 32.1 says `\valid_function not yet implemented`, stock 34.0 does not generate the goal) |
+| `patch-0012-null-pointer` | `cases/patches/p0012neg.c`: the pointer may be `NULL`; the `function_pointer` goal is generated and unproved |
+| `patch-0013-calls-two-indirect` | `cases/patches/p0013.c`: two indirect calls in one statement under one `calls`; every goal proved (0013; stock aborts with `has no result`) |
+| `patch-0014-strndup` | `cases/patches/p0014.c`: a call of `strndup` on `n` initialised bytes; every goal proved (0014; stock requires a C string) |
+| `patch-0015-atomic-load-n`, `patch-0015-clzl-constant`, `patch-0015-alignof` | `cases/patches/p0015a.c`, `p0015b.c`, `p0015c.c` parse under `gcc_x86_64` (0015; stock rejects each) |
+| `patch-c23-auto`, `patch-return-void-expr`, `patch-c23-runtime-offsetof` | `cases/patches/c23a.c` (C23 `auto`; the printed type is `unsigned long * const`), `return_void.c`, `c23c.c` parse (`cabs2cil-c23-auto`; stock rejects each) |
+| `patch-cbits-bound-lemmas` | `cases/patches/cbits.c`: `a & b <= a` and `a <= (a \| b)` (unsigned), `a & ~a == 0` (int) proved (`wp-cbits-bound-lemmas`; stock times out) |
+
+The reproducers are those of `design/frama-c-upstream/`, one per patch
+(the "stock" behaviour is the one the drafts record). They do not replace the
+evidence bundles the patch headers cite.
 
 The `alt-ergo-licence` check fails on SDKs built before the licence files were
 added to `files/share/licenses/alt-ergo/`; rebuild with `sdkcraft try`.
