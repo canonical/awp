@@ -624,8 +624,8 @@ its description states the conditions of the switch (D9).
 | 4 | #38, macsl ported, as a patch (D7) |
 | 5 | #40, the SDK recipe; #42, the macsl health check |
 | 6 | #41, scripts, skills and documents |
-| 7 | this section's "Step 7, prepared" (D3) |
-| 8 | the validation, recorded below |
+| 7 | #43, "Step 7, prepared" below (D3) and the decisions of §7 |
+| 8 | the pull request that adds "Validation" below, `docs/provers.md` and `CHANGELOG.md` |
 
 ### Dated notes on the plan (2026-12-15)
 
@@ -655,6 +655,50 @@ its description states the conditions of the switch (D9).
   `frama-c-gui` wrapper and no GTK libraries.
 - **`make test-l2`**: C2.7 fails on `main` as well (it expects the cc
   driver line without ", simulated"); not a 34.0 matter.
+
+### Validation (step 8)
+
+**The patch set on 34.0.** Stock 34.0 against patched 34.0, both built in
+an LXD container from the archive with the SDK's toolchain, every
+reproducer of `design/frama-c-upstream/` (table in #34): each defect is
+present in stock 34.0 and gone with the patch; the false properties of
+0009, 0010 and 0011 are proved by stock 34.0 and unproved with the patches.
+
+**The SDK.** Built by CI from the branch (`sdks.yml`, `workflow_dispatch`
+works on a branch), tested in a workshop as `try-frama-c-sdk`:
+run 49444977796 (branch `fc34/step5b-health`, the SDK content of the
+integration branch), the four platforms packed (`noble`, `resolute`,
+`noble-arm64`, `resolute-arm64`); the sha256 of the four `.sdk` are in
+the final pull request. `sdks/test-sdk.sh frama-c-sdk`: 6/6 on `ubuntu@24.04` and 6/6 on
+`ubuntu@26.04` (health, versions and provers, WP, macsl, no `coqc` on
+`PATH`). `sdks/frama-c-sdk/tests/run.sh` on `ubuntu@24.04`: **52/52**,
+among them every patch reproducer (step 1), the Coq script, macsl, the
+licence files. In a project generated from the branch, in that workshop,
+`bin/framac-identity.sh` prints `34.0 (Selenium)+awp-patches-ae6f54a45c6c`
+(exit 0), and the toolchain checks of `frama-c-launch` (§0 recipe) pass.
+arm64 is built, not tested in a workshop (no arm64 host).
+
+**The proof rate** (§5 step 8.3): `docs/provers.md`, "Frama-C 34.0 against
+32.1". Same goal counts on the four units; 34.0 proves two goals more
+(`typed_lemma_lor16` of `unzip.c`, `typed_getbits_ensures_2` of `unlzh.c`)
+under each of the three lists, and loses none.
+
+**Other checks.** `make test`, `make lint`, `make e2e` (32.1 image, 5/5),
+`make test-l2` (C2.7 fails as on `main`). macsl's own suite on 34.0: 69
+passed. Not run: `make identity-c` (it needs `autowp-c-base` rebuilt, hours;
+the gate was run on a project generated from the branch, in the workshop of
+the SDK, above), the level 3 gzip run (a harness session: the
+maintainer's).
+
+**§8, now established:** a patched 34.0 was built and run; the 34.0 SDK
+prover results (above); Coq under 34.0 (works; 32.1 scripts must be moved,
+§10 notes; `coqwp/` is file for file that of 32.1 and is still not
+compiled at build time); macsl beyond its first error (one more change:
+the plug-in name); no new stride site for 0011 (the `object_of` calls of
+the seven WP files are as many as in 32.1). Still not established: new
+places of the defects of 0009 and 0010 in 34.0, the evidence bundles of
+the patch headers, Frama-C's own test suite on the patched tree, arm64 in a
+workshop.
 
 ### Step 7, prepared (D3)
 

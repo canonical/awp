@@ -37,6 +37,22 @@ under that version.
 
 ### Changed
 
+- **Frama-C 34.0 (Selenium) replaces 32.1** for C projects
+  (`design/frama-c-34-plan.md`). The patch set is ported (every defect is
+  still in stock 34.0; 0012 also keeps `-wp-rte`'s function-pointer guard,
+  which 34.0 drops), `bin/fetch-sources.sh` fetches the 34.0 archive
+  (checksum of our own until opam publishes one), the identity line is
+  `34.0 (Selenium)+awp-patches-…`, macsl is ported by a patch, and
+  `frama-c-sdk` 34.0 builds on OCaml 5.4.1 without GTK. `-wp-detect` is
+  `-wp-list-provers` everywhere. The opt-in shift lemma is a header,
+  `shift_optin.h`, since 34.0 refuses its driver. A project generated
+  before this change keeps Frama-C 32.1: set `channel: 32/stable` for
+  `frama-c-sdk` in its `.workshop/autowp.yaml`. Coq scripts saved under
+  32.1 are not replayed by WP 34.0 (`-wp-interactive update`, then move
+  the proof). On the measured units 34.0 proves two goals more and none
+  less (`docs/provers.md`). The e2e check stays on the 32.1 image until
+  `framac/frama-c:34.0` is published.
+
 - The prover list of a C project has one source: the `provers` key of
   `config/auto-wp.json`, printed by the new `bin/framac-provers.sh`. The
   `bin/framac-*.sh` scripts and the skills read it instead of naming

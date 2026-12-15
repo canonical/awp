@@ -91,6 +91,42 @@ directory) of the kept project of the one-hour gzip campaign of 2026-11-06
 (`design/gzip-test.md` §7), which is on the maintainer's machine and not in
 git.
 
+## Frama-C 34.0 against 32.1
+
+The same calls (`tests/c/provers-measure.sh`, same units, stubs, flags,
+`-wp-timeout 10 -wp-par 4`, same 12-CPU host), measured again on
+2026-12-15 with the Frama-C 34.0 `frama-c-sdk` (patched 34.0, OCaml 5.4.1,
+Alt-Ergo 2.6.4, Z3 5.1.0, Coq 8.20.1), `ubuntu@24.04`, amd64, built by CI
+(run 49444977796, the SDK of the integration branch `frama-c-34`). The
+figures above are the 32.1 baseline. The measurement was made twice, on
+that SDK and on an earlier CI build with the same Frama-C sources (run
+49433010869): the same counts, and the same unproved goals by name, under
+each list. The times below are those of the earlier run, made on an
+otherwise idle host; on the final SDK, with the level-1 tests running at
+the same time, they were up to twice as long.
+
+| Unit | Goals (32.1 → 34.0) | `alt-ergo,z3`: 32.1 → 34.0 | `z3,coq`: 32.1 → 34.0 | `z3`: 32.1 → 34.0 |
+|---|---|---|---|---|
+| `tests/e2e/sum.c` | 17 → 17 | 17 → 17 | 17 → 17 | 17 → 17 |
+| gzip 1.9 `unzip.c` | 171 → 171 | 164 → **165** (174 s → 134 s) | 164 → **165** (128 s → 92 s) | 164 → **165** (115 s → 83 s) |
+| `unlzh.c`, three functions | 45 → 45 | 43 → **44** (19 s → 13 s) | 43 → **44** (16 s → 6 s) | 43 → **44** (15 s → 4 s) |
+| `unpack.c`, three functions | 215 → 215 | 200 → 200 (108 s → 105 s) | 200 → 200 (66 s → 24 s) | 200 → 200 (65 s → 20 s) |
+
+By name (the unproved goals of each log, 32.1 against 34.0):
+
+- **Gained on 34.0**, under every list: `typed_lemma_lor16` (`unzip.c`)
+  and `typed_getbits_ensures_2` (`unlzh.c`).
+- **Lost on 34.0: none.** Every goal left on 34.0 was left on 32.1, under
+  each list; the goal counts are the same.
+- With `alt-ergo,z3` the split moved towards Alt-Ergo (`unzip.c`: Alt-Ergo
+  18 → 32, Z3 35 → 22; `unpack.c`: Alt-Ergo 28 → 32, Z3 14 → 10): WP 34.0
+  writes different Why3 tasks (its changelog: "Refactored Qed backend to
+  Why3").
+- Each time is one run, not a mean, as above.
+- The units have no call through a function pointer, so the
+  `function_pointer` guard that 0012 keeps (stock 34.0 drops it) adds no
+  goal here.
+
 Adding CVC5 to `frama-c-sdk` would give `no-alt-ergo` a second SMT solver.
 It is not done: it needs an SDK rebuild on four platforms, and these
 figures do not show that Z3 alone is too weak.
