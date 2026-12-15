@@ -2281,6 +2281,49 @@ class TestCcLint(CcScripts):
                 self.assertEqual("tool Bash:mkdir" in body, breach)
         self.assertEqual(progress, 5, "the heartbeats of the two long builds")
 
+    # The Rocq captures of phase 4 (tests/fixtures/cc-actor-workshop-rocq/):
+    # fixture -> (tool calls, result, breach lines, api-error) of the log
+    # with --sandbox yes --model-language rocq. Empty until a maintainer
+    # captures them (its README has the procedure).
+    ROCQ_WORKSHOP = REPO / "tests/fixtures/cc-actor-workshop-rocq"
+    ROCQ_WORKSHOP_CAPTURED: dict = {}
+
+    def test_T17_rocq_workshop_captures(self):
+        """design/proove-with-rocq.md 7.4: every Rocq capture has its
+        expectation, is neutral, and replays to it; skipped until there is
+        one."""
+        files = sorted(p.stem for p in self.ROCQ_WORKSHOP.glob("*/*.jsonl"))
+        self.assertEqual(files, sorted(self.ROCQ_WORKSHOP_CAPTURED), "every capture has its expectation")
+        self.assertTrue((self.ROCQ_WORKSHOP / "README.md").is_file())
+        self.assertTrue((self.ROCQ_WORKSHOP / "stage/prompt-probe-rocq.md").is_file())
+        if not files:
+            self.skipTest("no Rocq session captured yet (a maintainer action: "
+                          "tests/fixtures/cc-actor-workshop-rocq/README.md)")
+        self.assertEqual(sorted(p.stem for p in (self.ROCQ_WORKSHOP / "launch").glob("*.txt")), files)
+        for p in sorted(self.ROCQ_WORKSHOP.rglob("*")):
+            if p.is_file() and p.name != "README.md":
+                m = self.NOT_NEUTRAL.search(p.read_text())
+                self.assertIsNone(m, m and m.group(0)[:12])
+        for name, (n, result, lines, api) in self.ROCQ_WORKSHOP_CAPTURED.items():
+            with self.subTest(fixture=name):
+                t = self.ROCQ_WORKSHOP / "claude" / f"{name}.jsonl"
+                rec = (self.ROCQ_WORKSHOP / "launch" / f"{name}.txt").read_text()
+                self.assertIn("sandbox: yes\n", rec)
+                self.assertIn("model-language: rocq\n", rec)
+                for root in ("/srv/elsewhere", "/home/user/project"):
+                    head, body = self.barrier_log("model-author-1", t, "claude", "--model-language", "rocq", root=root)
+                    self.assertEqual((head["result"], body), (result, lines))
+                    self.assertEqual(int(head["tool-calls"]), n)
+                    self.assertEqual(head.get("api-error"), api)
+                    self.assertEqual(head["model-language"], "rocq")
+                head, _ = self.barrier_log("model-author-1", t, "claude", "--model-language", "rocq", "--sandbox", "no",
+                                           root="/srv/elsewhere")
+                self.assertNotEqual(head["result"], "HELD")
+                # Read as a Lean session, a Rocq command is a breach.
+                if any("rocq " in json.dumps(e) for e in map(json.loads, t.read_text().splitlines())):
+                    head, _ = self.barrier_log("model-author-1", t, "claude", "--mcp", "lean-lsp", root="/srv/elsewhere")
+                    self.assertEqual(head["result"], "NOT-HELD")
+
     def workshop_events(self, name="probe-dont-ask-ls"):
         return [json.loads(l) for l in (self.WORKSHOP / "claude" / f"{name}.jsonl").read_text().splitlines()]
 
@@ -5928,6 +5971,24 @@ esac
         # The screener of a Rocq project is unchanged: no Rocq program in its sandbox.
         r = run("sandbox", "screener")
         self.assertNotIn(str(sdk), r.stdout)
+
+    def test_T22_rocq_workshop_sessions_replayed(self):
+        """The Rocq captures of phase 4 replayed through start and collect
+        (design/proove-with-rocq.md 7.4); skipped until there is one."""
+        d = REPO / "tests/fixtures/cc-actor-workshop-rocq/claude"
+        files = sorted(d.glob("*.jsonl")) if d.is_dir() else []
+        if not files:
+            self.skipTest("no Rocq session captured yet (a maintainer action: "
+                          "tests/fixtures/cc-actor-workshop-rocq/README.md)")
+        P = "toy-analysis"
+        want = TestCcLint.ROCQ_WORKSHOP_CAPTURED
+        for t in files:
+            with self.subTest(fixture=t.stem):
+                proj, fbin, rbin, _ = self.rocq_project(f"rqw-{t.stem}", "claude")
+                r, _, c = self.run_role(proj, fbin, "claude", "model-author", P, "--no-model",
+                                        mode=f"replay {t} /tmp/cc-stage.{t.stem} 0",
+                                        env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+                self.assertEqual(c.stdout.strip(), want[t.stem][1])
 
     def test_T22_rocq_refusals_and_user_files(self):
         """no-rocq-prompt (an older pin), model-language-mismatch, and the
