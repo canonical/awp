@@ -672,6 +672,16 @@ its description states the conditions of the switch (D9).
   repository. The SDK builds were not affected (their reproducers pass).
   `apply.sh` is part of the stamp, which is now `688e8bd0165a…` (was
   `ae6f54a45c6c…`); the SDK of §9 "Validation" was rebuilt for it.
+- **Three SDK checks added after the independent check** (#PRN):
+  `shift-optin-lean` / `shift-optin` (D6: the two-function unit of
+  `mitigation-1-optin/README.md`, 5/7 lean with `typed_shl_ensures` and
+  `typed_ov_assert_rte_signed_overflow` unproved, 8/8 with `shift_optin.h`
+  and `-wp-library`, the files copied from the templates), `health-script`
+  / `neg-health-macsl` (the hook's own script fails with a missing or a
+  truncated `macsl.cmxs`), and `patch-0012-0013-calls-and-guards` (`p0013.c`
+  without `-rte-no-pointer-call`: the two `function_pointer` goals of 0012
+  are generated and, with 0013's bindings, 9/9). On the SDK of the fix
+  branch (run 49501665956, amd64, `ubuntu@24.04`): `run.sh` **58/58**.
 - **`make test-l2`**: C2.7 fails on `main` as well (it expects the cc
   driver line without ", simulated"); not a 34.0 matter.
 

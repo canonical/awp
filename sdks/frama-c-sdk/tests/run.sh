@@ -314,8 +314,8 @@ patch_proved patch-0013-calls-two-indirect "-rte-no-pointer-call patches/p0013.c
 # 0012 and 0013 together: the same unit with the function-pointer guards of
 # -wp-rte (0012), one per indirect call, each bound by `calls` (0013).
 out=$(run patch-0012-0013 "$WP -wp-prover alt-ergo,z3 -wp-report-json r.json patches/p0013.c && grep -oE '\"[a-z_]*function_pointer[a-z_0-9]*\"' r.json | sort -u")
-if all_proved "$out" && [ "$(grep -c function_pointer <<<"$out")" -ge 2 ]; then
-    pass "patch-0012-0013-calls-and-guards: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), $(grep -c function_pointer <<<"$out") function_pointer goals"
+if all_proved "$out" && [ "$(grep -c '"typed_[a-z_]*function_pointer' <<<"$out")" -ge 2 ]; then
+    pass "patch-0012-0013-calls-and-guards: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), $(grep -c '"typed_[a-z_]*function_pointer' <<<"$out") function_pointer goals"
 else
     fail patch-0012-0013-calls-and-guards "$(grep -E "^\[wp\] \[|Proved goals|function_pointer|rror|Failure|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
 fi
