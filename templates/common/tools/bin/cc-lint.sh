@@ -24,6 +24,8 @@
 #                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no]   the barrier log of one actor
 #   bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]
 #                                                            the head of AUDIT.md
+#   bin/cc-lint.sh --model-names DIR                         the [thm] and idealization names of a
+#                                                            Rocq model, for bin/cc-model-check.sh
 #
 # Rules (each finding is one line: FAIL <id> …, WARN <id> … or INFO <id> …; the
 # last line of a lint mode is CC-LINT PASS or CC-LINT FAIL):
@@ -108,15 +110,30 @@ def cbytes(s):
 def lc_sorted(xs):
     return sorted(xs, key=lambda s: s.encode("utf-8", "surrogateescape"))
 
+# The files `rocq compile` writes beside a source X.v (Rocq 9.2, seen in a
+# workshop on 2026-12-15): X.vo, X.glob and .X.aux; a failed compile leaves
+# the last two. A name of one of these forms is a build product only when
+# X.v is in the same directory; otherwise it is an ordinary file
+# (design/proove-with-rocq.md 3.2). The same rule is in bin/cc-actor.sh.
+ROCQ_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
+
+def build_product(name, names):
+    """True when `name` is a build product of a Rocq source among `names`,
+    the entries of the same directory."""
+    m = ROCQ_PRODUCT.match(name)
+    return bool(m) and f"{m.group('a') or m.group('b')}.v" in names
+
 def dir_listing(d, skip_audit=True):
     """The sha256sum listing of a directory: regular files, paths relative to
-    it, sorted under LC_ALL=C, without .lake/ and the top-level AUDIT.md."""
+    it, sorted under LC_ALL=C, without .lake/, the build products of a Rocq
+    source and the top-level AUDIT.md."""
     rels = []
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if x != ".lake"]
+        names = set(files)
         for n in files:
             p = os.path.join(root, n)
-            if os.path.islink(p) or not os.path.isfile(p):
+            if os.path.islink(p) or not os.path.isfile(p) or build_product(n, names):
                 continue
             rel = os.path.relpath(p, d)
             if skip_audit and rel == "AUDIT.md":
@@ -892,8 +909,29 @@ def lean_imports(model):
                 mods[rel] = [i.replace(".", "/") + ".lean" for i in imps]
     return mods
 
+def rocq_imports(model):
+    """{theories/….v: [required model files]}, or None when a Require of the
+    model is not in one of the two forms: then every module counts as
+    changed (changed-modules: ALL)."""
+    root, mods = rocq_root(model), {}
+    for r_, ds, fs in os.walk(os.path.join(model, "theories")):
+        for n in fs:
+            if n.endswith(".v"):
+                rel = os.path.relpath(os.path.join(r_, n), model)
+                code = rocq_code(read(os.path.join(r_, n)))
+                deps = None if code is None else rocq_requires(code, root)
+                if deps is None:
+                    return None
+                mods[rel] = deps
+    return mods
+
 def changed_modules(model, previous):
-    mods = lean_imports(model)
+    if model_language() == "rocq":
+        mods = rocq_imports(model)
+        if mods is None:
+            return "ALL"
+    else:
+        mods = lean_imports(model)
     changed = set()
     for rel in mods:
         q = os.path.join(previous, rel)
@@ -1131,6 +1169,12 @@ def cleanroom_state(c):
             and head.get("architecture-sha256") == digest(c.architecture):
         return "ATTESTED"
     return "NOT-ATTESTED"
+
+def model_record_author(c):
+    """The model author named by the head of the model of record, or None."""
+    h, _ = read_audit(os.path.join(c.formal, "AUDIT.md"))
+    names = [a for a in (h or {}).get("actors", "").split() if re.fullmatch(r"model-author-\d+", a)]
+    return names[0] if len(names) == 1 else None
 
 def model_state(c):
     if os.path.isfile(c.barrier):
@@ -1486,6 +1530,26 @@ def project_language():
         return "c"
     return lang if isinstance(lang, str) and lang else "c"
 
+def model_language():
+    """The language of the model of the project the linter runs in
+    (`model_language` of config/auto-wp.json); lean when it does not say,
+    as in every project generated before --model-language."""
+    try:
+        with open(os.path.join("config", "auto-wp.json"), encoding="utf-8") as f:
+            lang = json.load(f).get("model_language")
+    except (OSError, ValueError, AttributeError):
+        return "lean"
+    return lang if isinstance(lang, str) and lang else "lean"
+
+MODEL_LANGUAGES = ("lean", "rocq")
+# C-C10, second half (design/proove-with-rocq.md 6.3): the identity of the
+# model's toolchain, the line `bin/cc-model-check.sh --identity` prints.
+# Only for a Rocq model; nothing gates the Lean toolchain (its version is
+# pinned by lean-toolchain, inside the model's digest).
+MODEL_IDENT = {"rocq": (re.compile(r"^Rocq \d+(?:\.\d+)+ \(OCaml \d+(?:\.\d+)+\) rocq-stdlib \d+(?:\.\d+)+$"),
+                        "bin/cc-model-check.sh --identity")}
+LAKE_FILES = ("lakefile.lean", "lakefile.toml", "lean-toolchain")
+
 def norm_statement(text):
     t = "\n".join(re.sub(r"^\s*>\s?", "", l) for l in text.split("\n"))
     t = t.replace("*", "").replace("_", "")
@@ -1524,6 +1588,12 @@ def check_toe(cc7, toe, problems):
             problems.append(f"toe.json: hold entry {h!r}")
     if not all(isinstance(x, str) for x in toe["corpus_missing"]):
         problems.append("toe.json: corpus_missing is not a list of ids")
+    # Two keys of the Rocq specification (6.2), optional: absent, the model
+    # is a Lean model and has no toolchain identity.
+    if "model_language" in toe and toe["model_language"] not in MODEL_LANGUAGES:
+        problems.append(f"toe.json: model_language is {toe['model_language']!r}, not lean or rocq")
+    if "model_tool_identity" in toe and not isinstance(toe["model_tool_identity"], (str, type(None))):
+        problems.append("toe.json: model_tool_identity is not of type str/NoneType")
     if "lean" in toe["oracles"] and "model" in toe["oracles"]:
         problems.append("toe.json: oracles.lean beside oracles.model (lean is the former name of model)")
     for plane in ("lean" if legacy_toe(toe) else "model", "wp", "gates", "tests", "witnesses"):
@@ -1587,6 +1657,33 @@ def profile_problems(c, toe):
     if verified and isinstance(oracles, dict) and oracles.get("wp") == []:
         out.append(f"toe.json: oracles.wp is empty while {ov}/verdicts.tsv has VERIFIED rows "
                    "(the evaluator has no proof recipe to re-run)")
+    # The model's language (design/proove-with-rocq.md 6.2): toe.json says the
+    # manifest's, and the model directory is of that language.
+    ml = model_language()
+    tl = toe.get("model_language", "lean")
+    if tl != ml:
+        out.append(f"toe.json: model_language is {tl} while config/auto-wp.json says {ml}")
+    md = toe.get("model_dir")
+    if isinstance(md, str) and os.path.isdir(md):
+        if ml == "rocq" and not os.path.isfile(os.path.join(md, "_RocqProject")):
+            out.append(f"toe.json: the model is a Rocq model and {md}/ holds no _RocqProject")
+        if ml == "rocq":
+            lake = [x for x in LAKE_FILES if os.path.exists(os.path.join(md, x))]
+            if lake:
+                out.append(f"toe.json: the model is a Rocq model and {md}/ holds {lake[0]}")
+        if ml != "rocq" and os.path.exists(os.path.join(md, "_RocqProject")):
+            out.append(f"toe.json: the model is a Lean model and {md}/ holds _RocqProject")
+    mplane = name_of(c.cc7, "MODEL")
+    on_model = any(r.get("plane") == mplane for r in ledger_rows(f"{c.cc7}/.workunits.tsv"))
+    if ml == "rocq" and on_model:
+        if toe.get("model_tool_identity") is None:
+            out.append("toe.json: model_tool_identity is null while a work unit has plane MODEL "
+                       f"(paste the line of {MODEL_IDENT['rocq'][1]})")
+        if isinstance(oracles, dict) and not oracles.get("model"):
+            out.append("toe.json: oracles.model is empty while a work unit has plane MODEL "
+                       "(the evaluator has no model recipe to re-run)")
+    if ml != "rocq" and toe.get("model_tool_identity") is not None:
+        out.append("toe.json: model_tool_identity is set for a Lean model (it stays null)")
     if toe.get("cleanroom") in ("ATTESTED", "NOT-ATTESTED"):
         cl = cleanroom_state(c)
         if toe["cleanroom"] != cl:
@@ -1906,6 +2003,21 @@ def lint_eval(cc7, phase_override=None):
                 rep.fail("C-C10", f"{ti}: not one clean line of {PROVER_IDENT[lang][1]}")
             elif lines[0] != toe.get("tool_identity"):
                 rep.fail("C-C10", f"{ti}: differs from tool_identity of toe.json")
+        # C-C10, second half: the identity of the model's toolchain (Rocq).
+        ml = model_language()
+        if ml in MODEL_IDENT and any(r["plane"] == name_of(cc7, "MODEL") for r in ledger):
+            mi = P("repro", "model-identity.txt")
+            lines = [l for l in read(mi).split("\n") if l.strip()] if os.path.isfile(mi) else []
+            if len(lines) != 1 or not MODEL_IDENT[ml][0].match(lines[0]):
+                rep.fail("C-C10", f"{mi}: not one line of {MODEL_IDENT[ml][1]}")
+            elif lines[0] != toe.get("model_tool_identity"):
+                rep.fail("C-C10", f"{mi}: differs from model_tool_identity of toe.json")
+            else:
+                author = model_record_author(c)
+                tool = launch_record(c, author).get("model-tool") if author else None
+                if tool and tool != lines[0]:
+                    rep.warn("C-C10", f"the model of record was written by {author} with {tool}, "
+                                      f"and is re-run with {lines[0]}")
         # C-C11
         for r in ledger:
             w = r["work_unit"]
@@ -2320,7 +2432,26 @@ def readme_grades(model):
 
 def model_declarations(model):
     """(last components of the theorems, of every declaration and field) of
-    the .lean files of the model, comments left out."""
+    the files of the model, comments left out: the .lean files of a Lean
+    model; the .v files under theories/ of a Rocq model, where a theorem is
+    a sentence of the first row of the specification's table (3.3) closed
+    by Qed. A Rocq file that cannot be lexed declares nothing."""
+    if model_language() == "rocq":
+        thms, decls = set(), set()
+        _, files = rocq_model(model)
+        for rel, ds in files.items():
+            for q, kw, qed in ds or []:
+                decls.add(q.split(".")[-1])
+                if kw in ROCQ_THM and qed:
+                    thms.add(q.split(".")[-1])
+            try:
+                code = rocq_code(read(os.path.join(model, rel)))
+            except (OSError, UnicodeDecodeError):
+                code = None
+            if code:
+                for m in re.finditer(r"\b(?:Record|Structure|Class)\b[^{]*\{([^}]*)\}", code):
+                    decls.update(ROCQ_FIELD.findall(m.group(1)))
+        return thms, decls
     thms, decls = set(), set()
     for root, dirs, files in os.walk(model):
         dirs[:] = sorted(x for x in dirs if x != ".lake")
@@ -2341,6 +2472,160 @@ def model_declarations(model):
 
 def same_name(a, b):
     return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+# --- the Rocq readers (design/proove-with-rocq.md 3.3)
+
+def rocq_code(text):
+    """Rocq text without its comments (nested `(* … *)`), line breaks kept,
+    or None when it cannot be lexed (a comment or a string left open). A
+    string literal is lexed inside a comment too, so a `*)` in a string
+    does not close the comment; outside a comment, a `(*` in a string does
+    not open one. A doubled `""` is a quote inside a string."""
+    out, i, depth, n = [], 0, 0, len(text)
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            if ch == '"':
+                if text.startswith('""', i):
+                    if not depth:
+                        out.append('""')
+                    i += 2
+                    continue
+                in_str = False
+            if not depth or ch == "\n":
+                out.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            if not depth:
+                out.append(ch)
+            i += 1
+            continue
+        if text.startswith("(*", i):
+            depth += 1
+            i += 2
+            continue
+        if depth and text.startswith("*)", i):
+            depth -= 1
+            i += 2
+            continue
+        if not depth or ch == "\n":
+            out.append(ch)
+        i += 1
+    return None if depth or in_str else "".join(out)
+
+ROCQ_THM = ("Theorem", "Lemma", "Fact", "Remark", "Corollary", "Proposition", "Property")
+ROCQ_DEF = ("Definition", "Fixpoint", "CoFixpoint", "Function", "Inductive", "CoInductive", "Variant",
+            "Record", "Structure", "Class", "Instance", "Example")
+ROCQ_ASSUMED = ("Parameter", "Parameters", "Axiom", "Axioms", "Conjecture", "Variable", "Variables",
+                "Hypothesis", "Hypotheses", "Context")
+ROCQ_PREFIX = r"^[ \t]*(?:#\[[^\]\n]*\][ \t]*)*(?:(?:Local|Global|Polymorphic|Monomorphic|Program)[ \t]+)*"
+ROCQ_IDENT = r"[A-Za-z_][\w']*"
+ROCQ_DECL_RE = re.compile(ROCQ_PREFIX + r"(" + "|".join(ROCQ_THM + ROCQ_DEF + ROCQ_ASSUMED) + r")[ \t]+(" +
+                          ROCQ_IDENT + r")", re.M)
+ROCQ_MODULE_RE = re.compile(r"^[ \t]*(Module|Section|End)[ \t]+(" + ROCQ_IDENT + r")([^.]*)\.", re.M)
+ROCQ_END_RE = re.compile(r"\b(Qed|Defined|Admitted|Abort|Save)\b\s*\.")
+ROCQ_FIELD = re.compile(r"(?:^|[{;])[ \t]*(" + ROCQ_IDENT + r")[ \t]*:(?!=)", re.M)
+
+def rocq_root(model):
+    """<Root> of `-Q theories <Root>`, the first line of _RocqProject, or None."""
+    p = os.path.join(model, "_RocqProject")
+    try:
+        first = read(p).split("\n", 1)[0].strip()
+    except OSError:
+        return None
+    m = re.fullmatch(r"-Q theories ([A-Z][A-Za-z0-9_]*)", first)
+    return m.group(1) if m else None
+
+def rocq_module(rel, root):
+    """The logical name of theories/A/B.v: <Root>.A.B."""
+    parts = rel[:-2].split("/")
+    return ".".join([root] + parts[1:]) if parts[0] == "theories" and root else None
+
+def rocq_decls(code, module):
+    """[(qualified name, keyword, closed by Qed)] of one file's code, in
+    order. Inner modules add a component; sections add nothing. A
+    declaration with several names (`Variables a b : T`) gives each."""
+    events = [(m.start(), "decl", m) for m in ROCQ_DECL_RE.finditer(code)]
+    events += [(m.start(), "mod", m) for m in ROCQ_MODULE_RE.finditer(code)]
+    events.sort(key=lambda e: e[0])
+    stack, out = [], []
+    for pos, kind, m in events:
+        if kind == "mod":
+            k, name, rest = m.group(1), m.group(2), m.group(3)
+            if k == "End":
+                if stack and stack[-1][1] == name:
+                    stack.pop()
+            elif ":=" not in rest:
+                stack.append((k, name))
+            continue
+        kw, name = m.group(1), m.group(2)
+        prefix = ".".join([module] + [n for k, n in stack if k == "Module"])
+        names = [name]
+        if kw in ROCQ_ASSUMED:
+            tail = code[m.end():code.find(":", m.end())] if code.find(":", m.end()) >= 0 else ""
+            names += re.findall(ROCQ_IDENT, tail) if re.fullmatch(r"[\w' \t]*", tail) else []
+        qed = False
+        if kw in ROCQ_THM:
+            e = ROCQ_END_RE.search(code, m.end())
+            qed = bool(e) and e.group(1) == "Qed"
+        for x in names:
+            out.append((f"{prefix}.{x}", kw, qed))
+    return out
+
+def rocq_model(model):
+    """(root, {module path: decls or None when the file cannot be lexed}) of
+    the .v files under theories/ of a Rocq model."""
+    root = rocq_root(model)
+    files = {}
+    base = os.path.join(model, "theories")
+    for r_, ds, fs in os.walk(base):
+        ds[:] = sorted(ds)
+        for n in sorted(fs):
+            if not n.endswith(".v"):
+                continue
+            rel = os.path.relpath(os.path.join(r_, n), model)
+            try:
+                code = rocq_code(read(os.path.join(r_, n)))
+            except (OSError, UnicodeDecodeError):
+                code = None
+            mod = rocq_module(rel, root or "_")
+            files[rel] = None if code is None else rocq_decls(code, mod)
+    return root, files
+
+def rocq_declares(model, rel, theorem):
+    """C-V1 for a Rocq model: the file `rel` declares the last component of
+    `theorem`, and the qualified name starts with the file's module name."""
+    root, files = rocq_model(model)
+    decls = files.get(rel)
+    if not decls:
+        return False
+    last = theorem.split(".")[-1]
+    return any(q.split(".")[-1] == last for q, _, _ in decls)
+
+def rocq_prefix_ok(model, rel, theorem):
+    mod = rocq_module(rel, rocq_root(model))
+    return bool(mod) and theorem.startswith(mod + ".")
+
+REQUIRE_FORM = re.compile(r"From (Stdlib|[A-Z][A-Za-z0-9_]*) Require(?: (?:Import|Export))?((?: [A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)+)\.")
+
+def rocq_requires(code, root):
+    """The model files a file requires, or None when one of its `Require`
+    sentences is not in one of the two forms of the specification (3.1):
+    `From Stdlib Require [Import|Export] A B.C.` and the same with <Root>,
+    each on a line of its own."""
+    deps = []
+    for line in code.split("\n"):
+        if not re.search(r"\bRequire\b", line):
+            continue
+        m = REQUIRE_FORM.fullmatch(line.strip())
+        if not m or (m.group(1) != "Stdlib" and m.group(1) != root):
+            return None
+        if m.group(1) == root:
+            deps += ["theories/" + x.replace(".", "/") + ".v" for x in m.group(2).split()]
+    return deps
 
 def lint_overlay(d, model=None, profile=None):
     """The report of the overlay rules; `profile` is the list of
@@ -2383,10 +2668,15 @@ def lint_overlay(d, model=None, profile=None):
             rep.fail("C-V1", f"catalogue {i}: phi {r['phi']!r}")
         if model is not None:
             mp = os.path.join(model, r["module"])
+            rocq = model_language() == "rocq"
             if not os.path.isfile(mp):
                 rep.fail("C-V1", f"catalogue {i}: module {r['module']} is not a file of {model}")
-            elif not declares(mp, r["theorem"]):
+            elif not (rocq_declares(model, os.path.normpath(r["module"]), r["theorem"]) if rocq
+                      else declares(mp, r["theorem"])):
                 rep.fail("C-V1", f"catalogue {i}: {r['module']} does not declare {r['theorem']}")
+            elif rocq and not rocq_prefix_ok(model, os.path.normpath(r["module"]), r["theorem"]):
+                rep.fail("C-V1", f"catalogue {i}: {r['theorem']} is not named by the module of {r['module']} "
+                                 f"({rocq_module(os.path.normpath(r['module']), rocq_root(model)) or 'no -Q root'})")
     tids = set()
     for r in tcb:
         i = r["id"]
@@ -2450,6 +2740,15 @@ def lint_overlay(d, model=None, profile=None):
                 need.append(name)
         # A name written twice, once in full and once short, is one property.
         need = [n for n in need if not any(m != n and m.endswith("." + n) for m in need)]
+        if grades is not None and model_language() == "rocq":
+            # A [thm] of a Rocq model is a theorem closed by Qed: a name the
+            # model declares only otherwise (a Definition … Qed, an
+            # Admitted lemma) is not proved (design/proove-with-rocq.md 3.3).
+            for name, gs in sorted(grades.items()):
+                last = name.split(".")[-1]
+                if "thm" in gs and last in decls and last not in thms:
+                    rep.fail("C-V6", f"{model}/README.md grades {name} [thm], and the model declares it "
+                                     "only as something else than a theorem closed by Qed")
         if grades is None:
             rep.fail("C-V6", f"{model}/README.md is missing: it grades the properties the catalogue must cover")
         elif not need:
@@ -2540,6 +2839,7 @@ def print_state(prefix):
     c._toe["corpus_missing"] = missing
     caps, stale, _ = decision_state(c)
     print(f"model: {ms}")
+    print(f"model-language: {model_language()}")
     print(f"cleanroom: {cl}")
     print(f"corpus-missing: {' '.join(missing) or '-'}")
     print(f"inputs: {inputs}")
@@ -2676,6 +2976,56 @@ def print_delta(prefix):
         unnamed |= not named
         print(f"{kind} {i} {'named' if named else 'UNNAMED'}")
     sys.exit(1 if unnamed else 0)
+
+def print_model_names(model):
+    """--model-names DIR: what bin/cc-model-check.sh asks of a Rocq model,
+    read as rules C-V1 and C-V6 read it: `root <Root>`; one `thm <qualified
+    name>` per name README.md grades [thm], resolved to the one theorem of
+    the model closed by Qed that it names; one `ideal <name>` per code span
+    of a home line of IDEALIZATIONS.md; an `error <why>` line for each name
+    that cannot be resolved and each file that cannot be lexed. Exit 1 when
+    there is an error line."""
+    if not os.path.isdir(model):
+        die(f"{model}/ is not a directory")
+    root, files = rocq_model(model)
+    errors = []
+    print(f"root {root or '-'}")
+    if root is None:
+        errors.append("_RocqProject does not start with `-Q theories <Root>`")
+    for rel, ds in sorted(files.items()):
+        if ds is None:
+            errors.append(f"{rel} cannot be lexed (a comment or a string left open)")
+    thms = [(q, qed) for ds in files.values() for q, kw, qed in (ds or []) if kw in ROCQ_THM]
+    grades = readme_grades(model)
+    if grades is None:
+        errors.append("README.md is missing")
+    for name, gs in sorted((grades or {}).items()):
+        if "thm" not in gs:
+            continue
+        cand = [q for q, qed in thms if qed and (q == name or q.endswith("." + name))]
+        if len(cand) == 1:
+            print(f"thm {cand[0]}")
+        elif not cand:
+            errors.append(f"[thm] {name} is not a theorem of the model closed by Qed")
+        else:
+            errors.append(f"[thm] {name} names {len(cand)} theorems: {' '.join(cand)}")
+    for n, line in idealizations(model):
+        for x in re.findall(r"`([^`\n]+)`", line):
+            print(f"ideal {x.strip()}")
+    for rel in sorted(files):
+        try:
+            code = rocq_code(read(os.path.join(model, rel)))
+        except (OSError, UnicodeDecodeError):
+            code = None
+        deps = None if code is None else rocq_requires(code, root)
+        if deps is None:
+            errors.append(f"{rel}: a Require sentence that is not `From Stdlib|{root or '<Root>'} "
+                          "Require [Import|Export] A B.C.` on a line of its own")
+        else:
+            print(" ".join(["requires", rel] + deps))
+    for e in errors:
+        print(f"error {e}")
+    sys.exit(1 if errors else 0)
 
 def print_audit(prefix, model, actors, previous, rebuilt):
     c = Campaign(prefix)
@@ -3900,6 +4250,10 @@ def main(argv):
         print_delta(argv[1])
     if a == "--barrier-log":
         barrier_log(argv[1:])
+    if a == "--model-names":
+        if len(argv) != 2:
+            raise Usage("--model-names DIR")
+        print_model_names(argv[1].rstrip("/"))
     if a == "--audit":
         rest = argv[1:]
         if not rest:

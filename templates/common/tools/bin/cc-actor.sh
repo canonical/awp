@@ -242,13 +242,24 @@ def sha_file(p):
             h.update(c)
     return h.hexdigest()
 
+# The files `rocq compile` writes beside a source X.v: X.vo, X.glob, .X.aux
+# (Rocq 9.2). Such a name is a build product only beside its X.v; a build
+# product is in no digest, never staged and never copied out of a stage
+# (design/proove-with-rocq.md 3.2). The same rule is in bin/cc-lint.sh.
+ROCQ_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
+
+def build_product(name, names):
+    m = ROCQ_PRODUCT.match(name)
+    return bool(m) and f"{m.group('a') or m.group('b')}.v" in names
+
 def sha_dir(d):
     rels = []
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if x != ".lake"]
+        names = set(files)
         for n in files:
             p = os.path.join(root, n)
-            if os.path.isfile(p) and not os.path.islink(p):
+            if os.path.isfile(p) and not os.path.islink(p) and not build_product(n, names):
                 r = os.path.relpath(p, d)
                 if r != "AUDIT.md":
                     rels.append(r)
@@ -522,10 +533,12 @@ def uncollected(p, role):
     return None
 
 def copy_tree(src, dst):
-    """Regular files only, as the digest counts them: no .lake/, no AUDIT.md
-    at the top, no symbolic link (a link would be followed out of the tree)."""
+    """Regular files only, as the digest counts them: no .lake/, no build
+    product of a Rocq source, no AUDIT.md at the top, no symbolic link (a
+    link would be followed out of the tree)."""
     def ignore(d, names):
-        out = {n for n in names if n == ".lake" or os.path.islink(os.path.join(d, n))}
+        out = {n for n in names if n == ".lake" or os.path.islink(os.path.join(d, n))
+               or build_product(n, set(names))}
         if os.path.abspath(d) == os.path.abspath(src) and "AUDIT.md" in names:
             out.add("AUDIT.md")
         return out

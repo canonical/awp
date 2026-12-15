@@ -56,7 +56,7 @@ C_COMMANDS = ["cc", "ebios", "fips", "rmf", "time-loop"]
 CC_COMMON_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl"]
 CC_C_SKILLS = ["model-acsl-monitoring", "model-acsl-sl"]
 # The scripts of the cc driver (10.3): common, then C layer.
-CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh"]
+CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
 RUST_COMMANDS = ["time-loop"]
 RUST_LAYER_SKILLS = [
@@ -1440,15 +1440,161 @@ class TestCcLint(CcScripts):
         ]
 
     def toe_set(self, root, **keys):
-        """Set keys of toe.json; `wp` stands for oracles.wp."""
+        """Set keys of toe.json; `wp` and `model` stand for oracles.wp and oracles.model."""
         p = root / self.CC7 / "toe.json"
         toe = json.loads(p.read_text())
         for k, v in keys.items():
-            if k == "wp":
-                toe["oracles"]["wp"] = v
+            if k in ("wp", "model"):
+                toe["oracles"][k] = v
             else:
                 toe[k] = v
         p.write_text(json.dumps(toe, indent=2) + "\n")
+
+    # --- the Rocq twin (design/proove-with-rocq.md 7.3)
+    MODEL_ID = "Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0"
+
+    def rocq_copy(self, name="rk"):
+        """The skeleton with its Rocq twin: the model of skeleton/rocq/ in place
+        of the Lean one, the records that name it, and a manifest whose
+        model_language is rocq."""
+        root = self.copy(name)
+        shutil.rmtree(root / f"{self.PREFIX}-formal")
+        shutil.copytree(root / "rocq", root, dirs_exist_ok=True)
+        shutil.rmtree(root / "rocq")
+        return root
+
+    def rocq_canaries(self):
+        P, C = self.PREFIX, self.CC7
+        V = f"{P}-formal/theories/Checksum.v"
+        def cat_cell(root, tid, col, value):
+            p = root / f"{P}-acsl/catalogue.tsv"
+            lines = p.read_text().split("\n")
+            h = lines[0].split("\t")
+            lines = ["\t".join(value if (c[0] == tid and i == h.index(col)) else x for i, x in enumerate(c))
+                     for c in (l.split("\t") for l in lines)]
+            p.write_text("\n".join(lines))
+        def drop(root, tid):
+            p = root / f"{P}-acsl/catalogue.tsv"
+            p.write_text("".join(l for l in p.read_text().splitlines(True) if l.split("\t")[0] != tid))
+        return [
+            ("C-V1", lambda r: (self.sub(r, V, "Theorem accept_sound", "(* Theorem accept_sound"),
+                                self.sub(r, V, "  now apply Nat.leb_le in H.\nQed.", "  now apply Nat.leb_le in H.\nQed. *)"))),
+            ("C-V1", lambda r: (self.sub(r, V, "Theorem accept_sound", '(* a "*)" in a string\nTheorem accept_sound'),
+                                self.sub(r, V, "  now apply Nat.leb_le in H.\nQed.", "  now apply Nat.leb_le in H.\nQed. *)"))),
+            ("C-V1", lambda r: cat_cell(r, "T1", "theorem", "Checksum.accept_sound")),
+            ("C-V6", lambda r: drop(r, "T3")),
+            ("C-V6", lambda r: self.sub(r, V, "Theorem accept_sound", "Definition accept_sound")),
+            ("C-C0", lambda r: self.toe_set(r, model_language="lean")),
+            ("C-C0", lambda r: self.toe_set(r, model=[])),
+            ("C-C0", lambda r: self.toe_set(r, model_tool_identity=None)),
+            ("C-C10", lambda r: (r / C / "repro/model-identity.txt").write_text(self.MODEL_ID + "\n" + self.MODEL_ID + "\n")),
+            ("C-C10", lambda r: (r / C / "repro/model-identity.txt").write_text(
+                self.MODEL_ID.replace("9.2.0", "9.1.0") + "\n")),
+        ]
+
+    def test_T17_rocq_skeleton(self):
+        """The Rocq twin passes every mode; each of its canaries trips one rule."""
+        root = self.rocq_copy()
+        for rule in ("C-C", "C-O", "C-B", "C-V"):
+            with self.subTest(mode=rule):
+                r = self.mode(root, rule)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        st = self.lint(root, "--state", self.PREFIX).stdout
+        self.assertIn("model-language: rocq\n", st)
+        self.assertIn("profile: consistent", st)
+        self.assertIn("model-language: lean\n", self.lint(self.copy("lk"), "--state", self.PREFIX).stdout)
+        for i, (rule, edit) in enumerate(self.rocq_canaries()):
+            with self.subTest(canary=i, rule=rule):
+                root = self.rocq_copy(f"rc{i}")
+                edit(root)
+                r = self.mode(root, rule)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(self.fails(r), [rule], r.stdout)
+        # The Rocq tree under a Lean manifest, and a Lean tree that holds a _RocqProject.
+        root = self.rocq_copy("rlean")
+        (root / "config/auto-wp.json").write_text('{"model_language": "lean"}\n')
+        self.assertEqual(self.fails(self.mode(root, "C-C")), ["C-C0"])
+        root = self.copy("lrocq")
+        (root / f"{self.PREFIX}-formal/_RocqProject").write_text("-Q theories Toy\n")
+        self.toe_set(root)
+        r = self.mode(root, "C-C")
+        self.assertEqual(self.fails(r), ["C-C0"], r.stdout)
+
+    def test_T17_rocq_build_products_and_attestation(self):
+        P = self.PREFIX
+        V = f"{P}-formal/theories/Checksum.v"
+        root = self.rocq_copy("ratt")
+        self.attest(root)
+        r = self.mode(root, "C-C")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("cleanroom: ATTESTED", self.lint(root, "--state", P).stdout)
+        for i, (edit, green) in enumerate((
+                (lambda r: (r / V).write_text((r / V).read_text() + "x"), False),
+                # A build product beside its source is in no digest.
+                (lambda r: [(r / f"{P}-formal/theories" / n).write_text("product") for n in
+                            ("Checksum.vo", "Checksum.glob", ".Checksum.aux")], True),
+                # The same names with no source beside them are files of the model.
+                (lambda r: (r / f"{P}-formal/theories/stray.vo").write_text("x"), False),
+                (lambda r: (r / f"{P}-formal/.Checksum.aux").write_text("x"), False))):
+            with self.subTest(edit=i):
+                root = self.rocq_copy(f"ratt{i}")
+                self.attest(root)
+                edit(root)
+                r = self.mode(root, "C-C")
+                if green:
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                else:
+                    self.assertEqual(self.fails(r), ["C-C0"], r.stdout)
+
+    def test_T17_rocq_readers(self):
+        """rocq_code, the declarations, the Require reader and its ALL
+        fallback, the C-C10 warning on the author's toolchain."""
+        P, C = self.PREFIX, self.CC7
+        root = self.rocq_copy("rread")
+        V = root / f"{P}-formal/theories/Checksum.v"
+        names = lambda: self.lint(root, "--model-names", f"{P}-formal")
+        r = names()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout.splitlines(), [
+            "root ToyModel", "thm ToyModel.Checksum.accept_sound", "ideal crcOracle",
+            "requires theories/Checksum.v"])
+        # Nested comments, a string inside a comment, an unclosed comment.
+        V.write_text(V.read_text() + '\n(* outer (* inner *) "*)" still a comment\nTheorem hidden : True.\n'
+                     'Proof. exact I. Qed. *)\nModule Inner.\n#[local] Lemma deep : True.\nProof. exact I. Qed.\n'
+                     'End Inner.\nDefinition s := "(* not a comment".\n')
+        self.sub(root, f"{P}-formal/README.md", "[assumed] |", "[assumed], `Inner.deep` [thm], `hidden` [thm] |")
+        out = names().stdout.splitlines()
+        self.assertIn("thm ToyModel.Checksum.Inner.deep", out)
+        self.assertIn("error [thm] hidden is not a theorem of the model closed by Qed", out)
+        V.write_text(V.read_text() + "(* left open\n")
+        self.assertIn("error theories/Checksum.v cannot be lexed (a comment or a string left open)", names().stdout)
+        # The Require reader: a second module that requires the first, then an
+        # unknown form, which reopens every module.
+        root = self.rocq_copy("rreq")
+        th = root / f"{P}-formal/theories"
+        (th / "Use.v").write_text("From ToyModel Require Import Checksum.\nFrom Stdlib Require Import List.\n"
+                                  "Theorem u : True. Proof. exact I. Qed.\n")
+        self.sub(root, f"{P}-formal/_RocqProject", "theories/Checksum.v\n", "theories/Checksum.v\ntheories/Use.v\n")
+        prev = self.tmp / "prev"
+        shutil.copytree(root / f"{P}-formal", prev)
+        (th / "Checksum.v").write_text((th / "Checksum.v").read_text() + "\n")
+        a = self.lint(root, "--audit", P, "--model", f"{P}-formal", "--actors", "model-author-1 model-auditor-1",
+                      "--previous", str(prev))
+        self.assertIn("changed-modules: theories/Checksum.v theories/Use.v", a.stdout)
+        self.assertIn("requires theories/Use.v theories/Checksum.v", names().stdout if False else
+                      self.lint(root, "--model-names", f"{P}-formal").stdout)
+        (th / "Use.v").write_text("Require Import Stdlib.Lists.List.\n")
+        a = self.lint(root, "--audit", P, "--model", f"{P}-formal", "--actors", "model-author-1 model-auditor-1",
+                      "--previous", str(prev))
+        self.assertIn("changed-modules: ALL", a.stdout)
+        # The author's toolchain differs from the one re-run: a warning only.
+        root = self.rocq_copy("rtool")
+        p = root / C / "repro/launch-model-author-1.txt"
+        p.write_text(p.read_text().replace("sandbox: yes\n", "sandbox: yes\nmodel-language: rocq\n"
+                                           "model-tool: Rocq 9.1 (OCaml 4.14.2) rocq-stdlib 9.1.0\n"))
+        r = self.mode(root, "C-C")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^WARN C-C10 the model of record was written by model-author-1 with Rocq 9\.1")
 
     def former_names(self, root):
         """The skeleton as a campaign started before 2026-12-15 wrote it: plane
@@ -3964,6 +4110,172 @@ class TestCcLint(CcScripts):
         d.write_text(d.read_text() + "\nDecided so far: nothing.\n\n<!-- a note, with a | in it -->\n")
         r = self.mode(root, "C-C")
         self.assertEqual(r.returncode, 0, r.stdout)
+
+
+class TestCcModelCheck(CcScripts):
+    """bin/cc-model-check.sh (design/proove-with-rocq.md 3.5, 6.3): each step
+    against stand-ins for `rocq` and `rocqchk` that print the outputs Rocq
+    9.2 printed in a workshop on 2026-12-15; and, when a Rocq toolchain is
+    asked for (CC_TEST_ROCQ, or `rocq` on PATH), the real gate on the Rocq
+    twin of the skeleton."""
+
+    CHECK = TEMPLATES / "common/tools/bin/cc-model-check.sh"
+    CLOSED = "Closed under the global context\n"
+    ORACLE = "Axioms:\nChecksum.crcOracle : list BinNums.N -> BinNums.N\n"
+    SUMMARY = ("\nCONTEXT SUMMARY\n===============\n\n* Theory: Set is predicative\n  \n"
+               "* Theory: Rewrite rules are not allowed\n  \n* Axioms:\n{axioms}  \n"
+               "* Constants/Inductives relying on type-in-type: <none>\n  \n"
+               "* Constants/Inductives relying on unsafe (co)fixpoints: {fix}\n  \n"
+               "* Inductives whose positivity is assumed: <none>\n  \n")
+
+    def setUp(self):
+        super().setUp()
+        self.proj = self.tmp / "proj"
+        (self.proj / "bin").mkdir(parents=True)
+        for n in ("cc-lint.sh", "cc-model-check.sh"):
+            shutil.copy2(TEMPLATES / "common/tools/bin" / n, self.proj / "bin" / n)
+        shutil.copytree(SKELETON / "rocq/toy-analysis-formal", self.proj / "m")
+        self.ctl = self.tmp / "ctl"
+        self.ctl.mkdir()
+        sw = self.tmp / "switch"
+        (sw / "lib/coq").mkdir(parents=True)
+        (sw / ".opam-switch/packages/rocq-stdlib.9.2.0").mkdir(parents=True)
+        fbin = self.fbin = sw / "bin"
+        fbin.mkdir()
+        (fbin / "rocq").write_text(f"""#!/usr/bin/env python3
+import os, re, sys
+ctl = {str(self.ctl)!r}
+a = sys.argv[1:]
+open(os.path.join(ctl, "calls"), "a").write(" ".join(a) + "\\n")
+if a == ["-print-version"]:
+    print("9.2 4.14.2"); sys.exit(0)
+if a == ["-where"]:
+    print({str(sw / "lib/coq")!r}); sys.exit(0)
+assert a[:3] == ["compile", "-Q", "theories"] and len(a) == 5, a
+f = a[4]
+if f == "CcModelCheck.v":
+    for i, q in re.findall(r'Redirect "cc-pa-(\\d+)" Print Assumptions (\\S+)\\.', open(f).read()):
+        open(f"cc-pa-{{i}}.out", "w").write(open(os.path.join(ctl, "pa")).read())
+    sys.exit(0)
+if os.path.exists(os.path.join(ctl, "build-fails")):
+    print('File "./' + f + '", line 3, characters 7-18:', file=sys.stderr)
+    print('Error: Unable to unify "2" with "1".', file=sys.stderr); sys.exit(1)
+d, n = os.path.split(f)
+for p in (n[:-2] + ".vo", n[:-2] + ".glob", "." + n[:-2] + ".aux"):
+    open(os.path.join(d, p), "w").write("")
+""")
+        (fbin / "rocqchk").write_text(f"""#!/usr/bin/env python3
+import os, sys
+open(os.path.join({str(self.ctl)!r}, "calls"), "a").write("rocqchk " + " ".join(sys.argv[1:]) + "\\n")
+sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
+""")
+        for n in ("rocq", "rocqchk"):
+            (fbin / n).chmod(0o755)
+        self.set(self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>")
+
+    def set(self, pa, axioms, fix):
+        (self.ctl / "pa").write_text(pa)
+        (self.ctl / "chk").write_text(self.SUMMARY.format(axioms=axioms, fix=fix))
+
+    def check(self, *args, path=None):
+        return self.run_script(self.proj / "bin/cc-model-check.sh", *args, cwd=self.proj,
+                               env={"PATH": f"{path or self.fbin}:/usr/bin:/bin"})
+
+    def test_passes_and_prints_each_step(self):
+        r = self.check("m")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [
+            "identity: Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0",
+            "layout: ok (1 files, root ToyModel, 1 [thm], 1 idealization names)",
+            "build: ok (1 files)",
+            "axioms: ok (1 [thm]: 0 closed, 1 on idealizations)",
+            "rocqchk: ok (axioms: ToyModel.Checksum.crcOracle)",
+            "MODEL-CHECK PASS"])
+        calls = (self.ctl / "calls").read_text().splitlines()
+        self.assertIn("compile -Q theories ToyModel theories/Checksum.v", calls)
+        self.assertIn("rocqchk -silent -o -Q theories ToyModel ToyModel.Checksum", calls)
+        self.assertFalse(any("coqc" in c for c in calls))
+        # The build ran in a copy: the model holds no build product afterwards.
+        self.assertEqual(sorted(p.name for p in (self.proj / "m/theories").iterdir()), ["Checksum.v"])
+        r = self.check("--identity")
+        self.assertEqual((r.returncode, r.stdout), (0, "Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0\n"))
+
+    def test_each_step_fails_closed(self):
+        logical = "Stdlib.Logic.Classical_Prop.classic"
+        cases = [
+            ("closed", self.CLOSED, "    ToyModel.Checksum.crcOracle\n", "<none>", 0, "MODEL-CHECK PASS"),
+            ("a forbidden axiom", "Axioms:\nClassical_Prop.classic : forall P : Prop, P \\/ ~ P\n",
+             f"    {logical}\n", "<none>", 1, "axioms: FAIL ToyModel.Checksum.accept_sound: rests on Classical_Prop.classic"),
+            ("an unknown output", "Axioms:\nChecksum.loop is assumed to be guarded.\n", "<none>\n",
+             "\n    ToyModel.Checksum.loop", 1, "axioms: FAIL ToyModel.Checksum.accept_sound: an output that is not known"),
+            ("an unused Admitted", self.ORACLE, "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.junk\n", "<none>",
+             1, "rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.junk"),
+        ]
+        for name, pa, axioms, fix, code, want in cases:
+            with self.subTest(case=name):
+                self.set(pa, axioms, fix)
+                r = self.check("m")
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                self.assertIn(want, r.stdout)
+        # A logical axiom named as an idealization, by its full name.
+        self.set("Axioms:\nClassical_Prop.classic : forall P : Prop, P \\/ ~ P\n" + self.ORACLE[len("Axioms:\n"):],
+                 f"    ToyModel.Checksum.crcOracle\n    {logical}\n", "<none>")
+        with open(self.proj / "m/IDEALIZATIONS.md", "a") as f:
+            f.write(f"- I2 — logical axiom: `{logical}`, the model reasons by cases.\n")
+        r = self.check("m")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # A failing build.
+        self.set(self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>")
+        (self.ctl / "build-fails").write_text("")
+        r = self.check("m")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("build: FAIL theories/Checksum.v: File", r.stdout)
+
+    def test_layout(self):
+        def case(edit):
+            shutil.rmtree(self.proj / "m")
+            shutil.copytree(SKELETON / "rocq/toy-analysis-formal", self.proj / "m")
+            edit(self.proj / "m")
+            return self.check("m")
+        for name, edit, want in (
+                ("a stray file", lambda m: (m / "notes.txt").write_text("x"), "layout: FAIL notes.txt"),
+                ("a product with no source", lambda m: (m / "theories/stray.vo").write_text("x"),
+                 "layout: FAIL theories/stray.vo"),
+                ("a Makefile", lambda m: (m / "Makefile").write_text("all:\n"), "layout: FAIL Makefile"),
+                ("a Require of another form", lambda m: (m / "theories/Checksum.v").write_text(
+                    "Require Import Stdlib.Arith.Arith.\n" + (m / "theories/Checksum.v").read_text()),
+                 "layout: FAIL theories/Checksum.v: a Require sentence"),
+                ("a second -Q", lambda m: (m / "_RocqProject").write_text("-Q theories ToyModel -Q /etc E\n"
+                                                                         "theories/Checksum.v\n"),
+                 "layout: FAIL the first line of _RocqProject"),
+                ("a file not listed", lambda m: (m / "theories/More.v").write_text("Definition x := 0.\n"),
+                 "_RocqProject does not list each .v file"),
+                ("a [thm] stated by Definition", lambda m: (m / "theories/Checksum.v").write_text(
+                    (m / "theories/Checksum.v").read_text().replace("Theorem accept_sound", "Definition accept_sound")),
+                 "is not a theorem of the model closed by Qed")):
+            with self.subTest(case=name):
+                r = case(edit)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(want, r.stdout)
+        # Build products beside their source are allowed.
+        r = case(lambda m: [(m / "theories" / n).write_text("") for n in ("Checksum.vo", ".Checksum.aux")])
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_no_toolchain_and_usage(self):
+        r = self.check("m", path=self.tmp / "nowhere")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("rocq and rocqchk must be on PATH", r.stderr)
+        self.assertEqual(self.check().returncode, 2)
+        self.assertEqual(self.check("a", "b").returncode, 2)
+
+    def test_real_rocq(self):
+        """With a Rocq toolchain: the gate on the Rocq twin of the skeleton."""
+        rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
+        if not rocq:
+            self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
+        r = self.check("m", path=os.path.dirname(rocq))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines()[-1], "MODEL-CHECK PASS")
 
 
 class TestCcIdentity(CcScripts):

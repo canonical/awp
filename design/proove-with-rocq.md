@@ -227,6 +227,16 @@ PREFIX-formal/
 
   Decision D3 can reopen this.
 
+*Note, 2026-12-15 (run on the `rocq` SDK, Rocq 9.2.0, rocq-stdlib 9.2.0, in
+a workshop).* `-Q` works on 9.2: `rocq compile -Q theories ToyModel
+theories/Checksum.v` compiles the toy of §7.3 unchanged. The compile also
+works with an empty environment (`env -i HOME=… PATH=/opt/rocq/opam/rocq/bin:/usr/bin:/bin
+LANG=C.UTF-8 rocq compile …`): no `OPAM_SWITCH_PREFIX`, no
+`CAML_LD_LIBRARY_PATH`. `rocq -where` prints `/opt/rocq/opam/rocq/lib/coq`, a
+path compiled in under the link `/opt/rocq`. On 9.2 `Add LoadPath`, `Add Rec
+LoadPath` and `Add ML Path` are no longer commands ("There is no
+string-valued table with this name", or a syntax error for the `as` form).
+
 **Imports.** The `Require` sentences of a model file are at its top, one
 per line, in one of two exact forms:
 
@@ -247,6 +257,12 @@ accepts only the outputs it knows.
 `rocq compile` writes its outputs beside the source. The list for 9.2 is to
 be taken from a capture (§7.4); the expected one is `X.vo`, `X.vos`,
 `X.vok`, `X.glob` and `.X.aux` for a source `X.v` *(not verified)*.
+
+*Note, 2026-12-15 (run).* `rocq compile` on 9.2 writes `X.vo`, `X.glob` and
+`.X.aux`, and no `.vos` or `.vok` (those come with `-vos`, which no shape
+allows); a failed compile leaves `.X.aux` and `X.glob`. The list of
+`cc-lint.sh` and `cc-actor.sh` is these three. A first capture of a session
+can still widen it (§7.4).
 
 A file is a **build product** when its name has one of the listed forms and
 the `.v` file it derives from is in the same directory. Build products are:
@@ -371,6 +387,32 @@ and needs `allContracts` transparent. `Print Assumptions` follows opaque
 proofs. `vm_compute` is allowed. `native_compute` falls back to the VM in
 this SDK (`sdks/rocq/tests/README.md:128-129`) and is not used.
 
+*Note, 2026-12-15 (run).* What 9.2 prints, settled on the SDK:
+
+- `Print Assumptions` writes to stdout, one block per command:
+  `Closed under the global context`, or `Axioms:` then one entry per axiom,
+  `name : type`, the type continued on lines indented by two spaces. The
+  name is qualified only as far as the scope needs (`crcOracle`,
+  `Checksum.crcOracle`, `Classical_Prop.classic`). An `Admitted` lemma is an
+  entry like any axiom (`used_admitted : 2 = 2`).
+- The four logical axioms print as
+  `Classical_Prop.classic`, `FunctionalExtensionality.functional_extensionality_dep`,
+  `PropExtensionality.propositional_extensionality` and
+  `ProofIrrelevance.proof_irrelevance`; their full names, which `rocqchk`
+  prints, are `Stdlib.Logic.Classical_Prop.classic`,
+  `Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep`,
+  `Stdlib.Logic.PropExtensionality.propositional_extensionality` and
+  `Stdlib.Logic.ProofIrrelevance.proof_irrelevance`. An idealization line
+  names one of them by its full name.
+- A bypassed check is an entry of another form under `Axioms:`:
+  `loop is assumed to be guarded.` (`Unset Guard Checking`),
+  `bad is assumed to be positive.` (`Unset Positivity Checking`),
+  `u relies on an unsafe hierarchy.` (`#[bypass_check(universes)]`). The
+  gate does not know these forms and fails on them.
+- `admit` then `Qed` is refused: "Attempt to save an incomplete proof (the
+  proof term is not complete because of given up (admitted) goals)".
+- `Show.` prints the goal on stdout in a batch compile.
+
 ### 3.5 The machine gate: `bin/cc-model-check.sh`
 
 A new script, the Rocq form of "`lake build` is green with no `sorry`"
@@ -395,6 +437,26 @@ phase 2 and at every re-run; it is the command of the model oracle in
    axiom summary inside the same names.
 5. It prints the identity line of §6.3, one line per step, and `MODEL-CHECK
    PASS` or `MODEL-CHECK FAIL`. Exit 0, 1, or 2 without a toolchain.
+
+*Note, 2026-12-15 (implementation and runs).* `rocqchk -silent -o` prints its
+`CONTEXT SUMMARY` on **stderr** and nothing on stdout, exits 0 whatever it
+lists, and lists every axiom of the checked modules with its full name, an
+unused `Admitted` lemma included (`P.A.unused_admitted`); its other sections
+are `Theory: Set is predicative`, `Theory: Rewrite rules are not allowed`,
+and three lists (type-in-type, unsafe (co)fixpoints, assumed positivity),
+`<none>` or one indented name per line. The gate accepts exactly that form.
+Step 3 compiles one file that requires every module and holds one
+`Redirect "cc-pa-<n>" Print Assumptions <name>.` per `[thm]`, so that each
+output is a file of its own (`cc-pa-<n>.out`). The `[thm]` names, the
+idealization names and the `Require` lines are read by a printer of the
+linter, `bin/cc-lint.sh --model-names DIR`, so the gate and rules C-V1 and
+C-V6 read the model the same way. A step that fails is printed `<step>:
+FAIL <why>`; a failing layout or build stops the script. On the toy of
+§7.3 in a workshop: `MODEL-CHECK PASS`; and `FAIL` for an unused
+`Admitted`, `classic` not named in `IDEALIZATIONS.md` (`PASS` once it is),
+an `Axiom` not named, a stray file, a stray `.vo`, a `Require` of another
+form, an unguarded fixpoint, a `[thm]` stated with `Definition`, and a proof
+that does not compile.
 
 For a Lean model the script is not used in version 1: the Lean gate stays
 what it is.
@@ -829,6 +891,14 @@ whatever SDK the workshop has, and no file of the model pins it. So:
   warning: the model was written with another version than the one re-run.
 - The first half of C-C10 (Frama-C, plane `PROOF`) is unchanged.
 
+*Note, 2026-12-15 (run).* `rocq -print-version` prints `9.2 4.14.2` (Rocq,
+then OCaml); the standard library's version is the opam package of the
+switch, `rocq-stdlib.9.2.0` under `.opam-switch/packages/`. The identity
+line is `Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0`, matched by
+`^Rocq \d+(\.\d+)+ \(OCaml \d+(\.\d+)+\) rocq-stdlib \d+(\.\d+)+$`; a
+library whose version cannot be found prints `rocq-stdlib unknown`, which the
+expression refuses.
+
 An alternative is a new rule id, C-C20, which leaves C-C10 as it is and
 changes the rule count (`cc-driver-impl.md:1486`). Decision D7.
 
@@ -945,6 +1015,25 @@ Qed.
 
 As for Lean, no Rocq build is run on the skeleton by the level-1 tests
 (`CANARIES.md:9`).
+
+*Note, 2026-12-15 (implementation).* The toy compiles on 9.2 as written; the
+twin adds the non-vacuity theorem of I1, `crcOracle_inhabited : inhabited
+(list N -> N)`, and names `crcOracle` in a code span of the home line. The
+twin lives in `skeleton/rocq/`, laid over a copy of the skeleton whose Lean
+model is removed (with `config/auto-wp.json`, the ledger row, record and
+re-run of ADV_SPM.1, and the logs and audit body whose digests follow the
+model), not in `toy-analysis-formal-rocq/` beside it: the records that name
+the model keep their paths. The C-V1 canary "`theorem` cell set to
+`Other.Checksum.accept_sound`" also fails C-V6 (the name no longer matches
+the README's), so the canary sets the cell to `Checksum.accept_sound`,
+which C-V6 still reads as the graded name and the prefix check refuses. The
+C-V6 canary "`accept_sound` stated with `Definition` while graded `[thm]`"
+needed a check Lean does not have: for a Rocq model, a name graded `[thm]`
+that the model declares only otherwise fails C-V6. `model_tool_identity`
+and `model_language` are optional keys of `toe.json` (absent: `lean`,
+`null`), so a profile written before keeps its type check. The C-C0 check
+"for `lean` the reverse" is: a Lean model holds no `_RocqProject` (the
+skeleton's Lean model has no Lake file, so a Lake file is not required).
 
 New rows of `CANARIES.md`:
 

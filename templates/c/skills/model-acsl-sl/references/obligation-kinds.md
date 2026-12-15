@@ -13,7 +13,7 @@ Only a `[thm]` property can be `PROVEN`; a `[def]` is at most `CONFORMS`; an
 `[assumed]` field is `ASSUMED`, never proved of the C.
 
 The model side of each kind, in the model's language, is in
-`references/model-lean.md`.
+`references/model-lean.md` or `references/model-rocq.md`.
 
 ## The comment that names the symbol of the model
 

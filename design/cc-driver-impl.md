@@ -194,6 +194,7 @@ was on intent (`lean-model/pouch-cc7/READINESS.md` §0; `cc7-sl/SKILL.md` §7,
 
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
+             [--model-language lean|rocq]
              [--harness claude|opencode|copilot|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
@@ -219,6 +220,17 @@ was on intent (`lean-model/pouch-cc7/READINESS.md` §0; `cc7-sl/SKILL.md` §7,
 
 Every usage error exits 2 and creates nothing, like the existing ones.
 
+*Note, 2026-12-15.* `--model-language lean|rocq` chooses the language of the
+code-blind model ([`proove-with-rocq.md`](proove-with-rocq.md) §2): valid
+with `--driver cc` only (`--model-language is only valid with --driver cc`,
+exit 2), default `lean`, fixed for the project. With `rocq` the model is a
+Rocq 9.2 development checked by `bin/cc-model-check.sh`; the output gains
+`  model:    rocq (Rocq 9.2, standard library only)` and a `note:` line
+that the Rocq model is experimental (no Rocq session captured), after the
+driver's own note; the README gains a paragraph after `CC_NOTE`; the commit
+summary reads `driver cc, model rocq, harness …`. A Lean project's output
+and README are unchanged.
+
 **Where the checks run.** Inside the function `parse_args()`, with the other
 dependency checks that follow its call of `parser.parse_args(argv)`
 (`auto-wp.py:186-203`), so before the list of missing arguments is computed
@@ -231,6 +243,11 @@ then the default `args.language = "c"` (`auto-wp.py:193-196`).
 manifest records choices (`fips_level` is one, `auto-wp.py:333-334`), and
 under `cc` there is none: the level is fixed and the editions of the texts
 are pinned by `cc-specs/MANIFEST.tsv` (§4).
+
+*Note, 2026-12-15.* One key is added since: `"model_language": "lean"` or
+`"rocq"`, under `cc` only and always written (`proove-with-rocq.md` §2.2).
+An absent key means `lean`: a project generated before the option keeps its
+Lean model, and the scripts and skills read the key at run time.
 
 The output is that of a default C run, with these lines changed or added:
 
@@ -1479,12 +1496,12 @@ The `frama-c-sdk` SDK is rebuilt and published after these changes
 | skills in a Rust project (specified / installed while `creusot-launch` is pending) | 19 / 18 | 22 / 21 |
 | command files in `templates/c/commands/` | 4 | 5 |
 | commands in a C project | 3 | 3 |
-| `*.sh` in `templates/common/tools/bin/` | 1 | 3 |
+| `*.sh` in `templates/common/tools/bin/` | 1 | 3 (4 with `cc-model-check.sh`, 2026-12-15) |
 | `*.sh` in `templates/c/tools/bin/` | 22 | 25 |
-| `*.sh` in the `bin/` of a C project | 23 | 28 |
-| scripts of the driver | — | 5 |
+| `*.sh` in the `bin/` of a C project | 23 | 28 (29 with `cc-model-check.sh`, 2026-12-15) |
+| scripts of the driver | — | 5 (6 with `cc-model-check.sh`, 2026-12-15) |
 | rules of `bin/cc-lint.sh` | — | 43: C-C0 to C-C19 (20), C-O0 to C-O5 (6), C-B0 to C-B7 (8), C-V0 to C-V8 (9) |
-| modes of `bin/cc-lint.sh` | — | 4 lint modes, 6 printers |
+| modes of `bin/cc-lint.sh` | — | 4 lint modes, 6 printers (7 with `--model-names`, 2026-12-15) |
 | prompt files of `cleanroom-sl` | — | 5 |
 | departures from the reference time-loop; override rows | — | 13; 19 |
 

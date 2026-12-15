@@ -83,6 +83,7 @@ right there again.
 
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
+             [--model-language lean|rocq]
              [--harness claude|opencode|copilot|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
@@ -113,6 +114,12 @@ remain gated on the runtime spike ([`design/choose-harness.md`](../design/choose
 
 Local inference (`--local-inference`, `--no-local-inference`) is described
 in [local-inference.md](local-inference.md).
+
+`--model-language lean|rocq`, with `--driver cc` only, chooses the language
+of the code-blind model: `lean` (the default) or `rocq`, Rocq 9.2 with its
+standard library only, checked by `bin/cc-model-check.sh` (experimental: no
+code-blind Rocq session has been captured yet). It is fixed for the project
+([`design/proove-with-rocq.md`](../design/proove-with-rocq.md)).
 
 `--provers all|no-alt-ergo` chooses which provers the project's tools and
 skills use; the default, `all`, is what every project used before the

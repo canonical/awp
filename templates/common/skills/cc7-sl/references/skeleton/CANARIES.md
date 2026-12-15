@@ -105,6 +105,40 @@ row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an
 acknowledgement row; a `VERIFIED` row with `SA#` `-` appended to
 `verdicts.tsv` (an `INFO` of C-V7).
 
+## The Rocq twin
+
+`rocq/` holds the Rocq form of the model and of what names it
+(`design/proove-with-rocq.md` §7.3): `config/auto-wp.json` with
+`model_language` `rocq`; `toy-analysis-formal/` with `_RocqProject` (`-Q
+theories ToyModel`), `theories/Checksum.v` (`crcOracle` a `Parameter`, the
+idealization I1, `accept_sound` closed by `Qed`, the non-vacuity theorem
+`crcOracle_inhabited`), `README.md`, `IDEALIZATIONS.md`, `AUDIT.md`; the
+catalogue, whose cells read `ToyModel.Checksum.accept_sound` and
+`theories/Checksum.v`; `toe.json` with `model_language`,
+`model_tool_identity` and `oracles.model`; `repro/model-identity.txt`; the
+ledger row, record and re-run of ADV_SPM.1 (the output of
+`bin/cc-model-check.sh` on this model in a workshop, Rocq 9.2.0, on
+2026-12-15); and the two barrier logs and the audit body whose digests
+follow the model. A copy of the skeleton with the Lean model removed and
+`rocq/` laid over it passes every lint mode like the skeleton. No Rocq build
+is run by the level-1 tests: the model was compiled and checked by
+`bin/cc-model-check.sh` in a workshop (`MODEL-CHECK PASS`).
+
+| Rule | Edit that must fail (on the Rocq twin) |
+|---|---|
+| C-V1 | the declaration of `accept_sound` put inside a `(* *)` comment; the same inside a comment that holds a string with `*)`; the `theorem` cell set to `Checksum.accept_sound`, which does not start with the module's name `ToyModel.Checksum` (the specification's `Other.Checksum.accept_sound` would also fail C-V6, which no longer reads it as the graded name) |
+| C-V6 | the row of `crcOracle`, graded `[assumed]`, removed; `accept_sound` stated with `Definition` while graded `[thm]` |
+| C-C0 | `model_language` set to `lean` in `toe.json`; `oracles.model` emptied; `model_tool_identity` set to `null`; the Rocq tree under a manifest of `model_language` `lean`; a `_RocqProject` in the Lean tree |
+| C-C10 | `repro/model-identity.txt` with two lines; a line that differs from `toe.json` |
+
+Attested (the log of `model-author-1` set to `HELD`, the head and `toe.json`
+as for the Lean tree): one byte appended to `theories/Checksum.v` fails
+C-C0; `Checksum.vo`, `Checksum.glob` and `.Checksum.aux` added beside it stay
+green (build products); a `stray.vo` with no source, or a `.Checksum.aux` at
+the top of the model, fails C-C0 (the digest differs). A launch record of
+`model-author-1` whose `model-tool:` line names another toolchain is a
+C-C10 warning only.
+
 ## The copy with the former names
 
 The names of step 3 changed on 2026-12-15 (`design/proove-with-rocq.md`

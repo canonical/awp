@@ -406,7 +406,7 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 
 | Rule | Checks |
 |---|---|
-| C-C0 | the layout of *Layout of `PREFIX-cc7/`*; `toe.json` valid, every key with its type, every path it names exists; with a barrier file, the recomputed audit shows no breach and no mismatch; when `cleanroom` is `ATTESTED`, the barrier rules pass and the recomputed head is `HELD`/`TEMPLATE` on the current files; the profile follows the tree and the computed state (`toe-profile.md`, *What the linter checks*): `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing` |
+| C-C0 | the layout of *Layout of `PREFIX-cc7/`*; `toe.json` valid, every key with its type (`model_language` and `model_tool_identity` optional), every path it names exists; with a barrier file, the recomputed audit shows no breach and no mismatch; when `cleanroom` is `ATTESTED`, the barrier rules pass and the recomputed head is `HELD`/`TEMPLATE` on the current files; the profile follows the tree and the computed state (`toe-profile.md`, *What the linter checks*): `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing`, and the model's language (`model_language`, `model_tool_identity`, `oracles.model`) |
 | C-C1 | the scope-honesty statement in the four reports, at its place; not inside an HTML comment or a fenced code block (neither counts, here or for any heading or pinned line the linter reads) |
 | C-C2 | the sections of `READINESS.md`, in order |
 | C-C3 | the sections of `ETR.md`, in order (phase E) |
@@ -416,7 +416,7 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 | C-C7 | the four implications between `verdict`, `bucket` and `attest`; the `Bucket:` line agrees |
 | C-C8 | each record file starts with `# <COMPONENT>`; one record per non-`PENDING` row, with the lines its verdict requires; `Evidence examined: none` exactly on absent-evidence rows |
 | C-C9 | every `evidence_ref` names an existing regular file by a relative path with no `..`; every `Re-run:` names an existing regular file under `repro/`, with no `..` |
-| C-C10 | when any row has plane `PROOF`: a clean `repro/tool-identity.txt`, one line, the identity of the project's prover, equal to `tool_identity`. The form of the line goes with the project's language (`language` of `config/auto-wp.json`; absent, C). For C it is the line of `bin/framac-identity.sh`, `<version> (<codename>)+awp-patches-<12 hex>`; a language with no identity form defined fails the rule |
+| C-C10 | when any row has plane `PROOF`: a clean `repro/tool-identity.txt`, one line, the identity of the project's prover, equal to `tool_identity`. The form of the line goes with the project's language (`language` of `config/auto-wp.json`; absent, C). For C it is the line of `bin/framac-identity.sh`, `<version> (<codename>)+awp-patches-<12 hex>`; a language with no identity form defined fails the rule. Second half, for a Rocq model (`model_language` `rocq`) when any row has plane `MODEL`: `repro/model-identity.txt` holds one line of `bin/cc-model-check.sh --identity`, `Rocq <version> (OCaml <version>) rocq-stdlib <version>`, equal to `model_tool_identity`; a launch record of the model's author whose `model-tool:` line differs is a warning |
 | C-C11 | the plane rules on `PASS` rows; `BEYOND-HIGH` only in AVA_VAN.5 |
 | C-C12 | section 6 of `ETR.md` equals the computed roll-up, with exactly one counts line and one `Overall verdict:` line (phase E) |
 | C-C13 | the annotation of a capped component names its computed ids (phase E) |

@@ -34,6 +34,18 @@ under that version.
   `docs/provers.md` (`design/auto-wp.md` §4.2.3; `make test-provers`).
   The script of that measurement is `tests/c/provers-measure.sh`; its gzip
   rows used units of a kept campaign that are not in the repository.
+- `cc` driver: `auto-wp.py --model-language lean|rocq` (phase 2 of
+  `design/proove-with-rocq.md`). With `rocq` the code-blind model is a Rocq
+  9.2 development (`_RocqProject`, `theories/`), and the new
+  `bin/cc-model-check.sh` is its gate: a build from the sources in an empty
+  directory, `Print Assumptions` on every `[thm]` and `rocqchk`, accepting
+  no axiom but the idealizations of `IDEALIZATIONS.md`. The manifest key
+  `model_language` (absent: `lean`), the `toe.json` keys `model_language`
+  and `model_tool_identity`, the second half of rule C-C10
+  (`repro/model-identity.txt`), the Rocq readers of rules C-V1 and C-V6 and
+  of `--audit`, and a Rocq twin of the skeleton with its canaries.
+  Experimental: the code-blind Rocq sessions come with phase 3, and none has
+  been captured.
 
 ### Changed
 
