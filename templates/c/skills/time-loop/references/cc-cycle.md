@@ -34,7 +34,7 @@ rewritten when the stage changes, and, once it happened, a line
   loop changes the model. With an adopted model there is no stage 0.
 - **Stage 1: drive the enforcement to its DONE.** One targeted `/cc XXX
   XXX-analysis --from=enforce --to=enforce S` continue cycle at a time, as a
-  sub-agent, until the DONE of `lean-acsl-monitoring`, which is an exit
+  sub-agent, until the DONE of `model-acsl-monitoring`, which is an exit
   status and not a statement of the agent. On re-entry from stage 3, stage 1
   is a regression pass plus whatever stage 3 unblocked.
 - **Stage 2: the evaluation.** Run `/cc XXX XXX-analysis --from=evaluate S`
@@ -90,7 +90,7 @@ rewritten when the stage changes, and, once it happened, a line
   `bin/cc-lint.sh --overlay XXX-analysis-acsl --model XXX-analysis-formal`
   gives the lines; of its failures only `C-V5 catalogue T<n>: OPEN` is
   unfinished work, every other one is an inconsistency
-  (`lean-acsl-monitoring`, *The record of enforcement*);
+  (`model-acsl-monitoring`, *The record of enforcement*);
 - the overlay is faithful to the pristine tree: `bin/cc-baseline-verify.sh
   XXX-analysis`;
 - the push guard is in place: `bin/cc-pre-push.sh --check`;

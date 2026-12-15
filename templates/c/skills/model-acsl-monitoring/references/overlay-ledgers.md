@@ -13,10 +13,10 @@ id	theorem	module	grade	kind	unit	status	tcb	phi	evidence
 | Column | Values |
 |---|---|
 | `id` | `T<n>`, unique |
-| `theorem` | the qualified Lean name in `PREFIX-formal/` |
-| `module` | the `.lean` file that declares it, relative to `PREFIX-formal/`. A promotion of the model reopens rows by module and rewrites this cell (`cleanroom-sl/references/barrier.md`); rule C-V1 checks it |
+| `theorem` | the qualified name of the symbol in `PREFIX-formal/` (`model-acsl-sl/references/model-lean.md`) |
+| `module` | the file of the model that declares it, relative to `PREFIX-formal/`. A promotion of the model reopens rows by module and rewrites this cell (`cleanroom-sl/references/barrier.md`); rule C-V1 checks it |
 | `grade` | `thm`, `def` or `assumed` |
-| `kind` | `K1` to `K6` (`lean-acsl-sl/references/obligation-kinds.md`) |
+| `kind` | `K1` to `K6` (`model-acsl-sl/references/obligation-kinds.md`) |
 | `unit` | the translation unit, relative to `DIR/`; `-` for `K6` |
 | `status` | `OPEN`, or a terminal status of the table below |
 | `tcb` | the ids of `tcb.tsv` the row relies on, space-separated, or `-` |
@@ -101,18 +101,19 @@ procedure that removes it, never commented out.
 ## Rules of `bin/cc-lint.sh --overlay`
 
 `bin/cc-lint.sh --overlay PREFIX-acsl [--model PREFIX-formal]` reads the
-three ledgers, with `--model` the `.lean` files and the `README.md` of the
+three ledgers, with `--model` the files of the model (the `.lean` files of a
+Lean model, the `.v` files under `theories/` of a Rocq model) and the `README.md` of the
 model, and `PREFIX-cc7/toe.json` when it exists.
 
 | Rule | Checks | Severity |
 |---|---|---|
 | C-V0 | the three files exist with their headers and cell counts | FAIL, precondition |
-| C-V1 | vocabulary and ids: the enumerations of the two ledgers; unique ids; the `verdict` values of `verdicts.tsv`. With `--model`: the file of each `module` cell exists and declares the row's theorem, that is, holds a line where `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`, `instance`, `axiom` or `opaque`, possibly after modifiers and attributes, is followed by the last component of the name, outside a Lean comment. When several files declare it, the recorded one is kept if it is one of them, otherwise the first under `LC_ALL=C` | FAIL |
+| C-V1 | vocabulary and ids: the enumerations of the two ledgers; unique ids; the `verdict` values of `verdicts.tsv`. With `--model`: the file of each `module` cell exists and declares the row's theorem, that is, holds a line where `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`, `instance`, `axiom` or `opaque`, possibly after modifiers and attributes, is followed by the last component of the name, outside a Lean comment. When several files declare it, the recorded one is kept if it is one of them, otherwise the first under `LC_ALL=C`. For a Rocq model (`model_language` `rocq`): the `module` cell is `theories/….v`; the file declares the name by a sentence that starts a line with one of the keywords of `model-acsl-sl/references/model-rocq.md` (after attributes and `Local`, `Global`, `Polymorphic`, `Monomorphic`, `Program`), outside a `(* *)` comment, a `Module` (also `Module Type`, `Module Import`, `Module Export`) adding its name until its `End`, a `Section` adding none; and the `theorem` cell starts with the module's name, `<Root>` of `_RocqProject` then the path under `theories/` | FAIL |
 | C-V2 | grade caps: each terminal status only for the grades and kinds the status table allows; a `PROVEN` or `CONFORMS` row has `phi` other than `-` | FAIL |
 | C-V3 | trust: every id in a `tcb` cell is a row of `tcb.tsv`; every `ASSUMED` row and every `K3` row names at least one | FAIL |
 | C-V4 | evidence: every terminal row has an `evidence` path that names a regular file of the project (relative, no `..`; the part before a `#` is the file), and so has an `OPEN` row whose `evidence` is not `-`; every `PROVEN` or `CONFORMS` row is named in the `SA#` cell of at least one row of `verdicts.tsv`, and every row that names it is `VERIFIED` | FAIL |
 | C-V5 | done: the catalogue has at least one row and no row is `OPEN`; the counts of `OPEN` rows and of `LOOP-DISCHARGEABLE` items are reported | FAIL for an empty catalogue or an `OPEN` row, INFO for the counts |
-| C-V6 | coverage, with `--model`: every name `README.md` of the model grades `[thm]` or `[assumed]`, and the model declares, has a catalogue row; a row of grade `thm` or `assumed` names a property graded so, and a row whose name is graded has that grade (*What must have a row*). A missing `README.md`, or one that grades no such name, fails. Not run on an empty catalogue, which C-V5 fails | FAIL; INFO for the counts, and for the `[def]` names without a row |
+| C-V6 | coverage, with `--model`: every name `README.md` of the model grades `[thm]` or `[assumed]`, and the model declares, has a catalogue row (for a Rocq model a theorem is a sentence of `Theorem`, `Lemma`, `Fact`, `Remark`, `Corollary`, `Proposition` or `Property` closed by `Qed`, and a name graded `[thm]` that the model declares only otherwise fails); a row of grade `thm` or `assumed` names a property graded so, and a row whose name is graded has that grade (*What must have a row*). A missing `README.md`, or one that grades no such name, fails. Not run on an empty catalogue, which C-V5 fails | FAIL; INFO for the counts, and for the `[def]` names without a row |
 | C-V7 | the working ledger names the record: every id in an `SA#` cell of `verdicts.tsv` is a row of the catalogue. An `OPEN` row with evidence `-` whose naming verdict rows are all `VERIFIED` is reported, and so is the count of `VERIFIED` rows that bear no catalogue id. Not run on an empty catalogue | FAIL; WARN for the `OPEN` row; INFO for the count |
 | C-V8 | the profile follows the overlay: when `DIR` is `PREFIX-acsl` and `PREFIX-cc7/toe.json` exists, the profile checks of rule C-C0 (`config/skills/cc7-sl/references/toe-profile.md`, *What the linter checks*) pass: `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing` | FAIL |
 
@@ -127,7 +128,7 @@ A format is changed here and in `bin/cc-lint.sh` together.
 
 ## DONE
 
-`lean-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay PREFIX-acsl
+`model-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay PREFIX-acsl
 --model PREFIX-formal` exits 0 (in particular no catalogue row is `OPEN`),
 `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits 0
 and no open gap document is addressed to it. The state is computed, not
@@ -153,7 +154,8 @@ written by the Pouch campaign (2026-12): the Phase-0 audit copies
 `phi-canary.py` and `tcb-check.py` into `PREFIX-acsl/scripts/`, where each
 finds the overlay as the parent of `scripts/` and the model as
 `PREFIX-formal/` beside it. The copy of `phi-canary.py` **replaces its
-`CASES`** with contracts that mirror the TOE's own Lean statements; the
+`CASES`** with contracts that mirror the TOE's own statements of the model
+(the shipped ones show their statement in the model's language, Lean or Rocq); the
 shipped cases are placeholders, which an auditor who has seen this file would
 recognize. `phi-canary.py make` runs `$FRAMA_C` (default `frama-c`; use the
 overlay's `verify.sh` wrapper when the patched build is not first on
@@ -165,8 +167,9 @@ overlay's `verify.sh` wrapper when the patched build is not first on
   nothing). Exit 0, 1 on a finding, 2 when the overlay or the ledger is
   missing.
 - `phi-canary.py check <unit>...` — the mechanical half of Gate Φ: P1 every
-  assumed or ensured clause carries a `// lean:` or `// tcb:` comment, P2
-  every `lean:` name is declared by the model, P3 every `tcb:` id is a row,
+  assumed or ensured clause carries a `// model:` or `// tcb:` comment (the
+  former tag `// lean:` is read too), P2 every `model:` name is declared by
+  the model, P3 every `tcb:` id is a row,
   P4 every catalogue row of the unit is cited. `make <outdir>` builds the
   shuffled packet and its key; `score <outdir> <flags.tsv>` passes only when
   the auditor flagged exactly the seeds.
@@ -174,7 +177,7 @@ overlay's `verify.sh` wrapper when the patched build is not first on
 What each must do, whatever the copy becomes:
 
 - **The Gate Φ canary.** It seeds at least three contracts that are green
-  under WP and mis-transcribed from their Lean statement (a dropped
+  under WP and mis-transcribed from their statement in the model (a dropped
   hypothesis, a weakened operator, a swapped conclusion), and at least three
   clean controls, then runs the fidelity auditor on them. It fails unless the
   auditor flags exactly the seeded ones: a missed seed means the auditor

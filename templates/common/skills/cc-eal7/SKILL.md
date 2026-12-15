@@ -118,7 +118,7 @@ component, required evidence, evidence present, verdict.
 
 ASE_INT.1, ASE_CCL.1, ASE_SPD.1, ASE_OBJ.2, ASE_ECD.1, ASE_REQ.2, ASE_TSS.1. Every
 other verdict depends on a sound ST. At EAL7 the SFRs must be precise enough to be
-stated in Lean (ADV_SPM.1): vague SFRs are the common root cause of failure.
+stated in the model's language (ADV_SPM.1): vague SFRs are the common root cause of failure.
 
 ### Step 3 — ADV, AGD, ALC, in dependency order
 
@@ -127,7 +127,8 @@ Follow `references/dependencies-eal7.tsv`. What distinguishes EAL7:
 - **ADV_SPM.1**: a formal model of the policies the TSF enforces, with formal
   proofs of their properties and a correspondence to the functional specification.
   Check the proofs, not their presence: are the proved properties the SFR-relevant
-  ones, are the hypotheses justified? Re-run `lake build` and `#print axioms`.
+  ones, are the hypotheses justified? Re-run the model oracle of `toe.json` (`oracles.model`:
+  `lake build` and `#print axioms` for Lean, `bin/cc-model-check.sh` for Rocq).
 - **ADV_FSP.6**: every TSFI in a formal style with explanatory text, all error
   messages accounted for, the SFRs traced to TSFIs (derived methods).
 - **ADV_TDS.6**: subsystems and modules described semiformally, the subsystems
@@ -187,8 +188,9 @@ file; do not restate a format here or anywhere else.
 ## 4. Judgment guidance
 
 - **Formal means formal.** At EAL7 "formal" means mathematical semantics with the
-  proof obligations discharged; here, Lean 4 theorems that build without `sorry`
-  and whose `#print axioms` shows only the allowed axioms, and WP proofs re-run under
+  proof obligations discharged; here, theorems of the model that build without `sorry`
+  or `Admitted` and rest only on the allowed axioms (Lean: `#print axioms`; Rocq:
+  `bin/cc-model-check.sh`, no axiom but the idealizations), and WP proofs re-run under
   the identified Frama-C. A rigorous English argument is semiformal at best: mark
   the gap.
 - **Dependencies are normative.** A component cannot be PASS while a dependency is

@@ -28,7 +28,7 @@ H1, H2, H3.1, H4, H5, H6 and H7 are not decided.
 - R-DERIVED — - — four components were evaluated with methods no scheme approved.
 - R-BLIND — - — the code-blind actors are blind in context only.
 - R-ST — - — the ST and SPM authors were kept from the C by instruction only.
-- R-PHI — - — the fidelity of the ACSL to the Lean is not machine-checked and no human accepted it.
+- R-PHI — - — the fidelity of the ACSL to the model is not machine-checked and no human accepted it.
 
 ## E. Routed work
 

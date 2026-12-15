@@ -1,0 +1,6 @@
+{
+  "language": "c",
+  "driver": "cc",
+  "harness": "claude",
+  "model_language": "rocq"
+}

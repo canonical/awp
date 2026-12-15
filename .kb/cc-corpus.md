@@ -447,6 +447,72 @@ Decided by the user on 2026-12-12; before, an architecture of origin
   (`human:Ann`) with `H2` left `PENDING`, so its evaluation mode prints
   one C-C17 warning and cap `H2` stays (the C-C13 canary needs that cap).
 
+## A Rocq model role
+
+`--model-language rocq` (design/proove-with-rocq.md; barrier.md, *A Rocq
+model role*). What a run in a workshop settled on 2026-12-15 (Rocq 9.2.0,
+bubblewrap 0.9.0), and must not be undone without a new run:
+
+- The switch of the `rocq` SDK is built at `/opt/rocq`, a link to the SDK,
+  and `rocq -where` names `/opt/rocq/opam/rocq/lib/coq`: the sandbox binds
+  the switch at its real path and recreates the links among the ancestors
+  of the name `PATH` gives (`program_files(..., ancestors=True)`), for the
+  Rocq programs only, so the Lean sandbox's arguments are unchanged.
+  `rocq compile` needs no variable; none is passed (`ROCQ_NEVER_PASSED`).
+- `rocq compile` loads `~/.coqrc` (seen) and probes `~/.config/coq/coqrc`,
+  their `.9.2` forms and `~/.local/share/coq`: `ROCQ_USER_FILES`.
+- `Load` reads a file outside the stage at compile time, and in the
+  sandbox it is not found (`test_T22_rocq_compile_time_code_in_the_sandbox`,
+  run in the workshop). `Add LoadPath` and `Add ML Path` are gone in 9.2.
+- **A compile can start or load a program** (independent check, same day;
+  never write "no command runs a process" again): `Extraction TestCompile`
+  starts the switch's `ocamlfind ocamlc`; `Declare ML Module` loads an
+  OCaml library of the switch, and one from a directory of `OCAMLPATH` ran
+  a process; `psatz` would start `csdp` (not installed). `Redirect`,
+  `Print Universes "<f>"` and extraction write files; `Separate
+  Extraction`, `nia` (`.nia.cache`) and `psatz` (`.csdp.cache`) write in
+  the directory of the compile, the stage root, which `collect` counts as a
+  change. No connection was seen. Each is a row of the test above; a new
+  command found is a new row, never a rule that relaxes `R-SANDBOX`.
+- `rocqchk -o` prints its summary on stderr; `bin/cc-model-check.sh` reads
+  it there and accepts only the form 9.2 prints. An idealization name that
+  matches two axioms of the summary fails it (`X.crcOracle` beside
+  `X.Evil.crcOracle`). The gate runs Rocq with `PATH`, `LANG` and an empty
+  `HOME` of its own: the caller's `~/.coqrc` ran inside it before.
+- Without `XDG_DATA_DIRS` (never passed) Rocq looks for libraries in the
+  switch and `$HOME/.local/share/coq` only, not `/usr/share/coq` (`strace`
+  in the sandbox).
+- Build products: `X.vo`, `X.glob`, `.X.aux` beside `X.v`, never `.vos`;
+  `build_product` in both scripts, **in a Rocq project only**: a Lean
+  model's digest counts an `x.glob` beside an `x.v` as before
+  (`test_T17_lean_digests_keep_build_product_names`). A product with no
+  source is a file. In the stage comparison a Rocq role has no `.lake/` or
+  `lake-manifest.json` exemption, and a product is its own only as a
+  regular file under `model/theories/` or `previous/theories/`.
+- The module reader (`rocq_decls`) follows Rocq: `Module Type`, `Module
+  Import`, `Module Export` open the name that follows, `End N` anywhere on
+  a line closes `N`; a module alias opens nothing. `From Root Require B`
+  resolves like Rocq (exact name first, else one suffix match).
+
+No Rocq session of a harness was captured: the lists of the log (events,
+keys) are the Lean captures'. Capture before trusting (`tests/fixtures/
+cc-actor-workshop-rocq/README.md` holds the procedure).
+
+## The names of step 3, and the campaigns that keep the former ones
+
+Renamed on 2026-12-15 (phase 1 of `design/proove-with-rocq.md`, so that a
+Rocq model fits): `lean-acsl-sl` and `lean-acsl-monitoring` are
+`model-acsl-sl` and `model-acsl-monitoring`, the plane `LEAN` is `MODEL`,
+`oracles.lean` is `oracles.model`, the clause tag `// lean:` is `// model:`.
+Unlike the rename of `WP` to `PROOF`, the former names stay readable:
+`legacy_toe` of `cc-lint.sh` reads a campaign whose `toe.json` lists its
+model oracles under `lean`, and not under `model`, with the former names
+and only those (`test_T17_former_names_still_lint`). Never accept both sets
+in one campaign: the canary with a row of plane `LEAN` must keep failing on
+the skeleton. The barrier log of a Lean session keeps its text byte for
+byte, so the role constant was renamed (`MODEL_ROLES`) but the words "a Lean
+role" in the `not-attested:` note of `R-SANDBOX` were not.
+
 ## A new edition
 
 A new revision of CC or CEM is a new manifest row set, a new denominator

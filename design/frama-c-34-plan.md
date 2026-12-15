@@ -707,6 +707,25 @@ licence files. In a project generated from the branch, in that workshop,
 (exit 0), and the toolchain checks of `frama-c-launch` (§0 recipe) pass.
 arm64 is built, not tested in a workshop (no arm64 host).
 
+**The SDK to upload (rebuilt after #51, which changed `apply.sh` and so the
+stamp):** `sdks.yml` run **49513607698**, from `frama-c-34` at `f9276e7`,
+the four platforms, success:
+
+```
+d5f21749670acd466de363a679460c217574c75b05c05ae1dd6178c8b167b56d  frama-c-sdk_amd64_ubuntu@24.04.sdk
+cd738372894542ed7e4899ad5da6e588ade5016f4b951feb2768de0f3add86c3  frama-c-sdk_amd64_ubuntu@26.04.sdk
+398798fb0b1c04ce5b0e89f97e0db42039afb6a5fa1a99f5381e7d1ce9f10518  frama-c-sdk_arm64_ubuntu@24.04.sdk
+125edfc0dd16544a99d8b86dd41ce77f7b003625e15d80e66a87995f8a19c55c  frama-c-sdk_arm64_ubuntu@26.04.sdk
+```
+
+`sdks/test-sdk.sh frama-c-sdk` on its amd64 `ubuntu@24.04` SDK, in a
+workshop: **6/6**; in that workshop `bin/framac-identity.sh` of the
+branch's templates prints `34.0 (Selenium)+awp-patches-688e8bd0165a`
+(exit 0). `sdks/frama-c-sdk/tests/run.sh`: 58/58 on the SDK of the fix
+branch (run 49501665956), whose SDK content is the same. Run 49444977796
+(above) is superseded: its stamp `ae6f54a45c6c…` is that of the old
+`apply.sh`.
+
 **The proof rate** (§5 step 8.3): `docs/provers.md`, "Frama-C 34.0 against
 32.1". Same goal counts on the four units; 34.0 proves two goals more
 (`typed_lemma_lor16` of `unzip.c`, `typed_getbits_ensures_2` of `unlzh.c`)
@@ -788,7 +807,7 @@ the campaign allows it:
 ```
 
 **Then the switch:** merge the final pull request; upload the four 34.0
-`.sdk` of the CI run named in it (`bin/download-sdk-from-github.sh
+`.sdk` of the CI run named in it (49513607698) (`bin/download-sdk-from-github.sh
 RUN_ID`, then `sdkcraft upload <file>.sdk --release latest/edge`, and
 `34/edge` if a `34` track is wanted); a release with `CHANGELOG.md`.
 

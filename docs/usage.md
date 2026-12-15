@@ -83,6 +83,7 @@ right there again.
 
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
+             [--model-language lean|rocq]
              [--harness claude|opencode|copilot|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
@@ -113,6 +114,12 @@ remain gated on the runtime spike ([`design/choose-harness.md`](../design/choose
 
 Local inference (`--local-inference`, `--no-local-inference`) is described
 in [local-inference.md](local-inference.md).
+
+`--model-language lean|rocq`, with `--driver cc` only, chooses the language
+of the code-blind model: `lean` (the default) or `rocq`, Rocq 9.2 with its
+standard library only, checked by `bin/cc-model-check.sh` (experimental: no
+code-blind Rocq session has been captured yet). It is fixed for the project
+([`design/proove-with-rocq.md`](../design/proove-with-rocq.md)).
 
 `--provers all|no-alt-ergo` chooses which provers the project's tools and
 skills use; the default, `all`, is what every project used before the
@@ -226,6 +233,23 @@ harness must reach its provider
 `universal-ctags` for the function list of phase 1, and `poppler-utils`
 (`pdftotext`) for `cc-specs/import-cc-specs.py`;
 `bin/cc-actor.sh sandbox model-author` says whether the sandbox works there.
+
+With `--model-language rocq` the code-blind model is a Rocq 9.2
+development (`_RocqProject`, `theories/`, the standard library only) instead
+of a Lean one; everything else of the driver is the same. The two model
+sessions get Rocq prompts, the `rocq` skill and a shell opened for `rocq
+compile`, `rocq dep` and `rocqchk` only (never `coqc`: a workshop also has
+the Coq 8.20.1 of Frama-C), no proof server, and a sandbox that holds the
+switch of the `rocq` SDK. The model's gate is `bin/cc-model-check.sh
+PREFIX-formal`: it compiles the sources in an empty directory, runs `Print
+Assumptions` on every `[thm]` and `rocqchk`, and accepts no axiom but the
+idealizations of `IDEALIZATIONS.md` (a logical axiom of the standard library
+only as one, with a human decision). The evaluation re-runs it and records
+the toolchain's identity in `repro/model-identity.txt`. This is
+experimental: no Rocq session has been captured yet
+([`design/proove-with-rocq.md`](../design/proove-with-rocq.md)). The names
+of step 3 no longer say Lean (`model-acsl-sl`, plane `MODEL`,
+`oracles.model`, `// model:`); a campaign started before keeps its names.
 
 ```sh
 cc-specs/import-cc-specs.py --download    # the six CC:2022 PDFs, after asking; keeps their text
