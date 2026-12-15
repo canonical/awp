@@ -243,8 +243,9 @@ the Coq 8.20.1 of Frama-C), no proof server, and a sandbox that holds the
 switch of the `rocq` SDK. The model's gate is `bin/cc-model-check.sh
 PREFIX-formal`: it compiles the sources in an empty directory, runs `Print
 Assumptions` on every `[thm]` and `rocqchk`, and accepts no axiom but the
-idealizations of `IDEALIZATIONS.md` (a logical axiom of the standard library
-only as one, with a human decision). The evaluation re-runs it and records
+idealizations of `IDEALIZATIONS.md`, each the one declaration of the model
+its name resolves to (a logical axiom of the standard library only as one,
+with a human decision). The evaluation re-runs it and records
 the toolchain's identity in `repro/model-identity.txt`. This is
 experimental: no Rocq session has been captured yet
 ([`design/proove-with-rocq.md`](../design/proove-with-rocq.md)). The names
