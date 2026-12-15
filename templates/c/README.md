@@ -56,7 +56,7 @@ prints the command that fixes it. Without it, a missing revision stops the
 launch late with `"<SDK>" SDK: Revision not found`.
 
 `workshop launch` reads `.workshop/autowp.yaml`, creates an LXD container
-named `autowp`, installs the SDKs it lists (Frama-C 32.1 with WP, macsl,
+named `autowp`, installs the SDKs it lists (Frama-C 34.0 with WP, macsl,
 Why3, Coq 8.20.1 for WP, Alt-Ergo and Z3; Rocq 9.2; Lean 4 with elan, Lake
 and lean-lsp-mcp) and this project's own apt packages
 (`.workshop/autowp-packages/`), then mounts `{{DIR}}` at `/project`. It
@@ -362,7 +362,7 @@ without a container. The agent then acts with all your rights.
   `bin/fetch-sources.sh` downloads (or, in a workshop, links) the rest. The
   one exception is the fallback of B, step 1: building an arm64 SDK in the
   VM, should a published one fail, takes a clone of the auto-wp repository.
-- **In the container:** {{HARNESS}} (see step 2) and Frama-C 32.1
+- **In the container:** {{HARNESS}} (see step 2) and Frama-C 34.0
   with WP and the provers in the `framac-coq8` opam switch. With A and B the
   switch is the one the `frama-c-sdk` SDK ships, read-only under
   `/opt/frama-c-sdk`, with `frama-c`, `why3`, `alt-ergo` and `z3` on `PATH`
@@ -405,7 +405,7 @@ without a container. The agent then acts with all your rights.
 - The data those scripts and skills read: the Frama-C patches
   (`frama-c-patches/`), the gold corpus (`framac-gold/`) and `no-ceiling.md`.
 - `bin/fetch-sources.sh` downloads the two trees too large to ship here:
-  `framac-src/` (Frama-C 32.1, the release archive, with `frama-c-patches/` applied) and
+  `framac-src/` (Frama-C 34.0, the release archive, with `frama-c-patches/` applied) and
   `macsl/` (the macsl plugin, from GitHub at a fixed commit). In a workshop
   it links `framac-src/` to the SDK's copy instead. `.gitignore` keeps
   both, and `.workshop.lock`, out of the project history.

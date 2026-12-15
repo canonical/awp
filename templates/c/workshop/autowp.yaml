@@ -7,9 +7,10 @@ name: autowp
 base: ubuntu@24.04      # or ubuntu@26.04; the SDKs are built for both
 sdks:
   # From the SDK Store. latest/edge is where auto-wp's builds are released
-  # first; change the channel to a stable one (for example 32/stable for
-  # frama-c-sdk) when it exists, then `workshop refresh`.
-  - name: frama-c-sdk            # Frama-C 32.1 with WP, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3
+  # first; change the channel to a stable one when it exists, then
+  # `workshop refresh`. A project generated before the move to Frama-C 34.0
+  # uses 32/stable for frama-c-sdk (the 32.1 SDK), since its patches are 32.1's.
+  - name: frama-c-sdk            # Frama-C 34.0 with WP, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3
     channel: latest/edge
   - name: rocq                   # Rocq 9.2, for the rocq skill
     channel: latest/edge

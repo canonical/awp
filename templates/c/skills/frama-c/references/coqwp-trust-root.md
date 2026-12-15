@@ -5,6 +5,10 @@ proof **rests on**: WP's Coq *realization library* `coqwp`, the TCB of every
 `-wp-prover coq` green. Distilled & **verified** from vendoring + hardening it
 end-to-end on **Frama-C 32.1 / Why3 1.8.2 / Coq 8.20.1** (the `framac-coq8` switch).
 
+> Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0. The installed share
+> layout (`<share>/wp/coqwp/`) is unchanged in 34.0; in the source tree, `src/plugins/wp/share/`
+> became `plugins/wp/share/` (full mapping: `../../frama-c-internals/SKILL.md`).
+
 ## 1. What `coqwp` is, and why it is the TCB
 
 `-wp-prover coq` does **not** `Require` a precompiled library — it **inlines** WP's

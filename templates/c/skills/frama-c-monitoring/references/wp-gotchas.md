@@ -37,7 +37,7 @@ the two confirmed WP defects are in `getting-better/`.
   from the Coq "isolate a named lemma" idiom — here you isolate a *driver*, not a lemma.
 
 ## Provers, Coq, replay (see `../../frama-c/references/coq-escalation.md` for the full workflow)
-- Prover name for Coq is lowercase `coq` (from `frama-c -wp-detect`); matched toolchain is the
+- Prover name for Coq is lowercase `coq` (from `frama-c -wp-list-provers`); matched toolchain is the
   `framac-coq8` switch (Coq 8.20.1, not Rocq 9.x).
 - **SMT cache masks new Coq scripts** → replay with `-wp-cache none`/`replay`, not a plain run.
 - **Multi-prover scheduling can mask the Coq verdict** — discharge lemmas with `-wp-prover coq`

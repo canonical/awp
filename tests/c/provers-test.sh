@@ -8,7 +8,7 @@
 #
 # W.1, W.2  the project is generated with --provers no-alt-ergo and launched
 # PV.1  bin/framac-provers.sh prints z3,coq in the workshop, and
-#       `frama-c -wp-detect` still lists Alt-Ergo, Z3 and Coq (the SDK is unchanged)
+#       `frama-c -wp-list-provers` still lists Alt-Ergo, Z3 and Coq (the SDK is unchanged)
 # PV.2  tests/e2e/sum.c is proved with the project's list (bin/framac-smoke.sh),
 #       and no goal of that run is closed by Alt-Ergo
 # PV.3  the same unit under AUTOWP_PROVERS=alt-ergo,z3 is proved too
@@ -49,13 +49,13 @@ bin/framac-provers.sh
 SH
 )
 detect=$(in_ws <<'SH' || true
-frama-c -wp-detect 2>&1
+frama-c -wp-list-provers 2>&1
 SH
 )
 if [ "$list" = "z3,coq" ] && grep -qi 'alt-ergo' <<<"$detect" && grep -qi 'z3' <<<"$detect" && grep -qi 'coq' <<<"$detect"; then
     pass PV.1
 else
-    fail PV.1 "bin/framac-provers.sh printed '$list' (expected z3,coq), or -wp-detect lacks a prover: $(tr '\n' ' ' <<<"$detect")"
+    fail PV.1 "bin/framac-provers.sh printed '$list' (expected z3,coq), or -wp-list-provers lacks a prover: $(tr '\n' ' ' <<<"$detect")"
 fi
 
 # --- PV.2, PV.3 -----------------------------------------------------------------

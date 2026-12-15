@@ -18,7 +18,7 @@
     },
     {
       "id": "framac_ceiling",
-      "name": "Frama-C 32.1 capability ceiling (WP/ACSL + sound cbits/why3 + patched frontend)",
+      "name": "Frama-C 34.0 capability ceiling (WP/ACSL + sound cbits/why3 + patched frontend)",
       "type": "soft_authority",
       "provenance": "exogenous",
       "produced_by": null,

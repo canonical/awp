@@ -7097,7 +7097,7 @@ class TestProverList(unittest.TestCase):
             self.assertEqual(self.wp_commands_without_prover(f"```\n{ok}\n```\n"), [], ok)
         self.assertEqual(self.wp_commands_without_prover(was.replace("  linux/", '  -wp-prover "$(bin/framac-provers.sh)" \\\n  linux/')), [])
         # Not commands to run as written: prose, an abbreviation, another plugin.
-        for ok in ("frama-c -wp f.c\n", "```\nframa-c -wp ... harness/good.c\n```\n", "```\nframa-c -wp-detect\n```\n",
+        for ok in ("frama-c -wp f.c\n", "```\nframa-c -wp ... harness/good.c\n```\n", "```\nframa-c -wp-list-provers\n```\n",
                    "```\nstage 1  agent framac-sl -> annotate + frama-c -wp -wp-rte\n```\n"):
             self.assertEqual(self.wp_commands_without_prover(ok), [], ok)
 

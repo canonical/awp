@@ -15,9 +15,9 @@ the [README](../README.md).
   `src:ISO24759:…` citations are accepted but not verified (F-C12 INFO)
   ([`specs/README.md`](../specs/README.md)).
 - **Frama-C runs patched.** `templates/c/tools/frama-c-patches/` carries
-  local fixes to Frama-C 32.1, three of them (0009 to 0011) for WP
-  soundness. None has been submitted upstream yet; a draft report for each,
-  with a reproducer run on the stock Frama-C 32.1, is in
+  local fixes to Frama-C 34.0 (ported from 32.1), three of them (0009 to
+  0011) for WP soundness. None has been submitted upstream yet; a draft
+  report for each, with a reproducer run on the stock Frama-C 32.1, is in
   [`design/frama-c-upstream/`](../design/frama-c-upstream/README.md). A
   proof that depends on one of them depends on an unreviewed patch.
 - **WP carries an unproved axiom of ours.** The patch

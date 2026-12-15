@@ -62,7 +62,7 @@ note "step 1: packages"
 autowp_exec_root "$BASE" bash -c 'export DEBIAN_FRONTEND=noninteractive
     apt-get update -q
     apt-get install -y -q git python3 tmux curl bubblewrap universal-ctags poppler-utils opam build-essential pkg-config \
-        libgtk-3-dev libgraphviz-dev graphviz libgtksourceview-3.0-dev \
+        libgraphviz-dev graphviz \
         bear \
         autoconf automake autopoint gettext bison flex libtool \
         libdevmapper-dev libfreetype-dev libfuse3-dev liblzma-dev fonts-unifont \
@@ -85,19 +85,20 @@ else
     note "step 3: framac-coq8 toolchain (hours)"
     autowp_exec_user "$BASE" 'set -euo pipefail
         opam init --disable-sandboxing -y --bare
-        opam switch create framac-coq8 ocaml-base-compiler.4.14.2 -y
+        opam switch create framac-coq8 ocaml-base-compiler.5.4.1 -y
         eval "$(opam env --switch=framac-coq8 --set-switch)"
         # Coq before Why3, Coq pinned to 8.20 (plain `coq` is Rocq 9.x now)
         # pinned: a plain install is upgraded to Coq 9.x when alt-ergo upgrades dune
         opam pin add -y coq 8.20.1
-        opam install -y "why3>=1.8.0" "why3<1.9" "why3-coq>=1.8.0" "why3-coq<1.9" alt-ergo z3
+        opam install -y "why3>=1.8.2" "why3<1.9" "why3-coq>=1.8.2" "why3-coq<1.9" alt-ergo.2.6.4 z3
         why3 config detect
         test -f "$(why3 --print-libdir)/coq/BuiltIn.vo"
         opam install -y yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind dune
-        # opam frama-c only for the dependency base; the binary run is the patched build
-        opam install -y --deps-only frama-c.32.1
         ~/toolchain/bin/fetch-sources.sh # framac-src/ with frama-c-patches/ applied, macsl/
         cd ~/toolchain/framac-src
+        # opam has no frama-c.34.0: the dependencies come from the opam file of
+        # the unpacked release tree; the binary run is the patched build
+        opam install -y --deps-only ./
         dune build @install
         dune install --prefix "$(opam var prefix)" frama-c frama-c-wp frama-c-rtegen \
             frama-c-region frama-c-server qed
@@ -105,10 +106,10 @@ else
         # (the tool-identity gate of the cc driver; checked by C3.I).
         cp .awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"'
     ver=$(autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"; frama-c -version')
-    detect=$(autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"; frama-c -wp-detect 2>&1')
-    case "$ver" in 32.1*) pass C-prov.3-version ;; *) fail C-prov.3-version "frama-c -version: $ver" ;; esac
+    detect=$(autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"; frama-c -wp-list-provers 2>&1')
+    case "$ver" in 34.0*) pass C-prov.3-version ;; *) fail C-prov.3-version "frama-c -version: $ver" ;; esac
     for p in Alt-Ergo Z3 Coq; do
-        check "C-prov.3-detect-$p" "frama-c -wp-detect does not list $p" grep -qi "$p" <<<"$detect"
+        check "C-prov.3-detect-$p" "frama-c -wp-list-provers does not list $p" grep -qi "$p" <<<"$detect"
     done
     # The patched build ships the cbits bound lemmas (frama-c-patches/wp-cbits-bound-lemmas).
     check C-prov.3-patched "installed Frama-C share lacks the wp-cbits-bound-lemmas patch" \

@@ -6,6 +6,10 @@ via `Logic_const`/`Logic_env`/`Annotations`, **without** smuggling a behavioural
 gate. Pinned to **32.1 (Germanium)**. macsl's live example is the `\held`/`\stable` builtins (macsl.ml
 L94–119); the WS4/WS7 axiomatics are new and follow the same discipline.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The repo now pins 34.0
+> (Selenium): see the list of renamed APIs in `../SKILL.md` and the source path mapping in
+> `../../frama-c-internals/SKILL.md`.
+
 ## The load-bearing constraint (state it first, it governs everything)
 > **The symbol must stay UNINTERPRETED.** The downstream *no-smuggled-behavioural-axiom* gate (Gate B in
 > frama-c-monitoring) runs `Print Assumptions` on the Coq backend and **fails if any axiom beyond a

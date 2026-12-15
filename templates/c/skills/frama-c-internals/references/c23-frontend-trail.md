@@ -3,6 +3,10 @@
 Companion to the filed item `bugs-to-report/frama-c-c23-frontend-gaps/`. Read when a real
 Linux-kernel (or any C23) TU won't even *parse* in Frama-C 32.1.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The project now
+> pins 34.0 (Selenium), whose source tree moved (`src/plugins/wp/*.ml` → `plugins/wp/src/*.ml`,
+> `src/kernel_internals/` → `src/kernel/internals/`, …): the full mapping is in `../SKILL.md`.
+
 ## What it is (and where it sits)
 A **frontend / parsing limitation**, on a *different axis* from the residue taxonomy (§1 of
 this skill — those are undischarged *proof goals*). Here the TU **fails to type-check**, so WP

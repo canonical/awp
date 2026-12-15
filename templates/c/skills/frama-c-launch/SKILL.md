@@ -6,7 +6,7 @@ description: >-
 
 # frama-c-launch — a Squeeze Loop that onboards a codebase for `frama-c-monitoring`
 
-A top-level Squeeze Loop that ONBOARDS a heterogeneous C/C++ codebase for Frama-C verification and hands a validated "onboarding package" to the frama-c-monitoring loop (which it sits on top of). Given a mission like "onboard the library xxx in directory yyy for verification", it derives the per-unit preprocessing context (configure/build -> compile_commands.json or a hand-built -cpp-extra-args + feature defines + force-includes + -machdep), confirms the toolchain (frama-c -wp-detect + the framac-coq8 opam switch) — installing/building it from source into the switch when absent (§0 recipe: provers via opam + `why3 config detect`, frama-c 32.1 via `dune build @install`, macsl), runs/owns the Phase-0 architectural audit (the WP-amenability scope map + the attack-surface ranking), scaffolds the durable <target>-acsl/ overlay (the setup.sh/verify.sh/patches/harness/sessions layout, with the faithfulness baseline pinned to the right pristine commit), and proves ONE leaf unit end-to-end as a feasibility smoke proof. It is itself a squeeze loop MONITORING the prep work (sl-monitoring-sl): a disjoint onboarding-monitor squeezes the prober's flag-set and the architect's scope map against the SHIPPED build configuration and the real attack surface, catching the coherent-and-wrong an onboarding script cannot — a config that parses but selects the wrong feature set, a scope map that silently drops an attack-surface module, or a faithfulness baseline pinned to the wrong commit/submodule. Use to set up a NEW codebase for the frama-c-monitoring/framac-sl loops, to discover a target's Frama-C build flags, to run the Phase-0 scope/attack-surface audit, to scaffold a <target>-acsl/ overlay, or when onboarding many heterogeneous codebases repeatedly and the build/scope/baseline judgment needs disjoint cross-checking.
+A top-level Squeeze Loop that ONBOARDS a heterogeneous C/C++ codebase for Frama-C verification and hands a validated "onboarding package" to the frama-c-monitoring loop (which it sits on top of). Given a mission like "onboard the library xxx in directory yyy for verification", it derives the per-unit preprocessing context (configure/build -> compile_commands.json or a hand-built -cpp-extra-args + feature defines + force-includes + -machdep), confirms the toolchain (frama-c -wp-list-provers + the framac-coq8 opam switch) — installing/building it from source into the switch when absent (§0 recipe: provers via opam + `why3 config detect`, frama-c 34.0 via `bin/fetch-sources.sh` + `dune build @install`, macsl), runs/owns the Phase-0 architectural audit (the WP-amenability scope map + the attack-surface ranking), scaffolds the durable <target>-acsl/ overlay (the setup.sh/verify.sh/patches/harness/sessions layout, with the faithfulness baseline pinned to the right pristine commit), and proves ONE leaf unit end-to-end as a feasibility smoke proof. It is itself a squeeze loop MONITORING the prep work (sl-monitoring-sl): a disjoint onboarding-monitor squeezes the prober's flag-set and the architect's scope map against the SHIPPED build configuration and the real attack surface, catching the coherent-and-wrong an onboarding script cannot — a config that parses but selects the wrong feature set, a scope map that silently drops an attack-surface module, or a faithfulness baseline pinned to the wrong commit/submodule. Use to set up a NEW codebase for the frama-c-monitoring/framac-sl loops, to discover a target's Frama-C build flags, to run the Phase-0 scope/attack-surface audit, to scaffold a <target>-acsl/ overlay, or when onboarding many heterogeneous codebases repeatedly and the build/scope/baseline judgment needs disjoint cross-checking.
 
 `frama-c-launch` is the **launch / onboarding** loop. It sits **on top of**
 `frama-c-monitoring` (`../frama-c-monitoring/SKILL.md`): it prepares a heterogeneous
@@ -76,10 +76,10 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        some byte-range `\valid` that `Typed` severs, but NOT the nonlinear core — and `bytes` is itself
        *less* complete than `Typed` on a few byte-range `\valid`-at-call-site preconditions, so it is a
        **different slice, not a superset**. Scope it honestly.
-  2. **Toolchain confirmation** — `frama-c -wp-detect` output + the `framac-coq8` switch present
+  2. **Toolchain confirmation** — `frama-c -wp-list-provers` output + the `framac-coq8` switch present
      (Coq needed for the recurring bitmask/induction residue).
      - **In a workshop with the `frama-c-sdk` SDK (`FRAMA_C_SDK_SWITCH` is set): the SDK IS the
-       conformant toolchain — do NOT build.** It is Frama-C 32.1 built from the release archive with
+       conformant toolchain — do NOT build.** It is Frama-C 34.0 built from the release archive with
        every `frama-c-patches/` patch applied by `bin/fetch-sources.sh` itself, in a read-only
        `framac-coq8` switch under `/opt/frama-c-sdk` (no opam root of the user's: never run
        `opam switch`/`opam env`; the wrappers `frama-c`, `why3`, `alt-ergo`, `z3` are on `PATH` and
@@ -87,9 +87,9 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        health checks and record the result as the TOOLCHAIN provenance (`FRAMA_C_SDK_SWITCH`,
        `FRAMA_C_SDK_SRC`, `FRAMA_C_SDK_MACSL`, `frama-c -version`):
        ```sh
-       frama-c -version | grep -q '^32\.1'
-       frama-c -wp-detect 2>&1 | grep -qi alt-ergo && frama-c -wp-detect 2>&1 | grep -qi z3 \
-         && frama-c -wp-detect 2>&1 | grep -qi coq
+       frama-c -version | grep -q '^34\.0'
+       frama-c -wp-list-provers 2>&1 | grep -qi alt-ergo && frama-c -wp-list-provers 2>&1 | grep -qi z3 \
+         && frama-c -wp-list-provers 2>&1 | grep -qi coq
        grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"   # patch-liveness
        frama-c -no-autoload-plugins -load-module "$FRAMA_C_SDK_MACSL" -macsl-list-contexts  # Plane H
        ```
@@ -106,17 +106,16 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        ceiling" / "bytes-model abort" verdict is really a *self-inflicted, un-enriched-toolchain*
        artifact (the `frama-c-patches/README.md` + each subdir README are the source of truth). Setup:
        ```sh
-       # 1. get a source tree pinned to the switch version (32.1):
-       opam source frama-c.32.1 --dir=framac-src          # or use the vendored ./framac-src checkout
-       # 2. apply ALL patches (top-level + each subdir has its own apply.sh):
-       FRAMAC_SRC=framac-src frama-c-patches/apply.sh                       # 0001-membytes
-       FRAMAC_SRC=framac-src frama-c-patches/wp-cbits-bound-lemmas/apply.sh # cbits axioms + Cbits.v realization
-       FRAMAC_SRC=framac-src frama-c-patches/cabs2cil-c23-auto/apply.sh     # C23 frontend
-       # 3. REBUILD (WP is a dynamic plugin — dune build @install is REQUIRED to relink it):
-       cd framac-src && eval $(opam env --switch=framac-coq8 --set-switch) && dune build @install
+       # 1+2. the Frama-C 34.0 release archive (sha256 checked; opam has no frama-c.34.0 yet)
+       #      with ALL of frama-c-patches/ applied, plus macsl/ with its 34.0 patch:
+       bin/fetch-sources.sh                                 # keeps an existing ./framac-src as it is
+       # 3. the dependencies from the tree's own opam file, then REBUILD
+       #    (WP is a dynamic plugin — dune build @install is REQUIRED to relink it):
+       cd framac-src && eval $(opam env --switch=framac-coq8 --set-switch)
+       opam install -y --deps-only ./ && dune build @install
        ```
        **VERIFY the patches are LIVE, not just present** (the exact trap): `grep -q land_le_l
-       framac-src/src/plugins/wp/share/why3/frama_c_wp/cbits.mlw` and confirm the `MemBytes.ml`/
+       framac-src/plugins/wp/share/why3/frama_c_wp/cbits.mlw` and confirm the `MemBytes.ml`/
        `cabs2cil.ml` hunks are in the tree; a directly-installed dev binary that crashes
        (`Failure("hd")`) means run it via `dune exec --root framac-src -- frama-c …` instead.
      - **The generated `verify.sh` (and every bare `frama-c` invocation) MUST resolve to the PATCHED
@@ -223,7 +222,7 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
   1. **Parse oracle** — `frama-c [flags] file.c` preprocesses + parses with **no dropped-annotation
      warnings** (`unbound logic function` / "ignoring" reads as benign but means a stripped type
      chain → fix the force-includes), on a representative unit and ideally the whole queue.
-  2. **Toolchain oracle** — `frama-c -wp-detect` lists the provers; the `framac-coq8` switch exists
+  2. **Toolchain oracle** — `frama-c -wp-list-provers` lists the provers; the `framac-coq8` switch exists
      (in a workshop: the `frama-c-sdk` SDK's, confirmed as in §0 item 2, not an opam root of the user's).
   3. **Faithfulness round-trip** — strip-ACSL == `git HEAD` on the (in-place) clone, **per repo
      and per submodule**; `setup.sh` applies *and reverses* cleanly (`git apply --reverse --check`).
@@ -237,7 +236,7 @@ it derives setup, it does not write proofs). The downstream proving cast lives i
 | Actor | Builds | U (above) | L (below) | Forbidden move | Must NOT see |
 |---|---|---|---|---|---|
 | **Launch coordinator** | the onboarding plan; Gate approvals; the handoff of the onboarding package to `frama-c-monitoring`; gap-doc adjudication | the mission + build docs + the named profile | the aggregated onboarding oracles (parse/toolchain/faithfulness/smoke) | edit source/ACSL; declare onboarding done on a prober's say-so; pick a profile not in the guidance | a prober's rationale |
-| **Build/toolchain prober** (configurator) | the preprocess context (`compile_commands.json` / per-unit flags + feature defines + force-includes + `-machdep`); the toolchain confirmation | the target's **documented build for the chosen profile** (configure defaults, README, `user_settings.h`) | the **parse oracle** + `-wp-detect` (does it actually preprocess/parse + are the provers present) | pick flags that merely make it parse regardless of whether they match the shipped profile; declare a unit BLOCKED to dodge a flag problem | the proof annotations (n/a yet); the architect's ranking rationale |
+| **Build/toolchain prober** (configurator) | the preprocess context (`compile_commands.json` / per-unit flags + feature defines + force-includes + `-machdep`); the toolchain confirmation | the target's **documented build for the chosen profile** (configure defaults, README, `user_settings.h`) | the **parse oracle** + `-wp-list-provers` (does it actually preprocess/parse + are the provers present) | pick flags that merely make it parse regardless of whether they match the shipped profile; declare a unit BLOCKED to dodge a flag problem | the proof annotations (n/a yet); the architect's ranking rationale |
 | **Architect / auditor** (Phase 0) | the **scope map** (WP-amenable vs BLOCKED, with reasons) + the **attack-surface ranking** | the mission + the system's *documented* intent + **an EBIOS RM study if present (the exogenous risk bound)** | the actual source (read-only) | edit the target; verify anything; assert a claim it did not read out of the code; rank by raw input-exposure when an EBIOS risk level is available (use risk = severity × likelihood instead) | — |
 | **Scaffolder** | the `<target>-acsl/` overlay (`setup.sh`/`verify.sh` skeleton/`patches/`/`harness/`/`README`/`verdicts.tsv`); the **faithfulness baseline pin** | the mbedtls-acsl layout (the durable-overlay convention) | the **faithfulness round-trip** (setup applies+reverses; strip-ACSL==HEAD per repo+submodule) | pin the baseline to a dirty/patched commit; track the vendored clone itself; alter the source | — |
 | **Onboarding monitor** (`sl-monitoring-sl`) | per-onboarding verdicts on the prober's flag-set, the architect's scope map, and the baseline pin — **PASS / CARVE-OUT / REJECT** | `U` (shipped profile + attack-surface gold + guidance) | `L` (the parse/faithfulness/smoke oracles), as a differential comparator | edit the prober's/architect's work; read a prep agent's rationale; accept an onboarding it has not gated; fake a PASS for an un-runnable oracle | the prep agents' private notes |
@@ -288,7 +287,7 @@ covers the real attack surface, and whose baseline round-trips — none certifie
   `configure`/CMake/`make`/`west build`, no `compile_commands.json`, no build-generated headers —
   Gate B_launch FAILS outright** (no fallback to synthesised flags or lifted leaf drivers; un-built
   ≠ BLOCKED). Then: the queue **parses** under the derived flags (no dropped-annotation warnings);
-  `-wp-detect` + `framac-coq8` confirmed; `setup.sh` **applies and reverses** cleanly; strip-ACSL
+  `-wp-list-provers` + `framac-coq8` confirmed; `setup.sh` **applies and reverses** cleanly; strip-ACSL
   round-trips **per repo and per submodule**; the **smoke proof** reaches all-`Valid`;
   `compile_commands.json` entries map to real TUs.
 - **Gate C_launch — coverage / no-blend / coherent-and-wrong.** The flag-set **matches the shipped
@@ -314,7 +313,7 @@ artifact before the next step builds on it.
    **build oracle (§1.0)** gates it; you may not hand-synthesise the flags/headers or skip the build
    and call units BLOCKED. (The final link may legitimately fail downstream of header generation —
    that is fine; the **compile** of the in-scope TUs must succeed.) Then run the **parse oracle** on a
-   representative unit. Confirm `-wp-detect` + `framac-coq8`.
+   representative unit. Confirm `-wp-list-provers` + `framac-coq8`.
    **A blocked path is not a blocked target** (`build-context.md` §1). Before routing anything as a
    hard blocker you owe five probes, and the record of which you ran:
    - the buildsystem's own exporter, then `bear`, then **`clang -MJ` per-TU records**, then a parsed
@@ -336,7 +335,7 @@ artifact before the next step builds on it.
    built here, route it as a hard blocker **naming the probes that failed** — an unprobed
    "infeasible" is the exact `no-ceiling.md` relabel this loop exists to prevent.
    **If the Frama-C TOOLCHAIN ITSELF is absent** (`frama-c` not on `PATH`, or the switch is gone, or
-   `-wp-detect`/`-wp-timeout` report "unknown option" = the WP plugin failed to Dynlink-load against a
+   `-wp-list-provers`/`-wp-timeout` report "unknown option" = the WP plugin failed to Dynlink-load against a
    missing switch's libs), first check for the SDK: if `FRAMA_C_SDK_SWITCH` is set, the toolchain is
    the `frama-c-sdk` SDK (§0 item 2) and a failing `frama-c` there is an SDK health problem to report
    (`workshop info` on the host), not something to rebuild. Otherwise do NOT stop at
@@ -345,34 +344,35 @@ artifact before the next step builds on it.
    - **Provers first (cheap, from opam):** `opam install alt-ergo` into the switch; `z3` is usually the
      system `/usr/bin/z3` or `opam install z3`. Then **register them with why3**: `why3 config detect`
      (WP calls provers *through* why3 — an installed alt-ergo that why3.conf doesn't know is "not found
-     in why3.conf"; `-wp-detect` will list only what why3 registered). Re-run `-wp-detect` → must list
+     in why3.conf"; `-wp-list-provers` will list only what why3 registered). Re-run `-wp-list-provers` → must list
      `Alt-Ergo` + `Z3`.
-   - **UPDATE (2026-07): Frama-C 32.1 IS now in the public opam repo** — `opam install frama-c -y
-     --switch=framac-coq8 --assume-depexts` gives 32.1 (Germanium) directly. **This alone is NOT a
-     conformant toolchain (§0 item 2 MANDATORY): the opam binary is unpatched, so you MUST still do the
-     source-tree build below and apply `frama-c-patches/`.** The opam install is only a convenient way to
-     get the *dependency base* (provers, coq/why3, apt depexts) into the switch; the binary you actually
-     RUN must be the patched `framac-src` build. Requires these apt deps first: `sudo apt-get install -y
-     libgtk-3-dev libgraphviz-dev libgtksourceview-3.0-dev` (for ivette GUI; not needed for WP/CLI but
-     required by the opam package). **Also note:** `opam install coq` now gives Rocq 9.x, not 8.20.1 —
+   - **Frama-C 34.0 (Selenium) is NOT in the public opam repo yet** (2026-12-15), and a stock opam
+     binary is never a conformant toolchain anyway (§0 item 2 MANDATORY: it is unpatched). The
+     *dependency base* comes from the patched tree's own `opam` file: `opam install -y --deps-only ./`
+     in `framac-src/` (after `bin/fetch-sources.sh`). The switch is OCaml **5.4.1** (34.0 needs ≥ 5.2;
+     Coq 8.20.1 needs < 5.5). Requires the apt dep `sudo apt-get install -y libgraphviz-dev graphviz`
+     (the GTK packages went with the GUI in Frama-C 33.0). **Also note:** `opam install coq` now gives Rocq 9.x, not 8.20.1 —
      the Coq-escalation path may be degraded; SMT-only (alt-ergo + z3) still works. See
      `references/learned-prober.md` for the full confirmed recipe.
-   - **REQUIRED (not merely a fallback): build from the `framac-src` source tree** (a 32.x checkout) into
-     the switch that has the right base (ocaml 4.14.x + coq 8.20 + why3 1.8.x + dune) — this is the ONLY
+   - **REQUIRED (not merely a fallback): build from the `framac-src` source tree** (the 34.0 archive
+     `bin/fetch-sources.sh` unpacks) into the switch that has the right base (ocaml 5.4.1 + coq 8.20.1 +
+     why3 ≥ 1.8.2 < 1.9 + dune) — this is the ONLY
      way to get the `frama-c-patches/` fixes into the running binary (§0 item 2). Air-gapped environments
      have no other option; networked environments still need it for the patches:
-     1. `opam install` its OCaml deps if missing — the recurring set is **`yaml ppx_deriving_yaml
+     1. `opam install -y --deps-only ./` in `framac-src/` (the tree's own `opam` file), then any OCaml
+        dep still missing — the recurring set is **`yaml ppx_deriving_yaml
         ocamlgraph ppx_inline_test unionFind`** (`unionFind` is the lib `region`/`alias`/`wp` link — WP
         will not load without it; `frama-c-wp` also link-needs `frama-c-eva.core`, so build/install eva's
         lib even though you never RUN eva — that is not an EVA-analysis use and does not break "no EVA").
-     1b. **APPLY ALL `frama-c-patches/` BEFORE building** (MANDATORY — §0 item 2): run the top-level
-        `apply.sh` and each subdir's `apply.sh` (`wp-cbits-bound-lemmas/`, `cabs2cil-c23-auto/`) against
-        this `framac-src`; verify each hunk landed (`git status`/`grep` for the added axioms). Skipping
+     1b. **APPLY ALL `frama-c-patches/` BEFORE building** (MANDATORY — §0 item 2): `bin/fetch-sources.sh`
+        does it when it creates `framac-src/` (the numbered patches through `apply.sh`, the
+        `cabs2cil-c23-auto` patch, the `wp-cbits-bound-lemmas` axioms and realization); a tree it did not
+        create must get the same steps, in the same order; verify each hunk landed (`git status`/`grep` for the added axioms). Skipping
         this yields a source binary that is still missing the fixes — the same inert-patch trap as the
         stock opam binary.
      2. **Build the WHOLE project:** `dune build @install` (dev profile, ALL packages). **Do NOT scope with
         `-p <pkg>` / `--only-packages`** — that release-mode scoping silently omits the dune-site *plugin*
-        `.cmxs` (you get `frama-c` core but `-wp-detect` stays "unknown"; the giveaway is `_build` having
+        `.cmxs` (you get `frama-c` core but `-wp-list-provers` stays "unknown"; the giveaway is `_build` having
         only kernel/boot `.cmxs`). Iterate on any "Library X not found" by `opam install`-ing X, then
         re-run.
      3. **Install into the switch:** `dune install --prefix "$(opam var prefix)" frama-c frama-c-wp
@@ -387,7 +387,7 @@ artifact before the next step builds on it.
      every rebuild of the Frama-C kernel** (a new patch, a changed `framac-src/` file): a `macsl.cmxs`
      built against the previous kernel no longer loads (seen in the Pouch campaign, 2026-12-11, after
      patch 0015). Re-run the smoke line each time.
-   - **Gate before proceeding:** `frama-c -wp-detect` lists both provers **and** a trivial `-wp -wp-rte`
+   - **Gate before proceeding:** `frama-c -wp-list-provers` lists both provers **and** a trivial `-wp -wp-rte`
      proof discharges (e.g. `set42`/`add` → all `Valid`) **AND the running binary is the PATCHED
      `framac-src` build** (§0 item 2) — confirm with a patch-liveness probe: `land_le_l` present in the
      live `cbits.mlw`, `-wp-model bytes` does not abort on `extern int t[]; int*g(){return &t[0];}`, and
@@ -492,7 +492,7 @@ The mbedtls campaign's setup, recast as a `frama-c-launch` run, shows each role 
 ## 7. Executable oracle setup (the L tooling — built & tested)
 `frama-c-launch`'s lower bound rests on these scripts (all at repo root, runnable today):
 - **`bin/framac-onboard.sh <target-dir> [--build] [--switch NAME] [--sample N] [--cpp "FLAGS"]`** — the
-  prober's primary oracle. Checks the toolchain (`-wp-detect` provers + the `framac-coq8` switch),
+  prober's primary oracle. Checks the toolchain (`-wp-list-provers` provers + the `framac-coq8` switch),
   inits submodules, finds/derives `compile_commands.json` (`--build` attempts `bear -- make` /
   `cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`), and runs the **parse oracle** on a sample of units
   (do they preprocess/parse with no dropped-annotation warnings?). Prints the §1/§2 onboarding-package
