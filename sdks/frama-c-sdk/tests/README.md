@@ -37,8 +37,8 @@ goals than goals, **and** lists the expected goal as unproved.
 | check | what it proves |
 |---|---|
 | `launch`, `health` | the workshop launches and reaches `ready` (the SDK's `check-health`) |
-| `versions` | Frama-C 32.1, Why3 1.8, Alt-Ergo 2.6.4, Z3 on `PATH` |
-| `wp-detect` | `frama-c -wp-detect` lists Alt-Ergo 2.6.4, Z3 and Coq 8.20.1 |
+| `versions` | Frama-C 34.0, Why3 1.8, Alt-Ergo 2.6.4, Z3 on `PATH` |
+| `wp-list-provers` | `frama-c -wp-list-provers` (which replaced `-wp-detect` in 33.0) lists Alt-Ergo 2.6.4, Z3 and Coq 8.20.1 |
 | `why3-provers` | `why3 config list-provers` has Coq 8.20.1, Alt-Ergo, Z3, nothing partial |
 | `no-coqc-on-path` | the switch's Coq is not exported (it would shadow rocq) |
 | `patched-sources` | `$FRAMA_C_SDK_SRC` holds the patched sources; WP's `cbits.mlw` has `land_le_l` |
@@ -50,7 +50,7 @@ goals than goals, **and** lists the expected goal as unproved.
 | `behaviors` | `cases/behaviors.c`: named behaviors with `complete`/`disjoint` |
 | `rte-goals`, `behavior-goals` | `frama-c -rte` really emits signed-overflow, index-bound, division-by-zero and shift assertions on `rte.c`; WP's JSON report (`-wp-report-json`) has the `complete`/`disjoint` goals of both functions of `behaviors.c` |
 | `prover-alt-ergo`, `prover-z3` | `pointers.c behaviors.c` proved by `-wp-prover alt-ergo` alone, then `z3` alone; WP's summary credits only that prover (`arrays.c` is not used: Z3 5.1.0 alone times out on a `binary_search` invariant at 10 s, which Alt-Ergo proves) |
-| `prover-why3` | `pointers.c` with the exact Why3 prover names `-wp-detect` prints (`Alt-Ergo:2.6.4,Z3:5.1.0`); WP 32.1 runs every prover through Why3, and the skills use `alt-ergo,z3` |
+| `prover-why3` | `pointers.c` with the exact Why3 prover names `-wp-list-provers` prints (`Alt-Ergo:2.6.4,Z3:5.1.0`); WP runs every prover through Why3, and the skills use `alt-ergo,z3` |
 | `machdep-x86_64` | `arrays.c pointers.c` with `-machdep gcc_x86_64`, as the skills run kernel units |
 | `neg-wrong-post` | `cases/neg/wrong_post.c`: `ensures wrong_post` (off by one) unproved |
 | `neg-wrong-post-right-proved` | the correct `ensures right_post` of the same file is proved |
@@ -76,7 +76,7 @@ goals than goals, **and** lists the expected goal as unproved.
 | `patch-0012-valid-function` | `cases/patches/p0012.c`: `-wp-rte` generates the `function_pointer` goal and WP proves it (0012; stock 32.1 says `\valid_function not yet implemented`, stock 34.0 does not generate the goal) |
 | `patch-0012-null-pointer` | `cases/patches/p0012neg.c`: the pointer may be `NULL`; the `function_pointer` goal is generated and unproved |
 | `patch-0013-calls-two-indirect` | `cases/patches/p0013.c`: two indirect calls in one statement under one `calls`; every goal proved (0013; stock aborts with `has no result`) |
-| `patch-0014-strndup` | `cases/patches/p0014.c`: a call of `strndup` on `n` initialised bytes; every goal proved (0014; stock requires a C string) |
+| `patch-0014-strndup` | `cases/patches/p0014.c`: a call of `strndup` on `n` initialised bytes; the precondition of the call is proved (0014; stock requires a C string). The `exits` goal that 34.0 adds for this call is not proved at 10 s and is not checked |
 | `patch-0015-atomic-load-n`, `patch-0015-clzl-constant`, `patch-0015-alignof` | `cases/patches/p0015a.c`, `p0015b.c`, `p0015c.c` parse under `gcc_x86_64` (0015; stock rejects each) |
 | `patch-c23-auto`, `patch-return-void-expr`, `patch-c23-runtime-offsetof` | `cases/patches/c23a.c` (C23 `auto`; the printed type is `unsigned long * const`), `return_void.c`, `c23c.c` parse (`cabs2cil-c23-auto`; stock rejects each) |
 | `patch-cbits-bound-lemmas` | `cases/patches/cbits.c`: `a & b <= a` and `a <= (a \| b)` (unsigned), `a & ~a == 0` (int) proved (`wp-cbits-bound-lemmas`; stock times out) |

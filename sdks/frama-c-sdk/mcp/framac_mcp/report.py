@@ -34,9 +34,10 @@ def _normalize(raw, source):
 
     Accepts either a bare JSON array of goal records, or an object that wraps
     the array under ``goals`` / ``wp:goals`` with optional run metadata
-    (``wp:timeout`` / ``wp:model``). The exact top-level envelope WP emits is
-    pinned from a 32.1 fixture; both forms are tolerated so a future envelope
-    change does not silently misread records.
+    (``wp:timeout`` / ``wp:model``). Frama-C 34.0 writes a bare array, with
+    per-prover records ``{prover, time, success}`` (the real fixture
+    ``tests/mcp/fixtures/wp34/report.json``); both forms are tolerated so a
+    future envelope change does not silently misread records.
     """
     meta = {}
     records: list
