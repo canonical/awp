@@ -1315,7 +1315,7 @@ class TestCcLint(CcScripts):
             ("C-C8", lambda r: self.sub(r, f"{C}/workunits/ASE_SPD.1.md", "Evidence examined: none",
                                         "Evidence examined: evidence/ASE/ST.md")),
             ("C-C9", lambda r: wu_row(r, "ASE_INT.1-1", "evidence_ref", "evidence/ASE/NOPE.md")),
-            ("C-C10", lambda r: (r / C / "repro/tool-identity.txt").write_text("32.1 (Germanium)+DIRTY\n")),
+            ("C-C10", lambda r: (r / C / "repro/tool-identity.txt").write_text("34.0 (Selenium)+DIRTY\n")),
             ("C-C11", lambda r: wu_row(r, "ATE_DPT.4.1C", "plane", "PROOF")),
             ("C-C12", lambda r: self.sub(r, f"{C}/ETR.md", "Components (26): 1 PASS · 1 FAIL · 24",
                                          "Components (26): 2 PASS · 1 FAIL · 23")),
@@ -1389,7 +1389,7 @@ class TestCcLint(CcScripts):
                                         "Re-run: repro/../../toy/main.c")),
             ("C-C10", lambda r: (
                 (r / C / "repro/tool-identity.txt").write_text("junk+awp-patches-0123456789ab\n"),
-                self.sub(r, f"{C}/toe.json", "32.1 (Germanium)+awp-patches-0123456789ab",
+                self.sub(r, f"{C}/toe.json", "34.0 (Selenium)+awp-patches-0123456789ab",
                          "junk+awp-patches-0123456789ab"))),
             ("C-C1", lambda r: (self.sub(r, f"{C}/ETR.md", "> This is a CC-EAL7-ready", "<!--\n> This is a CC-EAL7-ready"),
                                 self.sub(r, f"{C}/ETR.md", "licensed evaluation facility.\n",
@@ -3926,7 +3926,7 @@ class TestCcIdentity(CcScripts):
 
     SCRIPT = TEMPLATES / "c/tools/bin/framac-identity.sh"
 
-    def project(self, stamp=True, lemma=True, digest=None, cbits=None):
+    def project(self, stamp=True, lemma=True, digest=None, cbits=None, version="34.0 (Selenium)"):
         proj = self.tmp / "proj"
         shutil.rmtree(proj, ignore_errors=True)
         (proj / "bin").mkdir(parents=True)
@@ -3948,7 +3948,7 @@ class TestCcIdentity(CcScripts):
         shutil.rmtree(fbin, ignore_errors=True)
         fbin.mkdir()
         stub = fbin / "frama-c"
-        stub.write_text(f"#!/bin/sh\ncase \"$1\" in -version) echo '32.1 (Germanium)';; "
+        stub.write_text(f"#!/bin/sh\ncase \"$1\" in -version) echo '{version}';; "
                         f"-print-share-path) echo '{share}';; esac\n")
         stub.chmod(0o755)
         return proj, listing, fbin
@@ -3961,7 +3961,7 @@ class TestCcIdentity(CcScripts):
         proj, listing, fbin = self.project()
         r = self.gate(proj, fbin)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout, f"32.1 (Germanium)+awp-patches-{listing[:12]}\n")
+        self.assertEqual(r.stdout, f"34.0 (Selenium)+awp-patches-{listing[:12]}\n")
         # Unchanged by the README and by build products in the patch directory.
         (proj / "frama-c-patches/README.md").write_text("edited\n")
         (proj / "frama-c-patches/wp-cbits-bound-lemmas/Cbits.vo").write_text("built\n")
@@ -3995,6 +3995,12 @@ class TestCcIdentity(CcScripts):
         self.assertTrue(r.stdout.strip().endswith("+DIRTY"))
         self.assertIn("0" * 64, r.stderr)
         self.assertIn(listing, r.stderr)
+        # The patches are for 34.0: a Frama-C 32.1 with the right stamp is DIRTY.
+        proj, listing, fbin = self.project(version="32.1 (Germanium)")
+        r = self.gate(proj, fbin)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.strip(), "32.1 (Germanium)+DIRTY")
+        self.assertIn("not 34.0", r.stderr)
         proj, listing, fbin = self.project(lemma=False)
         r = self.gate(proj, fbin)
         self.assertEqual(r.returncode, 1)

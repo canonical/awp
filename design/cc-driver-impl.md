@@ -730,7 +730,7 @@ project's Frama-C is built with `frama-c-patches/` applied
 identity is established:
 
 ```
-32.1 (Germanium)+awp-patches-<first 12 hex digits of the patch-set digest>
+34.0 (Selenium)+awp-patches-<first 12 hex digits of the patch-set digest>
 ```
 
 - **The patch-set digest** is the first field of the output of this command,
@@ -2527,7 +2527,7 @@ R** otherwise.
   "push_guard": "EFFECTIVE",
   "hold": [],
   "corpus_missing": ["CC2022-P2"],
-  "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
+  "tool_identity": "34.0 (Selenium)+awp-patches-0123456789ab",
   "oracles": {
     "lean": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
     "wp": [], "gates": [], "tests": [], "witnesses": []
