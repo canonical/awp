@@ -1141,6 +1141,19 @@ its README table. The existing fixtures are not modified. Every capture is
 neutralised and has a T17 expectation before it is committed
 (`.kb/cc-corpus.md` §6).
 
+*Note, 2026-12-15 (phase 4 prepared, not done).* The directory exists with
+its README: the table of what each capture settles, the procedure a
+maintainer follows (generate, launch, log in, lay the Rocq twin of the
+skeleton as the campaign, start, wait, collect, neutralise, add the
+expectations, correct the lists), the neutral form, and the probe prompt
+`stage/prompt-probe-rocq.md` (`rocq --version`, `coqc --version`, `make`,
+`ls -la`, a compile of more than 30 s, the same with `2>&1 | tail`). The
+tests that replay the captures, `test_T17_rocq_workshop_captures` and
+`test_T22_rocq_workshop_sessions_replayed`, run with an empty table and
+skip, with the reason, until a transcript is there; a transcript without an
+expectation fails them. Until then the generator's output says the Rocq
+model is experimental (§7.1).
+
 ### 7.5 Documents
 
 | Document | Change | Phase |
