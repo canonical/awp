@@ -6,6 +6,10 @@ between the two runs — the substrate for noninterference (2-safety) and, with 
 macsl's `emit_selfcomp` (macsl.ml L362–426, the "H-I2" twin); this file generalises it so the cost-NI
 work can reuse the same skeleton.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The repo now pins 34.0
+> (Selenium): see the list of renamed APIs in `../SKILL.md` and the source path mapping in
+> `../../frama-c-internals/SKILL.md`.
+
 ## Why self-composition (the 2-safety problem)
 Noninterference — "the public output does not depend on the secret input" — is a **hyperproperty over two
 executions**, which WP (a one-trace prover) cannot state directly. The standard encoding is

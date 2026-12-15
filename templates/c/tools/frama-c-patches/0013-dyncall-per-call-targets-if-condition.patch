@@ -1,6 +1,27 @@
 From: auto-wp frama-c spec patches (strongSwan campaign specs wp-calls-if-binds-nested, wp-calls-malformed-vc, wp-calls-multi-indirect-statement)
 Subject: [PATCH] kernel/dyncall: per-call `calls` targets by type; an `if` annotation binds its condition only
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+Module Integer is now Z (AInt (Z.of_int ..), Z.equal, Cil.condition_id :
+stmt -> Z.t option); Kernel.warning/feedback take ~loc:(Stmt.loc s)
+instead of ~source; the condition mark is added with Ast_attributes.add,
+which keeps an attribute list sorted by name as 34.0 requires (32.1 used
+::).
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0013.c: stock 34.0 exits 4 (`Function 'log_m' has no
+result`), patched 7/7.
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- on top of 0008.
 src/kernel_services/ast_queries/dyncall.ml, src/kernel_services/ast_queries/cil.{ml,mli}
 (Cil.condition_attr / Cil.condition_id), src/kernel_internals/typing/cabs2cil.ml
@@ -76,11 +97,11 @@ Verified (stock 32.1 vs patched (0008+this); typed+cast where the bundle uses it
                                call_point goals Valid (58/65 -> 54/56)
   new neg6 (l unbound, ensures *k == \old(*k))  ensures stays unproved
 ---
-diff --git a/src/kernel_internals/typing/cabs2cil.ml b/src/kernel_internals/typing/cabs2cil.ml
-index a3bd88a..0deb5ff 100644
---- a/src/kernel_internals/typing/cabs2cil.ml
-+++ b/src/kernel_internals/typing/cabs2cil.ml
-@@ -4061,6 +4061,9 @@ let rec nested_call e =
+diff --git a/src/kernel/internals/typing/cabs2cil.ml b/src/kernel/internals/typing/cabs2cil.ml
+index 0dfad0e..0ca144c 100644
+--- a/src/kernel/internals/typing/cabs2cil.ml
++++ b/src/kernel/internals/typing/cabs2cil.ml
+@@ -4075,6 +4075,9 @@ let rec nested_call e =
     a struct-returning call. *)
  let contains_temp_subarray = ref false
  
@@ -90,8 +111,8 @@ index a3bd88a..0deb5ff 100644
  let rec doSpecList loc ghost
      (* This string will be part of the names for anonymous structs and enums *)
      (suggestedAnonName: string)
-@@ -7908,10 +7911,52 @@ and compileCondExp ?(hide=false) ~ghost ce st sf =
-           if hide then hide_chunk ~ghost ~loc:e.eloc [] se e (typeOf e)
+@@ -7779,10 +7782,52 @@ and compileCondExp ?(hide=false) ~ghost ce st sf =
+           if hide then hide_chunk ~ghost ~loc:e.eloc [] se e (Cil.typeOf e)
            else se, e
          in
 -        (empty @@@ se') @@@ (ifChunk ~ghost e' e'.eloc st sf)
@@ -115,7 +136,7 @@ index a3bd88a..0deb5ff 100644
 +  | Some a ->
 +    let mark s =
 +      if not (Ast_attributes.contains Cil.condition_attr s.sattr) then
-+        s.sattr <- a :: s.sattr in
++        s.sattr <- Ast_attributes.add a s.sattr in
 +    let rec mark_rec s =
 +      mark s ;
 +      match s.skind with
@@ -137,14 +158,14 @@ index a3bd88a..0deb5ff 100644
 +  incr condition_mark_counter ;
 +  current_condition_mark :=
 +    Some (Cil.condition_attr,
-+          [AInt (Integer.of_int !condition_mark_counter)]) ;
++          [AInt (Z.of_int !condition_mark_counter)]) ;
 +  try let r = f () in current_condition_mark := old ; r
 +  with exn -> current_condition_mark := old ; raise exn
 +
  (* A special case for conditionals *)
  and doCondition ~is_loop local_env asconst
      (* If we are in constants, we do our best to eliminate the conditional *)
-@@ -7946,13 +7991,15 @@ and doCondition ~is_loop local_env asconst
+@@ -7817,13 +7862,15 @@ and doCondition ~is_loop local_env asconst
        contains_temp_subarray := false;
        if is_loop then
          (* Enclose everything (problematic chunk and break loop condition). *)
@@ -163,10 +184,10 @@ index a3bd88a..0deb5ff 100644
    end
  
  and doPureExp local_env (e : Cabs.expression) : exp =
-diff --git a/src/kernel_services/ast_queries/cil.ml b/src/kernel_services/ast_queries/cil.ml
-index a1507d3..26dd72a 100644
---- a/src/kernel_services/ast_queries/cil.ml
-+++ b/src/kernel_services/ast_queries/cil.ml
+diff --git a/src/kernel/services/ast_queries/cil.ml b/src/kernel/services/ast_queries/cil.ml
+index d20aad2..d1109c3 100644
+--- a/src/kernel/services/ast_queries/cil.ml
++++ b/src/kernel/services/ast_queries/cil.ml
 @@ -96,6 +96,14 @@ let mkStmt ?(ghost=false) ?(valid_sid=false) ?(sattr=[]) (sk: stmtkind) : stmt =
      ghost = ghost;
      sattr = sattr;}
@@ -179,14 +200,14 @@ index a1507d3..26dd72a 100644
 +  | _ -> None
 +  | exception _ -> None
 +
- let stmt_of_instr_list ?(loc=Location.unknown) = function
+ let stmt_of_instr_list ?(loc=Kernel.gen_loc) = function
    | [] -> Instr (Skip loc)
    | [i] -> Instr i
-diff --git a/src/kernel_services/ast_queries/cil.mli b/src/kernel_services/ast_queries/cil.mli
-index ecc0855..5c0860a 100644
---- a/src/kernel_services/ast_queries/cil.mli
-+++ b/src/kernel_services/ast_queries/cil.mli
-@@ -305,6 +305,19 @@ val has_flexible_array_member: typ -> bool
+diff --git a/src/kernel/services/ast_queries/cil.mli b/src/kernel/services/ast_queries/cil.mli
+index 5521c9f..46c9901 100644
+--- a/src/kernel/services/ast_queries/cil.mli
++++ b/src/kernel/services/ast_queries/cil.mli
+@@ -321,6 +321,19 @@ val has_flexible_array_member: typ -> bool
  *)
  val has_unsized_flexible_array_member: typ -> bool
  
@@ -201,16 +222,16 @@ index ecc0855..5c0860a 100644
 +
 +(** [condition_id s] is the identifier of the source condition [s] belongs
 +    to (see [condition_attr]), if any. *)
-+val condition_id: stmt -> Integer.t option
++val condition_id: stmt -> Z.t option
 +
  (** returns the type of the result of an arithmetic operator applied to
      values of the corresponding input types.
      @since Nitrogen-20111001 (moved from Cabs2cil)
-diff --git a/src/kernel_services/ast_queries/dyncall.ml b/src/kernel_services/ast_queries/dyncall.ml
-index 68cbfc9..459aa48 100644
---- a/src/kernel_services/ast_queries/dyncall.ml
-+++ b/src/kernel_services/ast_queries/dyncall.ml
-@@ -175,7 +175,78 @@ and calls_below bhv s =
+diff --git a/src/kernel/services/ast_queries/dyncall.ml b/src/kernel/services/ast_queries/dyncall.ml
+index 2c882bf..e45d969 100644
+--- a/src/kernel/services/ast_queries/dyncall.ml
++++ b/src/kernel/services/ast_queries/dyncall.ml
+@@ -174,7 +174,78 @@ and calls_below bhv s =
      | _ -> []
    else List.concat_map (calls_below bhv) (sub_stmts s)
  
@@ -252,7 +273,7 @@ index 68cbfc9..459aa48 100644
 +    | Some id ->
 +      List.filter
 +        (fun c -> match Cil.condition_id c with
-+           | Some id' -> Integer.equal id id'
++           | Some id' -> Z.equal id id'
 +           | None -> false)
 +        all
 +
@@ -290,18 +311,18 @@ index 68cbfc9..459aa48 100644
  
  class dyncall =
    object(self)
-@@ -217,6 +288,10 @@ class dyncall =
+@@ -216,6 +287,10 @@ class dyncall =
                else Stack.top block_calls
              in fun _ -> legacy
          in
 +        if calls <> [] && not (List.exists (fun b -> targets_for b <> []) bhvs)
 +        then
-+          Kernel.warning ~source:(fst (Stmt.loc self#stmt))
++          Kernel.warning ~loc:(Stmt.loc self#stmt)
 +            "calls annotation binds no indirect call" ;
          if calls <> [] && List.exists (fun b -> targets_for b <> []) bhvs
          then begin
            let debug_calls bhv stmt kfs =
-@@ -230,12 +305,25 @@ class dyncall =
+@@ -229,12 +304,25 @@ class dyncall =
            in
            let pool = ref [] in (* collect emitted properties *)
            let add_calls_info kf bhv stmt =
@@ -314,13 +335,13 @@ index 68cbfc9..459aa48 100644
 +            let listed = List.map get_call calls in
 +            let kfs = fitting_targets stmt listed in
 +            if kfs = [] then
-+              Kernel.warning ~source:(fst (Stmt.loc stmt)) ~once:false
++              Kernel.warning ~loc:(Stmt.loc stmt) ~once:false
 +                "@[<hov 2>calls annotation: no listed target fits the type \
 +                 of this indirect call (listed:%a);@ the call is left \
 +                 unbound@]" pp_calls listed
 +            else begin
 +              if List.length kfs < List.length listed then
-+                Kernel.feedback ~source:(fst (Stmt.loc stmt))
++                Kernel.feedback ~loc:(Stmt.loc stmt)
 +                  ~dkey:Kernel.dkey_dyncalls
 +                  "@[<hov 2>calls: targets of incompatible type dropped \
 +                   for this call (kept:%a)@]" pp_calls kfs ;

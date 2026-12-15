@@ -203,7 +203,7 @@ feedback packet. Only the names, the ranking scale and the terminus change.
 ## 1. Bounds (the squeeze)
 - **Upper bound `U` = the code-blind `XXX-analysis-rmf-report.md` risk-ranked coverage target,
   bounded by Frama-C's capability ceiling.** The report (authored exogenously by `rmf-sl`) fixes
-  *what* must be covered and its risk ranking; Frama-C 32.1 (WP/ACSL + the sound cbits/why3 trusted
+  *what* must be covered and its risk ranking; Frama-C 34.0 (WP/ACSL + the sound cbits/why3 trusted
   base + any patched frontend) fixes *how much* of it is reachable. The ceiling is **soft and
   extensible** — a new shim, contract, or sound lemma raises it; the loop pushes against it and
   **retries class-A residues when the toolchain is enriched**, never treating today's ceiling as

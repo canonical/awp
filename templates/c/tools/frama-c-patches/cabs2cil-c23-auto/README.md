@@ -1,6 +1,9 @@
 # cabs2cil-c23-auto — Frama-C frontend fixes for full-TU Linux-kernel parsing
 
-**Target:** Frama-C 32.1 `src/kernel_internals/typing/cabs2cil.ml`.
+**Target:** Frama-C 34.0 `src/kernel/internals/typing/cabs2cil.ml` (ported 2026-12-15 from 32.1,
+`src/kernel_internals/typing/cabs2cil.ml`; the patch is now applied with `git apply` from the root of
+the tree, after the numbered patches; hunk 4 was ported by hand, see the patch header). The rest of
+this README is the 32.1 record.
 **Closes (when built):** the sound frontend blockers behind `linux-analysis.md` §5.2
 full-TU kernel parsing — gap (1) of `bugs-to-report/frama-c-c23-frontend-gaps/` plus two
 further frontend over-restrictions surfaced grinding the `security/commoncap.c` cascade.
@@ -67,7 +70,9 @@ and ensure the dev share has machdeps
 
 ## Apply + build (in a WORKING frama-c build env)
 ```sh
-cd $FRAMAC_SRC && patch -p0 < cabs2cil-c23-auto.patch   # paths relative to framac-src root
+cd $FRAMAC_SRC && GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply /path/to/cabs2cil-c23-auto.patch
+# after the numbered patches (34.0); the ceiling: see "Apply" in ../README.md (inside a
+# repository a bare git apply skips the paths and exits 0)
 eval $(opam env --switch=framac-coq8 --set-switch)
 dune build src/init/boot/empty_file.exe                 # or: dune build @install
 # then test the headline fix:

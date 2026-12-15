@@ -1,6 +1,23 @@
 From: use-frama-c cast/region investigation
 Subject: [PATCH] wp/MemBytes: degrade gracefully on unknown-size arrays in protected_sizeof_object
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+Mechanical: the hunk applies at a new offset; the code is unchanged.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): `-wp-model bytes` on `extern int tbl[]`: stock 34.0
+exits 4 (`Failure: Sizeof unknown-size array`), patched 2/2.
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C: 32.1 (Germanium)
 File:    src/plugins/wp/MemBytes.ml
 Target:  function protected_sizeof_object (the -wp-model bytes size machinery)
@@ -38,9 +55,11 @@ Verified
 
 See ../bugs-to-report/wp-cast-region-soundness/REPORT-membytes-sizeof.md for full detail.
 ---
---- a/src/plugins/wp/MemBytes.ml	2026-06-23 11:38:23.651061371 +0200
-+++ b/src/plugins/wp/MemBytes.ml	2026-06-23 11:38:23.651851402 +0200
-@@ -201,6 +201,16 @@
+diff --git a/plugins/wp/src/MemBytes.ml b/plugins/wp/src/MemBytes.ml
+index 90ad367..d385b69 100644
+--- a/plugins/wp/src/MemBytes.ml
++++ b/plugins/wp/src/MemBytes.ml
+@@ -176,6 +176,16 @@ module OPAQUE_COMP_LENGTH = WpContext.Generator(Cil_datatype.Compinfo)
  let protected_sizeof_object = function
    | C_comp ({ cfields = None } as c) ->
      e_fun (OPAQUE_COMP_LENGTH.get c) []

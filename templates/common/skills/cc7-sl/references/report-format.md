@@ -47,7 +47,7 @@ R** otherwise.
   "push_guard": "EFFECTIVE",
   "hold": [],
   "corpus_missing": ["CC2022-P2"],
-  "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
+  "tool_identity": "34.0 (Selenium)+awp-patches-0123456789ab",
   "oracles": {
     "model": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
     "wp": [], "gates": [], "tests": [], "witnesses": []

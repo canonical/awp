@@ -1,6 +1,15 @@
 # wp-cbits-bound-lemmas — expose WP's bitwise bound/nilpotence lemmas to SMT
 
-**Frama-C:** 32.1 Germanium (opam switch `framac-coq8`). **Pairs with:**
+**Frama-C:** 34.0 Selenium (opam switch `framac-coq8`), ported 2026-12-15 from 32.1 Germanium: the
+seven axioms are unchanged; `cbits.mlw.patch` is regenerated against 34.0's
+`plugins/wp/share/why3/frama_c_wp/cbits.mlw`, where they now follow the mask identities 34.0 adds
+(`land_mask`, `land_uint8_mask` … `land_uint64_maskbis`); `Cbits.v.realization` is unchanged (34.0's
+`coqwp/` is file for file that of 32.1). Verified on 34.0 (2026-12-15, Alt-Ergo 2.6.4 and Z3 5.1.0,
+`-wp-timeout 10`): `cbits.c` of the frama-c-sdk tests (`a & b <= a`, `a <= (a | b)` on `unsigned`,
+`a & ~a == 0` on `int`) is 6/9 on stock 34.0 (the three ensures time out) and 9/9 with the patch.
+For an `unsigned a`, `a & ~a == 0` still times out with the patch (WP writes `~a` as
+`to_uint32(lnot a)`, which the trigger of `land_lnot_zero` does not match). The text below is the
+32.1 record. **Pairs with:**
 `bugs-to-report/wp-bitwise-smt-incompleteness/` (filed item) and
 `config/skills/frama-c-internals/references/bitwise-smt-trail.md`.
 **Upstream status:** local; candidate for upstream (the lemmas already exist in `Zbits.v`).
@@ -16,7 +25,9 @@ This patch adds them as `cbits.mlw` axioms (so Alt-Ergo E-matches them) and real
 in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare axioms**).
 
 ## Files
-- `cbits.mlw.patch` — the 6 bound/nilpotence axioms (`land_le_l/r`, `land_lnot_zero(_bis)`, `lor_ge_l/r`).
+- `cbits.mlw.patch` — **seven axioms**: the 6 bound/nilpotence axioms (`land_le_l/r`,
+  `land_lnot_zero(_bis)`, `lor_ge_l/r`), each realised in `Cbits.v.realization`, and
+  `land_to_uint32_mask`, which is **not** realised (an unproved axiom, see "Trusted base" below).
 - **The SHIFT-class axiom `lsl_mul_pow2`** (`0<=n -> lsl x n = x * power 2 n`) closes the `byte<<k`
   signed-overflow class (crc16/xmodem/packet assembly). **It is NOT applied globally** — doing so
   regressed the shift-free ecdsa `loop_invariant_xform_preserved` goal (Alt-Ergo search-space
@@ -27,6 +38,20 @@ in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare ax
 - `Cbits.v.realization` — the realization Lemmas to merge into `coqwp/Cbits.v` (one-line
   `apply Zbits.{uint_land_range,uint_lor_inf,land_lnot_nilpotent}` for the 6 bounds; a short rewrite
   derivation from `Zbits.lsl_pos + lsl_arithmetic_shift + two_power_nat_correct` for `lsl_mul_pow2`).
+
+## Trusted base (decided 2026-12-15, decision D5 of `design/frama-c-34-plan.md`)
+Of the seven axioms the patch adds, six are realised in Coq (`Cbits.v.realization`, one `apply` of an
+admit-free `Zbits` theorem each). The seventh, `land_to_uint32_mask`
+(`is_uint32 m -> land (to_uint64 z) m = land z m`), has an argument in a comment of
+`Cbits.v.realization` and **no machine-checked proof** in the coqwp context: it is an **unproved axiom
+of the trusted base**, kept because campaigns use it (RS8, securebits locked state). A proof that WP
+reports with it among its hypotheses depends on it. It has been in every `frama-c-sdk` since the patch
+set shipped. See also `docs/limitations.md` of the auto-wp repository.
+`land_to_uint32_mask_Z.v` (this directory, not applied, not part of the identity stamp) proves the
+arithmetic content of the axiom with Coq 8.20.1, over `Z.land` and `Z.modulo`
+(`0 <= m < 2^32 -> Z.land (z mod 2^64) m = Z.land z m`, closed under the global context). What it
+does not check is that coqwp's `Cint.land`, `Cint.to_uint 64` and `is_uint32` are those functions;
+that is why the axiom stays in the trusted base.
 
 ## Soundness status
 - **Established by correspondence:** each axiom is a literal restatement of a named,
@@ -124,5 +149,7 @@ timeout-tuning was invalid; M3 invariant-rewrite traded `xform` for a `diff_matc
 operational on the live switch (measured 2026-07-14, real lean share):
 - shift-free `ecdsa` back to **72/79** with `xform` AND `diff_match` proved (no regression);
 - shift units close via the opt-in driver — `crc16` 20/21→**21/21**, `xmodem_recv_frame` 53/55→**54/55**.
-Wiring: pass `$OT_SHIFT_OPTIN` (defined in `opentitan-analysis-acsl/onboard-flags.sh` =
-`-wp-driver=…/shift_lemmas.driver -wp-library=…/wp-library`) to shift-heavy units only.
+Wiring (32.1): pass `$OT_SHIFT_OPTIN` (defined in `opentitan-analysis-acsl/onboard-flags.sh` =
+`-wp-driver=…/shift_lemmas.driver -wp-library=…/wp-library`) to shift-heavy units only. On Frama-C
+34.0 the driver is refused; the opt-in is `-wp-library=…/wp-library
+-cpp-extra-args="-include …/shift_optin.h"` (`../lsl-mul-pow2-regression/mitigation-1-optin/README.md`).

@@ -1,6 +1,25 @@
 From: use-frama-c campaign (grub-ubu, cycle-1 CEILING-LEVER)
 Subject: [PATCH] cabs2cil: accept a GNU zero-length array in a NON-FINAL struct field
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+cil.ml: Extlib.last no longer exists (List.last), Ast_types.unroll_skel
+is deprecated (Ast_types.C.unroll_skel). cabs2cil.ml: the context now calls
+Kernel.error ~loc; the change itself is the same.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): `zero_length_nonfinal.c`: stock 34.0 refuses it
+(`non-final field ... flexible array member`), patched parses it.
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- src/kernel_internals/typing/cabs2cil.ml,
                             src/kernel_services/ast_queries/cil.{ml,mli}
 
@@ -96,9 +115,34 @@ VERIFIED (Frama-C 32.1, opam switch framac-coq8, -machdep gcc_x86_64)
 
 Filed report: bugs-to-report/frama-c-frontend-fam-non-final-field/
 ---
---- a/src/kernel_services/ast_queries/cil.ml
-+++ b/src/kernel_services/ast_queries/cil.ml
-@@ -6059,6 +6059,36 @@
+diff --git a/src/kernel/internals/typing/cabs2cil.ml b/src/kernel/internals/typing/cabs2cil.ml
+index 23929aa..0dfad0e 100644
+--- a/src/kernel/internals/typing/cabs2cil.ml
++++ b/src/kernel/internals/typing/cabs2cil.ml
+@@ -5135,7 +5135,17 @@ and makeCompType loc ghost (isstruct: bool)
+         Kernel.error ~loc
+           "field `%s' declared as a function" n
+       else if Cil.has_flexible_array_member ftype && isstruct then begin
+-        if not (last_group && last_field) then
++        (* C99 6.7.2.1: a struct ending in a genuine flexible array member
++           ([T x[];], i.e. an array with NO size) may only appear as the LAST
++           member of an enclosing struct -- the FAM has incomplete type.
++           A GNU *zero-length* array ([T x[0];]) is a different construct: a
++           COMPLETE array type of size 0 (GCC manual, "Arrays of Length Zero")
++           that contributes no bytes and leaves the enclosing struct complete,
++           so GCC accepts it in ANY field position. Restrict the "must be
++           final" rule to the genuine (unsized) FAM; keep rejecting the latter
++           exactly as before. *)
++        if not (last_group && last_field)
++        && Cil.has_unsized_flexible_array_member ftype then
+           Kernel.error ~loc
+             "non-final field `%s' declared with a type containing a flexible \
+              array member."
+diff --git a/src/kernel/services/ast_queries/cil.ml b/src/kernel/services/ast_queries/cil.ml
+index 477c005..d20aad2 100644
+--- a/src/kernel/services/ast_queries/cil.ml
++++ b/src/kernel/services/ast_queries/cil.ml
+@@ -5607,6 +5607,36 @@ let rec has_flexible_array_member t =
      (Machine.(gccMode() || msvcMode()) && has_flexible_array_member last)
    | _ -> false
  
@@ -120,13 +164,13 @@ Filed report: bugs-to-report/frama-c-frontend-fam-non-final-field/
 +   Both remain gated on gcc/msvc mode by the callers, exactly as before. *)
 +let rec has_unsized_flexible_array_member t =
 +  let is_unsized_flexible_array t =
-+    match Ast_types.unroll_skel t with
++    match Ast_types.C.unroll_skel t with
 +    | TArray (_, None) -> true
 +    | _ -> false
 +  in
-+  match Ast_types.unroll_skel t with
++  match Ast_types.C.unroll_skel t with
 +  | TComp { cfields = Some ((_::_) as l) } ->
-+    let last = (Extlib.last l).ftype in
++    let last = (List.last l).ftype in
 +    is_unsized_flexible_array last ||
 +    (Machine.(gccMode() || msvcMode()) &&
 +     has_unsized_flexible_array_member last)
@@ -135,9 +179,11 @@ Filed report: bugs-to-report/frama-c-frontend-fam-non-final-field/
  (* last_field is [true] if the given type is the type of the last field of
     a struct (which could be a FAM, making the whole struct complete even if
     the array type isn't. *)
---- a/src/kernel_services/ast_queries/cil.mli
-+++ b/src/kernel_services/ast_queries/cil.mli
-@@ -290,6 +290,21 @@
+diff --git a/src/kernel/services/ast_queries/cil.mli b/src/kernel/services/ast_queries/cil.mli
+index 6162c8f..5521c9f 100644
+--- a/src/kernel/services/ast_queries/cil.mli
++++ b/src/kernel/services/ast_queries/cil.mli
+@@ -306,6 +306,21 @@ val has_flexible_array_member: typ -> bool
      @before 24.0-Chromium this function didn't take in account the GCC/MSVC mode
  *)
  
@@ -159,24 +205,3 @@ Filed report: bugs-to-report/frama-c-frontend-fam-non-final-field/
  (** returns the type of the result of an arithmetic operator applied to
      values of the corresponding input types.
      @since Nitrogen-20111001 (moved from Cabs2cil)
---- a/src/kernel_internals/typing/cabs2cil.ml
-+++ b/src/kernel_internals/typing/cabs2cil.ml
-@@ -5132,7 +5132,17 @@
-         Kernel.error ~source
-           "field `%s' declared as a function" n
-       else if Cil.has_flexible_array_member ftype && isstruct then begin
--        if not (last_group && last_field) then
-+        (* C99 6.7.2.1: a struct ending in a genuine flexible array member
-+           ([T x[];], i.e. an array with NO size) may only appear as the LAST
-+           member of an enclosing struct -- the FAM has incomplete type.
-+           A GNU *zero-length* array ([T x[0];]) is a different construct: a
-+           COMPLETE array type of size 0 (GCC manual, "Arrays of Length Zero")
-+           that contributes no bytes and leaves the enclosing struct complete,
-+           so GCC accepts it in ANY field position. Restrict the "must be
-+           final" rule to the genuine (unsized) FAM; keep rejecting the latter
-+           exactly as before. *)
-+        if not (last_group && last_field)
-+        && Cil.has_unsized_flexible_array_member ftype then
-           Kernel.error ~source
-             "non-final field `%s' declared with a type containing a flexible \
-              array member."

@@ -6,7 +6,7 @@ description: >-
 
 # Frama-C plugin-development API (the kernel API)
 
-Develop Frama-C PLUGINS and analyzers in OCaml against the Frama-C kernel API (https://frama-c.com/api/ — the Frama_c_kernel library). This is the programmer-facing API, distinct from the `frama-c` skill (writing ACSL) and `frama-c-monitoring` (the squeeze loop). Covers: plugin anatomy (the Plugin.Register functor, command-line options via Self.False/String/Int/…, logging via Self.result/feedback/warning/abort, registering the entry point with Db.Main.extend / Boot.Main.extend, the dune setup with frama-c.kernel, and Ptests); the CIL C AST (Cil_types: file/global/fundec/stmt/instr/exp/lval/typ/ varinfo, Cil helpers, Cil_datatype, Cil_const, Ast.get, Globals) and the Visitor framework (Visitor.frama_c_inplace/copy, the visitAction constructors DoChildren/SkipChildren/ChangeTo/ChangeDoChildrenPost, Printer); the project & state model (Project, State_builder functors for persistent projectified state, Datatype, Type, state dependencies); ACSL/annotation APIs (Annotations, Property, Property_status, Emitter, Logic_const, Logic_typing, Kernel_function); values & locations (Locations, Cvalue, Base, Ival) and the analysis plugins (Eva, Wp) reached via Dynamic. Use whenever the user writes/reads a Frama-C plugin in OCaml, asks about Cil_types/the AST, the visitor, projects/State_builder, Annotations/Property, or how to call Eva/WP from OCaml. Load-bearing caveat: the plugin API is NOT stable across Frama-C versions — pin to your installed version (this repo: 32.1 Germanium); the web API may document a different one. Built on OCaml (see the `ocaml` skill — Frama-C is functor-heavy).
+Develop Frama-C PLUGINS and analyzers in OCaml against the Frama-C kernel API (https://frama-c.com/api/ — the Frama_c_kernel library). This is the programmer-facing API, distinct from the `frama-c` skill (writing ACSL) and `frama-c-monitoring` (the squeeze loop). Covers: plugin anatomy (the Plugin.Register functor, command-line options via Self.False/String/Int/…, logging via Self.result/feedback/warning/abort, registering the entry point with Db.Main.extend / Boot.Main.extend, the dune setup with frama-c.kernel, and Ptests); the CIL C AST (Cil_types: file/global/fundec/stmt/instr/exp/lval/typ/ varinfo, Cil helpers, Cil_datatype, Cil_const, Ast.get, Globals) and the Visitor framework (Visitor.frama_c_inplace/copy, the visitAction constructors DoChildren/SkipChildren/ChangeTo/ChangeDoChildrenPost, Printer); the project & state model (Project, State_builder functors for persistent projectified state, Datatype, Type, state dependencies); ACSL/annotation APIs (Annotations, Property, Property_status, Emitter, Logic_const, Logic_typing, Kernel_function); values & locations (Locations, Cvalue, Base, Ival) and the analysis plugins (Eva, Wp) reached via Dynamic. Use whenever the user writes/reads a Frama-C plugin in OCaml, asks about Cil_types/the AST, the visitor, projects/State_builder, Annotations/Property, or how to call Eva/WP from OCaml. Load-bearing caveat: the plugin API is NOT stable across Frama-C versions — pin to your installed version (this repo: 34.0 Selenium); the web API may document a different one. Built on OCaml (see the `ocaml` skill — Frama-C is functor-heavy).
 
 The OCaml API for **writing Frama-C plugins and analyzers** — the programmer's view of the kernel,
 documented at **https://frama-c.com/api/** (entry point: the **`Frama_c_kernel`** library, 250+
@@ -17,12 +17,29 @@ modules). This is *not* the ACSL-authoring reference (`frama-c` skill) nor the v
 ## ⚠ The load-bearing caveat: the plugin API is NOT stable across versions
 Modules carry warnings like *"The interfaces of this module may change between Frama-C versions"*; the
 plugin API as a whole shifts release to release (renames, signature changes, deprecations). **Pin your
-code to the Frama-C version you build against** — this repo is **32.1 (Germanium)**, but
-`frama-c.com/api/` tracks whatever release is current, which may differ. This is the *same* failure
+code to the Frama-C version you build against** — this repo now pins **34.0 (Selenium)** (it was
+32.1 Germanium until 2026-12), and `frama-c.com/api/` tracks whatever release is current, which may
+differ. This is the *same* failure
 class as `compiler-libs` / `ppxlib` (see the OCaml skill §30) and exactly why a plugin built against
 one kernel can fail to load or misbehave on another — pin the plugin to its Frama-C version. Check the
 API of *your* installed Frama-C:
 `frama-c -print-share-path`, or the odoc under the `frama-c` opam package, not just the website.
+
+**Renamed or removed between 32.1 and 34.0** (from the 33.0 and 34.0 changelogs):
+- module `Integer` is now `Z` (since 33.0);
+- the `Log` functions (`Self.warning`, `Self.result`, …) take `~loc:Fileloc.t` instead of `~source`;
+- `Cil_types.location` is deprecated in favour of `Fileloc.t`; `Cil_datatype.Location` is removed;
+  `Fileloc.unknown` is deprecated — build locations with `Self.gen_loc` / `Self.gen_loc_from` of
+  `Plugin.S`;
+- the type functions moved to `Ast_types.C` and `Ast_types.Acsl` (old names deprecated);
+- `Cil.mkBinOp` returns a result (`Cil.mkBinOp_exn` raises instead);
+- `Extlib.last` is gone (`List.last`);
+- the 34.0 tree has no `Db` module: register the entry point with `Boot.Main.extend`;
+- the source tree moved (`src/kernel_services/` → `src/kernel/services/`, `src/plugins/wp/*.ml` →
+  `plugins/wp/src/*.ml`, …; full mapping in `../frama-c-internals/SKILL.md`).
+
+> **The examples of this skill and of its references describe Frama-C 32.1; paths and line numbers
+> were not re-read on 34.0.** Adapt them with the list above and check against the 34.0 odoc.
 
 ## Plugin anatomy (the tutorial path) — read `references/plugin-anatomy.md`
 A plugin is a **dune library** that registers itself with the kernel:

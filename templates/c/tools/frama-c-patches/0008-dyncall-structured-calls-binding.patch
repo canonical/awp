@@ -2,6 +2,24 @@ From: use-frama-c campaign (strongswan-analysis-acsl, toolchain agent Plane-H G1
 Subject: [PATCH] kernel/dyncall: `//@ calls` on an if / sequence / loop binds the
  indirect calls CIL hoisted out of its condition or expression (innermost wins)
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+The code is unchanged; one hunk had a different context (debug_calls
+now builds ~loc from Stmt.loc).
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0008.c: stock 34.0 1/7 (`Missing 'calls'`, `K`
+times out), patched 9/9.
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- src/kernel_services/ast_queries/dyncall.ml only
 (independent of 0001-0007; applies clean on framac-src with 0003-0007 applied)
 
@@ -85,11 +103,12 @@ Verified (dev build /project/framac-src-p0008, twins in
     G1 probe (r2b_pos.c, -wp-fct build_r -wp-prop G1_install_pre, unchanged overlay):
              stock 0/81 -> p0008 57/117 (6 G1 parts + 54 trusted ss_any call_points open)
     related_binding.c: stock binds l.12,12,15 -> p0008 l.8 (cast), l.10 (top-level &&), 12,12,15
-diff --git a/src/kernel_services/ast_queries/dyncall.ml b/src/kernel_services/ast_queries/dyncall.ml
-index e6f3d22..68cbfc9 100644
---- a/src/kernel_services/ast_queries/dyncall.ml
-+++ b/src/kernel_services/ast_queries/dyncall.ml
-@@ -98,6 +98,85 @@ let emitter = Emitter.create "Dyncall"
+---
+diff --git a/src/kernel/services/ast_queries/dyncall.ml b/src/kernel/services/ast_queries/dyncall.ml
+index b003c84..2c882bf 100644
+--- a/src/kernel/services/ast_queries/dyncall.ml
++++ b/src/kernel/services/ast_queries/dyncall.ml
+@@ -97,6 +97,85 @@ let emitter = Emitter.create "Dyncall"
      ~correctness:[]
      ~tuning:[]
  
@@ -175,7 +194,7 @@ index e6f3d22..68cbfc9 100644
  class dyncall =
    object(self)
      inherit Visitor.frama_c_inplace
-@@ -123,13 +202,23 @@ class dyncall =
+@@ -122,13 +201,23 @@ class dyncall =
        | Cil_types.AExtended
            (bhvs, _,
             ({ext_name = "calls"; ext_kind = Ext_terms calls} as extended)) ->
@@ -203,9 +222,9 @@ index e6f3d22..68cbfc9 100644
 -            | bhvs -> bhvs
 -          in
            let debug_calls bhv stmt kfs =
-             let source = snd (Stmt.loc stmt) in
+             let loc = Stmt.loc stmt in
              let dkey = Kernel.dkey_dyncalls in
-@@ -140,21 +229,18 @@ class dyncall =
+@@ -139,21 +228,18 @@ class dyncall =
                pp_calls kfs
            in
            let pool = ref [] in (* collect emitted properties *)

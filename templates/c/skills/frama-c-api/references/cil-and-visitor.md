@@ -4,6 +4,10 @@ Frama-C analyzes a **normalized** C AST called **CIL** — not the surface synta
 (`Cabs` → `Cabs2cil`) lowers C into a sequenced, fully-typed form: every expression is side-effect-free,
 calls/assignments are `instr`s, loops are a single `Loop`, etc. You work on this CIL AST.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The repo now pins 34.0
+> (Selenium): see the list of renamed APIs in `../SKILL.md` and the source path mapping in
+> `../../frama-c-internals/SKILL.md`.
+
 ## Getting the AST
 ```ocaml
 let f : Cil_types.file = Ast.get ()        (* the whole program; computes it if needed *)

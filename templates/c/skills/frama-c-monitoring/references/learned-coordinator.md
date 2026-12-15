@@ -51,7 +51,7 @@ this file at delegation time.
      directly — it is entangled with WP's memory model). Escalate the *smallest* lemma that lets
      SMT close the function; confirm it is load-bearing.
   3. **Check the prerequisite before spending the budget.** The matched `framac-coq8` opam switch
-     must exist (Coq 8.20.1 + Why3 realizations) and `frama-c -wp-detect` must list `(coq)`. If the
+     must exist (Coq 8.20.1 + Why3 realizations) and `frama-c -wp-list-provers` must list Coq. If the
      coupling is unavailable, do NOT loop on `why3 config detect` and do NOT paper over with an
      `axiom` — record the unit **PARTIAL** ("needs interactive proof — coupling unavailable") with a
      `gap-N`. (Install + workflow live in `config/skills/frama-c/references/coq-escalation.md`.)

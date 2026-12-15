@@ -40,7 +40,7 @@ case "${1:-apply}" in
     if grep -q 'land_le_l' "$MLW"; then echo "bound axioms: already applied";
     else patch "$MLW" < cbits.mlw.patch && echo "bound axioms: applied to $MLW"; fi
     strip_shift "$MLW"
-    echo "Done. SHIFT axiom is OPT-IN (M1): pass \$OT_SHIFT_OPTIN (driver+library) to shift-heavy units."
+    echo "Done. SHIFT axiom is OPT-IN (M1): on 34.0, -wp-library + -include shift_optin.h on shift-heavy units."
     echo "     (Cbits.v realization for the bound axioms still to merge + recompile — see README.)"
     ;;
   *) echo "usage: $0 [apply|--check]"; exit 2 ;;

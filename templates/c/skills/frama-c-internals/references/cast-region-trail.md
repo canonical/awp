@@ -5,6 +5,10 @@ not discharge. Recorded so the next session does not re-walk refuted paths. All 
 Frama-C 32.1 (installed for baselines; `framac-src` dev build for model edits). Reproducers in
 `reproducers/`.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The project now
+> pins 34.0 (Selenium), whose source tree moved (`src/plugins/wp/*.ml` → `plugins/wp/src/*.ml`,
+> `src/kernel_internals/` → `src/kernel/internals/`, …): the full mapping is in `../SKILL.md`.
+
 ## The reference probe
 `reproducers/c2_literal.c`: `struct node {int payload; int hook;}` (hook at byte 4), `requires
 \valid(c)`, body recovers `c2 = (struct node*)((char*)&c->hook − 4)`, `assert rt: c2 == c`, then

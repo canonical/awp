@@ -6,6 +6,10 @@ at each event site, and assert a bound — the engineering substrate for WS5/WS6
 already does (`writing_visitor`, macsl.ml L437–457) and the `Annotations`/`Logic_const` emission it uses
 (`instantiate`, L280–296); the *new* part is a mutable ghost variable threaded through the body.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The repo now pins 34.0
+> (Selenium): see the list of renamed APIs in `../SKILL.md` and the source path mapping in
+> `../../frama-c-internals/SKILL.md`.
+
 ## Why a ghost variable (not a logic counter)
 A `\fuel`/`\cost` bound is a *quantitative* claim over the execution. The robust encoding is a real ghost
 C variable that WP tracks like any other state: you `++` it at each branch/call, and the bound is an

@@ -1,6 +1,25 @@
 From: auto-wp frama-c spec patches (strongSwan campaign spec wp-libc-strndup-requires-string)
 Subject: [PATCH] libc/string.h: strndup needs n readable bytes, not a C string
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+Mechanical: the hunk applies at a new offset; the contract is unchanged.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0014.c: stock 34.0 leaves
+`call_strndup_requires_valid_string_s` unproved (1/3); patched proves the
+precondition (2/3; the remaining `exits` goal is new in 34.0 and the same
+on stock).
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- share/libc/string.h (strndup contract)
 
 Problem
@@ -28,10 +47,10 @@ Verified (stock vs patched; -wp-rte; bundle bugs-to-report/wp-libc-strndup-requi
   negative 3: `check \false` after the call stays unproved (3/4)
 ---
 diff --git a/share/libc/string.h b/share/libc/string.h
-index 7b42fcb..37c6e83 100644
+index a82a6c8..377e818 100644
 --- a/share/libc/string.h
 +++ b/share/libc/string.h
-@@ -579,15 +579,17 @@ extern char *strdup (const char *s);
+@@ -599,15 +599,17 @@ extern char *strdup (const char *s);
  // From the strndup(3p) POSIX man page:
  // ... strndup() copies at most size plus one bytes into the newly allocated
  // memory, terminating the new string with a NUL character.

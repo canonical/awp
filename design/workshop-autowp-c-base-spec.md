@@ -5,7 +5,7 @@ environments auto-wp's skills need:
 
 | SDK | Provides | Used by |
 |---|---|---|
-| `frama-c-sdk` | Frama-C 32.1 with WP, built from source with auto-wp's `frama-c-patches/`, the macsl plugin, Why3 1.8, Coq 8.20.1 for WP, Alt-Ergo, Z3, `bear` | the C layer: `frama-c`, `frama-c-launch`, `frama-c-monitoring`, `framac-sl`, `time-loop` |
+| `frama-c-sdk` | Frama-C 34.0 with WP, built from source with auto-wp's `frama-c-patches/`, the macsl plugin, Why3 1.8, Coq 8.20.1 for WP, Alt-Ergo, Z3, `bear` | the C layer: `frama-c`, `frama-c-launch`, `frama-c-monitoring`, `framac-sl`, `time-loop` |
 | `rocq` | Rocq, for interactive and stand-alone proofs | the common skill `rocq` |
 | `lean` | Lean 4 through elan, Lake, ripgrep, the Lean LSP MCP server | the common skill `lean` |
 
@@ -101,9 +101,10 @@ point 1).
   puts only its own entry points on `PATH`, and prefixes its variables
   (`FRAMA_C_SDK_…`, `ROCQ_SDK_…`, `LEAN_SDK_…`). §3.4 explains why
   `frama-c-sdk` does not export its `coqc`.
-- **Versioning.** The SDK `version` is the main upstream version (`32.1`,
+- **Versioning.** The SDK `version` is the main upstream version (`34.0`,
   the Rocq version, the Lean toolchain version). Store tracks follow it
-  (`32/stable` for Frama-C 32.x); `latest/edge` gets every build.
+  (`32/stable` and `32/edge` keep the Frama-C 32.1 SDK for the projects
+  generated before the move to 34.0); `latest/edge` gets every build.
 - **Source of truth.** The SDK sources live in the auto-wp repository under
   `sdks/<name>/`, so the Frama-C SDK takes `frama-c-patches/` from
   `templates/c/tools/` by a local part source, the same files a generated
@@ -115,22 +116,22 @@ point 1).
 
 | Component | Version | How |
 |---|---|---|
-| OCaml | 4.14.2 | opam switch `framac-coq8` in `$SDK/opam` |
+| OCaml | 5.4.1 | opam switch `framac-coq8` in `$SDK/opam` (Frama-C 34.0 needs 5.2 or later; Coq 8.20.1 needs below 5.5) |
 | Coq | 8.20.1 | opam, installed **before** Why3 (`frama-c/references/install.md` §3) |
-| Why3 | `>=1.8.0 <1.9`, with its Coq realizations | opam |
-| Alt-Ergo, Z3 | opam's versions at build time, recorded in the SDK | opam |
-| Frama-C | 32.1, release archive `frama-c-32.1-Germanium.tar.gz`, sha256 `dd5d6e89…13e2` | built from source with `frama-c-patches/` applied, exactly as `bin/fetch-sources.sh` does, then `dune build @install` and `dune install` of `frama-c frama-c-wp frama-c-rtegen frama-c-region frama-c-server qed` |
-| macsl | `canonical/macsl` at `b7a472e2b6b944ffb2f70e66802ad5e162d74605` | `dune build` in the switch; the `.cmxs` installed under `$SDK/macsl/` |
-| patched sources | the `framac-src/` tree | shipped read-only at `$SDK/src/frama-c-32.1/`, for the skills that read Frama-C's source (`frama-c-internals`, the patch scripts) |
+| Why3 | `>=1.8.2 <1.9`, with its Coq realizations | opam |
+| Alt-Ergo, Z3 | Alt-Ergo 2.6.4, pinned; Z3 at opam's version at build time, recorded in the SDK | opam |
+| Frama-C | 34.0 (Selenium), release archive `frama-c-34.0-Selenium.tar.gz`, sha256 `173af10e…0617` (computed by auto-wp; opam has no `frama-c.34.0` yet) | built from source with `frama-c-patches/` applied, exactly as `bin/fetch-sources.sh` does, then `dune build @install` and `dune install` of `frama-c frama-c-wp frama-c-rtegen frama-c-region frama-c-server qed` |
+| macsl | `canonical/macsl` at `b7a472e2b6b944ffb2f70e66802ad5e162d74605`, with `frama-c-patches/macsl/0001-frama-c-34.0.patch` | `dune build` in the switch; the `.cmxs` installed under `$SDK/macsl/` |
+| patched sources | the `framac-src/` tree | shipped read-only at `$SDK/src/frama-c-34.0/`, for the skills that read Frama-C's source (`frama-c-internals`, the patch scripts) |
 
 ### 3.2 `sdkcraft.yaml` (sketch)
 
 ```yaml
 name: frama-c-sdk
-version: "32.1"
-summary: Frama-C 32.1 with WP, macsl and provers, as used by auto-wp
+version: "34.0"
+summary: Frama-C 34.0 with WP, macsl and provers, as used by auto-wp
 description: |
-  Frama-C 32.1 built from source with auto-wp's frama-c-patches, the
+  Frama-C 34.0 built from source with auto-wp's frama-c-patches, the
   macsl plugin, Why3 1.8 with Coq 8.20.1 realizations, Alt-Ergo and Z3,
   in a read-only opam switch.
 license: LGPL-2.1-only          # Frama-C's; the bundle's other licences are listed in the README
@@ -145,11 +146,10 @@ plugs:
 parts:
   framac:
     plugin: nil
-    source: https://www.frama-c.com/download/frama-c-32.1-Germanium.tar.gz
-    source-checksum: sha256/dd5d6e89df5dde6a40b38bead302d0a5b9860b1c3b65bcd85360a778087c13e2
+    source: https://www.frama-c.com/download/frama-c-34.0-Selenium.tar.gz
+    source-checksum: sha256/173af10e7f42f3a614b606c8a1c239cc47b769ce15041b25f606a2b8769c0617
     build-packages: [opam, build-essential, pkg-config, m4, unzip, rsync,
-                     libgmp-dev, zlib1g-dev, libgtk-3-dev,
-                     libgtksourceview-3.0-dev, libgraphviz-dev]
+                     libgmp-dev, zlib1g-dev, libgraphviz-dev]
     override-build: |
       # opam root at the path $SDK/opam will have in the workshop (§2)
       ...see §3.3...
@@ -176,12 +176,11 @@ with the opam root at its final path:
 
 1. `export OPAMROOT=/var/lib/workshop/sdk/frama-c-sdk/opam`;
    `opam init --disable-sandboxing -y --bare`;
-   `opam switch create framac-coq8 ocaml-base-compiler.4.14.2 -y`.
+   `opam switch create framac-coq8 ocaml-base-compiler.5.4.1 -y`.
 2. `opam install -y coq.8.20.1`, then
-   `opam install -y "why3>=1.8.0" "why3<1.9" alt-ergo z3`; check
+   `opam install -y "why3>=1.8.2" "why3<1.9" alt-ergo.2.6.4 z3`; check
    `"$(why3 --print-libdir)/coq/BuiltIn.vo"`.
-3. `opam install -y yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind dune`
-   and `opam install -y --deps-only frama-c.32.1`.
+3. `opam install -y yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind dune`.
 4. Unpack the archive, apply the patches in the order of
    `bin/fetch-sources.sh` (`frama-c-patches/apply.sh` for the numbered
    patches, which are 0001, 0002 and 0008 to 0015 on 2026-12-12;
@@ -189,7 +188,9 @@ with the opam root at its final path:
    `Cbits.v.realization` appended to `coqwp/Cbits.v`), and check that
    `land_le_l` is in `cbits.mlw`. The SDK build reuses
    `bin/fetch-sources.sh` itself, so the two cannot drift.
-5. `dune build @install`; `dune install --prefix "$(opam var prefix)"` of
+5. `opam install -y --deps-only ./` in the patched tree (opam has no
+   `frama-c.34.0` package yet: the dependencies come from the tree's own
+   `opam` file); `dune build @install`; `dune install --prefix "$(opam var prefix)"` of
    the six packages.
 6. Remove what the runtime does not need (opam's download cache,
    `_build/`), then move the opam root into `$CRAFT_PART_INSTALL/opam`.
@@ -201,10 +202,10 @@ with the opam root at its final path:
   dependencies of the SDK), and writes `/etc/profile.d/frama-c-sdk.sh`:
   - `OPAMROOT=$SDK/opam`, `FRAMA_C_SDK_SWITCH=framac-coq8`;
   - `PATH` gains `$SDK/bin`, which holds small wrappers `frama-c`,
-    `frama-c-gui`, `why3`, `alt-ergo`, `z3` that run the tool with the
+    `why3`, `alt-ergo`, `z3` that run the tool with the
     switch's environment (`opam exec --switch=framac-coq8 -- <tool>`);
   - `FRAMA_C_SDK_MACSL=$SDK/macsl/macsl.cmxs`,
-    `FRAMA_C_SDK_SRC=$SDK/src/frama-c-32.1`.
+    `FRAMA_C_SDK_SRC=$SDK/src/frama-c-34.0`.
 
   `coqc` is deliberately **not** on `PATH`: the switch's Coq is 8.20.1,
   pinned for WP, while `rocq` provides a Rocq for stand-alone proofs.
@@ -213,8 +214,8 @@ with the opam root at its final path:
 - **`setup-project`** runs `why3 config detect` as `workshop`, which writes
   `~/.why3.conf` for this user; the `why3-cache` mount keeps Why3's and
   WP's caches across refreshes.
-- **`check-health`** runs, as `workshop`: `frama-c -version` is `32.1`;
-  `frama-c -wp-detect` lists Alt-Ergo, Z3 and Coq; `land_le_l` is in the
+- **`check-health`** runs, as `workshop`: `frama-c -version` is `34.0`;
+  `frama-c -wp-list-provers` lists Alt-Ergo, Z3 and Coq; `land_le_l` is in the
   installed `cbits.mlw`; the macsl `.cmxs` loads
   (`frama-c -load-module "$FRAMA_C_SDK_MACSL" -version`). Any failure
   sets `error` with the failing command's output.
@@ -517,7 +518,7 @@ Tools: `sdkcraft` 0.9.4 (snap), `workshop` 0.9.9, LXD 6.10.1.
   project `sdkcraft` (about 15 minutes); a forced stop of a build instance
   leaves a stale disk device, and `sdkcraft clean` is then needed.
 
-**Test results** (`sdks/test-sdk.sh`; each SDK on a workshop of each base,
+**Test results** on the 32.1 SDK (`sdks/test-sdk.sh`; each SDK on a workshop of each base,
 `BASE=ubuntu@24.04` and `BASE=ubuntu@26.04`, same results on both; packed
 sizes differ by less than 0.1 % between bases):
 

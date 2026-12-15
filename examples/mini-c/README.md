@@ -10,12 +10,15 @@ would be caught. They do not show what a campaign produces: for that, see
 the reports under [`../rmf/`](../rmf/) and [`../fips/`](../fips/).
 
 Every file in this directory comes from one run of
-[`tests/e2e/run.sh`](../../tests/e2e/run.sh) (`make e2e`) on 2026-12-14,
-with the stock Frama-C 32.1 (Germanium) of the official image and its only
-prover, Alt-Ergo 2.5.4 (the image has no Z3; see
-[`out/wp-detect.log`](out/wp-detect.log)). This is not the patched SDK of
-the campaigns. A level-1 test (`tests/test_examples.py`) fails when a file
-here no longer matches `tests/e2e/`.
+[`tests/e2e/run.sh`](../../tests/e2e/run.sh) (`make e2e`) on 2026-12-15,
+with the stock Frama-C 34.0 (Selenium) of the official image and its only
+prover, Alt-Ergo (the image ships `alt-ergo-free` 2.4.3 and no Z3; Why3
+1.8.2 does not recognise that version, so WP lists it as `[Alt-Ergo:]`
+and the reports say `Alt-Ergo :`; see
+[`out/wp-list-provers.log`](out/wp-list-provers.log)). This is not the
+patched SDK of the campaigns. A level-1 test (`tests/test_examples.py`)
+fails when a file here no longer matches `tests/e2e/`. The figures are
+those the same run gave on Frama-C 32.1 (Alt-Ergo 2.5.4) on 2026-12-14.
 
 | File | What it is |
 |---|---|
@@ -65,7 +68,12 @@ SMOKE-PASS 17/17
 [`out/sum.wp-report.txt`](out/sum.wp-report.txt) says who proved what: 9
 goals by Qed (WP's own simplifier), 6 by Alt-Ergo, 1 for termination and 1
 for the unreachable exit. Its second half lists the 14 properties of
-`array_sum`, all `Valid`.
+`array_sum`, all `Valid`. The report is a second run of the same proof:
+`[Cache] found:6` says that WP took the six Alt-Ergo verdicts from its
+cache. Its two warnings `Skipped RTE guards` are those of stock Frama-C
+34.0, which no longer asks for `\aligned` and `\valid_function` under
+`-wp-rte`; `sum.c` has no pointer call. (The campaigns' patched Frama-C
+keeps the function-pointer guard, patch 0012.)
 
 ## 4. The mutants (one minute)
 

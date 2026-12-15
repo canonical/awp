@@ -24,7 +24,7 @@ GUIDANCE:         <verification target the downstream loop pursues, e.g. RTE-rob
 - Parse-oracle result: <N/M sample units parse clean; "ignoring"/`unbound` warnings: none | …>
 
 ## 2. Toolchain  (prober — Gate B_launch: toolchain oracle)
-- `frama-c -wp-detect`: <provers listed>
+- `frama-c -wp-list-provers`: <provers listed>
 - `framac-coq8` switch: <present | DEPENDENCY UNMET>   (Coq needed for bitmask/induction residue)
 
 ## 3. Scope map + attack-surface ranking  (architect — Gate C_launch: completeness)
