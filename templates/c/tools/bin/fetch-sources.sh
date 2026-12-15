@@ -8,7 +8,9 @@
 #                framac-src/.awp-patches.sha256 (the stamp the install step
 #                copies for bin/framac-identity.sh). frama-c-launch builds and
 #                installs it.
-#   macsl/       the macsl Frama-C plugin, pinned to the commit below.
+#   macsl/       the macsl Frama-C plugin, pinned to the commit below, with
+#                frama-c-patches/macsl/ applied (its port to Frama-C 34.0: macsl has
+#                no branch for 34.0 yet; decision D7 of design/frama-c-34-plan.md).
 #
 # Usage: bin/fetch-sources.sh      (needs curl, sha256sum, tar, git, patch, network)
 # An existing framac-src/ or macsl/ is left as it is.
@@ -72,5 +74,8 @@ if [ -d macsl ]; then
 else
     git clone -q "$MACSL_URL" macsl
     git -C macsl checkout -q "$MACSL_COMMIT"
-    echo "macsl/ ready at ${MACSL_COMMIT:0:7}"
+    for mp in frama-c-patches/macsl/0*.patch; do
+        git -C macsl apply "../$mp"
+    done
+    echo "macsl/ ready at ${MACSL_COMMIT:0:7} with frama-c-patches/macsl/ applied"
 fi

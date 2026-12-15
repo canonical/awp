@@ -86,7 +86,7 @@ give the detail.
 
 ### Unnumbered directories
 
-`apply.sh` applies only `0*.patch`. Three directories hold work that is applied another way, or
+`apply.sh` applies only `0*.patch`. Four directories hold work that is applied another way, or
 not at all. The patch files of the first two are part of the identity stamp
 (`bin/framac-identity.sh`), with `apply.sh` and `0*.patch`; this README is not.
 
@@ -94,6 +94,7 @@ not at all. The patch files of the first two are part of the identity stamp
 |---|---|---|---|---|---|
 | `cabs2cil-c23-auto/` | `cabs2cil.ml`: C23 `auto` type deduction, `return` of a void expression in a void function, `offsetof` with a runtime array index | the build recipe (`bin/fetch-sources.sh`, the `frama-c-sdk`), with `git apply` after the numbered patches | not submitted; draft `cabs2cil-c23-auto.md` | - | the three reproducers of the draft parse on stock Frama-C |
 | `wp-cbits-bound-lemmas/` | seven axioms in `cbits.mlw`: six bound and nilpotence lemmas for `land`/`lor`/`lnot`, each realised in Coq from a `Zbits` theorem, and `land_to_uint32_mask`, which has no machine-checked proof (an unproved axiom of the trusted base, see its README) | the build recipe (`bin/fetch-sources.sh`), on the source tree; its own `apply.sh` patches an installed share | not submitted; draft `wp-cbits-bound-lemmas.md` | - | upstream `cbits.mlw` states these facts (the six bounds are theorems of `Zbits.v`) |
+| `macsl/` | macsl's port to Frama-C 34.0 (`0001-frama-c-34.0.patch`), applied to the macsl checkout of the pinned commit, not to Frama-C | `bin/fetch-sources.sh`, with `git apply`, after `git checkout $MACSL_COMMIT` | not a Frama-C patch; macsl has no branch for 34.0 | - | `canonical/macsl` has a commit for 34.0: pin it and delete the directory |
 | `lsl-mul-pow2-regression/` | the record of a regression caused by stating `lsl x n = x * 2^n` globally, and the opt-in that replaced it (`mitigation-1-optin/`: on 34.0 a header, `shift_optin.h`; the 32.1 driver is refused by 34.0) | per unit, with `-wp-library` and `-include shift_optin.h` | not an upstream defect: no report | - | upstream gives SMT solvers the link between `<<` and `*`, or the units that load the driver no longer need it |
 
 ## Specs not implemented here (scoped notes)
