@@ -475,10 +475,28 @@ bubblewrap 0.9.0), and must not be undone without a new run:
   change. No connection was seen. Each is a row of the test above; a new
   command found is a new row, never a rule that relaxes `R-SANDBOX`.
 - `rocqchk -o` prints its summary on stderr; `bin/cc-model-check.sh` reads
-  it there and accepts only the form 9.2 prints. An idealization name that
-  matches two axioms of the summary fails it (`X.crcOracle` beside
-  `X.Evil.crcOracle`). The gate runs Rocq with `PATH`, `LANG` and an empty
-  `HOME` of its own: the caller's `~/.coqrc` ran inside it before.
+  it there and accepts only the form 9.2 prints. The gate runs Rocq with
+  `PATH`, `LANG` and an empty `HOME` of its own: the caller's `~/.coqrc` ran
+  inside it before.
+- **An idealization is one declaration, compared by full name** (second
+  independent check, same day). Matching a span of `IDEALIZATIONS.md` by
+  the last components of a name let `Axiom crcOracle : False` of an inner
+  module `Evil` pass beside a field or section variable `crcOracle` (seen:
+  a theorem proved from it passed). `--model-names` resolves each span to
+  the one declaration it names (two: an error, until written in full) and
+  prints `ideal <full name> <keyword> <span>`; the gate admits an axiom
+  only by that full name and an assumption keyword, prints `Print
+  Assumptions` after `Set Printing Fully Qualified.`, and `Locate`s each
+  span: Rocq's reading must find no other object of the model, which
+  catches what the reader misses (fields of an `Inductive` record). Never go
+  back to suffix matching.
+- **The readers go sentence by sentence, strings blanked.** `rocq_code`
+  replaces comments by a space and string contents by spaces; a sentence
+  ends at a `.` followed by white space. A form the readers do not read (a
+  functor, a binder without a name and a type) makes the file declare
+  nothing and fail (C-V6, `--model-names`), never a dropped name. To admit
+  a form, read it exactly, with a row of `test_T17_rocq_reader_forms` and
+  its twin compiled in `test_real_rocq`.
 - Without `XDG_DATA_DIRS` (never passed) Rocq looks for libraries in the
   switch and `$HOME/.local/share/coq` only, not `/usr/share/coq` (`strace`
   in the sandbox).
