@@ -6,7 +6,7 @@
 # line and exits 0 only when the Frama-C on PATH was installed from a tree
 # patched with exactly this project's frama-c-patches/:
 #
-#     32.1 (Germanium)+awp-patches-<first 12 hex digits of the patch-set digest>
+#     34.0 (Selenium)+awp-patches-<first 12 hex digits of the patch-set digest>
 #
 # The patch-set digest is computed here, from the project's frama-c-patches/,
 # over exactly the files bin/fetch-sources.sh applies, in a fixed order. The
@@ -19,7 +19,7 @@
 #   +UNKNOWN  frama-c not found, the installed stamp missing, or the project's
 #             patch set unreadable
 #   +DIRTY    the stamp differs from the project's digest, the version is not
-#             32.1, or the lemma land_le_l is absent from the installed
+#             34.0, or the lemma land_le_l is absent from the installed
 #             wp/why3/frama_c_wp/cbits.mlw
 # The lemma is looked for as a Why3 declaration (`axiom`, `lemma` or `goal`),
 # outside every `(* … *)` comment; that check needs python3 and fails closed
@@ -105,7 +105,7 @@ if ! has_lemma "$share/wp/why3/frama_c_wp/cbits.mlw" 2>/dev/null; then
         "recovery: rebuild Frama-C from the project's own frama-c-patches/"
 fi
 case "$version" in
-    32.1|32.1\ *) ;;
-    *) fail DIRTY "$version" "frama-c -version is '$version', not 32.1: the patches are for Frama-C 32.1" ;;
+    34.0|34.0\ *) ;;
+    *) fail DIRTY "$version" "frama-c -version is '$version', not 34.0: the patches are for Frama-C 34.0" ;;
 esac
 echo "${version}+awp-patches-${project:0:12}"

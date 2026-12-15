@@ -52,7 +52,7 @@ id_rc=$?
 set -e
 printf '%s\n' "$id_out" | sed 's/^/    | /'
 if [ "$id_rc" -eq 0 ] && ! grep -qE '\+(UNKNOWN|DIRTY)' <<<"$id_out" \
-        && grep -qE '^32\.1 .*\+awp-patches-[0-9a-f]{12}$' <<<"$id_out"; then
+        && grep -qE '^34\.0 .*\+awp-patches-[0-9a-f]{12}$' <<<"$id_out"; then
     pass C3.I
     info C3.I "$(head -1 <<<"$id_out")"
 else
