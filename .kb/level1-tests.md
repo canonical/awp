@@ -23,7 +23,7 @@ new test module adds the two lines.
 ## §2 - A host capability is asked for by name, and skips without it
 
 What only the host can give (a Lean toolchain: `CC_TEST_LAKE` or `lake` on
-`PATH`; a `bwrap` that can create a user namespace; LXD; the imported
+`PATH`; a Rocq toolchain: `CC_TEST_ROCQ` or `rocq` on `PATH`; a `bwrap` that can create a user namespace; LXD; the imported
 corpora) is probed in the test, read with `hermetic.host_env()` when it is
 a variable, and the test skips with the reason. Never a default taken from
 the host's environment.
@@ -33,7 +33,8 @@ the host's environment.
 Before changing the helpers, run the suite with a `HOME` holding
 `~/.claude/CLAUDE.md`, `settings.json`, `~/.config/opencode/opencode.json`
 and no git identity; `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`,
-`CC_*` (`CC_ACTOR_MIN_FREE_MB=999999999`, `CC_ACTOR_DEAD_MINUTES=0`),
+`CC_*` (`CC_ACTOR_MIN_FREE_MB=999999999`, `CC_ACTOR_DEAD_MINUTES=0`,
+`CC_TEST_ROCQ=/nonexistent/rocq`),
 `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE`, `ROCQ_PYTHON_BIN` exported;
 another `TMPDIR`; a `bwrap` first on `PATH` that cannot create a namespace;
 `taskset -c 0,1`. It must stay green.

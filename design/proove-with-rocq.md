@@ -505,6 +505,23 @@ Rules:
 - The sandbox binds the whole switch, so the OCaml compilers are visible in
   it (`check.sh:37`). No allowed shell shape starts them.
 
+*Note, 2026-12-15 (implementation and runs in a workshop, bubblewrap 0.9.0,
+Rocq 9.2.0).* The switch is bound at its real path (`/var/lib/workshop/sdk/rocq/opam/rocq`
+in a workshop) and the link `/opt/rocq` is recreated (`program_files` with
+`ancestors`, for `rocq` and `rocqchk` only, so the arguments of a Lean
+role's sandbox are unchanged). In that sandbox, with the launcher's empty
+environment, `rocq compile` works: the compile probe (the lemma of the
+SDK's health check) prints `Closed under the global context`, and
+`test_T22_sandbox_real` and `test_T22_rocq_compile_time_code_in_the_sandbox`
+pass there. No variable is needed, so none is passed; the list of variables
+never passed (`ROCQ_NEVER_PASSED` of `cc-actor.sh`) also holds `COQCORELIB`,
+`ROCQRUNTIMELIB`, `CAMLLIB`, `OCAMLLIB` and the three `XDG_` variables,
+which the 9.2 binaries read. The start-up files under `HOME`, found with
+`strace` of `rocq compile`: `~/.config/coq/coqrc`, `~/.config/coq/coqrc.9.2`,
+`~/.coqrc`, `~/.coqrc.9.2` (a `~/.coqrc` is loaded by `rocq compile`:
+seen) and the library directory `~/.local/share/coq`; they are recorded like
+the harness's user files when there is no sandbox (`ROCQ_USER_FILES`).
+
 ### 4.2 The allowed shell shapes
 
 The shell runs in the stage. These shapes replace `lake …` and `lean …`
@@ -581,6 +598,16 @@ Consequences:
   `test_T22_build_time_code_in_the_sandbox` (`:6773`): a `.v` file that
   `Load`s a file outside the stage, compiled with an allowed shape, reads it
   without the sandbox and fails inside it.
+
+*Note, 2026-12-15 (runs).* Settled for 9.2: `Load "<path>".` reads a file
+outside the stage at compile time and prints what it defines; in the sandbox
+the same compile does not find the file (both tests pass in a workshop).
+`Redirect "<path>" …` and `Extraction "<path>" …` (after `Declare ML Module
+"rocq-runtime.plugins.extraction"`) write files outside the stage without
+the sandbox. `Add LoadPath`, `Add Rec LoadPath` and `Add ML Path` are no
+longer commands. No command that runs a process or opens a connection was
+found; the reference manual was not read for this (§8.3). `R-SANDBOX` stays
+(D10).
 
 ### 4.4 Feedback without a server
 
@@ -665,11 +692,20 @@ others (`cc-actor.sh:1060-1067`, `:1086`):
 | `--barrier-log` arguments | `--model-language lean\|rocq` (default `lean`), passed by `collect`; `--mcp` absent for Rocq |
 | Log format (`barrier.md:922-940`) | one line added, `model-language: rocq`, after `sandbox:`; absent in a Lean log, so today's logs and fixtures keep their text |
 | Launch record | `model-language:` and `model-tool:` (the line of §6.3), written by `start` |
+
 | Shell shapes | §4.2; the barrier text of *The record* gains the Rocq list |
 | `--audit` head | the same nine keys. `changed-modules:` lists `.v` paths. The import reader (`lean_imports`, `cc-lint.sh:883-893`) gets a Rocq twin that reads the two `Require` forms of §3.1; a `Require` it cannot read gives `changed-modules: ALL`, which reopens every row |
 | Stage comparison | the build products of §3.2 under `model/theories/` and `previous/theories/` are the session's own |
 | C-B0 to C-B7 | no change: they read the barrier file, the two inputs and the logs, not the model's language |
 | `PRODUCT_INSTRUCTIONS` | no change (`cc-actor.sh:180-181`) |
+
+*Note, 2026-12-15 (implementation).* `start` writes `model-language: rocq`
+and `model-tool: <line>` for a Rocq model role only: a Lean session's launch
+record keeps its lines, as its barrier log does (absent means `lean`).
+`collect` reads the launch record's `model-language:`, not the manifest, to
+pass `--model-language rocq`. The launch record of a Rocq role whose
+`bin/cc-model-check.sh --identity` cannot answer holds `model-tool:
+unknown`.
 
 ## 5. Enforcement with a Rocq model
 

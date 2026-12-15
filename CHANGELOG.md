@@ -46,6 +46,18 @@ under that version.
   of `--audit`, and a Rocq twin of the skeleton with its canaries.
   Experimental: the code-blind Rocq sessions come with phase 3, and none has
   been captured.
+- `cc` driver: the code-blind sessions of a Rocq model (phase 3 of
+  `design/proove-with-rocq.md`). The two model roles of a
+  `--model-language rocq` project get the `-rocq` prompts,
+  `model-authoring-rocq.md` and the `rocq` skill, no MCP server, and a
+  shell opened for `rocq compile`, `rocq dep` and `rocqchk` in exact shapes
+  (no `coqc`); `bin/cc-lint.sh --barrier-log --model-language rocq` accepts
+  those shapes and no Lean one, and writes `model-language: rocq`. Their
+  sandbox binds the Rocq switch, recreates the `/opt/rocq` link and
+  compiles a probe lemma; without it Rocq's start-up files are recorded.
+  A model of the other language is not staged (`model-language-mismatch`),
+  and an older pin cannot start a Rocq role (`no-rocq-prompt`). Level 2
+  gains C2.9. A Lean session's launch record and barrier log are unchanged.
 
 ### Changed
 

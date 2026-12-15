@@ -198,4 +198,32 @@ else
     fail C2.8 "bin/cc-actor.sh sandbox model-author exited $sb_rc without a sandbox: line"
 fi
 
+# --- C2.9: a Rocq model (design/proove-with-rocq.md 7.4, level 2) ---
+# A `--model-language rocq` project: its manifest says rocq, the probe of a
+# Rocq model role answers (in a container without the rocq SDK: `sandbox: no
+# (rocq is not installed)`), and with a Rocq toolchain bin/cc-model-check.sh
+# passes on the Rocq twin of the skeleton.
+rq_out=$(autowp_exec_user "$C" "cd ~ && python3 auto-wp/auto-wp.py --c --driver cc --model-language rocq --harness '$HARNESS' ccrocq" 2>&1)
+printf '%s\n' "$rq_out" | sed 's/^/    | /'
+set +e
+rq_probe=$(autowp_exec_user "$C" "cd ~/ccrocq && grep -q '\"model_language\": \"rocq\"' config/auto-wp.json && echo manifest-rocq; bin/cc-actor.sh sandbox model-author; if command -v rocq >/dev/null; then cp -r config/skills/cc7-sl/references/skeleton/rocq/toy-analysis-formal /tmp/ccrocq-model && bin/cc-model-check.sh /tmp/ccrocq-model; echo model-check-exit \$?; else echo no-rocq; fi" 2>&1)
+set -e
+printf '%s\n' "$rq_probe" | sed 's/^/    | /'
+if ! grep -qx manifest-rocq <<<"$rq_probe"; then
+    fail C2.9 "ccrocq/config/auto-wp.json does not say model_language rocq"
+elif [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ]; then
+    pass C2.9
+    info C2.9 "harness $HARNESS starts no code-blind session: the probe does not apply"
+elif ! grep -q '^sandbox: \(yes\|no (\)' <<<"$rq_probe"; then
+    fail C2.9 "bin/cc-actor.sh sandbox model-author printed no sandbox: line in a Rocq project"
+elif grep -qx no-rocq <<<"$rq_probe"; then
+    pass C2.9
+    info C2.9 "no Rocq toolchain in this container: $(grep -m1 '^sandbox: ' <<<"$rq_probe")"
+elif grep -qx 'MODEL-CHECK PASS' <<<"$rq_probe" && grep -qx 'model-check-exit 0' <<<"$rq_probe"; then
+    pass C2.9
+    info C2.9 "Rocq: $(grep -m1 '^sandbox: ' <<<"$rq_probe"); $(grep -m1 '^identity: ' <<<"$rq_probe")"
+else
+    fail C2.9 "bin/cc-model-check.sh does not pass on the Rocq twin of the skeleton"
+fi
+
 autowp_summary

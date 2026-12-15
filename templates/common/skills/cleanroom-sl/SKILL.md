@@ -72,7 +72,9 @@ that starts one, `bin/cc-actor.sh start intent-reviewer PREFIX`.
 
 Author B reads **only** the outline and the architecture, staged under
 neutral names, and writes `PREFIX-formal/`, a Lake project in pure Lean 4
-(`references/model-authoring.md`):
+(`references/model-authoring.md`), or, in a project whose `model_language` is
+`rocq`, a Rocq 9.2 development with `_RocqProject` and `theories/`
+(`references/model-authoring-rocq.md`, the `-rocq` prompts):
 
 | Part | Content |
 |---|---|
@@ -91,7 +93,10 @@ gate, and becomes `PREFIX-formal/` only by the promotion procedure of
 
 - **Machine.** `lake build` is green with no `sorry`; `#print axioms` on
   every `[thm]` shows only `propext`, `Classical.choice`, `Quot.sound` and
-  the axioms named in `IDEALIZATIONS.md`.
+  the axioms named in `IDEALIZATIONS.md`. For a Rocq model:
+  `bin/cc-model-check.sh PREFIX-formal` prints `MODEL-CHECK PASS` (the build
+  from the sources, `Print Assumptions` on every `[thm]` and `rocqchk`, with
+  no axiom but the idealizations).
 - **Coverage.** Every outline function has a contract; every architecture
   section has a module.
 - **Audit.** A code-blind model auditor re-runs the oracles; its body starts
@@ -161,4 +166,5 @@ bent toward the code.
 | `references/outline-format.md` | the outline and the screener's answer; rules C-O0 to C-O5 |
 | `references/architecture-outline.md` | the six sections of the intent; rules C-B1 and C-B2 |
 | `references/model-authoring.md` | the Lake project, grades, idealizations, axioms, the auditor's body, `AUDIT.md` |
-| `references/prompts/<role>.md` | the four prompts of the code-blind roles; `{{STAGE}}` is their only placeholder |
+| `references/model-authoring-rocq.md` | the same for a Rocq model: `_RocqProject`, `theories/`, the two `Require` forms, grades by keyword, no allowed axiom, the four logical axioms as idealizations |
+| `references/prompts/<role>.md` | the four prompts of the code-blind roles; `{{STAGE}}` is their only placeholder. `model-author-rocq.md` and `model-auditor-rocq.md` are the prompts of the two model roles of a Rocq project |
