@@ -2464,22 +2464,16 @@ def model_declarations(model):
     the files of the model, comments left out: the .lean files of a Lean
     model; the .v files under theories/ of a Rocq model, where a theorem is
     a sentence of the first row of the specification's table (3.3) closed
-    by Qed. A Rocq file that cannot be lexed declares nothing."""
+    by Qed, and a record field is a declaration. A Rocq file that cannot be
+    lexed or read declares nothing (and C-V6 fails on it)."""
     if model_language() == "rocq":
         thms, decls = set(), set()
-        _, files = rocq_model(model)
+        _, files, _ = rocq_model(model)
         for rel, ds in files.items():
-            for q, kw, qed in ds or []:
+            for q, kw, qed, _ in ds or []:
                 decls.add(q.split(".")[-1])
                 if kw in ROCQ_THM and qed:
                     thms.add(q.split(".")[-1])
-            try:
-                code = rocq_code(read(os.path.join(model, rel)))
-            except (OSError, UnicodeDecodeError):
-                code = None
-            if code:
-                for m in re.finditer(r"\b(?:Record|Structure|Class)\b[^{]*\{([^}]*)\}", code):
-                    decls.update(ROCQ_FIELD.findall(m.group(1)))
         return thms, decls
     thms, decls = set(), set()
     for root, dirs, files in os.walk(model):
@@ -2505,11 +2499,16 @@ def same_name(a, b):
 # --- the Rocq readers (design/proove-with-rocq.md 3.3)
 
 def rocq_code(text):
-    """Rocq text without its comments (nested `(* … *)`), line breaks kept,
-    or None when it cannot be lexed (a comment or a string left open). A
-    string literal is lexed inside a comment too, so a `*)` in a string
-    does not close the comment; outside a comment, a `(*` in a string does
-    not open one. A doubled `""` is a quote inside a string."""
+    """Rocq text with each character of a comment (nested `(* … *)`) and of
+    the contents of a string literal replaced by a space, the quotes and the
+    line breaks kept, so that an offset in it is an offset in the text (the
+    gate compares the reader's places with Rocq's); or None when it cannot be
+    lexed (a comment or a string left open). A string literal is lexed
+    inside a comment too, so a `*)` in a
+    string does not close the comment; outside a comment, a `(*` in a string
+    does not open one. A doubled `""` is a quote inside a string. No reader
+    then sees a keyword, a `.` or a name that is inside a comment or a
+    string (`idtac "Qed".`, `"End M. Module X."`)."""
     out, i, depth, n = [], 0, 0, len(text)
     in_str = False
     while i < n:
@@ -2517,107 +2516,348 @@ def rocq_code(text):
         if in_str:
             if ch == '"':
                 if text.startswith('""', i):
-                    if not depth:
-                        out.append('""')
+                    out.append("  ")
                     i += 2
                     continue
                 in_str = False
-            if not depth or ch == "\n":
-                out.append(ch)
+                out.append(" " if depth else '"')
+            else:
+                out.append(ch if ch == "\n" else " ")
             i += 1
             continue
         if ch == '"':
             in_str = True
-            if not depth:
-                out.append(ch)
+            out.append(" " if depth else ch)
             i += 1
             continue
         if text.startswith("(*", i):
+            out.append("  ")
             depth += 1
             i += 2
             continue
         if depth and text.startswith("*)", i):
+            out.append("  ")
             depth -= 1
             i += 2
             continue
-        if not depth or ch == "\n":
-            out.append(ch)
+        out.append(ch if not depth or ch == "\n" else " ")
         i += 1
     return None if depth or in_str else "".join(out)
 
 ROCQ_THM = ("Theorem", "Lemma", "Fact", "Remark", "Corollary", "Proposition", "Property")
 ROCQ_DEF = ("Definition", "Fixpoint", "CoFixpoint", "Function", "Inductive", "CoInductive", "Variant",
             "Record", "Structure", "Class", "Instance", "Example")
-ROCQ_ASSUMED = ("Parameter", "Parameters", "Axiom", "Axioms", "Conjecture", "Variable", "Variables",
+ROCQ_ASSUMED = ("Parameter", "Parameters", "Axiom", "Axioms", "Conjecture", "Conjectures", "Variable", "Variables",
                 "Hypothesis", "Hypotheses", "Context")
-ROCQ_PREFIX = r"^[ \t]*(?:#\[[^\]\n]*\][ \t]*)*(?:(?:Local|Global|Polymorphic|Monomorphic|Program)[ \t]+)*"
 ROCQ_IDENT = r"[A-Za-z_][\w']*"
-ROCQ_DECL_RE = re.compile(ROCQ_PREFIX + r"(" + "|".join(ROCQ_THM + ROCQ_DEF + ROCQ_ASSUMED) + r")[ \t]+(" +
-                          ROCQ_IDENT + r")", re.M)
-# Module, Section and End sentences, at the start of a line or after the
-# `.` that ends a sentence on the same line (`Module M. … End M.`). `Module
-# Type`, `Module Import` and `Module Export` open a module of the name that
-# follows; a `Module … := …` closes nothing and opens nothing.
-ROCQ_MODULE_RE = re.compile(r"(?:^|(?<=\.))[ \t]*(Module(?:[ \t]+(?:Type|Import|Export))?|Section|End)[ \t]+(" +
-                            ROCQ_IDENT + r")([^.]*)\.", re.M)
-ROCQ_END_RE = re.compile(r"\b(Qed|Defined|Admitted|Abort|Save)\b\s*\.")
-ROCQ_FIELD = re.compile(r"(?:^|[{;])[ \t]*(" + ROCQ_IDENT + r")[ \t]*:(?!=)", re.M)
+ROCQ_ATTRS = r"(?:#\[[^\]]*\]\s*)*"
+ROCQ_PREFIXES = ROCQ_ATTRS + r"(?:(?:Local|Global|Polymorphic|Monomorphic|Program)\s+)*"
+ROCQ_DECL_RE = re.compile(ROCQ_PREFIXES + r"(" + "|".join(ROCQ_THM + ROCQ_DEF + ROCQ_ASSUMED) + r")\b(.*)\Z", re.S)
+ROCQ_MODULE_RE = re.compile(ROCQ_ATTRS + r"(Module|Section|End)\b(.*)\Z", re.S)
+ROCQ_END_RE = re.compile(r"[-+*{}\s]*(Qed|Defined|Admitted|Abort|Save)\b")
+# The first words of the sentences that can declare a name, an axiom or an
+# admitted constant without one of the keywords the reader reads, or that
+# hide such a keyword from it: control prefixes (`Time Axiom foo : False.`,
+# `Fail`, `Succeed`, `Redirect`, …), `Include` (the parameters of a module
+# type become axioms of the module), `Declare Module` and `Declare
+# Instance`, the obligations of `Program` (`Admit Obligations.`, `Next
+# Obligation. Admitted.`), `Let` (an admitted `Let` of a section is a global
+# axiom: seen on 9.2), `Canonical`, `Add` (`Add Morphism … as m. Admitted.`)
+# and `Primitive`. A sentence that starts with one is not read: its file
+# declares nothing and fails (design/proove-with-rocq.md 3.3).
+ROCQ_UNREAD = ("Time", "Timeout", "Redirect", "Fail", "Succeed", "Instructions", "Optimize", "Profile", "Include",
+               "Declare", "Admit", "Next", "Obligation", "Obligations", "Solve", "Final", "Let", "Canonical", "Add",
+               "Primitive", "Load")
+ROCQ_UNREAD_RE = re.compile(ROCQ_PREFIXES + r"(" + "|".join(ROCQ_UNREAD) + r")\b")
+# A sentence that starts a proof: the end of the proof of a theorem before it.
+ROCQ_GOAL_RE = re.compile(ROCQ_PREFIXES + r"Goal\b")
+# The end of a sentence: a `.` followed by white space or the end of the
+# text, and not the second dot of `..`; or a `...` (`tac...`, the end of a
+# sentence on 9.2) followed by white space. A `.` inside a qualified name
+# (`A.B`, `x.(f)`) is followed by a name or a parenthesis.
+ROCQ_STOP = re.compile(r"(?<!\.)(?:\.\.\.|\.)(?=\s|\Z)")
+# The roots of the libraries of the switch (the core library, the standard
+# library, Ltac2, their former name, the name of a file loaded without one):
+# a model under one of them would shadow it.
+ROCQ_LIBRARY_ROOTS = ("Corelib", "Stdlib", "Ltac2", "Coq", "Rocq", "Top")
+
+# The four axioms of the standard library a model may rest on, each only as
+# a recorded idealization (decision D5), by their full names on Rocq 9.2. The
+# same set is LOGICAL of bin/cc-model-check.sh.
+LOGICAL_AXIOMS = ("Stdlib.Logic.Classical_Prop.classic",
+                  "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+                  "Stdlib.Logic.PropExtensionality.propositional_extensionality",
+                  "Stdlib.Logic.ProofIrrelevance.proof_irrelevance")
+
+class RocqUnread(Exception):
+    """A sentence the readers do not read exactly: its file declares nothing
+    and the model fails (C-V6, bin/cc-model-check.sh), never a name dropped."""
+
+def rocq_sentences(code):
+    """[(sentence text, its offset in code)] of Rocq code (comments and
+    strings blanked by rocq_code), each without its final `.` and the white
+    space around it."""
+    out, pos = [], 0
+    for m in list(ROCQ_STOP.finditer(code)) + [None]:
+        end = m.start() if m else len(code)
+        s = code[pos:end]
+        if m or s.strip():
+            out.append((s.strip(), pos + len(s) - len(s.lstrip())))
+        pos = m.end() if m else pos
+    return out
+
+def rocq_close(s, i):
+    """The index of the bracket that closes the one at s[i], or None."""
+    pairs, stack = {"(": ")", "{": "}", "[": "]"}, []
+    for j in range(i, len(s)):
+        c = s[j]
+        if c in pairs:
+            stack.append(pairs[c])
+        elif c in ")}]":
+            if not stack or stack.pop() != c:
+                return None
+            if not stack:
+                return j
+    return None
+
+def rocq_names_colon(text):
+    """[(name, its offset in text)] of `a b : T` (a type after a `:` that is
+    not `:=`, `:>` or `::`), or None."""
+    m = re.fullmatch(r"\s*((?:" + ROCQ_IDENT + r"\s+)*" + ROCQ_IDENT + r")\s*:(?![=>:])(.*)", text, re.S)
+    if not m or not m.group(2).strip():
+        return None
+    names = [(w.group(0), m.start(1) + w.start()) for w in re.finditer(r"\S+", m.group(1))]
+    return None if any(n == "_" for n, _ in names) else names
+
+def rocq_binder_names(body):
+    """[(name, its offset in body)] an assumption sentence declares, after its
+    keyword: `a b : T` (the bare form), or a sequence of binders `(a b : T)`,
+    `{a : T}`, `[a : T]`, `` `{a : T} ``, `` `(a : T) ``, `` `[a : T] ``;
+    after the flag `Inline` or `Inline(n)` of a module type parameter. A
+    binder without a name (`` `{EqDec A} ``, `(_ : T)`), without a type, with
+    a `:=` or with any other form is not read: RocqUnread."""
+    inl = re.match(r"\s+Inline(?:\s*\(\s*\d+\s*\))?(?=\s)", body)
+    base = inl.end() if inl else 0
+    s = body[base:].strip()
+    base += len(body[base:]) - len(body[base:].lstrip())
+    if not s or s[0] not in "({[`":
+        names = rocq_names_colon(s)
+        if names is None:
+            raise RocqUnread(f"an assumption that is not `a b : T` or binders `(a b : T)`: {s[:60]!r}")
+        return [(n, base + o) for n, o in names]
+    names, i = [], 0
+    while i < len(s):
+        if s[i].isspace():
+            i += 1
+            continue
+        j = i + 1 if s[i] == "`" else i
+        k = rocq_close(s, j) if j < len(s) and s[j] in "({[" else None
+        if k is None:
+            raise RocqUnread(f"a binder that is not read: {s[i:i + 60]!r}")
+        got = rocq_names_colon(s[j + 1:k])
+        if got is None:
+            raise RocqUnread(f"a binder without a name and a type: {s[i:k + 1][:60]!r}")
+        names += [(n, base + j + 1 + o) for n, o in got]
+        i = k + 1
+    return names
+
+def rocq_toplevel(s, token):
+    """The positions of `token` in s outside any bracket."""
+    out, depth, i = [], 0, 0
+    while i < len(s):
+        c = s[i]
+        if c in "({[":
+            depth += 1
+        elif c in ")}]":
+            depth -= 1
+        elif depth == 0 and s.startswith(token, i):
+            out.append(i)
+            i += len(token)
+            continue
+        i += 1
+    return out
+
+def rocq_depths(s):
+    """The bracket depth of each character of s."""
+    out, depth = [], 0
+    for c in s:
+        if c in ")}]":
+            depth -= 1
+        out.append(depth)
+        if c in "({[":
+            depth += 1
+    return out
+
+def rocq_fields(body):
+    """The field names of a `Record`, `Structure` or `Class` sentence, after
+    its keyword: the items of `{ f : T; g (x : A) : U; … }` after the first
+    `:=` (and an optional constructor name), or the one field of a class
+    `Class C := f : T`. Any other form is RocqUnread."""
+    at = rocq_toplevel(body, ":=")
+    if not at:
+        raise RocqUnread(f"a record without `:=`: {body.strip()[:60]!r}")
+    rest = body[at[0] + 2:]
+    m = re.match(r"\s*(?:" + ROCQ_IDENT + r"\s*)?\{", rest)
+    if not m:
+        one = re.fullmatch(r"\s*(" + ROCQ_IDENT + r")\s*:(?![=>:]).*", rest, re.S)
+        if one:
+            return [one.group(1)]
+        raise RocqUnread(f"a record body that is not `{{ f : T; … }}`: {rest.strip()[:60]!r}")
+    o = m.end() - 1
+    c = rocq_close(rest, o)
+    if c is None or rest[c + 1:].strip():
+        raise RocqUnread(f"a record body that is not `{{ f : T; … }}`: {rest.strip()[:60]!r}")
+    inner, names, last = rest[o + 1:c], [], 0
+    for p in rocq_toplevel(inner, ";") + [len(inner)]:
+        item = re.sub(r"^\s*" + ROCQ_ATTRS, "", inner[last:p])
+        last = p + 1
+        if not item.strip():
+            continue
+        f = re.match(r"(" + ROCQ_IDENT + r")\s*(?=[:({\[]|$)", item.strip())
+        if not f or f.group(1) == "_":
+            raise RocqUnread(f"a record field that is not `f : T`: {item.strip()[:60]!r}")
+        names.append(f.group(1))
+    return names
+
+def rocq_module_sentence(rest):
+    """(kind, name, opens) of the words after `Module`: `Module M.`, `Module
+    Type S.`, `Module Import M.`, `Module Export M.`, the name possibly on the
+    next line, then `: S`, `<: S`, `with Definition|Module x := …` clauses
+    (a module that opens) or a `:=` outside those clauses (an alias or an
+    application: opens nothing). A functor (`Module F (X : S).`) is not read:
+    Print Assumptions cannot name a theorem inside it."""
+    m = re.fullmatch(r"\s+(?:(?:Import|Export)\s+)?(Type\s+)?(" + ROCQ_IDENT + r")(.*)", rest, re.S)
+    if not m or m.group(2) in ("Import", "Export", "Type"):
+        raise RocqUnread(f"a Module sentence that is not read: {('Module' + rest)[:60]!r}")
+    kind, name, tail = "Module Type" if m.group(1) else "Module", m.group(2), m.group(3)
+    t = tail.strip()
+    if t.startswith(("(", "[", "!")):
+        raise RocqUnread(f"a functor (a module with a parameter), which the model does not use: Module {name}")
+    if t and not t.startswith(":") and not t.startswith("<:"):
+        raise RocqUnread(f"a Module sentence that is not read: Module {name} {t[:40]!r}")
+    # Each `:=` outside brackets either starts the term of a `with Definition
+    # x :=` or the path of a `with Module X :=` clause, or binds a `let` of
+    # such a term (`with Definition t := let a := 1 in nat`), or is the `:=`
+    # of an alias.
+    last, lets = 0, 0
+    for p in rocq_toplevel(tail, ":="):
+        seg = tail[last:p]
+        last = p + 2
+        if re.search(r"\bwith\s+(?:Definition|Module)\s+[\w'.]+\s*$", seg):
+            lets = 0
+            continue
+        flat = "".join(" " if d else c for c, d in zip(seg, rocq_depths(seg)))
+        lets += len(re.findall(r"\blet\b", flat))
+        if not lets:
+            return kind, name, False
+        lets -= 1
+    return kind, name, True
+
+def rocq_decls(code, module):
+    """[(qualified name, keyword, closed by Qed, offset of the name in code or
+    None)] of one file's code (comments and strings blanked), in order, read
+    sentence by sentence, a sentence ending with a `.` (or `...`) followed by
+    white space. Inner modules and module types add a component; sections
+    add nothing. An assumption sentence gives each name it binds (`Variables
+    a b : T`, `Context (h : P) {A : Type}`), with its keyword when it
+    declares an axiom of the model; inside a module type its keyword is
+    `module-type` (a parameter of a signature, no axiom), inside a section
+    `discharged` for `Variable`, `Hypothesis` and `Context` (Rocq discharges
+    them at `End`: the name is free again) and `in-section` for the others (a
+    global axiom that the gate refuses as an idealization: Rocq's record of
+    it cannot be told from an admitted `Let`). A `Record`, `Structure` or
+    `Class` gives its fields too (keyword `field`). A theorem is closed by
+    Qed when the first sentence after its statement that ends a proof is
+    `Qed`, before any other declaration or `Goal`. A sentence that is not
+    read raises RocqUnread: a sentence of ROCQ_UNREAD, a declaration without
+    a name (an unnamed `Instance`), a theorem with a second statement
+    (`Lemma a : A with b : B.`)."""
+    sents = rocq_sentences(code)
+    stack, out = [], []
+    for i, (sent, at) in enumerate(sents):
+        u = ROCQ_UNREAD_RE.match(sent)
+        if u:
+            raise RocqUnread(f"a sentence that starts with `{u.group(1)}`, which can declare what the reader "
+                             f"does not see: {sent[:60]!r}")
+        mm = ROCQ_MODULE_RE.fullmatch(sent)
+        if mm:
+            k, rest = mm.group(1), mm.group(2)
+            if k == "Module":
+                kind, name, opens = rocq_module_sentence(rest)
+                if opens:
+                    stack.append((kind, name))
+                continue
+            w = re.fullmatch(r"\s+(" + ROCQ_IDENT + r")\s*", rest)
+            if not w:
+                raise RocqUnread(f"a {k} sentence that is not read: {sent[:60]!r}")
+            name = w.group(1)
+            if k == "Section":
+                stack.append(("Section", name))
+                continue
+            # End: close the innermost open module or section of that name,
+            # and whatever was left open inside it.
+            for j in range(len(stack) - 1, -1, -1):
+                if stack[j][1] == name:
+                    del stack[j:]
+                    break
+            continue
+        md = ROCQ_DECL_RE.fullmatch(sent)
+        if not md:
+            continue
+        kw, rest, base = md.group(1), md.group(2), at + md.start(2)
+        prefix = ".".join([module] + [n for k, n in stack if k != "Section"])
+        if kw in ROCQ_ASSUMED:
+            kinds = {k for k, _ in stack}
+            if "Module Type" in kinds:
+                kw = "module-type"
+            elif "Section" in kinds:
+                kw = "discharged" if kw.startswith(("Variable", "Hypothes", "Context")) else "in-section"
+            for x, o in rocq_binder_names(rest):
+                out.append((f"{prefix}.{x}", kw, False, base + o))
+            continue
+        w = re.match(r"\s+(" + ROCQ_IDENT + r")(?![^\s:({\[])", rest)
+        if not w or w.group(1) == "_":
+            raise RocqUnread(f"a `{kw}` sentence without a name: {sent[:60]!r}")
+        if kw in ROCQ_THM and len(re.findall(r"\bwith\b", rest)) > len(re.findall(r"\bmatch\b", rest)):
+            raise RocqUnread(f"a {kw} with a second statement (`with`), one declaration per sentence: {sent[:60]!r}")
+        qed = False
+        if kw in ROCQ_THM:
+            for nxt, _ in sents[i + 1:]:
+                if ROCQ_DECL_RE.fullmatch(nxt) or ROCQ_MODULE_RE.fullmatch(nxt) or ROCQ_GOAL_RE.match(nxt) \
+                        or ROCQ_UNREAD_RE.match(nxt):
+                    break
+                e = ROCQ_END_RE.match(nxt)
+                if e:
+                    qed = e.group(1) == "Qed" and e.end() == len(nxt)
+                    break
+        out.append((f"{prefix}.{w.group(1)}", kw, qed, base + w.start(1)))
+        if kw in ("Record", "Structure", "Class"):
+            for f in rocq_fields(rest):
+                out.append((f"{prefix}.{f}", "field", False, None))
+    return out
 
 def rocq_root(model):
-    """<Root> of `-Q theories <Root>`, the first line of _RocqProject, or None."""
+    """<Root> of `-Q theories <Root>`, the first line of _RocqProject, or
+    None; never the root of a library of the switch."""
     p = os.path.join(model, "_RocqProject")
     try:
         first = read(p).split("\n", 1)[0].strip()
     except OSError:
         return None
     m = re.fullmatch(r"-Q theories ([A-Z][A-Za-z0-9_]*)", first)
-    return m.group(1) if m else None
+    return m.group(1) if m and m.group(1) not in ROCQ_LIBRARY_ROOTS else None
 
 def rocq_module(rel, root):
     """The logical name of theories/A/B.v: <Root>.A.B."""
     parts = rel[:-2].split("/")
     return ".".join([root] + parts[1:]) if parts[0] == "theories" and root else None
 
-def rocq_decls(code, module):
-    """[(qualified name, keyword, closed by Qed)] of one file's code, in
-    order. Inner modules add a component; sections add nothing. A
-    declaration with several names (`Variables a b : T`) gives each."""
-    events = [(m.start(), "decl", m) for m in ROCQ_DECL_RE.finditer(code)]
-    events += [(m.start(), "mod", m) for m in ROCQ_MODULE_RE.finditer(code)]
-    events.sort(key=lambda e: e[0])
-    stack, out = [], []
-    for pos, kind, m in events:
-        if kind == "mod":
-            k, name, rest = m.group(1).split()[0], m.group(2), m.group(3)
-            if k == "End":
-                # Close the innermost open module or section of that name,
-                # and whatever was left open inside it.
-                for j in range(len(stack) - 1, -1, -1):
-                    if stack[j][1] == name:
-                        del stack[j:]
-                        break
-            elif ":=" not in rest:
-                stack.append((k, name))
-            continue
-        kw, name = m.group(1), m.group(2)
-        prefix = ".".join([module] + [n for k, n in stack if k == "Module"])
-        names = [name]
-        if kw in ROCQ_ASSUMED:
-            tail = code[m.end():code.find(":", m.end())] if code.find(":", m.end()) >= 0 else ""
-            names += re.findall(ROCQ_IDENT, tail) if re.fullmatch(r"[\w' \t]*", tail) else []
-        qed = False
-        if kw in ROCQ_THM:
-            e = ROCQ_END_RE.search(code, m.end())
-            qed = bool(e) and e.group(1) == "Qed"
-        for x in names:
-            out.append((f"{prefix}.{x}", kw, qed))
-    return out
-
 def rocq_model(model):
-    """(root, {module path: decls or None when the file cannot be lexed}) of
-    the .v files under theories/ of a Rocq model."""
+    """(root, {module path: decls or None}, {module path: why it is None})
+    of the .v files under theories/ of a Rocq model. A file is None when it
+    cannot be lexed or holds a sentence the readers do not read."""
     root = rocq_root(model)
-    files = {}
+    files, why = {}, {}
     base = os.path.join(model, "theories")
     for r_, ds, fs in os.walk(base):
         ds[:] = sorted(ds)
@@ -2629,19 +2869,25 @@ def rocq_model(model):
                 code = rocq_code(read(os.path.join(r_, n)))
             except (OSError, UnicodeDecodeError):
                 code = None
-            mod = rocq_module(rel, root or "_")
-            files[rel] = None if code is None else rocq_decls(code, mod)
-    return root, files
+            if code is None:
+                files[rel], why[rel] = None, "cannot be lexed (a comment or a string left open)"
+                continue
+            try:
+                files[rel] = rocq_decls(code, rocq_module(rel, root or "_"))
+            except RocqUnread as e:
+                files[rel], why[rel] = None, f"cannot be read: {e}"
+    return root, files, why
 
 def rocq_declares(model, rel, theorem):
     """C-V1 for a Rocq model: the file `rel` declares the last component of
-    `theorem`, and the qualified name starts with the file's module name."""
-    root, files = rocq_model(model)
+    `theorem` (a record field is not a declaration here, as for Lean), and
+    the qualified name starts with the file's module name."""
+    _, files, _ = rocq_model(model)
     decls = files.get(rel)
     if not decls:
         return False
     last = theorem.split(".")[-1]
-    return any(q.split(".")[-1] == last for q, _, _ in decls)
+    return any(q.split(".")[-1] == last for q, kw, _, _ in decls if kw != "field")
 
 def rocq_prefix_ok(model, rel, theorem):
     mod = rocq_module(rel, rocq_root(model))
@@ -2778,6 +3024,11 @@ def lint_overlay(d, model=None, profile=None):
                 need.append(name)
         # A name written twice, once in full and once short, is one property.
         need = [n for n in need if not any(m != n and m.endswith("." + n) for m in need)]
+        if model_language() == "rocq":
+            # A file the readers cannot read declares nothing: it fails, so
+            # that no name it holds is dropped silently.
+            for rel, w in sorted(rocq_model(model)[2].items()):
+                rep.fail("C-V6", f"{model}/{rel} {w}")
         if grades is not None and model_language() == "rocq":
             # A [thm] of a Rocq model is a theorem closed by Qed: a name the
             # model declares only otherwise (a Definition … Qed, an
@@ -3015,25 +3266,49 @@ def print_delta(prefix):
         print(f"{kind} {i} {'named' if named else 'UNNAMED'}")
     sys.exit(1 if unnamed else 0)
 
+ROCQ_QUALID = re.compile(ROCQ_IDENT + r"(?:\." + ROCQ_IDENT + r")*")
+
 def print_model_names(model):
     """--model-names DIR: what bin/cc-model-check.sh asks of a Rocq model,
     read as rules C-V1 and C-V6 read it: `root <Root>`; one `thm <qualified
     name>` per name README.md grades [thm], resolved to the one theorem of
-    the model closed by Qed that it names; one `ideal <name>` per code span
-    of a home line of IDEALIZATIONS.md; an `error <why>` line for each name
-    that cannot be resolved and each file that cannot be lexed. Exit 1 when
-    there is an error line."""
+    the model closed by Qed that it names; one `ideal <qualified name>
+    <keyword> <span> <place>` per code span of a home line of
+    IDEALIZATIONS.md that is a name: the one declaration of the model it
+    names (its keyword as rocq_decls gives it: `field`, `discharged`,
+    `module-type`, `in-section` or the keyword of the sentence), or `logical`
+    for one of the four logical axioms of the standard library by its full
+    name; <place> is `<file>:<line>:<a>-<b>`, the line of the name and the
+    byte columns where it starts and ends as Rocq's `About` prints them
+    (`Declared in library …, line <line>, characters <a>-<b>`), or `-`; a
+    `requires` line per file; an `error <why>`
+    line for each name that cannot be resolved, each span that names more
+    than one declaration (written short: it must then be written fully
+    qualified) and each file that cannot be lexed or read. Exit 1 when there
+    is an error line."""
     if not os.path.isdir(model):
         die(f"{model}/ is not a directory")
-    root, files = rocq_model(model)
+    root, files, unread = rocq_model(model)
     errors = []
     print(f"root {root or '-'}")
     if root is None:
-        errors.append("_RocqProject does not start with `-Q theories <Root>`")
-    for rel, ds in sorted(files.items()):
-        if ds is None:
-            errors.append(f"{rel} cannot be lexed (a comment or a string left open)")
-    thms = [(q, qed) for ds in files.values() for q, kw, qed in (ds or []) if kw in ROCQ_THM]
+        errors.append("_RocqProject does not start with `-Q theories <Root>`, <Root> not one of "
+                      + ", ".join(ROCQ_LIBRARY_ROOTS))
+    for rel, w in sorted(unread.items()):
+        errors.append(f"{rel} {w}")
+    decls = [(q, kw, qed, (rel, pos)) for rel, ds in files.items() for q, kw, qed, pos in (ds or [])]
+    thms = [(q, qed) for q, kw, qed, _ in decls if kw in ROCQ_THM]
+    def place(rel, pos):
+        if pos is None:
+            return "-"
+        # rocq_code keeps every character in its place: an offset in the
+        # code is one in the text, whose bytes Rocq counts.
+        text = read(os.path.join(model, rel))
+        line = text.count("\n", 0, pos) + 1
+        bol = text.rfind("\n", 0, pos) + 1
+        end = re.match(ROCQ_IDENT, text[pos:]).end()
+        a = len(text[bol:pos].encode("utf-8"))
+        return f"{rel}:{line}:{a}-{a + len(text[pos:pos + end].encode('utf-8'))}"
     grades = readme_grades(model)
     if grades is None:
         errors.append("README.md is missing")
@@ -3047,9 +3322,24 @@ def print_model_names(model):
             errors.append(f"[thm] {name} is not a theorem of the model closed by Qed")
         else:
             errors.append(f"[thm] {name} names {len(cand)} theorems: {' '.join(cand)}")
+    # An idealization names one declaration of the model. The gate accepts
+    # an axiom only when its full name is the declaration a span resolves to,
+    # so a span that names two (a field `crcOracle` and an `Axiom crcOracle`
+    # of an inner module) is an error until it is written in full.
     for n, line in idealizations(model):
         for x in re.findall(r"`([^`\n]+)`", line):
-            print(f"ideal {x.strip()}")
+            x = x.strip()
+            if not ROCQ_QUALID.fullmatch(x):
+                continue
+            if x in LOGICAL_AXIOMS:
+                print(f"ideal {x} logical {x} -")
+                continue
+            cand = [(q, kw, at) for q, kw, _, at in decls if q == x or q.endswith("." + x)]
+            if len(cand) == 1:
+                print(f"ideal {cand[0][0]} {cand[0][1]} {x} {place(*cand[0][2])}")
+            elif len(cand) > 1:
+                errors.append(f"IDEALIZATIONS.md I{n}: `{x}` names {len(cand)} declarations of the model "
+                              f"({' '.join(sorted(q for q, _, _ in cand))}): write the one it means in full")
     for rel in sorted(files):
         try:
             code = rocq_code(read(os.path.join(model, rel)))
@@ -3218,10 +3508,11 @@ SH_DIRS = ("model", "previous")
 #   rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
 #   rocq compile -Q DIR/theories ROOT .tmp/FILE.v
 #   rocq compile FILE.v
-#   rocq dep -Q DIR/theories ROOT -sort FILE.v...
+#   rocq dep -Q DIR/theories ROOT -sort DIR/theories/PATH.v...
 #   rocqchk -silent -o -Q DIR/theories ROOT MODULE...
 #
-# DIR is model or previous, ROOT a module root, FILE.v and PATH.v relative
+# DIR is model or previous (the same in one command), ROOT a module root that
+# is not the root of a library of the switch (ROCQ_LIBRARY_ROOTS), FILE.v and PATH.v relative
 # paths of SH_SEG segments ending in .v, MODULE a dotted module name. Nothing
 # else: no `coqc` (a workshop has two), no -R, -I, -l, -load-vernac-source,
 # -init-file, -o, no second -Q, no `rocq makefile`, `rocq repl`, `rocq doc`.
@@ -3230,23 +3521,24 @@ SH_ROOT = re.compile(r"[A-Z][A-Za-z0-9_]*")
 SH_MODULE = re.compile(r"[A-Z][A-Za-z0-9_.]*")
 
 def rocq_shape(w):
+    root_ok = lambda x: bool(SH_ROOT.fullmatch(x)) and x not in ROCQ_LIBRARY_ROOTS
     if len(w) == 2 and w[0] == "rocq" and w[1] in ("--version", "--help"):
         return []
     q = len(w) >= 4 and w[2] == "-Q" and w[3] in tuple(f"{d}/theories" for d in SH_DIRS)
     if w[:2] == ["rocq", "compile"]:
         if len(w) == 3 and SH_V_FILE.fullmatch(w[2]):
             return [w[2]]
-        if len(w) == 6 and q and SH_ROOT.fullmatch(w[4]) and SH_V_FILE.fullmatch(w[5]) and \
+        if len(w) == 6 and q and root_ok(w[4]) and SH_V_FILE.fullmatch(w[5]) and \
                 (w[5].startswith(w[3] + "/") or w[5].startswith(".tmp/")):
             return [w[3], w[5]]
         return None
     if w[:2] == ["rocq", "dep"]:
-        if len(w) >= 7 and q and SH_ROOT.fullmatch(w[4]) and w[5] == "-sort" and \
-                all(SH_V_FILE.fullmatch(x) for x in w[6:]):
+        if len(w) >= 7 and q and root_ok(w[4]) and w[5] == "-sort" and \
+                all(SH_V_FILE.fullmatch(x) and x.startswith(w[3] + "/") for x in w[6:]):
             return [w[3]] + w[6:]
         return None
     if w[:1] == ["rocqchk"] and len(w) >= 7 and w[1:3] == ["-silent", "-o"] and w[3] == "-Q" and \
-            w[4] in tuple(f"{d}/theories" for d in SH_DIRS) and SH_ROOT.fullmatch(w[5]) and \
+            w[4] in tuple(f"{d}/theories" for d in SH_DIRS) and root_ok(w[5]) and \
             all(SH_MODULE.fullmatch(x) for x in w[6:]):
         return [w[4]]
     return None

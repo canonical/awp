@@ -73,6 +73,16 @@ under that version.
   a Rocq role; the texts name what a Rocq compile can start or load
   (`Extraction TestCompile`, `Declare ML Module`), each confined by the
   sandbox in a test.
+- `cc` driver, after a second independent check of the Rocq model:
+  `bin/cc-model-check.sh` resolves each idealization to one declaration of
+  the model and accepts an axiom only by that declaration's full name (an
+  `Axiom crcOracle : False` in an inner module passed beside a field
+  `crcOracle`), prints `Print Assumptions` fully qualified and checks each
+  idealization with Rocq's `Locate`; the linter's Rocq readers read every
+  name of an assumption's binders, a `Module` sentence to its end, nothing
+  inside a string, and fail on a functor or a form they do not read; a
+  library root (`Stdlib`, `Corelib`, `Ltac2`, …) is refused as the model's
+  root; `rocq dep -sort` takes files of its `-Q` directory only.
 
 ### Changed
 

@@ -8,8 +8,10 @@ implementation departs from the text or a run settled a claim.
 The `cc` driver is specified in [`cc-driver-impl.md`](cc-driver-impl.md) and
 implemented for C, with a code-blind model written in **Lean 4**. This
 document specifies how the same driver can have that model written in
-**Rocq** instead. It is written for the maintainer to review before any work
-starts. It changes no file.
+**Rocq** instead. It was written for the maintainer to review before any
+work started; it is now implemented on the branch `rocq-models`, and the
+dated notes record where the implementation departs from the text or a run
+settled a claim.
 
 How to read it:
 
@@ -342,6 +344,73 @@ what Rocq accepts, and a graded declaration still starts its own line.
 way, and a name it cannot resolve to one file is `changed-modules: ALL` and
 a layout error of the gate.
 
+*Note, 2026-12-15 (second independent check, each form compiled on Rocq
+9.2).* The readers now go sentence by sentence, a sentence ending with a
+`.` followed by white space (not the second dot of `..`, not the dot of a
+qualified name), after `rocq_code` has replaced each comment by a space and
+the contents of each string literal by spaces: before, a string was kept,
+so `idtac "Qed". Admitted.` read as closed by `Qed` and an `End M.` or
+`Module X.` inside a string moved the module stack; and a `Module` sentence
+was read to its first `.`, so `Module M <: A.S := N.` and `Module M (X :
+A.S) := F X.` opened `M` and never closed it, while `Module M : S with
+Definition t := nat.` and `Module⏎ M.` opened nothing. A `Module` sentence
+is read to its end; it is an alias (opens nothing) when it has a `:=`
+outside the `with Definition|Module x := …` clauses. A functor (`Module F
+(X : S).`, also with `:=`, and `Module Type T (X : S).`) is refused:
+`Print Assumptions` cannot name a theorem inside one (`A.F.in_f` "was not
+found"; only an application `M := F N` has names). An assumption sentence
+gives every name of its binders: `a b : T`, and `(a b : T)`, `{a : T}`,
+`[a : T]`, `` `{a : T} `` in any number (`Context (h : P) {A : Type}`,
+`Variables (a b : T) (c : U)`, `Parameters (p1 p2 : nat) (p3 : bool)`,
+`Axioms k1 k2 : T`). Section variables are discharged (`Print Assumptions`
+of a theorem of the section is closed); outside a section `Variable`,
+`Hypothesis` and `Context` are errors on 9.2 (`declaration-outside-section`,
+`context-outside-section`) unless the warning is turned off, and are then
+axioms with the names the reader reads (`P.A.tv`). A binder without a name
+(`` `{EqDec A} ``, `(_ : T)`), without a type (`{A}`), with `:=`, a
+universe annotation on a name, a record body that is not `{ f : T; … }`, or
+any other form is not read: the file then declares nothing, rule C-V6 fails
+on it and `--model-names` prints an error, so no name is dropped silently.
+The authoring rules and the two prompts ask for the forms that are read.
+Record fields are read with their module's name (the reader no longer
+scans the whole file for `{ … }`), and a module sealed by `:` hides what
+its signature does not list (`A.M2.in_m2` "was not found"): a `[thm]`
+inside one fails the gate. A `<Root>` that is the root of a library of the
+switch (`Corelib`, `Stdlib`, `Ltac2`, `Coq`, `Rocq`, `Top`) is refused:
+`rocq compile -Q theories Stdlib …` is accepted by Rocq and would shadow the
+library. `test_T17_rocq_reader_forms`; the twin of each form in
+`TestCcModelCheck.test_real_rocq`.
+
+*Note, 2026-12-15 (third independent check, each form compiled on Rocq
+9.2).* The reader skipped what it did not know, and gave a section's
+`Variable` the keyword of an axiom, though Rocq discharges it at `End` and
+its name is free again: `Section S. Variable foo : nat. End S.` then a
+hidden `Time Axiom foo : False.` was read as `ideal …foo Variable foo`, and
+the gate passed. Now the reader fails closed. A `Variable`, `Hypothesis` or
+`Context` of an open section has the keyword `discharged`; a `Parameter`,
+`Axiom` or `Conjecture` of a section `in-section` (a global axiom, refused
+as an idealization: its `.glob` kind, `var`, is that of an admitted `Let`,
+which 9.2 also makes a global axiom); an assumption of a `Module Type`
+`module-type` (the module type's name is a component of its name, and it is
+no axiom of the model). A sentence that starts, after attributes and
+`Local`/`Global`/`Polymorphic`/`Monomorphic`/`Program`, with `Time`,
+`Timeout`, `Redirect`, `Fail`, `Succeed`, `Instructions`, `Optimize`,
+`Profile`, `Include`, `Declare`, `Admit`, `Next`, `Obligation(s)`,
+`Solve`, `Final`, `Let`, `Canonical`, `Add`, `Primitive` or `Load`, an
+`Instance` without a name, and a theorem with a second statement (more
+`with` than `match`: `Lemma a (n : nat) : True with foo (n : nat) :
+False.`; without an inductive premise 9.2 refuses the form) are not read:
+the file declares nothing. `tac...` ends a sentence (9.2, with `Proof
+with`), so `split...⏎Admitted.` no longer runs into a later `Qed`, and a
+`Goal` ends the search for the end of a proof. `Parameter Inline(2) t`
+gives `t` (before, also a phantom `Inline`). `Module M : S with Definition
+t := let a := 1 in nat.` opens `M` (the `:=` of a `let` is no alias).
+Names start with an ASCII letter or `_` (`ROCQ_IDENT`), now stated in the
+authoring rules. `rocq_code` blanks comments character for character, so
+an offset in the code is one in the text: `--model-names` prints, for each
+idealization, the line and byte columns of the declaration's name, in the
+form `About` prints them (§3.5).
+
 ### 3.4 Axioms, `Admitted`, opaque and transparent proofs
 
 **The allowed set is empty.** `Print Assumptions` on every `[thm]` prints
@@ -496,6 +565,93 @@ caller's `~/.coqrc`, which `rocq compile` loads, ran inside the gate before
 (seen), and a `COQPATH`, `OCAMLPATH` or `XDG_DATA_DIRS` of the caller would
 add a library.
 
+*Note, 2026-12-15 (second independent check; replaces the matching of the
+note above).* Matching an idealization by the last components of a name,
+failing only when two axioms matched, was not enough: an idealization
+`crcOracle` that is a record field or a section variable (the preferred
+`[assumed]` forms, which are no axioms) and one `Axiom crcOracle : False`
+of an inner module `Evil` passed, in the `rocqchk` summary and in `Print
+Assumptions` (`Evil.crcOracle : False`), and a theorem proved from it
+passed the gate (seen). Now `bin/cc-lint.sh --model-names` resolves each
+code span of a home line to the one declaration of the model whose name it
+is or ends with, and prints `ideal <full name> <keyword> <span>`; a span
+that names more than one declaration is an error (layout `FAIL`) until it
+is written in full. The gate accepts an axiom only when its full name is
+such a declaration, declared by `Parameter`, `Axiom`, `Conjecture`,
+`Variable`, `Hypothesis` or `Context` (an `Admitted` lemma named in a span
+is not one), or one of the four logical axioms written in full. Step 3
+runs `Set Printing Fully Qualified.` before its `Print Assumptions`, so both
+summaries give full names and the comparison is equality. Step 3 also runs
+`Locate <span>` for each span, and fails when Rocq finds an object of the
+model other than the resolved declaration: Rocq's reading of the span
+beside the linter's, which catches a declaration the reader does not see
+(the fields of a record written with `Inductive`, seen). `Locate` prints
+`Constant|Inductive|Constructor|Notation|Ltac|Module|Module Type <full
+name>`, a `(shorter name …)` line, or `No object of basename|suffix …` on
+9.2; any other line fails. The adversarial models (the section variable,
+the record field, the `Parameter` of round 2, each with the `Evil` axiom,
+written short and in full, and the `Inductive` record) fail on 9.2
+(`test_real_rocq`).
+
+*Note, 2026-12-15 (third independent check; the gate asks Rocq).* The
+note above compared Rocq's full names with the reader's, and so trusted the
+reader for what a name is: a section variable discharged at `End` frees its
+name, and a later declaration the reader did not see (`Time Axiom foo :
+False.`, `Time Lemma foo : False. Admitted.`, `Lemma a … with foo …
+Admitted.`, `Include Sig.` of a module type with `Parameter x : False`, an
+unnamed `Instance : C. Admitted.`, `Program Definition foo : False := _.
+Admit Obligations.`) took it, the reader printed `ideal …foo Variable
+foo`, and the gate passed (seen on 9.2: A, A2, C, D, E; B passed but for
+the first statement `a`). `Locate` does not see it: the section variable no
+longer exists. What Rocq 9.2 prints, from a run on each form:
+
+- `Print Assumptions`, the `rocqchk -o` summary and `Print` do not tell an
+  axiom from an admitted constant: `Axioms:` lists `ax`, `adm`
+  (`Lemma … Admitted.`), `dadm` (`Definition … Admitted.`), `C_instance_0`,
+  `M.x` (included), `pg_obligation_1`, `Unnamed_thm` (`Goal … Admitted.`)
+  alike, and `Print` writes `*** [ P.A.ax : … ]` for each.
+- `About <full name>` (under `Set Printing Fully Qualified`) prints
+  `<name> :`, its type up to a blank line, `<name> is not universe
+  polymorphic`, possibly `Arguments …`, `Expands to: Constant <name>` and
+  `Declared in library P.A, line 1, characters 6-8`: the place of the name
+  in the declaration, in bytes from the start of the line (`(* é *) Axiom
+  a` gives 15). A theorem or definition adds `<name> is opaque|transparent`.
+  `M.x` of `Include Sig.` is placed at the `Parameter x` of the module type;
+  an unnamed instance at `characters 8-8` (no name); an obligation at the
+  whole `Program Definition` (`characters 0-18`); a discharged section
+  variable is `not a defined object`.
+- The `.glob` file the compile writes records each declaration as `<kind>
+  <first byte>:<last byte> <module or section path> <name>`, the kind of
+  the sentence: `ax` for `Axiom`, `Parameter`, `Conjecture` and a `Variable`
+  outside a section (`ax 6:7 <> ax`, `ax 286:286 N x` in the module type
+  `N`), `prf` for a theorem (`prf 70:72 <> adm`, also `a1`, `a2` of a
+  `with`), `def` for a definition and for `Goal` (`def 571:574 <> dadm`,
+  `Unnamed_thm`), `inst` for a named instance, `var` for a section variable
+  and also for an `Axiom` of a section and an admitted `Let` (`Warning: Let
+  definition foo declared as an axiom`). An unnamed instance and an
+  obligation have no entry.
+
+So the gate asks Rocq where and how each axiom it would admit is declared.
+For every idealization the reader resolves to a declaration by an
+assumption keyword, step 3 runs `About <full name>` and requires that it
+names `Constant <full name>` declared in the library of the reader's file,
+at the line and byte columns of the reader's name (`ideal <full name>
+<keyword> <span> <file>:<line>:<a>-<b>`), and that the `.glob` file of its
+own build records at those bytes `ax <first>:<last> <path> <name>`, the
+path being the modules between the file's module and the name. Only an
+axiom so confirmed is an idealization, in `Print Assumptions` and in the
+`rocqchk` summary; any other line of `About` fails, and so does a `--model-
+names` that exits 1 without an error line (a crash of the linter, before
+read as a model without error). Rocq gives the place, the `.glob` file the
+kind, and both come from Rocq's own compile of the sources: the reader is
+needed to name the declaration, no longer to say what it is. With the
+reading that passed before (the span is the section variable, a
+`Variable`), each of the six fails (`About places it elsewhere`); with the
+place Rocq gives, A2, B (`prf`), C (`ax … Sig x`: the module type), D and
+E (no entry) fail, and A passes, being an `Axiom`; the reader refuses its
+`Time` (`test_real_rocq`). The stand-in rows of `test_each_step_fails_closed`
+hold each of these outputs.
+
 For a Lean model the script is not used in version 1: the Lean gate stays
 what it is.
 
@@ -598,6 +754,12 @@ rocqchk -silent -o -Q DIR/theories ROOT MODULE …
 - A Lean shape in a Rocq session is a breach, and a Rocq shape in a Lean
   session is a breach: `--barrier-log` takes `--model-language` from
   `collect` (absent means `lean`).
+
+*Note, 2026-12-15 (second independent check).* `rocq dep … -sort` takes
+only files `DIR/theories/PATH.v` of the directory of its `-Q`, as written
+above (the first implementation took any relative `FILE.v`), and `ROOT` is
+never the root of a library of the switch (`Corelib`, `Stdlib`, `Ltac2`,
+`Coq`, `Rocq`, `Top`); `barrier.md` says the same.
 
 Not allowed, and why:
 
@@ -1166,6 +1328,10 @@ New fixture transcripts under `calls/`, each with `--model-language rocq
 model/theories/Checksum.v` (`HELD`); `coqc model/theories/Checksum.v`
 (`NOT-HELD`, `tool Bash:coqc`); `lake -d model build` (`NOT-HELD`, `tool
 Bash:lake`); a `lean-lsp` call (`NOT-HELD`, `mcp lean-lsp`).
+
+*Note, 2026-12-15 (second independent check).* A C-V1 canary of the string
+analogue of the comment canary: the declaration of `accept_sound` inside a
+string literal (`Definition hidden := "` … `Qed."%string.`).
 
 *Note, 2026-12-15 (independent check).* The transcripts were not added in
 phase 2; they are now: `rocq-compile.jsonl` and `coqc.jsonl`, and the

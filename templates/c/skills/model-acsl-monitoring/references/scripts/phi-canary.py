@@ -148,23 +148,31 @@ def model_language():
 
 
 def rocq_code(text):
+    """Comments replaced by a space and string contents by spaces (as
+    rocq_code of bin/cc-lint.sh), so no declaration inside a comment or a
+    string is read."""
     out, i, depth, in_str = [], 0, 0, False
     while i < len(text):
         c = text[i]
         if in_str:
             if c == '"' and text.startswith('""', i):
-                out.append('""' if not depth else "")
+                out.append("  " if not depth else "")
                 i += 2
                 continue
             if c == '"':
                 in_str = False
-            if not depth or c == "\n":
+                out.append(c if not depth else "")
+            elif c == "\n":
                 out.append(c)
+            elif not depth:
+                out.append(" ")
             i += 1
             continue
         if c == '"':
             in_str = True
         elif text.startswith("(*", i):
+            if not depth:
+                out.append(" ")
             depth += 1
             i += 2
             continue

@@ -38,8 +38,23 @@ implementation, no proofs about it and no other document.
 5. For each idealization: one home line in `IDEALIZATIONS.md` and one
    non-vacuity theorem; a logical axiom of the standard library is one of
    the four that `.refs/model-authoring-rocq.md` names, by its full name.
+   Each code span names one declaration of the model (written in full when
+   two declarations end with it), and an axiom counts as an idealization
+   only by that declaration's full name: put `Set Printing Fully
+   Qualified.` before `Print Assumptions` to see full names, and `Locate`
+   the span to see every object it names.
 
-Also note any property whose grade does not match what Rocq proved.
+   For each such axiom, `About <full name>` must place it at the `Parameter`
+   or `Axiom` the span names, outside any section and module type: an
+   admitted lemma, an instance, an obligation or the parameter of an
+   included module type is no idealization, whatever its name.
+
+Also note any property whose grade does not match what Rocq proved, a
+functor of the model, an assumption binder without a name or a type, and
+the sentences `.refs/model-authoring-rocq.md` refuses: a control prefix
+(`Time`, `Fail`, `Redirect`, …), `Include`, `Declare`, `Let`, an obligation
+command, an `Instance` without a name, a theorem with a second statement,
+a name that does not start with an ASCII letter or `_`.
 
 ## Your product
 

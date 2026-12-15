@@ -1425,7 +1425,7 @@ model) and its `README.md`, and `PREFIX-cc7/toe.json` when `DIR` is
 | Check | Rule | Severity |
 |---|---|---|
 | C-V0 | The three files exist with their headers and cell counts | FAIL, precondition |
-| C-V1 | Vocabulary and ids: the enumerations of the two ledgers; unique ids; the `verdict` values of `verdicts.tsv`. With `--model`: the file of each `module` cell exists and declares the row's theorem, that is, holds a line where `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`, `instance`, `axiom` or `opaque`, possibly after modifiers and attributes, is followed by the last component of the name. When several files declare it, the recorded one is kept if it is one of them, otherwise the first under `LC_ALL=C`. For a Rocq model: the `module` cell is `theories/….v`; the file declares the name by a sentence that starts a line with a keyword of the Rocq reader (note below), outside a `(* *)` comment; and the `theorem` cell starts with the module's name, `<Root>` of `_RocqProject` then the path under `theories/` (the prefix check) | FAIL |
+| C-V1 | Vocabulary and ids: the enumerations of the two ledgers; unique ids; the `verdict` values of `verdicts.tsv`. With `--model`: the file of each `module` cell exists and declares the row's theorem, that is, holds a line where `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`, `instance`, `axiom` or `opaque`, possibly after modifiers and attributes, is followed by the last component of the name. When several files declare it, the recorded one is kept if it is one of them, otherwise the first under `LC_ALL=C`. For a Rocq model: the `module` cell is `theories/….v`; the file declares the name by a sentence that starts with a keyword of the Rocq reader (notes below), outside a `(* *)` comment and a string literal; and the `theorem` cell starts with the module's name, `<Root>` of `_RocqProject` then the path under `theories/` (the prefix check) | FAIL |
 | C-V2 | Grade caps: each terminal status only for the grades and kinds the status table allows; a `PROVEN` or `CONFORMS` row has `phi` other than `-` | FAIL |
 | C-V3 | Trust: every id in a `tcb` cell is a row of `tcb.tsv`; every `ASSUMED` row and every `K3` row names at least one | FAIL |
 | C-V4 | Evidence: every terminal row has an `evidence` path that exists, and so has an `OPEN` row whose `evidence` is not `-`; every `PROVEN` or `CONFORMS` row is named in the `SA#` cell of at least one row of `verdicts.tsv`, and every row that names it is `VERIFIED` | FAIL |
@@ -1470,6 +1470,42 @@ for a module's name and never closed it). The same reader serves
 so the gate and the two rules read a model the same way. The shipped text is
 `model-acsl-monitoring/references/overlay-ledgers.md`.
 
+*Note, 2026-12-15: the readers after the second independent check*
+([`proove-with-rocq.md`](proove-with-rocq.md) §3.3, §3.5). `rocq_code` now
+replaces each comment by a space and the contents of each string literal by
+spaces, so nothing inside a string is read (`idtac "Qed". Admitted.` read
+as closed before; an `End M.` or `Module X.` in a string moved the module
+stack). The readers go sentence by sentence (a `.` followed by white space
+ends one), so a `Module` sentence is read to its end: `Module M <: S :=
+N.` and a `:=` outside the `with … :=` clauses open nothing, `Module M : S
+with Definition t := nat.` and `Module⏎ M.` open `M`. A functor of the
+model, an assumption binder without a name and a type, and any other
+sentence the readers do not read make the file declare nothing: C-V6 fails
+on it, and `--model-names` prints an error. Every name of an assumption's
+binders is read (`Context (h : P) {A : Type}`, `Variables (a b : T) (c :
+U)`), and record fields with their module's name. `--model-names` resolves
+each code span of `IDEALIZATIONS.md` to the one declaration it names
+(`ideal <full name> <keyword> <span>`); a span that names two is an error
+until written in full, and the gate admits an axiom only by that full name,
+declared by an assumption keyword. A `<Root>` of a library of the switch
+(`Corelib`, `Stdlib`, `Ltac2`, `Coq`, `Rocq`, `Top`) is refused.
+
+*Note, 2026-12-15: after the third independent check*
+([`proove-with-rocq.md`](proove-with-rocq.md) §3.3, §3.5). The reader
+fails closed on what it used to skip: a sentence that starts with a control
+prefix (`Time`, `Timeout`, `Redirect`, `Fail`, `Succeed`, `Instructions`,
+`Optimize`, `Profile`), `Include`, `Declare`, an obligation command, `Let`,
+`Canonical`, `Add`, `Primitive` or `Load`, an `Instance` without a name and
+a theorem with a second statement make the file declare nothing. A
+`Variable`, `Hypothesis` or `Context` of a section has the keyword
+`discharged`, another assumption of a section `in-section`, one of a module
+type `module-type`: none is an axiom an idealization admits. The `ideal`
+row of `--model-names` ends with the place of the name
+(`<file>:<line>:<a>-<b>`, in bytes, as `About` prints it), and the gate
+admits an axiom only when Rocq confirms it there: `About` places the
+constant at that name, and the `.glob` file of its build records an `ax`
+there.
+
 ### 9.6 Pilot and canaries
 
 The known-good fixture is `cc7-sl/references/skeleton/`: a miniature project
@@ -1510,6 +1546,19 @@ The changes are made; the line numbers are those of the file as it is now.
 | `init_git` (`:740-768`), with `install_push_guard` (`:770-783`) | under `cc`, after a successful `git init` and before `commit_generated`, runs `bin/cc-pre-push.sh --install` in the new project (the script was copied by `install_tools`). A non-zero exit raises `AutoWpError`, so the run is rolled back |
 | `commit_generated` (`:785-847`) | nothing to change: the summary already prints the driver, and a hook is not a tracked file. Its docstring names `cc-specs/.gitignore` next to `specs/.gitignore` |
 
+*Note, 2026-12-15: `--model-language`* ([`proove-with-rocq.md`](proove-with-rocq.md)
+§2; line numbers of `auto-wp.py` as it is on `rocq-models`). The rows below
+are added; the row of `install_config` above ("no manifest key") is
+superseded by the second.
+
+| Where | Change |
+|---|---|
+| module docstring (`:5`), `MODEL_LANGUAGES`, `MODEL_LINE`, `ROCQ_EXPERIMENTAL` (`:114-125`) | the option, its two values, the output line of `rocq` and its `note:` |
+| `parse_args()` (`:244-248`, `:286-289`) | `--model-language lean\|rocq`; with another driver `parser.error("--model-language is only valid with --driver cc")`, exit 2; under `cc`, absent means `lean` |
+| `install_config` (`:434-435`, `:453-456`) | writes the manifest key `"model_language"` under `cc`, always; prints `  model:    rocq (Rocq 9.2, standard library only)` and the `note:` that the Rocq model is experimental, only for `rocq`, so a Lean project's output is today's |
+| `CC_ROCQ_NOTE` (`:188-196`), `write_readme` (`:843`) | for `rocq` only, a paragraph after `{{CC_NOTE}}`: the model is a Rocq development checked by `bin/cc-model-check.sh`, the language is fixed for the project, the Rocq model is experimental |
+| `commit_generated` (`:955-956`) | the summary reads `driver cc, model rocq, harness …` for `rocq` |
+
 **The three git cases.** *A repository the generator creates*: the guard is
 installed by the program phase 0 uses, so a hook copied by `git init` from a
 template directory is chained and a global `core.hooksPath` is handled
@@ -1528,6 +1577,7 @@ At the repository root:
 | `.kb/cc-corpus.md` | new: the laws of `.kb/fips-corpus.md` restated for `cc-specs/` (no document in git; tests must not depend on local imports; extract without `-layout`), and three more: only the CCMB edition from the Common Criteria portal is imported, never the ISO/IEC 15408 or 18045 editions; `lean-model/` is never added to this repository; the captured transcripts of `tests/fixtures/` are neutral and all replayed. `AGENTS.md` lists the file |
 | `tests/fixtures/cc-actor/`, `tests/fixtures/cc-actor-workshop/` | new: the captured sessions of P3 (§13), each directory with a README |
 | `sdks/frama-c-sdk/sdkcraft.yaml` | one line after the `opam pin`: copy the stamp to the share directory (§5.6) |
+| `tests/fixtures/cc-actor-workshop-rocq/` | new, 2026-12-15: the directory of the Rocq captures with its README (the table of what each capture settles, the procedure, the probe prompt `stage/prompt-probe-rocq.md`); no transcript until a maintainer captures one ([`proove-with-rocq.md`](proove-with-rocq.md) §7.4) |
 
 In the templates:
 
@@ -1549,6 +1599,21 @@ In the templates:
 | `skills/sl-monitoring-sl/SKILL.md`: `/cc` in the two lists of use modes (`:140`, `:157`) | common |
 | `README.md`: `{{CC_NOTE}}` and the new scripts in the `bin/` list (§11.3) | c; the two common scripts also in rust |
 
+*Note, 2026-12-15: the files of a Rocq model* ([`proove-with-rocq.md`](proove-with-rocq.md)
+§7.2). New in the templates, installed in every project of their layer
+(§10.1): the option selects them at run time from `model_language`.
+
+| File | Layer |
+|---|---|
+| `tools/bin/cc-model-check.sh`: the machine gate of a Rocq model and `--identity` (§5.6) | common |
+| `skills/cleanroom-sl/references/model-authoring-rocq.md`, `references/prompts/model-author-rocq.md`, `references/prompts/model-auditor-rocq.md`: the reference and the two prompts of a Rocq model role (A.3, A.6) | common |
+| `skills/model-acsl-sl/references/model-lean.md`, `references/model-rocq.md`: the language-specific side of each obligation kind (§5.3) | c |
+| `skills/cc7-sl/references/skeleton/rocq/`: the Rocq twin of the skeleton's model and of what names it (Appendix I); `skeleton/calls/rocq-compile.jsonl`, `skeleton/calls/coqc.jsonl` | common |
+
+A Lean project gains these files as any project gains every skill, and its
+README the sentence of `bin/cc-model-check.sh` in the `bin/` list; its
+output, its prompts and `model-authoring.md` are unchanged.
+
 The `frama-c-sdk` SDK is rebuilt and published after these changes
 (prerequisite P2, §13).
 
@@ -1562,13 +1627,13 @@ The `frama-c-sdk` SDK is rebuilt and published after these changes
 | skills in a Rust project (specified / installed while `creusot-launch` is pending) | 19 / 18 | 22 / 21 |
 | command files in `templates/c/commands/` | 4 | 5 |
 | commands in a C project | 3 | 3 |
-| `*.sh` in `templates/common/tools/bin/` | 1 | 3 (4 with `cc-model-check.sh`, 2026-12-15) |
-| `*.sh` in `templates/c/tools/bin/` | 22 | 25 |
-| `*.sh` in the `bin/` of a C project | 23 | 28 (29 with `cc-model-check.sh`, 2026-12-15) |
+| `*.sh` in `templates/common/tools/bin/` | 1 | 3 (recounted on 2026-12-15: 5, the driver's `cc-actor.sh`, `cc-lint.sh`, `cc-model-check.sh`, with `rmf-lint.sh` and `preflight.sh`, added since) |
+| `*.sh` in `templates/c/tools/bin/` | 22 | 25 (recounted on 2026-12-15: 26, with `framac-provers.sh`, added since) |
+| `*.sh` in the `bin/` of a C project | 23 | 28 (recounted on 2026-12-15: 31, the 5 common and the 26 of the C layer) |
 | scripts of the driver | — | 5 (6 with `cc-model-check.sh`, 2026-12-15) |
 | rules of `bin/cc-lint.sh` | — | 43: C-C0 to C-C19 (20), C-O0 to C-O5 (6), C-B0 to C-B7 (8), C-V0 to C-V8 (9) |
 | modes of `bin/cc-lint.sh` | — | 4 lint modes, 6 printers (7 with `--model-names`, 2026-12-15) |
-| prompt files of `cleanroom-sl` | — | 5 |
+| prompt files of `cleanroom-sl` | — | 5 (7 with `model-author-rocq.md` and `model-auditor-rocq.md`, 2026-12-15) |
 | departures from the reference time-loop; override rows | — | 13; 19 |
 
 A Rust project gains `bin/cc-lint.sh`, `bin/cc-actor.sh` and the three
@@ -1740,8 +1805,11 @@ module forms, the `Require` reader with a partly qualified name and its
 `test_T17_rocq_code_run_at_compile_time` and
 `test_T17_rocq_workshop_captures` (skips until a Rocq session is captured);
 the new class **`TestCcModelCheck`** (each step of `bin/cc-model-check.sh`
-against stand-ins that print what Rocq 9.2 printed, two axioms matched by
-one idealization, the environment Rocq runs in, no toolchain);
+against stand-ins that print what Rocq 9.2 printed, an axiom that is not
+the idealization's declaration, an `Admitted` lemma named as one, what
+`Locate` finds, the environment Rocq runs in, no toolchain; and since the
+second independent check, `test_T17_rocq_reader_forms`: the binders, the
+module sentences, the strings, the forms refused, a library root);
 `TestCcOverlayScripts.test_phi_check_on_a_rocq_model` and
 `test_phi_check_reads_the_former_tag`; **T22** `test_T22_rocq_model_roles`
 (the sandbox with the switch and its link, the staged files, the launch
@@ -1750,7 +1818,11 @@ record, the stage comparison with build products and without Lake names),
 `test_T22_rocq_workshop_sessions_replayed` (skips like its T17 twin). With a
 real toolchain, asked for by `CC_TEST_ROCQ` or `rocq` on `PATH` and skipped
 without it: `TestCcModelCheck.test_real_rocq` (the gate passes on the twin
-and fails when a second axiom has the idealization's short name),
+and on a twin with every module, binder and string form the readers follow;
+it fails on an idealization that is a section variable, a record field or a
+`Parameter` beside an `Axiom` of the same short name in an inner module,
+written short and in full, on a record of `Inductive` syntax that only
+`Locate` sees, on `Qed` in a string, and on a functor),
 `test_T22_rocq_compile_time_code_in_the_sandbox` (a `Load`, the files
 `Redirect`, `Print Universes` and `Extraction` write, `Extraction
 TestCompile`, `Declare ML Module` of a library put in a directory of the
@@ -2261,6 +2333,51 @@ the project root and exits 2 on a usage error.
    collected: <ISO time> HELD | UNVERIFIED | NOT-HELD | DEAD
    ```
 
+*Note, 2026-12-15: a Rocq model role* ([`proove-with-rocq.md`](proove-with-rocq.md)
+§4; the shipped text is `barrier.md`, *A Rocq model role*). When
+`model_language` of `config/auto-wp.json` is `rocq`, `start` changes for the
+two model roles only:
+
+- **Prompt and reference.** `references/prompts/<role>-rocq.md` and
+  `references/model-authoring-rocq.md`, read from the pin; a pin that holds
+  no Rocq prompt exits 1 with `no-rocq-prompt`, a message and never a hold.
+  The `rocq` skill is staged in place of the `lean` skill. A model directory
+  whose language is not the manifest's (a Rocq model holds `_RocqProject`)
+  is never staged: `model-language-mismatch`, exit 1.
+- **Shapes.** `--allowedTools` names `"Bash(rocq --version)" "Bash(rocq
+  --help)"` and `"Bash(rocq compile:*)" "Bash(rocq dep:*)"
+  "Bash(rocqchk:*)"`, and no `mcp__` entry; under `opencode`,
+  `opencode.json` allows `rocq compile *`, `rocq dep *`, `rocqchk *` and the
+  two exact commands, and has no `mcp` key. The shapes the log accepts are
+  `rocq --version|--help`, `rocq compile -Q DIR/theories ROOT
+  DIR/theories/PATH.v`, `rocq compile -Q DIR/theories ROOT .tmp/FILE.v`,
+  `rocq compile FILE.v`, `rocq dep -Q DIR/theories ROOT -sort
+  DIR/theories/PATH.v…` and `rocqchk -silent -o -Q DIR/theories ROOT
+  MODULE…`, `ROOT` never the root of a library of the switch; a Lean shape
+  in a Rocq session is a breach, and the reverse.
+- **No server.** `.mcp.json` is `{"mcpServers": {}}`, and `collect` passes
+  no `--mcp`; it passes `--model-language rocq`, read from the launch
+  record.
+- **Sandbox programs.** `rocq` and `rocqchk` (`ROCQ_PROGRAMS`) in place of
+  `lake`, `lean`, `elan` and `lean-lsp-mcp`: the opam switch that holds
+  them is bound read-only and every link among the ancestors of the path
+  `PATH` gives is recreated (`/opt/rocq`); no variable is passed for Rocq,
+  and `ROCQ_NEVER_PASSED` lists those never passed (`ROCQPATH`, `COQPATH`,
+  `OCAMLPATH`, the `XDG_` variables, …). The probe of `cc-actor.sh sandbox`
+  also compiles a lemma inside the sandbox and expects `Closed under the
+  global context`. Without the sandbox, Rocq's start-up files under `HOME`
+  (`ROCQ_USER_FILES`) are recorded like the harness's.
+- **Launch record.** Two lines after the `sandbox:` lines, for a Rocq model role
+  only (a Lean role's record keeps its lines):
+
+  ```
+  model-language: rocq
+  model-tool: Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0 | unknown
+  ```
+
+  The second is `bin/cc-model-check.sh --identity`; C-C10 warns when the
+  model of record was written with another than the one re-run (§9.2).
+
 **`status`** prints `ended` when `.exit` exists; `dead` when it does not
 and the process or the stage is gone, or the transcript has not grown for
 60 minutes (the process group is then killed); `running` otherwise.
@@ -2366,6 +2483,15 @@ gap document, no proof log, nothing of `PREFIX-acsl/` or `PREFIX-cc7/`.
 | `intent-author` | every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`; on a later attempt `lint-findings.txt` | `architecture-outline.md` | `architecture.md` | rules C-B1, C-B2 and C-B6 |
 | `model-author` (Author B) | `outline.json`, `architecture.md`; the model of record, or its own work in progress, as `model/`; in a model change `changes.txt` | `model-authoring.md`, the `lean` skill | `model/` | `lake build`; `#print axioms` |
 | `model-auditor` | `outline.json`, `architecture.md`, the staged model as `model/`, the model of record as `previous/` on an update | `model-authoring.md`, the `lean` skill | `audit-body.md` | the same oracles, re-run |
+
+*Note, 2026-12-15.* For a Rocq model (`model_language` `rocq`) the two
+model roles have the same inputs and products. Their references are
+`model-authoring-rocq.md` and the `rocq` skill, their prompts
+`prompts/model-author-rocq.md` and `prompts/model-auditor-rocq.md`, and
+their lower bound is the gate of a Rocq model, `bin/cc-model-check.sh`
+(the build from the sources in an empty copy, `Print Assumptions` on every
+`[thm]` with full names, `Locate` of every idealization, `rocqchk`), which
+the auditor re-runs by hand with the shapes of A.3.
 | `intent-reviewer` (advisory) | the architecture, or with `--candidate` its candidate, as `architecture.md`; every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`. Never the outline, the model or a file of the C | `architecture-outline.md` | `review.md` | none: the person who reads it |
 
 Two inputs are computed by the script, so that no word of the coordinator
@@ -2713,6 +2839,17 @@ Each entry of `oracles` has an `id`, unique in its plane, and the command
 that re-runs it from the project root. `cleanroom` and `corpus_missing` are
 pasted from `bin/cc-lint.sh --state PREFIX`.
 
+*Note, 2026-12-15: two keys of a Rocq model* ([`proove-with-rocq.md`](proove-with-rocq.md)
+§6.2; the shipped text is `cc7-sl/references/toe-profile.md`), both
+optional so that a profile written before keeps its type check:
+`"model_language": "lean" | "rocq"` (absent: `lean`; it equals the
+manifest's key, rule C-C0) and `"model_tool_identity"`, a string or `null`
+(absent: `null`): for `rocq`, the line of `repro/model-identity.txt`, not
+`null` while a work unit has plane `MODEL` (C-C0, and C-C10's second half);
+for `lean`, `null`. For a Rocq model, `oracles.model` holds `{"id": "check",
+"cmd": "bin/cc-model-check.sh PREFIX-formal"}`, and `repro/` also holds
+`model-identity.txt`. The Rocq twin of the skeleton has all three.
+
 ### B.2 The scope-honesty statement
 
 One sentence, verbatim:
@@ -3028,6 +3165,18 @@ Overall verdict: FAIL
 The verdict cell is a CEM verdict, with no emphasis; everything else goes in
 the annotation, where the author may add words to the ids that `--rollup`
 prints. Other tables of the two reports are free.
+
+*Note, 2026-12-15: the model's language in the reports*
+([`proove-with-rocq.md`](proove-with-rocq.md) §6.1, §5.5; the shipped text
+is `cc7-sl/references/report-format.md`). `## 2. Identification` of the ETR
+names the language of the model (`model_language` of `toe.json`, `lean`
+when absent) and, for a Rocq model, the identity line of
+`repro/model-identity.txt`. `## 5. Formal-methods readiness` of
+`READINESS.md` and the ADV results of the ETR say which axioms the model
+rests on: none, or the idealizations by id. **No report says that the model
+and the proofs of the C share a prover** or are checked by the same tool: a
+Rocq model is checked by Rocq 9.2 and WP's Coq goals by Coq 8.20.1, two
+versions of one family on two sides of Gate Φ, which a person signs.
 
 ## Appendix C — `cc7-sl/references/decisions.md`
 
