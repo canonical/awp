@@ -150,6 +150,13 @@ under that version.
 
 ### Fixed
 
+- Copilot: `/time-loop <dir> N` no longer stops to ask for its arguments.
+  The CLI loads the `time-loop` skill, not the command that parses
+  `$ARGUMENTS`, and the skill said Copilot was not enabled. The C and Rust
+  skills now read the arguments from the message and run a supervised
+  in-session campaign (no heartbeat, verifier inline). The generated README
+  for `--harness copilot` now describes this mode instead of telling users to
+  skip `/time-loop`.
 - Nits of the final checks of the Frama-C 34.0, Rocq and review plans:
   `bin/fetch-sources.sh` patches `macsl` aside and moves it into place only
   once checked, applies `cbits.mlw.patch` without fuzz and checks all of it;

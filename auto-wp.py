@@ -823,11 +823,13 @@ class Run:
                 "**Copilot: manual use only.** Installation and skill discovery "
                 "are supported, but automated Copilot campaigns are not yet "
                 "enabled. In the CLI, ask it to "
-                f"`Load the {skill} skill` and give it a task you supervise. "
-                "The campaign instructions in the rest of this README are for "
-                "Claude Code and OpenCode, not Copilot: skip their `/time-loop` "
-                "quick start. No Copilot watchdog is installed, so do not rely on "
-                "the session to continue unattended or enforce a campaign deadline.")
+                f"`Load the {skill} skill` and give it a task you supervise, or "
+                "type `/time-loop <dir> <hours>`: the CLI loads the `time-loop` "
+                "skill with those arguments and the campaign runs in that "
+                "session, with the verifier inline. No Copilot watchdog is "
+                "installed, so do not rely on the session to continue unattended "
+                "or enforce a campaign deadline: when it stops, type the same "
+                "`/time-loop` again to resume from the last checkpoint.")
         text = text.replace("{{HARNESS_CAMPAIGN_NOTE}}", manual_note)
         text = text.replace("{{PROVERS_NOTE}}", self.provers_note())
         text = text.replace("{{DIR}}", self.target.resolve().name)
