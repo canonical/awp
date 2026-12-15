@@ -7,7 +7,7 @@ description: >-
 # cleanroom-sl — the outline, the intent and the code-blind model
 
 Steps 1 and 2 of the Three-Step Cleanroom. Step 3 (enforcement, ACSL and
-WP) is `lean-acsl-monitoring`; the evaluation is `cc7-sl`. `/cc` runs this
+WP) is `model-acsl-monitoring`; the evaluation is `cc7-sl`. `/cc` runs this
 skill in its phases `extract` (step 1) and `model` (step 2);
 `config/commands/cc.md` gives the order, the reuse decisions and the end
 states.

@@ -13,10 +13,10 @@ id	theorem	module	grade	kind	unit	status	tcb	phi	evidence
 | Column | Values |
 |---|---|
 | `id` | `T<n>`, unique |
-| `theorem` | the qualified Lean name in `PREFIX-formal/` |
-| `module` | the `.lean` file that declares it, relative to `PREFIX-formal/`. A promotion of the model reopens rows by module and rewrites this cell (`cleanroom-sl/references/barrier.md`); rule C-V1 checks it |
+| `theorem` | the qualified name of the symbol in `PREFIX-formal/` (`model-acsl-sl/references/model-lean.md`) |
+| `module` | the file of the model that declares it, relative to `PREFIX-formal/`. A promotion of the model reopens rows by module and rewrites this cell (`cleanroom-sl/references/barrier.md`); rule C-V1 checks it |
 | `grade` | `thm`, `def` or `assumed` |
-| `kind` | `K1` to `K6` (`lean-acsl-sl/references/obligation-kinds.md`) |
+| `kind` | `K1` to `K6` (`model-acsl-sl/references/obligation-kinds.md`) |
 | `unit` | the translation unit, relative to `DIR/`; `-` for `K6` |
 | `status` | `OPEN`, or a terminal status of the table below |
 | `tcb` | the ids of `tcb.tsv` the row relies on, space-separated, or `-` |
@@ -127,7 +127,7 @@ A format is changed here and in `bin/cc-lint.sh` together.
 
 ## DONE
 
-`lean-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay PREFIX-acsl
+`model-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay PREFIX-acsl
 --model PREFIX-formal` exits 0 (in particular no catalogue row is `OPEN`),
 `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits 0
 and no open gap document is addressed to it. The state is computed, not
@@ -165,8 +165,9 @@ overlay's `verify.sh` wrapper when the patched build is not first on
   nothing). Exit 0, 1 on a finding, 2 when the overlay or the ledger is
   missing.
 - `phi-canary.py check <unit>...` — the mechanical half of Gate Φ: P1 every
-  assumed or ensured clause carries a `// lean:` or `// tcb:` comment, P2
-  every `lean:` name is declared by the model, P3 every `tcb:` id is a row,
+  assumed or ensured clause carries a `// model:` or `// tcb:` comment (the
+  former tag `// lean:` is read too), P2 every `model:` name is declared by
+  the model, P3 every `tcb:` id is a row,
   P4 every catalogue row of the unit is cited. `make <outdir>` builds the
   shuffled packet and its key; `score <outdir> <flags.tsv>` passes only when
   the auditor flagged exactly the seeds.

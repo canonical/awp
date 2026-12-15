@@ -62,7 +62,7 @@ for no other row.
 | C-C11 | the `PASS` row of ATE_DPT.4 set to plane `PROOF` |
 | C-C12 | the counts line of section 6 changed; the table verdict of the component capped by a dependency set to `PASS` |
 | C-C13 | `H2` removed from the annotation of a component it caps |
-| C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `lean-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
+| C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `model-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
 | C-C15 | the open gap of the `FAIL` component set to `CLOSED` |
 | C-C16 | the `R-DERIVED` line removed; `ALC_DVS.2` removed from the `R-SITE` line; the counts line of §F changed |
 | C-C17, C-C18, C-C19 | row `H4` removed; a matrix row with an `sfr` that has no home line; the `Facility:` line removed |
@@ -86,6 +86,7 @@ for no other row.
 | C-V4 | an `evidence` cell set to `/etc/passwd`; to `.`; to `toy-analysis-acsl/../toy/README` |
 | C-B0 | a `breach:1` row for `model` that carries a digest and an origin |
 | C-C5, C-C10 | the `PROOF` row of ADV_IMP.2 set to the former plane name `WP`; a `config/auto-wp.json` whose `language` is `rust`, a language with no prover identity form defined |
+| C-C5 | the `MODEL` row of ADV_SPM.1 set to the former plane name `LEAN` |
 | C-C0 | in `toe.json`: `overlay_dir` set to `null`; `tool_identity` set to `null`; `oracles.wp` emptied |
 | C-V6 | the catalogue row of `Toy.crcOracle`, graded `[assumed]`, removed; `Toy.crcSpec` graded `[thm]` in the model's `README.md` while its row has grade `def` |
 | C-V7 | a `VERIFIED` row appended to `verdicts.tsv` whose `SA#` is `SA1` |
@@ -103,6 +104,20 @@ warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
 row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an
 acknowledgement row; a `VERIFIED` row with `SA#` `-` appended to
 `verdicts.tsv` (an `INFO` of C-V7).
+
+## The copy with the former names
+
+The names of step 3 changed on 2026-12-15 (`design/proove-with-rocq.md`
+§5.1, §5.4): plane `LEAN` became `MODEL`, `oracles.lean` `oracles.model`,
+and the addressee `lean-acsl-monitoring` `model-acsl-monitoring`. A campaign
+whose `toe.json` lists its model oracles under `lean`, and not under
+`model`, keeps the former names. With those four edits (the row of
+ADV_SPM.1, its record, `toe.json`, the two gap documents) every lint mode
+passes on a copy of the skeleton, and `--state` prints `profile:
+consistent`. One campaign has one set of names: on that copy a row of plane
+`MODEL`, or a gap addressed to `model-acsl-monitoring`, fails (C-C5,
+C-C14), as the former addressee fails on the skeleton, and a `toe.json`
+with both lists fails C-C0.
 
 ## The attested and the adopted copy
 

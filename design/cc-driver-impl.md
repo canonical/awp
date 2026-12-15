@@ -7,7 +7,7 @@ This document specifies a third campaign driver for `auto-wp.py`, next to
   code base through the **Three-Step Cleanroom Methodology** and then through
   the **CC-EAL7-ready process** (Common Criteria CC:2022, assurance package
   EAL7; a simulated evaluation, no certificate, §1.2);
-- five new skills (`cleanroom-sl`, `lean-acsl-sl`, `lean-acsl-monitoring`,
+- five new skills (`cleanroom-sl`, `model-acsl-sl`, `model-acsl-monitoring`,
   `cc-eal7`, `cc7-sl`), a campaign command `/cc`, a corpus directory
   `cc-specs/`, and five scripts: the linter `bin/cc-lint.sh`, the launcher of
   code-blind sessions `bin/cc-actor.sh`, the tool-identity gate
@@ -391,8 +391,8 @@ PDFs>`. Under `rmf` and `fips` nothing is installed.
 | Skill | Layer | Role | Reference skill it generalises |
 |---|---|---|---|
 | `cleanroom-sl` | common | steps 1 and 2: the outline, the architectural intent, the barrier, the Lean model | none: the reference run had no skill for these steps (§16, row 1) |
-| `lean-acsl-sl` | c | step 3, one translation unit: `framac-sl` with a Lean theorem as upper bound and Gate Φ | `pouch-sl`, `apparmor-sl` |
-| `lean-acsl-monitoring` | c | step 3, the whole code base: `frama-c-monitoring` with the model as mission and completeness reference | `pouch-monitoring`, `apparmor-monitoring` |
+| `model-acsl-sl` | c | step 3, one translation unit: `framac-sl` with a Lean theorem as upper bound and Gate Φ | `pouch-sl`, `apparmor-sl` |
+| `model-acsl-monitoring` | c | step 3, the whole code base: `frama-c-monitoring` with the model as mission and completeness reference | `pouch-monitoring`, `apparmor-monitoring` |
 | `cc-eal7` | common | the TOE-independent evaluator knowledge: package, dependencies, work units, derived methods | `cc-eal7` |
 | `cc7-sl` | common | the evaluation run as a squeeze loop of disjoint actors | `cc7-sl`, `cc7-apparmor-sl` |
 
@@ -508,7 +508,7 @@ code-blind actor (A.3).
 | `model-authoring.md` | the layout of the Lake project, with a `.gitignore` that holds `.lake/`; pure Lean 4, no Mathlib unless a human decides otherwise; one module per section; the `Contract` structure and the count theorem; the three grades and that only `[thm]` may later be recorded as proved; the home line of an idealization and a non-vacuity theorem for each (the assumed fields are satisfiable); the allowed axioms; what `changes.txt` is when present (A.8); that files are written with the file tools, not through the shell; what the auditor re-runs (the two machine oracles, the coverage counts, one home line and one non-vacuity theorem per idealization) and the form of its body (`Auditor: PASS` or `Auditor: FAIL` on the first line, then findings) |
 | `prompts/<role>.md` | one file per code-blind role, five in all (`screener`, `intent-author`, `model-author`, `model-auditor`, and the advisory `intent-reviewer`, whose product is `review.md` and which is asked for the unsupported claims with their sources, the gaps against the sources, the ambiguities, the contradictions and the implementation detail of an architecture text): the role, the files present in `{{STAGE}}` under the names of A.6, the product and its name in `{{STAGE}}`, and the sentence "Work only inside `{{STAGE}}`; open no path outside it and use no network." No other placeholder |
 
-### 5.3 `lean-acsl-sl` and `lean-acsl-monitoring` — step 3
+### 5.3 `model-acsl-sl` and `model-acsl-monitoring` — step 3
 
 Both are thin skills: they load `framac-sl` and `frama-c-monitoring` for the
 unchanged machinery and state a two-lever delta.
@@ -528,7 +528,7 @@ hypotheses, operators and conclusion (decision `H5`). The gate is calibrated
 by a canary: seeded contracts that are green and mis-transcribed, which the
 auditor must flag.
 
-**What `lean-acsl-monitoring` adds to `frama-c-monitoring`.** The mission
+**What `model-acsl-monitoring` adds to `frama-c-monitoring`.** The mission
 and the completeness reference are `PREFIX-formal/`; Gate Φ is a fifth
 per-unit gate beside faithfulness, Gate B, non-vacuity and completeness; and
 two ledgers, `catalogue.tsv` and `tcb.tsv`, live in the overlay beside the
@@ -551,7 +551,7 @@ documents addressed to it and turns each into work (B.7): catalogue rows for
 a gap that wants a proof, the named evidence file for one that wants a
 document.
 
-**DONE.** `lean-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay
+**DONE.** `model-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay
 PREFIX-acsl --model PREFIX-formal` exits 0 (in particular no catalogue row
 is `OPEN`), `bin/cc-baseline-verify.sh PREFIX` exits 0,
 `bin/framac-identity.sh` exits 0 and no open gap document is addressed to
@@ -651,7 +651,7 @@ transcript.
 | 1 | coordinator | Part 5 Table 8, the dependency map | the gate outputs | developer rationale, evaluator deliberation |
 | 2 | ST author (ASE) | the architecture, the outline, Part 1 | every SFR is statable in Lean | `PREFIX-acsl/`, `DIR/`, the submission |
 | 3 | SPM author (ADV_SPM.1) | the ST's SFRs, Part 3 | `lake build`, `#print axioms` | the C |
-| 4 | developer of record (sub-loop `lean-acsl-monitoring`) | the ST, the FSP and TDS obligations | the WP recipes, the gates | the independent tests, the flaw hypotheses |
+| 4 | developer of record (sub-loop `model-acsl-monitoring`) | the ST, the FSP and TDS obligations | the WP recipes, the gates | the independent tests, the flaw hypotheses |
 | 5 | evaluator | Part 3 elements, the work units | its own re-run of every oracle | developer rationale |
 | 6 | independent tester (ATE_IND.3) | the documented surface | execution of the compiled TOE | the developer's tests while devising its own; the C |
 | 7 | vulnerability analyst (AVA_VAN.5) | the AVA work units, the attack-potential annex, public sources | penetration witnesses, Gate E | developer rationale (not the source: CC gives the analyst everything) |
@@ -697,7 +697,7 @@ open per TOE):
   which never writes developer evidence. An evaluator re-run that diverges,
   or evidence that CC requires and that does not exist (above all the
   functional specification, ADV_FSP.6, and the design, ADV_TDS.6), is a gap
-  document addressed to `lean-acsl-monitoring`, of kind *proof* or
+  document addressed to `model-acsl-monitoring`, of kind *proof* or
   *document* (B.7). The evaluation never starts that loop itself.
 - Actors 2 and 3 are kept from the C and the overlay by their instructions
   only: they are ordinary fresh contexts, not sessions of A.3, and no log
@@ -769,7 +769,7 @@ identity is established:
 Use: `/cc` runs it in phase 0 for the phases that need Frama-C (§6.3) and
 stores the line in `PREFIX-cc7/repro/tool-identity.txt` and in `toe.json`;
 every record on the `PROOF` plane cites a re-run made under it;
-`lean-acsl-monitoring` runs it at the start of every cycle, and a mismatch
+`model-acsl-monitoring` runs it at the start of every cycle, and a mismatch
 stops the cycle. The gate attests what the install step wrote: a stamp
 copied by hand would pass.
 
@@ -942,7 +942,7 @@ idempotent. In order:
    |---|---|---|
    | 1 | `bin/cc-lint.sh --outline` with the function list (and `--exclude` once the exclusion list exists) exits 0, `bin/cc-lint.sh --barrier PREFIX` exits 0, and no open gap document addressed to `cleanroom-sl` is due (one that carries a `**Waiting:**` line for the current inputs is not due, A.8) | with a model of record and a due gap: `continue`, the transaction of A.8. Without a model: (re)generate, resuming from the files and launch records that exist |
    | 2 | `lake build` is green in `PREFIX-formal/` and, for a model of record, `bin/cc-lint.sh --audit PREFIX` exits 0 and prints the digests of the two current step-1 files | input digests that differ: `continue`, a new Author B updates the model, which is promoted with the computed `changed-modules:` (A.7). A breach: regenerate (A.4) |
-   | 3 | `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0 and no open gap document is addressed to `lean-acsl-monitoring` | `continue` on the `OPEN` rows and on those gaps |
+   | 3 | `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0 and no open gap document is addressed to `model-acsl-monitoring` | `continue` on the `OPEN` rows and on those gaps |
    | 4 | never as a whole | when `.workunits.tsv` exists: `continue` on the `PENDING` rows, the absent-evidence rows, the rows the open gaps name, and the rows of gaps closed since the last pass |
 
 **Adopting a model.** `/cc DIR PREFIX --from=evaluate` (or `--from=enforce`)
@@ -1024,7 +1024,7 @@ kept as work in progress and the command ends at `PHASE-INCOMPLETE:model`.
 
 **Phase 3 — Enforcement (code meets math).** Run `frama-c-launch` for the
 onboarding (the real build, the preprocessing context, the overlay
-scaffold), then `lean-acsl-monitoring`, which drives `lean-acsl-sl` on each
+scaffold), then `model-acsl-monitoring`, which drives `model-acsl-sl` on each
 unit, leaf first. The build runs out of tree or on a copy of `DIR/`: an
 in-tree build that touches a tracked file would fail the baseline check and
 hold the campaign. The phase runs unsupervised as the two loaded skills say
@@ -1094,7 +1094,7 @@ A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills (A.3) | a commit of the generated files | all |
 | `BARRIER-HOLD` | `record-mismatch` | an input or the model of record was edited outside the process and the last commit has no recorded version (phase 0, step 5) | the file as recorded, an approval of the new text, or `--fresh` | all |
 | `PREFLIGHT-HOLD` | `baseline` | `bin/cc-baseline-verify.sh PREFIX` fails | the pristine tree restored | all |
-| `PREFLIGHT-HOLD` | `missing-skill:<name>` | a skill is not installed | a project generated by a later `auto-wp.py` (§13) | `cleanroom-sl`: extract and model. `lean-acsl-sl`, `lean-acsl-monitoring`: enforce. `cc-eal7`, `cc7-sl`: evaluate |
+| `PREFLIGHT-HOLD` | `missing-skill:<name>` | a skill is not installed | a project generated by a later `auto-wp.py` (§13) | `cleanroom-sl`: extract and model. `model-acsl-sl`, `model-acsl-monitoring`: enforce. `cc-eal7`, `cc7-sl`: evaluate |
 | `PREFLIGHT-HOLD` | `tool-identity:<suffix>` | `bin/framac-identity.sh` fails | the patched Frama-C (§5.6) | enforce, and phase E of evaluate |
 | `PREFLIGHT-HOLD` | `corpus:<ids>` | a required text is missing | the import of §4.3 | evaluate |
 
@@ -1271,7 +1271,7 @@ read from the tree (B.1).
 | C-C11 | No blend of planes: the three plane rules of B.3 on `PASS` rows, and `BEYOND-HIGH` only in AVA_VAN.5 | FAIL |
 | C-C12 | Roll-up: the table of section 6 of `ETR.md` has the 26 components once each, with the verdicts B.5 computes; the counts line and the `Overall verdict:` line equal the computed ones. Dependency admissibility and "no `PASS` under an active cap" hold by construction of the computed verdicts | FAIL (phase E) |
 | C-C13 | Annotations: the annotation of every capped component contains, as whole words, the ids B.5 computes for it (`H3.1` is not found in `H3.10`) | FAIL (phase E) |
-| C-C14 | `GAPS.tsv`: the header of B.7; ten cells per row; unique ids; the enumerations; valid components; a `ROUTED` row has its document with the six header lines; every file of `gaps/` has a row; a document addressed to `lean-acsl-monitoring` has a `**Wants:**` line of one of the two forms; a `CLOSED` document addressed to `cleanroom-sl` has an `L#` row in `DECISIONS.md` that names its id, with `By` `MODEL-INPUT` or `CODE-DIFFERS`; a `**Waiting:**` line has the form `**Waiting:** <gate> <12 hex digits>`. An `OPEN` document addressed to `cleanroom-sl` without such a row is reported | FAIL; INFO for the unruled document |
+| C-C14 | `GAPS.tsv`: the header of B.7; ten cells per row; unique ids; the enumerations; valid components; a `ROUTED` row has its document with the six header lines; every file of `gaps/` has a row; a document addressed to `model-acsl-monitoring` has a `**Wants:**` line of one of the two forms; a `CLOSED` document addressed to `cleanroom-sl` has an `L#` row in `DECISIONS.md` that names its id, with `By` `MODEL-INPUT` or `CODE-DIFFERS`; a `**Waiting:**` line has the form `**Waiting:** <gate> <12 hex digits>`. An `OPEN` document addressed to `cleanroom-sl` without such a row is reported | FAIL; INFO for the unruled document |
 | C-C15 | Closure: every component whose own verdict is not `PASS` is named by a row of `GAPS.tsv` that is not `CLOSED`, or is listed by a residual line of `SOFT-RESIDUAL.md` §D | FAIL (phase E) |
 | C-C16 | `SOFT-RESIDUAL.md`: the sections of B.8 in order; every ledger row with a bucket is named in §A; the residuals that must be present are in §D, in the line format, with at least the components of their row in B.8 or C.3; every `ROUTED` gap id is in §E; the counts line and the `Overall verdict:` line of §F equal the computed ones; the sign-off line exists; an `ATTESTED:human` row requires it to be ticked | FAIL (phase E) |
 | C-C17 | `DECISIONS.md`: rows `H1`, `H2`, `H4` to `H7` present; exactly one `H3.<n>` per home line `I<n>` of `<model_dir>/IDEALIZATIONS.md` (none when the file is absent); the status, `By`, date, `Decision` and outcome rules of B.10 for `H#` rows; a catalogue row with `phi` `ACCEPTED` requires `H5` `DECIDED` with `accepted <commit>`; every `H#` that is not `DECIDED`, or is stale, is named in `SOFT-RESIDUAL.md` §C (phase E). Three cases only warn: an `H3.<n>` row without a home line; a stale row (C.2); and an architecture approved by a `human:` row while `H2` is not `DECIDED` (the cap stays active; the message names row `H2`) | FAIL / WARN |
@@ -1455,7 +1455,7 @@ In the templates:
 | `skills/cc7-sl/` (§5.5), with `references/skeleton/` | common |
 | `tools/bin/cc-lint.sh` (§9), `tools/bin/cc-actor.sh` (A.3) | common, next to `rmf-lint.sh` |
 | `harness/cc-sandbox.sh`: the apt packages of a `cc` workshop (§5.1) | common |
-| `skills/lean-acsl-sl/`, `skills/lean-acsl-monitoring/` (§5.3) | c |
+| `skills/model-acsl-sl/`, `skills/model-acsl-monitoring/` (§5.3) | c |
 | `commands/cc.md` (§6), installed only with `--driver cc` | c |
 | `tools/bin/framac-identity.sh` (§5.6), `tools/bin/cc-baseline-verify.sh` (§5.7), `tools/bin/cc-pre-push.sh` (F.4) | c |
 | `tools/bin/fetch-sources.sh`: writes `framac-src/.awp-patches.sha256` (§5.6) | c |
@@ -1506,7 +1506,7 @@ them.
 | `frama-c-launch/SKILL.md`, the list of drivers (the FIPS entry is at `:192-202`, the new one at `:203-210`) | a new entry: under `cc` the exogenous bound is the Lean model `PREFIX-formal/`, the queue is ranked by `PREFIX-acsl/catalogue.tsv`, the build runs out of tree or on a copy, and there is no crosswalk and no feedback packet; the return path is the gap documents |
 | `frama-c-monitoring/SKILL.md`, step 10 (`:464-477`), which runs `bin/crosswalk-gen.sh` at campaign close | under `cc` the step is skipped. `bin/crosswalk-gen.sh` exits 2 when it finds no study report (`crosswalk-gen.sh:55`), and a `cc` campaign has none; its coverage roll-up is `catalogue.tsv`. `bin/ledger-ratchet.sh` already skips when there is no ledger |
 | `frama-c-monitoring/references/crosswalk-generation.md:65`, "In the `/rmf`, `/fips` and `/ebios` campaigns" | one sentence: a `/cc` campaign generates no crosswalk |
-| `frama-c-monitoring/SKILL.md` and `framac-sl/SKILL.md` otherwise | unchanged: `lean-acsl-monitoring` and `lean-acsl-sl` load them and state their own delta |
+| `frama-c-monitoring/SKILL.md` and `framac-sl/SKILL.md` otherwise | unchanged: `model-acsl-monitoring` and `model-acsl-sl` load them and state their own delta |
 
 `bin/crosswalk-gen.sh`, `bin/ledger-ratchet.sh`, `bin/rmf-lint.sh`,
 `bin/fips-lint.sh` and `bin/ebios-lint.sh` are unchanged.
@@ -1570,7 +1570,7 @@ each step of §13. A test names the section it checks; the section is the
 specification.
 
 **`tests/test_auto_wp.py`.** Changed: the two constants (`cc-eal7`,
-`cc7-sl`, `cleanroom-sl`; `lean-acsl-monitoring`, `lean-acsl-sl`); the
+`cc7-sl`, `cleanroom-sl`; `model-acsl-monitoring`, `model-acsl-sl`); the
 hard-coded counts of `test_02_rust_layout`, `test_02b`,
 `test_rust_output_spec_count_19` (renamed `…_22`) and `test_c_output_exact`;
 `test_04c_driver_usage_errors` (the `--level 3` and `--eal 7` rows of §2,
@@ -1690,7 +1690,7 @@ are delivered and on `main`:
 |---|---|---|---|---|
 | A, the evaluation and the frame | `auto-wp.py` (§10.2); `cc-specs/`; `.kb/cc-corpus.md`; `cc-eal7`; `cc7-sl` with the skeleton; `bin/cc-lint.sh` with all its modes (`--barrier-log` with `--format calls` only), and the three C scripts; the stamp in `fetch-sources.sh` and in the install recipes; `/cc`, whole; the `time-loop` column, sentence and `cc-cycle.md`; the `sl-monitoring-sl` edit; the README | `TestCcDriver`, the commit test, T15 to T21, C2.7; T14 for the two skills, the command and `cc-cycle.md`; T3, T5, T7 and the count tests at this step's values | 25; 21 / 20 | 27 |
 | B, the cleanroom | `cleanroom-sl`; `bin/cc-actor.sh`; the two harness adapters of `--barrier-log` | T14 for `cleanroom-sl`; T22; the count tests | 26; 22 / 21 | 28 |
-| C, the enforcement | `lean-acsl-sl`, `lean-acsl-monitoring`; the edits of §11.1 | T14 complete; the count tests; C3.I once P2 is done | 28; 22 / 21 | 28 |
+| C, the enforcement | `model-acsl-sl`, `model-acsl-monitoring`; the edits of §11.1 | T14 complete; the count tests; C3.I once P2 is done | 28; 22 / 21 | 28 |
 
 The rest of this section describes the states between the steps. They no
 longer occur on `main`; the hold `missing-skill:<name>` remains for a project
@@ -2529,7 +2529,7 @@ R** otherwise.
   "corpus_missing": ["CC2022-P2"],
   "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
   "oracles": {
-    "lean": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
+    "model": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
     "wp": [], "gates": [], "tests": [], "witnesses": []
   }
 }
@@ -2580,7 +2580,7 @@ work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
 | `verdict` | `PASS`, `FAIL` or `INCONCLUSIVE`. `PENDING` is allowed in phase R only. Nothing else |
 | `bucket` | `-`, or one exemption bucket: `NOT-APPLICABLE`, `OUT-OF-SCOPE`, `ENFORCED-BY-CONFIG`, `BEYOND-HIGH`, `ASSUMED-IN-TCB`, `BLOCKED-ON-TOOLING`, `NOT-OBSERVABLE` |
 | `attest` | `-`, `CANDIDATE` or `ATTESTED:human` |
-| `plane` | `DOC` (a document was examined), `LEAN`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
+| `plane` | `DOC` (a document was examined), `MODEL`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
 | `evidence_ref` | a path, optionally followed by `#` and an anchor, resolved against `PREFIX-cc7/` first, then against the project root. `-` on a `PENDING` row; `-` or `gaps/<gap_id>.md` on an absent-evidence row |
 
 **Absent evidence.** A row is an *absent-evidence row* when its verdict is
@@ -2604,6 +2604,19 @@ language adds the identity form of its prover and keeps the plane. There is
 no compatibility alias: a generated project carries its own copy of the
 linter and the skills, so a campaign that already runs keeps `WP` until its
 project is regenerated.
+
+*Note, 2026-12-15.* The plane `LEAN` was renamed `MODEL` (a machine proof
+about the model, in Lean or in Rocq), the oracle list `oracles.lean` of
+`toe.json` `oracles.model`, the two skills of step 3 `lean-acsl-sl` and
+`lean-acsl-monitoring` `model-acsl-sl` and `model-acsl-monitoring`, and the
+comment `lean:` of a transcribed clause `model:` (phase 1 of
+[`proove-with-rocq.md`](proove-with-rocq.md), no change of behaviour).
+Unlike `WP`, the former names stay readable: a campaign whose `toe.json`
+lists its model oracles under `lean`, and not under `model`, keeps the
+former names (plane `LEAN`, the addressee `lean-acsl-monitoring`) when its
+linter is updated, and only those; any other campaign uses the new names
+only, so the skeleton's canary with a row of plane `LEAN` still fails.
+`phi-canary.py` reads both tags.
 
 **Verdicts and exemptions are kept apart.** The verdict column holds a CEM
 verdict and nothing else. An exemption is a claim that a work unit need not
@@ -2658,7 +2671,7 @@ Remediation: <a concrete action>
 
 - The first line is exactly that: no emphasis, nothing after the verdict.
 - `Evidence examined:` and `Analysis:` are always present and not empty.
-- `Re-run:` is present when the row's plane is `LEAN`, `PROOF` or `EXEC`, and
+- `Re-run:` is present when the row's plane is `MODEL`, `PROOF` or `EXEC`, and
   when the row has a bucket. It names an existing file under `repro/`.
 - `Bucket:` is present exactly when the row has a bucket, and agrees with
   it.
@@ -2701,14 +2714,14 @@ sfr	tsfi	class	module_c	impl_unit	spm_theorem	discharge	plane	status
 ```
 
 `discharge` is `proof`, `test`, `config`, `assumed` or `KNOWN-GAP`. `plane`
-is `LEAN`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
+is `MODEL`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
 `KNOWN-GAP:<a gap id or a residual id>`. No cell is empty (`-` when a column
 does not apply). Two home-line conventions make the two-way check
 line-local: in `evidence/ASE/ST.md`, each security functional requirement
 has one line starting `- SFR <id> —`; in `evidence/ADV/ADV_FSP.md`, each TSF
 interface has one line starting `- TSFI <id> —`. Every SFR home id and every
 TSFI home id appears in the matrix, and every `sfr` and `tsfi` cell has a
-home line. `proof` goes with `LEAN` or `PROOF`, `test` with `EXEC`, `config`
+home line. `proof` goes with `MODEL` or `PROOF`, `test` with `EXEC`, `config`
 with `CONFIG`, `assumed` with `ASSUMED`. A row whose discharge is `assumed`
 or `KNOWN-GAP` has a `KNOWN-GAP:` status, and an SFR with no `TRACED` row is
 named in `SOFT-RESIDUAL.md`.
@@ -2736,7 +2749,7 @@ A `ROUTED` row has a document `gaps/<gap_id>.md` whose first lines are:
 # <gap_id> — <title>
 **Raised by:** <actor>
 **Against:** <the artifact the finding is about>
-**Addressed to:** cleanroom-sl | lean-acsl-monitoring | cc7-sl | human
+**Addressed to:** cleanroom-sl | model-acsl-monitoring | cc7-sl | human
 **Wants:** proof | document evidence/<CLASS>/<file> | model | verdict | decision
 **Status:** OPEN | CLOSED
 ```
@@ -2758,8 +2771,8 @@ open documents addressed to it:
 
 | Addressed to | Wants | Receiver | What it does |
 |---|---|---|---|
-| `lean-acsl-monitoring` | `proof` | that loop, in step 3 | sets the catalogue rows the finding concerns to `OPEN`, or adds rows, with the gap path as `evidence`; works them like any `OPEN` row |
-| `lean-acsl-monitoring` | `document <path>` | the developer of record, an actor of that loop | writes the named file under `PREFIX-cc7/evidence/<CLASS>/`, in the form CC requires (the functional specification, the design, guidance, test documentation), from the overlay and the model. It writes nothing else under `PREFIX-cc7/`, and no other actor writes developer evidence |
+| `model-acsl-monitoring` | `proof` | that loop, in step 3 | sets the catalogue rows the finding concerns to `OPEN`, or adds rows, with the gap path as `evidence`; works them like any `OPEN` row |
+| `model-acsl-monitoring` | `document <path>` | the developer of record, an actor of that loop | writes the named file under `PREFIX-cc7/evidence/<CLASS>/`, in the form CC requires (the functional specification, the design, guidance, test documentation), from the overlay and the model. It writes nothing else under `PREFIX-cc7/`, and no other actor writes developer evidence |
 | `cleanroom-sl` | `model` | the coordinator of the cleanroom | the transaction of `cleanroom-sl/references/barrier.md`, which rules `MODEL-INPUT` or `CODE-DIFFERS`. Author B never reads the document |
 | `cc7-sl` | `verdict` | the evaluator | re-evaluates the rows the document names |
 | `human` | `decision` | nobody in the loop | the id is listed in `SOFT-RESIDUAL.md` §E |
@@ -2939,7 +2952,7 @@ the ten others can pass. **The overall verdict of a version-1 run is
 therefore FAIL or INCONCLUSIVE, never PASS**, and the roll-up computes this:
 it is the honest result of a readiness process.
 
-## Appendix D — `lean-acsl-monitoring/references/overlay-ledgers.md`
+## Appendix D — `model-acsl-monitoring/references/overlay-ledgers.md`
 
 ### D.1 `PREFIX-acsl/catalogue.tsv`
 
@@ -2957,7 +2970,7 @@ id	theorem	module	grade	kind	unit	status	tcb	phi	evidence
 | `theorem` | the qualified Lean name in `PREFIX-formal/` |
 | `module` | the `.lean` file that declares it, relative to `PREFIX-formal/`. A promotion of the model reopens rows by module and rewrites this cell (`cleanroom-sl/references/barrier.md`); rule C-V1 checks it |
 | `grade` | `thm`, `def` or `assumed` |
-| `kind` | `K1` to `K6` (`lean-acsl-sl/references/obligation-kinds.md`) |
+| `kind` | `K1` to `K6` (`model-acsl-sl/references/obligation-kinds.md`) |
 | `unit` | the translation unit, relative to `DIR/`; `-` for `K6` |
 | `status` | `OPEN`, or a terminal status of the table below |
 | `tcb` | the ids of `tcb.tsv` the row relies on, space-separated, or `-` |
@@ -3024,7 +3037,7 @@ function; the record is the catalogue.
 The overlay may also keep prose notes; they are not ledgers and no CC report
 cites them as evidence.
 
-## Appendix E — `lean-acsl-sl/references/obligation-kinds.md`
+## Appendix E — `model-acsl-sl/references/obligation-kinds.md`
 
 | Kind | Lean side | ACSL side |
 |---|---|---|
@@ -3074,7 +3087,7 @@ rewritten when the stage changes, and, once it happened, a line
   loop changes the model. With an adopted model there is no stage 0.
 - **Stage 1: drive the enforcement to its DONE.** One targeted `/cc XXX
   XXX-analysis --from=enforce --to=enforce S` continue cycle at a time, as a
-  sub-agent, until the DONE of `lean-acsl-monitoring`, which is an exit
+  sub-agent, until the DONE of `model-acsl-monitoring`, which is an exit
   status and not a statement of the agent. On re-entry from stage 3, stage 1
   is a regression pass plus whatever stage 3 unblocked.
 - **Stage 2: the evaluation.** Run `/cc XXX XXX-analysis --from=evaluate S`
@@ -3130,7 +3143,7 @@ rewritten when the stage changes, and, once it happened, a line
   `bin/cc-lint.sh --overlay XXX-analysis-acsl --model XXX-analysis-formal`
   gives the lines; of its failures only `C-V5 catalogue T<n>: OPEN` is
   unfinished work, every other one is an inconsistency
-  (`lean-acsl-monitoring`, *The record of enforcement*);
+  (`model-acsl-monitoring`, *The record of enforcement*);
 - the overlay is faithful to the pristine tree: `bin/cc-baseline-verify.sh
   XXX-analysis`;
 - the push guard is in place: `bin/cc-pre-push.sh --check`;
@@ -3497,7 +3510,7 @@ for no other row.
 | C-C1 | "No certificate is granted or implied" removed from `ETR.md` |
 | C-C2, C-C3 | `## 5. Formal-methods readiness` removed from `READINESS.md`; `### 5.6 AVA` removed from `ETR.md` |
 | C-C4 | a second row for one `work_unit` |
-| C-C5 | a row with verdict `PARTIAL`; a `PASS` row with plane `-` |
+| C-C5 | a row with verdict `PARTIAL`; a `PASS` row with plane `-`; a row of plane `LEAN`, the former name of `MODEL` (the note of 2026-12-15 in B.3), while `toe.json` has `oracles.model` |
 | C-C6 | a `PASS` row and its record added to a `PASS` component, with an id that is not in the denominator |
 | C-C7 | the `attest` cell of the row that has a bucket set to `-` |
 | C-C8 | a record's first line written `**[ASE_INT.1-1] PASS**`; `Evidence examined: none` replaced by a document name in the absent-evidence record |
@@ -3506,7 +3519,7 @@ for no other row.
 | C-C11 | the `PASS` row of ATE_DPT.4 set to plane `PROOF` |
 | C-C12 | the counts line of section 6 changed; the table verdict of the component capped by a dependency set to `PASS` |
 | C-C13 | `H2` removed from the annotation of a component it caps |
-| C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `lean-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
+| C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `model-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
 | C-C15 | the open gap of the `FAIL` component set to `CLOSED` |
 | C-C16 | the `R-DERIVED` line removed; `ALC_DVS.2` removed from the `R-SITE` line; the counts line of §F changed |
 | C-C17, C-C18, C-C19 | row `H4` removed; a matrix row with an `sfr` that has no home line; the `Facility:` line removed |
@@ -3535,6 +3548,14 @@ warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
 row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an
 acknowledgement row; a `VERIFIED` row with `SA#` `-` appended to
 `verdicts.tsv` (an `INFO` of C-V7).
+
+### I.3a The copy with the former names
+
+With the row of ADV_SPM.1 and its record set to plane `LEAN`, `oracles.model`
+renamed `oracles.lean` and the two gap documents addressed to
+`lean-acsl-monitoring`, every mode passes on a copy of the skeleton: a
+campaign started before 2026-12-15 keeps its records when its linter is
+updated (`test_T17_former_names_still_lint`).
 
 ### I.4 The attested and the adopted copy
 

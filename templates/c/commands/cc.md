@@ -15,7 +15,7 @@ The skills this command drives, all under `config/skills/`:
 | Phase | Skill | Its references |
 |---|---|---|
 | 1, 2 (`extract`, `model`) | `cleanroom-sl` | `config/skills/cleanroom-sl/references/barrier.md` (the barrier policy, the launcher, the record), `outline-format.md`, `architecture-outline.md`, `model-authoring.md`, `prompts/` |
-| 3 (`enforce`) | `frama-c-launch`, then `lean-acsl-monitoring` driving `lean-acsl-sl` | `config/skills/lean-acsl-sl/references/obligation-kinds.md`, `config/skills/lean-acsl-monitoring/references/overlay-ledgers.md` |
+| 3 (`enforce`) | `frama-c-launch`, then `model-acsl-monitoring` driving `model-acsl-sl` | `config/skills/model-acsl-sl/references/obligation-kinds.md`, `config/skills/model-acsl-monitoring/references/overlay-ledgers.md` |
 | 4, 5 (`evaluate`) | `cc7-sl`, with the evaluator knowledge of `cc-eal7` | `config/skills/cc7-sl/references/report-format.md` (every format, one home), `toe-profile.md`, `decisions.md`; `config/skills/cc-eal7/references/` |
 
 Under `/time-loop` this command is driven as `config/skills/time-loop/references/cc-cycle.md` says.
@@ -153,7 +153,7 @@ The campaign is resumable and idempotent. In order:
    |---|---|---|
    | 1 | `bin/cc-lint.sh --outline PREFIX-fun.json --functions PREFIX-cc7/repro/functions.txt` (with `--exclude PREFIX-cc7/repro/functions-excluded.txt` once that list exists) exits 0, `bin/cc-lint.sh --barrier PREFIX` exits 0, and no open gap document addressed to `cleanroom-sl` is due (one that carries a `**Waiting:**` line for the current inputs is not due, except `**Waiting:** intent-unreviewed`, whose candidate gate is run again at every run: phase 1, step 5) | with a model of record and a due gap: `continue`, the model-change transaction of `barrier.md`. Without a model: (re)generate, resuming from the files and launch records that exist |
    | 2 | `lake build` is green in `PREFIX-formal/` and, for a model of record, `bin/cc-lint.sh --audit PREFIX` exits 0 and prints the digests of the two current step-1 files | input digests that differ: `continue`, a new Author B updates the model, which is promoted with the computed `changed-modules:`. A breach: regenerate |
-   | 3 | `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0 and no open gap document is addressed to `lean-acsl-monitoring` | `continue` on the `OPEN` rows and on those gaps |
+   | 3 | `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0 and no open gap document is addressed to `model-acsl-monitoring` | `continue` on the `OPEN` rows and on those gaps |
    | 4 | never as a whole | when `.workunits.tsv` exists: `continue` on the `PENDING` rows, the absent-evidence rows, the rows the open gaps name, and the rows of gaps closed since the last pass |
 
 **Adopting a model.** `/cc DIR PREFIX --from=evaluate` (or `--from=enforce`) on a prefix that has no
@@ -309,10 +309,10 @@ in progress and the command ends at `PHASE-INCOMPLETE:model`.
 ## Phase 3 — Enforcement (code meets math)
 
 Run `frama-c-launch` for the onboarding (the real build, the preprocessing context, the overlay
-scaffold `PREFIX-acsl/`), then `lean-acsl-monitoring`, which drives `lean-acsl-sl` on each unit, leaf
+scaffold `PREFIX-acsl/`), then `model-acsl-monitoring`, which drives `model-acsl-sl` on each unit, leaf
 first. **When the scaffold exists, before any proof work, wire the profile**: `overlay_dir`,
 `tool_identity` and, with the first `VERIFIED` verdict, `oracles.wp` in `toe.json`
-(`config/skills/lean-acsl-monitoring/SKILL.md`, *The record of enforcement*). The record of the phase
+(`config/skills/model-acsl-monitoring/SKILL.md`, *The record of enforcement*). The record of the phase
 is `PREFIX-acsl/catalogue.tsv`, one row per `[thm]` and `[assumed]` property of the model, updated
 as verdicts land; `verdicts.tsv` is the working ledger only. `bin/cc-lint.sh --state PREFIX` must
 print `profile: consistent` and `overlay: PREFIX-acsl consistent`; an `INCONSISTENT` line is
@@ -321,7 +321,7 @@ file would fail the baseline check and hold the campaign. The phase runs unsuper
 loaded skills say (pure WP, no EVA; a Timeout is unfinished work; parallel units each in their own
 worktree). There is no crosswalk and no feedback packet: the return path is the gap documents. Real
 defects and the residue that survives the refutation probe go to `PREFIX-found-issues.md`. Gate: the
-DONE of `lean-acsl-monitoring` — `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0
+DONE of `model-acsl-monitoring` — `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0
 (no catalogue row `OPEN`), `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits
 0 and no open gap document is addressed to it. A phase 3 that is not DONE does not stop phase 4: the
 evaluation records what is absent.
@@ -381,7 +381,7 @@ it. A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills | a commit of the generated files | all |
 | `BARRIER-HOLD` | `record-mismatch` | an input or the model of record was edited outside the process and the last commit has no recorded version (phase 0, step 5) | the file as recorded, an approval of the new text, or `--fresh` | all |
 | `PREFLIGHT-HOLD` | `baseline` | `bin/cc-baseline-verify.sh PREFIX` fails | the pristine tree restored | all |
-| `PREFLIGHT-HOLD` | `missing-skill:<name>` | a skill is not installed | a project generated by a later `auto-wp.py` | `cleanroom-sl`: extract and model. `lean-acsl-sl`, `lean-acsl-monitoring`: enforce. `cc-eal7`, `cc7-sl`: evaluate |
+| `PREFLIGHT-HOLD` | `missing-skill:<name>` | a skill is not installed | a project generated by a later `auto-wp.py` | `cleanroom-sl`: extract and model. `model-acsl-sl`, `model-acsl-monitoring`: enforce. `cc-eal7`, `cc7-sl`: evaluate |
 | `PREFLIGHT-HOLD` | `tool-identity:<suffix>` | `bin/framac-identity.sh` fails | the patched Frama-C | enforce, and phase E of evaluate |
 | `PREFLIGHT-HOLD` | `corpus:<ids>` | a required text is missing | the import of `cc-specs/import-cc-specs.py` | evaluate |
 

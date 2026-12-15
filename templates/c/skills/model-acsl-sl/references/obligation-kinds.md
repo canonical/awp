@@ -1,8 +1,8 @@
-# Obligation kinds: from a Lean statement to ACSL
+# Obligation kinds: from a statement of the model to ACSL
 
-| Kind | Lean side | ACSL side |
+| Kind | Model side | ACSL side |
 |---|---|---|
-| K1 | a clean functional property | an `axiomatic` mirroring the Lean definition and `ensures \result == spec` |
+| K1 | a clean functional property | an `axiomatic` mirroring the model's definition and `ensures \result == spec` |
 | K2 | a state machine and its invariants | a ghost mirror of the state and step function (macsl); the invariants proved over reachable ghost states. A ghost update the C does not force proves nothing about the C (the ghost-fiat trap) |
 | K3 | an abstract field the model assumes | an opaque stub contract, with a frame, on the external primitive that assumes the field; each assumed clause is a named row of `tcb.tsv` |
 | K4 | a rejection or non-flow fact | `assigns` and frame clauses |
@@ -12,28 +12,35 @@
 Only a `[thm]` property can be `PROVEN`; a `[def]` is at most `CONFORMS`; an
 `[assumed]` field is `ASSUMED`, never proved of the C.
 
-## The comment that names the Lean symbol
+The model side of each kind, in the model's language, is in
+`references/model-lean.md`.
+
+## The comment that names the symbol of the model
 
 Every ACSL clause transcribed from the model is preceded, on the line just
-before it, by a comment that holds `lean: <qualified Lean name>`, in one of
+before it, by a comment that holds `model: <qualified name>`, in one of
 two forms: before an annotation block, a C comment
 
 ```c
-/* lean: <qualified Lean name> */
+/* model: <qualified name> */
 ```
 
 and inside an annotation block (an `axiomatic`, a contract with several
-clauses), an ACSL line comment `// lean: <qualified Lean name>`. For example
-`/* lean: Toy.accept_sound */`. The qualified name is the
+clauses), an ACSL line comment `// model: <qualified name>`. For example
+`/* model: Toy.accept_sound */`. The qualified name is the
 `theorem` cell of the catalogue row. A clause that mirrors several symbols
 has one comment per symbol. The fidelity auditor greps for
-`lean: <qualified name>` and fails Gate Φ for a transcribed clause without
+`model: <qualified name>` and fails Gate Φ for a transcribed clause without
 it, and for a comment whose name does not resolve in the model.
+
+The tag was `lean:` before 2026-12-15. An overlay written with it keeps it:
+`phi-canary.py` reads both, and a new clause uses `model:`.
 
 ## Worked fragments
 
 The names are those of an imaginary toy TOE. Each fragment shows the shape
-only; the unit's own contract carries its real hypotheses.
+only; the unit's own contract carries its real hypotheses. The model's
+statements are written in Lean here (`references/model-lean.md`).
 
 ### K1 — a clean functional property
 
@@ -43,12 +50,12 @@ Lean: `def Toy.crcSpec (bs : List UInt8) : UInt32` and
 
 ```c
 /*@ axiomatic ToyCrc {
-  @   // lean: Toy.crcSpec
+  @   // model: Toy.crcSpec
   @   logic integer crc_spec{L}(uint8_t *p, integer n) reads p[0 .. n-1];
   @ }
   @*/
 
-/* lean: Toy.crcSpec */
+/* model: Toy.crcSpec */
 /*@ requires \valid_read(p + (0 .. n-1));
   @ assigns \nothing;
   @ ensures \result == crc_spec(p, n);
@@ -65,7 +72,7 @@ mirror of the state and steps it **where the C changes the real state**:
 ```c
 //@ ghost int g_opened = 0;
 
-/* lean: Toy.no_second_open */
+/* model: Toy.no_second_open */
 /*@ requires \valid(t);
   @ requires g_opened == t->is_open && 0 <= g_opened <= 1;
   @ assigns t->is_open, g_opened;
@@ -101,7 +108,7 @@ clause is a row of `tcb.tsv` (here `S1`), and the catalogue row is `ASSUMED`
 with `tcb` `S1`:
 
 ```c
-/* lean: Toy.crcOracle */
+/* model: Toy.crcOracle */
 /*@ requires \valid_read(key + (0 .. 15));
   @ assigns \result \from key[0 .. 15];   // frame: tcb S1
   @ ensures \result == crc_oracle(key);   // assumed: tcb S1
@@ -115,7 +122,7 @@ Lean: `theorem Toy.reject_long : bs.length > 64 → accept bs w = false`. ACSL
 states the rejection and the absence of any write:
 
 ```c
-/* lean: Toy.reject_long */
+/* model: Toy.reject_long */
 /*@ behavior too_long:
   @   assumes len > 64;
   @   assigns \nothing;
@@ -134,7 +141,7 @@ row's evidence. One configuration is verified; another build is another
 campaign.
 
 ```c
-/* lean: Toy.max_frame */
+/* model: Toy.max_frame */
 /*@ lemma toy_max_frame: TOY_MAX_FRAME == 64; */   // verify.sh: -cpp-extra-args="-DTOY_MAX_FRAME=64"
 ```
 

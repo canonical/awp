@@ -447,6 +447,21 @@ Decided by the user on 2026-12-12; before, an architecture of origin
   (`human:Ann`) with `H2` left `PENDING`, so its evaluation mode prints
   one C-C17 warning and cap `H2` stays (the C-C13 canary needs that cap).
 
+## The names of step 3, and the campaigns that keep the former ones
+
+Renamed on 2026-12-15 (phase 1 of `design/proove-with-rocq.md`, so that a
+Rocq model fits): `lean-acsl-sl` and `lean-acsl-monitoring` are
+`model-acsl-sl` and `model-acsl-monitoring`, the plane `LEAN` is `MODEL`,
+`oracles.lean` is `oracles.model`, the clause tag `// lean:` is `// model:`.
+Unlike the rename of `WP` to `PROOF`, the former names stay readable:
+`legacy_toe` of `cc-lint.sh` reads a campaign whose `toe.json` lists its
+model oracles under `lean`, and not under `model`, with the former names
+and only those (`test_T17_former_names_still_lint`). Never accept both sets
+in one campaign: the canary with a row of plane `LEAN` must keep failing on
+the skeleton. The barrier log of a Lean session keeps its text byte for
+byte, so the role constant was renamed (`MODEL_ROLES`) but the words "a Lean
+role" in the `not-attested:` note of `R-SANDBOX` were not.
+
 ## A new edition
 
 A new revision of CC or CEM is a new manifest row set, a new denominator

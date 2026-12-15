@@ -64,6 +64,15 @@ under that version.
 - Packaging (`pyproject.toml`, an `auto-wp` entry point, `pipx`/`uv`
   installs) is deferred, with what it must settle first: `auto-wp.py` stays
   a script run from a clone (`design/auto-wp.md` §6).
+- `cc` driver: the names of step 3 no longer say Lean (phase 1 of
+  `design/proove-with-rocq.md`, no change of behaviour). The skills
+  `lean-acsl-sl` and `lean-acsl-monitoring` are `model-acsl-sl` and
+  `model-acsl-monitoring`; the plane `LEAN` of the evaluation ledgers is
+  `MODEL`; `oracles.lean` of `toe.json` is `oracles.model`; a transcribed
+  ACSL clause is tagged `// model: <name>` instead of `// lean: <name>`. A
+  campaign started before keeps its names: when its `toe.json` lists the
+  model oracles under `lean`, `bin/cc-lint.sh` reads its records with the
+  former names, and `phi-canary.py` reads both tags.
 
 ### Fixed
 
