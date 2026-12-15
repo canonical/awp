@@ -12,7 +12,9 @@ if ! out=$(runuser -u workshop -- bash -lc '
         # without it instead of discovering the gap at first Mode-B call.
         frama-c -plugins | grep -qi server || { echo "no Server plugin in -plugins"; exit 1; }
         grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"
-        frama-c -load-module "$FRAMA_C_SDK_MACSL" -version >/dev/null' 2>&1); then
+        # -macsl-list-contexts, not -version: with -version, Frama-C 34.0
+        # exits 0 even when the module fails to load.
+        frama-c -load-module "$FRAMA_C_SDK_MACSL" -macsl-list-contexts >/dev/null' 2>&1); then
     workshopctl set-health error "frama-c-sdk: $(echo "$out" | tail -3 | tr '\n' ' ')"
     exit 0
 fi
