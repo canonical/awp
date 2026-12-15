@@ -18,7 +18,7 @@
   "corpus_missing": [],
   "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
   "oracles": {
-    "lean": [
+    "model": [
       {
         "id": "build",
         "cmd": "cd toy-analysis-formal && lake build"

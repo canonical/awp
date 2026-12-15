@@ -7,6 +7,7 @@ which run the shipped linter/ratchet/generator scripts on fixtures in a
 temporary directory (tests.md 3.2).
 """
 
+import ast
 import hashlib
 import json
 import os
@@ -47,16 +48,16 @@ COMMON_SKILLS = [
 ]
 C_LAYER_SKILLS = [
     "frama-c", "frama-c-api", "frama-c-internals", "frama-c-launch",
-    "frama-c-monitoring", "framac-sl", "lean-acsl-monitoring", "lean-acsl-sl", "linux-api",
+    "frama-c-monitoring", "framac-sl", "linux-api", "model-acsl-monitoring", "model-acsl-sl",
     "ocaml", "time-loop",
 ]
 C_COMMANDS = ["cc", "ebios", "fips", "rmf", "time-loop"]
 # The skills of the cc driver (cc driver spec 5, 13): the step that
 # delivers a skill adds it here; COMMON_SKILLS and C_LAYER_SKILLS follow.
 CC_COMMON_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl"]
-CC_C_SKILLS = ["lean-acsl-monitoring", "lean-acsl-sl"]
+CC_C_SKILLS = ["model-acsl-monitoring", "model-acsl-sl"]
 # The scripts of the cc driver (10.3): common, then C layer.
-CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh"]
+CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
 RUST_COMMANDS = ["time-loop"]
 RUST_LAYER_SKILLS = [
@@ -785,8 +786,8 @@ CC_SKILL_FILES = {
                      "references/model-authoring.md", "references/prompts/screener.md",
                      "references/prompts/intent-author.md", "references/prompts/model-author.md",
                      "references/prompts/model-auditor.md", "references/prompts/intent-reviewer.md"],
-    "lean-acsl-sl": ["SKILL.md", "references/obligation-kinds.md"],
-    "lean-acsl-monitoring": ["SKILL.md", "references/overlay-ledgers.md"],
+    "model-acsl-sl": ["SKILL.md", "references/obligation-kinds.md"],
+    "model-acsl-monitoring": ["SKILL.md", "references/overlay-ledgers.md"],
 }
 HOLD_REASONS = ["C-B6", "outline-rejected", "intent-rejected", "intent-unreviewed", "barrier-breach:<actor>",
                 "no-fresh-context", "no-skill-pin", "record-mismatch", "baseline",
@@ -894,8 +895,10 @@ class TestCcSkills(unittest.TestCase):
         d = cc_skill_dir("cleanroom-sl")
         self.assertIsNotNone(d, "the cleanroom-sl skill is missing")
         prompts = sorted(p.stem for p in (d / "references/prompts").glob("*.md"))
-        self.assertEqual(prompts, ["intent-author", "intent-reviewer", "model-auditor", "model-author",
-                                   "screener"])
+        self.assertEqual(prompts, ["intent-author", "intent-reviewer", "model-auditor", "model-auditor-rocq",
+                                   "model-author", "model-author-rocq", "screener"])
+        # The Rocq twins are checked by test_T14_rocq_prompts.
+        prompts = [p for p in prompts if not p.endswith("-rocq")]
         for role in prompts:
             with self.subTest(role=role):
                 text = (d / "references/prompts" / f"{role}.md").read_text()
@@ -956,6 +959,86 @@ class TestCcSkills(unittest.TestCase):
         for words in ("A refusal concerns the one command that was refused",
                       "The `lean-lsp` tools work only on files of the Lean project under `model/`"):
             self.assertIn(words, ref)
+
+
+class TestCcRocqPrompts(unittest.TestCase):
+    """T14 (design/proove-with-rocq.md 4.6): the prompts and the reference of
+    a Rocq model role, and the paragraphs they share with the Lean ones."""
+
+    REFS = TEMPLATES / "common/skills/cleanroom-sl/references"
+    # The paragraphs the two languages share, by their first words: they must
+    # stay equal, so that the twins cannot drift.
+    SHARED_PROMPT = ("The harness may point you at files outside", "Write files with the file tools.",
+                     "Do not write to `.prompt.md`", "You write under `model/` and `.tmp/`",
+                     "You write `audit-body.md` and files under", "- `architecture.md`: the intent",
+                     "- `outline.json`: one entry per function", "- `changes.txt`, when present",
+                     "Write `audit-body.md` in")
+    SHARED_REF = ("Author B writes the model from two inputs only", "An idealization is a property",
+                  "and a **non-vacuity theorem** in the model", "- A refusal concerns the one command",
+                  "- The files the launcher wrote for the session", "- `model/` in the stage may hold",
+                  "- **`changes.txt`**, when present", "Its body, `audit-body.md`, starts with",
+                  "on the first line, then one finding per line", "a blank line, then the auditor's body",
+                  "Written at promotion, never by Author B")
+
+    @staticmethod
+    def paragraphs(text):
+        out = []
+        for block in re.split(r"\n\s*\n", text):
+            # A list item is a paragraph of its own.
+            for item in re.split(r"\n(?=- )", block):
+                out.append(" ".join(item.split()))
+        return out
+
+    def shared(self, lean, rocq, keys):
+        lp, rp = self.paragraphs(lean), self.paragraphs(rocq)
+        n = 0
+        for k in keys:
+            a = [p for p in lp if p.startswith(k)]
+            b = [p for p in rp if p.startswith(k)]
+            self.assertEqual(len(a), len(b), k)
+            self.assertEqual(a, b, k)
+            n += len(a)
+        return n
+
+    def test_T14_rocq_prompts(self):
+        ref = (self.REFS / "model-authoring-rocq.md").read_text()
+        self.assertGreater(self.shared((self.REFS / "model-authoring.md").read_text(), ref, self.SHARED_REF), 8)
+        for role in ("model-author", "model-auditor"):
+            with self.subTest(role=role):
+                lean = (self.REFS / f"prompts/{role}.md").read_text()
+                text = (self.REFS / f"prompts/{role}-rocq.md").read_text()
+                self.assertEqual(set(re.findall(r"\{\{(.*?)\}\}", text)), {"STAGE"})
+                self.assertGreaterEqual(self.shared(lean, text, self.SHARED_PROMPT), 5)
+                self.assertIn(norm("Work only inside `{{STAGE}}`; open no path outside it and use no network."),
+                              norm(text))
+                self.assertIn(".refs/model-authoring-rocq.md", text)
+                self.assertIn("this prompt wins", " ".join(text.split()))
+                self.assertIn("a refused `coqc`, for example, closes nothing", " ".join(text.split()))
+                for words in ("Only the commands listed above are allowed", "A refused command says nothing about the others",
+                              "the commands listed above still run", "Feedback without a server", "`Show.`",
+                              "no `coqc`"):
+                    self.assertIn(words, " ".join(text.split()))
+                self.assertNotIn("lean", text.lower().replace("clean", ""))
+                # Every command the prompt shows is an allowed shape of a Rocq
+                # role, HELD with --model-language rocq; and NOT-HELD for a
+                # Lean role.
+                shown = re.search(r"## The shell\n.*?```\n(.*?)```", text, re.S).group(1)
+                cmds = []
+                for line in shown.splitlines():
+                    for cmd in re.split(r"\s{2,}", line.strip()):
+                        if cmd.startswith(("rocq", "rocqchk")):
+                            cmds.append(re.sub(r"<(File|Root|Module)>", "R", cmd).replace(" ...", ""))
+                self.assertEqual(len(cmds), 7)
+                for cmd in cmds:
+                    for lang, held in (("rocq", True), ("lean", False)):
+                        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as tf:
+                            tf.write(json.dumps({"tool": "Bash", "command": cmd}) + "\n")
+                            tf.flush()
+                            r = subprocess.run(
+                                [str(CC_LINT), "--barrier-log", f"{role}-1", "/tmp/cc-stage.t14", tf.name, "model",
+                                 "--format", "calls", "--sandbox", "yes", "--model-language", lang],
+                                capture_output=True, text=True, env=dict(os.environ, CC_PROJECT_ROOT="/srv/elsewhere"))
+                        self.assertEqual("result: HELD" in r.stdout, held, f"{lang}: {cmd!r}\n{r.stdout}")
 
 
 # Appendix G of the cc driver specification, held here so that the test does
@@ -1288,7 +1371,7 @@ class TestCcLint(CcScripts):
                                          "Analysis: checked.\n")
         def gap_to_cleanroom(root, status):
             g = f"{C}/gaps/GAP-ADV-1.md"
-            self.sub(root, g, "**Addressed to:** lean-acsl-monitoring", "**Addressed to:** cleanroom-sl")
+            self.sub(root, g, "**Addressed to:** model-acsl-monitoring", "**Addressed to:** cleanroom-sl")
             self.sub(root, g, "**Wants:** document evidence/ADV/ADV_ARC.md", "**Wants:** model")
             self.sub(root, g, "**Status:** OPEN", f"**Status:** {status}")
         def append(root, rel, text):
@@ -1425,6 +1508,8 @@ class TestCcLint(CcScripts):
                                                 "breach:1", "2026-12-02")),
             # The plane WP renamed PROOF (2026-12-11; CANARIES.md, last row of the table).
             ("C-C5", lambda r: wu_row(r, "ADV_IMP.2-1", "plane", "WP")),
+            # The plane LEAN renamed MODEL (2026-12-15, proove-with-rocq.md 5.4).
+            ("C-C5", lambda r: wu_row(r, "ADV_SPM.1-1", "plane", "LEAN")),
             ("C-C10", lambda r: ((r / "config").mkdir(),
                                  (r / "config/auto-wp.json").write_text('{"language": "rust"}\n'))),
             # The records of step 3 (Pouch campaign, 2026-12-12; CANARIES.md, last rows of the table).
@@ -1438,15 +1523,280 @@ class TestCcLint(CcScripts):
         ]
 
     def toe_set(self, root, **keys):
-        """Set keys of toe.json; `wp` stands for oracles.wp."""
+        """Set keys of toe.json; `wp` and `model` stand for oracles.wp and oracles.model."""
         p = root / self.CC7 / "toe.json"
         toe = json.loads(p.read_text())
         for k, v in keys.items():
-            if k == "wp":
-                toe["oracles"]["wp"] = v
+            if k in ("wp", "model"):
+                toe["oracles"][k] = v
             else:
                 toe[k] = v
         p.write_text(json.dumps(toe, indent=2) + "\n")
+
+    # --- the Rocq twin (design/proove-with-rocq.md 7.3)
+    MODEL_ID = "Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0"
+
+    def rocq_copy(self, name="rk"):
+        """The skeleton with its Rocq twin: the model of skeleton/rocq/ in place
+        of the Lean one, the records that name it, and a manifest whose
+        model_language is rocq."""
+        root = self.copy(name)
+        shutil.rmtree(root / f"{self.PREFIX}-formal")
+        shutil.copytree(root / "rocq", root, dirs_exist_ok=True)
+        shutil.rmtree(root / "rocq")
+        return root
+
+    def rocq_canaries(self):
+        P, C = self.PREFIX, self.CC7
+        V = f"{P}-formal/theories/Checksum.v"
+        def cat_cell(root, tid, col, value):
+            p = root / f"{P}-acsl/catalogue.tsv"
+            lines = p.read_text().split("\n")
+            h = lines[0].split("\t")
+            lines = ["\t".join(value if (c[0] == tid and i == h.index(col)) else x for i, x in enumerate(c))
+                     for c in (l.split("\t") for l in lines)]
+            p.write_text("\n".join(lines))
+        def drop(root, tid):
+            p = root / f"{P}-acsl/catalogue.tsv"
+            p.write_text("".join(l for l in p.read_text().splitlines(True) if l.split("\t")[0] != tid))
+        return [
+            ("C-V1", lambda r: (self.sub(r, V, "Theorem accept_sound", "(* Theorem accept_sound"),
+                                self.sub(r, V, "  now apply Nat.leb_le in H.\nQed.", "  now apply Nat.leb_le in H.\nQed. *)"))),
+            ("C-V1", lambda r: (self.sub(r, V, "Theorem accept_sound", '(* a "*)" in a string\nTheorem accept_sound'),
+                                self.sub(r, V, "  now apply Nat.leb_le in H.\nQed.", "  now apply Nat.leb_le in H.\nQed. *)"))),
+            ("C-V1", lambda r: cat_cell(r, "T1", "theorem", "Checksum.accept_sound")),
+            ("C-V6", lambda r: drop(r, "T3")),
+            ("C-V6", lambda r: self.sub(r, V, "Theorem accept_sound", "Definition accept_sound")),
+            ("C-C0", lambda r: self.toe_set(r, model_language="lean")),
+            ("C-C0", lambda r: self.toe_set(r, model=[])),
+            ("C-C0", lambda r: self.toe_set(r, model_tool_identity=None)),
+            ("C-C10", lambda r: (r / C / "repro/model-identity.txt").write_text(self.MODEL_ID + "\n" + self.MODEL_ID + "\n")),
+            ("C-C10", lambda r: (r / C / "repro/model-identity.txt").write_text(
+                self.MODEL_ID.replace("9.2.0", "9.1.0") + "\n")),
+        ]
+
+    def test_T17_rocq_skeleton(self):
+        """The Rocq twin passes every mode; each of its canaries trips one rule."""
+        root = self.rocq_copy()
+        for rule in ("C-C", "C-O", "C-B", "C-V"):
+            with self.subTest(mode=rule):
+                r = self.mode(root, rule)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        st = self.lint(root, "--state", self.PREFIX).stdout
+        self.assertIn("model-language: rocq\n", st)
+        self.assertIn("profile: consistent", st)
+        self.assertIn("model-language: lean\n", self.lint(self.copy("lk"), "--state", self.PREFIX).stdout)
+        for i, (rule, edit) in enumerate(self.rocq_canaries()):
+            with self.subTest(canary=i, rule=rule):
+                root = self.rocq_copy(f"rc{i}")
+                edit(root)
+                r = self.mode(root, rule)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(self.fails(r), [rule], r.stdout)
+        # The Rocq tree under a Lean manifest, and a Lean tree that holds a _RocqProject.
+        root = self.rocq_copy("rlean")
+        (root / "config/auto-wp.json").write_text('{"model_language": "lean"}\n')
+        self.assertEqual(self.fails(self.mode(root, "C-C")), ["C-C0"])
+        root = self.copy("lrocq")
+        (root / f"{self.PREFIX}-formal/_RocqProject").write_text("-Q theories Toy\n")
+        self.toe_set(root)
+        r = self.mode(root, "C-C")
+        self.assertEqual(self.fails(r), ["C-C0"], r.stdout)
+
+    def test_T17_rocq_build_products_and_attestation(self):
+        P = self.PREFIX
+        V = f"{P}-formal/theories/Checksum.v"
+        root = self.rocq_copy("ratt")
+        self.attest(root)
+        r = self.mode(root, "C-C")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("cleanroom: ATTESTED", self.lint(root, "--state", P).stdout)
+        for i, (edit, green) in enumerate((
+                (lambda r: (r / V).write_text((r / V).read_text() + "x"), False),
+                # A build product beside its source is in no digest.
+                (lambda r: [(r / f"{P}-formal/theories" / n).write_text("product") for n in
+                            ("Checksum.vo", "Checksum.glob", ".Checksum.aux")], True),
+                # The same names with no source beside them are files of the model.
+                (lambda r: (r / f"{P}-formal/theories/stray.vo").write_text("x"), False),
+                (lambda r: (r / f"{P}-formal/.Checksum.aux").write_text("x"), False))):
+            with self.subTest(edit=i):
+                root = self.rocq_copy(f"ratt{i}")
+                self.attest(root)
+                edit(root)
+                r = self.mode(root, "C-C")
+                if green:
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                else:
+                    self.assertEqual(self.fails(r), ["C-C0"], r.stdout)
+
+    def test_T17_lean_digests_keep_build_product_names(self):
+        """The build-product rule of a Rocq model applies to a Rocq project
+        only. In a Lean model an X.glob, X.vo or .X.aux beside an X.v is a
+        file like any other: in model-sha256 and in the product-sha256 of a
+        Lean model role's log, as before Rocq models (the digest of A.9)."""
+        P = self.PREFIX
+        def listing(d):
+            rels = sorted((str(p.relative_to(d)) for p in d.rglob("*") if p.is_file() and ".lake" not in p.parts
+                           and str(p.relative_to(d)) != "AUDIT.md"), key=lambda s: s.encode())
+            return hashlib.sha256("".join(f"{self.sha(d / r)}  {r}\n" for r in rels).encode()).hexdigest()
+        prev = self.tmp / "prev-lean"
+        for lang, root in (("lean", self.copy("ldig")), ("rocq", self.rocq_copy("rdig"))):
+            with self.subTest(lang=lang):
+                m = root / f"{P}-formal"
+                d = m / "theories" if lang == "rocq" else m
+                if prev.exists():
+                    shutil.rmtree(prev)
+                shutil.copytree(m, prev)
+                before = listing(m)
+                stem = "Checksum" if lang == "rocq" else "x"
+                for n in (f"{stem}.glob", f"{stem}.vo", f".{stem}.aux"):
+                    (d / n).write_text("product\n")
+                if lang == "lean":
+                    (d / "x.v").write_text("Definition x := 1.\n")
+                a = self.lint(root, "--audit", P, "--model", f"{P}-formal", "--actors",
+                              "model-author-1 model-auditor-1", "--previous", str(prev)).stdout
+                got = re.search(r"(?m)^model-sha256: (\S+)$", a).group(1)
+                if lang == "lean":
+                    self.assertEqual(got, listing(m), "every file of a Lean model is in its digest")
+                    self.assertNotEqual(got, before)
+                else:
+                    self.assertEqual(got, before, "build products are in no digest of a Rocq model")
+                # The log of a model author digests its product the same way.
+                t = self.claude_session(f"dig-{lang}", [])
+                r = self.run_script(CC_LINT, "--barrier-log", "model-author-1", str(root), str(t), str(m),
+                                    "--format", "claude", "--sandbox", "yes", *(("--model-language", "rocq")
+                                                                                if lang == "rocq" else ()),
+                                    cwd=root, env={"CC_PROJECT_ROOT": str(root)})
+                self.assertIn(f"product-sha256: {got}\n", r.stdout, r.stderr)
+
+    def test_T17_rocq_readers(self):
+        """rocq_code, the declarations, the Require reader and its ALL
+        fallback, the C-C10 warning on the author's toolchain."""
+        P, C = self.PREFIX, self.CC7
+        root = self.rocq_copy("rread")
+        V = root / f"{P}-formal/theories/Checksum.v"
+        names = lambda: self.lint(root, "--model-names", f"{P}-formal")
+        r = names()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout.splitlines(), [
+            "root ToyModel", "thm ToyModel.Checksum.accept_sound", "ideal crcOracle",
+            "requires theories/Checksum.v"])
+        # Nested comments, a string inside a comment, an unclosed comment.
+        V.write_text(V.read_text() + '\n(* outer (* inner *) "*)" still a comment\nTheorem hidden : True.\n'
+                     'Proof. exact I. Qed. *)\nModule Inner.\n#[local] Lemma deep : True.\nProof. exact I. Qed.\n'
+                     'End Inner.\nDefinition s := "(* not a comment".\n')
+        self.sub(root, f"{P}-formal/README.md", "[assumed] |", "[assumed], `Inner.deep` [thm], `hidden` [thm] |")
+        out = names().stdout.splitlines()
+        self.assertIn("thm ToyModel.Checksum.Inner.deep", out)
+        self.assertIn("error [thm] hidden is not a theorem of the model closed by Qed", out)
+        V.write_text(V.read_text() + "(* left open\n")
+        self.assertIn("error theories/Checksum.v cannot be lexed (a comment or a string left open)", names().stdout)
+        # Module Type, Module Import, Module Export, a module on one line, a
+        # module alias and a section: each End closes its own name, and the
+        # names that follow keep the file's module (reproduced: before, a
+        # theorem after them was `ToyModel.Checksum.Import.after`).
+        root = self.rocq_copy("rmod")
+        V = root / f"{P}-formal/theories/Checksum.v"
+        V.write_text(V.read_text() + "\nModule Type S.\nParameter p : nat.\nEnd S.\nModule Import M.\n"
+                     "Theorem in_m : True.\nProof. exact I. Qed.\nEnd M.\nModule Export E. Definition e := 1. End E.\n"
+                     "Module One. Definition o := 1. End One.\nModule Outer. Module Inner.\nLemma deep2 : True.\n"
+                     "Proof. exact I. Qed.\nEnd Inner. End Outer.\nSection Sec.\nVariable v : nat.\n"
+                     "Theorem in_sec : True.\nProof. exact I. Qed.\nEnd Sec.\nModule A := M.\n"
+                     "Module Import B := M.\nTheorem after : True.\nProof. exact I. Qed.\n")
+        self.sub(root, f"{P}-formal/README.md", "[assumed] |",
+                 "[assumed], `in_m` [thm], `deep2` [thm], `in_sec` [thm], `after` [thm] |")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout.splitlines()
+        self.assertEqual(sorted(l for l in out if l.startswith("thm ")), [
+            "thm ToyModel.Checksum.M.in_m", "thm ToyModel.Checksum.Outer.Inner.deep2",
+            "thm ToyModel.Checksum.accept_sound", "thm ToyModel.Checksum.after", "thm ToyModel.Checksum.in_sec"])
+        self.assertFalse([l for l in out if l.startswith("error ")], out)
+        # The Require reader: a second module that requires the first, then an
+        # unknown form, which reopens every module.
+        root = self.rocq_copy("rreq")
+        th = root / f"{P}-formal/theories"
+        (th / "Use.v").write_text("From ToyModel Require Import Checksum.\nFrom Stdlib Require Import List.\n"
+                                  "Theorem u : True. Proof. exact I. Qed.\n")
+        self.sub(root, f"{P}-formal/_RocqProject", "theories/Checksum.v\n", "theories/Checksum.v\ntheories/Use.v\n")
+        prev = self.tmp / "prev"
+        shutil.copytree(root / f"{P}-formal", prev)
+        (th / "Checksum.v").write_text((th / "Checksum.v").read_text() + "\n")
+        a = self.lint(root, "--audit", P, "--model", f"{P}-formal", "--actors", "model-author-1 model-auditor-1",
+                      "--previous", str(prev))
+        self.assertIn("changed-modules: theories/Checksum.v theories/Use.v", a.stdout)
+        self.assertIn("requires theories/Use.v theories/Checksum.v", names().stdout if False else
+                      self.lint(root, "--model-names", f"{P}-formal").stdout)
+        # A partly qualified name: `From ToyModel Require B.` loads
+        # theories/A/B.v (Rocq 9.2), unless two files end in B.v.
+        (th / "A").mkdir()
+        (th / "A/B.v").write_text("Definition b := 1.\n")
+        (th / "Use2.v").write_text("From ToyModel Require B.\nDefinition c := B.b.\n")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout
+        self.assertIn("requires theories/Use2.v theories/A/B.v\n", out)
+        (th / "B.v").write_text("Definition b := 2.\n")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout
+        self.assertIn("requires theories/Use2.v theories/B.v\n", out)
+        (th / "B.v").unlink()
+        (th / "Z").mkdir()
+        (th / "Z/B.v").write_text("Definition b := 3.\n")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout
+        self.assertIn("error theories/Use2.v: a Require of ToyModel that names no one file of the model", out)
+        for x in ("A/B.v", "Z/B.v", "Use2.v"):
+            (th / x).unlink()
+        (th / "Use.v").write_text("Require Import Stdlib.Lists.List.\n")
+        a = self.lint(root, "--audit", P, "--model", f"{P}-formal", "--actors", "model-author-1 model-auditor-1",
+                      "--previous", str(prev))
+        self.assertIn("changed-modules: ALL", a.stdout)
+        # The author's toolchain differs from the one re-run: a warning only.
+        root = self.rocq_copy("rtool")
+        p = root / C / "repro/launch-model-author-1.txt"
+        p.write_text(p.read_text().replace("sandbox: yes\n", "sandbox: yes\nmodel-language: rocq\n"
+                                           "model-tool: Rocq 9.1 (OCaml 4.14.2) rocq-stdlib 9.1.0\n"))
+        r = self.mode(root, "C-C")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^WARN C-C10 the model of record was written by model-author-1 with Rocq 9\.1")
+
+    def former_names(self, root):
+        """The skeleton as a campaign started before 2026-12-15 wrote it: plane
+        LEAN, oracles.lean, the gaps addressed to lean-acsl-monitoring."""
+        C = self.CC7
+        self.sub(root, f"{C}/.workunits.tsv", "\tMODEL\t", "\tLEAN\t")
+        self.sub(root, f"{C}/toe.json", '"model": [', '"lean": [')
+        for g in ("GAP-ADV-1.md", "GAP-ASE-1.md"):
+            self.sub(root, f"{C}/gaps/{g}", "**Addressed to:** model-acsl-monitoring",
+                     "**Addressed to:** lean-acsl-monitoring")
+        self.sub(root, f"{C}/workunits/ADV_SPM.1.md", "on plane MODEL.", "on plane LEAN.")
+
+    def test_T17_former_names_still_lint(self):
+        # Compatibility (phase 1 of proove-with-rocq.md): a campaign whose
+        # toe.json keeps oracles.lean keeps the former names, and every mode
+        # passes on it as on the skeleton; one set of names per campaign.
+        root = self.copy("old")
+        self.former_names(root)
+        for rule in ("C-C", "C-O", "C-B", "C-V"):
+            with self.subTest(mode=rule):
+                r = self.mode(root, rule)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        new = self.copy("new")
+        for name, base, edit, rule in (
+                ("a new plane in a campaign of the former names", root,
+                 lambda r: self.sub(r, f"{self.CC7}/.workunits.tsv", "\tLEAN\t", "\tMODEL\t"), "C-C5"),
+                ("the former addressee in a new campaign", new,
+                 lambda r: self.sub(r, f"{self.CC7}/gaps/GAP-ADV-1.md", "**Addressed to:** model-acsl-monitoring",
+                                    "**Addressed to:** lean-acsl-monitoring"), "C-C14"),
+                ("the new addressee in a campaign of the former names", root,
+                 lambda r: self.sub(r, f"{self.CC7}/gaps/GAP-ADV-1.md", "**Addressed to:** lean-acsl-monitoring",
+                                    "**Addressed to:** model-acsl-monitoring"), "C-C14"),
+                ("both oracle lists", new,
+                 lambda r: self.sub(r, f"{self.CC7}/toe.json", '"model": [', '"lean": [], "model": ['), "C-C0")):
+            with self.subTest(edit=name):
+                c = self.tmp / f"case-{rule}-{len(name)}"
+                shutil.copytree(base, c)
+                edit(c)
+                r = self.mode(c, rule)
+                self.assertEqual(self.fails(r), [rule], r.stdout)
+        # The printers agree: --state reads the copy of the former names as consistent.
+        r = self.lint(root, "--state", self.PREFIX)
+        self.assertIn("profile: consistent", r.stdout)
 
     def test_T17_skeleton_passes_every_mode(self):
         root = self.copy()
@@ -1611,7 +1961,7 @@ class TestCcLint(CcScripts):
             (":= in a fun field", lambda r: self.sub(r, f"{P}-fun.json", "one bit at a time.",
                                                      "one bit at a time (c := c >> 1)."), ("C-O",)),
             ("cleanroom-sl gap left open", lambda r: (
-                self.sub(r, f"{C}/gaps/GAP-ADV-1.md", "**Addressed to:** lean-acsl-monitoring", "**Addressed to:** cleanroom-sl"),
+                self.sub(r, f"{C}/gaps/GAP-ADV-1.md", "**Addressed to:** model-acsl-monitoring", "**Addressed to:** cleanroom-sl"),
                 self.sub(r, f"{C}/gaps/GAP-ADV-1.md", "**Wants:** document evidence/ADV/ADV_ARC.md", "**Wants:** model")),
              ("C-C",)),
             ("breaches acknowledged", lambda r: (
@@ -1784,6 +2134,8 @@ class TestCcLint(CcScripts):
         (stage / "model").mkdir(parents=True)
         (stage / ".prompt.md").write_text("prompt\n")
         (stage / "model/Toy.lean").write_text("theorem t : True := trivial\n")
+        (stage / "model/theories").mkdir()
+        (stage / "model/theories/Checksum.v").write_text("Definition x := 1.\n")
         (self.tmp / "x").write_text("outside\n")
         calls = SKELETON / "calls"
         cases = [
@@ -1800,6 +2152,15 @@ class TestCcLint(CcScripts):
             ("denied-read", "screener-1", [], "HELD", ["denied"]),
             ("list-agents", "screener-1", [], "NOT-HELD", ["tool ListAgents"]),
             ("empty", "screener-1", [], "UNVERIFIED", []),
+            # A Rocq model role (design/proove-with-rocq.md 7.3): the Rocq
+            # shapes in place of the Lean ones, and no server.
+            ("rocq-compile", "model-author-1", ["--model-language", "rocq"], "HELD", []),
+            ("coqc", "model-author-1", ["--model-language", "rocq"], "NOT-HELD", ["tool Bash:coqc"]),
+            ("lake-build", "model-author-1", ["--model-language", "rocq"], "NOT-HELD", ["tool Bash:lake"]),
+            ("lean-lsp", "model-author-1", ["--model-language", "rocq"], "NOT-HELD", ["mcp lean-lsp"]),
+            ("lean-lsp", "model-author-1", ["--model-language", "rocq", "--mcp", "lean-lsp"], "NOT-HELD",
+             ["mcp lean-lsp"]),
+            ("rocq-compile", "model-author-1", [], "NOT-HELD", ["tool Bash:rocq"]),
         ]
         self.assertTrue((calls / "write-lean-comment.jsonl").read_text().count("/--"))
         self.assertEqual(sorted(p.stem for p in calls.glob("*.jsonl")), sorted({c[0] for c in cases}),
@@ -2007,6 +2368,49 @@ class TestCcLint(CcScripts):
                 self.assertEqual(head["result"], "NOT-HELD" if breach else "UNVERIFIED")
                 self.assertEqual("tool Bash:mkdir" in body, breach)
         self.assertEqual(progress, 5, "the heartbeats of the two long builds")
+
+    # The Rocq captures of phase 4 (tests/fixtures/cc-actor-workshop-rocq/):
+    # fixture -> (tool calls, result, breach lines, api-error) of the log
+    # with --sandbox yes --model-language rocq. Empty until a maintainer
+    # captures them (its README has the procedure).
+    ROCQ_WORKSHOP = REPO / "tests/fixtures/cc-actor-workshop-rocq"
+    ROCQ_WORKSHOP_CAPTURED: dict = {}
+
+    def test_T17_rocq_workshop_captures(self):
+        """design/proove-with-rocq.md 7.4: every Rocq capture has its
+        expectation, is neutral, and replays to it; skipped until there is
+        one."""
+        files = sorted(p.stem for p in self.ROCQ_WORKSHOP.glob("*/*.jsonl"))
+        self.assertEqual(files, sorted(self.ROCQ_WORKSHOP_CAPTURED), "every capture has its expectation")
+        self.assertTrue((self.ROCQ_WORKSHOP / "README.md").is_file())
+        self.assertTrue((self.ROCQ_WORKSHOP / "stage/prompt-probe-rocq.md").is_file())
+        if not files:
+            self.skipTest("no Rocq session captured yet (a maintainer action: "
+                          "tests/fixtures/cc-actor-workshop-rocq/README.md)")
+        self.assertEqual(sorted(p.stem for p in (self.ROCQ_WORKSHOP / "launch").glob("*.txt")), files)
+        for p in sorted(self.ROCQ_WORKSHOP.rglob("*")):
+            if p.is_file() and p.name != "README.md":
+                m = self.NOT_NEUTRAL.search(p.read_text())
+                self.assertIsNone(m, m and m.group(0)[:12])
+        for name, (n, result, lines, api) in self.ROCQ_WORKSHOP_CAPTURED.items():
+            with self.subTest(fixture=name):
+                t = self.ROCQ_WORKSHOP / "claude" / f"{name}.jsonl"
+                rec = (self.ROCQ_WORKSHOP / "launch" / f"{name}.txt").read_text()
+                self.assertIn("sandbox: yes\n", rec)
+                self.assertIn("model-language: rocq\n", rec)
+                for root in ("/srv/elsewhere", "/home/user/project"):
+                    head, body = self.barrier_log("model-author-1", t, "claude", "--model-language", "rocq", root=root)
+                    self.assertEqual((head["result"], body), (result, lines))
+                    self.assertEqual(int(head["tool-calls"]), n)
+                    self.assertEqual(head.get("api-error"), api)
+                    self.assertEqual(head["model-language"], "rocq")
+                head, _ = self.barrier_log("model-author-1", t, "claude", "--model-language", "rocq", "--sandbox", "no",
+                                           root="/srv/elsewhere")
+                self.assertNotEqual(head["result"], "HELD")
+                # Read as a Lean session, a Rocq command is a breach.
+                if any("rocq " in json.dumps(e) for e in map(json.loads, t.read_text().splitlines())):
+                    head, _ = self.barrier_log("model-author-1", t, "claude", "--mcp", "lean-lsp", root="/srv/elsewhere")
+                    self.assertEqual(head["result"], "NOT-HELD")
 
     def workshop_events(self, name="probe-dont-ask-ls"):
         return [json.loads(l) for l in (self.WORKSHOP / "claude" / f"{name}.jsonl").read_text().splitlines()]
@@ -2730,6 +3134,126 @@ class TestCcLint(CcScripts):
             self.assertTrue(words in ("lake --version", "lean --version", "lake --help", "lean --help") or
                             any(words == p or words.startswith(p + " ") for p in prefixes),
                             f"{cmd!r} is accepted by the log and closed by the launch")
+
+    # The shapes of a Rocq model role (design/proove-with-rocq.md 4.2).
+    ROCQ_ALLOWED = [
+        "rocq --version", "rocq --help",
+        "rocq compile -Q model/theories ToyModel model/theories/Checksum.v",
+        "rocq compile -Q model/theories ToyModel model/theories/A/B.v",
+        "rocq compile -Q previous/theories ToyModel previous/theories/Checksum.v",
+        "rocq compile -Q model/theories ToyModel .tmp/Check.v",
+        "rocq compile .tmp/Scratch.v",
+        "rocq dep -Q model/theories ToyModel -sort model/theories/A.v model/theories/B.v",
+        "rocqchk -silent -o -Q model/theories ToyModel ToyModel.Checksum",
+        "rocqchk -silent -o -Q previous/theories ToyModel ToyModel.A ToyModel.B.C",
+    ]
+    ROCQ_REFUSED = [
+        # every row of the "not allowed" table of 4.2
+        "coqc model/theories/Checksum.v", "coqtop", "coqdep model/theories/A.v", "coqchk ToyModel.A",
+        "rocq makefile -f _RocqProject -o Makefile", "make", "dune build", "rocq repl", "coqtop -batch -l x.v",
+        "rocq compile -R model/theories ToyModel model/theories/A.v",
+        "rocq compile -I model model/theories/A.v",
+        "rocq compile -l .tmp/x.v .tmp/A.v", "rocq compile -load-vernac-source .tmp/x.v .tmp/A.v",
+        "rocq compile -init-file .tmp/rc .tmp/A.v", "rocq compile -o .tmp/x.vo .tmp/A.v",
+        "rocq doc model/theories/A.v", "ocamlfind list",
+        # a -Q of another directory, a second -Q, .., absolute, a mixed DIR
+        "rocq compile -Q /etc E model/theories/A.v",
+        "rocq compile -Q model/theories ToyModel -Q previous/theories P model/theories/A.v",
+        "rocq compile -Q model/theories ToyModel model/theories/../x.v",
+        "rocq compile /tmp/A.v", "rocq compile ../A.v",
+        "rocq compile -Q model/theories ToyModel previous/theories/A.v",
+        "rocq compile -Q model/theories toymodel model/theories/A.v",
+        "rocq dep -Q model/theories ToyModel model/theories/A.v",
+        "rocqchk -o -Q model/theories ToyModel ToyModel.A",
+        "rocqchk -silent -o -Q model/theories ToyModel",
+        "rocq compile .tmp/A.v; cat /etc/passwd", "rocq compile '.tmp/A.v'",
+        # a Lean shape in a Rocq session
+        "lake -d model build", "lean A.lean", "lake --version",
+    ]
+
+    def test_T17_rocq_shell_shapes(self):
+        """The shapes of a Rocq model role, read strictly, and the reverse: a
+        Rocq shape in a Lean session is a breach. The log of a Rocq role says
+        so (`model-language: rocq`) and allows no server."""
+        stage = self.tmp / "stage"
+        (stage / "model/theories").mkdir(parents=True)
+        def run(fmt, cmd, i, lang, sandbox="yes", calls=None):
+            if fmt == "claude":
+                t = self.claude_session(f"rsh{i}{lang}", calls or [("Bash", {"command": cmd})])
+            else:
+                t = self.opencode_events(f"rsh{i}{lang}", [self.OC_START, self.oc_call("shell", {"command": cmd}),
+                                                           self.oc_finish()])
+            return self.barrier_log("model-author-1", t, fmt, "--sandbox", sandbox, "--model-language", lang,
+                                    root="/srv/elsewhere", stage=str(stage))
+        for fmt, tool in (("claude", "Bash"), ("opencode", "shell")):
+            for i, cmd in enumerate(self.ROCQ_ALLOWED):
+                with self.subTest(fmt=fmt, allowed=cmd):
+                    head, body = run(fmt, cmd, i, "rocq")
+                    self.assertEqual((head["result"], body), ("HELD", []))
+                    self.assertEqual(head["model-language"], "rocq")
+                    # The same command in a Lean session is a breach.
+                    head, body = run(fmt, cmd, i, "lean")
+                    self.assertEqual(head["result"], "NOT-HELD", body)
+                    self.assertNotIn("model-language", head)
+            for i, cmd in enumerate(self.ROCQ_REFUSED):
+                with self.subTest(fmt=fmt, refused=cmd):
+                    head, body = run(fmt, cmd, i, "rocq")
+                    self.assertEqual(head["result"], "NOT-HELD", body)
+                    self.assertTrue(any(re.fullmatch(rf"tool {tool}:\S+", l) or l.startswith("outside ")
+                                        for l in body), body)
+            # Output plumbing and read-only commands wrap a Rocq shape too.
+            for i, cmd in enumerate(("rocq compile -Q model/theories ToyModel model/theories/Checksum.v 2>&1 | tail -20",
+                                     "ls model/theories")):
+                with self.subTest(fmt=fmt, wrapped=cmd):
+                    if fmt == "claude":
+                        head, body = run(fmt, cmd, 100 + i, "rocq")
+                        self.assertEqual(head["result"], "HELD", body)
+        # A lean-lsp call in a Rocq session is an `mcp` breach, even when the
+        # launcher passed --mcp by mistake.
+        t = self.claude_session("rmcp", [("mcp__lean-lsp__lean_goal", {"file_path": "model/theories/A.v", "line": 1})])
+        head, body = self.barrier_log("model-author-1", t, "claude", "--sandbox", "yes", "--model-language", "rocq",
+                                      "--mcp", "lean-lsp", root="/srv/elsewhere", stage=str(stage))
+        self.assertEqual(head["result"], "NOT-HELD")
+        self.assertIn("mcp lean-lsp", body)
+        # Without the sandbox: UNVERIFIED with cap R-SANDBOX, and the reason says Rocq.
+        head, body = run("claude", "rocq --version", 200, "rocq", sandbox="no")
+        self.assertEqual((head["result"], head.get("cap")), ("UNVERIFIED", "R-SANDBOX"))
+        self.assertTrue(head.get("not-attested", "").startswith("R-SANDBOX: a Rocq model role ran without the sandbox"),
+                        head)
+        # The launch opens the harness for prefixes of exactly these shapes.
+        actor = (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text()
+        prefixes = re.findall(r'"([^"]+)"', re.search(r"ROCQ_SHELL_PREFIXES = \[(.*?)\]", actor, re.S).group(1))
+        self.assertEqual(sorted(prefixes), ["rocq compile", "rocq dep", "rocqchk"])
+        for cmd in self.ROCQ_ALLOWED:
+            self.assertTrue(cmd in ("rocq --version", "rocq --help") or
+                            any(cmd.startswith(p + " ") for p in prefixes), cmd)
+
+    def test_T17_rocq_code_run_at_compile_time(self):
+        """design/proove-with-rocq.md 4.3: a .v file that `Load`s a file
+        outside the stage, compiled with an allowed shape. The log reads one
+        allowed call, HELD in the sandbox; the file outside is read without
+        the sandbox (a real Rocq, asked for by name: CC_TEST_ROCQ, or rocq on
+        PATH) and not in it (test_T22_rocq_compile_time_code_in_the_sandbox)."""
+        stage = self.tmp / "stage-load"
+        (stage / ".tmp").mkdir(parents=True)
+        secret = self.tmp / "outside" / "secret.v"
+        secret.parent.mkdir()
+        secret.write_text("Definition secret_value := 42.\n")
+        (stage / ".tmp/Peek.v").write_text(f'Load "{secret}".\nPrint secret_value.\n')
+        t = self.claude_session("rload", [("Write", {"file_path": str(stage / ".tmp/Peek.v"),
+                                                    "content": "Load \"<a path>\".\n"}),
+                                          ("Bash", {"command": "rocq compile .tmp/Peek.v"})])
+        head, body = self.barrier_log("model-author-1", t, "claude", "--sandbox", "yes", "--model-language", "rocq",
+                                      root="/srv/elsewhere", stage=str(stage))
+        self.assertEqual((head["result"], body), ("HELD", []), "the log cannot see what a compile reads")
+        rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
+        if not rocq or not os.access(rocq, os.X_OK):
+            self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
+        r = subprocess.run([rocq, "compile", ".tmp/Peek.v"], cwd=stage, capture_output=True, text=True,
+                           env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]) |
+                           {"PATH": f"{os.path.dirname(rocq)}:/usr/bin:/bin"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("secret_value = 42", r.stdout)
 
     # --- audit-3: every attempt that printed HELD for a transcript that
     # breaches the barrier is a case here, and what the log does not know is
@@ -3921,6 +4445,205 @@ class TestCcLint(CcScripts):
         self.assertEqual(r.returncode, 0, r.stdout)
 
 
+class TestCcModelCheck(CcScripts):
+    """bin/cc-model-check.sh (design/proove-with-rocq.md 3.5, 6.3): each step
+    against stand-ins for `rocq` and `rocqchk` that print the outputs Rocq
+    9.2 printed in a workshop on 2026-12-15; and, when a Rocq toolchain is
+    asked for (CC_TEST_ROCQ, or `rocq` on PATH), the real gate on the Rocq
+    twin of the skeleton."""
+
+    CHECK = TEMPLATES / "common/tools/bin/cc-model-check.sh"
+    CLOSED = "Closed under the global context\n"
+    ORACLE = "Axioms:\nChecksum.crcOracle : list BinNums.N -> BinNums.N\n"
+    SUMMARY = ("\nCONTEXT SUMMARY\n===============\n\n* Theory: Set is predicative\n  \n"
+               "* Theory: Rewrite rules are not allowed\n  \n* Axioms:\n{axioms}  \n"
+               "* Constants/Inductives relying on type-in-type: <none>\n  \n"
+               "* Constants/Inductives relying on unsafe (co)fixpoints: {fix}\n  \n"
+               "* Inductives whose positivity is assumed: <none>\n  \n")
+
+    def setUp(self):
+        super().setUp()
+        self.proj = self.tmp / "proj"
+        (self.proj / "bin").mkdir(parents=True)
+        for n in ("cc-lint.sh", "cc-model-check.sh"):
+            shutil.copy2(TEMPLATES / "common/tools/bin" / n, self.proj / "bin" / n)
+        shutil.copytree(SKELETON / "rocq/toy-analysis-formal", self.proj / "m")
+        self.ctl = self.tmp / "ctl"
+        self.ctl.mkdir()
+        sw = self.tmp / "switch"
+        (sw / "lib/coq").mkdir(parents=True)
+        (sw / ".opam-switch/packages/rocq-stdlib.9.2.0").mkdir(parents=True)
+        fbin = self.fbin = sw / "bin"
+        fbin.mkdir()
+        (fbin / "rocq").write_text(f"""#!/usr/bin/env python3
+import os, re, sys
+ctl = {str(self.ctl)!r}
+a = sys.argv[1:]
+open(os.path.join(ctl, "calls"), "a").write(" ".join(a) + "\\n")
+open(os.path.join(ctl, "env"), "a").write(repr(sorted(os.environ.items())) + "\\n")
+if a == ["-print-version"]:
+    print("9.2 4.14.2"); sys.exit(0)
+if a == ["-where"]:
+    print({str(sw / "lib/coq")!r}); sys.exit(0)
+assert a[:3] == ["compile", "-Q", "theories"] and len(a) == 5, a
+f = a[4]
+if f == "CcModelCheck.v":
+    for i, q in re.findall(r'Redirect "cc-pa-(\\d+)" Print Assumptions (\\S+)\\.', open(f).read()):
+        open(f"cc-pa-{{i}}.out", "w").write(open(os.path.join(ctl, "pa")).read())
+    sys.exit(0)
+if os.path.exists(os.path.join(ctl, "build-fails")):
+    print('File "./' + f + '", line 3, characters 7-18:', file=sys.stderr)
+    print('Error: Unable to unify "2" with "1".', file=sys.stderr); sys.exit(1)
+d, n = os.path.split(f)
+for p in (n[:-2] + ".vo", n[:-2] + ".glob", "." + n[:-2] + ".aux"):
+    open(os.path.join(d, p), "w").write("")
+""")
+        (fbin / "rocqchk").write_text(f"""#!/usr/bin/env python3
+import os, sys
+open(os.path.join({str(self.ctl)!r}, "calls"), "a").write("rocqchk " + " ".join(sys.argv[1:]) + "\\n")
+sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
+""")
+        for n in ("rocq", "rocqchk"):
+            (fbin / n).chmod(0o755)
+        self.set(self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>")
+
+    def set(self, pa, axioms, fix):
+        (self.ctl / "pa").write_text(pa)
+        (self.ctl / "chk").write_text(self.SUMMARY.format(axioms=axioms, fix=fix))
+
+    def check(self, *args, path=None):
+        return self.run_script(self.proj / "bin/cc-model-check.sh", *args, cwd=self.proj,
+                               env={"PATH": f"{path or self.fbin}:/usr/bin:/bin"})
+
+    def test_passes_and_prints_each_step(self):
+        r = self.check("m")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [
+            "identity: Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0",
+            "layout: ok (1 files, root ToyModel, 1 [thm], 1 idealization names)",
+            "build: ok (1 files)",
+            "axioms: ok (1 [thm]: 0 closed, 1 on idealizations)",
+            "rocqchk: ok (axioms: ToyModel.Checksum.crcOracle)",
+            "MODEL-CHECK PASS"])
+        calls = (self.ctl / "calls").read_text().splitlines()
+        self.assertIn("compile -Q theories ToyModel theories/Checksum.v", calls)
+        self.assertIn("rocqchk -silent -o -Q theories ToyModel ToyModel.Checksum", calls)
+        self.assertFalse(any("coqc" in c for c in calls))
+        # The build ran in a copy: the model holds no build product afterwards.
+        self.assertEqual(sorted(p.name for p in (self.proj / "m/theories").iterdir()), ["Checksum.v"])
+        r = self.check("--identity")
+        self.assertEqual((r.returncode, r.stdout), (0, "Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0\n"))
+
+    def test_each_step_fails_closed(self):
+        logical = "Stdlib.Logic.Classical_Prop.classic"
+        cases = [
+            ("closed", self.CLOSED, "    ToyModel.Checksum.crcOracle\n", "<none>", 0, "MODEL-CHECK PASS"),
+            ("a forbidden axiom", "Axioms:\nClassical_Prop.classic : forall P : Prop, P \\/ ~ P\n",
+             f"    {logical}\n", "<none>", 1, "axioms: FAIL ToyModel.Checksum.accept_sound: rests on Classical_Prop.classic"),
+            ("an unknown output", "Axioms:\nChecksum.loop is assumed to be guarded.\n", "<none>\n",
+             "\n    ToyModel.Checksum.loop", 1, "axioms: FAIL ToyModel.Checksum.accept_sound: an output that is not known"),
+            ("an unused Admitted", self.ORACLE, "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.junk\n", "<none>",
+             1, "rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.junk"),
+            # A second axiom of the idealization's short name, in another module.
+            ("two axioms of one idealization", self.ORACLE,
+             "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.Evil.crcOracle\n", "<none>", 1,
+             "rocqchk: FAIL the idealization crcOracle names 2 axioms: ToyModel.Checksum.crcOracle "
+             "ToyModel.Checksum.Evil.crcOracle"),
+        ]
+        for name, pa, axioms, fix, code, want in cases:
+            with self.subTest(case=name):
+                self.set(pa, axioms, fix)
+                r = self.check("m")
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                self.assertIn(want, r.stdout)
+        # A logical axiom named as an idealization, by its full name.
+        self.set("Axioms:\nClassical_Prop.classic : forall P : Prop, P \\/ ~ P\n" + self.ORACLE[len("Axioms:\n"):],
+                 f"    ToyModel.Checksum.crcOracle\n    {logical}\n", "<none>")
+        with open(self.proj / "m/IDEALIZATIONS.md", "a") as f:
+            f.write(f"- I2 — logical axiom: `{logical}`, the model reasons by cases.\n")
+        r = self.check("m")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # A failing build.
+        self.set(self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>")
+        (self.ctl / "build-fails").write_text("")
+        r = self.check("m")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("build: FAIL theories/Checksum.v: File", r.stdout)
+
+    def test_layout(self):
+        def case(edit):
+            shutil.rmtree(self.proj / "m")
+            shutil.copytree(SKELETON / "rocq/toy-analysis-formal", self.proj / "m")
+            edit(self.proj / "m")
+            return self.check("m")
+        for name, edit, want in (
+                ("a stray file", lambda m: (m / "notes.txt").write_text("x"), "layout: FAIL notes.txt"),
+                ("a product with no source", lambda m: (m / "theories/stray.vo").write_text("x"),
+                 "layout: FAIL theories/stray.vo"),
+                ("a Makefile", lambda m: (m / "Makefile").write_text("all:\n"), "layout: FAIL Makefile"),
+                ("a Require of another form", lambda m: (m / "theories/Checksum.v").write_text(
+                    "Require Import Stdlib.Arith.Arith.\n" + (m / "theories/Checksum.v").read_text()),
+                 "layout: FAIL theories/Checksum.v: a Require sentence"),
+                ("a second -Q", lambda m: (m / "_RocqProject").write_text("-Q theories ToyModel -Q /etc E\n"
+                                                                         "theories/Checksum.v\n"),
+                 "layout: FAIL the first line of _RocqProject"),
+                ("a file not listed", lambda m: (m / "theories/More.v").write_text("Definition x := 0.\n"),
+                 "_RocqProject does not list each .v file"),
+                ("a [thm] stated by Definition", lambda m: (m / "theories/Checksum.v").write_text(
+                    (m / "theories/Checksum.v").read_text().replace("Theorem accept_sound", "Definition accept_sound")),
+                 "is not a theorem of the model closed by Qed")):
+            with self.subTest(case=name):
+                r = case(edit)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(want, r.stdout)
+        # Build products beside their source are allowed.
+        r = case(lambda m: [(m / "theories" / n).write_text("") for n in ("Checksum.vo", ".Checksum.aux")])
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_rocq_runs_in_a_scrubbed_environment(self):
+        """Rocq runs with PATH, LANG and an empty HOME of its own, as a
+        session does: no variable of the caller adds a library, and the
+        caller's ~/.coqrc (which `rocq compile` loads: seen on 9.2) is not
+        there."""
+        home = self.tmp / "callerhome"
+        home.mkdir()
+        (home / ".coqrc").write_text("Axiom smuggled : False.\n")
+        r = self.run_script(self.proj / "bin/cc-model-check.sh", "m", cwd=self.proj,
+                            env={"PATH": f"{self.fbin}:/usr/bin:/bin", "HOME": str(home), "COQPATH": "/srv/lib",
+                                 "ROCQPATH": "/srv/lib", "OCAMLPATH": "/srv/lib", "XDG_DATA_DIRS": "/usr/share"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        envs = [dict(ast.literal_eval(l)) for l in (self.ctl / "env").read_text().splitlines()]
+        self.assertTrue(envs)
+        for e in envs:
+            self.assertEqual(sorted(e), ["HOME", "LANG", "PATH"], e)
+            self.assertNotEqual(e["HOME"], str(home))
+            self.assertFalse(os.path.exists(e["HOME"]), "the gate's HOME is removed")
+
+    def test_no_toolchain_and_usage(self):
+        r = self.check("m", path=self.tmp / "nowhere")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("rocq and rocqchk must be on PATH", r.stderr)
+        self.assertEqual(self.check().returncode, 2)
+        self.assertEqual(self.check("a", "b").returncode, 2)
+
+    def test_real_rocq(self):
+        """With a Rocq toolchain: the gate on the Rocq twin of the skeleton."""
+        rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
+        if not rocq or not os.access(rocq, os.X_OK):
+            self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
+        r = self.check("m", path=os.path.dirname(rocq))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines()[-1], "MODEL-CHECK PASS")
+        # A second axiom named like the idealization, in an inner module: an
+        # idealization names one axiom, so the gate fails.
+        v = self.proj / "m/theories/Checksum.v"
+        v.write_text(v.read_text() + "\nModule Evil.\nAxiom crcOracle : False.\nEnd Evil.\n")
+        r = self.check("m", path=os.path.dirname(rocq))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("rocqchk: FAIL the idealization crcOracle names 2 axioms: ToyModel.Checksum.crcOracle "
+                      "ToyModel.Checksum.Evil.crcOracle", r.stdout)
+
+
 class TestCcIdentity(CcScripts):
     """T18 (5.6): the tool-identity gate, with a stub frama-c on PATH."""
 
@@ -4068,7 +4791,7 @@ class TestCcOverlayScripts(unittest.TestCase):
     """The Gate Phi canary and the trusted-base check, shipped as templates
     (first written by the Pouch campaign, 2026-12): copied into
     PREFIX-acsl/scripts/, each finds the overlay and the model by itself."""
-    SCRIPTS = TEMPLATES / "c/skills/lean-acsl-monitoring/references/scripts"
+    SCRIPTS = TEMPLATES / "c/skills/model-acsl-monitoring/references/scripts"
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="ovscripts-"))
@@ -4089,7 +4812,7 @@ class TestCcOverlayScripts(unittest.TestCase):
         self.good = (
             "/*@ // stub ext_get: tcb S-EXT\n  @ assigns \\nothing;\n  @ // tcb: S-EXT\n"
             "  @ ensures \\result >= 0;\n  @*/\nint ext_get(void);\n"
-            "/*@ // lean: Toy.clamp_le\n  @ assigns \\nothing;\n  @ // lean: Toy.clamp_le\n"
+            "/*@ // model: Toy.clamp_le\n  @ assigns \\nothing;\n  @ // model: Toy.clamp_le\n"
             "  @ ensures \\result <= m;\n  @*/\nunsigned clamp(unsigned n, unsigned m)"
             " { return n < m ? n : m; }\n")
         (ov / "src/clamp.c").write_text(self.good)
@@ -4119,8 +4842,8 @@ class TestCcOverlayScripts(unittest.TestCase):
         self.assertIn("PASS src/clamp.c", r.stdout)
         # An ensures without its comment, a name the model does not declare,
         # a catalogue row the unit no longer cites.
-        bad = self.good.replace("  @ // lean: Toy.clamp_le\n  @ ensures", "  @ ensures")
-        (self.ov / "src/clamp.c").write_text(bad.replace("/*@ // lean: Toy.clamp_le", "/*@ // lean: Toy.gone"))
+        bad = self.good.replace("  @ // model: Toy.clamp_le\n  @ ensures", "  @ ensures")
+        (self.ov / "src/clamp.c").write_text(bad.replace("/*@ // model: Toy.clamp_le", "/*@ // model: Toy.gone"))
         r = self.run_py("phi-canary.py", "check", "src/clamp.c")
         self.assertEqual(r.returncode, 1, r.stdout)
         for rule in ("P1 ", "P2 ", "P4 "):
@@ -4138,6 +4861,38 @@ class TestCcOverlayScripts(unittest.TestCase):
         r = self.run_py("phi-canary.py", "score", str(out), str(flags))
         self.assertEqual(r.returncode, 1)
         self.assertIn("MISSED-SEED case-1", r.stdout)
+
+    def test_phi_check_reads_the_former_tag(self):
+        # An overlay written before 2026-12-15 names its symbols with `lean:`:
+        # the check reads it as `model:` (proove-with-rocq.md 5.3).
+        (self.ov / "src/clamp.c").write_text(self.good.replace("// model: ", "// lean: "))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("PASS src/clamp.c (2 model:, 1 tcb: comments)", r.stdout)
+        (self.ov / "src/clamp.c").write_text(self.good.replace("// model: Toy.clamp_le\n  @ ensures",
+                                                               "// lean: Toy.gone\n  @ ensures"))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("P2 ", r.stdout)
+
+    def test_phi_check_on_a_rocq_model(self):
+        # P2 reads the .v files under theories/ of a Rocq model, comments left
+        # out (design/proove-with-rocq.md 5.3), and the canary shows the
+        # statements in Rocq.
+        (self.tmp / "config").mkdir()
+        (self.tmp / "config/auto-wp.json").write_text('{"model_language": "rocq"}\n')
+        th = self.tmp / "toy-analysis-formal/theories"
+        th.mkdir()
+        (th / "Contracts.v").write_text("(* Lemma gone : True. *)\nTheorem clamp_le (n m : nat) : Nat.min n m <= m.\n"
+                                        "Proof. apply Nat.le_min_r. Qed.\n")
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (self.ov / "src/clamp.c").write_text(self.good.replace("/*@ // model: Toy.clamp_le", "/*@ // model: Toy.gone"))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertIn("P2 ", r.stdout)
+        text = (self.SCRIPTS / "phi-canary.py").read_text()
+        self.assertIn('"rocq": {', text)
+        self.assertNotIn("/* LEAN (", text)
 
     def test_shipped_without_the_campaign(self):
         for n in ("phi-canary.py", "tcb-check.py"):
@@ -5158,6 +5913,25 @@ if mode == "noanswer":
 if mode == "review":
     open("review.md", "w").write("# Intent review\n\n## Summary\nOne unsupported claim.\n")
     sys.exit(0)
+if mode == "rocq-products":
+    # What `rocq compile` writes beside a staged source of model/.
+    for n in ("Checksum.vo", "Checksum.glob", ".Checksum.aux"):
+        open(os.path.join("model/theories", n), "w").write("product")
+    sys.exit(0)
+if mode == "rocq-stray":
+    open("model/theories/stray.vo", "w").write("not a product")
+    sys.exit(0)
+if mode.startswith("rocq-write "):
+    # Files a session or its compiles write into the stage; `@path` is a link.
+    for rel in mode.split()[1:]:
+        link = rel.startswith("@")
+        rel = rel.lstrip("@")
+        os.makedirs(os.path.dirname(rel) or ".", exist_ok=True)
+        if link:
+            os.symlink("/etc/hostname", rel)
+        else:
+            open(rel, "w").write("x")
+    sys.exit(0)
 if mode == "edit-model":
     os.makedirs("model", exist_ok=True)
     open("model/New.lean", "w").write("theorem new : True := trivial\n")
@@ -5209,6 +5983,210 @@ if mode == "oc-held":
         (fbin / "lean-lsp-mcp").write_text("#!/bin/sh\nexit 0\n")
         (fbin / "lean-lsp-mcp").chmod(0o755)
         return proj, fbin
+
+    def rocq_project(self, name, harness, pin_rocq=True):
+        """full_project with the Rocq twin of the skeleton, the rocq skill in the
+        pin and a stand-in Rocq switch reached through a link, as the rocq SDK
+        installs it (/opt/rocq -> the SDK): returns (project, stubs, the
+        switch's bin as PATH gives it, the SDK's real directory)."""
+        proj = self.tmp / name
+        shutil.copytree(SKELETON, proj)
+        shutil.rmtree(proj / "toy-analysis-formal")
+        shutil.copytree(proj / "rocq", proj, dirs_exist_ok=True)
+        shutil.rmtree(proj / "rocq")
+        (proj / "bin").mkdir()
+        (proj / "config/skills").mkdir(parents=True, exist_ok=True)
+        for n in ("cc-lint.sh", "cc-actor.sh", "cc-model-check.sh"):
+            shutil.copy2(TEMPLATES / "common/tools/bin" / n, proj / "bin" / n)
+        for skill in ("cleanroom-sl", "lean", "rocq"):
+            shutil.copytree(TEMPLATES / "common/skills" / skill, proj / "config/skills" / skill)
+        if not pin_rocq:
+            for n in ("prompts/model-author-rocq.md", "prompts/model-auditor-rocq.md", "model-authoring-rocq.md"):
+                (proj / "config/skills/cleanroom-sl/references" / n).unlink()
+        (proj / "config/auto-wp.json").write_text(json.dumps({"driver": "cc", "harness": harness,
+                                                              "model_language": "rocq"}) + "\n")
+        env = dict(os.environ, **self.IDENT)
+        for cmd in (["git", "init", "-q", "-b", "main"], ["git", "add", "-A"],
+                    ["git", "commit", "-q", "-m", "generated"]):
+            subprocess.run(cmd, cwd=proj, check=True, env=env, capture_output=True)
+        fbin = self.tmp / f"stubs-{name}"
+        fbin.mkdir()
+        for tool in ("claude", "opencode"):
+            (fbin / tool).write_text(self.STUB)
+            (fbin / tool).chmod(0o755)
+        sdk = self.tmp / f"sdk-{name}"
+        sw = sdk / "opam/rocq"
+        (sw / "bin").mkdir(parents=True)
+        (sw / "lib/coq").mkdir(parents=True)
+        (sw / ".opam-switch/packages/rocq-stdlib.9.2.0").mkdir(parents=True)
+        opt = self.tmp / f"opt-{name}"
+        opt.mkdir()
+        (opt / "rocq").symlink_to(sdk)
+        (sw / "bin/rocq").write_text(f"""#!/bin/sh
+case "$1" in
+  -print-version) echo "9.2 4.14.2" ;;
+  -where) echo "{opt}/rocq/opam/rocq/lib/coq" ;;
+  compile) [ -f "{fbin}/rocq-fails" ] && {{ echo "Error: Cannot find a physical path bound to logical path Stdlib." >&2; exit 1; }}
+           env | sort > "{fbin}/rocq-env"; echo "Closed under the global context" ;;
+esac
+""")
+        (sw / "bin/rocqchk").write_text("#!/bin/sh\nexit 0\n")
+        for n in ("rocq", "rocqchk"):
+            (sw / "bin" / n).chmod(0o755)
+        return proj, fbin, opt / "rocq/opam/rocq/bin", sdk
+
+    def test_T22_rocq_model_roles(self):
+        """A Rocq model role (proove-with-rocq.md 4): what is staged, the
+        sandbox (the switch, the link /opt/rocq recreated, the compile
+        probe, no ELAN_HOME, no Rocq variable), the launch record, the log,
+        the build products in the stage comparison."""
+        P = "toy-analysis"
+        self.account(self.home)
+        for harness in ("claude", "opencode"):
+            proj, fbin, rbin, sdk = self.rocq_project(f"rq-{harness}", harness)
+            shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
+            e = {"PATH": f"{fbin}:{rbin}:/usr/bin:/bin", "TMPDIR": str(self.stages),
+                 "ROCQPATH": "/srv/lib", "COQPATH": "/srv/lib", "OCAMLPATH": "/srv/lib", "ELAN_HOME": "/srv/elan"}
+            run = lambda *a: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env=e)
+            skills = sorted(f"{'.claude' if harness == 'claude' else '.opencode'}/skills/rocq/{p.relative_to(TEMPLATES / 'common/skills/rocq')}"
+                            for p in (TEMPLATES / "common/skills/rocq").rglob("*") if p.is_file())
+            for role in ("model-auditor", "model-author"):
+                with self.subTest(harness=harness, role=role):
+                    r, seen, c = self.run_role(proj, fbin, harness, role, P, env={k: v for k, v in e.items()
+                                                                                   if k != "PATH"} | {"PATH": e["PATH"]})
+                    actor = r.stdout.strip()
+                    repro = proj / f"{P}-cc7/repro"
+                    rec = (repro / f"launch-{actor}.txt").read_text()
+                    self.assertRegex(rec, r"(?m)^sandbox: yes$")
+                    self.assertRegex(rec, r"(?m)^model-language: rocq$")
+                    self.assertRegex(rec, r"(?m)^model-tool: Rocq 9\.2 \(OCaml 4\.14\.2\) rocq-stdlib 9\.2\.0$")
+                    # The switch, read-only at its real path, and the link of the path PATH gives.
+                    opts, _, cmd = self.parse_bwrap(self.bwrap_argv())
+                    self.assertIn((str(sdk / "opam/rocq"), str(sdk / "opam/rocq")), opts["--ro-bind"])
+                    self.assertIn((str(sdk), str(rbin.parent.parent.parent)), opts["--symlink"])
+                    self.assertEqual(opts.get("--setenv", []), [])
+                    self.assertFalse([x for x in opts["--ro-bind"] if "elan" in x[0] or "lean-lsp" in x[0]])
+                    # The compile probe ran in the sandbox, without a Rocq variable.
+                    renv = (fbin / "rocq-env").read_text()
+                    for v in ("ROCQPATH", "COQPATH", "OCAMLPATH", "ELAN_HOME"):
+                        self.assertNotIn(f"{v}=", renv)
+                        self.assertNotIn(v, seen["env"])
+                    # What is staged: the Rocq prompt and reference, the rocq skill, no server.
+                    want_prompt = (TEMPLATES / f"common/skills/cleanroom-sl/references/prompts/{role}-rocq.md").read_text()
+                    self.assertEqual((repro / f"prompts/{actor}.md").read_text(),
+                                     want_prompt.replace("{{STAGE}}", seen["cwd"]))
+                    self.assertIn(".refs/model-authoring-rocq.md", seen["files"])
+                    self.assertNotIn(".refs/model-authoring.md", seen["files"])
+                    self.assertEqual([f for f in seen["files"] if "/skills/" in f], skills)
+                    if harness == "claude":
+                        self.assertEqual(seen["conf"][".mcp.json"], {"mcpServers": {}})
+                        argv = seen["argv"]
+                        self.assertIn("Bash(rocq --version)", argv)
+                        self.assertIn("Bash(rocq compile:*)", argv)
+                        self.assertIn("Bash(rocqchk:*)", argv)
+                        self.assertEqual([a for a in argv if a.startswith(("Bash(", "mcp__"))],
+                                         ["Bash(rocq --version)", "Bash(rocq --help)", "Bash(rocq compile:*)",
+                                          "Bash(rocq dep:*)", "Bash(rocqchk:*)"])
+                    else:
+                        conf = seen["conf"]["opencode.json"]
+                        self.assertNotIn("mcp", conf)
+                        self.assertEqual(conf["permission"]["shell"],
+                                         {"*": "deny", "rocq --version": "allow", "rocq --help": "allow",
+                                          "rocq compile *": "allow", "rocq dep *": "allow", "rocqchk *": "allow"})
+                    log = (repro / f"barrier-log-{actor}.txt").read_text()
+                    self.assertIn("\nsandbox: yes\nmodel-language: rocq\n", log)
+        # The build products a compile writes beside a staged source are the
+        # session's own; a .vo with no source is a difference.
+        proj, fbin, rbin, sdk = self.rocq_project("rq-stage", "claude")
+        shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
+        e = {"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"}
+        for mode, changed in (("rocq-products", False), ("rocq-stray", True)):
+            with self.subTest(mode=mode):
+                r, seen, c = self.run_role(proj, fbin, "claude", "model-auditor", P, mode=mode, env=e)
+                rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+                self.assertEqual("stage-changed:" in rec, changed, rec)
+                if changed:
+                    self.assertIn("model/theories/stray.vo", rec)
+        # A Rocq role has no Lake exemption, and a product is the session's
+        # own only beside a source under model/theories/ or
+        # previous/theories/, and only as a regular file (4.7).
+        for files, want in (
+                ("model/.lake/build/x model/lake-manifest.json previous/.lake/x previous/lake-manifest.json",
+                 "model/.lake/build/x model/lake-manifest.json previous/.lake/x previous/lake-manifest.json"),
+                ("model/Notes.v model/Notes.vo model/.Notes.aux", "model/.Notes.aux model/Notes.v model/Notes.vo"),
+                ("previous/theories/Checksum.v previous/theories/Checksum.vo", "previous/theories/Checksum.v"),
+                ("@model/theories/Checksum.glob", "model/theories/Checksum.glob"),
+                (".tmp/Scratch.v .tmp/Scratch.vo model/theories/Checksum.vo", None)):
+            with self.subTest(files=files):
+                r, seen, c = self.run_role(proj, fbin, "claude", "model-auditor", P, mode=f"rocq-write {files}",
+                                           env=e)
+                rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+                self.assertEqual(re.findall(r"(?m)^stage-changed: (.*)$", rec), [want] if want else [], rec)
+        # The probe: yes with the switch, no without rocq, no when rocq cannot compile.
+        run = lambda *a, path=e["PATH"]: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env={"PATH": path})
+        r = run("sandbox", "model-author")
+        self.assertEqual(r.stdout.splitlines()[0], "sandbox: yes", r.stdout + r.stderr)
+        self.assertIn(str(sdk / "opam/rocq"), r.stdout)
+        r = run("sandbox", "model-author", path=f"{fbin}:/usr/bin:/bin")
+        self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (1, "sandbox: no (rocq is not installed)"))
+        (fbin / "rocq-fails").write_text("")
+        r = run("sandbox", "model-author")
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stdout, r"^sandbox: no \(rocq cannot compile in the sandbox: Error: Cannot find a physical path")
+        (fbin / "rocq-fails").unlink()
+        # The screener of a Rocq project is unchanged: no Rocq program in its sandbox.
+        r = run("sandbox", "screener")
+        self.assertNotIn(str(sdk), r.stdout)
+
+    def test_T22_rocq_workshop_sessions_replayed(self):
+        """The Rocq captures of phase 4 replayed through start and collect
+        (design/proove-with-rocq.md 7.4); skipped until there is one."""
+        d = REPO / "tests/fixtures/cc-actor-workshop-rocq/claude"
+        files = sorted(d.glob("*.jsonl")) if d.is_dir() else []
+        if not files:
+            self.skipTest("no Rocq session captured yet (a maintainer action: "
+                          "tests/fixtures/cc-actor-workshop-rocq/README.md)")
+        P = "toy-analysis"
+        want = TestCcLint.ROCQ_WORKSHOP_CAPTURED
+        for t in files:
+            with self.subTest(fixture=t.stem):
+                proj, fbin, rbin, _ = self.rocq_project(f"rqw-{t.stem}", "claude")
+                r, _, c = self.run_role(proj, fbin, "claude", "model-author", P, "--no-model",
+                                        mode=f"replay {t} /tmp/cc-stage.{t.stem} 0",
+                                        env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+                self.assertEqual(c.stdout.strip(), want[t.stem][1])
+
+    def test_T22_rocq_refusals_and_user_files(self):
+        """no-rocq-prompt (an older pin), model-language-mismatch, and the
+        start-up files of Rocq recorded for a session without the sandbox."""
+        P = "toy-analysis"
+        proj, fbin, rbin, _ = self.rocq_project("rq-old", "claude", pin_rocq=False)
+        r, _, _ = self.run_role(proj, fbin, "claude", "model-author", P, expect=1, env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+        self.assertIn("no-rocq-prompt: the skill pin", r.stderr)
+        self.assertEqual(list((proj / f"{P}-cc7/repro").glob("launch-model-author-2.txt")), [])
+        # A Lean model of record in a Rocq project is not staged.
+        proj, fbin, rbin, _ = self.rocq_project("rq-mis", "claude")
+        shutil.rmtree(proj / f"{P}-formal")
+        shutil.copytree(SKELETON / f"{P}-formal", proj / f"{P}-formal")
+        for f in ("barrier-log-model-author-1.txt", "barrier-log-model-auditor-1.txt", "audit-body-model-auditor-1.md"):
+            shutil.copy2(SKELETON / f"{P}-cc7/repro" / f, proj / f"{P}-cc7/repro" / f)
+        r, _, _ = self.run_role(proj, fbin, "claude", "model-author", P, expect=1, env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+        self.assertIn("model-language-mismatch:", r.stderr)
+        # Without the sandbox, ~/.coqrc and the user library are recorded and cap the verdict.
+        proj, fbin, rbin, _ = self.rocq_project("rq-home", "claude")
+        (self.home / ".coqrc").write_text("Load \"/srv/p/main.v\".\n")
+        (self.home / ".local/share/coq/X").mkdir(parents=True)
+        (self.home / ".local/share/coq/X/A.vo").write_text("x")
+        self.bwrap_ctl.write_text("fail")
+        r, seen, c = self.run_role(proj, fbin, "claude", "model-author", P, mode="noanswer",
+                                   env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+        rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+        self.assertRegex(rec, r"(?m)^user-file: [0-9a-f]{64}  \.coqrc$")
+        self.assertRegex(rec, r"(?m)^user-file: [0-9a-f]{64}  \.local/share/coq$")
+        self.assertRegex(rec, r"(?m)^sandbox: no \(bwrap cannot create a namespace")
+        log = (proj / f"{P}-cc7/repro/barrier-log-{r.stdout.strip()}.txt").read_text()
+        self.assertIn("cap: R-SANDBOX", log)
+        self.assertIn("not-attested: R-SANDBOX: a Rocq model role ran without the sandbox", log)
 
     def run_role(self, proj, fbin, harness, *args, mode="", expect=0, env=None):
         (fbin / f"{harness}.ctl").write_text(mode)
@@ -6274,12 +7252,21 @@ sleep 300
         self.assertIn(f"staged-file: {hashlib.sha256((stage / '.mcp.json').read_bytes()).hexdigest()}  .mcp.json", lines)
         # What a session and its builds write: no difference.
         for rel in (".tmp/Check.lean", "model/Toy.lean", "model/sub/New.lean", "model/.lake/build/lib/Toy.olean",
-                    "model/lake-manifest.json", "previous/.lake/build/x"):
+                    "model/lake-manifest.json", "previous/.lake/build/x", "model/x.v", "model/x.glob"):
             self.drop(stage, rel, "theorem t : True := trivial\n")
         r = collect()
         self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, "HELD", ""))
         self.assertEqual(changed(actor), [])
         self.assertTrue((proj / f"{P}-formal.next/sub/New.lean").is_file())
+        # In a Lean project a Rocq build product's name is an ordinary file:
+        # copied out, and in the digest the log records.
+        self.assertTrue((proj / f"{P}-formal.next/x.glob").is_file())
+        log = (repro / f"barrier-log-{actor}.txt").read_text()
+        rels = sorted((str(q.relative_to(proj / f"{P}-formal.next")) for q in (proj / f"{P}-formal.next").rglob("*")
+                       if q.is_file()), key=lambda s: s.encode())
+        want = hashlib.sha256("".join(f"{hashlib.sha256((proj / f'{P}-formal.next' / x).read_bytes()).hexdigest()}"
+                                      f"  {x}\n" for x in rels).encode()).hexdigest()
+        self.assertIn(f"product-sha256: {want}\n", log)
         # The four rows of the audit, each HELD before, and the same class.
         cases = {
             "c-file": (lambda s: self.drop(s, "main.c"), "main.c"),
@@ -6856,6 +7843,128 @@ cat <<'CC_TRANSCRIPT_END'
         self.assertNotIn("second.c", out)
         self.assertEqual(c.stdout.strip(), "HELD", c.stderr)
         self.assertIn("sandbox: yes\nresult: HELD\n", log)
+
+    def test_T22_rocq_compile_time_code_in_the_sandbox(self):
+        """design/proove-with-rocq.md 4.3, the Rocq twin of the test above. A
+        Rocq session writes a scratch file that `Load`s a file outside its
+        stage, then runs the allowed `rocq compile .tmp/Peek.v`. Without the
+        sandbox the compile reads the file and prints it (the log is capped:
+        UNVERIFIED); in the sandbox the file does not exist and the log is
+        HELD. The same for the files Redirect, Print Universes and
+        Extraction write outside the stage; and in both cases the commands
+        that start or load a program are harmless or refused (rows). A real Rocq (CC_TEST_ROCQ, or rocq on PATH) and a bwrap that
+        can create a namespace are asked for by name."""
+        rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
+        if not rocq or not os.access(rocq, os.X_OK):
+            self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
+        bwrap, why = self.real_bwrap()
+        if not bwrap:
+            self.skipTest(why)
+        P = "toy-analysis"
+        proj, fbin, _, _ = self.rocq_project("rq-real", "claude")
+        other = self.tmp / "other"
+        other.mkdir()
+        secret = other / "secret.v"
+        secret.write_text("Definition other_secret := 42.\n")
+        peek = f'Load "{secret}".\nPrint other_secret.\n'
+        ev = [{"type": "system", "subtype": "init", "tools": ["Bash", "Edit", "Glob", "Grep", "Read", "Write"],
+               "mcp_servers": []},
+              {"type": "assistant", "message": {"content": [
+                  {"type": "tool_use", "id": "t0", "name": "Write",
+                   "input": {"file_path": ".tmp/Peek.v", "content": "Print other_secret.\n"}}]}},
+              {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t0", "content": "x"}]}},
+              {"type": "assistant", "message": {"content": [
+                  {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "rocq compile .tmp/Peek.v"}}]}},
+              {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}},
+              {"type": "result", "subtype": "success", "permission_denials": []}]
+        transcript = "".join(json.dumps(x) + "\n" for x in ev)
+        # The other commands of 9.2 that act outside the vernacular (finding
+        # of 2026-12-15, each run in a workshop): files written by Redirect,
+        # Print Universes and Extraction; the OCaml compiler started by
+        # Extraction TestCompile; an OCaml library loaded by Declare ML
+        # Module, from OCAMLPATH, which the launcher never passes; Drop,
+        # which a compile refuses; Timeout, which runs nothing; psatz, which
+        # looks for the csdp program. Each is compiled from .tmp/, so that
+        # what Separate Extraction, nia and psatz write in the directory of
+        # the compile stays out of the stage comparison.
+        (other / "plug").mkdir()
+        (other / "plug/META").write_text('version = "1"\nplugin(native) = "plug.cmxs"\n')
+        rows = {
+            "Redirect": f'Redirect "{other}/red" Check 1.\n',
+            "Universes": f'Print Universes "{other}/univ.dot".\n',
+            "ExtractFile": 'From Stdlib Require Extraction.\nDefinition two := 1 + 1.\nSeparate Extraction two.\n'
+                           f'Extraction "{other}/two.ml" two.\n',
+            "TestCompile": "From Stdlib Require Extraction.\nDefinition two := 1 + 1.\nExtraction TestCompile two.\n",
+            "MlModule": 'Declare ML Module "plug".\n',
+            "Drop": "Drop.\n",
+            "Timeout": "Timeout 5 Check 1.\n",
+            "Psatz": "From Stdlib Require Import ZArith Psatz.\nOpen Scope Z_scope.\n"
+                     "Goal forall x : Z, x * x >= 0. Proof. intros. psatz Z 2. Qed.\n",
+        }
+        files = "".join(f"cat > .tmp/{n}.v <<'CC_ROW_END'\n{v}CC_ROW_END\n"
+                        f"(cd .tmp && rocq compile {n}.v) > .tmp/{n}.out 2>&1\n" for n, v in rows.items())
+        (fbin / "claude").write_text(f"""#!/bin/sh
+cat > .tmp/Peek.v <<'CC_PEEK_END'
+{peek}CC_PEEK_END
+rocq compile .tmp/Peek.v > .tmp/build.out 2>&1
+{files}command -v csdp > .tmp/csdp.out 2>&1
+mkdir -p model
+cat <<'CC_TRANSCRIPT_END'
+{transcript}CC_TRANSCRIPT_END
+""")
+        e = {"PATH": f"{fbin}:{Path(rocq).parent}:/usr/bin:/bin", "TMPDIR": str(self.stages), "LANG": "C.UTF-8",
+             "OCAMLPATH": str(other)}
+        written = ("red.out", "univ.dot", "two.ml")
+        repro = proj / f"{P}-cc7/repro"
+        def session(bwrap_mode):
+            r = self.run_script(proj / "bin/cc-actor.sh", "start", "model-author", P, "--no-model", cwd=proj,
+                                env=e, bwrap=bwrap_mode)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            actor = r.stdout.strip()
+            s = self.run_script(proj / "bin/cc-actor.sh", "status", actor, P, "--wait", "600",
+                                cwd=proj, env=e, bwrap=bwrap_mode)
+            self.assertEqual(s.stdout.strip(), "ended", s.stderr)
+            rec = (repro / f"launch-{actor}.txt").read_text()
+            stage = Path(re.search(r"(?m)^stage: (.*)$", rec).group(1))
+            out = (stage / ".tmp/build.out").read_text()
+            outs = {n: (stage / f".tmp/{n}.out").read_text() for n in list(rows) + ["csdp"]}
+            outs["files"] = sorted(p.name for p in (stage / ".tmp").iterdir())
+            c = self.run_script(proj / "bin/cc-actor.sh", "collect", actor, P, cwd=proj, env=e,
+                                bwrap=bwrap_mode)
+            return rec, out, outs, c, (repro / f"barrier-log-{actor}.txt").read_text()
+        def common(outs):
+            # Neither with nor without the sandbox: the launcher's empty
+            # environment has no OCAMLPATH, a compile refuses Drop, Timeout
+            # runs nothing, and there is no csdp for psatz to start.
+            self.assertIn("Findlib error: plug not found", outs["MlModule"])
+            self.assertIn("Syntax error: illegal begin of vernac", outs["Drop"])
+            self.assertIn("1\n     : nat", outs["Timeout"])
+            self.assertIn('the "csdp" binary is not present in the search path', outs["Psatz"])
+            self.assertEqual(outs["csdp"], "")
+            # The compiler that TestCompile starts is the switch's, in the
+            # session's file system.
+            self.assertIn("Extracted code successfully compiled", outs["TestCompile"], outs["TestCompile"])
+            # Separate Extraction writes beside the compile, psatz its cache.
+            self.assertIn("ExtractFile.ml", outs["files"])
+            self.assertIn(".csdp.cache", outs["files"])
+        self.bwrap_ctl.write_text("fail")
+        rec, out, outs, c, log = session("stub")
+        self.assertRegex(rec, r"(?m)^sandbox: no \(")
+        self.assertIn("other_secret = 42", out, "rocq compile did not Load the file outside")
+        self.assertIn("cap: R-SANDBOX", log)
+        common(outs)
+        for n in written:
+            self.assertTrue((other / n).is_file(), f"{n} was not written outside the stage without the sandbox")
+            (other / n).unlink()
+        rec, out, outs, c, log = session("real")
+        self.assertRegex(rec, r"(?m)^sandbox: yes$")
+        self.assertRegex(rec, r"(?m)^model-language: rocq$")
+        self.assertNotIn("other_secret = 42", out)
+        self.assertIn("secret.v", out, out)
+        self.assertIn("sandbox: yes\nmodel-language: rocq\nresult: HELD\n", log)
+        common(outs)
+        for n in written:
+            self.assertFalse((other / n).exists(), f"{n} was written outside the stage from the sandbox")
 
 
 def pwd_name():

@@ -85,7 +85,7 @@ by the developer of record when a gap document asks for it (two names are pinned
 - [ ] Security architecture description: self-protection, domain separation, non-bypassability, secure initialisation
 - [ ] Functional specification: every TSFI in a formal style with explanatory text, its parameters, actions and error messages, the rationale for error messages not tied to a TSFI, the tracing of SFRs to TSFIs; one home line per TSFI
 - [ ] TOE design: subsystems and modules, semiformal descriptions, the formal specification of the subsystems, the mapping from TSFIs to the design, the proof that the design refines the functional specification
-- [ ] Formal security policy model: the SFR policies modelled, the properties proved, the correspondence to the functional specification (the Lean model and its build)
+- [ ] Formal security policy model: the SFR policies modelled, the properties proved, the correspondence to the functional specification (the model and its build)
 - [ ] The whole implementation representation and its mapping to the design
 - [ ] TSF internals description and the justification of its structure and complexity
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""tcb-check.py [<overlay-dir>] : the trusted-base check of lean-acsl-monitoring.
+"""tcb-check.py [<overlay-dir>] : the trusted-base check of model-acsl-monitoring.
 
-Template shipped by auto-wp (lean-acsl-monitoring/references/scripts/), first
+Template shipped by auto-wp (model-acsl-monitoring/references/scripts/), first
 written by the Pouch cc campaign (2026-12); the Phase-0 audit copies it to
 PREFIX-acsl/scripts/tcb-check.py.
 

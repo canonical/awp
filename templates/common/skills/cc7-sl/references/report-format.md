@@ -49,7 +49,7 @@ R** otherwise.
   "corpus_missing": ["CC2022-P2"],
   "tool_identity": "32.1 (Germanium)+awp-patches-0123456789ab",
   "oracles": {
-    "lean": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
+    "model": [{"id": "build", "cmd": "cd grub-analysis-formal && lake build"}],
     "wp": [], "gates": [], "tests": [], "witnesses": []
   }
 }
@@ -99,7 +99,7 @@ work_unit	component	class	verdict	bucket	attest	plane	evidence_ref	source
 | `verdict` | `PASS`, `FAIL` or `INCONCLUSIVE`. `PENDING` is allowed in phase R only. Nothing else |
 | `bucket` | `-`, or one exemption bucket: `NOT-APPLICABLE`, `OUT-OF-SCOPE`, `ENFORCED-BY-CONFIG`, `BEYOND-HIGH`, `ASSUMED-IN-TCB`, `BLOCKED-ON-TOOLING`, `NOT-OBSERVABLE` |
 | `attest` | `-`, `CANDIDATE` or `ATTESTED:human` |
-| `plane` | `DOC` (a document was examined), `LEAN`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
+| `plane` | `DOC` (a document was examined), `MODEL`, `PROOF`, `EXEC` or `CONFIG`; `-` on a `PENDING` row and on an absent-evidence row, and on no other |
 | `evidence_ref` | a path, optionally followed by `#` and an anchor, resolved against `PREFIX-cc7/` first, then against the project root. `-` on a `PENDING` row; `-` or `gaps/<gap_id>.md` on an absent-evidence row |
 
 **Absent evidence.** A row is an *absent-evidence row* when its verdict is
@@ -166,7 +166,7 @@ Remediation: <a concrete action>
 
 - The first line is exactly that: no emphasis, nothing after the verdict.
 - `Evidence examined:` and `Analysis:` are always present and not empty.
-- `Re-run:` is present when the row's plane is `LEAN`, `PROOF` or `EXEC`, and
+- `Re-run:` is present when the row's plane is `MODEL`, `PROOF` or `EXEC`, and
   when the row has a bucket. It names an existing file under `repro/`.
 - `Bucket:` is present exactly when the row has a bucket, and agrees with
   it.
@@ -209,14 +209,14 @@ sfr	tsfi	class	module_c	impl_unit	spm_theorem	discharge	plane	status
 ```
 
 `discharge` is `proof`, `test`, `config`, `assumed` or `KNOWN-GAP`. `plane`
-is `LEAN`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
+is `MODEL`, `PROOF`, `EXEC`, `CONFIG` or `ASSUMED`. `status` is `TRACED` or
 `KNOWN-GAP:<a gap id or a residual id>`. No cell is empty (`-` when a column
 does not apply). Two home-line conventions make the two-way check
 line-local: in `evidence/ASE/ST.md`, each security functional requirement
 has one line starting `- SFR <id> —`; in `evidence/ADV/ADV_FSP.md`, each TSF
 interface has one line starting `- TSFI <id> —`. Every SFR home id and every
 TSFI home id appears in the matrix, and every `sfr` and `tsfi` cell has a
-home line. `proof` goes with `LEAN` or `PROOF`, `test` with `EXEC`, `config`
+home line. `proof` goes with `MODEL` or `PROOF`, `test` with `EXEC`, `config`
 with `CONFIG`, `assumed` with `ASSUMED`. A row whose discharge is `assumed`
 or `KNOWN-GAP` has a `KNOWN-GAP:` status, and an SFR with no `TRACED` row is
 named in `SOFT-RESIDUAL.md`.
@@ -244,7 +244,7 @@ A `ROUTED` row has a document `gaps/<gap_id>.md` whose first lines are:
 # <gap_id> — <title>
 **Raised by:** <actor>
 **Against:** <the artifact the finding is about>
-**Addressed to:** cleanroom-sl | lean-acsl-monitoring | cc7-sl | human
+**Addressed to:** cleanroom-sl | model-acsl-monitoring | cc7-sl | human
 **Wants:** proof | document evidence/<CLASS>/<file> | model | verdict | decision
 **Status:** OPEN | CLOSED
 ```
@@ -266,8 +266,8 @@ open documents addressed to it:
 
 | Addressed to | Wants | Receiver | What it does |
 |---|---|---|---|
-| `lean-acsl-monitoring` | `proof` | that loop, in step 3 | sets the catalogue rows the finding concerns to `OPEN`, or adds rows, with the gap path as `evidence`; works them like any `OPEN` row |
-| `lean-acsl-monitoring` | `document <path>` | the developer of record, an actor of that loop | writes the named file under `PREFIX-cc7/evidence/<CLASS>/`, in the form CC requires (the functional specification, the design, guidance, test documentation), from the overlay and the model. It writes nothing else under `PREFIX-cc7/`, and no other actor writes developer evidence |
+| `model-acsl-monitoring` | `proof` | that loop, in step 3 | sets the catalogue rows the finding concerns to `OPEN`, or adds rows, with the gap path as `evidence`; works them like any `OPEN` row |
+| `model-acsl-monitoring` | `document <path>` | the developer of record, an actor of that loop | writes the named file under `PREFIX-cc7/evidence/<CLASS>/`, in the form CC requires (the functional specification, the design, guidance, test documentation), from the overlay and the model. It writes nothing else under `PREFIX-cc7/`, and no other actor writes developer evidence |
 | `cleanroom-sl` | `model` | the coordinator of the cleanroom | the transaction of `cleanroom-sl/references/barrier.md`, which rules `MODEL-INPUT` or `CODE-DIFFERS`. Author B never reads the document |
 | `cc7-sl` | `verdict` | the evaluator | re-evaluates the rows the document names |
 | `human` | `decision` | nobody in the loop | the id is listed in `SOFT-RESIDUAL.md` §E |
@@ -298,7 +298,7 @@ with the cap's components) and five that cap nothing, with components `-`:
 | `R-DERIVED` | always | four components were evaluated with methods no scheme approved |
 | `R-BLIND` | always | the code-blind actors are blind in context only: a model may know a public code base from its training |
 | `R-ST` | always | the authors of the Security Target and of the security policy model were kept from the C and the overlay by instruction only; no log attests it |
-| `R-PHI` | unless `H5` is `DECIDED` with `accepted <commit>` and is not stale | the fidelity of the ACSL to the Lean is not machine-checked and no human accepted it |
+| `R-PHI` | unless `H5` is `DECIDED` with `accepted <commit>` and is not stale | the fidelity of the ACSL to the model is not machine-checked and no human accepted it |
 
 A ledger row with `ATTESTED:human` requires the sign-off line to be ticked.
 An unsigned sheet is the normal state at `LOOP-DONE`.
@@ -382,6 +382,16 @@ Results by class` with `### 5.1 ASE`, `### 5.2 ADV`, `### 5.3 AGD`, `###
 7. Observations and recommendations`, `## Annex A. Attack potential
 calculations`, `## Annex B. Traceability`, `## Sign-off status`.
 
+`## 2. Identification` names the language of the model (`model_language` of
+`toe.json`, `lean` when absent) and, for a Rocq model, the identity line of
+`repro/model-identity.txt`; `## 5. Formal-methods readiness` of
+`READINESS.md` and the ADV results of the ETR say which axioms the model
+rests on: none, or the idealizations by id. No report says that the model
+and the proofs of the C "share a prover" or are checked by the same tool: a
+Rocq model is checked by Rocq 9.2 and WP's Coq goals by Coq 8.20.1, two
+versions of one family on two sides of Gate Φ, which a person signs
+(`design/proove-with-rocq.md` §5.5).
+
 Section 6 holds one table and two lines:
 
 ```
@@ -406,7 +416,7 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 
 | Rule | Checks |
 |---|---|
-| C-C0 | the layout of *Layout of `PREFIX-cc7/`*; `toe.json` valid, every key with its type, every path it names exists; with a barrier file, the recomputed audit shows no breach and no mismatch; when `cleanroom` is `ATTESTED`, the barrier rules pass and the recomputed head is `HELD`/`TEMPLATE` on the current files; the profile follows the tree and the computed state (`toe-profile.md`, *What the linter checks*): `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing` |
+| C-C0 | the layout of *Layout of `PREFIX-cc7/`*; `toe.json` valid, every key with its type (`model_language` and `model_tool_identity` optional), every path it names exists; with a barrier file, the recomputed audit shows no breach and no mismatch; when `cleanroom` is `ATTESTED`, the barrier rules pass and the recomputed head is `HELD`/`TEMPLATE` on the current files; the profile follows the tree and the computed state (`toe-profile.md`, *What the linter checks*): `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing`, and the model's language (`model_language`, `model_tool_identity`, `oracles.model`) |
 | C-C1 | the scope-honesty statement in the four reports, at its place; not inside an HTML comment or a fenced code block (neither counts, here or for any heading or pinned line the linter reads) |
 | C-C2 | the sections of `READINESS.md`, in order |
 | C-C3 | the sections of `ETR.md`, in order (phase E) |
@@ -416,7 +426,7 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 | C-C7 | the four implications between `verdict`, `bucket` and `attest`; the `Bucket:` line agrees |
 | C-C8 | each record file starts with `# <COMPONENT>`; one record per non-`PENDING` row, with the lines its verdict requires; `Evidence examined: none` exactly on absent-evidence rows |
 | C-C9 | every `evidence_ref` names an existing regular file by a relative path with no `..`; every `Re-run:` names an existing regular file under `repro/`, with no `..` |
-| C-C10 | when any row has plane `PROOF`: a clean `repro/tool-identity.txt`, one line, the identity of the project's prover, equal to `tool_identity`. The form of the line goes with the project's language (`language` of `config/auto-wp.json`; absent, C). For C it is the line of `bin/framac-identity.sh`, `<version> (<codename>)+awp-patches-<12 hex>`; a language with no identity form defined fails the rule |
+| C-C10 | when any row has plane `PROOF`: a clean `repro/tool-identity.txt`, one line, the identity of the project's prover, equal to `tool_identity`. The form of the line goes with the project's language (`language` of `config/auto-wp.json`; absent, C). For C it is the line of `bin/framac-identity.sh`, `<version> (<codename>)+awp-patches-<12 hex>`; a language with no identity form defined fails the rule. Second half, for a Rocq model (`model_language` `rocq`) when any row has plane `MODEL`: `repro/model-identity.txt` holds one line of `bin/cc-model-check.sh --identity`, `Rocq <version> (OCaml <version>) rocq-stdlib <version>`, equal to `model_tool_identity`; a launch record of the model's author whose `model-tool:` line differs is a warning |
 | C-C11 | the plane rules on `PASS` rows; `BEYOND-HIGH` only in AVA_VAN.5 |
 | C-C12 | section 6 of `ETR.md` equals the computed roll-up, with exactly one counts line and one `Overall verdict:` line (phase E) |
 | C-C13 | the annotation of a capped component names its computed ids (phase E) |

@@ -99,9 +99,9 @@ The checks that decide whether an item is done
 - **Gate S**, skill consistency: a rule the loop learned from its own
   errors is checked by a separate monitor before it is kept. The result is
   pass, carve-out or reject.
-- **Gate Φ**, fidelity (`cc` driver): each ACSL clause mirrors the Lean
-  statement it cites. A fidelity auditor checks it mechanically, then a
-  person confirms it (`templates/c/skills/lean-acsl-sl/SKILL.md`).
+- **Gate Φ**, fidelity (`cc` driver): each ACSL clause mirrors the
+  statement of the model (Lean or Rocq) it cites. A fidelity auditor checks it mechanically, then a
+  person confirms it (`templates/c/skills/model-acsl-sl/SKILL.md`).
 
 The `time-loop` skill defines gates of its own, for example Gate T, the
 check that the campaign has reached its end.

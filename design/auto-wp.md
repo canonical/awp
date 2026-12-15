@@ -53,6 +53,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
+             [--model-language lean|rocq]
              [--harness claude|opencode|copilot|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
@@ -68,6 +69,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 | `--harness`        | Which agent harness the project is generated for: `claude`, `opencode`, `copilot` (manual use only) or `none`. No default; asked interactively when omitted and stdin and stderr are terminals. It selects the README's harness and what Workshop installs. `none` installs no harness: the user installs one by hand (§1.1). |
 | `--local-inference` | Only with `--harness opencode`: point OpenCode at a local OpenAI-compatible inference server instead of a cloud provider (§1.2). Asked interactively when neither spelling is given; off when it cannot be asked. |
 | `--no-local-inference` | Only with `--harness opencode`: keep the cloud provider and ask no question. The generated project is then identical to one from before §1.2 existed. |
+| `--model-language` | With `--driver cc` only: the language of the code-blind model, `lean` (the default) or `rocq` (`design/proove-with-rocq.md`). Recorded as `model_language` in the manifest, under `cc` only; refused with another driver. |
 | `--provers`        | Which provers the project's tools and skills use: `all` (the default) or `no-alt-ergo` (§4.2.3). Recorded as `prover_set` in the manifest. Alt-Ergo stays installed in the SDK either way. |
 | `--no-byobu`       | Do not configure the byobu auto-attach session in the workshop (§3.7.5): the `setup-project` hook is dropped and the `byobu` package is taken out of `setup-base`'s apt line, so `workshop shell` opens a plain shell and `tmux` is the user's to manage. Byobu is configured by default. |
 | `<directory-name>` | Path of the project directory to create, asked interactively when omitted and stdin and stderr are terminals. Relative paths resolve against the current working directory. |
@@ -1639,9 +1641,9 @@ host's real LXD, Workshop and Store.
 ### 4.2 `templates/c/` — C with Frama-C/WP
 
 Skills: `frama-c`, `frama-c-api`, `frama-c-internals`, `frama-c-launch`,
-`frama-c-monitoring`, `framac-sl`, `lean-acsl-monitoring`, `lean-acsl-sl`,
-`linux-api`, `ocaml`, `time-loop` (11). `lean-acsl-monitoring` and
-`lean-acsl-sl` are step 3 of the `cc` driver (`cc-driver-impl.md` §5.3).
+`frama-c-monitoring`, `framac-sl`, `linux-api`, `model-acsl-monitoring`,
+`model-acsl-sl`, `ocaml`, `time-loop` (11). `model-acsl-monitoring` and
+`model-acsl-sl` are step 3 of the `cc` driver (`cc-driver-impl.md` §5.3).
 
 Commands: `cc`, `ebios`, `fips`, `rmf`, `time-loop` (five files). Of `cc`,
 `fips` and `rmf`, only the driver's own is installed (§3.2).
@@ -1861,7 +1863,7 @@ The list now has one source.
   `-wp-prover "$(bin/framac-provers.sh)"` where they gave a literal list
   (`frama-c`, `framac-sl`, `frama-c-monitoring`, `frama-c-api`,
   `frama-c-internals`, `linux-api`, and `phi-canary.py` of
-  `lean-acsl-monitoring`). The dated notes under `getting-better/` and
+  `model-acsl-monitoring`). The dated notes under `getting-better/` and
   `frama-c-patches/` record what was run then and keep their literal lists.
   A fenced `frama-c -wp` command of a skill always carries `-wp-prover`:
   without it WP runs its default prover, Alt-Ergo, whatever the list says

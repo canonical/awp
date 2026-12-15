@@ -56,7 +56,7 @@ COMMON_SKILLS = [
 ]
 C_LAYER_SKILLS = [
     "frama-c", "frama-c-api", "frama-c-internals", "frama-c-launch",
-    "frama-c-monitoring", "framac-sl", "lean-acsl-monitoring", "lean-acsl-sl", "linux-api",
+    "frama-c-monitoring", "framac-sl", "linux-api", "model-acsl-monitoring", "model-acsl-sl",
     "ocaml", "time-loop",
 ]
 C_COMMANDS = ["ebios", "rmf", "time-loop"]
@@ -69,7 +69,7 @@ RUST_COMMANDS = ["time-loop"]
 C_SKILLS = sorted(set(COMMON_SKILLS) | set(C_LAYER_SKILLS))            # 28 (cc driver spec 10.4)
 RUST_SPEC_SKILLS = sorted(set(COMMON_SKILLS) | set(RUST_LAYER_SKILLS))  # 22
 # The scripts of the cc driver (cc driver spec 10.3): common, then C layer.
-CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh"]
+CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
 VERSION = "0.11.0"
 
@@ -1723,7 +1723,7 @@ class TestCcDriver(AutoWpTestCase):
     """cc driver spec 2, 3, 4.3, 10 and 11.3: --driver cc."""
 
     CC_COMMANDS = ["cc", "ebios", "time-loop"]
-    CC_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl", "lean-acsl-monitoring", "lean-acsl-sl"]
+    CC_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl", "model-acsl-monitoring", "model-acsl-sl"]
     IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
              "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
 
@@ -1779,7 +1779,9 @@ class TestCcDriver(AutoWpTestCase):
         m = json.loads((d / "config/auto-wp.json").read_text())
         base = json.loads((self.tmp / "default/config/auto-wp.json").read_text())
         self.assertEqual(m["driver"], "cc")
-        self.assertEqual(sorted(m), sorted(base), "no key is added under cc")
+        self.assertEqual(sorted(m), sorted(list(base) + ["model_language"]), "one key is added under cc")
+        self.assertEqual(m["model_language"], "lean")
+        self.assertNotIn("model_language", base)
         self.assertNotIn("fips_level", m)
         self.assertEqual(m["commands"], self.CC_COMMANDS)
         self.assertEqual(command_names(d), self.CC_COMMANDS)
@@ -1795,6 +1797,60 @@ class TestCcDriver(AutoWpTestCase):
         self.assertFalse(os.path.lexists(d / "specs"))
         self.assertIn("/*-cc7/repro/transcripts/", (d / ".gitignore").read_text())
         self.assertIn("/*-formal*/.lake/", (d / ".gitignore").read_text())
+
+    def test_cc_model_language(self):
+        """proove-with-rocq.md 2: --model-language lean|rocq, under --driver cc only."""
+        r = self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "--model-language", "rocq", "rq")
+        self.assertOk(r)
+        d = self.tmp / "rq"
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        self.assertEqual(m["model_language"], "rocq")
+        out = r.stdout.splitlines()
+        self.assertEqual(out[1:5], [
+            "  driver:   cc (CC:2022 EAL7-ready, simulated)",
+            "  note:     The cc driver is experimental: the evaluation is simulated, "
+            "no certification body takes part, and no certificate results.",
+            "  model:    rocq (Rocq 9.2, standard library only)",
+            "  note:     the Rocq model is experimental: no code-blind Rocq session has been captured yet."])
+        text = (d / "README.md").read_text()
+        self.assertIn("**The model is written in Rocq** (`--model-language rocq`: Rocq 9.2, the\n", text)
+        self.assertIn("`bin/cc-model-check.sh grub-analysis-formal`", text)
+        self.assertIn("fixed for the project: a Lean model is another project.", text)
+        self.assertNotIn("{{", text)
+        # The same skills, scripts and workshop SDKs as a Lean project (decision D6).
+        self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "--model-language", "lean",
+                                       "ln"))
+        self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "dflt"))
+        ln, dflt = self.tmp / "ln", self.tmp / "dflt"
+        self.assertEqual(json.loads((ln / "config/auto-wp.json").read_text())["model_language"], "lean")
+        for x in ("config/skills", "bin"):
+            self.assertEqual(sorted(p.relative_to(d) for p in (d / x).rglob("*")),
+                             sorted(p.relative_to(ln) for p in (ln / x).rglob("*")), x)
+        self.assertEqual((d / ".workshop/autowp.yaml").read_text(), (ln / ".workshop/autowp.yaml").read_text())
+        self.assertIn("  - name: lean ", (d / ".workshop/autowp.yaml").read_text())
+        self.assertIn("  - name: rocq ", (d / ".workshop/autowp.yaml").read_text())
+        self.assertTrue(os.access(d / "bin/cc-model-check.sh", os.X_OK))
+        # A Lean project's output and README are those of no option.
+        self.assertEqual((ln / "README.md").read_text().replace("ln", "X"),
+                         (dflt / "README.md").read_text().replace("dflt", "X"))
+        self.assertNotIn("The model is written in Rocq", (ln / "README.md").read_text())
+        log = subprocess.run(["git", "-C", str(d), "log", "-1", "--format=%B"], capture_output=True, text=True)
+        self.assertIn("driver cc, model rocq, harness claude", log.stdout)
+        # Refused without --driver cc, and with --rust (today's error).
+        for args, err in ((["--c", "--driver", "rmf"], "--model-language is only valid with --driver cc"),
+                          (["--c"], "--model-language is only valid with --driver cc"),
+                          (["--c", "--driver", "fips", "--level", "2"], "--model-language is only valid with --driver cc"),
+                          (["--rust", "--driver", "cc"], "--driver cc is only available with --c")):
+            with self.subTest(args=args):
+                r = self.run_auto_wp(*args, "--harness", "none", "--model-language", "rocq", "no")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(err, r.stderr)
+                self.assertFalse(os.path.lexists(self.tmp / "no"))
+        r = self.run_auto_wp("--c", "--driver", "cc", "--harness", "none", "--model-language", "coq", "no")
+        self.assertEqual(r.returncode, 2)
+        # Under rmf and fips the manifest has no key.
+        self.assertOk(self.run_auto_wp("--c", "--harness", "none", "rmfp"))
+        self.assertNotIn("model_language", json.loads((self.tmp / "rmfp/config/auto-wp.json").read_text()))
 
     def test_cc_workshop_installs_bubblewrap(self):
         """The packages of the cc driver: under --driver cc the workshop's
