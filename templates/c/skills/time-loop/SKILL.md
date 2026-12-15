@@ -17,13 +17,16 @@ discipline against (burning the clock re-grinding the Frama-C ceiling). It is th
 meta-pattern instantiated, time-boxed, for any target. **`meta-penguin` is the worked Linux instance
 of exactly this design** — consult it for a concrete activation.
 
-**Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill either through
-`config/commands/time-loop.md` (Claude Code, OpenCode: the command parses `$ARGUMENTS`) or
-directly (GitHub Copilot CLI and Google Antigravity CLI, which load this skill under that name in
-place of the command, so there is no `$ARGUMENTS`). When loaded directly, the arguments are the
-text after `/time-loop` in the user's message: read `config/commands/time-loop.md` and apply its
-argument parsing to that text. Ask only for a positional that is really missing, never for one
-already given.
+**Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill in one of two ways.
+Under Claude Code and OpenCode, `config/commands/time-loop.md` parses the arguments, then loads
+this skill. The GitHub Copilot CLI and the Google Antigravity CLI load this skill directly for
+`/time-loop`, in place of the command. Copilot writes the typed arguments between these
+brackets: **[$ARGUMENTS]**. If the brackets hold text, that text IS the invocation's arguments:
+parse it with the rules of `config/commands/time-loop.md` (flags, `XXX`, `N`) and start; do not
+look for them in the user's message, which Copilot replaces with a notice that the skill was
+invoked. If the brackets are empty or still hold the placeholder, the arguments are the text
+after `/time-loop` in the user's message (Antigravity), or come from the command. Ask only for
+a positional that is really missing, never for one already given.
 
 ## The campaign driver — read the RMF wording through this table
 
@@ -905,14 +908,14 @@ Frama-C-bug-filed.
   drop in `grep -c '^## FI-'` / ledger row-count / any vanished prior finding ⇒ push-blocking REJECT —
   restore from git (`git checkout HEAD -- <path>`), re-apply by APPEND, re-check.
 - **Dedup blind-spot #4 — SCOUTING with an AREA-filtered grep misses OLD bare-name-format rows.** When
-  picking the next target, enumerating an area's already-witnessed leaves via `awk '$1 ~ /area/'` (col1
+  picking the next target, enumerating an area's already-witnessed leaves via `awk '$(1) ~ /area/'` (col1
   contains the area path) SILENTLY MISSES ledger rows whose col1 is a **bare function name with no area
   prefix** (early-campaign format, e.g. `cap_inode_setxattr<TAB>VERIFIED<TAB>...`). A mature ledger mixes
   `area/file.c fn`, `area/file.c::fn`, AND bare-`fn` rows. So an area-scan can report a function "fresh"
   when it is already VERIFIED under a bare-name row — and you waste a spawn on a duplicate (the verifier's
   mandatory first-step hardened dedup catches it and ABORTS, but that is a burned cycle). **RULE: before
   spawning, run the hardened per-function dedup on the CHOSEN candidate itself —
-  `awk -F'\t' -v fn=FN '$1 ~ ("\\<" fn "\\>"){print NR": ["$2"] "$1}' verdicts.tsv` (word-boundary match,
+  `awk -F'\t' -v fn=FN '$(1) ~ ("\\<" fn "\\>"){print NR": ["$(2)"] "$(1)}' verdicts.tsv` (word-boundary match,
   format-agnostic) — and require it to print NOTHING. The area-scan is fine for BROWSING candidates; it is
   NOT sufficient to certify freshness. Companion to blind-spots #1 (header-comment `FN (` false-match),
   #2 (unit-filename ≠ function), #3 (VIOLATION/FI/CLASS-A rows invisible to a keyed awk).**
@@ -1024,7 +1027,7 @@ not re-arming. The primitives differ:
   isolated study actor can be created, require an independently prepared report before reading
   source. Stop tool processes by their recorded PID. Never use name-based process killing.
 - **Copilot (supervised only):** Entry point: `/time-loop XXX N` typed in the CLI, which loads
-  this skill with the arguments in the message ("Invocation and arguments" above). Do not stop to
+  this skill with the arguments in its brackets ("Invocation and arguments" above). Do not stop to
   ask which harness mode to use: state once that the session has no self-firing heartbeat, then
   start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated on
   the spike in `design/choose-harness.md` of the generator repository), so chain cycles within the

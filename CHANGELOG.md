@@ -166,6 +166,13 @@ under that version.
 
 ### Fixed
 
+- Copilot, again: `/time-loop <dir> N` still asked for its arguments in the
+  interactive CLI. The CLI substitutes the arguments into the skill body
+  (`$ARGUMENTS`, and `$0`, `$1`, …), so the awk `$1` of the C skill took them
+  and the model never saw them. The `time-loop` skills now hold one
+  `$ARGUMENTS` placeholder near the top, awk fields are written `$(1)` in the
+  skill and in `commands/cc.md`, and `tests/test_templates.py` forbids
+  `$<digit>` in a `SKILL.md` or a command file.
 - Copilot: `/time-loop <dir> N` no longer stops to ask for its arguments.
   The CLI loads the `time-loop` skill, not the command that parses
   `$ARGUMENTS`, and the skill said Copilot was not enabled. The C and Rust
