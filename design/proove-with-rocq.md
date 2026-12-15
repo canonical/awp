@@ -1247,6 +1247,28 @@ Each item names what settles it.
 | That the Rocq toy of §7.3 compiles | phase 2 |
 | Any OpenCode model session, in either language | a capture |
 
+*Note, 2026-12-15: what the implementation settled.* Runs on the `rocq`
+SDK (Rocq 9.2.0, rocq-stdlib 9.2.0, OCaml 4.14.2) in a workshop with
+bubblewrap 0.9.0; each is a dated note above.
+
+| Item | Status |
+|---|---|
+| A vernacular command that runs a process or opens a connection | none found in a run; `Load` reads a file, `Redirect` and extraction write one, `Add LoadPath`/`Add ML Path` are gone; the reference manual was not read. Inside the sandbox a `Load` outside the stage fails (§4.3) |
+| Build products of `rocq compile` | settled: `X.vo`, `X.glob`, `.X.aux`; a failed compile leaves the last two (§3.2) |
+| `rocq compile` in the launcher's empty environment with the recreated `/opt/rocq` link | settled: it works, in and out of the sandbox (§4.1) |
+| `-Q` on 9.2 | settled: works (§3.1) |
+| `Print Assumptions` for a long type and for a bypassed check | settled (§3.4) |
+| `rocqchk -o` with several modules, an unused `Admitted` | settled: full names, the unused lemma listed, the summary on stderr (§3.5) |
+| `Qed` after `admit` | settled: refused (§3.4) |
+| `Show.` in a batch compile | settled: prints the goal on stdout (§3.4) |
+| The names of the four logical axioms on 9.2 | settled (§3.4) |
+| Rocq's start-up files under `HOME` | settled with `strace`: four rcfiles and `~/.local/share/coq`; `~/.coqrc` is loaded (§4.1) |
+| One model source under both Coq 8.20.1 and Rocq 9.2 | not settled: only §5.5 needs it, and the workshop used had no `frama-c-sdk` |
+| What `claude` with `dontAsk` does with `coqc` and `make` | not settled: the probe capture of phase 4, a maintainer action |
+| The ANSSI and Inria document | not read: decision D9, a maintainer action |
+| That the Rocq toy of §7.3 compiles | settled: it compiles, and `bin/cc-model-check.sh` passes on it (§7.3) |
+| Any OpenCode model session | not settled: a capture |
+
 ## 9. References
 
 - The driver: [`cc-driver-impl.md`](cc-driver-impl.md); the Rust plan:
