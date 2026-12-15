@@ -464,10 +464,35 @@ bubblewrap 0.9.0), and must not be undone without a new run:
 - `Load` reads a file outside the stage at compile time, and in the
   sandbox it is not found (`test_T22_rocq_compile_time_code_in_the_sandbox`,
   run in the workshop). `Add LoadPath` and `Add ML Path` are gone in 9.2.
+- **A compile can start or load a program** (independent check, same day;
+  never write "no command runs a process" again): `Extraction TestCompile`
+  starts the switch's `ocamlfind ocamlc`; `Declare ML Module` loads an
+  OCaml library of the switch, and one from a directory of `OCAMLPATH` ran
+  a process; `psatz` would start `csdp` (not installed). `Redirect`,
+  `Print Universes "<f>"` and extraction write files; `Separate
+  Extraction`, `nia` (`.nia.cache`) and `psatz` (`.csdp.cache`) write in
+  the directory of the compile, the stage root, which `collect` counts as a
+  change. No connection was seen. Each is a row of the test above; a new
+  command found is a new row, never a rule that relaxes `R-SANDBOX`.
 - `rocqchk -o` prints its summary on stderr; `bin/cc-model-check.sh` reads
-  it there and accepts only the form 9.2 prints.
+  it there and accepts only the form 9.2 prints. An idealization name that
+  matches two axioms of the summary fails it (`X.crcOracle` beside
+  `X.Evil.crcOracle`). The gate runs Rocq with `PATH`, `LANG` and an empty
+  `HOME` of its own: the caller's `~/.coqrc` ran inside it before.
+- Without `XDG_DATA_DIRS` (never passed) Rocq looks for libraries in the
+  switch and `$HOME/.local/share/coq` only, not `/usr/share/coq` (`strace`
+  in the sandbox).
 - Build products: `X.vo`, `X.glob`, `.X.aux` beside `X.v`, never `.vos`;
-  `build_product` in both scripts. A product with no source is a file.
+  `build_product` in both scripts, **in a Rocq project only**: a Lean
+  model's digest counts an `x.glob` beside an `x.v` as before
+  (`test_T17_lean_digests_keep_build_product_names`). A product with no
+  source is a file. In the stage comparison a Rocq role has no `.lake/` or
+  `lake-manifest.json` exemption, and a product is its own only as a
+  regular file under `model/theories/` or `previous/theories/`.
+- The module reader (`rocq_decls`) follows Rocq: `Module Type`, `Module
+  Import`, `Module Export` open the name that follows, `End N` anywhere on
+  a line closes `N`; a module alias opens nothing. `From Root Require B`
+  resolves like Rocq (exact name first, else one suffix match).
 
 No Rocq session of a harness was captured: the lists of the log (events,
 keys) are the Lean captures'. Capture before trusting (`tests/fixtures/

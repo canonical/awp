@@ -64,6 +64,15 @@ under that version.
   watches in a Rocq statement); `phi-canary.py` reads a Rocq model; the
   evaluator's model re-run, ADV_SPM.1 and the ETR name the model's language,
   and no report may say the model and the C proofs share a prover.
+- `cc` driver, after an independent check of the Rocq model: the linter's
+  module reader follows `Module Type`/`Import`/`Export` and a module on one
+  line; `bin/cc-model-check.sh` fails when an idealization matches two
+  axioms and runs Rocq in a scrubbed environment; the build-product rule of
+  the digests applies to a Rocq project only (Lean digests are as before);
+  the stage of a Rocq role has no Lake exemption; the fixture transcripts of
+  a Rocq role; the texts name what a Rocq compile can start or load
+  (`Extraction TestCompile`, `Declare ML Module`), each confined by the
+  sandbox in a test.
 
 ### Changed
 
