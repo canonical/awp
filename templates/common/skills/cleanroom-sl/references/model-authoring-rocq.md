@@ -101,9 +101,15 @@ PREFIX-formal/
     `Obligation`, `Solve Obligations`, `Final Obligation` (a `Program`
     definition is allowed only when Rocq solves its obligations itself);
   - `Let` (an admitted `Let` of a section is a global axiom), `Canonical`,
-    `Add` (`Add Morphism … as m.`), `Primitive`, `Load`;
+    `Add` (`Add Morphism … as m.`), `Primitive`, `Load`, `Derive` (it
+    declares the term and its proof);
   - an `Instance` without a name (Rocq names it `C_instance_0`), and a
-    theorem with a second statement (`Lemma a : A with b : B.`).
+    theorem with a second statement (`Lemma a : A with b : B.`);
+  - a declaration, a module, a section or a `Goal` behind a bullet or a
+    brace (`- Axiom foo : False.`): bullets and braces structure a proof,
+    never a declaration;
+  - a `Goal` whose proof ends otherwise than by `Qed` or `Abort` (`Goal
+    False. Admitted.` is the axiom `Unnamed_thm`).
 - **ASCII names.** Every name the model declares (a theorem, a definition,
   an assumption, a field, a module, a section) starts with an ASCII letter
   or `_`; a name that starts with another letter is not read.

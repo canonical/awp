@@ -32,8 +32,10 @@ in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare ax
   signed-overflow class (crc16/xmodem/packet assembly). **It is NOT applied globally** — doing so
   regressed the shift-free ecdsa `loop_invariant_xform_preserved` goal (Alt-Ergo search-space
   enlargement; see the trade-off caveat below). Since **2026-07-14 it ships as OPT-IN mitigation M1**
-  (`../lsl-mul-pow2-regression/mitigation-1-optin/`): a separate why3 theory pulled in per-unit via
-  `-wp-driver`/`-wp-library` for shift-heavy units only. `apply.sh` now keeps the global `cbits` theory
+  (`../lsl-mul-pow2-regression/mitigation-1-optin/`): a separate why3 theory pulled in per unit, for
+  shift-heavy units only. On Frama-C 34.0 a unit opts in with the header `shift_optin.h`
+  (`-cpp-extra-args="-include …/shift_optin.h"`) and `-wp-library=…/wp-library`; the 32.1
+  `-wp-driver` file is refused by 34.0 (decision D6 of `design/frama-c-34-plan.md`). `apply.sh` now keeps the global `cbits` theory
   **lean** (and strips any stale global `lsl_mul_pow2` it finds).
 - `Cbits.v.realization` — the realization Lemmas to merge into `coqwp/Cbits.v` (one-line
   `apply Zbits.{uint_land_range,uint_lor_inf,land_lnot_nilpotent}` for the 6 bounds; a short rewrite

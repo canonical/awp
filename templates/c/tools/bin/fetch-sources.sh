@@ -67,16 +67,18 @@ patch_tree() {
     out=$(FRAMAC_SRC=$tree "$P"/apply.sh) || { printf '%s\n' "$out"; return 1; }
     printf '%s\n' "$out" | grep -e "^==" -e applied
     git_apply "$tree" "$(pwd -P)/$C23"
-    patch -s "$tree/$MLW" < "$P/wp-cbits-bound-lemmas/cbits.mlw.patch"
+    # -F0: no fuzz, as for the git patches; -f: never ask, never assume reversed.
+    patch -s -f -F0 "$tree/$MLW" < "$P/wp-cbits-bound-lemmas/cbits.mlw.patch"
     cat "$P/wp-cbits-bound-lemmas/Cbits.v.realization" >> "$tree/$COQ"
     find "$tree" -name '*.orig' -delete
     # The post-check: every patch is in the tree, or no stamp. The C23 patch
-    # and the numbered ones reverse exactly (apply.sh --verify); the cbits
-    # patch declares land_le_l; Cbits.v ends with the realization.
+    # and the numbered ones reverse exactly (apply.sh --verify); so does the
+    # cbits patch, every hunk of it, without fuzz; Cbits.v ends with the
+    # realization.
     FRAMAC_SRC=$tree "$P"/apply.sh --verify "$(pwd -P)/$C23" >/dev/null \
         || { FRAMAC_SRC=$tree "$P"/apply.sh --verify "$(pwd -P)/$C23"; return 1; }
-    grep -q land_le_l "$tree/$MLW" \
-        || { echo "ERROR: $MLW has no land_le_l: cbits.mlw.patch is not applied"; return 1; }
+    patch -s -f -F0 -R --dry-run "$tree/$MLW" < "$P/wp-cbits-bound-lemmas/cbits.mlw.patch" >/dev/null \
+        || { echo "ERROR: $MLW does not hold cbits.mlw.patch"; return 1; }
     local n; n=$(wc -l < "$P/wp-cbits-bound-lemmas/Cbits.v.realization")
     tail -n "$n" "$tree/$COQ" | cmp -s - "$P/wp-cbits-bound-lemmas/Cbits.v.realization" \
         || { echo "ERROR: $COQ does not end with Cbits.v.realization"; return 1; }
@@ -119,16 +121,21 @@ fi
 if [ -d macsl ]; then
     echo "macsl/ exists, kept"
 else
-    git clone -q "$MACSL_URL" macsl
-    git -C macsl checkout -q "$MACSL_COMMIT"
+    # Cloned and patched aside, moved into place only once checked: a
+    # failed run leaves no macsl/ that the next run would keep.
+    tmp=macsl.tmp
+    rm -rf "$tmp"
+    git clone -q "$MACSL_URL" "$tmp"
+    git -C "$tmp" checkout -q "$MACSL_COMMIT"
     for mp in "$P"/macsl/0*.patch; do
-        git_apply macsl "$(pwd -P)/$mp"
+        git_apply "$tmp" "$(pwd -P)/$mp"
     done
     # The post-check: each macsl patch is in the tree (macsl/ has one patch;
     # with more, they must touch distinct files for this check to hold).
     for mp in "$P"/macsl/0*.patch; do
-        git_apply macsl --check --reverse "$(pwd -P)/$mp" \
-            || { echo "ERROR: macsl/ does not hold $mp"; exit 1; }
+        git_apply "$tmp" --check --reverse "$(pwd -P)/$mp" \
+            || { echo "ERROR: $tmp/ does not hold $mp"; exit 1; }
     done
+    mv "$tmp" macsl
     echo "macsl/ ready at ${MACSL_COMMIT:0:7} with frama-c-patches/macsl/ applied"
 fi

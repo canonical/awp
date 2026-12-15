@@ -1109,7 +1109,7 @@ generation still exits 0, warns on stderr, and leaves the tree staged.
   layer's `tools/` holds nothing else, §4.3.2), `foobar/bin` (the common
   layer's tools, §4.1) and `foobar/.workshop`. An entry of
   `tools/` present in both layers is merged when it is a directory (`bin/`:
-  the C project's `bin/` holds the common tools and the 25 C scripts; the
+  the C project's `bin/` holds the common tools and the 26 C scripts; the
   language layer's file wins on a same-named file) and is the language
   layer's when it is a file. An entry of `tools/` that already exists in
   the target is not overwritten: the program prints
@@ -1509,7 +1509,7 @@ This is where the prose belongs rather than in `auto-wp.py`: it is
 documentation, it is reviewed as documentation, and `write_readme` was two
 thirds English before it moved (162 lines, 110 of them quoted prose).
 
-Tools, nine files in `tools/bin/`, installed by both languages as `bin/`
+Tools, ten files in `tools/bin/` (recounted on 2026-12-15), installed by both languages as `bin/`
 (§3.6: `tools/` directories are merged across layers):
 
 - `rmf-lint.sh`, the structure, coverage and endogeneity linter that is the
@@ -1540,8 +1540,10 @@ Tools, nine files in `tools/bin/`, installed by both languages as `bin/`
   current directory and then `$AUTOWP_PROJECT_DIR`), and the ledger's
   six-column schema is pinned identically in both layers' `time-loop` skill;
 - `cc-lint.sh` and `cc-actor.sh`, the linter of the `cc` driver and its
-  launcher of code-blind sessions (`cc-driver-impl.md` §9 and A.3). They
-  are installed in every project and are inert outside a `cc` campaign;
+  launcher of code-blind sessions (`cc-driver-impl.md` §9 and A.3), and
+  `cc-model-check.sh`, the gate of a Rocq model (`proove-with-rocq.md`
+  §3.5). They are installed in every project and are inert outside a `cc`
+  campaign;
 - `preflight.sh`, the host check run before `workshop launch` (§4.1.1).
 
 `rmf-lint.sh`'s C8 endogeneity tripwire fails on C source artifacts (`.c`/`.h`, `#include`,
@@ -1680,14 +1682,17 @@ permission bits. The layer holds:
   this layer (25 scripts here), `cc-lint.sh` and `cc-actor.sh` in the
   common one (`cc-driver-impl.md` §10.3, §10.4); `preflight.sh`, in the
   common layer since 0.12.0 (§4.1.1), makes 29, and `framac-provers.sh`
-  (§4.2.3), in this layer (26 scripts here), makes 30;
+  (§4.2.3), in this layer (26 scripts here), makes 30, and
+  `cc-model-check.sh`, in the common layer (`proove-with-rocq.md` §3.5),
+  31 (recounted on 2026-12-15: 5 in the common layer, 26 here);
 - `frama-c-patches/`, `framac-gold/` and `no-ceiling.md`, the data the
   scripts and skills read, at the project root as in `use-frama-c`;
 - a `.gitignore`, written for auto-wp: `/framac-src/`, `/macsl/`, `_build/`,
   since 0.2.0 `/.workshop.lock` (§3.7.4), and since then
   `/build_*-analysis/`, the watchdog's runtime files
-  (`/.time-loop-watchdog.{stop,pid,log}`) and the two lines of the `cc`
-  driver (`/*-cc7/repro/transcripts/`, `/*-formal*/.lake/`).
+  (`/.time-loop-watchdog.{stop,pid,log,alert}`), the two lines of the `cc`
+  driver (`/*-cc7/repro/transcripts/`, `/*-formal*/.lake/`) and the working
+  copies of `fetch-sources.sh` (`/framac-src.tmp/`, `/macsl.tmp/`).
 
 The scripts are in `bin/`, not at the root as in `use-frama-c`, so the
 project root stays readable. Every caller in the skills and commands calls
@@ -1706,11 +1711,13 @@ public, so `bin/fetch-sources.sh` downloads them into the project root instead;
 - `framac-src/` (127 MB of source, 1.2 GB once built):
   the release archive `https://www.frama-c.com/download/frama-c-34.0-Selenium.tar.gz`,
   checked against the sha256 `173af10e7f42f3a614b606c8a1c239cc47b769ce15041b25f606a2b8769c0617`
-  computed by auto-wp from one download (opam has no `frama-c.34.0` package
+  computed by auto-wp from two independent downloads (decision D1 of
+  `design/frama-c-34-plan.md`; opam has no `frama-c.34.0` package
   yet; `opam source` is not used anyway: it needs an opam switch, and a
   fresh `opam init --bare` has none), then the patches: `frama-c-patches/apply.sh`
-  (`0001-*`, `0002-*` and, added since, `0008-*` to `0015-*`), `cabs2cil-c23-auto.patch` (with `patch -p0`), the
-  `wp-cbits-bound-lemmas` axioms into
+  (`0001-*`, `0002-*` and, added since, `0008-*` to `0015-*`), `cabs2cil-c23-auto.patch` (with `git apply`, the tree as
+  `GIT_CEILING_DIRECTORIES`), the
+  `wp-cbits-bound-lemmas` axioms (with `patch -F0`) into
   `plugins/wp/share/why3/frama_c_wp/cbits.mlw`, and its
   `Cbits.v.realization` appended to `plugins/wp/share/coqwp/Cbits.v`
   (Frama-C 34.0 moved WP's sources from `src/plugins/wp/` to `plugins/wp/`).
@@ -1724,8 +1731,9 @@ public, so `bin/fetch-sources.sh` downloads them into the project root instead;
   `frama-c-patches/macsl/0001-frama-c-34.0.patch`, its port to Frama-C 34.0.
 
 The script leaves an existing `framac-src/` or `macsl/` as it is, and
-assembles `framac-src/` in a temporary directory, so a failed download leaves
-nothing behind. It needs curl, sha256sum, tar, git, patch and network
+assembles each in a temporary directory (`framac-src.tmp/`, `macsl.tmp/`),
+moved into place only once every patch is checked to be in it, so a failed
+download, patch or check leaves no tree that the next run would keep. It needs curl, sha256sum, tar, git, patch and network
 access, but not opam. Verified 2026-10-28 on 32.1: the archive gave the same
 tree as `opam source frama-c.32.1`. For 34.0 the archive is the tree of tag
 `34.0` without 31 entries of `doc/` (`design/frama-c-34-plan.md` §1.1).
@@ -2312,7 +2320,7 @@ reference for building and using them; the designs are
 
 | SDK | Version | Provides | Listed by |
 |---|---|---|---|
-| `frama-c-sdk` | 34.0 | Frama-C 34.0 built from source with `templates/c/tools/frama-c-patches/` applied, macsl, Why3 1.8, Coq 8.20.1 (pinned, for WP), Alt-Ergo, Z3; `bear` and the C build tools. Wrappers `frama-c`, `frama-c-gui`, `why3`, `alt-ergo`, `z3`, `dune`, `ocamlfind` on `PATH`; `frama-c-sdk-exec <cmd>` for any other command of the switch; `FRAMA_C_SDK_SWITCH`, `FRAMA_C_SDK_MACSL` (the `.cmxs`), `FRAMA_C_SDK_SRC` (the patched sources) | `--c` |
+| `frama-c-sdk` | 34.0 | Frama-C 34.0 built from source with `templates/c/tools/frama-c-patches/` applied, macsl, Why3 1.8, Coq 8.20.1 (pinned, for WP), Alt-Ergo, Z3; `bear` and the C build tools. Wrappers `frama-c`, `why3`, `alt-ergo`, `z3`, `dune`, `ocamlfind` on `PATH`; `frama-c-sdk-exec <cmd>` for any other command of the switch; `FRAMA_C_SDK_SWITCH`, `FRAMA_C_SDK_MACSL` (the `.cmxs`), `FRAMA_C_SDK_SRC` (the patched sources); no `frama-c-gui` (34.0 has no GTK GUI) | `--c` |
 | `rocq` | 9.2.0 | Rocq 9.2.0 and its standard library: `rocq`, `coqc`, `coqtop`, `coqdep` | both |
 | `lean` | 4.35.0 | elan with `leanprover/lean4:v4.35.0`, Lake, ripgrep, lean-lsp-mcp; `~/.elan` and Mathlib's cache kept across refreshes | both |
 | `creusot` | 0.15.0-f15b985 | Creusot at `f15b985` (the commit of §4.3.6), Rust `nightly-2026-08-03`, Creusot's Why3 and why3find, Alt-Ergo, Z3, CVC4, CVC5, the sources `creusot-std` is patched to; `~/.cargo` and `~/.rustup` seeded and kept across refreshes; `CREUSOT_SDK_SRC`, `CREUSOT_SDK_COMMIT` | `--rust` |

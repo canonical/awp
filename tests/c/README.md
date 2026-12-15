@@ -10,7 +10,11 @@ objects and the harness credential.
 |---|---|---|---|---|
 | `install-test.sh` | 2 | `test-c-l2` | minutes | no |
 | `mount-test.sh` | 2 | `test-c-mount-l2` | minutes | no |
+| `preflight-test.sh` | 2 (host) | `test-preflight` | a minute | no |
+| `provers-test.sh` | 2 (workshop) | `test-provers` | minutes | no |
+| `provers-measure.sh` | not a test | none | minutes per unit | no |
 | `provision.sh` | — | `provision-c` | hours | no |
+| `identity-test.sh` | 3 (tool level) | `identity-c` | minutes | no |
 | `smoke-test.sh` | 3 | `smoke-c` | 3–5 h | yes |
 | `gzip-test.sh` | 3 | `smoke-c-gzip`, `smoke-c-gzip-ws` | 96–98 h (`GZIP_HOURS`) | yes (not with `SETUP_ONLY=1`) |
 | `mbed-tls-test.sh` | 3 | `smoke-c-mbedtls`, `smoke-c-mbedtls-ws` | 96 h (default; level 4) | yes (not with `SETUP_ONLY=1`) |
@@ -22,7 +26,7 @@ In a fresh `ubuntu:24.04` container, with its stock `python3` and `git`:
 runs `auto-wp.py --c --harness "$HARNESS" foobar`, checks the README, clones GRUB, and runs
 `auto-wp.py` a second time.
 
-- C2.1 — `auto-wp.py` exits 0 and prints `skills:   23` and `commands: 3`.
+- C2.1 — `auto-wp.py` exits 0 and prints `skills:   28` and `commands: 3`.
 - C2.2 — the in-container block of `foobar/README.md` starts with the lines
   this test runs and ends with `claude --dangerously-skip-permissions` (the
   flag is for the disposable container only; the README says so on the line
@@ -32,6 +36,17 @@ runs `auto-wp.py --c --harness "$HARNESS" foobar`, checks the README, clones GRU
 - C2.4 — `foobar` is a git work tree with no commits, and does not track
   `grub/`.
 - C2.5 — a second run exits 1 and changes nothing in `foobar/`.
+- C2.6 — `--driver fips --level 2`: the fips driver line, its commands and
+  manifest keys.
+- C2.7 — `--driver cc`: the line `driver:   cc (CC:2022 EAL7-ready,
+  simulated)`, `cc.md`, `cc-specs/MANIFEST.tsv`, the push guard and the
+  manifest.
+- C2.8 — `bin/cc-actor.sh sandbox model-author` answers `sandbox: yes` or
+  `sandbox: no (…)` (INFO: which).
+- C2.9 — `--model-language rocq`: the manifest key, the sandbox answer of a
+  Rocq model role and, with a Rocq toolchain, `bin/cc-model-check.sh` on the
+  Rocq twin of the skeleton. (`mount-test.sh` reuses the IDs C2.9 and C2.10
+  for its own checks; `design/tests.md` §5.2 and §5.10.)
 
 It does not install a harness or the toolchain; level 3 covers the rest.
 
@@ -48,6 +63,32 @@ project in a new container with `shift=true`. Not part of `make test-l2`.
   reads the commit; `ubuntu` deletes it again.
 
 `KEEP=1` keeps the container and the project.
+
+## `preflight-test.sh` — level 2, on the host
+
+Runs `bin/preflight.sh` of generated projects against the real LXD,
+Workshop and SDK Store of this host (`design/tests.md` §5.8): PF.1 a `--c`
+project passes, PF.2 a `--rust` project asks the Store for `creusot`, PF.3 a
+base no SDK is built for fails with one `Revision not found` per SDK, PF.4 an
+unknown SDK name fails, PF.5 `--offline` skips the Store. No container, no
+credential; it skips (exit 0) without LXD or Workshop.
+
+## `provers-test.sh` — level 2, in a workshop
+
+`auto-wp.py --provers no-alt-ergo` in the workshop of a generated project,
+with the Frama-C of `frama-c-sdk` (`design/tests.md` §5.9): PV.1 the list is
+`z3,coq` and the SDK still lists Alt-Ergo, PV.2 `tests/e2e/sum.c` proves
+with no goal closed by Alt-Ergo, PV.3 it also proves under `alt-ergo,z3`,
+PV.4 the two mutants do not prove, PV.5 `bin/framac-canary.sh` passes. No
+credential. `provers-measure.sh` is not a test: run in such a workshop, it
+prints the figures of `docs/provers.md`.
+
+## `identity-test.sh` — level 3, tool level
+
+C3.I, in a copy of `autowp-c-base/ready` (`design/tests.md` §5.6): a `--driver
+cc` project's `bin/fetch-sources.sh`, then its `bin/framac-identity.sh`
+against the Frama-C of the base, which must print `34.0 (Selenium)+awp-patches-…`
+without `+UNKNOWN` or `+DIRTY`. No credential.
 
 ## `provision.sh` — base container
 

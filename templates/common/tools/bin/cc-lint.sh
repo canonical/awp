@@ -2563,14 +2563,18 @@ ROCQ_END_RE = re.compile(r"[-+*{}\s]*(Qed|Defined|Admitted|Abort|Save)\b")
 # Instance`, the obligations of `Program` (`Admit Obligations.`, `Next
 # Obligation. Admitted.`), `Let` (an admitted `Let` of a section is a global
 # axiom: seen on 9.2), `Canonical`, `Add` (`Add Morphism … as m. Admitted.`)
-# and `Primitive`. A sentence that starts with one is not read: its file
-# declares nothing and fails (design/proove-with-rocq.md 3.3).
+# `Primitive` and `Derive` (`Derive f SuchThat … As p.` declares `f` and
+# `p`). A sentence that starts with one is not read: its file declares
+# nothing and fails (design/proove-with-rocq.md 3.3).
 ROCQ_UNREAD = ("Time", "Timeout", "Redirect", "Fail", "Succeed", "Instructions", "Optimize", "Profile", "Include",
                "Declare", "Admit", "Next", "Obligation", "Obligations", "Solve", "Final", "Let", "Canonical", "Add",
-               "Primitive", "Load")
+               "Primitive", "Load", "Derive")
 ROCQ_UNREAD_RE = re.compile(ROCQ_PREFIXES + r"(" + "|".join(ROCQ_UNREAD) + r")\b")
 # A sentence that starts a proof: the end of the proof of a theorem before it.
 ROCQ_GOAL_RE = re.compile(ROCQ_PREFIXES + r"Goal\b")
+# The bullets and braces that may start a sentence of a proof (`- exact I.`,
+# `{ split.`); a sentence of the readers' keywords behind them is not read.
+ROCQ_BULLETS_RE = re.compile(r"[-+*{}\s]+")
 # The end of a sentence: a `.` followed by white space or the end of the
 # text, and not the second dot of `..`; or a `...` (`tac...`, the end of a
 # sentence on 9.2) followed by white space. A `.` inside a qualified name
@@ -2771,14 +2775,40 @@ def rocq_decls(code, module):
     `Qed`, before any other declaration or `Goal`. A sentence that is not
     read raises RocqUnread: a sentence of ROCQ_UNREAD, a declaration without
     a name (an unnamed `Instance`), a theorem with a second statement
-    (`Lemma a : A with b : B.`)."""
+    (`Lemma a : A with b : B.`), a declaration, module, section, `Goal` or
+    ROCQ_UNREAD sentence behind a bullet or a brace (`- Axiom foo : False.`),
+    a `Goal` whose proof does not end with `Qed` or `Abort` (`Goal False.
+    Admitted.` is the axiom `Unnamed_thm`)."""
     sents = rocq_sentences(code)
     stack, out = [], []
+    def proof_end(i):
+        """The sentence that ends the proof started before sents[i], or None
+        when a declaration comes first."""
+        for nxt, _ in sents[i:]:
+            if ROCQ_DECL_RE.fullmatch(nxt) or ROCQ_MODULE_RE.fullmatch(nxt) or ROCQ_GOAL_RE.match(nxt) \
+                    or ROCQ_UNREAD_RE.match(nxt):
+                return None
+            if ROCQ_END_RE.match(nxt):
+                return nxt
+        return None
     for i, (sent, at) in enumerate(sents):
         u = ROCQ_UNREAD_RE.match(sent)
         if u:
             raise RocqUnread(f"a sentence that starts with `{u.group(1)}`, which can declare what the reader "
                              f"does not see: {sent[:60]!r}")
+        b = ROCQ_BULLETS_RE.match(sent)
+        if b and b.end() < len(sent):
+            inner = sent[b.end():]
+            if ROCQ_DECL_RE.fullmatch(inner) or ROCQ_MODULE_RE.fullmatch(inner) or ROCQ_GOAL_RE.match(inner) \
+                    or ROCQ_UNREAD_RE.match(inner):
+                raise RocqUnread(f"a declaration behind a bullet or a brace, which the reader does not read: "
+                                 f"{sent[:60]!r}")
+        if ROCQ_GOAL_RE.match(sent):
+            e = proof_end(i + 1)
+            m = ROCQ_END_RE.match(e) if e else None
+            if not m or m.group(1) not in ("Qed", "Abort") or m.end() != len(e):
+                raise RocqUnread(f"a `Goal` whose proof does not end with `Qed` or `Abort`: {sent[:60]!r}")
+            continue
         mm = ROCQ_MODULE_RE.fullmatch(sent)
         if mm:
             k, rest = mm.group(1), mm.group(2)
@@ -2822,14 +2852,9 @@ def rocq_decls(code, module):
             raise RocqUnread(f"a {kw} with a second statement (`with`), one declaration per sentence: {sent[:60]!r}")
         qed = False
         if kw in ROCQ_THM:
-            for nxt, _ in sents[i + 1:]:
-                if ROCQ_DECL_RE.fullmatch(nxt) or ROCQ_MODULE_RE.fullmatch(nxt) or ROCQ_GOAL_RE.match(nxt) \
-                        or ROCQ_UNREAD_RE.match(nxt):
-                    break
-                e = ROCQ_END_RE.match(nxt)
-                if e:
-                    qed = e.group(1) == "Qed" and e.end() == len(nxt)
-                    break
+            e = proof_end(i + 1)
+            m = ROCQ_END_RE.match(e) if e else None
+            qed = bool(m) and m.group(1) == "Qed" and m.end() == len(e)
         out.append((f"{prefix}.{w.group(1)}", kw, qed, base + w.start(1)))
         if kw in ("Record", "Structure", "Class"):
             for f in rocq_fields(rest):

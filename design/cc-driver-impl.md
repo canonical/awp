@@ -790,8 +790,8 @@ identity is established:
 - **The gate fails closed** (exit 1, a message on stderr) with the suffix
   `+UNKNOWN` on stdout when `frama-c` is not found or the installed stamp is
   missing, and `+DIRTY` when the stamp differs from the project's digest or
-  when the lemma `land_le_l`, the marker that `fetch-sources.sh` already
-  checks, is absent from the installed `wp/why3/frama_c_wp/cbits.mlw`. On
+  when the lemma `land_le_l`, one of the axioms of the `cbits.mlw.patch`
+  that `fetch-sources.sh` checks, is absent from the installed `wp/why3/frama_c_wp/cbits.mlw`. On
   `+DIRTY` the message prints both digests and the recovery: regenerate the
   project with the revision of `auto-wp.py` that built the SDK, or rebuild
   Frama-C from the project's own `frama-c-patches/`.

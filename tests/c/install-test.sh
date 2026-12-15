@@ -155,7 +155,7 @@ set -e
 printf '%s\n' "$cc_out" | sed 's/^/    | /'
 if [ "$cc_rc" -ne 0 ]; then
     fail C2.7 "auto-wp.py --driver cc exited $cc_rc"
-elif ! grep -qxF '  driver:   cc (CC:2022 EAL7-ready)' <<<"$cc_out"; then
+elif ! grep -qxF '  driver:   cc (CC:2022 EAL7-ready, simulated)' <<<"$cc_out"; then
     fail C2.7 "output lacks the cc driver line"
 elif ! grep -qxF '  skills:   28' <<<"$cc_out"; then
     fail C2.7 "output lacks 'skills:   28'"

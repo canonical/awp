@@ -411,6 +411,19 @@ an offset in the code is one in the text: `--model-names` prints, for each
 idealization, the line and byte columns of the declaration's name, in the
 form `About` prints them (§3.5).
 
+*Note, 2026-12-15 (final check).* The note above said the reader fails
+closed, but it still skipped a sentence it did not know: a declaration
+behind a bullet or a brace (`- Axiom foo : False.`, `{ Lemma foo …
+Admitted.`), `Derive f SuchThat … As p.` (declares `f` and `p`) and `Goal
+False. Admitted.` (the axiom `Unnamed_thm`). The gate caught each (Rocq's
+`About` and `.glob` file, §3.5), rules C-V1 and C-V6 did not. Now each is
+not read: a sentence whose words after leading bullets and braces start a
+declaration, a module, a section, a `Goal` or a sentence of the list above;
+`Derive` joins that list; a `Goal` whose proof ends otherwise than by `Qed`
+or `Abort` (`Admitted`, `Save foo`, a declaration first). Bullets and
+braces before tactics, and `Goal … Qed.`, are read as before
+(`test_T17_rocq_reader_forms`).
+
 ### 3.4 Axioms, `Admitted`, opaque and transparent proofs
 
 **The allowed set is empty.** `Print Assumptions` on every `[thm]` prints
@@ -651,6 +664,24 @@ place Rocq gives, A2, B (`prf`), C (`ax … Sig x`: the module type), D and
 E (no entry) fail, and A passes, being an `Axiom`; the reader refuses its
 `Time` (`test_real_rocq`). The stand-in rows of `test_each_step_fails_closed`
 hold each of these outputs.
+
+*Note, 2026-12-15 (final check, Rocq 9.2.0 in a workshop).* Two more
+conditions. (1) **One full name, one object.** `theories/A.v` holding
+`Module B. Axiom x : False. End B.` beside `theories/A/B.v` holding `Axiom
+x : False.`: each file compiles alone; a compile that requires both fails
+(`ToyModel.A.B already exists`); `rocqchk` checks both, exits 0 and lists
+`ToyModel.A.B.x` twice. The gate compares names as text, so it no longer
+relies on the failing compile: the layout check refuses a `theories/X.v`
+beside a directory `theories/X/`, and a name listed twice in a `Print
+Assumptions` output or in the `rocqchk` summary fails. (2) **The print
+width.** At its default width (78) 9.2 breaks the `About` lines of a long
+name (`Expands to: Constant⏎            <name>`, `Declared in⏎library …`),
+which the gate refused although the axiom was an idealization. The
+generated `CcModelCheck.v` sets `Set Printing Width 1000000.` (9.2 accepts
+up to 1000000001); at that width `Locate` prints `(shorter name to refer to
+it in current context is …)` on the line of its hit, which the reader of
+`Locate` now accepts too. `test_long_names` (stand-in) and `test_real_rocq`
+(a 98-character name; the layout of (1) and what `rocqchk` prints for it).
 
 For a Lean model the script is not used in version 1: the Lean gate stays
 what it is.

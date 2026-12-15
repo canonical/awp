@@ -59,6 +59,8 @@ uses a model for as long as it runs: start with a few hours.
 - [docs/usage.md](docs/usage.md): costs, the full example, command line options, platforms, drivers
 - [docs/limitations.md](docs/limitations.md): known limitations
 - [docs/glossary.md](docs/glossary.md): Squeeze Loop, ledger, verdict, residue, gates and the other terms
+- [examples/mini-c/](examples/mini-c/): a five-minute walkthrough, one contract, its proof and two mutants
+- [docs/provers.md](docs/provers.md): the provers, `--provers no-alt-ergo` and what it costs
 - [docs/local-inference.md](docs/local-inference.md): OpenCode with a local model
 - [docs/campaign-tests.md](docs/campaign-tests.md): host tests and campaign tests in Workshop
 - [docs/layout.md](docs/layout.md): repository layout, `design/` vs `specs/` vs `cc-specs/`, the specifications

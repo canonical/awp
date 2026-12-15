@@ -83,6 +83,13 @@ under that version.
   inside a string, and fail on a functor or a form they do not read; a
   library root (`Stdlib`, `Corelib`, `Ltac2`, …) is refused as the model's
   root; `rocq dep -sort` takes files of its `-Q` directory only.
+- `cc` driver, after a third independent check of the Rocq model: Rocq, not
+  the reader, says what a declaration is. `bin/cc-model-check.sh` admits an
+  idealization as an axiom only when `About <full name>` places it where the
+  reader's `ideal` line does and the `.glob` file of its own build records
+  an `ax` entry there; the reader names declarations only, and fails closed
+  on a sentence it cannot read (`Time`, `Include`, `Let`, an unnamed
+  `Instance`, a second statement, …).
 
 ### Changed
 
@@ -143,6 +150,15 @@ under that version.
 
 ### Fixed
 
+- Nits of the final checks of the Frama-C 34.0, Rocq and review plans:
+  `bin/fetch-sources.sh` patches `macsl` aside and moves it into place only
+  once checked, applies `cbits.mlw.patch` without fuzz and checks all of it;
+  the Rocq gate refuses a `theories/X.v` beside `theories/X/` and a name
+  listed twice, sets Rocq's print width (long names), and the reader fails
+  closed on bulleted declarations, `Derive` and an admitted `Goal`; C2.7
+  expects the `, simulated` driver line; stale counts, specification lines
+  and "Lean role" wording corrected; the test and contributor docs list the
+  newer targets and `make lint`.
 - **`bin/fetch-sources.sh` stamped an unpatched Frama-C tree** when run at
   the root of a generated project, as the skills say: the project is a git
   repository, and `git apply` run from `framac-src.tmp/` skipped every path
