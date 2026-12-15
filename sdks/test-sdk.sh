@@ -74,8 +74,10 @@ for s in "$@"; do
             out=$(wx 'd=$(mktemp -d) && cd "$d" && printf "/*@ requires n >= 0 && n < 1000;\n    ensures \\\\result == n + 1; */\nint inc(int n) { return n + 1; }\n" > inc.c && frama-c -wp -wp-rte inc.c 2>&1 | grep -E "Proved goals"' 2>&1)
             if grep -qE "Proved goals: +([0-9]+) / \1\b" <<<"$out"; then pass "$s.wp"
             else fail "$s.wp" "$out"; fi
-            out=$(wx 'frama-c -load-module "$FRAMA_C_SDK_MACSL" -version' 2>&1)
-            grep -q "^34\.0" <<<"$out" && pass "$s.macsl" || fail "$s.macsl" "$(tail -2 <<<"$out" | tr '\n' ' ')"
+            # -macsl-list-contexts fails when the module does not load; with
+            # -version, Frama-C 34.0 exits 0 and prints its version anyway.
+            out=$(wx 'frama-c -load-module "$FRAMA_C_SDK_MACSL" -macsl-list-contexts && echo MACSL-OK' 2>&1)
+            grep -q "^MACSL-OK" <<<"$out" && grep -q writing <<<"$out" && pass "$s.macsl" || fail "$s.macsl" "$(tail -2 <<<"$out" | tr '\n' ' ')"
             # The Coq on Frama-C's side must not be on PATH (it is 8.20.1).
             out=$(wx 'command -v coqc || echo none' 2>&1)
             case " $* " in
