@@ -1,6 +1,8 @@
 # Frama-C 34.0 (Selenium): migration plan for the C toolchain
 
-**Status: plan for review, 2026-12-14. Nothing is started.**
+**Status: plan for review, 2026-12-14. Executed on the integration branch
+`frama-c-34` on 2026-12-15 (decisions in §7, execution and what is left in
+§10); the switch to `main` is the maintainer's.**
 
 This document plans the move of auto-wp's C toolchain from Frama-C 32.1
 (Germanium) to Frama-C 34.0 (Selenium). It changes nothing: no patch is
@@ -444,6 +446,12 @@ campaign runs was not checked here.
   ours until then. If opam publishes another value, stop and find out why.
 - Suggested: (b), on the integration branch only; the merge to `main`
   (step 9) requires the comparison if opam has published by then.
+- **Decided 2026-12-15: (b).** The value was checked by two independent
+  downloads (`curl -4` from `www.frama-c.com`, `wget` from `frama-c.com`):
+  both `173af10e…0617`, 9 865 045 bytes. It is pinned in
+  `bin/fetch-sources.sh` with a comment saying it is ours. When
+  `frama-c.34.0` appears in opam-repository, compare its checksum with it
+  (404 on 2026-12-15); if they differ, stop and find out why.
 
 **D2. Store tracks.**
 - (a) Release the current 32.1 revision to `32/stable`, tell the running
@@ -456,6 +464,13 @@ campaign runs was not checked here.
   (one line of `autowp.yaml` each), which is the maintainer's to make.
 - Open under (a): whether new projects name `34/edge` or `latest/edge` in
   `templates/c/workshop/autowp.yaml`.
+- **Decided 2026-12-15: (a), a `32` track** for the 32.1 SDK before 34.0
+  reaches `latest/edge`. Store actions are the maintainer's; the commands,
+  the revisions and the one-line change of each running project are in
+  §10. New projects keep `latest/edge` in `templates/c/workshop/autowp.yaml`
+  (its comment names `32/stable` for projects generated before the move).
+  The switch to `main` is conditional on the track (description of the
+  final pull request).
 
 **D3. The e2e check until `framac/frama-c:34.0` exists.**
 - (a) Keep the 32.1 image until the final image exists. Consequence: for a
@@ -467,6 +482,10 @@ campaign runs was not checked here.
   proves 17 of 17 there.
 - (c) Hold the switch (step 9) until the final image exists.
 - Suggested: (a) on the branch, and step 7 as soon as the image is pushed.
+- **Decided 2026-12-15: (a).** `tests/e2e/run.sh` stays on the 32.1 image
+  until `framac/frama-c:34.0` is published (not on Docker Hub on
+  2026-12-15: newest tag `34.0-beta`). Step 7 is prepared, not applied: §10
+  gives the exact edit. No beta is pinned.
 
 **D4. Patch 0012 and the function-pointer RTE.**
 - (a) Port the translation and add the `wpRTE.ml` hunk that keeps the
@@ -479,6 +498,11 @@ campaign runs was not checked here.
   asked for.
 - Suggested: (a). Losing an RTE class without a visible trace is the worst
   of the three for an evaluation.
+- **Decided 2026-12-15: (a).** 0012 carries a second hunk in
+  `plugins/wp/src/wpRTE.ml` that keeps `-rte-pointer-call`'s flag. Its
+  reproducer is `sdks/frama-c-sdk/tests/cases/patches/p0012.c` (goal
+  generated and proved) with the negative `p0012neg.c` (goal generated,
+  unproved).
 
 **D5. `wp-cbits-bound-lemmas`: six lemmas or seven.**
 `cbits.mlw.patch` adds seven axioms. The README, the upstream draft and
@@ -492,6 +516,13 @@ rewrites the file.
 - (b) Prove the seventh in Coq before the port ships it.
 - (c) Remove it, and measure what the campaigns that used it lose.
 - No suggestion: it depends on which campaigns rely on it.
+- **Decided 2026-12-15: (a).** Seven axioms ported; `land_to_uint32_mask`
+  is recorded as an unproved axiom of the trusted base (the patch README,
+  the upstream draft's counts corrected, `docs/limitations.md`). In a time
+  box its arithmetic content was proved in Coq 8.20.1 over `Z.land` and
+  `Z.modulo` (`wp-cbits-bound-lemmas/land_to_uint32_mask_Z.v`); the link to
+  coqwp's `Cint` definitions is not machine-checked, so it stays in the
+  trusted base.
 
 **D6. The opt-in shift lemma (`lsl_mul_pow2`).**
 - (a) Rework it for 34.0 (a new way to load one Why3 theory per unit).
@@ -503,6 +534,15 @@ rewrites the file.
   regression the directory documents.
 - Suggested: try (a) for a bounded time during step 2; fall back to (b),
   documented.
+- **Decided 2026-12-15: (a), time-boxed to one working day; done well
+  within it.** The 32.1 driver is refused by 34.0. Replacement:
+  `mitigation-1-optin/shift_optin.h` (an ACSL import of `CbitsShift` and
+  `lemma shift_optin: CbitsShift::optin(0);`, `optin` being `true`) with
+  `-wp-library`. The import alone does nothing (WP takes a theory only for
+  a goal that uses one of its symbols); with the lemma the shift goals
+  close (5/7 lean, 8/8 opt-in; a shift-free unit with the opt-in 104/104).
+  The OpenTitan measurements of the directory were not re-run (campaign
+  workspace not in this repository).
 
 **D7. macsl: from which commit.**
 - (a) Port the pinned commit `b7a472e`. Consequence: the smallest change;
@@ -510,6 +550,12 @@ rewrites the file.
 - (b) Port `master` (`d8a8187`). Consequence: new macsl features arrive
   with the version change; two changes at once in the campaigns.
 - Suggested: (a), and move to `master` later, as its own change.
+- **Decided 2026-12-15: (a).** No fork or repository is created: the port
+  is `templates/c/tools/frama-c-patches/macsl/0001-frama-c-34.0.patch`
+  (`git format-patch` of `b7a472e` + the port), which `bin/fetch-sources.sh`
+  applies with `git apply` after the checkout. Besides the renames of §3,
+  34.0 refuses a plug-in name without an uppercase initial (`Macsl`; the
+  options stay `-macsl…`). macsl's own suite: 69 passed, 0 failed on 34.0.
 
 **D8. 32.1 and 34.0 side by side in the repository.**
 - (a) No. An integration branch until step 9; then `main` is 34.0 only,
@@ -520,11 +566,18 @@ rewrites the file.
   option of `auto-wp.py`. Consequence: two patch sets, two identity forms,
   two SDK recipes and every C test twice.
 - Suggested: (a).
+- **Decided 2026-12-15: (a).** One integration branch, `frama-c-34`; each
+  step is a pull request into it, and one final pull request brings it to
+  `main`.
 
 **D9. When to switch.** The port can start now. The switch (step 9) can
 wait for the final Docker image, for opam's checksum, and for the end of
 the Pouch and snapd campaigns, or for none of them given D1, D2 and D3.
 The maintainer sets the condition.
+- **Decided 2026-12-15:** the switch happens when the maintainer merges the
+  final pull request; the agent that did the port never merges into
+  `main`. The final pull request states the conditions (D1 comparison if
+  opam has published, D2 track in place).
 
 ## 8. Not established
 
@@ -555,6 +608,122 @@ The maintainer sets the condition.
 - **Which SDK revision** Pouch and snapd run.
 - **Frama-C's own test suite** on a patched 34.0 tree: not run on 32.1
   either, as far as the patch headers say.
+
+## 10. Execution (2026-12-15)
+
+The steps were done on the integration branch `frama-c-34`, each as a pull
+request into it (D8). The final pull request brings the branch to `main`;
+its description states the conditions of the switch (D9).
+
+| Step | Pull request into `frama-c-34` |
+|---|---|
+| 0 | plan committed as the first commit of the branch |
+| 1 | #30, one SDK regression test per patch |
+| 2 | #34, the patch set ported (D4, D5, D6) |
+| 3 | #36, `fetch-sources.sh` and the identity gate (D1) |
+| 4 | #38, macsl ported, as a patch (D7) |
+| 5 | #40, the SDK recipe; #42, the macsl health check |
+| 6 | #41, scripts, skills and documents |
+| 7 | this section's "Step 7, prepared" (D3) |
+| 8 | the validation, recorded below |
+
+### Dated notes on the plan (2026-12-15)
+
+- **Step 1 went to the integration branch**, not to `main` (D8 as decided).
+- **The unsigned `a & ~a == 0` of the cbits draft is not closed by the
+  patch** on 32.1 nor on 34.0: WP writes `~a` as `to_uint32(lnot a)`,
+  which the trigger of `land_lnot_zero` does not match. The test uses
+  `int`; the draft is corrected.
+- **`apply.sh --check` is cumulative.** 0013 builds on 0008 and 0015 on
+  0013, so a per-patch `git apply --check` on the pristine tree cannot
+  report CLEAN for them (§2.3 asked for CLEAN on each); `--check` now
+  applies the patches in order to a scratch copy.
+- **macsl needed one more change than §3 found**: 34.0 refuses a plug-in
+  name without an uppercase initial (`Macsl`; options unchanged).
+- **A 32.1 Coq script is not replayed by WP 34.0** (§8 "Coq under 34.0"):
+  the goal is renamed `wp` (was `wp_goal`) and the preamble shrank;
+  `-wp-interactive update` keeps the old proof as an "Unused content"
+  comment, from which it is moved by hand. `-wp-prover coq` itself works
+  with Coq 8.20.1 (SDK checks `coq-script`, `coq-and-smt`).
+- **WP 34.0 adds an `exits` goal** for a call of a libc function with an
+  `allocates` clause (`strndup` in the 0014 reproducer); Alt-Ergo and Z3
+  do not prove it at 10 s, on stock and patched 34.0 alike.
+- **`frama-c -load-module X -version` exits 0 on 34.0 when X does not
+  load**: the SDK's health check now loads macsl with
+  `-macsl-list-contexts` (#42).
+- **34.0's `frama-c-gui` builds Ivette** (needs Node): the SDK ships no
+  `frama-c-gui` wrapper and no GTK libraries.
+- **`make test-l2`**: C2.7 fails on `main` as well (it expects the cc
+  driver line without ", simulated"); not a 34.0 matter.
+
+### Step 7, prepared (D3)
+
+Not applied: `framac/frama-c:34.0` is not on Docker Hub (newest tag on
+2026-12-15: `34.0-beta`). When it is pushed:
+
+1. Read its digest: `curl -fsS
+   "https://hub.docker.com/v2/repositories/framac/frama-c/tags/34.0" |
+   python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])'`
+   (or the manifest digest of the registry API, as `fetch_rootfs` reads
+   it).
+2. In `tests/e2e/run.sh`: the comment above `IMAGE_NAME` (`framac/frama-c:34.0`,
+   its manifest), `IMAGE_DIGEST=sha256:<that digest>`, `FRAMAC_VERSION=34.0`,
+   and the note on the image's provers (line `# The image ships Alt-Ergo …`:
+   read them with `frama-c -wp-list-provers` in the image). The
+   `-wp-list-provers || -wp-detect` log line can become `-wp-list-provers`.
+3. In `.github/workflows/e2e.yml` and the e2e rows of `design/tests.md`:
+   "STOCK 32.1" → "STOCK 34.0".
+4. `make e2e` with each engine available; the expected figures are those
+   of the beta (`sum.c` 17/17 on `34.0-beta`), to be checked.
+5. Delete the 32.1 image from `~/.cache/auto-wp/e2e/` once the 34.0 one
+   is unpacked.
+
+### Maintainer actions (none was done by the port)
+
+**D2, the `32` track, before the switch.** The Store revisions of
+`frama-c-sdk` on `latest/edge` on 2026-12-15 (`sdk info frama-c-sdk`,
+`--arch arm64`) are all 32.1, built 2026-12-12:
+
+| Base | amd64 | arm64 |
+|---|---|---|
+| `ubuntu@24.04` | 12 | 14 |
+| `ubuntu@26.04` | 13 | 15 |
+
+Their patch-set stamp is `a346b8572f3f…` (read in a workshop of revision
+12), which is also the digest of `main`'s `frama-c-patches/` and of the
+`frama-c-patches/` of both running campaigns (`~/git/pouch-cc`,
+`~/git/snapd`, read only; snapd's workshop runs revision 10, which has the
+same version and is older). Commands:
+
+```sh
+sdkcraft create-track frama-c-sdk --track 32     # needs a guardrail for "32"
+for r in 12 13 14 15; do sdkcraft release frama-c-sdk "$r" 32/stable,32/edge; done
+sdk info frama-c-sdk                              # 32/stable lists 12 and 13
+sdk info frama-c-sdk --arch arm64                 # 32/stable lists 14 and 15
+```
+
+Then, in each running project, one line of `.workshop/autowp.yaml`
+(`~/git/pouch-cc`, `~/git/snapd`), followed by `workshop refresh` when
+the campaign allows it:
+
+```yaml
+  - name: frama-c-sdk
+    channel: 32/stable        # was latest/edge
+```
+
+**Then the switch:** merge the final pull request; upload the four 34.0
+`.sdk` of the CI run named in it (`bin/download-sdk-from-github.sh
+RUN_ID`, then `sdkcraft upload <file>.sdk --release latest/edge`, and
+`34/edge` if a `34` track is wanted); a release with `CHANGELOG.md`.
+
+**D1:** when `frama-c.34.0` appears in opam-repository, compare its
+`url { checksum }` with `173af10e…0617` (`bin/fetch-sources.sh`).
+
+**Also yours:** a pull request to `canonical/macsl` with
+`frama-c-patches/macsl/0001-frama-c-34.0.patch`; the level 3 gzip run
+(`make smoke-c-gzip-ws`, `GZIP_HOURS=1`); filing the drafts of
+`design/frama-c-upstream/` (step 10: re-run them on 34.0 first; the
+stock-34.0 outputs are in the description of #34).
 
 ## Appendix: how to reproduce the measurements
 
