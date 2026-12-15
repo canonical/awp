@@ -1629,6 +1629,46 @@ class TestCcLint(CcScripts):
                 else:
                     self.assertEqual(self.fails(r), ["C-C0"], r.stdout)
 
+    def test_T17_lean_digests_keep_build_product_names(self):
+        """The build-product rule of a Rocq model applies to a Rocq project
+        only. In a Lean model an X.glob, X.vo or .X.aux beside an X.v is a
+        file like any other: in model-sha256 and in the product-sha256 of a
+        Lean model role's log, as before Rocq models (the digest of A.9)."""
+        P = self.PREFIX
+        def listing(d):
+            rels = sorted((str(p.relative_to(d)) for p in d.rglob("*") if p.is_file() and ".lake" not in p.parts
+                           and str(p.relative_to(d)) != "AUDIT.md"), key=lambda s: s.encode())
+            return hashlib.sha256("".join(f"{self.sha(d / r)}  {r}\n" for r in rels).encode()).hexdigest()
+        prev = self.tmp / "prev-lean"
+        for lang, root in (("lean", self.copy("ldig")), ("rocq", self.rocq_copy("rdig"))):
+            with self.subTest(lang=lang):
+                m = root / f"{P}-formal"
+                d = m / "theories" if lang == "rocq" else m
+                if prev.exists():
+                    shutil.rmtree(prev)
+                shutil.copytree(m, prev)
+                before = listing(m)
+                stem = "Checksum" if lang == "rocq" else "x"
+                for n in (f"{stem}.glob", f"{stem}.vo", f".{stem}.aux"):
+                    (d / n).write_text("product\n")
+                if lang == "lean":
+                    (d / "x.v").write_text("Definition x := 1.\n")
+                a = self.lint(root, "--audit", P, "--model", f"{P}-formal", "--actors",
+                              "model-author-1 model-auditor-1", "--previous", str(prev)).stdout
+                got = re.search(r"(?m)^model-sha256: (\S+)$", a).group(1)
+                if lang == "lean":
+                    self.assertEqual(got, listing(m), "every file of a Lean model is in its digest")
+                    self.assertNotEqual(got, before)
+                else:
+                    self.assertEqual(got, before, "build products are in no digest of a Rocq model")
+                # The log of a model author digests its product the same way.
+                t = self.claude_session(f"dig-{lang}", [])
+                r = self.run_script(CC_LINT, "--barrier-log", "model-author-1", str(root), str(t), str(m),
+                                    "--format", "claude", "--sandbox", "yes", *(("--model-language", "rocq")
+                                                                                if lang == "rocq" else ()),
+                                    cwd=root, env={"CC_PROJECT_ROOT": str(root)})
+                self.assertIn(f"product-sha256: {got}\n", r.stdout, r.stderr)
+
     def test_T17_rocq_readers(self):
         """rocq_code, the declarations, the Require reader and its ALL
         fallback, the C-C10 warning on the author's toolchain."""
@@ -7186,12 +7226,21 @@ sleep 300
         self.assertIn(f"staged-file: {hashlib.sha256((stage / '.mcp.json').read_bytes()).hexdigest()}  .mcp.json", lines)
         # What a session and its builds write: no difference.
         for rel in (".tmp/Check.lean", "model/Toy.lean", "model/sub/New.lean", "model/.lake/build/lib/Toy.olean",
-                    "model/lake-manifest.json", "previous/.lake/build/x"):
+                    "model/lake-manifest.json", "previous/.lake/build/x", "model/x.v", "model/x.glob"):
             self.drop(stage, rel, "theorem t : True := trivial\n")
         r = collect()
         self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, "HELD", ""))
         self.assertEqual(changed(actor), [])
         self.assertTrue((proj / f"{P}-formal.next/sub/New.lean").is_file())
+        # In a Lean project a Rocq build product's name is an ordinary file:
+        # copied out, and in the digest the log records.
+        self.assertTrue((proj / f"{P}-formal.next/x.glob").is_file())
+        log = (repro / f"barrier-log-{actor}.txt").read_text()
+        rels = sorted((str(q.relative_to(proj / f"{P}-formal.next")) for q in (proj / f"{P}-formal.next").rglob("*")
+                       if q.is_file()), key=lambda s: s.encode())
+        want = hashlib.sha256("".join(f"{hashlib.sha256((proj / f'{P}-formal.next' / x).read_bytes()).hexdigest()}"
+                                      f"  {x}\n" for x in rels).encode()).hexdigest()
+        self.assertIn(f"product-sha256: {want}\n", log)
         # The four rows of the audit, each HELD before, and the same class.
         cases = {
             "c-file": (lambda s: self.drop(s, "main.c"), "main.c"),

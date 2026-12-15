@@ -116,7 +116,13 @@ def lc_sorted(xs):
 # the last two. A name of one of these forms is a build product only when
 # X.v is in the same directory; otherwise it is an ordinary file
 # (design/proove-with-rocq.md 3.2). The same rule is in bin/cc-actor.sh.
+# It applies only in a project whose model is in Rocq: in a Lean project an
+# X.glob beside an X.v is a file like any other, and every digest is what it
+# was before Rocq models (test_T17_lean_digests_keep_build_product_names).
 ROCQ_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
+# The model language of the digests: --barrier-log sets it from its
+# --model-language for a model role; otherwise config/auto-wp.json says.
+DIGEST_LANGUAGE = None
 
 def build_product(name, names):
     """True when `name` is a build product of a Rocq source among `names`,
@@ -126,15 +132,16 @@ def build_product(name, names):
 
 def dir_listing(d, skip_audit=True):
     """The sha256sum listing of a directory: regular files, paths relative to
-    it, sorted under LC_ALL=C, without .lake/, the build products of a Rocq
-    source and the top-level AUDIT.md."""
+    it, sorted under LC_ALL=C, without .lake/, the top-level AUDIT.md and,
+    when the model language is rocq, the build products of a Rocq source."""
     rels = []
+    rocq = (DIGEST_LANGUAGE or model_language()) == "rocq"
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if x != ".lake"]
         names = set(files)
         for n in files:
             p = os.path.join(root, n)
-            if os.path.islink(p) or not os.path.isfile(p) or build_product(n, names):
+            if os.path.islink(p) or not os.path.isfile(p) or (rocq and build_product(n, names)):
                 continue
             rel = os.path.relpath(p, d)
             if skip_audit and rel == "AUDIT.md":
@@ -4008,6 +4015,7 @@ def is_outside(path, stage, root):
     return not under(stage)
 
 def barrier_log(argv):
+    global DIGEST_LANGUAGE
     if len(argv) < 4:
         raise Usage("--barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls] [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]")
     actor, stage, transcript, product = argv[:4]
@@ -4052,6 +4060,8 @@ def barrier_log(argv):
     staged_list = "".join(f"{sha256_file(os.path.join(stage, p))}  {p}\n" for p in lc_sorted(staged))
     prod = product if os.path.isabs(product) else os.path.join(stage, product)
     lean = role in MODEL_ROLES
+    if lean:
+        DIGEST_LANGUAGE = lang
     # A Rocq model role has no server (design/proove-with-rocq.md 4.5).
     allowed_mcp = set(mcps) if lean and lang == "lean" else set()
     if fmt == "claude":
