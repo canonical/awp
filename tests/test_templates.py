@@ -5921,6 +5921,17 @@ if mode == "rocq-products":
 if mode == "rocq-stray":
     open("model/theories/stray.vo", "w").write("not a product")
     sys.exit(0)
+if mode.startswith("rocq-write "):
+    # Files a session or its compiles write into the stage; `@path` is a link.
+    for rel in mode.split()[1:]:
+        link = rel.startswith("@")
+        rel = rel.lstrip("@")
+        os.makedirs(os.path.dirname(rel) or ".", exist_ok=True)
+        if link:
+            os.symlink("/etc/hostname", rel)
+        else:
+            open(rel, "w").write("x")
+    sys.exit(0)
 if mode == "edit-model":
     os.makedirs("model", exist_ok=True)
     open("model/New.lean", "w").write("theorem new : True := trivial\n")
@@ -6096,6 +6107,21 @@ esac
                 self.assertEqual("stage-changed:" in rec, changed, rec)
                 if changed:
                     self.assertIn("model/theories/stray.vo", rec)
+        # A Rocq role has no Lake exemption, and a product is the session's
+        # own only beside a source under model/theories/ or
+        # previous/theories/, and only as a regular file (4.7).
+        for files, want in (
+                ("model/.lake/build/x model/lake-manifest.json previous/.lake/x previous/lake-manifest.json",
+                 "model/.lake/build/x model/lake-manifest.json previous/.lake/x previous/lake-manifest.json"),
+                ("model/Notes.v model/Notes.vo model/.Notes.aux", "model/.Notes.aux model/Notes.v model/Notes.vo"),
+                ("previous/theories/Checksum.v previous/theories/Checksum.vo", "previous/theories/Checksum.v"),
+                ("@model/theories/Checksum.glob", "model/theories/Checksum.glob"),
+                (".tmp/Scratch.v .tmp/Scratch.vo model/theories/Checksum.vo", None)):
+            with self.subTest(files=files):
+                r, seen, c = self.run_role(proj, fbin, "claude", "model-auditor", P, mode=f"rocq-write {files}",
+                                           env=e)
+                rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+                self.assertEqual(re.findall(r"(?m)^stage-changed: (.*)$", rec), [want] if want else [], rec)
         # The probe: yes with the switch, no without rocq, no when rocq cannot compile.
         run = lambda *a, path=e["PATH"]: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env={"PATH": path})
         r = run("sandbox", "model-author")

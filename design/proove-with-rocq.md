@@ -279,6 +279,16 @@ the `.v` file it derives from is in the same directory. Build products are:
 A file with a product suffix and no source beside it is an ordinary file: it
 is in the digest, and the positive list of §3.1 fails on it.
 
+*Note, 2026-12-15 (independent check).* The rule is a Rocq project's only:
+in a project whose model is in Lean, an `x.glob` beside an `x.v` is a file
+of the model like any other, in its digest as before Rocq models (the first
+implementation left it out there too; `test_T17_lean_digests_keep_build_product_names`).
+The linter reads the language from `config/auto-wp.json`, and `--barrier-log`
+from its `--model-language` for a model role. In the stage comparison a
+Rocq role has no Lake exemption (`.lake/`, `lake-manifest.json`), and a
+product is the session's own only as a regular file beside its source under
+`model/theories/` or `previous/theories/`.
+
 **Why this matters more than for Lean.** Rocq loads a compiled file without
 re-checking its proofs. A compiled file that is not the product of its
 source would make a false statement look proved. So no build product ever

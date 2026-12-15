@@ -596,7 +596,7 @@ one. Otherwise:
    |---|---|
    | what is under the path the role writes its product to: `answer.md` (screener), `architecture.md` (intent author), `model/` (model author), `audit-body.md` (model auditor), `review.md` (intent reviewer, whose staged `architecture.md` is compared like any input) | it is the session's product. `collect` cannot tell the session's own file from one placed under the same name, and the product has gates of its own: its digest in the log, the auditor, and for `model/` the `instruction` line below. A model author's staged `model/` is its input and its product at once (`staged-model:` tells the two apart) |
    | `.tmp/`, `.exit`, `.exit.tmp` | the scratch directory the prompts name (`TMPDIR` of the session) and the exit status the launcher's wrapper writes |
-   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged | what an allowed `lake build` creates; a staged `lake-manifest.json` that changed is a difference |
+   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged; for the two Rocq roles, in their place, a build product (`X.vo`, `X.glob`, `.X.aux`, a regular file) beside its `X.v` under `model/theories/` or `previous/theories/`, and no Lake name | what an allowed `lake build` or `rocq compile` creates; a staged `lake-manifest.json` that changed is a difference |
 
    So a session that writes a file anywhere else (a note at the top of
    the stage, a file in an auditor's `model/` or `previous/`) is a
@@ -735,10 +735,13 @@ differs, all positive lists:
   the sandbox is `UNVERIFIED` at best, `cap: R-SANDBOX`, never relaxed for
   Rocq (decision D10 of `design/proove-with-rocq.md`).
 - **The stage.** The build products of `rocq compile` (`X.vo`, `X.glob`,
-  `.X.aux` beside `X.v`) under `model/` and `previous/` are the session's
-  own, as `.lake/` is for Lean; a `.vo` with no source beside it is a
-  difference. No build product is ever staged, copied out or counted in a
-  digest.
+  `.X.aux`, regular files beside `X.v`) under `model/theories/` and
+  `previous/theories/` are the session's own, in place of `.lake/` and
+  `lake-manifest.json`, which are differences for a Rocq role; a `.vo`
+  with no source beside it, or a product elsewhere, is a difference. In a
+  project whose model is in Rocq no build product is ever staged, copied
+  out or counted in a digest; in a Lean project the same names are
+  ordinary files.
 - **The record.** The launch record holds `model-language: rocq` and
   `model-tool: <the line of bin/cc-model-check.sh --identity>`; the barrier
   log holds `model-language: rocq` after `sandbox:`. A Lean session's

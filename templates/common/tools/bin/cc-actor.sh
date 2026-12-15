@@ -107,7 +107,9 @@
 # changed or is gone, and a file that start did not stage, are differences,
 # except under the path the role writes its product to (STAGE_OWN) and for
 # what the launcher and an allowed build write (.tmp/, .exit, the .lake/ and
-# lake-manifest.json of model/ and previous/ for a Lean role). On a
+# lake-manifest.json of model/ and previous/ for a Lean role; for a Rocq
+# role the build products beside a source under model/theories/ and
+# previous/theories/, and no Lake name). On a
 # difference a HELD log becomes UNVERIFIED and the launch record gets a
 # `stage-changed:` line that names the files, since the session may have
 # read something else than what was recorded. That line caps the cleanroom
@@ -420,21 +422,29 @@ def stage_changes(role, stage, staged):
     start staged: a staged file that changed or is gone, and a file start
     did not stage. Not compared: what is under the path the role writes its
     product to, what the launcher writes, and what an allowed build creates
-    in model/ and previous/ (.lake/, and lake-manifest.json when it was not
-    staged)."""
+    in model/ and previous/. For a Lean model role that is .lake/, and
+    lake-manifest.json when it was not staged; for a Rocq model role it is
+    the build products of a source (X.vo, X.glob, .X.aux beside X.v, regular
+    files) under model/theories/ and previous/theories/ only, and no Lake
+    name (design/proove-with-rocq.md 3.2, 4.7)."""
     own = STAGE_OWN[role]
     mine = lambda n: n == own or n.startswith(own + "/")
-    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if role in MODEL_ROLES else ())
-    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if role in MODEL_ROLES else set()
+    rocq = rocq_role(role)
+    lake = role in MODEL_ROLES and not rocq
+    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if lake else ())
+    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if lake else set()
     current = stage_listing(stage, skip)
-    if rocq_role(role):
-        # What an allowed `rocq compile` writes beside a source of model/ or
-        # previous/ (never staged: copy_tree leaves build products out).
+    if rocq:
+        # What an allowed `rocq compile` writes beside a source of
+        # model/theories/ or previous/theories/ (never staged: copy_tree
+        # leaves build products out).
         def product(n):
             d, b = os.path.split(n)
-            return n.split("/")[0] in LAKE_DIRS and build_product(b, {os.path.basename(x) for x in current
-                                                                         if os.path.dirname(x) == d})
-        built = built | {n for n in current if n not in staged and product(n)}
+            under = any(d == f"{x}/theories" or d.startswith(f"{x}/theories/") for x in LAKE_DIRS)
+            regular = not current[n].startswith("link:") and current[n] not in ("special", "unreadable")
+            return under and regular and build_product(b, {os.path.basename(x) for x in current
+                                                           if os.path.dirname(x) == d})
+        built = {n for n in current if n not in staged and product(n)}
     changed = [n for n in sorted(staged) if not mine(n) and current.get(n) != staged[n]]
     changed += [n for n in sorted(current) if n not in staged and not mine(n) and n not in built]
     return changed
