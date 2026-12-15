@@ -89,13 +89,17 @@ pipe installers to probe a harness.
     network is a `network` or `tool` line of the barrier log and makes the
     session `NOT-HELD`; a connection opened by code the session runs (a
     build, `lean_run_code`) is not seen by the log. A Rocq model
-    (`--model-language rocq`) has a smaller build-time residual: Rocq 9.2's
-    vernacular has no documented command that runs a process or opens a
-    connection, but a compile can read a file (`Load`) and write one
-    (`Redirect`, extraction), which the sandbox confines
+    (`--model-language rocq`) has a smaller build-time residual: in runs of
+    Rocq 9.2 no command opened a connection, but a compile can read a file
+    (`Load`), write one (`Redirect`, `Print Universes`, extraction), start
+    the OCaml compiler (`Extraction TestCompile`) and load an OCaml library
+    of the switch (`Declare ML Module`; from a directory of `OCAMLPATH` such
+    a library ran a process, and no session gets that variable). The
+    sandbox confines each of them
     (`test_T22_rocq_compile_time_code_in_the_sandbox`, run in a workshop on
-    2026-12-15). The sandbox and the cap `R-SANDBOX` stay the same for both
-    languages (`design/proove-with-rocq.md` §4.3, decision D10).
+    2026-12-15; the reference manual was not read for this). The sandbox and
+    the cap `R-SANDBOX` stay the same for both languages
+    (`design/proove-with-rocq.md` §4.3, decision D10).
 
   Closing the gap needs the sandbox to run without a network
   (`--unshare-net`) and to reach only the model provider's API through a

@@ -722,18 +722,42 @@ differs, all positive lists:
   the global context`; without it the sandbox is `sandbox: no (<reason>)`.
   Verified in a workshop on 2026-12-15 (bubblewrap 0.9.0, Rocq 9.2.0): the
   probe passes, and a file that `Load`s a file outside the stage reads it
-  without the sandbox and does not find it in it.
+  without the sandbox and does not find it in it. With that environment
+  (no `XDG_DATA_DIRS`) a compile in the sandbox looks for libraries in the
+  switch's `user-contrib` and `share/coq` and in `$HOME/.local/share/coq`
+  (an empty `HOME` in memory), and not in `/usr/share/coq` or
+  `/usr/local/share/coq` (seen with `strace`); a `XDG_DATA_DIRS` would add
+  `<dir>/coq` for each of its directories, which is why it is never passed.
 - **Without the sandbox** Rocq loads its start-up files under `HOME`:
   `~/.config/coq/coqrc`, `~/.config/coq/coqrc.9.2`, `~/.coqrc`,
   `~/.coqrc.9.2` (an rcfile that `rocq compile` loads: seen) and
   `~/.local/share/coq` (a library directory on the load path). They are
   recorded like the user files of the harness (`user-file:`, cap
   `R-USERFILES`).
-- **What a compile runs.** Rocq 9.2 has no documented command that runs a
-  process or opens a connection, but `Load` reads a file and `Redirect` and
-  extraction write one. So the rule is that of Lean: a model role without
-  the sandbox is `UNVERIFIED` at best, `cap: R-SANDBOX`, never relaxed for
-  Rocq (decision D10 of `design/proove-with-rocq.md`).
+- **What a compile runs.** Seen on Rocq 9.2.0 in a workshop on 2026-12-15
+  (`strace` of `rocq compile`; the rows of
+  `test_T22_rocq_compile_time_code_in_the_sandbox`), and not read from the
+  reference manual:
+
+  | Command | What it does | In the sandbox |
+  |---|---|---|
+  | `Load "<path>"` | reads a file as vernacular | a path outside the stage is not found |
+  | `Redirect "<path>" …`, `Print Universes "<path>"`, `Extraction "<path>" …` | write a file | a path outside the stage is not written |
+  | `Separate Extraction`, `Extraction Library` | write `.ml` files in the directory of the compile | in the stage: a difference at `collect` |
+  | `Extraction TestCompile` | **starts a process**: the switch's `ocamlfind ocamlc` compiles the extracted text in `TMPDIR` (the code is compiled, not run) | runs in the sandbox, with what it shows |
+  | `Declare ML Module "<package>"` | loads an OCaml library and runs its initialisation, found by findlib in the switch or in a directory of `OCAMLPATH` (a library put there ran a process: seen) | the switch only: no session, and not `bin/cc-model-check.sh`, gets `OCAMLPATH`, and no shape adds a directory (`-I` is refused) |
+  | `psatz` | looks for the `csdp` program on `PATH` and would start it (through the switch's `csdpcert`); writes `.csdp.cache` in the directory of the compile | `csdp` is not installed: the tactic fails |
+  | `nia` | writes `.nia.cache` in the directory of the compile | in the stage: a difference at `collect` |
+  | `native_compute` | falls back to `vm_compute` (disabled when the switch was built): no compiler | — |
+  | `Drop` | refused by `rocq compile` (a syntax error) | — |
+  | `Timeout` | bounds the time of a command; runs nothing | — |
+
+  No command was seen to open a connection. So the rule is that of Lean: a
+  model role without the sandbox is `UNVERIFIED` at best, `cap:
+  R-SANDBOX`, never relaxed for Rocq (decision D10 of
+  `design/proove-with-rocq.md`). The prompts forbid every command of the
+  table but the tactics, and say that `nia` and `psatz` leave a file in
+  the stage.
 - **The stage.** The build products of `rocq compile` (`X.vo`, `X.glob`,
   `.X.aux`, regular files beside `X.v`) under `model/theories/` and
   `previous/theories/` are the session's own, in place of `.lake/` and

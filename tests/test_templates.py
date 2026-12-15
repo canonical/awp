@@ -7850,7 +7850,9 @@ cat <<'CC_TRANSCRIPT_END'
         stage, then runs the allowed `rocq compile .tmp/Peek.v`. Without the
         sandbox the compile reads the file and prints it (the log is capped:
         UNVERIFIED); in the sandbox the file does not exist and the log is
-        HELD. A real Rocq (CC_TEST_ROCQ, or rocq on PATH) and a bwrap that
+        HELD. The same for the files Redirect, Print Universes and
+        Extraction write outside the stage; and in both cases the commands
+        that start or load a program are harmless or refused (rows). A real Rocq (CC_TEST_ROCQ, or rocq on PATH) and a bwrap that
         can create a namespace are asked for by name."""
         rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
         if not rocq or not os.access(rocq, os.X_OK):
@@ -7876,15 +7878,43 @@ cat <<'CC_TRANSCRIPT_END'
               {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}},
               {"type": "result", "subtype": "success", "permission_denials": []}]
         transcript = "".join(json.dumps(x) + "\n" for x in ev)
+        # The other commands of 9.2 that act outside the vernacular (finding
+        # of 2026-12-15, each run in a workshop): files written by Redirect,
+        # Print Universes and Extraction; the OCaml compiler started by
+        # Extraction TestCompile; an OCaml library loaded by Declare ML
+        # Module, from OCAMLPATH, which the launcher never passes; Drop,
+        # which a compile refuses; Timeout, which runs nothing; psatz, which
+        # looks for the csdp program. Each is compiled from .tmp/, so that
+        # what Separate Extraction, nia and psatz write in the directory of
+        # the compile stays out of the stage comparison.
+        (other / "plug").mkdir()
+        (other / "plug/META").write_text('version = "1"\nplugin(native) = "plug.cmxs"\n')
+        rows = {
+            "Redirect": f'Redirect "{other}/red" Check 1.\n',
+            "Universes": f'Print Universes "{other}/univ.dot".\n',
+            "ExtractFile": 'From Stdlib Require Extraction.\nDefinition two := 1 + 1.\nSeparate Extraction two.\n'
+                           f'Extraction "{other}/two.ml" two.\n',
+            "TestCompile": "From Stdlib Require Extraction.\nDefinition two := 1 + 1.\nExtraction TestCompile two.\n",
+            "MlModule": 'Declare ML Module "plug".\n',
+            "Drop": "Drop.\n",
+            "Timeout": "Timeout 5 Check 1.\n",
+            "Psatz": "From Stdlib Require Import ZArith Psatz.\nOpen Scope Z_scope.\n"
+                     "Goal forall x : Z, x * x >= 0. Proof. intros. psatz Z 2. Qed.\n",
+        }
+        files = "".join(f"cat > .tmp/{n}.v <<'CC_ROW_END'\n{v}CC_ROW_END\n"
+                        f"(cd .tmp && rocq compile {n}.v) > .tmp/{n}.out 2>&1\n" for n, v in rows.items())
         (fbin / "claude").write_text(f"""#!/bin/sh
 cat > .tmp/Peek.v <<'CC_PEEK_END'
 {peek}CC_PEEK_END
 rocq compile .tmp/Peek.v > .tmp/build.out 2>&1
+{files}command -v csdp > .tmp/csdp.out 2>&1
 mkdir -p model
 cat <<'CC_TRANSCRIPT_END'
 {transcript}CC_TRANSCRIPT_END
 """)
-        e = {"PATH": f"{fbin}:{Path(rocq).parent}:/usr/bin:/bin", "TMPDIR": str(self.stages), "LANG": "C.UTF-8"}
+        e = {"PATH": f"{fbin}:{Path(rocq).parent}:/usr/bin:/bin", "TMPDIR": str(self.stages), "LANG": "C.UTF-8",
+             "OCAMLPATH": str(other)}
+        written = ("red.out", "univ.dot", "two.ml")
         repro = proj / f"{P}-cc7/repro"
         def session(bwrap_mode):
             r = self.run_script(proj / "bin/cc-actor.sh", "start", "model-author", P, "--no-model", cwd=proj,
@@ -7897,20 +7927,44 @@ cat <<'CC_TRANSCRIPT_END'
             rec = (repro / f"launch-{actor}.txt").read_text()
             stage = Path(re.search(r"(?m)^stage: (.*)$", rec).group(1))
             out = (stage / ".tmp/build.out").read_text()
+            outs = {n: (stage / f".tmp/{n}.out").read_text() for n in list(rows) + ["csdp"]}
+            outs["files"] = sorted(p.name for p in (stage / ".tmp").iterdir())
             c = self.run_script(proj / "bin/cc-actor.sh", "collect", actor, P, cwd=proj, env=e,
                                 bwrap=bwrap_mode)
-            return rec, out, c, (repro / f"barrier-log-{actor}.txt").read_text()
+            return rec, out, outs, c, (repro / f"barrier-log-{actor}.txt").read_text()
+        def common(outs):
+            # Neither with nor without the sandbox: the launcher's empty
+            # environment has no OCAMLPATH, a compile refuses Drop, Timeout
+            # runs nothing, and there is no csdp for psatz to start.
+            self.assertIn("Findlib error: plug not found", outs["MlModule"])
+            self.assertIn("Syntax error: illegal begin of vernac", outs["Drop"])
+            self.assertIn("1\n     : nat", outs["Timeout"])
+            self.assertIn('the "csdp" binary is not present in the search path', outs["Psatz"])
+            self.assertEqual(outs["csdp"], "")
+            # The compiler that TestCompile starts is the switch's, in the
+            # session's file system.
+            self.assertIn("Extracted code successfully compiled", outs["TestCompile"], outs["TestCompile"])
+            # Separate Extraction writes beside the compile, psatz its cache.
+            self.assertIn("ExtractFile.ml", outs["files"])
+            self.assertIn(".csdp.cache", outs["files"])
         self.bwrap_ctl.write_text("fail")
-        rec, out, c, log = session("stub")
+        rec, out, outs, c, log = session("stub")
         self.assertRegex(rec, r"(?m)^sandbox: no \(")
         self.assertIn("other_secret = 42", out, "rocq compile did not Load the file outside")
         self.assertIn("cap: R-SANDBOX", log)
-        rec, out, c, log = session("real")
+        common(outs)
+        for n in written:
+            self.assertTrue((other / n).is_file(), f"{n} was not written outside the stage without the sandbox")
+            (other / n).unlink()
+        rec, out, outs, c, log = session("real")
         self.assertRegex(rec, r"(?m)^sandbox: yes$")
         self.assertRegex(rec, r"(?m)^model-language: rocq$")
         self.assertNotIn("other_secret = 42", out)
         self.assertIn("secret.v", out, out)
         self.assertIn("sandbox: yes\nmodel-language: rocq\nresult: HELD\n", log)
+        common(outs)
+        for n in written:
+            self.assertFalse((other / n).exists(), f"{n} was written outside the stage from the sandbox")
 
 
 def pwd_name():

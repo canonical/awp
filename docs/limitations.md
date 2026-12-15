@@ -65,8 +65,12 @@ the [README](../README.md).
   requirements on Coq in CC evaluations were not read
   ([`design/proove-with-rocq.md`](../design/proove-with-rocq.md) §8.3).
   The Lean limits above that name `lake`, `lean-lsp` or the Lean captures
-  are Lean's only; a Rocq compile can read a file (`Load`) and write one
-  (`Redirect`, extraction), which the sandbox confines, and has no
-  documented command that opens a connection.
+  are Lean's only. A Rocq compile can read a file (`Load`), write one
+  (`Redirect`, `Print Universes`, extraction), start the OCaml compiler
+  (`Extraction TestCompile`) and load an OCaml library of its switch
+  (`Declare ML Module`); the sandbox confines each, and in the runs no
+  command opened a connection (the reference manual was not read for
+  this). A proof by `nia` or `psatz` writes a cache file into the stage,
+  which leaves the session `UNVERIFIED`.
 - **Only [level](glossary.md#test-levels) 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
   token ([`design/tests.md`](../design/tests.md)).

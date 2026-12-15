@@ -560,6 +560,14 @@ which the 9.2 binaries read. The start-up files under `HOME`, found with
 seen) and the library directory `~/.local/share/coq`; they are recorded like
 the harness's user files when there is no sandbox (`ROCQ_USER_FILES`).
 
+*Note, 2026-12-15 (independent check, `strace` of `rocq compile` in the real
+sandbox of a session).* With the launcher's environment, which has no
+`XDG_DATA_DIRS`, Rocq looks for libraries in the switch's `user-contrib`
+and `share/coq` and in `$HOME/.local/share/coq` (the empty `HOME` in
+memory), and not in `/usr/share/coq` or `/usr/local/share/coq`, which the
+read-only `/usr` would show. A `XDG_DATA_DIRS` adds `<dir>/coq` for each of
+its directories: it is in `ROCQ_NEVER_PASSED`.
+
 ### 4.2 The allowed shell shapes
 
 The shell runs in the stage. These shapes replace `lake …` and `lean …`
@@ -646,6 +654,28 @@ the sandbox. `Add LoadPath`, `Add Rec LoadPath` and `Add ML Path` are no
 longer commands. No command that runs a process or opens a connection was
 found; the reference manual was not read for this (§8.3). `R-SANDBOX` stays
 (D10).
+
+*Note, 2026-12-15 (independent check; corrects the note above).* There are
+commands that start or load a program. `Extraction TestCompile` starts the
+switch's `ocamlfind ocamlc` on the extracted text, in `TMPDIR` (the code is
+compiled, not run). `Declare ML Module "<package>"` loads an OCaml library
+of the switch and runs its initialisation; from a directory named by
+`OCAMLPATH` a library put there ran a process, and no session gets that
+variable (nor, now, `bin/cc-model-check.sh`), and no shape adds a directory.
+`psatz` looks for `csdp` on `PATH` and would start it through the switch's
+`csdpcert`; `csdp` is not installed. Files are also written by `Print
+Universes "<path>"`, and in the directory of the compile by `Separate
+Extraction`, `Extraction Library`, `nia` (`.nia.cache`) and `psatz`
+(`.csdp.cache`); from the stage root these are differences at `collect`.
+`native_compute` falls back to `vm_compute`, `Drop` is a syntax error in a
+compile, `Timeout` runs nothing. No command opened a connection (`strace`).
+Each is a row of `test_T22_rocq_compile_time_code_in_the_sandbox`, run in a
+workshop: in the sandbox the files outside the stage are neither read nor
+written, the compiler that `TestCompile` starts runs inside it, and the
+library of `OCAMLPATH` is not found. `barrier.md` (*A Rocq model role*),
+`SECURITY.md` and `docs/limitations.md` say so instead of "no documented
+command that runs a process"; the prompts forbid the commands and say what
+`nia` and `psatz` leave.
 
 ### 4.4 Feedback without a server
 
@@ -1366,7 +1396,7 @@ bubblewrap 0.9.0; each is a dated note above.
 
 | Item | Status |
 |---|---|
-| A vernacular command that runs a process or opens a connection | none found in a run; `Load` reads a file, `Redirect` and extraction write one, `Add LoadPath`/`Add ML Path` are gone; the reference manual was not read. Inside the sandbox a `Load` outside the stage fails (§4.3) |
+| A vernacular command that runs a process or opens a connection | corrected by the independent check: `Extraction TestCompile` starts the OCaml compiler, `Declare ML Module` loads an OCaml library (from `OCAMLPATH`, never passed, one ran a process), `psatz` would start `csdp` (not installed); none opened a connection. `Load` reads a file; `Redirect`, `Print Universes` and extraction write one; `Add LoadPath`/`Add ML Path` are gone; the reference manual was not read. Each is confined by the sandbox or refused (§4.3) |
 | Build products of `rocq compile` | settled: `X.vo`, `X.glob`, `.X.aux`; a failed compile leaves the last two (§3.2) |
 | `rocq compile` in the launcher's empty environment with the recreated `/opt/rocq` link | settled: it works, in and out of the sandbox (§4.1) |
 | `-Q` on 9.2 | settled: works (§3.1) |
