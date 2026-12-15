@@ -1485,6 +1485,22 @@ until written in full, and the gate admits an axiom only by that full name,
 declared by an assumption keyword. A `<Root>` of a library of the switch
 (`Corelib`, `Stdlib`, `Ltac2`, `Coq`, `Rocq`, `Top`) is refused.
 
+*Note, 2026-12-15: after the third independent check*
+([`proove-with-rocq.md`](proove-with-rocq.md) §3.3, §3.5). The reader
+fails closed on what it used to skip: a sentence that starts with a control
+prefix (`Time`, `Timeout`, `Redirect`, `Fail`, `Succeed`, `Instructions`,
+`Optimize`, `Profile`), `Include`, `Declare`, an obligation command, `Let`,
+`Canonical`, `Add`, `Primitive` or `Load`, an `Instance` without a name and
+a theorem with a second statement make the file declare nothing. A
+`Variable`, `Hypothesis` or `Context` of a section has the keyword
+`discharged`, another assumption of a section `in-section`, one of a module
+type `module-type`: none is an axiom an idealization admits. The `ideal`
+row of `--model-names` ends with the place of the name
+(`<file>:<line>:<a>-<b>`, in bytes, as `About` prints it), and the gate
+admits an axiom only when Rocq confirms it there: `About` places the
+constant at that name, and the `.glob` file of its build records an `ax`
+there.
+
 ### 9.6 Pilot and canaries
 
 The known-good fixture is `cc7-sl/references/skeleton/`: a miniature project
@@ -1606,9 +1622,9 @@ The `frama-c-sdk` SDK is rebuilt and published after these changes
 | skills in a Rust project (specified / installed while `creusot-launch` is pending) | 19 / 18 | 22 / 21 |
 | command files in `templates/c/commands/` | 4 | 5 |
 | commands in a C project | 3 | 3 |
-| `*.sh` in `templates/common/tools/bin/` | 1 | 3 (4 with `cc-model-check.sh`, 2026-12-15) |
-| `*.sh` in `templates/c/tools/bin/` | 22 | 25 |
-| `*.sh` in the `bin/` of a C project | 23 | 28 (29 with `cc-model-check.sh`, 2026-12-15) |
+| `*.sh` in `templates/common/tools/bin/` | 1 | 3 (recounted on 2026-12-15: 5, the driver's `cc-actor.sh`, `cc-lint.sh`, `cc-model-check.sh`, with `rmf-lint.sh` and `preflight.sh`, added since) |
+| `*.sh` in `templates/c/tools/bin/` | 22 | 25 (recounted on 2026-12-15: 26, with `framac-provers.sh`, added since) |
+| `*.sh` in the `bin/` of a C project | 23 | 28 (recounted on 2026-12-15: 31, the 5 common and the 26 of the C layer) |
 | scripts of the driver | — | 5 (6 with `cc-model-check.sh`, 2026-12-15) |
 | rules of `bin/cc-lint.sh` | — | 43: C-C0 to C-C19 (20), C-O0 to C-O5 (6), C-B0 to C-B7 (8), C-V0 to C-V8 (9) |
 | modes of `bin/cc-lint.sh` | — | 4 lint modes, 6 printers (7 with `--model-names`, 2026-12-15) |

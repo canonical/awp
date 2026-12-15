@@ -26,11 +26,18 @@
 #      IDEALIZATIONS.md, resolved by --model-names to the one declaration of
 #      the model it names (a span that names two is a layout error), and an
 #      axiom is accepted only when its full name is that declaration, declared
-#      by an assumption keyword (Parameter, Axiom, …); or one of the four
-#      logical axioms of the standard library by its full name (decision D5).
-#      `Locate <span>` must find no object of the model but that declaration:
-#      Rocq's own reading of the span, beside the linter's. Any other output
-#      fails.
+#      by an assumption keyword (Parameter, Axiom, …) outside any section and
+#      module type, and Rocq confirms it: `About <full name>` places the
+#      constant at the name of that declaration (`Declared in library <file's
+#      module>, line <l>, characters <a>-<b>`, the place the reader gives),
+#      and the .glob file the build wrote records the declaration there with
+#      the kind `ax` (Axiom, Parameter, Conjecture: an admitted lemma is
+#      `prf`, an admitted definition or Goal `def`, an instance `inst`, a
+#      section variable or an admitted Let `var`, a module type's parameter
+#      is placed in the module type). Or one of the four logical axioms of
+#      the standard library by its full name (decision D5). `Locate <span>`
+#      must find no object of the model but that declaration: Rocq's own
+#      reading of the span, beside the linter's. Any other output fails.
 #   4. rocqchk: `rocqchk -silent -o -Q theories <Root>` on every module exits
 #      0, the axioms of its context summary (on stderr, full names) are
 #      idealizations as in step 3, and its other lists are empty (no
@@ -59,10 +66,18 @@ LOGICAL = {"Stdlib.Logic.Classical_Prop.classic",
            "Stdlib.Logic.PropExtensionality.propositional_extensionality",
            "Stdlib.Logic.ProofIrrelevance.proof_irrelevance"}
 NAME = r"[A-Za-z_][\w'.]*"
-# The keywords of a declaration that is an axiom when it is not discharged by
-# a section: the only ones whose declaration an idealization may admit.
+# The keywords the reader gives a declaration that is an axiom of the model
+# (outside any section and module type, where it gives `discharged`,
+# `in-section` or `module-type`): the only ones whose declaration an
+# idealization may admit.
 ASSUMPTION = {"Parameter", "Parameters", "Axiom", "Axioms", "Conjecture", "Conjectures", "Variable",
               "Variables", "Hypothesis", "Hypotheses", "Context"}
+# What `About <full name>` prints on 9.2 for an assumption, line by line,
+# after `<name> :`, its type and a blank line (a theorem or a definition also
+# has `<name> is opaque|transparent`, which is not one of them).
+ABOUT_LINE = re.compile(r"\S+ is (?:not )?universe polymorphic|Arguments \S+.*|Expands to: Constant \S+|"
+                        r"Declared in library \S+, line \d+, characters \d+-\d+")
+PLACE = re.compile(r"(theories/(?:[A-Za-z0-9_][A-Za-z0-9_']*/)*[A-Za-z0-9_][A-Za-z0-9_']*\.v):(\d+):(\d+)-(\d+)")
 # What `Locate <name>` prints on 9.2, line by line.
 LOCATE_HIT = re.compile(r"(Constant|Inductive|Constructor|Notation|Abbreviation|Ltac2?|Module Type|Module) (\S+)")
 LOCATE_OTHER = re.compile(r"  \(shorter name to refer to it in current context is \S+\)|No object of (?:basename|suffix) \S+")
@@ -121,12 +136,54 @@ def identity():
                    if re.fullmatch(r"rocq-stdlib\.\d+(?:\.\d+)+", n))
     return f"Rocq {rv} (OCaml {ov}) rocq-stdlib {found[-1] if len(found) == 1 else 'unknown'}"
 
-def allowed_name(p, ideal):
+def allowed_name(p, ideal, confirmed):
     """Whether the axiom `p`, a full name, is an idealization: the
     declaration of the model a span of IDEALIZATIONS.md resolves to, by an
-    assumption keyword, or a logical axiom a span names in full."""
+    assumption keyword, that Rocq confirmed (confirm_axiom), or a logical
+    axiom a span names in full."""
     kw = ideal.get(p)
-    return kw in ASSUMPTION or (kw == "logical" and p in LOGICAL)
+    return (kw in ASSUMPTION and p in confirmed) or (kw == "logical" and p in LOGICAL)
+
+def confirm_axiom(full, place, root, about, tmp):
+    """None when Rocq says that `full` is an axiom declared where the reader
+    places it: `About` (on 9.2) places the constant `full` in the library of
+    the reader's file, at the reader's line and byte columns, and the .glob
+    file of that compile records there a declaration of kind `ax` of the
+    last component of `full`, in the module path between the file's module
+    and that component. Else why not."""
+    m = PLACE.fullmatch(place)
+    if not m:
+        return f"no place of its declaration ({place})"
+    rel, line, a, b = m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4))
+    lib = ".".join([root] + rel[len("theories/"):-2].split("/"))
+    lines = about.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    # `<full name> :` and its type, on one or more lines, up to a blank line.
+    if not lines or not lines[0].startswith(full + " :") or "" not in lines:
+        return f"an output of About that is not known: {tail(about, 2)!r}"
+    rest = lines[lines.index("") + 1:]
+    for l in rest:
+        if not ABOUT_LINE.fullmatch(l):
+            return f"an output of About that is not known: {l[:120]!r}"
+    want = [f"Expands to: Constant {full}", f"Declared in library {lib}, line {line}, characters {a}-{b}"]
+    got = [l for l in rest if l.startswith(("Expands to:", "Declared in library"))]
+    if got != want:
+        return f"About places it elsewhere: {' | '.join(got) or 'nowhere'}"
+    try:
+        src = open(os.path.join(tmp, rel), "rb").read()
+        glob = open(os.path.join(tmp, rel[:-2] + ".glob"), encoding="utf-8", errors="replace").read()
+    except OSError:
+        return "no .glob file of its module"
+    bol = sum(len(x) + 1 for x in src.split(b"\n")[:line - 1])
+    span = f"{bol + a}:{bol + b - 1}"
+    mid = full[len(lib) + 1:].rsplit(".", 1)
+    path, short = (mid[0], mid[1]) if len(mid) == 2 else ("<>", mid[0])
+    found = [g.split() for g in glob.split("\n") if len(g.split()) == 4 and g.split()[1] == span]
+    if found != [["ax", span, path, short]]:
+        return (f"the .glob file records {' | '.join(' '.join(f) for f in found) or 'nothing'} at bytes {span}, "
+                f"not `ax {span} {path} {short}` (an Axiom, Parameter or Conjecture)")
+    return None
 
 def read_locate(text, root, want):
     """None when `Locate` found no object of the model other than `want`;
@@ -143,7 +200,7 @@ def read_locate(text, root, want):
     other = sorted(h for h in hits if h.startswith(root + ".") and h != want)
     return f"also names {' '.join(other)}" if other else None
 
-def read_assumptions(text, ideal):
+def read_assumptions(text, ideal, confirmed):
     """None when the output of one Print Assumptions is the closed line or
     an Axioms: list of idealizations; else why not."""
     if text == "Closed under the global context\n":
@@ -162,10 +219,10 @@ def read_assumptions(text, ideal):
             return f"an output that is not known: {l[:120]!r}"
     if not names:
         return "an Axioms: list with no name"
-    bad = [n for n in names if not allowed_name(n, ideal)]
-    return f"rests on {' '.join(bad)}, which IDEALIZATIONS.md does not name" if bad else None
+    bad = [n for n in names if not allowed_name(n, ideal, confirmed)]
+    return f"rests on {' '.join(bad)}, which IDEALIZATIONS.md does not name as an axiom Rocq confirms" if bad else None
 
-def read_rocqchk(text, ideal):
+def read_rocqchk(text, ideal, confirmed):
     """(why the summary is refused or None, the axioms it lists)."""
     lines = text.split("\n")
     try:
@@ -198,7 +255,7 @@ def read_rocqchk(text, ideal):
         if items[k]:
             return f"{k} {' '.join(items[k])}", []
     axioms = items["Axioms:"]
-    bad = [n for n in axioms if not allowed_name(n, ideal)]
+    bad = [n for n in axioms if not allowed_name(n, ideal, confirmed)]
     if bad:
         return f"axioms that are not idealizations: {' '.join(bad)}", axioms
     return None, axioms
@@ -244,18 +301,25 @@ def check(model):
         line("MODEL-CHECK FAIL")
         sys.exit(1)
     info = [l.split(" ", 1) for l in names.stdout.strip().split("\n") if " " in l]
+    # Exit 1 is the printer's answer only with an error line: a crash of the
+    # linter (a Python traceback, exit 1) is not a model without errors.
+    if names.returncode == 1 and not any(k == "error" for k, _ in info):
+        line(f"layout: FAIL bin/cc-lint.sh --model-names failed: {tail(names.stderr)}")
+        line("MODEL-CHECK FAIL")
+        sys.exit(1)
     root = next(v for k, v in info if k == "root")
     thms = [v for k, v in info if k == "thm"]
-    # ideal <full name> <keyword> <span as written>
+    # ideal <full name> <keyword> <span as written> <place>
     ideal_rows = [v.split() for k, v in info if k == "ideal"]
     # Every name goes into a .v file the gate compiles: only qualified names.
     qualid = re.compile(r"[A-Za-z_][\w']*(?:\.[A-Za-z_][\w']*)*")
-    if any(len(r) != 3 or not qualid.fullmatch(r[0]) or not qualid.fullmatch(r[2]) for r in ideal_rows) or \
+    if any(len(r) != 4 or not qualid.fullmatch(r[0]) or not qualid.fullmatch(r[2]) or
+           not (r[3] == "-" or PLACE.fullmatch(r[3])) for r in ideal_rows) or \
             not all(qualid.fullmatch(q) for q in thms):
         line("layout: FAIL bin/cc-lint.sh --model-names printed a name that is not read")
         line("MODEL-CHECK FAIL")
         sys.exit(1)
-    ideal = {q: kw for q, kw, _ in ideal_rows}
+    ideal = {q: kw for q, kw, _, _ in ideal_rows}
     reqs = {v.split()[0]: v.split()[1:] for k, v in info if k == "requires"}
     errors = [v for k, v in info if k == "error"]
     order = []
@@ -302,22 +366,34 @@ def check(model):
         mods = [s[len("theories/"):-2].replace("/", ".") for s in order]
         # Fully qualified: each axiom is printed by its full name, which is
         # compared with the full name of an idealization's declaration.
-        spans = [(q, x) for q, kw, x in ideal_rows if kw != "logical"]
+        spans = [(q, x) for q, kw, x, _ in ideal_rows if kw != "logical"]
+        # Each declaration an idealization may admit as an axiom: Rocq says
+        # where it is (About), and the .glob file of the build how (ax).
+        asks = [(q, w) for q, kw, _, w in ideal_rows if kw in ASSUMPTION]
         text = f"From {root} Require {' '.join(mods)}.\nSet Printing Fully Qualified.\n" + "".join(
             f'Redirect "cc-pa-{i}" Print Assumptions {q}.\n' for i, q in enumerate(thms)) + "".join(
-            f'Redirect "cc-loc-{i}" Locate {x}.\n' for i, (q, x) in enumerate(spans))
+            f'Redirect "cc-loc-{i}" Locate {x}.\n' for i, (q, x) in enumerate(spans)) + "".join(
+            f'Redirect "cc-about-{i}" About {q}.\n' for i, (q, w) in enumerate(asks))
         with open(os.path.join(tmp, "CcModelCheck.v"), "w") as f:
             f.write(text)
         r = run([rocq, "compile", "-Q", "theories", root, "CcModelCheck.v"], cwd=tmp)
-        bad = []
+        bad, confirmed = [], set()
         if r.returncode != 0 or r.stdout.strip():
             bad.append(f"Print Assumptions did not run: {tail(r.stdout + r.stderr)}")
         else:
+            for i, (q, place) in enumerate(asks):
+                p = os.path.join(tmp, f"cc-about-{i}.out")
+                got = open(p, encoding="utf-8", errors="replace").read() if os.path.isfile(p) else ""
+                w = confirm_axiom(q, place, root, got, tmp)
+                if w:
+                    bad.append(f"Rocq does not confirm {q} as an axiom declared at {place}: {w}")
+                else:
+                    confirmed.add(q)
             closed = 0
             for i, q in enumerate(thms):
                 p = os.path.join(tmp, f"cc-pa-{i}.out")
                 got = open(p, encoding="utf-8", errors="replace").read() if os.path.isfile(p) else ""
-                w = read_assumptions(got, ideal)
+                w = read_assumptions(got, ideal, confirmed)
                 if w:
                     bad.append(f"{q}: {w}")
                 closed += got == "Closed under the global context\n"
@@ -332,11 +408,11 @@ def check(model):
             ok = False
         else:
             line(f"axioms: ok ({len(thms)} [thm]: {closed} closed, {len(thms) - closed} on idealizations; "
-                 f"{len(spans)} idealization names located)")
+                 f"{len(spans)} idealization names located, {len(confirmed)} confirmed as axioms)")
         # 4. the independent checker
         r = run([chk, "-silent", "-o", "-Q", "theories", root] + [f"{root}.{m}" for m in mods], cwd=tmp)
         # rocqchk 9.2 prints its context summary on stderr, and nothing on stdout.
-        w, axioms = read_rocqchk(r.stderr, ideal)
+        w, axioms = read_rocqchk(r.stderr, ideal, confirmed)
         if r.stdout.strip():
             w = w or f"an output on stdout: {tail(r.stdout, 2)}"
         if r.returncode != 0:
