@@ -53,5 +53,20 @@ the [README](../README.md).
   session of hours, a long `lean-lsp` call or a context compaction may
   write one, and such a session is `UNVERIFIED` (the model is used,
   `cleanroom` is `NOT-ATTESTED`).
+- **A Rocq model (`--model-language rocq`) is experimental.** No
+  code-blind Rocq session of a harness has been captured yet (a maintainer
+  action, [`tests/fixtures/cc-actor-workshop-rocq/README.md`](../tests/fixtures/cc-actor-workshop-rocq/README.md)),
+  so the lists of the barrier log for such a session are those of the Lean
+  captures, and no campaign has run on a Rocq model. The sessions see Rocq
+  through `rocq compile` only: there is no proof server, as `lean-lsp` is
+  for Lean. The model's gate, `bin/cc-model-check.sh`, the sandbox of the
+  two model roles and a compile that `Load`s a file outside the stage were
+  run in a workshop on the `rocq` SDK (Rocq 9.2.0); the ANSSI and Inria
+  requirements on Coq in CC evaluations were not read
+  ([`design/proove-with-rocq.md`](../design/proove-with-rocq.md) §8.3).
+  The Lean limits above that name `lake`, `lean-lsp` or the Lean captures
+  are Lean's only; a Rocq compile can read a file (`Load`) and write one
+  (`Redirect`, extraction), which the sandbox confines, and has no
+  documented command that opens a connection.
 - **Only [level](glossary.md#test-levels) 1 runs in CI.** Levels 2–4 need LXD, hours, and a model
   token ([`design/tests.md`](../design/tests.md)).

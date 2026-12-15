@@ -1225,6 +1225,52 @@ model is experimental (§7.1).
 | D9 | not decided: reading the ANSSI and Inria document is a maintainer action (§8.3) |
 | D10 | `R-SANDBOX` is never relaxed for Rocq; decided 2026-12-15 |
 
+*Note, 2026-12-15: D9, what the maintainer checks in the ANSSI and Inria
+document.* The document (*Requirements on the Use of Coq in the Context of
+Common Criteria Evaluations*, v1.1, 2021) was not read; it is not imported
+into `cc-specs/`. Each point below names what the implementation does and
+the section to change if the document asks for more:
+
+1. **Allowed axioms.** Whether it admits a fixed set (classical logic, the
+   extensionality axioms) or requires none; this implementation admits
+   none but recorded idealizations, each with an `H3.<n>` decision (D5,
+   §3.4, `cc-model-check.sh` `LOGICAL`).
+2. **The independent checker.** Whether `coqchk`/`rocqchk` is mandatory,
+   on which modules and with which options (`-o`, `-norec`, `-admit`);
+   here `rocqchk -silent -o` on every module, the summary read on stderr
+   (§3.5).
+3. **Forbidden features.** `Admitted`, `admit`, `Unset Guard Checking`,
+   `Unset Positivity Checking`, `Unset Universe Checking`,
+   `#[bypass_check]`, `-type-in-type`, `-impredicative-set`,
+   `native_compute`, `vm_compute`, `Declare ML Module`, plugins, extraction;
+   here refused by the authoring rules and by the gate's positive reading of
+   the outputs, `vm_compute` allowed (§3.4).
+4. **Opaque and transparent proofs.** Whether `Defined` is restricted;
+   here a `[thm]` must end with `Qed` (§3.3).
+5. **Tool identity and reproducibility.** Which versions must be pinned
+   and recorded (Rocq, OCaml, the standard library, the build of the
+   checker), and whether a build from clean sources is required; here the
+   identity line of C-C10's second half and a build in an empty copy (§3.5,
+   §6.3).
+6. **Libraries.** Whether third-party libraries are allowed and how they
+   are trusted; here the standard library only (§1.2).
+7. **The build.** Whether a `Makefile`/`dune` build is expected or
+   forbidden; here `rocq compile` file by file (D3).
+8. **What the evaluator re-runs and keeps.** The evidence of a re-run
+   (logs, outputs of `Print Assumptions`, `.vo` digests); here the log of
+   `bin/cc-model-check.sh` under `repro/` and the identity (§6.1, §6.2).
+9. **The model's presentation.** Requirements on notations, coercions,
+   implicit arguments, the correspondence to the functional specification
+   (ADV_SPM.1, ADV_FSP.6); here the reading checklist of `model-rocq.md`
+   and Gate Φ with `H5` (§5.2, §5.3).
+10. **Statements versus proofs.** Whether the document distinguishes the
+   trusted statements (definitions, theorem statements) from the untrusted
+   proofs and asks for a review of the former; here the grades of the
+   README, the idealizations and the auditor (§3.3).
+
+A point the document requires and this list does not meet is a change of
+§3 and of `bin/cc-model-check.sh`, with its own dated note.
+
 ### 8.3 Not established
 
 Each item names what settles it.
@@ -1246,6 +1292,49 @@ Each item names what settles it.
 | The content of the ANSSI and Inria document | reading it (D9). Only its title, version and scope were confirmed |
 | That the Rocq toy of §7.3 compiles | phase 2 |
 | Any OpenCode model session, in either language | a capture |
+
+*Note, 2026-12-15: the workshop of a generated project.* A project
+generated with `--driver cc --model-language rocq --harness claude` was
+launched unchanged (the SDKs `frama-c-sdk`, `rocq`, `lean`, the project's
+packages) and checked there: `bin/cc-model-check.sh --identity` prints
+`Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0`; `bin/cc-actor.sh sandbox`
+answers `sandbox: yes` for `model-author` and `model-auditor` with
+`/var/lib/workshop/sdk/rocq/opam/rocq` in `sandbox-ro:` (and not for the
+screener); `bin/cc-model-check.sh` passes on the Rocq twin of the skeleton
+laid as the campaign; and a launcher run with a stand-in harness (a
+`model-auditor` whose script runs the three allowed `rocq compile` and
+`rocqchk` shapes with the real toolchain inside the real sandbox) prints
+`Print Assumptions` and the `rocqchk` summary, cannot read
+`/project/toy/main.c`, leaves its build products beside the staged source
+without a `stage-changed:` line, and is collected `HELD` with
+`model-language: rocq` in its log and `model-tool:` in its launch record.
+In that workshop `coqc` on `PATH` is the Rocq 9.2 compatibility binary of
+the `rocq` SDK (its switch comes first on the login `PATH`); the Coq 8.20.1
+of `frama-c-sdk` is not on `PATH` (Why3 finds it through its own
+configuration). So "two `coqc`" of §1.4 is two installations, one of them on
+`PATH`; refusing `coqc` (D4) still keeps one spelling per command.
+
+*Note, 2026-12-15: what the implementation settled.* Runs on the `rocq`
+SDK (Rocq 9.2.0, rocq-stdlib 9.2.0, OCaml 4.14.2) in a workshop with
+bubblewrap 0.9.0; each is a dated note above.
+
+| Item | Status |
+|---|---|
+| A vernacular command that runs a process or opens a connection | none found in a run; `Load` reads a file, `Redirect` and extraction write one, `Add LoadPath`/`Add ML Path` are gone; the reference manual was not read. Inside the sandbox a `Load` outside the stage fails (§4.3) |
+| Build products of `rocq compile` | settled: `X.vo`, `X.glob`, `.X.aux`; a failed compile leaves the last two (§3.2) |
+| `rocq compile` in the launcher's empty environment with the recreated `/opt/rocq` link | settled: it works, in and out of the sandbox (§4.1) |
+| `-Q` on 9.2 | settled: works (§3.1) |
+| `Print Assumptions` for a long type and for a bypassed check | settled (§3.4) |
+| `rocqchk -o` with several modules, an unused `Admitted` | settled: full names, the unused lemma listed, the summary on stderr (§3.5) |
+| `Qed` after `admit` | settled: refused (§3.4) |
+| `Show.` in a batch compile | settled: prints the goal on stdout (§3.4) |
+| The names of the four logical axioms on 9.2 | settled (§3.4) |
+| Rocq's start-up files under `HOME` | settled with `strace`: four rcfiles and `~/.local/share/coq`; `~/.coqrc` is loaded (§4.1) |
+| One model source under both Coq 8.20.1 and Rocq 9.2 | not settled: only §5.5 needs it, and the workshop used had no `frama-c-sdk` |
+| What `claude` with `dontAsk` does with `coqc` and `make` | not settled: the probe capture of phase 4, a maintainer action |
+| The ANSSI and Inria document | not read: decision D9, a maintainer action |
+| That the Rocq toy of §7.3 compiles | settled: it compiles, and `bin/cc-model-check.sh` passes on it (§7.3) |
+| Any OpenCode model session | not settled: a capture |
 
 ## 9. References
 
