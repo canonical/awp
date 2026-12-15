@@ -316,6 +316,22 @@ Rule C-V1 gets one check Lean does not have: the qualified name of the
 `theorem` cell starts with the module name of the `module` cell
 (`<Root>` from `_RocqProject`, then the path under `theories/`).
 
+*Note, 2026-12-15 (independent check).* The module stack of the reader
+follows Rocq: `Module Type S`, `Module Import M` and `Module Export M` open
+a module of the name that follows (the first reader took `Type`, `Import`
+or `Export` for the name and never closed it, so a later theorem was
+`ToyModel.Checksum.Import.after`); a `Module`, `Section` or `End` sentence
+is read at the start of a line or after the `.` that ends a sentence on the
+same line (`Module M. … End M.`); `End N` closes the innermost open module
+or section `N` and what is left open inside it; `Module A := M.` opens
+nothing. The authoring rules are not narrowed for this: the reader follows
+what Rocq accepts, and a graded declaration still starts its own line.
+`From <Root> Require B.` loads `theories/A/B.v` when no other file is `B`
+(Rocq resolves a partly qualified name, and an exact name first; two files
+`A/B.v` and `Z/B.v` are an error): the import reader resolves it the same
+way, and a name it cannot resolve to one file is `changed-modules: ALL` and
+a layout error of the gate.
+
 ### 3.4 Axioms, `Admitted`, opaque and transparent proofs
 
 **The allowed set is empty.** `Print Assumptions` on every `[thm]` prints

@@ -912,8 +912,8 @@ def lean_imports(model):
 
 def rocq_imports(model):
     """{theories/….v: [required model files]}, or None when a Require of the
-    model is not in one of the two forms: then every module counts as
-    changed (changed-modules: ALL)."""
+    model is not in one of the two forms, or names no one file of the model:
+    then every module counts as changed (changed-modules: ALL)."""
     root, mods = rocq_root(model), {}
     for r_, ds, fs in os.walk(os.path.join(model, "theories")):
         for n in fs:
@@ -924,7 +924,28 @@ def rocq_imports(model):
                 if deps is None:
                     return None
                 mods[rel] = deps
+    files = set(mods)
+    for rel in mods:
+        mods[rel] = rocq_resolve(mods[rel], files)
+        if mods[rel] is None:
+            return None
     return mods
+
+def rocq_resolve(deps, files):
+    """The model files `deps` name. `From <Root> Require B.` loads
+    theories/A/B.v when no other file ends in B.v: Rocq resolves a partly
+    qualified name (seen on 9.2). None when a name is no file, or several."""
+    out = []
+    for d in deps:
+        if d in files:
+            out.append(d)
+            continue
+        tail = d[len("theories/"):]
+        hits = [f for f in files if f.endswith("/" + tail)]
+        if len(hits) != 1:
+            return None
+        out.append(hits[0])
+    return out
 
 def changed_modules(model, previous):
     if model_language() == "rocq":
@@ -2526,7 +2547,12 @@ ROCQ_PREFIX = r"^[ \t]*(?:#\[[^\]\n]*\][ \t]*)*(?:(?:Local|Global|Polymorphic|Mo
 ROCQ_IDENT = r"[A-Za-z_][\w']*"
 ROCQ_DECL_RE = re.compile(ROCQ_PREFIX + r"(" + "|".join(ROCQ_THM + ROCQ_DEF + ROCQ_ASSUMED) + r")[ \t]+(" +
                           ROCQ_IDENT + r")", re.M)
-ROCQ_MODULE_RE = re.compile(r"^[ \t]*(Module|Section|End)[ \t]+(" + ROCQ_IDENT + r")([^.]*)\.", re.M)
+# Module, Section and End sentences, at the start of a line or after the
+# `.` that ends a sentence on the same line (`Module M. … End M.`). `Module
+# Type`, `Module Import` and `Module Export` open a module of the name that
+# follows; a `Module … := …` closes nothing and opens nothing.
+ROCQ_MODULE_RE = re.compile(r"(?:^|(?<=\.))[ \t]*(Module(?:[ \t]+(?:Type|Import|Export))?|Section|End)[ \t]+(" +
+                            ROCQ_IDENT + r")([^.]*)\.", re.M)
 ROCQ_END_RE = re.compile(r"\b(Qed|Defined|Admitted|Abort|Save)\b\s*\.")
 ROCQ_FIELD = re.compile(r"(?:^|[{;])[ \t]*(" + ROCQ_IDENT + r")[ \t]*:(?!=)", re.M)
 
@@ -2555,10 +2581,14 @@ def rocq_decls(code, module):
     stack, out = [], []
     for pos, kind, m in events:
         if kind == "mod":
-            k, name, rest = m.group(1), m.group(2), m.group(3)
+            k, name, rest = m.group(1).split()[0], m.group(2), m.group(3)
             if k == "End":
-                if stack and stack[-1][1] == name:
-                    stack.pop()
+                # Close the innermost open module or section of that name,
+                # and whatever was left open inside it.
+                for j in range(len(stack) - 1, -1, -1):
+                    if stack[j][1] == name:
+                        del stack[j:]
+                        break
             elif ":=" not in rest:
                 stack.append((k, name))
             continue
@@ -3022,8 +3052,12 @@ def print_model_names(model):
         if deps is None:
             errors.append(f"{rel}: a Require sentence that is not `From Stdlib|{root or '<Root>'} "
                           "Require [Import|Export] A B.C.` on a line of its own")
+            continue
+        found = rocq_resolve(deps, set(files))
+        if found is None:
+            errors.append(f"{rel}: a Require of {root or '<Root>'} that names no one file of the model")
         else:
-            print(" ".join(["requires", rel] + deps))
+            print(" ".join(["requires", rel] + found))
     for e in errors:
         print(f"error {e}")
     sys.exit(1 if errors else 0)

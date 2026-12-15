@@ -69,7 +69,10 @@ PREFIX-formal/
 - **Oddities.** Every oddity of the outline, as a labelled definition or
   comment, so that step 3 can decide which are defects.
 - **One declaration per sentence** (no `Theorem a … with b …`), each keyword
-  at the start of its line, one record field per line.
+  at the start of its line, one record field per line. Inner modules
+  (`Module M.` … `End M.`, `Module Import`, `Module Export`, `Module Type`)
+  and sections may be used: a declaration of `M` is named `<Root>.A.B.M.x`,
+  and a section adds nothing to a name.
 
 ## Grades
 

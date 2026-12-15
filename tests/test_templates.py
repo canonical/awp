@@ -1650,6 +1650,25 @@ class TestCcLint(CcScripts):
         self.assertIn("error [thm] hidden is not a theorem of the model closed by Qed", out)
         V.write_text(V.read_text() + "(* left open\n")
         self.assertIn("error theories/Checksum.v cannot be lexed (a comment or a string left open)", names().stdout)
+        # Module Type, Module Import, Module Export, a module on one line, a
+        # module alias and a section: each End closes its own name, and the
+        # names that follow keep the file's module (reproduced: before, a
+        # theorem after them was `ToyModel.Checksum.Import.after`).
+        root = self.rocq_copy("rmod")
+        V = root / f"{P}-formal/theories/Checksum.v"
+        V.write_text(V.read_text() + "\nModule Type S.\nParameter p : nat.\nEnd S.\nModule Import M.\n"
+                     "Theorem in_m : True.\nProof. exact I. Qed.\nEnd M.\nModule Export E. Definition e := 1. End E.\n"
+                     "Module One. Definition o := 1. End One.\nModule Outer. Module Inner.\nLemma deep2 : True.\n"
+                     "Proof. exact I. Qed.\nEnd Inner. End Outer.\nSection Sec.\nVariable v : nat.\n"
+                     "Theorem in_sec : True.\nProof. exact I. Qed.\nEnd Sec.\nModule A := M.\n"
+                     "Module Import B := M.\nTheorem after : True.\nProof. exact I. Qed.\n")
+        self.sub(root, f"{P}-formal/README.md", "[assumed] |",
+                 "[assumed], `in_m` [thm], `deep2` [thm], `in_sec` [thm], `after` [thm] |")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout.splitlines()
+        self.assertEqual(sorted(l for l in out if l.startswith("thm ")), [
+            "thm ToyModel.Checksum.M.in_m", "thm ToyModel.Checksum.Outer.Inner.deep2",
+            "thm ToyModel.Checksum.accept_sound", "thm ToyModel.Checksum.after", "thm ToyModel.Checksum.in_sec"])
+        self.assertFalse([l for l in out if l.startswith("error ")], out)
         # The Require reader: a second module that requires the first, then an
         # unknown form, which reopens every module.
         root = self.rocq_copy("rreq")
@@ -1665,6 +1684,23 @@ class TestCcLint(CcScripts):
         self.assertIn("changed-modules: theories/Checksum.v theories/Use.v", a.stdout)
         self.assertIn("requires theories/Use.v theories/Checksum.v", names().stdout if False else
                       self.lint(root, "--model-names", f"{P}-formal").stdout)
+        # A partly qualified name: `From ToyModel Require B.` loads
+        # theories/A/B.v (Rocq 9.2), unless two files end in B.v.
+        (th / "A").mkdir()
+        (th / "A/B.v").write_text("Definition b := 1.\n")
+        (th / "Use2.v").write_text("From ToyModel Require B.\nDefinition c := B.b.\n")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout
+        self.assertIn("requires theories/Use2.v theories/A/B.v\n", out)
+        (th / "B.v").write_text("Definition b := 2.\n")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout
+        self.assertIn("requires theories/Use2.v theories/B.v\n", out)
+        (th / "B.v").unlink()
+        (th / "Z").mkdir()
+        (th / "Z/B.v").write_text("Definition b := 3.\n")
+        out = self.lint(root, "--model-names", f"{P}-formal").stdout
+        self.assertIn("error theories/Use2.v: a Require of ToyModel that names no one file of the model", out)
+        for x in ("A/B.v", "Z/B.v", "Use2.v"):
+            (th / x).unlink()
         (th / "Use.v").write_text("Require Import Stdlib.Lists.List.\n")
         a = self.lint(root, "--audit", P, "--model", f"{P}-formal", "--actors", "model-author-1 model-auditor-1",
                       "--previous", str(prev))
