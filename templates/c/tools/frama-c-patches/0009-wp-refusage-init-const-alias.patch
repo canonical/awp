@@ -1,6 +1,24 @@
 From: auto-wp frama-c spec patches (strongSwan campaign spec wp-refusage-init-alias-unsound)
 Subject: [PATCH] wp/Factory: merge initializer aliasing whenever -wp-init-const is on
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+Factory.ml: the code is unchanged (context: Ast_types.C.is_ptr). The
+manual hunk applies at a new offset.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0009.c, SOUNDNESS: stock 34.0 proves the false
+`ensures bad` (4/4); patched leaves it unproved (3/4, Timeout).
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- src/plugins/wp/Factory.ml (is_init),
 src/plugins/wp/doc/manual/wp_plugin.tex (-wp-alias-init default)
 
@@ -45,12 +63,28 @@ timeout 10; bundle bugs-to-report/wp-refusage-init-alias-unsound/)
   negative, int a[2]; int * const p = a; *p = 1; ensures a[0] == \old(a[0]):
                                 stock bad Valid -> unproved (3/4)
 ---
-diff --git a/src/plugins/wp/Factory.ml b/src/plugins/wp/Factory.ml
-index efc3d37..147c0bd 100644
---- a/src/plugins/wp/Factory.ml
-+++ b/src/plugins/wp/Factory.ml
+diff --git a/plugins/wp/doc/manual/wp_plugin.tex b/plugins/wp/doc/manual/wp_plugin.tex
+index 15aaef3..7823bc2 100644
+--- a/plugins/wp/doc/manual/wp_plugin.tex
++++ b/plugins/wp/doc/manual/wp_plugin.tex
+@@ -1030,7 +1030,10 @@ The available \textsf{WP} command-line options related to model selection are:
+       \texttt{ref}: & the variable is a constant pointer and is modeled by the \texttt{Ref}.\\
+       \texttt{context}: & the variable is initially non-aliased and uses a fresh global in \texttt{Typed}.\\
+   \end{tabular}
+-\item[\tt -wp-(no)-alias-init] Use initializers for aliasing propagation (default is: yes).
++\item[\tt -wp-(no)-alias-init] Use initializers for aliasing propagation (default is: \texttt{no}).
++  Aliasing from initializers is nevertheless always propagated when \texttt{-wp-init-const}
++  is set (the default), since the initializers of \texttt{const} globals are then used
++  as hypotheses.
+ \item[\tt -wp-(no)-volatile] this option (de)activate the correct handling of
+   volatile access. By default, accessing a volatile l-value returns an undefined
+   value, and writing to a volatile l-value is modeled like an \textsf{ACSL} assigns clause.
+diff --git a/plugins/wp/src/Factory.ml b/plugins/wp/src/Factory.ml
+index 0afd1cc..45af455 100644
+--- a/plugins/wp/src/Factory.ml
++++ b/plugins/wp/src/Factory.ml
 @@ -128,10 +128,25 @@ end
- let is_ptr x = Ast_types.is_ptr x.Cil_types.vtype
+ let is_ptr x = Ast_types.C.is_ptr x.Cil_types.vtype
  let is_formal_ptr x = x.Cil_types.vformal && is_ptr x
  
 -let is_init kf x =
@@ -77,19 +111,3 @@ index efc3d37..147c0bd 100644
  
  let refusage_param ~byref ~context x =
    let kf,init = match WpContext.get_scope () with
-diff --git a/src/plugins/wp/doc/manual/wp_plugin.tex b/src/plugins/wp/doc/manual/wp_plugin.tex
-index baa0b99..98aea49 100644
---- a/src/plugins/wp/doc/manual/wp_plugin.tex
-+++ b/src/plugins/wp/doc/manual/wp_plugin.tex
-@@ -1037,7 +1037,10 @@ The available \textsf{WP} command-line options related to model selection are:
-       \texttt{ref}: & the variable is a constant pointer and is modeled by the \texttt{Ref}.\\
-       \texttt{context}: & the variable is initially non-aliased and uses a fresh global in \texttt{Typed}.\\
-   \end{tabular}
--\item[\tt -wp-(no)-alias-init] Use initializers for aliasing propagation (default is: yes).
-+\item[\tt -wp-(no)-alias-init] Use initializers for aliasing propagation (default is: \texttt{no}).
-+  Aliasing from initializers is nevertheless always propagated when \texttt{-wp-init-const}
-+  is set (the default), since the initializers of \texttt{const} globals are then used
-+  as hypotheses.
- \item[\tt -wp-(no)-volatile] this option (de)activate the correct handling of
-   volatile access. By default, accessing a volatile l-value returns an undefined
-   value, and writing to a volatile l-value is modeled like an \textsf{ACSL} assigns clause.

@@ -1,6 +1,23 @@
---- src/kernel_internals/typing/cabs2cil.ml	2026-06-25 15:49:54.940359170 +0200
-+++ src/kernel_internals/typing/cabs2cil.ml	2026-06-25 16:27:43.372366461 +0200
-@@ -4070,6 +4070,7 @@
+cabs2cil-c23-auto: C23 `auto`, `return` of a void expression, `offsetof` with
+a runtime array index (see README.md in this directory).
+
+Frama-C 34.0 (Selenium): ported 2026-12-15 from the 32.1 patch. 34.0 moved
+cabs2cil.ml to src/kernel/internals/typing/; the patch is now a `git apply`
+patch from the root of the tree (it was `patch -p0`). Hunk 4 was ported by
+hand: 34.0 writes `Cil.SizeOfError`. The deduced type of `auto` keeps its
+attribute list sorted (Ast_attributes.add_list), and the void test is
+Ast_types.C.is_void.
+
+Verified on 34.0 (2026-12-15): c23a.c, return_void.c and c23c.c of the
+frama-c-sdk tests are refused by stock 34.0 (implicit-int, `Return
+statement with a value in function returning void`, `Index is not
+constant`) and parse with the patch; c23a.c prints `unsigned long * const x`.
+
+diff --git a/src/kernel/internals/typing/cabs2cil.ml b/src/kernel/internals/typing/cabs2cil.ml
+index 021db42..d9bd259 100644
+--- a/src/kernel/internals/typing/cabs2cil.ml
++++ b/src/kernel/internals/typing/cabs2cil.ml
+@@ -4148,6 +4148,7 @@ let rec doSpecList loc ghost
    : typ * storage * exp list * bool * Cabs.attribute list =
    (* Do one element and collect the type specifiers *)
    let isinline = ref false in (* If inline appears *)
@@ -8,7 +25,7 @@
    let alignas = ref [] in
    (* The storage is placed here *)
    let storage : storage ref = ref NoStorage in
-@@ -4099,7 +4100,7 @@
+@@ -4177,7 +4178,7 @@ let rec doSpecList loc ghost
        let sto' =
          match st with
          | Cabs.NO_STORAGE -> NoStorage
@@ -17,7 +34,7 @@
          | Cabs.REGISTER -> Register
          | Cabs.STATIC -> Static
          | Cabs.EXTERN -> Extern
-@@ -4191,10 +4192,15 @@
+@@ -4269,10 +4270,15 @@ let rec doSpecList loc ghost
      | [Cabs.Tunsigned; Cabs.Tshort; Cabs.Tint] -> ushortType
  
      | [] ->
@@ -37,27 +54,27 @@
      | [Cabs.Tint]
      | [Cabs.Tsigned]
      | [Cabs.Tsigned; Cabs.Tint] -> intType
-@@ -6972,7 +6978,17 @@
-                        Kernel.error ~current:true "Using offset of bitfield";
-                      let kind = Machine.sizeof_kind () in
-                      pres := Cil.kinteger ~loc:e.eloc kind (start / 8);
--                   with SizeOfError (s, _) ->
-+                   with
-+                   | SizeOfError ("Index is not constant", _) ->
-+                     (* container_of(ptr, type, arr[i]) with a runtime index i:
-+                        the member offset is genuinely runtime (base + i*elemsize).
-+                        offsetof equals the address of the member taken against a
-+                        null base, and e already IS that address expression, so use
-+                        it directly as the runtime offset value. *)
-+                     let szt = Machine.sizeof_type () in
-+                     pres := Cil.mkCast ~newt:szt e;
-+                     prestype := szt
-+                   | SizeOfError (s, _) ->
-                      pres := e;
-                      Kernel.error ~once:true ~current:true
-                        "Unable to compute offset %a in type %a: %s"
-@@ -7962,6 +7978,21 @@
-   *)
+@@ -7213,7 +7219,17 @@ and doExp local_env
+                         Kernel.error ~current:true "Using offset of bitfield";
+                       let kind = Machine.sizeof_kind () in
+                       pres := Cil.kinteger ~loc:e.eloc kind (start / 8);
+-                    with Cil.SizeOfError (s, _) ->
++                    with
++                    | Cil.SizeOfError ("Index is not constant", _) ->
++                      (* container_of(ptr, type, arr[i]) with a runtime index i:
++                         the member offset is genuinely runtime (base + i*elemsize).
++                         offsetof equals the address of the member taken against a
++                         null base, and e already IS that address expression, so use
++                         it directly as the runtime offset value. *)
++                      let szt = Machine.sizeof_type () in
++                      pres := Cil.mkCast ~newt:szt e;
++                      prestype := szt
++                    | Cil.SizeOfError (s, _) ->
+                       pres := e;
+                       Kernel.error ~once:true ~current:true
+                         "Unable to compute offset %a in type %a: %s"
+@@ -8145,6 +8161,21 @@ and doInitializer loc local_env (vi: varinfo) (inite: Cabs.init_expression)
+    *)
    : chunk * init_or_str * typ * Cil_datatype.Lval.Set.t =
    let open Current_loc.Operators in
 +  (* C23 'auto': deduce vi's type from its single initializer's type. *)
@@ -69,7 +86,7 @@
 +        let quals =
 +          List.filter (fun (n,_) -> n <> "__fc_autotype") vi.vtype.tattr
 +        in
-+        vi.vtype <- { ityp with tattr = ityp.tattr @ quals }
++        vi.vtype <- { ityp with tattr = Ast_attributes.add_list quals ityp.tattr }
 +      | _ ->
 +        Kernel.error ~current:true ~once:true
 +          "C23 'auto' requires a single initializer expression";
@@ -78,17 +95,17 @@
    let normal_init vi inite =
      let acc, preinit, restl =
        let so = makeSubobj vi vi.vtype NoOffset in
-@@ -10173,8 +10204,13 @@
+@@ -10431,8 +10462,13 @@ and doStatement local_env (s : Cabs.statement) : chunk =
      let loc' = convLoc loc in
      (* Sometimes we return the result of a void function call *)
-     if Ast_types.is_void !currentReturnType then begin
+     if Ast_types.C.is_void !currentReturnType then begin
 -      Kernel.error ~current:true
 -        "Return statement with a value in function returning void";
 +      (* C11 6.8.6.4: 'return e;' in a void function is legal iff e has type void
 +         (e.g. 'return void_call();'). Get e's true type via AType (ADrop reports a
 +         placeholder int for void calls), then evaluate for side effects via ADrop. *)
 +      let (_, _, _, et) = doExp local_env CNoConst e AType in
-+      if not (Ast_types.is_void et) then
++      if not (Ast_types.C.is_void et) then
 +        Kernel.error ~current:true
 +          "Return statement with a value in function returning void";
        let (se, _, _) = doFullExp local_env CNoConst e ADrop in

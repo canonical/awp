@@ -1,6 +1,35 @@
 From: auto-wp frama-c spec patches (strongSwan campaign spec wp-valid-function-unsupported)
 Subject: [PATCH] wp/LogicSemantics: translate \valid_function
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+LogicSemantics.ml: Lang.generated_p takes ~params and a format
+("is_function_%d" n); Ast_types.C.unroll_deep and
+Ast_types.Acsl.direct_pointed_ctype replace the deprecated names.
+NEW HUNK, plugins/wp/src/wpRTE.ml (decision D4 of the migration plan):
+since 33.0, -wp-rte sets pointer_call = false and prints "Skipped RTE
+guards: invalid function pointer calls (\valid_function not supported)",
+so the function_pointer goal this patch proves is no longer generated
+and every -wp-rte run loses that RTE class with one warning as the only
+trace. The hunk keeps the flag of -rte-pointer-call (on by default), as
+32.1 did, and drops the warning.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0012.c with -wp-rte: stock 34.0 skips the guard
+(`Skipped RTE guards: invalid function pointer calls`, 4 goals);
+patched generates `function_pointer` and proves it (5/5). p0012neg.c (a
+pointer that may be NULL): patched generates the goal and leaves it
+unproved (3/5).
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- src/plugins/wp/LogicSemantics.ml (Pvalid_function)
 
 Problem
@@ -36,11 +65,11 @@ Verified (stock vs patched; -wp-rte; bundle bugs-to-report/wp-valid-function-uns
   negative 4 hypothesis \valid_function(p->fp): `check p->fp == &f` and
            `check \false` stay unproved (4/6 -> 4/6; open world)
 ---
-diff --git a/src/plugins/wp/LogicSemantics.ml b/src/plugins/wp/LogicSemantics.ml
-index cf076c1..62bc449 100644
---- a/src/plugins/wp/LogicSemantics.ml
-+++ b/src/plugins/wp/LogicSemantics.ml
-@@ -781,6 +781,55 @@ struct
+diff --git a/plugins/wp/src/LogicSemantics.ml b/plugins/wp/src/LogicSemantics.ml
+index 76b7214..d2982a8 100644
+--- a/plugins/wp/src/LogicSemantics.ml
++++ b/plugins/wp/src/LogicSemantics.ml
+@@ -780,6 +780,56 @@ struct
    (* --- Predicates                                                         --- *)
    (* -------------------------------------------------------------------------- *)
  
@@ -65,14 +94,15 @@ index cf076c1..62bc449 100644
 +  let valid_function_preds : (string, Lang.lfun) Hashtbl.t = Hashtbl.create 7
 +
 +  let valid_function env t =
-+    let ft = Logic_typing.ctype_of_pointed t.term_type in
++    let ft = Ast_types.Acsl.direct_pointed_ctype t.term_type in
 +    let key = Format.asprintf "%a" Printer.pp_typ
-+        (Ast_types.unroll_deep ft) in
++        (Ast_types.C.unroll_deep ft) in
 +    let lfun =
 +      try Hashtbl.find valid_function_preds key
 +      with Not_found ->
 +        let n = Hashtbl.length valid_function_preds + 1 in
-+        let f = Lang.generated_p (Printf.sprintf "is_function_%d" n) in
++        let f =
++          Lang.generated_p ~params:[Lang.t_addr ()] "is_function_%d" n in
 +        Hashtbl.add valid_function_preds key f ; f
 +    in
 +    let define lfun =
@@ -94,9 +124,9 @@ index cf076c1..62bc449 100644
 +    p_imply (p_conj premises) (is_function (val_of_term env t))
 +
    let valid env acs label t =
-     let te = Logic_typing.ctype_of_pointed t.term_type in
+     let te = Ast_types.Acsl.direct_pointed_ctype t.term_type in
      let sigma = C.mem_at env (Clabels.of_logic label) in
-@@ -874,10 +923,7 @@ struct
+@@ -873,10 +923,7 @@ struct
        Warning.error
          "\\aligned not yet implemented"
  
@@ -108,3 +138,25 @@ index cf076c1..62bc449 100644
  
      | Pallocable _ | Pfreeable _ | Pfresh _ | Pdangling _ ->
        Warning.error
+diff --git a/plugins/wp/src/wpRTE.ml b/plugins/wp/src/wpRTE.ml
+index 4a876f0..6cc11ae 100644
+--- a/plugins/wp/src/wpRTE.ml
++++ b/plugins/wp/src/wpRTE.ml
+@@ -129,12 +129,14 @@ let generate model kf =
+   if !update then begin
+     print_unsupported ~asked:(Kernel.UnalignedPointer.get ())
+       "unaligned pointers (\\aligned not supported)" ;
+-    print_unsupported ~asked:(RteGen.Options.DoPointerCall.get ())
+-      "invalid function pointer calls (\\valid_function not supported)" ;
++    (* [frama-c-patches/0012] WP translates \valid_function (see
++       LogicSemantics), so the function-pointer guard of -rte-pointer-call
++       (on by default) is generated, as in Frama-C 32.1: dropping it would
++       remove a whole RTE class from every -wp-rte run, with one warning
++       as the only trace. *)
+     let flags =
+       { (RteGen.Flags.default ()) with (* we do not support: *)
+         pointer_alignment = false ;    (* - \aligned *)
+-        pointer_call = false ;         (* - \valid_function *)
+       }
+     in
+     RteGen.Visit.annotate ~flags kf

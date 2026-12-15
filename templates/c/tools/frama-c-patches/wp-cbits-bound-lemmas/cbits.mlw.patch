@@ -1,8 +1,8 @@
---- /tmp/claude-1000/cbits.mlw.orig	2026-06-25 11:35:38.417468194 +0200
-+++ $HOME/.opam/framac-coq8/share/frama-c/share/wp/why3/frama_c_wp/cbits.mlw	2026-06-25 22:14:02.901314562 +0200
-@@ -48,6 +48,21 @@
-   axiom land_1: forall x:int [land (-1) x]. (land (-1) x) = x
-   axiom land_1bis: forall x:int [land x (-1)]. (land x (-1)) = x
+--- cbits.mlw	(Frama-C 34.0 (Selenium), plugins/wp/share/why3/frama_c_wp/cbits.mlw)
++++ cbits.mlw	(with wp-cbits-bound-lemmas)
+@@ -65,6 +65,21 @@ theory Cbits
+   axiom land_uint64_maskbis: forall x: int [land x 18446744073709551615].
+     is_uint64 x -> land x 18446744073709551615 = x
  
 +(** ** land/lor BOUNDS and land/lnot nilpotence (linux-api: wp-cbits-bound-lemmas patch)
 +    Sound — each realized in coqwp/Cbits.v from an existing Zbits theorem:
@@ -22,7 +22,7 @@
  (** ** lor identities *)
    axiom lor_idemp: forall x:int [lor x x]. (lor x x) = x
    axiom lor_idemp_bis: forall x y : int [lor x (lor x y)]. lor x (lor x y) = lor x y
-@@ -55,6 +70,8 @@
+@@ -72,6 +87,8 @@ theory Cbits
    axiom lor_1bis:  forall x:int [lor x (-1)]. (lor x (-1)) = -1
    axiom lor_0:     forall x:int [lor 0 x]. (lor 0 x) = x
    axiom lor_0bis:  forall x:int [lor x 0]. (lor x 0) = x

@@ -2,6 +2,32 @@ From: auto-wp cc campaign (pouch, cycle 6 frontend lever)
 Subject: [PATCH] cabs2cil/clexer: GCC generic __atomic_*_n builtins, clz/ctz in
  integer constant expressions, GCC `__alignof`
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+cabs2cil.ml: the hunk of the bit-scan fold landed, with fuzz, inside the
+`| _ ->` arm of the builtin match (a syntax error); it is now its own arm
+before `| _ ->`. Integer is now Z (Z.gt, Z.lt, Z.two_power_of_int,
+Z.logand, Z.shift_right v 1, which takes an int). Ast_types.C.unroll,
+is_integral, is_ptr, is_volatile, remove_qualifiers replace the deprecated
+names; bytesSizeOf, areCompatibleTypes, constFoldToInt and integer are
+qualified with Cil. The hunk that only added an empty line before doExp
+is dropped.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0015a.c, p0015b.c, p0015c.c under gcc_x86_64:
+stock 34.0 refuses each (undeclared `__atomic_load_n`, `Call to
+__builtin_clzl in constant`, `__alignof is a MSVC extension`); patched
+parses each.
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- src/kernel_internals/typing/cabs2cil.ml,
                             src/kernel_internals/parsing/clexer.mll
 
@@ -100,9 +126,27 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
   without -D__alignof=__alignof__. WP smoke set42 5/5 as stock; -wp-model
   bytes probe `extern int t[]` does not abort.
 ---
---- a/src/kernel_internals/typing/cabs2cil.ml
-+++ b/src/kernel_internals/typing/cabs2cil.ml
-@@ -4064,6 +4064,67 @@
+diff --git a/src/kernel/internals/parsing/clexer.mll b/src/kernel/internals/parsing/clexer.mll
+index c2907f7..84d88e4 100644
+--- a/src/kernel/internals/parsing/clexer.mll
++++ b/src/kernel/internals/parsing/clexer.mll
+@@ -196,7 +196,10 @@ let init_lexicon () =
+   valid "__fastcall" (fun _ -> MSATTR ("__fastcall", currentLoc ())) ;
+   valid "__w64" (fun _ -> MSATTR("__w64", currentLoc ())) ;
+   valid "__declspec" (fun loc -> DECLSPEC loc) ;
+-  msvc  "__alignof" (fun loc -> ALIGNOF loc) ;
++  (* `__alignof` is MSVC's `_Alignof` and, in GCC, a synonym of
++     `__alignof__`: each machdep gets its own compiler's meaning. *)
++  (if Machine.msvcMode () then msvc "__alignof" (fun loc -> ALIGNOF loc)
++   else gcc "__alignof" (fun loc -> GCC_ALIGNOF loc)) ;
+   (* !! we turn forceinline into inline *)
+   valid "__forceinline" (fun loc -> INLINE loc) ;
+   (* Some files produced by 'GCC -E' expect this type to be defined *)
+diff --git a/src/kernel/internals/typing/cabs2cil.ml b/src/kernel/internals/typing/cabs2cil.ml
+index 0ca144c..021db42 100644
+--- a/src/kernel/internals/typing/cabs2cil.ml
++++ b/src/kernel/internals/typing/cabs2cil.ml
+@@ -4078,6 +4078,67 @@ let contains_temp_subarray = ref false
  let current_condition_mark : Cil_types.attribute option ref = ref None
  let condition_mark_counter = ref 0
  
@@ -150,15 +194,15 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
 +      let w = Cil.bitsSizeOf typ in
 +      match Cil.constFoldToInt ~machdep:true arg with
 +      | Some v
-+        when Integer.gt v Integer.zero
-+          && Integer.lt v (Integer.two_power_of_int w) ->
++        when Z.gt v Z.zero
++          && Z.lt v (Z.two_power_of_int w) ->
 +        let rec numbits v n =
-+          if Integer.is_zero v then n
-+          else numbits (Integer.shift_right v Integer.one) (n + 1)
++          if Z.is_zero v then n
++          else numbits (Z.shift_right v 1) (n + 1)
 +        in
 +        let rec trailing v n =
-+          if Integer.is_zero (Integer.logand v Integer.one) then
-+            trailing (Integer.shift_right v Integer.one) (n + 1)
++          if Z.is_zero (Z.logand v Z.one) then
++            trailing (Z.shift_right v 1) (n + 1)
 +          else n
 +        in
 +        let is_clz = String.length name > 12 && String.sub name 10 3 = "clz" in
@@ -170,16 +214,8 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
  let rec doSpecList loc ghost
      (* This string will be part of the names for anonymous structs and enums *)
      (suggestedAnonName: string)
-@@ -5420,6 +5481,7 @@
-  * - the CIL expression
-  * - its type.
- *)
-+
- and doExp local_env
-     (asconst: expConst)   (* This expression is used as a constant *)
-     (e: Cabs.expression)
-@@ -6343,6 +6405,163 @@
-             (new_exp ~loc (Lval (var tmp)))
+@@ -6346,6 +6407,163 @@ and doExp local_env
+             (Cil.new_exp ~loc (Lval (Cil.var tmp)))
              intType
        end
 +    | Cabs.CALL({ expr_node = VARIABLE n }, args, [])
@@ -228,7 +264,7 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
 +        clean_up_chunk_locals c; t
 +      in
 +      let pointee what a =
-+        let t = Ast_types.unroll (type_of a) in
++        let t = Ast_types.C.unroll (type_of a) in
 +        match t.tnode with
 +        | TPtr t' -> t'
 +        | TArray (t', _) -> t'
@@ -244,11 +280,11 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
 +          n expected_arity (List.length args);
 +      let a_ptr = List.hd args in
 +      let t = pointee "first" a_ptr in
-+      let tu = Ast_types.unroll t in
-+      let size = try bytesSizeOf t with _ -> 0 in
++      let tu = Ast_types.C.unroll t in
++      let size = try Cil.bytesSizeOf t with _ -> 0 in
 +      let integral_only = match kind with `Fetch _ -> true | _ -> false in
-+      if not (Ast_types.is_integral tu
-+              || (not integral_only && Ast_types.is_ptr tu))
++      if not (Ast_types.C.is_integral tu
++              || (not integral_only && Ast_types.C.is_ptr tu))
 +      || not (List.mem size [1; 2; 4; 8]) then
 +        Errorloc.abort_context
 +          "%s: pointee type %a of the first argument must be an %s type \
@@ -257,14 +293,14 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
 +          (if integral_only then "integral" else "integral or pointer");
 +      let needs_temp = match kind with
 +        | `Load | `Store _ -> false | _ -> true in
-+      if needs_temp && Ast_types.is_volatile t then
++      if needs_temp && Ast_types.C.is_volatile t then
 +        Errorloc.abort_context
 +          "%s on a volatile-qualified pointee %a is not supported"
 +          n Cil_datatype.Typ.pretty t;
 +      let check_same_pointee what a =
 +        let t' = pointee what a in
-+        if not (areCompatibleTypes
-+                  (Ast_types.remove_qualifiers t) (Ast_types.remove_qualifiers t'))
++        if not (Cil.areCompatibleTypes
++                  (Ast_types.C.remove_qualifiers t) (Ast_types.C.remove_qualifiers t'))
 +        then
 +          Errorloc.abort_context
 +            "%s argument of %s must point to %a, not to %a"
@@ -293,8 +329,8 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
 +          let _, c, w', _ =
 +            doExp (no_paren_local_env local_env) CNoConst w (AExp None) in
 +          clean_up_chunk_locals c;
-+          (match constFoldToInt ~machdep:true w' with
-+           | Some z when Integer.is_zero z -> ()
++          (match Cil.constFoldToInt ~machdep:true w' with
++           | Some z when Z.is_zero z -> ()
 +           | _ ->
 +             Errorloc.abort_context
 +               "%s: only a strong compare-and-exchange (weak argument \
@@ -319,7 +355,7 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
 +                          [Tunsigned; Tint], uintType;
 +                          [Tunsigned; Tlong], ulongType;
 +                          [Tunsigned; Tlong; Tlong], ulongLongType ] in
-+            let s, _ = List.find (fun (_, ty) -> bytesSizeOf ty = size) cands in
++            let s, _ = List.find (fun (_, ty) -> Cil.bytesSizeOf ty = size) cands in
 +            List.map (fun ts -> SpecType ts) s
 +          in
 +          let ucast x = mk (Cabs.CAST ((uspec, JUSTBASE), SINGLE_INIT x)) in
@@ -342,7 +378,7 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
      | Cabs.CALL({ expr_node = VARIABLE "__builtin_choose_expr"},
                  args, ghost_args)
        when Machine.gccMode() ->
-@@ -6538,6 +6757,15 @@
+@@ -6541,6 +6759,15 @@ and doExp local_env
          | Var fv -> Cil_builtins.is_special_builtin fv.vname
          | _ -> false
        in
@@ -358,7 +394,7 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
        let init_chunk = unspecified_chunk empty in
        (* Do the arguments. In REVERSE order !!! Both GCC and MSVC do this *)
        let rec loopArgs ?(are_ghost=false) = function
-@@ -6572,7 +6800,7 @@
+@@ -6575,7 +6802,7 @@ and doExp local_env
            let (sa, a', att) =
              let local_env = add_ghost_to_local_env local_env are_ghost in
              let (r, c, e, t) =
@@ -367,36 +403,22 @@ pouch parse sweep (18 units, gcc_x86_32): 3 OK / 15 blocked -> 18 OK, also
              in
              (add_reads ~ghost:local_env.is_ghost loc r c, e, t)
            in
-@@ -7075,6 +7303,18 @@
-                  expected but %d are provided."
-                 (List.length !pargs)
-               end*)
-+           | name
-+             when is_bit_scan_builtin name && asconst = CConst
-+               && Option.is_some (fold_bit_scan name !pargs) ->
-+             (* GCC folds these in integer constant expressions, e.g. in
-+                `_Static_assert`. Only a nonzero argument is folded: the
-+                result for 0 is undefined, so `__builtin_clz(0)` keeps the
-+                "Call in constant" error below. Side effects of the
-+                argument chunk are kept. *)
-+             piscall := false;
-+             pres := integer ~loc:e.expr_loc
-+                 (Option.get (fold_bit_scan name !pargs));
-+             prestype := intType
-            | _ ->
-              if asconst = CConst then
-                (* last special case: we cannot allow a function call
---- a/src/kernel_internals/parsing/clexer.mll
-+++ b/src/kernel_internals/parsing/clexer.mll
-@@ -190,7 +190,10 @@
-   valid "__fastcall" (fun _ -> MSATTR ("__fastcall", currentLoc ())) ;
-   valid "__w64" (fun _ -> MSATTR("__w64", currentLoc ())) ;
-   valid "__declspec" (fun loc -> DECLSPEC loc) ;
--  msvc  "__alignof" (fun loc -> ALIGNOF loc) ;
-+  (* `__alignof` is MSVC's `_Alignof` and, in GCC, a synonym of
-+     `__alignof__`: each machdep gets its own compiler's meaning. *)
-+  (if Machine.msvcMode () then msvc "__alignof" (fun loc -> ALIGNOF loc)
-+   else gcc "__alignof" (fun loc -> GCC_ALIGNOF loc)) ;
-   (* !! we turn forceinline into inline *)
-   valid "__forceinline" (fun loc -> INLINE loc) ;
-   (* Some files produced by 'GCC -E' expect this type to be defined *)
+@@ -7073,6 +7300,18 @@ and doExp local_env
+                   expected but %d are provided."
+                  (List.length !pargs)
+                end*)
++            | name
++              when is_bit_scan_builtin name && asconst = CConst
++                   && Option.is_some (fold_bit_scan name !pargs) ->
++              (* GCC folds these in integer constant expressions, e.g. in
++                 `_Static_assert`. Only a nonzero argument is folded: the
++                 result for 0 is undefined, so `__builtin_clz(0)` keeps the
++                 "Call in constant" error below. Side effects of the
++                 argument chunk are kept. *)
++              piscall := false;
++              pres := Cil.integer ~loc:e.expr_loc
++                  (Option.get (fold_bit_scan name !pargs));
++              prestype := intType
+             | _ ->
+               if asconst = CConst then
+                 (* last special case: we cannot allow a function call

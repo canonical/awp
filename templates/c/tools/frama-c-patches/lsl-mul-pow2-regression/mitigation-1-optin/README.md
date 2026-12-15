@@ -1,6 +1,41 @@
 # mitigation-1-optin — make `lsl_mul_pow2` opt-in per unit
 
-**Frama-C:** 32.1 Germanium (opam switch `framac-coq8`).
+**Frama-C:** 34.0 Selenium (opam switch `framac-coq8`); the measurements below were made on 32.1
+Germanium.
+
+## On Frama-C 34.0 (reworked 2026-12-15, decision D6 of `design/frama-c-34-plan.md`)
+
+34.0 redesigned WP's drivers: a driver file keeps only `type`, `ctor`, `logic` and `predicate`
+entries, so `shift_lemmas.driver` (`library cbits: why3.import += …`) is refused
+(`Unexpected entry (at 'library')`) and is removed. A unit now opts in with the header
+`shift_optin.h` and `-wp-library`:
+
+```
+frama-c -wp ... -wp-library=<this dir>/wp-library \
+        -cpp-extra-args="-include <this dir>/shift_optin.h" unit.c
+```
+
+The header imports the Why3 theory `CbitsShift` into ACSL (WP's module importer,
+`//@ import \wp::why3: …`) and states `lemma shift_optin: CbitsShift::optin(0);`. `optin` is a
+predicate defined as `true` in the theory, so WP proves the lemma at once; it then assumes it in the
+later goals of the unit, and a goal that uses a symbol of `CbitsShift` takes the whole theory, with
+its axiom `lsl_mul_pow2`. Importing the theory alone does not do it: WP adds a theory to a goal only
+when the goal uses one of its symbols (measured: 5/7 with the import alone, the same as without it).
+The trusted base is the same as with the 32.1 driver: the axiom `lsl_mul_pow2`, realisable from
+`Zbits` (`Cbits_shift.v.realization`).
+
+Measured 2026-12-15 on a patched Frama-C 34.0 (Alt-Ergo 2.6.4, Z3 5.1.0, `-wp-rte -wp-timeout 10
+-wp-cache none`), with `unsigned shl(unsigned char x) { return (unsigned)x << 8; }` (`ensures
+\result == x * 256`) and `int ov(unsigned char x) { return x << 8; }`:
+
+| | proved | the two shift goals |
+|---|---|---|
+| lean (no opt-in) | 5/7 | `shl` ensures and `ov` signed overflow: Timeout |
+| with `shift_optin.h` and `-wp-library` | **8/8** | proved (the lemma `shift_optin` is the 8th goal) |
+| a shift-free unit with the opt-in (`arrays.c` of the SDK tests) | 104/104 | no regression seen |
+
+Not re-run on 34.0: the OpenTitan measurements (A) and (B) below and `verify.sh`, whose units are in
+a campaign workspace that is not in this repository. `verify.sh` uses the 34.0 opt-in.
 **Problem source:** `../wp-cbits-bound-lemmas/` ships the shift lemma
 `lsl_mul_pow2` (`forall x n. 0<=n -> lsl x n = x * power 2 n`) as a **global** axiom in
 `$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw`. It closes the `byte<<k`
@@ -49,7 +84,8 @@ at the level that matters — WP's own `lsl` term.
 
 ## Files
 - `wp-library/frama_c_wp/cbits_shift.mlw` — the opt-in `CbitsShift` theory (one axiom).
-- `shift_lemmas.driver` — the opt-in WP driver (appends `CbitsShift` to library `cbits`).
+- `shift_optin.h` — the opt-in of one unit on Frama-C 34.0 (see above). Until 34.0 the opt-in was
+  a WP driver, `shift_lemmas.driver`, which 34.0 refuses; it is removed.
 - `Cbits_shift.v.realization` — Coq realization note (same admit-free `Zbits` derivation as the
   parent patch; for the Coq-prover path / soundness of record).
 - `verify.sh` — reproduces (A) and (B) end-to-end on a scratch copy of the share.

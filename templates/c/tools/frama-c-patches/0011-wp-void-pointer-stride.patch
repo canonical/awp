@@ -1,6 +1,32 @@
 From: auto-wp frama-c spec patches (strongSwan campaign spec wp-bytes-void-pointer-arith)
 Subject: [PATCH] wp: GNU void* arithmetic has a 1-byte stride (bytes model proved false facts)
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+ctypes.{ml,mli} apply at an offset. The eight substitutions of
+object_of by object_of_stride in CodeSemantics.ml (PlusPI, MinusPI,
+MinusPP) and LogicSemantics.ml (PlusPI, MinusPI, MinusPP, valid,
+initialized) were made by hand: the context renamed
+Ast_types.direct_pointed_type and Logic_typing.ctype_of_pointed. No new
+stride site: the object_of calls of CodeSemantics, LogicSemantics,
+LogicCompiler, MemBytes, MemTyped, MemVar and StmtSemantics are as many
+as in 32.1, and PlusPI/MinusPI/MinusPP appear in the same five files.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0011.c, SOUNDNESS, -wp-model bytes: stock 34.0
+proves the false `stride_false` and `oob` (4/5, the true `stride_true`
+unproved); patched proves `stride_true` and leaves the two false checks
+unproved (3/5). Typed model unchanged (3/5 both).
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- src/plugins/wp/ctypes.{ml,mli} (new
 object_of_stride), CodeSemantics.ml (PlusPI/MinusPI/MinusPP),
 LogicSemantics.ml (PlusPI/MinusPI/MinusPP, \valid/\initialized regions)
@@ -35,47 +61,47 @@ Verified (stock vs patched; bundle bugs-to-report/wp-bytes-void-pointer-arith/)
   new neg_oob.c bytes (requires bytes 4..7, check bytes 1..4 of p+1)
                            stock 4/4 (oob VALID = unsound) -> 3/4, oob unproved
 ---
-diff --git a/src/plugins/wp/CodeSemantics.ml b/src/plugins/wp/CodeSemantics.ml
-index 9e86532..9feae1c 100644
---- a/src/plugins/wp/CodeSemantics.ml
-+++ b/src/plugins/wp/CodeSemantics.ml
+diff --git a/plugins/wp/src/CodeSemantics.ml b/plugins/wp/src/CodeSemantics.ml
+index c8cc85a..51a3673 100644
+--- a/plugins/wp/src/CodeSemantics.ml
++++ b/plugins/wp/src/CodeSemantics.ml
 @@ -217,15 +217,15 @@ struct
      | LOr     -> Val (Cvalues.bool_or  (bool_of_exp env e1) (bool_of_exp env e2))
      | PlusPI ->
-       let te = Ast_types.direct_pointed_type (Cil.typeOf e1) in
+       let te = Ast_types.C.direct_pointed (Cil.typeOf e1) in
 -      let obj = Ctypes.object_of te in
 +      let obj = Ctypes.object_of_stride te in
        Loc(M.shift (loc_of_exp env e1) obj (val_of_exp env e2))
      | MinusPI ->
-       let te = Ast_types.direct_pointed_type (Cil.typeOf e1) in
+       let te = Ast_types.C.direct_pointed (Cil.typeOf e1) in
 -      let obj = Ctypes.object_of te in
 +      let obj = Ctypes.object_of_stride te in
        Loc(M.shift (loc_of_exp env e1) obj (F.e_opp (val_of_exp env e2)))
      | MinusPP ->
-       let te = Ast_types.direct_pointed_type (Cil.typeOf e1) in
+       let te = Ast_types.C.direct_pointed (Cil.typeOf e1) in
 -      let obj = Ctypes.object_of te in
 +      let obj = Ctypes.object_of_stride te in
        Val(M.loc_diff obj (loc_of_exp env e1) (loc_of_exp env e2))
  
    (* -------------------------------------------------------------------------- *)
-diff --git a/src/plugins/wp/LogicSemantics.ml b/src/plugins/wp/LogicSemantics.ml
-index 49c5259..cf076c1 100644
---- a/src/plugins/wp/LogicSemantics.ml
-+++ b/src/plugins/wp/LogicSemantics.ml
+diff --git a/plugins/wp/src/LogicSemantics.ml b/plugins/wp/src/LogicSemantics.ml
+index 51349f1..76b7214 100644
+--- a/plugins/wp/src/LogicSemantics.ml
++++ b/plugins/wp/src/LogicSemantics.ml
 @@ -405,17 +405,17 @@ struct
        let va = C.logic env a in
        let vb = C.logic env b in
-       let te = Logic_typing.ctype_of_pointed a.term_type in
+       let te = Ast_types.Acsl.direct_pointed_ctype a.term_type in
 -      L.shift va (Ctypes.object_of te) vb
 +      L.shift va (Ctypes.object_of_stride te) vb
      | MinusPI ->
        let va = C.logic env a in
        let vb = C.logic env b in
-       let te = Logic_typing.ctype_of_pointed a.term_type in
+       let te = Ast_types.Acsl.direct_pointed_ctype a.term_type in
 -      L.shift va (Ctypes.object_of te) (L.map_opp vb)
 +      L.shift va (Ctypes.object_of_stride te) (L.map_opp vb)
      | MinusPP ->
-       let te = Logic_typing.ctype_of_pointed a.term_type in
+       let te = Ast_types.Acsl.direct_pointed_ctype a.term_type in
        let la = loc_of_term env a in
        let lb = loc_of_term env b in
 -      Vexp(M.loc_diff (Ctypes.object_of te) la lb)
@@ -83,15 +109,15 @@ index 49c5259..cf076c1 100644
      | Shiftlt -> L.apply Cint.l_lsl (C.logic env a) (C.logic env b)
      | Shiftrt -> L.apply Cint.l_lsr (C.logic env a) (C.logic env b)
      | BAnd -> L.apply Cint.l_and (C.logic env a) (C.logic env b)
-@@ -785,13 +785,13 @@ struct
-     let te = Logic_typing.ctype_of_pointed t.term_type in
+@@ -784,13 +784,13 @@ struct
+     let te = Ast_types.Acsl.direct_pointed_ctype t.term_type in
      let sigma = C.mem_at env (Clabels.of_logic label) in
      let addrs = C.logic env t in
 -    p_all (L.valid sigma acs) (L.region (Ctypes.object_of te) addrs)
 +    p_all (L.valid sigma acs) (L.region (Ctypes.object_of_stride te) addrs)
  
    let initialized env label t =
-     let te = Logic_typing.ctype_of_pointed t.term_type in
+     let te = Ast_types.Acsl.direct_pointed_ctype t.term_type in
      let sigma = C.mem_at env (Clabels.of_logic label) in
      let addrs = C.logic env t in
 -    p_all (L.initialized sigma) (L.region (Ctypes.object_of te) addrs)
@@ -99,11 +125,11 @@ index 49c5259..cf076c1 100644
  
    let call_pred env f ls es =
      match C.logic_info env f with
-diff --git a/src/plugins/wp/ctypes.ml b/src/plugins/wp/ctypes.ml
-index b03b438..8f2d461 100644
---- a/src/plugins/wp/ctypes.ml
-+++ b/src/plugins/wp/ctypes.ml
-@@ -306,6 +306,18 @@ let rec object_of typ =
+diff --git a/plugins/wp/src/ctypes.ml b/plugins/wp/src/ctypes.ml
+index 7a7442a..8a367ab 100644
+--- a/plugins/wp/src/ctypes.ml
++++ b/plugins/wp/src/ctypes.ml
+@@ -318,6 +318,18 @@ let rec object_of typ =
      C_int (c_int IInt)
    | TNamed r -> object_of r.ttype
  
@@ -122,11 +148,11 @@ index b03b438..8f2d461 100644
  (* ------------------------------------------------------------------------ *)
  (* --- Comparable                                                       --- *)
  (* ------------------------------------------------------------------------ *)
-diff --git a/src/plugins/wp/ctypes.mli b/src/plugins/wp/ctypes.mli
-index 6a1a17f..80dbcef 100644
---- a/src/plugins/wp/ctypes.mli
-+++ b/src/plugins/wp/ctypes.mli
-@@ -90,6 +90,10 @@ val to_fkind : c_float -> fkind
+diff --git a/plugins/wp/src/ctypes.mli b/plugins/wp/src/ctypes.mli
+index b0762ed..20b98f0 100644
+--- a/plugins/wp/src/ctypes.mli
++++ b/plugins/wp/src/ctypes.mli
+@@ -92,6 +92,10 @@ val to_fkind : c_float -> fkind
  (** @raises Not_found *)
  
  val object_of : typ -> c_object
