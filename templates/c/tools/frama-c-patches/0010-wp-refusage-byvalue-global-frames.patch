@@ -1,6 +1,26 @@
 From: auto-wp frama-c spec patches (strongSwan campaign spec wp-byvalue-global-comprehension-frame)
 Subject: [PATCH] wp/RefUsage: no by-value global across frames that may write it
 
+Frama-C 34.0 (Selenium) -- ported 2026-12-15 from the 32.1 patch below.
+
+34.0 moved the sources: src/kernel_internals/ -> src/kernel/internals/,
+src/kernel_services/ -> src/kernel/services/, src/libraries/ ->
+src/lib/, src/plugins/wp/ -> plugins/wp/src/ (share/ and doc/ ->
+plugins/wp/share/, plugins/wp/doc/).
+
+RefUsage.ml: the code is unchanged. The last hunk had a different
+context (a comment of compute_usage translated to English) and was read
+after it applied. RefUsage.ml differs from the patched 32.1 file by about
+115 lines; the reproducers were run again, not the bundle.
+
+Verified on 34.0 (patched build of the 34.0 archive, Alt-Ergo 2.6.4,
+Z3, -wp-timeout 10): p0010.c and p0010b.c, SOUNDNESS: stock 34.0 proves the
+false `assert keep` (3/3, 6/6); patched leaves it unproved (2/3, 5/6).
+
+The rest of this header is the 32.1 record, kept as it was written: its
+paths and line numbers are those of 32.1.
+
+
 Frama-C 32.1 (Germanium) -- src/plugins/wp/RefUsage.ml (compute_usage,
 cfun_code)
 
@@ -46,10 +66,10 @@ Verified (stock vs patched; bundle bugs-to-report/wp-byvalue-global-comprehensio
                                   stock 5/5 (keep Valid, UNSOUND) -> 4/5, unproved
   init-alias tests of 0009 unchanged with this patch (t1c/t1 3/3).
 ---
-diff --git a/src/plugins/wp/RefUsage.ml b/src/plugins/wp/RefUsage.ml
-index cba3fa1..57ff1aa 100644
---- a/src/plugins/wp/RefUsage.ml
-+++ b/src/plugins/wp/RefUsage.ml
+diff --git a/plugins/wp/src/RefUsage.ml b/plugins/wp/src/RefUsage.ml
+index 6b6f179..a0ced73 100644
+--- a/plugins/wp/src/RefUsage.ml
++++ b/plugins/wp/src/RefUsage.ml
 @@ -278,10 +278,14 @@ type global_ctx = {
    mutable lphi : LFset.t ;
    (** Logical function/predicate used directly and indirectly by
@@ -171,7 +191,7 @@ index cba3fa1..57ff1aa 100644
 @@ -786,10 +858,29 @@ let compute_usage () =
    in fixpoint todo ;
    let u_init = E.cup u_init u_lemmas in
-   (* TODO[LC]: prendre en compte la compilation des fonctions logiques et predicats ; Cf. add_lphi *)
+   (* TODO[LC]: take into account compilation of logic functions and predicates; Cf. add_lphi *)
 +  (* Globals whose address is taken in the code of some function: a callee
 +     may then write them through any pointer its frame names (e.g.
 +     [assigns *gp;] with [gp = &g] stored by another function), so they

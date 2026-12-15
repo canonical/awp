@@ -13,6 +13,7 @@
 #
 #  TIER 2 — FULL-CHAIN coqc (CI-only; needs a MATCHING why3+Coq image):
 #    compile Qed->Qedlib->Bits->Zbits->Cint->Cbits with coqc. frama-c 32.1's coqwp top-level .v
+#    (34.0's coqwp/ is file for file the same)
 #    are Coq-8.4-era (use `omega`) and reference the OLD why3 stdlib API (`Map.set_def`,
 #    whereas why3 >=1.6 renamed it `Map.set'def`). So this tier needs the why3+Coq versions
 #    frama-c 32.1's coqwp was generated against — NOT this switch (why3 1.8.2 / Coq 8.20.1).
