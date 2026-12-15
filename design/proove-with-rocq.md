@@ -1225,6 +1225,52 @@ model is experimental (§7.1).
 | D9 | not decided: reading the ANSSI and Inria document is a maintainer action (§8.3) |
 | D10 | `R-SANDBOX` is never relaxed for Rocq; decided 2026-12-15 |
 
+*Note, 2026-12-15: D9, what the maintainer checks in the ANSSI and Inria
+document.* The document (*Requirements on the Use of Coq in the Context of
+Common Criteria Evaluations*, v1.1, 2021) was not read; it is not imported
+into `cc-specs/`. Each point below names what the implementation does and
+the section to change if the document asks for more:
+
+1. **Allowed axioms.** Whether it admits a fixed set (classical logic, the
+   extensionality axioms) or requires none; this implementation admits
+   none but recorded idealizations, each with an `H3.<n>` decision (D5,
+   §3.4, `cc-model-check.sh` `LOGICAL`).
+2. **The independent checker.** Whether `coqchk`/`rocqchk` is mandatory,
+   on which modules and with which options (`-o`, `-norec`, `-admit`);
+   here `rocqchk -silent -o` on every module, the summary read on stderr
+   (§3.5).
+3. **Forbidden features.** `Admitted`, `admit`, `Unset Guard Checking`,
+   `Unset Positivity Checking`, `Unset Universe Checking`,
+   `#[bypass_check]`, `-type-in-type`, `-impredicative-set`,
+   `native_compute`, `vm_compute`, `Declare ML Module`, plugins, extraction;
+   here refused by the authoring rules and by the gate's positive reading of
+   the outputs, `vm_compute` allowed (§3.4).
+4. **Opaque and transparent proofs.** Whether `Defined` is restricted;
+   here a `[thm]` must end with `Qed` (§3.3).
+5. **Tool identity and reproducibility.** Which versions must be pinned
+   and recorded (Rocq, OCaml, the standard library, the build of the
+   checker), and whether a build from clean sources is required; here the
+   identity line of C-C10's second half and a build in an empty copy (§3.5,
+   §6.3).
+6. **Libraries.** Whether third-party libraries are allowed and how they
+   are trusted; here the standard library only (§1.2).
+7. **The build.** Whether a `Makefile`/`dune` build is expected or
+   forbidden; here `rocq compile` file by file (D3).
+8. **What the evaluator re-runs and keeps.** The evidence of a re-run
+   (logs, outputs of `Print Assumptions`, `.vo` digests); here the log of
+   `bin/cc-model-check.sh` under `repro/` and the identity (§6.1, §6.2).
+9. **The model's presentation.** Requirements on notations, coercions,
+   implicit arguments, the correspondence to the functional specification
+   (ADV_SPM.1, ADV_FSP.6); here the reading checklist of `model-rocq.md`
+   and Gate Φ with `H5` (§5.2, §5.3).
+10. **Statements versus proofs.** Whether the document distinguishes the
+   trusted statements (definitions, theorem statements) from the untrusted
+   proofs and asks for a review of the former; here the grades of the
+   README, the idealizations and the auditor (§3.3).
+
+A point the document requires and this list does not meet is a change of
+§3 and of `bin/cc-model-check.sh`, with its own dated note.
+
 ### 8.3 Not established
 
 Each item names what settles it.
