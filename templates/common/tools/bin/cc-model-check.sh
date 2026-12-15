@@ -26,8 +26,10 @@
 #      logical axioms of the standard library (decision D5). Any other output
 #      fails.
 #   4. rocqchk: `rocqchk -silent -o -Q theories <Root>` on every module exits
-#      0, its context summary (on stderr) lists axioms are idealizations as in step 3, and its other lists are
-#      empty (no type-in-type, no unsafe fixpoint, no assumed positivity).
+#      0, the axioms of its context summary (on stderr) are idealizations as
+#      in step 3, no idealization name matches two of them (a name is matched
+#      by its last components), and its other lists are empty (no
+#      type-in-type, no unsafe fixpoint, no assumed positivity).
 #
 # The last line is MODEL-CHECK PASS or MODEL-CHECK FAIL. Exit 0 pass, 1
 # fail, 2 usage or no Rocq toolchain. Only outputs seen from Rocq 9.2 are
@@ -61,10 +63,23 @@ def die(msg, code=2):
     print(f"cc-model-check: {msg}", file=sys.stderr)
     sys.exit(code)
 
+# Rocq runs with the environment the launcher gives a session (bin/cc-actor.sh
+# session_env): PATH, LANG and an empty HOME, nothing else. So no ROCQPATH,
+# COQPATH, ROCQLIB, COQLIB, OCAMLPATH or XDG_ variable adds a library, and no
+# ~/.coqrc or ~/.config/coq/coqrc of the caller (which `rocq compile` loads)
+# runs before the model: what the gate compiles is the model and the switch.
+RUN_HOME = None
+
+def run_env():
+    global RUN_HOME
+    if RUN_HOME is None:
+        RUN_HOME = tempfile.mkdtemp(prefix="cc-model-check-home.")
+    return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "HOME": RUN_HOME}
+
 def run(cmd, cwd=None):
     try:
         return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=3600,
-                              stdin=subprocess.DEVNULL)
+                              stdin=subprocess.DEVNULL, env=run_env())
     except (OSError, subprocess.TimeoutExpired) as e:
         return subprocess.CompletedProcess(cmd, 127, "", f"{type(e).__name__}")
 
@@ -168,7 +183,19 @@ def read_rocqchk(text, ideal, root):
             return f"{k} {' '.join(items[k])}", []
     axioms = items["Axioms:"]
     bad = [n for n in axioms if not allowed_name(n, ideal, root, True)]
-    return (f"axioms that are not idealizations: {' '.join(bad)}" if bad else None), axioms
+    if bad:
+        return f"axioms that are not idealizations: {' '.join(bad)}", axioms
+    # An idealization names one axiom. Matched by its last components, a name
+    # could cover a second axiom of the same short name in another module
+    # (`<Root>.A.Evil.crcOracle : False` beside `<Root>.A.crcOracle`), which
+    # Print Assumptions, qualifying only as far as needed, would also let
+    # pass: rocqchk lists every axiom of the model, so two matches fail.
+    for a in ideal:
+        hits = [n for n in axioms if n not in LOGICAL and n.startswith(root + ".")
+                and (n == a or n.endswith("." + a))]
+        if len(hits) > 1:
+            return f"the idealization {a} names {len(hits)} axioms: {' '.join(hits)}", axioms
+    return None, axioms
 
 def check(model):
     out, ok = [], True
@@ -204,7 +231,8 @@ def check(model):
                 why.append(f"{q} is not a file a model holds")
     if not os.path.isfile(os.path.join(model, "_RocqProject")):
         why.append("no _RocqProject")
-    names = run([LINT, "--model-names", model])
+    names = subprocess.run([LINT, "--model-names", model], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL)
     if names.returncode not in (0, 1) or not names.stdout.startswith("root "):
         line(f"layout: FAIL bin/cc-lint.sh --model-names did not run: {tail(names.stderr)}")
         line("MODEL-CHECK FAIL")
@@ -297,10 +325,15 @@ def check(model):
     line("MODEL-CHECK PASS" if ok else "MODEL-CHECK FAIL")
     sys.exit(0 if ok else 1)
 
-if ARGS == ["--identity"]:
-    print(identity())
-    sys.exit(0 if not identity().endswith(" unknown") else 1)
-if len(ARGS) != 1 or ARGS[0].startswith("-"):
-    die("usage: bin/cc-model-check.sh PREFIX-formal | --identity")
-check(ARGS[0].rstrip("/"))
+try:
+    if ARGS == ["--identity"]:
+        ident = identity()
+        print(ident)
+        sys.exit(0 if not ident.endswith(" unknown") else 1)
+    if len(ARGS) != 1 or ARGS[0].startswith("-"):
+        die("usage: bin/cc-model-check.sh PREFIX-formal | --identity")
+    check(ARGS[0].rstrip("/"))
+finally:
+    if RUN_HOME:
+        shutil.rmtree(RUN_HOME, ignore_errors=True)
 PYCHECK

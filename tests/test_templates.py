@@ -7,6 +7,7 @@ which run the shipped linter/ratchet/generator scripts on fixtures in a
 temporary directory (tests.md 3.2).
 """
 
+import ast
 import hashlib
 import json
 import os
@@ -4439,6 +4440,7 @@ import os, re, sys
 ctl = {str(self.ctl)!r}
 a = sys.argv[1:]
 open(os.path.join(ctl, "calls"), "a").write(" ".join(a) + "\\n")
+open(os.path.join(ctl, "env"), "a").write(repr(sorted(os.environ.items())) + "\\n")
 if a == ["-print-version"]:
     print("9.2 4.14.2"); sys.exit(0)
 if a == ["-where"]:
@@ -4502,6 +4504,11 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
              "\n    ToyModel.Checksum.loop", 1, "axioms: FAIL ToyModel.Checksum.accept_sound: an output that is not known"),
             ("an unused Admitted", self.ORACLE, "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.junk\n", "<none>",
              1, "rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.junk"),
+            # A second axiom of the idealization's short name, in another module.
+            ("two axioms of one idealization", self.ORACLE,
+             "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.Evil.crcOracle\n", "<none>", 1,
+             "rocqchk: FAIL the idealization crcOracle names 2 axioms: ToyModel.Checksum.crcOracle "
+             "ToyModel.Checksum.Evil.crcOracle"),
         ]
         for name, pa, axioms, fix, code, want in cases:
             with self.subTest(case=name):
@@ -4553,6 +4560,25 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
         r = case(lambda m: [(m / "theories" / n).write_text("") for n in ("Checksum.vo", ".Checksum.aux")])
         self.assertEqual(r.returncode, 0, r.stdout)
 
+    def test_rocq_runs_in_a_scrubbed_environment(self):
+        """Rocq runs with PATH, LANG and an empty HOME of its own, as a
+        session does: no variable of the caller adds a library, and the
+        caller's ~/.coqrc (which `rocq compile` loads: seen on 9.2) is not
+        there."""
+        home = self.tmp / "callerhome"
+        home.mkdir()
+        (home / ".coqrc").write_text("Axiom smuggled : False.\n")
+        r = self.run_script(self.proj / "bin/cc-model-check.sh", "m", cwd=self.proj,
+                            env={"PATH": f"{self.fbin}:/usr/bin:/bin", "HOME": str(home), "COQPATH": "/srv/lib",
+                                 "ROCQPATH": "/srv/lib", "OCAMLPATH": "/srv/lib", "XDG_DATA_DIRS": "/usr/share"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        envs = [dict(ast.literal_eval(l)) for l in (self.ctl / "env").read_text().splitlines()]
+        self.assertTrue(envs)
+        for e in envs:
+            self.assertEqual(sorted(e), ["HOME", "LANG", "PATH"], e)
+            self.assertNotEqual(e["HOME"], str(home))
+            self.assertFalse(os.path.exists(e["HOME"]), "the gate's HOME is removed")
+
     def test_no_toolchain_and_usage(self):
         r = self.check("m", path=self.tmp / "nowhere")
         self.assertEqual(r.returncode, 2)
@@ -4568,6 +4594,14 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
         r = self.check("m", path=os.path.dirname(rocq))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.splitlines()[-1], "MODEL-CHECK PASS")
+        # A second axiom named like the idealization, in an inner module: an
+        # idealization names one axiom, so the gate fails.
+        v = self.proj / "m/theories/Checksum.v"
+        v.write_text(v.read_text() + "\nModule Evil.\nAxiom crcOracle : False.\nEnd Evil.\n")
+        r = self.check("m", path=os.path.dirname(rocq))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("rocqchk: FAIL the idealization crcOracle names 2 axioms: ToyModel.Checksum.crcOracle "
+                      "ToyModel.Checksum.Evil.crcOracle", r.stdout)
 
 
 class TestCcIdentity(CcScripts):

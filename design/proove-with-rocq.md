@@ -474,6 +474,18 @@ an `Axiom` not named, a stray file, a stray `.vo`, a `Require` of another
 form, an unguarded fixpoint, a `[thm]` stated with `Definition`, and a proof
 that does not compile.
 
+*Note, 2026-12-15 (independent check).* Two changes, each with a run on
+9.2. An idealization names one axiom: a code span matched by its last
+components could cover a second axiom of the same short name in another
+module (`ToyModel.Checksum.Evil.crcOracle : False` beside
+`ToyModel.Checksum.crcOracle` passed), so step 4 fails when one
+idealization matches two axioms of the `rocqchk` summary, which lists every
+axiom of the model (`test_real_rocq`). And Rocq runs with the environment a
+session gets: `PATH`, `LANG` and an empty `HOME` of the gate's own; the
+caller's `~/.coqrc`, which `rocq compile` loads, ran inside the gate before
+(seen), and a `COQPATH`, `OCAMLPATH` or `XDG_DATA_DIRS` of the caller would
+add a library.
+
 For a Lean model the script is not used in version 1: the Lean gate stays
 what it is.
 
