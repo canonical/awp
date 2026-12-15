@@ -75,10 +75,10 @@ otherwise it is
 `NOT-ATTESTED`. `R-SANDBOX` is never active alone: without the sandbox the
 head is never `barrier: HELD`, so `R-CLEANROOM` is active too, on the same
 components. It is a cap of its own because the remedy is its own: run the
-two Lean roles again where `bwrap` works, instead of looking for a breach.
-`R-USERFILES` and `R-STAGE` (decided by the user on 2026-12-09) are of the
-same kind: never active without `R-CLEANROOM`, on the same components, and
-each names a cause with its own remedy. For `R-USERFILES`: run the role
+two model roles (Lean or Rocq) again where `bwrap` works, instead of
+looking for a breach. `R-USERFILES` and `R-STAGE` (decided by the user on
+2026-12-09) are of the same kind: never active without `R-CLEANROOM`, on
+the same components, and each names a cause with its own remedy. For `R-USERFILES`: run the role
 again in the sandbox, or with the named files moved out of the account; a
 launch is never refused for them. For `R-STAGE`: run the role again and
 leave its stage alone until it is collected. They are two ids because the
