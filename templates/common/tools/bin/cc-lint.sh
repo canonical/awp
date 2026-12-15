@@ -21,7 +21,8 @@
 #   bin/cc-lint.sh --sources PREFIX                          the admissible sources of intent
 #   bin/cc-lint.sh --delta PREFIX                            new trust and regressions since HEAD
 #   bin/cc-lint.sh --barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls]
-#                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no]   the barrier log of one actor
+#                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]
+#                                                            the barrier log of one actor
 #   bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]
 #                                                            the head of AUDIT.md
 #   bin/cc-lint.sh --model-names DIR                         the [thm] and idealization names of a
@@ -3169,12 +3170,54 @@ SH_LEAN_FILE = re.compile(rf"(?:{SH_SEG}/)*{SH_SEG}\.lean")
 SH_TARGET = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 SH_DIRS = ("model", "previous")
 
-def shell_shape(cmd):
+# --- the shapes of a Rocq model role (design/proove-with-rocq.md 4.2), in
+# place of those above when the model's language is rocq:
+#
+#   rocq --version|--help
+#   rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
+#   rocq compile -Q DIR/theories ROOT .tmp/FILE.v
+#   rocq compile FILE.v
+#   rocq dep -Q DIR/theories ROOT -sort FILE.v...
+#   rocqchk -silent -o -Q DIR/theories ROOT MODULE...
+#
+# DIR is model or previous, ROOT a module root, FILE.v and PATH.v relative
+# paths of SH_SEG segments ending in .v, MODULE a dotted module name. Nothing
+# else: no `coqc` (a workshop has two), no -R, -I, -l, -load-vernac-source,
+# -init-file, -o, no second -Q, no `rocq makefile`, `rocq repl`, `rocq doc`.
+SH_V_FILE = re.compile(rf"(?:{SH_SEG}/)*{SH_SEG}\.v")
+SH_ROOT = re.compile(r"[A-Z][A-Za-z0-9_]*")
+SH_MODULE = re.compile(r"[A-Z][A-Za-z0-9_.]*")
+
+def rocq_shape(w):
+    if len(w) == 2 and w[0] == "rocq" and w[1] in ("--version", "--help"):
+        return []
+    q = len(w) >= 4 and w[2] == "-Q" and w[3] in tuple(f"{d}/theories" for d in SH_DIRS)
+    if w[:2] == ["rocq", "compile"]:
+        if len(w) == 3 and SH_V_FILE.fullmatch(w[2]):
+            return [w[2]]
+        if len(w) == 6 and q and SH_ROOT.fullmatch(w[4]) and SH_V_FILE.fullmatch(w[5]) and \
+                (w[5].startswith(w[3] + "/") or w[5].startswith(".tmp/")):
+            return [w[3], w[5]]
+        return None
+    if w[:2] == ["rocq", "dep"]:
+        if len(w) >= 7 and q and SH_ROOT.fullmatch(w[4]) and w[5] == "-sort" and \
+                all(SH_V_FILE.fullmatch(x) for x in w[6:]):
+            return [w[3]] + w[6:]
+        return None
+    if w[:1] == ["rocqchk"] and len(w) >= 7 and w[1:3] == ["-silent", "-o"] and w[3] == "-Q" and \
+            w[4] in tuple(f"{d}/theories" for d in SH_DIRS) and SH_ROOT.fullmatch(w[5]) and \
+            all(SH_MODULE.fullmatch(x) for x in w[6:]):
+        return [w[4]]
+    return None
+
+def shell_shape(cmd, lang="lean"):
     """The relative paths an allowed command names (possibly none), or None
-    when the command is not one of the shapes."""
+    when the command is not one of the shapes of the model's language."""
     if not isinstance(cmd, str) or not SH_ALPHABET.fullmatch(cmd):
         return None
     w = cmd.split()
+    if lang == "rocq":
+        return rocq_shape(w)
     if len(w) == 2 and w[0] in ("lake", "lean") and w[1] in ("--version", "--help"):
         return []
     if len(w) == 2 and w[0] == "lean" and SH_LEAN_FILE.fullmatch(w[1]):
@@ -3203,7 +3246,7 @@ def shell_shape(cmd):
 PLUMBING = re.compile(r"(?P<cmd>[A-Za-z0-9_./\t -]+?)(?P<err>[ \t]+2>&1)?"
                       r"(?P<pipe>[ \t]*\|[ \t]*(?:head|tail)(?:[ \t]+-n)?[ \t]+-?[0-9]{1,6})?[ \t]*")
 
-def plumbing_base(cmd):
+def plumbing_base(cmd, lang="lean"):
     """The allowed command of `SHAPE 2>&1 | tail -N` and its kin, or None."""
     if not isinstance(cmd, str):
         return None
@@ -3211,7 +3254,7 @@ def plumbing_base(cmd):
     if not m or not (m.group("err") or m.group("pipe")):
         return None
     base = m.group("cmd").strip()
-    return base if shell_shape(base) is not None else None
+    return base if shell_shape(base, lang) is not None else None
 
 def command_word(cmd):
     """The first word of a command, as a breach line names it."""
@@ -3932,9 +3975,9 @@ def is_outside(path, stage, root):
 
 def barrier_log(argv):
     if len(argv) < 4:
-        raise Usage("--barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls] [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no]")
+        raise Usage("--barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls] [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]")
     actor, stage, transcript, product = argv[:4]
-    fmt, pin, mcps, sandbox = "calls", "none", [], "no"
+    fmt, pin, mcps, sandbox, lang = "calls", "none", [], "no", "lean"
     rest = argv[4:]
     while rest:
         a = rest.pop(0)
@@ -3946,6 +3989,8 @@ def barrier_log(argv):
             mcps.append(rest.pop(0))
         elif a == "--sandbox" and rest and rest[0] in ("yes", "no"):
             sandbox = rest.pop(0)
+        elif a == "--model-language" and rest and rest[0] in ("lean", "rocq"):
+            lang = rest.pop(0)
         else:
             raise Usage(f"unknown argument {a}")
     if fmt not in ("claude", "opencode", "calls"):
@@ -3973,7 +4018,8 @@ def barrier_log(argv):
     staged_list = "".join(f"{sha256_file(os.path.join(stage, p))}  {p}\n" for p in lc_sorted(staged))
     prod = product if os.path.isabs(product) else os.path.join(stage, product)
     lean = role in MODEL_ROLES
-    allowed_mcp = set(mcps) if lean else set()
+    # A Rocq model role has no server (design/proove-with-rocq.md 4.5).
+    allowed_mcp = set(mcps) if lean and lang == "lean" else set()
     if fmt == "claude":
         allowed_tools = CLAUDE_TOOLS | ({"Bash"} if lean else set())
     elif fmt == "opencode":
@@ -4029,13 +4075,13 @@ def barrier_log(argv):
             base, w = judge(cl["workdir"])
             why = why or w
         if cl["command"] is not None:
-            shape = shell_shape(cl["command"])
+            shape = shell_shape(cl["command"], lang)
             if shape is None and readonly and cl["tool"] == "Bash":
-                plumbed = plumbing_base(cl["command"])
+                plumbed = plumbing_base(cl["command"], lang)
                 if plumbed is not None:
                     # An allowed command with its output trimmed: judged as
                     # the allowed command, and named on a `read-only` line.
-                    shape = shell_shape(plumbed)
+                    shape = shell_shape(plumbed, lang)
                     found.append(("read-only", "output"))
             ro = readonly_shape(cl["command"]) if shape is None and readonly and cl["tool"] == "Bash" else None
             if ro is not None:
@@ -4170,7 +4216,9 @@ def barrier_log(argv):
     if capped:
         result = "UNVERIFIED"
         notes.append("R-SANDBOX: a Lean role ran without the sandbox, so what its Lean code read "
-                     "or ran when it was built is not attested")
+                     "or ran when it was built is not attested" if lang == "lean" else
+                     "R-SANDBOX: a Rocq model role ran without the sandbox, so what its Rocq files read "
+                     "or wrote when they were compiled (Load, Redirect, extraction) is not attested")
     print(f"actor: {actor}")
     print(f"stage: {stage}")
     print(f"pin: {pin}")
@@ -4182,6 +4230,9 @@ def barrier_log(argv):
     if api_error:
         print(f"api-error: {api_error}")
     print(f"sandbox: {sandbox}")
+    if lang != "lean":
+        # Absent in the log of a Lean session, so that it keeps its text.
+        print(f"model-language: {lang}")
     if capped:
         print("cap: R-SANDBOX")
     print(f"result: {result}")

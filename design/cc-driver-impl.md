@@ -525,6 +525,14 @@ code-blind actor (A.3).
 | `model-authoring.md` | the layout of the Lake project, with a `.gitignore` that holds `.lake/`; pure Lean 4, no Mathlib unless a human decides otherwise; one module per section; the `Contract` structure and the count theorem; the three grades and that only `[thm]` may later be recorded as proved; the home line of an idealization and a non-vacuity theorem for each (the assumed fields are satisfiable); the allowed axioms; what `changes.txt` is when present (A.8); that files are written with the file tools, not through the shell; what the auditor re-runs (the two machine oracles, the coverage counts, one home line and one non-vacuity theorem per idealization) and the form of its body (`Auditor: PASS` or `Auditor: FAIL` on the first line, then findings) |
 | `prompts/<role>.md` | one file per code-blind role, five in all (`screener`, `intent-author`, `model-author`, `model-auditor`, and the advisory `intent-reviewer`, whose product is `review.md` and which is asked for the unsupported claims with their sources, the gaps against the sources, the ambiguities, the contradictions and the implementation detail of an architecture text): the role, the files present in `{{STAGE}}` under the names of A.6, the product and its name in `{{STAGE}}`, and the sentence "Work only inside `{{STAGE}}`; open no path outside it and use no network." No other placeholder |
 
+*Note, 2026-12-15.* In a project generated with `--model-language rocq` the
+model is a Rocq 9.2 development written and audited by the same two
+code-blind roles with the `-rocq` prompts and `model-authoring-rocq.md`; its
+machine gate is `bin/cc-model-check.sh`, and the launcher, the shapes of the
+log, the sandbox and the record of such a role are in Appendix A's
+`barrier.md`, *A Rocq model role* ([`proove-with-rocq.md`](proove-with-rocq.md)
+§3, §4).
+
 ### 5.3 `model-acsl-sl` and `model-acsl-monitoring` — step 3
 
 Both are thin skills: they load `framac-sl` and `frama-c-monitoring` for the

@@ -664,6 +664,91 @@ code-blind actors are blind in context only (residual `R-BLIND`). With
 `sandbox: yes` it also attests that the file system of the session held no
 file of the project.
 
+### A Rocq model role
+
+When `model_language` of `config/auto-wp.json` is `rocq`
+(`auto-wp.py --model-language rocq`; absent, it is `lean`), the two model
+roles write and audit a Rocq 9.2 model (`model-authoring-rocq.md`). The
+barrier, the gate rules, the caps and the record are the same; what
+differs, all positive lists:
+
+- **Prompt, reference, skill.** `start` stages
+  `prompts/<role>-rocq.md`, `.refs/model-authoring-rocq.md` and the `rocq`
+  skill, read from the pin. A pin without them (a project generated before
+  the option) is `no-rocq-prompt`, exit 1, a message and never a hold.
+- **The model's language is the manifest's.** A model of record or a
+  `PREFIX-formal.next/` whose language is not `model_language` (a Rocq
+  model holds `_RocqProject`) is never staged: `model-language-mismatch`,
+  exit 1, a message and never a hold.
+- **The shell.** The log accepts these shapes, and no `lake` or `lean`
+  shape (a Lean shape in a Rocq session, and a Rocq shape in a Lean one, is
+  a breach):
+
+  ```
+  rocq --version|--help
+  rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
+  rocq compile -Q DIR/theories ROOT .tmp/FILE.v
+  rocq compile FILE.v
+  rocq dep -Q DIR/theories ROOT -sort FILE.v...
+  rocqchk -silent -o -Q DIR/theories ROOT MODULE...
+  ```
+
+  `DIR` is `model` or `previous`, `ROOT` a capitalised module root,
+  `FILE.v` and `PATH.v` relative paths without `..`, `MODULE` a dotted
+  module name, over the alphabet of the Lean shapes. `coqc`, `coqtop`,
+  `coqdep`, `coqchk` are refused (a workshop has the Coq 8.20.1 of
+  `frama-c-sdk` too), and so are `rocq makefile`, `make`, `dune`, `rocq
+  repl`, `rocq doc`, and `-R`, `-I`, `-l`, `-load-vernac-source`,
+  `-init-file`, `-o` or a second `-Q`. `SHELL` of the launch table is
+  `"Bash(rocq --version)" "Bash(rocq --help)"`, then `"Bash(<prefix>:*)"`
+  for `rocq compile`, `rocq dep` and `rocqchk`; the `opencode.json` of the
+  role allows the same. The output plumbing and the read-only commands wrap
+  a Rocq shape as they wrap a Lean one.
+- **No server.** `.mcp.json` is `{"mcpServers": {}}`, no `mcp__` entry is
+  allowed, `opencode.json` has no `mcp` key, and `collect` passes no
+  `--mcp`: a call of any server is an `mcp` breach.
+- **The sandbox.** In place of the Lean toolchain: `rocq` and `rocqchk`,
+  the opam switch that holds them (the directory two levels above the
+  binary, which holds `lib/coq`) bound read-only, and every symbolic link
+  among the ancestors of the name `PATH` gives recreated (the `rocq` SDK
+  builds its switch at `/opt/rocq`, a link to the SDK, and `rocq -where`
+  names `/opt/rocq/opam/rocq/lib/coq`). No `ELAN_HOME`. No variable
+  reaches the session that would make Rocq load a library no record names
+  (`ROCQPATH`, `COQPATH`, `ROCQLIB`, `COQLIB`, `COQCORELIB`,
+  `ROCQRUNTIMELIB`, `OCAMLPATH`, `OCAMLFIND_CONF`, `CAMLLIB`, `OCAMLLIB`,
+  `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_DATA_DIRS`): the environment is
+  built from nothing. The probe of a Rocq role also compiles, inside the
+  sandbox, the lemma of the SDK's health check and expects `Closed under
+  the global context`; without it the sandbox is `sandbox: no (<reason>)`.
+  Verified in a workshop on 2026-12-15 (bubblewrap 0.9.0, Rocq 9.2.0): the
+  probe passes, and a file that `Load`s a file outside the stage reads it
+  without the sandbox and does not find it in it.
+- **Without the sandbox** Rocq loads its start-up files under `HOME`:
+  `~/.config/coq/coqrc`, `~/.config/coq/coqrc.9.2`, `~/.coqrc`,
+  `~/.coqrc.9.2` (an rcfile that `rocq compile` loads: seen) and
+  `~/.local/share/coq` (a library directory on the load path). They are
+  recorded like the user files of the harness (`user-file:`, cap
+  `R-USERFILES`).
+- **What a compile runs.** Rocq 9.2 has no documented command that runs a
+  process or opens a connection, but `Load` reads a file and `Redirect` and
+  extraction write one. So the rule is that of Lean: a model role without
+  the sandbox is `UNVERIFIED` at best, `cap: R-SANDBOX`, never relaxed for
+  Rocq (decision D10 of `design/proove-with-rocq.md`).
+- **The stage.** The build products of `rocq compile` (`X.vo`, `X.glob`,
+  `.X.aux` beside `X.v`) under `model/` and `previous/` are the session's
+  own, as `.lake/` is for Lean; a `.vo` with no source beside it is a
+  difference. No build product is ever staged, copied out or counted in a
+  digest.
+- **The record.** The launch record holds `model-language: rocq` and
+  `model-tool: <the line of bin/cc-model-check.sh --identity>`; the barrier
+  log holds `model-language: rocq` after `sandbox:`. A Lean session's
+  record and log have neither line, so they keep their text.
+- **Not captured yet.** No Rocq session has been captured
+  (`tests/fixtures/cc-actor-workshop-rocq/`, a maintainer action): what
+  `dontAsk` does with `coqc`, `make` or `ls`, the events of a long `rocq
+  compile`, and the files a session writes are expected from the Lean
+  captures, not observed.
+
 ## A breach is a gate
 
 | Result | When | Consequence |

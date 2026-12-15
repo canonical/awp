@@ -1,5 +1,13 @@
 # A Rocq MCP server on coq-lsp — specification
 
+*Note, 2026-12-15.* The code-blind sessions of the `cc` driver with a Rocq
+model (`--model-language rocq`) do not use this server: they run with no MCP
+server and see Rocq through `rocq compile` only
+([`proove-with-rocq.md`](proove-with-rocq.md) §4.5). A server for them is a
+later phase, under its own specification, and needs a backend, a transport
+that does not listen, a reading of each tool for the barrier log, and
+captured sessions.
+
 This document specifies how to give the `rocq` skill a real **interactive
 proof-state server**, exposed to the agent harness as an **MCP server** and
 backed by **coq-lsp**'s Petanque protocol. It mirrors the Lean arrangement

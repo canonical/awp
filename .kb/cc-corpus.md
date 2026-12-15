@@ -447,6 +447,32 @@ Decided by the user on 2026-12-12; before, an architecture of origin
   (`human:Ann`) with `H2` left `PENDING`, so its evaluation mode prints
   one C-C17 warning and cap `H2` stays (the C-C13 canary needs that cap).
 
+## A Rocq model role
+
+`--model-language rocq` (design/proove-with-rocq.md; barrier.md, *A Rocq
+model role*). What a run in a workshop settled on 2026-12-15 (Rocq 9.2.0,
+bubblewrap 0.9.0), and must not be undone without a new run:
+
+- The switch of the `rocq` SDK is built at `/opt/rocq`, a link to the SDK,
+  and `rocq -where` names `/opt/rocq/opam/rocq/lib/coq`: the sandbox binds
+  the switch at its real path and recreates the links among the ancestors
+  of the name `PATH` gives (`program_files(..., ancestors=True)`), for the
+  Rocq programs only, so the Lean sandbox's arguments are unchanged.
+  `rocq compile` needs no variable; none is passed (`ROCQ_NEVER_PASSED`).
+- `rocq compile` loads `~/.coqrc` (seen) and probes `~/.config/coq/coqrc`,
+  their `.9.2` forms and `~/.local/share/coq`: `ROCQ_USER_FILES`.
+- `Load` reads a file outside the stage at compile time, and in the
+  sandbox it is not found (`test_T22_rocq_compile_time_code_in_the_sandbox`,
+  run in the workshop). `Add LoadPath` and `Add ML Path` are gone in 9.2.
+- `rocqchk -o` prints its summary on stderr; `bin/cc-model-check.sh` reads
+  it there and accepts only the form 9.2 prints.
+- Build products: `X.vo`, `X.glob`, `.X.aux` beside `X.v`, never `.vos`;
+  `build_product` in both scripts. A product with no source is a file.
+
+No Rocq session of a harness was captured: the lists of the log (events,
+keys) are the Lean captures'. Capture before trusting (`tests/fixtures/
+cc-actor-workshop-rocq/README.md` holds the procedure).
+
 ## The names of step 3, and the campaigns that keep the former ones
 
 Renamed on 2026-12-15 (phase 1 of `design/proove-with-rocq.md`, so that a

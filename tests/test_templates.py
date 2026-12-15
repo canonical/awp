@@ -894,8 +894,10 @@ class TestCcSkills(unittest.TestCase):
         d = cc_skill_dir("cleanroom-sl")
         self.assertIsNotNone(d, "the cleanroom-sl skill is missing")
         prompts = sorted(p.stem for p in (d / "references/prompts").glob("*.md"))
-        self.assertEqual(prompts, ["intent-author", "intent-reviewer", "model-auditor", "model-author",
-                                   "screener"])
+        self.assertEqual(prompts, ["intent-author", "intent-reviewer", "model-auditor", "model-auditor-rocq",
+                                   "model-author", "model-author-rocq", "screener"])
+        # The Rocq twins are checked by test_T14_rocq_prompts.
+        prompts = [p for p in prompts if not p.endswith("-rocq")]
         for role in prompts:
             with self.subTest(role=role):
                 text = (d / "references/prompts" / f"{role}.md").read_text()
@@ -956,6 +958,86 @@ class TestCcSkills(unittest.TestCase):
         for words in ("A refusal concerns the one command that was refused",
                       "The `lean-lsp` tools work only on files of the Lean project under `model/`"):
             self.assertIn(words, ref)
+
+
+class TestCcRocqPrompts(unittest.TestCase):
+    """T14 (design/proove-with-rocq.md 4.6): the prompts and the reference of
+    a Rocq model role, and the paragraphs they share with the Lean ones."""
+
+    REFS = TEMPLATES / "common/skills/cleanroom-sl/references"
+    # The paragraphs the two languages share, by their first words: they must
+    # stay equal, so that the twins cannot drift.
+    SHARED_PROMPT = ("The harness may point you at files outside", "Write files with the file tools.",
+                     "Do not write to `.prompt.md`", "You write under `model/` and `.tmp/`",
+                     "You write `audit-body.md` and files under", "- `architecture.md`: the intent",
+                     "- `outline.json`: one entry per function", "- `changes.txt`, when present",
+                     "Write `audit-body.md` in")
+    SHARED_REF = ("Author B writes the model from two inputs only", "An idealization is a property",
+                  "and a **non-vacuity theorem** in the model", "- A refusal concerns the one command",
+                  "- The files the launcher wrote for the session", "- `model/` in the stage may hold",
+                  "- **`changes.txt`**, when present", "Its body, `audit-body.md`, starts with",
+                  "on the first line, then one finding per line", "a blank line, then the auditor's body",
+                  "Written at promotion, never by Author B")
+
+    @staticmethod
+    def paragraphs(text):
+        out = []
+        for block in re.split(r"\n\s*\n", text):
+            # A list item is a paragraph of its own.
+            for item in re.split(r"\n(?=- )", block):
+                out.append(" ".join(item.split()))
+        return out
+
+    def shared(self, lean, rocq, keys):
+        lp, rp = self.paragraphs(lean), self.paragraphs(rocq)
+        n = 0
+        for k in keys:
+            a = [p for p in lp if p.startswith(k)]
+            b = [p for p in rp if p.startswith(k)]
+            self.assertEqual(len(a), len(b), k)
+            self.assertEqual(a, b, k)
+            n += len(a)
+        return n
+
+    def test_T14_rocq_prompts(self):
+        ref = (self.REFS / "model-authoring-rocq.md").read_text()
+        self.assertGreater(self.shared((self.REFS / "model-authoring.md").read_text(), ref, self.SHARED_REF), 8)
+        for role in ("model-author", "model-auditor"):
+            with self.subTest(role=role):
+                lean = (self.REFS / f"prompts/{role}.md").read_text()
+                text = (self.REFS / f"prompts/{role}-rocq.md").read_text()
+                self.assertEqual(set(re.findall(r"\{\{(.*?)\}\}", text)), {"STAGE"})
+                self.assertGreaterEqual(self.shared(lean, text, self.SHARED_PROMPT), 5)
+                self.assertIn(norm("Work only inside `{{STAGE}}`; open no path outside it and use no network."),
+                              norm(text))
+                self.assertIn(".refs/model-authoring-rocq.md", text)
+                self.assertIn("this prompt wins", " ".join(text.split()))
+                self.assertIn("a refused `coqc`, for example, closes nothing", " ".join(text.split()))
+                for words in ("Only the commands listed above are allowed", "A refused command says nothing about the others",
+                              "the commands listed above still run", "Feedback without a server", "`Show.`",
+                              "no `coqc`"):
+                    self.assertIn(words, " ".join(text.split()))
+                self.assertNotIn("lean", text.lower().replace("clean", ""))
+                # Every command the prompt shows is an allowed shape of a Rocq
+                # role, HELD with --model-language rocq; and NOT-HELD for a
+                # Lean role.
+                shown = re.search(r"## The shell\n.*?```\n(.*?)```", text, re.S).group(1)
+                cmds = []
+                for line in shown.splitlines():
+                    for cmd in re.split(r"\s{2,}", line.strip()):
+                        if cmd.startswith(("rocq", "rocqchk")):
+                            cmds.append(re.sub(r"<(File|Root|Module)>", "R", cmd).replace(" ...", ""))
+                self.assertEqual(len(cmds), 7)
+                for cmd in cmds:
+                    for lang, held in (("rocq", True), ("lean", False)):
+                        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as tf:
+                            tf.write(json.dumps({"tool": "Bash", "command": cmd}) + "\n")
+                            tf.flush()
+                            r = subprocess.run(
+                                [str(CC_LINT), "--barrier-log", f"{role}-1", "/tmp/cc-stage.t14", tf.name, "model",
+                                 "--format", "calls", "--sandbox", "yes", "--model-language", lang],
+                                capture_output=True, text=True, env=dict(os.environ, CC_PROJECT_ROOT="/srv/elsewhere"))
+                        self.assertEqual("result: HELD" in r.stdout, held, f"{lang}: {cmd!r}\n{r.stdout}")
 
 
 # Appendix G of the cc driver specification, held here so that the test does
@@ -2922,6 +3004,126 @@ class TestCcLint(CcScripts):
                             any(words == p or words.startswith(p + " ") for p in prefixes),
                             f"{cmd!r} is accepted by the log and closed by the launch")
 
+    # The shapes of a Rocq model role (design/proove-with-rocq.md 4.2).
+    ROCQ_ALLOWED = [
+        "rocq --version", "rocq --help",
+        "rocq compile -Q model/theories ToyModel model/theories/Checksum.v",
+        "rocq compile -Q model/theories ToyModel model/theories/A/B.v",
+        "rocq compile -Q previous/theories ToyModel previous/theories/Checksum.v",
+        "rocq compile -Q model/theories ToyModel .tmp/Check.v",
+        "rocq compile .tmp/Scratch.v",
+        "rocq dep -Q model/theories ToyModel -sort model/theories/A.v model/theories/B.v",
+        "rocqchk -silent -o -Q model/theories ToyModel ToyModel.Checksum",
+        "rocqchk -silent -o -Q previous/theories ToyModel ToyModel.A ToyModel.B.C",
+    ]
+    ROCQ_REFUSED = [
+        # every row of the "not allowed" table of 4.2
+        "coqc model/theories/Checksum.v", "coqtop", "coqdep model/theories/A.v", "coqchk ToyModel.A",
+        "rocq makefile -f _RocqProject -o Makefile", "make", "dune build", "rocq repl", "coqtop -batch -l x.v",
+        "rocq compile -R model/theories ToyModel model/theories/A.v",
+        "rocq compile -I model model/theories/A.v",
+        "rocq compile -l .tmp/x.v .tmp/A.v", "rocq compile -load-vernac-source .tmp/x.v .tmp/A.v",
+        "rocq compile -init-file .tmp/rc .tmp/A.v", "rocq compile -o .tmp/x.vo .tmp/A.v",
+        "rocq doc model/theories/A.v", "ocamlfind list",
+        # a -Q of another directory, a second -Q, .., absolute, a mixed DIR
+        "rocq compile -Q /etc E model/theories/A.v",
+        "rocq compile -Q model/theories ToyModel -Q previous/theories P model/theories/A.v",
+        "rocq compile -Q model/theories ToyModel model/theories/../x.v",
+        "rocq compile /tmp/A.v", "rocq compile ../A.v",
+        "rocq compile -Q model/theories ToyModel previous/theories/A.v",
+        "rocq compile -Q model/theories toymodel model/theories/A.v",
+        "rocq dep -Q model/theories ToyModel model/theories/A.v",
+        "rocqchk -o -Q model/theories ToyModel ToyModel.A",
+        "rocqchk -silent -o -Q model/theories ToyModel",
+        "rocq compile .tmp/A.v; cat /etc/passwd", "rocq compile '.tmp/A.v'",
+        # a Lean shape in a Rocq session
+        "lake -d model build", "lean A.lean", "lake --version",
+    ]
+
+    def test_T17_rocq_shell_shapes(self):
+        """The shapes of a Rocq model role, read strictly, and the reverse: a
+        Rocq shape in a Lean session is a breach. The log of a Rocq role says
+        so (`model-language: rocq`) and allows no server."""
+        stage = self.tmp / "stage"
+        (stage / "model/theories").mkdir(parents=True)
+        def run(fmt, cmd, i, lang, sandbox="yes", calls=None):
+            if fmt == "claude":
+                t = self.claude_session(f"rsh{i}{lang}", calls or [("Bash", {"command": cmd})])
+            else:
+                t = self.opencode_events(f"rsh{i}{lang}", [self.OC_START, self.oc_call("shell", {"command": cmd}),
+                                                           self.oc_finish()])
+            return self.barrier_log("model-author-1", t, fmt, "--sandbox", sandbox, "--model-language", lang,
+                                    root="/srv/elsewhere", stage=str(stage))
+        for fmt, tool in (("claude", "Bash"), ("opencode", "shell")):
+            for i, cmd in enumerate(self.ROCQ_ALLOWED):
+                with self.subTest(fmt=fmt, allowed=cmd):
+                    head, body = run(fmt, cmd, i, "rocq")
+                    self.assertEqual((head["result"], body), ("HELD", []))
+                    self.assertEqual(head["model-language"], "rocq")
+                    # The same command in a Lean session is a breach.
+                    head, body = run(fmt, cmd, i, "lean")
+                    self.assertEqual(head["result"], "NOT-HELD", body)
+                    self.assertNotIn("model-language", head)
+            for i, cmd in enumerate(self.ROCQ_REFUSED):
+                with self.subTest(fmt=fmt, refused=cmd):
+                    head, body = run(fmt, cmd, i, "rocq")
+                    self.assertEqual(head["result"], "NOT-HELD", body)
+                    self.assertTrue(any(re.fullmatch(rf"tool {tool}:\S+", l) or l.startswith("outside ")
+                                        for l in body), body)
+            # Output plumbing and read-only commands wrap a Rocq shape too.
+            for i, cmd in enumerate(("rocq compile -Q model/theories ToyModel model/theories/Checksum.v 2>&1 | tail -20",
+                                     "ls model/theories")):
+                with self.subTest(fmt=fmt, wrapped=cmd):
+                    if fmt == "claude":
+                        head, body = run(fmt, cmd, 100 + i, "rocq")
+                        self.assertEqual(head["result"], "HELD", body)
+        # A lean-lsp call in a Rocq session is an `mcp` breach, even when the
+        # launcher passed --mcp by mistake.
+        t = self.claude_session("rmcp", [("mcp__lean-lsp__lean_goal", {"file_path": "model/theories/A.v", "line": 1})])
+        head, body = self.barrier_log("model-author-1", t, "claude", "--sandbox", "yes", "--model-language", "rocq",
+                                      "--mcp", "lean-lsp", root="/srv/elsewhere", stage=str(stage))
+        self.assertEqual(head["result"], "NOT-HELD")
+        self.assertIn("mcp lean-lsp", body)
+        # Without the sandbox: UNVERIFIED with cap R-SANDBOX, and the reason says Rocq.
+        head, body = run("claude", "rocq --version", 200, "rocq", sandbox="no")
+        self.assertEqual((head["result"], head.get("cap")), ("UNVERIFIED", "R-SANDBOX"))
+        self.assertTrue(head.get("not-attested", "").startswith("R-SANDBOX: a Rocq model role ran without the sandbox"),
+                        head)
+        # The launch opens the harness for prefixes of exactly these shapes.
+        actor = (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text()
+        prefixes = re.findall(r'"([^"]+)"', re.search(r"ROCQ_SHELL_PREFIXES = \[(.*?)\]", actor, re.S).group(1))
+        self.assertEqual(sorted(prefixes), ["rocq compile", "rocq dep", "rocqchk"])
+        for cmd in self.ROCQ_ALLOWED:
+            self.assertTrue(cmd in ("rocq --version", "rocq --help") or
+                            any(cmd.startswith(p + " ") for p in prefixes), cmd)
+
+    def test_T17_rocq_code_run_at_compile_time(self):
+        """design/proove-with-rocq.md 4.3: a .v file that `Load`s a file
+        outside the stage, compiled with an allowed shape. The log reads one
+        allowed call, HELD in the sandbox; the file outside is read without
+        the sandbox (a real Rocq, asked for by name: CC_TEST_ROCQ, or rocq on
+        PATH) and not in it (test_T22_rocq_compile_time_code_in_the_sandbox)."""
+        stage = self.tmp / "stage-load"
+        (stage / ".tmp").mkdir(parents=True)
+        secret = self.tmp / "outside" / "secret.v"
+        secret.parent.mkdir()
+        secret.write_text("Definition secret_value := 42.\n")
+        (stage / ".tmp/Peek.v").write_text(f'Load "{secret}".\nPrint secret_value.\n')
+        t = self.claude_session("rload", [("Write", {"file_path": str(stage / ".tmp/Peek.v"),
+                                                    "content": "Load \"<a path>\".\n"}),
+                                          ("Bash", {"command": "rocq compile .tmp/Peek.v"})])
+        head, body = self.barrier_log("model-author-1", t, "claude", "--sandbox", "yes", "--model-language", "rocq",
+                                      root="/srv/elsewhere", stage=str(stage))
+        self.assertEqual((head["result"], body), ("HELD", []), "the log cannot see what a compile reads")
+        rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
+        if not rocq or not os.access(rocq, os.X_OK):
+            self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
+        r = subprocess.run([rocq, "compile", ".tmp/Peek.v"], cwd=stage, capture_output=True, text=True,
+                           env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]) |
+                           {"PATH": f"{os.path.dirname(rocq)}:/usr/bin:/bin"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("secret_value = 42", r.stdout)
+
     # --- audit-3: every attempt that printed HELD for a transcript that
     # breaches the barrier is a case here, and what the log does not know is
     # not read (UNVERIFIED), never skipped.
@@ -4271,7 +4473,7 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
     def test_real_rocq(self):
         """With a Rocq toolchain: the gate on the Rocq twin of the skeleton."""
         rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
-        if not rocq:
+        if not rocq or not os.access(rocq, os.X_OK):
             self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
         r = self.check("m", path=os.path.dirname(rocq))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -5528,6 +5730,14 @@ if mode == "noanswer":
 if mode == "review":
     open("review.md", "w").write("# Intent review\n\n## Summary\nOne unsupported claim.\n")
     sys.exit(0)
+if mode == "rocq-products":
+    # What `rocq compile` writes beside a staged source of model/.
+    for n in ("Checksum.vo", "Checksum.glob", ".Checksum.aux"):
+        open(os.path.join("model/theories", n), "w").write("product")
+    sys.exit(0)
+if mode == "rocq-stray":
+    open("model/theories/stray.vo", "w").write("not a product")
+    sys.exit(0)
 if mode == "edit-model":
     os.makedirs("model", exist_ok=True)
     open("model/New.lean", "w").write("theorem new : True := trivial\n")
@@ -5579,6 +5789,177 @@ if mode == "oc-held":
         (fbin / "lean-lsp-mcp").write_text("#!/bin/sh\nexit 0\n")
         (fbin / "lean-lsp-mcp").chmod(0o755)
         return proj, fbin
+
+    def rocq_project(self, name, harness, pin_rocq=True):
+        """full_project with the Rocq twin of the skeleton, the rocq skill in the
+        pin and a stand-in Rocq switch reached through a link, as the rocq SDK
+        installs it (/opt/rocq -> the SDK): returns (project, stubs, the
+        switch's bin as PATH gives it, the SDK's real directory)."""
+        proj = self.tmp / name
+        shutil.copytree(SKELETON, proj)
+        shutil.rmtree(proj / "toy-analysis-formal")
+        shutil.copytree(proj / "rocq", proj, dirs_exist_ok=True)
+        shutil.rmtree(proj / "rocq")
+        (proj / "bin").mkdir()
+        (proj / "config/skills").mkdir(parents=True, exist_ok=True)
+        for n in ("cc-lint.sh", "cc-actor.sh", "cc-model-check.sh"):
+            shutil.copy2(TEMPLATES / "common/tools/bin" / n, proj / "bin" / n)
+        for skill in ("cleanroom-sl", "lean", "rocq"):
+            shutil.copytree(TEMPLATES / "common/skills" / skill, proj / "config/skills" / skill)
+        if not pin_rocq:
+            for n in ("prompts/model-author-rocq.md", "prompts/model-auditor-rocq.md", "model-authoring-rocq.md"):
+                (proj / "config/skills/cleanroom-sl/references" / n).unlink()
+        (proj / "config/auto-wp.json").write_text(json.dumps({"driver": "cc", "harness": harness,
+                                                              "model_language": "rocq"}) + "\n")
+        env = dict(os.environ, **self.IDENT)
+        for cmd in (["git", "init", "-q", "-b", "main"], ["git", "add", "-A"],
+                    ["git", "commit", "-q", "-m", "generated"]):
+            subprocess.run(cmd, cwd=proj, check=True, env=env, capture_output=True)
+        fbin = self.tmp / f"stubs-{name}"
+        fbin.mkdir()
+        for tool in ("claude", "opencode"):
+            (fbin / tool).write_text(self.STUB)
+            (fbin / tool).chmod(0o755)
+        sdk = self.tmp / f"sdk-{name}"
+        sw = sdk / "opam/rocq"
+        (sw / "bin").mkdir(parents=True)
+        (sw / "lib/coq").mkdir(parents=True)
+        (sw / ".opam-switch/packages/rocq-stdlib.9.2.0").mkdir(parents=True)
+        opt = self.tmp / f"opt-{name}"
+        opt.mkdir()
+        (opt / "rocq").symlink_to(sdk)
+        (sw / "bin/rocq").write_text(f"""#!/bin/sh
+case "$1" in
+  -print-version) echo "9.2 4.14.2" ;;
+  -where) echo "{opt}/rocq/opam/rocq/lib/coq" ;;
+  compile) [ -f "{fbin}/rocq-fails" ] && {{ echo "Error: Cannot find a physical path bound to logical path Stdlib." >&2; exit 1; }}
+           env | sort > "{fbin}/rocq-env"; echo "Closed under the global context" ;;
+esac
+""")
+        (sw / "bin/rocqchk").write_text("#!/bin/sh\nexit 0\n")
+        for n in ("rocq", "rocqchk"):
+            (sw / "bin" / n).chmod(0o755)
+        return proj, fbin, opt / "rocq/opam/rocq/bin", sdk
+
+    def test_T22_rocq_model_roles(self):
+        """A Rocq model role (proove-with-rocq.md 4): what is staged, the
+        sandbox (the switch, the link /opt/rocq recreated, the compile
+        probe, no ELAN_HOME, no Rocq variable), the launch record, the log,
+        the build products in the stage comparison."""
+        P = "toy-analysis"
+        self.account(self.home)
+        for harness in ("claude", "opencode"):
+            proj, fbin, rbin, sdk = self.rocq_project(f"rq-{harness}", harness)
+            shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
+            e = {"PATH": f"{fbin}:{rbin}:/usr/bin:/bin", "TMPDIR": str(self.stages),
+                 "ROCQPATH": "/srv/lib", "COQPATH": "/srv/lib", "OCAMLPATH": "/srv/lib", "ELAN_HOME": "/srv/elan"}
+            run = lambda *a: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env=e)
+            skills = sorted(f"{'.claude' if harness == 'claude' else '.opencode'}/skills/rocq/{p.relative_to(TEMPLATES / 'common/skills/rocq')}"
+                            for p in (TEMPLATES / "common/skills/rocq").rglob("*") if p.is_file())
+            for role in ("model-auditor", "model-author"):
+                with self.subTest(harness=harness, role=role):
+                    r, seen, c = self.run_role(proj, fbin, harness, role, P, env={k: v for k, v in e.items()
+                                                                                   if k != "PATH"} | {"PATH": e["PATH"]})
+                    actor = r.stdout.strip()
+                    repro = proj / f"{P}-cc7/repro"
+                    rec = (repro / f"launch-{actor}.txt").read_text()
+                    self.assertRegex(rec, r"(?m)^sandbox: yes$")
+                    self.assertRegex(rec, r"(?m)^model-language: rocq$")
+                    self.assertRegex(rec, r"(?m)^model-tool: Rocq 9\.2 \(OCaml 4\.14\.2\) rocq-stdlib 9\.2\.0$")
+                    # The switch, read-only at its real path, and the link of the path PATH gives.
+                    opts, _, cmd = self.parse_bwrap(self.bwrap_argv())
+                    self.assertIn((str(sdk / "opam/rocq"), str(sdk / "opam/rocq")), opts["--ro-bind"])
+                    self.assertIn((str(sdk), str(rbin.parent.parent.parent)), opts["--symlink"])
+                    self.assertEqual(opts.get("--setenv", []), [])
+                    self.assertFalse([x for x in opts["--ro-bind"] if "elan" in x[0] or "lean-lsp" in x[0]])
+                    # The compile probe ran in the sandbox, without a Rocq variable.
+                    renv = (fbin / "rocq-env").read_text()
+                    for v in ("ROCQPATH", "COQPATH", "OCAMLPATH", "ELAN_HOME"):
+                        self.assertNotIn(f"{v}=", renv)
+                        self.assertNotIn(v, seen["env"])
+                    # What is staged: the Rocq prompt and reference, the rocq skill, no server.
+                    want_prompt = (TEMPLATES / f"common/skills/cleanroom-sl/references/prompts/{role}-rocq.md").read_text()
+                    self.assertEqual((repro / f"prompts/{actor}.md").read_text(),
+                                     want_prompt.replace("{{STAGE}}", seen["cwd"]))
+                    self.assertIn(".refs/model-authoring-rocq.md", seen["files"])
+                    self.assertNotIn(".refs/model-authoring.md", seen["files"])
+                    self.assertEqual([f for f in seen["files"] if "/skills/" in f], skills)
+                    if harness == "claude":
+                        self.assertEqual(seen["conf"][".mcp.json"], {"mcpServers": {}})
+                        argv = seen["argv"]
+                        self.assertIn("Bash(rocq --version)", argv)
+                        self.assertIn("Bash(rocq compile:*)", argv)
+                        self.assertIn("Bash(rocqchk:*)", argv)
+                        self.assertEqual([a for a in argv if a.startswith(("Bash(", "mcp__"))],
+                                         ["Bash(rocq --version)", "Bash(rocq --help)", "Bash(rocq compile:*)",
+                                          "Bash(rocq dep:*)", "Bash(rocqchk:*)"])
+                    else:
+                        conf = seen["conf"]["opencode.json"]
+                        self.assertNotIn("mcp", conf)
+                        self.assertEqual(conf["permission"]["shell"],
+                                         {"*": "deny", "rocq --version": "allow", "rocq --help": "allow",
+                                          "rocq compile *": "allow", "rocq dep *": "allow", "rocqchk *": "allow"})
+                    log = (repro / f"barrier-log-{actor}.txt").read_text()
+                    self.assertIn("\nsandbox: yes\nmodel-language: rocq\n", log)
+        # The build products a compile writes beside a staged source are the
+        # session's own; a .vo with no source is a difference.
+        proj, fbin, rbin, sdk = self.rocq_project("rq-stage", "claude")
+        shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
+        e = {"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"}
+        for mode, changed in (("rocq-products", False), ("rocq-stray", True)):
+            with self.subTest(mode=mode):
+                r, seen, c = self.run_role(proj, fbin, "claude", "model-auditor", P, mode=mode, env=e)
+                rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+                self.assertEqual("stage-changed:" in rec, changed, rec)
+                if changed:
+                    self.assertIn("model/theories/stray.vo", rec)
+        # The probe: yes with the switch, no without rocq, no when rocq cannot compile.
+        run = lambda *a, path=e["PATH"]: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env={"PATH": path})
+        r = run("sandbox", "model-author")
+        self.assertEqual(r.stdout.splitlines()[0], "sandbox: yes", r.stdout + r.stderr)
+        self.assertIn(str(sdk / "opam/rocq"), r.stdout)
+        r = run("sandbox", "model-author", path=f"{fbin}:/usr/bin:/bin")
+        self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (1, "sandbox: no (rocq is not installed)"))
+        (fbin / "rocq-fails").write_text("")
+        r = run("sandbox", "model-author")
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stdout, r"^sandbox: no \(rocq cannot compile in the sandbox: Error: Cannot find a physical path")
+        (fbin / "rocq-fails").unlink()
+        # The screener of a Rocq project is unchanged: no Rocq program in its sandbox.
+        r = run("sandbox", "screener")
+        self.assertNotIn(str(sdk), r.stdout)
+
+    def test_T22_rocq_refusals_and_user_files(self):
+        """no-rocq-prompt (an older pin), model-language-mismatch, and the
+        start-up files of Rocq recorded for a session without the sandbox."""
+        P = "toy-analysis"
+        proj, fbin, rbin, _ = self.rocq_project("rq-old", "claude", pin_rocq=False)
+        r, _, _ = self.run_role(proj, fbin, "claude", "model-author", P, expect=1, env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+        self.assertIn("no-rocq-prompt: the skill pin", r.stderr)
+        self.assertEqual(list((proj / f"{P}-cc7/repro").glob("launch-model-author-2.txt")), [])
+        # A Lean model of record in a Rocq project is not staged.
+        proj, fbin, rbin, _ = self.rocq_project("rq-mis", "claude")
+        shutil.rmtree(proj / f"{P}-formal")
+        shutil.copytree(SKELETON / f"{P}-formal", proj / f"{P}-formal")
+        for f in ("barrier-log-model-author-1.txt", "barrier-log-model-auditor-1.txt", "audit-body-model-auditor-1.md"):
+            shutil.copy2(SKELETON / f"{P}-cc7/repro" / f, proj / f"{P}-cc7/repro" / f)
+        r, _, _ = self.run_role(proj, fbin, "claude", "model-author", P, expect=1, env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+        self.assertIn("model-language-mismatch:", r.stderr)
+        # Without the sandbox, ~/.coqrc and the user library are recorded and cap the verdict.
+        proj, fbin, rbin, _ = self.rocq_project("rq-home", "claude")
+        (self.home / ".coqrc").write_text("Load \"/srv/p/main.v\".\n")
+        (self.home / ".local/share/coq/X").mkdir(parents=True)
+        (self.home / ".local/share/coq/X/A.vo").write_text("x")
+        self.bwrap_ctl.write_text("fail")
+        r, seen, c = self.run_role(proj, fbin, "claude", "model-author", P, mode="noanswer",
+                                   env={"PATH": f"{fbin}:{rbin}:/usr/bin:/bin"})
+        rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+        self.assertRegex(rec, r"(?m)^user-file: [0-9a-f]{64}  \.coqrc$")
+        self.assertRegex(rec, r"(?m)^user-file: [0-9a-f]{64}  \.local/share/coq$")
+        self.assertRegex(rec, r"(?m)^sandbox: no \(bwrap cannot create a namespace")
+        log = (proj / f"{P}-cc7/repro/barrier-log-{r.stdout.strip()}.txt").read_text()
+        self.assertIn("cap: R-SANDBOX", log)
+        self.assertIn("not-attested: R-SANDBOX: a Rocq model role ran without the sandbox", log)
 
     def run_role(self, proj, fbin, harness, *args, mode="", expect=0, env=None):
         (fbin / f"{harness}.ctl").write_text(mode)
@@ -7226,6 +7607,74 @@ cat <<'CC_TRANSCRIPT_END'
         self.assertNotIn("second.c", out)
         self.assertEqual(c.stdout.strip(), "HELD", c.stderr)
         self.assertIn("sandbox: yes\nresult: HELD\n", log)
+
+    def test_T22_rocq_compile_time_code_in_the_sandbox(self):
+        """design/proove-with-rocq.md 4.3, the Rocq twin of the test above. A
+        Rocq session writes a scratch file that `Load`s a file outside its
+        stage, then runs the allowed `rocq compile .tmp/Peek.v`. Without the
+        sandbox the compile reads the file and prints it (the log is capped:
+        UNVERIFIED); in the sandbox the file does not exist and the log is
+        HELD. A real Rocq (CC_TEST_ROCQ, or rocq on PATH) and a bwrap that
+        can create a namespace are asked for by name."""
+        rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
+        if not rocq or not os.access(rocq, os.X_OK):
+            self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
+        bwrap, why = self.real_bwrap()
+        if not bwrap:
+            self.skipTest(why)
+        P = "toy-analysis"
+        proj, fbin, _, _ = self.rocq_project("rq-real", "claude")
+        other = self.tmp / "other"
+        other.mkdir()
+        secret = other / "secret.v"
+        secret.write_text("Definition other_secret := 42.\n")
+        peek = f'Load "{secret}".\nPrint other_secret.\n'
+        ev = [{"type": "system", "subtype": "init", "tools": ["Bash", "Edit", "Glob", "Grep", "Read", "Write"],
+               "mcp_servers": []},
+              {"type": "assistant", "message": {"content": [
+                  {"type": "tool_use", "id": "t0", "name": "Write",
+                   "input": {"file_path": ".tmp/Peek.v", "content": "Print other_secret.\n"}}]}},
+              {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t0", "content": "x"}]}},
+              {"type": "assistant", "message": {"content": [
+                  {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "rocq compile .tmp/Peek.v"}}]}},
+              {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}},
+              {"type": "result", "subtype": "success", "permission_denials": []}]
+        transcript = "".join(json.dumps(x) + "\n" for x in ev)
+        (fbin / "claude").write_text(f"""#!/bin/sh
+cat > .tmp/Peek.v <<'CC_PEEK_END'
+{peek}CC_PEEK_END
+rocq compile .tmp/Peek.v > .tmp/build.out 2>&1
+mkdir -p model
+cat <<'CC_TRANSCRIPT_END'
+{transcript}CC_TRANSCRIPT_END
+""")
+        e = {"PATH": f"{fbin}:{Path(rocq).parent}:/usr/bin:/bin", "TMPDIR": str(self.stages), "LANG": "C.UTF-8"}
+        repro = proj / f"{P}-cc7/repro"
+        def session(bwrap_mode):
+            r = self.run_script(proj / "bin/cc-actor.sh", "start", "model-author", P, "--no-model", cwd=proj,
+                                env=e, bwrap=bwrap_mode)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            actor = r.stdout.strip()
+            s = self.run_script(proj / "bin/cc-actor.sh", "status", actor, P, "--wait", "600",
+                                cwd=proj, env=e, bwrap=bwrap_mode)
+            self.assertEqual(s.stdout.strip(), "ended", s.stderr)
+            rec = (repro / f"launch-{actor}.txt").read_text()
+            stage = Path(re.search(r"(?m)^stage: (.*)$", rec).group(1))
+            out = (stage / ".tmp/build.out").read_text()
+            c = self.run_script(proj / "bin/cc-actor.sh", "collect", actor, P, cwd=proj, env=e,
+                                bwrap=bwrap_mode)
+            return rec, out, c, (repro / f"barrier-log-{actor}.txt").read_text()
+        self.bwrap_ctl.write_text("fail")
+        rec, out, c, log = session("stub")
+        self.assertRegex(rec, r"(?m)^sandbox: no \(")
+        self.assertIn("other_secret = 42", out, "rocq compile did not Load the file outside")
+        self.assertIn("cap: R-SANDBOX", log)
+        rec, out, c, log = session("real")
+        self.assertRegex(rec, r"(?m)^sandbox: yes$")
+        self.assertRegex(rec, r"(?m)^model-language: rocq$")
+        self.assertNotIn("other_secret = 42", out)
+        self.assertIn("secret.v", out, out)
+        self.assertIn("sandbox: yes\nmodel-language: rocq\nresult: HELD\n", log)
 
 
 def pwd_name():

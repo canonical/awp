@@ -152,7 +152,7 @@ The campaign is resumable and idempotent. In order:
    | Phase | Reused when | Otherwise |
    |---|---|---|
    | 1 | `bin/cc-lint.sh --outline PREFIX-fun.json --functions PREFIX-cc7/repro/functions.txt` (with `--exclude PREFIX-cc7/repro/functions-excluded.txt` once that list exists) exits 0, `bin/cc-lint.sh --barrier PREFIX` exits 0, and no open gap document addressed to `cleanroom-sl` is due (one that carries a `**Waiting:**` line for the current inputs is not due, except `**Waiting:** intent-unreviewed`, whose candidate gate is run again at every run: phase 1, step 5) | with a model of record and a due gap: `continue`, the model-change transaction of `barrier.md`. Without a model: (re)generate, resuming from the files and launch records that exist |
-   | 2 | `lake build` is green in `PREFIX-formal/` and, for a model of record, `bin/cc-lint.sh --audit PREFIX` exits 0 and prints the digests of the two current step-1 files | input digests that differ: `continue`, a new Author B updates the model, which is promoted with the computed `changed-modules:`. A breach: regenerate |
+   | 2 | the model's gate passes in `PREFIX-formal/` (a Lean model: `lake build` is green; a Rocq model, `model_language` `rocq` of `config/auto-wp.json`: `bin/cc-model-check.sh PREFIX-formal` prints `MODEL-CHECK PASS`) and, for a model of record, `bin/cc-lint.sh --audit PREFIX` exits 0 and prints the digests of the two current step-1 files | input digests that differ: `continue`, a new Author B updates the model, which is promoted with the computed `changed-modules:`. A breach: regenerate |
    | 3 | `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0 and no open gap document is addressed to `model-acsl-monitoring` | `continue` on the `OPEN` rows and on those gaps |
    | 4 | never as a whole | when `.workunits.tsv` exists: `continue` on the `PENDING` rows, the absent-evidence rows, the rows the open gaps name, and the rows of gaps closed since the last pass |
 
@@ -160,7 +160,8 @@ The campaign is resumable and idempotent. In order:
 `PREFIX-barrier.tsv` adopts a model made elsewhere. A human first gives the files the pinned names:
 `PREFIX-fun.json` (it must pass rules C-O0 to C-O2 of `bin/cc-lint.sh --outline`),
 `PREFIX-architecture.md` (any Markdown), `PREFIX-formal/` (a Lake project in which `lake build` is
-green) and, optionally, `PREFIX-acsl/`. `PREFIX-cc7/` is written by the run. Then `barrier` is `null`
+green; in a project whose `model_language` is `rocq`, a Rocq development on which
+`bin/cc-model-check.sh PREFIX-formal` passes) and, optionally, `PREFIX-acsl/`. `PREFIX-cc7/` is written by the run. Then `barrier` is `null`
 and the model is `adopted`: step 5 of phase 0, rules C-B0 to C-B7 and `--audit` are not run; an
 absent `IDEALIZATIONS.md` means no idealization; `cleanroom` is `NOT-ATTESTED` and cap `R-CLEANROOM`
 applies (`config/skills/cc7-sl/references/decisions.md`). Without `catalogue.tsv` in the overlay,
