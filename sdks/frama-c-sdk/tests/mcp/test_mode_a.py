@@ -27,6 +27,32 @@ from framac_mcp.server import Server        # noqa: E402
 
 RUN1 = os.path.join(FIX, "report_run1.json")
 RUN2 = os.path.join(FIX, "report_run2.json")
+# A REAL report: frama-c -wp -wp-rte -wp-report-json on cases/neg/wrong_post.c,
+# patched Frama-C 34.0, Alt-Ergo 2.6.4 (2026-12-15); only the file path made relative.
+WP34 = os.path.join(FIX, "wp34", "report.json")
+
+
+class RealReport34(unittest.TestCase):
+    """The report Frama-C 34.0 writes (a bare array; provers as {prover, time, success})."""
+
+    def setUp(self):
+        self.r = R.Report.load(WP34)
+
+    def test_status(self):
+        s = R.wp_status(self.r)
+        self.assertEqual((s["total"], s["passed"], s["open"]), (5, 4, 1))
+        self.assertEqual(s["verdicts"], {"valid": 4, "timeout": 1})
+
+    def test_remaining_is_the_wrong_post(self):
+        rem = R.wp_remaining(self.r)
+        self.assertEqual([g["property"] for g in rem["goals"]], ["add_small_ensures_wrong_post"])
+        self.assertEqual(R.wp_remaining(self.r, prover="Alt-Ergo:2.6.4")["open"], 1)
+        self.assertEqual(R.wp_remaining(self.r, prover="Z3")["open"], 0)
+
+    def test_goal_by_key(self):
+        g = R.wp_goal(self.r, ("neg/wrong_post.c", "add_small", "add_small_ensures_wrong_post", 6))
+        self.assertTrue(g["found"])
+        self.assertEqual(g["verdict"], "timeout")
 
 
 class ModeAStatus(unittest.TestCase):

@@ -8,7 +8,7 @@ ln -sfn "$SDK" /opt/frama-c-sdk
 # python3-setuptools/python3-wheel: for the OFFLINE wheel build (base-snapshot
 # has apt but no PyPI, so the build's setuptools/wheel come from apt).
 apt-get update
-apt-get install libgmp10 zlib1g libgtk-3-0t64 libgtksourceview-3.0-1 graphviz \
+apt-get install libgmp10 zlib1g graphviz \
     build-essential pkg-config bear git ripgrep python3 python3-venv \
     python3-pip python3-setuptools python3-wheel
 install -m 644 "$SDK/frama-c-sdk.profile" /etc/profile.d/frama-c-sdk.sh

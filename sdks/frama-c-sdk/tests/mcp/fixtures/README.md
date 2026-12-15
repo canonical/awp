@@ -22,3 +22,13 @@ Status changes run1 -> run2 (for the `wp_diff` renumbering test):
 
 When a real `frama-c` is present, replace these with the SDK's own
 `tests/run.sh` `behavior-goals` report (spec section 10 names it the fixture).
+
+## `wp34/report.json` — a REAL report (not synthetic)
+
+Written by `frama-c -wp -wp-rte -wp-timeout 10 -wp-cache none
+-wp-prover alt-ergo,z3 -wp-report-json r.json neg/wrong_post.c` (the SDK
+test case), with the patched Frama-C 34.0 of the frama-c-sdk recipe and
+Alt-Ergo 2.6.4, on 2026-12-15. Only the file path was made relative. It is
+a bare array; each prover is `{prover, time, success}`. It is in its own
+directory so that the "latest report" tests, which read this directory,
+do not see it.

@@ -59,7 +59,7 @@ script.
 | 2 | README quick start up to the harness, on a stock image | fresh LXD container | minutes | LXD, network |
 | 3 | a short campaign in the harness, or a tool-level regression | container copied from a provisioned base, or a generated project's workshop | 1–4 h; 96 h by default for the gzip, Mbed TLS and sudo-rs campaigns | level 2, a harness credential |
 | 4 | `/time-loop grub 72`, plus a resume run | container copied from a provisioned base | 72 h + 4 h | level 3 |
-| e2e | a generated project proves a tiny C unit, and refutes two mutants of it | official `framac/frama-c:32.1` image (docker, podman, or bubblewrap over the unpacked image) | minutes | network once for the image, no credential |
+| e2e | a generated project proves a tiny C unit, and refutes two mutants of it | official `framac/frama-c:34.0` image (docker, podman, or bubblewrap over the unpacked image) | minutes | network once for the image, no credential |
 
 Levels 1 and 2 run on every change to `auto-wp.py` or the templates. Level 3
 runs before a release and after a change to the skills. Level 4 runs by hand.
@@ -67,8 +67,10 @@ runs before a release and after a change to the skills. Level 4 runs by hand.
 The **e2e** check (`tests/e2e/run.sh`, workflow `.github/workflows/e2e.yml`
 on every push to `main`, every pull request and by hand) runs
 `auto-wp.py --c --driver rmf --harness claude`, then the generated
-`bin/framac-smoke.sh` (`frama-c -wp -wp-rte`, with Alt-Ergo, the only prover of the image)
-on `tests/e2e/sum.c`: E2E.1 the project is generated, E2E.2 Frama-C is 32.1,
+`bin/framac-smoke.sh` (`frama-c -wp -wp-rte`, with Alt-Ergo, the only prover of the image:
+`alt-ergo-free` 2.4.3, listed as `[Alt-Ergo:]` because Why3 1.8.2 does not recognise that version)
+on `tests/e2e/sum.c`: E2E.1 the project is generated, E2E.2 Frama-C is 34.0
+(the image `framac/frama-c:34.0`, pushed 2026-12-15, step 7 of `frama-c-34-plan.md`),
 E2E.3 every goal of `sum.c` is proved, E2E.4 and E2E.5 the mutants
 (a loop bound off by one, a wrong initial value, both in the C and never
 in the ACSL) are not. The image is pinned by digest and is the stock
@@ -78,7 +80,7 @@ not exercised. The WP reports are uploaded when the job fails.
 `examples/mini-c/` is a walkthrough of this check for a reader without a
 harness account: `sum.orig.c` (the unit without its ACSL), `sum.c`, the two
 mutants, and under `out/` the smoke logs and WP reports of one real run
-(17/17 goals for `sum.c`, 14/17 and 16/17 for the mutants). Its README says
+on the 34.0 image, with `out/wp-list-provers.log` (17/17 goals for `sum.c`, 14/17 and 16/17 for the mutants). Its README says
 that the contract is hand-written. `tests/test_examples.py` (level 1, no
 prover) keeps it in step with the job: `sum.c` is byte-equal to
 `tests/e2e/sum.c`, each mutant is the substitution of the matching `mutate`
@@ -306,8 +308,9 @@ hours, mostly building the toolchain.
 1. **Packages.**
    - Base: `git python3 tmux curl opam build-essential pkg-config`, and
      `bubblewrap universal-ctags poppler-utils` for the `cc` driver.
-   - Required by the opam `frama-c` package (`frama-c-launch/SKILL.md`, the
-     apt line in the toolchain section): `libgtk-3-dev libgraphviz-dev libgtksourceview-3.0-dev`.
+   - Required by the Frama-C build (`frama-c-launch/SKILL.md`, the
+     apt line in the toolchain section): `libgraphviz-dev graphviz`. The GTK
+     packages went with the GUI in Frama-C 33.0.
    - Required by onboarding: `bear` (`framac-onboard.sh` runs `bear -- make`).
    - Required to configure and build GRUB from git: `autoconf automake
      autopoint gettext bison flex python3 libtool`, and whatever else GRUB's
@@ -321,20 +324,22 @@ hours, mostly building the toolchain.
    written into it) is not copied.
    - `opam init --disable-sandboxing -y`: opam's bubblewrap sandbox does not
      work in an unprivileged container.
-   - `opam switch create framac-coq8 ocaml-base-compiler.4.14.2`.
+   - `opam switch create framac-coq8 ocaml-base-compiler.5.4.1` (Frama-C 34.0
+     needs OCaml 5.2 or later; Coq 8.20.1 needs OCaml below 5.5).
    - **Coq before Why3**, and Coq pinned to 8.20: `opam install coq.8.20.1`
-     first (a plain `opam install coq` now gives Rocq 9.x), then why3 1.8.x,
-     alt-ergo, z3, then `why3 config detect`, then check that the Coq
+     first (a plain `opam install coq` now gives Rocq 9.x), then why3 1.8.x
+     (1.8.2 or later), alt-ergo 2.6.4, z3, then `why3 config detect`, then check that the Coq
      realizations (`BuiltIn.vo` under `$(why3 --print-libdir)/coq/`) exist.
    - The OCaml dependencies of the source build
      (`yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind`).
-   - `~/toolchain/bin/fetch-sources.sh`, which downloads Frama-C 32.1 with
+   - `~/toolchain/bin/fetch-sources.sh`, which downloads Frama-C 34.0 with
      its release archive (sha256 checked), applies `frama-c-patches/`, and clones `macsl/`; then
-     build and install Frama-C from `~/toolchain/framac-src/`, then copy
+     the dependencies of the unpacked tree (`opam install --deps-only ./` in
+     `framac-src/`: opam has no `frama-c.34.0` package yet), then build and install Frama-C from `~/toolchain/framac-src/`, then copy
      the patch-set stamp `framac-src/.awp-patches.sha256` that
      `fetch-sources.sh` wrote to `$(frama-c -print-share-path)/awp-patches.sha256`
      (read by the `cc` driver's `bin/framac-identity.sh`, §5.6).
-   - Success check: `frama-c -version` is 32.1, `frama-c -wp-detect` lists
+   - Success check: `frama-c -version` is 34.0, `frama-c -wp-list-provers` lists
      Alt-Ergo, Z3 and Coq, the installed binary is the patched build, and the
      stamp is installed (`C-prov.3-stamp`).
 4. **Claude Code** as in §3.3, **git** as in §3.4.
@@ -358,7 +363,7 @@ already launched by the Workshop mode of the campaign tests (§5.5, §5.7,
 `bin/framac-onboard.sh` accepting the SDK's switch
 without an opam root). The checks of this mode would be: the workshop reaches `ready`;
 `bin/fetch-sources.sh` creates `framac-src` as a link and clones `macsl/`;
-`frama-c -wp-detect` lists Alt-Ergo, Z3 and Coq as the `workshop` user;
+`frama-c -wp-list-provers` lists Alt-Ergo, Z3 and Coq as the `workshop` user;
 `bin/framac-onboard.sh` on a small target reports the toolchain `PASS`
 without `opam` installed; the `macsl-contexts-sync.sh` canary runs with
 `FRAMA_C_SDK_MACSL`. What is not settled: how the later levels copy a
@@ -506,7 +511,7 @@ campaign from `CAMPAIGN_PROJECT`, `CAMPAIGN_SRC`, `CAMPAIGN_SRC_KIND`,
 **Workshop mode** (`gzip-test.md` §7, added 2026-11-05). `WORKSHOP=1`
 generates the project on the host and runs the same steps and checks in its
 workshop (`workshop launch autowp`; the toolchain from `frama-c-sdk`), plus
-W.1 (the generated definition), W.2 (launch, `ready`), W.3 (`frama-c` 32.1
+W.1 (the generated definition), W.2 (launch, `ready`), W.3 (`frama-c` 34.0
 from the SDK), W.4 (`framac-src` linked to the SDK's sources,
 `framac-onboard.sh` accepts the SDK) and W.5 (the mounted project: what the
 `workshop` user creates and commits under `/project` belongs to the host
@@ -531,7 +536,7 @@ been provisioned with the patch-set stamp installed (§5.1, check
 
 | # | Check |
 |---|---|
-| C3.I | `bin/framac-identity.sh` exits 0, prints `32.1 …+awp-patches-<12 hex>`, and prints neither `+UNKNOWN` nor `+DIRTY`: the installed Frama-C carries the stamp of exactly this project's `frama-c-patches/`. |
+| C3.I | `bin/framac-identity.sh` exits 0, prints `34.0 (Selenium)+awp-patches-<12 hex>`, and prints neither `+UNKNOWN` nor `+DIRTY`: the installed Frama-C carries the stamp of exactly this project's `frama-c-patches/`. |
 
 ### 5.7 `mbed-tls-test.sh` — level 3, Mbed TLS under the fips driver
 
@@ -593,7 +598,7 @@ CI.
 
 | # | Check |
 |---|---|
-| PV.1 | In the workshop, `bin/framac-provers.sh` prints `z3,coq`, and `frama-c -wp-detect` still lists Alt-Ergo, Z3 and Coq: the SDK is unchanged. |
+| PV.1 | In the workshop, `bin/framac-provers.sh` prints `z3,coq`, and `frama-c -wp-list-provers` still lists Alt-Ergo, Z3 and Coq: the SDK is unchanged. |
 | PV.2 | `bin/framac-smoke.sh e2e/sum.c` gives `SMOKE-PASS` with the project's list, and the WP summary of the same run names no goal closed by Alt-Ergo. |
 | PV.3 | The same unit under `AUTOWP_PROVERS=alt-ergo,z3` gives `SMOKE-PASS` too. |
 | PV.4 | The two mutants of the e2e check give `SMOKE-FAIL` under the project's list: the contract is not vacuous without Alt-Ergo. |

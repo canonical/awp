@@ -2,11 +2,15 @@
 (*  Opt-in SHIFT lemma theory for WP (mitigation-1 for the lsl_mul_pow2   *)
 (*  global-axiom regression).  See ../README.md.                          *)
 (*                                                                        *)
-(*  This theory is NOT auto-loaded by WP.  It is pulled in ONLY for units *)
-(*  that pass the companion driver `shift_lemmas.driver` (which appends    *)
-(*  `use frama_c_wp.cbits_shift.CbitsShift` to the always-loaded `cbits`   *)
-(*  library).  Shift-free units never see this axiom, so it cannot enlarge *)
-(*  Alt-Ergo's search space for unrelated goals.                          *)
+(*  This theory is NOT auto-loaded by WP.  Frama-C 34.0: a unit opts in   *)
+(*  with ../shift_optin.h (an ACSL import of this theory and the lemma    *)
+(*  `shift_optin: CbitsShift::optin(0)`) and -wp-library on this          *)
+(*  directory.  WP proves the lemma (optin is true) and then assumes it   *)
+(*  in every later goal of the unit, which brings this theory, and so     *)
+(*  lsl_mul_pow2, into each of those goals.  Shift-free units never see   *)
+(*  this axiom, so it cannot enlarge Alt-Ergo's search space for them.    *)
+(*  (Frama-C 32.1 used a driver, shift_lemmas.driver, whose `library ...: *)
+(*  why3.import +=` entry 34.0's driver grammar no longer has.)           *)
 (*                                                                        *)
 (*  SOUNDNESS: `lsl_mul_pow2` is identical to the axiom documented in      *)
 (*  ../../wp-cbits-bound-lemmas/ and is realizable admit-free in           *)
@@ -25,4 +29,8 @@ theory CbitsShift
      trigger [lsl x n] E-matches the very same term WP's RTE goals build. *)
   axiom lsl_mul_pow2: forall x n:int [lsl x n].
     0 <= n -> lsl x n = x * (power 2 n)
+
+  (* The opt-in handle (Frama-C 34.0). It states nothing: the lemma that
+     names it only makes WP use this theory in the goals that follow. *)
+  predicate optin (x:int) = true
 end

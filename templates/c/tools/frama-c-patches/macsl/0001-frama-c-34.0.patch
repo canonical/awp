@@ -1,0 +1,146 @@
+From 5536df97e5f09d306d6e19b6ccd20e8c02d3ee21 Mon Sep 17 00:00:00 2001
+From: auto-wp <auto-wp@localhost>
+Date: Tue, 15 Dec 2026 00:42:45 +0000
+Subject: [PATCH] Port macsl to Frama-C 34.0 (Selenium)
+
+Ported by auto-wp from macsl commit b7a472e (the commit auto-wp pins), for
+Frama-C 34.0. Kept in auto-wp (templates/c/tools/macsl-patches/) until
+canonical/macsl has a branch for 34.0; bin/fetch-sources.sh applies it with
+git apply after the checkout.
+
+Frama-C 34.0 changes macsl meets, and the replacement:
+- Cil_types.location is deprecated: Fileloc.t.
+- Cil_datatype.Location is gone, and Fileloc.unknown is deprecated: the
+  plug-in's generated location, Self.gen_loc (Plugin.S, since 34.0).
+- Ast_types.is_void and Ast_types.is_fun are deprecated:
+  Ast_types.C.is_void and Ast_types.C.is_fun.
+- Cil.mkBinOp returns a result since 33.0: Cil.mkBinOp_exn, which aborts
+  on the error mkBinOp would return (an integer addition cannot fail).
+- Plug-in names must start with an uppercase letter since 34.0: the name
+  is Macsl; the short name, which gives the options (-macsl, ...) and the
+  [macsl] message prefix, is unchanged.
+- dune-project: (frama-c (= 34.0)).
+---
+ dune-project |  2 +-
+ macsl.opam   |  2 +-
+ src/macsl.ml | 20 ++++++++++----------
+ 3 files changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/dune-project b/dune-project
+index 2fdcb60..1aa0d57 100644
+--- a/dune-project
++++ b/dune-project
+@@ -12,4 +12,4 @@
+ \n instrumented IN PLACE so `frama-c -macsl -wp file.c` works directly (no\
+ \n -then-last, no file-position footgun).")
+  (depends
+-  (frama-c (= 32.1))))
++  (frama-c (= 34.0))))
+diff --git a/macsl.opam b/macsl.opam
+index 43bdb3e..fa9dbfb 100644
+--- a/macsl.opam
++++ b/macsl.opam
+@@ -9,7 +9,7 @@ macsl checks HAPPY policies (Hyperproperty Analysis for Program PolicY): a
+  -then-last, no file-position footgun)."""
+ depends: [
+   "dune" {>= "3.0"}
+-  "frama-c" {= "32.1"}
++  "frama-c" {= "34.0"}
+   "odoc" {with-doc}
+ ]
+ build: [
+diff --git a/src/macsl.ml b/src/macsl.ml
+index ac5d83d..f803846 100644
+--- a/src/macsl.ml
++++ b/src/macsl.ml
+@@ -18,7 +18,7 @@ open Cil_types
+ (* ------------------------------------------------------------------ *)
+ 
+ module Self = Plugin.Register (struct
+-    let name = "macsl"
++    let name = "Macsl"
+     let shortname = "macsl"
+     let help =
+       "HAPPY policy checker (write confinement); a standalone MetAcsl re-spin. \
+@@ -140,7 +140,7 @@ type policy = {
+      release points exempted from the NI obligation.  A non-empty list means a
+      deliberate release is on record (never silent). *)
+   p_declassify : string list;
+-  p_loc     : location;
++  p_loc     : Fileloc.t;
+ }
+ 
+ (* Policies gathered while the ACSL extension is parsed. *)
+@@ -519,13 +519,13 @@ let emit_selfcomp pol kf =
+   let fname = Kernel_function.get_name kf in
+   let formals = Kernel_function.get_formals kf in
+   let rettype = Kernel_function.get_return_type kf in
+-  if formals = [] || Ast_types.is_void rettype then begin
++  if formals = [] || Ast_types.C.is_void rettype then begin
+     Self.warning
+       "noninterference: %s needs >=1 parameter and a non-void result; skipped"
+       fname;
+     false
+   end else begin
+-    let loc = Cil_datatype.Location.unknown in
++    let loc = Self.gen_loc in
+     let is_secret vi = List.mem vi.vname pol.p_secret in
+     List.iter
+       (fun s ->
+@@ -591,7 +591,7 @@ let emit_selfcomp pol kf =
+    logic symbol, no ranking lemma, no axiom (a ground per-site counter).  The
+    counter name is `__macsl_fuel`; the policy's `\fuel` meta-term resolves to it. *)
+ let mk_fuel_counter (fd : fundec) =
+-  let loc = Cil_datatype.Location.unknown in
++  let loc = Self.gen_loc in
+   let vi = Cil.makeLocalVar fd "__macsl_fuel" Cil_const.intType in
+   vi.vghost <- true;
+   let init =
+@@ -609,7 +609,7 @@ class fuel_visitor counter = object (self)
+   method private incr loc =
+     Cil.mkStmtOneInstr ~ghost:true
+       (Set (Cil.var counter,
+-            Cil.mkBinOp ~loc PlusA (Cil.evar ~loc counter) (Cil.one ~loc),
++            Cil.mkBinOp_exn ~loc PlusA (Cil.evar ~loc counter) (Cil.one ~loc),
+             loc))
+   method! vstmt_aux stmt =
+     if stmt.ghost then Cil.DoChildren
+@@ -714,7 +714,7 @@ let get_cost_global () =
+       with Not_found ->
+         let nv = Cil.makeGlobalVar "__macsl_cost" Cil_const.intType in
+         nv.vghost <- true;
+-        let loc = Cil_datatype.Location.unknown in
++        let loc = Self.gen_loc in
+         Globals.Vars.add nv { init = None };
+         let f = Ast.get () in
+         f.globals <- GVar (nv, { init = None }, loc) :: f.globals;
+@@ -749,7 +749,7 @@ let emit_selfcomp_cost pol kf =
+     Self.warning "noninterference(cost): %s needs >=1 parameter; skipped" fname;
+     false
+   end else begin
+-    let loc = Cil_datatype.Location.unknown in
++    let loc = Self.gen_loc in
+     let cost = get_cost_global () in
+     (* Instrument the body with the cost MODEL when there is one; on a
+        declaration-only target the cost VALUE is carried entirely by the
+@@ -770,7 +770,7 @@ let emit_selfcomp_cost pol kf =
+     let driver = Cil.emptyFunction (fname ^ "__costcomp") in
+     Cil.setReturnType driver Cil_const.voidType;
+     let rettype = Kernel_function.get_return_type kf in
+-    let void_ret = Ast_types.is_void rettype in
++    let void_ret = Ast_types.C.is_void rettype in
+     let slots =
+       List.map
+         (fun vi ->
+@@ -894,7 +894,7 @@ class reading_visitor pol = object (self)
+ 
+   method! vlval lval =
+     let typ = Cil.typeOfLval lval in
+-    if in_exp && not (Ast_types.is_fun typ) then
++    if in_exp && not (Ast_types.C.is_fun typ) then
+       (match self#current_stmt with
+        | Some stmt ->
+          (match stmt.skind with
+-- 
+2.53.0
+

@@ -36,8 +36,8 @@ lxc config device add "$CT" "$DIR" disk source="$PROJECT" \
     path="/home/ubuntu/$DIR" shift=true
 lxc exec "$CT" --env DEBIAN_FRONTEND=noninteractive -- sh -c 'apt-get update &&
     apt-get install -y git python3 tmux \
-    curl opam build-essential pkg-config libgtk-3-dev libgraphviz-dev \
-    libgtksourceview-3.0-dev bear autoconf automake autopoint gettext bison \
+    curl opam build-essential pkg-config libgraphviz-dev graphviz \
+    bear autoconf automake autopoint gettext bison \
     flex libtool libdevmapper-dev libfreetype-dev libfuse3-dev liblzma-dev \
     fonts-unifont unzip rsync m4 libgmp-dev zlib1g-dev'
 lxc exec "$CT" -- sh -c 'ln -sf /etc/apparmor.d/opam /etc/apparmor.d/disable/ &&

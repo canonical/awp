@@ -37,11 +37,12 @@ goals than goals, **and** lists the expected goal as unproved.
 | check | what it proves |
 |---|---|
 | `launch`, `health` | the workshop launches and reaches `ready` (the SDK's `check-health`) |
-| `versions` | Frama-C 32.1, Why3 1.8, Alt-Ergo 2.6.4, Z3 on `PATH` |
-| `wp-detect` | `frama-c -wp-detect` lists Alt-Ergo 2.6.4, Z3 and Coq 8.20.1 |
+| `versions` | Frama-C 34.0, Why3 1.8, Alt-Ergo 2.6.4, Z3 on `PATH` |
+| `wp-list-provers` | `frama-c -wp-list-provers` (which replaced `-wp-detect` in 33.0) lists Alt-Ergo 2.6.4, Z3 and Coq 8.20.1 |
 | `why3-provers` | `why3 config list-provers` has Coq 8.20.1, Alt-Ergo, Z3, nothing partial |
 | `no-coqc-on-path` | the switch's Coq is not exported (it would shadow rocq) |
 | `patched-sources` | `$FRAMA_C_SDK_SRC` holds the patched sources; WP's `cbits.mlw` has `land_le_l` |
+| `health-script`, `neg-health-macsl` | the script of `hooks/check-health`, extracted from the hook by `run.sh`, passes as the workshop user; with `FRAMA_C_SDK_MACSL` naming a missing file, then a truncated copy of `macsl.cmxs`, it fails (a macsl that does not load fails the hook; `frama-c -load-module X -version` alone exits 0 on 34.0) |
 | `alt-ergo-licence` | `share/licenses/alt-ergo/` has `LICENSE.md` and `OCamlPro-Non-Commercial-License.txt` (spec open point 11) |
 | `why3-prove` | `why3 prove -P alt-ergo` and `-P z3` on `cases/why3/arith.mlw`, without Frama-C |
 | `arrays` | `cases/arrays.c`: find max, linear search, binary search on a sorted array (overflow-safe midpoint), memset, a bounded sum; loop invariants, loop assigns, variants, behaviors |
@@ -50,7 +51,7 @@ goals than goals, **and** lists the expected goal as unproved.
 | `behaviors` | `cases/behaviors.c`: named behaviors with `complete`/`disjoint` |
 | `rte-goals`, `behavior-goals` | `frama-c -rte` really emits signed-overflow, index-bound, division-by-zero and shift assertions on `rte.c`; WP's JSON report (`-wp-report-json`) has the `complete`/`disjoint` goals of both functions of `behaviors.c` |
 | `prover-alt-ergo`, `prover-z3` | `pointers.c behaviors.c` proved by `-wp-prover alt-ergo` alone, then `z3` alone; WP's summary credits only that prover (`arrays.c` is not used: Z3 5.1.0 alone times out on a `binary_search` invariant at 10 s, which Alt-Ergo proves) |
-| `prover-why3` | `pointers.c` with the exact Why3 prover names `-wp-detect` prints (`Alt-Ergo:2.6.4,Z3:5.1.0`); WP 32.1 runs every prover through Why3, and the skills use `alt-ergo,z3` |
+| `prover-why3` | `pointers.c` with the exact Why3 prover names `-wp-list-provers` prints (`Alt-Ergo:2.6.4,Z3:5.1.0`); WP runs every prover through Why3, and the skills use `alt-ergo,z3` |
 | `machdep-x86_64` | `arrays.c pointers.c` with `-machdep gcc_x86_64`, as the skills run kernel units |
 | `neg-wrong-post` | `cases/neg/wrong_post.c`: `ensures wrong_post` (off by one) unproved |
 | `neg-wrong-post-right-proved` | the correct `ensures right_post` of the same file is proved |
@@ -67,8 +68,25 @@ goals than goals, **and** lists the expected goal as unproved.
 | `coq-script` | the script `cases/coq/lemma_sum_nonneg.v` (induction with `natlike_ind`), copied into the WP session's `interactive/`, proves it with `-wp-prover coq` alone (the switch's Coq 8.20.1, through Why3); WP credits Coq with 1 goal |
 | `coq-and-smt` | the whole file with `alt-ergo,z3,coq`: the lemma by Coq, `triangle` (which needs it) by SMT |
 | `neg-coq-bad-script` | the same script with every `lia.` replaced by `idtac.` does not prove the lemma (the green above comes from the script) |
-| `patch-gnu-zero-length-nonfinal` | `cases/patches/zero_length_nonfinal.c` parses (frama-c-patches 0002; stock 32.1 aborts) |
-| `patch-return-void-expr` | `cases/patches/return_void.c` parses (`cabs2cil-c23-auto` fix 2; stock 32.1 rejects it) |
+| `patch-0001-bytes-unknown-size-array` | `cases/patches/p0001.c`: `-wp-model bytes` on `extern int tbl[]` runs to its summary (0001; stock aborts with `Sizeof unknown-size array`) |
+| `patch-gnu-zero-length-nonfinal` | `cases/patches/zero_length_nonfinal.c` parses (0002; stock aborts) |
+| `patch-0008-calls-hoisted` | `cases/patches/p0008.c`: the `calls` annotations bind the calls hoisted out of a cast and an `if` condition; every goal proved (0008; stock leaves `K` unproved) |
+| `patch-0009-sound-init-const` | **soundness** `cases/patches/p0009.c`: the false `ensures bad` is unproved (0009; stock proves it) |
+| `patch-0010-sound-comprehension`, `patch-0010-sound-stored-address` | **soundness** `cases/patches/p0010.c`, `p0010b.c`: the false `assert keep` is unproved (0010; stock proves it) |
+| `patch-0011-sound-void-stride` | **soundness** `cases/patches/p0011.c`, `-wp-model bytes`: the false `stride_false` and `oob` are unproved, the true `stride_true` is proved (0011; stock proves the two false ones) |
+| `patch-0012-valid-function` | `cases/patches/p0012.c`: `-wp-rte` generates the `function_pointer` goal and WP proves it (0012; stock 32.1 says `\valid_function not yet implemented`, stock 34.0 does not generate the goal) |
+| `patch-0012-null-pointer` | `cases/patches/p0012neg.c`: the pointer may be `NULL`; the `function_pointer` goal is generated and unproved |
+| `patch-0013-calls-two-indirect` | `cases/patches/p0013.c`: two indirect calls in one statement under one `calls`; every goal proved (0013; stock aborts with `has no result`) |
+| `patch-0012-0013-calls-and-guards` | `cases/patches/p0013.c` without `-rte-no-pointer-call`: the `function_pointer` goals of 0012, one per indirect call (two), are generated (WP's JSON report) and, with 0013's bindings, every goal is proved (9/9; 7/7 without the guards) |
+| `patch-0014-strndup` | `cases/patches/p0014.c`: a call of `strndup` on `n` initialised bytes; the precondition of the call is proved (0014; stock requires a C string). The `exits` goal that 34.0 adds for this call is not proved at 10 s and is not checked |
+| `patch-0015-atomic-load-n`, `patch-0015-clzl-constant`, `patch-0015-alignof` | `cases/patches/p0015a.c`, `p0015b.c`, `p0015c.c` parse under `gcc_x86_64` (0015; stock rejects each) |
+| `patch-c23-auto`, `patch-return-void-expr`, `patch-c23-runtime-offsetof` | `cases/patches/c23a.c` (C23 `auto`; the printed type is `unsigned long * const`), `return_void.c`, `c23c.c` parse (`cabs2cil-c23-auto`; stock rejects each) |
+| `patch-cbits-bound-lemmas` | `cases/patches/cbits.c`: `a & b <= a` and `a <= (a \| b)` (unsigned), `a & ~a == 0` (int) proved (`wp-cbits-bound-lemmas`; stock times out) |
+| `shift-optin-lean`, `shift-optin` | `cases/patches/shift_optin.c`, the two-function unit of `lsl-mul-pow2-regression/mitigation-1-optin/README.md` (decision D6): lean, `typed_shl_ensures` and `typed_ov_assert_rte_signed_overflow` stay unproved (5/7); with `-wp-library` and `-include shift_optin.h` (copied by `run.sh` from `templates/c/tools/frama-c-patches/`), every goal is proved, the lemma `shift_optin` among them (8/8) |
+
+The reproducers are those of `design/frama-c-upstream/`, one per patch
+(the "stock" behaviour is the one the drafts record). They do not replace the
+evidence bundles the patch headers cite.
 
 The `alt-ergo-licence` check fails on SDKs built before the licence files were
 added to `files/share/licenses/alt-ergo/`; rebuild with `sdkcraft try`.

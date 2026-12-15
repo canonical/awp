@@ -21,24 +21,24 @@ A function is verified when every goal reports **`Valid`**.
 
 ## Installing the toolchain
 
-The campaign needs **Frama-C 32.1 built from source with `frama-c-patches/`
-applied**, not the stock opam package, in the opam switch **`framac-coq8`**
-with Coq 8.20.1, Why3 1.8.x, Alt-Ergo and Z3. In short, from the project
+The campaign needs **Frama-C 34.0 (Selenium) built from source with `frama-c-patches/`
+applied**, not a stock opam package, in the opam switch **`framac-coq8`**
+(OCaml 5.4.1) with Coq 8.20.1, Why3 1.8.x, Alt-Ergo and Z3. In short, from the project
 root:
 
 ```sh
 opam init --disable-sandboxing -y --bare
-opam switch create framac-coq8 ocaml-base-compiler.4.14.2 -y
+opam switch create framac-coq8 ocaml-base-compiler.5.4.1 -y
 eval "$(opam env --switch=framac-coq8 --set-switch)"
 opam pin add -y coq 8.20.1                                  # Coq FIRST, PINNED (not Rocq 9)
-opam install -y "why3>=1.8.0" "why3<1.9" "why3-coq>=1.8.0" "why3-coq<1.9" alt-ergo z3 && why3 config detect
+opam install -y "why3>=1.8.2" "why3<1.9" "why3-coq>=1.8.2" "why3-coq<1.9" alt-ergo.2.6.4 z3 && why3 config detect
 opam install -y yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind dune
-opam install -y --deps-only frama-c.32.1                    # dependencies only
 bin/fetch-sources.sh                                        # patched framac-src/, macsl/
-(cd framac-src && dune build @install && dune install --prefix "$(opam var prefix)" \
+(cd framac-src && opam install -y --deps-only ./ \
+    && dune build @install && dune install --prefix "$(opam var prefix)" \
     frama-c frama-c-wp frama-c-rtegen frama-c-region frama-c-server qed)
 cp framac-src/.awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"  # patch stamp
-frama-c -version && frama-c -wp-detect                      # 32.1; Alt-Ergo, Z3, Coq
+frama-c -version && frama-c -wp-list-provers               # 34.0; Alt-Ergo, Z3, Coq
 ```
 
 The `cp` copies the digest of the applied patch set next to the installed
@@ -239,7 +239,7 @@ trigger. Escalate **only the irreducible kernel**, and do it the disciplined way
   it fails detection, the binary names, and the realization ABI). Use a dedicated opam switch
   `framac-coq8`, **Coq first then Why3/Frama-C**.
 - **Generate + replay:** `-wp-interactive update -wp-prover coq` writes `.v` skeletons;
-  prover name is lowercase `coq` (confirm via `frama-c -wp-detect`). Put `Require` imports
+  prover name is lowercase `coq` (confirm via `frama-c -wp-list-provers`). Put `Require` imports
   **inside `Proof.`** (WP regenerates the prelude), and replay with **`-wp-cache none`** (the
   SMT cache masks new Coq scripts). Audit with `Print Assumptions`: only definitional axioms,
   **0 admits**.
@@ -288,7 +288,7 @@ no-op", "this unit is BLOCKED" are all **claims about the installed tool**, and 
 here before (a meta-property tool wrongly called a "no-op" — really an invocation-order mistake, since
 moot under macsl which instruments in place; "main.c's libc is out of reach"
 when it is fully specified). **Before stating any such limitation, get evidence:** `grep` the function
-in `$(frama-c -print-share-path)/libc`, check `-wp-detect` / the plugin's own test, or run a one-file
+in `$(frama-c -print-share-path)/libc`, check `-wp-list-provers` / the plugin's own test, or run a one-file
 probe. This is the same discipline as "a goal that won't close is never a *prover limitation*" (above)
 and the non-vacuity gate: a *negative* claim about what the tool can do is as much an evidence claim as
 a *positive* one. When unsure, say "I have not checked" — do not assert.

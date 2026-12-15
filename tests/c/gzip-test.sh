@@ -102,12 +102,12 @@ PY
 # W.3: the toolchain is the SDK's, before the campaign starts.
 ws_toolchain() {
     local out
-    out=$(autowp_exec_user "$WS" 'frama-c -version; frama-c -wp-detect 2>&1 | grep -ciE "alt-ergo|z3"; echo "switch=$FRAMA_C_SDK_SWITCH src=$FRAMA_C_SDK_SRC"; command -v frama-c' 2>&1) || true
-    if grep -q '^32\.1' <<<"$out" && grep -q '^switch=framac-coq8 src=/' <<<"$out" \
+    out=$(autowp_exec_user "$WS" 'frama-c -version; frama-c -wp-list-provers 2>&1 | grep -ciE "alt-ergo|z3"; echo "switch=$FRAMA_C_SDK_SWITCH src=$FRAMA_C_SDK_SRC"; command -v frama-c' 2>&1) || true
+    if grep -q '^34\.0' <<<"$out" && grep -q '^switch=framac-coq8 src=/' <<<"$out" \
         && grep -qx '/opt/frama-c-sdk/bin/frama-c' <<<"$out"; then
         pass W.3
     else
-        fail W.3 "frama-c 32.1 from /opt/frama-c-sdk not found: $(tr '\n' ' ' <<<"$out")"
+        fail W.3 "frama-c 34.0 from /opt/frama-c-sdk not found: $(tr '\n' ' ' <<<"$out")"
     fi
 }
 
@@ -116,7 +116,7 @@ ws_toolchain() {
 ws_sdk_reuse() {
     local out
     out=$(autowp_exec_user "$WS" "cd '$CAMPAIGN_DIR' && readlink framac-src; bin/framac-onboard.sh '$CAMPAIGN_SRC' --sample 1 2>&1 | grep -m1 -E \"opam switch '[^']*':\"" 2>&1) || true
-    if grep -qx '/opt/frama-c-sdk/src/frama-c-32\.1' <<<"$out" && grep -q 'present *PASS *(frama-c-sdk SDK' <<<"$out"; then
+    if grep -qx '/opt/frama-c-sdk/src/frama-c-34\.0' <<<"$out" && grep -q 'present *PASS *(frama-c-sdk SDK' <<<"$out"; then
         pass W.4
     else
         fail W.4 "framac-src not linked to the SDK, or framac-onboard.sh does not accept it: $(tr '\n' ' ' <<<"$out")"

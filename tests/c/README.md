@@ -54,7 +54,7 @@ project in a new container with `shift=true`. Not part of `make test-l2`.
 Builds `autowp-c-base` and its snapshot `ready`, which levels 3 and 4 copy:
 the packages of the README, the AppArmor fix for opam, the C tools of
 `templates/c/tools/` in `~/toolchain`, then `bin/fetch-sources.sh` and the
-Frama-C 32.1 toolchain build in the `framac-coq8` opam switch. Nothing comes
+Frama-C 34.0 toolchain build in the `framac-coq8` opam switch. Nothing comes
 from a checkout on the host.
 
 - `SKIP_TOOLCHAIN=1` skips the toolchain build; `/time-loop` must then build
@@ -99,7 +99,7 @@ harness. Budget `GZIP_HOURS` (default 96), hard limit that plus 2 hours.
 `WORKSHOP=1`, the project is generated on the host and the campaign runs in
 its workshop, the toolchain coming from the `frama-c-sdk` SDK instead of
 `autowp-c-base`. Extra checks W.1 (the generated `.workshop/autowp.yaml`),
-W.2 (launch, `ready`), W.3 (`frama-c` 32.1 from the SDK), W.4
+W.2 (launch, `ready`), W.3 (`frama-c` 34.0 from the SDK), W.4
 (`framac-src` linked to the SDK's sources), W.5 (a file the `workshop`
 user creates and commits under `/project` belongs to the host user). Options:
 

@@ -29,7 +29,10 @@ p=sys.argv[1]; L=open(p).read().splitlines(keepends=True)
 open(p,'w').write(''.join(l for l in L if 'lsl_mul_pow2' not in l))
 PY
 CLEAN=(-wp-share "$WORK/wp-clean")
-OPTIN=(-wp-share "$WORK/wp-clean" -wp-driver="$MIT/shift_lemmas.driver" -wp-library="$MIT/wp-library")
+# Frama-C 34.0: the opt-in is shift_optin.h plus the library (the 32.1 driver is refused).
+OPTIN=(-wp-share "$WORK/wp-clean" -wp-library="$MIT/wp-library")
+# The CPP arguments of COMMON, and the opt-in header (a later -cpp-extra-args replaces the first).
+COMMON_OPTIN=(-machdep gcc_x86_32 -cpp-extra-args="$CPP -include $MIT/shift_optin.h" -wp -wp-rte -wp-prover alt-ergo,z3 -wp-timeout 20 -wp-cache none)
 
 echo "==================================================================="
 echo "(A) ecdsa sigverify_encoded_message_check — FULL function context"
@@ -54,6 +57,6 @@ for fct in crc16 xmodem_recv_frame; do
   frama-c "${COMMON[@]}" "${CLEAN[@]}" -wp-model bytes "$AN/units/xmodem.c" -wp-fct "$fct" 2>&1 \
     | grep -oiE "Proved goals: +[0-9]+ / [0-9]+"
   echo -n "    CLEAN + OPT-IN   : "
-  frama-c "${COMMON[@]}" "${OPTIN[@]}" -wp-model bytes "$AN/units/xmodem.c" -wp-fct "$fct" 2>&1 \
+  frama-c "${COMMON_OPTIN[@]}" "${OPTIN[@]}" -wp-model bytes "$AN/units/xmodem.c" -wp-fct "$fct" 2>&1 \
     | grep -oiE "Proved goals: +[0-9]+ / [0-9]+"
 done

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check (design/tests.md §2, "e2e"): generate a C project, then prove
 # a tiny unit with the project's own bin/framac-smoke.sh under the stock
-# Frama-C 32.1 of the official image, and require that two mutants of it do
+# Frama-C 34.0 of the official image, and require that two mutants of it do
 # not prove. No harness, no credential, a few minutes.
 #
 #   tests/e2e/run.sh                 ENGINE=auto (docker, podman, then bwrap)
@@ -22,19 +22,21 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 
-# framac/frama-c:32.1 (= 32.1.debian), single-arch linux/amd64 manifest,
-# checked on 2026-12-13 against registry-1.docker.io.
+# framac/frama-c:34.0, single-arch linux/amd64 manifest, pushed
+# 2026-12-15T00:10:56Z, checked on 2026-12-15 against registry-1.docker.io.
 IMAGE_NAME=framac/frama-c
-IMAGE_DIGEST=sha256:4f0b7a2bd600c4daabfdcdfa393a3c18301e0db18f3b2739f1d9650193462d36
+IMAGE_DIGEST=sha256:592fe7451fa13ff977d741d37127ec885e55778e5b69b7b01cb9085508418037
 IMAGE="docker.io/$IMAGE_NAME@$IMAGE_DIGEST"
-FRAMAC_VERSION=32.1
+FRAMAC_VERSION=34.0
 
 ENGINE=${ENGINE:-auto}
 OUT=${E2E_OUT:-$REPO/tests/out/e2e}
 CACHE=${E2E_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/auto-wp/e2e}
 KEEP=${KEEP:-0}
-# The image ships Alt-Ergo 2.5.4 and no Z3 (frama-c -wp-detect): naming z3
-# would make WP stop with "Prover 'z3' not found".
+# The image ships alt-ergo-free 2.4.3 and no Z3 (opam's switch of the image;
+# frama-c -wp-list-provers lists "[Alt-Ergo:]": Why3 1.8.2 does not recognise
+# that version, and WP still runs it). Naming z3 would make WP stop with
+# "Prover 'z3' not found".
 PROVER=${E2E_PROVER:-alt-ergo}
 UNIT=$HERE/sum.c
 
@@ -185,7 +187,7 @@ case "$ENGINE" in docker|podman) chmod -R a+rwX "$PROJ" ;; esac
 # --- E2E.2: the Frama-C version -----------------------------------------------
 ver=$(fc_run frama-c -version 2>&1 | head -1 || true)
 echo "INFO: E2E.2: frama-c -version: $ver"
-fc_run frama-c -wp-detect >"$OUT/wp-detect.log" 2>&1 || true
+fc_run frama-c -wp-list-provers >"$OUT/wp-list-provers.log" 2>&1 || true
 case "$ver" in
     "$FRAMAC_VERSION"*) pass E2E.2 ;;
     *) if [ "$ENGINE" = local ]; then echo "INFO: E2E.2: ENGINE=local, version not enforced"

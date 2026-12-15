@@ -5,7 +5,7 @@ instrumented at every matching program point, discharged by WP. **macsl is the c
 this** — the standalone HAPPY policy framework (a self-contained re-spin that instruments **in place**,
 so there is no separate-project / `-then-last` / file-position dance). Use macsl for every system
 property (STRIDE: confidentiality, integrity, availability, authorization, …). It runs on this switch
-(Frama-C 32.1).
+(Frama-C 34.0, with `frama-c-patches/macsl/` applied to the pinned macsl commit).
 
 > macsl has **two parts, provisioned differently** — never conflate them:
 > - **The built plugin** is always present in a workshop at `$FRAMA_C_SDK_MACSL`

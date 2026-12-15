@@ -1,9 +1,9 @@
 name: frama-c-sdk
-version: "32.1"
+version: "34.0"
 title: Frama-C for auto-wp
-summary: Frama-C 32.1 with auto-wp's patches, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3
+summary: Frama-C 34.0 with auto-wp's patches, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3
 description: |
-  The Frama-C toolchain auto-wp's C campaigns run: Frama-C 32.1 (Germanium)
+  The Frama-C toolchain auto-wp's C campaigns run: Frama-C 34.0 (Selenium)
   built from source with auto-wp's frama-c-patches, the macsl plugin, Why3
   1.8 with its Coq 8.20.1 realizations, Alt-Ergo and Z3, in a read-only
   opam switch. Build it with `make sdk-framac` from the auto-wp repository,
@@ -34,8 +34,8 @@ parts:
     source: vendor
     build-packages: [opam, build-essential, git, curl, patch, unzip, rsync, m4,
                      pkg-config, python3, ca-certificates, libgmp-dev, zlib1g-dev,
-                     libgtk-3-dev, libgtksourceview-3.0-dev, libgraphviz-dev, graphviz,
-                     autoconf]
+                     libgraphviz-dev, graphviz, autoconf]
+    # No GTK: Frama-C 33.0 removed the GTK GUI (no lablgtk3 dependency).
     override-build: |
       # opam roots embed absolute paths, so the switch is built at the path
       # it has at run time: /opt/frama-c-sdk, which setup-base links to $SDK.
@@ -43,7 +43,8 @@ parts:
       rm -rf "$R"; mkdir -p "$R"
       export OPAMROOT="$R/opam" OPAMYES=1 OPAMCOLOR=never
       opam init --disable-sandboxing --bare --no-setup
-      opam switch create framac-coq8 ocaml-base-compiler.4.14.2
+      # Frama-C 34.0 needs OCaml >= 5.2; coq-core 8.20.1 needs OCaml < 5.5.
+      opam switch create framac-coq8 ocaml-base-compiler.5.4.1
       eval "$(opam env --switch=framac-coq8 --set-switch)"
       # Coq FIRST, PINNED: Why3 1.8 builds its realizations against it, and
       # a plain `opam install coq.8.20.1` is upgraded to Coq 9.x as soon as a
@@ -51,19 +52,20 @@ parts:
       opam pin add coq 8.20.1
       # alt-ergo PINNED to 2.6.4: Why3 1.8's prover-detection data does not
       # recognise 2.6.5 (released after 2026-10-31), so an unpinned install
-      # floats up and -wp-detect then lists no Alt-Ergo (check-health fails);
+      # floats up and -wp-list-provers then lists no Alt-Ergo (check-health fails);
       # the tests also assert exactly Alt-Ergo 2.6.4.
-      opam install "why3>=1.8.0" "why3<1.9" "why3-coq>=1.8.0" "why3-coq<1.9" alt-ergo.2.6.4 z3
+      # Why3 >= 1.8.2, < 1.9: the bounds of Frama-C 34.0.
+      opam install "why3>=1.8.2" "why3<1.9" "why3-coq>=1.8.2" "why3-coq<1.9" alt-ergo.2.6.4 z3
       test -f "$(why3 --print-libdir)/coq/BuiltIn.vo"
       coqc --version | grep -q "version 8\.20\.1"
       # The patched sources, exactly as a generated project gets them.
       bin/fetch-sources.sh
-      grep -q land_le_l framac-src/src/plugins/wp/share/why3/frama_c_wp/cbits.mlw
+      grep -q land_le_l framac-src/plugins/wp/share/why3/frama_c_wp/cbits.mlw
       # Frama-C from the patched tree, as an opam pin (all plugins, deps).
       (cd framac-src && opam pin add --kind=path frama-c .)
       # The patch-set stamp, for bin/framac-identity.sh (the cc driver's gate).
       cp framac-src/.awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"
-      frama-c -version | grep -q '^32\.1'
+      frama-c -version | grep -q '^34\.0'
       coqc --version | grep -q "version 8\.20\.1"   # still pinned after the Frama-C pin
       grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"
       # macsl (Plane H), loaded with -load-module.
@@ -72,7 +74,7 @@ parts:
       cp macsl/_build/default/src/macsl.cmxs "$R/macsl/"
       # The patched sources, read-only, for the skills that read Frama-C's code.
       mkdir -p "$R/src"
-      rsync -a --exclude _build --exclude .git framac-src/ "$R/src/frama-c-32.1/"
+      rsync -a --exclude _build --exclude .git framac-src/ "$R/src/frama-c-34.0/"
       # The run-time environment: it prepends to PATH, never replaces it.
       S="$OPAMROOT/framac-coq8"
       {

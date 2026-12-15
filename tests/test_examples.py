@@ -63,7 +63,7 @@ class TestMiniC(unittest.TestCase):
         self.assertIn("int array_sum(int *a, int n)", plain)
 
     def test_no_file_beyond_the_listed_ones(self):
-        want = {"README.md", "sum.c", "sum.orig.c", "mutant-bound.c", "mutant-init.c", "out/wp-detect.log"}
+        want = {"README.md", "sum.c", "sum.orig.c", "mutant-bound.c", "mutant-init.c", "out/wp-list-provers.log"}
         want |= {"out/%s%s" % (u, s) for u in UNITS for s in (".smoke.log", ".wp-report.txt")}
         have = {p.relative_to(MINI).as_posix() for p in MINI.rglob("*") if p.is_file()}
         self.assertEqual(have, want)
@@ -91,11 +91,16 @@ class TestMiniC(unittest.TestCase):
         self.assertIn("[wp] Proved goals:   %s / %s\nSMOKE-PASS %s/%s" % (n, total, n, total), readme)
         report = (MINI / "out" / "sum.wp-report.txt").read_text()
         qed = re.search(r"Qed:\s+(\d+)", report).group(1)
-        ergo, count = re.search(r"Alt-Ergo ([\d.]+):\s+(\d+)", report).groups()
+        # Why3 1.8.2 does not recognise the image's Alt-Ergo (alt-ergo-free
+        # 2.4.3): the report says "Alt-Ergo :", -wp-list-provers "[Alt-Ergo:]".
+        ergo, count = re.search(r"Alt-Ergo ([\d.]*):\s+(\d+)", report).groups()
         self.assertIn("%s\ngoals by Qed" % qed, readme)
         self.assertIn("%s by Alt-Ergo" % count, readme)
-        self.assertIn("Alt-Ergo %s" % ergo, readme)
-        self.assertIn("Alt-Ergo   %s" % ergo, (MINI / "out" / "wp-detect.log").read_text())
+        listed = re.search(r"^\[wp\] Prover Alt-Ergo .*(\[Alt-Ergo:[\d.]*\])",
+                           (MINI / "out" / "wp-list-provers.log").read_text(), re.M).group(1)
+        self.assertEqual(listed, "[Alt-Ergo:%s]" % ergo)
+        self.assertIn("`%s`" % listed, readme)
+        self.assertIn("`Alt-Ergo %s:`" % ergo if ergo else "`Alt-Ergo :`", readme)
         self.assertRegex(readme, r"hand-written")
 
 

@@ -2,7 +2,8 @@
 
 Frama-C ships an **ACSL-annotated libc** and includes it by default. Before stubbing a libc call, or
 calling any code "out of WP's reach", **check here first**. Excerpts below are grounded in the
-`framac-coq8` install (Frama-C 32.1); paths/specs may shift between versions — re-grep yours.
+`framac-coq8` install (Frama-C 32.1; not re-read on 34.0, the version now pinned); paths/specs may
+shift between versions — re-grep yours.
 
 ## Where it is / how to look
 ```sh
@@ -71,6 +72,6 @@ function. They are still analyzable — just through that transformation, and wi
 
 ## The rule
 A *negative* capability claim ("unspecified", "out of WP's reach", "BLOCKED") is an **evidence claim**.
-Grep this libc, check `-wp-detect` / a plugin's own `tests/`, or run a one-file probe before asserting
+Grep this libc, check `-wp-list-provers` / a plugin's own `tests/`, or run a one-file probe before asserting
 it. If unchecked, say so — do not assert. (See the `frama-c` SKILL "Grounding rule" and the
 `frama-c-monitoring` getting-better note `20260620-1300-negative-capability-claims-must-be-grounded`.)

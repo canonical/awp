@@ -38,6 +38,14 @@ else
         > "$P/.workshop/$NAME.yaml"
 fi
 cp -a "$HERE/cases" "$P/cases"
+# The opt-in shift lemma (decision D6), from the templates (one source).
+OPTIN=$HERE/../../../templates/c/tools/frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin
+mkdir -p "$P/cases/shift-optin"
+cp -a "$OPTIN/shift_optin.h" "$OPTIN/wp-library" "$P/cases/shift-optin/"
+# The script of the SDK's health check (hooks/check-health), as the workshop
+# user runs it, to run it again with a macsl that does not load.
+sed -n "/runuser -u workshop -- bash -lc '\$/,/' 2>&1); then\$/p" "$HERE/../hooks/check-health" \
+    | sed -e '1d' -e "\$s/' 2>&1); then\$//" > "$P/cases/check-health.sh"
 LOGDIR=${LOGDIR:-}
 [ -n "$LOGDIR" ] && mkdir -p "$LOGDIR"
 
@@ -99,14 +107,14 @@ grep -qE "^status: +ready" <<<"$info" && pass health || fail health "$(last "$in
 
 # --- the installation ---------------------------------------------------
 out=$(run version 'frama-c -version; why3 --version; alt-ergo --version; z3 --version')
-grep -q "^32\.1" <<<"$out" && grep -q "Why3 platform, version 1\.8" <<<"$out" \
+grep -q "^34\.0" <<<"$out" && grep -q "Why3 platform, version 1\.8" <<<"$out" \
     && grep -qE "^v?2\.6\.4" <<<"$out" && grep -q "Z3 version" <<<"$out" \
     && pass versions || fail versions "$(last "$out" 6)"
 
-out=$(run wp-detect 'frama-c -wp-detect')
+out=$(run wp-list-provers 'frama-c -wp-list-provers')
 grep -qiE "Alt-Ergo +2\.6\.4" <<<"$out" && grep -qiE "Z3 +[0-9]" <<<"$out" \
     && grep -qiE "Coq +8\.20\.1" <<<"$out" \
-    && pass wp-detect || fail wp-detect "$(last "$out" 8)"
+    && pass wp-list-provers || fail wp-list-provers "$(last "$out" 8)"
 
 out=$(run why3-provers 'why3 config list-provers')
 grep -qE "^Coq 8\.20\.1" <<<"$out" && grep -qE "^Alt-Ergo 2\.6\.4" <<<"$out" \
@@ -118,13 +126,27 @@ out=$(run no-coqc 'command -v coqc || echo none')
 grep -qx none <<<"$out" && pass no-coqc-on-path || fail no-coqc-on-path "$(last "$out")"
 
 # The patched sources are installed, and WP's share has the patched cbits.
-out=$(run sources 'ls "$FRAMA_C_SDK_SRC"/src/kernel_internals/typing/cabs2cil.ml && grep -c has_unsized_flexible_array_member "$FRAMA_C_SDK_SRC"/src/kernel_internals/typing/cabs2cil.ml && grep -c land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"')
+out=$(run sources 'ls "$FRAMA_C_SDK_SRC"/src/kernel/internals/typing/cabs2cil.ml && grep -c has_unsized_flexible_array_member "$FRAMA_C_SDK_SRC"/src/kernel/internals/typing/cabs2cil.ml && grep -c land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"')
 grep -qx "EXIT=0" <<<"$out" && pass patched-sources || fail patched-sources "$(last "$out")"
 
 # Alt-Ergo's non-commercial licence ships with the SDK (spec open point 11).
 out=$(run licence 'ls /opt/frama-c-sdk/share/licenses/alt-ergo/')
 grep -qx "LICENSE.md" <<<"$out" && grep -qx "OCamlPro-Non-Commercial-License.txt" <<<"$out" \
     && pass alt-ergo-licence || fail alt-ergo-licence "$(last "$out")"
+
+# The health check fails when macsl does not load: its script, run with
+# FRAMA_C_SDK_MACSL naming a missing file, then a truncated copy of the
+# module. (`frama-c -load-module X -version` exits 0 on 34.0 even then,
+# which is why the hook runs -macsl-list-contexts.)
+out=$(run health-script 'bash check-health.sh && echo HEALTH-OK')
+grep -qx HEALTH-OK <<<"$out" && pass health-script || fail health-script "$(last "$out")"
+out=$(run neg-health-macsl 'for m in "$PWD/missing.cmxs" "$PWD/broken.cmxs"; do
+        head -c 4096 "$FRAMA_C_SDK_MACSL" > broken.cmxs
+        if FRAMA_C_SDK_MACSL=$m bash check-health.sh; then echo "HEALTH-OK $m"; else echo "HEALTH-FAILS $m"; fi
+    done; frama-c -load-module "$PWD/broken.cmxs" -version >/dev/null 2>&1 && echo VERSION-EXITS-0')
+[ "$(grep -c "^HEALTH-FAILS" <<<"$out")" = 2 ] && ! grep -q "^HEALTH-OK" <<<"$out" \
+    && pass "neg-health-macsl$(grep -q VERSION-EXITS-0 <<<"$out" && echo ': -version alone exits 0')" \
+    || fail neg-health-macsl "$(last "$out" 6)"
 
 # --- the provers on their own ------------------------------------------
 out=$(run why3-prove 'why3 prove -P alt-ergo why3/arith.mlw; why3 prove -P z3 why3/arith.mlw')
@@ -163,8 +185,8 @@ for pr in alt-ergo z3; do
         fail "prover-$pr" "$(grep -E "^\[wp\] \[|Proved goals|^ +[A-Z][a-zA-Z0-9-]+ *[0-9.]*:|rror" <<<"$out" | head -10 | tr '\n' ' ')"
     fi
 done
-# The same, with the exact Why3 prover names -wp-detect lists ([Alt-Ergo:2.6.4]).
-out=$(run prover-why3 "$WP -wp-prover \$(frama-c -wp-detect | grep -oE '\[(Alt-Ergo|Z3):[0-9.]+\]' | tr -d '[]' | paste -sd,) pointers.c")
+# The same, with the exact Why3 prover names -wp-list-provers lists ([Alt-Ergo:2.6.4]).
+out=$(run prover-why3 "$WP -wp-prover \$(frama-c -wp-list-provers | grep -oE '\[(Alt-Ergo|Z3):[0-9.]+\]' | tr -d '[]' | paste -sd,) pointers.c")
 all_proved "$out" && pass "prover-why3: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
     || fail prover-why3 "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -8 | tr '\n' ' ')"
 
@@ -235,12 +257,106 @@ out=$(run neg-coq "mkdir -p sess/interactive && for f in coq/*.v; do sed 's/lia\
 unproved "$out" 'lemma_sum_nonneg' && pass neg-coq-bad-script \
     || fail neg-coq-bad-script "$(grep -E "^\[wp\] \[|Proved goals|rror|Coq" <<<"$out" | head -6 | tr '\n' ' ')"
 
-# --- the patched frontend (frama-c-patches) ----------------------------
+# --- the patch set (frama-c-patches): one reproducer per patch ---------
+# The reproducers of design/frama-c-upstream/ (auto-wp repository). Each
+# check fails on stock Frama-C and passes on the patched build; for the three
+# soundness patches the check is that the FALSE property stays unproved.
+patch_parses() {   # patch_parses <check> <frama-c arguments>
+    local out
+    out=$(run "$1" "frama-c $2")
+    if grep -qx "EXIT=0" <<<"$out" && ! grep -qE "User Error|Failure|aborted" <<<"$out"; then pass "$1"
+    else fail "$1" "$(grep -E "Error|Failure|aborted|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"; fi
+}
+patch_proved() {   # patch_proved <check> <WP arguments>
+    local out
+    out=$(run "$1" "$WP -wp-prover alt-ergo,z3 $2")
+    if all_proved "$out"; then pass "$1: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"
+    else fail "$1" "$(grep -E "^\[wp\] \[|Proved goals|rror|Failure|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"; fi
+}
+patch_unproved() {   # patch_unproved <check> <goal regex> <WP arguments>
+    local out
+    out=$(run "$1" "$WP -wp-prover alt-ergo,z3 $3")
+    if unproved "$out" "$2"; then pass "$1: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), unproved: $(grep -E "^\[wp\] \[[A-Z]" <<<"$out" | grep -oE "(typed|bytes)_[a-zA-Z0-9_]+" | tr '\n' ' ')"
+    else fail "$1" "$(grep -E "^\[wp\] \[|Proved goals|rror|Failure|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"; fi
+}
+# 0001: -wp-model bytes on an unknown-size array no longer aborts.
+out=$(run patch-0001 "$WP -wp-model bytes -wp-prover alt-ergo,z3 patches/p0001.c")
+clean_run "$out" && ! grep -q "Sizeof unknown-size array" <<<"$out" \
+    && pass "patch-0001-bytes-unknown-size-array: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail patch-0001-bytes-unknown-size-array "$(grep -E "Failure|aborted|Proved goals|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+# 0002: a GNU zero-length array in a non-final field.
 out=$(run patch-0002 'frama-c -machdep gcc_x86_64 patches/zero_length_nonfinal.c -print')
 grep -qx "EXIT=0" <<<"$out" && grep -q "struct outer" <<<"$out" \
     && pass patch-gnu-zero-length-nonfinal || fail patch-gnu-zero-length-nonfinal "$(last "$out")"
+# 0008: `calls` binds the calls hoisted out of a cast and an `if` condition.
+patch_proved patch-0008-calls-hoisted patches/p0008.c
+# 0009, 0010, 0011: SOUNDNESS. The false property is not proved.
+patch_unproved patch-0009-sound-init-const 'typed_g_ensures_bad' patches/p0009.c
+patch_unproved patch-0010-sound-comprehension 'typed_caller_assert_keep' patches/p0010.c
+patch_unproved patch-0010-sound-stored-address 'typed_caller_assert_keep' patches/p0010b.c
+out=$(run patch-0011 "$WP -wp-prover alt-ergo,z3 -wp-model bytes -machdep gcc_x86_64 patches/p0011.c")
+if unproved "$out" 'bytes_f_check_stride_false' && unproved "$out" 'bytes_f_check_oob' \
+    && ! grep -qE "^\[wp\] \[[A-Z][a-z]+\] .*bytes_f_check_stride_true" <<<"$out"; then
+    pass "patch-0011-sound-void-stride: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), stride_true proved"
+else
+    fail patch-0011-sound-void-stride "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+# 0012: -wp-rte generates the function_pointer goal (\valid_function), and
+# WP proves it when the pointer is known; it stays unproved for a pointer
+# that may be NULL (so the goal exists and is not proved by default).
+out=$(run patch-0012 "$WP -wp-prover alt-ergo,z3 patches/p0012.c")
+all_proved "$out" && ! grep -qE "valid_function (not|is not)|Skipped RTE guards: invalid function pointer" <<<"$out" \
+    && pass "patch-0012-valid-function: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail patch-0012-valid-function "$(grep -E "^\[wp\] \[|Proved goals|valid_function|Skipped|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+patch_unproved patch-0012-null-pointer 'typed_call_assert_rte_function_pointer' patches/p0012neg.c
+# 0013: two indirect calls in one statement under one `calls`: no abort.
+patch_proved patch-0013-calls-two-indirect "-rte-no-pointer-call patches/p0013.c"
+# 0012 and 0013 together: the same unit with the function-pointer guards of
+# -wp-rte (0012), one per indirect call, each bound by `calls` (0013).
+out=$(run patch-0012-0013 "$WP -wp-prover alt-ergo,z3 -wp-report-json r.json patches/p0013.c && grep -oE '\"[a-z_]*function_pointer[a-z_0-9]*\"' r.json | sort -u")
+if all_proved "$out" && [ "$(grep -c '"typed_[a-z_]*function_pointer' <<<"$out")" -ge 2 ]; then
+    pass "patch-0012-0013-calls-and-guards: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), $(grep -c '"typed_[a-z_]*function_pointer' <<<"$out") function_pointer goals"
+else
+    fail patch-0012-0013-calls-and-guards "$(grep -E "^\[wp\] \[|Proved goals|function_pointer|rror|Failure|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+# 0014: strndup reads at most n bytes: its precondition is proved. (The
+# goal typed_dup_slice_exits, which 34.0 adds for the call of a libc
+# function with an allocates clause, is not proved by Alt-Ergo or Z3 at
+# 10 s; it is not the patch's.)
+out=$(run patch-0014 "$WP -wp-prover alt-ergo,z3 patches/p0014.c")
+if clean_run "$out" && ! grep -qE "^\[wp\] \[[A-Z][a-z]+\] .*requires_valid" <<<"$out" \
+    && ! grep -qE "^\[wp\] \[[A-Z][a-z]+\] .*dup_slice_(call|assert)" <<<"$out"; then
+    pass "patch-0014-strndup: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"
+else
+    fail patch-0014-strndup "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+# 0015: GCC __atomic_*_n, __builtin_clz* in constants, __alignof.
+patch_parses patch-0015-atomic-load-n "-machdep gcc_x86_64 -kernel-warn-key typing:implicit-function-declaration=error patches/p0015a.c"
+patch_parses patch-0015-clzl-constant "-machdep gcc_x86_64 patches/p0015b.c"
+patch_parses patch-0015-alignof "-machdep gcc_x86_64 patches/p0015c.c"
+# cabs2cil-c23-auto: C23 auto, return of a void expression, runtime offsetof.
+out=$(run patch-c23-auto 'frama-c -machdep gcc_x86_64 patches/c23a.c -print')
+grep -qx "EXIT=0" <<<"$out" && grep -qE "unsigned long \* *const x" <<<"$out" \
+    && pass patch-c23-auto || fail patch-c23-auto "$(last "$out")"
 out=$(run patch-void-return 'frama-c patches/return_void.c -print')
 grep -qx "EXIT=0" <<<"$out" && pass patch-return-void-expr || fail patch-return-void-expr "$(last "$out")"
+patch_parses patch-c23-runtime-offsetof "-machdep gcc_x86_64 patches/c23c.c"
+# wp-cbits-bound-lemmas: the bound and nilpotence lemmas reach the provers.
+patch_proved patch-cbits-bound-lemmas patches/cbits.c
+# lsl-mul-pow2-regression (D6): lean, the two shift goals stay unproved;
+# with shift_optin.h and -wp-library, every goal is proved.
+out=$(run shift-lean "$WP -wp-prover alt-ergo,z3 patches/shift_optin.c")
+if unproved "$out" 'typed_shl_ensures' && unproved "$out" 'typed_ov_assert_rte_signed_overflow'; then
+    pass "shift-optin-lean: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), unproved: $(grep -E "^\[wp\] \[[A-Z]" <<<"$out" | grep -oE "typed_[a-zA-Z0-9_]+" | tr '\n' ' ')"
+else
+    fail shift-optin-lean "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+out=$(run shift-optin "$WP -wp-prover alt-ergo,z3 -wp-report-json r.json -wp-library=\$PWD/shift-optin/wp-library -cpp-extra-args=\"-include \$PWD/shift-optin/shift_optin.h\" patches/shift_optin.c && grep -oE '\"[a-z_]*shift_optin[a-z_]*\"' r.json | sort -u")
+if all_proved "$out" && grep -q '"lemma_shift_optin"' <<<"$out"; then
+    pass "shift-optin: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"
+else
+    fail shift-optin "$(grep -E "^\[wp\] \[|Proved goals|shift_optin|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
 
 echo "INFO: total $(( $(date +%s) - t0 ))s"
 echo "SUMMARY: $PASS passed, $FAIL failed"
