@@ -881,7 +881,7 @@ class TestCcSkills(unittest.TestCase):
     def test_T14_cc_command(self):
         text = (TEMPLATES / "c/commands/cc.md").read_text()
         fm = front_matter(text)
-        self.assertIn("description: Run the cleanroom (English extraction, code-blind Lean model, "
+        self.assertIn("description: Run the cleanroom (English extraction, code-blind model, "
                       "WP enforcement) then the CC-EAL7-ready evaluation on a directory", fm)
         self.assertIn("argument-hint: <source-dir> [artifact-prefix] [--from=<phase>] [--to=<phase>] "
                       "[--dir=<subdir>] [--readiness-only] [--fresh] [--no-coq] [--machdep=<name>]", fm)
@@ -1845,7 +1845,18 @@ class TestCcLint(CcScripts):
                           ("Program Definition foo : False := _.\nAdmit Obligations.\n", "starts with `Admit`"),
                           ("#[program] Definition foo : False := _.\nNext Obligation. Admitted.\n", "starts with `Next`"),
                           ("Section S.\nLet foo : False. Admitted.\nEnd S.\n", "starts with `Let`"),
-                          ("Canonical Structure cs : nat := 0.\n", "starts with `Canonical`")):
+                          ("Canonical Structure cs : nat := 0.\n", "starts with `Canonical`"),
+                          # The fourth check: what the reader skipped before.
+                          ("Theorem tb : True /\\ True.\nProof. split.\n- Axiom foo : False. exact I.\n- exact I.\nQed.\n",
+                           "a declaration behind a bullet or a brace"),
+                          ("Theorem tb : True.\nProof.\n{ Lemma foo : False. Admitted. exact I. }\nQed.\n",
+                           "a declaration behind a bullet or a brace"),
+                          ("Theorem tb : True.\nProof.\n*\n  Module X. End X. exact I.\nQed.\n",
+                           "a declaration behind a bullet or a brace"),
+                          ("Goal False. Admitted.\n", "a `Goal` whose proof does not end with `Qed` or `Abort`"),
+                          ("Goal False.\nProof.\n- admit.\nSave foo.\n", "a `Goal` whose proof does not end"),
+                          ("Goal False.\nAxiom foo : False.\n", "a `Goal` whose proof does not end"),
+                          ("Derive f SuchThat (f = 1) As pf.\nProof. reflexivity. Qed.\n", "starts with `Derive`")):
             with self.subTest(form=form):
                 out = names(form)
                 self.assertTrue([l for l in out if l.startswith("error theories/Checksum.v cannot be read: ") and why in l],
@@ -1876,6 +1887,14 @@ class TestCcLint(CcScripts):
                     "Lemma fake3 : False.\nGoal True. exact I. Qed.\n", thms=["fake2", "fake3"])
         self.assertIn("error [thm] fake2 is not a theorem of the model closed by Qed", out)
         self.assertIn("error [thm] fake3 is not a theorem of the model closed by Qed", out)
+        # Bullets and braces before tactics, and a Goal closed by Qed or
+        # Abort, are read: the theorem after them is closed by Qed.
+        out = names("Theorem tb : True /\\ (True /\\ True).\nProof. split.\n- exact I.\n- split.\n  + exact I.\n"
+                    "  + { exact I. }\nQed.\nGoal True. exact I. Qed.\nGoal False. Abort.\n"
+                    "Theorem ta : True. Proof. exact I. Qed.\n", thms=["tb", "ta"])
+        self.assertFalse([l for l in out if l.startswith("error ")], out)
+        self.assertIn("thm ToyModel.Checksum.tb", out)
+        self.assertIn("thm ToyModel.Checksum.ta", out)
         # `with Definition t := let a := 1 in nat` opens the module (before:
         # read as an alias, and M5's theorem was named outside it).
         out = names("Module Type S.\nParameter t : Type.\nEnd S.\n"
@@ -4606,11 +4625,15 @@ class TestCcModelCheck(CcScripts):
 
     CHECK = TEMPLATES / "common/tools/bin/cc-model-check.sh"
     CLOSED = "Closed under the global context\n"
-    ORACLE = "Axioms:\nToyModel.Checksum.crcOracle : Corelib.Init.Datatypes.list Corelib.BinNums.N -> Corelib.BinNums.N\n"
-    LOCATED = "Constant ToyModel.Checksum.crcOracle\n  (shorter name to refer to it in current context is Checksum.crcOracle)\n"
+    # What Rocq 9.2 printed for the skeleton at the gate's width (`Set
+    # Printing Width`, 2026-12-15): each item on one line.
+    ORACLE = ("Axioms:\nToyModel.Checksum.crcOracle : Corelib.Init.Datatypes.list Corelib.Numbers.BinNums.N -> "
+              "Corelib.Numbers.BinNums.N\n")
+    LOCATED = ("Constant ToyModel.Checksum.crcOracle (shorter name to refer to it in current context is "
+               "ToyModel.Checksum.crcOracle)\n")
     # `About` of the idealization, and the .glob file of the build, as Rocq
     # 9.2 wrote them for the skeleton: an assumption (`ax`) at line 4.
-    ABOUT = ("ToyModel.Checksum.crcOracle :\nCorelib.Init.Datatypes.list Corelib.Numbers.BinNums.N ->\n"
+    ABOUT = ("ToyModel.Checksum.crcOracle : Corelib.Init.Datatypes.list Corelib.Numbers.BinNums.N -> "
              "Corelib.Numbers.BinNums.N\n\nToyModel.Checksum.crcOracle is not universe polymorphic\n"
              "Arguments ToyModel.Checksum.crcOracle _%_list_scope\nExpands to: Constant ToyModel.Checksum.crcOracle\n"
              "Declared in library ToyModel.Checksum, line 4, characters 10-19\n")
@@ -4656,7 +4679,13 @@ if f == "CcModelCheck.v":
     for i, x in re.findall(r'Redirect "cc-loc-(\\d+)" Locate (\\S+)\\.', t):
         open(f"cc-loc-{{i}}.out", "w").write(open(os.path.join(ctl, "loc")).read())
     for i, x in re.findall(r'Redirect "cc-about-(\\d+)" About (\\S+)\\.', t):
-        open(f"cc-about-{{i}}.out", "w").write(open(os.path.join(ctl, "about")).read())
+        ab = open(os.path.join(ctl, "about")).read()
+        if "Set Printing Width" not in t:
+            # Rocq 9.2 at its default width (78) breaks the two lines that
+            # place a long name (seen in a workshop, 2026-12-15).
+            ab = re.sub(r"(?m)^Expands to: Constant (?=.{{58}})", "Expands to: Constant\\n            ", ab)
+            ab = re.sub(r"(?m)^Declared in library (?=.{{59}})", "Declared in\\nlibrary ", ab)
+        open(f"cc-about-{{i}}.out", "w").write(ab)
     sys.exit(0)
 if os.path.exists(os.path.join(ctl, "build-fails")):
     print('File "./' + f + '", line 3, characters 7-18:', file=sys.stderr)
@@ -4699,7 +4728,7 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
         # Print Assumptions prints full names, and Locate reads each
         # idealization as Rocq reads it.
         self.assertEqual((self.ctl / "check.v").read_text(), (
-            "From ToyModel Require Checksum.\nSet Printing Fully Qualified.\n"
+            "From ToyModel Require Checksum.\nSet Printing Fully Qualified.\nSet Printing Width 1000000.\n"
             'Redirect "cc-pa-0" Print Assumptions ToyModel.Checksum.accept_sound.\n'
             'Redirect "cc-loc-0" Locate crcOracle.\n'
             'Redirect "cc-about-0" About ToyModel.Checksum.crcOracle.\n'))
@@ -4743,6 +4772,16 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
              "Locate printed nothing"),
             ("Locate finds a library object only", self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>",
              self.LOCATED + "Constant Stdlib.Other.crcOracle\n", 0, "MODEL-CHECK PASS"),
+            # Two objects of one full name (theories/A.v with a Module B beside
+            # theories/A/B.v): the names are compared as text, so a name
+            # listed twice fails, whatever Rocq does with the layout.
+            ("a name listed twice by rocqchk", self.ORACLE,
+             "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.crcOracle\n", "<none>", None, 1,
+             "rocqchk: FAIL a name listed twice (two objects of one full name): ToyModel.Checksum.crcOracle"),
+            ("a name listed twice by Print Assumptions", self.ORACLE + self.ORACLE[len("Axioms:\n"):],
+             "    ToyModel.Checksum.crcOracle\n", "<none>", None, 1,
+             "axioms: FAIL ToyModel.Checksum.accept_sound: a name listed twice (two objects of one full name): "
+             "ToyModel.Checksum.crcOracle"),
         ]
         for name, pa, axioms, fix, loc, code, want in cases:
             with self.subTest(case=name):
@@ -4859,7 +4898,13 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
                  "a functor (a module with a parameter), which the model does not use: Module F"),
                 ("an assumption the reader does not read", lambda m: (m / "theories/Checksum.v").write_text(
                     (m / "theories/Checksum.v").read_text() + "Section S.\nContext `{Inhabited nat}.\nEnd S.\n"),
-                 "cannot be read: a binder without a name and a type")):
+                 "cannot be read: a binder without a name and a type"),
+                # theories/Checksum.v with a `Module B` and theories/Checksum/B.v
+                # would give two objects one full name.
+                ("a file beside a directory of its name", lambda m: (
+                    (m / "theories/Checksum").mkdir(), (m / "theories/Checksum/B.v").write_text("Definition b := 1.\n"),
+                    (m / "_RocqProject").write_text((m / "_RocqProject").read_text() + "theories/Checksum/B.v\n")),
+                 "layout: FAIL theories/Checksum.v and the directory theories/Checksum/ give two modules one name prefix")):
             with self.subTest(case=name):
                 r = case(edit)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -4867,6 +4912,35 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
         # Build products beside their source are allowed.
         r = case(lambda m: [(m / "theories" / n).write_text("") for n in ("Checksum.vo", ".Checksum.aux")])
         self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_long_names(self):
+        """A name long enough that Rocq 9.2, at its default width, breaks the
+        lines of About that place it (`Expands to: Constant⏎ <name>`,
+        `Declared in⏎library …`): the gate sets the width, so they stay whole.
+        The stand-in breaks them as 9.2 does when no width is set."""
+        L = "an_idealization_with_a_name_long_enough_to_make_rocq_wrap_the_lines_of_about_output_past_the_width"
+        m = self.proj / "m"
+        for f in ("theories/Checksum.v", "IDEALIZATIONS.md", "README.md"):
+            (m / f).write_text((m / f).read_text().replace("crcOracle", L))
+        src = (m / "theories/Checksum.v").read_bytes()
+        at = src.index(L.encode())
+        col = at - (src.rfind(b"\n", 0, at) + 1)
+        self.assertEqual((src[:at].count(b"\n") + 1, col), (4, 10))
+        about = self.ABOUT.replace("crcOracle", L).replace("characters 10-19", f"characters 10-{10 + len(L)}")
+        glob = self.GLOB.replace("ax 108:116 <> crcOracle", f"ax {at}:{at + len(L) - 1} <> {L}")
+        self.set(self.ORACLE.replace("crcOracle", L), f"    ToyModel.Checksum.{L}\n", "<none>",
+                 loc=self.LOCATED.replace("crcOracle", L), about=about, glob=glob)
+        r = self.check("m")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("1 idealization names located, 1 confirmed as axioms", r.stdout)
+        self.assertIn("Set Printing Width 1000000.\n", (self.ctl / "check.v").read_text())
+        # Without the width the gate would read the broken lines, and fail.
+        chk = self.proj / "bin/cc-model-check.sh"
+        chk.write_text(chk.read_text().replace('f"Set Printing Width {PRINT_WIDTH}.\\n"', '""'))
+        r = self.check("m")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn(f"Rocq does not confirm ToyModel.Checksum.{L}", r.stdout)
+        self.assertIn("an output of About that is not known: 'Expands to: Constant'", r.stdout)
 
     def test_rocq_runs_in_a_scrubbed_environment(self):
         """Rocq runs with PATH, LANG and an empty HOME of its own, as a
@@ -5082,6 +5156,42 @@ End M5.
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 self.assertIn(f"axioms: FAIL Rocq does not confirm {full}", r.stdout)
                 self.assertRegex(r.stdout, r"the \.glob file records (prf|def|nothing|ax \d+:\d+ Sig x) ")
+        m = self.proj / "m"
+        # A name long enough that 9.2, at its default width, breaks the lines
+        # of About that place it: the gate sets the width and passes.
+        L = "an_idealization_with_a_name_long_enough_to_make_rocq_wrap_the_lines_of_about_output_past_the_width"
+        gate()
+        for f in ("theories/Checksum.v", "IDEALIZATIONS.md", "README.md"):
+            (m / f).write_text((m / f).read_text().replace("crcOracle", L))
+        r = self.check("m", path=os.path.dirname(rocq))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"rocqchk: ok (axioms: ToyModel.Checksum.{L})", r.stdout)
+        # theories/Checksum.v with a `Module B` beside theories/Checksum/B.v:
+        # two objects named ToyModel.Checksum.B.x. Rocq 9.2 compiles each
+        # file, refuses to load both in one compile (`ToyModel.Checksum.B
+        # already exists`), and rocqchk checks both, exits 0 and lists the
+        # name twice (seen 2026-12-15). The layout check refuses it first.
+        gate()
+        (m / "theories/Checksum").mkdir()
+        (m / "theories/Checksum/B.v").write_text("Axiom x : False.\n")
+        (m / "theories/Checksum.v").write_text((m / "theories/Checksum.v").read_text() + "Module B.\nAxiom x : False.\nEnd B.\n")
+        (m / "_RocqProject").write_text((m / "_RocqProject").read_text() + "theories/Checksum/B.v\n")
+        r = self.check("m", path=os.path.dirname(rocq))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("layout: FAIL theories/Checksum.v and the directory theories/Checksum/ give two modules "
+                      "one name prefix", r.stdout)
+        env = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
+        env["PATH"] = f"{os.path.dirname(rocq)}:{env['PATH']}"
+        run = lambda *a: subprocess.run(a, cwd=m, env=env, capture_output=True, text=True, timeout=600)
+        for f in ("theories/Checksum.v", "theories/Checksum/B.v"):
+            self.assertEqual(run("rocq", "compile", "-Q", "theories", "ToyModel", f).returncode, 0, f)
+        (m / "Both.v").write_text("From ToyModel Require Checksum.\nFrom ToyModel Require Checksum.B.\n")
+        both = run("rocq", "compile", "-Q", "theories", "ToyModel", "Both.v")
+        self.assertNotEqual(both.returncode, 0)
+        self.assertIn("ToyModel.Checksum.B already exists", both.stderr)
+        chk = run("rocqchk", "-silent", "-o", "-Q", "theories", "ToyModel", "ToyModel.Checksum", "ToyModel.Checksum.B")
+        self.assertEqual(chk.returncode, 0, chk.stderr)
+        self.assertEqual(chk.stderr.count("    ToyModel.Checksum.B.x\n"), 2, chk.stderr)
 
 
 class TestCcIdentity(CcScripts):
@@ -5302,6 +5412,103 @@ class TestFramacPatchApply(CcScripts):
         self.assertIn("NOT IN THE TREE: cabs2cil-c23-auto.patch", r.stdout)
         self.assertEqual(self.read(t, "plugins/wp/src/a.ml"), "let a = 2\n")
         self.assertFalse((t / ".awp-patches.sha256").exists())
+
+    def test_cbits_patch_takes_no_fuzz(self):
+        # GNU patch's default fuzz would apply the hunk on `theory Other`.
+        t = self.tree()
+        (t / "plugins/wp/share/why3/frama_c_wp/cbits.mlw").write_text("theory Other\nend\n")
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("land_le_l", self.read(t, "plugins/wp/share/why3/frama_c_wp/cbits.mlw"))
+        self.assertFalse((t / ".awp-patches.sha256").exists())
+
+    def test_cbits_patch_is_checked_whole(self):
+        # A patch that changes nothing and exits 0: the reverse dry run refuses
+        # the stamp. A tree that holds only part of the patch is refused too.
+        real = shutil.which("patch")
+        fake = self.tmp / "fakebin"
+        fake.mkdir()
+        (fake / "patch").write_text(
+            "#!/bin/bash\nfor a; do [ \"$a\" = --dry-run ] && exec "
+            f"{real} \"$@\"; done\ncat >/dev/null; exit 0\n")
+        (fake / "patch").chmod(0o755)
+        t = self.tree()
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp",
+                            cwd=self.proj, env={"PATH": f"{fake}:{os.environ['PATH']}"})
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("does not hold cbits.mlw.patch", r.stdout)
+        self.assertFalse((t / ".awp-patches.sha256").exists())
+        two = ("--- cbits.mlw\n+++ cbits.mlw\n@@ -1,2 +1,3 @@\n theory Cbits\n+  axiom land_le_l: true\n end\n"
+               "@@ -3,2 +4,3 @@\n theory Bits\n+  axiom lor_ge_l: true\n end\n")
+        (self.proj / "frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(two)
+        shutil.rmtree(t)
+        t = self.tree()
+        mlw = t / "plugins/wp/share/why3/frama_c_wp/cbits.mlw"
+        mlw.write_text("theory Cbits\n  axiom land_le_l: true\nend\ntheory Bits\nend\n")
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp",
+                            cwd=self.proj, env={"PATH": f"{fake}:{os.environ['PATH']}"})
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertFalse((t / ".awp-patches.sha256").exists())
+        shutil.rmtree(t)
+        t = self.tree()
+        mlw.write_text("theory Cbits\nend\ntheory Bits\nend\n")       # the real patch, both hunks
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("lor_ge_l", mlw.read_text())
+
+    def macsl_setup(self, patch_text):
+        """A local stand-in for the macsl repository, reached through a git
+        whose `clone` takes it and whose `checkout` of the pinned commit is a
+        no-op; framac-src/ already exists, so nothing is downloaded."""
+        src = self.tmp / "macsl-origin"
+        src.mkdir()
+        (src / "m.ml").write_text("let m = 1\n")
+        env = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
+        for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "macsl"]):
+            subprocess.run(["git", *cmd], cwd=src, check=True, capture_output=True, env=env)
+        (self.proj / "frama-c-patches/macsl").mkdir()
+        (self.proj / "frama-c-patches/macsl/0001-port.patch").write_text(patch_text)
+        (self.proj / "framac-src").mkdir()
+        real = shutil.which("git")
+        fake = self.tmp / "fakegit"
+        fake.mkdir()
+        (fake / "git").write_text(
+            "#!/bin/bash\n"
+            f"if [ \"$1\" = clone ]; then exec {real} clone -q {src} \"$4\"; fi\n"
+            "if [ \"$1\" = -C ] && [ \"$3\" = checkout ]; then exit 0; fi\n"
+            f"exec {real} \"$@\"\n")
+        (fake / "git").chmod(0o755)
+        return {"PATH": f"{fake}:{os.environ['PATH']}"}
+
+    def test_macsl_is_moved_into_place_only_when_patched(self):
+        env = self.macsl_setup(self.git_patch("m.ml", "let m = 0", "let m = 2"))   # does not apply
+        for _ in range(2):      # the second run must not keep a half-made macsl/
+            r = self.run_script(self.proj / "bin/fetch-sources.sh", cwd=self.proj, env=env)
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertNotIn("macsl/ exists, kept", r.stdout)
+            self.assertFalse((self.proj / "macsl").exists())
+        (self.proj / "frama-c-patches/macsl/0001-port.patch").write_text(
+            self.git_patch("m.ml", "let m = 1", "let m = 2"))
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", cwd=self.proj, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("macsl/ ready", r.stdout)
+        self.assertEqual((self.proj / "macsl/m.ml").read_text(), "let m = 2\n")
+        self.assertFalse((self.proj / "macsl.tmp").exists())
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", cwd=self.proj, env=env)
+        self.assertIn("macsl/ exists, kept", r.stdout)
+
+    def test_macsl_post_check_failure_leaves_no_macsl(self):
+        # A git whose plain `apply` changes nothing and exits 0.
+        env = self.macsl_setup(self.git_patch("m.ml", "let m = 1", "let m = 2"))
+        wrapper = self.tmp / "fakegit/git"
+        wrapper.write_text(wrapper.read_text().replace(
+            "if [ \"$1\" = -C ]",
+            "if [ \"$1\" = apply ]; then for a; do case $a in --check|--reverse) "
+            f"exec {shutil.which('git')} \"$@\";; esac; done; exit 0; fi\nif [ \"$1\" = -C ]", 1))
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", cwd=self.proj, env=env)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("does not hold", r.stdout)
+        self.assertFalse((self.proj / "macsl").exists())
 
     def test_check_fails_on_a_conflict(self):
         t = self.tree()

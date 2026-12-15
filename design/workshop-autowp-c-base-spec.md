@@ -184,9 +184,11 @@ with the opam root at its final path:
 4. Unpack the archive, apply the patches in the order of
    `bin/fetch-sources.sh` (`frama-c-patches/apply.sh` for the numbered
    patches, which are 0001, 0002 and 0008 to 0015 on 2026-12-12;
-   `cabs2cil-c23-auto.patch` with `patch -p0`; `cbits.mlw.patch`; the
-   `Cbits.v.realization` appended to `coqwp/Cbits.v`), and check that
-   `land_le_l` is in `cbits.mlw`. The SDK build reuses
+   `cabs2cil-c23-auto.patch` with `git apply`, the tree as
+   `GIT_CEILING_DIRECTORIES`; `cbits.mlw.patch` with `patch -F0`; the
+   `Cbits.v.realization` appended to `coqwp/Cbits.v`), and check that each
+   is in the tree (the git patches and `cbits.mlw.patch` reverse without
+   fuzz; `Cbits.v` ends with the realization). The SDK build reuses
    `bin/fetch-sources.sh` itself, so the two cannot drift.
 5. `opam install -y --deps-only ./` in the patched tree (opam has no
    `frama-c.34.0` package yet: the dependencies come from the tree's own

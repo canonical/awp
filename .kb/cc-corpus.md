@@ -478,25 +478,40 @@ bubblewrap 0.9.0), and must not be undone without a new run:
   it there and accepts only the form 9.2 prints. The gate runs Rocq with
   `PATH`, `LANG` and an empty `HOME` of its own: the caller's `~/.coqrc` ran
   inside it before.
-- **An idealization is one declaration, compared by full name** (second
-  independent check, same day). Matching a span of `IDEALIZATIONS.md` by
-  the last components of a name let `Axiom crcOracle : False` of an inner
-  module `Evil` pass beside a field or section variable `crcOracle` (seen:
-  a theorem proved from it passed). `--model-names` resolves each span to
-  the one declaration it names (two: an error, until written in full) and
-  prints `ideal <full name> <keyword> <span>`; the gate admits an axiom
-  only by that full name and an assumption keyword, prints `Print
-  Assumptions` after `Set Printing Fully Qualified.`, and `Locate`s each
-  span: Rocq's reading must find no other object of the model, which
-  catches what the reader misses (fields of an `Inductive` record). Never go
-  back to suffix matching.
-- **The readers go sentence by sentence, strings blanked.** `rocq_code`
-  replaces comments by a space and string contents by spaces; a sentence
-  ends at a `.` followed by white space. A form the readers do not read (a
-  functor, a binder without a name and a type) makes the file declare
-  nothing and fail (C-V6, `--model-names`), never a dropped name. To admit
-  a form, read it exactly, with a row of `test_T17_rocq_reader_forms` and
-  its twin compiled in `test_real_rocq`.
+- **An idealization is one declaration, and Rocq, not the reader, says
+  what it is** (second and third independent checks, same day). Matching a
+  span of `IDEALIZATIONS.md` by the last components of a name let `Axiom
+  crcOracle : False` of an inner module `Evil` pass beside a field or
+  section variable `crcOracle`; then the keyword the reader gave a section
+  `Variable foo` (discharged at `End`) let a hidden `Time Axiom foo :
+  False.` pass. Both were seen to pass a theorem proved from `False`. Now
+  `--model-names` only names the declaration: it resolves each span to the
+  one declaration it names (two: an error, until written in full) and
+  prints `ideal <full name> <keyword> <span> <file>:<line>:<a>-<b>`. The
+  gate prints `Print Assumptions` after `Set Printing Fully Qualified.` and
+  `Set Printing Width` (at 78, 9.2 breaks the `About` lines of a long name),
+  and admits an axiom only by that full name, when Rocq confirms it: `About
+  <full name>` places the constant at that file, line and byte columns, and
+  the `.glob` file of the gate's own build records an `ax` entry there (an
+  admitted lemma is `prf`, an admitted definition or `Goal` `def`, a
+  section variable or admitted `Let` `var`, a module type's parameter is
+  placed in the module type). `Locate` of each span is a second reading of
+  Rocq's (it finds the fields of an `Inductive` record). One full name is
+  never two objects: a `theories/X.v` beside a directory `theories/X/` is a
+  layout error, and a name listed twice in a summary fails (9.2 refuses to
+  load both files in one compile, but `rocqchk` checks both, exits 0 and
+  lists the name twice). Never go back to suffix matching, nor to the
+  reader's keyword as the proof of an axiom.
+- **The readers go sentence by sentence, strings blanked, and fail
+  closed.** `rocq_code` replaces comments by a space and string contents
+  by spaces; a sentence ends at a `.` followed by white space. A form the
+  readers do not read (a functor, a binder without a name and a type, a
+  sentence that starts with `Time`, `Include`, `Derive`, … of
+  `ROCQ_UNREAD`, a declaration behind a bullet or a brace, a `Goal` whose
+  proof does not end with `Qed` or `Abort`) makes the file declare nothing
+  and fail (C-V6, `--model-names`), never a dropped name. To admit a form,
+  read it exactly, with a row of `test_T17_rocq_reader_forms` and its twin
+  compiled in `test_real_rocq`.
 - Without `XDG_DATA_DIRS` (never passed) Rocq looks for libraries in the
   switch and `$HOME/.local/share/coq` only, not `/usr/share/coq` (`strace`
   in the sandbox).

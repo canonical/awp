@@ -199,9 +199,9 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
       system-level classes; `approved-only` is a call-graph check outside both planes). EBIOS, RMF
       and FIPS are interchangeable peer sources of the exogenous ranking — use whichever the
       engagement mandates (the project's `driver` key in `config/auto-wp.json` names the default).
-    - **Or a code-blind Lean model (the `cc` driver).** Under `driver: cc` the exogenous bound is
-      the Lean model `PREFIX-formal/`, written code-blind by the `cleanroom-sl` loop from the
-      outline and the architectural intent; the queue is ranked by `PREFIX-acsl/catalogue.tsv`,
+    - **Or a code-blind model (the `cc` driver).** Under `driver: cc` the exogenous bound is
+      the model `PREFIX-formal/` (Lean, or Rocq under `--model-language rocq`), written
+      code-blind by the `cleanroom-sl` loop from the outline and the architectural intent; the queue is ranked by `PREFIX-acsl/catalogue.tsv`,
       which the Phase-0 architect writes (`model-acsl-monitoring/references/overlay-ledgers.md`)
       and `model-acsl-monitoring` works. The build runs out of tree or on a copy of `DIR/`, never
       in place: an in-tree build that touches a tracked file fails `bin/cc-baseline-verify.sh` and

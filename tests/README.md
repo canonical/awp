@@ -26,6 +26,8 @@ python3 -m pip install -r tests/requirements.txt
 make test            # level 1, JOBS processes (default: every CPU)
 make test-l2         # level 2, C and Rust (or test-c-l2, test-rust-l2)
 make test-c-mount-l2 # level 2, C: bin/launch_lxc.sh and its mounted project
+make test-preflight  # level 2, host: bin/preflight.sh against LXD, Workshop, the Store
+make test-provers    # level 2, workshop: --provers no-alt-ergo with the SDK's Frama-C
 make check-scripts   # bash -n and shellcheck on every script
 make lint            # check-scripts, then ruff and mypy (tests/requirements-lint.txt)
 make help            # every target
@@ -36,6 +38,7 @@ Levels 3 and 4 need a provisioned base container first:
 ```
 make provision-c     # or provision-rust; builds autowp-c-base (hours)
 make smoke-c         # level 3, C
+make identity-c      # level 3, C, tool level: the cc driver's identity gate, no token
 make smoke-c-gzip    # level 3, C, gzip 1.9 (one hour)
 make smoke-c-mbedtls # level 3, C, a fips campaign on Mbed TLS (SKIPs until
                      # the fips driver exists)
@@ -60,6 +63,10 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
 - `hermetic.py` — the environment every level-1 test module runs in: the
   host's `PATH`, a scratch `HOME` (with a git identity) and `TMPDIR`, and
   no other variable of the host (`../.kb/level1-tests.md`).
+- A few level-1 tests use a toolchain of the host, asked for by name, and
+  skip without it: `CC_TEST_LAKE` (or `lake` on `PATH`) for a Lean model,
+  `CC_TEST_ROCQ` (or `rocq` on `PATH`) for `TestCcModelCheck.test_real_rocq`,
+  the real Rocq gate; in a workshop with the `rocq` SDK it runs.
 - `parallel.py` — what `make test` runs: the test classes in parallel
   processes. `python3 -m unittest discover -s tests` runs them in one.
 - `test_templates.py` — level 1 template checks T1–T7 (`tests.md` §3.2):

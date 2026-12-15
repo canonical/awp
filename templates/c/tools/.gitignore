@@ -2,6 +2,9 @@
 # written by `workshop launch`. None is part of the project history.
 /framac-src/
 /macsl/
+# their working copies while fetch-sources.sh runs, or after it failed
+/framac-src.tmp/
+/macsl.tmp/
 _build/
 # frama-c-launch's out-of-tree build of the target, regenerable from the
 # onboarding notes (build-context.md); found in the Pouch campaign.

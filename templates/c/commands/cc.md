@@ -1,10 +1,10 @@
 ---
-description: Run the cleanroom (English extraction, code-blind Lean model, WP enforcement) then the CC-EAL7-ready evaluation on a directory
+description: Run the cleanroom (English extraction, code-blind model, WP enforcement) then the CC-EAL7-ready evaluation on a directory
 argument-hint: <source-dir> [artifact-prefix] [--from=<phase>] [--to=<phase>] [--dir=<subdir>] [--readiness-only] [--fresh] [--no-coq] [--machdep=<name>]
 ---
 
 Run the `cc` campaign on the target directory: the **Three-Step Cleanroom Methodology** (English
-extraction, code-blind Lean model, WP enforcement), then the **CC-EAL7-ready process** (the Common
+extraction, code-blind model in Lean or Rocq, WP enforcement), then the **CC-EAL7-ready process** (the Common
 Criteria CC:2022 evaluator workflow at EAL7 over the model, the pristine C and the ACSL/WP overlay).
 
 > This is a CC-EAL7-ready assessment, not a certification. No certificate is granted or implied: a
@@ -180,9 +180,9 @@ session while a launch record of that role is not collected. Under the harnesses
 there is no fresh context: `BARRIER-HOLD`, `no-fresh-context`. `start` also exits 1, with its reason
 on stderr, when the stage would lie in a git work tree or under a directory that holds an instruction
 file of a harness (set `TMPDIR` elsewhere), and when a source of intent leaves the project. The log
-is strict by design (`barrier.md`, *The record*): a Lean role that runs any shell command but the
-few its prompt lists ends `NOT-HELD`, and that is a breach like any other, not a fault to work around.
-Under `claude` the two Lean roles run with `--permission-mode dontAsk`, so most other commands are
+is strict by design (`barrier.md`, *The record*): a model role (Lean or Rocq) that runs any shell
+command but the few its prompt lists ends `NOT-HELD`, and that is a breach like any other, not a fault
+to work around. Under `claude` the two model roles run with `--permission-mode dontAsk`, so most other commands are
 refused before they run (`denied` in the log, harmless); the one exception the log makes is an exact
 set of read-only commands (`ls`, `cat`, `head`, `tail`, `wc`, `pwd`, `file`, `stat`, `grep`) over
 files of the stage, for a session that ran in the sandbox: a `read-only` line, no breach.
@@ -205,11 +205,11 @@ like any dead session, since a campaign must not keep starting sessions an accou
 `bin/cc-actor.sh` passes it to the session and records only `credential: env-token`.
 
 **The sandbox.** `start` runs every code-blind session inside `bwrap` (`barrier.md`, *The sandbox*):
-the session's file system holds its stage, the system, the harness and, for a Lean role, the Lean
-toolchain, and no file of the project or of the user's home. The launch record says `sandbox: yes`
+the session's file system holds its stage, the system, the harness and, for a model role, the Lean
+or Rocq toolchain, and no file of the project or of the user's home. The launch record says `sandbox: yes`
 and lists what was shown. When the sandbox cannot be built (`bwrap` missing, user namespaces
 refused), **this is not a hold**: the session runs as it would without it, the launch record says
-`sandbox: no (<reason>)`, and the barrier log of a Lean role is `UNVERIFIED` at best with
+`sandbox: no (<reason>)`, and the barrier log of a model role is `UNVERIFIED` at best with
 `cap: R-SANDBOX`. The model is then used, `--audit` prints `sandbox: no`, `cleanroom` is
 `NOT-ATTESTED` and the caps `R-CLEANROOM` and `R-SANDBOX` apply. Run
 `bin/cc-actor.sh sandbox model-author` in phase 0 before the first session; when it prints
@@ -249,7 +249,7 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
    the build of phase 3 has shown which names are left out, they go to
    `PREFIX-cc7/repro/functions-excluded.txt`, and an outline entry for such a name is allowed and not
    required (rule C-O3).
-2. Author A writes `PREFIX-fun.json`. It reads `DIR/` and writes no Lean, no ACSL and no intent.
+2. Author A writes `PREFIX-fun.json`. It reads `DIR/` and writes no model (Lean or Rocq), no ACSL and no intent.
    Gate: `bin/cc-lint.sh --outline PREFIX-fun.json --functions PREFIX-cc7/repro/functions.txt` exits
    0. The coordinator appends the outline's row of origin `code` to `PREFIX-barrier.tsv`.
 3. The screener (code-blind, `bin/cc-actor.sh start screener PREFIX`) accepts the outline, or

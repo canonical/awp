@@ -332,7 +332,7 @@ the loop runs **idle cycles**:
   its launch record, and the next `/cc` collects it.
 - A missing sandbox is not a hold either. When a launch record of the
   cycle says `sandbox: no (<reason>)`, the cycle goes on (the product of
-  a Lean role is used, `UNVERIFIED`, caps `R-CLEANROOM` and `R-SANDBOX`),
+  a model role, Lean or Rocq, is used, `UNVERIFIED`, caps `R-CLEANROOM` and `R-SANDBOX`),
   and the checkpoint and the handoff name the actor and the reason: only
   a person can install `bubblewrap` or change the container.
 - Nor is a file of the user's account. `start` never refuses a launch

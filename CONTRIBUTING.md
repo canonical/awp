@@ -26,12 +26,14 @@ need [Workshop](https://ubuntu.com/workshop/docs/) and a harness credential
 ```sh
 make test            # level 1: program and template tests (seconds)
 make check-scripts   # bash -n, executable modes and shellcheck on every script
+make lint            # check-scripts, then ruff and mypy (tests/requirements-lint.txt)
 make help            # every target
 ```
 
 `make test` must pass before a pull request; CI runs it on Python 3.10 and
-3.12 (`.github/workflows/tests.yml`). Run `make check-scripts` when you
-touch a shell script.
+3.12 (`.github/workflows/tests.yml`). Run `make lint` when you touch a
+shell script or Python code; CI runs it too, with the versions of
+`tests/requirements-lint.txt`.
 
 The levels are described in [`design/tests.md`](design/tests.md) §2 and
 [`tests/README.md`](tests/README.md):
@@ -96,7 +98,7 @@ Record user-visible changes in [CHANGELOG.md](CHANGELOG.md), under
 
 1. Branch from `main`.
 2. Make the change with its specification and tests.
-3. Run `make test`, and `make check-scripts` if you touched a script.
+3. Run `make test`, and `make lint` if you touched a script or Python code.
 4. Open a pull request against `canonical/awp`. Say what changed, why, and
    which test levels you ran.
 5. CI must pass before the pull request is merged.

@@ -6,7 +6,8 @@
 # SHIFT axiom (lsl_mul_pow2): NO LONGER inserted globally. Adding it to the shared cbits theory regressed
 # the shift-free ecdsa loop_invariant_xform_preserved goal (Alt-Ergo search-space enlargement). It now
 # ships in the OPT-IN theory ../lsl-mul-pow2-regression/mitigation-1-optin/ (mitigation M1, adopted
-# 2026-07-14), pulled in per-unit via -wp-driver/-wp-library only for shift-heavy units. This script
+# 2026-07-14), pulled in per unit only for shift-heavy units: on 34.0 with the header shift_optin.h
+# (-cpp-extra-args="-include …") and -wp-library (the 32.1 -wp-driver is refused by 34.0). This script
 # therefore keeps the global theory LEAN and, if it finds a stale global lsl_mul_pow2, STRIPS it.
 set -eu
 cd "$(dirname "$0")"
@@ -33,12 +34,12 @@ PY
 
 case "${1:-apply}" in
   --check)
-    patch --dry-run "$MLW" < cbits.mlw.patch
+    patch -F0 --dry-run "$MLW" < cbits.mlw.patch
     grep -q 'lsl_mul_pow2' "$MLW" && echo "shift-mul: PRESENT globally — WOULD strip (M1: opt-in only)" || echo "shift-mul: already lean (global); opt-in via ../lsl-mul-pow2-regression/mitigation-1-optin/"
     ;;
   apply)
     if grep -q 'land_le_l' "$MLW"; then echo "bound axioms: already applied";
-    else patch "$MLW" < cbits.mlw.patch && echo "bound axioms: applied to $MLW"; fi
+    else patch -F0 "$MLW" < cbits.mlw.patch && echo "bound axioms: applied to $MLW"; fi
     strip_shift "$MLW"
     echo "Done. SHIFT axiom is OPT-IN (M1): on 34.0, -wp-library + -include shift_optin.h on shift-heavy units."
     echo "     (Cbits.v realization for the bound axioms still to merge + recompile — see README.)"

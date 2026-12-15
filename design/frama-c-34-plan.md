@@ -631,8 +631,10 @@ its description states the conditions of the switch (D9).
 | 4 | #38, macsl ported, as a patch (D7) |
 | 5 | #40, the SDK recipe; #42, the macsl health check |
 | 6 | #41, scripts, skills and documents |
-| 7 | #43, "Step 7, prepared" below (D3) and the decisions of §7 |
-| 8 | the pull request that adds "Validation" below, `docs/provers.md` and `CHANGELOG.md` |
+| 7 | #43, "Step 7, prepared" below (D3) and the decisions of §7; applied in #51 |
+| 8 | #45, "Validation" below, `docs/provers.md` and `CHANGELOG.md` |
+| fixes | #51, the findings of the independent check (fail-open patching, the e2e image of step 7, SDK tests) |
+| merge | #52, `main` (Rocq models, #39) merged into the branch; the Rocq skeleton twin's tool identity is 34.0 |
 
 ### Dated notes on the plan (2026-12-15)
 
@@ -661,8 +663,8 @@ its description states the conditions of the switch (D9).
 - **34.0's `frama-c-gui` builds Ivette** (needs Node): the SDK ships no
   `frama-c-gui` wrapper and no GTK libraries.
 - **`bin/fetch-sources.sh` stamped an unpatched tree in a project**
-  (found by an independent check of the branch, fixed in #51 here and in
-  #49 on `main`, where the bug is the same for 0008 to 0014): inside a git
+  (found by an independent check of the branch, fixed in #51 here; #49, the
+  same fix for `main`, was closed as superseded by #46, where the bug is the same for 0008 to 0014): inside a git
   repository, `git apply` run from `framac-src.tmp/` skips every path of a
   `diff --git` patch and exits 0. Every `git apply` now runs with
   `GIT_CEILING_DIRECTORIES` at the tree's parent, and the stamp is written
@@ -731,7 +733,8 @@ branch (run 49501665956), whose SDK content is the same. Run 49444977796
 (`typed_lemma_lor16` of `unzip.c`, `typed_getbits_ensures_2` of `unlzh.c`)
 under each of the three lists, and loses none.
 
-**Other checks.** `make test`, `make lint`, `make e2e` (32.1 image, 5/5),
+**Other checks.** `make test`, `make lint`, `make e2e` (the 34.0 image since
+#51, 5/5; "Step 7" below),
 `make test-l2` (C2.7 fails as on `main`). macsl's own suite on 34.0: 69
 passed. Not run: `make identity-c` (it needs `autowp-c-base` rebuilt, hours;
 the gate was run on a project generated from the branch, in the workshop of

@@ -12,7 +12,9 @@
 #   1. layout: the files of the model are, and only are, _RocqProject,
 #      .gitignore, README.md, IDEALIZATIONS.md, AUDIT.md and .v files under
 #      theories/ (with their build products X.vo, X.glob, .X.aux beside
-#      them); _RocqProject is `-Q theories <Root>` then the .v files, each
+#      them), and no theories/X.v beside a directory theories/X/ (a module
+#      of X.v and a file of X/ would have one full name); _RocqProject is
+#      `-Q theories <Root>` then the .v files, each
 #      after the files it requires; every Require sentence is
 #      `From Stdlib|<Root> Require [Import|Export] A B.C.` on a line of its own.
 #   2. build: the sources, without any build product, are copied to an empty
@@ -20,7 +22,8 @@
 #      `rocq compile -Q theories <Root> theories/X.v`.
 #   3. axioms: `Print Assumptions` on every name README.md grades [thm]
 #      (resolved by bin/cc-lint.sh --model-names to the one theorem closed by
-#      Qed that it names), printed fully qualified, prints `Closed under the
+#      Qed that it names), printed fully qualified and at a width no line
+#      reaches (`Set Printing Width`), prints `Closed under the
 #      global context`, or an `Axioms:` list whose every name is an
 #      idealization. An idealization is a code span of a home line of
 #      IDEALIZATIONS.md, resolved by --model-names to the one declaration of
@@ -40,8 +43,9 @@
 #      reading of the span, beside the linter's. Any other output fails.
 #   4. rocqchk: `rocqchk -silent -o -Q theories <Root>` on every module exits
 #      0, the axioms of its context summary (on stderr, full names) are
-#      idealizations as in step 3, and its other lists are empty (no
-#      type-in-type, no unsafe fixpoint, no assumed positivity).
+#      idealizations as in step 3, none listed twice, and its other lists
+#      are empty (no type-in-type, no unsafe fixpoint, no assumed
+#      positivity).
 #
 # The last line is MODEL-CHECK PASS or MODEL-CHECK FAIL. Exit 0 pass, 1
 # fail, 2 usage or no Rocq toolchain. Only outputs seen from Rocq 9.2 are
@@ -78,9 +82,14 @@ ASSUMPTION = {"Parameter", "Parameters", "Axiom", "Axioms", "Conjecture", "Conje
 ABOUT_LINE = re.compile(r"\S+ is (?:not )?universe polymorphic|Arguments \S+.*|Expands to: Constant \S+|"
                         r"Declared in library \S+, line \d+, characters \d+-\d+")
 PLACE = re.compile(r"(theories/(?:[A-Za-z0-9_][A-Za-z0-9_']*/)*[A-Za-z0-9_][A-Za-z0-9_']*\.v):(\d+):(\d+)-(\d+)")
-# What `Locate <name>` prints on 9.2, line by line.
-LOCATE_HIT = re.compile(r"(Constant|Inductive|Constructor|Notation|Abbreviation|Ltac2?|Module Type|Module) (\S+)")
+# What `Locate <name>` prints on 9.2, line by line; at the gate's width the
+# `(shorter name …)` of a hit is on the hit's line (seen), at 78 on the next.
+LOCATE_HIT = re.compile(r"(Constant|Inductive|Constructor|Notation|Abbreviation|Ltac2?|Module Type|Module) (\S+)"
+                        r"(?: \(shorter name to refer to it in current context is \S+\))?")
 LOCATE_OTHER = re.compile(r"  \(shorter name to refer to it in current context is \S+\)|No object of (?:basename|suffix) \S+")
+# The width of what Rocq prints in CcModelCheck.v: Rocq 9.2 accepts up to
+# 1000000001 (seen), and a line of About is one line below it.
+PRINT_WIDTH = 1000000
 # The context summary of rocqchk -o (9.2): its headings, in order.
 CHK_HEADS = ["Theory: Set is predicative", "Theory: Rewrite rules are not allowed", "Axioms:",
              "Constants/Inductives relying on type-in-type:",
@@ -219,6 +228,9 @@ def read_assumptions(text, ideal, confirmed):
             return f"an output that is not known: {l[:120]!r}"
     if not names:
         return "an Axioms: list with no name"
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        return f"a name listed twice (two objects of one full name): {' '.join(twice)}"
     bad = [n for n in names if not allowed_name(n, ideal, confirmed)]
     return f"rests on {' '.join(bad)}, which IDEALIZATIONS.md does not name as an axiom Rocq confirms" if bad else None
 
@@ -255,6 +267,11 @@ def read_rocqchk(text, ideal, confirmed):
         if items[k]:
             return f"{k} {' '.join(items[k])}", []
     axioms = items["Axioms:"]
+    # One full name for two objects (theories/A.v with a Module B beside
+    # theories/A/B.v): the names are compared as text, so refuse it.
+    twice = sorted({n for n in axioms if axioms.count(n) > 1})
+    if twice:
+        return f"a name listed twice (two objects of one full name): {' '.join(twice)}", axioms
     bad = [n for n in axioms if not allowed_name(n, ideal, confirmed)]
     if bad:
         return f"axioms that are not idealizations: {' '.join(bad)}", axioms
@@ -294,6 +311,12 @@ def check(model):
                 why.append(f"{q} is not a file a model holds")
     if not os.path.isfile(os.path.join(model, "_RocqProject")):
         why.append("no _RocqProject")
+    # theories/A.v and theories/A/: a `Module B` of A.v and A/B.v would be two
+    # objects of one full name, ToyModel.A.B.x, and the gate compares names
+    # as text. Refused here rather than left to Rocq refusing to load both.
+    for s in sorted(sources):
+        if os.path.isdir(os.path.join(model, s[:-2])):
+            why.append(f"{s} and the directory {s[:-2]}/ give two modules one name prefix")
     names = subprocess.run([LINT, "--model-names", model], capture_output=True, text=True,
                            stdin=subprocess.DEVNULL)
     if names.returncode not in (0, 1) or not names.stdout.startswith("root "):
@@ -370,7 +393,11 @@ def check(model):
         # Each declaration an idealization may admit as an axiom: Rocq says
         # where it is (About), and the .glob file of the build how (ax).
         asks = [(q, w) for q, kw, _, w in ideal_rows if kw in ASSUMPTION]
-        text = f"From {root} Require {' '.join(mods)}.\nSet Printing Fully Qualified.\n" + "".join(
+        # A width no line reaches: at the default (78) Rocq 9.2 breaks a long
+        # name's `Expands to: Constant⏎ <name>` and `Declared in⏎library …`,
+        # which the readers refuse (seen in a workshop, 2026-12-15).
+        text = f"From {root} Require {' '.join(mods)}.\nSet Printing Fully Qualified.\n" \
+            f"Set Printing Width {PRINT_WIDTH}.\n" + "".join(
             f'Redirect "cc-pa-{i}" Print Assumptions {q}.\n' for i, q in enumerate(thms)) + "".join(
             f'Redirect "cc-loc-{i}" Locate {x}.\n' for i, (q, x) in enumerate(spans)) + "".join(
             f'Redirect "cc-about-{i}" About {q}.\n' for i, (q, w) in enumerate(asks))
