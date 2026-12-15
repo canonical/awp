@@ -79,7 +79,7 @@ goals than goals, **and** lists the expected goal as unproved.
 | `patch-0014-strndup` | `cases/patches/p0014.c`: a call of `strndup` on `n` initialised bytes; every goal proved (0014; stock requires a C string) |
 | `patch-0015-atomic-load-n`, `patch-0015-clzl-constant`, `patch-0015-alignof` | `cases/patches/p0015a.c`, `p0015b.c`, `p0015c.c` parse under `gcc_x86_64` (0015; stock rejects each) |
 | `patch-c23-auto`, `patch-return-void-expr`, `patch-c23-runtime-offsetof` | `cases/patches/c23a.c` (C23 `auto`; the printed type is `unsigned long * const`), `return_void.c`, `c23c.c` parse (`cabs2cil-c23-auto`; stock rejects each) |
-| `patch-cbits-bound-lemmas` | `cases/patches/cbits.c`: `a & b <= a`, `a & ~a == 0`, `a <= (a \| b)` proved (`wp-cbits-bound-lemmas`; stock times out) |
+| `patch-cbits-bound-lemmas` | `cases/patches/cbits.c`: `a & b <= a` and `a <= (a \| b)` (unsigned), `a & ~a == 0` (int) proved (`wp-cbits-bound-lemmas`; stock times out) |
 
 The reproducers are those of `design/frama-c-upstream/`, one per patch
 (the "stock" behaviour is the one the drafts record). They do not replace the
