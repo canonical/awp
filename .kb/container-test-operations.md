@@ -69,20 +69,27 @@ The shared OpenCode service must be disabled so wakes inherit the key.
 
 The harness snippets (`templates/common/harness/<name>.sh`) never pipe an
 installer into a shell (decided 2026-12-13, after an external review). Each
-pins `<TOOL>_VERSION=` on one line under a `# renovate:` comment, the only
-place of that version: `auto-wp.py` substitutes it into the README's
-`{{HARNESS_VERSION}}`. Claude Code: the release's `manifest.json` is checked
-against Anthropic's signing key (fingerprint pinned), the binary against the
-manifest's sha256, and the installed file once more. OpenCode V2 and Copilot:
-the GitHub release asset, checked against the release's `SHA256SUMS`
-(OpenCode, `anomalyco/opencode`) or `SHA256SUMS.txt` (Copilot), by the
-asset's own line, never `--ignore-missing`. The legacy
-`opencode.ai/install` endpoint installs V1, which cannot run the
-`service set disabled true` pre-step. Root installs go under `/opt/autowp/`
+pins `<TOOL>_VERSION=` on one line — under a `# renovate:` comment for Claude
+Code, OpenCode and Copilot, and manually bumped together with `AGY_BUILD` and
+the per-arch `sha256` digests for Antigravity CLI — the only place of that
+version: `auto-wp.py` substitutes it into the README's `{{HARNESS_VERSION}}`.
+Claude Code: the release's `manifest.json` is checked against Anthropic's
+signing key (fingerprint pinned), the binary against the manifest's sha256, and
+the installed file once more. OpenCode V2 and Copilot: the GitHub release asset,
+checked against the release's `SHA256SUMS` (OpenCode, `anomalyco/opencode`) or
+`SHA256SUMS.txt` (Copilot), by the asset's own line, never `--ignore-missing`.
+The legacy `opencode.ai/install` endpoint installs V1, which cannot run the
+`service set disabled true` pre-step. Antigravity CLI (`agy.sh`): downloads the
+pinned GCS tarball for `AGY_VERSION`-`AGY_BUILD` and checks it against the
+pinned per-arch `sha256` (shared with `agy.readme.md`, no `# renovate:` comment
+since no datasource bumps the build ID and digests together), installing
+root-owned `0755` under `/opt/autowp/agy/bin/agy` linked to `/usr/local/bin/agy`
+so a non-root user cannot self-replace it. Root installs go under `/opt/autowp/`
 (Copilot: `/usr/local/bin`) and link to `/usr/local/bin`, not into `/root`;
-none needs Node or authentication. `tests/lib/workshop.sh` still pipes the
-official installers at its level-3 harness probe (not changed while a
-campaign ran from it).
+none needs Node or authentication. In `tests/lib/workshop.sh`, `ws_install_agy`
+runs `templates/common/harness/agy.sh` directly, while the Claude/OpenCode
+level-3 probes still pipe the official installers (not changed while a campaign
+ran from them).
 
 ## Harness prompt regex (Claude Code)
 
@@ -102,6 +109,19 @@ out of `~/.local/share/opencode/opencode.db` with `grep -a`;
 description-length limit is enforced (unlike Copilot CLI, which rejects
 descriptions over 1,024 chars).
 
+## Antigravity CLI (agy) mechanics, verified 2026-12-15 (1.5.31)
+
+Skills are discovered through `.agents -> config` with no stray rules loaded
+from `config/auto-wp.json` or `config/commands/`. The idle input-box tmux regex
+is `\? for shortcuts` (absent during onboarding, workspace trust, and active
+turns). `--dangerously-skip-permissions` alone does not dismiss first-run
+dialogs: `harness_trust` must write both
+`~/.gemini/antigravity-cli/cache/onboarding.json` (`onboardingComplete: true`,
+`consumerOnboardingComplete: true`) and
+`~/.gemini/antigravity-cli/settings.json` (`modelProvider: "gemini"`,
+`trustedWorkspaces: [...]`). Interactive transcripts land at
+`~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl`.
+
 ## Unattended-campaign monitoring stack
 
 Three layers: the campaign's own heartbeat (wakes in `time-loop.state`),
@@ -118,6 +138,7 @@ pushes it at the start of the next cycle, so state cycle N's work sits in
 the commit labelled N-1. M.6 verifies pushes by hash: every
 `checkpoint <hash> pushed` entry in `time-loop.state` must exist in
 `~/remote.git`.
+
 ## MCP harness parity (2026-11-09..11)
 
 Claude Code ships a first-party remote MCP server (claude.ai Claude Docs);

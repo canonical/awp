@@ -3,7 +3,7 @@
 
 Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
                    [--model-language lean|rocq]
-                   [--harness claude|opencode|copilot|none]
+                   [--harness claude|opencode|copilot|agy|none]
                    [--provers all|no-alt-ergo]
                    [--local-inference|--no-local-inference] [--no-byobu]
                    [<directory-name>]
@@ -15,8 +15,9 @@ Under --harness opencode, local inference is asked for too when neither
 --local-inference nor --no-local-inference was given and both streams are
 terminals; it defaults to off, so scripts keep the previous behavior.
 
-The generated project works with Claude Code and with OpenCode: both find the
-same skills and commands through the links of §3.3. See design/auto-wp.md.
+The generated project works with Claude Code, OpenCode and Google Antigravity
+CLI (agy): all find the same skills and commands through the links of §3.3.
+See design/auto-wp.md.
 """
 
 import argparse
@@ -46,7 +47,7 @@ LANGUAGES = {"c": "C (Frama-C/WP)", "rust": "Rust (Creusot)"}
 # (cc driver spec) is a C driver: it installs /cc, the corpus
 # cc-specs/ and, in a repository it creates, the push guard.
 DRIVERS = ["rmf", "fips", "cc"]
-HARNESSES = ["claude", "opencode", "copilot", "none"]
+HARNESSES = ["claude", "opencode", "copilot", "agy", "none"]
 DRIVER_COMMANDS = {"rmf": "rmf.md", "fips": "fips.md", "cc": "cc.md"}
 # The harness that can be pointed at a local inference server: its generated
 # `opencode.json` names a local OpenAI-compatible provider instead of a cloud
@@ -57,7 +58,7 @@ LOCAL_INFERENCE_HARNESS = "opencode"
 # included: `--disable-builtin-mcps` in its launch line disables the BUILT-IN
 # servers -- the github one, a write path to GitHub with the signed-in
 # credential -- and leaves a locally registered server loading.
-MCP_HARNESSES = ("claude", "opencode", "copilot")
+MCP_HARNESSES = ("claude", "opencode", "copilot", "agy")
 # One line, the local LLM host's address. The workshop hook reads it from the
 # project directory as well as the container's home, because the home does not
 # exist before the first launch; copying the host's own copy into the project
@@ -314,10 +315,11 @@ def parse_args(argv):
             "1. Claude Code (claude)\n"
             "2. OpenCode (opencode)\n"
             "3. GitHub Copilot (copilot)\n"
-            "4. None (install a harness manually inside Workshop)\n"
-            "Type 1, 2, 3 or 4:",
-            {"1": "claude", "2": "opencode", "3": "copilot", "4": "none"},
-            "Type 1, 2, 3 or 4.")
+            "4. Google Antigravity CLI (agy)\n"
+            "5. None (install a harness manually inside Workshop)\n"
+            "Type 1, 2, 3, 4 or 5:",
+            {"1": "claude", "2": "opencode", "3": "copilot", "4": "agy", "5": "none"},
+            "Type 1, 2, 3, 4 or 5.")
     # Asked after the harness it belongs to and before the directory, so the
     # questions stay in the order of the generated configuration. Off unless
     # the question is both relevant and answerable: scripts and the other
@@ -830,6 +832,16 @@ class Run:
                 "installed, so do not rely on the session to continue unattended "
                 "or enforce a campaign deadline: when it stops, type the same "
                 "`/time-loop` again to resume from the last checkpoint.")
+        elif self.harness == "agy":
+            manual_note = (
+                "**Google Antigravity CLI (`agy`): campaign verification pending.** "
+                "Installation, skill discovery, MCP registration and interactive "
+                "`/time-loop` entry are supported, and short `schedule` wakes and "
+                "`invoke_subagent` delegation were observed in the spike, but no "
+                "full multi-hour Level 3 campaign has yet completed under `agy`. "
+                "Supervise `/time-loop` runs until Level 3 verification passes. "
+                "Code-blind `--driver cc` sessions are not supported under `agy` "
+                "(`bin/cc-actor.sh` refuses it with `no-fresh-context`).")
         text = text.replace("{{HARNESS_CAMPAIGN_NOTE}}", manual_note)
         text = text.replace("{{PROVERS_NOTE}}", self.provers_note())
         text = text.replace("{{DIR}}", self.target.resolve().name)

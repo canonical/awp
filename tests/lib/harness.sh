@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Starts the agent harness (Claude Code or OpenCode) in tmux inside a container
-# and types a command (tests.md 3.5). Source it after lib/lxc.sh and lib/secret.sh.
+# Starts the agent harness (Claude Code, OpenCode or Antigravity CLI) in tmux
+# inside a container and types a command (tests.md 3.5). Source it after
+# lib/lxc.sh and lib/secret.sh.
 #
-#   HARNESS=claude|opencode   which harness to drive (default: claude)
+#   HARNESS=claude|opencode|agy   which harness to drive (default: claude)
 #
 #   harness_start   <container> <project-dir> '<command>'   steps 1-3
 #   harness_confirm <container> <name> [timeout-s]          step 4 (K4)
@@ -29,8 +30,13 @@ HARNESS_START_TIMEOUT=${HARNESS_START_TIMEOUT:-300}
 # and the status line, which stays once text is typed.
 # Claude Code: since 2.1.3xx the prompt char is followed by a no-break space,
 # embedded with $'...\u00a0' ANSI-C quoting so the byte survives edits.
+# Antigravity CLI (agy): `? for shortcuts` appears on the bottom status line
+# only when the TUI is idle and ready for input (absent during onboarding,
+# workspace trust prompts — which contain `> Yes, I trust this folder` — and
+# active turns, which show `esc to cancel`).
 case $HARNESS in
     opencode) HARNESS_PROMPT_RE=${HARNESS_PROMPT_RE:-'Ask anything|shift\+tab agents'} ;;
+    agy)      HARNESS_PROMPT_RE=${HARNESS_PROMPT_RE:-'\? for shortcuts'} ;;
     claude)   HARNESS_PROMPT_RE=${HARNESS_PROMPT_RE:-$'(^|[│ ])(>|❯)( |\u00a0)|\\? for shortcuts'} ;;
 esac
 
@@ -54,6 +60,20 @@ ${AUTOWP_OPENCODE_KEY_ENV:-ANTHROPIC_API_KEY}=\$(cat /run/autowp/token)
 export ${AUTOWP_OPENCODE_KEY_ENV:-ANTHROPIC_API_KEY}
 rm -f /run/autowp/token
 exec opencode --standalone
+EOF
+        ;;
+    agy)
+        autowp_exec_user "$c" 'mkdir -p ~/.local/bin && cat > ~/.local/bin/autowp-launch && chmod 755 ~/.local/bin/autowp-launch' <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ ! -s /run/autowp/token ]; then
+    echo "autowp-launch: /run/autowp/token missing" >&2
+    exit 1
+fi
+GEMINI_API_KEY=$(cat /run/autowp/token)
+export GEMINI_API_KEY
+rm -f /run/autowp/token
+exec agy --dangerously-skip-permissions
 EOF
         ;;
     claude)
@@ -92,6 +112,37 @@ harness_trust() {
  ]}
 EOF
         autowp_exec_user "$c" 'printf "%s\n" "{\"highlights\": false}" > ~/.config/opencode/cli.json && opencode service set disabled true'
+        ;;
+    agy)
+        # Antigravity CLI shows a color-scheme onboarding wizard until
+        # cache/onboarding.json marks onboarding complete, and a workspace
+        # trust dialog until settings.json lists the project directory in
+        # trustedWorkspaces — even under --dangerously-skip-permissions.
+        # modelProvider: "gemini" routes requests to GEMINI_API_KEY.
+        autowp_exec_user "$c" "python3 - '$dir'" <<'EOF'
+import json, os, sys
+base = os.path.expanduser("~/.gemini/antigravity-cli")
+os.makedirs(os.path.join(base, "cache"), exist_ok=True)
+ob = os.path.join(base, "cache", "onboarding.json")
+with open(ob, "w") as f:
+    json.dump({
+        "consumerOnboardingComplete": True,
+        "enterpriseOnboardingComplete": False,
+        "onboardingComplete": True,
+    }, f, indent=2)
+sp = os.path.join(base, "settings.json")
+try:
+    with open(sp) as f:
+        st = json.load(f)
+except (OSError, ValueError):
+    st = {}
+st["modelProvider"] = "gemini"
+tw = st.setdefault("trustedWorkspaces", [])
+if sys.argv[1] not in tw:
+    tw.append(sys.argv[1])
+with open(sp, "w") as f:
+    json.dump(st, f, indent=2)
+EOF
         ;;
     claude)
         autowp_exec_user "$c" "python3 - '$dir'" <<'EOF'
@@ -187,6 +238,7 @@ harness_transcript() {
             autowp_exec_user_argv "$1" python3 -c \
                 'import glob,sys; print("\n".join(glob.glob(glob.escape(sys.argv[1]) + "*")))' "$db"
             ;;
+        agy)    autowp_exec_user "$1" 'ls -t ~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl 2>/dev/null | head -n1' ;;
         claude) autowp_exec_user "$1" 'ls -t ~/.claude/projects/*/*.jsonl 2>/dev/null | head -n1' ;;
         *) die "HARNESS=$HARNESS: unknown harness" ;;
     esac
@@ -205,6 +257,8 @@ harness, name = sys.argv[1:3]
 name = re.escape(name.encode())
 if harness == "opencode":
     pattern = rb'"(?:skill|name)"\s*:\s*"' + name + rb'"|(?:skills/|skill.{0,80})' + name + rb'(?:/SKILL\.md|\b)'
+elif harness == "agy":
+    pattern = rb'<SKILL>The user has explicitly invoked the \(' + name + rb'\) skill\.|\.agents/skills/' + name + rb'/SKILL\.md'
 else:
     pattern = rb'<command-name>/?' + name + rb'</command-name>|"skill": *"' + name + rb'"|/' + name + rb' '
 start = os.path.getmtime(os.path.expanduser("~/.autowp-harness-start"))
@@ -368,7 +422,7 @@ k3() {
         db=$(harness_opencode_db "$c") || return 1
     fi
     out=$(autowp_exec_user "$c" 'find ~ /tmp -xdev -newer ~/.autowp-t0 -type f 2>/dev/null \
-        | grep -vE "^'"$AUTOWP_HOME"'/('"$CAMPAIGN_PROJECT"'|toolchain|\.claude|\.claude\.json|\.opencode|\.cache|\.opam|\.elan|\.cargo|\.rustup|\.local/share/creusot|\.local/share/claude|\.local/state/claude|\.local/share/opencode|\.local/state/opencode|\.config|\.bash_history|\.gitconfig|remote\.git|\.autowp-)|^/tmp/" \
+        | grep -vE "^'"$AUTOWP_HOME"'/('"$CAMPAIGN_PROJECT"'|toolchain|\.claude|\.claude\.json|\.opencode|\.gemini|\.cache|\.opam|\.elan|\.cargo|\.rustup|\.local/share/creusot|\.local/share/claude|\.local/state/claude|\.local/share/opencode|\.local/state/opencode|\.config|\.bash_history|\.gitconfig|remote\.git|\.autowp-)|^/tmp/" \
         | head -30' || true)
     if [ -n "$db" ]; then
         out=$(python3 -c 'import sys; print("\n".join(p for p in sys.stdin.read().splitlines() if not p.startswith(sys.argv[1])))' "$db" <<<"$out")

@@ -100,9 +100,9 @@ done
 info R-prov.2 "creusot commit $(autowp_exec_user "$BASE" 'git -C ~/git/creusot rev-parse --short HEAD')"
 
 # --- 3. Agent harnesses (no credentials) and git -----------------------------------
-# Claude Code always; OpenCode too when its binary is on the host, so the
-# base serves HARNESS=claude and HARNESS=opencode runs alike.
-note "step 3: Claude Code, OpenCode and git identity"
+# Claude Code always; OpenCode and Antigravity CLI too when their binaries are
+# on the host, so the base serves HARNESS=claude, opencode and agy runs alike.
+note "step 3: Claude Code, OpenCode, Antigravity CLI and git identity"
 claude_bin=$(readlink -f "$(command -v claude)")
 autowp_exec_user "$BASE" 'mkdir -p ~/.local/bin ~/.claude'
 lxc file push "$claude_bin" "$BASE/home/ubuntu/.local/bin/claude" --uid 1000 --gid 1000 --mode 0755
@@ -139,7 +139,25 @@ opencode service set disabled true'
     guest_ver=$(autowp_exec_user "$BASE" 'opencode --version 2>/dev/null | head -1')
     check R-prov.3-opencode "container opencode '$guest_ver' differs from host '$host_ver'" test "$host_ver" = "$guest_ver"
 else
-    skip R-prov.3-opencode "opencode not on the host PATH; the base serves HARNESS=claude only"
+    skip R-prov.3-opencode "opencode not on the host PATH"
+fi
+if command -v agy >/dev/null; then
+    agy_bin=$(readlink -f "$(command -v agy)")
+    autowp_exec_root "$BASE" install -d -m 755 /opt/autowp/agy/bin
+    lxc file push "$agy_bin" "$BASE/opt/autowp/agy/bin/agy" --uid 0 --gid 0 --mode 0755
+    autowp_exec_root "$BASE" ln -sf /opt/autowp/agy/bin/agy /usr/local/bin/agy
+    autowp_exec_user "$BASE" 'mkdir -p ~/.gemini/antigravity-cli/cache
+cat > ~/.gemini/antigravity-cli/cache/onboarding.json <<JSON
+{"consumerOnboardingComplete": true, "enterpriseOnboardingComplete": false, "onboardingComplete": true}
+JSON
+cat > ~/.gemini/antigravity-cli/settings.json <<JSON
+{"modelProvider": "gemini", "trustedWorkspaces": []}
+JSON'
+    host_ver=$(agy --version 2>/dev/null | head -1)
+    guest_ver=$(autowp_exec_user "$BASE" 'agy --version 2>/dev/null | head -1')
+    check R-prov.3-agy "container agy '$guest_ver' differs from host '$host_ver'" test "$host_ver" = "$guest_ver"
+else
+    skip R-prov.3-agy "agy not on the host PATH"
 fi
 
 # --- 4. snapshot -----------------------------------------------------------------

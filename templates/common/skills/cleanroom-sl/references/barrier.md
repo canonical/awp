@@ -191,7 +191,17 @@ the project root and exits 2 on a usage error.
    | `claude` | `intent-reviewer` | the same command, followed by `--model "${CC_REVIEW_MODEL:-claude-fable-5-2}"` |
    | `claude` | `model-author`, `model-auditor` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep,Bash" --strict-mcp-config --mcp-config .mcp.json --permission-mode dontAsk --allowedTools Read Write Edit Glob Grep SHELL "mcp__lean-lsp__*" --disable-slash-commands --no-session-persistence --permission-prompts none` |
    | `opencode` | all five | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"`; for `intent-reviewer` the `-m` value is `CC_REVIEW_MODEL` when it has the form `provider/model` |
-   | `copilot`, `none` | — | none: exit 1, `no-fresh-context` |
+   | `copilot`, `agy`, `none` | — | none: exit 1, `no-fresh-context` |
+
+   Under `agy` (verified on `1.5.31`, 2026-12-15), headless `agy -p` cannot
+   confine tools, shell and MCP at the harness boundary: `--settings`
+   `permissions` cannot deny `search_web` or `invoke_subagent`; a custom
+   `--agent` tool list leaves shell-less roles without directory-listing,
+   glob or grep tools; `Deny > Ask > Allow` precedence prevents denying
+   unlisted shell commands without aborting the entire headless turn and
+   cancelling parallel sibling calls as empty `DONE` events; and there is no
+   `--strict-mcp-config` flag outside `bwrap`. `bin/cc-actor.sh` therefore
+   refuses `agy` with `no-fresh-context`.
 
    Under `claude`, `--tools` is the whole list of built-in tools: without it
    a session also has `ListAgents` and `SendMessage`, which list and message

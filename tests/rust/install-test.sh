@@ -85,6 +85,7 @@ fi
 case $HARNESS in
     claude) install_url=https://claude.ai/install.sh; start_line='claude --dangerously-skip-permissions' ;;
     opencode) install_url=https://github.com/anomalyco/opencode/releases/download/; start_line=opencode ;;
+    agy) install_url=https://storage.googleapis.com/antigravity-public/antigravity-cli/; start_line='agy --dangerously-skip-permissions' ;;
 esac
 check R2.2-harness "README lacks the selected $HARNESS install/start lines" \
     autowp_exec_user "$C" "grep -qF '$install_url' ~/foobar/README.md && grep -qxF '$start_line' ~/foobar/README.md"

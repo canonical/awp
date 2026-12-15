@@ -33,7 +33,8 @@ Three directories have similar names and unrelated contents:
 
 - [`design/auto-wp.md`](../design/auto-wp.md): `auto-wp.py`, the generated project, and its README
 - [`design/interactive-mode.md`](../design/interactive-mode.md): interactive completion and non-terminal usage
-- [`design/choose-harness.md`](../design/choose-harness.md): selecting and switching the agent harness — Claude Code, OpenCode, GitHub Copilot
+- [`design/choose-harness.md`](../design/choose-harness.md): selecting and switching the agent harness — Claude Code, OpenCode, GitHub Copilot, Google Antigravity CLI (`agy`)
+- [`design/agy-as-harness.md`](../design/agy-as-harness.md): adding `agy` (Google Antigravity CLI) as a harness, with its spike report [`design/reviews/choose-harness-agy-spike.md`](../design/reviews/choose-harness-agy-spike.md)
 - [`design/tests.md`](../design/tests.md): the test plan
 - [`design/workshop-autowp-c-base-spec.md`](../design/workshop-autowp-c-base-spec.md),
   [`design/workshop-autowp-rust-base-spec.md`](../design/workshop-autowp-rust-base-spec.md): the Workshop SDKs

@@ -28,10 +28,11 @@ and the report are the same; the verifier, the residue classes and the oracles a
 
 **Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill either through
 `config/commands/time-loop.md` (Claude Code, OpenCode: the command parses `$ARGUMENTS`) or
-directly (GitHub Copilot CLI, which loads this skill under that name in place of the command, so
-there is no `$ARGUMENTS`). When loaded directly, the arguments are the text after `/time-loop`
-in the user's message: read `config/commands/time-loop.md` and apply its argument parsing to
-that text. Ask only for a positional that is really missing, never for one already given.
+directly (GitHub Copilot CLI and Google Antigravity CLI, which load this skill under that name in
+place of the command, so there is no `$ARGUMENTS`). When loaded directly, the arguments are the
+text after `/time-loop` in the user's message: read `config/commands/time-loop.md` and apply its
+argument parsing to that text. Ask only for a positional that is really missing, never for one
+already given.
 
 ## The campaign driver
 
@@ -338,7 +339,16 @@ stop by not re-arming.
   human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
   assume Claude primitives exist. Delegation is unverified: **run the verifier inline**. If no
   fresh isolated study actor can be created, require an independently prepared code-blind risk
-  report before reading source. Stop tool processes by recorded PID, never by name.
+  report before reading source. Stop tool processes by their recorded PID, never by name.
+- **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the
+  cycle's last action, plus a recurring `CronExpression` idle watchdog checked via `manage_task`
+  `Action="list"` at the start of every cycle and re-armed if absent). At the terminus or deadline,
+  cancel active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with
+  `invoke_subagent`, read its delivered `send_message` report, and stop subagents with
+  `manage_subagents` (`Action="kill"` / `"kill_all"`). Entry point: `/time-loop XXX N` (expands
+  `.agents/skills/time-loop/SKILL.md`; see "Invocation and arguments" above). Short idle wakes
+  and subagent return were verified in the spike (`agy 1.5.31`); multi-hour compaction survival
+  is pending Level 3 campaign verification.
 
 ## Pairs with
 

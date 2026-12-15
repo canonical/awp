@@ -40,7 +40,7 @@ Clone the awp repo:
 git clone https://github.com/canonical/awp.git
 cd awp/
 # create a directory named `gzip-1.15-analyze` (or any other name) to analyze a C program
-# and install harness opencode (could be also claude|copilot|none)
+# and install harness opencode (could be also claude|copilot|agy|none)
 ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
 cd gzip-1.15-analyze
 # optional: check LXD, Workshop, disk space and the Store's SDK revisions
@@ -84,7 +84,7 @@ right there again.
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
              [--model-language lean|rocq]
-             [--harness claude|opencode|copilot|none]
+             [--harness claude|opencode|copilot|agy|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
              [<directory-name>]
@@ -105,12 +105,15 @@ are literal paths: internal spaces need no quotes, and `~` is not expanded.
 EOF exits 1; Ctrl-C exits 130 and rolls back generation.
 
 `claude` selects Claude Code; `opencode` selects OpenCode; `copilot`
-selects GitHub Copilot CLI for supervised, manual use; `none` leaves
-harness installation to you inside `workshop shell`. Workshop installs the
-selected harness without credentials; login happens inside the container.
-`--harness copilot` and interactive choice 3 install the standalone CLI
-and document in-container login. Automated `HARNESS=copilot` campaigns
-remain gated on the runtime spike ([`design/choose-harness.md`](../design/choose-harness.md)).
+selects GitHub Copilot CLI for supervised, manual use; `agy` selects Google
+Antigravity CLI (interactive choice 4; pinned, sha256-verified install and MCP
+registration, Level 3 campaign verification pending, `--driver cc` code-blind
+sessions refused); `none` (interactive choice 5) leaves harness installation to
+you inside `workshop shell`. Workshop installs the selected harness without
+credentials; login happens inside the container. `--harness copilot` and
+interactive choice 3 install the standalone CLI and document in-container login.
+Automated `HARNESS=copilot` campaigns remain gated on the runtime spike
+([`design/choose-harness.md`](../design/choose-harness.md)).
 
 Local inference (`--local-inference`, `--no-local-inference`) is described
 in [local-inference.md](local-inference.md).

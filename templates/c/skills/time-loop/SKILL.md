@@ -19,10 +19,11 @@ of exactly this design** — consult it for a concrete activation.
 
 **Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill either through
 `config/commands/time-loop.md` (Claude Code, OpenCode: the command parses `$ARGUMENTS`) or
-directly (GitHub Copilot CLI, which loads this skill under that name in place of the command, so
-there is no `$ARGUMENTS`). When loaded directly, the arguments are the text after `/time-loop`
-in the user's message: read `config/commands/time-loop.md` and apply its argument parsing to
-that text. Ask only for a positional that is really missing, never for one already given.
+directly (GitHub Copilot CLI and Google Antigravity CLI, which load this skill under that name in
+place of the command, so there is no `$ARGUMENTS`). When loaded directly, the arguments are the
+text after `/time-loop` in the user's message: read `config/commands/time-loop.md` and apply its
+argument parsing to that text. Ask only for a positional that is really missing, never for one
+already given.
 
 ## The campaign driver — read the RMF wording through this table
 
@@ -1033,6 +1034,15 @@ not re-arming. The primitives differ:
   weakening of the delegation barrier. Keep the study code-blind: if no fresh isolated study actor
   can be created, require an independently prepared report before reading source. Stop tool
   processes by their recorded PID, never by name.
+- **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the cycle's
+  LAST action, plus a recurring `CronExpression` idle watchdog checked at the start of every cycle via
+  `manage_task` `Action="list"` and re-armed if absent). Stop at the terminus or deadline by cancelling
+  active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with `invoke_subagent`, read
+  its delivered `send_message` report, and stop subagents with `manage_subagents` (`Action="kill"` /
+  `"kill_all"`). Entry point: `/time-loop XXX N` (expands `.agents/skills/time-loop/SKILL.md`;
+  see "Invocation and arguments" above). Short idle wakes and subagent return were verified in
+  the spike (`agy 1.5.31`); multi-hour compaction survival is pending Level 3 campaign
+  verification.
 
 **`--dir=<subdir>` — focus an EXISTING campaign on a subdirectory (a scope filter, not a new campaign).**
 When present, `XXX` still names the existing campaign — its `XXX-analysis-rmf-report.md`, onboarding,

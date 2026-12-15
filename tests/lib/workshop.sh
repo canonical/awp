@@ -166,6 +166,15 @@ ws_install_opencode() {
     fi
 }
 
+ws_install_agy() {
+    local out
+    if out=$(autowp_exec_root "$WS" bash < "$AUTOWP_REPO/templates/common/harness/agy.sh" 2>&1); then
+        info setup "Antigravity CLI $(tail -1 <<<"$out")"
+    else
+        fail setup "Antigravity CLI install failed: $(tail -2 <<<"$out" | tr '\n' ' ')"; autowp_summary; exit 1
+    fi
+}
+
 # ws_install_harness: the ws_install_* call matching $HARNESS.
 ws_install_harness() {
     if autowp_exec_user_argv "$WS" "$HARNESS" --version; then
@@ -174,6 +183,7 @@ ws_install_harness() {
     fi
     case $HARNESS in
         opencode) ws_install_opencode ;;
+        agy)      ws_install_agy ;;
         claude)   ws_install_claude ;;
         *) die "HARNESS=$HARNESS: unknown harness" ;;
     esac

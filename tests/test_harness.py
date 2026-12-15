@@ -59,6 +59,29 @@ class ClaudePrompt(unittest.TestCase):
         self.assertFalse(grep(self.re, "Running unlzw baseline WP"))
 
 
+class AgyPrompt(unittest.TestCase):
+    """HARNESS_PROMPT_RE for agy (choose-harness-agy-spike.md, spike (d))."""
+
+    def setUp(self):
+        self.re = prompt_re("agy")
+
+    def test_matches_idle_input_box(self):
+        self.assertTrue(grep(self.re, "? for shortcuts                                     Gemini 3.1 Pro · low"))
+        self.assertTrue(grep(self.re, "? for shortcuts"))
+
+    def test_rejects_dialogs_busy_and_ordinary_output(self):
+        for line in (
+            "Welcome to Antigravity CLI!",
+            "  > terminal",
+            "> Yes, I trust this folder",
+            "  ↑/↓ Navigate · enter Confirm",
+            "esc to cancel                                       Gemini 3.1 Pro · low",
+            "Running unlzw baseline WP",
+        ):
+            with self.subTest(line=line):
+                self.assertFalse(grep(self.re, line))
+
+
 class HarnessSelection(unittest.TestCase):
     def test_unknown_values_fail_before_side_effects(self):
         for library in ("harness", "secret", "workshop"):
@@ -157,6 +180,104 @@ class HarnessSelection(unittest.TestCase):
                 result = subprocess.run(["bash", "-c", script], cwd=REPO,
                                         env=dict(os.environ, HOME=d, HARNESS="opencode",
                                                  TEST_DB=str(db)),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected, result.stderr)
+
+    def test_agy_accepted_by_libraries_and_default_token_file(self):
+        for library in ("harness", "secret", "workshop"):
+            with self.subTest(library=library):
+                result = subprocess.run(
+                    ["bash", "-c", f". tests/lib/{library}.sh; echo OK"],
+                    cwd=REPO, env=dict(os.environ, HARNESS="agy"),
+                    text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("OK", result.stdout)
+        result = subprocess.run(
+            ["bash", "-c", '. tests/lib/secret.sh; printf %s "$AUTOWP_TOKEN_FILE"'],
+            cwd=REPO, env={k: v for k, v in os.environ.items() if k != "AUTOWP_TOKEN_FILE"} | {"HARNESS": "agy"},
+            text=True, capture_output=True, check=True)
+        self.assertTrue(result.stdout.endswith("/.config/auto-wp/agy-api-key"), result.stdout)
+
+    def test_agy_launcher_reads_token_and_execs_agy(self):
+        with tempfile.TemporaryDirectory() as d:
+            script = """
+                . tests/lib/lxc.sh
+                . tests/lib/harness.sh
+                autowp_exec_user() { shift; bash -c "$*"; }
+                harness_write_launcher local
+            """
+            result = subprocess.run(["bash", "-c", script], cwd=REPO,
+                                    env=dict(os.environ, HOME=d, HARNESS="agy"),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            launcher = (Path(d) / ".local/bin/autowp-launch").read_text()
+            self.assertIn("/run/autowp/token", launcher)
+            self.assertIn("GEMINI_API_KEY=$(cat /run/autowp/token)", launcher)
+            self.assertIn("rm -f /run/autowp/token", launcher)
+            self.assertIn("exec agy --dangerously-skip-permissions", launcher)
+            subprocess.run(["bash", "-n"], input=launcher, text=True, check=True)
+
+    def test_agy_trust_writes_onboarding_and_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / ".gemini/antigravity-cli"
+            base.mkdir(parents=True)
+            (base / "settings.json").write_text('{"colorScheme": "dark", "trustedWorkspaces": ["/other"]}\n')
+            script = """
+                . tests/lib/lxc.sh
+                . tests/lib/harness.sh
+                autowp_exec_user() { shift; bash -c "$*"; }
+                harness_trust local /project
+                harness_trust local /project
+            """
+            result = subprocess.run(["bash", "-c", script], cwd=REPO,
+                                    env=dict(os.environ, HOME=d, HARNESS="agy"),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            ob = json.loads((base / "cache/onboarding.json").read_text())
+            self.assertTrue(ob["onboardingComplete"])
+            self.assertTrue(ob["consumerOnboardingComplete"])
+            st = json.loads((base / "settings.json").read_text())
+            self.assertEqual(st["modelProvider"], "gemini")
+            self.assertEqual(st["colorScheme"], "dark")
+            self.assertEqual(st["trustedWorkspaces"], ["/other", "/project"])
+
+    def test_agy_confirm_requires_skill_load_not_only_prompt(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / ".autowp-harness-start").touch()
+            os.utime(root / ".autowp-harness-start", (time.time() - 10,) * 2)
+            logs = root / ".gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000001/.system_generated/logs"
+            logs.mkdir(parents=True)
+            transcript = logs / "transcript.jsonl"
+            script = """
+                . tests/lib/lxc.sh
+                . tests/lib/harness.sh
+                autowp_exec_user() { shift; bash -c "$*"; }
+                autowp_exec_user_argv() { shift; "$@"; }
+                sleep() { :; }
+                harness_confirm local time-loop 1
+            """
+            # Prompt text alone must not pass K4.
+            prompt_only = json.dumps({
+                "step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
+                "status": "DONE", "content": "<USER_REQUEST>\n/time-loop dummy 1\n</USER_REQUEST>",
+            }) + "\n"
+            # Neutralized excerpt of real agy 1.5.31 transcript.jsonl when /time-loop expands.
+            skill_loaded = json.dumps({
+                "step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
+                "status": "DONE",
+                "content": (
+                    "<USER_REQUEST>\n/time-loop dummy 1\n</USER_REQUEST>\n"
+                    "<ADDITIONAL_METADATA>\n/time-loop is a [Slash Command]:\n"
+                    "<SKILL>The user has explicitly invoked the (time-loop) skill. "
+                    "The path to the skill file is:\n"
+                    "/project/.agents/skills/time-loop/SKILL.md\n"
+                ),
+            }) + "\n"
+            for content, expected in ((prompt_only, 1), (skill_loaded, 0)):
+                transcript.write_text(content)
+                result = subprocess.run(["bash", "-c", script], cwd=REPO,
+                                        env=dict(os.environ, HOME=d, HARNESS="agy"),
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, expected, result.stderr)
 

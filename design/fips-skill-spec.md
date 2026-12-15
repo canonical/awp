@@ -77,7 +77,7 @@ open point 1.
 
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips] [--level 1|2|3|4]
-             [--harness claude|opencode|copilot|none] [<directory-name>]
+             [--harness claude|opencode|copilot|agy|none] [<directory-name>]
 ```
 
 - `--driver rmf` is the default. The campaign command is `/rmf`, and
