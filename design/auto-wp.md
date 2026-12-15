@@ -621,7 +621,7 @@ not depend on the selection.
       `"<SDK>" SDK: Revision not found`.
       The README says what `workshop launch` does: it reads
       `.workshop/autowp.yaml`, creates an LXD container named `autowp`,
-      installs the SDKs listed there (for C: Frama-C 32.1 with WP, macsl,
+      installs the SDKs listed there (for C: Frama-C 34.0 with WP, macsl,
       Why3, Coq 8.20.1 for WP, Alt-Ergo and Z3; Rocq 9.2; Lean 4 with elan,
       Lake and lean-lsp-mcp; for Rust: Creusot with its Rust nightly, Why3,
       why3find and the provers, instead of Frama-C) and the project's own
@@ -897,7 +897,7 @@ not depend on the selection.
      auto-wp repository (§3.7.3, §7). The generated project itself still
      names no host path.
    - In the container: an agent harness — Claude Code or OpenCode (installed
-     in step 2) — and Frama-C 32.1
+     in step 2) — and Frama-C 34.0
      with WP and the provers, in the `framac-coq8` opam switch. With A and
      B the switch is the one the `frama-c-sdk` SDK ships, read-only under
      `/opt/frama-c-sdk`, with `frama-c`, `why3`, `alt-ergo` and `z3` on
@@ -1207,9 +1207,10 @@ name: autowp
 base: ubuntu@24.04      # or ubuntu@26.04; the SDKs are built for both
 sdks:
   # From the SDK Store. latest/edge is where auto-wp's builds are released
-  # first; change the channel to a stable one (for example 32/stable for
-  # frama-c-sdk) when it exists, then `workshop refresh`.
-  - name: frama-c-sdk            # Frama-C 32.1 with WP, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3
+  # first; change the channel to a stable one when it exists, then
+  # `workshop refresh`. A project generated before the move to Frama-C 34.0
+  # uses 32/stable for frama-c-sdk (the 32.1 SDK), since its patches are 32.1's.
+  - name: frama-c-sdk            # Frama-C 34.0 with WP, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3
     channel: latest/edge
   - name: rocq                   # Rocq 9.2, for the rocq skill
     channel: latest/edge
@@ -1256,7 +1257,7 @@ description: |
 
 `hooks/setup-base` for `--c`, the GRUB build dependencies of
 `bin/launch_lxc.sh` without the Frama-C ones, which the SDK makes
-unnecessary (opam, the GTK and graphviz development packages, `rsync`,
+unnecessary (opam, the graphviz development packages, `rsync`,
 `m4`, `unzip`, `libgmp-dev`, `zlib1g-dev`):
 
 ```bash
@@ -1701,27 +1702,31 @@ public, so `bin/fetch-sources.sh` downloads them into the project root instead;
 `.gitignore` keeps them, and every `_build/`, out of the project history:
 
 - `framac-src/` (127 MB of source, 1.2 GB once built):
-  the release archive `https://www.frama-c.com/download/frama-c-32.1-Germanium.tar.gz`,
-  checked against the sha256 of opam's `frama-c.32.1` package (`opam source`
-  is not used: it needs an opam switch, and a fresh `opam init --bare` has
-  none), then the patches: `frama-c-patches/apply.sh`
+  the release archive `https://www.frama-c.com/download/frama-c-34.0-Selenium.tar.gz`,
+  checked against the sha256 `173af10e7f42f3a614b606c8a1c239cc47b769ce15041b25f606a2b8769c0617`
+  computed by auto-wp from one download (opam has no `frama-c.34.0` package
+  yet; `opam source` is not used anyway: it needs an opam switch, and a
+  fresh `opam init --bare` has none), then the patches: `frama-c-patches/apply.sh`
   (`0001-*`, `0002-*` and, added since, `0008-*` to `0015-*`), `cabs2cil-c23-auto.patch` (with `patch -p0`), the
   `wp-cbits-bound-lemmas` axioms into
-  `src/plugins/wp/share/why3/frama_c_wp/cbits.mlw`, and its
-  `Cbits.v.realization` appended to `src/plugins/wp/share/coqwp/Cbits.v`.
-  Verified 2026-10-28: the result equals `use-frama-c/framac-src` except for
+  `plugins/wp/share/why3/frama_c_wp/cbits.mlw`, and its
+  `Cbits.v.realization` appended to `plugins/wp/share/coqwp/Cbits.v`
+  (Frama-C 34.0 moved WP's sources from `src/plugins/wp/` to `plugins/wp/`).
+  Verified 2026-10-28 on 32.1: the result equals `use-frama-c/framac-src` except for
   one axiom, `land_lor_absorb` (AppArmor deny-dominance), that is in
   `use-frama-c/framac-src` but in no file of `frama-c-patches/`. A campaign
   that needs it must add it as a patch first.
 - `macsl/` (the macsl plugin): `git clone https://github.com/canonical/macsl.git`
   at commit `b7a472e`, the commit of the `use-frama-c` submodule. Verified
-  identical to the submodule, without its `_build*/` directories.
+  identical to the submodule, without its `_build*/` directories. Then
+  `frama-c-patches/macsl/0001-frama-c-34.0.patch`, its port to Frama-C 34.0.
 
 The script leaves an existing `framac-src/` or `macsl/` as it is, and
 assembles `framac-src/` in a temporary directory, so a failed download leaves
 nothing behind. It needs curl, sha256sum, tar, git, patch and network
-access, but not opam. Verified 2026-10-28: the archive gives the same tree as
-`opam source frama-c.32.1`.
+access, but not opam. Verified 2026-10-28 on 32.1: the archive gave the same
+tree as `opam source frama-c.32.1`. For 34.0 the archive is the tree of tag
+`34.0` without 31 entries of `doc/` (`design/frama-c-34-plan.md` §1.1).
 
 Four skill files that pointed into `~/git/use-frama-c` are rewritten to the
 project root (§4.4). `frama-c-launch`'s build recipe uses the vendored
@@ -1891,7 +1896,7 @@ used.
   goals Z3 leaves, and proves one only where a proof script exists.
 - **Not changed:** the SDKs, `.workshop/autowp.yaml`, and the `check-health`
   hook of `frama-c-sdk`, which requires Alt-Ergo, Z3 and Coq in
-  `frama-c -wp-detect`. Alt-Ergo stays installed.
+  `frama-c -wp-list-provers`. Alt-Ergo stays installed.
 - **Fixed for the campaign.** Both READMEs say not to change the choice
   during a campaign and to generate a new project instead: verdicts recorded
   before and after would come from different provers, and WP caches and
@@ -2094,7 +2099,7 @@ onboarding script is enough.
 | `frama-c-launch` (C) | `creusot-launch` (Rust) |
 |---|---|
 | Preprocessing context: `compile_commands.json`, `-D` defines, `-machdep` | The build configuration: Cargo features, `--target`, `no_std` vs `std`, `cfg` gates. The monitor checks that the selected features match the shipped build: a configuration that builds but selects a different feature set is the main way onboarding goes wrong. |
-| Toolchain check (`frama-c -wp-detect`, opam switch) | Check `cargo creusot version`, Why3, why3find, the solvers (Alt-Ergo, Z3, CVC4, CVC5; on arm64 no CVC4, §4.5), the pinned nightly toolchain, and the path of the Creusot checkout that `~/.cargo/config.toml` points to (§4.3.6). In a workshop (`CREUSOT_SDK_SRC` set), accept the `creusot` SDK when `cargo creusot config` prints `No problems found.`, and record `CREUSOT_SDK_COMMIT` with the versions (Rust base spec §7). Report anything missing; do not install. |
+| Toolchain check (`frama-c -wp-list-provers`, opam switch) | Check `cargo creusot version`, Why3, why3find, the solvers (Alt-Ergo, Z3, CVC4, CVC5; on arm64 no CVC4, §4.5), the pinned nightly toolchain, and the path of the Creusot checkout that `~/.cargo/config.toml` points to (§4.3.6). In a workshop (`CREUSOT_SDK_SRC` set), accept the `creusot` SDK when `cargo creusot config` prints `No problems found.`, and record `CREUSOT_SDK_COMMIT` with the versions (Rust base spec §7). Report anything missing; do not install. |
 | `<target>-acsl/` overlay; the source is not modified | A `<crate>-creusot/` overlay next to the crate, with its own `Cargo.toml` (dependency on `creusot-std`) and `rust-toolchain.toml`. The target's `Cargo.toml` and sources are never edited, so they remain the faithfulness baseline. |
 | Faithfulness baseline pinned to the right commit | Record the crate's commit, and provide the faithfulness check: annotated code, with its Pearlite annotations removed, must match the original source. `use-creusot/monitor-check.sh` does this with a `strip-creusot` tool whose source was never committed, so `creusot-launch` ships its own stripping script in `creusot-launch/scripts/` (to be written with the skill, roadmap step 1). Until it exists, the gate is reported as not run, never as passed. |
 | Phase-0 scope map and attack-surface ranking | Split the crate into what Creusot can reach (pure safe Rust) and what is out of reach (`unsafe`, FFI, unmodelled dependencies such as `zerocopy`), and rank the code that handles untrusted input. `use-creusot/lace-workflow.md` §3 and `lace-attack-surface.md` are the worked example. |
@@ -2305,7 +2310,7 @@ reference for building and using them; the designs are
 
 | SDK | Version | Provides | Listed by |
 |---|---|---|---|
-| `frama-c-sdk` | 32.1 | Frama-C 32.1 built from source with `templates/c/tools/frama-c-patches/` applied, macsl, Why3 1.8, Coq 8.20.1 (pinned, for WP), Alt-Ergo, Z3; `bear` and the C build tools. Wrappers `frama-c`, `frama-c-gui`, `why3`, `alt-ergo`, `z3`, `dune`, `ocamlfind` on `PATH`; `frama-c-sdk-exec <cmd>` for any other command of the switch; `FRAMA_C_SDK_SWITCH`, `FRAMA_C_SDK_MACSL` (the `.cmxs`), `FRAMA_C_SDK_SRC` (the patched sources) | `--c` |
+| `frama-c-sdk` | 34.0 | Frama-C 34.0 built from source with `templates/c/tools/frama-c-patches/` applied, macsl, Why3 1.8, Coq 8.20.1 (pinned, for WP), Alt-Ergo, Z3; `bear` and the C build tools. Wrappers `frama-c`, `frama-c-gui`, `why3`, `alt-ergo`, `z3`, `dune`, `ocamlfind` on `PATH`; `frama-c-sdk-exec <cmd>` for any other command of the switch; `FRAMA_C_SDK_SWITCH`, `FRAMA_C_SDK_MACSL` (the `.cmxs`), `FRAMA_C_SDK_SRC` (the patched sources) | `--c` |
 | `rocq` | 9.2.0 | Rocq 9.2.0 and its standard library: `rocq`, `coqc`, `coqtop`, `coqdep` | both |
 | `lean` | 4.35.0 | elan with `leanprover/lean4:v4.35.0`, Lake, ripgrep, lean-lsp-mcp; `~/.elan` and Mathlib's cache kept across refreshes | both |
 | `creusot` | 0.15.0-f15b985 | Creusot at `f15b985` (the commit of §4.3.6), Rust `nightly-2026-08-03`, Creusot's Why3 and why3find, Alt-Ergo, Z3, CVC4, CVC5, the sources `creusot-std` is patched to; `~/.cargo` and `~/.rustup` seeded and kept across refreshes; `CREUSOT_SDK_SRC`, `CREUSOT_SDK_COMMIT` | `--rust` |
@@ -2362,8 +2367,8 @@ start C), every behaviour stays as it is.
    2026-11-06 (`gzip-test.md` §7.3), but no check records that
    `frama-c-launch` skipped the build.* `frama-c-launch`'s toolchain confirmation (its §0 item 2 and
    the "toolchain absent" branch): when `FRAMA_C_SDK_SWITCH` is set, the SDK
-   is a conformant toolchain if `frama-c -version` is `32.1`,
-   `frama-c -wp-detect` lists Alt-Ergo, Z3 and Coq, the patch-liveness
+   is a conformant toolchain if `frama-c -version` is `34.0`,
+   `frama-c -wp-list-provers` lists Alt-Ergo, Z3 and Coq, the patch-liveness
    probe passes (`land_le_l` in the installed `cbits.mlw`) and
    `frama-c -load-module "$FRAMA_C_SDK_MACSL" -version` works (the checks
    of the SDK's `check-health`); the skill then skips the build, records

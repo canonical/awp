@@ -2,7 +2,7 @@
 # framac-onboard.sh — derive a target's Frama-C build context + run the parse oracle.
 #
 # The frama-c-launch prober's primary L oracle. Given a vendored clone, it:
-#   1. checks the toolchain        (frama-c -wp-detect + the framac-coq8 opam switch)
+#   1. checks the toolchain        (frama-c -wp-list-provers + the framac-coq8 opam switch)
 #   2. initialises submodules      (a bare clone often won't preprocess otherwise)
 #   3. finds/derives compile_commands.json (reports how to generate it; --build attempts it)
 #   4. runs the PARSE ORACLE on a sample of units (do they preprocess + parse under Frama-C,
@@ -49,8 +49,8 @@ hdr "toolchain (U.2)"
 [ -n "$SWITCH" ] && eval "$(opam env --switch="$SWITCH" --set-switch 2>/dev/null)" || true
 if command -v frama-c >/dev/null 2>&1; then
   say "frama-c: $(frama-c -version 2>/dev/null | head -1)   PASS"
-  provers=$(frama-c -wp-detect 2>/dev/null | grep -E '^\[wp\] Prover ' | sed 's/^\[wp\] /    /')
-  say "-wp-detect:"; printf '%s\n' "${provers:-    (no provers detected — DEPENDENCY-UNMET)}"
+  provers=$(frama-c -wp-list-provers 2>/dev/null | grep -E '^\[wp\] Prover ' | sed 's/^\[wp\] /    /')
+  say "-wp-list-provers:"; printf '%s\n' "${provers:-    (no provers detected — DEPENDENCY-UNMET)}"
   [ -z "$provers" ] && rc=1
 else
   say "frama-c: NOT on PATH — DEPENDENCY-UNMET (source the opam switch: opam switch $SWITCH)"; rc=1

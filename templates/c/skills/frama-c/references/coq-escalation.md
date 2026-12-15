@@ -9,7 +9,13 @@ instantiate it. That irreducible kernel goes to an interactive prover (Coq/Rocq)
 
 This file is the distilled, **verified** record from closing that gate end-to-end (the former
 `gcd/` flagship; 15/15 headless). Where it differs from generic docs, trust this file — it
-reflects what actually worked on **Frama-C 32.1 / Why3 1.8.2 / Coq 8.20.1**.
+reflects what actually worked on **Frama-C 32.1 / Why3 1.8.2 / Coq 8.20.1**. The project now
+pins Frama-C 34.0 (Selenium), whose WP rewrote its Why3 output. Seen on 34.0 (2026-12-15, the
+SDK test `coq-script`): `-wp-prover coq` works with Coq 8.20.1, but **a script saved under 32.1 is
+not replayed**: the goal is now named `wp` (was `wp_goal`) and the Why3 preamble changed. Run once
+with `-wp-interactive update` (WP keeps the old proof as an "Unused content" comment), move the
+proof into the new `Theorem wp`, then check it in batch mode. The other traps below are not
+re-checked on 34.0.
 
 ---
 
@@ -28,7 +34,7 @@ emits the legacy banner, realizations compile clean). Install it in a **dedicate
 
 ```sh
 # 1. dedicated switch so you don't disturb a 9.x environment
-opam switch create framac-coq8 4.14.2
+opam switch create framac-coq8 ocaml-base-compiler.5.4.1   # Frama-C 34.0 needs OCaml >= 5.2
 eval $(opam env --switch=framac-coq8 --set-switch)
 
 # 2. Coq 8.20.1 FIRST — what Why3's realizations compile against
@@ -65,9 +71,9 @@ package repo offers only Rocq 9.x and no 8.x, the honest outcome is to record th
 The prover name and invocation that **actually work** here (generic docs claiming the native
 backend is gone and you must use `why3:coq` did **not** match this setup):
 
-- **Find the exact name:** `frama-c -wp-detect` → it lists `(coq)`. Use it lowercase:
-  `-wp-prover coq`. (The Why3-routed `why3:coq` form is version-dependent; `-wp-detect` is
-  authoritative for your install.)
+- **Find the exact name:** `frama-c -wp-list-provers` (it replaced `-wp-detect` in 33.0) → it
+  lists `[Coq:8.20.1]`. Use it lowercase: `-wp-prover coq`. (The Why3-routed `why3:coq` form is
+  version-dependent; `-wp-list-provers` is authoritative for your install.)
 - **Generate proof skeletons:** `frama-c -wp -wp-interactive update -wp-prover coq -wp-session SESS file.c`
   writes `.v` skeletons under `SESS/interactive/` (one per goal). Until a script is filled you
   get "Missing script(s) for prover Coq".
@@ -279,7 +285,7 @@ PARTIAL into 14/14 SMT — see §0 on classifying non-entailment as a spec defec
 ## 5. The validation-gate checklist (acceptance test for "the coupling is sound")
 
 - [ ] `why3 config list-provers` shows an SMT solver **and** Coq 8.20.1 (in the `framac-coq8` switch),
-      and `frama-c -wp-detect` lists `(coq)`.
+      and `frama-c -wp-list-provers` lists Coq.
 - [ ] Axiom set **consistency-probed**: a deliberately false lemma against the defining axioms does NOT prove.
 - [ ] Batch SMT closes all *function* VCs (invariant, variant, RTE, postconditions) once the lemmas are available.
 - [ ] SMT alone **fails** `gcd_greatest` (else suspect an over-strong axiom — the gate must be hard).

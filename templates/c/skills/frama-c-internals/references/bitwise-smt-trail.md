@@ -4,6 +4,10 @@ A durable companion to the filed item `bugs-to-report/wp-bitwise-smt-incompleten
 this when a WP goal over `&`/`|`/`~` won't discharge and you need to know whether to fight it,
 trust it, or route it.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The project now
+> pins 34.0 (Selenium), whose source tree moved (`src/plugins/wp/*.ml` → `plugins/wp/src/*.ml`,
+> `src/kernel_internals/` → `src/kernel/internals/`, …): the full mapping is in `../SKILL.md`.
+
 ## What it is (and is NOT)
 - **Residue class: (2) true-but-hard** — the goal is valid, has no counter-model, and is closed
   by Coq or the `wp:bitrange` tactic. It is **prover-automation incompleteness**, *not*

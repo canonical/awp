@@ -84,7 +84,7 @@ Frama-C **Server plugin** (`frama-c.com/fc-plugins/server.html` and the
   (AST locations, property status, WP goals) and the JSON they return are
   **version-specific and not pinned in public docs**. Ivette's WP integration
   implies WP-side requests exist; their names and schema must be enumerated
-  against the SDK's **Frama-C 32.1** at implementation time (open point
+  against the SDK's **Frama-C 34.0** at implementation time (open point
   **O-1**). The published surface confirms the architecture, not the schema;
   nothing below names a specific request as confirmed.
 
@@ -97,11 +97,13 @@ Second data source, already in the repo and **cheaper**:
   It is a **static artifact**, needs no live server, and the monitoring loop's
   banking method already diffs it. A read over this file covers most triage
   queries with zero added process. The exact `verdict` vocabulary beyond
-  `valid` is fixed from a 32.1 fixture, not assumed.
+  `valid` is fixed from a fixture, not assumed. A real report of Frama-C
+  34.0 is a fixture of the tests (`tests/mcp/fixtures/wp34/report.json`,
+  captured 2026-12-15: a bare array, provers as `{prover, time, success}`).
 
 Build/packaging facts (grounded in the repo):
 
-- `sdks/frama-c-sdk/sdkcraft.yaml` builds Frama-C 32.1 from the patched tree
+- `sdks/frama-c-sdk/sdkcraft.yaml` builds Frama-C 34.0 from the patched tree
   as an opam pin (all plugins) into the read-only `framac-coq8` switch under
   `/opt/frama-c-sdk` (`FRAMA_C_SDK_SWITCH`); the `frama-c-launch` skill's
   source-build path (Phase order, step 3) installs **`frama-c-server`** (and
@@ -184,7 +186,7 @@ report json's `line` already use.
   `sdks/lean/hooks/setup-base`. The venv must not live inside the read-only
   switch (O-3).
 - **Schema binding.** The Server request names/JSON the adapter consumes are
-  **bound to Frama-C 32.1**; the adapter pins a schema module enumerated
+  **bound to Frama-C 34.0**; the adapter pins a schema module enumerated
   against the SDK (O-1), checks `frama-c -version` of the binary it launches,
   and refuses (clear error, not a guess) on any other version.
 - **Project/flags discovery.** Mode B must load a unit with the **same**
@@ -208,7 +210,7 @@ status):
   `export FRAMAC_MCP_BIN=…/venv/bin/framac-mcp`, for the skills' capability
   table.
 - `check-health`: add `frama-c -plugins | grep -qi server` next to the
-  existing `-wp-detect` checks, so a switch rebuilt without the Server plugin
+  existing `-wp-list-provers` checks, so a switch rebuilt without the Server plugin
   is reported, not discovered by Mode B.
 - **Do not write into the read-only switch.** The venv and any socket/scratch
   live outside `/opt/frama-c-sdk`'s tree (O-3).
@@ -315,7 +317,7 @@ reuses what ships**: the Server plugin is built, and the report json is the
 loop's existing banking artifact.
 
 **Con — schema version lockstep (O-1).** The Server request/JSON surface is
-bound to Frama-C 32.1 and undocumented publicly; the adapter must pin a schema
+bound to Frama-C 34.0 and undocumented publicly; the adapter must pin a schema
 enumerated against the SDK and fail loudly on mismatch. **Con — Mode B RAM
 contention** (§7): a live server fights the parallel batch for memory; the
 whole of §7 is the price. **Con — harness portability**: stdio registration
@@ -347,7 +349,7 @@ reports (no report from a real WP run yet); the others are not written:
 - **T-B0 (plugin present).** `frama-c -plugins` lists the Server plugin in the
   shipped switch (guards §1, `check-health`).
 - **T-B1 (schema match).** Mode B refuses, with a clear error, a server whose
-  version differs from the pinned 32.1 binding (guards O-1).
+  version differs from the pinned 34.0 binding (guards O-1).
 - **T-B2 (yield).** With one `bin/heavy` slot held, Mode B refuses to start
   and answers "Mode A only"; taking a slot while a server is up shuts it down
   (guards §7.3).
@@ -366,7 +368,7 @@ reports (no report from a real WP run yet); the others are not written:
 ## 11. Open points
 
 - **O-1.** Enumerate the exact kernel/WP request names and the WP-goal /
-  property-status JSON schema against the SDK's **Frama-C 32.1** — via the
+  property-status JSON schema against the SDK's **Frama-C 34.0** — via the
   Server plugin's generated request documentation and Ivette's client code —
   and pin a schema module. (Blocks Mode B.)
 - **O-2.** Is Mode A alone enough for the monitoring loop's real queries? If

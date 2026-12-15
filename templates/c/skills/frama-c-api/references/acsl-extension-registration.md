@@ -5,6 +5,10 @@ How to teach the kernel a new ACSL extension keyword — the substrate under eve
 (`\cost`/`\fuel`, `\flow`, `\held`/`\stable`). Pinned to **32.1 (Germanium)**; the extension and logic
 APIs below are version-volatile — confirm names against *your* kernel's odoc.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The repo now pins 34.0
+> (Selenium): see the list of renamed APIs in `../SKILL.md` and the source path mapping in
+> `../../frama-c-internals/SKILL.md`.
+
 The worked example throughout is `macsl/src/macsl.ml` (the `happy` extension). Four moving parts:
 **(1)** register builtin logic symbols so the keyword type-checks, **(2)** register the extension itself
 with `Acsl_extension.register_global`, **(3)** a *custom typing context* that substitutes the

@@ -36,7 +36,7 @@ below is read through this table. Without a `driver` key, assume `rmf`.
 - **`--machdep=<name>`** (value-bearing, e.g. `--machdep=gcc_x86_32`) **pins Frama-C's `-machdep`** for
   the whole campaign, overriding the value `frama-c-launch`'s prober would otherwise derive from the real
   build. Use it when the target's architecture differs from the x86_64 default — most often a **cross /
-  embedded** target. Frama-C 32.1 has **no 32-bit bare-metal ARM machdep**; the ABI-faithful proxies are
+  embedded** target. Frama-C 34.0 has **no 32-bit bare-metal ARM machdep**; the ABI-faithful proxies are
   **`gcc_x86_32` for 32-bit ARM** (Cortex-M / Zephyr on `mps2_an385`: ILP32, same 4/4/4 int/long/ptr,
   little-endian) and **`macos_arm` for AArch64** (LP64). The name must be one Frama-C accepts
   (`frama-c -machdep help`): `avr_16 avr_8 gcc_x86_16 gcc_x86_32 gcc_x86_64 macos_arm msvc_x86_64 ppc_32

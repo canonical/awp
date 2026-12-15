@@ -61,7 +61,7 @@ frama-c -wp -wp-rte \
 - **`-wp-rte`** — turns on overflow / div-by-zero / mem-access / shift goals; this is
   where the §9 overflow and §2/§3 OOB properties actually get checked.
 - **provers/escalation** — Alt-Ergo primary, Z3 fallback (the repo's
-  `framac-coq8`/`frama-c -wp-detect` toolchain). Irreducible inductive facts (§7
+  `framac-coq8`/`frama-c -wp-list-provers` toolchain). Irreducible inductive facts (§7
   reachability, §8 round-trip) escalate to a **cross-validated lemma**, not `Admitted`
   — the SMT→Coq/Rocq ladder and `Print Assumptions` audit are `frama-c-monitoring`'s
   job; never smuggle a behavioural axiom to land a goal.

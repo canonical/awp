@@ -97,11 +97,14 @@ specs, no proof scaffolding, no scope rankings. Future onboardings load this at 
   `https://opam.ocaml.org/install.sh` into a shell: that script changes with every opam release
   (no digest to pin), and the binary's own digest is fixed for good. It asks nothing, so it
   cannot stall on a prompt. After install,
-  `opam init --no-setup --bare -y` then `opam switch create framac-coq8 ocaml-base-compiler.4.14.2`.
+  `opam init --no-setup --bare -y` then `opam switch create framac-coq8 ocaml-base-compiler.5.4.1`
+  (4.14.2 before Frama-C 34.0).
   Confirmed working recipe, grub2-2.12 2026-07 (with install.sh; the pinned binary of step 0
   installed and ran in an Ubuntu 24.04 container on 2026-12-13).
 
 ### Frama-C 32.1 (Germanium) IS now in the public opam repo — `opam install frama-c` gives 32.1
+- **Superseded on Frama-C 34.0** (2026-12-15): this entry describes 32.1; follow the last entry,
+  "Frama-C 34.0 (Selenium) is not in opam — build it from `bin/fetch-sources.sh`".
 - Kind: ignore-signal (update to SKILL.md claim)
 - Gate S: PASS
 - Arose from: grub2-2.12 campaign (2026-07-07)
@@ -113,6 +116,8 @@ specs, no proof scaffolding, no scope rankings. Future onboardings load this at 
   Always verify the installed version with `frama-c -version` before trusting the campaign.
 
 ### opam frama-c install needs GUI system deps — install them with apt before opam install
+- **Superseded on Frama-C 34.0** (2026-12-15): this entry describes 32.1 (the GUI and its GTK deps are gone since 33.0); follow the last entry,
+  "Frama-C 34.0 (Selenium) is not in opam — build it from `bin/fetch-sources.sh`".
 - Kind: defer-to-oracle
 - Gate S: PASS
 - Arose from: grub2-2.12 campaign (2026-07-07); `conf-gtk3`, `conf-gtksourceview3`, `conf-graphviz` failed
@@ -146,6 +151,8 @@ specs, no proof scaffolding, no scope rankings. Future onboardings load this at 
   `opam show coq --field=all-versions`).
 
 ### Full opam install sequence for framac-coq8 (2026-07 confirmed working recipe)
+- **Superseded on Frama-C 34.0** (2026-12-15): this entry describes 32.1; follow the last entry,
+  "Frama-C 34.0 (Selenium) is not in opam — build it from `bin/fetch-sources.sh`".
 - Kind: defer-to-oracle
 - Gate S: PASS
 - Arose from: grub2-2.12 campaign (2026-07-07); replaces the stale SKILL.md §0 recipe
@@ -182,3 +189,26 @@ specs, no proof scaffolding, no scope rankings. Future onboardings load this at 
   opam exec --switch=framac-coq8 -- frama-c -wp-detect  # → Alt-Ergo 2.6.3, Z3 4.8.12
   ```
   Total wall time on a fresh Ubuntu 24.04 container: ~15–25 min depending on network speed.
+
+### Frama-C 34.0 (Selenium) is not in opam — build it from `bin/fetch-sources.sh`
+- Kind: defer-to-oracle
+- Gate S: PROVISIONAL (seed — written for the move to Frama-C 34.0, 2026-12-15; confirm via Gate S on first real use)
+- Arose from: the Frama-C 32.1 → 34.0 migration (`design/frama-c-34-plan.md` in the auto-wp repository)
+- Heuristic: opam has no `frama-c.34.0` package (2026-12-15), and `opam install frama-c` would give an
+  unpatched other version anyway. 34.0 needs OCaml ≥ 5.2 (Coq 8.20.1 needs < 5.5), has no GUI (no GTK
+  packages), and replaced `-wp-detect` by `-wp-list-provers` (same `[wp] Prover …` lines). Sequence:
+  ```bash
+  # 0. opam 2.5.1 and `opam init --no-setup --bare -y` as in the opam entry above
+  sudo apt-get install -y libgraphviz-dev graphviz libgmp-dev zlib1g-dev pkg-config m4 unzip rsync
+  opam switch create framac-coq8 ocaml-base-compiler.5.4.1 -y
+  eval $(opam env --switch=framac-coq8 --set-switch)
+  opam pin add -y coq 8.20.1                       # Coq before Why3; pinned, or dune upgrades pull Rocq 9.x
+  opam install -y "why3>=1.8.2" "why3<1.9" "why3-coq>=1.8.2" "why3-coq<1.9" alt-ergo.2.6.4 z3
+  why3 config detect
+  bin/fetch-sources.sh                             # 34.0 archive (sha256 checked) + every patch; macsl/
+  cd framac-src && opam install -y --deps-only ./ && dune build @install
+  dune install --prefix "$(opam var prefix)" frama-c frama-c-wp frama-c-rtegen frama-c-region frama-c-server qed
+  cp .awp-patches.sha256 "$(frama-c -print-share-path)/awp-patches.sha256"
+  frama-c -version                                 # → 34.0 (Selenium)
+  frama-c -wp-list-provers                         # → [wp] Prover Alt-Ergo 2.6.4 [Alt-Ergo:2.6.4] …, Z3, Coq
+  ```

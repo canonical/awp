@@ -25,6 +25,22 @@ description: >-
 > Verified facts are stated plainly; the **open question** is flagged as such. When resuming,
 > re-confirm line numbers against the version in use — they drift between releases.
 
+> **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The project now
+> pins Frama-C 34.0 (Selenium), whose source tree was reorganised. To find a file cited here in
+> the 34.0 tree, map its path (the installed share layout, `<share>/wp/…`, is unchanged):
+>
+> | 32.1 (and 33.0) | 34.0 |
+> |---|---|
+> | `src/kernel_internals/` | `src/kernel/internals/` |
+> | `src/kernel_services/` | `src/kernel/services/` |
+> | `src/libraries/` | `src/lib/` |
+> | `src/plugins/wp/*.ml` | `plugins/wp/src/*.ml` |
+> | `src/plugins/wp/share/` | `plugins/wp/share/` |
+> | `src/plugins/wp/doc/` | `plugins/wp/doc/` |
+>
+> Line numbers are 32.1's: re-read the 34.0 source before relying on one, and re-ground a
+> section when a campaign needs it. A dated line number is better than a wrong one.
+
 ## 0. Why this skill exists
 A class of RTE goals on idiomatic systems C — a load/store **through a pointer cast** (`*(char**)p`,
 `*(void**)head`, `CONTAINER_OF`, intrusive dlist/slist/free-list nodes) — does not discharge in WP's
@@ -112,6 +128,8 @@ shows the fact is gone from the encoding regardless of prover. (See `frama-c-mon
   (byte-indexed offsets vs cell-kept), not the diagnosis.**
 
 ## 5. Dev-build workflow (verified)
+On 34.0 there is no `frama-c.34.0` opam package: get the patched tree with `bin/fetch-sources.sh`
+(then `opam install --deps-only ./` in it), and the WP sources are under `plugins/wp/src/`.
 ```
 opam source frama-c.32.1 --dir=framac-src          # 78M source
 cd framac-src

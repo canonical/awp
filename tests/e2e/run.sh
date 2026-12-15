@@ -185,7 +185,9 @@ case "$ENGINE" in docker|podman) chmod -R a+rwX "$PROJ" ;; esac
 # --- E2E.2: the Frama-C version -----------------------------------------------
 ver=$(fc_run frama-c -version 2>&1 | head -1 || true)
 echo "INFO: E2E.2: frama-c -version: $ver"
-fc_run frama-c -wp-detect >"$OUT/wp-detect.log" 2>&1 || true
+# -wp-list-provers from 33.0 on, -wp-detect before (the image is 32.1).
+fc_run frama-c -wp-list-provers >"$OUT/wp-detect.log" 2>&1 \
+    || fc_run frama-c -wp-detect >"$OUT/wp-detect.log" 2>&1 || true
 case "$ver" in
     "$FRAMAC_VERSION"*) pass E2E.2 ;;
     *) if [ "$ENGINE" = local ]; then echo "INFO: E2E.2: ENGINE=local, version not enforced"

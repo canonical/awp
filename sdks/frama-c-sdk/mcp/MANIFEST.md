@@ -41,7 +41,7 @@ units, writes ACSL, or mutates the overlay.
 - **Mode B (live Frama-C Server).** `wp_query`, `wp_property`, live goal text,
   AST locations, on-demand property status. Blocked by **open point O-1** (the
   exact kernel/WP Server request names and the WP-goal/property-status JSON
-  schema are version-specific to Frama-C 32.1 and not in public docs) **and**
+  schema are version-specific to Frama-C 34.0 and not in public docs) **and**
   by the absence of `frama-c`/`frama-c-server` here. The adapter returns a
   clear refusal for these; it does not invent request names or schemas.
 - **The §7 R6 resource-guard behaviours** (one bounded server, `oom_score_adj`,
