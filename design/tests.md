@@ -197,7 +197,15 @@ The checks of the `cc` driver are T14–T22, in the same file: the skills
 (T14), the package data (T15), the corpus `cc-specs/` (T16), the linter
 `bin/cc-lint.sh` (T17), the tool-identity gate (T18), the time-loop (T19),
 the baseline script (T20), the push guard (T21) and the launcher
-`bin/cc-actor.sh` (T22). `cc-driver-impl.md` §12 specifies them.
+`bin/cc-actor.sh` (T22). `cc-driver-impl.md` §12 specifies them. A Rocq
+model (`design/proove-with-rocq.md` §7.4) adds: `test_cc_model_language`
+(the option); T14 `TestCcRocqPrompts` (the Rocq prompts, their shapes, the
+paragraphs they share with the Lean ones); T17 the Rocq twin of the skeleton
+and its canaries, the Rocq readers, the Rocq shell shapes; `TestCcModelCheck`
+(`bin/cc-model-check.sh` against stand-ins replaying Rocq 9.2's outputs); T22
+the launcher of a Rocq model role; and, with a Rocq toolchain asked for by
+name (`CC_TEST_ROCQ`, or `rocq` on `PATH`), the real gate on the twin and
+the compile-time `Load` in and out of the sandbox.
 
 ### 3.3 The agent harness in the container
 
@@ -392,6 +400,7 @@ git clone https://gitlab.freedesktop.org/gnu-grub/grub.git
 | C2.6 | `auto-wp.py --c --harness claude --driver fips --level 2 fipsbar` exits 0, prints `driver:   fips (FIPS 140-3 level 2)`, `skills:   28` and `commands: 3`, installs `ebios.md`, `fips.md` and `time-loop.md` (no `rmf.md`), and the manifest carries `driver: fips` and `fips_level: 2`. |
 | C2.7 | `auto-wp.py --c --harness claude --driver cc ccbar` exits 0, prints the `cc` driver line, `skills:   28` and `commands: 3`, installs `cc.md` (no `rmf.md`, no `fips.md`), `cc-specs/MANIFEST.tsv` and the push guard, and the manifest carries `driver: cc` and no `fips_level` (`cc-driver-impl.md` §12). |
 | C2.8 | The sandbox of the code-blind sessions: `bin/cc-actor.sh sandbox model-author` in the `cc` project answers `sandbox: yes` (exit 0) or `sandbox: no (…)` (exit 1). The check passes whether or not the sandbox can be built in the container, and reports which as INFO; it fails only when the command gives neither answer. |
+| C2.9 | A Rocq model (`design/proove-with-rocq.md` §7.4): a project generated with `--model-language rocq` has `model_language` `rocq` in its manifest; `bin/cc-actor.sh sandbox model-author` answers there (without the `rocq` SDK: `sandbox: no (rocq is not installed)`, reported as INFO); with a Rocq toolchain, `bin/cc-model-check.sh` passes on the Rocq twin of the skeleton. |
 
 ### 5.3 `smoke-test.sh` — level 3
 

@@ -34,6 +34,45 @@ under that version.
   `docs/provers.md` (`design/auto-wp.md` §4.2.3; `make test-provers`).
   The script of that measurement is `tests/c/provers-measure.sh`; its gzip
   rows used units of a kept campaign that are not in the repository.
+- `cc` driver: `auto-wp.py --model-language lean|rocq` (phase 2 of
+  `design/proove-with-rocq.md`). With `rocq` the code-blind model is a Rocq
+  9.2 development (`_RocqProject`, `theories/`), and the new
+  `bin/cc-model-check.sh` is its gate: a build from the sources in an empty
+  directory, `Print Assumptions` on every `[thm]` and `rocqchk`, accepting
+  no axiom but the idealizations of `IDEALIZATIONS.md`. The manifest key
+  `model_language` (absent: `lean`), the `toe.json` keys `model_language`
+  and `model_tool_identity`, the second half of rule C-C10
+  (`repro/model-identity.txt`), the Rocq readers of rules C-V1 and C-V6 and
+  of `--audit`, and a Rocq twin of the skeleton with its canaries.
+  Experimental: the code-blind Rocq sessions come with phase 3, and none has
+  been captured.
+- `cc` driver: the code-blind sessions of a Rocq model (phase 3 of
+  `design/proove-with-rocq.md`). The two model roles of a
+  `--model-language rocq` project get the `-rocq` prompts,
+  `model-authoring-rocq.md` and the `rocq` skill, no MCP server, and a
+  shell opened for `rocq compile`, `rocq dep` and `rocqchk` in exact shapes
+  (no `coqc`); `bin/cc-lint.sh --barrier-log --model-language rocq` accepts
+  those shapes and no Lean one, and writes `model-language: rocq`. Their
+  sandbox binds the Rocq switch, recreates the `/opt/rocq` link and
+  compiles a probe lemma; without it Rocq's start-up files are recorded.
+  A model of the other language is not staged (`model-language-mismatch`),
+  and an older pin cannot start a Rocq role (`no-rocq-prompt`). Level 2
+  gains C2.9. A Lean session's launch record and barrier log are unchanged.
+- `cc` driver: the enforcement and evaluation texts for a Rocq model
+  (phase 5 of `design/proove-with-rocq.md`): `model-acsl-sl/references/model-rocq.md`
+  (the Rocq side of each obligation kind, worked fragments, what Gate Φ
+  watches in a Rocq statement); `phi-canary.py` reads a Rocq model; the
+  evaluator's model re-run, ADV_SPM.1 and the ETR name the model's language,
+  and no report may say the model and the C proofs share a prover.
+- `cc` driver, after an independent check of the Rocq model: the linter's
+  module reader follows `Module Type`/`Import`/`Export` and a module on one
+  line; `bin/cc-model-check.sh` fails when an idealization matches two
+  axioms and runs Rocq in a scrubbed environment; the build-product rule of
+  the digests applies to a Rocq project only (Lean digests are as before);
+  the stage of a Rocq role has no Lake exemption; the fixture transcripts of
+  a Rocq role; the texts name what a Rocq compile can start or load
+  (`Extraction TestCompile`, `Declare ML Module`), each confined by the
+  sandbox in a test.
 
 ### Changed
 
@@ -82,6 +121,15 @@ under that version.
 - Packaging (`pyproject.toml`, an `auto-wp` entry point, `pipx`/`uv`
   installs) is deferred, with what it must settle first: `auto-wp.py` stays
   a script run from a clone (`design/auto-wp.md` §6).
+- `cc` driver: the names of step 3 no longer say Lean (phase 1 of
+  `design/proove-with-rocq.md`, no change of behaviour). The skills
+  `lean-acsl-sl` and `lean-acsl-monitoring` are `model-acsl-sl` and
+  `model-acsl-monitoring`; the plane `LEAN` of the evaluation ledgers is
+  `MODEL`; `oracles.lean` of `toe.json` is `oracles.model`; a transcribed
+  ACSL clause is tagged `// model: <name>` instead of `// lean: <name>`. A
+  campaign started before keeps its names: when its `toe.json` lists the
+  model oracles under `lean`, `bin/cc-lint.sh` reads its records with the
+  former names, and `phi-canary.py` reads both tags.
 
 ### Fixed
 

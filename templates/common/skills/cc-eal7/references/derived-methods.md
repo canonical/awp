@@ -15,16 +15,22 @@ this level (the formal ones), the method names the oracle the evaluator re-runs.
 
 Every method has the same fields: Element, Modelled on, Input, Procedure, PASS,
 FAIL, INCONCLUSIVE, Plane. The verdict is recorded in the format of
-`cc7-sl/references/report-format.md`; a plane `LEAN`, `PROOF` or `EXEC` needs a
+`cc7-sl/references/report-format.md`; a plane `MODEL`, `PROOF` or `EXEC` needs a
 `Re-run:` file under `repro/`. Rules that hold for all of them:
 
 - A derived row of ADV_FSP.6 or ADV_TDS.6 is never on plane `EXEC` or `CONFIG`; a
   method for a formal-correspondence element (ADV_FSP.6.2C, ADV_FSP.6.9C,
-  ADV_TDS.6.8C, ADV_TDS.6.10C) accepts only `LEAN` (or `PROOF` where it says so).
+  ADV_TDS.6.8C, ADV_TDS.6.10C) accepts only `MODEL` (or `PROOF` where it says so).
 - An ATE row is on plane `EXEC` or `DOC`: a WP proof is not a test.
-- A Lean re-run is `lake build` in the model directory of `toe.json`, then
-  `#print axioms` on each cited theorem: only `propext`, `Classical.choice`,
-  `Quot.sound` and the axioms named in the model's `IDEALIZATIONS.md` are allowed.
+- A model re-run is the command of `oracles.model` of `toe.json`, by the
+  model's language (`model_language`; absent, `lean`):
+
+  | Language | Re-run | Allowed axioms |
+  |---|---|---|
+  | Lean | `lake build` in the model directory, then `#print axioms` on each cited theorem | `propext`, `Classical.choice`, `Quot.sound` and the axioms named in the model's `IDEALIZATIONS.md` |
+  | Rocq | `bin/cc-model-check.sh PREFIX-formal` (the build from the sources, `Print Assumptions` on every `[thm]`, `rocqchk`), under the identity of `repro/model-identity.txt` | none but the idealizations of `IDEALIZATIONS.md`, a logical axiom of the standard library only as one, with its own `H3.<n>` |
+
+  "Re-run `lake build` and `#print axioms`" below means this re-run.
   A WP re-run uses a recipe of the `wp` oracles of `toe.json`, under the tool
   identity of `repro/tool-identity.txt`.
 
@@ -54,22 +60,22 @@ Plane: DOC, with the re-run of step 3 cited.
 Element: the TSFIs are described in a formal style.
 Modelled on: CEM work unit ADV_FSP.5-2, which checks a semiformal presentation;
   the formal style is new at this level.
-Input: evidence/ADV/ADV_FSP.md; the formal presentation it points to (Lean
+Input: evidence/ADV/ADV_FSP.md; the formal presentation it points to (the model's
   definitions of the TSFIs in the model directory, or an ACSL contract per TSFI
   in the overlay).
 Procedure:
-  1. For each TSFI home line, find its formal description: a Lean definition or
+  1. For each TSFI home line, find its formal description: a definition of the model or
      structure with a theorem about it, or an ACSL contract.
   2. Re-run `lake build` on the model and `#print axioms` on the cited theorems;
      for an ACSL description, re-run its WP recipe.
-  3. Check that the notation has a defined semantics (Lean 4, ACSL), not prose
+  3. Check that the notation has a defined semantics (Lean 4 or Rocq, ACSL), not prose
      shaped like a formula.
 PASS: every TSFI has a formal description that builds (or is proved) with only
   the allowed axioms.
 FAIL: a TSFI is described only in prose or semiformally, or its formal
   description does not build or rests on an axiom that is not allowed.
 INCONCLUSIVE: the functional specification or the formal presentation is absent.
-Plane: LEAN, or PROOF for a TSFI described by an ACSL contract; never EXEC or CONFIG.
+Plane: MODEL, or PROOF for a TSFI described by an ACSL contract; never EXEC or CONFIG.
 
 ### ADV_FSP.6.3C
 Element: the purpose and the method of use of every TSFI are described.
@@ -162,7 +168,7 @@ Element: the formal presentation of the functional specification describes the
   TSFIs in a formal style, with explanatory text where it helps.
 Modelled on: none: the formal presentation is new at this level; ADV_FSP.5-2 is
   read for what "presentation" covers.
-Input: evidence/ADV/ADV_FSP.md; the formal presentation (the Lean model, or ACSL
+Input: evidence/ADV/ADV_FSP.md; the formal presentation (the model, or ACSL
   contracts in the overlay).
 Procedure:
   1. Check that the formal presentation covers the TSFIs of the home lines, one
@@ -176,7 +182,7 @@ PASS: the formal presentation covers every TSFI, builds or is proved with only
 FAIL: a TSFI is missing from the formal presentation, a proof does not build, or
   the text claims what the formal object does not state.
 INCONCLUSIVE: the formal presentation is absent.
-Plane: LEAN, or PROOF for ACSL contracts; never EXEC or CONFIG.
+Plane: MODEL, or PROOF for ACSL contracts; never EXEC or CONFIG.
 
 ### ADV_FSP.6.10C
 Element: the tracing shows that the SFRs trace to TSFIs.
@@ -215,13 +221,13 @@ Input: evidence/ASE/ST.md; evidence/ADV/ADV_FSP.md; the model.
 Procedure:
   1. For each SFR, find the TSFI behaviour that realises each of its elements.
   2. Check that no TSFI behaviour contradicts an SFR, and that the formal
-     description of the TSFIs implies the SFR where the SFR is stated in Lean
+     description of the TSFIs implies the SFR where the SFR is stated in the model
      (re-run the theorem).
 PASS: every SFR is realised by the specification and nothing in it contradicts
   an SFR.
 FAIL: an SFR element is not realised, or is contradicted.
 INCONCLUSIVE: the ST or the functional specification is absent.
-Plane: DOC, or LEAN when step 2 re-ran a theorem; never EXEC or CONFIG.
+Plane: DOC, or MODEL when step 2 re-ran a theorem; never EXEC or CONFIG.
 
 ## ADV_TDS.6
 
@@ -323,10 +329,10 @@ Element: the formal specification of the TSF subsystems describes the TSF in a
   formal style, with explanatory text where it helps.
 Modelled on: none: the formal specification of the subsystems is new at this
   level.
-Input: the design document; the Lean modules it names as the formal
+Input: the design document; the modules of the model it names as the formal
   specification of each subsystem.
 Procedure:
-  1. Check that every TSF subsystem has a formal specification: Lean modules
+  1. Check that every TSF subsystem has a formal specification: modules of the model
      with their definitions and theorems.
   2. Re-run `lake build` and `#print axioms` on the theorems of each.
   3. Check that the explanatory text agrees with the formal objects.
@@ -335,7 +341,7 @@ PASS: every subsystem is specified formally, builds with only the allowed axioms
 FAIL: a subsystem has no formal specification, or it does not build, or rests on
   an axiom that is not allowed.
 INCONCLUSIVE: the design or the formal specification is absent.
-Plane: LEAN; never EXEC or CONFIG.
+Plane: MODEL; never EXEC or CONFIG.
 
 ### ADV_TDS.6.9C
 Element: the mapping shows that every TSFI traces to the design behaviour it
@@ -357,7 +363,7 @@ Element: the proof of correspondence between the formal specifications of the
   subsystems and of the functional specification shows that all behaviour in the
   design correctly and completely refines the TSFI that invokes it.
 Modelled on: none: a proof of correspondence is new at this level.
-Input: the Lean theorems the design names as the refinement proofs; the formal
+Input: the theorems of the model the design names as the refinement proofs; the formal
   presentation of ADV_FSP.6.9C.
 Procedure:
   1. For each TSFI, find the refinement theorem that relates it to the formal
@@ -371,7 +377,7 @@ PASS: every TSFI has a refinement theorem that builds with only the allowed
 FAIL: a theorem is missing, does not build, rests on an axiom that is not
   allowed, or states less than refinement.
 INCONCLUSIVE: the formal specifications or the proofs are absent.
-Plane: LEAN; never EXEC or CONFIG.
+Plane: MODEL; never EXEC or CONFIG.
 
 ### ADV_TDS.6.1E
 Element: the evaluator confirms that the information provided meets every

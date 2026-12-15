@@ -202,8 +202,8 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
     - **Or a code-blind Lean model (the `cc` driver).** Under `driver: cc` the exogenous bound is
       the Lean model `PREFIX-formal/`, written code-blind by the `cleanroom-sl` loop from the
       outline and the architectural intent; the queue is ranked by `PREFIX-acsl/catalogue.tsv`,
-      which the Phase-0 architect writes (`lean-acsl-monitoring/references/overlay-ledgers.md`)
-      and `lean-acsl-monitoring` works. The build runs out of tree or on a copy of `DIR/`, never
+      which the Phase-0 architect writes (`model-acsl-monitoring/references/overlay-ledgers.md`)
+      and `model-acsl-monitoring` works. The build runs out of tree or on a copy of `DIR/`, never
       in place: an in-tree build that touches a tracked file fails `bin/cc-baseline-verify.sh` and
       holds the campaign. There is no crosswalk and no feedback packet; the return path is the gap
       documents of `PREFIX-cc7/gaps/`, and a model change is a gap addressed to `cleanroom-sl`.

@@ -112,13 +112,21 @@ the `cc` driver would drive, which does not exist yet (§2).
 
 Unchanged. The model author sees only the outline and the intent.
 
+*Note, 2026-12-15.* The model's language is independent of the target
+language: the `cc` driver gains `--model-language lean|rocq`
+([`proove-with-rocq.md`](proove-with-rocq.md)), and the enforcement skills of
+C were renamed `model-acsl-sl` and `model-acsl-monitoring` (its phase 1). The
+Rust pair is therefore `model-creusot-sl` and `model-creusot-monitoring`,
+and a Rocq model on Rust needs nothing beyond that plan's phase 1 and this
+one.
+
 ### 3.4 Phase 3: enforcement (the main work)
 
-The C driver enforces the model with `lean-acsl-sl` (one unit) and
-`lean-acsl-monitoring` (the code base), on an ACSL overlay proved by
+The C driver enforces the model with `model-acsl-sl` (one unit) and
+`model-acsl-monitoring` (the code base), on an ACSL overlay proved by
 Frama-C/WP. Rust needs the same pair on Creusot:
 
-- **`lean-creusot-sl` and `lean-creusot-monitoring`**, built on
+- **`model-creusot-sl` and `model-creusot-monitoring`**, built on
   `creusot-sl` and `creusot-monitoring` as the C pair is built on
   `framac-sl` and `frama-c-monitoring`: a Lean theorem becomes Pearlite
   contracts (`#[requires]`, `#[ensures]`, `#[logic]` functions, invariants,
@@ -147,7 +155,7 @@ Frama-C/WP. Rust needs the same pair on Creusot:
 
 Mostly unchanged. To adapt:
 
-- **Planes.** Leaf claims carry a plane tag `LEAN`, `PROOF`, `EXEC` or
+- **Planes.** Leaf claims carry a plane tag `MODEL`, `PROOF`, `EXEC` or
   `CONFIG`. The plane `WP` was generalised to `PROOF` on 2026-12-11 (§5): a
   machine proof of the code against its contracts, whatever the tool. A
   Creusot proof therefore uses the plane `PROOF`, and the no-blend rules
@@ -199,7 +207,7 @@ and one real campaign on a small crate.
    sources. Moving `/cc` to the common layer with its language section
    (§3.1) belongs to step 2, since the evaluation needs it first. Phases 1
    and 2 then run on a Rust crate.
-4. **Enforcement** (§3.4): `lean-creusot-sl`, `lean-creusot-monitoring`,
+4. **Enforcement** (§3.4): `model-creusot-sl`, `model-creusot-monitoring`,
    the obligation kinds, Gate Φ, the identity gate and its SDK stamp.
 5. **A first campaign** on a small crate with a documented security
    property (a parser, a codec, a small protocol state machine), watched,

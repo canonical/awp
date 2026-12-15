@@ -1,0 +1,1 @@
+{"tool": "Bash", "paths": [], "command": "rocq compile -Q model/theories ToyModel model/theories/Checksum.v", "mcp": null, "web": false, "denied": false}

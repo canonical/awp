@@ -62,7 +62,7 @@ for no other row.
 | C-C11 | the `PASS` row of ATE_DPT.4 set to plane `PROOF` |
 | C-C12 | the counts line of section 6 changed; the table verdict of the component capped by a dependency set to `PASS` |
 | C-C13 | `H2` removed from the annotation of a component it caps |
-| C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `lean-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
+| C-C14 | a gap with severity `Critical`; the `**Wants:**` line removed from a document addressed to `model-acsl-monitoring`; a document addressed to `cleanroom-sl` set to `CLOSED` with no `L#` row; a `**Waiting:**` line without the digest |
 | C-C15 | the open gap of the `FAIL` component set to `CLOSED` |
 | C-C16 | the `R-DERIVED` line removed; `ALC_DVS.2` removed from the `R-SITE` line; the counts line of §F changed |
 | C-C17, C-C18, C-C19 | row `H4` removed; a matrix row with an `sfr` that has no home line; the `Facility:` line removed |
@@ -86,6 +86,7 @@ for no other row.
 | C-V4 | an `evidence` cell set to `/etc/passwd`; to `.`; to `toy-analysis-acsl/../toy/README` |
 | C-B0 | a `breach:1` row for `model` that carries a digest and an origin |
 | C-C5, C-C10 | the `PROOF` row of ADV_IMP.2 set to the former plane name `WP`; a `config/auto-wp.json` whose `language` is `rust`, a language with no prover identity form defined |
+| C-C5 | the `MODEL` row of ADV_SPM.1 set to the former plane name `LEAN` |
 | C-C0 | in `toe.json`: `overlay_dir` set to `null`; `tool_identity` set to `null`; `oracles.wp` emptied |
 | C-V6 | the catalogue row of `Toy.crcOracle`, graded `[assumed]`, removed; `Toy.crcSpec` graded `[thm]` in the model's `README.md` while its row has grade `def` |
 | C-V7 | a `VERIFIED` row appended to `verdicts.tsv` whose `SA#` is `SA1` |
@@ -103,6 +104,56 @@ warning); a document addressed to `cleanroom-sl` left `OPEN` with no `L#`
 row (an `INFO`); the two `breach` rows of the C-B7 canary followed by an
 acknowledgement row; a `VERIFIED` row with `SA#` `-` appended to
 `verdicts.tsv` (an `INFO` of C-V7).
+
+## The Rocq twin
+
+`rocq/` holds the Rocq form of the model and of what names it
+(`design/proove-with-rocq.md` §7.3): `config/auto-wp.json` with
+`model_language` `rocq`; `toy-analysis-formal/` with `_RocqProject` (`-Q
+theories ToyModel`), `theories/Checksum.v` (`crcOracle` a `Parameter`, the
+idealization I1, `accept_sound` closed by `Qed`, the non-vacuity theorem
+`crcOracle_inhabited`), `README.md`, `IDEALIZATIONS.md`, `AUDIT.md`; the
+catalogue, whose cells read `ToyModel.Checksum.accept_sound` and
+`theories/Checksum.v`; `toe.json` with `model_language`,
+`model_tool_identity` and `oracles.model`; `repro/model-identity.txt`; the
+ledger row, record and re-run of ADV_SPM.1 (the output of
+`bin/cc-model-check.sh` on this model in a workshop, Rocq 9.2.0, on
+2026-12-15); and the two barrier logs and the audit body whose digests
+follow the model. A copy of the skeleton with the Lean model removed and
+`rocq/` laid over it passes every lint mode like the skeleton. No Rocq build
+is run by the level-1 tests: the model was compiled and checked by
+`bin/cc-model-check.sh` in a workshop (`MODEL-CHECK PASS`).
+
+| Rule | Edit that must fail (on the Rocq twin) |
+|---|---|
+| C-V1 | the declaration of `accept_sound` put inside a `(* *)` comment; the same inside a comment that holds a string with `*)`; the `theorem` cell set to `Checksum.accept_sound`, which does not start with the module's name `ToyModel.Checksum` (the specification's `Other.Checksum.accept_sound` would also fail C-V6, which no longer reads it as the graded name) |
+| C-V6 | the row of `crcOracle`, graded `[assumed]`, removed; `accept_sound` stated with `Definition` while graded `[thm]` |
+| C-C0 | `model_language` set to `lean` in `toe.json`; `oracles.model` emptied; `model_tool_identity` set to `null`; the Rocq tree under a manifest of `model_language` `lean`; a `_RocqProject` in the Lean tree |
+| C-C10 | `repro/model-identity.txt` with two lines; a line that differs from `toe.json` |
+
+Attested (the log of `model-author-1` set to `HELD`, the head and `toe.json`
+as for the Lean tree): one byte appended to `theories/Checksum.v` fails
+C-C0; `Checksum.vo`, `Checksum.glob` and `.Checksum.aux` added beside it stay
+green (build products); a `stray.vo` with no source, or a `.Checksum.aux` at
+the top of the model, fails C-C0 (the digest differs). A launch record of
+`model-author-1` whose `model-tool:` line names another toolchain is a
+C-C10 warning only. The build-product rule is the Rocq project's only: in
+the Lean tree an `x.glob`, `x.vo` or `.x.aux` beside an `x.v` is a file of
+the model like any other, in its digest as before Rocq models.
+
+## The copy with the former names
+
+The names of step 3 changed on 2026-12-15 (`design/proove-with-rocq.md`
+§5.1, §5.4): plane `LEAN` became `MODEL`, `oracles.lean` `oracles.model`,
+and the addressee `lean-acsl-monitoring` `model-acsl-monitoring`. A campaign
+whose `toe.json` lists its model oracles under `lean`, and not under
+`model`, keeps the former names. With those four edits (the row of
+ADV_SPM.1, its record, `toe.json`, the two gap documents) every lint mode
+passes on a copy of the skeleton, and `--state` prints `profile:
+consistent`. One campaign has one set of names: on that copy a row of plane
+`MODEL`, or a gap addressed to `model-acsl-monitoring`, fails (C-C5,
+C-C14), as the former addressee fails on the skeleton, and a `toe.json`
+with both lists fails C-C0.
 
 ## The attested and the adopted copy
 
@@ -132,6 +183,15 @@ exists (`NOT-HELD`, `outside` and `tool`); a command with `curl`
 (`NOT-HELD`, `network` and `tool`); a `Read` outside the stage marked
 denied (`HELD`, `denied`); a call of `ListAgents` (`NOT-HELD`, `tool`); an
 empty file (`UNVERIFIED`).
+
+With `--model-language rocq`, as `collect` runs the log of a Rocq model
+role (`design/proove-with-rocq.md` §7.3): `rocq compile -Q model/theories
+ToyModel model/theories/Checksum.v` (`HELD`); `coqc
+model/theories/Checksum.v` (`NOT-HELD`, `tool Bash:coqc`); the same `lake
+-d model build Toy` (`NOT-HELD`, `tool Bash:lake`); the same call of
+`lean-lsp`, with or without `--mcp lean-lsp` (`NOT-HELD`, `mcp lean-lsp`: a
+Rocq role has no server). Without it, the `rocq compile` transcript is
+`NOT-HELD`, `tool Bash:rocq`.
 
 The two harness adapters are tested in step B on the captured transcripts
 of `tests/fixtures/cc-actor/` (its README lists what each one shows): each

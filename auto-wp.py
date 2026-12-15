@@ -2,6 +2,7 @@
 """auto-wp: bootstrap a formal-verification project for C (Frama-C/WP) or Rust (Creusot).
 
 Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
+                   [--model-language lean|rocq]
                    [--harness claude|opencode|copilot|none]
                    [--provers all|no-alt-ergo]
                    [--local-inference|--no-local-inference] [--no-byobu]
@@ -110,6 +111,17 @@ PROVER_SETS = ["all", "no-alt-ergo"]
 # in each crate's why3find.json, which `cargo creusot new` writes during the
 # campaign; its skills read `prover_set` and edit that file.
 C_PROVERS = {"all": "alt-ergo,z3", "no-alt-ergo": "z3,coq"}
+# --model-language (design/proove-with-rocq.md 2): the language of the
+# code-blind model of the cc driver, the `model_language` key of
+# config/auto-wp.json, written under cc only. A cc project without the key
+# (generated before the option) has a Lean model. The scripts and the
+# skills read the key; no template is copied conditionally.
+MODEL_LANGUAGES = ["lean", "rocq"]
+MODEL_LINE = {"rocq": "rocq (Rocq 9.2, standard library only)"}
+# Until Rocq sessions of the code-blind roles are captured (phase 4 of the
+# specification), a Rocq project says so, beyond the driver's own notice.
+ROCQ_EXPERIMENTAL = ("the Rocq model is experimental: no code-blind Rocq session "
+                     "has been captured yet.")
 # {{PROVERS_NOTE}} of the README, by language and prover set.
 PROVERS_STILL_INSTALLED = (
     " Alt-Ergo is still installed in the SDK: the option sets what the tools "
@@ -173,6 +185,17 @@ CC_NOTE = (
     "and when the corpus or the patched Frama-C is missing (`PREFLIGHT-HOLD`).")
 
 
+# Appended to CC_NOTE for --model-language rocq (proove-with-rocq.md 2.3).
+CC_ROCQ_NOTE = (
+    "**The model is written in Rocq** (`--model-language rocq`: Rocq 9.2, the\n"
+    "standard library only). `grub-analysis-formal/` is a Rocq development, with\n"
+    "`_RocqProject` and `theories/`, compiled file by file and checked with\n"
+    "`bin/cc-model-check.sh grub-analysis-formal` (build from the sources,\n"
+    "`Print Assumptions` on every `[thm]`, `rocqchk`). The model's language is\n"
+    "fixed for the project: a Lean model is another project. The Rocq model is\n"
+    "experimental: no code-blind Rocq session has been captured yet.")
+
+
 class AutoWpError(Exception):
     """A run-time error: reported on stderr, exit status 1."""
 
@@ -218,6 +241,11 @@ def parse_args(argv):
                         help="the target FIPS 140-3 security level; required "
                         "with --driver fips, refused otherwise (Ann. 7: the "
                         "level is chosen, never defaulted)")
+    parser.add_argument("--model-language", dest="model_language", choices=MODEL_LANGUAGES,
+                        default=None,
+                        help="with --driver cc: the language of the code-blind "
+                        "model, lean (the default) or rocq (Rocq 9.2, standard "
+                        "library only; experimental). Fixed for the project")
     parser.add_argument("--harness", choices=HARNESSES,
                         help="agent harness; asked interactively when omitted "
                         "and stdin is a terminal; none leaves "
@@ -255,6 +283,10 @@ def parse_args(argv):
         parser.error("--driver cc is only available with --c")
     if args.driver == "cc" and args.language is None:
         args.language = "c"
+    if args.model_language is not None and args.driver != "cc":
+        parser.error("--model-language is only valid with --driver cc")
+    if args.driver == "cc" and args.model_language is None:
+        args.model_language = "lean"
     # Local inference is a property of one harness, so it is only accepted
     # next to that harness spelled out: with --harness omitted the answer
     # would have to be validated after the harness question, and with another
@@ -325,7 +357,7 @@ class Run:
     """One invocation. Records what it creates so it can be rolled back."""
 
     def __init__(self, directory, language, harness, driver="rmf", level=None,
-                 byobu=True, local_inference=False, prover_set="all"):
+                 byobu=True, local_inference=False, prover_set="all", model_language=None):
         self.arg = directory
         self.target = Path(directory)
         self.language = language
@@ -334,6 +366,8 @@ class Run:
         self.harness = harness
         self.byobu = byobu
         self.prover_set = prover_set
+        # The model's language belongs to the cc driver only.
+        self.model_language = (model_language or "lean") if driver == "cc" else None
         # Only meaningful for the one harness it configures; a true value with
         # any other harness is a usage error caught in parse_args.
         self.local_inference = local_inference and harness == LOCAL_INFERENCE_HARNESS
@@ -397,6 +431,8 @@ class Run:
             manifest["provers"] = C_PROVERS[self.prover_set]
         if self.driver == "fips":
             manifest["fips_level"] = self.level
+        if self.driver == "cc":
+            manifest["model_language"] = self.model_language
         if self.harness == LOCAL_INFERENCE_HARNESS:
             manifest["local_inference"] = self.local_inference
         (config / "auto-wp.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -414,6 +450,10 @@ class Run:
             driver_line,
             *([f"  note:     {EXPERIMENTAL[self.driver]}"]
               if self.driver in EXPERIMENTAL else []),
+            # Only when it is not the default, so the default output is unchanged.
+            *([f"  model:    {MODEL_LINE[self.model_language]}",
+               f"  note:     {ROCQ_EXPERIMENTAL}"]
+              if self.model_language in MODEL_LINE else []),
             harness_line,
             # Only when it is not the default, so the default output is unchanged.
             *([f"  provers:  {self.prover_set}"
@@ -799,7 +839,8 @@ class Run:
             text = text.replace("{{FEEDBACK}}", "cc-feedback")
             text = text.replace("{{DRIVER_LINE}}",
                                 CC_DRIVER_LINE + " " + EXPERIMENTAL["cc"])
-            text = text.replace("{{CC_NOTE}}", "\n\n" + CC_NOTE)
+            text = text.replace("{{CC_NOTE}}", "\n\n" + CC_NOTE + (
+                "\n\n" + CC_ROCQ_NOTE if self.model_language == "rocq" else ""))
         elif self.driver == "fips":
             text = text.replace("{{DRIVER}}", "fips")
             text = text.replace("{{FEEDBACK}}", "fips-feedback")
@@ -911,6 +952,8 @@ class Run:
         summary = f"language {self.language}, driver {self.driver}"
         if self.driver == "fips":
             summary += f" level {self.level}"
+        if self.model_language == "rocq":
+            summary += ", model rocq"
         summary += f", harness {self.harness}"
         if self.local_inference:
             summary += " (local inference)"
@@ -982,7 +1025,7 @@ def main(argv=None):
         args = parse_args(argv)
         run = Run(args.directory, args.language, args.harness, args.driver, args.level,
                   byobu=args.byobu, local_inference=args.local_inference,
-                  prover_set=args.prover_set)
+                  prover_set=args.prover_set, model_language=args.model_language)
         run.execute()
         print("\n".join(run.out))
         for w in run.warnings:

@@ -1,0 +1,225 @@
+# Authoring and auditing the model `PREFIX-formal/` in Rocq
+
+Author B writes the model from two inputs only: the outline (`outline.json`)
+and the architectural intent (`architecture.md`). It never sees the code.
+
+This project's model is written in Rocq (`model_language` `rocq` of
+`config/auto-wp.json`): Rocq 9.2 with its standard library only, no
+MathComp, no other library. `design/proove-with-rocq.md` of auto-wp is the
+specification of what follows.
+
+## Layout
+
+A Rocq development, compiled file by file. No build system.
+
+```
+PREFIX-formal/
+├── _RocqProject            -Q theories <Root>, then the files in dependency order
+├── .gitignore              *.vo, *.glob, .*.aux
+├── theories/<Section>.v    one module per architecture section
+├── theories/Contracts/….v  one Contract value per outline function
+├── theories/Oddities.v     the oddities, collected and labelled
+├── README.md               the module map and the grade of every property
+├── IDEALIZATIONS.md        one home line per idealization
+└── AUDIT.md                written at promotion, never by Author B
+```
+
+- **`_RocqProject`** holds one option line, `-Q theories <Root>`, then one
+  `theories/….v` path per line, each after the files it requires. `<Root>`
+  is a capitalised name such as `ToyModel`. `theories/A/B.v` is the module
+  `<Root>.A.B`; a declaration `x` of it is `<Root>.A.B.x`, and inside an
+  inner `Module M`, `<Root>.A.B.M.x`. A `Section` adds nothing to a name.
+- **Nothing else.** No `Makefile`, `dune`, `dune-project`, `_CoqProject`,
+  `.ml` file or plugin, and no `.v` file outside `theories/`. The build
+  products of `rocq compile` (`X.vo`, `X.glob`, `.X.aux` beside `X.v`) are
+  not part of the model: they are in no digest, and the gate compiles from
+  the sources in an empty copy.
+- **Imports.** The `Require` sentences of a file are at its top, one per
+  line, in one of two exact forms:
+
+  ```coq
+  From Stdlib Require Import A B.C.
+  From <Root> Require Import D E.F.
+  ```
+
+  (`Export`, or neither, in place of `Import`). No `Load`, `Declare ML
+  Module`, `Redirect`, `Cd`, `Print Universes` to a file, no `Extraction`
+  of any form (`Extraction TestCompile` starts the OCaml compiler), no
+  `Unset Guard Checking`, `Unset Positivity Checking`, `Unset Universe
+  Checking` and no `bypass_check` attribute.
+- **`lia`, not `nia` or `psatz`, where it is enough.** `nia` and `psatz`
+  write a cache file (`.nia.cache`, `.csdp.cache`) in the directory the
+  compile runs in, which is the stage: a file there that was not staged
+  leaves the session unattested. `psatz` also needs the `csdp` program,
+  which is not installed.
+- **One module per section** of the architecture: typed models of its data
+  and state (a `Record` state, a step function, an inductive `reachable`),
+  and the invariants it states, proved where possible. Numbers are `nat`,
+  `N` or `Z`, with their ranges stated; no primitive integers, floats or
+  arrays, and no `Stdlib.Reals`.
+- **Contracts.** A record such as
+
+  ```coq
+  Record Contract := { name : string; pre : Prop; post : Prop }.
+  ```
+
+  (refined as the model needs), one value per key of `fun` in the outline,
+  collected in a list `allContracts`, transparent, with a count theorem:
+
+  ```coq
+  Theorem total_count : length allContracts = N.
+  Proof. reflexivity. Qed.
+  ```
+
+  where `N` is the number of entries of `fun` in your `outline.json`.
+- **Oddities.** Every oddity of the outline, as a labelled definition or
+  comment, so that step 3 can decide which are defects.
+- **One declaration per sentence** (no `Theorem a … with b …`), each keyword
+  at the start of its line, one record field per line. Inner modules
+  (`Module M.` … `End M.`, `Module Import`, `Module Export`, `Module Type`)
+  and sections may be used: a declaration of `M` is named `<Root>.A.B.M.x`,
+  and a section adds nothing to a name.
+
+## Grades
+
+`README.md` gives each property one grade:
+
+| Grade | Meaning |
+|---|---|
+| `[thm]` | Rocq proved it: a `Theorem`, `Lemma`, `Fact`, `Remark`, `Corollary`, `Proposition` or `Property` closed by `Qed` |
+| `[def]` | Rocq only states it (a `Definition`, `Fixpoint`, `Inductive`, `Record`, … the code may conform to) |
+| `[assumed]` | an abstract field that step 3 will assume of the code: a field of a `Record` or `Class` (preferred), a `Variable`, `Hypothesis` or `Context` of a `Section`, or a top-level `Parameter` named in `IDEALIZATIONS.md` |
+
+Only a `[thm]` may later be recorded as proved of the C. A `[thm]` is never
+stated with `Definition … Qed`, and never closed by `Defined`, `Admitted`
+or `Abort`. A definition that must compute (the list of contracts) ends with
+`.` after its body, or with `Defined`.
+
+## Idealizations
+
+An idealization is a property the model assumes of something it does not
+model (for example the security fields of an abstract cipher). Each has one
+home line in `IDEALIZATIONS.md`:
+
+```
+- I<n> — <name>: <statement>
+```
+
+and a **non-vacuity theorem** in the model: the assumed fields are
+satisfiable (an instance exists). An idealization may be carried into the
+Security Target as an environment assumption; it is never a proof about the
+TOE. Do not number or rename an existing idealization: its line is bound by
+digest to a human decision.
+
+In Rocq the home line names, in a code span, every `Parameter` or `Axiom`
+the idealization introduces (`crcOracle`). A **logical axiom** of the
+standard library is an idealization of the logic, and only one of these
+four, by its full name:
+
+```
+- I<n> — logical axiom: `Stdlib.Logic.Classical_Prop.classic`, <why the model needs it>
+```
+
+`Stdlib.Logic.Classical_Prop.classic`,
+`Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep`,
+`Stdlib.Logic.PropExtensionality.propositional_extensionality`,
+`Stdlib.Logic.ProofIrrelevance.proof_irrelevance`. It has no non-vacuity
+theorem, and a person decides it (`H3.<n>`).
+
+## Axioms
+
+No axiom is allowed by default. `Print Assumptions` on every `[thm]` prints
+`Closed under the global context`, or an `Axioms:` list whose every name is
+named in a home line of `IDEALIZATIONS.md`. An `Admitted` lemma is an axiom
+(and `rocqchk` lists it even when no theorem uses it); `admit` cannot end
+with `Qed`. No `Axiom`, `Parameter` or `Conjecture` outside an idealization.
+The gate is `bin/cc-model-check.sh PREFIX-formal`: the build from the
+sources, `Print Assumptions` on every `[thm]`, and `rocqchk`.
+
+## Working rules
+
+- Write files with the file tools (Write, Edit), not through the shell. The
+  shell is only for the commands your prompt lists: `rocq compile -Q
+  model/theories <Root> model/theories/<File>.v`, `rocq compile -Q
+  model/theories <Root> .tmp/<File>.v`, `rocq compile .tmp/<File>.v`, `rocq
+  dep -Q model/theories <Root> -sort …`, `rocqchk -silent -o -Q
+  model/theories <Root> …`, `rocq --version`, `rocq --help`. No other
+  command is allowed, a pipe or a redirection included, and no `coqc`: the
+  harness refuses most of them, and one that runs can be recorded as a
+  breach, and then the session's product is discarded.
+- A refusal concerns the one command that was refused. The commands of the
+  list still run after it: a build or a check is never skipped because
+  another command was refused.
+- There is no proof server. A goal is seen with `Show.` in a scratch copy
+  of the proof under `.tmp/`, ended with `Admitted.`; a library fact with
+  `Search`, `Check`, `Print`, `About`, `Locate` in a scratch file.
+- A file that prints axioms requires the model and holds its `Print
+  Assumptions` lines. It is a scratch file, not part of the model: it goes
+  to the stage's `.tmp/` (`.tmp/Check.v`) and is checked with `rocq compile
+  -Q model/theories <Root> .tmp/Check.v`. The author keeps it out of
+  `model/`, and the auditor writes nothing in `model/` but build products.
+- No tool deletes a file. A file of `model/` that is no longer needed is
+  emptied and required nowhere (and left in `_RocqProject`).
+- The files the launcher wrote for the session (`.prompt.md`, `.refs/`,
+  `.claude/`, `.opencode/`, `.mcp.json`, `opencode.json`, `.exit`) are
+  read, never written: a write to one is recorded as a breach.
+- The model needs no dependency: no package that is fetched, no library
+  but the standard library.
+- Stay inside the stage. Temporary files go to the stage's `.tmp/`. No
+  directory outside the stage is exempt, the Rocq toolchain's included
+  (`/opt/rocq`, `/usr`): a tool call that names a path there is recorded as
+  a breach. A library declaration is looked up with `Search`, `Check` or
+  `Print`.
+- `model/` in the stage may hold the model of record or your own work in
+  progress: continue it.
+- **`changes.txt`**, when present (a model change), lists, as computed by
+  the launcher, the outline keys whose entry differs from the outline of
+  record and the architecture headings whose section differs, and nothing
+  else. Update the model for those changes; keep the rest.
+
+## The auditor
+
+The model auditor is a different session that sees the inputs, the staged
+model as `model/` and, on an update, the model of record as `previous/`. It
+re-runs, itself:
+
+1. every file of `model/theories/`, compiled in the order of
+   `_RocqProject`: green;
+2. `Print Assumptions` on every `[thm]` of `README.md`: closed, or only the
+   idealizations;
+3. `rocqchk -silent -o` on every module: only the idealizations, and no
+   other list than `<none>`;
+4. the coverage counts: one contract per outline key (the count theorem
+   matches the outline), one module per architecture section;
+5. per idealization: one home line, and one non-vacuity theorem (a logical
+   axiom: one of the four, by its full name).
+
+Its body, `audit-body.md`, starts with exactly one of
+
+```
+Auditor: PASS
+Auditor: FAIL
+```
+
+on the first line, then one finding per line (each oracle re-run, its
+result, and every defect found).
+
+## `AUDIT.md`
+
+Written at promotion, never by Author B or the auditor: a `# ` heading line,
+a blank line, the seven head lines printed by `bin/cc-lint.sh --audit`
+
+```
+outline-sha256: <64 hex digits>
+architecture-sha256: <64 hex digits>
+model-sha256: <64 hex digits>
+actors: <model author id> <model auditor id>
+barrier: HELD | NOT-HELD | UNVERIFIED
+prompts: TEMPLATE | DIVERGED
+sandbox: yes | no
+records: clean | R-USERFILES | R-STAGE | R-USERFILES R-STAGE
+changed-modules: <paths of .v files> | - | ALL
+```
+
+a blank line, then the auditor's body, unchanged. The linter recomputes the
+head; any difference is a mismatch and the record is held or repaired.

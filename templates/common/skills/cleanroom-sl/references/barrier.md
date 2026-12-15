@@ -596,7 +596,7 @@ one. Otherwise:
    |---|---|
    | what is under the path the role writes its product to: `answer.md` (screener), `architecture.md` (intent author), `model/` (model author), `audit-body.md` (model auditor), `review.md` (intent reviewer, whose staged `architecture.md` is compared like any input) | it is the session's product. `collect` cannot tell the session's own file from one placed under the same name, and the product has gates of its own: its digest in the log, the auditor, and for `model/` the `instruction` line below. A model author's staged `model/` is its input and its product at once (`staged-model:` tells the two apart) |
    | `.tmp/`, `.exit`, `.exit.tmp` | the scratch directory the prompts name (`TMPDIR` of the session) and the exit status the launcher's wrapper writes |
-   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged | what an allowed `lake build` creates; a staged `lake-manifest.json` that changed is a difference |
+   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged; for the two Rocq roles, in their place, a build product (`X.vo`, `X.glob`, `.X.aux`, a regular file) beside its `X.v` under `model/theories/` or `previous/theories/`, and no Lake name | what an allowed `lake build` or `rocq compile` creates; a staged `lake-manifest.json` that changed is a difference |
 
    So a session that writes a file anywhere else (a note at the top of
    the stage, a file in an auditor's `model/` or `previous/`) is a
@@ -663,6 +663,118 @@ tools opened, not what a model already knew: for a public code base the
 code-blind actors are blind in context only (residual `R-BLIND`). With
 `sandbox: yes` it also attests that the file system of the session held no
 file of the project.
+
+### A Rocq model role
+
+When `model_language` of `config/auto-wp.json` is `rocq`
+(`auto-wp.py --model-language rocq`; absent, it is `lean`), the two model
+roles write and audit a Rocq 9.2 model (`model-authoring-rocq.md`). The
+barrier, the gate rules, the caps and the record are the same; what
+differs, all positive lists:
+
+- **Prompt, reference, skill.** `start` stages
+  `prompts/<role>-rocq.md`, `.refs/model-authoring-rocq.md` and the `rocq`
+  skill, read from the pin. A pin without them (a project generated before
+  the option) is `no-rocq-prompt`, exit 1, a message and never a hold.
+- **The model's language is the manifest's.** A model of record or a
+  `PREFIX-formal.next/` whose language is not `model_language` (a Rocq
+  model holds `_RocqProject`) is never staged: `model-language-mismatch`,
+  exit 1, a message and never a hold.
+- **The shell.** The log accepts these shapes, and no `lake` or `lean`
+  shape (a Lean shape in a Rocq session, and a Rocq shape in a Lean one, is
+  a breach):
+
+  ```
+  rocq --version|--help
+  rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
+  rocq compile -Q DIR/theories ROOT .tmp/FILE.v
+  rocq compile FILE.v
+  rocq dep -Q DIR/theories ROOT -sort FILE.v...
+  rocqchk -silent -o -Q DIR/theories ROOT MODULE...
+  ```
+
+  `DIR` is `model` or `previous`, `ROOT` a capitalised module root,
+  `FILE.v` and `PATH.v` relative paths without `..`, `MODULE` a dotted
+  module name, over the alphabet of the Lean shapes. `coqc`, `coqtop`,
+  `coqdep`, `coqchk` are refused (a workshop has the Coq 8.20.1 of
+  `frama-c-sdk` too), and so are `rocq makefile`, `make`, `dune`, `rocq
+  repl`, `rocq doc`, and `-R`, `-I`, `-l`, `-load-vernac-source`,
+  `-init-file`, `-o` or a second `-Q`. `SHELL` of the launch table is
+  `"Bash(rocq --version)" "Bash(rocq --help)"`, then `"Bash(<prefix>:*)"`
+  for `rocq compile`, `rocq dep` and `rocqchk`; the `opencode.json` of the
+  role allows the same. The output plumbing and the read-only commands wrap
+  a Rocq shape as they wrap a Lean one.
+- **No server.** `.mcp.json` is `{"mcpServers": {}}`, no `mcp__` entry is
+  allowed, `opencode.json` has no `mcp` key, and `collect` passes no
+  `--mcp`: a call of any server is an `mcp` breach.
+- **The sandbox.** In place of the Lean toolchain: `rocq` and `rocqchk`,
+  the opam switch that holds them (the directory two levels above the
+  binary, which holds `lib/coq`) bound read-only, and every symbolic link
+  among the ancestors of the name `PATH` gives recreated (the `rocq` SDK
+  builds its switch at `/opt/rocq`, a link to the SDK, and `rocq -where`
+  names `/opt/rocq/opam/rocq/lib/coq`). No `ELAN_HOME`. No variable
+  reaches the session that would make Rocq load a library no record names
+  (`ROCQPATH`, `COQPATH`, `ROCQLIB`, `COQLIB`, `COQCORELIB`,
+  `ROCQRUNTIMELIB`, `OCAMLPATH`, `OCAMLFIND_CONF`, `CAMLLIB`, `OCAMLLIB`,
+  `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_DATA_DIRS`): the environment is
+  built from nothing. The probe of a Rocq role also compiles, inside the
+  sandbox, the lemma of the SDK's health check and expects `Closed under
+  the global context`; without it the sandbox is `sandbox: no (<reason>)`.
+  Verified in a workshop on 2026-12-15 (bubblewrap 0.9.0, Rocq 9.2.0): the
+  probe passes, and a file that `Load`s a file outside the stage reads it
+  without the sandbox and does not find it in it. With that environment
+  (no `XDG_DATA_DIRS`) a compile in the sandbox looks for libraries in the
+  switch's `user-contrib` and `share/coq` and in `$HOME/.local/share/coq`
+  (an empty `HOME` in memory), and not in `/usr/share/coq` or
+  `/usr/local/share/coq` (seen with `strace`); a `XDG_DATA_DIRS` would add
+  `<dir>/coq` for each of its directories, which is why it is never passed.
+- **Without the sandbox** Rocq loads its start-up files under `HOME`:
+  `~/.config/coq/coqrc`, `~/.config/coq/coqrc.9.2`, `~/.coqrc`,
+  `~/.coqrc.9.2` (an rcfile that `rocq compile` loads: seen) and
+  `~/.local/share/coq` (a library directory on the load path). They are
+  recorded like the user files of the harness (`user-file:`, cap
+  `R-USERFILES`).
+- **What a compile runs.** Seen on Rocq 9.2.0 in a workshop on 2026-12-15
+  (`strace` of `rocq compile`; the rows of
+  `test_T22_rocq_compile_time_code_in_the_sandbox`), and not read from the
+  reference manual:
+
+  | Command | What it does | In the sandbox |
+  |---|---|---|
+  | `Load "<path>"` | reads a file as vernacular | a path outside the stage is not found |
+  | `Redirect "<path>" …`, `Print Universes "<path>"`, `Extraction "<path>" …` | write a file | a path outside the stage is not written |
+  | `Separate Extraction`, `Extraction Library` | write `.ml` files in the directory of the compile | in the stage: a difference at `collect` |
+  | `Extraction TestCompile` | **starts a process**: the switch's `ocamlfind ocamlc` compiles the extracted text in `TMPDIR` (the code is compiled, not run) | runs in the sandbox, with what it shows |
+  | `Declare ML Module "<package>"` | loads an OCaml library and runs its initialisation, found by findlib in the switch or in a directory of `OCAMLPATH` (a library put there ran a process: seen) | the switch only: no session, and not `bin/cc-model-check.sh`, gets `OCAMLPATH`, and no shape adds a directory (`-I` is refused) |
+  | `psatz` | looks for the `csdp` program on `PATH` and would start it (through the switch's `csdpcert`); writes `.csdp.cache` in the directory of the compile | `csdp` is not installed: the tactic fails |
+  | `nia` | writes `.nia.cache` in the directory of the compile | in the stage: a difference at `collect` |
+  | `native_compute` | falls back to `vm_compute` (disabled when the switch was built): no compiler | — |
+  | `Drop` | refused by `rocq compile` (a syntax error) | — |
+  | `Timeout` | bounds the time of a command; runs nothing | — |
+
+  No command was seen to open a connection. So the rule is that of Lean: a
+  model role without the sandbox is `UNVERIFIED` at best, `cap:
+  R-SANDBOX`, never relaxed for Rocq (decision D10 of
+  `design/proove-with-rocq.md`). The prompts forbid every command of the
+  table but the tactics, and say that `nia` and `psatz` leave a file in
+  the stage.
+- **The stage.** The build products of `rocq compile` (`X.vo`, `X.glob`,
+  `.X.aux`, regular files beside `X.v`) under `model/theories/` and
+  `previous/theories/` are the session's own, in place of `.lake/` and
+  `lake-manifest.json`, which are differences for a Rocq role; a `.vo`
+  with no source beside it, or a product elsewhere, is a difference. In a
+  project whose model is in Rocq no build product is ever staged, copied
+  out or counted in a digest; in a Lean project the same names are
+  ordinary files.
+- **The record.** The launch record holds `model-language: rocq` and
+  `model-tool: <the line of bin/cc-model-check.sh --identity>`; the barrier
+  log holds `model-language: rocq` after `sandbox:`. A Lean session's
+  record and log have neither line, so they keep their text.
+- **Not captured yet.** No Rocq session has been captured
+  (`tests/fixtures/cc-actor-workshop-rocq/`, a maintainer action): what
+  `dontAsk` does with `coqc`, `make` or `ls`, the events of a long `rocq
+  compile`, and the files a session writes are expected from the Lean
+  captures, not observed.
 
 ## A breach is a gate
 
@@ -842,7 +954,8 @@ starts again at step 2.
 3. When `PREFIX-acsl/catalogue.tsv` exists: with `ALL`, set every row to
    `OPEN` with `phi` `-`; with a list, do so for the rows whose `module` is
    in the list; with `-`, change no status. Then, for every row, find the
-   `.lean` file that declares its theorem (rule C-V1 says how): rewrite the
+   file of the model that declares its theorem (a `.lean` file, or a `.v`
+   file under `theories/` of a Rocq model; rule C-V1 says how): rewrite the
    `module` cell when it differs, and delete the row when no file declares
    it.
 4. In `DECISIONS.md`, add the `H3.<n>` row of each new idealization, and
@@ -1374,7 +1487,7 @@ barrier: HELD | NOT-HELD | UNVERIFIED
 prompts: TEMPLATE | DIVERGED
 sandbox: yes | no
 records: clean | R-USERFILES | R-STAGE | R-USERFILES R-STAGE
-changed-modules: <paths of .lean files, space-separated> | - | ALL
+changed-modules: <paths of .lean files (.v files of a Rocq model), space-separated> | - | ALL
 ```
 
 The first two digests are those of the files Author B was given;

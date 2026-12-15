@@ -1,23 +1,23 @@
 ---
-name: lean-acsl-monitoring
+name: model-acsl-monitoring
 description: >-
   The whole-code-base enforcement loop of the cleanroom (step 3), only in a project generated with
-  `--driver cc`. It drives `lean-acsl-sl` over every translation unit of the scope, leaf first, so
-  that Frama-C/WP proves the pristine C enforces the code-blind Lean model PREFIX-formal/. It is
-  `frama-c-monitoring` with a two-lever delta: the mission and completeness reference are the Lean
-  model, and Gate Φ (fidelity of the ACSL to the Lean) is a fifth per-unit gate. It keeps two
+  `--driver cc`. It drives `model-acsl-sl` over every translation unit of the scope, leaf first, so
+  that Frama-C/WP proves the pristine C enforces the code-blind model PREFIX-formal/ (Lean or
+  Rocq). It is `frama-c-monitoring` with a two-lever delta: the mission and completeness reference
+  are the model, and Gate Φ (fidelity of the ACSL to the model) is a fifth per-unit gate. It keeps two
   ledgers beside verdicts.tsv in PREFIX-acsl/: catalogue.tsv (one row per targeted property) and
   tcb.tsv (the trusted base), receives the gap documents the CC evaluation addresses to it, and is
   DONE only when bin/cc-lint.sh --overlay, bin/cc-baseline-verify.sh and bin/framac-identity.sh all
   exit 0 and no open gap is addressed to it. Run by phase 3 of /cc and stage 1 of /time-loop.
 ---
 
-# lean-acsl-monitoring — the code base against the Lean model
+# model-acsl-monitoring — the code base against the model
 
 **Base.** This skill *is* `frama-c-monitoring` with the delta below. **Load and follow
 `config/skills/frama-c-monitoring/SKILL.md` for all unchanged machinery**: the Phase-0
 architectural audit, the file and dependency graph, leaf-first scheduling with ensures
-propagation, unsupervised per-unit `framac-sl` runs (here `lean-acsl-sl`), the four base gates
+propagation, unsupervised per-unit `framac-sl` runs (here `model-acsl-sl`), the four base gates
 (faithfulness, Gate B, non-vacuity, completeness), the prover-escalation soundness audit, the
 routing of tooling gaps and bugs, pure WP with **no EVA**, and capitalization. The onboarding
 (the real build, the preprocessing context, the overlay scaffold) is `frama-c-launch`'s.
@@ -78,7 +78,7 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
 ## Lever 2 — Gate Φ, the fifth per-unit gate
 
 Beside faithfulness, Gate B, non-vacuity and completeness, each unit passes **Gate Φ**
-(`config/skills/lean-acsl-sl/SKILL.md`): the fidelity auditor, disjoint from the spec author,
+(`config/skills/model-acsl-sl/SKILL.md`): the fidelity auditor, disjoint from the spec author,
 checks the transcription mechanically (`phi` `CHECKED`), and a human accepts it through decision
 `H5` (`phi` `ACCEPTED`). The Phase-0 audit copies the Gate Φ canary and the trusted-base check
 from `references/scripts/` (`phi-canary.py`, `tcb-check.py`) into `PREFIX-acsl/scripts/`, replacing
@@ -95,7 +95,7 @@ the canary's placeholder cases with the TOE's own; both are run before a unit cl
    `PREFIX-cc7/repro/tool-identity.txt`.
 2. **Baseline.** `bin/cc-baseline-verify.sh PREFIX` exits 0.
 3. **Gap intake.** List the open gap documents under `PREFIX-cc7/gaps/` whose
-   `**Addressed to:**` is `lean-acsl-monitoring`, and turn each into work:
+   `**Addressed to:**` is `model-acsl-monitoring`, and turn each into work:
    - `**Wants:** proof`: set the catalogue rows the finding concerns to `OPEN`, or add rows, with
      the gap document's path as `evidence`; work them like any `OPEN` row.
    - `**Wants:** document evidence/<CLASS>/<file>`: the developer of record, an actor of this loop,
@@ -105,7 +105,7 @@ the canary's placeholder cases with the TOE's own; both are run before a unit cl
    - When the work is done, write `**Status:** CLOSED` and `**Closed by:** …` (catalogue ids, or the
      path of the evidence file) in the document. Only the evaluator sets the register row of
      `GAPS.tsv` to `CLOSED`, after its own re-run.
-4. **Work** the `OPEN` rows, `[thm]` first, leaf first, each unit through `lean-acsl-sl`. A
+4. **Work** the `OPEN` rows, `[thm]` first, leaf first, each unit through `model-acsl-sl`. A
    delivered verdict is recorded in `verdicts.tsv` **and** in the catalogue rows it concerns before
    the cycle ends.
 5. **Model changes.** A finding that needs a change of the model, the outline or the architecture is

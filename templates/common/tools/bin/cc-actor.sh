@@ -41,10 +41,22 @@
 # the `harness` key of config/auto-wp.json; copilot and none have no fresh
 # context (exit 1).
 #
-# The shell of the two Lean roles is opened only for the command shapes that
-# bin/cc-lint.sh --barrier-log accepts (barrier.md, *The record*):
+# The shell of the two model roles is opened only for the command shapes that
+# bin/cc-lint.sh --barrier-log accepts (barrier.md, *The record*). For a Lean
+# model (`model_language` of config/auto-wp.json is lean, or absent):
 #     lake --version|--help | lean --version|--help | lean FILE.lean
 #     lake [-d model|previous] build [TARGET]... | lake [-d model|previous] env lean FILE.lean
+# For a Rocq model (design/proove-with-rocq.md 4.2):
+#     rocq --version|--help | rocq compile -Q DIR/theories ROOT DIR/theories/PATH.v
+#     rocq compile -Q DIR/theories ROOT .tmp/FILE.v | rocq compile FILE.v
+#     rocq dep -Q DIR/theories ROOT -sort FILE.v... | rocqchk -silent -o -Q DIR/theories ROOT MODULE...
+# A Rocq model role gets the `-rocq` prompt and model-authoring-rocq.md from
+# the pin (no-rocq-prompt, exit 1, when the pin has none), the `rocq` skill,
+# no MCP server, `rocq` and `rocqchk` in its sandbox (the opam switch, read
+# only, and the links of the path PATH gives, such as /opt/rocq), and the
+# launch record lines `model-language: rocq` and `model-tool: <identity>`. A
+# model of the other language than the manifest's is never staged
+# (model-language-mismatch, exit 1).
 # SHELL_PREFIXES below is the nearest the two harnesses can express: prefixes,
 # so they also admit what the log then reports as a breach. Under claude the
 # two Lean roles run with --permission-mode dontAsk (decided by the user on
@@ -95,7 +107,9 @@
 # changed or is gone, and a file that start did not stage, are differences,
 # except under the path the role writes its product to (STAGE_OWN) and for
 # what the launcher and an allowed build write (.tmp/, .exit, the .lake/ and
-# lake-manifest.json of model/ and previous/ for a Lean role). On a
+# lake-manifest.json of model/ and previous/ for a Lean role; for a Rocq
+# role the build products beside a source under model/theories/ and
+# previous/theories/, and no Lake name). On a
 # difference a HELD log becomes UNVERIFIED and the launch record gets a
 # `stage-changed:` line that names the files, since the session may have
 # read something else than what was recorded. That line caps the cleanroom
@@ -134,7 +148,7 @@ exec "$PY" - "$@" <<'PYACTOR'
 import datetime, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer")
-LEAN_ROLES = ("model-author", "model-auditor")
+MODEL_ROLES = ("model-author", "model-auditor")
 PRODUCT = {"screener": "outline", "intent-author": "architecture", "model-author": "model",
            "model-auditor": "audit", "intent-reviewer": "review"}
 REFS = {"screener": ["outline-format.md"], "intent-author": ["architecture-outline.md"],
@@ -151,6 +165,12 @@ SHELL_EXACT = ["lake --version", "lean --version", "lake --help", "lean --help",
                "lake -d previous build"]
 SHELL_PREFIXES = ["lake build", "lake env lean", "lake -d model build", "lake -d model env lean",
                   "lake -d previous build", "lake -d previous env lean", "lean"]
+# The same for a Rocq model role (design/proove-with-rocq.md 4.2): `coqc` is
+# not opened, so that only the Rocq 9.2 binaries answer (a workshop also has
+# the Coq 8.20.1 of frama-c-sdk).
+ROCQ_SHELL_EXACT = ["rocq --version", "rocq --help"]
+ROCQ_SHELL_PREFIXES = ["rocq compile", "rocq dep", "rocqchk"]
+SHELL = {"lean": (SHELL_EXACT, SHELL_PREFIXES), "rocq": (ROCQ_SHELL_EXACT, ROCQ_SHELL_PREFIXES)}
 # A stage under one of these would be handed instructions no call shows.
 INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".opencode", "opencode.json")
 # The instruction and settings files of the user's account, relative to
@@ -220,6 +240,21 @@ OPENCODE_DB = ".local/share/opencode/opencode.db"
 OPENCODE_TABLES = ("account", "account_state", "control_account", "credential", "migration")
 # The programs a session starts by name, besides those of /usr.
 LEAN_PROGRAMS = ("lake", "lean", "elan", "lean-lsp-mcp")
+ROCQ_PROGRAMS = ("rocq", "rocqchk")
+# Never passed to a session (session_env builds its environment from
+# nothing): each would make Rocq load a library or a file no record names.
+ROCQ_NEVER_PASSED = ("ROCQPATH", "COQPATH", "ROCQLIB", "COQLIB", "COQCORELIB", "ROCQRUNTIMELIB",
+                     "OCAMLPATH", "OCAMLFIND_CONF", "CAMLLIB", "OCAMLLIB", "XDG_CONFIG_HOME",
+                     "XDG_DATA_HOME", "XDG_DATA_DIRS")
+# The start-up files of Rocq 9.2 under HOME (an strace of `rocq compile` in a
+# workshop, 2026-12-15): the rcfile, which `rocq compile` loads, and the
+# user library directory it adds to the load path. Without the sandbox a
+# Rocq model role loads them: they are recorded like USER_FILES.
+ROCQ_USER_FILES = (".config/coq/coqrc", ".config/coq/coqrc.9.2", ".coqrc", ".coqrc.9.2", ".local/share/coq")
+# The probe of a Rocq model role compiles this in the sandbox (the lemma of
+# the rocq SDK's health check) and expects the closed line.
+ROCQ_PROBE = ("From Stdlib Require Import Arith.\nLemma cc_probe (n : nat) : n + 0 = n.\n"
+              "Proof. now rewrite Nat.add_0_r. Qed.\nPrint Assumptions cc_probe.\n")
 
 def die(msg, code=1):
     print(f"cc-actor: {msg}", file=sys.stderr)
@@ -242,13 +277,29 @@ def sha_file(p):
             h.update(c)
     return h.hexdigest()
 
+# The files `rocq compile` writes beside a source X.v: X.vo, X.glob, .X.aux
+# (Rocq 9.2). Such a name is a build product only beside its X.v and only in
+# a project whose model is in Rocq; a build product is in no digest, never
+# staged and never copied out of a stage (design/proove-with-rocq.md 3.2).
+# The same rule is in bin/cc-lint.sh.
+ROCQ_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
+
+def build_product(name, names):
+    m = ROCQ_PRODUCT.match(name)
+    return bool(m) and f"{m.group('a') or m.group('b')}.v" in names
+
 def sha_dir(d):
+    """The digest of a directory, as bin/cc-lint.sh computes it: build
+    products are left out only when the project's model is in Rocq; in a
+    Lean project an X.glob beside an X.v counts like any file."""
     rels = []
+    rocq = model_language() == "rocq"
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if x != ".lake"]
+        names = set(files)
         for n in files:
             p = os.path.join(root, n)
-            if os.path.isfile(p) and not os.path.islink(p):
+            if os.path.isfile(p) and not os.path.islink(p) and not (rocq and build_product(n, names)):
                 r = os.path.relpath(p, d)
                 if r != "AUDIT.md":
                     rels.append(r)
@@ -281,7 +332,7 @@ def claude_json_counts(path, stage):
     except (OSError, ValueError):
         return True
 
-def user_files(home, h, stage):
+def user_files(home, h, stage, extra=()):
     """(digest or `none`, [(sha256, name)]) of the USER_FILES of harness `h`
     that exist under `home`. The digest is the sha256 of one
     `<sha256>  <name>` line each, in the order of USER_FILES."""
@@ -304,7 +355,7 @@ def user_files(home, h, stage):
         rows.sort(key=lambda s: s.encode("utf-8", "surrogateescape"))
         return hashlib.sha256("".join(rows).encode("utf-8", "surrogateescape")).hexdigest() if rows else None
     found = []
-    for n in USER_FILES.get(h, ()):
+    for n in USER_FILES.get(h, ()) + tuple(extra):
         try:
             d = one(os.path.join(home, n)) if home else None
             if d and n == CLAUDE_JSON and not claude_json_counts(os.path.join(home, n), stage):
@@ -371,13 +422,29 @@ def stage_changes(role, stage, staged):
     start staged: a staged file that changed or is gone, and a file start
     did not stage. Not compared: what is under the path the role writes its
     product to, what the launcher writes, and what an allowed build creates
-    in model/ and previous/ (.lake/, and lake-manifest.json when it was not
-    staged)."""
+    in model/ and previous/. For a Lean model role that is .lake/, and
+    lake-manifest.json when it was not staged; for a Rocq model role it is
+    the build products of a source (X.vo, X.glob, .X.aux beside X.v, regular
+    files) under model/theories/ and previous/theories/ only, and no Lake
+    name (design/proove-with-rocq.md 3.2, 4.7)."""
     own = STAGE_OWN[role]
     mine = lambda n: n == own or n.startswith(own + "/")
-    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if role in LEAN_ROLES else ())
-    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if role in LEAN_ROLES else set()
+    rocq = rocq_role(role)
+    lake = role in MODEL_ROLES and not rocq
+    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if lake else ())
+    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if lake else set()
     current = stage_listing(stage, skip)
+    if rocq:
+        # What an allowed `rocq compile` writes beside a source of
+        # model/theories/ or previous/theories/ (never staged: copy_tree
+        # leaves build products out).
+        def product(n):
+            d, b = os.path.split(n)
+            under = any(d == f"{x}/theories" or d.startswith(f"{x}/theories/") for x in LAKE_DIRS)
+            regular = not current[n].startswith("link:") and current[n] not in ("special", "unreadable")
+            return under and regular and build_product(b, {os.path.basename(x) for x in current
+                                                           if os.path.dirname(x) == d})
+        built = {n for n in current if n not in staged and product(n)}
     changed = [n for n in sorted(staged) if not mine(n) and current.get(n) != staged[n]]
     changed += [n for n in sorted(current) if n not in staged and not mine(n) and n not in built]
     return changed
@@ -434,6 +501,17 @@ def read_launch(p, actor):
         if m:
             rec.setdefault(m.group(1), m.group(2))
     return rec
+
+def model_language():
+    """`model_language` of config/auto-wp.json; lean when absent."""
+    try:
+        v = json.load(open("config/auto-wp.json")).get("model_language")
+    except (OSError, ValueError, AttributeError):
+        return "lean"
+    return v if isinstance(v, str) and v else "lean"
+
+def rocq_role(role):
+    return role in MODEL_ROLES and model_language() == "rocq"
 
 def harness():
     try:
@@ -522,10 +600,13 @@ def uncollected(p, role):
     return None
 
 def copy_tree(src, dst):
-    """Regular files only, as the digest counts them: no .lake/, no AUDIT.md
-    at the top, no symbolic link (a link would be followed out of the tree)."""
+    """Regular files only, as the digest counts them: no .lake/, no build
+    product of a Rocq source when the model is in Rocq, no AUDIT.md at the
+    top, no symbolic link (a link would be followed out of the tree)."""
+    rocq = model_language() == "rocq"
     def ignore(d, names):
-        out = {n for n in names if n == ".lake" or os.path.islink(os.path.join(d, n))}
+        out = {n for n in names if n == ".lake" or os.path.islink(os.path.join(d, n))
+               or (rocq and build_product(n, set(names)))}
         if os.path.abspath(d) == os.path.abspath(src) and "AUDIT.md" in names:
             out.add("AUDIT.md")
         return out
@@ -552,7 +633,14 @@ def stage_model(src, dst, why):
     """Copy a model into the stage and check the copy, not the source: its
     digest must be the product-sha256 of a collected model author's log.
     A model that holds an instruction file of a harness is refused, never
-    copied without it: the copy would not be the model that was logged."""
+    copied without it: the copy would not be the model that was logged. A
+    model of the other language than the manifest's is refused too
+    (model-language-mismatch)."""
+    lang = model_language()
+    if os.path.isfile(os.path.join(src, "_RocqProject")) != (lang == "rocq"):
+        raise SystemExit(f"model-language-mismatch: {src}/ is {'not ' if lang == 'rocq' else ''}a Rocq model "
+                         f"(it {'lacks' if lang == 'rocq' else 'holds'} _RocqProject) while config/auto-wp.json "
+                         f"says model_language {lang}: not staged as {why}")
     held = instruction_paths(src)
     if held:
         raise SystemExit(f"{src}/ holds {held[0]}, a file a harness loads as instructions: "
@@ -654,7 +742,7 @@ def home_files(h, home, env):
             raise NoSandbox(f"the credentials of ~/{OPENCODE_DB} cannot be copied ({type(e).__name__})")
     return out
 
-def program_files(name, visible, forbidden, binds, links, depth=0):
+def program_files(name, visible, forbidden, binds, links, depth=0, ancestors=False):
     """Make the program `name` of PATH start inside the sandbox: add to
     `binds` the directory or file that holds it, and to `links` every
     symbolic link on the way to it that the sandbox would lack. Returns the
@@ -672,6 +760,8 @@ def program_files(name, visible, forbidden, binds, links, depth=0):
             root = top                                           # elan's home, by bin/elan
         elif os.path.isfile(os.path.join(top, "pyvenv.cfg")):
             root = top                                           # a Python virtual environment
+        elif ancestors and os.path.isdir(os.path.join(top, "lib", "coq")):
+            root = top                                           # the opam switch of Rocq
         elif "/node_modules/" in real:
             root = real[:real.index("/node_modules/")] + "/node_modules"
         else:
@@ -699,6 +789,16 @@ def program_files(name, visible, forbidden, binds, links, depth=0):
             links.append((real, p))
         p = os.path.normpath(os.path.join(os.path.dirname(p), os.readlink(p)))
         seen += 1
+    # A Rocq program: also every link among the ancestors of the name PATH
+    # gives. The switch of the rocq SDK is built at /opt/rocq, a link to the
+    # SDK, and its compiled-in paths name /opt/rocq (`rocq -where`).
+    if ancestors:
+        q = os.path.dirname(w)
+        while q not in ("/", ""):
+            if os.path.islink(q) and not inside(q, visible + binds) and \
+                    (os.path.realpath(q), q) not in links:
+                links.append((os.path.realpath(q), q))
+            q = os.path.dirname(q)
     # A script: its interpreter too.
     try:
         with open(real, "rb") as f:
@@ -761,8 +861,10 @@ def sandbox_plan(h, role, stage, env):
     # nor a directory that holds either. A program below the home is fine.
     forbidden = [os.path.realpath(home), root, os.path.realpath(stage)]
     binds, links, programs = [], [], []
-    for name in (h,) + (LEAN_PROGRAMS if role in LEAN_ROLES else ()):
-        if program_files(name, visible, forbidden, binds, links):
+    rocq = rocq_role(role)
+    tools = (ROCQ_PROGRAMS if rocq else LEAN_PROGRAMS) if role in MODEL_ROLES else ()
+    for name in (h,) + tools:
+        if program_files(name, visible, forbidden, binds, links, ancestors=rocq and name in ROCQ_PROGRAMS):
             programs.append(name)
     binds = sorted(set(binds))
     binds = [b for b in binds if not inside(b, [x for x in binds if x != b])]
@@ -775,7 +877,7 @@ def sandbox_plan(h, role, stage, env):
     # mounts above) is read-only too.
     args += ["--bind", stage, stage, "--remount-ro", "/", "--chdir", stage]
     elan = [b for b in binds if os.path.isdir(os.path.join(b, "toolchains"))]
-    if elan and "ELAN_HOME" not in env:
+    if elan and "ELAN_HOME" not in env and not rocq:
         args += ["--setenv", "ELAN_HOME", elan[0]]
     record = [f"sandbox-ro: {' '.join(ro + binds)}",
               f"sandbox-home: tmpfs {home}"] + (record or ["home-file: none"])
@@ -834,6 +936,18 @@ def sandbox(h, role, stage, env):
     r = run(cmd + ["sh", "-c", check, "sh"] + programs, fds)
     if r.returncode != 0:
         raise NoSandbox("bwrap cannot build the sandbox: " + (plain_reason(r.stderr) or f"exit {r.returncode}"))
+    if rocq_role(role):
+        # The probe of a Rocq model role compiles, in the sandbox, the lemma
+        # of the SDK's health check: Rocq must find its library there.
+        if "rocq" not in programs:
+            raise NoSandbox("rocq is not installed")
+        cmd, fds = sandbox_command(bwrap, args, files)
+        probe = ('printf "%s" "$1" > .tmp/CcProbe.v && rocq compile .tmp/CcProbe.v; s=$?; '
+                 'rm -f .tmp/CcProbe.v .tmp/CcProbe.vo .tmp/CcProbe.glob .tmp/.CcProbe.aux; exit $s')
+        r = run(cmd + ["sh", "-c", probe, "sh", ROCQ_PROBE], fds)
+        if r.returncode != 0 or "Closed under the global context" not in r.stdout:
+            raise NoSandbox("rocq cannot compile in the sandbox: " + (plain_reason(r.stderr or r.stdout)
+                                                                     or f"exit {r.returncode}"))
     v = run([bwrap, "--version"])
     version = plain_reason(v.stdout).replace("bubblewrap ", "") if v.returncode == 0 else "?"
     return bwrap, args, files, [f"sandbox-bwrap: {bwrap} {version or '?'}"] + record
@@ -842,7 +956,7 @@ def session_env(h, role, stage):
     env = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "USER") if k in os.environ}
     env["TMPDIR"] = os.path.join(stage, ".tmp")
     env.update({k: v for k, v in os.environ.items() if k.startswith(PROVIDERS)})
-    if role in LEAN_ROLES and os.environ.get("ELAN_HOME"):
+    if role in MODEL_ROLES and not rocq_role(role) and os.environ.get("ELAN_HOME"):
         # Where elan keeps its toolchains, when that is not ~/.elan.
         env["ELAN_HOME"] = os.environ["ELAN_HOME"]
     if h == "claude":
@@ -924,6 +1038,18 @@ def start(args):
         die(f"no-review-prompt: the skill pin {commit[:12]} holds no prompt for {role}: no "
             "intent review can be started in this project. The review is optional: a person "
             "may approve the architecture without one")
+    lang = model_language() if role in MODEL_ROLES else None
+    if lang not in (None, "lean", "rocq"):
+        die(f"config/auto-wp.json: model_language is {lang!r}, not lean or rocq")
+    rocq = lang == "rocq"
+    prompt_name = f"{role}-rocq.md" if rocq else f"{role}.md"
+    refs = ["model-authoring-rocq.md"] if rocq else REFS[role]
+    if rocq and any(git("cat-file", "-e", f"{commit}:{SKILL}/references/{x}").returncode != 0
+                    for x in (f"prompts/{prompt_name}",) + tuple(refs)):
+        # A project generated before the option: its pin holds the Lean
+        # prompts only, and no prompt is ever read from the working copy.
+        die(f"no-rocq-prompt: the skill pin {commit[:12]} holds no Rocq prompt for {role}: no Rocq "
+            "model session can be started in this project")
     busy = uncollected(p, role)
     if busy:
         die(f"{busy} is not collected yet: run bin/cc-actor.sh status/collect {busy} {prefix}")
@@ -1016,7 +1142,7 @@ def start(args):
                 found = [l for l in g.stdout.split("\n") if l.startswith(("FAIL C-B1", "FAIL C-B2"))]
                 if found:
                     stage_file("lint-findings.txt", "\n".join(found) + "\n")
-        if role in LEAN_ROLES:
+        if role in MODEL_ROLES:
             for src, name in ((outline_src, "outline.json"), (arch_src, "architecture.md")):
                 if not os.path.isfile(src):
                     raise SystemExit(f"no {src}")
@@ -1057,33 +1183,36 @@ def start(args):
                     stage_model(p.formal, os.path.join(stage, "previous"), "previous/")
                     if not record_author(p):
                         raise SystemExit(f"{p.formal}/ changed while it was staged")
-        for ref in REFS[role]:
+        for ref in refs:
             stage_file(f".refs/{ref}", show(commit, f"{SKILL}/references/{ref}"))
-        if role in LEAN_ROLES:
-            r = git("ls-tree", "-r", "--name-only", commit, "config/skills/lean")
-            base = ".claude/skills/lean" if h == "claude" else ".opencode/skills/lean"
+        if role in MODEL_ROLES:
+            sk = "rocq" if rocq else "lean"
+            r = git("ls-tree", "-r", "--name-only", commit, f"config/skills/{sk}")
+            base = f".claude/skills/{sk}" if h == "claude" else f".opencode/skills/{sk}"
             for f in r.stdout.decode().split("\n"):
                 if f:
-                    stage_file(os.path.join(base, os.path.relpath(f, "config/skills/lean")), show(commit, f))
-        lsp = shutil.which("lean-lsp-mcp") is not None
-        if h == "claude" and role in LEAN_ROLES:
+                    stage_file(os.path.join(base, os.path.relpath(f, f"config/skills/{sk}")), show(commit, f))
+        # A Rocq model role has no MCP server (design/proove-with-rocq.md 4.5).
+        lsp = shutil.which("lean-lsp-mcp") is not None and not rocq
+        if h == "claude" and role in MODEL_ROLES:
             servers = {"lean-lsp": {"command": "lean-lsp-mcp", "args": []}} if lsp else {}
             stage_file(".mcp.json", json.dumps({"mcpServers": servers}) + "\n")
         if h == "opencode":
             perm = {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
                     "subagent": "deny", "question": "deny", "experimental_image_generate": "deny"}
             conf = {}
-            if role in LEAN_ROLES:
+            if role in MODEL_ROLES:
+                exact, prefixes = SHELL[lang]
                 perm["shell"] = {"*": "deny"}
-                perm["shell"].update({c: "allow" for c in SHELL_EXACT})
-                perm["shell"].update({f"{c} *": "allow" for c in SHELL_PREFIXES})
+                perm["shell"].update({c: "allow" for c in exact})
+                perm["shell"].update({f"{c} *": "allow" for c in prefixes})
                 if lsp:
                     conf["mcp"] = {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}}
             else:
                 perm["shell"] = "deny"
             conf["permission"] = perm
             stage_file("opencode.json", json.dumps(conf, indent=1) + "\n")
-        prompt = show(commit, f"{SKILL}/references/prompts/{role}.md").decode().replace("{{STAGE}}", stage)
+        prompt = show(commit, f"{SKILL}/references/prompts/{prompt_name}").decode().replace("{{STAGE}}", stage)
         stage_file(".prompt.md", prompt)
         os.makedirs(os.path.join(stage, ".tmp"), exist_ok=True)
         inputs = {n: (sha_file(os.path.join(stage, f)) if os.path.isfile(os.path.join(stage, f)) else "-")
@@ -1111,9 +1240,9 @@ def start(args):
     except NoSandbox as e:
         bwrap, sb_state, sb_record = None, f"no ({e})", []
         print(f"cc-actor: warning: no sandbox ({e}): the session runs with the file system of "
-              "this user" + ("; its barrier log is UNVERIFIED at best (R-SANDBOX)" if role in LEAN_ROLES
+              "this user" + ("; its barrier log is UNVERIFIED at best (R-SANDBOX)" if role in MODEL_ROLES
                              else "") + " (launch record: sandbox)", file=sys.stderr)
-    user_sha, found = user_files(env.get("HOME", ""), h, stage)
+    user_sha, found = user_files(env.get("HOME", ""), h, stage, ROCQ_USER_FILES if rocq else ())
     if bwrap:
         # The HOME of the sandbox is empty but for the home-file lines: the
         # files of the host are listed for information and cap nothing.
@@ -1131,19 +1260,20 @@ def start(args):
     # refuses a file tool outside the stage (captured), and they have no
     # command to refuse. The two Lean roles run with dontAsk (decided by the
     # user on 2026-12-09): what --allowedTools does not name is refused.
-    if h == "claude" and role not in LEAN_ROLES:
+    if h == "claude" and role not in MODEL_ROLES:
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Write,Edit,Glob,Grep", "--restricted", "--strict-mcp-config",
                "--permission-mode", "acceptEdits", "--disable-slash-commands",
                "--no-session-persistence", "--permission-prompts", "none"] + \
               (["--model", model] if model else [])
     elif h == "claude":
+        exact, prefixes = SHELL[lang]
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Write,Edit,Glob,Grep,Bash", "--strict-mcp-config",
                "--mcp-config", ".mcp.json", "--permission-mode", "dontAsk",
                "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep",
-               *[f"Bash({c})" for c in SHELL_EXACT if c not in SHELL_PREFIXES],
-               *[f"Bash({c}:*)" for c in SHELL_PREFIXES], "mcp__lean-lsp__*",
+               *[f"Bash({c})" for c in exact if c not in prefixes],
+               *[f"Bash({c}:*)" for c in prefixes], *([] if rocq else ["mcp__lean-lsp__*"]),
                "--disable-slash-commands", "--no-session-persistence", "--permission-prompts", "none"]
     else:
         cmd = ["opencode", "run", "--standalone", "--format", "json", "--auto"] + \
@@ -1172,11 +1302,22 @@ def start(args):
                 f"prompt-sha256: {hashlib.sha256(prompt.encode()).hexdigest()}\n"
                 f"user-instructions: {user_sha}\n" + "".join(l + "\n" for l in user_record)
                 + f"sandbox: {sb_state}\n" + "".join(l + "\n" for l in sb_record)
+                + (f"model-language: rocq\nmodel-tool: {model_tool()}\n" if rocq else "")
                 + f"credential: {credential_kinds(h, env, bool(bwrap))}\n"
                 + "stage-sha256: " + hashlib.sha256("".join(l + "\n" for l in stage_lines).encode()).hexdigest()
                 + "\n" + "".join(l + "\n" for l in stage_lines))
     print(actor)
     sys.exit(0)
+
+def model_tool():
+    """The identity of the Rocq toolchain (bin/cc-model-check.sh --identity),
+    or `unknown`: the line a launch record of a Rocq model role holds."""
+    try:
+        r = subprocess.run(["bin/cc-model-check.sh", "--identity"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    line = r.stdout.strip()
+    return line if r.returncode == 0 and re.fullmatch(r"[ -~]{1,120}", line) else "unknown"
 
 def alive(pid):
     try:
@@ -1315,7 +1456,10 @@ def collect(args):
               "intent-reviewer": "review.md"}[role]
     args_ = ["--barrier-log", actor, stage, f"{p.repro}/transcripts/{actor}.jsonl", inside,
              "--format", rec.get("harness", "claude"), "--pin", rec.get("pin", "none")]
-    if role in LEAN_ROLES:
+    if role in MODEL_ROLES and rec.get("model-language") == "rocq":
+        # A Rocq model role: its shapes, and no server.
+        args_ += ["--model-language", "rocq"]
+    elif role in MODEL_ROLES:
         args_ += ["--mcp", "lean-lsp"]
     # Without the sandbox the log of a Lean role is never HELD (R-SANDBOX);
     # a launch record without the line is one of a session that had none.
@@ -1363,8 +1507,8 @@ def collect(args):
         # A record written before start listed the stage: the five digests
         # it holds are all there is to compare.
         seen = parse_log_text(log)
-        for key, name, roles in (("outline-sha256", "outline.json", ROLES[:1] + LEAN_ROLES),
-                                 ("architecture-sha256", "architecture.md", LEAN_ROLES)):
+        for key, name, roles in (("outline-sha256", "outline.json", ROLES[:1] + MODEL_ROLES),
+                                 ("architecture-sha256", "architecture.md", MODEL_ROLES)):
             f = os.path.join(stage, name)
             if role in roles and rec.get(key, "-") != "-" and \
                     (sha_file(f) if os.path.isfile(f) else "-") != rec[key]:

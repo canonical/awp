@@ -393,7 +393,8 @@ without a container. The agent then acts with all your rights.
   `bin/rmf-lint.sh`, `bin/fips-lint.sh`, `bin/ebios-lint.sh` and `bin/cc-lint.sh` (the machine
   gates of `rmf-sl`, `fips-sl`, `ebios-sl` and `cc7-sl`), the `bin/framac-*.sh` campaign scripts,
   the scripts of the `cc` driver (`bin/cc-actor.sh`, which starts the code-blind sessions,
-  `bin/cc-baseline-verify.sh` and `bin/cc-pre-push.sh`, the push guard),
+  `bin/cc-model-check.sh`, the gate of a Rocq model, `bin/cc-baseline-verify.sh` and
+  `bin/cc-pre-push.sh`, the push guard),
   `bin/ledger-ratchet.sh`, `bin/crosswalk-gen.sh`, `bin/fetch-sources.sh`,
   and `bin/launch_lxc.sh` (step 1 of way C). Two read-only queries keep the
   campaign's own bookkeeping out of the agent's context: `bin/ledger` filters
