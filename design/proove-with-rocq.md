@@ -897,6 +897,17 @@ The ETR names the model's language and the identity line of §6.3 in its
 identification section, and its formal-methods section says which axioms
 the model rests on (none, or the idealizations by id).
 
+*Note, 2026-12-15 (phase 5).* The edits of the table are made, with the
+model re-run of `derived-methods.md` as a table by language (Lean, Rocq);
+`report-format.md` states the identification and the rule that no report
+says the model and the C proofs share a prover. `references/model-rocq.md`
+holds the Rocq side of each kind, a fragment per kind on the toy (the K2,
+K4 and K5 fragments were compiled on Rocq 9.2.0; `no_second_open` and
+`reject_long` are closed, up to `crcOracle`) and the reading checklist of
+§5.2. `phi-canary.py` reads a Rocq model's declarations for P2 and shows
+its placeholder statements in the model's language (the header `/* MODEL
+(…) */` in place of `/* LEAN (…) */`).
+
 ### 6.2 `toe.json`
 
 | Key | Type | Value | Check (`profile_problems`, `.kb/cc-corpus.md:386-392`) |

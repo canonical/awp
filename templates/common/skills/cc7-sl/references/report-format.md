@@ -298,7 +298,7 @@ with the cap's components) and five that cap nothing, with components `-`:
 | `R-DERIVED` | always | four components were evaluated with methods no scheme approved |
 | `R-BLIND` | always | the code-blind actors are blind in context only: a model may know a public code base from its training |
 | `R-ST` | always | the authors of the Security Target and of the security policy model were kept from the C and the overlay by instruction only; no log attests it |
-| `R-PHI` | unless `H5` is `DECIDED` with `accepted <commit>` and is not stale | the fidelity of the ACSL to the Lean is not machine-checked and no human accepted it |
+| `R-PHI` | unless `H5` is `DECIDED` with `accepted <commit>` and is not stale | the fidelity of the ACSL to the model is not machine-checked and no human accepted it |
 
 A ledger row with `ATTESTED:human` requires the sign-off line to be ticked.
 An unsigned sheet is the normal state at `LOOP-DONE`.
@@ -381,6 +381,16 @@ Results by class` with `### 5.1 ASE`, `### 5.2 ADV`, `### 5.3 AGD`, `###
 5.4 ALC`, `### 5.5 ATE`, `### 5.6 AVA`, `## 6. Verdict summary table`, `##
 7. Observations and recommendations`, `## Annex A. Attack potential
 calculations`, `## Annex B. Traceability`, `## Sign-off status`.
+
+`## 2. Identification` names the language of the model (`model_language` of
+`toe.json`, `lean` when absent) and, for a Rocq model, the identity line of
+`repro/model-identity.txt`; `## 5. Formal-methods readiness` of
+`READINESS.md` and the ADV results of the ETR say which axioms the model
+rests on: none, or the idealizations by id. No report says that the model
+and the proofs of the C "share a prover" or are checked by the same tool: a
+Rocq model is checked by Rocq 9.2 and WP's Coq goals by Coq 8.20.1, two
+versions of one family on two sides of Gate Φ, which a person signs
+(`design/proove-with-rocq.md` §5.5).
 
 Section 6 holds one table and two lines:
 

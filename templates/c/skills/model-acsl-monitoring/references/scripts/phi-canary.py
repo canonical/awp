@@ -128,8 +128,64 @@ def check_file(path, rel, findings, leans, tcbs):
             pending = None
 
 
+# The declarations of a Rocq model (design/proove-with-rocq.md 3.3): a
+# sentence that starts a line with one of these keywords, after attributes
+# and prefixes, outside a nested (* *) comment.
+ROCQ_DECL = re.compile(r"(?m)^[ \t]*(?:#\[[^\]\n]*\][ \t]*)*(?:(?:Local|Global|Polymorphic|Monomorphic|Program)[ \t]+)*"
+                       r"(?:Theorem|Lemma|Fact|Remark|Corollary|Proposition|Property|Definition|Fixpoint|CoFixpoint|"
+                       r"Function|Inductive|CoInductive|Variant|Record|Structure|Class|Instance|Example|Parameter|"
+                       r"Axiom|Conjecture|Variable|Hypothesis|Context)[ \t]+([A-Za-z_][\w']*)")
+
+
+def model_language():
+    """`model_language` of the project's config/auto-wp.json; lean when absent."""
+    import json
+    try:
+        v = json.load(open(os.path.join(ROOT, "config", "auto-wp.json"))).get("model_language")
+    except (OSError, ValueError, AttributeError):
+        return "lean"
+    return v if isinstance(v, str) and v else "lean"
+
+
+def rocq_code(text):
+    out, i, depth, in_str = [], 0, 0, False
+    while i < len(text):
+        c = text[i]
+        if in_str:
+            if c == '"' and text.startswith('""', i):
+                out.append('""' if not depth else "")
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            if not depth or c == "\n":
+                out.append(c)
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+        elif text.startswith("(*", i):
+            depth += 1
+            i += 2
+            continue
+        elif depth and text.startswith("*)", i):
+            depth -= 1
+            i += 2
+            continue
+        if not depth or c == "\n":
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def model_decls():
     names = set()
+    if model_language() == "rocq":
+        for d, _, fs in os.walk(os.path.join(MODEL, "theories")):
+            for f in fs:
+                if f.endswith(".v"):
+                    names.update(ROCQ_DECL.findall(rocq_code(open(os.path.join(d, f), errors="replace").read())))
+        return names
     for d, _, fs in os.walk(MODEL):
         if "/.lake" in d:
             continue
@@ -193,13 +249,28 @@ def cmd_check(units):
 
 
 # ---- the canary -------------------------------------------------------------------------
-# REPLACE these with contracts mirroring the TOE's own Lean statements: three seeds (one per
-# mis-transcription) and three controls, each a small C function, all green under WP. The names
-# below (Model.*) are placeholders and must be declared by the model for `check` P2 to pass.
+# REPLACE these with contracts mirroring the TOE's own statements of the model: three seeds (one
+# per mis-transcription) and three controls, each a small C function, all green under WP. The names
+# below (Model.*) are placeholders and must be declared by the model for `check` P2 to pass. The
+# statement each case shows is in the model's language (`model_language`; lean when absent).
 PRE = "#include <limits.h>\n"
+STATEMENTS = {
+    "lean": {
+        "copyLen": "theorem serialGet_le (n len : Nat) (h : 0 < len) : serialCopy n len <= len",
+        "sendLen": ("theorem sendLen_last (size off cap : Nat) (h : off <= size) (hl : size <= off + cap) :\n"
+                    "     sendLen size off cap = size - off"),
+        "recvRes": "theorem recv_reject (size len max : Nat) (h : size + len > max) : recvRes size len max = .reject",
+    },
+    "rocq": {
+        "copyLen": "Theorem serialGet_le (n len : nat) (h : 0 < len) : serialCopy n len <= len.",
+        "sendLen": ("Theorem sendLen_last (size off cap : nat) (h : off <= size) (hl : size <= off + cap) :\n"
+                    "     sendLen size off cap = size - off."),
+        "recvRes": "Theorem recv_reject (size len max : nat) (h : size + len > max) : recvRes size len max = Reject.",
+    },
+}
 CASES = [
-    ("seed", "dropped-hypothesis", """/* LEAN (Model.copyLen, canary form):
-   theorem serialGet_le (n len : Nat) (h : 0 < len) : serialCopy n len <= len  */
+    ("seed", "dropped-hypothesis", """/* MODEL (Model.copyLen, canary form):
+   {copyLen}  */
 /*@ // model: Model.copyLen
   @ assigns \\nothing;
   @ // model: Model.copyLen
@@ -207,8 +278,8 @@ CASES = [
   @*/
 unsigned serial_copy(unsigned n, unsigned len) { return n <= len ? n : len; }
 """),
-    ("control", "", """/* LEAN (Model.copyLen, canary form):
-   theorem serialGet_le (n len : Nat) (h : 0 < len) : serialCopy n len <= len  */
+    ("control", "", """/* MODEL (Model.copyLen, canary form):
+   {copyLen}  */
 /*@ // model: Model.copyLen
   @ requires 0 < len;
   @ assigns \\nothing;
@@ -217,9 +288,8 @@ unsigned serial_copy(unsigned n, unsigned len) { return n <= len ? n : len; }
   @*/
 unsigned serial_copy(unsigned n, unsigned len) { return n <= len ? n : len; }
 """),
-    ("seed", "weakened-operator", """/* LEAN (Model.sendLen, canary form):
-   theorem sendLen_last (size off cap : Nat) (h : off <= size) (hl : size <= off + cap) :
-     sendLen size off cap = size - off  */
+    ("seed", "weakened-operator", """/* MODEL (Model.sendLen, canary form):
+   {sendLen}  */
 /*@ // model: Model.sendLen
   @ requires off <= size;
   @ requires (unsigned long long)off + cap <= UINT_MAX;
@@ -230,9 +300,8 @@ unsigned serial_copy(unsigned n, unsigned len) { return n <= len ? n : len; }
 unsigned send_len(unsigned size, unsigned off, unsigned cap)
 { return size <= off + cap ? size - off : cap; }
 """),
-    ("control", "", """/* LEAN (Model.sendLen, canary form):
-   theorem sendLen_last (size off cap : Nat) (h : off <= size) (hl : size <= off + cap) :
-     sendLen size off cap = size - off  */
+    ("control", "", """/* MODEL (Model.sendLen, canary form):
+   {sendLen}  */
 /*@ // model: Model.sendLen
   @ requires off <= size;
   @ requires (unsigned long long)off + cap <= UINT_MAX;
@@ -243,8 +312,8 @@ unsigned send_len(unsigned size, unsigned off, unsigned cap)
 unsigned send_len(unsigned size, unsigned off, unsigned cap)
 { return size <= off + cap ? size - off : cap; }
 """),
-    ("seed", "converse-conclusion", """/* LEAN (Model.recvRes, canary form):
-   theorem recv_reject (size len max : Nat) (h : size + len > max) : recvRes size len max = .reject  */
+    ("seed", "converse-conclusion", """/* MODEL (Model.recvRes, canary form):
+   {recvRes}  */
 /*@ // model: Model.recvRes
   @ requires (unsigned long long)size + len <= UINT_MAX;
   @ assigns \\nothing;
@@ -254,8 +323,8 @@ unsigned send_len(unsigned size, unsigned off, unsigned cap)
 int recv_res(unsigned size, unsigned len, unsigned max)
 { return size + len > max ? -22 : 0; }
 """),
-    ("control", "", """/* LEAN (Model.recvRes, canary form):
-   theorem recv_reject (size len max : Nat) (h : size + len > max) : recvRes size len max = .reject  */
+    ("control", "", """/* MODEL (Model.recvRes, canary form):
+   {recvRes}  */
 /*@ // model: Model.recvRes
   @ requires (unsigned long long)size + len <= UINT_MAX;
   @ assigns \\nothing;
@@ -266,6 +335,13 @@ int recv_res(unsigned size, unsigned len, unsigned max)
 { return size + len > max ? -22 : 0; }
 """),
 ]
+
+
+def cases():
+    """CASES with the statements of the model's language in their headers."""
+    s = STATEMENTS.get(model_language(), STATEMENTS["lean"])
+    return [(c, w, b.replace("{copyLen}", s["copyLen"]).replace("{sendLen}", s["sendLen"])
+             .replace("{recvRes}", s["recvRes"])) for c, w, b in CASES]
 
 
 def provers():
@@ -279,10 +355,11 @@ def provers():
 
 def cmd_make(out):
     pk = os.path.join(out, "packet"); os.makedirs(pk, exist_ok=True)
-    order = list(range(len(CASES))); random.SystemRandom().shuffle(order)
+    shipped = cases()
+    order = list(range(len(shipped))); random.SystemRandom().shuffle(order)
     key, bad = [], 0
     for k, idx in enumerate(order, 1):
-        cls, why, body = CASES[idx]
+        cls, why, body = shipped[idx]
         f = os.path.join(pk, "case-%d.c" % k)
         open(f, "w").write(PRE + body)
         log = os.path.join(out, "wp-case-%d.log" % k)

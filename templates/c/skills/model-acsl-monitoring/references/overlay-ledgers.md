@@ -154,7 +154,8 @@ written by the Pouch campaign (2026-12): the Phase-0 audit copies
 `phi-canary.py` and `tcb-check.py` into `PREFIX-acsl/scripts/`, where each
 finds the overlay as the parent of `scripts/` and the model as
 `PREFIX-formal/` beside it. The copy of `phi-canary.py` **replaces its
-`CASES`** with contracts that mirror the TOE's own Lean statements; the
+`CASES`** with contracts that mirror the TOE's own statements of the model
+(the shipped ones show their statement in the model's language, Lean or Rocq); the
 shipped cases are placeholders, which an auditor who has seen this file would
 recognize. `phi-canary.py make` runs `$FRAMA_C` (default `frama-c`; use the
 overlay's `verify.sh` wrapper when the patched build is not first on
@@ -176,7 +177,7 @@ overlay's `verify.sh` wrapper when the patched build is not first on
 What each must do, whatever the copy becomes:
 
 - **The Gate Φ canary.** It seeds at least three contracts that are green
-  under WP and mis-transcribed from their Lean statement (a dropped
+  under WP and mis-transcribed from their statement in the model (a dropped
   hypothesis, a weakened operator, a swapped conclusion), and at least three
   clean controls, then runs the fidelity auditor on them. It fails unless the
   auditor flags exactly the seeded ones: a missed seed means the auditor
