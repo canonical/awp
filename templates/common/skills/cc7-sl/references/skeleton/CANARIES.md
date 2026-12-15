@@ -126,7 +126,7 @@ is run by the level-1 tests: the model was compiled and checked by
 
 | Rule | Edit that must fail (on the Rocq twin) |
 |---|---|
-| C-V1 | the declaration of `accept_sound` put inside a `(* *)` comment; the same inside a comment that holds a string with `*)`; the `theorem` cell set to `Checksum.accept_sound`, which does not start with the module's name `ToyModel.Checksum` (the specification's `Other.Checksum.accept_sound` would also fail C-V6, which no longer reads it as the graded name) |
+| C-V1 | the declaration of `accept_sound` put inside a `(* *)` comment; the same inside a comment that holds a string with `*)`; the same inside a string literal (`Definition hidden := "` … `Qed."%string.`); the `theorem` cell set to `Checksum.accept_sound`, which does not start with the module's name `ToyModel.Checksum` (the specification's `Other.Checksum.accept_sound` would also fail C-V6, which no longer reads it as the graded name) |
 | C-V6 | the row of `crcOracle`, graded `[assumed]`, removed; `accept_sound` stated with `Definition` while graded `[thm]` |
 | C-C0 | `model_language` set to `lean` in `toe.json`; `oracles.model` emptied; `model_tool_identity` set to `null`; the Rocq tree under a manifest of `model_language` `lean`; a `_RocqProject` in the Lean tree |
 | C-C10 | `repro/model-identity.txt` with two lines; a line that differs from `toe.json` |

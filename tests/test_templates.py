@@ -1564,6 +1564,9 @@ class TestCcLint(CcScripts):
                                 self.sub(r, V, "  now apply Nat.leb_le in H.\nQed.", "  now apply Nat.leb_le in H.\nQed. *)"))),
             ("C-V1", lambda r: (self.sub(r, V, "Theorem accept_sound", '(* a "*)" in a string\nTheorem accept_sound'),
                                 self.sub(r, V, "  now apply Nat.leb_le in H.\nQed.", "  now apply Nat.leb_le in H.\nQed. *)"))),
+            # The string analogue: a declaration inside a string literal.
+            ("C-V1", lambda r: (self.sub(r, V, "Theorem accept_sound", 'Definition hidden := "\nTheorem accept_sound'),
+                                self.sub(r, V, "  now apply Nat.leb_le in H.\nQed.", '  now apply Nat.leb_le in H.\nQed."%string.'))),
             ("C-V1", lambda r: cat_cell(r, "T1", "theorem", "Checksum.accept_sound")),
             ("C-V6", lambda r: drop(r, "T3")),
             ("C-V6", lambda r: self.sub(r, V, "Theorem accept_sound", "Definition accept_sound")),
@@ -1679,7 +1682,7 @@ class TestCcLint(CcScripts):
         r = names()
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(r.stdout.splitlines(), [
-            "root ToyModel", "thm ToyModel.Checksum.accept_sound", "ideal crcOracle",
+            "root ToyModel", "thm ToyModel.Checksum.accept_sound", "ideal ToyModel.Checksum.crcOracle Parameter crcOracle",
             "requires theories/Checksum.v"])
         # Nested comments, a string inside a comment, an unclosed comment.
         V.write_text(V.read_text() + '\n(* outer (* inner *) "*)" still a comment\nTheorem hidden : True.\n'
@@ -1754,6 +1757,89 @@ class TestCcLint(CcScripts):
         r = self.mode(root, "C-C")
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertRegex(r.stdout, r"(?m)^WARN C-C10 the model of record was written by model-author-1 with Rocq 9\.1")
+
+    def test_T17_rocq_reader_forms(self):
+        """The readers of a Rocq model read what Rocq reads: every name of an
+        assumption's binders, the module sentences to their final `.`, and
+        nothing inside a string; a form they do not read fails, and no name is
+        dropped silently. Each form was compiled on Rocq 9.2
+        (TestCcModelCheck.test_real_rocq runs the twin of the gate)."""
+        P = self.PREFIX
+        root = self.rocq_copy("rforms")
+        V = root / f"{P}-formal/theories/Checksum.v"
+        I = root / f"{P}-formal/IDEALIZATIONS.md"
+        base_v, base_i = V.read_text(), I.read_text()
+        def names(extra, spans=(), thms=()):
+            V.write_text(base_v + extra)
+            I.write_text(base_i + "".join(f"- I{n} — x: `{x}`.\n" for n, x in enumerate(spans, start=2)))
+            rd = root / f"{P}-formal/README.md"
+            rd.write_text(rd.read_text().split("\n| `theories")[0] + "\n| `theories/Checksum.v` | 1 | "
+                          "`ToyModel.Checksum.accept_sound` [thm], " + "".join(f"`{t}` [thm], " for t in thms) +
+                          "`ToyModel.Checksum.crcOracle` [assumed] |\n")
+            return self.lint(root, "--model-names", f"{P}-formal").stdout.splitlines()
+        # Every name of every binder of an assumption, in a section and outside.
+        binders = ("Section S.\nContext (h : 1 = 1) {A : Type} [w : nat] `{e : Inhabited nat}.\n"
+                   "Variable (x : nat).\nVariables (a b : nat) (c : bool).\nHypothesis (hh : a = b).\n"
+                   "Hypotheses (k1 k2 : 3 = 3) (k3 : 4 = 4).\nVariables v1 v2 : nat.\nEnd S.\n"
+                   "Parameter (f : nat -> nat).\nAxiom (ax : 1 = 1).\nParameters (p1 p2 : nat) (p3 : bool).\n"
+                   "Axioms ax1 ax2 : 2 = 2.\nParameters q1\n  q2 : nat.\nConjecture cj : 3 = 3.\n"
+                   "#[local] Parameter lp : nat.\n")
+        want = {"h": "Context", "A": "Context", "w": "Context", "e": "Context", "x": "Variable", "a": "Variables",
+                "b": "Variables", "c": "Variables", "hh": "Hypothesis", "k1": "Hypotheses", "k2": "Hypotheses",
+                "k3": "Hypotheses", "v1": "Variables", "v2": "Variables", "f": "Parameter", "ax": "Axiom",
+                "p1": "Parameters", "p2": "Parameters", "p3": "Parameters", "ax1": "Axioms", "ax2": "Axioms",
+                "q1": "Parameters", "q2": "Parameters", "cj": "Conjecture", "lp": "Parameter"}
+        out = names(binders, spans=list(want))
+        self.assertFalse([l for l in out if l.startswith("error ")], out)
+        self.assertEqual(sorted(l for l in out if l.startswith("ideal ") and not l.endswith(" crcOracle")),
+                         sorted(f"ideal ToyModel.Checksum.{x} {kw} {x}" for x, kw in want.items()))
+        # The forms that are not read: the file fails, rather than a name lost.
+        for form, why in (("Section S.\nContext `{Inhabited nat}.\nEnd S.\n", "a binder without a name and a type"),
+                          ("Section S.\nContext {A}.\nEnd S.\n", "a binder without a name and a type"),
+                          ("Section S.\nVariable (_ : nat).\nEnd S.\n", "a binder without a name and a type"),
+                          ("Section S.\nContext (n := 1).\nEnd S.\n", "a binder without a name and a type"),
+                          ("Parameter u@{i} : Type@{i}.\n", "an assumption that is not `a b : T`"),
+                          ("Record R := mk nat.\n", "a record body that is not"),
+                          ("Module Type T.\nEnd T.\nModule F (X : T).\nEnd F.\n", "a functor"),
+                          ("Module Type T.\nEnd T.\nModule G (X : T) := F X.\n", "a functor"),
+                          ("Module Import.\n", "a Module sentence that is not read")):
+            with self.subTest(form=form):
+                out = names(form)
+                self.assertTrue([l for l in out if l.startswith("error theories/Checksum.v cannot be read: ") and why in l],
+                                out)
+                r = self.mode(root, "C-V")
+                self.assertIn("FAIL C-V6", r.stdout)
+                self.assertIn("theories/Checksum.v cannot be read", r.stdout)
+        # Record fields are declarations, with their module's name.
+        out = names("Module R.\nRecord Oracle := mk {\n  #[canonical=no] fa : nat;\n  fb (n : nat) : bool;\n"
+                    "  fc :> nat\n}.\nEnd R.\nClass C (T : Type) := op : T -> T.\n", spans=["fa", "fb", "fc", "op"])
+        self.assertEqual(sorted(l for l in out if l.startswith("ideal ") and not l.endswith(" crcOracle")),
+                         ["ideal ToyModel.Checksum.R.fa field fa", "ideal ToyModel.Checksum.R.fb field fb",
+                          "ideal ToyModel.Checksum.R.fc field fc", "ideal ToyModel.Checksum.op field op"])
+        # Module sentences, read to their final `.` (before: to the first `.`).
+        out = names("Module Type S.\nParameter t : Type.\nEnd S.\nModule N <: S.\nDefinition t := nat.\nEnd N.\n"
+                    "Module M1 <: Top2.S := N.\nModule M2 (* c *) : S with Definition t := nat.\nDefinition t := nat.\n"
+                    "Theorem in_m2 : True. Proof. exact I. Qed.\nEnd M2.\nModule\n  M3.\n"
+                    "Theorem in_m3 : True. Proof. exact I. Qed.\nEnd M3.\nModule M4 : S with Module X := N := N.\n"
+                    "Theorem after : True. Proof. exact I. Qed.\n",
+                    thms=["in_m2", "in_m3", "after"])
+        self.assertFalse([l for l in out if l.startswith("error ")], out)
+        self.assertEqual(sorted(l for l in out if l.startswith("thm ")), [
+            "thm ToyModel.Checksum.M2.in_m2", "thm ToyModel.Checksum.M3.in_m3",
+            "thm ToyModel.Checksum.accept_sound", "thm ToyModel.Checksum.after"])
+        # Strings: no `Qed`, `End`, `Module` or declaration inside one is read.
+        out = names('Lemma fake : False.\nProof. idtac "Qed.". Admitted.\n'
+                    'Definition s := "Theorem in_string : True. Proof. exact I. Qed."%string.\n'
+                    'Module M.\nDefinition t := " End M. Module X. ""q"" ".\nTheorem in_m : True. Proof. exact I. Qed.\n'
+                    'End M.\n', thms=["fake", "in_string", "in_m"])
+        self.assertIn("error [thm] fake is not a theorem of the model closed by Qed", out)
+        self.assertIn("error [thm] in_string is not a theorem of the model closed by Qed", out)
+        self.assertIn("thm ToyModel.Checksum.M.in_m", out)
+        # A model under the root of a library of the switch.
+        self.sub(root, f"{P}-formal/_RocqProject", "-Q theories ToyModel", "-Q theories Corelib")
+        out = names("")
+        self.assertEqual(out[0], "root -")
+        self.assertTrue(any(l.startswith("error _RocqProject does not start with") for l in out), out)
 
     def former_names(self, root):
         """The skeleton as a campaign started before 2026-12-15 wrote it: plane
@@ -4454,7 +4540,8 @@ class TestCcModelCheck(CcScripts):
 
     CHECK = TEMPLATES / "common/tools/bin/cc-model-check.sh"
     CLOSED = "Closed under the global context\n"
-    ORACLE = "Axioms:\nChecksum.crcOracle : list BinNums.N -> BinNums.N\n"
+    ORACLE = "Axioms:\nToyModel.Checksum.crcOracle : Corelib.Init.Datatypes.list Corelib.BinNums.N -> Corelib.BinNums.N\n"
+    LOCATED = "Constant ToyModel.Checksum.crcOracle\n  (shorter name to refer to it in current context is Checksum.crcOracle)\n"
     SUMMARY = ("\nCONTEXT SUMMARY\n===============\n\n* Theory: Set is predicative\n  \n"
                "* Theory: Rewrite rules are not allowed\n  \n* Axioms:\n{axioms}  \n"
                "* Constants/Inductives relying on type-in-type: <none>\n  \n"
@@ -4488,8 +4575,12 @@ if a == ["-where"]:
 assert a[:3] == ["compile", "-Q", "theories"] and len(a) == 5, a
 f = a[4]
 if f == "CcModelCheck.v":
-    for i, q in re.findall(r'Redirect "cc-pa-(\\d+)" Print Assumptions (\\S+)\\.', open(f).read()):
+    t = open(f).read()
+    open(os.path.join(ctl, "check.v"), "w").write(t)
+    for i, q in re.findall(r'Redirect "cc-pa-(\\d+)" Print Assumptions (\\S+)\\.', t):
         open(f"cc-pa-{{i}}.out", "w").write(open(os.path.join(ctl, "pa")).read())
+    for i, x in re.findall(r'Redirect "cc-loc-(\\d+)" Locate (\\S+)\\.', t):
+        open(f"cc-loc-{{i}}.out", "w").write(open(os.path.join(ctl, "loc")).read())
     sys.exit(0)
 if os.path.exists(os.path.join(ctl, "build-fails")):
     print('File "./' + f + '", line 3, characters 7-18:', file=sys.stderr)
@@ -4507,8 +4598,9 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
             (fbin / n).chmod(0o755)
         self.set(self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>")
 
-    def set(self, pa, axioms, fix):
+    def set(self, pa, axioms, fix, loc=None):
         (self.ctl / "pa").write_text(pa)
+        (self.ctl / "loc").write_text(self.LOCATED if loc is None else loc)
         (self.ctl / "chk").write_text(self.SUMMARY.format(axioms=axioms, fix=fix))
 
     def check(self, *args, path=None):
@@ -4522,9 +4614,15 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
             "identity: Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0",
             "layout: ok (1 files, root ToyModel, 1 [thm], 1 idealization names)",
             "build: ok (1 files)",
-            "axioms: ok (1 [thm]: 0 closed, 1 on idealizations)",
+            "axioms: ok (1 [thm]: 0 closed, 1 on idealizations; 1 idealization names located)",
             "rocqchk: ok (axioms: ToyModel.Checksum.crcOracle)",
             "MODEL-CHECK PASS"])
+        # Print Assumptions prints full names, and Locate reads each
+        # idealization as Rocq reads it.
+        self.assertEqual((self.ctl / "check.v").read_text(), (
+            "From ToyModel Require Checksum.\nSet Printing Fully Qualified.\n"
+            'Redirect "cc-pa-0" Print Assumptions ToyModel.Checksum.accept_sound.\n'
+            'Redirect "cc-loc-0" Locate crcOracle.\n'))
         calls = (self.ctl / "calls").read_text().splitlines()
         self.assertIn("compile -Q theories ToyModel theories/Checksum.v", calls)
         self.assertIn("rocqchk -silent -o -Q theories ToyModel ToyModel.Checksum", calls)
@@ -4536,33 +4634,59 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
 
     def test_each_step_fails_closed(self):
         logical = "Stdlib.Logic.Classical_Prop.classic"
+        classic = f"Axioms:\n{logical} : forall P : Prop, P \\/ ~ P\n"
         cases = [
-            ("closed", self.CLOSED, "    ToyModel.Checksum.crcOracle\n", "<none>", 0, "MODEL-CHECK PASS"),
-            ("a forbidden axiom", "Axioms:\nClassical_Prop.classic : forall P : Prop, P \\/ ~ P\n",
-             f"    {logical}\n", "<none>", 1, "axioms: FAIL ToyModel.Checksum.accept_sound: rests on Classical_Prop.classic"),
-            ("an unknown output", "Axioms:\nChecksum.loop is assumed to be guarded.\n", "<none>\n",
-             "\n    ToyModel.Checksum.loop", 1, "axioms: FAIL ToyModel.Checksum.accept_sound: an output that is not known"),
+            ("closed", self.CLOSED, "    ToyModel.Checksum.crcOracle\n", "<none>", None, 0, "MODEL-CHECK PASS"),
+            ("a forbidden axiom", classic, f"    {logical}\n", "<none>", None, 1,
+             f"axioms: FAIL ToyModel.Checksum.accept_sound: rests on {logical}"),
+            ("an unknown output", "Axioms:\nToyModel.Checksum.loop is assumed to be guarded.\n", "<none>\n",
+             "\n    ToyModel.Checksum.loop", None, 1, "axioms: FAIL ToyModel.Checksum.accept_sound: an output that is not known"),
             ("an unused Admitted", self.ORACLE, "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.junk\n", "<none>",
-             1, "rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.junk"),
-            # A second axiom of the idealization's short name, in another module.
-            ("two axioms of one idealization", self.ORACLE,
-             "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.Evil.crcOracle\n", "<none>", 1,
-             "rocqchk: FAIL the idealization crcOracle names 2 axioms: ToyModel.Checksum.crcOracle "
+             None, 1, "rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.junk"),
+            # The idealization names one declaration: an axiom of the same
+            # short name in another module is not it, whatever its name ends with.
+            ("a second axiom of the idealization's name", self.ORACLE,
+             "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.Evil.crcOracle\n", "<none>", None, 1,
+             "rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.Evil.crcOracle"),
+            ("the same, printed by Print Assumptions",
+             self.ORACLE + "ToyModel.Checksum.Evil.crcOracle : Corelib.Init.Logic.False\n",
+             "    ToyModel.Checksum.crcOracle\n", "<none>", None, 1,
+             "axioms: FAIL ToyModel.Checksum.accept_sound: rests on ToyModel.Checksum.Evil.crcOracle"),
+            # Rocq's Locate finds an object of the model the reader did not see.
+            ("Locate finds a second object", self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>",
+             self.LOCATED + "Constant ToyModel.Checksum.Evil.crcOracle\n", 1,
+             "axioms: FAIL the idealization `crcOracle` (resolved to ToyModel.Checksum.crcOracle): also names "
              "ToyModel.Checksum.Evil.crcOracle"),
+            ("Locate prints a line that is not known", self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>",
+             "Something ToyModel.Checksum.crcOracle\n", 1, "an output of Locate that is not known"),
+            ("Locate prints nothing", self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>", "", 1,
+             "Locate printed nothing"),
+            ("Locate finds a library object only", self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>",
+             self.LOCATED + "Constant Stdlib.Other.crcOracle\n", 0, "MODEL-CHECK PASS"),
         ]
-        for name, pa, axioms, fix, code, want in cases:
+        for name, pa, axioms, fix, loc, code, want in cases:
             with self.subTest(case=name):
-                self.set(pa, axioms, fix)
+                self.set(pa, axioms, fix, loc)
                 r = self.check("m")
                 self.assertEqual(r.returncode, code, r.stdout + r.stderr)
                 self.assertIn(want, r.stdout)
         # A logical axiom named as an idealization, by its full name.
-        self.set("Axioms:\nClassical_Prop.classic : forall P : Prop, P \\/ ~ P\n" + self.ORACLE[len("Axioms:\n"):],
-                 f"    ToyModel.Checksum.crcOracle\n    {logical}\n", "<none>")
+        self.set(classic + self.ORACLE[len("Axioms:\n"):], f"    ToyModel.Checksum.crcOracle\n    {logical}\n", "<none>")
         with open(self.proj / "m/IDEALIZATIONS.md", "a") as f:
             f.write(f"- I2 — logical axiom: `{logical}`, the model reasons by cases.\n")
         r = self.check("m")
         self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("Locate Stdlib", (self.ctl / "check.v").read_text())
+        # An Admitted lemma named in an idealization is still not one: an
+        # axiom is admitted only for a declaration by an assumption keyword.
+        v = self.proj / "m/theories/Checksum.v"
+        v.write_text(v.read_text() + "\nLemma junk : 1 = 1.\nAdmitted.\n")
+        with open(self.proj / "m/IDEALIZATIONS.md", "a") as f:
+            f.write("- I3 — not an idealization: `junk`.\n")
+        self.set(self.ORACLE, "    ToyModel.Checksum.crcOracle\n    ToyModel.Checksum.junk\n", "<none>")
+        r = self.check("m")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.junk", r.stdout)
         # A failing build.
         self.set(self.ORACLE, "    ToyModel.Checksum.crcOracle\n", "<none>")
         (self.ctl / "build-fails").write_text("")
@@ -4591,7 +4715,20 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
                  "_RocqProject does not list each .v file"),
                 ("a [thm] stated by Definition", lambda m: (m / "theories/Checksum.v").write_text(
                     (m / "theories/Checksum.v").read_text().replace("Theorem accept_sound", "Definition accept_sound")),
-                 "is not a theorem of the model closed by Qed")):
+                 "is not a theorem of the model closed by Qed"),
+                # An idealization that names two declarations, written short.
+                ("an idealization of two declarations", lambda m: (m / "theories/Checksum.v").write_text(
+                    (m / "theories/Checksum.v").read_text() + "Module Evil.\nAxiom crcOracle : False.\nEnd Evil.\n"),
+                 "layout: FAIL IDEALIZATIONS.md I1: `crcOracle` names 2 declarations of the model "
+                 "(ToyModel.Checksum.Evil.crcOracle ToyModel.Checksum.crcOracle): write the one it means in full"),
+                ("the root of a library", lambda m: (m / "_RocqProject").write_text("-Q theories Stdlib\ntheories/Checksum.v\n"),
+                 "<Root> not one of Corelib, Stdlib, Ltac2"),
+                ("a functor", lambda m: (m / "theories/Checksum.v").write_text(
+                    (m / "theories/Checksum.v").read_text() + "Module Type S.\nEnd S.\nModule F (X : S).\nEnd F.\n"),
+                 "a functor (a module with a parameter), which the model does not use: Module F"),
+                ("an assumption the reader does not read", lambda m: (m / "theories/Checksum.v").write_text(
+                    (m / "theories/Checksum.v").read_text() + "Section S.\nContext `{Inhabited nat}.\nEnd S.\n"),
+                 "cannot be read: a binder without a name and a type")):
             with self.subTest(case=name):
                 r = case(edit)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -4626,22 +4763,125 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
         self.assertEqual(self.check().returncode, 2)
         self.assertEqual(self.check("a", "b").returncode, 2)
 
+    # A twin that uses the forms the readers follow, each checked against
+    # Rocq 9.2: modules opened by `<:`, by `:` with a `with … :=` clause, with
+    # the name on the next line or a comment before it; aliases; strings that
+    # hold `Qed.`, `End M.` and `Module X.`; the binders of a section.
+    FORMS = """
+Module Type S.
+Parameter t : Type.
+End S.
+Module N <: S.
+Definition t := nat.
+End N.
+Module M1 <: S := N.
+Module M2 (* a comment *) : S with Definition t := nat.
+Definition t := nat.
+End M2.
+Module
+  M3.
+Theorem in_m3 : True. Proof. exact I. Qed.
+End M3.
+Module M4 := N.
+Theorem after_mods : True.
+Proof. idtac "Qed. End M3. Module X. Theorem fake : False.". exact I. Qed.
+Section Sec.
+Context (h : 1 = 1) {A : Type} [b : nat].
+Variables (sa sb : nat) (c : bool).
+Hypotheses (k1 k2 : 3 = 3).
+Theorem in_sec : sa = sa. Proof. reflexivity. Qed.
+End Sec.
+Definition s := "Module Y. Theorem in_string : True. Proof. exact I. Qed. End Y. ""q""."%string.
+#[warnings="-declaration-outside-section"] Variables (tv1 tv2 : nat).
+Parameters (p1 p2 : nat) (p3 : bool).
+Theorem uses_top : tv1 = tv1 /\\ tv2 = tv2 /\\ p1 = p1 /\\ p2 = p2 /\\ p3 = p3.
+Proof. repeat split. Qed.
+"""
+
     def test_real_rocq(self):
-        """With a Rocq toolchain: the gate on the Rocq twin of the skeleton."""
+        """With a Rocq toolchain: the gate on the Rocq twin of the skeleton,
+        and on models that the reader or the gate once read wrongly."""
         rocq = hermetic.host_env("CC_TEST_ROCQ") or shutil.which("rocq", path=hermetic.host_env("PATH"))
         if not rocq or not os.access(rocq, os.X_OK):
             self.skipTest("no Rocq toolchain (CC_TEST_ROCQ, or rocq on PATH)")
-        r = self.check("m", path=os.path.dirname(rocq))
+        def gate(edit_v=None, ideal=None, thms=()):
+            m = self.proj / "m"
+            shutil.rmtree(m)
+            shutil.copytree(SKELETON / "rocq/toy-analysis-formal", m)
+            v = m / "theories/Checksum.v"
+            if edit_v:
+                v.write_text(edit_v(v.read_text()))
+            if ideal:
+                (m / "IDEALIZATIONS.md").write_text(
+                    (m / "IDEALIZATIONS.md").read_text().replace("`crcOracle`", f"`{ideal}`"))
+            if thms:
+                rd = m / "README.md"
+                rd.write_text(rd.read_text().replace("`ToyModel.Checksum.accept_sound` [thm]",
+                              "`ToyModel.Checksum.accept_sound` [thm], " + ", ".join(f"`{t}` [thm]" for t in thms)))
+            return self.check("m", path=os.path.dirname(rocq))
+        r = gate()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.splitlines()[-1], "MODEL-CHECK PASS")
-        # A second axiom named like the idealization, in an inner module: an
-        # idealization names one axiom, so the gate fails.
-        v = self.proj / "m/theories/Checksum.v"
-        v.write_text(v.read_text() + "\nModule Evil.\nAxiom crcOracle : False.\nEnd Evil.\n")
-        r = self.check("m", path=os.path.dirname(rocq))
+        # The idealization as a section variable or a record field (the
+        # preferred forms), and an `Axiom crcOracle : False` of an inner
+        # module from which a theorem is proved. Before, the axiom passed
+        # both summaries (`Evil.crcOracle : False`): a name was matched by
+        # its last components.
+        evil = "Module Evil.\nAxiom crcOracle : False.\nEnd Evil.\n"
+        proof_from_false = ("Proof. exact (inhabits (fun _ => 0%N)). Qed.", "Proof. destruct Evil.crcOracle. Qed.")
+        section = lambda t: t.replace("Parameter crcOracle : list N -> N.", evil + "Section S.\nVariable crcOracle : list N -> N.") \
+            .replace("Qed.\n\n(* the non-vacuity", "Qed.\nEnd S.\n\n(* the non-vacuity").replace(*proof_from_false)
+        field = lambda t: t.replace("Parameter crcOracle : list N -> N.",
+                                    "Record Oracle := {\n  crcOracle : list N -> N\n}.\n" + evil +
+                                    "Section S.\nVariable o : Oracle.").replace("crcOracle bs.", "o.(crcOracle) bs.") \
+            .replace("Qed.\n\n(* the non-vacuity", "Qed.\nEnd S.\n\n(* the non-vacuity").replace(*proof_from_false)
+        two = lambda t: t.replace("Parameter crcOracle : list N -> N.", "Parameter crcOracle : list N -> N.\n" + evil) \
+            .replace(*proof_from_false)
+        for name, edit in (("a section variable", section), ("a record field", field), ("a Parameter", two)):
+            with self.subTest(idealization=name, written="short"):
+                r = gate(edit, thms=["crcOracle_inhabited"])
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("layout: FAIL IDEALIZATIONS.md I1: `crcOracle` names 2 declarations of the model "
+                              "(ToyModel.Checksum.Evil.crcOracle ToyModel.Checksum.crcOracle)", r.stdout)
+            with self.subTest(idealization=name, written="in full"):
+                r = gate(edit, ideal="ToyModel.Checksum.crcOracle", thms=["crcOracle_inhabited"])
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("axioms: FAIL ToyModel.Checksum.crcOracle_inhabited: rests on "
+                              "ToyModel.Checksum.Evil.crcOracle, which IDEALIZATIONS.md does not name", r.stdout)
+                self.assertIn("rocqchk: FAIL axioms that are not idealizations: ToyModel.Checksum.Evil.crcOracle",
+                              r.stdout)
+        # A record of `Inductive` syntax, whose fields the reader does not
+        # read: the span resolves to the axiom, and Rocq's Locate sees the field.
+        indrec = lambda t: field(t).replace("Record Oracle := {", "Inductive Oracle := MkOracle {")
+        r = gate(indrec, thms=["crcOracle_inhabited"])
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("rocqchk: FAIL the idealization crcOracle names 2 axioms: ToyModel.Checksum.crcOracle "
-                      "ToyModel.Checksum.Evil.crcOracle", r.stdout)
+        self.assertIn("axioms: FAIL the idealization `crcOracle` (resolved to ToyModel.Checksum.Evil.crcOracle): "
+                      "also names ToyModel.Checksum.crcOracle", r.stdout)
+        # The forms the readers follow: the names they read are the names Rocq
+        # prints (Print Assumptions finds each [thm]; the top-level Variables
+        # and Parameters, named as idealizations, are its axioms).
+        forms = lambda t: t.replace("From Stdlib Require Import Arith", "From Stdlib Require Import String Arith") + self.FORMS
+        with open(SKELETON / "rocq/toy-analysis-formal/IDEALIZATIONS.md") as f:
+            base_ideal = f.read()
+        r = gate(forms, thms=["M3.in_m3", "after_mods", "in_sec", "uses_top"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        why = re.search(r"(?m)^axioms: FAIL ToyModel\.Checksum\.uses_top: rests on (.*), which IDEALIZATIONS", r.stdout)
+        self.assertTrue(why, r.stdout)
+        self.assertEqual(sorted(why.group(1).split()), [f"ToyModel.Checksum.{x}" for x in ("p1", "p2", "p3", "tv1", "tv2")])
+        m = self.proj / "m"
+        (m / "IDEALIZATIONS.md").write_text(base_ideal + "- I2 — free values: `tv1`, `tv2`, `p1`, `p2`, `p3`.\n")
+        r = self.check("m", path=os.path.dirname(rocq))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("axioms: ok (5 [thm]: 3 closed, 2 on idealizations; 6 idealization names located)", r.stdout)
+        # `Qed` in a string is not the end of a proof: an Admitted lemma.
+        r = gate(lambda t: t + '\nLemma fake : False.\nProof. idtac "Qed.". Admitted.\n', thms=["fake"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("layout: FAIL [thm] fake is not a theorem of the model closed by Qed", r.stdout)
+        # A functor: Print Assumptions cannot name a theorem inside it.
+        r = gate(lambda t: t + "\nModule Type S.\nEnd S.\nModule F (X : S).\nTheorem in_f : True. Proof. exact I. Qed.\n"
+                 "End F.\n", thms=["in_f"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("a functor (a module with a parameter), which the model does not use: Module F", r.stdout)
 
 
 class TestCcIdentity(CcScripts):
@@ -4884,10 +5124,15 @@ class TestCcOverlayScripts(unittest.TestCase):
         th = self.tmp / "toy-analysis-formal/theories"
         th.mkdir()
         (th / "Contracts.v").write_text("(* Lemma gone : True. *)\nTheorem clamp_le (n m : nat) : Nat.min n m <= m.\n"
-                                        "Proof. apply Nat.le_min_r. Qed.\n")
+                                        "Proof. apply Nat.le_min_r. Qed.\n"
+                                        'Definition s := "\nLemma in_string : True.\n"%string.\n')
         r = self.run_py("phi-canary.py", "check", "src/clamp.c")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         (self.ov / "src/clamp.c").write_text(self.good.replace("/*@ // model: Toy.clamp_le", "/*@ // model: Toy.gone"))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertIn("P2 ", r.stdout)
+        # Nor a declaration inside a string literal.
+        (self.ov / "src/clamp.c").write_text(self.good.replace("/*@ // model: Toy.clamp_le", "/*@ // model: Toy.in_string"))
         r = self.run_py("phi-canary.py", "check", "src/clamp.c")
         self.assertIn("P2 ", r.stdout)
         text = (self.SCRIPTS / "phi-canary.py").read_text()
