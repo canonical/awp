@@ -70,7 +70,9 @@ and ensure the dev share has machdeps
 
 ## Apply + build (in a WORKING frama-c build env)
 ```sh
-cd $FRAMAC_SRC && git apply /path/to/cabs2cil-c23-auto.patch   # after the numbered patches (34.0)
+cd $FRAMAC_SRC && GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply /path/to/cabs2cil-c23-auto.patch
+# after the numbered patches (34.0); the ceiling: see "Apply" in ../README.md (inside a
+# repository a bare git apply skips the paths and exits 0)
 eval $(opam env --switch=framac-coq8 --set-switch)
 dune build src/init/boot/empty_file.exe                 # or: dune build @install
 # then test the headline fix:
