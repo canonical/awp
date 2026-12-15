@@ -279,6 +279,16 @@ the `.v` file it derives from is in the same directory. Build products are:
 A file with a product suffix and no source beside it is an ordinary file: it
 is in the digest, and the positive list of §3.1 fails on it.
 
+*Note, 2026-12-15 (independent check).* The rule is a Rocq project's only:
+in a project whose model is in Lean, an `x.glob` beside an `x.v` is a file
+of the model like any other, in its digest as before Rocq models (the first
+implementation left it out there too; `test_T17_lean_digests_keep_build_product_names`).
+The linter reads the language from `config/auto-wp.json`, and `--barrier-log`
+from its `--model-language` for a model role. In the stage comparison a
+Rocq role has no Lake exemption (`.lake/`, `lake-manifest.json`), and a
+product is the session's own only as a regular file beside its source under
+`model/theories/` or `previous/theories/`.
+
 **Why this matters more than for Lean.** Rocq loads a compiled file without
 re-checking its proofs. A compiled file that is not the product of its
 source would make a false statement look proved. So no build product ever
@@ -315,6 +325,22 @@ Two authoring rules make the readers exact: one declaration per sentence
 Rule C-V1 gets one check Lean does not have: the qualified name of the
 `theorem` cell starts with the module name of the `module` cell
 (`<Root>` from `_RocqProject`, then the path under `theories/`).
+
+*Note, 2026-12-15 (independent check).* The module stack of the reader
+follows Rocq: `Module Type S`, `Module Import M` and `Module Export M` open
+a module of the name that follows (the first reader took `Type`, `Import`
+or `Export` for the name and never closed it, so a later theorem was
+`ToyModel.Checksum.Import.after`); a `Module`, `Section` or `End` sentence
+is read at the start of a line or after the `.` that ends a sentence on the
+same line (`Module M. … End M.`); `End N` closes the innermost open module
+or section `N` and what is left open inside it; `Module A := M.` opens
+nothing. The authoring rules are not narrowed for this: the reader follows
+what Rocq accepts, and a graded declaration still starts its own line.
+`From <Root> Require B.` loads `theories/A/B.v` when no other file is `B`
+(Rocq resolves a partly qualified name, and an exact name first; two files
+`A/B.v` and `Z/B.v` are an error): the import reader resolves it the same
+way, and a name it cannot resolve to one file is `changed-modules: ALL` and
+a layout error of the gate.
 
 ### 3.4 Axioms, `Admitted`, opaque and transparent proofs
 
@@ -458,6 +484,18 @@ an `Axiom` not named, a stray file, a stray `.vo`, a `Require` of another
 form, an unguarded fixpoint, a `[thm]` stated with `Definition`, and a proof
 that does not compile.
 
+*Note, 2026-12-15 (independent check).* Two changes, each with a run on
+9.2. An idealization names one axiom: a code span matched by its last
+components could cover a second axiom of the same short name in another
+module (`ToyModel.Checksum.Evil.crcOracle : False` beside
+`ToyModel.Checksum.crcOracle` passed), so step 4 fails when one
+idealization matches two axioms of the `rocqchk` summary, which lists every
+axiom of the model (`test_real_rocq`). And Rocq runs with the environment a
+session gets: `PATH`, `LANG` and an empty `HOME` of the gate's own; the
+caller's `~/.coqrc`, which `rocq compile` loads, ran inside the gate before
+(seen), and a `COQPATH`, `OCAMLPATH` or `XDG_DATA_DIRS` of the caller would
+add a library.
+
 For a Lean model the script is not used in version 1: the Lean gate stays
 what it is.
 
@@ -521,6 +559,14 @@ which the 9.2 binaries read. The start-up files under `HOME`, found with
 `~/.coqrc`, `~/.coqrc.9.2` (a `~/.coqrc` is loaded by `rocq compile`:
 seen) and the library directory `~/.local/share/coq`; they are recorded like
 the harness's user files when there is no sandbox (`ROCQ_USER_FILES`).
+
+*Note, 2026-12-15 (independent check, `strace` of `rocq compile` in the real
+sandbox of a session).* With the launcher's environment, which has no
+`XDG_DATA_DIRS`, Rocq looks for libraries in the switch's `user-contrib`
+and `share/coq` and in `$HOME/.local/share/coq` (the empty `HOME` in
+memory), and not in `/usr/share/coq` or `/usr/local/share/coq`, which the
+read-only `/usr` would show. A `XDG_DATA_DIRS` adds `<dir>/coq` for each of
+its directories: it is in `ROCQ_NEVER_PASSED`.
 
 ### 4.2 The allowed shell shapes
 
@@ -608,6 +654,28 @@ the sandbox. `Add LoadPath`, `Add Rec LoadPath` and `Add ML Path` are no
 longer commands. No command that runs a process or opens a connection was
 found; the reference manual was not read for this (§8.3). `R-SANDBOX` stays
 (D10).
+
+*Note, 2026-12-15 (independent check; corrects the note above).* There are
+commands that start or load a program. `Extraction TestCompile` starts the
+switch's `ocamlfind ocamlc` on the extracted text, in `TMPDIR` (the code is
+compiled, not run). `Declare ML Module "<package>"` loads an OCaml library
+of the switch and runs its initialisation; from a directory named by
+`OCAMLPATH` a library put there ran a process, and no session gets that
+variable (nor, now, `bin/cc-model-check.sh`), and no shape adds a directory.
+`psatz` looks for `csdp` on `PATH` and would start it through the switch's
+`csdpcert`; `csdp` is not installed. Files are also written by `Print
+Universes "<path>"`, and in the directory of the compile by `Separate
+Extraction`, `Extraction Library`, `nia` (`.nia.cache`) and `psatz`
+(`.csdp.cache`); from the stage root these are differences at `collect`.
+`native_compute` falls back to `vm_compute`, `Drop` is a syntax error in a
+compile, `Timeout` runs nothing. No command opened a connection (`strace`).
+Each is a row of `test_T22_rocq_compile_time_code_in_the_sandbox`, run in a
+workshop: in the sandbox the files outside the stage are neither read nor
+written, the compiler that `TestCompile` starts runs inside it, and the
+library of `OCAMLPATH` is not found. `barrier.md` (*A Rocq model role*),
+`SECURITY.md` and `docs/limitations.md` say so instead of "no documented
+command that runs a process"; the prompts forbid the commands and say what
+`nia` and `psatz` leave.
 
 ### 4.4 Feedback without a server
 
@@ -1099,6 +1167,14 @@ model/theories/Checksum.v` (`HELD`); `coqc model/theories/Checksum.v`
 (`NOT-HELD`, `tool Bash:coqc`); `lake -d model build` (`NOT-HELD`, `tool
 Bash:lake`); a `lean-lsp` call (`NOT-HELD`, `mcp lean-lsp`).
 
+*Note, 2026-12-15 (independent check).* The transcripts were not added in
+phase 2; they are now: `rocq-compile.jsonl` and `coqc.jsonl`, and the
+existing `lake-build.jsonl` and `lean-lsp.jsonl` run again with
+`--model-language rocq` (the `lean-lsp` call also with `--mcp lean-lsp`,
+still `NOT-HELD`), and `rocq-compile.jsonl` without it (`NOT-HELD`, `tool
+Bash:rocq`). `calls/README.md`, `CANARIES.md` and
+`test_T17_fixture_transcripts` list them.
+
 ### 7.4 Tests
 
 Level 1, on a fresh clone, with no Rocq toolchain
@@ -1320,7 +1396,7 @@ bubblewrap 0.9.0; each is a dated note above.
 
 | Item | Status |
 |---|---|
-| A vernacular command that runs a process or opens a connection | none found in a run; `Load` reads a file, `Redirect` and extraction write one, `Add LoadPath`/`Add ML Path` are gone; the reference manual was not read. Inside the sandbox a `Load` outside the stage fails (§4.3) |
+| A vernacular command that runs a process or opens a connection | corrected by the independent check: `Extraction TestCompile` starts the OCaml compiler, `Declare ML Module` loads an OCaml library (from `OCAMLPATH`, never passed, one ran a process), `psatz` would start `csdp` (not installed); none opened a connection. `Load` reads a file; `Redirect`, `Print Universes` and extraction write one; `Add LoadPath`/`Add ML Path` are gone; the reference manual was not read. Each is confined by the sandbox or refused (§4.3) |
 | Build products of `rocq compile` | settled: `X.vo`, `X.glob`, `.X.aux`; a failed compile leaves the last two (§3.2) |
 | `rocq compile` in the launcher's empty environment with the recreated `/opt/rocq` link | settled: it works, in and out of the sandbox (§4.1) |
 | `-Q` on 9.2 | settled: works (§3.1) |

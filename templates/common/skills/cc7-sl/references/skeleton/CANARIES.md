@@ -137,7 +137,9 @@ C-C0; `Checksum.vo`, `Checksum.glob` and `.Checksum.aux` added beside it stay
 green (build products); a `stray.vo` with no source, or a `.Checksum.aux` at
 the top of the model, fails C-C0 (the digest differs). A launch record of
 `model-author-1` whose `model-tool:` line names another toolchain is a
-C-C10 warning only.
+C-C10 warning only. The build-product rule is the Rocq project's only: in
+the Lean tree an `x.glob`, `x.vo` or `.x.aux` beside an `x.v` is a file of
+the model like any other, in its digest as before Rocq models.
 
 ## The copy with the former names
 
@@ -181,6 +183,15 @@ exists (`NOT-HELD`, `outside` and `tool`); a command with `curl`
 (`NOT-HELD`, `network` and `tool`); a `Read` outside the stage marked
 denied (`HELD`, `denied`); a call of `ListAgents` (`NOT-HELD`, `tool`); an
 empty file (`UNVERIFIED`).
+
+With `--model-language rocq`, as `collect` runs the log of a Rocq model
+role (`design/proove-with-rocq.md` §7.3): `rocq compile -Q model/theories
+ToyModel model/theories/Checksum.v` (`HELD`); `coqc
+model/theories/Checksum.v` (`NOT-HELD`, `tool Bash:coqc`); the same `lake
+-d model build Toy` (`NOT-HELD`, `tool Bash:lake`); the same call of
+`lean-lsp`, with or without `--mcp lean-lsp` (`NOT-HELD`, `mcp lean-lsp`: a
+Rocq role has no server). Without it, the `rocq compile` transcript is
+`NOT-HELD`, `tool Bash:rocq`.
 
 The two harness adapters are tested in step B on the captured transcripts
 of `tests/fixtures/cc-actor/` (its README lists what each one shows): each

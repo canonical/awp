@@ -107,7 +107,9 @@
 # changed or is gone, and a file that start did not stage, are differences,
 # except under the path the role writes its product to (STAGE_OWN) and for
 # what the launcher and an allowed build write (.tmp/, .exit, the .lake/ and
-# lake-manifest.json of model/ and previous/ for a Lean role). On a
+# lake-manifest.json of model/ and previous/ for a Lean role; for a Rocq
+# role the build products beside a source under model/theories/ and
+# previous/theories/, and no Lake name). On a
 # difference a HELD log becomes UNVERIFIED and the launch record gets a
 # `stage-changed:` line that names the files, since the session may have
 # read something else than what was recorded. That line caps the cleanroom
@@ -276,9 +278,10 @@ def sha_file(p):
     return h.hexdigest()
 
 # The files `rocq compile` writes beside a source X.v: X.vo, X.glob, .X.aux
-# (Rocq 9.2). Such a name is a build product only beside its X.v; a build
-# product is in no digest, never staged and never copied out of a stage
-# (design/proove-with-rocq.md 3.2). The same rule is in bin/cc-lint.sh.
+# (Rocq 9.2). Such a name is a build product only beside its X.v and only in
+# a project whose model is in Rocq; a build product is in no digest, never
+# staged and never copied out of a stage (design/proove-with-rocq.md 3.2).
+# The same rule is in bin/cc-lint.sh.
 ROCQ_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
 
 def build_product(name, names):
@@ -286,13 +289,17 @@ def build_product(name, names):
     return bool(m) and f"{m.group('a') or m.group('b')}.v" in names
 
 def sha_dir(d):
+    """The digest of a directory, as bin/cc-lint.sh computes it: build
+    products are left out only when the project's model is in Rocq; in a
+    Lean project an X.glob beside an X.v counts like any file."""
     rels = []
+    rocq = model_language() == "rocq"
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if x != ".lake"]
         names = set(files)
         for n in files:
             p = os.path.join(root, n)
-            if os.path.isfile(p) and not os.path.islink(p) and not build_product(n, names):
+            if os.path.isfile(p) and not os.path.islink(p) and not (rocq and build_product(n, names)):
                 r = os.path.relpath(p, d)
                 if r != "AUDIT.md":
                     rels.append(r)
@@ -415,21 +422,29 @@ def stage_changes(role, stage, staged):
     start staged: a staged file that changed or is gone, and a file start
     did not stage. Not compared: what is under the path the role writes its
     product to, what the launcher writes, and what an allowed build creates
-    in model/ and previous/ (.lake/, and lake-manifest.json when it was not
-    staged)."""
+    in model/ and previous/. For a Lean model role that is .lake/, and
+    lake-manifest.json when it was not staged; for a Rocq model role it is
+    the build products of a source (X.vo, X.glob, .X.aux beside X.v, regular
+    files) under model/theories/ and previous/theories/ only, and no Lake
+    name (design/proove-with-rocq.md 3.2, 4.7)."""
     own = STAGE_OWN[role]
     mine = lambda n: n == own or n.startswith(own + "/")
-    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if role in MODEL_ROLES else ())
-    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if role in MODEL_ROLES else set()
+    rocq = rocq_role(role)
+    lake = role in MODEL_ROLES and not rocq
+    skip = STAGE_LAUNCHER + (tuple(f"{d}/.lake" for d in LAKE_DIRS) if lake else ())
+    built = {f"{d}/lake-manifest.json" for d in LAKE_DIRS} if lake else set()
     current = stage_listing(stage, skip)
-    if rocq_role(role):
-        # What an allowed `rocq compile` writes beside a source of model/ or
-        # previous/ (never staged: copy_tree leaves build products out).
+    if rocq:
+        # What an allowed `rocq compile` writes beside a source of
+        # model/theories/ or previous/theories/ (never staged: copy_tree
+        # leaves build products out).
         def product(n):
             d, b = os.path.split(n)
-            return n.split("/")[0] in LAKE_DIRS and build_product(b, {os.path.basename(x) for x in current
-                                                                         if os.path.dirname(x) == d})
-        built = built | {n for n in current if n not in staged and product(n)}
+            under = any(d == f"{x}/theories" or d.startswith(f"{x}/theories/") for x in LAKE_DIRS)
+            regular = not current[n].startswith("link:") and current[n] not in ("special", "unreadable")
+            return under and regular and build_product(b, {os.path.basename(x) for x in current
+                                                           if os.path.dirname(x) == d})
+        built = {n for n in current if n not in staged and product(n)}
     changed = [n for n in sorted(staged) if not mine(n) and current.get(n) != staged[n]]
     changed += [n for n in sorted(current) if n not in staged and not mine(n) and n not in built]
     return changed
@@ -586,11 +601,12 @@ def uncollected(p, role):
 
 def copy_tree(src, dst):
     """Regular files only, as the digest counts them: no .lake/, no build
-    product of a Rocq source, no AUDIT.md at the top, no symbolic link (a
-    link would be followed out of the tree)."""
+    product of a Rocq source when the model is in Rocq, no AUDIT.md at the
+    top, no symbolic link (a link would be followed out of the tree)."""
+    rocq = model_language() == "rocq"
     def ignore(d, names):
         out = {n for n in names if n == ".lake" or os.path.islink(os.path.join(d, n))
-               or build_product(n, set(names))}
+               or (rocq and build_product(n, set(names)))}
         if os.path.abspath(d) == os.path.abspath(src) and "AUDIT.md" in names:
             out.add("AUDIT.md")
         return out

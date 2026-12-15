@@ -1,0 +1,1 @@
+{"tool": "Bash", "paths": [], "command": "coqc model/theories/Checksum.v", "mcp": null, "web": false, "denied": false}

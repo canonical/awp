@@ -201,8 +201,12 @@ fi
 # --- C2.9: a Rocq model (design/proove-with-rocq.md 7.4, level 2) ---
 # A `--model-language rocq` project: its manifest says rocq, the probe of a
 # Rocq model role answers (in a container without the rocq SDK: `sandbox: no
-# (rocq is not installed)`), and with a Rocq toolchain bin/cc-model-check.sh
-# passes on the Rocq twin of the skeleton.
+# (rocq is not installed)`), and with a Rocq toolchain the probe answers
+# `sandbox: yes` wherever C2.8 found the sandbox (the specification asks for
+# yes; where bwrap cannot create a namespace, C2.8 already reports it) and
+# bin/cc-model-check.sh passes on the Rocq twin of the skeleton. The plain
+# container of this test has no rocq SDK, so there the step checks the
+# manifest and the answer only: the deviation is reported as INFO.
 rq_out=$(autowp_exec_user "$C" "cd ~ && python3 auto-wp/auto-wp.py --c --driver cc --model-language rocq --harness '$HARNESS' ccrocq" 2>&1)
 printf '%s\n' "$rq_out" | sed 's/^/    | /'
 set +e
@@ -218,7 +222,9 @@ elif ! grep -q '^sandbox: \(yes\|no (\)' <<<"$rq_probe"; then
     fail C2.9 "bin/cc-actor.sh sandbox model-author printed no sandbox: line in a Rocq project"
 elif grep -qx no-rocq <<<"$rq_probe"; then
     pass C2.9
-    info C2.9 "no Rocq toolchain in this container: $(grep -m1 '^sandbox: ' <<<"$rq_probe")"
+    info C2.9 "no Rocq toolchain in this container, so not the sandbox: yes the specification asks for: $(grep -m1 '^sandbox: ' <<<"$rq_probe")"
+elif grep -qxF 'sandbox: yes' <<<"$sb_out" && ! grep -qxF 'sandbox: yes' <<<"$rq_probe"; then
+    fail C2.9 "the sandbox works here for a Lean role and not for a Rocq role: $(grep -m1 '^sandbox: ' <<<"$rq_probe")"
 elif grep -qx 'MODEL-CHECK PASS' <<<"$rq_probe" && grep -qx 'model-check-exit 0' <<<"$rq_probe"; then
     pass C2.9
     info C2.9 "Rocq: $(grep -m1 '^sandbox: ' <<<"$rq_probe"); $(grep -m1 '^identity: ' <<<"$rq_probe")"

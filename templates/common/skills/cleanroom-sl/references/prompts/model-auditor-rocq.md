@@ -115,8 +115,11 @@ no notes outside the stage.
 To list the dot files of the stage, use the patterns `.refs/*` and
 `.claude/**` (or `.opencode/**`): a pattern such as `.*` cannot be read by
 the record and leaves the session unverified. No `Load`, `Redirect`,
-`Extraction` to a file or `Declare ML Module` in any file: each reads or
-writes a file the record does not name.
+`Print Universes` to a file, `Extraction` of any form or `Declare ML
+Module` in any file: each reads or writes a file the record does not name,
+or starts or loads a program. A proof by `nia` or `psatz` writes a cache
+file into the stage when it is compiled, which leaves the session
+unattested: report such a proof as a finding.
 
 Where the `rocq` skill shows other commands (`coqc`, `make`, `dune`, a slash
 command, `$ROCQ_SCRIPTS`, a scratch file under `/tmp`) or MCP tools, this

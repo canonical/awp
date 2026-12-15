@@ -43,9 +43,15 @@ PREFIX-formal/
   ```
 
   (`Export`, or neither, in place of `Import`). No `Load`, `Declare ML
-  Module`, `Redirect`, `Cd`, no extraction to a file, no `Unset Guard
-  Checking`, `Unset Positivity Checking`, `Unset Universe Checking` and no
-  `bypass_check` attribute.
+  Module`, `Redirect`, `Cd`, `Print Universes` to a file, no `Extraction`
+  of any form (`Extraction TestCompile` starts the OCaml compiler), no
+  `Unset Guard Checking`, `Unset Positivity Checking`, `Unset Universe
+  Checking` and no `bypass_check` attribute.
+- **`lia`, not `nia` or `psatz`, where it is enough.** `nia` and `psatz`
+  write a cache file (`.nia.cache`, `.csdp.cache`) in the directory the
+  compile runs in, which is the stage: a file there that was not staged
+  leaves the session unattested. `psatz` also needs the `csdp` program,
+  which is not installed.
 - **One module per section** of the architecture: typed models of its data
   and state (a `Record` state, a step function, an inductive `reachable`),
   and the invariants it states, proved where possible. Numbers are `nat`,
@@ -69,7 +75,10 @@ PREFIX-formal/
 - **Oddities.** Every oddity of the outline, as a labelled definition or
   comment, so that step 3 can decide which are defects.
 - **One declaration per sentence** (no `Theorem a … with b …`), each keyword
-  at the start of its line, one record field per line.
+  at the start of its line, one record field per line. Inner modules
+  (`Module M.` … `End M.`, `Module Import`, `Module Export`, `Module Type`)
+  and sections may be used: a declaration of `M` is named `<Root>.A.B.M.x`,
+  and a section adds nothing to a name.
 
 ## Grades
 
