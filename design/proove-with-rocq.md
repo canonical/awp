@@ -1099,6 +1099,14 @@ model/theories/Checksum.v` (`HELD`); `coqc model/theories/Checksum.v`
 (`NOT-HELD`, `tool Bash:coqc`); `lake -d model build` (`NOT-HELD`, `tool
 Bash:lake`); a `lean-lsp` call (`NOT-HELD`, `mcp lean-lsp`).
 
+*Note, 2026-12-15 (independent check).* The transcripts were not added in
+phase 2; they are now: `rocq-compile.jsonl` and `coqc.jsonl`, and the
+existing `lake-build.jsonl` and `lean-lsp.jsonl` run again with
+`--model-language rocq` (the `lean-lsp` call also with `--mcp lean-lsp`,
+still `NOT-HELD`), and `rocq-compile.jsonl` without it (`NOT-HELD`, `tool
+Bash:rocq`). `calls/README.md`, `CANARIES.md` and
+`test_T17_fixture_transcripts` list them.
+
 ### 7.4 Tests
 
 Level 1, on a fresh clone, with no Rocq toolchain

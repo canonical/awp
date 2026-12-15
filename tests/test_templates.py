@@ -2057,6 +2057,8 @@ class TestCcLint(CcScripts):
         (stage / "model").mkdir(parents=True)
         (stage / ".prompt.md").write_text("prompt\n")
         (stage / "model/Toy.lean").write_text("theorem t : True := trivial\n")
+        (stage / "model/theories").mkdir()
+        (stage / "model/theories/Checksum.v").write_text("Definition x := 1.\n")
         (self.tmp / "x").write_text("outside\n")
         calls = SKELETON / "calls"
         cases = [
@@ -2073,6 +2075,15 @@ class TestCcLint(CcScripts):
             ("denied-read", "screener-1", [], "HELD", ["denied"]),
             ("list-agents", "screener-1", [], "NOT-HELD", ["tool ListAgents"]),
             ("empty", "screener-1", [], "UNVERIFIED", []),
+            # A Rocq model role (design/proove-with-rocq.md 7.3): the Rocq
+            # shapes in place of the Lean ones, and no server.
+            ("rocq-compile", "model-author-1", ["--model-language", "rocq"], "HELD", []),
+            ("coqc", "model-author-1", ["--model-language", "rocq"], "NOT-HELD", ["tool Bash:coqc"]),
+            ("lake-build", "model-author-1", ["--model-language", "rocq"], "NOT-HELD", ["tool Bash:lake"]),
+            ("lean-lsp", "model-author-1", ["--model-language", "rocq"], "NOT-HELD", ["mcp lean-lsp"]),
+            ("lean-lsp", "model-author-1", ["--model-language", "rocq", "--mcp", "lean-lsp"], "NOT-HELD",
+             ["mcp lean-lsp"]),
+            ("rocq-compile", "model-author-1", [], "NOT-HELD", ["tool Bash:rocq"]),
         ]
         self.assertTrue((calls / "write-lean-comment.jsonl").read_text().count("/--"))
         self.assertEqual(sorted(p.stem for p in calls.glob("*.jsonl")), sorted({c[0] for c in cases}),

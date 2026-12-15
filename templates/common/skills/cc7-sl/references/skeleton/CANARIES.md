@@ -182,6 +182,15 @@ exists (`NOT-HELD`, `outside` and `tool`); a command with `curl`
 denied (`HELD`, `denied`); a call of `ListAgents` (`NOT-HELD`, `tool`); an
 empty file (`UNVERIFIED`).
 
+With `--model-language rocq`, as `collect` runs the log of a Rocq model
+role (`design/proove-with-rocq.md` §7.3): `rocq compile -Q model/theories
+ToyModel model/theories/Checksum.v` (`HELD`); `coqc
+model/theories/Checksum.v` (`NOT-HELD`, `tool Bash:coqc`); the same `lake
+-d model build Toy` (`NOT-HELD`, `tool Bash:lake`); the same call of
+`lean-lsp`, with or without `--mcp lean-lsp` (`NOT-HELD`, `mcp lean-lsp`: a
+Rocq role has no server). Without it, the `rocq compile` transcript is
+`NOT-HELD`, `tool Bash:rocq`.
+
 The two harness adapters are tested in step B on the captured transcripts
 of `tests/fixtures/cc-actor/` (its README lists what each one shows): each
 must reduce to calls, and with project root `/home/user/project` give
