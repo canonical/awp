@@ -135,13 +135,28 @@ missing and the smallest sound next step.
 
 ```sh
 # point at your framac-src checkout (default: ../framac-src)
-FRAMAC_SRC=../framac-src ./apply.sh
+FRAMAC_SRC=../framac-src ./apply.sh            # applies, then checks each patch is in the tree
+FRAMAC_SRC=../framac-src ./apply.sh --check    # leaves the tree as it is; exit 1 on a conflict
+FRAMAC_SRC=../framac-src ./apply.sh --verify   # exit 1 unless every patch is in the tree
 ```
 or by hand, from the Frama-C source root:
 ```sh
 cd framac-src
-for p in /path/to/frama-c-patches/0*.patch; do git apply "$p"; done
+for p in /path/to/frama-c-patches/0*.patch; do
+    GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply "$p"
+done
 ```
+
+**Never a bare `git apply` inside a git repository.** A generated project is one, and its
+`framac-src` is a subdirectory: run from there, `git apply` skips every path of a `diff --git`
+patch (all of ours) as outside the directory, and exits 0 having changed nothing.
+`GIT_CEILING_DIRECTORIES` set to the tree's parent stops git's search for a repository, so it
+patches the tree as GNU `patch` would. `apply.sh` and `bin/fetch-sources.sh` do so for every
+`git apply`, and `fetch-sources.sh` writes the stamp `.awp-patches.sha256` only after
+`apply.sh --verify` (each patch, the C23 one included, reverses exactly in a scratch copy) and
+the checks of the `cbits` lemma and the `Cbits.v` realization. Until 2026-12-15 they did not, and
+a `bin/fetch-sources.sh` run at the root of a generated project stamped an unpatched tree. The
+SDK was not affected: its tests run a reproducer of each patch (`sdks/frama-c-sdk/tests/cases/patches/`).
 
 ## Rebuild after applying (IMPORTANT)
 

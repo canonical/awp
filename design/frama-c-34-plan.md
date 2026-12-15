@@ -1,13 +1,16 @@
 # Frama-C 34.0 (Selenium): migration plan for the C toolchain
 
-**Status: plan for review, 2026-12-14. Executed on the integration branch
-`frama-c-34` on 2026-12-15 (decisions in §7, execution and what is left in
-§10); the switch to `main` is the maintainer's.**
+**Status: executed on the integration branch `frama-c-34`, 2026-12-15;
+the switch to `main` (step 9) is the maintainer's. Written 2026-12-14 as a
+plan for review; decisions in §7, execution, checks and what is left in
+§9.**
 
 This document plans the move of auto-wp's C toolchain from Frama-C 32.1
-(Germanium) to Frama-C 34.0 (Selenium). It changes nothing: no patch is
-ported, no SDK is rebuilt, no pin is moved. The maintainer reads it, takes
-the decisions of §7, and the work starts after that.
+(Germanium) to Frama-C 34.0 (Selenium). Sections 1 to 8 are the plan as it
+was reviewed, written before any change: their present tense ("no patch is
+ported", "not established") is that of 2026-12-14, and the decisions of §7
+carry the date they were taken. §9 records what was done on the
+integration branch, and corrects the plan where the work proved it wrong.
 
 Read first:
 [`templates/c/tools/frama-c-patches/README.md`](../templates/c/tools/frama-c-patches/README.md)
@@ -48,10 +51,10 @@ uses its reproducers.
 
 | | Commit | Date | opam | Docker Hub `framac/frama-c` |
 |---|---|---|---|---|
-| 32.1 (Germanium) | `3fd8ce95` | 2026-03-16 | `frama-c.32.1` | `32.1`, digest `sha256:4f0b7a2b…` (pinned in `tests/e2e/run.sh`) |
+| 32.1 (Germanium) | `3fd8ce95` | 2026-03-16 | `frama-c.32.1` | `32.1`, digest `sha256:4f0b7a2b…` (pinned in `tests/e2e/run.sh` until step 7) |
 | 33.0 (Arsenic) | `bae4d27e` | 2026-07-23 | `frama-c.33.0` | `33.0` |
 | 34.0-beta | `9838dc80` | 2026-11-13 | `frama-c.34.0~beta` | `34.0-beta`, pushed 2026-11-26, digest `sha256:fcafa413e658a296d494318b85dd1b5c4a1fd2806b7fa3492b42c7779199d506` |
-| 34.0 (Selenium) | `aefb3e9a` | 2026-12-14 13:39 +0100 | **none yet** | **none yet** |
+| 34.0 (Selenium) | `aefb3e9a` | 2026-12-14 13:39 +0100 | **none yet** | `34.0`, pushed 2026-12-15T00:10:56Z, digest `sha256:592fe7451fa13ff977d741d37127ec885e55778e5b69b7b01cb9085508418037` (read 2026-12-15; pinned in `tests/e2e/run.sh` since step 7) |
 
 The commit ids are those of `git ls-remote --tags
 https://git.frama-c.com/pub/frama-c.git`, read on 2026-12-14. The Docker
@@ -467,7 +470,7 @@ campaign runs was not checked here.
 - **Decided 2026-12-15: (a), a `32` track** for the 32.1 SDK before 34.0
   reaches `latest/edge`. Store actions are the maintainer's; the commands,
   the revisions and the one-line change of each running project are in
-  §10. New projects keep `latest/edge` in `templates/c/workshop/autowp.yaml`
+  §9. New projects keep `latest/edge` in `templates/c/workshop/autowp.yaml`
   (its comment names `32/stable` for projects generated before the move).
   The switch to `main` is conditional on the track (description of the
   final pull request).
@@ -483,9 +486,13 @@ campaign runs was not checked here.
 - (c) Hold the switch (step 9) until the final image exists.
 - Suggested: (a) on the branch, and step 7 as soon as the image is pushed.
 - **Decided 2026-12-15: (a).** `tests/e2e/run.sh` stays on the 32.1 image
-  until `framac/frama-c:34.0` is published (not on Docker Hub on
-  2026-12-15: newest tag `34.0-beta`). Step 7 is prepared, not applied: §10
-  gives the exact edit. No beta is pinned.
+  until `framac/frama-c:34.0` is published (an early check of Docker Hub
+  on 2026-12-15 showed `34.0-beta` as the newest tag). Step 7 was prepared
+  in §9; no beta is pinned.
+- **Superseded 2026-12-15: the image exists.** `framac/frama-c:34.0` was
+  pushed at 2026-12-15T00:10:56Z (amd64, digest
+  `sha256:592fe7451fa13ff977d741d37127ec885e55778e5b69b7b01cb9085508418037`;
+  the earlier check missed it). Step 7 is applied (§9 "Step 7").
 
 **D4. Patch 0012 and the function-pointer RTE.**
 - (a) Port the translation and add the `wpRTE.ml` hunk that keeps the
@@ -584,9 +591,9 @@ The maintainer sets the condition.
 - **No patched 34.0 was built.** "PORT" means the same fix is expected to
   work once rewritten; no ported patch was run. The scratch build stopped
   at the first error of each file, so more errors may follow those quoted.
-- **The final image was not run:** it does not exist. The beta image was;
-  §1.1 gives the reason the results carry over, by comparison of the two
-  archives.
+- **The final image was not run** when this was written. The beta image
+  was; §1.1 gives the reason the results carry over, by comparison of the
+  two archives. (Since step 7, the e2e check runs on the final image.)
 - **Prover-level results on 34.0** (proof rates, the four `cbits` goals
   with Alt-Ergo 2.6.4 and Z3): the beta image has neither. Step 8.
 - **Coq under 34.0.** Whether `-wp-prover coq`, the `coqwp` library and the
@@ -609,7 +616,7 @@ The maintainer sets the condition.
 - **Frama-C's own test suite** on a patched 34.0 tree: not run on 32.1
   either, as far as the patch headers say.
 
-## 10. Execution (2026-12-15)
+## 9. Execution (2026-12-15)
 
 The steps were done on the integration branch `frama-c-34`, each as a pull
 request into it (D8). The final pull request brings the branch to `main`;
@@ -653,6 +660,28 @@ its description states the conditions of the switch (D9).
   `-macsl-list-contexts` (#42).
 - **34.0's `frama-c-gui` builds Ivette** (needs Node): the SDK ships no
   `frama-c-gui` wrapper and no GTK libraries.
+- **`bin/fetch-sources.sh` stamped an unpatched tree in a project**
+  (found by an independent check of the branch, fixed in #51 here and in
+  #49 on `main`, where the bug is the same for 0008 to 0014): inside a git
+  repository, `git apply` run from `framac-src.tmp/` skips every path of a
+  `diff --git` patch and exits 0. Every `git apply` now runs with
+  `GIT_CEILING_DIRECTORIES` at the tree's parent, and the stamp is written
+  only after `apply.sh --verify`. Reproduced and checked with the 34.0
+  archive in a scratch committed repository: before, nothing patched and
+  the stamp written; after, the tree identical to one patched outside any
+  repository. The SDK builds were not affected (their reproducers pass).
+  `apply.sh` is part of the stamp, which is now `688e8bd0165a…` (was
+  `ae6f54a45c6c…`); the SDK of §9 "Validation" was rebuilt for it.
+- **Three SDK checks added after the independent check** (#51):
+  `shift-optin-lean` / `shift-optin` (D6: the two-function unit of
+  `mitigation-1-optin/README.md`, 5/7 lean with `typed_shl_ensures` and
+  `typed_ov_assert_rte_signed_overflow` unproved, 8/8 with `shift_optin.h`
+  and `-wp-library`, the files copied from the templates), `health-script`
+  / `neg-health-macsl` (the hook's own script fails with a missing or a
+  truncated `macsl.cmxs`), and `patch-0012-0013-calls-and-guards` (`p0013.c`
+  without `-rte-no-pointer-call`: the two `function_pointer` goals of 0012
+  are generated and, with 0013's bindings, 9/9). On the SDK of the fix
+  branch (run 49501665956, amd64, `ubuntu@24.04`): `run.sh` **58/58**.
 - **`make test-l2`**: C2.7 fails on `main` as well (it expects the cc
   driver line without ", simulated"); not a 34.0 matter.
 
@@ -692,7 +721,7 @@ maintainer's).
 
 **§8, now established:** a patched 34.0 was built and run; the 34.0 SDK
 prover results (above); Coq under 34.0 (works; 32.1 scripts must be moved,
-§10 notes; `coqwp/` is file for file that of 32.1 and is still not
+§9 notes; `coqwp/` is file for file that of 32.1 and is still not
 compiled at build time); macsl beyond its first error (one more change:
 the plug-in name); no new stride site for 0011 (the `object_of` calls of
 the seven WP files are as many as in 32.1). Still not established: new
@@ -700,27 +729,30 @@ places of the defects of 0009 and 0010 in 34.0, the evidence bundles of
 the patch headers, Frama-C's own test suite on the patched tree, arm64 in a
 workshop.
 
-### Step 7, prepared (D3)
+### Step 7, the e2e image (D3)
 
-Not applied: `framac/frama-c:34.0` is not on Docker Hub (newest tag on
-2026-12-15: `34.0-beta`). When it is pushed:
+Prepared in #43 and applied on 2026-12-15, once `framac/frama-c:34.0` was
+found on Docker Hub (pushed 2026-12-15T00:10:56Z; the check that said it
+did not exist was wrong):
 
-1. Read its digest: `curl -fsS
-   "https://hub.docker.com/v2/repositories/framac/frama-c/tags/34.0" |
-   python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])'`
-   (or the manifest digest of the registry API, as `fetch_rootfs` reads
-   it).
-2. In `tests/e2e/run.sh`: the comment above `IMAGE_NAME` (`framac/frama-c:34.0`,
-   its manifest), `IMAGE_DIGEST=sha256:<that digest>`, `FRAMAC_VERSION=34.0`,
-   and the note on the image's provers (line `# The image ships Alt-Ergo …`:
-   read them with `frama-c -wp-list-provers` in the image). The
-   `-wp-list-provers || -wp-detect` log line can become `-wp-list-provers`.
-3. In `.github/workflows/e2e.yml` and the e2e rows of `design/tests.md`:
-   "STOCK 32.1" → "STOCK 34.0".
-4. `make e2e` with each engine available; the expected figures are those
-   of the beta (`sum.c` 17/17 on `34.0-beta`), to be checked.
-5. Delete the 32.1 image from `~/.cache/auto-wp/e2e/` once the 34.0 one
-   is unpacked.
+1. Its digest, from `https://hub.docker.com/v2/repositories/framac/frama-c/tags/34.0`:
+   `sha256:592fe7451fa13ff977d741d37127ec885e55778e5b69b7b01cb9085508418037`,
+   amd64 only; `fetch_rootfs` checks the manifest against it (55 layers).
+2. `tests/e2e/run.sh`: the comment above `IMAGE_NAME`, `IMAGE_DIGEST`,
+   `FRAMAC_VERSION=34.0`, the note on the image's provers, and one
+   `-wp-list-provers` line whose log is `wp-list-provers.log`. **The image's
+   provers:** `alt-ergo-free` 2.4.3 (its opam switch), no Z3; Why3 1.8.2
+   does not recognise that version, so `-wp-list-provers` prints
+   `[Alt-Ergo:]` and the reports `Alt-Ergo :`. WP runs it all the same:
+   `E2E_PROVER` stays `alt-ergo`.
+3. `.github/workflows/e2e.yml` and the e2e rows of `design/tests.md`: "STOCK
+   34.0".
+4. `make e2e` with bubblewrap (the engine of this host): **5/5**, `sum.c`
+   17/17, the mutants 14/17 and 16/17, the figures of the 32.1 image.
+   `examples/mini-c/out/` was regenerated from that run (the reports now
+   say `by Wp.typed (v1)`, `[Cache] found`, and the two `Skipped RTE
+   guards` warnings of stock 34.0) and its README and test follow.
+5. The 32.1 image was deleted from `~/.cache/auto-wp/e2e/`.
 
 ### Maintainer actions (none was done by the port)
 

@@ -59,7 +59,7 @@ script.
 | 2 | README quick start up to the harness, on a stock image | fresh LXD container | minutes | LXD, network |
 | 3 | a short campaign in the harness, or a tool-level regression | container copied from a provisioned base, or a generated project's workshop | 1–4 h; 96 h by default for the gzip, Mbed TLS and sudo-rs campaigns | level 2, a harness credential |
 | 4 | `/time-loop grub 72`, plus a resume run | container copied from a provisioned base | 72 h + 4 h | level 3 |
-| e2e | a generated project proves a tiny C unit, and refutes two mutants of it | official `framac/frama-c:32.1` image (docker, podman, or bubblewrap over the unpacked image) | minutes | network once for the image, no credential |
+| e2e | a generated project proves a tiny C unit, and refutes two mutants of it | official `framac/frama-c:34.0` image (docker, podman, or bubblewrap over the unpacked image) | minutes | network once for the image, no credential |
 
 Levels 1 and 2 run on every change to `auto-wp.py` or the templates. Level 3
 runs before a release and after a change to the skills. Level 4 runs by hand.
@@ -67,10 +67,10 @@ runs before a release and after a change to the skills. Level 4 runs by hand.
 The **e2e** check (`tests/e2e/run.sh`, workflow `.github/workflows/e2e.yml`
 on every push to `main`, every pull request and by hand) runs
 `auto-wp.py --c --driver rmf --harness claude`, then the generated
-`bin/framac-smoke.sh` (`frama-c -wp -wp-rte`, with Alt-Ergo, the only prover of the image)
-on `tests/e2e/sum.c`: E2E.1 the project is generated, E2E.2 Frama-C is 32.1
-(the stock image stays on 32.1 until `framac/frama-c:34.0` exists, decision D3
-of `frama-c-34-plan.md`),
+`bin/framac-smoke.sh` (`frama-c -wp -wp-rte`, with Alt-Ergo, the only prover of the image:
+`alt-ergo-free` 2.4.3, listed as `[Alt-Ergo:]` because Why3 1.8.2 does not recognise that version)
+on `tests/e2e/sum.c`: E2E.1 the project is generated, E2E.2 Frama-C is 34.0
+(the image `framac/frama-c:34.0`, pushed 2026-12-15, step 7 of `frama-c-34-plan.md`),
 E2E.3 every goal of `sum.c` is proved, E2E.4 and E2E.5 the mutants
 (a loop bound off by one, a wrong initial value, both in the C and never
 in the ACSL) are not. The image is pinned by digest and is the stock
@@ -80,7 +80,7 @@ not exercised. The WP reports are uploaded when the job fails.
 `examples/mini-c/` is a walkthrough of this check for a reader without a
 harness account: `sum.orig.c` (the unit without its ACSL), `sum.c`, the two
 mutants, and under `out/` the smoke logs and WP reports of one real run
-(17/17 goals for `sum.c`, 14/17 and 16/17 for the mutants). Its README says
+on the 34.0 image, with `out/wp-list-provers.log` (17/17 goals for `sum.c`, 14/17 and 16/17 for the mutants). Its README says
 that the contract is hand-written. `tests/test_examples.py` (level 1, no
 prover) keeps it in step with the job: `sum.c` is byte-equal to
 `tests/e2e/sum.c`, each mutant is the substitution of the matching `mutate`

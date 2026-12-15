@@ -724,7 +724,7 @@ D, C, E, the monitor's review, then close or a gap document.
 `frama-c -version` prints the stock version whether or not local patches are
 installed (`lean-model/pouch-cc7/READINESS.md` §0), and a generated
 project's Frama-C is built with `frama-c-patches/` applied
-(`templates/c/tools/bin/fetch-sources.sh:45-50`).
+(`patch_tree` in `templates/c/tools/bin/fetch-sources.sh`).
 
 `bin/framac-identity.sh` (C layer) prints one line and exits 0 only if the
 identity is established:
@@ -736,7 +736,7 @@ identity is established:
 - **The patch-set digest** is the first field of the output of this command,
   run from the project root. It covers exactly the files that
   `fetch-sources.sh` applies (`apply.sh` and the `0*.patch` files it loops
-  over, then the three files named at `fetch-sources.sh:46-50`), in a fixed
+  over, then the three files `patch_tree` of `fetch-sources.sh` names), in a fixed
   order:
 
   ```
@@ -750,7 +750,12 @@ identity is established:
   products, the `README.md`) changes the identity.
 - **The stamp travels with the installed tool.** `bin/fetch-sources.sh`
   writes the digest of the patch set it applied to
-  `framac-src/.awp-patches.sha256`, in the branch that patches the sources.
+  `framac-src/.awp-patches.sha256`, in the branch that patches the sources,
+  and only after a check that each patch is in the tree (each `git apply`
+  runs with `GIT_CEILING_DIRECTORIES` set to the tree's parent: inside the
+  project's repository a bare `git apply` skips the paths of a `diff --git`
+  patch and exits 0; `apply.sh --verify` reverses every patch in a scratch
+  copy).
   Each recipe that installs Frama-C from that tree then copies the file to
   `$(frama-c -print-share-path)/awp-patches.sha256`: the SDK build, after
   its `opam pin` (`sdks/frama-c-sdk/sdkcraft.yaml:63`), and the in-project
@@ -760,7 +765,7 @@ identity is established:
 - **The gate fails closed** (exit 1, a message on stderr) with the suffix
   `+UNKNOWN` on stdout when `frama-c` is not found or the installed stamp is
   missing, and `+DIRTY` when the stamp differs from the project's digest or
-  when the lemma `land_le_l`, the marker that `fetch-sources.sh:52` already
+  when the lemma `land_le_l`, the marker that `fetch-sources.sh` already
   checks, is absent from the installed `wp/why3/frama_c_wp/cbits.mlw`. On
   `+DIRTY` the message prints both digests and the recovery: regenerate the
   project with the revision of `auto-wp.py` that built the SDK, or rebuild
