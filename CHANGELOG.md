@@ -58,6 +58,12 @@ under that version.
   A model of the other language is not staged (`model-language-mismatch`),
   and an older pin cannot start a Rocq role (`no-rocq-prompt`). Level 2
   gains C2.9. A Lean session's launch record and barrier log are unchanged.
+- `cc` driver: the enforcement and evaluation texts for a Rocq model
+  (phase 5 of `design/proove-with-rocq.md`): `model-acsl-sl/references/model-rocq.md`
+  (the Rocq side of each obligation kind, worked fragments, what Gate Φ
+  watches in a Rocq statement); `phi-canary.py` reads a Rocq model; the
+  evaluator's model re-run, ADV_SPM.1 and the ETR name the model's language,
+  and no report may say the model and the C proofs share a prover.
 
 ### Changed
 

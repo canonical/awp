@@ -4754,6 +4754,25 @@ class TestCcOverlayScripts(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("P2 ", r.stdout)
 
+    def test_phi_check_on_a_rocq_model(self):
+        # P2 reads the .v files under theories/ of a Rocq model, comments left
+        # out (design/proove-with-rocq.md 5.3), and the canary shows the
+        # statements in Rocq.
+        (self.tmp / "config").mkdir()
+        (self.tmp / "config/auto-wp.json").write_text('{"model_language": "rocq"}\n')
+        th = self.tmp / "toy-analysis-formal/theories"
+        th.mkdir()
+        (th / "Contracts.v").write_text("(* Lemma gone : True. *)\nTheorem clamp_le (n m : nat) : Nat.min n m <= m.\n"
+                                        "Proof. apply Nat.le_min_r. Qed.\n")
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (self.ov / "src/clamp.c").write_text(self.good.replace("/*@ // model: Toy.clamp_le", "/*@ // model: Toy.gone"))
+        r = self.run_py("phi-canary.py", "check", "src/clamp.c")
+        self.assertIn("P2 ", r.stdout)
+        text = (self.SCRIPTS / "phi-canary.py").read_text()
+        self.assertIn('"rocq": {', text)
+        self.assertNotIn("/* LEAN (", text)
+
     def test_shipped_without_the_campaign(self):
         for n in ("phi-canary.py", "tcb-check.py"):
             text = (self.SCRIPTS / n).read_text()

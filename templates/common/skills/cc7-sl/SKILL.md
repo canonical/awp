@@ -1,11 +1,11 @@
 ---
 name: cc7-sl
 description: >-
-  Run the Common Criteria CC:2022 EAL7-ready evaluation of a TOE (a code-blind Lean model, the
+  Run the Common Criteria CC:2022 EAL7-ready evaluation of a TOE (a code-blind model in Lean or Rocq, the
   pristine C and its ACSL/WP overlay) as a squeeze loop of disjoint actors, only in a project
   generated with `--driver cc`. It is the evaluator workflow, parametrised by PREFIX-cc7/toe.json:
   an ST author barriered from the C, an SPM author, the developer of record, an evaluator that
-  re-runs every oracle itself, an independent tester, a vulnerability analyst, a Lean-to-ACSL
+  re-runs every oracle itself, an independent tester, a vulnerability analyst, a model-to-ACSL
   correspondence auditor (Gate Φ), an ALC auditor, a probe, a certification-body monitor that
   squeezes the evaluator, and a human terminus. It writes the readiness report, the verdict
   ledger and records, a simulated ETR, the traceability matrix and the sign-off sheet under
@@ -19,7 +19,7 @@ description: >-
 > real certification requires a certification body working with a licensed evaluation facility.
 
 The loop performs the Common Criteria evaluator workflow at EAL7 on the three artifacts the cleanroom
-leaves (the Lean model `PREFIX-formal/`, the pristine C `DIR/`, the overlay `PREFIX-acsl/`): every
+leaves (the model `PREFIX-formal/`, in Lean or Rocq, the pristine C `DIR/`, the overlay `PREFIX-acsl/`): every
 row of the denominator gets a CEM verdict against real evidence, and the result is a readiness
 report and a simulated Evaluation Technical Report. Actor 11 is named "certification-body monitor";
 it is an agent that reviews the evaluator's records, not a scheme, and its review is not a
@@ -75,13 +75,13 @@ Every actor is a fresh context that receives files, never a transcript.
 | # | Actor | Upper bound | Lower bound | Must not see |
 |---|---|---|---|---|
 | 1 | coordinator | Part 5 Table 8, the dependency map | the gate outputs | developer rationale, evaluator deliberation |
-| 2 | ST author (ASE) | the architecture, the outline, Part 1 | every SFR is statable in Lean | `PREFIX-acsl/`, `DIR/`, the submission |
-| 3 | SPM author (ADV_SPM.1) | the ST's SFRs, Part 3 | `lake build`, `#print axioms` | the C |
+| 2 | ST author (ASE) | the architecture, the outline, Part 1 | every SFR is statable in the model's language | `PREFIX-acsl/`, `DIR/`, the submission |
+| 3 | SPM author (ADV_SPM.1) | the ST's SFRs, Part 3 | the model oracle of `toe.json` (`lake build`, `#print axioms`; `bin/cc-model-check.sh` for Rocq) | the C |
 | 4 | developer of record (sub-loop `model-acsl-monitoring`) | the ST, the FSP and TDS obligations | the WP recipes, the gates | the independent tests, the flaw hypotheses |
 | 5 | evaluator | Part 3 elements, the work units | its own re-run of every oracle | developer rationale |
 | 6 | independent tester (ATE_IND.3) | the documented surface | execution of the compiled TOE | the developer's tests while devising its own; the C |
 | 7 | vulnerability analyst (AVA_VAN.5) | the AVA work units, the attack-potential annex, public sources | penetration witnesses, Gate E | developer rationale (not the source: CC gives the analyst everything) |
-| 8 | correspondence auditor (Gate Φ) | the Lean theorem statements | the ACSL text, a WP re-run, the canary | the annotator's rationale |
+| 8 | correspondence auditor (Gate Φ) | the theorem statements of the model | the ACSL text, a WP re-run, the canary | the annotator's rationale |
 | 9 | ALC auditor | the ALC elements | repository forensics | developer rationale |
 | 10 | probe | one design claim | the tool's actual behaviour | developer rationale |
 | 11 | certification-body monitor | the verdict rules, Table 8 | the evaluator's records and spot re-runs | the TOE-side rationale |
