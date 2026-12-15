@@ -954,7 +954,8 @@ starts again at step 2.
 3. When `PREFIX-acsl/catalogue.tsv` exists: with `ALL`, set every row to
    `OPEN` with `phi` `-`; with a list, do so for the rows whose `module` is
    in the list; with `-`, change no status. Then, for every row, find the
-   `.lean` file that declares its theorem (rule C-V1 says how): rewrite the
+   file of the model that declares its theorem (a `.lean` file, or a `.v`
+   file under `theories/` of a Rocq model; rule C-V1 says how): rewrite the
    `module` cell when it differs, and delete the row when no file declares
    it.
 4. In `DECISIONS.md`, add the `H3.<n>` row of each new idealization, and
@@ -1486,7 +1487,7 @@ barrier: HELD | NOT-HELD | UNVERIFIED
 prompts: TEMPLATE | DIVERGED
 sandbox: yes | no
 records: clean | R-USERFILES | R-STAGE | R-USERFILES R-STAGE
-changed-modules: <paths of .lean files, space-separated> | - | ALL
+changed-modules: <paths of .lean files (.v files of a Rocq model), space-separated> | - | ALL
 ```
 
 The first two digests are those of the files Author B was given;
