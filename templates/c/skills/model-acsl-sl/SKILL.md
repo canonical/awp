@@ -30,8 +30,8 @@ the capitalization rules. Do not re-derive them here.
 
 **The model's language.** The model is written in the language of `model_language` of
 `config/auto-wp.json` (absent: `lean`). What depends on it (how a theorem is named and declared,
-which axioms are clean, how the statement reads) is in `references/model-lean.md`; read it with
-this file.
+which axioms are clean, how the statement reads) is in `references/model-lean.md` or
+`references/model-rocq.md`; read the one of the project with this file.
 
 ## Lever 1 — the upper bound is a theorem of the model
 
@@ -60,7 +60,7 @@ One actor and one gate are added to the `framac-sl` cast.
 The fidelity auditor is disjoint from the spec author. **Gate Φ** has two halves:
 
 1. **Mechanical** (the auditor): the cited theorem is axiom-clean (the rule of the model's language,
-   `references/model-lean.md`); each transcribed ACSL clause carries the comment
+   `references/model-lean.md` or `references/model-rocq.md`); each transcribed ACSL clause carries the comment
    `/* model: <qualified name> */` naming the symbol of the model it mirrors; hypotheses, operators
    and conclusion correspond one for one. When it passes, the row's `phi` is `CHECKED`.
 2. **Human** (decision `H5` of `PREFIX-cc7/DECISIONS.md`): a person confirms that the ACSL says the
