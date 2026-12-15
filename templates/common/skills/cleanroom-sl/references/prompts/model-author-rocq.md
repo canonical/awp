@@ -38,6 +38,13 @@ Every file of `model/theories/` must compile, in the order of
 `_RocqProject`, and `Print Assumptions` on every proved property must show
 `Closed under the global context` or only the idealizations.
 
+Write every assumption with names and a type (`a b : T`, `(a b : T)`, `{a :
+T}`, `` `{a : T} ``), use no functor of your own (`Module F (X : S).`), and
+let each code span of `IDEALIZATIONS.md` name one declaration of the model,
+written in full (`<Root>.A.B.x`) when two declarations end with it. The
+linter and the gate fail on anything else; `.refs/model-authoring-rocq.md`
+says why.
+
 ## The shell
 
 The shell runs in `{{STAGE}}` and is for compiling the model only. Only

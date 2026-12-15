@@ -51,7 +51,11 @@ one that starts with a name, a tag grades the names since the previous tag.
 A graded `[thm]` name counts when a `theorem` or `lemma` of the model has
 its last component, an `[assumed]` name when a declaration or a structure
 field has; two names are the same when one is the other or ends with `.` and
-the other.
+the other. A known limit, the same for a Lean and a Rocq model: rule C-V1
+checks a row's `theorem` against the declarations of its `module` file and
+does not read structure or record fields, so the row C-V6 asks for a field
+graded `[assumed]` fails C-V1. That failure is the linter's; the grade
+stays what the model says.
 
 **The catalogue is the record of enforcement.** The evaluation, Gate Φ and
 DONE read `catalogue.tsv`, never `verdicts.tsv`: a function that is
@@ -108,7 +112,7 @@ model, and `PREFIX-cc7/toe.json` when it exists.
 | Rule | Checks | Severity |
 |---|---|---|
 | C-V0 | the three files exist with their headers and cell counts | FAIL, precondition |
-| C-V1 | vocabulary and ids: the enumerations of the two ledgers; unique ids; the `verdict` values of `verdicts.tsv`. With `--model`: the file of each `module` cell exists and declares the row's theorem, that is, holds a line where `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`, `instance`, `axiom` or `opaque`, possibly after modifiers and attributes, is followed by the last component of the name, outside a Lean comment. When several files declare it, the recorded one is kept if it is one of them, otherwise the first under `LC_ALL=C`. For a Rocq model (`model_language` `rocq`): the `module` cell is `theories/….v`; the file declares the name by a sentence that starts a line with one of the keywords of `model-acsl-sl/references/model-rocq.md` (after attributes and `Local`, `Global`, `Polymorphic`, `Monomorphic`, `Program`), outside a `(* *)` comment, a `Module` (also `Module Type`, `Module Import`, `Module Export`) adding its name until its `End`, a `Section` adding none; and the `theorem` cell starts with the module's name, `<Root>` of `_RocqProject` then the path under `theories/` | FAIL |
+| C-V1 | vocabulary and ids: the enumerations of the two ledgers; unique ids; the `verdict` values of `verdicts.tsv`. With `--model`: the file of each `module` cell exists and declares the row's theorem, that is, holds a line where `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`, `instance`, `axiom` or `opaque`, possibly after modifiers and attributes, is followed by the last component of the name, outside a Lean comment. When several files declare it, the recorded one is kept if it is one of them, otherwise the first under `LC_ALL=C`. For a Rocq model (`model_language` `rocq`): the `module` cell is `theories/….v`; the file declares the name by a sentence (ended by a `.` followed by white space) that starts with one of the keywords of `model-acsl-sl/references/model-rocq.md` (after attributes and `Local`, `Global`, `Polymorphic`, `Monomorphic`, `Program`), outside a `(* *)` comment and a string literal, each name of an assumption's binders counted, a `Module` (also `Module Type`, `Module Import`, `Module Export`, `<:` or `:` with `with … :=` clauses, the name possibly on the next line) adding its name until its `End`, a module alias (`:=` outside a `with` clause) adding none, a `Section` adding none; and the `theorem` cell starts with the module's name, `<Root>` of `_RocqProject` then the path under `theories/`. A file with a sentence the reader does not read (a functor, an assumption binder without a name and a type) declares nothing, and C-V6 fails on it | FAIL |
 | C-V2 | grade caps: each terminal status only for the grades and kinds the status table allows; a `PROVEN` or `CONFORMS` row has `phi` other than `-` | FAIL |
 | C-V3 | trust: every id in a `tcb` cell is a row of `tcb.tsv`; every `ASSUMED` row and every `K3` row names at least one | FAIL |
 | C-V4 | evidence: every terminal row has an `evidence` path that names a regular file of the project (relative, no `..`; the part before a `#` is the file), and so has an `OPEN` row whose `evidence` is not `-`; every `PROVEN` or `CONFORMS` row is named in the `SA#` cell of at least one row of `verdicts.tsv`, and every row that names it is `VERIFIED` | FAIL |
