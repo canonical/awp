@@ -4038,6 +4038,121 @@ class TestCcIdentity(CcScripts):
             self.assertIn("awp-patches.sha256", (TEMPLATES / rel).read_text(), rel)
 
 
+class TestFramacPatchApply(CcScripts):
+    """The patch set is applied, or nothing is stamped: apply.sh and the
+    patching step of bin/fetch-sources.sh on a small fake Frama-C 34.0 tree,
+    inside a committed git repository as a generated project is one. There,
+    a bare `git apply` run from the tree skips every path of a `diff --git`
+    patch and exits 0."""
+
+    FILES = {"plugins/wp/src/a.ml": "let a = 1\n", "src/b.ml": "let b = 1\n",
+             "plugins/wp/share/why3/frama_c_wp/cbits.mlw": "theory Cbits\nend\n",
+             "plugins/wp/share/coqwp/Cbits.v": "(* Cbits *)\n"}
+
+    @staticmethod
+    def git_patch(path, old, new):
+        return (f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+                f"@@ -1 +1 @@\n-{old}\n+{new}\n")
+
+    def setUp(self):
+        super().setUp()
+        proj = self.proj = self.tmp / "proj"
+        (proj / "bin").mkdir(parents=True)
+        shutil.copy2(TEMPLATES / "c/tools/bin/fetch-sources.sh", proj / "bin")
+        pd = proj / "frama-c-patches"
+        for d in ("cabs2cil-c23-auto", "wp-cbits-bound-lemmas"):
+            (pd / d).mkdir(parents=True)
+        shutil.copy2(TEMPLATES / "c/tools/frama-c-patches/apply.sh", pd)
+        (pd / "0001-a.patch").write_text(self.git_patch("plugins/wp/src/a.ml", "let a = 1", "let a = 2"))
+        (pd / "0002-b.patch").write_text(self.git_patch("src/b.ml", "let b = 1", "let b = 2"))
+        # The C23 patch builds on 0001, as 0013 does on 0008.
+        (pd / "cabs2cil-c23-auto/cabs2cil-c23-auto.patch").write_text(
+            "C23 patch\n\n" + self.git_patch("plugins/wp/src/a.ml", "let a = 2", "let a = 3"))
+        (pd / "wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(
+            "--- cbits.mlw\n+++ cbits.mlw\n@@ -1,2 +1,3 @@\n theory Cbits\n+  lemma land_le_l: true\n end\n")
+        (pd / "wp-cbits-bound-lemmas/Cbits.v.realization").write_text("(* realization *)\n")
+        for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "project"]):
+            subprocess.run(["git", *cmd], cwd=proj, check=True, capture_output=True,
+                           env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]))
+        self.stamp = subprocess.run(
+            ["bash", "-c", "cd frama-c-patches && export LC_ALL=C && sha256sum apply.sh 0*.patch "
+             "cabs2cil-c23-auto/cabs2cil-c23-auto.patch wp-cbits-bound-lemmas/cbits.mlw.patch "
+             "wp-cbits-bound-lemmas/Cbits.v.realization | sha256sum"],
+            cwd=proj, capture_output=True, text=True, check=True).stdout.split()[0]
+
+    def tree(self, name="framac-src.tmp"):
+        t = self.proj / name
+        for f, text in self.FILES.items():
+            (t / f).parent.mkdir(parents=True, exist_ok=True)
+            (t / f).write_text(text)
+        return t
+
+    def read(self, t, f):
+        return (t / f).read_text()
+
+    def test_patch_tree_inside_a_repository(self):
+        t = self.tree()
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.read(t, "plugins/wp/src/a.ml"), "let a = 3\n")
+        self.assertEqual(self.read(t, "src/b.ml"), "let b = 2\n")
+        self.assertIn("lemma land_le_l", self.read(t, "plugins/wp/share/why3/frama_c_wp/cbits.mlw"))
+        self.assertTrue(self.read(t, "plugins/wp/share/coqwp/Cbits.v").endswith("(* realization *)\n"))
+        self.assertEqual(self.read(t, ".awp-patches.sha256"), self.stamp + "\n")
+        # apply.sh alone, from inside the repository too.
+        t2 = self.tree("other")
+        r = self.run_script(self.proj / "frama-c-patches/apply.sh", cwd=t2, env={"FRAMAC_SRC": str(t2)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.read(t2, "plugins/wp/src/a.ml"), self.read(t2, "src/b.ml")),
+                         ("let a = 2\n", "let b = 2\n"))
+        self.assertIn("in the tree: 0002-b.patch", r.stdout)
+
+    def test_skipped_patch_writes_no_stamp(self):
+        # A git whose plain `apply` changes nothing and exits 0: the old
+        # failure, whatever its cause. The post-check refuses the stamp.
+        real = shutil.which("git")
+        fake = self.tmp / "fakebin"
+        fake.mkdir()
+        (fake / "git").write_text(
+            "#!/bin/bash\nif [ \"$1\" = apply ]; then for a; do case $a in --check|--reverse|-R) "
+            f"exec {real} \"$@\";; esac; done; exit 0; fi\nexec {real} \"$@\"\n")
+        (fake / "git").chmod(0o755)
+        env = {"PATH": f"{fake}:{os.environ['PATH']}"}
+        t = self.tree()
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp",
+                            cwd=self.proj, env=env)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("NOT IN THE TREE: 0002-b.patch", r.stdout)
+        self.assertFalse((t / ".awp-patches.sha256").exists())
+        r = self.run_script(self.proj / "frama-c-patches/apply.sh", env={**env, "FRAMAC_SRC": str(t)})
+        self.assertEqual(r.returncode, 1, r.stdout)
+        # Only the C23 patch skipped: the numbered ones pass, the stamp is refused.
+        (self.proj / "frama-c-patches/apply.sh").rename(self.proj / "frama-c-patches/apply.real")
+        (self.proj / "frama-c-patches/apply.sh").write_text(
+            f"#!/bin/bash\nPATH={os.environ['PATH']} exec {self.proj / 'frama-c-patches/apply.real'} \"$@\"\n")
+        (self.proj / "frama-c-patches/apply.sh").chmod(0o755)
+        shutil.rmtree(t)
+        t = self.tree()
+        r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp",
+                            cwd=self.proj, env=env)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("NOT IN THE TREE: cabs2cil-c23-auto.patch", r.stdout)
+        self.assertEqual(self.read(t, "plugins/wp/src/a.ml"), "let a = 2\n")
+        self.assertFalse((t / ".awp-patches.sha256").exists())
+
+    def test_check_fails_on_a_conflict(self):
+        t = self.tree()
+        r = self.run_script(self.proj / "frama-c-patches/apply.sh", "--check", env={"FRAMAC_SRC": str(t)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.count("would apply CLEAN"), 2)
+        self.assertEqual(self.read(t, "plugins/wp/src/a.ml"), "let a = 1\n")   # the tree is left as it is
+        (t / "src/b.ml").write_text("let b = 0\n")
+        r = self.run_script(self.proj / "frama-c-patches/apply.sh", "--check", env={"FRAMAC_SRC": str(t)})
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("WOULD CONFLICT", r.stdout)
+        self.assertIn("would apply CLEAN", r.stdout)    # every patch is still reported
+
+
 class TestCcTimeLoop(unittest.TestCase):
     """T19 (7.2, Appendix F)."""
 

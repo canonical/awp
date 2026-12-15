@@ -83,6 +83,18 @@ under that version.
 
 ### Fixed
 
+- **`bin/fetch-sources.sh` stamped an unpatched Frama-C tree** when run at
+  the root of a generated project, as the skills say: the project is a git
+  repository, and `git apply` run from `framac-src.tmp/` skipped every path
+  of the `diff --git` patches and exited 0, so nothing was patched while
+  `.awp-patches.sha256` was written and `bin/framac-identity.sh` attested
+  the patch set. Every `git apply` of `apply.sh` and `fetch-sources.sh` now
+  runs with `GIT_CEILING_DIRECTORIES` set to the tree's parent; the stamp
+  is written only after a check that each patch is in the tree
+  (`apply.sh --verify`, the `cbits` lemma, the `Cbits.v` realization);
+  `apply.sh --check` exits 1 when a patch would conflict. The SDKs were not
+  affected (their tests run a reproducer of each patch). A tree built from
+  an earlier project's `framac-src/` should be fetched again.
 - Frama-C patch tracking: the table of
   `templates/c/tools/frama-c-patches/README.md` gains the columns
   *upstream reference* and *drop when*, lists the three unnumbered
