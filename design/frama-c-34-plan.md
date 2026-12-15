@@ -661,7 +661,7 @@ its description states the conditions of the switch (D9).
 - **34.0's `frama-c-gui` builds Ivette** (needs Node): the SDK ships no
   `frama-c-gui` wrapper and no GTK libraries.
 - **`bin/fetch-sources.sh` stamped an unpatched tree in a project**
-  (found by an independent check of the branch, fixed in #PRN here and in
+  (found by an independent check of the branch, fixed in #51 here and in
   #49 on `main`, where the bug is the same for 0008 to 0014): inside a git
   repository, `git apply` run from `framac-src.tmp/` skips every path of a
   `diff --git` patch and exits 0. Every `git apply` now runs with
@@ -672,7 +672,7 @@ its description states the conditions of the switch (D9).
   repository. The SDK builds were not affected (their reproducers pass).
   `apply.sh` is part of the stamp, which is now `688e8bd0165a…` (was
   `ae6f54a45c6c…`); the SDK of §9 "Validation" was rebuilt for it.
-- **Three SDK checks added after the independent check** (#PRN):
+- **Three SDK checks added after the independent check** (#51):
   `shift-optin-lean` / `shift-optin` (D6: the two-function unit of
   `mitigation-1-optin/README.md`, 5/7 lean with `typed_shl_ensures` and
   `typed_ov_assert_rte_signed_overflow` unproved, 8/8 with `shift_optin.h`
