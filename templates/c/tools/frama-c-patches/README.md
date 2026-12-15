@@ -120,8 +120,14 @@ FRAMAC_SRC=../framac-src ./apply.sh
 or by hand, from the Frama-C source root:
 ```sh
 cd framac-src
-for p in /path/to/frama-c-patches/0*.patch; do git apply "$p" || patch -p1 < "$p"; done
+for p in /path/to/frama-c-patches/0*.patch; do
+    GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply "$p" || patch -p1 < "$p"
+done
 ```
+Never a bare `git apply` inside a git repository (a generated project is one): from a subdirectory
+it skips every path of a `diff --git` patch and exits 0 having changed nothing. `apply.sh` sets
+`GIT_CEILING_DIRECTORIES`, checks after applying that each patch is in the tree (`--verify`), and
+`--check` exits 1 on a conflict; `bin/fetch-sources.sh` writes the stamp only after those checks.
 
 ## Rebuild after applying (IMPORTANT)
 
