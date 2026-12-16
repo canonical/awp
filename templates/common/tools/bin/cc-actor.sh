@@ -229,7 +229,9 @@ SANDBOX_ETC = ("resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf",
 # by running `claude auth status` (2.1.339) and `opencode auth list` (2.2.5)
 # in the sandbox. OpenCode 2 keeps its credentials in the database that also
 # holds every session of the account: the sandbox gets a new database with
-# the same schema and the rows of OPENCODE_TABLES only.
+# the same schema, the rows of OPENCODE_TABLES, and, from `kv`, the model
+# catalog (OPENCODE_CATALOG) it resolves the bundled `opencode/*` provider
+# models from.
 HOME_FILES = {"claude": (".claude/.credentials.json",),
               "opencode": (".local/share/opencode/auth.json",)}
 # The login of claude in a workshop: an OAuth token in this variable and no
@@ -238,6 +240,13 @@ HOME_FILES = {"claude": (".claude/.credentials.json",),
 CLAUDE_TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"
 OPENCODE_DB = ".local/share/opencode/opencode.db"
 OPENCODE_TABLES = ("account", "account_state", "control_account", "credential", "migration")
+# OpenCode 2 stores the models.dev catalog it resolves the bundled `opencode/*`
+# provider models from in the `kv` table, under versioned keys
+# (`models-dev:v7:catalog`). A sandboxed session that lacks it cannot resolve a
+# model and dies, so the rows of `kv` whose key has one of these prefixes are
+# copied too (a positive list: no other `kv` row is; found in the OpenCode
+# 2.5.1 schema, 2026-12-16).
+OPENCODE_CATALOG = ("models-dev:",)
 # The programs a session starts by name, besides those of /usr.
 LEAN_PROGRAMS = ("lake", "lean", "elan", "lean-lsp-mcp")
 ROCQ_PROGRAMS = ("rocq", "rocqchk")
@@ -690,9 +699,9 @@ def inside(path, roots):
     return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
 
 def opencode_credentials(src):
-    """The bytes of a new database with the schema of `src` and the rows of
-    OPENCODE_TABLES: the sessions, messages and projects of the account stay
-    out of the sandbox."""
+    """The bytes of a new database with the schema of `src`, the rows of
+    OPENCODE_TABLES and the model-catalog rows of `kv` (OPENCODE_CATALOG): the
+    sessions, messages and projects of the account stay out of the sandbox."""
     import sqlite3
     d = tempfile.mkdtemp(prefix="cc-db.")
     try:
@@ -708,6 +717,14 @@ def opencode_credentials(src):
                 n = len(a.execute(f'pragma table_info("{t}")').fetchall())
                 b.executemany(f'insert into "{t}" values ({",".join("?" * n)})',
                               a.execute(f'select * from "{t}"').fetchall())
+        if "kv" in tables:
+            n = len(a.execute('pragma table_info("kv")').fetchall())
+            for prefix in OPENCODE_CATALOG:
+                # ESCAPE so a prefix with `%`, `_` or `!` matches literally.
+                like = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+                b.executemany(f'insert into "kv" values ({",".join("?" * n)})',
+                              a.execute('select * from "kv" where "key" like ? escape "!"',
+                                        (like,)).fetchall())
         b.execute(f"pragma user_version = {int(a.execute('pragma user_version').fetchone()[0])}")
         b.commit()
         b.close()
@@ -737,7 +754,8 @@ def home_files(h, home, env):
     if h == "opencode" and os.path.isfile(os.path.join(home, OPENCODE_DB)):
         try:
             out.append((OPENCODE_DB, opencode_credentials(os.path.join(home, OPENCODE_DB)),
-                        " (derived: the schema and the rows of " + " ".join(OPENCODE_TABLES) + ")"))
+                        " (derived: the schema and the rows of " + " ".join(OPENCODE_TABLES) +
+                        ", and the model catalog of kv)"))
         except Exception as e:
             raise NoSandbox(f"the credentials of ~/{OPENCODE_DB} cannot be copied ({type(e).__name__})")
     return out

@@ -8225,9 +8225,12 @@ sleep 300
         db.execute("create table migration (id text primary key)")
         db.execute("create table session_message (id text primary key, data text)")
         db.execute("create index session_message_idx on session_message (data)")
+        db.execute("create table kv (key text primary key, value text)")
         db.execute("insert into credential values ('c1', 'tok-opencode')")
         db.execute("insert into migration values ('m1')")
         db.execute("insert into session_message values ('s1', 'int main(void) { return SECRET; }')")
+        db.execute("insert into kv values ('models-dev:v7:catalog', '{\"opencode\": {}}')")
+        db.execute("insert into kv values ('user:draft', 'SECRET')")
         db.commit()
         db.close()
 
@@ -8321,9 +8324,9 @@ sleep 300
                             f"{hashlib.sha256(auth).hexdigest()}  .local/share/opencode/auth.json",
                             f"{hashlib.sha256(data).hexdigest()}  .local/share/opencode/opencode.db (derived: "
                             "the schema and the rows of account account_state control_account credential "
-                            "migration)"])
-                        # The database of the sandbox: the credentials, and
-                        # not one session of the account.
+                            "migration, and the model catalog of kv)"])
+                        # The database of the sandbox: the credentials and the
+                        # model catalog, and not one session of the account.
                         self.assertNotIn(b"SECRET", data)
                         copy = self.tmp / "copy.db"
                         copy.write_bytes(data)
@@ -8331,6 +8334,8 @@ sleep 300
                         self.assertEqual(db.execute("select * from credential").fetchall(), [("c1", "tok-opencode")])
                         self.assertEqual(db.execute("select * from migration").fetchall(), [("m1",)])
                         self.assertEqual(db.execute("select count(*) from session_message").fetchone(), (0,))
+                        self.assertEqual(db.execute("select key, value from kv").fetchall(),
+                                         [("models-dev:v7:catalog", '{"opencode": {}}')])
                         db.close()
                     self.assertIn(f"{pwd_name()}:x:{os.getuid()}:", got["/etc/passwd"].decode())
                     self.assertEqual(len(got["/etc/passwd"].splitlines()), 1)
