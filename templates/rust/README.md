@@ -119,6 +119,13 @@ Workshop in it, and follow A inside it.
 section is designed, not yet run. The arm64 SDKs are on the SDK Store
 (`latest/edge`, seen 2026-12-14) but have not been tested in a workshop.*
 
+The auto-wp repository's `bin/create-multipass-instance.sh` does step 1 for
+you (`multipass launch` with these sizes, then LXD 6 and Workshop through
+cloud-init; it puts your SSH public keys in the VM so `ssh ubuntu@<ip>` works
+when `multipass shell` does not, copies the auto-wp repository into the VM as
+`/home/ubuntu/awp`, ready to generate the project there, and sets a git
+identity from the host). The manual commands follow.
+
 **1. On the Mac:**
 
 ```

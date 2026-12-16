@@ -12,6 +12,20 @@ under that version.
 
 ### Added
 
+- `bin/create-multipass-instance.sh`: create the arm64 Ubuntu VM of way B of a
+  generated project's README on macOS — `multipass launch` with way B's sizes
+  (6 CPUs, 12G RAM, 150G disk), then LXD 6, Workshop and poppler-utils
+  (`pdftotext`, which the `cc` driver's `cc-specs/import-cc-specs.py` needs)
+  through cloud-init, so the VM is ready for way A. It puts your SSH public
+  keys (`~/.ssh/*.pub`) in
+  the VM, so `ssh ubuntu@<ip>` works when `multipass shell` fails with
+  `No route to host` (macOS Local Network privacy), copies this repository
+  into the VM as `/home/ubuntu/<name>` so a project can be generated there,
+  and sets the VM's git `user.name`/`user.email` from the host so auto-wp.py's
+  commit has an author (`--no-git-info` skips it); it reads the instance's
+  IPv4 by column name, and when an instance of that name already exists it
+  prints the `multipass stop`/`delete`/`purge` commands to recreate it. The
+  generated READMEs (way B) and `docs/usage.md` ("Platforms") point to it.
 - Google Antigravity CLI (`agy`) harness support (`design/agy-as-harness.md`,
   spike report `design/reviews/choose-harness-agy-spike.md`):
   `auto-wp.py --harness agy` (interactive menu choice 4; `None` moves to 5),

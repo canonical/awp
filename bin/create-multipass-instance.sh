@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# Create the Multipass VM of way B of a generated project's README, on macOS
+# (Workshop runs only on Linux). It launches an arm64 Ubuntu instance with the
+# sizes way B documents, puts your SSH public keys (~/.ssh/*.pub) in the VM so
+# `ssh ubuntu@<ip>` works even when `multipass shell` cannot, copies this
+# repository (the parent of bin/) into the VM as /home/ubuntu/<name>, gives the
+# VM the host's git user.name and user.email so auto-wp.py's commit works, and,
+# unless --no-setup is given, installs LXD 6, Workshop and poppler-utils
+# (pdftotext, which the cc driver's corpus import needs) in it through
+# cloud-init, so the VM is ready for way A of the README — a project can be
+# generated in the VM from the copied repository, or copied in.
+#
+#   bin/create-multipass-instance.sh [options] [NAME]
+#
+# NAME defaults to autowp. The disk holds the VM's LXD storage pool (the SDKs
+# and the builds of the code under study), so it is the value to be generous
+# with. The setup commands are way B step 1 of a generated project; the same
+# ones can be run by hand in `multipass shell`. Needs the multipass client
+# (https://multipass.run; on macOS, `brew install --cask multipass`).
+#
+# Options:
+#   --name NAME     instance name (default: autowp)
+#   --cpus N        virtual CPUs (default: 6)
+#   --memory SIZE   RAM, e.g. 12G (default: 12G)
+#   --disk SIZE     disk, e.g. 150G (default: 150G)
+#   --no-repo       do not copy this repository into the VM
+#   --no-git-info   do not set a git identity in the VM from the host
+#   --no-setup      launch only; do not install LXD and Workshop in the VM
+#   -h, --help      this help
+set -euo pipefail
+
+# Way B's sizes (templates/{c,rust}/README.md). The image is the Ubuntu 24.04
+# LTS alias; Multipass picks the arm64 revision on Apple Silicon.
+IMAGE=${UBUNTU_RELEASE:-24.04}
+NAME=autowp
+CPUS=6
+MEMORY=12G
+DISK=150G
+SETUP=1
+COPY_REPO=1
+GIT_INFO=1
+# This is the source tree: the script lives in bin/, so its parent is the root.
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+REPO_NAME=$(basename "$REPO")
+
+die() { printf 'create-multipass-instance: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<'EOF'
+usage: create-multipass-instance.sh [options] [NAME]
+
+Create the arm64 Ubuntu VM of way B of a generated project's README, on macOS
+(Workshop runs only on Linux). Unless --no-setup is given, LXD 6, Workshop and
+poppler-utils are installed in it through cloud-init, ready for way A of the
+README; this repository is copied into it as /home/ubuntu/<name>, to generate
+a project.
+
+  --name NAME     instance name (default: autowp)
+  --cpus N        virtual CPUs (default: 6)
+  --memory SIZE   RAM, e.g. 12G (default: 12G)
+  --disk SIZE     disk, e.g. 150G (default: 150G)
+  --no-repo       do not copy this repository into the VM
+  --no-git-info   do not set a git identity in the VM from the host
+  --no-setup      launch only; do not install LXD and Workshop
+  -h, --help      this help
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --name)   [ $# -ge 2 ] || die "--name needs a value"; NAME=$2; shift 2 ;;
+        --cpus)   [ $# -ge 2 ] || die "--cpus needs a value"; CPUS=$2; shift 2 ;;
+        --memory) [ $# -ge 2 ] || die "--memory needs a value"; MEMORY=$2; shift 2 ;;
+        --disk)   [ $# -ge 2 ] || die "--disk needs a value"; DISK=$2; shift 2 ;;
+        --no-repo) COPY_REPO=0; shift ;;
+        --no-git-info) GIT_INFO=0; shift ;;
+        --no-setup) SETUP=0; shift ;;
+        -h|--help) usage; exit 0 ;;
+        -*) die "unknown option: $1 (try --help)" ;;
+        *)  NAME=$1; shift ;;
+    esac
+done
+
+[ -n "$NAME" ] || die "the instance name is empty"
+command -v multipass >/dev/null 2>&1 \
+    || die "the multipass client is not installed (https://multipass.run; on macOS: brew install --cask multipass)"
+if multipass info "$NAME" >/dev/null 2>&1; then
+    cat >&2 <<EOF
+create-multipass-instance: a Multipass instance named '$NAME' already exists.
+Recreate it with a clean VM by stopping, deleting and purging it:
+
+  multipass stop $NAME
+  multipass delete $NAME
+  multipass purge
+
+then run this script again; or pick another instance name with --name.
+EOF
+    exit 1
+fi
+
+# The host's git identity, so auto-wp.py's commit of the generated project has
+# an author (otherwise git commits nothing and warns "Author identity
+# unknown"). Prefer the global config, then the identity effective here.
+GITCONFIG_B64=
+if [ "$GIT_INFO" = 1 ]; then
+    GIT_NAME=$(git config --global --get user.name 2>/dev/null \
+        || git -C "$REPO" config --get user.name 2>/dev/null || true)
+    GIT_EMAIL=$(git config --global --get user.email 2>/dev/null \
+        || git -C "$REPO" config --get user.email 2>/dev/null || true)
+    if [ -n "$GIT_NAME" ] || [ -n "$GIT_EMAIL" ]; then
+        gitcfg=$'[user]\n'
+        if [ -n "$GIT_NAME" ]; then gitcfg+=$'\t'"name = ${GIT_NAME}"$'\n'; fi
+        if [ -n "$GIT_EMAIL" ]; then gitcfg+=$'\t'"email = ${GIT_EMAIL}"$'\n'; fi
+        GITCONFIG_B64=$(printf '%s' "$gitcfg" | base64 | tr -d '\n')
+    else
+        printf 'note: no git user.name/user.email on the host; the VM gets none (--no-git-info)\n' >&2
+    fi
+fi
+
+# Cloud-init carries the invoking user's SSH public keys, so `ssh ubuntu@<ip>`
+# works even when `multipass shell` cannot (on macOS the daemon is refused by
+# Local Network privacy: "No route to host"); the host's git identity as
+# /home/ubuntu/.gitconfig; and, as way B step 1, LXD 6 (the Ubuntu image ships
+# LXD as a snap; Workshop needs 6.8 or later), Workshop, and poppler-utils
+# (pdftotext, used by the cc driver's cc-specs/import-cc-specs.py).
+KEYS=$(cat "$HOME"/.ssh/*.pub 2>/dev/null || true)
+CLOUD_INIT=
+cleanup() { if [ -n "$CLOUD_INIT" ]; then rm -f "$CLOUD_INIT"; fi; }
+trap cleanup EXIT
+if [ "$SETUP" = 1 ] || [ -n "$KEYS" ] || [ -n "$GITCONFIG_B64" ]; then
+    CLOUD_INIT=$(mktemp "${TMPDIR:-/tmp}/autowp-multipass.XXXXXX")
+    {
+        printf '#cloud-config\n'
+        if [ -n "$KEYS" ]; then
+            printf 'ssh_authorized_keys:\n'
+            printf '%s\n' "$KEYS" | sed 's/^/  - /'
+        fi
+        if [ "$SETUP" = 1 ] || [ -n "$GITCONFIG_B64" ]; then
+            printf 'runcmd:\n'
+            if [ "$SETUP" = 1 ]; then
+                cat <<'YAML'
+  - |
+    set -e
+    snap refresh lxd --channel=6/stable || snap install lxd --channel=6/stable
+    lxd init --auto
+    usermod -aG lxd ubuntu
+    snap install --classic workshop
+  - |
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq poppler-utils
+YAML
+            fi
+            if [ -n "$GITCONFIG_B64" ]; then
+                printf '  - |\n'
+                printf "    printf '%%s' '%s' | base64 -d > /home/ubuntu/.gitconfig\n" "$GITCONFIG_B64"
+                printf '    chown ubuntu:ubuntu /home/ubuntu/.gitconfig\n'
+                printf '    chmod 644 /home/ubuntu/.gitconfig\n'
+            fi
+        fi
+    } >"$CLOUD_INIT"
+fi
+
+printf 'Creating Multipass instance %s (Ubuntu %s, %s CPUs, %s RAM, %s disk)...\n' \
+    "$NAME" "$IMAGE" "$CPUS" "$MEMORY" "$DISK"
+launch=(multipass launch "$IMAGE" --name "$NAME" --cpus "$CPUS" --memory "$MEMORY" --disk "$DISK")
+if [ -n "$CLOUD_INIT" ]; then
+    launch+=(--cloud-init "$CLOUD_INIT")
+fi
+"${launch[@]}"
+
+# The instance's main IPv4, read by column name from the CSV header (the
+# column order varies with the Multipass version; the field is IPv4 or Ipv4).
+ip=$(multipass list --format csv 2>/dev/null | awk -F, -v name="$NAME" '
+    NR == 1 { for (i = 1; i <= NF; i++) { gsub(/\r/, "", $i); if ($i == "IPv4" || $i == "Ipv4") col = i } ; next }
+    $1 == name && col { print $col; exit }' || true)
+
+# Copy this repository into the VM so a project can be generated there (way B
+# step 2). scp rides the key cloud-init just put in the VM; `multipass
+# transfer` needs the daemon's own SSH, which macOS Local Network privacy can
+# block, so it is only the fallback.
+if [ "$COPY_REPO" = 1 ]; then
+    printf 'Copying %s into the VM as /home/ubuntu/%s...\n' "$REPO" "$REPO_NAME"
+    copied=0
+    if [ -n "$ip" ] && [ -n "$KEYS" ]; then
+        scp -r -q -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no \
+            -o LogLevel=ERROR "$REPO" "ubuntu@$ip:/home/ubuntu/" && copied=1
+    fi
+    if [ "$copied" != 1 ]; then
+        multipass transfer -r "$REPO" "$NAME:/home/ubuntu/" && copied=1
+    fi
+    [ "$copied" = 1 ] || printf 'warning: could not copy %s into the VM; copy it by hand\n' "$REPO" >&2
+fi
+
+printf '\nInstance %s created%s.\n\n' "$NAME" "${ip:+ (IP $ip)}"
+cat <<EOF
+Next steps (way B of the generated project's README):
+  1. Enter the VM:
+EOF
+if [ -n "$ip" ] && [ -n "$KEYS" ]; then
+cat <<EOF
+       ssh ubuntu@$ip       or:
+       multipass shell $NAME
+     'multipass shell' fails with "ssh connection failed: No route to host"
+     on macOS when Local Network privacy refuses the multipass daemon: run it
+     from the Mac's own console, or turn it on in System Settings > Privacy &
+     Security > Local Network for the terminal and for the multipass daemon.
+EOF
+elif [ -n "$ip" ]; then
+cat <<EOF
+       ssh ubuntu@$ip        (needs your public key in the VM)
+       multipass shell $NAME
+     'multipass shell' fails with "No route to host" on macOS (Local Network
+     privacy): run it from the Mac's own console.
+EOF
+else
+cat <<EOF
+       multipass shell $NAME
+EOF
+fi
+if [ "$SETUP" = 1 ]; then
+cat <<EOF
+     LXD 6, Workshop and poppler-utils (pdftotext, for the cc driver) are
+     installed by cloud-init: wait for it inside the VM with
+     'cloud-init status --wait', then leave and re-enter the shell so the new
+     'lxd' group applies.
+EOF
+else
+cat <<EOF
+     Install LXD 6, Workshop and poppler-utils in the VM (way B step 1):
+       sudo snap refresh lxd --channel=6/stable || sudo snap install lxd --channel=6/stable
+       sudo lxd init --auto
+       sudo usermod -aG lxd "\$USER"
+       sudo snap install --classic workshop
+       sudo apt-get update && sudo apt-get install -y poppler-utils
+     then leave the shell and open it again, so the group change applies.
+EOF
+fi
+if [ "$COPY_REPO" = 1 ]; then
+cat <<EOF
+  2. This script copied the repository to /home/ubuntu/$REPO_NAME. Generate the
+     project in the VM from it (auto-wp.py runs on Linux):
+       cd ~/$REPO_NAME && ./auto-wp.py --c --driver rmf --harness opencode <DIR>
+     or copy a project generated on the Mac:
+       multipass transfer -r <DIR> $NAME:
+     Do not use 'multipass mount' (SSHFS under a workshop mount).
+  3. In the VM, from the project directory, follow way A of its README.
+  4. Keep the Mac awake for the whole campaign, e.g. 'caffeinate -s'.
+EOF
+else
+cat <<EOF
+  2. Get the project into the VM's own filesystem:
+       multipass transfer -r <DIR> $NAME:
+     Do not use 'multipass mount' (SSHFS under a workshop mount). Generating
+     the project in the VM is also fine: auto-wp.py runs on Linux.
+  3. In the VM, from the project directory, follow way A of its README.
+  4. Keep the Mac awake for the whole campaign, e.g. 'caffeinate -s'.
+EOF
+fi
