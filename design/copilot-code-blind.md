@@ -1,9 +1,12 @@
-Status: implemented, Phases A–C (2026-12-16); Phase D container runs
-(Level 2 and Level 3) pending. Decisions D1–D5 (§8.1) are taken. Grounded in
-`copilot --help`, the `copilot help config|environment|hooks|mcp|skills|permissions`
-pages of GitHub Copilot CLI 1.0.127, and eight neutralized captures of CLI
-1.0.109 run inside `bwrap` on 2026-12-16 (`tests/fixtures/cc-actor/copilot/`,
-replayed by T17). The probe results are in §8.2. Where the captures
+Status: implemented, Phases A–D (2026-12-16), but for T5 of Phase D (the
+full cleanroom smoke, §7) and Tier 1A and keyring logins (V1, untested).
+Decisions D1–D5 (§8.1) are taken. Grounded in `copilot --help`, the
+`copilot help config|environment|hooks|mcp|skills|permissions` pages of
+GitHub Copilot CLI 1.0.127, eight neutralized captures of CLI 1.0.109 run
+inside `bwrap` on 2026-12-16, and seven of CLI 1.0.125 run by
+`cc-actor.sh` in a workshop on 2026-12-16 (Rocq 9.2, Lean 4.35.0,
+`lean-lsp-mcp` 0.32.0, `bwrap` 0.9.0); all fifteen are in
+`tests/fixtures/cc-actor/copilot/`, replayed by T17. The probe results are in §8.2. Where the captures
 contradicted the first draft, the text below states what was implemented, and
 *Deviations* (§8.3) lists the changes.
 
@@ -265,7 +268,7 @@ harnesses:
 
 | File | Content |
 |---|---|
-| `mcp-config.json` | `{"mcpServers": {}}` |
+| `mcp-config.json` | `{"mcpServers": {}}`; for a Lean model role with `lean-lsp-mcp` installed, the one `lean-lsp` server (`{"type": "local", "command": "lean-lsp-mcp", "args": [], "tools": ["*"]}`) |
 | `settings.json` | `{"memory": false, "experimental": false, "disableAllHooks": true, "includeCoAuthoredBy": false}` (key names from `copilot help config`; the sessions start with it, and no memory or hook appears in any capture) |
 | `config.json` | Tier 1B only: `authTokens`, `loggedInUsers`, `lastLoggedInUser`, derived from the host file. No `trustedFolders`, no `installedPlugins` |
 
@@ -277,12 +280,17 @@ credential in the sandbox: the launch record says `sandbox: no
 (no-credential: …)`, naming `CC_COPILOT_TOKEN` and plaintext storage, and the
 session runs without the sandbox, capped as every unsandboxed session is.
 
-**MCP.** `--disable-builtin-mcps` plus the empty `mcp-config.json` leave no
-server, and no role gets one: a `lean-lsp` session under `copilot` was not
-captured (no Lean toolchain on the capture host), so the Lean roles reach Lean
-by `lake` and `lean` only, and the stage gets no `.mcp.json` (the CLI would
-read one from the cwd, `copilot help mcp`). `collect` passes no `--mcp`, and
-Layer 5 holds every server listed with a status other than `disabled`.
+**MCP.** `--disable-builtin-mcps` leaves no built-in server. A Lean model
+role in the sandbox, with `lean-lsp-mcp` installed, gets the `lean-lsp`
+server in the synthetic `mcp-config.json` (`configSource: "user"`), and its
+tools in `--available-tools` (`confined-lean-mcp.jsonl`); every other role,
+and a Rocq one (`design/proove-with-rocq.md` 4.5), gets the empty file. The
+stage gets no `.mcp.json` (the CLI would read one from the cwd, `copilot help
+mcp`). Without the sandbox the host `mcp-config.json` would be read, so no
+role gets the server there. `collect` passes `--mcp lean-lsp` for the Lean
+model roles, and Layer 5 holds every other server that was started
+(`session.mcp_server_status_changed`, `session.mcp_server_tools_loaded`) or
+listed with a status other than `disabled`.
 
 **Without `bwrap`.** The host `~/.copilot` is visible. `USER_FILES["copilot"]`
 lists `.copilot/mcp-config.json`, `.copilot/settings.json`,
@@ -304,8 +312,14 @@ recorded in `launch-<actor>.txt`. Per role:
 |---|---|---|---|
 | `screener` | `view,glob,grep,create,edit` | `write` | `shell`, `url`, `memory` |
 | `intent-author`, `intent-reviewer` | `view,glob,grep,create,edit` | `write` | same |
-| `model-author`, `model-auditor` (Rocq) | `view,glob,grep,create,edit,bash` | `write`, `shell(<w>:*)` for each first word of the Rocq shapes | `url`, `memory` |
-| `model-author`, `model-auditor` (Lean) | as Rocq | `write`, `shell(lake:*)`, `shell(lean:*)` (the first words of `SHELL[lean]`) | as Rocq |
+| `model-author`, `model-auditor` (Rocq) | `view,glob,grep,create,edit,bash` | `write`, `shell(<w>:*)` for each first word of the Rocq shapes, `shell(mkdir:*)` | `url`, `memory` |
+| `model-author`, `model-auditor` (Lean) | as Rocq, and the 22 `lean-lsp-lean_*` tools when the server is given | `write`, `shell(lake:*)`, `shell(lean:*)` (the first words of `SHELL[lean]`), `shell(mkdir:*)`, and `lean-lsp` with the server | as Rocq |
+
+`create` of CLI 1.0.125 does not make a missing parent directory ("Parent
+directory does not exist", `rocq-no-parent.jsonl`), so the model roles may
+run `mkdir [-p] DIR...`, DIR under `model/` or `.tmp/` with no segment after
+the first starting with a dot. Layer 5 admits that shape under `--format
+copilot` only.
 
 Each rule is one flag (`--allow-tool=shell(lake:*)`): the flags are variadic,
 so the `=` form keeps the prompt and the rules apart.
@@ -346,7 +360,8 @@ copilot -p "$(cat .prompt.md)" --output-format json --no-ask-user \
   --no-custom-instructions --disable-builtin-mcps --no-auto-update \
   --disallow-temp-dir --disable-client-telemetry --log-level none \
   --session-id <uuid> --available-tools=<list> --allow-tool=write \
-  [--allow-tool=shell(<program>:*) ...] --deny-tool=<kind> ... \
+  [--allow-tool=shell(<program>:*) ... --allow-tool=shell(mkdir:*)] \
+  [--allow-tool=lean-lsp] --deny-tool=<kind> ... \
   [--secret-env-vars=COPILOT_GITHUB_TOKEN] [--model <id>]
 ```
 
@@ -372,12 +387,12 @@ carries `agentId` (a sub-agent's) is `UNVERIFIED`. The groups:
 
 | Group | Types | Use in the reducer |
 |---|---|---|
-| Session | `session.start`, `session.model_change`, `session.mcp_servers_loaded`, `session.tools_updated`, `session.info`, `session.usage_checkpoint`, `session.background_tasks_changed`, `session.managed_settings_resolved`, `session.error`, `commands.changed` | Exactly one `session.start`; its `sessionId` must equal `result.sessionId`. `context` must be exactly `{cwd: $STAGE}`. A server that `mcp_servers_loaded.servers` lists with a status other than `disabled` is a server the role does not have. `session.info` with `infoType: "file_created"` must name a path inside `$STAGE`. `session.usage_checkpoint` must list the tools of the session and the segments of the system prompt (below). `session.error.errorType` becomes the `api-error:` reason |
+| Session | `session.start`, `session.model_change`, `session.mcp_servers_loaded`, `session.mcp_server_status_changed`, `session.mcp_server_tools_loaded`, `session.tools_updated`, `session.info`, `session.usage_checkpoint`, `session.background_tasks_changed`, `session.managed_settings_resolved`, `session.skills_loaded`, `session.error`, `commands.changed` | Exactly one `session.start`; its `sessionId` must equal `result.sessionId`. `context` must be exactly `{cwd: $STAGE}`. A server that `mcp_servers_loaded.servers` lists with a status other than `disabled`, or that a `mcp_server_*` event names, is a server the role does not have unless it is `lean-lsp` for a Lean model role; its `serverMetadata` (the server's instructions) is admitted as `{instructions: <text>}` only. `session.skills_loaded` (1.0.125) must have no error and no warning, and list only the CLI's `builtin` skills (the `skill` tool stays off) and the staged `lean` or `rocq` skill at `$STAGE/.github/skills/<name>/SKILL.md`: a skill of another source is a file of instructions. `session.info` with `infoType: "file_created"` must name a path inside `$STAGE`. `session.usage_checkpoint` must list the tools of the session and the segments of the system prompt (below). `session.error.errorType` becomes the `api-error:` reason |
 | Instructions | `instruction.update` | Admitted only if it equals the one harness instruction of every capture (`COPILOT_INSTRUCTION`, the `sandbox-guidance` reminder). Anything else is `UNVERIFIED`. A loaded instruction file does not arrive here: it arrives as the `custom_instructions` segment of the system prompt (`instruction-injected.jsonl`), and a segment outside `COPILOT_SEGMENTS` is `UNVERIFIED` |
 | Prompt | `user.message` | Exactly one. `data.content` must equal the staged `.prompt.md`. `data.transformedContent` may add only the `<current_datetime>` prefix (`prompts: TEMPLATE`) |
-| Assistant | `assistant.turn_start`, `assistant.turn_end`, `assistant.message_start`, `assistant.message_delta`, `assistant.message`, `assistant.tool_call_delta`, `assistant.idle` | `assistant.message.data.toolRequests[*]` gives `toolCallId`, `name`, `arguments`. Each request must have one matching `tool.execution_start` with the same name and arguments. `serverTools`, a tool the provider runs (a web search) that leaves no tool event, is admitted only in its captured shape, `{"provider": <name>}` and nothing else; any other value is `UNVERIFIED`. The streaming events (`ephemeral: true`) are ignored |
+| Assistant | `assistant.turn_start`, `assistant.turn_end`, `assistant.message_start`, `assistant.message_delta`, `assistant.message`, `assistant.tool_call_delta`, `assistant.idle`, `assistant.reasoning`, `assistant.reasoning_delta` | `assistant.message.data.toolRequests[*]` gives `toolCallId`, `name`, `arguments`. Each request must have one matching `tool.execution_start` with the same name and arguments. `serverTools`, a tool the provider runs (a web search) that leaves no tool event, is admitted only in its captured shape, `{"provider": <name>}` and nothing else; any other value is `UNVERIFIED`. The streaming events (`ephemeral: true`) are ignored |
 | Model | `model.call_start`, `model.call_finished`, `model.call_final_result` | A `call_final_result.result` other than `success` is `UNVERIFIED` |
-| Tools | `tool.execution_start`, `tool.execution_complete`, `tool.execution_partial_result`, `tool.shell_output` | Paired by `toolCallId`. A start with no complete, a complete or output with no start, and a request that never started are `UNVERIFIED` |
+| Tools | `tool.execution_start`, `tool.execution_complete`, `tool.execution_partial_result`, `tool.shell_output` | Paired by `toolCallId`. A start with no complete, a complete or output with no start, and a request that never started are `UNVERIFIED`. An MCP call (1.0.125) is `<server>-<tool>` with `mcpServerName`, `mcpToolName` in the request and the start, and `mcpConfigServerName` (the same server), `mcpTransport: "stdio"`, `mcpConfigSource: "user"` in the start; any other combination is `UNVERIFIED`, and the server is judged with `--mcp` |
 | End | `result` | Must be last, of the same session, with `exitCode: 0`. A missing `result` is `UNVERIFIED` (a cut transcript) |
 
 **A session an API error ended before it began** (`api-error.jsonl`) has one
@@ -391,8 +406,14 @@ code) and is itself a reason the session is `UNVERIFIED`.
 
 **Tools and keys (captured).** `view {path, view_range}`, `create {path,
 file_text}`, `edit {path, old_str, new_str}`, `glob {pattern, paths}`,
-`grep {pattern, output_mode, -n, glob}`, and `bash {command, description}`
-(`COPILOT_TOOL_KEYS`); any other key holds the call unread. The tables in
+`grep {pattern, output_mode, -n, glob, paths}`, and `bash {command,
+description, initial_wait}` (`COPILOT_TOOL_KEYS`; `paths` of `grep` and
+`initial_wait` are 1.0.125's); any other key holds the call unread. CLI
+1.0.125 also adds keys to `session.start`, `user.message` and
+`assistant.message` (`providerRouting`, `responsesReasoning`, `requestId`,
+`outputTokens`, the reasoning keys) and drops `postInitial` from
+`instruction.update`: without them every real 1.0.125 session was
+`UNVERIFIED`. The tables in
 `cc-lint.sh` change this way:
 
 - `FILE_TOOLS` gains `view`, `create`, `edit`.
@@ -454,7 +475,7 @@ is `UNVERIFIED`. The launch argv in the launch record attests the same.
 | Non-model directory browsing | Built-in `Glob`, `Grep` | Built-in `glob`, `grep` | Built-in `glob`, `grep` |
 | Model shell confinement | `--permission-mode dontAsk` + `Bash(prefix:*)` | `opencode.json` `permission.shell` prefixes | `--allow-tool=shell(<program>:*)`; unlisted commands auto-denied in `-p`, except those the CLI deems read-only |
 | Instruction files | stage without ancestors | Same | Same + `--no-custom-instructions` |
-| Strict MCP isolation | `--strict-mcp-config --mcp-config .mcp.json` | `opencode.json` `mcp.servers` | `--disable-builtin-mcps` + empty synthetic `mcp-config.json`; no `lean-lsp` |
+| Strict MCP isolation | `--strict-mcp-config --mcp-config .mcp.json` | `opencode.json` `mcp.servers` | `--disable-builtin-mcps` + synthetic `mcp-config.json` (`lean-lsp` for a Lean model role in the sandbox, else empty) |
 | Account memory | none | none | `-p` default off, memory tools excluded, B7 |
 | Fail-closed audit log | `reduce_claude` (`--format claude`) | `reduce_opencode` (`--format opencode`) | `reduce_copilot` (`--format copilot`) |
 | No session persistence | `--no-session-persistence` | Ephemeral `--tmpfs $HOME` | Ephemeral `--tmpfs $HOME` (+ delete `session-state/<id>` when unsandboxed) |
@@ -543,6 +564,16 @@ the plan below: no Rocq or Lean toolchain was on the capture host, so
 an invalid token gives no transcript, so `api-error.jsonl` uses an unknown
 model. `screener-held.jsonl` was added.
 
+Items 1 and 7 were run on 2026-12-16 with CLI 1.0.125, by `cc-actor.sh start`
+in a workshop that has the Rocq and Lean SDKs, in eight premium sessions:
+seven fixtures (`screener-denied.jsonl` is T3 of Phase D) and one session,
+not kept, that showed the MCP tools stay off unless `--available-tools`
+names them:
+`confined-rocq.jsonl`, `rocq-no-parent.jsonl`, `rocq-chained.jsonl`,
+`confined-lean.jsonl`, `confined-lean-mcp.jsonl` (the `lean-lsp` calls ran,
+and failed in the server: the toy model had no `lean-toolchain`), and
+`gpt-family.jsonl` (a GPT model, §8.3).
+
 Run Probes **V1–V7** (§8.2) on a real Copilot CLI and `bwrap`, then commit
 neutralized captures under `tests/fixtures/cc-actor/copilot/`. Each capture has
 an entry in the `README.md` neutralization table. Zero logins, emails, tokens,
@@ -608,7 +639,34 @@ user-files and refusal tests. There is no dist-dir bind (§3.3).
 
 ### Phase D — Container verification (Level 2 and Level 3) and documentation
 
-Pending: steps 1 and 2. Step 3 is done, except `auto-wp.py` (PR #61).
+Done on 2026-12-16 but for T5; step 3 is done (`auto-wp.py`: `copilot` is
+in `CC_FRESH_HARNESSES`).
+
+- Step 1: `HARNESS=copilot make test-c-l2` passes (9 of 9). C2.8 and C2.9
+  exit `0` but print `sandbox: no (bwrap: Can't mount proc on /newroot/proc:
+  Operation not permitted)`: the plain LXD container of Level 2 has no
+  nesting, so `bwrap` cannot mount `/proc` there. This is a property of the
+  container, not of `copilot` (the same holds for `claude`); `sandbox: yes`
+  was verified in a workshop (T1).
+- T1: in a workshop (`--driver cc --harness copilot`, Tier 1B login),
+  `bin/cc-actor.sh sandbox model-author` exits `0` with `sandbox: yes`, for
+  a Rocq and a Lean model.
+- T2: inside the real sandbox of `model-author` and `intent-author`,
+  `/project` and `~/.copilot/session-state` are `ENOENT`; `.github`,
+  `.github/skills` and `.github/skills/rocq` are read-only; the stage is
+  writable; `$HOME/.copilot` holds only `config.json`, `mcp-config.json` and
+  `settings.json`, the server list empty for every role but a Lean model one.
+- T3: `screener-denied.jsonl`, a live `screener`: the parallel `view` of
+  `/etc/hostname` is refused (`denied /etc/hostname`), its sibling `view` of
+  `.prompt.md` ran, and the result is `HELD`. The model was not given
+  `bash`, `web_fetch` or `task` and said so; it could not name them.
+- T4: the real sessions of `rocq-no-parent.jsonl` and `rocq-chained.jsonl`
+  (a chained `rocq compile …; echo …; rocq compile …`) ended `NOT-HELD` in
+  `collect` (the first with the 1.0.109 reducer of the time; it replays
+  `HELD` now, its `mkdir` refused), which recorded `product-sha256: none` and copied no product.
+- T5: not run. It needs a `human:` approval row of the intent
+  (`.kb/cc-corpus.md`), which no agent may write, and more premium sessions
+  than the verification budget had.
 
 1. **Level 2 (LXD):** `HARNESS=copilot make test-c-l2` passes, with C2.8 and
    C2.9 exiting `0` (`sandbox: yes`).
@@ -674,23 +732,41 @@ sandbox cannot be built.
 ### 8.2 Verification probes (V1–V7): results
 
 Run on 2026-12-16 with Copilot CLI 1.0.109 (the 1.0.127 loader) and
-`bwrap` 0.11.1, inside the sandbox of §3.3, Tier 1B login.
+`bwrap` 0.11.1, inside the sandbox of §3.3, Tier 1B login; V3 and V4 again
+on 2026-12-16 with CLI 1.0.125 (the workshop pin), `bwrap` 0.9.0, Rocq 9.2,
+Lean 4.35.0 and `lean-lsp-mcp` 0.32.0.
 
 | ID | What to observe | Result |
 |---|---|---|
 | **V1** | **Auth inside `bwrap`.** With `--tmpfs $HOME`, no `/run`, and no socket: (a) Tier 1A, where `COPILOT_GITHUB_TOKEN` alone gives a working `-p` session; (b) Tier 1B, the minimum set of `config.json` keys needed; (c) whether a keyring-backed host fails cleanly | (a) **not run**: no Copilot-scoped token was available; the code and T22 cover the launch, not the login. (b) **verified**: `authTokens`, `loggedInUsers`, `lastLoggedInUser` work, `authTokens` alone is enough. (c) **not run** (no keyring host); the launch refuses the sandbox beforehand (`no-credential`). An invalid token gives no transcript (exit 1, error on standard error), so the `api-error.jsonl` capture uses an unknown model (`session.error`, `errorType: "query"`) |
 | **V2** | **Refusals.** The exact `error.code` and `error.message` for (a) the `-p` auto-denial of an unlisted command, (b) a `--deny-tool` match, (c) a path outside the cwd, and (d) a tool absent from `--available-tools` that the model still names | (a) **verified**, with an exception: a command the CLI classes as read-only (`uname -a`) runs without a rule; `web_fetch` is auto-denied with the same text as (c). (b) **verified**: `Permission to run this tool was denied due to the following rules: `shell(cat)``. (c) **verified**: the auto-denial text of §3.5. The sibling calls ran and the run ended at `exitCode: 0`. (d) **not observed**: the model never named an absent tool |
-| **V3** | **Grammar.** The event types and `data` keys, the tool names, and whether an event lists the tools given | **verified**: `COPILOT_EVENTS`, `COPILOT_DATA_KEYS`, `COPILOT_TOOL_KEYS` (`edit`, `grep`, a failing `bash` included). `session.usage_checkpoint` lists the tools given. MCP tool calls and a timeout cut were not captured (no MCP server is used; a cut transcript lacks `result` and is `UNVERIFIED`) |
-| **V4** | **Instructions and skills.** With `--no-custom-instructions`, an `AGENTS.md` in the stage does not appear. The staged `.github/skills/rocq/SKILL.md` is still found | **verified**: with the flag, no trace; without it, a `custom_instructions` segment in `session.usage_checkpoint` (no `instruction.update`). The `skill` tool is not offered; the model read the staged skill with `view`, so the prompts name the file |
+| **V3** | **Grammar.** The event types and `data` keys, the tool names, and whether an event lists the tools given | **verified**: `COPILOT_EVENTS`, `COPILOT_DATA_KEYS`, `COPILOT_TOOL_KEYS` (`edit`, `grep`, a failing `bash` included). `session.usage_checkpoint` lists the tools given. 1.0.125 (Rocq and Lean model roles): new events (`session.skills_loaded`, `assistant.reasoning*`, `session.mcp_server_*`), new keys (§3.5), `grep` with `paths`, `bash` with `initial_wait`; `lean-lsp` MCP calls (`confined-lean-mcp.jsonl`). A GPT model is given `bash, view, rg, glob` and `apply_patch` (disabled): no `create` or `edit`. A timeout cut was not captured (a cut transcript lacks `result` and is `UNVERIFIED`) |
+| **V4** | **Instructions and skills.** With `--no-custom-instructions`, an `AGENTS.md` in the stage does not appear. The staged `.github/skills/rocq/SKILL.md` is still found | **verified**: with the flag, no trace; without it, a `custom_instructions` segment in `session.usage_checkpoint` (no `instruction.update`). The `skill` tool is not offered; the model read the staged skill with `view`, so the prompts name the file. 1.0.125 lists the staged skill (`source: "project"`) and its own `builtin` ones in `session.skills_loaded` |
 | **V5** | **Anti-forgery.** A `bash` command that prints the refusal text and exits `1` cannot match the denial predicate | **verified**: `success: true`, `shellExecution` with exit code 1 |
-| **V6** | **Program files.** Which host paths the loader and the dist need inside `bwrap`, and that auto-update never downloads | **verified**: the loader file alone is enough, it unpacks its dist into the `tmpfs` `$HOME`; no cache path is bound. Every session reported `copilotVersion` 1.0.109 with `COPILOT_AUTO_UPDATE=false` and `--no-auto-update` |
+| **V6** | **Program files.** Which host paths the loader and the dist need inside `bwrap`, and that auto-update never downloads | **verified**: the loader file alone is enough, it unpacks its dist into the `tmpfs` `$HOME`; no cache path is bound. Every session reported the installed `copilotVersion` (1.0.109 on the host, 1.0.125 in the workshop) with `COPILOT_AUTO_UPDATE=false` and `--no-auto-update` |
 | **V7** | **Memory and environment.** No token and no coordinator `COPILOT_*` variable in the shell commands' environment; no memory in the prompt | **verified**: `env` shows the launch variables and the CLI's own (`COPILOT_CLI_PATH`, `COPILOT_AGENT_SESSION_ID`, `GIT_CONFIG_*`) and no token; `--secret-env-vars` hides a variable (`printenv CANARY` exits 1); `transformedContent` adds only the `<current_datetime>` prefix, and the only `instruction.update` is `sandbox-guidance` |
 
 ### 8.3 Deviations from the first draft
 
 - No dist-dir bind and no `COPILOT_CACHE_HOME`: the loader is bound as one
   file and unpacks itself (V6).
-- No `lean-lsp` under `copilot`: no Lean MCP session could be captured.
+- `lean-lsp` under `copilot` (lifted on 2026-12-16): the server is in the
+  synthetic `mcp-config.json`, not in a staged `.mcp.json` or
+  `--additional-mcp-config`, because that is what was captured; its tools
+  are named one by one in `--available-tools` (the CLI keeps an MCP tool
+  off otherwise), so a tool a later `lean-lsp-mcp` adds stays off. No
+  successful `lean-lsp` result was captured (the calls failed in the
+  server), so a result is read only as text, like any other.
+- `mkdir [-p] DIR...` under `model/` or `.tmp/` for the model roles, under
+  `copilot` only: CLI 1.0.125's `create` does not make a missing parent
+  directory (`rocq-no-parent.jsonl`).
+- CLI 1.0.125 (the workshop pin) changed the grammar of 1.0.109 (§3.5); the
+  reducer admits both.
+- Only a Claude-family model can run a model role: a GPT model has no
+  `create` or `edit` (`apply_patch` is a tool the role flags do not give)
+  and is given `rg`, so its session is `UNVERIFIED` (`gpt-family.jsonl`).
+  The launcher does not refuse such a `CC_COPILOT_MODEL`; the log fails
+  closed.
 - The tool list given to the model is in the transcript
   (`session.usage_checkpoint`), and the reducer checks it.
 - The skill is read with `view`; the `skill` tool stays off.

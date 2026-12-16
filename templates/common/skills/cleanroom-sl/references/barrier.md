@@ -209,7 +209,7 @@ the project root and exits 2 on a usage error.
    | `claude` | `model-author`, `model-auditor` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep,Bash" --strict-mcp-config --mcp-config .mcp.json --permission-mode dontAsk --allowedTools Read Write Edit Glob Grep SHELL "mcp__lean-lsp__*" --disable-slash-commands --no-session-persistence --permission-prompts none` |
    | `opencode` | all five | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"`; for `intent-reviewer` the `-m` value is `CC_REVIEW_MODEL` when it has the form `provider/model` |
    | `copilot` | `screener`, `intent-author`, `intent-reviewer` | `copilot -p "$(cat .prompt.md)" COPILOT_BASE --session-id <uuid> --available-tools=view,glob,grep,create,edit --allow-tool=write --deny-tool=shell --deny-tool=url --deny-tool=memory [--secret-env-vars=COPILOT_GITHUB_TOKEN] [--model M]` |
-   | `copilot` | `model-author`, `model-auditor` | `copilot -p "$(cat .prompt.md)" COPILOT_BASE --session-id <uuid> --available-tools=view,glob,grep,create,edit,bash --allow-tool=write --allow-tool='shell(P:*)'… --deny-tool=url --deny-tool=memory [--secret-env-vars=COPILOT_GITHUB_TOKEN] [--model M]`, one `shell(P:*)` for each program `P` of the role's shapes (`lake`, `lean`; `rocq`, `rocqchk`) |
+   | `copilot` | `model-author`, `model-auditor` | `copilot -p "$(cat .prompt.md)" COPILOT_BASE --session-id <uuid> --available-tools=view,glob,grep,create,edit,bash[,LSP] --allow-tool=write --allow-tool='shell(P:*)'… --allow-tool='shell(mkdir:*)' [--allow-tool=lean-lsp] --deny-tool=url --deny-tool=memory [--secret-env-vars=COPILOT_GITHUB_TOKEN] [--model M]`, one `shell(P:*)` for each program `P` of the role's shapes (`lake`, `lean`; `rocq`, `rocqchk`); `LSP` and `lean-lsp` for a Lean role in the sandbox when `lean-lsp-mcp` is on `PATH`, `LSP` the 22 `lean-lsp-lean_*` tools of `lean-lsp-mcp` 0.32.0, named one by one |
    | `agy`, `none` | — | none: exit 1, `no-fresh-context` |
 
    `COPILOT_BASE` is `--output-format json --no-ask-user
@@ -222,8 +222,12 @@ the project root and exits 2 on a usage error.
    recorded as `copilot-session:`. A command no rule allows is refused by
    the `-p` permission engine, and the session goes on; a command Copilot
    counts as read-only (`uname -a`, `ls`, captured) runs without a rule, and
-   the log reports it (*The record*). No MCP server is configured under
-   `copilot`: `lean-lsp` is not available there (not captured).
+   the log reports it (*The record*). Under `copilot` the `lean-lsp` server
+   of a Lean role is in the synthetic `~/.copilot/mcp-config.json` of the
+   sandbox (captured with CLI 1.0.125); every other role, a Rocq one and a
+   session without the sandbox get none. The `create` of CLI 1.0.125 makes
+   no missing directory (captured): under `copilot` only, a model role may
+   run `mkdir [-p] DIR...` (*The record*).
 
    Under `agy` (verified on `1.5.31`, 2026-12-15), headless `agy -p` cannot
    confine tools, shell and MCP at the harness boundary: `--settings`
@@ -377,7 +381,7 @@ the project root and exits 2 on a usage error.
    | Harness | Copied (relative to `HOME`) | Found by |
    |---|---|---|
    | `claude` | `.claude/.credentials.json`; nothing when `CLAUDE_CODE_OAUTH_TOKEN` is set (the session logs in by the variable, so the file is neither needed nor required: one that is missing or cannot be read does not keep the session out of the sandbox) | `claude auth status` (2.1.339) reports the login with this file alone; one session answered in the sandbox. With the token and an empty `HOME`: four sessions captured in a workshop (2.1.340) |
-   | `copilot` | `.copilot/settings.json` (`{"memory": false, "experimental": false, "disableAllHooks": true, "includeCoAuthoredBy": false}`) and `.copilot/mcp-config.json` (`{"mcpServers": {}}`), written by the launcher; and, unless `COPILOT_GITHUB_TOKEN` or `CC_COPILOT_TOKEN` is set, a `.copilot/config.json` holding the keys `authTokens`, `loggedInUsers` and `lastLoggedInUser` of the user's (Tier 1B). A login kept in the system keyring (no `authTokens` in the file) reaches no sandbox: no D-Bus or keyring socket is ever shown, so the probe answers `sandbox: no (no-credential: …)` and names the two fixes: export `CC_COPILOT_TOKEN`, or log in again with plaintext token storage | seven sessions answered in the sandbox with the derived file (1.0.109, 2026-12-16); `authTokens` alone is enough. With a token in the environment: not captured |
+   | `copilot` | `.copilot/settings.json` (`{"memory": false, "experimental": false, "disableAllHooks": true, "includeCoAuthoredBy": false}`) and `.copilot/mcp-config.json` (`{"mcpServers": {}}`, or the `lean-lsp` server of a Lean model role when `lean-lsp-mcp` is on `PATH`), written by the launcher; and, unless `COPILOT_GITHUB_TOKEN` or `CC_COPILOT_TOKEN` is set, a `.copilot/config.json` holding the keys `authTokens`, `loggedInUsers` and `lastLoggedInUser` of the user's (Tier 1B). A login kept in the system keyring (no `authTokens` in the file) reaches no sandbox: no D-Bus or keyring socket is ever shown, so the probe answers `sandbox: no (no-credential: …)` and names the two fixes: export `CC_COPILOT_TOKEN`, or log in again with plaintext token storage | seven sessions answered in the sandbox with the derived file (1.0.109, 2026-12-16), and seven more in a workshop (1.0.125); `authTokens` alone is enough. With a token in the environment: not captured |
    | `opencode` | `.local/share/opencode/auth.json` when it exists; and a new `.local/share/opencode/opencode.db` that has the schema of the user's database, the rows of its tables `account`, `account_state`, `control_account`, `credential` and `migration`, and the model-catalog rows of `kv` (the `models-dev:` keys a session resolves the bundled `opencode/*` provider models from) only | `opencode auth list` (2.2.5) lists the stored credentials with this database; one session answered in the sandbox. OpenCode 2 keeps the credentials in the database that also holds every session, message and project of the account, so the database itself is never shown |
 
    Not copied, so not loaded: `~/.claude/settings.json`, `~/.claude/CLAUDE.md`,
@@ -580,7 +584,8 @@ the project root and exits 2 on a usage error.
    which holds nothing (*A breach is a gate*).
 
    `.mcp.json` and the `mcp` key name the `lean-lsp` server when
-   `lean-lsp-mcp` is on `PATH`, and no other (never under `copilot`). The exit status of the session
+   `lean-lsp-mcp` is on `PATH`, and no other; under `copilot` the
+   synthetic `mcp-config.json` of the sandbox does. The exit status of the session
    is written to `.exit` in the stage.
 5. **Launch record**, `PREFIX-cc7/repro/launch-<actor>.txt`; `collect`
    appends its last line:
@@ -665,7 +670,7 @@ one. Otherwise:
 1. It first kills what is left of the session: every process whose session
    id is the recorded `pid` and whose working directory is still in the
    stage. It then stores the output of `bin/cc-lint.sh --barrier-log` (with the pin,
-   `--mcp lean-lsp` for the two Lean roles but under `copilot`, and `--sandbox yes` or `no`
+   `--mcp lean-lsp` for the two Lean roles, and `--sandbox yes` or `no`
    from the launch record) as
    `PREFIX-cc7/repro/barrier-log-<actor>.txt`. It then lists the stage
    again and compares it with the `staged-file:` lines of the launch
@@ -1276,8 +1281,8 @@ sandbox, with builds of 70 and 90 seconds and the real `lean-lsp-mcp`):
     reach the server their `server` argument names: one that `--mcp` does
     not allow is an `mcp <server>` line, and a call without a `server`
     string is not read.
-- `copilot` (`json`, GitHub Copilot CLI 1.0.109, the eight captures of
-  `tests/fixtures/cc-actor/copilot/`): a call is a `tool.execution_start`
+- `copilot` (`json`, GitHub Copilot CLI 1.0.109 and 1.0.125, the fifteen
+  captures of `tests/fixtures/cc-actor/copilot/`): a call is a `tool.execution_start`
   event that a `toolRequests` entry of an earlier `assistant.message`
   announced with the same id, name and arguments, and that one
   `tool.execution_complete` closes. A transcript is **complete** when it
@@ -1300,13 +1305,24 @@ sandbox, with builds of 70 and 90 seconds and the real `lean-lsp-mcp`):
     leaves, captured), and an `assistant.message` whose `serverTools` is
     other than the captured `{"provider": <name>}` (a tool the provider
     ran, such as a web search, leaves no tool event) are not read. After
-    such an event no call counts as denied.
+    such an event no call counts as denied. `session.skills_loaded`
+    (1.0.125) may list only the CLI's `builtin` skills and the staged
+    `lean` or `rocq` skill at `.github/skills/<name>/SKILL.md` of the
+    stage, with no error or warning: another skill is a file of
+    instructions, and the session is not attested.
+  - *MCP:* a call of a server is `<server>-<tool>` with the server and
+    tool named in its request and start, the server of the user's
+    `mcp-config.json` (the synthetic one) over `stdio`; another form is not
+    read. A server that `--mcp` does not allow, started or called, is an
+    `mcp <server>` line.
   - *The launch:* the tools the checkpoint lists must be those of the role
-    (`view`, `glob`, `grep`, `create`, `edit`, and `bash` for a model
-    role); another tool listed, called or named in a `toolRequests` entry is
-    a `tool` line (`web_fetch`, `task`, `skill`, `sql`: `NOT-HELD`). A model
-    of another family names its tools otherwise (`apply_patch`, `rg`): such
-    a session is not attested.
+    (`view`, `glob`, `grep`, `create`, `edit`, and `bash` and the tools of
+    an allowed server for a model role); another tool listed, called or
+    named in a `toolRequests` entry is a `tool` line (`web_fetch`, `task`,
+    `skill`, `sql`: `NOT-HELD`). A model of another family names its tools
+    otherwise: a GPT model is given `bash`, `view`, `rg`, `glob` and no
+    `create` or `edit` (captured), so its session is not attested and its
+    `apply_patch` through `bash` is refused. Use a Claude model.
   - *Denied:* only when the complete event proves that the harness refused
     the call before it ran: `success` false, `error.code` `denied` with one
     of the two refusal texts of the captures (`Permission denied because no
@@ -1319,7 +1335,7 @@ sandbox, with builds of 70 and 90 seconds and the real `lean-lsp-mcp`):
     an allow rule (captured): the log reads it as any shell command.
 
 **The input keys the log knows** (Claude Code 2.1.339, OpenCode 2.2.5,
-Copilot CLI 1.0.109). A
+Copilot CLI 1.0.109 and 1.0.125). A
 call of one of these tools with any other key is not read:
 
 | Tool | Keys |
@@ -1344,8 +1360,8 @@ call of one of these tools with any other key is not read:
 | `create` | `path`, `file_text` |
 | `edit` (copilot) | `path`, `old_str`, `new_str` |
 | `glob` (copilot) | `pattern`, `paths` |
-| `grep` (copilot) | `pattern`, `output_mode`, `-n`, `glob` |
-| `bash` | `command`, `description` |
+| `grep` (copilot) | `pattern`, `output_mode`, `-n`, `glob`, `paths` |
+| `bash` | `command`, `description`, `initial_wait` |
 
 The Copilot rows are the keys of the captures, and no more. The OpenCode rows are the input schemas of its 2.2.5 binary. The `claude`
 rows are the parameters its tools document and the captures show; they
@@ -1486,8 +1502,8 @@ Then, for each call that was not denied:
   two Lean roles. Under `opencode`: `read`, `write`, `edit`, `glob`, `grep`,
   `skill`, plus `shell`, `execute`, `opencode.list_mcp_resources` and
   `opencode.read_mcp_resource` for the two Lean roles. Under `copilot`:
-  `view`, `glob`, `grep`, `create`, `edit`, plus `bash` for the two model
-  roles; no MCP tool.
+  `view`, `glob`, `grep`, `create`, `edit`, plus `bash` and the MCP tools
+  of `--mcp` (`lean-lsp-<tool>`) for the two model roles.
 - `tool <Tool>:<name>`, for `Write`, `Edit`, `write`, `edit` and `create`: **a write
   to a file of the launch** in the stage, `<name>` being one of
   `.prompt.md`, `.refs`, `.claude`, `.opencode`, `.github`, `.mcp.json`,
@@ -1530,7 +1546,12 @@ Then, for each call that was not denied:
   never `..`. `TARGET` is letters, digits, `_` and `.`. `cd`, `ls`, `cat`,
   `echo`, `sed`, `lake update`, `lake env <anything but lean>`, `lean
   --run` are breaches: a Lean role reads and writes files with the file
-  tools and builds with `lake -d model build`.
+  tools and builds with `lake -d model build`. Under `copilot` only, whose
+  `create` makes no missing directory, a model role (Lean or Rocq) may
+  also run `mkdir [-p] DIR...`, each `DIR` a relative path of such
+  segments whose first is `model` or `.tmp` and none of the others starts
+  with a dot (`mkdir -p model/Toy`); `mkdir /x`, `mkdir previous/x`,
+  `mkdir model/.github` and `mkdir -m …` are breaches.
 - `read-only <first word>` (`read-only ls`): **a read-only command of a
   Lean session that ran in the sandbox** (`--sandbox yes`), under `claude`
   (the `Bash` tool). Decided by the user on 2026-12-09: `claude` runs
