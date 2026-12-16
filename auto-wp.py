@@ -197,6 +197,21 @@ CC_ROCQ_NOTE = (
     "experimental: no code-blind Rocq session has been captured yet.")
 
 
+class Banner(str):
+    """A warning that main() prints between two lines of asterisks, in orange
+    when stderr is a terminal and NO_COLOR is unset."""
+
+    RULE = "*" * 84
+    ORANGE = "\033[38;5;208m"
+    RESET = "\033[0m"
+
+    def render(self, stream):
+        text = f"{self.RULE}\n{self}\n{self.RULE}"
+        if stream.isatty() and not os.environ.get("NO_COLOR"):
+            text = f"{self.ORANGE}{text}{self.RESET}"
+        return text
+
+
 class AutoWpError(Exception):
     """A run-time error: reported on stderr, exit status 1."""
 
@@ -600,9 +615,9 @@ class Run:
         present = sum((dest / "text" / f"{i}.txt").is_file() for i in ids)
         self.out.append(f"copied  {self.show('cc-specs')} (corpus: {present} of {len(ids)} documents)")
         if present < len(ids):
-            self.warnings.append(
+            self.warnings.append(Banner(
                 f"warning: {len(ids) - present} of {len(ids)} CC corpus documents are not in "
-                f"{CC_SPECS}; run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)")
+                f"{CC_SPECS}; run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)"))
 
     def install_workshop(self):
         """Copy the language layer's workshop/ into .workshop/ (§3.7).
@@ -1043,7 +1058,7 @@ def main(argv=None):
         run.execute()
         print("\n".join(run.out))
         for w in run.warnings:
-            print(w, file=sys.stderr)
+            print(w.render(sys.stderr) if isinstance(w, Banner) else w, file=sys.stderr)
     except KeyboardInterrupt:
         if run is not None:
             run.rollback()

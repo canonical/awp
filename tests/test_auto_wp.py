@@ -1963,6 +1963,10 @@ class TestCcDriver(AutoWpTestCase):
         self.assertIn("copied  foobar/cc-specs (corpus: 1 of 6 documents)", r.stdout.splitlines())
         self.assertIn(f"warning: 5 of 6 CC corpus documents are not in {prog / 'cc-specs'}; "
                       "run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)", r.stderr)
+        rule = "*" * 84
+        self.assertRegex(r.stderr, rf"(?m)^{re.escape(rule)}\nwarning: 5 of 6 CC corpus[^\n]*\n"
+                                   rf"{re.escape(rule)}$")
+        self.assertNotIn("\033[", r.stderr)
         d = self.tmp / "foobar/cc-specs"
         self.assertEqual((d / "MANIFEST.tsv").read_text(), (prog / "cc-specs/MANIFEST.tsv").read_text())
         self.assertTrue((d / "text/CEM2022.txt").is_file())
@@ -1974,6 +1978,32 @@ class TestCcDriver(AutoWpTestCase):
                              script=prog / "auto-wp.py")
         self.assertOk(r)
         self.assertIn("kept    kept/cc-specs (already exists)", r.stdout.splitlines())
+
+    def test_cc_specs_warning_orange_on_terminal(self):
+        prog = self._copy_program()
+        for name, env, colored in (("tty", {}, True), ("nocolor", {"NO_COLOR": "1"}, False)):
+            with self.subTest(env=env):
+                master, slave = pty.openpty()
+                try:
+                    e = {k: v for k, v in os.environ.items() if k != "NO_COLOR"}
+                    e.update(env)
+                    r = subprocess.run(
+                        [sys.executable, str(prog / "auto-wp.py"), "--c", "--harness", "claude",
+                         "--driver", "cc", name], cwd=self.tmp, env=e, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=slave, text=True, timeout=120)
+                    self.assertEqual(r.returncode, 0)
+                    os.set_blocking(master, False)
+                    err = os.read(master, 65536).decode()
+                finally:
+                    os.close(master)
+                    os.close(slave)
+                rule = "*" * 84
+                if colored:
+                    self.assertIn(f"\033[38;5;208m{rule}\r\nwarning: 6 of 6 CC corpus", err)
+                    self.assertIn(f"{rule}\033[0m", err)
+                else:
+                    self.assertNotIn("\033[", err)
+                    self.assertIn(f"{rule}\r\nwarning: 6 of 6 CC corpus", err)
 
     def test_cc_specs_missing_manifest(self):
         prog = self._copy_program()
