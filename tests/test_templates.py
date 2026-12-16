@@ -2609,6 +2609,18 @@ class TestCcLint(CcScripts):
         def created_outside(ev):
             next(e for e in ev if e["type"] == "session.info" and e["data"]["infoType"] == "file_created")[
                 "data"]["message"] = "/opt/x"
+        error = {"type": "session.error", "data": {"errorType": "rate_limit", "message": "x"}}
+        def late_error(ev):
+            # An API error after the session ran relaxes no check.
+            drop(ev, "session.usage_checkpoint")
+            ev.insert(len(ev) - 1, copy.deepcopy(error))
+            ev[-1]["exitCode"] = 1
+        def early_error_exit_0(ev):
+            drop(ev, "user.message")
+            ev.insert(1, copy.deepcopy(error))
+        def server_tools(ev):
+            [e for e in ev if e["type"] == "assistant.message"][-1]["data"]["serverTools"] = {
+                "provider": "openai-responses", "calls": [{"type": "web_search_call", "query": "x"}]}
         for case, f, result in (
                 ("no-complete", lambda ev: drop(ev, "tool.execution_complete"), "UNVERIFIED"),
                 ("no-request", lambda ev: first(ev, "assistant.message")["data"]["toolRequests"].pop(0),
@@ -2629,7 +2641,10 @@ class TestCcLint(CcScripts):
                 ("prompt-with-more", prompt_extra, "UNVERIFIED"),
                 ("two-prompts", two_prompts, "UNVERIFIED"),
                 ("file-edit-of-another-path", edit_elsewhere, "UNVERIFIED"),
-                ("file-created-outside", created_outside, "UNVERIFIED")):
+                ("file-created-outside", created_outside, "UNVERIFIED"),
+                ("late-session-error", late_error, "UNVERIFIED"),
+                ("session-error-exit-0", early_error_exit_0, "UNVERIFIED"),
+                ("server-tools", server_tools, "UNVERIFIED")):
             with self.subTest(case=case):
                 head, _ = self.cp_run(f"cp-{case}", mutate(f))
                 if result:
@@ -7973,7 +7988,9 @@ sleep 300
     # What a coordinator running under copilot may have in its environment.
     COPILOT_HOST_ENV = {"COPILOT_ALLOW_ALL": "true", "COPILOT_AGENT_SESSION_ID": "s", "COPILOT_CUSTOM_INSTRUCTIONS_DIRS": "/srv",
                         "GH_TOKEN": "gh-host", "GITHUB_TOKEN": "gh-host", "GITHUB_COPILOT_API_TOKEN": "gh-host",
-                        "CC_REVIEW_MODEL": "claude-x", "CC_OPENCODE_MODEL": "prov/model-x"}
+                        "CC_REVIEW_MODEL": "claude-x", "CC_OPENCODE_MODEL": "prov/model-x",
+                        "ANTHROPIC_API_KEY": "k", "AWS_SECRET_ACCESS_KEY": "k", "GOOGLE_API_KEY": "k",
+                        "OPENAI_API_KEY": "k", "OLLAMA_HOST": "k"}
 
     def copilot_login(self, home, tokens=True):
         """A ~/.copilot/config.json as the CLI writes it, with the comment
@@ -8028,6 +8045,9 @@ sleep 300
                 # the coordinator; the token under the name the CLI reads.
                 e = seen["env"]
                 self.assertEqual({k for k in e if k.startswith(("COPILOT_", "GH_", "GITHUB_"))}, self.COPILOT_ENV)
+                # Nor the keys of another harness's providers.
+                self.assertEqual([k for k in e if k.startswith(("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_",
+                                                                  "OLLAMA_"))], [])
                 self.assertEqual(e["COPILOT_GITHUB_TOKEN"], self.COPILOT_TOKEN)
                 self.assertEqual(e["COPILOT_HOME"], f"{self.home}/.copilot")
                 self.assertEqual((e["COPILOT_AUTO_UPDATE"], e["COPILOT_DISABLE_LOGIN_SHELL_ENV"],

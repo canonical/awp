@@ -164,9 +164,10 @@ the project root and exits 2 on a usage error.
    Working directory: the stage. Standard input: `/dev/null`. Output:
    `PREFIX-cc7/repro/transcripts/<actor>.jsonl`. Environment, built from
    nothing (`env -i`): `HOME`, `PATH`, `LANG`, `USER`,
-   `TMPDIR="$STAGE/.tmp"`, and the provider variables the script header
-   lists (names that start with `ANTHROPIC_`, `AWS_`, `GOOGLE_`, `OPENAI_`
-   or `OLLAMA_`); for the two Lean roles `ELAN_HOME`, when it is set; no
+   `TMPDIR="$STAGE/.tmp"`, and, under `claude` and `opencode`, the provider
+   variables the script header lists (names that start with `ANTHROPIC_`,
+   `AWS_`, `GOOGLE_`, `OPENAI_` or `OLLAMA_`; none under `copilot`, which
+   needs only its own token); for the two Lean roles `ELAN_HOME`, when it is set; no
    other variable of the coordinator's session passes. The process is the
    command of the table below, run under `bwrap` (*The sandbox*).
    Under `claude` the script adds `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`:
@@ -385,7 +386,7 @@ the project root and exits 2 on a usage error.
    `~/.copilot/` (its settings, instructions, skills, agents, hooks,
    plugins, `session-state/`, `session-store.db`), the sessions of
    every harness. A provider key in the environment (`ANTHROPIC_API_KEY`)
-   passes as before. Each copy is held in memory and handed to `bwrap` on a
+   passes as before, except under `copilot`. Each copy is held in memory and handed to `bwrap` on a
    file descriptor; none is written to a disk, and what the harness writes
    into its `HOME` (a refreshed token, a log) is lost with the session.
 
@@ -1284,17 +1285,22 @@ sandbox, with builds of 70 and 90 seconds and the real `lean-lsp-mcp`):
   `user.message` (the staged `.prompt.md`, the date line the CLI inserts
   aside), a `session.usage_checkpoint` that lists the tools and the system
   prompt segments of the session, and ends with the `result` event of that
-  session at `exitCode` 0, or at an API error that a `session.error` event
-  names (then the log has an `api-error:` line, and the session is `DEAD`
-  when it left no product).
+  session at `exitCode` 0. A session that an API error ended before it
+  began is complete without the prompt and the checkpoint: one
+  `session.error`, then only `assistant.idle` and a `result` at a non-zero
+  `exitCode`, and no `assistant.message` or `tool.*` event at all (then
+  the log has an `api-error:` line, and the session is `DEAD`). A
+  `session.error` anywhere else relaxes no check and is not read.
   - *Known:* the event types of the captures (`COPILOT_EVENTS` of the
     script) with the keys they were captured with. Any other type or key,
     an event of a sub-agent (`agentId`), an `instruction.update` other than
     the harness's own sandbox guidance, and a system prompt segment outside
     those of a session started with `--no-custom-instructions` (a
     `custom_instructions` segment is the one trace a loaded `AGENTS.md`
-    leaves, captured) are not read. After such an event no call counts as
-    denied.
+    leaves, captured), and an `assistant.message` whose `serverTools` is
+    other than the captured `{"provider": <name>}` (a tool the provider
+    ran, such as a web search, leaves no tool event) are not read. After
+    such an event no call counts as denied.
   - *The launch:* the tools the checkpoint lists must be those of the role
     (`view`, `glob`, `grep`, `create`, `edit`, and `bash` for a model
     role); another tool listed, called or named in a `toolRequests` entry is

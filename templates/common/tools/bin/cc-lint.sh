@@ -4437,8 +4437,8 @@ def reduce_copilot(ev, calls, problems, ctx):
         if t == "result":
             if set(e) != COPILOT_RESULT_KEYS or e.get("sessionId") != sid:
                 problems.append("a result event the log does not know, or of another session")
-            elif e.get("exitCode") != 0 and ev.api_error is None:
-                problems.append("the session ended with a non-zero exit code")
+            else:
+                exits.append(e.get("exitCode"))
             return
         if not isinstance(t, str) or t not in COPILOT_EVENTS:
             problems.append(f"an event of unknown type ({plain(t)})")
@@ -4479,13 +4479,20 @@ def reduce_copilot(ev, calls, problems, ctx):
         elif t == "session.error":
             word = d.get("errorType")
             if isinstance(word, str) and re.fullmatch(r"[a-z0-9_]{1,40}", word):
-                ev.api_error = word
+                errors.append((index[0], word))
             else:
                 problems.append("a session.error event the log does not know")
         elif t == "model.call_final_result":
             if d.get("result") != "success":
                 problems.append("a model call that did not succeed")
         elif t == "assistant.message":
+            # A tool the provider runs (a web search) leaves no tool event:
+            # only the captured shape, the provider's name alone, is read.
+            st = d.get("serverTools")
+            if "serverTools" in d and not (isinstance(st, dict) and set(st) == {"provider"} and
+                                           isinstance(st["provider"], str)):
+                problems.append("an assistant.message with server tools the log does not know")
+                broken[0] = True
             reqs = d.get("toolRequests", [])
             if not isinstance(reqs, list):
                 problems.append("an assistant.message whose tool requests are not a list")
@@ -4519,14 +4526,32 @@ def reduce_copilot(ev, calls, problems, ctx):
         elif t in ("tool.execution_partial_result", "tool.shell_output"):
             if d.get("toolCallId") not in started:
                 problems.append(f"a {t} of no started call")
-    for e in events:
+    errors, exits, index = [], [], [0]
+    for k, e in enumerate(events):
+        index[0] = k
         try:
             one(e)
         except Exception as x:
             broken[0] = True
             problems.append(f"an event that could not be read ({type(x).__name__})")
-    # A session that an API error ended (session.error) may end before its
-    # prompt is given: `collect` makes it DEAD whatever its log says.
+    # A session that an API error ended before it began (api-error.jsonl):
+    # one session.error, followed by nothing but assistant.idle and a result
+    # at a non-zero exit code, and no assistant message or tool event at all.
+    # Only such a session may lack its prompt and its tool list: it is the
+    # `api-error:` line, and `collect` makes it DEAD. A session.error in any
+    # other place relaxes nothing.
+    if errors:
+        k, word = errors[0]
+        early = len(errors) == 1 and len(exits) == 1 and isinstance(exits[0], int) and exits[0] != 0 and \
+            all(isinstance(x, dict) and x.get("type") in ("assistant.idle", "result") for x in events[k + 1:]) and \
+            not any(isinstance(x, dict) and isinstance(x.get("type"), str) and
+                    (x["type"] == "assistant.message" or x["type"].startswith("tool.")) for x in events)
+        if early:
+            ev.api_error = word
+        else:
+            problems.append("a session.error after the session began, or not at its end")
+    if exits and exits[0] != 0 and ev.api_error is None:
+        problems.append("the session ended with a non-zero exit code")
     if len(prompts) > 1 or (not prompts and ev.api_error is None):
         problems.append("not exactly one prompt")
     elif prompts:

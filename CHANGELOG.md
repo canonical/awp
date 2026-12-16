@@ -34,7 +34,8 @@ under that version.
   `--available-tools` / `--allow-tool` / `--deny-tool`, a `--session-id` on
   record, `CC_COPILOT_MODEL` / `CC_COPILOT_REVIEW_MODEL`, and either
   `CC_COPILOT_TOKEN` (or `COPILOT_GITHUB_TOKEN`) or a stored plaintext login
-  reduced to its auth keys. The launch record gains `copilot-session:`,
+  reduced to its auth keys; no `ANTHROPIC_`/`AWS_`/`GOOGLE_`/`OPENAI_`/`OLLAMA_`
+  variable passes. The launch record gains `copilot-session:`,
   `harness-version:`, `session-model:` and `premium-requests:`.
   `bin/cc-lint.sh --barrier-log --format copilot` audits the transcript fail
   closed (unknown events, tools and denials hold), and the instruction names

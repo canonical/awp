@@ -18,7 +18,8 @@
 # The session runs in a session of its own (setsid), outlives this command,
 # reads /dev/null, writes PREFIX-cc7/repro/transcripts/<actor>.jsonl, and sees
 # an environment built from nothing: HOME, PATH, LANG, USER,
-# TMPDIR=<stage>/.tmp, and the provider variables whose names start with
+# TMPDIR=<stage>/.tmp, and (not under copilot) the provider variables whose
+# names start with
 #     ANTHROPIC_  AWS_  GOOGLE_  OPENAI_  OLLAMA_
 # Under opencode, CC_OPENCODE_MODEL (read from this environment) is passed as
 # -m and recorded in the launch record (`default` under claude, which takes
@@ -1074,7 +1075,10 @@ def sandbox(h, role, stage, env):
 def session_env(h, role, stage):
     env = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "USER") if k in os.environ}
     env["TMPDIR"] = os.path.join(stage, ".tmp")
-    env.update({k: v for k, v in os.environ.items() if k.startswith(PROVIDERS)})
+    if h != "copilot":
+        # copilot needs no provider key, only its own token (below): its
+        # shell commands and build code would read them.
+        env.update({k: v for k, v in os.environ.items() if k.startswith(PROVIDERS)})
     if role in MODEL_ROLES and not rocq_role(role) and os.environ.get("ELAN_HOME"):
         # Where elan keeps its toolchains, when that is not ~/.elan.
         env["ELAN_HOME"] = os.environ["ELAN_HOME"]

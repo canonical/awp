@@ -192,9 +192,12 @@ there), so a write to the staged launch files is a breach under every format.
 
 ### 3.2 Layer 2 — Detached process, environment, and model selection
 
-`session_env("copilot", role, stage)` starts from the same base as the other
-harnesses: `HOME`, `PATH`, `LANG`, `USER`, `TMPDIR=$STAGE/.tmp`, the `PROVIDERS`
-prefixes, and `ELAN_HOME` for Lean roles. It then adds:
+`session_env("copilot", role, stage)` starts from the base of the other
+harnesses without the `PROVIDERS` prefixes: `HOME`, `PATH`, `LANG`, `USER`,
+`TMPDIR=$STAGE/.tmp`, and `ELAN_HOME` for Lean roles. Copilot needs no
+`ANTHROPIC_`, `AWS_`, `GOOGLE_`, `OPENAI_` or `OLLAMA_` variable, and its shell
+commands and the build code they start would read them (the network is
+shared), so none passes; `claude` and `opencode` keep them. It then adds:
 
 | Variable | Value | Why |
 |---|---|---|
@@ -205,7 +208,7 @@ prefixes, and `ELAN_HOME` for Lean roles. It then adds:
 | `COPILOT_TELEMETRY_DISABLED` | `true` | Same as `--disable-client-telemetry` |
 | `COPILOT_GITHUB_TOKEN` | the Tier 1A token, when present | B8 |
 
-`PROVIDERS` does **not** gain `GH_` or `GITHUB_`. Those prefixes carry tokens
+Nor do `GH_` or `GITHUB_` variables pass. Those prefixes carry tokens
 with wide repository scopes (`GH_TOKEN`, `GITHUB_TOKEN`), and a code-blind actor
 must not get them. Tier 1A reads only `COPILOT_GITHUB_TOKEN`, or
 `CC_COPILOT_TOKEN` renamed to it, so that a token scoped to Copilot requests
@@ -371,10 +374,19 @@ carries `agentId` (a sub-agent's) is `UNVERIFIED`. The groups:
 | Session | `session.start`, `session.model_change`, `session.mcp_servers_loaded`, `session.tools_updated`, `session.info`, `session.usage_checkpoint`, `session.background_tasks_changed`, `session.managed_settings_resolved`, `session.error`, `commands.changed` | Exactly one `session.start`; its `sessionId` must equal `result.sessionId`. `context` must be exactly `{cwd: $STAGE}`. A server that `mcp_servers_loaded.servers` lists with a status other than `disabled` is a server the role does not have. `session.info` with `infoType: "file_created"` must name a path inside `$STAGE`. `session.usage_checkpoint` must list the tools of the session and the segments of the system prompt (below). `session.error.errorType` becomes the `api-error:` reason |
 | Instructions | `instruction.update` | Admitted only if it equals the one harness instruction of every capture (`COPILOT_INSTRUCTION`, the `sandbox-guidance` reminder). Anything else is `UNVERIFIED`. A loaded instruction file does not arrive here: it arrives as the `custom_instructions` segment of the system prompt (`instruction-injected.jsonl`), and a segment outside `COPILOT_SEGMENTS` is `UNVERIFIED` |
 | Prompt | `user.message` | Exactly one. `data.content` must equal the staged `.prompt.md`. `data.transformedContent` may add only the `<current_datetime>` prefix (`prompts: TEMPLATE`) |
-| Assistant | `assistant.turn_start`, `assistant.turn_end`, `assistant.message_start`, `assistant.message_delta`, `assistant.message`, `assistant.tool_call_delta`, `assistant.idle` | `assistant.message.data.toolRequests[*]` gives `toolCallId`, `name`, `arguments`. Each request must have one matching `tool.execution_start` with the same name and arguments. The streaming events (`ephemeral: true`) are ignored |
+| Assistant | `assistant.turn_start`, `assistant.turn_end`, `assistant.message_start`, `assistant.message_delta`, `assistant.message`, `assistant.tool_call_delta`, `assistant.idle` | `assistant.message.data.toolRequests[*]` gives `toolCallId`, `name`, `arguments`. Each request must have one matching `tool.execution_start` with the same name and arguments. `serverTools`, a tool the provider runs (a web search) that leaves no tool event, is admitted only in its captured shape, `{"provider": <name>}` and nothing else; any other value is `UNVERIFIED`. The streaming events (`ephemeral: true`) are ignored |
 | Model | `model.call_start`, `model.call_finished`, `model.call_final_result` | A `call_final_result.result` other than `success` is `UNVERIFIED` |
 | Tools | `tool.execution_start`, `tool.execution_complete`, `tool.execution_partial_result`, `tool.shell_output` | Paired by `toolCallId`. A start with no complete, a complete or output with no start, and a request that never started are `UNVERIFIED` |
-| End | `result` | Must be last, of the same session, with `exitCode: 0`, or non-zero after a `session.error` (`DEAD`, `api-error.jsonl`). A missing `result` is `UNVERIFIED` (a cut transcript) |
+| End | `result` | Must be last, of the same session, with `exitCode: 0`. A missing `result` is `UNVERIFIED` (a cut transcript) |
+
+**A session an API error ended before it began** (`api-error.jsonl`) has one
+`session.error`, followed by nothing but `assistant.idle` and the `result`
+event, a non-zero `exitCode`, and no `assistant.message` and no `tool.*` event
+anywhere. Only such a session gives the `api-error:` line (its `errorType`) and
+may lack its prompt and its `session.usage_checkpoint`; `collect` makes it
+`DEAD`. A `session.error` in any other place relaxes no check (the prompt, the
+tool list with its comparison to the role, the system prompt segments, the exit
+code) and is itself a reason the session is `UNVERIFIED`.
 
 **Tools and keys (captured).** `view {path, view_range}`, `create {path,
 file_text}`, `edit {path, old_str, new_str}`, `glob {pattern, paths}`,
