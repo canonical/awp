@@ -476,7 +476,10 @@ README there).
 - An MCP tool of Copilot is `<server>-<tool>` and stays disabled unless
   `--available-tools` names it: the launch lists the 22 tools of
   `lean-lsp-mcp` 0.32.0 one by one. A new `lean-lsp-mcp` with another tool
-  set needs the list and a capture updated.
+  set needs the list and a capture updated. The list is in both
+  `cc-actor.sh` and `cc-lint.sh` (`COPILOT_LEAN_LSP`, a parity test). No
+  successful `lean-lsp` result was captured: the log admits only the failed
+  shape, and a success is `UNVERIFIED` until a capture adds it.
 - The `create` of CLI 1.0.125 makes no missing directory, so a model role
   may run `mkdir [-p] DIR...` under `model/` or `.tmp/`, copilot only.
 - In the Level 2 LXD container (no nesting) `bwrap` cannot mount `/proc`:

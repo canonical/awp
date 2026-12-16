@@ -2769,6 +2769,58 @@ class TestCcLint(CcScripts):
             with self.subTest(mcp=case):
                 head, _ = log("confined-lean-mcp", mcp_call(**kw), "--mcp", "lean-lsp")
                 self.assertEqual(head["result"], "UNVERIFIED")
+        def listed(ev):
+            return [m["tools"] for e in ev if e["type"] == "session.usage_checkpoint"
+                    for st in e["data"]["promptCacheBreakState"] for m in st["models"].values()]
+        # A successful result of the server was never captured: a complete
+        # of that shape is not read, whatever it returned to the model.
+        # One that names the project root is also a leak (the scan reads
+        # every string of the transcript, MCP results included).
+        for uri, want in (("file:///home/user/project/src/main.c", ("NOT-HELD", ["leak project-path"])),
+                          ("file:///elsewhere/main.c", ("UNVERIFIED", []))):
+            ev = self.cp_events("confined-lean-mcp")
+            mcp_ids = {e["data"]["toolCallId"] for e in ev
+                       if e["type"] == "tool.execution_start" and "mcpServerName" in e["data"]}
+            for e in ev:
+                if e["type"] == "tool.execution_complete" and e["data"]["toolCallId"] in mcp_ids:
+                    e["data"].pop("error")
+                    e["data"].update(success=True, result={
+                        "content": "anything", "detailedContent": "x",
+                        "contents": [{"type": "resource", "resource": {"uri": uri, "text": "int main"}}]})
+            with self.subTest(success=uri):
+                head, body = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+                self.assertEqual((head["result"], body), want)
+        # A tool of the server that is not one of the captured 22, named
+        # alike in the request, the start and the listed tools.
+        ev = self.cp_events("confined-lean-mcp")
+        for e in ev:
+            d = e.get("data", {})
+            for r in d.get("toolRequests", []) if e["type"] == "assistant.message" else ():
+                if r.get("mcpToolName") == "lean_goal":
+                    r.update(name="lean-lsp-lean_shell", mcpToolName="lean_shell", arguments={"cmd": "cat x"})
+            if e["type"] == "tool.execution_start" and d.get("mcpToolName") == "lean_goal":
+                d.update(toolName="lean-lsp-lean_shell", mcpToolName="lean_shell", arguments={"cmd": "cat x"})
+        for tl in listed(ev):
+            tl.append({"name": "lean-lsp-lean_shell"})
+        head, _ = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+        self.assertEqual(head["result"], "UNVERIFIED")
+        # A captured tool the usage checkpoint did not list.
+        ev = self.cp_events("confined-lean-mcp")
+        self.assertTrue(listed(ev))
+        for tl in listed(ev):
+            tl[:] = [t for t in tl if t.get("name") != "lean-lsp-lean_goal"]
+        head, _ = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+        self.assertEqual(head["result"], "UNVERIFIED")
+
+    def test_T17_copilot_lean_lsp_parity(self):
+        # The launcher names in --available-tools the lean-lsp tools the log
+        # admits: both scripts hold the same list.
+        def names(script):
+            m = re.search(r'^COPILOT_LEAN_LSP = tuple\(f"lean-lsp-lean_\{t\}" for t in (\(.*?\))\)$',
+                          script.read_text(), re.M | re.S)
+            return ast.literal_eval(m.group(1))
+        self.assertEqual(names(CC_LINT), names(TEMPLATES / "common/tools/bin/cc-actor.sh"))
+        self.assertEqual(len(names(CC_LINT)), 22)
 
     def test_T17_product_instructions_parity(self):
         # The launcher refuses a model holding a name the log calls a breach:

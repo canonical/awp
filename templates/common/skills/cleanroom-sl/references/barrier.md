@@ -1312,8 +1312,12 @@ sandbox, with builds of 70 and 90 seconds and the real `lean-lsp-mcp`):
     instructions, and the session is not attested.
   - *MCP:* a call of a server is `<server>-<tool>` with the server and
     tool named in its request and start, the server of the user's
-    `mcp-config.json` (the synthetic one) over `stdio`; another form is not
-    read. A server that `--mcp` does not allow, started or called, is an
+    `mcp-config.json` (the synthetic one) over `stdio`, the tool one of the
+    22 `lean-lsp-lean_*` tools of the launch and listed by
+    `session.usage_checkpoint`; another form is not read. Only the captured
+    result is read, a failure of the server (`success: false`, `error.code`
+    `failure`): no successful `lean-lsp` result was captured, so a session
+    in which a `lean-lsp` call succeeded is not attested until one is. A server that `--mcp` does not allow, started or called, is an
     `mcp <server>` line.
   - *The launch:* the tools the checkpoint lists must be those of the role
     (`view`, `glob`, `grep`, `create`, `edit`, and `bash` and the tools of

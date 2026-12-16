@@ -3535,6 +3535,34 @@ COPILOT_RESULT_KEYS = {"type", "timestamp", "sessionId", "exitCode", "usage"}
 # tool is `<server>-<tool>`, of the server of the user's mcp-config.json (the
 # synthetic one of the sandbox) over stdio.
 COPILOT_MCP_KEYS = {"mcpServerName", "mcpConfigServerName", "mcpToolName", "mcpTransport", "mcpConfigSource"}
+# The tools of the server a Lean model role is given, those of the capture
+# (lean-lsp-mcp 0.32.0, confined-lean-mcp.jsonl): the same list as the
+# launcher's (bin/cc-actor.sh), which names them in --available-tools. A
+# tool of another name, or one the session.usage_checkpoint did not list,
+# is not attested.
+COPILOT_LEAN_LSP = tuple(f"lean-lsp-lean_{t}" for t in (
+    "build", "code_actions", "completions", "declaration_file", "diagnostic_messages", "file_outline",
+    "get_widget_source", "get_widgets", "goal", "hammer_premise", "hover_info", "leanfinder", "leansearch",
+    "local_search", "loogle", "minimal_hypotheses", "multi_attempt", "profile_proof", "references",
+    "run_code", "term_goal", "verify"))
+COPILOT_MCP_TOOLS = {"lean-lsp": frozenset(COPILOT_LEAN_LSP)}
+
+
+def copilot_mcp_result(server, done):
+    """Whether the complete of an MCP call has the one shape captured: the
+    server failed the call (`success: false`, `error.code` `failure`, the
+    message in `content` and `detailedContent` and its text in `contents`).
+    No successful result of a server was captured, so none is read: what it
+    returns to the model is not known."""
+    err, res = done.get("error"), done.get("result")
+    return done.get("success") is False and "fileEdits" not in done and "shellExecution" not in done and \
+        isinstance(err, dict) and set(err) == {"code", "message"} and err["code"] == "failure" and \
+        isinstance(err["message"], str) and err["message"].startswith(f"MCP server '{server}': ") and \
+        isinstance(res, dict) and set(res) == {"content", "detailedContent", "contents"} and \
+        res["content"] == err["message"] and res["detailedContent"] == err["message"] and \
+        isinstance(res["contents"], list) and \
+        all(isinstance(x, dict) and set(x) == {"type", "text"} and x["type"] == "text" and
+            isinstance(x["text"], str) for x in res["contents"])
 # The keys of the data of the events a call or the prompt is read from.
 COPILOT_DATA_KEYS = {
     "session.start": {"sessionId", "version", "producer", "copilotVersion", "startTime", "selectedModel",
@@ -4635,8 +4663,12 @@ def reduce_copilot(ev, calls, problems, ctx):
                     d["mcpConfigServerName"] == server and d["mcpTransport"] == "stdio" and
                     d["mcpConfigSource"] == "user" and name == f"{server}-{d['mcpToolName']}"):
                 why = "an MCP call the log does not know"
+            elif server is not None and (name not in COPILOT_MCP_TOOLS.get(server, ()) or name not in tools):
+                why = "an MCP tool the log does not know"
             elif done is None:
                 why = "a call that did not complete"
+            elif server is not None and not copilot_mcp_result(server, done):
+                why = "an MCP result the log does not know"
             if not isinstance(name, str) or not name:
                 calls.append(call("?", unreduced="a call without a name"))
                 continue
