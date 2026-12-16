@@ -1154,7 +1154,7 @@ A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | `intent-rejected` | three intent authors in a row wrote a text that fails C-B1 or C-B2, and the source list is unchanged | documentation that states the intent, or an architecture with its `human:` row | all |
 | `BARRIER-HOLD` | `intent-unreviewed` | the barrier gate fails and every `FAIL` line it prints is the missing `human:` approval of the architecture: `FAIL C-B5 architecture: … is not approved by a human:<name> row for this digest`, or `FAIL C-B3 architecture: no current row` for a text a person edited. Raised for every origin of the text, also on a campaign whose model was built before the review was required, and again whenever the text changes | a reading of `PREFIX-architecture.md`, helped by the intent review the message names (encouraged, not required; A.6), then the `ROW` line the gate prints (§9.4), appended with the person's name and the date; and row `H2` set to `DECIDED` | all |
 | `BARRIER-HOLD` | `barrier-breach:<actor>` | two breaches in a row for one product (A.4) | an inspection of the logs, then the acknowledgement row of A.4 | all |
-| `BARRIER-HOLD` | `no-fresh-context` | the harness is `copilot`, `agy` or `none`, or two sessions in a row for one product ended `DEAD` (A.4); for `agy` 1.5.31 `agy -p` cannot confine tools, shell and MCP at the harness boundary (`design/reviews/choose-harness-agy-spike.md`, spike (g)) | a supported harness; for dead sessions, the acknowledgement row | all |
+| `BARRIER-HOLD` | `no-fresh-context` | the harness is `agy` or `none` (`copilot` is supported since `design/copilot-code-blind.md`), or two sessions in a row for one product ended `DEAD` (A.4); for `agy` 1.5.31 `agy -p` cannot confine tools, shell and MCP at the harness boundary (`design/reviews/choose-harness-agy-spike.md`, spike (g)) | a supported harness; for dead sessions, the acknowledgement row | all |
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills (A.3) | a commit of the generated files | all |
 | `BARRIER-HOLD` | `record-mismatch` | an input or the model of record was edited outside the process and the last commit has no recorded version (phase 0, step 5) | the file as recorded, an approval of the new text, or `--fresh` | all |
 | `PREFLIGHT-HOLD` | `baseline` | `bin/cc-baseline-verify.sh PREFIX` fails | the pristine tree restored | all |
@@ -2285,7 +2285,8 @@ the project root and exits 2 on a usage error.
    | `claude` | `intent-reviewer` | the same command, followed by `--model "${CC_REVIEW_MODEL:-claude-fable-5-2}"` |
    | `claude` | `model-author`, `model-auditor` | `claude -p "$(cat .prompt.md)" --output-format stream-json --verbose --tools "Read,Write,Edit,Glob,Grep,Bash" --strict-mcp-config --mcp-config .mcp.json --permission-mode acceptEdits --allowedTools "Bash(lake:*)" "Bash(lean:*)" "mcp__lean-lsp__*" --disable-slash-commands --no-session-persistence --permission-prompts none` |
    | `opencode` | all five | `opencode run --standalone --format json --auto [-m "$CC_OPENCODE_MODEL"] "$(cat .prompt.md)"`; for `intent-reviewer` the `-m` value is `CC_REVIEW_MODEL` when it has the form `provider/model` |
-   | `copilot`, `none` | — | none: exit 1, `no-fresh-context` |
+   | `copilot` | all five | `copilot -p "$(cat .prompt.md)" --output-format json …` in `bwrap`, with `--available-tools`, `--allow-tool` and `--deny-tool` per role (`design/copilot-code-blind.md` §3.4, `barrier.md` step 4) |
+   | `agy`, `none` | — | none: exit 1, `no-fresh-context` |
 
    Under `claude`, `--tools` is the whole list of built-in tools: without it
    a session also has `ListAgents` and `SendMessage`, which list and message

@@ -42,6 +42,12 @@ pending a Gemini API key.
 Phase 3 (`cc` driver code-blind sessions) is dropped per the §3 gate of
 `design/agy-as-harness.md`: `bin/cc-actor.sh` refuses `agy` with
 `no-fresh-context`.
+**GitHub Copilot `cc` driver code-blind sessions: implemented, level 1
+verified; container runs pending** (`copilot-code-blind.md`). `bin/cc-actor.sh`
+starts the five actors under `copilot -p` in `bwrap` with per-role tool flags,
+and `bin/cc-lint.sh --barrier-log --format copilot` audits them against
+captures of Copilot CLI 1.0.109. This covers the code-blind sessions only;
+unattended campaigns stay gated as below.
 **GitHub Copilot: project generation and manual use enabled.**
 `--harness copilot` and interactive choice 3 install the standalone CLI and
 document in-container device-code login, normal approval prompts, and

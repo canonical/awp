@@ -449,6 +449,29 @@ Decided by the user on 2026-12-12; before, an architecture of origin
   (`human:Ann`) with `H2` left `PENDING`, so its evaluation mode prints
   one C-C17 warning and cap `H2` stays (the C-C13 canary needs that cap).
 
+## Code-blind sessions under Copilot CLI
+
+`"harness": "copilot"` (design/copilot-code-blind.md) runs the five actors
+under `copilot -p --output-format json`, captured with Copilot CLI 1.0.109
+(`tests/fixtures/cc-actor/copilot/`, README there).
+
+- The sandbox `HOME` gets a synthetic `.copilot/` (`mcp-config.json` with no
+  server, `settings.json` with memory, update and telemetry off) and, without
+  `COPILOT_GITHUB_TOKEN`, a `config.json` reduced to `authTokens`,
+  `loggedInUsers`, `lastLoggedInUser`. Never copy the rest of `~/.copilot`
+  (`session-state/` holds the coordinator's sessions). A keyring login
+  cannot be copied: the session runs without the sandbox.
+- The loader `copilot` is bound as one file and unpacks itself into the
+  sandbox `HOME`; no dist directory is bound. Recheck that after a CLI
+  update.
+- `$STAGE/.github` is bound read-only over the stage: Copilot loads
+  instructions and skills from it, so no session may change it.
+- `reduce_copilot` admits only the events, tools, keys and refusal texts of
+  the captures; a new CLI version that adds one is `UNVERIFIED` until a new
+  capture is committed and replayed in T17. Claude-family models were
+  captured; another family may name its tools differently.
+- Every session spends premium requests. Never run one from a test.
+
 ## A Rocq model role
 
 `--model-language rocq` (design/proove-with-rocq.md; barrier.md, *A Rocq

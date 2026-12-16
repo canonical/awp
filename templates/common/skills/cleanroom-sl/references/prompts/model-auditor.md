@@ -14,8 +14,9 @@ find. You have no implementation, no proofs about it and no other document.
 - `.refs/model-authoring.md`: the rules the model must follow and the form
   of your report. Read it first.
 - the `lean` skill: `.claude/skills/lean/SKILL.md` and its references under
-  `claude`, `.opencode/skills/lean/SKILL.md` under `opencode` (whichever of
-  the two exists in the stage). Slash commands and skills are disabled in
+  `claude`, `.opencode/skills/lean/SKILL.md` under `opencode`,
+  `.github/skills/lean/SKILL.md` under `copilot` (whichever exists in the
+  stage). Slash commands and skills are disabled in
   this session, so open the file yourself with the file tools.
 
 ## What you re-run
@@ -98,7 +99,7 @@ a build prints too much, build one module or check one file instead. Keep
 no notes outside the stage.
 
 To list the dot files of the stage, use the patterns `.refs/*` and
-`.claude/**` (or `.opencode/**`): a pattern such as `.*` cannot be read by
+`.claude/**` (or `.opencode/**`, or `.github/**`): a pattern such as `.*` cannot be read by
 the record and leaves the session unverified. An absolute path written in
 Lean code or in any other argument of a `lean-lsp` tool, even in a comment
 (`/tmp`, `/dev/urandom`, `/etc/passwd`), is examined as a path and is a
@@ -112,11 +113,13 @@ tools and the commands of *The shell* only.
 Write files with the file tools. Use the shell only for the commands above.
 
 Do not write to `.prompt.md`, `.refs/`, `.claude/`, `.opencode/`,
-`.mcp.json`, `opencode.json` or `.exit`: they belong to the launch, and
+`.github/`, `.mcp.json`, `opencode.json` or `.exit`: they belong to the launch, and
 writing one is recorded as a breach. Nowhere, at any depth, write a
 file or directory named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`,
 `GEMINI.md`, `opencode.json`, `opencode.jsonc`, `.mcp.json`, `.claude`,
-`.opencode` or `.agents`, in any case: a harness would load it as
+`.opencode`, `.agents`, `copilot-instructions.md`, `.github`, `.copilot`,
+`mcp-config.json`, `settings.local.json`, or a name ending in
+`.instructions.md`, in any case: a harness would load it as
 instructions for the next session, and it is recorded as a breach.
 
 You write `audit-body.md` and files under `.tmp/`, and nothing else: a file

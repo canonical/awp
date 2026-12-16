@@ -87,7 +87,17 @@ the [README](../README.md).
   roles; `Deny > Ask > Allow` precedence aborts the headless turn on any
   unlisted command; and there is no `--strict-mcp-config` flag outside `bwrap`).
   `bin/cc-actor.sh` refuses `agy` with `no-fresh-context`, as it does for
-  `copilot` and `none`. Unattended multi-hour `/time-loop` campaigns under
+  `none`.
+- **Code-blind sessions under `copilot` (GitHub Copilot CLI) are verified at
+  level 1 only.** `bin/cc-actor.sh` starts them in `bwrap` and `bin/cc-lint.sh
+  --barrier-log --format copilot` audits their transcripts against captures
+  of Copilot CLI 1.0.109 ([`design/copilot-code-blind.md`](../design/copilot-code-blind.md)).
+  The container runs (levels 2 and 3) are pending. A login kept in the system
+  keyring cannot enter the sandbox: set `CC_COPILOT_TOKEN` to a fine-grained
+  token with the *Copilot Requests* permission, or the session runs without
+  the sandbox and is at most `UNVERIFIED`. A model other than the Claude
+  family may name its tools differently and is then not attested. Each
+  session spends premium requests; the launch record counts them. Unattended multi-hour `/time-loop` campaigns under
   `agy` also remain pending Level 3 verification (only short `schedule` wakes
   and `invoke_subagent` delegation have been verified).
 - **Only [level](glossary.md#test-levels) 1 runs in CI.** Levels 2–4 need LXD, hours, and a model

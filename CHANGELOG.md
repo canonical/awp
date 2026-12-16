@@ -26,6 +26,22 @@ under that version.
   IPv4 by column name, and when an instance of that name already exists it
   prints the `multipass stop`/`delete`/`purge` commands to recreate it. The
   generated READMEs (way B) and `docs/usage.md` ("Platforms") point to it.
+- Code-blind `--driver cc` sessions under GitHub Copilot CLI
+  (`design/copilot-code-blind.md`): `bin/cc-actor.sh` no longer refuses
+  `"harness": "copilot"`; it stages the skills under a read-only
+  `.github/skills`, starts `copilot -p --output-format json` in `bwrap` with a
+  synthetic `~/.copilot` (no MCP, no memory, no auto-update), per-role
+  `--available-tools` / `--allow-tool` / `--deny-tool`, a `--session-id` on
+  record, `CC_COPILOT_MODEL` / `CC_COPILOT_REVIEW_MODEL`, and either
+  `CC_COPILOT_TOKEN` (or `COPILOT_GITHUB_TOKEN`) or a stored plaintext login
+  reduced to its auth keys. The launch record gains `copilot-session:`,
+  `harness-version:`, `session-model:` and `premium-requests:`.
+  `bin/cc-lint.sh --barrier-log --format copilot` audits the transcript fail
+  closed (unknown events, tools and denials hold), and the instruction names
+  of Copilot (`.github`, `.copilot`, `copilot-instructions.md`,
+  `*.instructions.md`, …) are launch files. Captures of Copilot CLI 1.0.109
+  are in `tests/fixtures/cc-actor/copilot/`. Level 1 only; the container
+  runs are pending.
 - Google Antigravity CLI (`agy`) harness support (`design/agy-as-harness.md`,
   spike report `design/reviews/choose-harness-agy-spike.md`):
   `auto-wp.py --harness agy` (interactive menu choice 4; `None` moves to 5),
