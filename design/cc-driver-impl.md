@@ -381,8 +381,13 @@ whose `text/<id>.txt` exists: the text is counted, not the PDF as under
 `fips`, because the skills read only the text. When `N < 6`, stderr gets:
 
 ```
+************************************************************************************
 warning: K of 6 CC corpus documents are not in <repo>/cc-specs; run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)
+************************************************************************************
 ```
+
+The three lines are printed in orange (ANSI 256-colour 208) when stderr is a
+terminal and `NO_COLOR` is unset, and plain otherwise.
 
 The project's own `cc-specs/` holds the manifest and the import script, so a
 project that was generated without the texts, or cloned elsewhere, is
