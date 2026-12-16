@@ -1978,6 +1978,22 @@ class TestCcDriver(AutoWpTestCase):
         self.assertOk(r)
         self.assertIn("kept    kept/cc-specs (already exists)", r.stdout.splitlines())
 
+    def test_cc_harness_without_fresh_context(self):
+        for harness, warned in (("copilot", True), ("none", True), ("agy", True),
+                                ("claude", False), ("opencode", False)):
+            with self.subTest(harness=harness):
+                r = self.run_auto_wp("--c", "--harness", harness, "--driver", "cc", harness)
+                self.assertOk(r)
+                line = (f"warning: --driver cc under --harness {harness}: the cleanroom "
+                        "phases (extraction, model) cannot run")
+                if warned:
+                    self.assertIn(f"{'*' * 78}\n{line}\n", r.stderr)
+                    self.assertIn("BARRIER-HOLD no-fresh-context", r.stderr)
+                else:
+                    self.assertNotIn("no-fresh-context", r.stderr)
+        readme = (self.tmp / "copilot/README.md").read_text()
+        self.assertIn("Code-blind `--driver cc` sessions are not supported under `copilot`", readme)
+
     def test_cc_specs_warning_orange_on_terminal(self):
         prog = self._copy_program()
         for name, env, colored in (("tty", {}, True), ("nocolor", {"NO_COLOR": "1"}, False)):
