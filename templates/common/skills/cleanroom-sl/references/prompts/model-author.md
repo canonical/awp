@@ -53,6 +53,9 @@ lake --help           lean --help
 
 `-d previous` in place of `-d model` is accepted too; you have no such directory.
 
+Under `copilot` only, whose create tool does not make a missing directory,
+`mkdir -p model/<Dir>` (or `.tmp/<Dir>`) is allowed too.
+
 A file that only holds `import` and `#print axioms` lines is a scratch file:
 write it under `.tmp/` (for example `.tmp/Check.lean`), never in `model/`,
 where it would become part of your product. No tool deletes a file: empty a
@@ -61,9 +64,9 @@ file of `model/` you no longer need, and import it nowhere.
 Only the commands listed above are allowed. The harness refuses most other
 commands; one that it runs anyway can be recorded as a breach of the
 barrier, and then your product is discarded. So no `cd`, `ls`, `cat`,
-`echo`, `mkdir`, `rm`, no pipe, no redirection, no `&&` or `;`, no quotes,
-no other `lake` or `lean` option. List, read, create and edit files with the
-file tools. Run each command exactly as listed, without `2>&1` or `| tail`:
+`echo`, `mkdir` (but for the copilot form above), `rm`, no pipe, no
+redirection, no `&&` or `;`, no quotes, no other `lake` or `lean` option.
+List, read, create and edit files with the file tools. Run each command exactly as listed, without `2>&1` or `| tail`:
 its whole output comes back to you anyway.
 
 **A refused command says nothing about the others.** When the harness

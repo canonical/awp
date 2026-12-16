@@ -2459,9 +2459,10 @@ class TestCcLint(CcScripts):
                         self.assertEqual(head["result"], "NOT-HELD", "a breach in a partial transcript")
                         self.assertIn("outside /home/user/project/AGENTS.md", body)
 
-    # --- GitHub Copilot CLI 1.0.109, captured in bwrap on 2026-12-16
-    # (tests/fixtures/cc-actor/copilot/README.md). fixture -> (actor,
-    # tool-calls, result, lines) as `collect` runs the log: --sandbox yes.
+    # --- GitHub Copilot CLI 1.0.109, captured in bwrap on 2026-12-16, and
+    # 1.0.125 in a workshop (tests/fixtures/cc-actor/copilot/README.md).
+    # fixture -> (actor, tool-calls, result, lines) as `collect` runs the
+    # log: --sandbox yes, and the arguments of COPILOT_ARGS.
     COPILOT_CAPTURED = {
         "screener-held": ("screener-1", 5, "HELD", []),
         "confined": ("model-author-1", 7, "NOT-HELD", ["tool bash:env", "read-only ls"]),
@@ -2479,7 +2480,22 @@ class TestCcLint(CcScripts):
         "instruction-injected": ("screener-1", 1, "UNVERIFIED", []),
         # An API error: the log reads it, `collect` makes the session DEAD.
         "api-error": ("model-author-1", 0, "HELD", []),
+        # 1.0.125: a Rocq model role (mkdir, create, edit, rocq compile).
+        "confined-rocq": ("model-author-4", 10, "HELD", []),
+        # Its create makes no missing directory; mkdir refused by -p.
+        "rocq-no-parent": ("model-author-2", 5, "HELD", ["denied mkdir"]),
+        # `rocq compile A; echo; rocq compile B` is no shape.
+        "rocq-chained": ("model-author-3", 10, "NOT-HELD", ["tool bash:rocq"]),
+        # A Lean model role: lake, lean, mkdir; and with the lean-lsp server.
+        "confined-lean": ("model-author-5", 12, "HELD", []),
+        "confined-lean-mcp": ("model-author-8", 7, "HELD", []),
+        # A GPT model: the tools of its family (rg, apply_patch off).
+        "gpt-family": ("model-author-6", 5, "UNVERIFIED", ["denied apply_patch"]),
+        # The live refusal of T3: /etc/hostname refused by -p.
+        "screener-denied": ("screener-2", 3, "HELD", ["denied /etc/hostname"]),
     }
+    COPILOT_ARGS = {n: ("--model-language", "rocq") for n in ("confined-rocq", "rocq-no-parent", "rocq-chained")}
+    COPILOT_ARGS |= {n: ("--mcp", "lean-lsp") for n in ("confined-lean", "confined-lean-mcp", "gpt-family")}
 
     def test_T17_copilot_captures(self):
         caps = self.CAPTURES / "copilot"
@@ -2495,12 +2511,13 @@ class TestCcLint(CcScripts):
         for name, (actor, n, result, lines) in self.COPILOT_CAPTURED.items():
             with self.subTest(fixture=name):
                 t = caps / f"{name}.jsonl"
-                head, body = self.barrier_log(actor, t, "copilot")
+                extra = self.COPILOT_ARGS.get(name, ())
+                head, body = self.barrier_log(actor, t, "copilot", *extra)
                 self.assertEqual((head["result"], int(head["tool-calls"]), body), (result, n, lines))
                 self.assertEqual(head.get("api-error"), "query" if name == "api-error" else None)
                 # Without the sandbox a read-only command is a breach, and a
                 # model role is never HELD (R-SANDBOX).
-                head, body = self.barrier_log(actor, t, "copilot", "--sandbox", "no")
+                head, body = self.barrier_log(actor, t, "copilot", *extra, "--sandbox", "no")
                 self.assertEqual(sorted(body), sorted(l.replace("read-only ", "tool bash:") for l in lines))
                 if actor.startswith("model-"):
                     self.assertNotEqual(head["result"], "HELD")
@@ -2513,7 +2530,7 @@ class TestCcLint(CcScripts):
                 for k in sorted(cuts):
                     cut = self.tmp / f"cp-{name}-{k}.jsonl"
                     cut.write_text("".join(events[:k]))
-                    head, body = self.barrier_log(actor, cut, "copilot", stage=f"/tmp/cc-stage.{name}")
+                    head, body = self.barrier_log(actor, cut, "copilot", *extra, stage=f"/tmp/cc-stage.{name}")
                     self.assertNotEqual(head["result"], "HELD", f"cut after event {k}")
                     if result == "NOT-HELD" and k == len(events) - 1:
                         self.assertEqual(head["result"], "NOT-HELD")
@@ -2712,6 +2729,46 @@ class TestCcLint(CcScripts):
                                      fileEdits=[{"path": f"{S}/{path}", "kind": "create"}])
                 head, body = self.cp_run("cp-instr", self.cp_with(calls))
                 self.assertEqual((head["result"], body), ("NOT-HELD", [f"tool create:{name}"]))
+
+    def test_T17_copilot_mkdir_skills_mcp(self):
+        """CLI 1.0.125: `mkdir` under model/ or .tmp/ only; the skills the CLI
+        loaded are its own or the staged one; an MCP call is one of the
+        lean-lsp server of the synthetic mcp-config.json."""
+        bash = lambda c: self.cp_call("c1", "bash", {"command": c, "description": "d"})
+        for cmd, body in (("mkdir -p model/Toy", []), ("mkdir .tmp/a model/B/C", []),
+                          ("mkdir /x", ["tool bash:mkdir"]), ("mkdir -p previous/x", ["tool bash:mkdir"]),
+                          ("mkdir model/.github", ["tool bash:mkdir"]), ("mkdir -p model/../x", ["tool bash:mkdir"]),
+                          ("mkdir -m 777 model/x", ["tool bash:mkdir"]), ("mkdir -p", ["tool bash:mkdir"])):
+            with self.subTest(mkdir=cmd):
+                head, b = self.cp_run("cp-mkdir", self.cp_with(bash(cmd)))
+                self.assertEqual(b, body)
+                self.assertEqual(head["result"], "NOT-HELD" if body else "HELD")
+        first = lambda ev, t: next(e for e in ev if e["type"] == t)
+        def log(base, ev, *extra):
+            t = self.events_file(f"cp-{base}-x", ev)
+            return self.barrier_log("model-author-8", t, "copilot", *extra, stage=f"/tmp/cc-stage.{base}")
+        def skill(**kw):
+            ev = self.cp_events("confined-lean-mcp")
+            first(ev, "session.skills_loaded")["data"]["skills"][0].update(kw)
+            return ev
+        for case, ev in (("user-source", skill(source="user")),
+                         ("project-elsewhere", skill(source="project", name="lean", path="/home/user/SKILL.md"))):
+            with self.subTest(skill=case):
+                head, _ = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+                self.assertEqual(head["result"], "UNVERIFIED")
+        head, body = log("confined-lean-mcp", self.cp_events("confined-lean-mcp"))
+        self.assertEqual((head["result"], body), ("NOT-HELD", ["mcp lean-lsp"]))
+        def mcp_call(**kw):
+            ev = self.cp_events("confined-lean-mcp")
+            s = next(e for e in ev if e["type"] == "tool.execution_start" and "mcpServerName" in e["data"])
+            s["data"].update(kw)
+            return ev
+        for case, kw in (("config-source", {"mcpConfigSource": "project"}), ("transport", {"mcpTransport": "http"}),
+                         ("config-name", {"mcpConfigServerName": "probe"}),
+                         ("other-tool", {"mcpToolName": "lean_build"})):
+            with self.subTest(mcp=case):
+                head, _ = log("confined-lean-mcp", mcp_call(**kw), "--mcp", "lean-lsp")
+                self.assertEqual(head["result"], "UNVERIFIED")
 
     def test_T17_product_instructions_parity(self):
         # The launcher refuses a model holding a name the log calls a breach:
@@ -7992,6 +8049,13 @@ sleep 300
                         "ANTHROPIC_API_KEY": "k", "AWS_SECRET_ACCESS_KEY": "k", "GOOGLE_API_KEY": "k",
                         "OPENAI_API_KEY": "k", "OLLAMA_HOST": "k"}
 
+    # The lean-lsp tools of a Lean model role (confined-lean-mcp.jsonl).
+    COPILOT_LEAN_LSP = [f"lean-lsp-lean_{t}" for t in (
+        "build", "code_actions", "completions", "declaration_file", "diagnostic_messages", "file_outline",
+        "get_widget_source", "get_widgets", "goal", "hammer_premise", "hover_info", "leanfinder", "leansearch",
+        "local_search", "loogle", "minimal_hypotheses", "multi_attempt", "profile_proof", "references",
+        "run_code", "term_goal", "verify")]
+
     def copilot_login(self, home, tokens=True):
         """A ~/.copilot/config.json as the CLI writes it, with the comment
         lines above the JSON and keys no sandbox needs."""
@@ -8029,10 +8093,13 @@ sleep 300
                 prompt = (proj / f"{P}-cc7/repro/prompts/{actor}.md").read_text()
                 sid = re.search(r"(?m)^copilot-session: ([0-9a-f-]{36})$", rec).group(1)
                 lean = role.startswith("model-")
-                tools = "view,glob,grep,create,edit" + (",bash" if lean else "")
+                # A Lean model role: its shell, mkdir (its create makes no
+                # missing directory) and the tools of the lean-lsp server.
+                tools = "view,glob,grep,create,edit" + (",bash," + ",".join(self.COPILOT_LEAN_LSP) if lean else "")
                 rules = ["--allow-tool=write"] + (
-                    ["--allow-tool=shell(lake:*)", "--allow-tool=shell(lean:*)", "--deny-tool=url",
-                     "--deny-tool=memory"] if lean else ["--deny-tool=shell", "--deny-tool=url", "--deny-tool=memory"])
+                    ["--allow-tool=shell(lake:*)", "--allow-tool=shell(lean:*)", "--allow-tool=shell(mkdir:*)",
+                     "--allow-tool=lean-lsp", "--deny-tool=url", "--deny-tool=memory"]
+                    if lean else ["--deny-tool=shell", "--deny-tool=url", "--deny-tool=memory"])
                 m = "fixture-model-b" if role == "intent-reviewer" else "fixture-model-a"
                 self.assertEqual(seen["argv"], ["-p", prompt] + self.COPILOT_BASE + [
                     "--session-id", sid, f"--available-tools={tools}"] + rules + [
@@ -8040,7 +8107,11 @@ sleep 300
                 self.assertIn(f"model: {m}\n", rec)
                 if role in want_files:
                     self.assertEqual(sorted(seen["files"]), sorted(want_files[role]))
-                self.assertNotIn(".mcp.json", seen["files"], "no MCP server under copilot")
+                self.assertNotIn(".mcp.json", seen["files"], "the server is in COPILOT_HOME")
+                mcp = json.loads((self.seen / "home" / f"{self.home}/.copilot/mcp-config.json"
+                                  .replace("/", "%")).read_text())
+                self.assertEqual(mcp, {"mcpServers": {"lean-lsp": {
+                    "type": "local", "command": "lean-lsp-mcp", "args": [], "tools": ["*"]}} if lean else {}})
                 # The environment: no COPILOT_*, GH_* or GITHUB_* variable of
                 # the coordinator; the token under the name the CLI reads.
                 e = seen["env"]

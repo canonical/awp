@@ -3501,8 +3501,8 @@ OPENCODE_EVENTS = {"step_start", "tool_use", "text", "step_finish", "error", "re
 # The one refusal the captures show: status `error`, no output, and exactly
 # this text (Permission.BlockedError of OpenCode 2.2.5).
 OPENCODE_REFUSAL = re.compile(r"Permission denied: [a-z_]+")
-# GitHub Copilot CLI 1.0.109 (`-p --output-format json`), the captures of
-# tests/fixtures/cc-actor/copilot/. The file tools of every role, and the
+# GitHub Copilot CLI 1.0.109 and 1.0.125 (`-p --output-format json`), the
+# captures of tests/fixtures/cc-actor/copilot/. The file tools of every role, and the
 # shell of a model role; the input keys each of them was captured with.
 COPILOT_TOOLS = {"view", "glob", "grep", "create", "edit"}
 COPILOT_MODEL = {"bash"}
@@ -3511,8 +3511,8 @@ COPILOT_TOOL_KEYS = {
     "create": {"path", "file_text"},
     "edit": {"path", "old_str", "new_str"},
     "glob": {"pattern", "paths"},
-    "grep": {"pattern", "output_mode", "-n", "glob"},
-    "bash": {"command", "description"},
+    "grep": {"pattern", "output_mode", "-n", "glob", "paths"},
+    "bash": {"command", "description", "initial_wait"},
 }
 # The event types of the captures, and the keys an event may have besides
 # `type` and `data` (`agentId` marks an event of a sub-agent: never read).
@@ -3524,20 +3524,31 @@ COPILOT_EVENTS = {
     "assistant.message", "assistant.tool_call_delta", "assistant.idle", "model.call_start",
     "model.call_finished", "model.call_final_result", "tool.execution_start", "tool.execution_complete",
     "tool.execution_partial_result", "tool.shell_output", "commands.changed",
+    # 1.0.125: the skills found, and the model's reasoning (text only).
+    "session.skills_loaded", "assistant.reasoning", "assistant.reasoning_delta",
+    # 1.0.125: an MCP server of the synthetic mcp-config.json starting.
+    "session.mcp_server_status_changed", "session.mcp_server_tools_loaded",
 }
 COPILOT_EVENT_KEYS = {"type", "data", "id", "parentId", "timestamp", "ephemeral"}
 COPILOT_RESULT_KEYS = {"type", "timestamp", "sessionId", "exitCode", "usage"}
+# The keys that make a call one of an MCP server (1.0.125, lean-lsp): its
+# tool is `<server>-<tool>`, of the server of the user's mcp-config.json (the
+# synthetic one of the sandbox) over stdio.
+COPILOT_MCP_KEYS = {"mcpServerName", "mcpConfigServerName", "mcpToolName", "mcpTransport", "mcpConfigSource"}
 # The keys of the data of the events a call or the prompt is read from.
 COPILOT_DATA_KEYS = {
     "session.start": {"sessionId", "version", "producer", "copilotVersion", "startTime", "selectedModel",
-                      "reasoningEffort", "contextTier", "context", "alreadyInUse", "remoteSteerable"},
+                      "reasoningEffort", "contextTier", "context", "alreadyInUse", "remoteSteerable",
+                      "providerRouting"},
     "user.message": {"content", "transformedContent", "messageId", "supportedNativeDocumentMimeTypes",
-                     "delivery", "interactionId", "turnId", "parentAgentTaskId"},
+                     "delivery", "interactionId", "turnId", "parentAgentTaskId", "hasSubmittedTask",
+                     "responsesReasoning"},
     "assistant.message": {"messageId", "originatingMessageId", "model", "providerId", "content",
                           "toolRequests", "interactionId", "turnId", "rte", "apiCallId", "phase",
-                          "serverTools"},
+                          "serverTools", "outputTokens", "requestId", "reasoningText", "reasoningOpaque",
+                          "reasoningBlocks"},
     "tool.execution_start": {"toolCallId", "toolName", "arguments", "turnId", "model", "toolTitle",
-                             "shellToolInfo"},
+                             "shellToolInfo", "readOnly", *COPILOT_MCP_KEYS},
     "tool.execution_complete": {"toolCallId", "model", "interactionId", "turnId", "rte", "success", "result",
                                 "error", "fileEdits", "shellExecution", "toolTelemetry"},
     "tool.execution_partial_result": {"toolCallId", "partialOutput"},
@@ -3546,13 +3557,24 @@ COPILOT_DATA_KEYS = {
     "session.info": {"infoType", "message"},
     "session.mcp_servers_loaded": {"servers"},
     "session.error": {"errorType", "message"},
+    "session.skills_loaded": {"skills", "errors", "warnings"},
+    "session.mcp_server_status_changed": {"serverName", "status", "configSource"},
+    "session.mcp_server_tools_loaded": {"serverName", "toolCount"},
 }
-COPILOT_REQUEST_KEYS = {"toolCallId", "name", "arguments", "type", "intentionSummary", "toolTitle"}
+# The keys of one skill of session.skills_loaded (1.0.125). A skill is
+# admitted when it is the CLI's own (`builtin`, unpacked with the CLI and
+# never invoked: the `skill` tool is off) or the staged one of the stage
+# (`project`, lean or rocq at .github/skills/<name>/SKILL.md of the stage); a skill of
+# another source (the user's, a plugin's) is a file of instructions.
+COPILOT_SKILL_KEYS = {"name", "commandName", "description", "source", "userInvocable", "enabled", "path"}
+COPILOT_REQUEST_KEYS = {"toolCallId", "name", "arguments", "type", "intentionSummary", "toolTitle",
+                        "mcpServerName", "mcpToolName"}
 # The one instruction the harness gives in every capture: anything else an
-# instruction.update carries could be a file of instructions.
+# instruction.update carries could be a file of instructions. 1.0.109 adds
+# `postInitial: false`, 1.0.125 leaves it out.
 COPILOT_INSTRUCTION = {
     "name": "sandbox-guidance", "authority": "runtime", "lifetime": "persistent", "boundary": "nextModelRequest",
-    "fallback": "rebuildSystemPrompt", "postInitial": False,
+    "fallback": "rebuildSystemPrompt",
     "content": "<system_reminder>\n<environment_limitations>\nCurrent command-sandbox guidance, superseding "
                "earlier sandbox status:\nYou are *not* operating in a sandboxed environment dedicated to this "
                "task. You may be sharing the environment with other users.\n</environment_limitations>\n"
@@ -3652,12 +3674,26 @@ def rocq_shape(w):
         return [w[4]]
     return None
 
-def shell_shape(cmd, lang="lean"):
+# --- under copilot only, whose `create` does not make a missing directory
+# (a capture of CLI 1.0.125: "Parent directory does not exist"):
+#
+#   mkdir [-p] DIR...
+#
+# DIR a relative path of SH_SEG segments whose first is `model` or `.tmp`
+# and none of the others starts with a dot.
+SH_DIR = re.compile(rf"(?:{SH_SEG}/)*{SH_SEG}")
+
+def shell_shape(cmd, lang="lean", mkdir=False):
     """The relative paths an allowed command names (possibly none), or None
     when the command is not one of the shapes of the model's language."""
     if not isinstance(cmd, str) or not SH_ALPHABET.fullmatch(cmd):
         return None
     w = cmd.split()
+    if mkdir and w[:1] == ["mkdir"]:
+        dirs = w[2:] if w[1:2] == ["-p"] else w[1:]
+        ok = dirs and all(SH_DIR.fullmatch(x) and x.split("/")[0] in ("model", ".tmp") and
+                          not any(g.startswith(".") for g in x.split("/")[1:]) for x in dirs)
+        return dirs if ok else None
     if lang == "rocq":
         return rocq_shape(w)
     if len(w) == 2 and w[0] in ("lake", "lean") and w[1] in ("--version", "--help"):
@@ -4458,7 +4494,7 @@ def reduce_copilot(ev, calls, problems, ctx):
         if t == "user.message":
             prompts.append(d)
         elif t == "instruction.update":
-            if d != COPILOT_INSTRUCTION:
+            if {k: v for k, v in d.items() if k != "postInitial" or v is not False} != COPILOT_INSTRUCTION:
                 problems.append("an instruction.update the log does not know")
         elif t == "session.info":
             it, msg = d.get("infoType"), d.get("message")
@@ -4468,14 +4504,37 @@ def reduce_copilot(ev, calls, problems, ctx):
             elif not (it == "configuration" and isinstance(msg, str) and msg.startswith("Disabled tools: ")):
                 problems.append("a session.info event the log does not know")
         elif t == "session.mcp_servers_loaded":
+            # A server's metadata is the text it gives the model (its
+            # instructions): the server is judged, not its text.
             sv = d.get("servers")
-            if not isinstance(sv, list) or any(not isinstance(x, dict) or not set(x) <= {"name", "status", "source"}
-                                               or not isinstance(x.get("name"), str) for x in sv):
+            if not isinstance(sv, list) or any(
+                    not isinstance(x, dict) or not set(x) <= {"name", "status", "source", "serverMetadata"}
+                    or not isinstance(x.get("name"), str) or "serverMetadata" in x and not (
+                        isinstance(x["serverMetadata"], dict) and set(x["serverMetadata"]) <= {"instructions"}
+                        and all(isinstance(v, str) for v in x["serverMetadata"].values())) for x in sv):
                 problems.append("a session.mcp_servers_loaded event the log does not know")
                 return
             servers.update(x["name"] for x in sv if x.get("status") != "disabled")
+        elif t in ("session.mcp_server_status_changed", "session.mcp_server_tools_loaded"):
+            # A server that was started at all, whatever came of it.
+            if not isinstance(d.get("serverName"), str) or not d["serverName"]:
+                problems.append(f"a {t} event the log does not know")
+                return
+            servers.add(d["serverName"])
         elif t == "session.usage_checkpoint":
             checkpoint(d)
+        elif t == "session.skills_loaded":
+            sk = d.get("skills")
+            if not isinstance(sk, list) or d.get("errors") != [] or d.get("warnings") != [] or \
+                    any(not isinstance(x, dict) or not set(x) <= COPILOT_SKILL_KEYS for x in sk):
+                problems.append("a session.skills_loaded event the log does not know")
+                return
+            for x in sk:
+                n, src = x.get("name"), x.get("source")
+                own = src == "builtin" or src == "project" and n in ("lean", "rocq") and \
+                    x.get("path") == os.path.join(stage, ".github", "skills", n, "SKILL.md")
+                if not own:
+                    problems.append(f"a skill the log does not know ({plain(n)})")
         elif t == "session.error":
             word = d.get("errorType")
             if isinstance(word, str) and re.fullmatch(r"[a-z0-9_]{1,40}", word):
@@ -4504,7 +4563,7 @@ def reduce_copilot(ev, calls, problems, ctx):
                     problems.append("a tool request the log does not know, or twice")
                     broken[0] = True
                     continue
-                requests[i] = (r.get("name"), r.get("arguments"))
+                requests[i] = (r.get("name"), r.get("arguments"), r.get("mcpServerName"), r.get("mcpToolName"))
         elif t == "tool.execution_start":
             i = d.get("toolCallId")
             if not isinstance(i, str) or not i or i in started:
@@ -4568,8 +4627,14 @@ def reduce_copilot(ev, calls, problems, ctx):
             name, args = d.get("toolName"), d.get("arguments")
             done = completed.get(i)
             why = None
-            if requests.get(i) != (name, args):
+            server = d.get("mcpServerName")
+            if requests.get(i) != (name, args, server, d.get("mcpToolName")):
                 why = "a call that no tool request announced with the same arguments"
+            elif any(k in d for k in COPILOT_MCP_KEYS) and not (
+                    isinstance(server, str) and server and set(d) >= COPILOT_MCP_KEYS and
+                    d["mcpConfigServerName"] == server and d["mcpTransport"] == "stdio" and
+                    d["mcpConfigSource"] == "user" and name == f"{server}-{d['mcpToolName']}"):
+                why = "an MCP call the log does not know"
             elif done is None:
                 why = "a call that did not complete"
             if not isinstance(name, str) or not name:
@@ -4595,7 +4660,8 @@ def reduce_copilot(ev, calls, problems, ctx):
                 if edits and (name not in WRITE_TOOLS or not isinstance(args, dict) or
                               any(p != args.get("path") for p in edits)):
                     why = why or "a file edit of another path than the call names"
-            cl = tool_call(name, args, denied, web=name == "web_fetch", keys=COPILOT_TOOL_KEYS)
+            mcp = server if isinstance(server, str) and server else None
+            cl = tool_call(name, args, denied, mcp, web=name == "web_fetch", keys=COPILOT_TOOL_KEYS)
             cl["paths"] += [p for p in edits if p not in cl["paths"]]
             cl["unreduced"] = cl["unreduced"] or why
             calls.append(cl)
@@ -4607,6 +4673,11 @@ def reduce_copilot(ev, calls, problems, ctx):
             # tell why, so it is not attested.
             problems.append("a tool request that never started")
             break
+    # A listed tool `<server>-<tool>` of a server the session started is that
+    # server's (named as claude names it, which the comparison with the role
+    # reads); any other is a tool of the harness.
+    tools = {next((f"mcp__{s}__{x[len(s) + 1:]}" for s in sorted(servers) if x.startswith(f"{s}-")), x)
+             for x in tools}
     return (tools, servers) if listed[0] else None
 
 def expand(p, home):
@@ -4772,7 +4843,7 @@ def barrier_log(argv):
             base, w = judge(cl["workdir"])
             why = why or w
         if cl["command"] is not None:
-            shape = shell_shape(cl["command"], lang)
+            shape = shell_shape(cl["command"], lang, mkdir=fmt == "copilot")
             if shape is None and readonly and cl["tool"] in ("Bash", "bash"):
                 plumbed = plumbing_base(cl["command"], lang)
                 if plumbed is not None:

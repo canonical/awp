@@ -289,6 +289,16 @@ COPILOT_LOGIN_KEYS = ("authTokens", "loggedInUsers", "lastLoggedInUser")
 # The rest of the COPILOT_HOME of a sandbox: no MCP server, memory, hooks
 # and experimental features off.
 COPILOT_MCP = b'{"mcpServers": {}}\n'
+# That of a Lean model role when lean-lsp-mcp is installed, and the tools of
+# the server the role sees (`<server>-<tool>`), those of the capture
+# (confined-lean-mcp.jsonl): a tool a later server adds stays off.
+COPILOT_MCP_LEAN = (b'{"mcpServers": {"lean-lsp": {"type": "local", "command": "lean-lsp-mcp", "args": [], '
+                    b'"tools": ["*"]}}}\n')
+COPILOT_LEAN_LSP = tuple(f"lean-lsp-lean_{t}" for t in (
+    "build", "code_actions", "completions", "declaration_file", "diagnostic_messages", "file_outline",
+    "get_widget_source", "get_widgets", "goal", "hammer_premise", "hover_info", "leanfinder", "leansearch",
+    "local_search", "loogle", "minimal_hypotheses", "multi_attempt", "profile_proof", "references",
+    "run_code", "term_goal", "verify"))
 COPILOT_SETTINGS = (b'{"memory": false, "experimental": false, "disableAllHooks": true, '
                     b'"includeCoAuthoredBy": false}\n')
 # Every copilot session: headless, JSON events, no question to the user, no
@@ -804,7 +814,7 @@ def copilot_login(path):
         return None
     return (json.dumps({k: d[k] for k in COPILOT_LOGIN_KEYS if k in d}) + "\n").encode()
 
-def home_files(h, home, env):
+def home_files(h, home, env, lsp=False):
     """[(path relative to HOME, bytes, note)]: what the HOME of the sandbox
     receives. A file that does not exist is left out; one that cannot be read
     or derived is a reason not to use the sandbox (the session could not
@@ -815,7 +825,7 @@ def home_files(h, home, env):
         # Its COPILOT_HOME: the two files of the launch, and the login unless
         # the token is in the environment (Tier 1A); no socket ever reaches
         # a keyring (design/copilot-code-blind.md, decision D1).
-        out = [(".copilot/mcp-config.json", COPILOT_MCP, " (synthetic)"),
+        out = [(".copilot/mcp-config.json", COPILOT_MCP_LEAN if lsp else COPILOT_MCP, " (synthetic)"),
                (".copilot/settings.json", COPILOT_SETTINGS, " (synthetic)")]
         if env.get(COPILOT_TOKEN):
             return out
@@ -961,7 +971,7 @@ def sandbox_plan(h, role, stage, env):
     except (KeyError, ImportError):
         pass
     record = []
-    for rel, data, note in home_files(h, os.environ.get("HOME", ""), env):
+    for rel, data, note in home_files(h, os.environ.get("HOME", ""), env, copilot_lsp(role)):
         files.append((os.path.join(home, rel), data, "0600"))
         record.append(f"home-file: {hashlib.sha256(data).hexdigest()}  {rel}{note}")
     # The project is never shown, whole or in part; nor the home as a whole,
@@ -1338,8 +1348,8 @@ def start(args):
         # A Rocq model role has no MCP server (design/proove-with-rocq.md 4.5).
         lsp = shutil.which("lean-lsp-mcp") is not None and not rocq
         if h == "copilot":
-            # Read-only in the sandbox (sandbox_plan); no MCP server: the
-            # lean-lsp tools under copilot are not captured yet.
+            # Read-only in the sandbox (sandbox_plan). The lean-lsp server is
+            # in the synthetic COPILOT_HOME of the sandbox (home_files).
             os.makedirs(os.path.join(stage, ".github"), exist_ok=True)
         if h == "claude" and role in MODEL_ROLES:
             servers = {"lean-lsp": {"command": "lean-lsp-mcp", "args": []}} if lsp else {}
@@ -1424,7 +1434,8 @@ def start(args):
                "--disable-slash-commands", "--no-session-persistence", "--permission-prompts", "none"]
     elif h == "copilot":
         copilot_session = str(uuid.uuid4())
-        cmd = copilot_command(role, lang, prompt, model, copilot_session, bool(env.get(COPILOT_TOKEN)))
+        cmd = copilot_command(role, lang, prompt, model, copilot_session, bool(env.get(COPILOT_TOKEN)),
+                              bool(bwrap) and copilot_lsp(role))
     else:
         cmd = ["opencode", "run", "--standalone", "--format", "json", "--auto"] + \
               (["-m", model] if model else []) + [prompt]
@@ -1460,7 +1471,13 @@ def start(args):
     print(actor)
     sys.exit(0)
 
-def copilot_command(role, lang, prompt, model, session, token):
+def copilot_lsp(role):
+    """True when a copilot session of the role has the lean-lsp server: a
+    Lean model role, with lean-lsp-mcp installed (a Rocq one has no server,
+    design/proove-with-rocq.md 4.5)."""
+    return role in MODEL_ROLES and not rocq_role(role) and shutil.which("lean-lsp-mcp") is not None
+
+def copilot_command(role, lang, prompt, model, session, token, lsp=False):
     """The copilot command of one session (design/copilot-code-blind.md
     3.4): the tools the model sees, and the rules of the permission engine,
     one rule a flag. A role without a shell has no shell tool and every
@@ -1469,8 +1486,15 @@ def copilot_command(role, lang, prompt, model, session, token):
     cmd = ["copilot", "-p", prompt] + COPILOT_BASE + ["--session-id", session]
     if role in MODEL_ROLES:
         exact, prefixes = SHELL[lang]
-        cmd += [f"--available-tools={COPILOT_FILE_TOOLS},bash", "--allow-tool=write"]
+        cmd += [f"--available-tools={','.join([COPILOT_FILE_TOOLS, 'bash', *(COPILOT_LEAN_LSP if lsp else ())])}",
+                "--allow-tool=write"]
         cmd += [f"--allow-tool=shell({w}:*)" for w in dict.fromkeys(c.split()[0] for c in exact + prefixes)]
+        # Its `create` does not make a missing directory: `mkdir -p model/…`
+        # (Layer 5 admits it for copilot only, under model/ and .tmp/).
+        cmd.append("--allow-tool=shell(mkdir:*)")
+        if lsp:
+            # The server of the synthetic mcp-config.json (home_files).
+            cmd.append("--allow-tool=lean-lsp")
         deny = ["url", "memory"]
     else:
         cmd += [f"--available-tools={COPILOT_FILE_TOOLS}", "--allow-tool=write"]
@@ -1662,7 +1686,7 @@ def collect(args):
     if role in MODEL_ROLES and rec.get("model-language") == "rocq":
         # A Rocq model role: its shapes, and no server.
         args_ += ["--model-language", "rocq"]
-    elif role in MODEL_ROLES and rec.get("harness") != "copilot":
+    elif role in MODEL_ROLES:
         args_ += ["--mcp", "lean-lsp"]
     # Without the sandbox the log of a Lean role is never HELD (R-SANDBOX);
     # a launch record without the line is one of a session that had none.
