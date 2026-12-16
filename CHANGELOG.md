@@ -141,6 +141,25 @@ under that version.
   an `ax` entry there; the reader names declarations only, and fails closed
   on a sentence it cannot read (`Time`, `Include`, `Let`, an unnamed
   `Instance`, a second statement, …).
+- `bin/cc-approve.sh`, the human-run approval of a barrier gate
+  (`design/2026-12-16-fix.md` §9): `bin/cc-approve.sh PREFIX <gate>` resolves
+  the gate to its file and digest, refuses a stale digest and a decision
+  already `DECIDED`, asks the questions, and writes the 7-cell
+  `PREFIX-barrier.tsv` row and the `DECISIONS.md` decision together before
+  re-running `bin/cc-lint.sh --barrier PREFIX`. It is a scribe, never a
+  judge: no role stages it and `bin/cc-actor.sh` never runs it.
+- The `cc` cleanroom after a live campaign (`design/2026-12-16-fix.md`):
+  the staged `opencode.json` denies the Code-Mode `execute` tool (and
+  `search`, `classify`, `generate_image`, `generate_video`) for every
+  code-blind role but a Lean model role, which alone keeps `execute` for
+  `lean-lsp`, so a session cannot make a call the barrier log cannot attest
+  (`barrier.md`, *The launch*; two neutralised captures under
+  `tests/fixtures/cc-actor-execute/`); the outline screener's rule
+  *behaviour, not purpose* gains the sharp definition and worked examples in
+  `outline-format.md` and `prompts/screener.md`, a rejection names the field
+  and quotes the offending words, and after one Author A re-audits every
+  entry; the three non-model prompts say the harness refuses every other
+  tool at the boundary; `.kb/cc-corpus.md` records the deny and the rule.
 
 ### Changed
 

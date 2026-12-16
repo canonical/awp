@@ -58,7 +58,7 @@ C_COMMANDS = ["cc", "ebios", "fips", "rmf", "time-loop"]
 CC_COMMON_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl"]
 CC_C_SKILLS = ["model-acsl-monitoring", "model-acsl-sl"]
 # The scripts of the cc driver (10.3): common, then C layer.
-CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh"]
+CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh", "cc-approve.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
 RUST_COMMANDS = ["time-loop"]
 RUST_LAYER_SKILLS = [
@@ -3321,6 +3321,41 @@ class TestCcLint(CcScripts):
             head, body = self.barrier_log("screener-1", t, "opencode", root="/srv/elsewhere")
             self.assertEqual(head["result"], "NOT-HELD")
             self.assertIn("tool execute", body)
+
+    # --- §2.3 of design/2026-12-16-fix.md: two real captures of the Code-Mode
+    # `execute`, same prompt and model, only the staged config differs.
+    EXECUTE_CAPTURES = REPO / "tests/fixtures/cc-actor-execute"
+    # fixture -> (actor, tool-calls, result, breach lines) as `collect` runs it.
+    EXECUTE_CAPTURED = {
+        "execute-old": ("screener-1", 1, "NOT-HELD", ["tool execute"]),
+        "execute-new": ("screener-1", 0, "HELD", []),
+    }
+
+    def test_T17_opencode_execute_refused(self):
+        """§2.3: without the deny a code-blind session calls `execute` and the
+        log cannot attest it (NOT-HELD, `tool execute`); with `"execute":
+        "deny"` the tool is not offered and no execute call is made (HELD, 0
+        calls). A Lean model role keeps `execute`; the code `return 42` is
+        outside the grammar, so that call is not read."""
+        files = sorted(p.stem for p in self.EXECUTE_CAPTURES.glob("*/*.jsonl"))
+        self.assertEqual(files, sorted(self.EXECUTE_CAPTURED), "every capture has its expectation")
+        for p in sorted(self.EXECUTE_CAPTURES.rglob("*")):
+            if p.is_file() and p.name != "README.md":
+                with self.subTest(neutral=p.name):
+                    m = self.NOT_NEUTRAL.search(p.read_text())
+                    self.assertIsNone(m, m and m.group(0)[:12])
+        for name, (actor, n, result, lines) in self.EXECUTE_CAPTURED.items():
+            with self.subTest(fixture=name):
+                t = self.EXECUTE_CAPTURES / "opencode" / f"{name}.jsonl"
+                head, body = self.barrier_log(actor, t, "opencode", root="/srv/elsewhere")
+                self.assertEqual((head["result"], int(head["tool-calls"]), body), (result, n, lines))
+                # The same session read for a Lean model role: one call whose
+                # code is not in the grammar is not read; the new one has none.
+                head, body = self.barrier_log("model-author-1", t, "opencode", "--mcp", "lean-lsp",
+                                              root="/srv/elsewhere")
+                self.assertEqual((head["result"], int(head["tool-calls"])),
+                                 ("HELD" if name == "execute-new" else "UNVERIFIED", n))
+                self.assertEqual(body, [])
 
     def test_T17_unread_call_keeps_the_other_calls(self):
         """Audit-2 finding 3: an execute call that is not read, a call without a
@@ -7126,7 +7161,9 @@ if mode == "oc-held":
     SHELL_PREFIXES = ["lake build", "lake env lean", "lake -d model build", "lake -d model env lean",
                       "lake -d previous build", "lake -d previous env lean", "lean"]
     PERMISSION = {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
-                  "subagent": "deny", "question": "deny", "experimental_image_generate": "deny"}
+                  "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
+                  "generate_image": "deny", "generate_video": "deny",
+                  "search": "deny", "classify": "deny"}
 
     def full_project(self, name, harness):
         """A generated-like project: the skeleton as project root, the two skills
@@ -7135,7 +7172,7 @@ if mode == "oc-held":
         shutil.copytree(SKELETON, proj)
         (proj / "bin").mkdir()
         (proj / "config/skills").mkdir(parents=True)
-        for n in ("cc-lint.sh", "cc-actor.sh"):
+        for n in ("cc-lint.sh", "cc-actor.sh", "cc-approve.sh"):
             shutil.copy2(TEMPLATES / "common/tools/bin" / n, proj / "bin" / n)
         for skill in ("cleanroom-sl", "lean"):
             shutil.copytree(TEMPLATES / "common/skills" / skill, proj / "config/skills" / skill)
@@ -7451,6 +7488,7 @@ esac
                                 "permission": perm})
                         else:
                             perm["shell"] = "deny"
+                            perm["execute"] = "deny"
                             self.assertEqual(seen["conf"]["opencode.json"], {"permission": perm})
                     rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
                     self.assertIn(f"harness: {harness}\n", rec)
@@ -7582,7 +7620,7 @@ esac
                 self.assertEqual(seen["argv"], ["run", "--standalone", "--format", "json", "--auto"]
                                  + (["-m", model] if model else []) + [prompt])
                 self.assertIn(f"model: {model or 'default'}\n", (repro / f"launch-{actor}.txt").read_text())
-                self.assertEqual(seen["conf"]["opencode.json"], {"permission": dict(self.PERMISSION, shell="deny")})
+                self.assertEqual(seen["conf"]["opencode.json"], {"permission": dict(self.PERMISSION, shell="deny", execute="deny")})
                 self.assertTrue((repro / f"intent-review-{actor}.md").is_file())
         self.assertEqual((proj / f"{P}-barrier.tsv").read_bytes(), before)
         # A project whose pin predates the role: no review, and a reason.
@@ -7594,6 +7632,110 @@ esac
         self.assertIn("no-review-prompt", r.stderr)
         self.assertIn("optional", r.stderr)
         self.assertEqual(list(self.stages.iterdir()), [])
+
+    def test_T22_cc_approve(self):
+        """§9: the human-run approval resolves the gate, refuses a decision
+        already DECIDED, writes the 7-cell row and the decision together and
+        re-runs the gate; a row for an older text is never written. Human
+        only: no role stages the tool and the launcher never runs it."""
+        P = "toy-analysis"
+        proj, _ = self.full_project("approve", "claude")
+        env = {"CC_EAL7_REFS": str(CC_REFS), "CC_DENOMINATOR": str(proj / "denominator.tsv")}
+        barrier = proj / f"{P}-barrier.tsv"
+        decisions = proj / f"{P}-cc7/DECISIONS.md"
+        gate = lambda: self.run_script(proj / "bin/cc-lint.sh", "--barrier", P, cwd=proj, env=env)
+
+        def approve(g, *answers):
+            return self.run_script(proj / "bin/cc-approve.sh", P, g, cwd=proj, env=env,
+                                   stdin="".join(f"{a}\n" for a in answers))
+
+        def drop_arch_human():
+            lines = barrier.read_text().splitlines(keepends=True)
+            barrier.write_text("".join(l for l in lines
+                                       if not (l.startswith("architecture\t") and "\thuman:" in l)))
+
+        def set_h2(status, by="-", date="-"):
+            text = decisions.read_text()
+            assert re.search(r"(?m)^\| H2 \|", text), "no H2 row"
+            decisions.write_text(re.sub(r"(?m)^\| H2 \|.*\|$",
+                                        f"| H2 | the architectural intent is accepted | - | {status} "
+                                        f"| {by} | {date} |", text))
+
+        # The intent-unreviewed hold: the architecture has no human: row.
+        drop_arch_human()
+        before = barrier.read_bytes()
+        self.assertEqual(gate().returncode, 1)
+        a_sha = self.sha(proj / f"{P}-architecture.md")
+        src = self.sha(next((proj / f"{P}-cc7/repro").glob("intent-sources-*.txt")))
+        # It prints the file, its digest, the sources digest and the gate's row.
+        r = approve("intent-unreviewed", "n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"file:    {P}-architecture.md", r.stdout)
+        self.assertIn(f"sha256:  {a_sha}", r.stdout)
+        self.assertIn(f"sources: {src}", r.stdout)
+        # `n` at the first question writes nothing.
+        self.assertEqual(barrier.read_bytes(), before)
+        # A name is required.
+        r = approve("intent-unreviewed", "y", "", "H2", "y")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("a name is required", r.stderr)
+        self.assertEqual(barrier.read_bytes(), before)
+        # `y` writes the row the gate offered and sets H2, and the gate passes.
+        r = approve("intent-unreviewed", "y", "Fabrice", "H2", "y")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        row = [l for l in barrier.read_text().splitlines() if "\thuman:Fabrice\t" in l]
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row[0].split("\t")[:4], ["architecture", a_sha, "documentation", src])
+        self.assertRegex(row[0], r"\thuman:Fabrice\t\d{4}-\d{2}-\d{2}$")
+        self.assertRegex(decisions.read_text(),
+                         r"(?m)^\| H2 \|.*\| DECIDED \| Fabrice \| \d{4}-\d{2}-\d{2} \|$")
+        self.assertEqual(gate().returncode, 0, "the gate passes after the row and the decision")
+        # Already approved: nothing to approve, and no second row.
+        n = len(barrier.read_text().splitlines())
+        r = approve("intent-unreviewed", "y", "Ann", "H2", "y")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("nothing to approve", r.stderr)
+        self.assertEqual(len(barrier.read_text().splitlines()), n)
+        # A decision already DECIDED is refused while the gate still fails.
+        drop_arch_human()
+        set_h2("DECIDED", "Fabrice", "2026-12-16")
+        self.assertEqual(gate().returncode, 1)
+        before = barrier.read_bytes()
+        r = approve("intent-unreviewed", "y", "Ann", "H2", "y")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("already DECIDED", r.stderr)
+        self.assertEqual(barrier.read_bytes(), before)
+        # A text that changed since the hold: the row carries the new digest.
+        set_h2("PENDING")
+        (proj / f"{P}-architecture.md").write_text(
+            (proj / f"{P}-architecture.md").read_text() + "\nA frame is never delivered twice.\n")
+        new = self.sha(proj / f"{P}-architecture.md")
+        self.assertNotEqual(new, a_sha)
+        r = approve("intent-unreviewed", "y", "Ann", "H2", "y")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        row = [l for l in barrier.read_text().splitlines() if "\thuman:Ann\t" in l]
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row[0].split("\t")[1], new, "the row is for the text as it is now")
+        # The outline gate: no ROW is offered, so the script computes it. The
+        # screener approval is gone and rejections are on record: C-B3 fails.
+        lines = barrier.read_text().splitlines(keepends=True)
+        barrier.write_text("".join(l for l in lines if not l.startswith("outline\t")))
+        with open(barrier, "a") as f:
+            f.write("outline\t-\t-\t-\tscreener-5\trejected:1\t2026-12-10\n"
+                    "outline\t-\t-\t-\tscreener-6\trejected:2\t2026-12-11\n"
+                    "outline\t-\t-\t-\tscreener-7\trejected:3\t2026-12-12\n")
+        o_sha = self.sha(proj / f"{P}-fun.json")
+        self.assertEqual(gate().returncode, 1)
+        r = approve("outline-rejected", "y", "Ann", "y")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([l.split("\t")[:6] for l in barrier.read_text().splitlines()
+                          if l.startswith("outline\t") and l.split("\t")[1] == o_sha
+                          and l.split("\t")[5] == "human:Ann"],
+                         [["outline", o_sha, "code", "-", "-", "human:Ann"]])
+        # Human only: the launcher never runs the tool and no role stages it.
+        self.assertNotIn("cc-approve", (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text())
+        # Human only: the launcher never runs the tool and no role stages it.
+        self.assertNotIn("cc-approve", (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text())
 
     def test_T22_model_digest_checks(self):
         """A.3 step 2: a model directory is staged only under its author's log."""
@@ -8837,6 +8979,18 @@ sleep 300
                     self.assertEqual(run("status", actor, P, "--wait", "30").stdout.strip(), "ended")
                     rec = (repro / f"launch-{actor}.txt").read_text()
                     stage = re.search(r"(?m)^stage: (.*)$", rec).group(1)
+                    # §2.2: the staged opencode.json denies every tool the log
+                    # cannot attest for a code-blind role, and keeps `execute`
+                    # only for a Lean model role (for `lean-lsp`).
+                    if harness == "opencode":
+                        perm = json.loads((fbin / f"{harness}.seen/last.json").read_text())["conf"] \
+                            ["opencode.json"]["permission"]
+                        for key in ("search", "classify", "generate_image", "generate_video"):
+                            self.assertEqual(perm.get(key), "deny", key)
+                        if lean:
+                            self.assertNotIn("execute", perm, "a Lean model role keeps execute for lean-lsp")
+                        else:
+                            self.assertEqual(perm.get("execute"), "deny")
                     opts, flags, cmd = self.parse_bwrap(self.bwrap_argv())
                     self.assertEqual(flags, self.SANDBOX_FLAGS)
                     # One writable directory, the stage; the session starts in it.

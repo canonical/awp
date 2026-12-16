@@ -1355,8 +1355,20 @@ def start(args):
             servers = {"lean-lsp": {"command": "lean-lsp-mcp", "args": []}} if lsp else {}
             stage_file(".mcp.json", json.dumps({"mcpServers": servers}) + "\n")
         if h == "opencode":
+            # Every tool the code-blind log cannot attest is denied here, at the
+            # harness boundary, the way the shell is confined. cc-lint --barrier-log
+            # reads only OPENCODE_TOOLS (read, write, edit, glob, grep, skill) for
+            # these roles, so a call to any other tool -- the Code-Mode `execute`,
+            # `search`, `classify`, `generate_image`, `generate_video` -- is a call
+            # the log cannot read, and the session must not be able to make it
+            # (barrier.md, *The launch*). A Lean model role alone keeps `execute`:
+            # OpenCode reaches lean-lsp only through it.
             perm = {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
-                    "subagent": "deny", "question": "deny", "experimental_image_generate": "deny"}
+                    "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
+                    "generate_image": "deny", "generate_video": "deny",
+                    "search": "deny", "classify": "deny"}
+            if not (role in MODEL_ROLES and not rocq):
+                perm["execute"] = "deny"
             conf = {}
             if role in MODEL_ROLES:
                 exact, prefixes = SHELL[lang]

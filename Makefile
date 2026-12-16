@@ -28,7 +28,7 @@ STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
 # The six scripts of the cc driver are checked with the test scripts; the
 # other template scripts are checked by tests/test_templates.py (bash -n).
 CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/cc-lint.sh \
-              templates/common/tools/bin/cc-model-check.sh \
+              templates/common/tools/bin/cc-model-check.sh templates/common/tools/bin/cc-approve.sh \
               templates/c/tools/bin/cc-baseline-verify.sh templates/c/tools/bin/cc-pre-push.sh \
               templates/c/tools/bin/framac-identity.sh
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)

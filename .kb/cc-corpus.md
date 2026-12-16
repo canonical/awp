@@ -63,6 +63,10 @@ value. Every capture has an expectation in T17
 (`test_T17_captured_transcripts`, `test_T17_workshop_captures`): a new
 file without one fails the test. Never commit a token, an e-mail address,
 an account id or a real session id; the second test searches for them.
+`tests/fixtures/cc-actor-execute/` (the two `execute` captures of
+`design/2026-12-16-fix.md` §2.3, replayed by
+`test_T17_opencode_execute_refused`) and `tests/fixtures/cc-actor-workshop-rocq/`
+(a maintainer action, `test_T17_rocq_workshop_captures`) are the same.
 
 
 # Concepts
@@ -210,6 +214,14 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
   with `claude auth status` / `opencode auth list` in the sandbox, not
   with a session, then add it to the list, `barrier.md` and
   `test_T22_sandbox_command_line`.
+- **A code-blind role cannot make a call the log cannot attest.** The
+  staged `opencode.json` denies `execute` (`search`, `classify`,
+  `generate_image`, `generate_video` too) for every role but a Lean model
+  role, which alone keeps `execute` for `lean-lsp`; `cc-lint.sh`'s grammar
+  and tool lists (`OPENCODE_TOOLS`, `OPENCODE_LEAN`) are unchanged, since
+  the deny makes the non-model `execute` unreachable rather than relaxing a
+  rule (`barrier.md`, *The launch*; T17 `execute-old`/`execute-new`, T22
+  `test_T22_sandbox_command_line`).
 - Without the sandbox (`sandbox: no (<reason>)` in the launch record) the
   session runs as before. `--barrier-log` takes `--sandbox yes|no` from
   `collect` (absent means `no`): a Lean role without it is `UNVERIFIED`
@@ -299,6 +311,18 @@ caps the verdict.
   OpenCode writes into a stage that holds `.opencode/`; a file there
   would make every OpenCode Lean session `UNVERIFIED`, which is the
   fail-closed side. Add a path to the three lists only from a capture.
+
+## The outline screener checks behaviour, not purpose
+
+An outline field is behaviour when it survives as a fact about a run of the
+function, and purpose when it gives a reason the function exists, an intent
+or a quality/security judgment; the screener rejects the latter, except the
+`assumptions` "must"/"should". The rule and its worked examples live in
+`outline-format.md` (*Shape*, *The screener*) and `prompts/screener.md`
+(*What you check*), where the screener and Author A read them before the
+first rejection; a rejection names the field and quotes the offending
+words, and after one Author A re-audits every entry, not only the flagged
+ones (`design/2026-12-16-fix.md` §3).
 
 ## One reading of DECISIONS.md
 

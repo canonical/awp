@@ -35,6 +35,28 @@ accepted it as descriptive English.
   (`file:line: …`) and without a verdict ("returns before freeing the
   buffer", not "leaks memory, a bug").
 
+### Behaviour, not purpose
+
+A field is **behaviour** when it survives as a fact about a run of the
+function; it is **purpose** when it gives a reason the function exists, an
+intent, or a quality/security judgment. Purpose language is not allowed
+(except the `assumptions` "must"/"should" above). The vocabulary to look
+for: "so that …", "in order to …", "to avoid/to prevent/to catch/to
+detect/to ensure/to guarantee …", "for compatibility with …", "is meant to
+…", "deliberately …", "in the hope …", "aims to …", "should …", "must …",
+and quality words ("securely", "correctly", "properly", "safely", "is a
+bug", "is weaker than").
+
+Worked examples, from real rejections:
+
+| ✗ rejected (purpose/intent) | ✓ rewritten (behaviour) |
+|---|---|
+| Fills the block with garbage **to catch missing assignments**. | Overwrites every byte of the block with the same filler byte value. |
+| …**is meant to be called before** the loop starts. | Blocks on the node's ready semaphore until it is posted, then reads the node's running flag. |
+| **Deliberately ignores** the callback **so that the compiler does not warn**. | Receives a request and a status code, uses neither, and performs no other action. |
+| **Because the file is only an optimization**, write errors are ignored. | Every error from opening, writing and renaming is dropped without being reported. |
+| assumptions: the fallback seed **is weaker than** the operating system seed. | assumptions: The caller must have a valid loop and a valid uv instance. |
+
 ## The function list
 
 The list of functions is extracted **mechanically** by the coordinator, never
@@ -61,23 +83,21 @@ accurate; it checks that the outline is fit to cross the barrier:
 - no entry copies code (statements, expressions, macro bodies);
 - no field holds formal notation.
 
-Its answer is `answer.md` in the stage:
+Its answer is `answer.md` in the stage: the first line is exactly `accepted`
+or `rejected`; when rejected, one line per entry to rewrite,
 
 ```
-accepted
-```
-
-or
-
-```
-rejected
-<key>: <reason>
 <key>: <reason>
 ```
 
-one line per entry to rewrite, with the outline key and a short reason. After
-a rejection Author A rewrites those entries and a **new** screener reads the
-whole file again. Three rejections in a row are the hold `outline-rejected`.
+where `<key>` is the outline key and each reason **names the field**
+(`description`, `input`, `output` or `assumptions`) and **quotes the
+offending words**, e.g. `description gives a purpose ("so that it stands
+out in a trace") instead of just what the function does`. After a rejection
+Author A re-audits **every** entry against the rule and fixes the flagged
+ones first, so that the whole file is consistent in one pass — not only the
+flagged entries — and a **new** screener reads the whole file again. Three
+rejections in a row are the hold `outline-rejected`.
 
 ## Rules of `bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]`
 

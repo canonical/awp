@@ -23,7 +23,12 @@ ALERTFILE = Path(".time-loop-watchdog.alert")
 # model was configured, so it fell back to a cloud free tier) while this watchdog
 # kept re-firing every 8 minutes and told nobody.
 ANSI = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
-BANNER = re.compile(rb"build\s+\xc2\xb7\s+(\S+)")   # "build · <model>"
+# The banner opens a run's output line: "> build · <model>". Anchored at the start
+# of the line so a `build · <model>` that appears mid-line — a quoted banner, or
+# this file's own source echoed into a run — is not mistaken for the model
+# (2026-12-16: a wake echoed this script's `BANNER = ...` comment and the run
+# stopped on a spurious model `<model>"`).
+BANNER = re.compile(rb"^>?\s*build\s+\xc2\xb7\s+(\S+)")   # "> build · <model>"
 TOOL_FAILURE = b"\xe2\x9c\x97"                      # the "✗ <tool> failed" marker
 
 
@@ -121,7 +126,9 @@ class RunMonitor:
         found = BANNER.search(line)
         if found:
             model = found.group(1).decode("utf-8", "replace")
-            if model not in self.models:
+            # A placeholder is not a model the run used: never treat `<model>`
+            # (a quoted banner, a template) as the one the run picked.
+            if not model.startswith("<") and model not in self.models:
                 self.models.append(model)
         elif line.startswith(b"Error:"):
             if self.prev.startswith(TOOL_FAILURE):

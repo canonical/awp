@@ -69,7 +69,7 @@ RUST_COMMANDS = ["time-loop"]
 C_SKILLS = sorted(set(COMMON_SKILLS) | set(C_LAYER_SKILLS))            # 28 (cc driver spec 10.4)
 RUST_SPEC_SKILLS = sorted(set(COMMON_SKILLS) | set(RUST_LAYER_SKILLS))  # 22
 # The scripts of the cc driver (cc driver spec 10.3): common, then C layer.
-CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh"]
+CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh", "cc-approve.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
 VERSION = "0.11.0"
 
