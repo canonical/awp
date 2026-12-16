@@ -140,10 +140,10 @@ under that version.
 
 ### Changed
 
-- `auto-wp.py --driver cc` under `--harness copilot`, `agy` or `none` warns,
-  in the orange asterisk banner, that the cleanroom phases cannot run
+- `auto-wp.py --driver cc` under `--harness agy` or `none` warns, in the
+  orange asterisk banner, that the cleanroom phases cannot run
   (`bin/cc-actor.sh` holds them with `no-fresh-context`) and that they need
-  `claude` or `opencode`; the Copilot README note says the same.
+  `claude`, `opencode` or `copilot`.
 - CI: the level-1 job runs on `ubuntu-24.04` and `ubuntu-26.04`, each with
   Python 3.10 and 3.12 (four jobs); the lint and end-to-end jobs stay on
   `ubuntu-24.04`, the release of the default Workshop base.

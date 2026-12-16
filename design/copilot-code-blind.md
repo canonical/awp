@@ -22,7 +22,8 @@ How to read it:
 - Before this change `bin/cc-actor.sh` refused `copilot` with
   `no-fresh-context`. It now starts the five roles under `copilot`, and
   refuses only `agy` and `none`. `auto-wp.py`'s generation-time warning
-  (`CC_FRESH_HARNESSES`, PR #61) must gain `"copilot"` once that PR is merged.
+  (`CC_FRESH_HARNESSES`, PR #61) lists `copilot` among the harnesses that
+  run the cleanroom phases, so it warns only under `agy` and `none`.
 - Every behaviour the audit admits was observed in a real `copilot` session
   and committed as a neutralized capture under
   `tests/fixtures/cc-actor/copilot/` (`.kb/cc-corpus.md`, *The barrier log
@@ -517,10 +518,10 @@ section.
 | `templates/common/tools/bin/cc-lint.sh` | Add `--format copilot`; add `COPILOT_EVENTS`, `COPILOT_REFUSAL`, and `reduce_copilot()`; extend `INSTRUCTION_DIRS`, `STAGE_LAUNCH`, `PRODUCT_INSTRUCTIONS`, `FILE_TOOLS`, and `WRITE_TOOLS`; add `COPILOT_TOOL_KEYS` and the per-role tool sets |
 | `templates/common/skills/cleanroom-sl/references/barrier.md` | Replace `copilot` in the refusal row with a launch row; update the sandbox home table, the user-files table, the instruction names, and the residual risks (§5) |
 | `templates/common/skills/cleanroom-sl/references/prompts/model-author*.md`, `model-auditor*.md` | Add the new `PRODUCT_INSTRUCTIONS` names to the forbidden-names note |
-| `auto-wp.py` | Add `"copilot"` to `CC_FRESH_HARNESSES`, which removes the generation-time warning; drop the cc sentence from Copilot's `manual_note` (pending: both come from PR #61, not yet merged on this branch) |
+| `auto-wp.py` | Add `"copilot"` to `CC_FRESH_HARNESSES`, which removes the generation-time warning; drop the cc sentence from Copilot's `manual_note` (done after PR #61 was merged) |
 | `tests/fixtures/cc-actor/copilot/` | New directory with a `README.md` (neutralization table) and the neutralized captures of Phase A |
 | `tests/test_templates.py` | T17 expectations for every capture; unit tests for `reduce_copilot`, the `COPILOT_REFUSAL` anti-forgery check, `PRODUCT_INSTRUCTIONS` parity, `USER_FILES["copilot"]`, and `TestCcActor` (the `bwrap` command line, `--ro-bind $STAGE/.github` in `test_T22_sandbox_real`, `start`/`collect` with a stub `copilot`); remove `"copilot"` from `test_T22_harness_without_fresh_context` |
-| `tests/test_auto_wp.py` | `test_cc_harness_without_fresh_context` no longer expects the warning for `copilot` (pending with PR #61) |
+| `tests/test_auto_wp.py` | `test_cc_harness_without_fresh_context` no longer expects the warning for `copilot` |
 | `tests/c/install-test.sh` | Run the C2.8 and C2.9 sandbox probes under `HARNESS=copilot` instead of expecting `no-fresh-context` |
 | `.kb/cc-corpus.md` | Document `copilot` as a code-blind harness, its captures, and the token-scope rule |
 | `design/choose-harness.md`, `design/cc-driver-impl.md`, `docs/limitations.md`, `docs/layout.md`, `CHANGELOG.md` | Update the Copilot status, link this spec, and add an *Unreleased* entry |
