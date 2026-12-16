@@ -18,6 +18,7 @@
 # actions), so its launcher just runs `opencode --standalone`.
 # --bare is never used: it ignores the OAuth token (tests.md 3.3).
 
+AUTOWP_HARNESS_SCOPE=
 # shellcheck source=selection.sh
 . "$(dirname "${BASH_SOURCE[0]}")/selection.sh"
 HARNESS_SESSION=${HARNESS_SESSION:-autowp}
