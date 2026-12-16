@@ -396,6 +396,12 @@ See cc-specs/README.md
 The three lines are printed in orange (ANSI 256-colour 208) when stderr is a
 terminal and `NO_COLOR` is unset, and plain otherwise.
 
+Under a harness other than `claude` or `opencode` (`copilot`, `agy`, `none`),
+`install_specs` also prints, in the same banner, that the cleanroom phases
+cannot run: `bin/cc-actor.sh` refuses those harnesses with `BARRIER-HOLD`
+`no-fresh-context` (`cleanroom-sl/references/barrier.md`). The project is
+still generated. Under `copilot` the README's harness note says the same.
+
 The project's own `cc-specs/` holds the manifest and the import script, so a
 project that was generated without the texts, or cloned elsewhere, is
 completed in place with `cc-specs/import-cc-specs.py <directory holding the
