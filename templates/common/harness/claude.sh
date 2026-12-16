@@ -13,7 +13,7 @@
     set -o pipefail
     umask 022
     # renovate: datasource=npm depName=@anthropic-ai/claude-code
-    CLAUDE_CODE_VERSION=2.1.332
+    CLAUDE_CODE_VERSION=2.1.345
     CLAUDE_CODE_KEY=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
     if ! command -v claude >/dev/null; then
         command -v gpg >/dev/null || apt-get install gnupg
