@@ -27,11 +27,15 @@ jobs:
       - name: make lint
         run: make lint PYTHON=python REQUIRE_SHELLCHECK=1
 
+  # level1 runs on both supported hosts: auto-wp.py and its tests use the
+  # host's git, bash and coreutils. lint and prove pin their tools (pip,
+  # a Docker image) and stay on the default base's release.
   level1:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
         python: ["3.10", "3.12"]
     steps:
       - uses: actions/checkout@v7
