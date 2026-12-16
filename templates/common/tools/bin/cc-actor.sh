@@ -37,8 +37,23 @@
 # record or log; the launch record says only which kinds of credential the
 # session was given (`credential:`). With the token the login file
 # ~/.claude/.credentials.json is not copied into the sandbox.
+# Under copilot (GitHub Copilot CLI, design/copilot-code-blind.md) no COPILOT_*,
+# GH_* or GITHUB_* variable of this environment passes; the session gets
+# COPILOT_HOME=$HOME/.copilot, COPILOT_AUTO_UPDATE=false,
+# COPILOT_DISABLE_LOGIN_SHELL_ENV=1, COPILOT_PLUGIN_DIR_ONLY=true,
+# COPILOT_TELEMETRY_DISABLED=true, and COPILOT_GITHUB_TOKEN from
+# CC_COPILOT_TOKEN or COPILOT_GITHUB_TOKEN when one is set (hidden from its
+# shell commands by --secret-env-vars). Without a token its sandbox gets a
+# config.json reduced to the plaintext login of ~/.copilot/config.json; a
+# login kept in a keyring is refused (no-credential, no sandbox). The model
+# is CC_COPILOT_MODEL, and CC_COPILOT_REVIEW_MODEL for the intent reviewer
+# (a space, a control character or a leading - is a usage error); never
+# CC_REVIEW_MODEL. The launch record gets `copilot-session: <uuid>` at start
+# and, at collect, `harness-version:`, `session-model:` and
+# `premium-requests:` from the transcript. The skills are staged under
+# .github/skills/, which the sandbox mounts read-only.
 # The harness is
-# the `harness` key of config/auto-wp.json; copilot, agy and none have no fresh
+# the `harness` key of config/auto-wp.json; agy and none have no fresh
 # context (exit 1; for agy 1.5.31, see design/reviews/choose-harness-agy-spike.md).
 #
 # The shell of the two model roles is opened only for the command shapes that
@@ -68,7 +83,8 @@
 #
 # The stage is refused (exit 1) inside a git work tree and under a directory
 # that holds an instruction file of a harness (CLAUDE.md, CLAUDE.local.md,
-# AGENTS.md, .claude/, .opencode/, opencode.json): set TMPDIR elsewhere.
+# AGENTS.md, GEMINI.md, .claude/, .opencode/, opencode.json, .github/, .agents/,
+# .copilot/): set TMPDIR elsewhere.
 #
 # Every session runs inside a bubblewrap sandbox (barrier.md, *The sandbox*):
 # its file system holds the stage (read-write), /usr and the few files of
@@ -145,7 +161,7 @@
 set -uo pipefail
 PY="${ROCQ_PYTHON_BIN:-python3}"
 exec "$PY" - "$@" <<'PYACTOR'
-import datetime, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import datetime, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time, uuid
 
 ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer")
 MODEL_ROLES = ("model-author", "model-auditor")
@@ -172,7 +188,10 @@ ROCQ_SHELL_EXACT = ["rocq --version", "rocq --help"]
 ROCQ_SHELL_PREFIXES = ["rocq compile", "rocq dep", "rocqchk"]
 SHELL = {"lean": (SHELL_EXACT, SHELL_PREFIXES), "rocq": (ROCQ_SHELL_EXACT, ROCQ_SHELL_PREFIXES)}
 # A stage under one of these would be handed instructions no call shows.
-INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".opencode", "opencode.json")
+INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".opencode", "opencode.json",
+                     # What GitHub Copilot CLI also reads from a directory
+                     # above its cwd (design/copilot-code-blind.md 3.1).
+                     "GEMINI.md", ".github", ".agents", ".copilot")
 # The instruction and settings files of the user's account, relative to
 # HOME, for each harness: it loads them into a session that keeps HOME,
 # without a tool call. A directory counts when it holds a file. The session
@@ -193,12 +212,28 @@ USER_FILES = {
                  *(f".config/opencode/{d}{s}" for d in ("agent", "command", "plugin", "skill", "tool", "mode")
                    for s in ("", "s")),
                  ".claude/CLAUDE.md", ".claude/skills", ".agents/skills"),
+    # GitHub Copilot CLI (`copilot help config`, 1.0.127): its MCP servers,
+    # settings (hooks among them), personal instructions, skills, agents,
+    # hooks and plugins under COPILOT_HOME, and ~/.agents/skills.
+    "copilot": (".copilot/mcp-config.json", ".copilot/settings.json", ".copilot/copilot-instructions.md",
+                ".copilot/instructions", ".copilot/skills", ".copilot/agents", ".copilot/hooks",
+                ".copilot/installed-plugins", ".agents/skills"),
 }
 # The same kind of name inside a model, at any depth and in any case: a
 # harness loads it when a session reads in its directory, so an author would
 # instruct its auditor with it. The list of bin/cc-lint.sh (PRODUCT_INSTRUCTIONS).
 PRODUCT_INSTRUCTIONS = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "opencode.json",
-                        "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents"}
+                        "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents",
+                        # GitHub Copilot CLI (design/copilot-code-blind.md 3.1).
+                        "copilot-instructions.md", ".github", ".copilot", "mcp-config.json",
+                        "settings.local.json"}
+# And every name with this ending (the path-specific instructions of copilot).
+PRODUCT_INSTRUCTION_SUFFIX = ".instructions.md"
+
+def product_instruction(name):
+    """A name of PRODUCT_INSTRUCTIONS, in any case."""
+    n = name.casefold()
+    return n in PRODUCT_INSTRUCTIONS or n.endswith(PRODUCT_INSTRUCTION_SUFFIX)
 # Where each role writes: collect does not compare what is under this path.
 STAGE_OWN = {"screener": "answer.md", "intent-author": "architecture.md", "model-author": "model",
              "model-auditor": "audit-body.md", "intent-reviewer": "review.md"}
@@ -233,12 +268,35 @@ SANDBOX_ETC = ("resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf",
 # catalog (OPENCODE_CATALOG) it resolves the bundled `opencode/*` provider
 # models from.
 HOME_FILES = {"claude": (".claude/.credentials.json",),
-              "opencode": (".local/share/opencode/auth.json",)}
+              "opencode": (".local/share/opencode/auth.json",),
+              "copilot": (".copilot/config.json",)}
 # The login of claude in a workshop: an OAuth token in this variable and no
 # file (captured with 2.1.340: without it, `api_error: no_credential`). Its
 # value goes into the environment of the session and nowhere else.
 CLAUDE_TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"
 OPENCODE_DB = ".local/share/opencode/opencode.db"
+# GitHub Copilot CLI (design/copilot-code-blind.md 3.2, 3.3). Tier 1A: a
+# token in COPILOT_GITHUB_TOKEN, or in CC_COPILOT_TOKEN, passed to the
+# session under the first name and hidden from its shell commands
+# (--secret-env-vars, captured). Tier 1B: the login of ~/.copilot/config.json
+# when it holds the token in plaintext, reduced to these keys (captured:
+# authTokens alone is enough). Never GH_TOKEN or GITHUB_TOKEN, whose scopes
+# reach repositories.
+COPILOT_TOKEN = "COPILOT_GITHUB_TOKEN"
+COPILOT_TOKEN_ALIAS = "CC_COPILOT_TOKEN"
+COPILOT_LOGIN_KEYS = ("authTokens", "loggedInUsers", "lastLoggedInUser")
+# The rest of the COPILOT_HOME of a sandbox: no MCP server, memory, hooks
+# and experimental features off.
+COPILOT_MCP = b'{"mcpServers": {}}\n'
+COPILOT_SETTINGS = (b'{"memory": false, "experimental": false, "disableAllHooks": true, '
+                    b'"includeCoAuthoredBy": false}\n')
+# Every copilot session: headless, JSON events, no question to the user, no
+# instruction file, no built-in MCP server, no update, no path outside the
+# cwd, no telemetry, no log file. The tools each role sees and the rules of
+# the permission engine follow (copilot_command).
+COPILOT_BASE = ["--output-format", "json", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps",
+                "--no-auto-update", "--disallow-temp-dir", "--disable-client-telemetry", "--log-level", "none"]
+COPILOT_FILE_TOOLS = "view,glob,grep,create,edit"
 OPENCODE_TABLES = ("account", "account_state", "control_account", "credential", "migration")
 # OpenCode 2 stores the models.dev catalog it resolves the bundled `opencode/*`
 # provider models from in the `kv` table, under versioned keys
@@ -380,7 +438,7 @@ def staged_digest(stage):
     """The `staged-sha256:` of bin/cc-lint.sh --barrier-log: the listing of
     the references and the skill files of a stage."""
     rels = []
-    for sub in (".refs", ".claude/skills", ".opencode/skills"):
+    for sub in (".refs", ".claude/skills", ".opencode/skills", ".github/skills"):
         for root, dirs, files in os.walk(os.path.join(stage, sub)):
             rels += [os.path.relpath(os.path.join(root, n), stage) for n in files
                      if os.path.isfile(os.path.join(root, n))]
@@ -467,9 +525,9 @@ def instruction_paths(tree):
     for root, dirs, files in os.walk(tree):
         dirs[:] = [x for x in dirs if x != ".lake"]
         for x in dirs + files:
-            if x.casefold() in PRODUCT_INSTRUCTIONS:
+            if product_instruction(x):
                 out.append(os.path.relpath(os.path.join(root, x), tree))
-        dirs[:] = [x for x in dirs if x.casefold() not in PRODUCT_INSTRUCTIONS]
+        dirs[:] = [x for x in dirs if not product_instruction(x)]
     return sorted(out)
 
 def git(*args, cwd="."):
@@ -734,6 +792,17 @@ def opencode_credentials(src):
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
+def copilot_login(path):
+    """The config.json of a sandbox: the COPILOT_LOGIN_KEYS of the host's,
+    or None when it holds no token (a login kept in a keyring)."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    # The CLI writes comment lines (`//`) above the JSON.
+    d = json.loads("\n".join(l for l in text.splitlines() if not l.lstrip().startswith("//")))
+    if not isinstance(d, dict) or not d.get("authTokens"):
+        return None
+    return (json.dumps({k: d[k] for k in COPILOT_LOGIN_KEYS if k in d}) + "\n").encode()
+
 def home_files(h, home, env):
     """[(path relative to HOME, bytes, note)]: what the HOME of the sandbox
     receives. A file that does not exist is left out; one that cannot be read
@@ -741,6 +810,25 @@ def home_files(h, home, env):
     authenticate in it). A claude session that has its token in the
     environment needs no login file: none is copied, so none is required."""
     out = []
+    if h == "copilot":
+        # Its COPILOT_HOME: the two files of the launch, and the login unless
+        # the token is in the environment (Tier 1A); no socket ever reaches
+        # a keyring (design/copilot-code-blind.md, decision D1).
+        out = [(".copilot/mcp-config.json", COPILOT_MCP, " (synthetic)"),
+               (".copilot/settings.json", COPILOT_SETTINGS, " (synthetic)")]
+        if env.get(COPILOT_TOKEN):
+            return out
+        p = os.path.join(home, HOME_FILES[h][0]) if home else ""
+        try:
+            data = copilot_login(p) if p and os.path.isfile(p) else None
+        except (OSError, ValueError) as e:
+            raise NoSandbox(f"~/{HOME_FILES[h][0]} cannot be read ({type(e).__name__})")
+        if data is None:
+            raise NoSandbox(f"no-credential: no {COPILOT_TOKEN} or {COPILOT_TOKEN_ALIAS}, and no token in "
+                            f"~/{HOME_FILES[h][0]} (a login kept in a keyring cannot reach the sandbox): export "
+                            f"{COPILOT_TOKEN_ALIAS}, a fine-grained token with the Copilot Requests permission "
+                            "only, or log in again with plaintext token storage")
+        return out + [(HOME_FILES[h][0], data, " (derived: " + " ".join(COPILOT_LOGIN_KEYS) + ")")]
     if not home:
         return out
     for rel in (() if h == "claude" and env.get(CLAUDE_TOKEN) else HOME_FILES[h]):
@@ -893,7 +981,15 @@ def sandbox_plan(h, role, stage, env):
             args += ["--symlink", target, link]
     # Last: the root of the sandbox (the directories bwrap made for the
     # mounts above) is read-only too.
-    args += ["--bind", stage, stage, "--remount-ro", "/", "--chdir", stage]
+    args += ["--bind", stage, stage]
+    if h == "copilot":
+        # The skills, agents, hooks and instructions copilot would load from
+        # the stage: whatever a session writes there never reaches the next
+        # one, nor itself (design/copilot-code-blind.md 3.4).
+        gh = os.path.join(stage, ".github")
+        os.makedirs(gh, exist_ok=True)
+        args += ["--ro-bind", gh, gh]
+    args += ["--remount-ro", "/", "--chdir", stage]
     elan = [b for b in binds if os.path.isdir(os.path.join(b, "toolchains"))]
     if elan and "ELAN_HOME" not in env and not rocq:
         args += ["--setenv", "ELAN_HOME", elan[0]]
@@ -951,6 +1047,11 @@ def sandbox(h, role, stage, env):
     cmd, fds = sandbox_command(bwrap, args, files)
     check = ('for p in "$@"; do command -v "$p" >/dev/null || { echo "$p does not resolve in the sandbox" >&2; exit 1; }; done; '
              ': >.cc-probe && rm .cc-probe')
+    if h == "copilot":
+        # And the skills, agents and instructions copilot loads from the
+        # stage are not one: .github/ refuses a write.
+        check += ('; if (: >.github/.cc-probe) 2>/dev/null; then rm -f .github/.cc-probe; '
+                  'echo ".github of the stage is writable in the sandbox" >&2; exit 1; fi')
     r = run(cmd + ["sh", "-c", check, "sh"] + programs, fds)
     if r.returncode != 0:
         raise NoSandbox("bwrap cannot build the sandbox: " + (plain_reason(r.stderr) or f"exit {r.returncode}"))
@@ -985,16 +1086,27 @@ def session_env(h, role, stage):
         # The login of a workshop. Never printed, recorded or written.
         if os.environ.get(CLAUDE_TOKEN):
             env[CLAUDE_TOKEN] = os.environ[CLAUDE_TOKEN]
+    if h == "copilot":
+        # Every COPILOT_* variable of the coordinator stays out; these are
+        # set again (design/copilot-code-blind.md 3.2). COPILOT_HOME is the
+        # empty one of the sandbox, or the host's without it.
+        env.update({"COPILOT_HOME": os.path.join(env.get("HOME", ""), ".copilot"),
+                    "COPILOT_AUTO_UPDATE": "false", "COPILOT_DISABLE_LOGIN_SHELL_ENV": "1",
+                    "COPILOT_PLUGIN_DIR_ONLY": "true", "COPILOT_TELEMETRY_DISABLED": "true"})
+        token = os.environ.get(COPILOT_TOKEN_ALIAS) or os.environ.get(COPILOT_TOKEN)
+        if token:
+            env[COPILOT_TOKEN] = token
     return env
 
 def credential_kinds(h, env, sandboxed):
     """The kinds of credential a session was given, for the launch record;
-    never a value. `env-token`: the OAuth token of claude in the environment.
+    never a value. `env-token`: the OAuth token of claude, or the token of
+    copilot, in the environment.
     `env-key`: a provider variable that holds a key (its name ends in
     _API_KEY or _AUTH_TOKEN). `home-file`: the login files of the harness,
     copied into the sandbox or, without it, in the HOME the session keeps."""
     kinds = []
-    if h == "claude" and env.get(CLAUDE_TOKEN):
+    if (h == "claude" and env.get(CLAUDE_TOKEN)) or (h == "copilot" and env.get(COPILOT_TOKEN)):
         kinds.append("env-token")
     if any(k.startswith(PROVIDERS) and k.endswith(("_API_KEY", "_AUTH_TOKEN")) and v for k, v in env.items()):
         kinds.append("env-key")
@@ -1009,7 +1121,7 @@ def sandbox_probe(args):
     if len(args) != 1 or args[0] not in ROLES:
         usage()
     h = harness()
-    if h not in ("claude", "opencode"):
+    if h not in ("claude", "opencode", "copilot"):
         die(f"no-fresh-context: the harness {h or '<none>'} cannot start a code-blind session")
     tmpdir = os.environ.get("TMPDIR") or "/tmp"
     try:
@@ -1044,7 +1156,7 @@ def start(args):
         usage()
     p = P(prefix)
     h = harness()
-    if h not in ("claude", "opencode"):
+    if h not in ("claude", "opencode", "copilot"):
         die(f"no-fresh-context: the harness {h or '<none>'} cannot start a code-blind session")
     commit = pin()
     if not commit:
@@ -1074,7 +1186,16 @@ def start(args):
     model = os.environ.get("CC_OPENCODE_MODEL", "") if h == "opencode" else ""
     if re.search(r"[\x00-\x1f\x7f]", model):
         die("CC_OPENCODE_MODEL holds a control character", 2)
-    if role == "intent-reviewer":
+    if h == "copilot":
+        # A model id of Copilot's own (decision D4): never CC_REVIEW_MODEL
+        # nor REVIEW_MODEL, which name Claude models.
+        var = "CC_COPILOT_MODEL"
+        if role == "intent-reviewer" and os.environ.get("CC_COPILOT_REVIEW_MODEL"):
+            var = "CC_COPILOT_REVIEW_MODEL"
+        model = os.environ.get(var, "")
+        if re.search(r"[\x00-\x1f\x7f\s]", model) or model.startswith("-"):
+            die(f"{var} holds a space or a control character, or starts with -", 2)
+    elif role == "intent-reviewer":
         # The review runs on a model of its own (CC_REVIEW_MODEL). claude
         # takes it as --model; opencode names a model as provider/model, so
         # another form leaves CC_OPENCODE_MODEL, or the default, in place.
@@ -1206,12 +1327,16 @@ def start(args):
         if role in MODEL_ROLES:
             sk = "rocq" if rocq else "lean"
             r = git("ls-tree", "-r", "--name-only", commit, f"config/skills/{sk}")
-            base = f".claude/skills/{sk}" if h == "claude" else f".opencode/skills/{sk}"
+            base = {"claude": ".claude", "copilot": ".github"}.get(h, ".opencode") + f"/skills/{sk}"
             for f in r.stdout.decode().split("\n"):
                 if f:
                     stage_file(os.path.join(base, os.path.relpath(f, f"config/skills/{sk}")), show(commit, f))
         # A Rocq model role has no MCP server (design/proove-with-rocq.md 4.5).
         lsp = shutil.which("lean-lsp-mcp") is not None and not rocq
+        if h == "copilot":
+            # Read-only in the sandbox (sandbox_plan); no MCP server: the
+            # lean-lsp tools under copilot are not captured yet.
+            os.makedirs(os.path.join(stage, ".github"), exist_ok=True)
         if h == "claude" and role in MODEL_ROLES:
             servers = {"lean-lsp": {"command": "lean-lsp-mcp", "args": []}} if lsp else {}
             stage_file(".mcp.json", json.dumps({"mcpServers": servers}) + "\n")
@@ -1293,6 +1418,9 @@ def start(args):
                *[f"Bash({c})" for c in exact if c not in prefixes],
                *[f"Bash({c}:*)" for c in prefixes], *([] if rocq else ["mcp__lean-lsp__*"]),
                "--disable-slash-commands", "--no-session-persistence", "--permission-prompts", "none"]
+    elif h == "copilot":
+        copilot_session = str(uuid.uuid4())
+        cmd = copilot_command(role, lang, prompt, model, copilot_session, bool(env.get(COPILOT_TOKEN)))
     else:
         cmd = ["opencode", "run", "--standalone", "--format", "json", "--auto"] + \
               (["-m", model] if model else []) + [prompt]
@@ -1314,7 +1442,8 @@ def start(args):
     with open(launch_path(p, actor), "w") as f:
         f.write(f"actor: {actor}\nproduct: {PRODUCT[role]}\nstage: {stage}\npid: {proc.pid}\n"
                 f"started: {now()}\npin: {commit}\nmodel: {model or 'default'}\n"
-                f"harness: {h}\nsources: {sources_sha}\ncandidate: {'yes' if candidate else 'no'}\n"
+                f"harness: {h}\n" + (f"copilot-session: {copilot_session}\n" if h == "copilot" else "")
+                + f"sources: {sources_sha}\ncandidate: {'yes' if candidate else 'no'}\n"
                 f"outline-sha256: {inputs['outline']}\narchitecture-sha256: {inputs['architecture']}\n"
                 f"staged-model: {staged_model}\nstaged-sha256: {staged_sha}\n"
                 f"prompt-sha256: {hashlib.sha256(prompt.encode()).hexdigest()}\n"
@@ -1326,6 +1455,58 @@ def start(args):
                 + "\n" + "".join(l + "\n" for l in stage_lines))
     print(actor)
     sys.exit(0)
+
+def copilot_command(role, lang, prompt, model, session, token):
+    """The copilot command of one session (design/copilot-code-blind.md
+    3.4): the tools the model sees, and the rules of the permission engine,
+    one rule a flag. A role without a shell has no shell tool and every
+    command denied (decision D2). A model role may run the commands that
+    start with a program of its shapes; Layer 5 checks the exact shape."""
+    cmd = ["copilot", "-p", prompt] + COPILOT_BASE + ["--session-id", session]
+    if role in MODEL_ROLES:
+        exact, prefixes = SHELL[lang]
+        cmd += [f"--available-tools={COPILOT_FILE_TOOLS},bash", "--allow-tool=write"]
+        cmd += [f"--allow-tool=shell({w}:*)" for w in dict.fromkeys(c.split()[0] for c in exact + prefixes)]
+        deny = ["url", "memory"]
+    else:
+        cmd += [f"--available-tools={COPILOT_FILE_TOOLS}", "--allow-tool=write"]
+        deny = ["shell", "url", "memory"]
+    cmd += [f"--deny-tool={d}" for d in deny]
+    if token:
+        cmd.append(f"--secret-env-vars={COPILOT_TOKEN}")
+    return cmd + (["--model", model] if model else [])
+
+def copilot_facts(transcript):
+    """What a copilot transcript says of its run, for the launch record
+    (decision D5): the CLI version, the last model, the premium requests.
+    A value of another shape is left out."""
+    version = model = premium = None
+    try:
+        with open(transcript, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(ev, dict):
+                    continue
+                d = ev.get("data") if isinstance(ev.get("data"), dict) else {}
+                if ev.get("type") == "session.start" and isinstance(d.get("copilotVersion"), str):
+                    version = d["copilotVersion"]
+                elif ev.get("type") == "session.model_change" and isinstance(d.get("newModel"), str):
+                    model = d["newModel"]
+                elif ev.get("type") == "result" and isinstance(ev.get("usage"), dict):
+                    premium = ev["usage"].get("premiumRequests")
+    except OSError:
+        return []
+    out = []
+    if version and re.fullmatch(r"[0-9A-Za-z.+-]{1,40}", version):
+        out.append(f"harness-version: {version}")
+    if model and re.fullmatch(r"[0-9A-Za-z._:/-]{1,80}", model):
+        out.append(f"session-model: {model}")
+    if isinstance(premium, (int, float)) and not isinstance(premium, bool) and 0 <= premium < 1e6:
+        out.append(f"premium-requests: {premium:g}")
+    return out
 
 def model_tool():
     """The identity of the Rocq toolchain (bin/cc-model-check.sh --identity),
@@ -1477,7 +1658,7 @@ def collect(args):
     if role in MODEL_ROLES and rec.get("model-language") == "rocq":
         # A Rocq model role: its shapes, and no server.
         args_ += ["--model-language", "rocq"]
-    elif role in MODEL_ROLES:
+    elif role in MODEL_ROLES and rec.get("harness") != "copilot":
         args_ += ["--mcp", "lean-lsp"]
     # Without the sandbox the log of a Lean role is never HELD (R-SANDBOX);
     # a launch record without the line is one of a session that had none.
@@ -1663,7 +1844,16 @@ def collect(args):
             if os.path.isfile(src):
                 shutil.copyfile(src, f"{p.repro}/audit-body-{actor}.md")
     shutil.rmtree(stage, ignore_errors=True)
+    extra = copilot_facts(f"{p.repro}/transcripts/{actor}.jsonl") if rec.get("harness") == "copilot" else []
+    sid = rec.get("copilot-session", "")
+    if rec.get("harness") == "copilot" and rec.get("sandbox") != "yes" and \
+            re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", sid):
+        # Without the sandbox the session was kept in the user's COPILOT_HOME,
+        # where a later session could read it (design/copilot-code-blind.md B6).
+        shutil.rmtree(os.path.join(os.environ.get("HOME", "/nonexistent"), ".copilot/session-state", sid),
+                      ignore_errors=True)
     with open(launch_path(p, actor), "a") as f:
+        f.writelines(l + "\n" for l in extra)
         if changed:
             f.write(f"stage-changed: {' '.join(changed)}\n")
         if dead and result == "DEAD":

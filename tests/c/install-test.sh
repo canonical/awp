@@ -177,7 +177,8 @@ fi
 # advance (an unprivileged LXD container needs security.nesting, a workshop
 # may differ): the check passes when the probe runs and answers, and reports
 # the answer. `sandbox: no` means every Lean session of a campaign here is
-# UNVERIFIED at best (cap R-SANDBOX).
+# UNVERIFIED at best (cap R-SANDBOX). Under copilot a container without a
+# Copilot login answers `sandbox: no (no-credential: ...)`.
 # bubblewrap as the generated workshop installs it (its setup-base hook,
 # templates/common/harness/cc-sandbox.sh); a plain container has none.
 autowp_exec_root "$C" sh -c 'command -v bwrap >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q bubblewrap >/dev/null' || true
@@ -186,7 +187,7 @@ sb_out=$(autowp_exec_user "$C" "command -v bwrap >/dev/null && bwrap --version; 
 sb_rc=$?
 set -e
 printf '%s\n' "$sb_out" | sed 's/^/    | /'
-if [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ]; then
+if [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ] && [ "$HARNESS" != copilot ]; then
     pass C2.8
     info C2.8 "harness $HARNESS starts no code-blind session: the probe does not apply"
 elif grep -qxF 'sandbox: yes' <<<"$sb_out" && [ "$sb_rc" -eq 0 ]; then
@@ -216,7 +217,7 @@ set -e
 printf '%s\n' "$rq_probe" | sed 's/^/    | /'
 if ! grep -qx manifest-rocq <<<"$rq_probe"; then
     fail C2.9 "ccrocq/config/auto-wp.json does not say model_language rocq"
-elif [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ]; then
+elif [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ] && [ "$HARNESS" != copilot ]; then
     pass C2.9
     info C2.9 "harness $HARNESS starts no code-blind session: the probe does not apply"
 elif ! grep -q '^sandbox: \(yes\|no (\)' <<<"$rq_probe"; then

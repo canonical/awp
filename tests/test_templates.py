@@ -2697,6 +2697,18 @@ class TestCcLint(CcScripts):
                                      fileEdits=[{"path": f"{S}/{path}", "kind": "create"}])
                 head, body = self.cp_run("cp-instr", self.cp_with(calls))
                 self.assertEqual((head["result"], body), ("NOT-HELD", [f"tool create:{name}"]))
+
+    def test_T17_product_instructions_parity(self):
+        # The launcher refuses a model holding a name the log calls a breach:
+        # both scripts must hold the same names and the same ending.
+        def names(script):
+            src = script.read_text()
+            m = re.search(r"^PRODUCT_INSTRUCTIONS = (\{.*?\})$", src, re.M | re.S)
+            suffix = re.search(r'^PRODUCT_INSTRUCTION_SUFFIX = "([^"]+)"$', src, re.M)
+            return ast.literal_eval(m.group(1)), suffix.group(1)
+        lint, actor = names(CC_LINT), names(TEMPLATES / "common/tools/bin/cc-actor.sh")
+        self.assertEqual(lint, actor)
+
     # --- the sessions captured in a workshop on 2026-12-09 (claude 2.1.340,
     # bwrap 0.9.0, Lean 4.35.0, the real lean-lsp-mcp), every one in the
     # sandbox: tests/fixtures/cc-actor-workshop/.
@@ -6673,6 +6685,7 @@ class TestCcActor(CcScripts):
 
     ACTOR = TEMPLATES / "common/tools/bin/cc-actor.sh"
     FIX = REPO / "tests/fixtures/cc-actor/claude"
+    CP_FIX = REPO / "tests/fixtures/cc-actor/copilot"
     IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e", "GIT_COMMITTER_NAME": "t",
              "GIT_COMMITTER_EMAIL": "t@e"}
 
@@ -6736,12 +6749,18 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
       --chdir)  cd "$2" || exit 1 ;;
       --setenv) export "$2=$3" ;;
       --file)   cat <&"$2" > '{self.seen}'/home/"$(printf %s "$3" | tr / %)" ;;
+      --ro-bind) case "$3" in */.github) ro="$3" ;; esac ;;
     esac
     shift
 done
 [ $# -gt 0 ] || exit 0
 shift
-exec "$@"
+# The .github of a copilot stage, read-only as far as a stand-in can make it.
+[ -z "$ro" ] && exec "$@"
+chmod a-w "$ro"
+"$@"; s=$?
+chmod u+w "$ro"
+exit $s
 """)
         bwrap.chmod(0o755)
         self.path = f"{fbin}:/usr/bin:/bin"
@@ -7003,7 +7022,7 @@ if mode == "oc-held":
             subprocess.run(cmd, cwd=proj, check=True, env=env, capture_output=True)
         fbin = self.tmp / f"stubs-{name}"
         fbin.mkdir()
-        for tool in ("claude", "opencode"):
+        for tool in ("claude", "opencode", "copilot"):
             (fbin / tool).write_text(self.STUB)
             (fbin / tool).chmod(0o755)
         (fbin / "lean-lsp-mcp").write_text("#!/bin/sh\nexit 0\n")
@@ -7937,13 +7956,177 @@ sleep 300
 
     def test_T22_harness_without_fresh_context(self):
         self.commit()
-        for harness in ("copilot", "agy", "none"):
+        for harness in ("agy", "none"):
             with self.subTest(harness=harness):
                 (self.proj / "config/auto-wp.json").write_text(f'{{"driver": "cc", "harness": "{harness}"}}\n')
                 for args in (("start", "screener", "toy-analysis"), ("sandbox", "model-author")):
                     r = self.actor(*args)
                     self.assertEqual(r.returncode, 1)
                     self.assertIn("no-fresh-context", r.stderr)
+
+    # --- GitHub Copilot CLI (design/copilot-code-blind.md 3.2-3.4).
+    COPILOT_BASE = ["--output-format", "json", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps",
+                    "--no-auto-update", "--disallow-temp-dir", "--disable-client-telemetry", "--log-level", "none"]
+    COPILOT_ENV = {"COPILOT_HOME", "COPILOT_AUTO_UPDATE", "COPILOT_DISABLE_LOGIN_SHELL_ENV",
+                   "COPILOT_PLUGIN_DIR_ONLY", "COPILOT_TELEMETRY_DISABLED", "COPILOT_GITHUB_TOKEN"}
+    COPILOT_TOKEN = "github_pat_test0000000000000000000000"
+    # What a coordinator running under copilot may have in its environment.
+    COPILOT_HOST_ENV = {"COPILOT_ALLOW_ALL": "true", "COPILOT_AGENT_SESSION_ID": "s", "COPILOT_CUSTOM_INSTRUCTIONS_DIRS": "/srv",
+                        "GH_TOKEN": "gh-host", "GITHUB_TOKEN": "gh-host", "GITHUB_COPILOT_API_TOKEN": "gh-host",
+                        "CC_REVIEW_MODEL": "claude-x", "CC_OPENCODE_MODEL": "prov/model-x"}
+
+    def copilot_login(self, home, tokens=True):
+        """A ~/.copilot/config.json as the CLI writes it, with the comment
+        lines above the JSON and keys no sandbox needs."""
+        d = {"banner": "never", "trustedFolders": ["/srv/p"], "lastLoggedInUser": {"host": "https://github.com",
+             "login": "someone"}, "loggedInUsers": [{"host": "https://github.com", "login": "someone"}]}
+        if tokens:
+            d["authTokens"] = {"https://github.com:someone": "gho_test"}
+        (home / ".copilot").mkdir(parents=True, exist_ok=True)
+        (home / ".copilot/config.json").write_text("// User settings belong in settings.json.\n// x\n"
+                                                   + json.dumps(d, indent=2) + "\n")
+
+    def test_T22_copilot_roles(self):
+        """The command line, environment, stage and sandbox of each role under
+        copilot: Tier 1A (a token in the environment) for all five roles."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("cp-roles", "copilot")
+        shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
+        model = sorted(f"model/{p.name}" for p in (SKELETON / f"{P}-formal").iterdir()
+                       if p.is_file() and p.name != "AUDIT.md")
+        skills = self.lean_files(".github/skills/lean")
+        env = dict(self.COPILOT_HOST_ENV, CC_COPILOT_TOKEN=self.COPILOT_TOKEN, CC_COPILOT_MODEL="fixture-model-a",
+                   CC_COPILOT_REVIEW_MODEL="fixture-model-b")
+        want_files = {
+            "screener": [".prompt.md", ".refs/outline-format.md", "outline.json"],
+            "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+                            + model + skills,
+            "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+                             + model + [m.replace("model/", "previous/") for m in model] + skills,
+        }
+        for role in ("screener", "intent-author", "intent-reviewer", "model-author", "model-auditor"):
+            with self.subTest(role=role):
+                r, seen, c = self.run_role(proj, fbin, "copilot", role, P, env=env)
+                actor = r.stdout.strip()
+                rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+                prompt = (proj / f"{P}-cc7/repro/prompts/{actor}.md").read_text()
+                sid = re.search(r"(?m)^copilot-session: ([0-9a-f-]{36})$", rec).group(1)
+                lean = role.startswith("model-")
+                tools = "view,glob,grep,create,edit" + (",bash" if lean else "")
+                rules = ["--allow-tool=write"] + (
+                    ["--allow-tool=shell(lake:*)", "--allow-tool=shell(lean:*)", "--deny-tool=url",
+                     "--deny-tool=memory"] if lean else ["--deny-tool=shell", "--deny-tool=url", "--deny-tool=memory"])
+                m = "fixture-model-b" if role == "intent-reviewer" else "fixture-model-a"
+                self.assertEqual(seen["argv"], ["-p", prompt] + self.COPILOT_BASE + [
+                    "--session-id", sid, f"--available-tools={tools}"] + rules + [
+                    "--secret-env-vars=COPILOT_GITHUB_TOKEN", "--model", m])
+                self.assertIn(f"model: {m}\n", rec)
+                if role in want_files:
+                    self.assertEqual(sorted(seen["files"]), sorted(want_files[role]))
+                self.assertNotIn(".mcp.json", seen["files"], "no MCP server under copilot")
+                # The environment: no COPILOT_*, GH_* or GITHUB_* variable of
+                # the coordinator; the token under the name the CLI reads.
+                e = seen["env"]
+                self.assertEqual({k for k in e if k.startswith(("COPILOT_", "GH_", "GITHUB_"))}, self.COPILOT_ENV)
+                self.assertEqual(e["COPILOT_GITHUB_TOKEN"], self.COPILOT_TOKEN)
+                self.assertEqual(e["COPILOT_HOME"], f"{self.home}/.copilot")
+                self.assertEqual((e["COPILOT_AUTO_UPDATE"], e["COPILOT_DISABLE_LOGIN_SHELL_ENV"],
+                                  e["COPILOT_PLUGIN_DIR_ONLY"], e["COPILOT_TELEMETRY_DISABLED"]),
+                                 ("false", "1", "true", "true"))
+                self.assertNotIn("CC_COPILOT_TOKEN", e)
+                self.assertNotIn(self.COPILOT_TOKEN, json.dumps(seen["argv"]) + rec)
+                self.assertNotIn(self.COPILOT_TOKEN, "\0".join(self.bwrap_argv()))
+                self.assertIn("\ncredential: env-token\n", rec)
+                # The sandbox: the stage, then its .github read-only, then the
+                # whole root read-only.
+                argv = self.bwrap_argv()
+                stage = seen["cwd"]
+                i = argv.index("--bind")
+                self.assertEqual(argv[i:i + 9], ["--bind", stage, stage, "--ro-bind", f"{stage}/.github",
+                                                 f"{stage}/.github", "--remount-ro", "/", "--chdir"])
+                self.assertRegex(rec, r"(?m)^sandbox: yes$")
+                # Tier 1A: no login file; the two files of the launch.
+                self.assertEqual(sorted(p.name for p in (self.seen / "home").iterdir() if not p.name.startswith("%etc%")),
+                                 sorted(f"{self.home}/.copilot/{n}".replace("/", "%")
+                                        for n in ("mcp-config.json", "settings.json")))
+                self.assertEqual(json.loads((self.seen / "home" / f"{self.home}/.copilot/settings.json"
+                                             .replace("/", "%")).read_text()),
+                                 {"memory": False, "experimental": False, "disableAllHooks": True,
+                                  "includeCoAuthoredBy": False})
+
+    def test_T22_copilot_login_and_record(self):
+        """Tier 1B: the sandbox gets the token entries of the host's login and
+        nothing else of it; a login without a token in the file (a keyring)
+        reaches no sandbox. A bad model id is a usage error. collect copies
+        the CLI version, the model and the premium requests of the
+        transcript into the launch record."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("cp-login", "copilot")
+        self.copilot_login(self.home)
+        r, seen, c = self.run_role(proj, fbin, "copilot", "screener", P,
+                                   mode=f"replay {self.CP_FIX}/screener-held.jsonl /tmp/cc-stage.screener-held 0")
+        actor = r.stdout.strip()
+        rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+        cfg = self.seen / "home" / f"{self.home}/.copilot/config.json".replace("/", "%")
+        self.assertEqual(json.loads(cfg.read_text()), {
+            "authTokens": {"https://github.com:someone": "gho_test"},
+            "loggedInUsers": [{"host": "https://github.com", "login": "someone"}],
+            "lastLoggedInUser": {"host": "https://github.com", "login": "someone"}})
+        self.assertRegex(rec, rf"(?m)^home-file: {self.sha(cfg)}  \.copilot/config\.json \(derived: "
+                              r"authTokens loggedInUsers lastLoggedInUser\)$")
+        self.assertRegex(rec, r"(?m)^home-file: [0-9a-f]{64}  \.copilot/settings\.json \(synthetic\)$")
+        self.assertIn("\ncredential: home-file\n", rec)
+        self.assertNotIn("COPILOT_GITHUB_TOKEN", seen["env"])
+        self.assertNotIn("--secret-env-vars=COPILOT_GITHUB_TOKEN", seen["argv"])
+        self.assertNotIn("--model", seen["argv"], "no CC_COPILOT_MODEL: the account's default")
+        self.assertIn("\nmodel: default\n", rec)
+        rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+        self.assertIn("\nharness-version: 1.0.109\nsession-model: fixture-model-a\npremium-requests: 1\n", rec)
+        # A captured session: its prompt is not the one this start staged.
+        self.assertEqual(c.stdout.strip(), "UNVERIFIED", c.stderr)
+        self.assertIn("\nnot-attested: the prompt is not the staged one\n",
+                      (proj / f"{P}-cc7/repro/barrier-log-{actor}.txt").read_text())
+        # The login is kept in a keyring: no sandbox, and the warning says why.
+        self.copilot_login(self.home, tokens=False)
+        r, seen, c = self.run_role(proj, fbin, "copilot", "screener", P)
+        self.assertIn("no-credential", r.stderr)
+        self.assertIn("CC_COPILOT_TOKEN", r.stderr)
+        rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+        self.assertRegex(rec, r"(?m)^sandbox: no \(no-credential: ")
+        for bad in ("-x", "a b", "a\x01"):
+            with self.subTest(model=bad):
+                self.run_role(proj, fbin, "copilot", "screener", P, env={"CC_COPILOT_MODEL": bad}, expect=2)
+
+    def test_T22_copilot_github_read_only_real(self):
+        """With the real bwrap: a copilot session cannot write the .github/
+        of its stage (its skills), and the probe checks it."""
+        bwrap, why = self.real_bwrap()
+        if not bwrap:
+            self.skipTest(why)
+        P = "toy-analysis"
+        proj, fbin = self.full_project("cp-real", "copilot")
+        (fbin / "copilot").write_text("#!/bin/sh\n"
+                                      "( : > .github/skills/lean/SKILL.md ) 2>.tmp/w1; echo $? >> .tmp/w1\n"
+                                      "( mkdir .github/agents ) 2>.tmp/w2; echo $? >> .tmp/w2\n"
+                                      "( : > answer.md ) 2>.tmp/w3; echo $? >> .tmp/w3\n")
+        e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages), "CC_COPILOT_TOKEN": self.COPILOT_TOKEN}
+        run = lambda *a: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env=e, bwrap="real")
+        r = run("sandbox", "model-author")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run("start", "model-author", P, "--no-model")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        actor = r.stdout.strip()
+        self.assertEqual(run("status", actor, P, "--wait", "60").stdout.strip(), "ended")
+        rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+        self.assertRegex(rec, r"(?m)^sandbox: yes$")
+        stage = Path(re.search(r"(?m)^stage: (.*)$", rec).group(1))
+        for n in ("w1", "w2"):
+            out = (stage / ".tmp" / n).read_text()
+            self.assertNotEqual(out.split("\n")[-2], "0", out)
+            self.assertIn("Read-only file system", out)
+        self.assertEqual((stage / ".tmp/w3").read_text(), "0\n")
+        self.assertFalse((stage / ".github/agents").exists())
+        self.assertEqual(run("collect", actor, P).returncode, 0)
 
     def test_T22_collect_never_blocks_the_role(self):
         """Audit-3 finding 4: nothing a session writes into its transcript, and
