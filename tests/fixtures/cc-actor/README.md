@@ -89,3 +89,10 @@ Format: one JSON event per line, `type` in `step_start`, `tool_use`,
 `text`, `step_finish`, `error`; a tool call is `part.tool` with
 `part.state.input`, `part.state.status` (`completed` or `error`) and
 `part.state.output` or `part.state.error`.
+
+## `copilot/` (GitHub Copilot CLI 1.0.109 and 1.0.125, `-p --output-format json`)
+
+Captured on 2026-12-16, each session inside `bwrap`: see
+[`copilot/README.md`](copilot/README.md) for the launch, the neutral form
+and what each fixture shows. Test T17 replays them in
+`test_T17_copilot_captures`, not with the seven above.

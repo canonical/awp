@@ -61,7 +61,7 @@ LOCAL_INFERENCE_HARNESS = "opencode"
 MCP_HARNESSES = ("claude", "opencode", "copilot", "agy")
 # The harnesses under which bin/cc-actor.sh starts the code-blind sessions
 # of the cc driver; it refuses the others with no-fresh-context.
-CC_FRESH_HARNESSES = ("claude", "opencode")
+CC_FRESH_HARNESSES = ("claude", "opencode", "copilot")
 # One line, the local LLM host's address. The workshop hook reads it from the
 # project directory as well as the container's home, because the home does not
 # exist before the first launch; copying the host's own copy into the project
@@ -567,10 +567,11 @@ class Run:
                     f"warning: --driver cc under --harness {self.harness}: the "
                     "cleanroom phases (extraction, model) cannot run\n"
                     "bin/cc-actor.sh starts code-blind sessions only under "
-                    f"{' or '.join(CC_FRESH_HARNESSES)}, and holds the campaign "
+                    f"{', '.join(CC_FRESH_HARNESSES[:-1])} or {CC_FRESH_HARNESSES[-1]}, and holds the campaign "
                     "with BARRIER-HOLD no-fresh-context under any other harness.\n"
-                    "Generate the project with --harness claude or --harness opencode "
-                    "to run them."))
+                    "Generate the project with --harness "
+                    f"{', --harness '.join(CC_FRESH_HARNESSES[:-1])} or --harness "
+                    f"{CC_FRESH_HARNESSES[-1]} to run them."))
             self.install_cc_specs()
             return
         if self.driver != "fips":
@@ -860,12 +861,6 @@ class Run:
                 "installed, so do not rely on the session to continue unattended "
                 "or enforce a campaign deadline: when it stops, type the same "
                 "`/time-loop` again to resume from the last checkpoint.")
-            if self.driver == "cc":
-                manual_note += (
-                    " Code-blind `--driver cc` sessions are not supported under "
-                    "`copilot` (`bin/cc-actor.sh` refuses it with "
-                    "`no-fresh-context`): the cleanroom phases need `claude` or "
-                    "`opencode`.")
         elif self.harness == "agy":
             manual_note = (
                 "**Google Antigravity CLI (`agy`): campaign verification pending.** "

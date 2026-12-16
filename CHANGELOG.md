@@ -26,6 +26,27 @@ under that version.
   IPv4 by column name, and when an instance of that name already exists it
   prints the `multipass stop`/`delete`/`purge` commands to recreate it. The
   generated READMEs (way B) and `docs/usage.md` ("Platforms") point to it.
+- Code-blind `--driver cc` sessions under GitHub Copilot CLI
+  (`design/copilot-code-blind.md`): `bin/cc-actor.sh` no longer refuses
+  `"harness": "copilot"`; it stages the skills under a read-only
+  `.github/skills`, starts `copilot -p --output-format json` in `bwrap` with a
+  synthetic `~/.copilot` (only the `lean-lsp` server of a Lean model role, no
+  memory, no auto-update), per-role
+  `--available-tools` / `--allow-tool` / `--deny-tool`, a `--session-id` on
+  record, `CC_COPILOT_MODEL` / `CC_COPILOT_REVIEW_MODEL`, and either
+  `CC_COPILOT_TOKEN` (or `COPILOT_GITHUB_TOKEN`) or a stored plaintext login
+  reduced to its auth keys; no `ANTHROPIC_`/`AWS_`/`GOOGLE_`/`OPENAI_`/`OLLAMA_`
+  variable passes. The launch record gains `copilot-session:`,
+  `harness-version:`, `session-model:` and `premium-requests:`.
+  `bin/cc-lint.sh --barrier-log --format copilot` audits the transcript fail
+  closed (unknown events, tools and denials hold), and the instruction names
+  of Copilot (`.github`, `.copilot`, `copilot-instructions.md`,
+  `*.instructions.md`, …) are launch files. Under `copilot` only, a model
+  role may run `mkdir [-p]` under `model/` or `.tmp/` (the CLI's `create`
+  makes no directory). Fifteen captures of Copilot CLI 1.0.109 and 1.0.125
+  (Rocq, Lean, `lean-lsp`, a GPT model, which is not attested) are in
+  `tests/fixtures/cc-actor/copilot/`. Levels 1 and 2 pass; a full cleanroom
+  run under `copilot` is pending.
 - Google Antigravity CLI (`agy`) harness support (`design/agy-as-harness.md`,
   spike report `design/reviews/choose-harness-agy-spike.md`):
   `auto-wp.py --harness agy` (interactive menu choice 4; `None` moves to 5),
@@ -123,10 +144,10 @@ under that version.
 
 ### Changed
 
-- `auto-wp.py --driver cc` under `--harness copilot`, `agy` or `none` warns,
-  in the orange asterisk banner, that the cleanroom phases cannot run
+- `auto-wp.py --driver cc` under `--harness agy` or `none` warns, in the
+  orange asterisk banner, that the cleanroom phases cannot run
   (`bin/cc-actor.sh` holds them with `no-fresh-context`) and that they need
-  `claude` or `opencode`; the Copilot README note says the same.
+  `claude`, `opencode` or `copilot`.
 - CI: the level-1 job runs on `ubuntu-24.04` and `ubuntu-26.04`, each with
   Python 3.10 and 3.12 (four jobs); the lint and end-to-end jobs stay on
   `ubuntu-24.04`, the release of the default Workshop base.

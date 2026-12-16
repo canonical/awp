@@ -95,6 +95,16 @@ class HarnessSelection(unittest.TestCase):
                     self.assertIn(f"HARNESS={value}: unknown harness", result.stderr)
                     self.assertNotIn("UNREACHABLE", result.stdout)
 
+    def test_copilot_only_in_the_install_scope(self):
+        for library, scope, code in (("lxc", "install", 0), ("lxc", "", 2), ("harness", "install", 2),
+                                     ("secret", "install", 2), ("workshop", "install", 2)):
+            with self.subTest(library=library, scope=scope):
+                result = subprocess.run(
+                    ["bash", "-c", f"AUTOWP_HARNESS_SCOPE={scope}; . tests/lib/{library}.sh; echo REACHED"],
+                    cwd=REPO, env=dict(os.environ, HARNESS="copilot"), text=True, capture_output=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual("REACHED" in result.stdout, code == 0)
+
     def test_credential_modes_fail_closed(self):
         for mode in ("persisted", "typo"):
             result = subprocess.run(["bash", "-c", ". tests/lib/secret.sh"],

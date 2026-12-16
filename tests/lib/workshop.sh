@@ -24,6 +24,7 @@
 #                                campaign's work would then be lost on reboot)
 #   KEEP=1                       keeps the workshop and the project
 
+AUTOWP_HARNESS_SCOPE=
 # shellcheck source=selection.sh
 . "$(dirname "${BASH_SOURCE[0]}")/selection.sh"
 

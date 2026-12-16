@@ -20,8 +20,9 @@ guess at code.
 - `.refs/model-authoring-rocq.md`: the layout, grades, idealizations and
   axioms the model must follow. Read it first.
 - the `rocq` skill: `.claude/skills/rocq/SKILL.md` and its references under
-  `claude`, `.opencode/skills/rocq/SKILL.md` under `opencode` (whichever of
-  the two exists in the stage). Slash commands and skills are disabled in
+  `claude`, `.opencode/skills/rocq/SKILL.md` under `opencode`,
+  `.github/skills/rocq/SKILL.md` under `copilot` (whichever exists in the
+  stage). Slash commands and skills are disabled in
   this session, so open the file yourself with the file tools.
 
 ## Your product
@@ -70,6 +71,9 @@ rocq --version        rocq --help
 (`-Q theories <Root>`). `-Q previous/theories` with `previous/…` files is
 accepted too; you have no such directory.
 
+Under `copilot` only, whose create tool does not make a missing directory,
+`mkdir -p model/<Dir>` (or `.tmp/<Dir>`) is allowed too.
+
 A file that only requires the model and holds `Print Assumptions`, `Search`,
 `Check`, `Print`, `About` or `Locate` lines is a scratch file: write it under
 `.tmp/` (for example `.tmp/Check.v`), never in `model/`, where it would
@@ -79,9 +83,9 @@ become part of your product. No tool deletes a file: empty a file of
 Only the commands listed above are allowed. The harness refuses most other
 commands; one that it runs anyway can be recorded as a breach of the
 barrier, and then your product is discarded. So no `cd`, `ls`, `cat`,
-`echo`, `mkdir`, `rm`, no pipe, no redirection, no `&&` or `;`, no quotes,
-no other `rocq` option, and no `coqc`, `coqtop`, `make`, `dune` or
-`rocq makefile`. List, read, create and edit files with the file tools. Run
+`echo`, `mkdir` (but for the copilot form above), `rm`, no pipe, no
+redirection, no `&&` or `;`, no quotes, no other `rocq` option, and no
+`coqc`, `coqtop`, `make`, `dune` or `rocq makefile`. List, read, create and edit files with the file tools. Run
 each command exactly as listed, without `2>&1` or `| tail`: its whole output
 comes back to you anyway.
 
@@ -117,7 +121,7 @@ a build prints too much, build one module or check one file instead. Keep
 no notes outside the stage.
 
 To list the dot files of the stage, use the patterns `.refs/*` and
-`.claude/**` (or `.opencode/**`): a pattern such as `.*` cannot be read by
+`.claude/**` (or `.opencode/**`, or `.github/**`): a pattern such as `.*` cannot be read by
 the record and leaves the session unverified. No `Load`, `Redirect`,
 `Print Universes` to a file, `Extraction` of any form or `Declare ML
 Module` in any file: each reads or writes a file the record does not name,
@@ -134,11 +138,13 @@ axioms) are not allowed here unless `IDEALIZATIONS.md` names them.
 Write files with the file tools. Use the shell only for the commands above.
 
 Do not write to `.prompt.md`, `.refs/`, `.claude/`, `.opencode/`,
-`.mcp.json`, `opencode.json` or `.exit`: they belong to the launch, and
+`.github/`, `.mcp.json`, `opencode.json` or `.exit`: they belong to the launch, and
 writing one is recorded as a breach. Nowhere, at any depth, write a
 file or directory named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`,
 `GEMINI.md`, `opencode.json`, `opencode.jsonc`, `.mcp.json`, `.claude`,
-`.opencode` or `.agents`, in any case: a harness would load it as
+`.opencode`, `.agents`, `copilot-instructions.md`, `.github`, `.copilot`,
+`mcp-config.json`, `settings.local.json`, or a name ending in
+`.instructions.md`, in any case: a harness would load it as
 instructions for the next session, and it is recorded as a breach.
 
 You write under `model/` and `.tmp/`, and nowhere else: a file anywhere

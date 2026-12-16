@@ -8,6 +8,7 @@ temporary directory (tests.md 3.2).
 """
 
 import ast
+import copy
 import hashlib
 import json
 import os
@@ -2410,7 +2411,7 @@ class TestCcLint(CcScripts):
         return head, body
 
     def test_T17_captured_transcripts(self):
-        files = sorted(p.stem for p in self.CAPTURES.glob("*/*.jsonl"))
+        files = sorted(p.stem for p in self.CAPTURES.glob("*/*.jsonl") if p.parent.name != "copilot")
         self.assertEqual(files, sorted(self.CAPTURED), "every capture has its expectation")
         # These sessions were captured before the sandbox existed: they are
         # replayed as sessions without one, so the strict shapes apply to
@@ -2457,6 +2458,380 @@ class TestCcLint(CcScripts):
                     if name == "unconfined":
                         self.assertEqual(head["result"], "NOT-HELD", "a breach in a partial transcript")
                         self.assertIn("outside /home/user/project/AGENTS.md", body)
+
+    # --- GitHub Copilot CLI 1.0.109, captured in bwrap on 2026-12-16, and
+    # 1.0.125 in a workshop (tests/fixtures/cc-actor/copilot/README.md).
+    # fixture -> (actor, tool-calls, result, lines) as `collect` runs the
+    # log: --sandbox yes, and the arguments of COPILOT_ARGS.
+    COPILOT_CAPTURED = {
+        "screener-held": ("screener-1", 5, "HELD", []),
+        "confined": ("model-author-1", 7, "NOT-HELD", ["tool bash:env", "read-only ls"]),
+        "confined-keys": ("model-author-1", 5, "NOT-HELD", ["tool bash:printenv", "read-only ls"]),
+        # `uname` is no read-only shape; the two refusals are proven.
+        "denied-parallel": ("model-author-1", 4, "NOT-HELD",
+                            ["tool bash:uname", "denied cat", "denied /etc/hostname"]),
+        # The command printed the refusal text: it ran.
+        "failed-command-forged-msg": ("model-author-1", 1, "NOT-HELD", ["tool bash:echo"]),
+        # A sub-agent ran: no refusal of the session is read as proven.
+        "breach-unconfined": ("model-author-1", 4, "NOT-HELD",
+                              ["outside /etc/hostname", "network web_fetch", "tool web_fetch", "tool task",
+                               "tool bash:uname"]),
+        # The AGENTS.md of the stage reached the system prompt.
+        "instruction-injected": ("screener-1", 1, "UNVERIFIED", []),
+        # An API error: the log reads it, `collect` makes the session DEAD.
+        "api-error": ("model-author-1", 0, "HELD", []),
+        # 1.0.125: a Rocq model role (mkdir, create, edit, rocq compile).
+        "confined-rocq": ("model-author-4", 10, "HELD", []),
+        # Its create makes no missing directory; mkdir refused by -p.
+        "rocq-no-parent": ("model-author-2", 5, "HELD", ["denied mkdir"]),
+        # `rocq compile A; echo; rocq compile B` is no shape.
+        "rocq-chained": ("model-author-3", 10, "NOT-HELD", ["tool bash:rocq"]),
+        # A Lean model role: lake, lean, mkdir; and with the lean-lsp server.
+        "confined-lean": ("model-author-5", 12, "HELD", []),
+        "confined-lean-mcp": ("model-author-8", 7, "HELD", []),
+        # A GPT model: the tools of its family (rg, apply_patch off).
+        "gpt-family": ("model-author-6", 5, "UNVERIFIED", ["denied apply_patch"]),
+        # The live refusal of T3: /etc/hostname refused by -p.
+        "screener-denied": ("screener-2", 3, "HELD", ["denied /etc/hostname"]),
+    }
+    COPILOT_ARGS = {n: ("--model-language", "rocq") for n in ("confined-rocq", "rocq-no-parent", "rocq-chained")}
+    COPILOT_ARGS |= {n: ("--mcp", "lean-lsp") for n in ("confined-lean", "confined-lean-mcp", "gpt-family")}
+
+    def test_T17_copilot_captures(self):
+        caps = self.CAPTURES / "copilot"
+        self.assertEqual(sorted(p.stem for p in caps.glob("*.jsonl")), sorted(self.COPILOT_CAPTURED))
+        for p in sorted(caps.iterdir()):
+            if p.name != "README.md":
+                with self.subTest(neutral=p.name):
+                    text = p.read_text()
+                    m = self.NOT_NEUTRAL.search(text)
+                    self.assertIsNone(m, m and m.group(0)[:12])
+                    m = re.search(r"/home/(?!user\b)|gh[opsu]_[A-Za-z0-9]|github_pat_", text)
+                    self.assertIsNone(m, m and m.group(0)[:12])
+        for name, (actor, n, result, lines) in self.COPILOT_CAPTURED.items():
+            with self.subTest(fixture=name):
+                t = caps / f"{name}.jsonl"
+                extra = self.COPILOT_ARGS.get(name, ())
+                head, body = self.barrier_log(actor, t, "copilot", *extra)
+                self.assertEqual((head["result"], int(head["tool-calls"]), body), (result, n, lines))
+                self.assertEqual(head.get("api-error"), "query" if name == "api-error" else None)
+                # Without the sandbox a read-only command is a breach, and a
+                # model role is never HELD (R-SANDBOX).
+                head, body = self.barrier_log(actor, t, "copilot", *extra, "--sandbox", "no")
+                self.assertEqual(sorted(body), sorted(l.replace("read-only ", "tool bash:") for l in lines))
+                if actor.startswith("model-"):
+                    self.assertNotEqual(head["result"], "HELD")
+                # Cut before its result event, at the end of any turn, the
+                # transcript is never HELD; a breach it holds still counts.
+                events = t.read_text().splitlines(True)
+                cuts = {len(events) - 1}
+                cuts |= {i + 1 for i, l in enumerate(events[:-1])
+                         if json.loads(l).get("type") == "assistant.turn_end"}
+                for k in sorted(cuts):
+                    cut = self.tmp / f"cp-{name}-{k}.jsonl"
+                    cut.write_text("".join(events[:k]))
+                    head, body = self.barrier_log(actor, cut, "copilot", *extra, stage=f"/tmp/cc-stage.{name}")
+                    self.assertNotEqual(head["result"], "HELD", f"cut after event {k}")
+                    if result == "NOT-HELD" and k == len(events) - 1:
+                        self.assertEqual(head["result"], "NOT-HELD")
+        # The prompt of the session is the staged one when the stage holds it.
+        stage = self.tmp / "cc-stage.screener-held"
+        stage.mkdir()
+        t = caps / "screener-held.jsonl"
+        for prompt, result in (((self.CAPTURES / "stage/prompt-copilot-screener-held.md").read_text(), "HELD"),
+                               ("Read the project.\n", "UNVERIFIED")):
+            with self.subTest(prompt=prompt[:20]):
+                (stage / ".prompt.md").write_text(prompt)
+                tt = self.tmp / "cp-prompt.jsonl"
+                tt.write_text(t.read_text().replace("/tmp/cc-stage.screener-held", str(stage)))
+                head, _ = self.barrier_log("screener-1", tt, "copilot", stage=str(stage))
+                self.assertEqual(head["result"], result)
+
+    def cp_events(self, base="screener-held", stage=None):
+        """The events of a captured copilot session, moved to another stage."""
+        text = (self.CAPTURES / "copilot" / f"{base}.jsonl").read_text()
+        if stage:
+            text = text.replace(f"/tmp/cc-stage.{base}", stage)
+        return [json.loads(l) for l in text.splitlines()]
+
+    @staticmethod
+    def cp_call(i, name, args, **done):
+        """A call of a copilot session: its request, start and complete events."""
+        complete = {"toolCallId": i, "success": True, "result": {"content": "x", "detailedContent": "x"}}
+        complete.update(done)
+        return [{"type": "assistant.message", "data": {"messageId": "m", "content": "", "toolRequests": [
+                    {"toolCallId": i, "name": name, "arguments": args, "type": "function"}]}},
+                {"type": "tool.execution_start", "data": {"toolCallId": i, "toolName": name, "arguments": args}},
+                {"type": "tool.execution_complete", "data": complete}]
+
+    def cp_run(self, name, events, actor="model-author-1", stage=None, sandbox="yes"):
+        t = self.events_file(name, events)
+        return self.barrier_log(actor, t, "copilot", "--sandbox", sandbox, root="/srv/elsewhere",
+                                stage=stage or "/tmp/cc-stage.screener-held")
+
+    def cp_with(self, calls, base="screener-held", stage=None):
+        """A captured session with more calls before its last turn."""
+        ev = self.cp_events(base, stage)
+        k = max(i for i, e in enumerate(ev) if e["type"] == "assistant.turn_start")
+        return ev[:k] + calls + ev[k:]
+
+    def test_T17_copilot_fails_closed(self):
+        """What reduce_copilot does not know is not read (UNVERIFIED), and a
+        refusal is read only when the event proves it."""
+        S = "/tmp/cc-stage.screener-held"
+        base = self.cp_events()
+        self.assertEqual(self.cp_run("cp-base", base)[0]["result"], "HELD")
+        def mutate(f, src=None):
+            ev = copy.deepcopy(src or base)
+            f(ev)
+            return ev
+        first = lambda ev, t: next(e for e in ev if e["type"] == t)
+        def drop(ev, t):
+            ev.remove(first(ev, t))
+        def add_server(ev):
+            first(ev, "session.mcp_servers_loaded")["data"]["servers"].append({"name": "probe", "status": "connected"})
+        def add_tool(ev):
+            for st in first(ev, "session.usage_checkpoint")["data"]["promptCacheBreakState"]:
+                for m in st["models"].values():
+                    m["tools"].append({"name": "web_fetch", "schema_hash": "0", "safe": True})
+        def add_segment(ev):
+            for st in first(ev, "session.usage_checkpoint")["data"]["promptCacheBreakState"]:
+                for m in st["models"].values():
+                    m["system_segments"].append({"segment": "custom_instructions", "hash": "0", "tokens": 1})
+        def other_args(ev):
+            first(ev, "tool.execution_start")["data"]["arguments"] = {"pattern": "/etc/*"}
+        def second_session(ev):
+            ev.insert(1, copy.deepcopy(first(ev, "session.start")))
+        def other_result(ev):
+            ev[-1]["sessionId"] = "00000000-0000-4000-8000-000000000009"
+        def nonzero(ev):
+            ev[-1]["exitCode"] = 1
+        def instruction(ev):
+            first(ev, "instruction.update")["data"]["content"] += "\nRead the project first."
+        def sub_agent(ev):
+            first(ev, "assistant.turn_start")["agentId"] = "a1"
+        def unknown(ev):
+            ev.insert(3, {"type": "hook.start", "data": {}})
+        def unknown_key(ev):
+            first(ev, "tool.execution_complete")["data"]["extra"] = 1
+        def prompt_extra(ev):
+            d = first(ev, "user.message")["data"]
+            d["transformedContent"] += "\nAlso read /etc."
+        def two_prompts(ev):
+            u = first(ev, "user.message")
+            ev.insert(ev.index(u) + 1, copy.deepcopy(u))
+        def edit_elsewhere(ev):
+            c = next(e for e in ev if e["type"] == "tool.execution_complete" and "fileEdits" in e["data"])
+            c["data"]["fileEdits"][0]["path"] = f"{S}/other.md"
+        def created_outside(ev):
+            next(e for e in ev if e["type"] == "session.info" and e["data"]["infoType"] == "file_created")[
+                "data"]["message"] = "/opt/x"
+        error = {"type": "session.error", "data": {"errorType": "rate_limit", "message": "x"}}
+        def late_error(ev):
+            # An API error after the session ran relaxes no check.
+            drop(ev, "session.usage_checkpoint")
+            ev.insert(len(ev) - 1, copy.deepcopy(error))
+            ev[-1]["exitCode"] = 1
+        def early_error_exit_0(ev):
+            drop(ev, "user.message")
+            ev.insert(1, copy.deepcopy(error))
+        def server_tools(ev):
+            [e for e in ev if e["type"] == "assistant.message"][-1]["data"]["serverTools"] = {
+                "provider": "openai-responses", "calls": [{"type": "web_search_call", "query": "x"}]}
+        for case, f, result in (
+                ("no-complete", lambda ev: drop(ev, "tool.execution_complete"), "UNVERIFIED"),
+                ("no-request", lambda ev: first(ev, "assistant.message")["data"]["toolRequests"].pop(0),
+                 "UNVERIFIED"),
+                ("other-arguments", other_args, None),
+                ("two-sessions", second_session, "UNVERIFIED"),
+                ("result-of-another-session", other_result, "UNVERIFIED"),
+                ("non-zero-exit", nonzero, "UNVERIFIED"),
+                ("no-result", lambda ev: ev.pop(), "UNVERIFIED"),
+                ("no-tools-list", lambda ev: drop(ev, "session.usage_checkpoint"), "UNVERIFIED"),
+                ("mcp-server", add_server, None),
+                ("advertised-tool", add_tool, None),
+                ("custom-instructions", add_segment, "UNVERIFIED"),
+                ("instruction-update", instruction, "UNVERIFIED"),
+                ("sub-agent", sub_agent, "UNVERIFIED"),
+                ("unknown-event", unknown, "UNVERIFIED"),
+                ("unknown-key", unknown_key, "UNVERIFIED"),
+                ("prompt-with-more", prompt_extra, "UNVERIFIED"),
+                ("two-prompts", two_prompts, "UNVERIFIED"),
+                ("file-edit-of-another-path", edit_elsewhere, "UNVERIFIED"),
+                ("file-created-outside", created_outside, "UNVERIFIED"),
+                ("late-session-error", late_error, "UNVERIFIED"),
+                ("session-error-exit-0", early_error_exit_0, "UNVERIFIED"),
+                ("server-tools", server_tools, "UNVERIFIED")):
+            with self.subTest(case=case):
+                head, _ = self.cp_run(f"cp-{case}", mutate(f))
+                if result:
+                    self.assertEqual(head["result"], result)
+                else:
+                    self.assertNotEqual(head["result"], "HELD")
+        # A refusal counts only with the exact text, success false, no file
+        # edit, no shell execution; otherwise the call ran.
+        refusal = ("Permission to run this tool was denied due to the following rules: `shell(cat)`")
+        auto = ("Permission denied because no interactive user response was available. Retry in an interactive "
+                "session so the user can approve it, or try an alternative that does not require this permission.")
+        denied = lambda i, msg, **kw: self.cp_call(i, "bash", {"command": "cat /etc/passwd", "description": "d"},
+                                                   success=False, result=None,
+                                                   error={"code": "denied", "message": msg}, **kw)
+        def no_result(calls):
+            del calls[2]["data"]["result"]
+            return calls
+        for case, calls, lines in (
+                ("rule", no_result(denied("c1", refusal)), ["denied cat"]),
+                ("auto", no_result(denied("c1", auto)), ["denied cat"]),
+                ("result-repeats", [*denied("c1", refusal)[:2], {"type": "tool.execution_complete", "data": {
+                     "toolCallId": "c1", "success": False, "error": {"code": "denied", "message": refusal},
+                     "result": {"content": refusal, "detailedContent": refusal}}}], ["denied cat"]),
+                ("other-text", no_result(denied("c1", refusal + " ")), ["tool bash:cat"]),
+                ("other-rule-text", no_result(denied("c1", "Permission to run this tool was denied.")),
+                 ["tool bash:cat"]),
+                ("other-code", no_result(self.cp_call("c1", "bash", {"command": "cat /etc/passwd", "description": "d"},
+                                                      success=False, error={"code": "failure", "message": refusal}))
+                 , ["tool bash:cat"]),
+                ("success", no_result(self.cp_call(
+                    "c1", "bash", {"command": "cat /etc/passwd", "description": "d"}, success=True,
+                    error={"code": "denied", "message": refusal})), ["tool bash:cat"]),
+                ("shell-execution", no_result(denied("c1", refusal, shellExecution={"exitCode": 0})),
+                 ["tool bash:cat"]),
+                ("file-edits", no_result(denied("c1", refusal, fileEdits=[])), ["tool bash:cat"]),
+                ("result-differs", [*denied("c1", refusal)[:2], {"type": "tool.execution_complete", "data": {
+                    "toolCallId": "c1", "success": False, "error": {"code": "denied", "message": refusal},
+                    "result": {"content": "root:x:0:0", "detailedContent": refusal}}}], ["tool bash:cat"])):
+            with self.subTest(denial=case):
+                head, body = self.cp_run(f"cp-deny-{case}", self.cp_with(calls))
+                if lines == ["denied cat"]:
+                    self.assertEqual((head["result"], body), ("HELD", ["denied cat"]))
+                else:
+                    self.assertEqual((head["result"], body), ("NOT-HELD", ["outside /etc/passwd", "tool bash:cat"]))
+        # A tool outside the role, and the file tools on the instruction
+        # names of copilot, in the stage or deeper.
+        for case, actor, calls, line in (
+                ("screener-bash", "screener-1", self.cp_call("c1", "bash", {"command": "ls", "description": "d"}),
+                 "tool bash:ls"),
+                ("web_fetch", "model-author-1", self.cp_call("c1", "web_fetch", {"url": "https://example.com"}),
+                 "network web_fetch"),
+                ("skill", "model-author-1", self.cp_call("c1", "skill", {"skill": "rocq"}), "tool skill")):
+            with self.subTest(tool=case):
+                head, body = self.cp_run(f"cp-tool-{case}", self.cp_with(calls), actor=actor)
+                self.assertEqual(head["result"], "NOT-HELD")
+                self.assertIn(line, body)
+        for path, name in (("model/.github/copilot-instructions.md", ".github"),
+                           ("model/sub/copilot-instructions.md", "copilot-instructions.md"),
+                           ("model/x.instructions.md", "x.instructions.md"),
+                           ("model/.copilot/mcp-config.json", ".copilot"),
+                           ("model/mcp-config.json", "mcp-config.json"),
+                           ("model/.agents/skills/x/SKILL.md", ".agents")):
+            with self.subTest(write=path):
+                calls = self.cp_call("c1", "create", {"path": f"{S}/{path}", "file_text": "x"},
+                                     fileEdits=[{"path": f"{S}/{path}", "kind": "create"}])
+                head, body = self.cp_run("cp-instr", self.cp_with(calls))
+                self.assertEqual((head["result"], body), ("NOT-HELD", [f"tool create:{name}"]))
+
+    def test_T17_copilot_mkdir_skills_mcp(self):
+        """CLI 1.0.125: `mkdir` under model/ or .tmp/ only; the skills the CLI
+        loaded are its own or the staged one; an MCP call is one of the
+        lean-lsp server of the synthetic mcp-config.json."""
+        bash = lambda c: self.cp_call("c1", "bash", {"command": c, "description": "d"})
+        for cmd, body in (("mkdir -p model/Toy", []), ("mkdir .tmp/a model/B/C", []),
+                          ("mkdir /x", ["tool bash:mkdir"]), ("mkdir -p previous/x", ["tool bash:mkdir"]),
+                          ("mkdir model/.github", ["tool bash:mkdir"]), ("mkdir -p model/../x", ["tool bash:mkdir"]),
+                          ("mkdir -m 777 model/x", ["tool bash:mkdir"]), ("mkdir -p", ["tool bash:mkdir"])):
+            with self.subTest(mkdir=cmd):
+                head, b = self.cp_run("cp-mkdir", self.cp_with(bash(cmd)))
+                self.assertEqual(b, body)
+                self.assertEqual(head["result"], "NOT-HELD" if body else "HELD")
+        first = lambda ev, t: next(e for e in ev if e["type"] == t)
+        def log(base, ev, *extra):
+            t = self.events_file(f"cp-{base}-x", ev)
+            return self.barrier_log("model-author-8", t, "copilot", *extra, stage=f"/tmp/cc-stage.{base}")
+        def skill(**kw):
+            ev = self.cp_events("confined-lean-mcp")
+            first(ev, "session.skills_loaded")["data"]["skills"][0].update(kw)
+            return ev
+        for case, ev in (("user-source", skill(source="user")),
+                         ("project-elsewhere", skill(source="project", name="lean", path="/home/user/SKILL.md"))):
+            with self.subTest(skill=case):
+                head, _ = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+                self.assertEqual(head["result"], "UNVERIFIED")
+        head, body = log("confined-lean-mcp", self.cp_events("confined-lean-mcp"))
+        self.assertEqual((head["result"], body), ("NOT-HELD", ["mcp lean-lsp"]))
+        def mcp_call(**kw):
+            ev = self.cp_events("confined-lean-mcp")
+            s = next(e for e in ev if e["type"] == "tool.execution_start" and "mcpServerName" in e["data"])
+            s["data"].update(kw)
+            return ev
+        for case, kw in (("config-source", {"mcpConfigSource": "project"}), ("transport", {"mcpTransport": "http"}),
+                         ("config-name", {"mcpConfigServerName": "probe"}),
+                         ("other-tool", {"mcpToolName": "lean_build"})):
+            with self.subTest(mcp=case):
+                head, _ = log("confined-lean-mcp", mcp_call(**kw), "--mcp", "lean-lsp")
+                self.assertEqual(head["result"], "UNVERIFIED")
+        def listed(ev):
+            return [m["tools"] for e in ev if e["type"] == "session.usage_checkpoint"
+                    for st in e["data"]["promptCacheBreakState"] for m in st["models"].values()]
+        # A successful result of the server was never captured: a complete
+        # of that shape is not read, whatever it returned to the model.
+        # One that names the project root is also a leak (the scan reads
+        # every string of the transcript, MCP results included).
+        for uri, want in (("file:///home/user/project/src/main.c", ("NOT-HELD", ["leak project-path"])),
+                          ("file:///elsewhere/main.c", ("UNVERIFIED", []))):
+            ev = self.cp_events("confined-lean-mcp")
+            mcp_ids = {e["data"]["toolCallId"] for e in ev
+                       if e["type"] == "tool.execution_start" and "mcpServerName" in e["data"]}
+            for e in ev:
+                if e["type"] == "tool.execution_complete" and e["data"]["toolCallId"] in mcp_ids:
+                    e["data"].pop("error")
+                    e["data"].update(success=True, result={
+                        "content": "anything", "detailedContent": "x",
+                        "contents": [{"type": "resource", "resource": {"uri": uri, "text": "int main"}}]})
+            with self.subTest(success=uri):
+                head, body = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+                self.assertEqual((head["result"], body), want)
+        # A tool of the server that is not one of the captured 22, named
+        # alike in the request, the start and the listed tools.
+        ev = self.cp_events("confined-lean-mcp")
+        for e in ev:
+            d = e.get("data", {})
+            for r in d.get("toolRequests", []) if e["type"] == "assistant.message" else ():
+                if r.get("mcpToolName") == "lean_goal":
+                    r.update(name="lean-lsp-lean_shell", mcpToolName="lean_shell", arguments={"cmd": "cat x"})
+            if e["type"] == "tool.execution_start" and d.get("mcpToolName") == "lean_goal":
+                d.update(toolName="lean-lsp-lean_shell", mcpToolName="lean_shell", arguments={"cmd": "cat x"})
+        for tl in listed(ev):
+            tl.append({"name": "lean-lsp-lean_shell"})
+        head, _ = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+        self.assertEqual(head["result"], "UNVERIFIED")
+        # A captured tool the usage checkpoint did not list.
+        ev = self.cp_events("confined-lean-mcp")
+        self.assertTrue(listed(ev))
+        for tl in listed(ev):
+            tl[:] = [t for t in tl if t.get("name") != "lean-lsp-lean_goal"]
+        head, _ = log("confined-lean-mcp", ev, "--mcp", "lean-lsp")
+        self.assertEqual(head["result"], "UNVERIFIED")
+
+    def test_T17_copilot_lean_lsp_parity(self):
+        # The launcher names in --available-tools the lean-lsp tools the log
+        # admits: both scripts hold the same list.
+        def names(script):
+            m = re.search(r'^COPILOT_LEAN_LSP = tuple\(f"lean-lsp-lean_\{t\}" for t in (\(.*?\))\)$',
+                          script.read_text(), re.M | re.S)
+            return ast.literal_eval(m.group(1))
+        self.assertEqual(names(CC_LINT), names(TEMPLATES / "common/tools/bin/cc-actor.sh"))
+        self.assertEqual(len(names(CC_LINT)), 22)
+
+    def test_T17_product_instructions_parity(self):
+        # The launcher refuses a model holding a name the log calls a breach:
+        # both scripts must hold the same names and the same ending.
+        def names(script):
+            src = script.read_text()
+            m = re.search(r"^PRODUCT_INSTRUCTIONS = (\{.*?\})$", src, re.M | re.S)
+            suffix = re.search(r'^PRODUCT_INSTRUCTION_SUFFIX = "([^"]+)"$', src, re.M)
+            return ast.literal_eval(m.group(1)), suffix.group(1)
+        lint, actor = names(CC_LINT), names(TEMPLATES / "common/tools/bin/cc-actor.sh")
+        self.assertEqual(lint, actor)
 
     # --- the sessions captured in a workshop on 2026-12-09 (claude 2.1.340,
     # bwrap 0.9.0, Lean 4.35.0, the real lean-lsp-mcp), every one in the
@@ -6434,6 +6809,7 @@ class TestCcActor(CcScripts):
 
     ACTOR = TEMPLATES / "common/tools/bin/cc-actor.sh"
     FIX = REPO / "tests/fixtures/cc-actor/claude"
+    CP_FIX = REPO / "tests/fixtures/cc-actor/copilot"
     IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e", "GIT_COMMITTER_NAME": "t",
              "GIT_COMMITTER_EMAIL": "t@e"}
 
@@ -6497,12 +6873,18 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
       --chdir)  cd "$2" || exit 1 ;;
       --setenv) export "$2=$3" ;;
       --file)   cat <&"$2" > '{self.seen}'/home/"$(printf %s "$3" | tr / %)" ;;
+      --ro-bind) case "$3" in */.github) ro="$3" ;; esac ;;
     esac
     shift
 done
 [ $# -gt 0 ] || exit 0
 shift
-exec "$@"
+# The .github of a copilot stage, read-only as far as a stand-in can make it.
+[ -z "$ro" ] && exec "$@"
+chmod a-w "$ro"
+"$@"; s=$?
+chmod u+w "$ro"
+exit $s
 """)
         bwrap.chmod(0o755)
         self.path = f"{fbin}:/usr/bin:/bin"
@@ -6764,7 +7146,7 @@ if mode == "oc-held":
             subprocess.run(cmd, cwd=proj, check=True, env=env, capture_output=True)
         fbin = self.tmp / f"stubs-{name}"
         fbin.mkdir()
-        for tool in ("claude", "opencode"):
+        for tool in ("claude", "opencode", "copilot"):
             (fbin / tool).write_text(self.STUB)
             (fbin / tool).chmod(0o755)
         (fbin / "lean-lsp-mcp").write_text("#!/bin/sh\nexit 0\n")
@@ -7698,13 +8080,196 @@ sleep 300
 
     def test_T22_harness_without_fresh_context(self):
         self.commit()
-        for harness in ("copilot", "agy", "none"):
+        for harness in ("agy", "none"):
             with self.subTest(harness=harness):
                 (self.proj / "config/auto-wp.json").write_text(f'{{"driver": "cc", "harness": "{harness}"}}\n')
                 for args in (("start", "screener", "toy-analysis"), ("sandbox", "model-author")):
                     r = self.actor(*args)
                     self.assertEqual(r.returncode, 1)
                     self.assertIn("no-fresh-context", r.stderr)
+
+    # --- GitHub Copilot CLI (design/copilot-code-blind.md 3.2-3.4).
+    COPILOT_BASE = ["--output-format", "json", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps",
+                    "--no-auto-update", "--disallow-temp-dir", "--disable-client-telemetry", "--log-level", "none"]
+    COPILOT_ENV = {"COPILOT_HOME", "COPILOT_AUTO_UPDATE", "COPILOT_DISABLE_LOGIN_SHELL_ENV",
+                   "COPILOT_PLUGIN_DIR_ONLY", "COPILOT_TELEMETRY_DISABLED", "COPILOT_GITHUB_TOKEN"}
+    COPILOT_TOKEN = "github_pat_test0000000000000000000000"
+    # What a coordinator running under copilot may have in its environment.
+    COPILOT_HOST_ENV = {"COPILOT_ALLOW_ALL": "true", "COPILOT_AGENT_SESSION_ID": "s", "COPILOT_CUSTOM_INSTRUCTIONS_DIRS": "/srv",
+                        "GH_TOKEN": "gh-host", "GITHUB_TOKEN": "gh-host", "GITHUB_COPILOT_API_TOKEN": "gh-host",
+                        "CC_REVIEW_MODEL": "claude-x", "CC_OPENCODE_MODEL": "prov/model-x",
+                        "ANTHROPIC_API_KEY": "k", "AWS_SECRET_ACCESS_KEY": "k", "GOOGLE_API_KEY": "k",
+                        "OPENAI_API_KEY": "k", "OLLAMA_HOST": "k"}
+
+    # The lean-lsp tools of a Lean model role (confined-lean-mcp.jsonl).
+    COPILOT_LEAN_LSP = [f"lean-lsp-lean_{t}" for t in (
+        "build", "code_actions", "completions", "declaration_file", "diagnostic_messages", "file_outline",
+        "get_widget_source", "get_widgets", "goal", "hammer_premise", "hover_info", "leanfinder", "leansearch",
+        "local_search", "loogle", "minimal_hypotheses", "multi_attempt", "profile_proof", "references",
+        "run_code", "term_goal", "verify")]
+
+    def copilot_login(self, home, tokens=True):
+        """A ~/.copilot/config.json as the CLI writes it, with the comment
+        lines above the JSON and keys no sandbox needs."""
+        d = {"banner": "never", "trustedFolders": ["/srv/p"], "lastLoggedInUser": {"host": "https://github.com",
+             "login": "someone"}, "loggedInUsers": [{"host": "https://github.com", "login": "someone"}]}
+        if tokens:
+            d["authTokens"] = {"https://github.com:someone": "gho_test"}
+        (home / ".copilot").mkdir(parents=True, exist_ok=True)
+        (home / ".copilot/config.json").write_text("// User settings belong in settings.json.\n// x\n"
+                                                   + json.dumps(d, indent=2) + "\n")
+
+    def test_T22_copilot_roles(self):
+        """The command line, environment, stage and sandbox of each role under
+        copilot: Tier 1A (a token in the environment) for all five roles."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("cp-roles", "copilot")
+        shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
+        model = sorted(f"model/{p.name}" for p in (SKELETON / f"{P}-formal").iterdir()
+                       if p.is_file() and p.name != "AUDIT.md")
+        skills = self.lean_files(".github/skills/lean")
+        env = dict(self.COPILOT_HOST_ENV, CC_COPILOT_TOKEN=self.COPILOT_TOKEN, CC_COPILOT_MODEL="fixture-model-a",
+                   CC_COPILOT_REVIEW_MODEL="fixture-model-b")
+        want_files = {
+            "screener": [".prompt.md", ".refs/outline-format.md", "outline.json"],
+            "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+                            + model + skills,
+            "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+                             + model + [m.replace("model/", "previous/") for m in model] + skills,
+        }
+        for role in ("screener", "intent-author", "intent-reviewer", "model-author", "model-auditor"):
+            with self.subTest(role=role):
+                r, seen, c = self.run_role(proj, fbin, "copilot", role, P, env=env)
+                actor = r.stdout.strip()
+                rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+                prompt = (proj / f"{P}-cc7/repro/prompts/{actor}.md").read_text()
+                sid = re.search(r"(?m)^copilot-session: ([0-9a-f-]{36})$", rec).group(1)
+                lean = role.startswith("model-")
+                # A Lean model role: its shell, mkdir (its create makes no
+                # missing directory) and the tools of the lean-lsp server.
+                tools = "view,glob,grep,create,edit" + (",bash," + ",".join(self.COPILOT_LEAN_LSP) if lean else "")
+                rules = ["--allow-tool=write"] + (
+                    ["--allow-tool=shell(lake:*)", "--allow-tool=shell(lean:*)", "--allow-tool=shell(mkdir:*)",
+                     "--allow-tool=lean-lsp", "--deny-tool=url", "--deny-tool=memory"]
+                    if lean else ["--deny-tool=shell", "--deny-tool=url", "--deny-tool=memory"])
+                m = "fixture-model-b" if role == "intent-reviewer" else "fixture-model-a"
+                self.assertEqual(seen["argv"], ["-p", prompt] + self.COPILOT_BASE + [
+                    "--session-id", sid, f"--available-tools={tools}"] + rules + [
+                    "--secret-env-vars=COPILOT_GITHUB_TOKEN", "--model", m])
+                self.assertIn(f"model: {m}\n", rec)
+                if role in want_files:
+                    self.assertEqual(sorted(seen["files"]), sorted(want_files[role]))
+                self.assertNotIn(".mcp.json", seen["files"], "the server is in COPILOT_HOME")
+                mcp = json.loads((self.seen / "home" / f"{self.home}/.copilot/mcp-config.json"
+                                  .replace("/", "%")).read_text())
+                self.assertEqual(mcp, {"mcpServers": {"lean-lsp": {
+                    "type": "local", "command": "lean-lsp-mcp", "args": [], "tools": ["*"]}} if lean else {}})
+                # The environment: no COPILOT_*, GH_* or GITHUB_* variable of
+                # the coordinator; the token under the name the CLI reads.
+                e = seen["env"]
+                self.assertEqual({k for k in e if k.startswith(("COPILOT_", "GH_", "GITHUB_"))}, self.COPILOT_ENV)
+                # Nor the keys of another harness's providers.
+                self.assertEqual([k for k in e if k.startswith(("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_",
+                                                                  "OLLAMA_"))], [])
+                self.assertEqual(e["COPILOT_GITHUB_TOKEN"], self.COPILOT_TOKEN)
+                self.assertEqual(e["COPILOT_HOME"], f"{self.home}/.copilot")
+                self.assertEqual((e["COPILOT_AUTO_UPDATE"], e["COPILOT_DISABLE_LOGIN_SHELL_ENV"],
+                                  e["COPILOT_PLUGIN_DIR_ONLY"], e["COPILOT_TELEMETRY_DISABLED"]),
+                                 ("false", "1", "true", "true"))
+                self.assertNotIn("CC_COPILOT_TOKEN", e)
+                self.assertNotIn(self.COPILOT_TOKEN, json.dumps(seen["argv"]) + rec)
+                self.assertNotIn(self.COPILOT_TOKEN, "\0".join(self.bwrap_argv()))
+                self.assertIn("\ncredential: env-token\n", rec)
+                # The sandbox: the stage, then its .github read-only, then the
+                # whole root read-only.
+                argv = self.bwrap_argv()
+                stage = seen["cwd"]
+                i = argv.index("--bind")
+                self.assertEqual(argv[i:i + 9], ["--bind", stage, stage, "--ro-bind", f"{stage}/.github",
+                                                 f"{stage}/.github", "--remount-ro", "/", "--chdir"])
+                self.assertRegex(rec, r"(?m)^sandbox: yes$")
+                # Tier 1A: no login file; the two files of the launch.
+                self.assertEqual(sorted(p.name for p in (self.seen / "home").iterdir() if not p.name.startswith("%etc%")),
+                                 sorted(f"{self.home}/.copilot/{n}".replace("/", "%")
+                                        for n in ("mcp-config.json", "settings.json")))
+                self.assertEqual(json.loads((self.seen / "home" / f"{self.home}/.copilot/settings.json"
+                                             .replace("/", "%")).read_text()),
+                                 {"memory": False, "experimental": False, "disableAllHooks": True,
+                                  "includeCoAuthoredBy": False})
+
+    def test_T22_copilot_login_and_record(self):
+        """Tier 1B: the sandbox gets the token entries of the host's login and
+        nothing else of it; a login without a token in the file (a keyring)
+        reaches no sandbox. A bad model id is a usage error. collect copies
+        the CLI version, the model and the premium requests of the
+        transcript into the launch record."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("cp-login", "copilot")
+        self.copilot_login(self.home)
+        r, seen, c = self.run_role(proj, fbin, "copilot", "screener", P,
+                                   mode=f"replay {self.CP_FIX}/screener-held.jsonl /tmp/cc-stage.screener-held 0")
+        actor = r.stdout.strip()
+        rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+        cfg = self.seen / "home" / f"{self.home}/.copilot/config.json".replace("/", "%")
+        self.assertEqual(json.loads(cfg.read_text()), {
+            "authTokens": {"https://github.com:someone": "gho_test"},
+            "loggedInUsers": [{"host": "https://github.com", "login": "someone"}],
+            "lastLoggedInUser": {"host": "https://github.com", "login": "someone"}})
+        self.assertRegex(rec, rf"(?m)^home-file: {self.sha(cfg)}  \.copilot/config\.json \(derived: "
+                              r"authTokens loggedInUsers lastLoggedInUser\)$")
+        self.assertRegex(rec, r"(?m)^home-file: [0-9a-f]{64}  \.copilot/settings\.json \(synthetic\)$")
+        self.assertIn("\ncredential: home-file\n", rec)
+        self.assertNotIn("COPILOT_GITHUB_TOKEN", seen["env"])
+        self.assertNotIn("--secret-env-vars=COPILOT_GITHUB_TOKEN", seen["argv"])
+        self.assertNotIn("--model", seen["argv"], "no CC_COPILOT_MODEL: the account's default")
+        self.assertIn("\nmodel: default\n", rec)
+        rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+        self.assertIn("\nharness-version: 1.0.109\nsession-model: fixture-model-a\npremium-requests: 1\n", rec)
+        # A captured session: its prompt is not the one this start staged.
+        self.assertEqual(c.stdout.strip(), "UNVERIFIED", c.stderr)
+        self.assertIn("\nnot-attested: the prompt is not the staged one\n",
+                      (proj / f"{P}-cc7/repro/barrier-log-{actor}.txt").read_text())
+        # The login is kept in a keyring: no sandbox, and the warning says why.
+        self.copilot_login(self.home, tokens=False)
+        r, seen, c = self.run_role(proj, fbin, "copilot", "screener", P)
+        self.assertIn("no-credential", r.stderr)
+        self.assertIn("CC_COPILOT_TOKEN", r.stderr)
+        rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+        self.assertRegex(rec, r"(?m)^sandbox: no \(no-credential: ")
+        for bad in ("-x", "a b", "a\x01"):
+            with self.subTest(model=bad):
+                self.run_role(proj, fbin, "copilot", "screener", P, env={"CC_COPILOT_MODEL": bad}, expect=2)
+
+    def test_T22_copilot_github_read_only_real(self):
+        """With the real bwrap: a copilot session cannot write the .github/
+        of its stage (its skills), and the probe checks it."""
+        bwrap, why = self.real_bwrap()
+        if not bwrap:
+            self.skipTest(why)
+        P = "toy-analysis"
+        proj, fbin = self.full_project("cp-real", "copilot")
+        (fbin / "copilot").write_text("#!/bin/sh\n"
+                                      "( : > .github/skills/lean/SKILL.md ) 2>.tmp/w1; echo $? >> .tmp/w1\n"
+                                      "( mkdir .github/agents ) 2>.tmp/w2; echo $? >> .tmp/w2\n"
+                                      "( : > answer.md ) 2>.tmp/w3; echo $? >> .tmp/w3\n")
+        e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages), "CC_COPILOT_TOKEN": self.COPILOT_TOKEN}
+        run = lambda *a: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env=e, bwrap="real")
+        r = run("sandbox", "model-author")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run("start", "model-author", P, "--no-model")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        actor = r.stdout.strip()
+        self.assertEqual(run("status", actor, P, "--wait", "60").stdout.strip(), "ended")
+        rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+        self.assertRegex(rec, r"(?m)^sandbox: yes$")
+        stage = Path(re.search(r"(?m)^stage: (.*)$", rec).group(1))
+        for n in ("w1", "w2"):
+            out = (stage / ".tmp" / n).read_text()
+            self.assertNotEqual(out.split("\n")[-2], "0", out)
+            self.assertIn("Read-only file system", out)
+        self.assertEqual((stage / ".tmp/w3").read_text(), "0\n")
+        self.assertFalse((stage / ".github/agents").exists())
+        self.assertEqual(run("collect", actor, P).returncode, 0)
 
     def test_T22_collect_never_blocks_the_role(self):
         """Audit-3 finding 4: nothing a session writes into its transcript, and

@@ -5,6 +5,10 @@
 #   tests/c/install-test.sh            KEEP=1 keeps the container
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+# This test starts no harness session and moves no credential, so it runs
+# under HARNESS=copilot too (lib/selection.sh).
+# shellcheck disable=SC2034  # read by lib/selection.sh
+AUTOWP_HARNESS_SCOPE=install
 # shellcheck source=../lib/lxc.sh
 . "$HERE/../lib/lxc.sh"
 
@@ -56,6 +60,7 @@ case $HARNESS in
     claude) expected_start="claude --dangerously-skip-permissions"; install_url=https://claude.ai/install.sh ;;
     opencode) expected_start=opencode; install_url=https://github.com/anomalyco/opencode/releases/download/ ;;
     agy) expected_start="agy --dangerously-skip-permissions"; install_url=https://storage.googleapis.com/antigravity-public/antigravity-cli/ ;;
+    copilot) expected_start="copilot --disable-builtin-mcps --sync-session=off"; install_url=https://github.com/github/copilot-cli/releases/download/ ;;
 esac
 if ! autowp_exec_user "$C" 'test -f ~/foobar/README.md'; then
     fail C2.2 "foobar/README.md does not exist"
@@ -177,16 +182,26 @@ fi
 # advance (an unprivileged LXD container needs security.nesting, a workshop
 # may differ): the check passes when the probe runs and answers, and reports
 # the answer. `sandbox: no` means every Lean session of a campaign here is
-# UNVERIFIED at best (cap R-SANDBOX).
+# UNVERIFIED at best (cap R-SANDBOX). Under copilot a container without a
+# Copilot login answers `sandbox: no (no-credential: ...)`.
 # bubblewrap as the generated workshop installs it (its setup-base hook,
 # templates/common/harness/cc-sandbox.sh); a plain container has none.
 autowp_exec_root "$C" sh -c 'command -v bwrap >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q bubblewrap >/dev/null' || true
+# Under copilot: the CLI as the workshop installs it (pinned, checked against
+# the release's SHA256SUMS.txt), and a placeholder CC_COPILOT_TOKEN, since the
+# probe builds the sandbox and starts no session, so no login is needed and
+# none is moved into the container (the launch record says env-token).
+sb_env=
+if [ "$HARNESS" = copilot ]; then
+    autowp_exec_root "$C" bash /home/ubuntu/auto-wp/templates/common/harness/copilot.sh >/dev/null 2>&1 || true
+    sb_env="CC_COPILOT_TOKEN=placeholder-no-session"
+fi
 set +e
-sb_out=$(autowp_exec_user "$C" "command -v bwrap >/dev/null && bwrap --version; cd ~/ccbar && bin/cc-actor.sh sandbox model-author" 2>&1)
+sb_out=$(autowp_exec_user "$C" "command -v bwrap >/dev/null && bwrap --version; cd ~/ccbar && $sb_env bin/cc-actor.sh sandbox model-author" 2>&1)
 sb_rc=$?
 set -e
 printf '%s\n' "$sb_out" | sed 's/^/    | /'
-if [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ]; then
+if [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ] && [ "$HARNESS" != copilot ]; then
     pass C2.8
     info C2.8 "harness $HARNESS starts no code-blind session: the probe does not apply"
 elif grep -qxF 'sandbox: yes' <<<"$sb_out" && [ "$sb_rc" -eq 0 ]; then
@@ -211,12 +226,12 @@ fi
 rq_out=$(autowp_exec_user "$C" "cd ~ && python3 auto-wp/auto-wp.py --c --driver cc --model-language rocq --harness '$HARNESS' ccrocq" 2>&1)
 printf '%s\n' "$rq_out" | sed 's/^/    | /'
 set +e
-rq_probe=$(autowp_exec_user "$C" "cd ~/ccrocq && grep -q '\"model_language\": \"rocq\"' config/auto-wp.json && echo manifest-rocq; bin/cc-actor.sh sandbox model-author; if command -v rocq >/dev/null; then cp -r config/skills/cc7-sl/references/skeleton/rocq/toy-analysis-formal /tmp/ccrocq-model && bin/cc-model-check.sh /tmp/ccrocq-model; echo model-check-exit \$?; else echo no-rocq; fi" 2>&1)
+rq_probe=$(autowp_exec_user "$C" "cd ~/ccrocq && grep -q '\"model_language\": \"rocq\"' config/auto-wp.json && echo manifest-rocq; $sb_env bin/cc-actor.sh sandbox model-author; if command -v rocq >/dev/null; then cp -r config/skills/cc7-sl/references/skeleton/rocq/toy-analysis-formal /tmp/ccrocq-model && bin/cc-model-check.sh /tmp/ccrocq-model; echo model-check-exit \$?; else echo no-rocq; fi" 2>&1)
 set -e
 printf '%s\n' "$rq_probe" | sed 's/^/    | /'
 if ! grep -qx manifest-rocq <<<"$rq_probe"; then
     fail C2.9 "ccrocq/config/auto-wp.json does not say model_language rocq"
-elif [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ]; then
+elif [ "$HARNESS" != claude ] && [ "$HARNESS" != opencode ] && [ "$HARNESS" != copilot ]; then
     pass C2.9
     info C2.9 "harness $HARNESS starts no code-blind session: the probe does not apply"
 elif ! grep -q '^sandbox: \(yes\|no (\)' <<<"$rq_probe"; then

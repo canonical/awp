@@ -18,6 +18,7 @@
 #                       exported as GEMINI_API_KEY, same mode
 #   ACCEPT_TOKEN_EXPIRY=1  accept an unknown token lifetime (acceptance.sh)
 
+AUTOWP_HARNESS_SCOPE=
 # shellcheck source=selection.sh
 . "$(dirname "${BASH_SOURCE[0]}")/selection.sh"
 
