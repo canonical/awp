@@ -236,7 +236,7 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
 1. The coordinator extracts the function list **mechanically**, not through Author A: the names of
    the functions defined in files under the scope, `sort -u`, one per line, in
    `PREFIX-cc7/repro/functions.txt`, for example
-   `ctags -x --languages=C --map-C=+.h --kinds-C=f -R DIR/<subdir> | awk '{print $1}' | LC_ALL=C sort -u`.
+   `ctags -x --languages=C --map-C=+.h --kinds-C=f -R DIR/<subdir> | awk '{print $(1)}' | LC_ALL=C sort -u`.
    `--languages=C` keeps other parsers out (without it `-R` also lists Kconfig symbols as tags), and
    `--map-C=+.h` reads headers as C, which Universal Ctags otherwise maps to C++, so that functions
    defined in headers (`static inline`) are listed. That command needs Universal

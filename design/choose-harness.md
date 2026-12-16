@@ -53,11 +53,17 @@ P3–P5 campaign work are pending. `HARNESS_CREDENTIAL=persisted` also fails
 closed until Route A is selected and verified. See the partial evidence record in
 [`choose-harness-copilot-spike.md`](reviews/choose-harness-copilot-spike.md).
 Spike step 2 (§5) is answered for the typed form, verified on 2026-12-15 with
-Copilot CLI 1.0.109: typing `/time-loop <dir> N` loads the `time-loop`
-**skill** (it hides the same-named `.claude/commands/time-loop.md`), and the
-text after the name reaches the model. The skill therefore parses those
-arguments itself and runs a supervised, in-session campaign with the
-verifier inline; the heartbeat and delegation stay gated.
+Copilot CLI 1.0.109 and 1.0.127 in the interactive TUI: typing `/time-loop <dir> N`
+loads the `time-loop` **skill** (it hides the same-named
+`.claude/commands/time-loop.md`). The user message becomes a notice that the
+skill was invoked; the arguments are substituted into the skill body
+(`$ARGUMENTS`, `$ARGUMENTS[0]`, and the positional `$0`, `$1`, …), or appended as
+an `ARGUMENTS:` line when the body has no placeholder. Any positional placeholder
+counts, so the awk `$1` of a skill took the arguments and garbled the command
+(prompt mode, `-p`, sends the raw text instead). The skills therefore carry
+one `$ARGUMENTS` near the top, write awk fields as `$(1)`, and a test forbids
+`$<digit>` in a `SKILL.md` or a command file. The campaign runs supervised, in
+the session, with the verifier inline; the heartbeat and delegation stay gated.
 
 Facts the repository cannot show are marked **unverified**, or cite the page
 or command they come from. The Copilot CLI facts come from its documentation

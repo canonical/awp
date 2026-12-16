@@ -123,6 +123,20 @@ class TestTemplates(unittest.TestCase):
                 self.assertTrue(1 <= len(data["description"]) <= 1024)
         self.assertEqual(list(TEMPLATES.glob("**/.github/hooks")), [])
 
+    def test_copilot_slash_arguments(self):
+        """A slash invocation in the Copilot CLI replaces `$0`, `$1`, ... in a
+        SKILL.md or a command file it loads as a skill, and then omits the
+        arguments; the time-loop skills take them from one `$ARGUMENTS`."""
+        paths = [*TEMPLATES.glob("*/skills/*/SKILL.md"), *TEMPLATES.glob("*/commands/*.md")]
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertNotRegex(path.read_text(), r"\$\d", "write awk fields as $(1)")
+        for language in ("c", "rust"):
+            text = (TEMPLATES / language / "skills/time-loop/SKILL.md").read_text()
+            self.assertEqual(text.count("$ARGUMENTS"), 1, language)
+            self.assertIn("**[$ARGUMENTS]**", text)
+
     def test_frama_c_patch_tracking(self):
         """Every patch has a row with the upstream columns and a draft report
         (design/frama-c-upstream/); the SDK workflow ignores notes."""

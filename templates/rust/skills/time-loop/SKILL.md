@@ -26,13 +26,16 @@ an exemption, and burning the clock — on one hard function, or on idle cycles.
 It is the Rust port of the C `time-loop` (Frama-C/WP). The cycle, the state file, the heartbeat
 and the report are the same; the verifier, the residue classes and the oracles are Creusot's.
 
-**Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill either through
-`config/commands/time-loop.md` (Claude Code, OpenCode: the command parses `$ARGUMENTS`) or
-directly (GitHub Copilot CLI and Google Antigravity CLI, which load this skill under that name in
-place of the command, so there is no `$ARGUMENTS`). When loaded directly, the arguments are the
-text after `/time-loop` in the user's message: read `config/commands/time-loop.md` and apply its
-argument parsing to that text. Ask only for a positional that is really missing, never for one
-already given.
+**Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill in one of two ways.
+Under Claude Code and OpenCode, `config/commands/time-loop.md` parses the arguments, then loads
+this skill. The GitHub Copilot CLI and the Google Antigravity CLI load this skill directly for
+`/time-loop`, in place of the command. Copilot writes the typed arguments between these
+brackets: **[$ARGUMENTS]**. If the brackets hold text, that text IS the invocation's arguments:
+parse it with the rules of `config/commands/time-loop.md` (flags, `XXX`, `N`) and start; do not
+look for them in the user's message, which Copilot replaces with a notice that the skill was
+invoked. If the brackets are empty or still hold the placeholder, the arguments are the text
+after `/time-loop` in the user's message (Antigravity), or come from the command. Ask only for
+a positional that is really missing, never for one already given.
 
 ## The campaign driver
 
@@ -331,7 +334,7 @@ stop by not re-arming.
   study actor can be created, require an independently prepared code-blind risk report before
   reading source. Stop tool processes by recorded PID, never by name.
 - **Copilot (supervised only):** Entry point: `/time-loop XXX N` typed in the CLI, which loads
-  this skill with the arguments in the message ("Invocation and arguments" above). Do not stop to
+  this skill with the arguments in its brackets ("Invocation and arguments" above). Do not stop to
   ask which harness mode to use: state once that the session has no self-firing heartbeat, then
   start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated
   on the spike in the generator's `design/choose-harness.md`), so chain cycles within the turn
