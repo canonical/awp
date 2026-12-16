@@ -9,7 +9,7 @@
     set -o pipefail
     umask 022
     # renovate: datasource=github-releases depName=github/copilot-cli extractVersion=^v(?<version>.+)$
-    COPILOT_VERSION=1.0.125
+    COPILOT_VERSION=1.0.128
     export PATH="/usr/local/bin:$PATH"
     if ! command -v copilot >/dev/null; then
         unset GITHUB_TOKEN GH_TOKEN COPILOT_GITHUB_TOKEN
