@@ -191,6 +191,14 @@ under that version.
 
 ### Fixed
 
+- `cc` driver: a code-blind OpenCode session in the sandbox could not resolve
+  a model and died, because the derived credential database carried only the
+  five credential tables and not the model catalog. `opencode_credentials`
+  now also copies, from the `kv` table, the rows whose key has the
+  `models-dev:` prefix (the models.dev catalog OpenCode 2 resolves the bundled
+  `opencode/*` provider models from; found in the 2.5.1 schema, 2026-12-16).
+  `barrier.md` and `tests/test_templates.py` (T22) say so; the account's other
+  `kv` rows stay out.
 - Copilot, again: `/time-loop <dir> N` still asked for its arguments in the
   interactive CLI. The CLI substitutes the arguments into the skill body
   (`$ARGUMENTS`, and `$0`, `$1`, …), so the awk `$1` of the C skill took them

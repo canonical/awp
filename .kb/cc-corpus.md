@@ -201,7 +201,9 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
 - The `HOME` of the sandbox receives the login of the harness and nothing
   else: `.claude/.credentials.json`, and not even that when
   `CLAUDE_CODE_OAUTH_TOKEN` is set (below); for OpenCode 2 a database made on the
-  fly with the schema of the user's and the rows of five tables, because
+  fly with the schema of the user's, the rows of five tables, and from `kv`
+  the model-catalog rows (`OPENCODE_CATALOG`, the `models-dev:` keys a
+  session resolves the bundled `opencode/*` provider models from), because
   the user's `opencode.db` also holds every session of the account. Never
   bind or copy that database, `~/.claude.json`, `~/.claude/projects` or a
   settings file. A new harness version that needs one more file: find it
