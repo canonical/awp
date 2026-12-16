@@ -12,7 +12,7 @@ Back to the [README](../README.md).
 | `tests/` | Program, template, container and SDK tests ([`tests/README.md`](../tests/README.md)) |
 | `design/` | The specifications |
 | `docs/` | The user documentation linked from the README, with a [glossary](glossary.md) |
-| `bin/` | Maintainer scripts: download the SDKs a CI run built |
+| `bin/` | Maintainer scripts: download the SDKs a CI run built, and create the macOS Multipass VM (`create-multipass-instance.sh`) |
 | `examples/` | Reports of earlier campaigns (`rmf`, `fips`; `cc`: a snapshot of the AppArmor campaign, its README and Lean model), and `mini-c`: a five-minute walkthrough of one hand-written contract, its proof and two mutants that do not prove |
 
 ## `design/`, `specs/` and `cc-specs/`

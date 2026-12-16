@@ -693,6 +693,13 @@ not depend on the selection.
    values shown; no workshop of a generated project has been launched
    there yet.
 
+   `bin/create-multipass-instance.sh` of the auto-wp repository performs
+   item 1 (`multipass launch` with these sizes, then the LXD, Workshop and
+   poppler-utils commands below through cloud-init) and copies the repository
+   into the VM's `/home/ubuntu`, with a git identity taken from the host
+   (item 2's generate-in-the-VM path); it is design too, and the manual
+   commands stay documented here.
+
    1. *On the Mac*:
 
       ```
@@ -705,13 +712,16 @@ not depend on the selection.
       holds the VM's LXD storage pool for the workshop (the SDKs, the
       Frama-C sources and the project's builds), so it is the value to be
       generous with. *In the VM*, install LXD 6 (Ubuntu 24.04 images ship
-      LXD as a snap; Workshop needs 6.8 or later) and Workshop:
+      LXD as a snap; Workshop needs 6.8 or later), Workshop and poppler-utils
+      (`pdftotext`, which the `cc` driver's `cc-specs/import-cc-specs.py`
+      needs):
 
       ```
       sudo snap refresh lxd --channel=6/stable || sudo snap install lxd --channel=6/stable
       sudo lxd init --auto
       sudo usermod -aG lxd "$USER"
       sudo snap install --classic workshop
+      sudo apt-get update && sudo apt-get install -y poppler-utils
       ```
 
       then leave the VM shell and open it again, so the group change

@@ -55,6 +55,11 @@ opencode --dangerously-skip-permissions   # log in with /connect and choose a mo
 Then run a 96-hour campaign with `/time-loop gzip-1.15 96`. A campaign
 uses a model for as long as it runs: start with a few hours.
 
+On macOS, Workshop runs only inside an arm64 Ubuntu VM:
+`bin/create-multipass-instance.sh` creates it (Multipass, with LXD 6 and
+Workshop through cloud-init), then copy the project in — way B of the
+generated project's README. See [Platforms](docs/usage.md#platforms).
+
 ## Documentation
 
 - [docs/usage.md](docs/usage.md): costs, the full example, command line options, platforms, drivers

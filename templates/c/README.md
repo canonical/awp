@@ -121,6 +121,13 @@ Workshop in it, and follow A inside it.
 section is designed, not yet run. The arm64 SDKs are on the SDK Store
 (`latest/edge`, seen 2026-12-14) but have not been tested in a workshop.*
 
+The auto-wp repository's `bin/create-multipass-instance.sh` does step 1 for
+you (`multipass launch` with these sizes, then LXD 6, Workshop and
+poppler-utils through cloud-init; it puts your SSH public keys in the VM so
+`ssh ubuntu@<ip>` works when `multipass shell` does not, copies the auto-wp
+repository into the VM as `/home/ubuntu/awp`, ready to generate the project
+there, and sets a git identity from the host). The manual commands follow.
+
 **1. On the Mac:**
 
 ```
@@ -132,13 +139,15 @@ Smaller sizes have not been tried. The disk holds the VM's LXD storage pool
 for the workshop (the SDKs, the Frama-C sources, the builds of the code
 under study), so it is the value to be generous with. **In the VM**, install
 LXD 6 (Ubuntu 24.04 images ship LXD as a snap; Workshop needs 6.8 or
-later) and Workshop:
+later), Workshop and poppler-utils (`pdftotext`, for the `cc` driver's
+`cc-specs/import-cc-specs.py`):
 
 ```
 sudo snap refresh lxd --channel=6/stable || sudo snap install lxd --channel=6/stable
 sudo lxd init --auto
 sudo usermod -aG lxd "$USER"
 sudo snap install --classic workshop
+sudo apt-get update && sudo apt-get install -y poppler-utils
 ```
 
 then leave the VM shell and open it again, so the group change applies.

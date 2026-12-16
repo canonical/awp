@@ -147,7 +147,7 @@ Workshop runs on Linux only. What is tested where:
 |---|---|
 | amd64 Linux with snapd, LXD and Workshop | The tested route: the container tests and the campaigns run there, and the SDK Store has the amd64 SDKs (channel `latest/edge`). |
 | arm64 Linux | The four SDKs are built for arm64 in CI (`.github/workflows/sdks.yml`), and the SDK Store lists arm64 revisions on `latest/edge` for both bases (`sdk info <name> --arch arm64`, seen 2026-12-14). They have not been tested in an arm64 machine, and no generated project has been launched on one: treat arm64 as untested. [`sdks/README.md`](../sdks/README.md) ("arm64") says how they are built and what differs on arm64. |
-| macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)): designed, not yet run. Copy the project into the VM; do not use `multipass mount`. |
+| macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)): designed, not yet run. `bin/create-multipass-instance.sh` creates that VM — `multipass launch` with way B's sizes, then LXD 6 and Workshop through cloud-init. Copy the project into the VM; do not use `multipass mount`. |
 | Stock GitHub runners | The level-1 tests run on `ubuntu-24.04` and `ubuntu-26.04` (Python 3.10 and 3.12 on each); `ubuntu-24.04` runs the linters and the end-to-end job (`.github/workflows/e2e.yml`: a generated project proves a small C file with the stock Frama-C image, without LXD). The SDK workflow builds the SDKs there with LXD, on `ubuntu-24.04` and `ubuntu-24.04-arm`. |
 
 A generated project can also run in a plain LXD container, without
@@ -155,6 +155,35 @@ Workshop and the SDKs (way C of its README). There is no OCI image or
 devcontainer of the toolchain; `make e2e` (docker, podman or bubblewrap)
 runs one smoke proof without LXD, with the stock Frama-C, not the patched
 one of the campaigns.
+
+### macOS (Multipass)
+
+Workshop runs only on Linux, so on a Mac the project runs inside an arm64
+Ubuntu VM. `bin/create-multipass-instance.sh` creates it — `multipass launch`
+with way B's sizes (6 CPUs, 12G RAM, 150G disk), then LXD 6, Workshop and
+poppler-utils (`pdftotext`, for the `cc` driver's `cc-specs/import-cc-specs.py`)
+through cloud-init:
+
+```bash
+git clone https://github.com/canonical/awp.git && cd awp
+brew install --cask multipass           # only if the multipass client is missing
+bin/create-multipass-instance.sh autowp
+multipass shell autowp                  # or: ssh ubuntu@<vm-ip>
+```
+
+The disk holds the VM's LXD storage pool, so it is the value to be generous
+with. The script also puts your SSH public keys (`~/.ssh/*.pub`) in the VM,
+so `ssh ubuntu@<ip>` works even when `multipass shell` fails with
+`ssh connection failed: No route to host` — on macOS that is Local Network
+privacy refusing the multipass daemon: run `multipass` from the Mac's own
+console, or turn Local Network on in System Settings > Privacy & Security >
+Local Network. It copies this repository into the VM as `/home/ubuntu/awp`,
+ready to generate the project there (`cd ~/awp && ./auto-wp.py --c --driver
+rmf --harness opencode <DIR>`), or copy one in with `multipass transfer -r
+<DIR> autowp:` (never `multipass mount`); then follow way A of its README. It
+also sets the VM's git identity (`user.name`, `user.email`) from the host, so
+`auto-wp.py`'s commit of the generated project has an author; `--no-git-info`
+leaves it unset.
 
 ## The generated directory
 
