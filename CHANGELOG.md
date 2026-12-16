@@ -110,8 +110,9 @@ under that version.
 ### Changed
 
 - `auto-wp.py --driver cc`: the warning that CC corpus documents are missing
-  is printed between two lines of 84 asterisks, in orange when stderr is a
-  terminal and `NO_COLOR` is unset.
+  is printed between two lines of 78 asterisks, in orange when stderr is a
+  terminal and `NO_COLOR` is unset, with the import command on a line of its
+  own.
 - **Frama-C 34.0 (Selenium) replaces 32.1** for C projects
   (`design/frama-c-34-plan.md`). The patch set is ported (every defect is
   still in stock 34.0; 0012 also keeps `-wp-rte`'s function-pointer guard,

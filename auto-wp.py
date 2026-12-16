@@ -201,7 +201,7 @@ class Banner(str):
     """A warning that main() prints between two lines of asterisks, in orange
     when stderr is a terminal and NO_COLOR is unset."""
 
-    RULE = "*" * 84
+    RULE = "*" * 78
     ORANGE = "\033[38;5;208m"
     RESET = "\033[0m"
 
@@ -617,7 +617,8 @@ class Run:
         if present < len(ids):
             self.warnings.append(Banner(
                 f"warning: {len(ids) - present} of {len(ids)} CC corpus documents are not in "
-                f"{CC_SPECS}; run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)"))
+                f"{CC_SPECS}\nrun:\n\n```\ncc-specs/import-cc-specs.py --download\n```\n\n"
+                "See cc-specs/README.md"))
 
     def install_workshop(self):
         """Copy the language layer's workshop/ into .workshop/ (§3.7).

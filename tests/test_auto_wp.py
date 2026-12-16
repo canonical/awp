@@ -1961,11 +1961,10 @@ class TestCcDriver(AutoWpTestCase):
                              script=prog / "auto-wp.py")
         self.assertOk(r)
         self.assertIn("copied  foobar/cc-specs (corpus: 1 of 6 documents)", r.stdout.splitlines())
-        self.assertIn(f"warning: 5 of 6 CC corpus documents are not in {prog / 'cc-specs'}; "
-                      "run cc-specs/import-cc-specs.py --download (see cc-specs/README.md)", r.stderr)
-        rule = "*" * 84
-        self.assertRegex(r.stderr, rf"(?m)^{re.escape(rule)}\nwarning: 5 of 6 CC corpus[^\n]*\n"
-                                   rf"{re.escape(rule)}$")
+        rule = "*" * 78
+        self.assertIn(f"{rule}\nwarning: 5 of 6 CC corpus documents are not in {prog / 'cc-specs'}\n"
+                      "run:\n\n```\ncc-specs/import-cc-specs.py --download\n```\n\n"
+                      f"See cc-specs/README.md\n{rule}\n", r.stderr)
         self.assertNotIn("\033[", r.stderr)
         d = self.tmp / "foobar/cc-specs"
         self.assertEqual((d / "MANIFEST.tsv").read_text(), (prog / "cc-specs/MANIFEST.tsv").read_text())
@@ -1997,7 +1996,7 @@ class TestCcDriver(AutoWpTestCase):
                 finally:
                     os.close(master)
                     os.close(slave)
-                rule = "*" * 84
+                rule = "*" * 78
                 if colored:
                     self.assertIn(f"\033[38;5;208m{rule}\r\nwarning: 6 of 6 CC corpus", err)
                     self.assertIn(f"{rule}\033[0m", err)
