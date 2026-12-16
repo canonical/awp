@@ -473,6 +473,47 @@ Decided by the user on 2026-12-12; before, an architecture of origin
   (`human:Ann`) with `H2` left `PENDING`, so its evaluation mode prints
   one C-C17 warning and cap `H2` stays (the C-C13 canary needs that cap).
 
+## Code-blind sessions under Copilot CLI
+
+`"harness": "copilot"` (design/copilot-code-blind.md) runs the five actors
+under `copilot -p --output-format json`, captured with Copilot CLI 1.0.109
+on the host and 1.0.125 in a workshop (`tests/fixtures/cc-actor/copilot/`,
+README there).
+
+- The sandbox `HOME` gets a synthetic `.copilot/` (`mcp-config.json` with the
+  `lean-lsp` server for a Lean model role when `lean-lsp-mcp` is on `PATH`,
+  else no server; `settings.json` with memory, update and telemetry off) and, without
+  `COPILOT_GITHUB_TOKEN`, a `config.json` reduced to `authTokens`,
+  `loggedInUsers`, `lastLoggedInUser`. Never copy the rest of `~/.copilot`
+  (`session-state/` holds the coordinator's sessions). A keyring login
+  cannot be copied: the session runs without the sandbox.
+- The loader `copilot` is bound as one file and unpacks itself into the
+  sandbox `HOME`; no dist directory is bound. Recheck that after a CLI
+  update.
+- `$STAGE/.github` is bound read-only over the stage: Copilot loads
+  instructions and skills from it, so no session may change it.
+- `reduce_copilot` admits only the events, tools, keys and refusal texts of
+  the captures; a new CLI version that adds one is `UNVERIFIED` until a new
+  capture is committed and replayed in T17. Claude-family models only: a
+  GPT model gets `bash`, `view`, `rg`, `glob` and no `create`/`edit`
+  (captured, `UNVERIFIED`).
+- An MCP tool of Copilot is `<server>-<tool>` and stays disabled unless
+  `--available-tools` names it: the launch lists the 22 tools of
+  `lean-lsp-mcp` 0.32.0 one by one. A new `lean-lsp-mcp` with another tool
+  set needs the list and a capture updated. The list is in both
+  `cc-actor.sh` and `cc-lint.sh` (`COPILOT_LEAN_LSP`, a parity test). No
+  successful `lean-lsp` result was captured: the log admits only the failed
+  shape, and a success is `UNVERIFIED` until a capture adds it.
+- The `create` of CLI 1.0.125 makes no missing directory, so a model role
+  may run `mkdir [-p] DIR...` under `model/` or `.tmp/`, copilot only.
+- In the Level 2 LXD container (no nesting) `bwrap` cannot mount `/proc`:
+  C2.8/C2.9 pass with `sandbox: no`. The sandbox was verified in a
+  workshop container (`sandbox: yes`).
+- To capture, drive the workshop with `lxc exec --project workshop.<user>
+  <container> -- sudo -u workshop -i bash`, `TMPDIR` on a disk directory,
+  and neutralize as the fixtures README says before committing.
+- Every session spends premium requests. Never run one from a test.
+
 ## A Rocq model role
 
 `--model-language rocq` (design/proove-with-rocq.md; barrier.md, *A Rocq

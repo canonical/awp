@@ -135,7 +135,15 @@ fc_run() {
 case "$ENGINE" in
     docker|podman)
         t0=$SECONDS
-        "$ENGINE" pull -q "$IMAGE" >/dev/null || die E2E.0 "$ENGINE pull $IMAGE failed"
+        # The image is public: when the stored registry login is refused (a runner's
+        # stale Docker Hub credentials), pull again anonymously with an empty config.
+        if ! "$ENGINE" pull -q "$IMAGE" >/dev/null; then
+            [ "$ENGINE" = docker ] || die E2E.0 "$ENGINE pull $IMAGE failed"
+            echo "INFO: E2E.0: docker pull failed; retrying without stored credentials"
+            anon=$(mktemp -d)
+            DOCKER_CONFIG=$anon docker pull -q "$IMAGE" >/dev/null || { rm -rf "$anon"; die E2E.0 "docker pull $IMAGE failed"; }
+            rm -rf "$anon"
+        fi
         echo "INFO: E2E.0: image pulled in $((SECONDS - t0)) s" ;;
     bwrap)
         t0=$SECONDS; fetch_rootfs

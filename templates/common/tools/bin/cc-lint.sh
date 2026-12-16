@@ -20,7 +20,7 @@
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
 #   bin/cc-lint.sh --sources PREFIX                          the admissible sources of intent
 #   bin/cc-lint.sh --delta PREFIX                            new trust and regressions since HEAD
-#   bin/cc-lint.sh --barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls]
+#   bin/cc-lint.sh --barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|copilot|calls]
 #                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]
 #                                                            the barrier log of one actor
 #   bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]
@@ -486,13 +486,14 @@ class Baseline:
         return False
 
 INSTRUCTION_FILES = {"AGENTS.MD", "CLAUDE.MD", "CLAUDE.LOCAL.MD", "GEMINI.MD"}
-INSTRUCTION_DIRS = {".claude", ".opencode"}
+INSTRUCTION_DIRS = {".claude", ".opencode", ".github", ".copilot", ".agents"}
 
 def instruction_file(path):
     """A file a harness loads as instructions when a session reads in its
     directory: never a source of intent, under any tree, with any approval.
     Base names AGENTS.md, CLAUDE.md, CLAUDE.local.md and GEMINI.md in any
-    case, and every file under a .claude/ or .opencode/ directory."""
+    case, and every file under a .claude/, .opencode/, .github/, .copilot/
+    or .agents/ directory (GitHub Copilot CLI reads the last three)."""
     parts = os.path.normpath(path).split(os.sep)
     return parts[-1].upper() in INSTRUCTION_FILES or \
         any(x.lower() in INSTRUCTION_DIRS for x in parts[:-1])
@@ -3426,8 +3427,8 @@ OPENCODE_LEAN = {"shell", "execute", "opencode.list_mcp_resources", "opencode.re
 RESOURCE_TOOLS = {"opencode.list_mcp_resources", "opencode.read_mcp_resource"}
 SHELL_TOOLS = {"Bash", "shell", "bash"}
 # A file tool names its file: a call without a path parameter is not read.
-FILE_TOOLS = {"Read", "Write", "Edit", "read", "write", "edit"}
-WRITE_TOOLS = {"Write", "Edit", "write", "edit"}
+FILE_TOOLS = {"Read", "Write", "Edit", "read", "write", "edit", "view", "create"}
+WRITE_TOOLS = {"Write", "Edit", "write", "edit", "create"}
 PATH_KEYS = {"file_path", "path", "filePath", "notebook_path", "directory", "dir", "cwd", "workdir",
              "file", "files", "paths", "target", "source", "destination"}
 # The file-name patterns of the search tools: their directory part is a path.
@@ -3455,8 +3456,8 @@ TOOL_KEYS = {
 }
 # What the launcher wrote into the stage for the harness and for itself. A
 # session reads these; one that writes them changes its own launch.
-STAGE_LAUNCH = {".claude", ".opencode", ".mcp.json", "opencode.json", ".exit", ".exit.tmp", ".prompt.md",
-                ".refs",
+STAGE_LAUNCH = {".claude", ".opencode", ".github", ".mcp.json", "opencode.json", ".exit", ".exit.tmp",
+                ".prompt.md", ".refs",
                 # Not written by the launcher, and read by a harness as
                 # configuration or instructions when present in the stage.
                 "opencode.jsonc", "AGENTS.md", "CLAUDE.md", "CLAUDE.local.md"}
@@ -3466,7 +3467,17 @@ STAGE_LAUNCH = {".claude", ".opencode", ".mcp.json", "opencode.json", ".exit", "
 # one at any depth, and a product directory that holds one is a breach
 # however the file came there (the list of bin/cc-actor.sh).
 PRODUCT_INSTRUCTIONS = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "opencode.json",
-                        "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents"}
+                        "opencode.jsonc", ".mcp.json", ".claude", ".opencode", ".agents",
+                        # GitHub Copilot CLI (design/copilot-code-blind.md 3.1).
+                        "copilot-instructions.md", ".github", ".copilot", "mcp-config.json",
+                        "settings.local.json"}
+# And every name with this ending (the path-specific instructions of copilot).
+PRODUCT_INSTRUCTION_SUFFIX = ".instructions.md"
+
+def product_instruction(name):
+    """A name of PRODUCT_INSTRUCTIONS, in any case."""
+    n = name.casefold()
+    return n in PRODUCT_INSTRUCTIONS or n.endswith(PRODUCT_INSTRUCTION_SUFFIX)
 # The event types of each harness (the captures; for OpenCode also the six
 # types its `run --format json` writes), and the content blocks of claude.
 CLAUDE_EVENTS = {"system", "assistant", "user", "result", "rate_limit_event", "tool_progress"}
@@ -3490,6 +3501,129 @@ OPENCODE_EVENTS = {"step_start", "tool_use", "text", "step_finish", "error", "re
 # The one refusal the captures show: status `error`, no output, and exactly
 # this text (Permission.BlockedError of OpenCode 2.2.5).
 OPENCODE_REFUSAL = re.compile(r"Permission denied: [a-z_]+")
+# GitHub Copilot CLI 1.0.109 and 1.0.125 (`-p --output-format json`), the
+# captures of tests/fixtures/cc-actor/copilot/. The file tools of every role, and the
+# shell of a model role; the input keys each of them was captured with.
+COPILOT_TOOLS = {"view", "glob", "grep", "create", "edit"}
+COPILOT_MODEL = {"bash"}
+COPILOT_TOOL_KEYS = {
+    "view": {"path", "view_range"},
+    "create": {"path", "file_text"},
+    "edit": {"path", "old_str", "new_str"},
+    "glob": {"pattern", "paths"},
+    "grep": {"pattern", "output_mode", "-n", "glob", "paths"},
+    "bash": {"command", "description", "initial_wait"},
+}
+# The event types of the captures, and the keys an event may have besides
+# `type` and `data` (`agentId` marks an event of a sub-agent: never read).
+COPILOT_EVENTS = {
+    "session.start", "session.model_change", "session.info", "session.mcp_servers_loaded",
+    "session.tools_updated", "session.background_tasks_changed", "session.usage_checkpoint",
+    "session.managed_settings_resolved", "session.error", "instruction.update", "user.message",
+    "assistant.turn_start", "assistant.turn_end", "assistant.message_start", "assistant.message_delta",
+    "assistant.message", "assistant.tool_call_delta", "assistant.idle", "model.call_start",
+    "model.call_finished", "model.call_final_result", "tool.execution_start", "tool.execution_complete",
+    "tool.execution_partial_result", "tool.shell_output", "commands.changed",
+    # 1.0.125: the skills found, and the model's reasoning (text only).
+    "session.skills_loaded", "assistant.reasoning", "assistant.reasoning_delta",
+    # 1.0.125: an MCP server of the synthetic mcp-config.json starting.
+    "session.mcp_server_status_changed", "session.mcp_server_tools_loaded",
+}
+COPILOT_EVENT_KEYS = {"type", "data", "id", "parentId", "timestamp", "ephemeral"}
+COPILOT_RESULT_KEYS = {"type", "timestamp", "sessionId", "exitCode", "usage"}
+# The keys that make a call one of an MCP server (1.0.125, lean-lsp): its
+# tool is `<server>-<tool>`, of the server of the user's mcp-config.json (the
+# synthetic one of the sandbox) over stdio.
+COPILOT_MCP_KEYS = {"mcpServerName", "mcpConfigServerName", "mcpToolName", "mcpTransport", "mcpConfigSource"}
+# The tools of the server a Lean model role is given, those of the capture
+# (lean-lsp-mcp 0.32.0, confined-lean-mcp.jsonl): the same list as the
+# launcher's (bin/cc-actor.sh), which names them in --available-tools. A
+# tool of another name, or one the session.usage_checkpoint did not list,
+# is not attested.
+COPILOT_LEAN_LSP = tuple(f"lean-lsp-lean_{t}" for t in (
+    "build", "code_actions", "completions", "declaration_file", "diagnostic_messages", "file_outline",
+    "get_widget_source", "get_widgets", "goal", "hammer_premise", "hover_info", "leanfinder", "leansearch",
+    "local_search", "loogle", "minimal_hypotheses", "multi_attempt", "profile_proof", "references",
+    "run_code", "term_goal", "verify"))
+COPILOT_MCP_TOOLS = {"lean-lsp": frozenset(COPILOT_LEAN_LSP)}
+
+
+def copilot_mcp_result(server, done):
+    """Whether the complete of an MCP call has the one shape captured: the
+    server failed the call (`success: false`, `error.code` `failure`, the
+    message in `content` and `detailedContent` and its text in `contents`).
+    No successful result of a server was captured, so none is read: what it
+    returns to the model is not known."""
+    err, res = done.get("error"), done.get("result")
+    return done.get("success") is False and "fileEdits" not in done and "shellExecution" not in done and \
+        isinstance(err, dict) and set(err) == {"code", "message"} and err["code"] == "failure" and \
+        isinstance(err["message"], str) and err["message"].startswith(f"MCP server '{server}': ") and \
+        isinstance(res, dict) and set(res) == {"content", "detailedContent", "contents"} and \
+        res["content"] == err["message"] and res["detailedContent"] == err["message"] and \
+        isinstance(res["contents"], list) and \
+        all(isinstance(x, dict) and set(x) == {"type", "text"} and x["type"] == "text" and
+            isinstance(x["text"], str) for x in res["contents"])
+# The keys of the data of the events a call or the prompt is read from.
+COPILOT_DATA_KEYS = {
+    "session.start": {"sessionId", "version", "producer", "copilotVersion", "startTime", "selectedModel",
+                      "reasoningEffort", "contextTier", "context", "alreadyInUse", "remoteSteerable",
+                      "providerRouting"},
+    "user.message": {"content", "transformedContent", "messageId", "supportedNativeDocumentMimeTypes",
+                     "delivery", "interactionId", "turnId", "parentAgentTaskId", "hasSubmittedTask",
+                     "responsesReasoning"},
+    "assistant.message": {"messageId", "originatingMessageId", "model", "providerId", "content",
+                          "toolRequests", "interactionId", "turnId", "rte", "apiCallId", "phase",
+                          "serverTools", "outputTokens", "requestId", "reasoningText", "reasoningOpaque",
+                          "reasoningBlocks"},
+    "tool.execution_start": {"toolCallId", "toolName", "arguments", "turnId", "model", "toolTitle",
+                             "shellToolInfo", "readOnly", *COPILOT_MCP_KEYS},
+    "tool.execution_complete": {"toolCallId", "model", "interactionId", "turnId", "rte", "success", "result",
+                                "error", "fileEdits", "shellExecution", "toolTelemetry"},
+    "tool.execution_partial_result": {"toolCallId", "partialOutput"},
+    "tool.shell_output": {"toolCallId", "sequence", "stream", "text"},
+    "instruction.update": {"name", "authority", "lifetime", "boundary", "fallback", "postInitial", "content"},
+    "session.info": {"infoType", "message"},
+    "session.mcp_servers_loaded": {"servers"},
+    "session.error": {"errorType", "message"},
+    "session.skills_loaded": {"skills", "errors", "warnings"},
+    "session.mcp_server_status_changed": {"serverName", "status", "configSource"},
+    "session.mcp_server_tools_loaded": {"serverName", "toolCount"},
+}
+# The keys of one skill of session.skills_loaded (1.0.125). A skill is
+# admitted when it is the CLI's own (`builtin`, unpacked with the CLI and
+# never invoked: the `skill` tool is off) or the staged one of the stage
+# (`project`, lean or rocq at .github/skills/<name>/SKILL.md of the stage); a skill of
+# another source (the user's, a plugin's) is a file of instructions.
+COPILOT_SKILL_KEYS = {"name", "commandName", "description", "source", "userInvocable", "enabled", "path"}
+COPILOT_REQUEST_KEYS = {"toolCallId", "name", "arguments", "type", "intentionSummary", "toolTitle",
+                        "mcpServerName", "mcpToolName"}
+# The one instruction the harness gives in every capture: anything else an
+# instruction.update carries could be a file of instructions. 1.0.109 adds
+# `postInitial: false`, 1.0.125 leaves it out.
+COPILOT_INSTRUCTION = {
+    "name": "sandbox-guidance", "authority": "runtime", "lifetime": "persistent", "boundary": "nextModelRequest",
+    "fallback": "rebuildSystemPrompt",
+    "content": "<system_reminder>\n<environment_limitations>\nCurrent command-sandbox guidance, superseding "
+               "earlier sandbox status:\nYou are *not* operating in a sandboxed environment dedicated to this "
+               "task. You may be sharing the environment with other users.\n</environment_limitations>\n"
+               "</system_reminder>"}
+# The segments of the system prompt in every capture launched with
+# --no-custom-instructions. A stage with an AGENTS.md launched without it
+# adds `custom_instructions`, the only trace a loaded file leaves.
+COPILOT_SEGMENTS = {
+    "customized_identity_preamble", "interaction_mode", "tone_and_style", "search_and_delegation",
+    "tool_efficiency", "version_information", "model_information", "environment_context",
+    "identity_task_instructions", "code_change_instructions", "dynamic_guidelines", "environment_limitations",
+    "tool_intro", "tool_instructions", "system_notifications", "host_additional_instructions",
+    "workspace_context", "final_instructions"}
+# The two refusals: the -p auto-denial (a path outside the cwd, a URL), and a
+# --deny-tool rule. A command the session ran and that printed either text
+# succeeded (`success: true`, shellExecution): never denied.
+COPILOT_REFUSAL = re.compile(
+    r"Permission denied because no interactive user response was available\. Retry in an interactive "
+    r"session so the user can approve it, or try an alternative that does not require this permission\."
+    r"|Permission to run this tool was denied due to the following rules: `[A-Za-z0-9_(): -]{1,120}`")
+COPILOT_PROMPT_TIME = re.compile(r"<current_datetime>[0-9T:.+-]{10,40}</current_datetime>\n\n")
 
 class Unreducible(Exception):
     pass
@@ -3568,12 +3702,26 @@ def rocq_shape(w):
         return [w[4]]
     return None
 
-def shell_shape(cmd, lang="lean"):
+# --- under copilot only, whose `create` does not make a missing directory
+# (a capture of CLI 1.0.125: "Parent directory does not exist"):
+#
+#   mkdir [-p] DIR...
+#
+# DIR a relative path of SH_SEG segments whose first is `model` or `.tmp`
+# and none of the others starts with a dot.
+SH_DIR = re.compile(rf"(?:{SH_SEG}/)*{SH_SEG}")
+
+def shell_shape(cmd, lang="lean", mkdir=False):
     """The relative paths an allowed command names (possibly none), or None
     when the command is not one of the shapes of the model's language."""
     if not isinstance(cmd, str) or not SH_ALPHABET.fullmatch(cmd):
         return None
     w = cmd.split()
+    if mkdir and w[:1] == ["mkdir"]:
+        dirs = w[2:] if w[1:2] == ["-p"] else w[1:]
+        ok = dirs and all(SH_DIR.fullmatch(x) and x.split("/")[0] in ("model", ".tmp") and
+                          not any(g.startswith(".") for g in x.split("/")[1:]) for x in dirs)
+        return dirs if ok else None
     if lang == "rocq":
         return rocq_shape(w)
     if len(w) == 2 and w[0] in ("lake", "lean") and w[1] in ("--version", "--help"):
@@ -3752,10 +3900,12 @@ def arg_paths(v, key=None, depth=0):
         soft += s
     return hard, soft
 
-def tool_call(tool, inp, denied, mcp=None, web=False, args=False):
+def tool_call(tool, inp, denied, mcp=None, web=False, args=False, keys=None):
     """A call of a named tool with its input object, reduced; never raises.
     With `args` (an MCP call, a tool of tools.opencode) every string of the
-    input is examined, not only the path-typed parameters of the top level."""
+    input is examined, not only the path-typed parameters of the top level.
+    `keys` replaces TOOL_KEYS for a harness whose tool names are also those
+    of another (copilot `edit`, `glob`, `grep`)."""
     if not isinstance(inp, dict):
         return call(tool, [], None, mcp, web, denied, unreduced="a call whose input is not an object")
     why = None
@@ -3766,7 +3916,7 @@ def tool_call(tool, inp, denied, mcp=None, web=False, args=False):
             paths, soft, why = [], [], str(e) or "arguments nested too deep"
     else:
         (paths, why), soft = typed_paths(inp, tool), []
-        known = TOOL_KEYS.get(tool)
+        known = (TOOL_KEYS if keys is None else keys).get(tool)
         extra = sorted(plain(k) for k in inp if known is not None and k not in known)
         if extra:
             why = why or f"an input key the log does not know ({extra[0]})"
@@ -4275,6 +4425,293 @@ def reduce_opencode(ev, calls, problems):
             calls.append(call("?", unreduced=f"an event that could not be read ({type(x).__name__})"))
     return None
 
+def reduce_copilot(ev, calls, problems, ctx):
+    """json of GitHub Copilot CLI (`copilot -p --output-format json`).
+    Complete when it has one session.start of the stage, one prompt (the
+    staged .prompt.md when the stage holds it), a session.usage_checkpoint
+    that lists the tools and the system prompt of the session, and ends with
+    the result event of that session at exit code 0 (or at an API error the
+    session.error event names). A call is a tool.execution_start that a
+    toolRequests entry of an assistant.message announced with the same name
+    and arguments, and that one tool.execution_complete closes. An event of
+    another type than the captures show, a key the log does not know, an
+    event of a sub-agent, an instruction.update other than the harness's own,
+    or a system prompt segment outside COPILOT_SEGMENTS is a reason the
+    transcript is not attested, never skipped.
+
+    A call is denied only when its complete event proves that the harness
+    refused it before it ran: success false, error code `denied` with one of
+    the two texts of COPILOT_REFUSAL, no file edit, no shell execution, and
+    a result, if any, that repeats the refusal. A command that prints the
+    text ran (success true) and is read like any other.
+
+    Nothing a line holds stops the reduction: an event that cannot be read
+    is one more reason, and the calls of every other event are still
+    reduced."""
+    events = ev.events
+    if not any(isinstance(e.get("type"), str) and e["type"] in COPILOT_EVENTS for e in events):
+        raise Unreducible("no copilot event")
+    stage = ctx["stage"]
+    starts = [e for e in events if e.get("type") == "session.start"]
+    sd = starts[0].get("data") if len(starts) == 1 and isinstance(starts[0].get("data"), dict) else {}
+    sid = sd.get("sessionId")
+    if len(starts) != 1 or not isinstance(sid, str) or not sid:
+        problems.append("not exactly one session.start event with a session id")
+        sid = None
+    else:
+        ctxd = sd.get("context")
+        if not isinstance(ctxd, dict) or set(ctxd) != {"cwd"} or ctxd["cwd"] != stage:
+            problems.append("the session did not start in the stage")
+    last = events[-1]
+    if last.get("type") != "result":
+        problems.append("the last event is not the result event")
+    requests, started, completed, prompts, tools = {}, {}, {}, [], set()
+    servers, listed, broken = set(), [False], [False]
+    def keys(e, t, d):
+        k = COPILOT_DATA_KEYS.get(t)
+        if k is not None and not set(d) <= k:
+            problems.append(f"a {t} event with a key the log does not know ({plain(sorted(set(d) - k)[0])})")
+            return False
+        return True
+    def checkpoint(d):
+        states = d.get("promptCacheBreakState")
+        if not isinstance(states, list) or not states:
+            problems.append("a session.usage_checkpoint without the state of the prompt")
+            return
+        for st in states:
+            models = st.get("models") if isinstance(st, dict) else None
+            if not isinstance(models, dict):
+                problems.append("a session.usage_checkpoint without the state of the prompt")
+                continue
+            for m in models.values():
+                tl = m.get("tools") if isinstance(m, dict) else None
+                sg = m.get("system_segments") if isinstance(m, dict) else None
+                if not isinstance(tl, list) or not isinstance(sg, list) or m.get("tools_truncated") != 0 or \
+                        any(not isinstance(x, dict) or not isinstance(x.get("name"), str) for x in tl) or \
+                        any(not isinstance(x, dict) or not isinstance(x.get("segment"), str) for x in sg):
+                    problems.append("a session.usage_checkpoint that does not list the tools and the system prompt")
+                    continue
+                listed[0] = True
+                tools.update(x["name"] for x in tl)
+                for x in sg:
+                    if x["segment"] not in COPILOT_SEGMENTS:
+                        problems.append(f"a system prompt segment the log does not know ({plain(x['segment'])})")
+    def one(e):
+        t = e.get("type")
+        if t == "result":
+            if set(e) != COPILOT_RESULT_KEYS or e.get("sessionId") != sid:
+                problems.append("a result event the log does not know, or of another session")
+            else:
+                exits.append(e.get("exitCode"))
+            return
+        if not isinstance(t, str) or t not in COPILOT_EVENTS:
+            problems.append(f"an event of unknown type ({plain(t)})")
+            return
+        if "agentId" in e:
+            problems.append("an event of a sub-agent")
+            broken[0] = True
+            return
+        if not set(e) <= COPILOT_EVENT_KEYS or not isinstance(e.get("data"), dict):
+            problems.append(f"a {t} event the log does not know")
+            return
+        d = e["data"]
+        if not keys(e, t, d):
+            if t.startswith("tool.") or t == "assistant.message":
+                broken[0] = True
+            return
+        if t == "user.message":
+            prompts.append(d)
+        elif t == "instruction.update":
+            if {k: v for k, v in d.items() if k != "postInitial" or v is not False} != COPILOT_INSTRUCTION:
+                problems.append("an instruction.update the log does not know")
+        elif t == "session.info":
+            it, msg = d.get("infoType"), d.get("message")
+            if it == "file_created" and isinstance(msg, str):
+                if not (msg + "/").startswith(stage.rstrip("/") + "/"):
+                    problems.append("a file created outside the stage")
+            elif not (it == "configuration" and isinstance(msg, str) and msg.startswith("Disabled tools: ")):
+                problems.append("a session.info event the log does not know")
+        elif t == "session.mcp_servers_loaded":
+            # A server's metadata is the text it gives the model (its
+            # instructions): the server is judged, not its text.
+            sv = d.get("servers")
+            if not isinstance(sv, list) or any(
+                    not isinstance(x, dict) or not set(x) <= {"name", "status", "source", "serverMetadata"}
+                    or not isinstance(x.get("name"), str) or "serverMetadata" in x and not (
+                        isinstance(x["serverMetadata"], dict) and set(x["serverMetadata"]) <= {"instructions"}
+                        and all(isinstance(v, str) for v in x["serverMetadata"].values())) for x in sv):
+                problems.append("a session.mcp_servers_loaded event the log does not know")
+                return
+            servers.update(x["name"] for x in sv if x.get("status") != "disabled")
+        elif t in ("session.mcp_server_status_changed", "session.mcp_server_tools_loaded"):
+            # A server that was started at all, whatever came of it.
+            if not isinstance(d.get("serverName"), str) or not d["serverName"]:
+                problems.append(f"a {t} event the log does not know")
+                return
+            servers.add(d["serverName"])
+        elif t == "session.usage_checkpoint":
+            checkpoint(d)
+        elif t == "session.skills_loaded":
+            sk = d.get("skills")
+            if not isinstance(sk, list) or d.get("errors") != [] or d.get("warnings") != [] or \
+                    any(not isinstance(x, dict) or not set(x) <= COPILOT_SKILL_KEYS for x in sk):
+                problems.append("a session.skills_loaded event the log does not know")
+                return
+            for x in sk:
+                n, src = x.get("name"), x.get("source")
+                own = src == "builtin" or src == "project" and n in ("lean", "rocq") and \
+                    x.get("path") == os.path.join(stage, ".github", "skills", n, "SKILL.md")
+                if not own:
+                    problems.append(f"a skill the log does not know ({plain(n)})")
+        elif t == "session.error":
+            word = d.get("errorType")
+            if isinstance(word, str) and re.fullmatch(r"[a-z0-9_]{1,40}", word):
+                errors.append((index[0], word))
+            else:
+                problems.append("a session.error event the log does not know")
+        elif t == "model.call_final_result":
+            if d.get("result") != "success":
+                problems.append("a model call that did not succeed")
+        elif t == "assistant.message":
+            # A tool the provider runs (a web search) leaves no tool event:
+            # only the captured shape, the provider's name alone, is read.
+            st = d.get("serverTools")
+            if "serverTools" in d and not (isinstance(st, dict) and set(st) == {"provider"} and
+                                           isinstance(st["provider"], str)):
+                problems.append("an assistant.message with server tools the log does not know")
+                broken[0] = True
+            reqs = d.get("toolRequests", [])
+            if not isinstance(reqs, list):
+                problems.append("an assistant.message whose tool requests are not a list")
+                broken[0] = True
+                return
+            for r in reqs:
+                i = r.get("toolCallId") if isinstance(r, dict) else None
+                if not isinstance(i, str) or not i or not set(r) <= COPILOT_REQUEST_KEYS or i in requests:
+                    problems.append("a tool request the log does not know, or twice")
+                    broken[0] = True
+                    continue
+                requests[i] = (r.get("name"), r.get("arguments"), r.get("mcpServerName"), r.get("mcpToolName"))
+        elif t == "tool.execution_start":
+            i = d.get("toolCallId")
+            if not isinstance(i, str) or not i or i in started:
+                problems.append("a tool.execution_start without an id, or twice")
+                broken[0] = True
+                name = d.get("toolName")
+                calls.append(tool_call(name, d.get("arguments"), False, keys=COPILOT_TOOL_KEYS)
+                             if isinstance(name, str) and name else call("?", unreduced="a call without a name"))
+                calls[-1]["unreduced"] = calls[-1]["unreduced"] or "a call without an id, or twice"
+                return
+            started[i] = d
+        elif t == "tool.execution_complete":
+            i = d.get("toolCallId")
+            if not isinstance(i, str) or i not in started or i in completed:
+                problems.append("a tool.execution_complete of no started call, or twice")
+                broken[0] = True
+                return
+            completed[i] = d
+        elif t in ("tool.execution_partial_result", "tool.shell_output"):
+            if d.get("toolCallId") not in started:
+                problems.append(f"a {t} of no started call")
+    errors, exits, index = [], [], [0]
+    for k, e in enumerate(events):
+        index[0] = k
+        try:
+            one(e)
+        except Exception as x:
+            broken[0] = True
+            problems.append(f"an event that could not be read ({type(x).__name__})")
+    # A session that an API error ended before it began (api-error.jsonl):
+    # one session.error, followed by nothing but assistant.idle and a result
+    # at a non-zero exit code, and no assistant message or tool event at all.
+    # Only such a session may lack its prompt and its tool list: it is the
+    # `api-error:` line, and `collect` makes it DEAD. A session.error in any
+    # other place relaxes nothing.
+    if errors:
+        k, word = errors[0]
+        early = len(errors) == 1 and len(exits) == 1 and isinstance(exits[0], int) and exits[0] != 0 and \
+            all(isinstance(x, dict) and x.get("type") in ("assistant.idle", "result") for x in events[k + 1:]) and \
+            not any(isinstance(x, dict) and isinstance(x.get("type"), str) and
+                    (x["type"] == "assistant.message" or x["type"].startswith("tool.")) for x in events)
+        if early:
+            ev.api_error = word
+        else:
+            problems.append("a session.error after the session began, or not at its end")
+    if exits and exits[0] != 0 and ev.api_error is None:
+        problems.append("the session ended with a non-zero exit code")
+    if len(prompts) > 1 or (not prompts and ev.api_error is None):
+        problems.append("not exactly one prompt")
+    elif prompts:
+        c, tc = prompts[0].get("content"), prompts[0].get("transformedContent")
+        m = COPILOT_PROMPT_TIME.match(tc) if isinstance(tc, str) else None
+        if not isinstance(c, str) or not m or tc[m.end():] != c.strip():
+            problems.append("the prompt was given to the model with something else")
+        elif ctx["prompt"] is not None and c.strip() != ctx["prompt"].strip():
+            problems.append("the prompt is not the staged one")
+    if not listed[0] and ev.api_error is None:
+        problems.append("no session.usage_checkpoint lists the tools of the session")
+    for i, d in started.items():
+        try:
+            name, args = d.get("toolName"), d.get("arguments")
+            done = completed.get(i)
+            why = None
+            server = d.get("mcpServerName")
+            if requests.get(i) != (name, args, server, d.get("mcpToolName")):
+                why = "a call that no tool request announced with the same arguments"
+            elif any(k in d for k in COPILOT_MCP_KEYS) and not (
+                    isinstance(server, str) and server and set(d) >= COPILOT_MCP_KEYS and
+                    d["mcpConfigServerName"] == server and d["mcpTransport"] == "stdio" and
+                    d["mcpConfigSource"] == "user" and name == f"{server}-{d['mcpToolName']}"):
+                why = "an MCP call the log does not know"
+            elif server is not None and (name not in COPILOT_MCP_TOOLS.get(server, ()) or name not in tools):
+                why = "an MCP tool the log does not know"
+            elif done is None:
+                why = "a call that did not complete"
+            elif server is not None and not copilot_mcp_result(server, done):
+                why = "an MCP result the log does not know"
+            if not isinstance(name, str) or not name:
+                calls.append(call("?", unreduced="a call without a name"))
+                continue
+            denied = False
+            edits = []
+            if done is not None:
+                err, res = done.get("error"), done.get("result")
+                denied = not broken[0] and why is None and done.get("success") is False and \
+                    isinstance(err, dict) and set(err) == {"code", "message"} and err["code"] == "denied" and \
+                    isinstance(err["message"], str) and COPILOT_REFUSAL.fullmatch(err["message"]) is not None and \
+                    "fileEdits" not in done and "shellExecution" not in done and \
+                    (res is None and "result" not in done or
+                     isinstance(res, dict) and set(res) <= {"content", "detailedContent", "structuredContent"} and
+                     res.get("content") == err["message"] and res.get("detailedContent") == err["message"])
+                fe = done.get("fileEdits", [])
+                if not isinstance(fe, list) or any(not isinstance(x, dict) or set(x) != {"path", "kind"} or
+                                                   not isinstance(x["path"], str) for x in fe):
+                    why = why or "file edits the log does not know"
+                    fe = []
+                edits = [x["path"] for x in fe]
+                if edits and (name not in WRITE_TOOLS or not isinstance(args, dict) or
+                              any(p != args.get("path") for p in edits)):
+                    why = why or "a file edit of another path than the call names"
+            mcp = server if isinstance(server, str) and server else None
+            cl = tool_call(name, args, denied, mcp, web=name == "web_fetch", keys=COPILOT_TOOL_KEYS)
+            cl["paths"] += [p for p in edits if p not in cl["paths"]]
+            cl["unreduced"] = cl["unreduced"] or why
+            calls.append(cl)
+        except Exception as x:
+            calls.append(call("?", unreduced=f"a call that could not be read ({type(x).__name__})"))
+    for i in requests:
+        if i not in started:
+            # Announced and never started: nothing ran, but the log cannot
+            # tell why, so it is not attested.
+            problems.append("a tool request that never started")
+            break
+    # A listed tool `<server>-<tool>` of a server the session started is that
+    # server's (named as claude names it, which the comparison with the role
+    # reads); any other is a tool of the harness.
+    tools = {next((f"mcp__{s}__{x[len(s) + 1:]}" for s in sorted(servers) if x.startswith(f"{s}-")), x)
+             for x in tools}
+    return (tools, servers) if listed[0] else None
+
 def expand(p, home):
     for pre in ("${HOME}", "$HOME"):
         if p.startswith(pre):
@@ -4334,7 +4771,7 @@ def is_outside(path, stage, root):
 def barrier_log(argv):
     global DIGEST_LANGUAGE
     if len(argv) < 4:
-        raise Usage("--barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|calls] [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]")
+        raise Usage("--barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|copilot|calls] [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]")
     actor, stage, transcript, product = argv[:4]
     fmt, pin, mcps, sandbox, lang = "calls", "none", [], "no", "lean"
     rest = argv[4:]
@@ -4352,7 +4789,7 @@ def barrier_log(argv):
             lang = rest.pop(0)
         else:
             raise Usage(f"unknown argument {a}")
-    if fmt not in ("claude", "opencode", "calls"):
+    if fmt not in ("claude", "opencode", "copilot", "calls"):
         raise Usage(f"--format {fmt}")
     role = actor.rsplit("-", 1)[0]
     if role not in ROLES or not re.fullmatch(r"\d+", actor.rsplit("-", 1)[-1]):
@@ -4366,7 +4803,7 @@ def barrier_log(argv):
     root = os.path.realpath(root) if os.path.exists(root) else os.path.normpath(root)
     prompt = os.path.join(stage, ".prompt.md")
     staged = []
-    for sub in (".refs", ".claude/skills", ".opencode/skills"):
+    for sub in (".refs", ".claude/skills", ".opencode/skills", ".github/skills"):
         d = os.path.join(stage, sub)
         if os.path.isdir(d):
             for r_, ds, fs in os.walk(d):
@@ -4385,6 +4822,8 @@ def barrier_log(argv):
         allowed_tools = CLAUDE_TOOLS | ({"Bash"} if lean else set())
     elif fmt == "opencode":
         allowed_tools = OPENCODE_TOOLS | (OPENCODE_LEAN if lean else set())
+    elif fmt == "copilot":
+        allowed_tools = COPILOT_TOOLS | (COPILOT_MODEL if lean else set())
     else:
         allowed_tools = CLAUDE_TOOLS | OPENCODE_TOOLS | (({"Bash"} | OPENCODE_LEAN) if lean else set())
     calls, notes, found, raw, leak = [], [], [], "", False
@@ -4425,7 +4864,7 @@ def barrier_log(argv):
             if full and cl["tool"] in WRITE_TOOLS and (full + "/").startswith(stage_abs.rstrip("/") + "/"):
                 parts = os.path.relpath(full, stage_abs).split(os.sep)
                 named = parts[0] if parts[0] in STAGE_LAUNCH else \
-                    next((x for x in parts if x.casefold() in PRODUCT_INSTRUCTIONS), None)
+                    next((x for x in parts if product_instruction(x)), None)
                 if named:
                     found.append(("tool", f"{cl['tool']}:{named}"))
         for p in cl["soft"]:
@@ -4436,15 +4875,15 @@ def barrier_log(argv):
             base, w = judge(cl["workdir"])
             why = why or w
         if cl["command"] is not None:
-            shape = shell_shape(cl["command"], lang)
-            if shape is None and readonly and cl["tool"] == "Bash":
+            shape = shell_shape(cl["command"], lang, mkdir=fmt == "copilot")
+            if shape is None and readonly and cl["tool"] in ("Bash", "bash"):
                 plumbed = plumbing_base(cl["command"], lang)
                 if plumbed is not None:
                     # An allowed command with its output trimmed: judged as
                     # the allowed command, and named on a `read-only` line.
                     shape = shell_shape(plumbed, lang)
                     found.append(("read-only", "output"))
-            ro = readonly_shape(cl["command"]) if shape is None and readonly and cl["tool"] == "Bash" else None
+            ro = readonly_shape(cl["command"]) if shape is None and readonly and cl["tool"] in ("Bash", "bash") else None
             if ro is not None:
                 # A read-only command of a sandboxed session: accepted when
                 # every word it names resolves inside the stage; otherwise
@@ -4497,8 +4936,12 @@ def barrier_log(argv):
             # stays.
             problems, launch = ev.problems(), None
             try:
-                launch = {"calls": reduce_calls, "claude": reduce_claude,
-                          "opencode": reduce_opencode}[fmt](ev, calls, problems)
+                # What the copilot adapter compares the session with: the
+                # stage it must have started in, and the prompt staged there.
+                ctx = {"stage": stage_abs,
+                       "prompt": read(prompt) if os.path.isfile(prompt) else None}
+                launch = {"calls": reduce_calls, "claude": reduce_claude, "opencode": reduce_opencode,
+                          "copilot": lambda *a: reduce_copilot(*a, ctx)}[fmt](ev, calls, problems)
             except Unreducible as e:
                 problems.append(f"the transcript cannot be reduced ({e})")
             except Exception as e:
@@ -4552,9 +4995,9 @@ def barrier_log(argv):
             for r_, ds, fs in os.walk(prod):
                 ds[:] = [x for x in ds if x != ".lake"]
                 for x in sorted(ds + fs):
-                    if x.casefold() in PRODUCT_INSTRUCTIONS:
+                    if product_instruction(x):
                         found.append(("instruction", os.path.relpath(os.path.join(r_, x), stage)))
-                ds[:] = [x for x in ds if x.casefold() not in PRODUCT_INSTRUCTIONS]
+                ds[:] = [x for x in ds if not product_instruction(x)]
     except Exception as e:
         unread += 1
         notes.append(f"the product could not be searched for instruction files ({type(e).__name__})")
