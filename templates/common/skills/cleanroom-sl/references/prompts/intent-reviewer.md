@@ -80,5 +80,7 @@ the text is faithful: a review is not better for being long.
 
 Work only inside `{{STAGE}}`; open no path outside it and use no network.
 
-Use only the file tools. Write nothing but `review.md`; do not edit
+Use only the file tools. The harness refuses every other tool at the
+boundary — Code-Mode/`execute`, `search`, `classify`, the image tools — so
+reach for none of them. Write nothing but `review.md`; do not edit
 `architecture.md`.

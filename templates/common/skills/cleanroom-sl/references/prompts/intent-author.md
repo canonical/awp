@@ -39,4 +39,7 @@ Write `architecture.md` in `{{STAGE}}`, with these sections in this order:
 
 Work only inside `{{STAGE}}`; open no path outside it and use no network.
 
-Use only the file tools. Write nothing but `architecture.md`.
+Use only the file tools. Write nothing but `architecture.md`. The harness
+refuses every other tool at the boundary — Code-Mode/`execute`, `search`,
+`classify`, the image tools — so reach for none of them: a call the log
+cannot read is a breach.

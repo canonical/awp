@@ -485,9 +485,17 @@ the project root and exits 2 on a usage error.
 
    OpenCode reaches an MCP server only through its `execute` tool, which
    runs JavaScript (`tools.<server>.<tool>(…)`) and also offers
-   `tools.opencode.*`, among them `session_move` and `worktree_create`;
-   denying `execute` would remove `lean-lsp`. The log therefore reads the
-   code of each `execute` call (*The record*). `CC_OPENCODE_MODEL` is read from the
+   `tools.opencode.*`, among them `session_move` and `worktree_create`.
+   Only a Lean model role needs it, for `lean-lsp`: the staged
+   `opencode.json` therefore denies `execute` for every other code-blind
+   role, and denies the other tools the log cannot attest (`search`,
+   `classify`, `generate_image`, `generate_video`), the way it confines the
+   shell. The log reads the code of each `execute` call a Lean model role
+   makes (*The record*); a code-blind role of any other kind can make none,
+   and a session that reaches for an unattestable tool is refused at the
+   harness boundary rather than left to breach (a capture:
+   `tests/fixtures` in the generator, `repro/captures/` in a campaign).
+   `CC_OPENCODE_MODEL` is read from the
    coordinator's environment and passed as `-m` when set, since the default
    model of an account may be refused; it is recorded in the launch record.
    A value that holds a control character is a usage error. Under `claude`
