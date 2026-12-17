@@ -24,7 +24,18 @@
 #     ANTHROPIC_  AWS_  GOOGLE_  OPENAI_  OLLAMA_
 # Under opencode, CC_OPENCODE_MODEL (read from this environment) is passed as
 # -m and recorded in the launch record (`default` under claude, which takes
-# no -m); a value with a control character is a usage error. The intent
+# no -m); a value with a control character is a usage error. When the operator
+# knows the effective input cap of that route — the upstream provider's cap,
+# not the model's models.dev catalog window (design/2026-12-17-2-fix.md §4) —
+# CC_OPENCODE_MODEL_LIMIT holds it (a positive integer of tokens); the launch
+# record then gets a `model-limit:` line, and any other value is a usage
+# error. When a model role stalls (the same outcome K times in a row: the
+# auditor's failing body, an unchanged `staged-model` digest, or the DEAD
+# reason; K = 2), the launcher advances CC_OPENCODE_MODEL_FALLBACKS, a
+# comma-separated ordered list of `provider/model` routes the operator
+# supplies, records the entry it used, and refuses (exit 1,
+# model-fallbacks-exhausted) when the list is exhausted, so the human decides.
+# The launcher names no model of its own. The intent
 # reviewer alone has a model of its own, CC_REVIEW_MODEL (default
 # claude-fable-5-2): under claude it is passed as --model; under opencode a
 # value in the form provider/model is passed as -m, and any other value
@@ -193,6 +204,17 @@ ADVISORY_ROLES = ("intent-reviewer",)
 REVIEW_MODEL = "claude-fable-5-2"
 PROVIDERS = ("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_", "OLLAMA_")
 SKILL = "config/skills/cleanroom-sl"
+# The ordered routes the operator supplies to escalate a stalled role's model
+# (design/2026-12-17-2-fix.md §5g): `CC_OPENCODE_MODEL_FALLBACKS`, a
+# comma-separated list of `provider/model`. Account data, never a model of the
+# repository's own. K is the number of consecutive same-outcome sessions after
+# which the launcher advances the list.
+FALLBACKS_VAR = "CC_OPENCODE_MODEL_FALLBACKS"
+STALL_K = 2
+# The effective input cap of the route, when the operator knows it: recorded,
+# never invented (design/2026-12-17-2-fix.md §4). It is the upstream provider's
+# cap, not the model's models.dev catalog `limit.context`.
+LIMIT_VAR = "CC_OPENCODE_MODEL_LIMIT"
 # The command prefixes opened to a Lean role; `exact` ones take no argument.
 SHELL_EXACT = ["lake --version", "lean --version", "lake --help", "lean --help", "lake build", "lake -d model build",
                "lake -d previous build"]
@@ -379,10 +401,15 @@ def sha_file(p):
 # (Rocq 9.2). Such a name is a build product only beside its X.v and only in
 # a project whose model is in Rocq; a build product is in no digest, never
 # staged and never copied out of a stage (design/proove-with-rocq.md 3.2).
-# The same rule is in bin/cc-lint.sh.
+# The same rule is in bin/cc-lint.sh. A Rocq solver cache (`lia`, `nia`,
+# `psatz` write `.lia.cache`, `.nia.cache`, `.psatz.cache`, at the model root
+# rather than beside a source) is a build product too, so an allowed compile
+# that writes one is not a stage change (design/2026-12-17-2-fix.md §5j).
 ROCQ_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
 
 def build_product(name, names):
+    if name.endswith(".cache"):
+        return True
     m = ROCQ_PRODUCT.match(name)
     return bool(m) and f"{m.group('a') or m.group('b')}.v" in names
 
@@ -535,13 +562,16 @@ def stage_changes(role, stage, staged):
     if rocq:
         # What an allowed `rocq compile` writes beside a source of
         # model/theories/ or previous/theories/ (never staged: copy_tree
-        # leaves build products out).
+        # leaves build products out), or, for a Rocq solver cache, at any
+        # depth under model/ or previous/ (a `lia`, `nia` or `psatz` compile
+        # writes `.lia.cache` at the model root: design/2026-12-17-2-fix.md §5j).
         def product(n):
             d, b = os.path.split(n)
             under = any(d == f"{x}/theories" or d.startswith(f"{x}/theories/") for x in LAKE_DIRS)
+            cache = b.endswith(".cache") and any(d == x or d.startswith(f"{x}/") for x in LAKE_DIRS)
             regular = not current[n].startswith("link:") and current[n] not in ("special", "unreadable")
-            return under and regular and build_product(b, {os.path.basename(x) for x in current
-                                                           if os.path.dirname(x) == d})
+            return regular and (cache or (under and build_product(b, {os.path.basename(x) for x in current
+                                                                       if os.path.dirname(x) == d})))
         built = {n for n in current if n not in staged and product(n)}
     changed = [n for n in sorted(staged) if not mine(n) and current.get(n) != staged[n]]
     changed += [n for n in sorted(current) if n not in staged and not mine(n) and n not in built]
@@ -759,6 +789,110 @@ def outline_changes(old, new):
     except (OSError, ValueError):
         return []
     return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+def outline_counts(path):
+    """`fun` and `oddities` counts of an outline as a small file staged beside
+    it (design/2026-12-17-2-fix.md §5): the model author needs them for the
+    count theorem and must not run a shell command (the rocq allowlist refuses
+    one) to learn them. None when the outline cannot be read."""
+    try:
+        d = json.load(open(path, encoding="utf-8"))
+        fun, odd = d.get("fun"), d.get("oddities")
+        if isinstance(fun, dict) and isinstance(odd, (dict, list)):
+            return f"fun: {len(fun)}\noddities: {len(odd)}\n"
+    except (OSError, ValueError):
+        pass
+    return None
+
+def stall_state(p, role):
+    """{count, key} of the consecutive-same-outcome counter of a role, or {}."""
+    try:
+        text = open(f"{p.repro}/stall-{role}.txt", encoding="utf-8").read()
+    except OSError:
+        return {}
+    return parse_log_text(text)
+
+def fallbacks():
+    """The ordered routes of CC_OPENCODE_MODEL_FALLBACKS (§5g): account data,
+    a comma-separated list of `provider/model`. The launcher names no model of
+    its own. A malformed entry is a usage error."""
+    out = [x.strip() for x in os.environ.get(FALLBACKS_VAR, "").split(",") if x.strip()]
+    for x in out:
+        if not re.fullmatch(r"[^/\s]+/\S+", x):
+            die(f"{FALLBACKS_VAR} holds {x!r}, not provider/model", 2)
+    return out
+
+def model_limit():
+    """The effective input cap the operator recorded (CC_OPENCODE_MODEL_LIMIT),
+    a positive integer of tokens, or '' when unset: the upstream provider's
+    cap, not the model's catalog window (design/2026-12-17-2-fix.md §4). Any
+    other value is a usage error."""
+    raw = os.environ.get(LIMIT_VAR, "").strip()
+    if not raw:
+        return ""
+    if not re.fullmatch(r"[1-9][0-9]{0,12}", raw):
+        die(f"{LIMIT_VAR} holds {raw!r}, not a positive integer of tokens", 2)
+    return raw
+
+def stall_key(role, result, made, dead, stage, inside):
+    """A string equal for two sessions of a role that ended the same way, so
+    a repeated one is a stall (§5g): the DEAD reason, an unchanged staged
+    model, or the auditor's body. A role that produced a new product changes
+    it, so a real advance is never a stall."""
+    if result == "DEAD":
+        return f"dead:{dead or ''}"
+    if result == "NOT-HELD":
+        return "not-held"
+    if role == "model-author":
+        if not made:
+            return "no-change"
+        return "made:" + (digest(os.path.join(stage, inside)) or "-")
+    if role == "model-auditor":
+        body = os.path.join(stage, inside)
+        try:
+            text = open(body, encoding="utf-8", errors="replace").read()
+        except OSError:
+            return "audit:none"
+        return "audit:" + hashlib.sha256(text.encode()).hexdigest()
+    return result
+
+def update_stall(p, role, key):
+    """Advance the per-role stall counter: one more when this session ended as
+    the previous one did, else back to one. Written whole or not at all."""
+    prev = stall_state(p, role)
+    same = prev.get("key", "") == key
+    count = (int(prev.get("count", "0") or 0) + 1) if same else 1
+    path = f"{p.repro}/stall-{role}.txt"
+    try:
+        with open(path + ".tmp", "w") as f:
+            f.write(f"count: {count}\nkey: {key}\n")
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
+def latest_audit_fail(p):
+    """The body of the most recently collected model-auditor whose audit failed,
+    or None. It is staged as `audit-findings.txt` for a model-author continue
+    (§5e): the auditor's own words, the same shape as the outline's
+    lint-findings, so no word of the coordinator enters the stage."""
+    if not os.path.isdir(p.repro):
+        return None
+    best = None
+    for n in sorted(os.listdir(p.repro)):
+        m = re.match(r"^audit-body-(model-auditor-\d+)\.md$", n)
+        if not m or not collected_ok(p, m.group(1)):
+            continue
+        try:
+            text = open(os.path.join(p.repro, n), encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        if text.split("\n", 1)[0].strip() != "Auditor: FAIL":
+            continue
+        when = read_launch(p, m.group(1)).get("collected", "")
+        key = (when, int(m.group(1).rsplit("-", 1)[1]))
+        if best is None or key > best[0]:
+            best = (key, text)
+    return best[1] if best else None
 
 def arch_changes(old, new):
     def secs(path):
@@ -1286,6 +1420,26 @@ def start(args):
             die("CC_REVIEW_MODEL holds a control character or starts with -", 2)
         if h == "claude" or re.fullmatch(r"[^/\s]+/\S+", review):
             model = review
+    # §4: the effective input cap of the route, when the operator recorded it;
+    # omitted when unknown, never invented.
+    limit = model_limit() if h == "opencode" else ""
+    # §5g: a stalled model role climbs an ordered list of routes the operator
+    # supplies (account data; the launcher names no model of its own). With no
+    # list configured it is a no-op and the campaign's usual dead:2/audit loop
+    # governs; a list makes the climb (and the exhausted fork) explicit.
+    fallback = ""
+    if h == "opencode" and role in MODEL_ROLES:
+        fb = fallbacks()
+        if fb:
+            stalled = int(stall_state(p, role).get("count", "0") or 0)
+            if stalled >= STALL_K:
+                step = stalled // STALL_K
+                if step > len(fb):
+                    die(f"model-fallbacks-exhausted: {role} ended {stalled} sessions in a row the same way "
+                        f"and {FALLBACKS_VAR} holds {len(fb)} route(s): a human must add a route, or shrink "
+                        "the scope with `--fresh --dir`", 1)
+                model = fb[step - 1]
+                fallback = f"{step}/{len(fb)}"
     tmpdir = os.environ.get("TMPDIR") or "/tmp"
     if not os.path.isdir(tmpdir):
         die(f"TMPDIR {tmpdir} is not a directory")
@@ -1368,6 +1522,11 @@ def start(args):
                 if not os.path.isfile(src):
                     raise SystemExit(f"no {src}")
                 shutil.copyfile(src, os.path.join(stage, name))
+            # §5: the counts the count theorem needs, staged beside the outline
+            # so no shell command (which the rocq allowlist refuses) is needed.
+            counts = outline_counts(outline_src)
+            if counts is not None:
+                stage_file("outline-counts.txt", counts)
             if role == "model-author" and "--no-model" not in flags:
                 choice = None
                 if not candidate and os.path.isdir(p.next):
@@ -1384,6 +1543,11 @@ def start(args):
                               "records (or has no AUDIT.md): not staged", file=sys.stderr)
                 if choice:
                     staged_model = stage_model(choice, os.path.join(stage, "model"), "model/")
+                # §5e: a continue must address the auditor's findings, so the
+                # auditor's own FAIL body is staged as an input.
+                findings = latest_audit_fail(p)
+                if findings is not None:
+                    stage_file("audit-findings.txt", findings)
                 if candidate:
                     changes = [f"outline: {k}" for k in outline_changes(p.outline, outline_src)] + \
                               [f"architecture: {h_}" for h_ in arch_changes(p.architecture, arch_src)]
@@ -1579,7 +1743,9 @@ def start(args):
     with open(launch_path(p, actor), "w") as f:
         f.write(f"actor: {actor}\nproduct: {PRODUCT[role]}\nstage: {stage}\npid: {proc.pid}\n"
                 f"started: {now()}\npin: {commit}\nmodel: {model or 'default'}\n"
-                f"harness: {h}\n" + (f"copilot-session: {copilot_session}\n" if h == "copilot" else "")
+                + (f"model-limit: {limit}\n" if limit else "")
+                + (f"model-fallback: {fallback}\n" if fallback else "")
+                + f"harness: {h}\n" + (f"copilot-session: {copilot_session}\n" if h == "copilot" else "")
                 + f"sources: {sources_sha}\ncandidate: {'yes' if candidate else 'no'}\n"
                 f"outline-sha256: {inputs['outline']}\narchitecture-sha256: {inputs['architecture']}\n"
                 f"staged-model: {staged_model}\nstaged-sha256: {staged_sha}\n"
@@ -2032,6 +2198,9 @@ def collect(args):
             "free space, then run collect again", 2)
     result = re.search(r"(?m)^result: (\S+)$", log).group(1)
     date = today()
+    if role in MODEL_ROLES:
+        # §5g: advance the per-role stall counter (the same outcome in a row).
+        update_stall(p, role, stall_key(role, result, made, dead, stage, inside))
     if role in ADVISORY_ROLES:
         # An intent review is advice for the person who approves the
         # architecture. It appends no row of the barrier file: it approves

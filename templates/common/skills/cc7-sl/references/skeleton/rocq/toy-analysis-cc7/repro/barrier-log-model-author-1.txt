@@ -3,7 +3,7 @@ stage: /tmp/cc-stage.toy
 pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
 prompt-sha256: 0fad9f78caf4e1ddd22dae0e3d0debc9ca3b178c83d7c9a9907e68ade05d3006
 staged-sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-product-sha256: c9db1dead58b23dea5994deadcc5a0c8de2099aa634b422d5fe9e6db2c129384
+product-sha256: 8108cca7c056b2a7cac5189ab3767230c521d63842e138efcf17b710e362d091
 transcript-sha256: none
 tool-calls: 0
 result: UNVERIFIED

@@ -323,10 +323,18 @@ the loop runs **idle cycles**:
   the hold and what a human must supply, and commits. Other idle cycles
   commit nothing.
 - **Cadence.** Idle cycles are paced as the skill paces a regression watch.
-  Under OpenCode the external watchdog keeps its cadence (`--interval 480`,
-  `--idle 600`, so a wake about every 16 minutes), and an idle cycle must
-  last at least the watchdog's `--min-runtime` (60 s), waiting out the
-  remainder: a shorter run is taken for a broken session and ends the
+  Under OpenCode the external watchdog adapts its wake cadence to the last
+  session's lifetime (`design/2026-12-17-2-fix.md` §5h): it re-arms
+  `--short-idle` (default 300 s, so a wake about every 5 minutes) after a
+  **short** session — a `DEAD` in a few minutes, a stub author, a gate reject —
+  so the loop collects it in minutes rather than a quarter hour, and keeps the
+  longer `--idle` (default 600 s) after a healthy long run such as a real Rocq
+  build; `--min-runtime` (60 s) stays the floor. The worker records the cadence
+  it is running at as a `watchdog:` line of the state file (`--interval <i>
+  --idle <idle>, pid <pid>`), the way the campaign recorded it by hand on
+  2026-12-17, so a reader sees the actual rate. An idle cycle must still last
+  at least the watchdog's `--min-runtime`, waiting out the remainder: a
+  shorter run with no progress is taken for a broken session and ends the
   re-firing. A code-blind session is in a process group of its own, so
   neither the watchdog nor the end of a wake ends it.
 - A hold is never a stop. `ScheduleWakeup({ stop: true })`, or the
@@ -349,6 +357,26 @@ the loop runs **idle cycles**:
   `collect`, a file `start` did not stage or lacks one it staged
   unchanged). The checkpoint and the handoff name the actor and the
   lines.
+
+**A stalled role escalates its route, then forks to the human (§5g).** A role
+can stall: the same outcome repeats however many continues the loop spends.
+`bin/cc-actor.sh` keeps, per role, a counter of consecutive same-outcome
+sessions — the auditor's failing body, an unchanged `staged-model` digest, or
+the `DEAD` reason — and when it reaches K (2) it advances
+`CC_OPENCODE_MODEL_FALLBACKS`, an ordered comma-separated list of
+`provider/model` routes the **operator** supplies in the coordinator's
+environment (account data; the launcher names no model of its own). The
+launch record then names the entry (`model-fallback:`) and the model
+(`model:`). The loop starts no identical author beyond that: a run whose
+`start` exits 1 with `model-fallbacks-exhausted` raises the fork to the human
+(*Standing rules*, "The author is never the judge" does not apply here: the
+list is account data, and only the operator can extend it), reports the entry
+that was reached, and works the other levers. For a **coverage** stall
+(§5d) the model and the scope are complementary: a stronger route does not
+make a 1556-function pass fit, so the cycle also names `--fresh --dir` as the
+lever that shrinks the scope. The barrier is untouched: disjointness is about
+*who* judges, not which model writes; a model change is allowed so long as
+the product still passes the gates and the model is recorded.
 
 ## Departures from the reference time-loop
 

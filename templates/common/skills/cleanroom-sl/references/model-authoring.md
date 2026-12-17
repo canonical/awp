@@ -113,10 +113,22 @@ digest to a human decision.
   breach. A library declaration is looked up with `#check` or `#print`.
 - `model/` in the stage may hold the model of record or your own work in
   progress: continue it.
+- **A continue is not a no-op.** Check the staged model against
+  `outline.json`, `architecture.md` and this reference, and complete or
+  correct every part that does not meet them (a stub or missing contract, an
+  absent section module, an ungraded property). A model left byte-identical
+  because there was no `changes.txt` is the defect the campaign hit
+  (`design/2026-12-17-2-fix.md` §5e).
 - **`changes.txt`**, when present (a model change), lists, as computed by
   the launcher, the outline keys whose entry differs from the outline of
   record and the architecture headings whose section differs, and nothing
   else. Update the model for those changes; keep the rest.
+- **`audit-findings.txt`**, when present, is the body of a model auditor
+  that reported `Auditor: FAIL` (the failing checks and declarations, in the
+  auditor's own words). A continue must **address every finding it names**,
+  not only `changes.txt`: a model left byte-identical because there was no
+  `changes.txt` is the defect the campaign hit
+  (`design/2026-12-17-2-fix.md` §5e).
 
 ## The auditor
 

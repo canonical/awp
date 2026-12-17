@@ -62,6 +62,173 @@ TOP_FILES = {"_RocqProject", ".gitignore", "README.md", "IDEALIZATIONS.md", "AUD
 PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
 SEG = r"[A-Za-z0-9_][A-Za-z0-9_']*"
 SOURCE = re.compile(rf"theories/(?:{SEG}/)*{SEG}\.v")
+# The definition of `allContracts` (design/2026-12-17-2-fix.md §5c): a body
+# that is one value repeated — `repeat`/`List.repeat`, `map` of a constant
+# function, a list literal or cons chain of the same value, a recursive
+# `Fixpoint`, or an alias of any of these — is a stub: the count theorem holds,
+# the coverage does not. A legitimate body names one distinct declaration per
+# outline key (`[contract_a; contract_b; …]`).
+DEF_KW = r"(?:Definition|Fixpoint|CoFixpoint|Let)"
+PREFIX = r"(?:Local|Global|Program|Polymorphic|Monomorphic)"
+ATTR = r"#\[[^\]]*\]"
+# An optional attribute (`#[local]`) and an optional
+# Local|Global|Program|Polymorphic|Monomorphic prefix may precede the keyword
+# (`Program Definition allContracts := …`). Comments and strings are blanked
+# first (mask), so a keyword mentioned in a comment is not read.
+DEF_NAME = re.compile(rf"(?m)^[ \t]*(?:{ATTR}[ \t]*)*(?:{PREFIX}[ \t]+)*{DEF_KW}[ \t]+"
+                      r"([A-Za-z_][A-Za-z0-9_']*)\b")
+# `Notation allContracts := (…)` defines a notation, not a declaration.
+NOTATION = re.compile(rf"(?m)^[ \t]*(?:{ATTR}[ \t]*)*(?:{PREFIX}[ \t]+)*(?:Notation|Abbreviation)[ \t]+"
+                      r"([A-Za-z_][A-Za-z0-9_']*)[ \t]*:=")
+ALIAS = re.compile(r"[A-Za-z_][\w'.]*")
+SIMPLE = re.compile(r"[A-Za-z_][\w'.]*|\d+")
+
+def mask(text):
+    """`text` with every `(* … *)` comment (which nests) and every `"…"`
+    string replaced by spaces (newlines kept), so a scan never matches inside
+    one."""
+    out = list(text)
+    i = 0
+    while i < len(text):
+        if text.startswith("(*", i):
+            d, j = 1, i + 2
+            while j < len(text) and d:
+                if text.startswith("(*", j):
+                    d, j = d + 1, j + 2
+                elif text.startswith("*)", j):
+                    d, j = d - 1, j + 2
+                else:
+                    j += 1
+            for k in range(i, j):
+                if out[k] != "\n":
+                    out[k] = " "
+            i = j
+        elif text[i] == '"':
+            j = i + 1
+            while j < len(text):
+                if text[j] == '"':
+                    if j + 1 < len(text) and text[j + 1] == '"':
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            for k in range(i, j):
+                if out[k] != "\n":
+                    out[k] = " "
+            i = j
+        else:
+            i += 1
+    return "".join(out)
+
+def skip_command(text, i):
+    """The index of the period that ends the Rocq command starting at `i`, or
+    None. Bracket nesting is tracked, and a period is a terminator only when
+    whitespace or the end of the text follows it — so a qualified name
+    (`Foo.bar`) or a field access (`r.(x)`) does not end the command. `text`
+    is expected already masked (no comments or strings)."""
+    depth = 0
+    while i < len(text):
+        c = text[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth = max(0, depth - 1)
+        elif c == "." and depth == 0 and (i + 1 >= len(text) or text[i + 1].isspace()):
+            return i
+        i += 1
+    return None
+
+def definition_body(text, start):
+    """The body of a definition whose keyword+name ends at `start`: everything
+    between the first `:=` after it and the period that ends the command."""
+    i = text.find(":=", start)
+    if i == -1:
+        return None
+    j = skip_command(text, i + 2)
+    return text[i + 2:j if j is not None else len(text)]
+
+def read_masked(model, s):
+    try:
+        with open(os.path.join(model, s), encoding="utf-8", errors="replace") as f:
+            return mask(f.read())
+    except OSError:
+        return None
+
+def model_definitions(sources, model):
+    """{name: (keyword, body)} for every Definition/Fixpoint/Let of the model,
+    whatever attribute or Local/Global/Program prefix precedes the keyword."""
+    out = {}
+    for s in sources:
+        text = read_masked(model, s)
+        if text is None:
+            continue
+        for m in DEF_NAME.finditer(text):
+            body = definition_body(text, m.end())
+            if body is not None:
+                out.setdefault(m.group(1), (m.group(0).strip().split()[-2], body.strip()))
+    return out
+
+def stub_notation(sources, model):
+    """True when a `Notation allContracts := …` (or abbreviation) hides the
+    list: it is not a declaration of contracts."""
+    for s in sources:
+        text = read_masked(model, s)
+        if text is not None and any(m.group(1) == "allContracts" for m in NOTATION.finditer(text)):
+            return True
+    return False
+
+def map_is_constant(body):
+    """True when a `map` in `body` applies a lambda that ignores its binder
+    (`map (fun _ => contract_a) …`). A binder-using lambda
+    (`map (fun k => contract_for k) keys`) builds a distinct contract per key
+    and is not flagged."""
+    m = re.search(r"(?<![\w'])map\b", body)
+    if not m:
+        return False
+    lam = re.search(r"\bfun\b\s+([^=()]*?)\s*=>", body[m.end():])
+    if not lam:
+        return False
+    names = [b for b in lam.group(1).split() if b != "_" and re.fullmatch(r"[A-Za-z_]\w*", b)]
+    rest = body[m.end() + lam.end():]
+    return not names or not any(re.search(rf"(?<![\w']){re.escape(n)}\b", rest) for n in names)
+
+def stub_body(body):
+    """True when a definition body is one value repeated, not a distinct,
+    named list."""
+    if re.search(r"(?<![\w'])repeat\b", body):
+        return True
+    if map_is_constant(body):
+        return True
+    lit = re.fullmatch(r"\[\s*(.*?)\s*\]", body, re.S)
+    if lit is not None:
+        parts = [p.strip() for p in re.split(r"\s*[;\n]\s*", lit.group(1)) if p.strip()]
+        if parts and len(set(parts)) == 1 and SIMPLE.fullmatch(parts[0]):
+            return True
+    if "::" in body:
+        heads = [p.strip() for p in re.split(r"::", body) if p.strip() and p.strip() != "nil"]
+        if heads and len(set(heads)) == 1 and SIMPLE.fullmatch(heads[0]):
+            return True
+    return False
+
+def stub_definition(name, defs, seen=frozenset()):
+    """True when `name` is a stub, following an alias of a stub."""
+    if name not in defs or name in seen:
+        return False
+    kind, body = defs[name]
+    if ALIAS.fullmatch(body):
+        return stub_definition(body.rsplit(".", 1)[-1], defs, seen | {name})
+    if kind in ("Fixpoint", "CoFixpoint"):
+        # A recursive list cannot name distinct declarations per key: only the
+        # loop body's one value is repeated.
+        return True
+    return stub_body(body)
+
+def rocq_stub_allcontracts(model, sources):
+    """True when `allContracts` is a stub. The machine gate fails closed rather
+    than leave coverage to the auditor (§5c)."""
+    return stub_definition("allContracts", model_definitions(sources, model)) or \
+        stub_notation(sources, model)
 # The four axioms of the standard library a model may rest on, each only as
 # a recorded idealization (decision D5), by the names Rocq 9.2 prints.
 # The same set is LOGICAL_AXIOMS of bin/cc-lint.sh.
@@ -355,7 +522,11 @@ def check(model):
             why.append("the first line of _RocqProject is not `-Q theories <Root>`")
         order = lines[1:]
         for l in order:
-            if not SOURCE.fullmatch(l):
+            if l == "":
+                why.append("_RocqProject: a blank line follows `-Q theories <Root>`: drop the blank "
+                           "line (the first line is `-Q theories <Root>`, then one `theories/….v` per "
+                           "line, with no blank line)")
+            elif not SOURCE.fullmatch(l):
                 why.append(f"_RocqProject: {l[:80]!r} is not a path theories/….v")
         if sorted(order) != sorted(set(order)) or set(order) != set(sources):
             why.append("_RocqProject does not list each .v file under theories/ once")
@@ -365,6 +536,29 @@ def check(model):
                 if d not in seen:
                     why.append(f"_RocqProject: {l} comes before {d}, which it requires")
             seen.add(l)
+    if rocq_stub_allcontracts(model, order):
+        why.append("allContracts is a stub (one value repeated, e.g. `repeat defaultContract N`): "
+                   "the count theorem is not a coverage check — one distinct, named contract per "
+                   "outline key is required (design/2026-12-17-2-fix.md §5c)")
+    # §5i: a silent zero reads as success. When the linter itself reported no
+    # error, a README that graded nothing and an IDEALIZATIONS.md whose home
+    # lines resolved to nothing are failures, not passes.
+    if not errors:
+        if not thms:
+            why.append("README.md grades 0 [thm]: the tag and the name must share one block (a "
+                       "`[thm]` heading with its names on a later bullet flushes the block, and the "
+                       "linter reads nothing) — grade each property in a block owned by its tag")
+        ideal_file = os.path.join(model, "IDEALIZATIONS.md")
+        if os.path.isfile(ideal_file):
+            try:
+                homes = len(re.findall(r"(?m)^- I\d+ — ",
+                                       open(ideal_file, encoding="utf-8", errors="replace").read()))
+            except OSError:
+                homes = 0
+            if homes and not ideal_rows:
+                why.append(f"IDEALIZATIONS.md holds {homes} home line(s) but 0 idealizations were "
+                           "located: each home line names its declaration in a code span on one "
+                           "physical line (`- I<n> — <name>: `<decl>` …`)")
     why += errors
     if why:
         line(f"layout: FAIL {why[0]}" + (f" (+{len(why) - 1})" if len(why) > 1 else ""))
