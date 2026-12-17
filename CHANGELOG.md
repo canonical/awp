@@ -261,6 +261,15 @@ under that version.
 
 ### Fixed
 
+- `bin/time-loop-watchdog.py`: after repeated restarts the pidfile could hold
+  a **dead** pid while a worker kept running, so `status` reported `stopped`
+  and `stop` was a silent no-op (observed 2026-12-17 in a container: pidfile
+  `177887`, live worker `342307`). `status` and `stop` now find the worker by
+  the `/proc` command line (`… run … time-loop-watchdog.py`), matching the
+  command line and not the working directory, because a container worker's cwd
+  is unreadable from the host; `start` keeps the pidfile's process-start
+  identity and its lock. `tests/test_harness.py` and the two `time-loop`
+  skills say so.
 - `cc` driver: a code-blind OpenCode session could invoke tools the barrier
   log cannot attest. The launcher wrote the deprecated **V1** `permission`
   object, which OpenCode V2 does not read (its base policy is

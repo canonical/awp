@@ -389,6 +389,42 @@ class Watchdog(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_status_finds_a_worker_beside_a_stale_pidfile(self):
+        """`status`/`stop` find the live worker by its command line even when the
+        pidfile holds a dead pid (observed 2026-12-17: pid 177887 dead in the
+        pidfile while the worker 342307 ran; `status` said stopped)."""
+        if not os.path.isdir("/proc"):
+            self.skipTest("needs /proc")
+        watchdog = Path(REPO) / "templates/common/tools/bin/time-loop-watchdog.py"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            fake = root / "opencode"
+            fake.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(300)\n")
+            fake.chmod(0o755)
+            (root / "state").touch()
+            env = dict(os.environ, PATH=d + ":" + os.environ["PATH"])
+
+            def run(*args):
+                return subprocess.run(["python3", str(watchdog), *map(str, args)],
+                                      cwd=d, env=env, capture_output=True, text=True, timeout=15)
+            try:
+                r = run("start", "state", int(time.time()) + 60, "resume",
+                        "--interval", .05, "--idle", 0)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                # A dead pid in the pidfile, as repeated restarts left behind.
+                (root / ".time-loop-watchdog.pid").write_text(
+                    json.dumps({"pid": 999999, "start": "0"}))
+                r = run("status")
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("watchdog alive", r.stdout)
+                self.assertEqual(run("stop").returncode, 0)
+                end = time.time() + 5
+                while run("status").returncode == 0 and time.time() < end:
+                    time.sleep(.1)
+                self.assertEqual(run("status").returncode, 1)
+            finally:
+                run("stop")
+
     def monitor(self):
         """The RunMonitor of the shipped watchdog, loaded without running it."""
         import importlib.util

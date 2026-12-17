@@ -320,9 +320,12 @@ stop by not re-arming.
   ```
   The private server inherits the launcher's provider key. At the terminus or deadline create
   `.time-loop-watchdog.stop`; externally, `python3 bin/time-loop-watchdog.py stop` stops the
-  recorded process group including an active wake. `status` checks the pidfile with process-start
-  identity. `start` locks it against duplicate watchdogs and removes the stop flag only for an
-  unexpired deadline. **It fails loudly:** a wake that exits under `--min-runtime` (60 s), prints a
+  live worker's process group including an active wake. `status` and `stop` find the worker by its
+  command line, not only by the recorded pid: after repeated restarts the pidfile can hold a dead
+  pid while the worker still runs (a container worker's cwd is unreadable from the host), and the
+  command line finds it where the pidfile would report `stopped` and make `stop` a silent no-op.
+  `start` still uses the pidfile with process-start identity and locks it against duplicate
+  watchdogs, removing the stop flag only for an unexpired deadline. **It fails loudly:** a wake that exits under `--min-runtime` (60 s), prints a
   session-fatal `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the
   re-firing, writes `.time-loop-watchdog.alert` and says so in `status` (55 h of one 96 h budget
   were lost to a watchdog that re-fired into a provider error and told nobody). Pass
