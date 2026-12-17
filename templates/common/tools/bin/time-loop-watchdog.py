@@ -48,27 +48,48 @@ def identity(pid):
 
 
 def run_worker_pid():
-    """The pid of a live `time-loop-watchdog.py run` worker, or None. A stale
-    pidfile can sit beside a live worker after repeated start/restart, so
-    `status`/`stop` find the worker by its command line, not only by the
-    recorded pid (observed 2026-12-17: a dead pid 177887 in the pidfile while
-    the worker 342307 ran, so `status` said stopped and `stop` no-opped). The
-    command line is used, not the working directory, because the worker may run
-    in a container (its cwd is unreadable from the host). None where /proc is
-    absent (macOS)."""
+    """The pid of the live `time-loop-watchdog.py run` worker **of this
+    campaign**, or None. A stale pidfile can sit beside a live worker after
+    repeated start/restart, so `status`/`stop` find the worker by its command
+    line, not only by the recorded pid (observed 2026-12-17: a dead pid 177887
+    in the pidfile while the worker 342307 ran, so `status` said stopped and
+    `stop` no-opped).
+
+    Only this campaign's worker matches. Two campaigns on one host (two `cc`
+    projects, or two level-1 test shards) each run a worker of their own, and
+    one must not stop the other's — a concurrent shard's `stop` was killing the
+    worker a sibling test had just started. The worker runs in the same
+    directory as the `status`/`stop` command, so its `/proc/<pid>/cwd` is
+    compared with this process's; when that link is unreadable (a container
+    worker seen from the host) the command line is all there is, and it is
+    taken. None where /proc is absent (macOS)."""
     try:
-        for n in os.listdir("/proc"):
-            if not n.isdigit():
-                continue
-            try:
-                raw = Path(f"/proc/{n}/cmdline").read_bytes()
-            except OSError:
-                continue
-            args = [os.fsdecode(a) for a in raw.rstrip(b"\x00").split(b"\x00")] if raw else []
-            if "run" in args and any(a.endswith("time-loop-watchdog.py") for a in args):
-                return int(n)
+        entries = os.listdir("/proc")
     except OSError:
-        pass
+        return None
+    here = os.getcwd()
+    candidates = []          # (pid, cwd or None) of every live worker
+    for n in entries:
+        if not n.isdigit():
+            continue
+        try:
+            raw = Path(f"/proc/{n}/cmdline").read_bytes()
+        except OSError:
+            continue
+        args = [os.fsdecode(a) for a in raw.rstrip(b"\x00").split(b"\x00")] if raw else []
+        if "run" not in args or not any(a.endswith("time-loop-watchdog.py") for a in args):
+            continue
+        try:
+            cwd = os.readlink(f"/proc/{n}/cwd")
+        except OSError:
+            cwd = None
+        candidates.append((int(n), cwd))
+    for pid, cwd in candidates:
+        if cwd == here:
+            return pid
+    for pid, cwd in candidates:
+        if cwd is None:
+            return pid
     return None
 
 

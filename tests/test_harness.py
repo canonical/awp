@@ -425,6 +425,36 @@ class Watchdog(unittest.TestCase):
             finally:
                 run("stop")
 
+    def test_status_ignores_a_worker_of_another_directory(self):
+        """`status`/`stop` act only on the worker of the directory they run in.
+        Two campaigns on one host (two `cc` projects, or two level-1 test
+        shards) each run a worker, and a stale-pidfile match on the command line
+        alone would let one stop the other's (a concurrent shard did)."""
+        if not os.path.isdir("/proc"):
+            self.skipTest("needs /proc")
+        watchdog = Path(REPO) / "templates/common/tools/bin/time-loop-watchdog.py"
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            fake = Path(a) / "opencode"
+            fake.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(300)\n")
+            fake.chmod(0o755)
+            (Path(a) / "state").touch()
+            (Path(b) / "state").touch()
+            env = dict(os.environ, PATH=a + ":" + os.environ["PATH"])
+
+            def run(d, *args):
+                return subprocess.run(["python3", str(watchdog), *map(str, args)], cwd=d,
+                                      env=env, capture_output=True, text=True, timeout=15)
+            try:
+                r = run(a, "start", "state", int(time.time()) + 60, "resume",
+                        "--interval", .05, "--idle", 0)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                # b sees no worker of its own, and its `stop` leaves a's alive.
+                self.assertEqual(run(b, "status").returncode, 1, run(b, "status").stdout)
+                self.assertEqual(run(b, "stop").returncode, 0)
+                self.assertEqual(run(a, "status").returncode, 0, run(a, "status").stdout)
+            finally:
+                run(a, "stop")
+
     def monitor(self):
         """The RunMonitor of the shipped watchdog, loaded without running it."""
         import importlib.util

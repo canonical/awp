@@ -55,16 +55,18 @@ Driving the `dqlite` campaign on OpenCode 2.5.1, four harness behaviours showed 
   the active wake's process group; detached `cc-actor` sessions survive in their own groups), do the
   work, then re-arm with `start … --idle 900`. Re-arm before yielding — a turn that ends with no live
   heartbeat is a silent death.
-- **Let `status`/`stop` trust the command line, not the pidfile.** A stale pidfile (a dead pid beside
-  a live worker after a restart) yields to a search of the process table for the
-  `time-loop-watchdog.py run` command line, so `status` and `stop` see the real worker; `start`
-  keeps the pidfile's process-start identity check and its lock.
+- **Let `status`/`stop` trust the command line, not the pidfile — scoped to this directory.** A stale
+  pidfile (a dead pid beside a live worker after a restart) yields to a search of the process table
+  for the `time-loop-watchdog.py run` command line whose working directory is this one, so `status`
+  and `stop` see the real worker and not a second campaign's (or a concurrent test shard's); where
+  that directory is unreadable (a container worker from the host), the command line alone is taken.
+  `start` keeps the pidfile's process-start identity check and its lock.
 
 ## Tripwire (one line)
 
 On OpenCode: never `opencode service set disabled true`; treat an `aborted` tool call as "the side
 effect may have happened" and re-check status before re-launching; a restart can leave a stale
-pidfile beside a live worker, so trust `status`/`stop` (they find the worker by its command line);
+pidfile beside a live worker, so trust `status`/`stop` (they find this directory's worker by its command line);
 and before any long wait, decide which single driver owns the campaign — the interactive session
 (watchdog stopped) or the wakes (watchdog live) — because the state file does not arbitrate between
 them.
