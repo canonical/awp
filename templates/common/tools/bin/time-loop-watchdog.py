@@ -47,7 +47,35 @@ def identity(pid):
         return None
 
 
+def run_worker_pid():
+    """The pid of a live `time-loop-watchdog.py run` worker, or None. A stale
+    pidfile can sit beside a live worker after repeated start/restart, so
+    `status`/`stop` find the worker by its command line, not only by the
+    recorded pid (observed 2026-12-17: a dead pid 177887 in the pidfile while
+    the worker 342307 ran, so `status` said stopped and `stop` no-opped). The
+    command line is used, not the working directory, because the worker may run
+    in a container (its cwd is unreadable from the host). None where /proc is
+    absent (macOS)."""
+    try:
+        for n in os.listdir("/proc"):
+            if not n.isdigit():
+                continue
+            try:
+                raw = Path(f"/proc/{n}/cmdline").read_bytes()
+            except OSError:
+                continue
+            args = [os.fsdecode(a) for a in raw.rstrip(b"\x00").split(b"\x00")] if raw else []
+            if "run" in args and any(a.endswith("time-loop-watchdog.py") for a in args):
+                return int(n)
+    except OSError:
+        pass
+    return None
+
+
 def running():
+    """The pid the pidfile records, if that process is still alive. Used by
+    `start` to confirm a freshly spawned worker has written its record; a
+    stale record never matches (the process-start identity is compared)."""
     try:
         record = json.loads(PIDFILE.read_text())
         pid = record["pid"]
@@ -58,9 +86,14 @@ def running():
     return None
 
 
+def live_pid():
+    """The running worker's pid, whether or not the pidfile is current."""
+    return run_worker_pid() or running()
+
+
 def stop():
     STOPFILE.touch()
-    pid = running()
+    pid = live_pid()
     if pid is None:
         return
     # The worker is a session leader; its agent and tool children share this
@@ -300,7 +333,7 @@ def main():
         stop()
         return 0
     if args.action == "status":
-        pid = running()
+        pid = live_pid()
         print(f"watchdog alive: {pid}" if pid else "watchdog stopped")
         if ALERTFILE.exists():
             print(f"ALERT PENDING -- read {ALERTFILE}")
