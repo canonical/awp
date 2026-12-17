@@ -5,6 +5,7 @@
 #   bin/cc-actor.sh status ACTOR PREFIX [--wait SECONDS]           print running | ended | dead
 #   bin/cc-actor.sh collect ACTOR PREFIX                           log, gate, product; print the result
 #   bin/cc-actor.sh sandbox ROLE                                   probe the sandbox of a role; exit 0 yes, 1 no
+#   bin/cc-actor.sh reap                                           kill orphaned code-blind sessions
 #
 # ROLE is screener, intent-author, model-author, model-auditor or
 # intent-reviewer; the actor id is <role>-<n>, with the next free n. Run from the project root. The policy
@@ -98,6 +99,21 @@
 # Lean code that runs when it is built finds no C file to read. The network
 # is shared: the harness must reach its provider. start probes the sandbox
 # first and writes `sandbox: yes` and what was exposed into the launch record.
+# For a Rocq model role the sandbox also binds bin/rocq-guard.sh as `rocq`
+# early on PATH, ahead of the SDK's rocq, so a code-blind Rocq build runs under
+# a per-process cap and oom_score_adj=1000 (bin/mem-watchdog can then end it)
+# while the barrier log still reads the shape `rocq compile …`
+# (design/2026-12-17-fix.md §3).
+#
+# A session is a process group of its own (setsid), but `opencode run` also
+# starts an `opencode-pty` daemon that double-forks, and a session may leave
+# descendants the group kill misses. collect (and the dead-timeout in status)
+# therefore kills the whole tree: the group, every process of the recorded
+# session whose cwd is in the stage, and the pty daemon, found by its
+# `--runtime-dir` under the stage's .tmp/ (design/2026-12-17-fix.md §4). start
+# disables the shared OpenCode service (`opencode service set disabled true`)
+# so no global server lingers, and reaps opencode/opencode-pty processes whose
+# stage is already gone; `reap` reports and kills those by hand.
 #
 # When bwrap is missing or cannot build the sandbox, the session runs as it
 # did before the sandbox existed: it keeps HOME, so the harness also loads
@@ -319,6 +335,10 @@ OPENCODE_CATALOG = ("models-dev:",)
 # The programs a session starts by name, besides those of /usr.
 LEAN_PROGRAMS = ("lake", "lean", "elan", "lean-lsp-mcp")
 ROCQ_PROGRAMS = ("rocq", "rocqchk")
+# The resource guard a Rocq model build runs under: cc-actor.sh binds this
+# script as `rocq` early on the sandbox PATH, ahead of the SDK's rocq
+# (design/2026-12-17-fix.md §3). Relative to the project root, like LINT_PATH.
+ROCQ_GUARD = "bin/rocq-guard.sh"
 # Never passed to a session (session_env builds its environment from
 # nothing): each would make Rocq load a library or a file no record names.
 ROCQ_NEVER_PASSED = ("ROCQPATH", "COQPATH", "ROCQLIB", "COQLIB", "COQCORELIB", "ROCQRUNTIMELIB",
@@ -340,7 +360,7 @@ def die(msg, code=1):
 
 def usage():
     die("usage: bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] | "
-        "status ACTOR PREFIX [--wait SECONDS] | collect ACTOR PREFIX | sandbox ROLE", 2)
+        "status ACTOR PREFIX [--wait SECONDS] | collect ACTOR PREFIX | sandbox ROLE | reap", 2)
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -979,10 +999,14 @@ def sandbox_plan(h, role, stage, env):
     forbidden = [os.path.realpath(home), root, os.path.realpath(stage)]
     binds, links, programs = [], [], []
     rocq = rocq_role(role)
+    rocq_bin = None
     tools = (ROCQ_PROGRAMS if rocq else LEAN_PROGRAMS) if role in MODEL_ROLES else ()
     for name in (h,) + tools:
-        if program_files(name, visible, forbidden, binds, links, ancestors=rocq and name in ROCQ_PROGRAMS):
+        w = program_files(name, visible, forbidden, binds, links, ancestors=rocq and name in ROCQ_PROGRAMS)
+        if w:
             programs.append(name)
+            if rocq and name == "rocq":
+                rocq_bin = w
     binds = sorted(set(binds))
     binds = [b for b in binds if not inside(b, [x for x in binds if x != b])]
     for b in binds:
@@ -993,6 +1017,28 @@ def sandbox_plan(h, role, stage, env):
     # Last: the root of the sandbox (the directories bwrap made for the
     # mounts above) is read-only too.
     args += ["--bind", stage, stage]
+    if rocq and rocq_bin:
+        # Bind bin/rocq-guard.sh as `rocq` early on PATH (ahead of the SDK's
+        # rocq), so a code-blind Rocq build runs under the resource guard while
+        # the barrier log still reads `rocq compile …` (design/2026-12-17-fix.md
+        # §3). The guard dir lives in the stage's .tmp/ (never staged, never
+        # compared) but is bound read-only over the writable stage, so no
+        # session writes it. ROCQ_GUARD_REAL names the real rocq it execs.
+        if not os.path.isfile(ROCQ_GUARD):
+            raise NoSandbox(f"{ROCQ_GUARD} is not installed: a Rocq build would run unguarded")
+        try:
+            with open(ROCQ_GUARD, "rb") as f:
+                guard_bytes = f.read()
+        except OSError as e:
+            raise NoSandbox(f"{ROCQ_GUARD} cannot be read: {e.strerror}")
+        guard = os.path.join(stage, ".tmp", "rocq-guard")
+        os.makedirs(guard, exist_ok=True)
+        with open(os.path.join(guard, "rocq"), "wb") as f:
+            f.write(guard_bytes)
+        os.chmod(os.path.join(guard, "rocq"), 0o755)
+        args += ["--ro-bind", guard, guard]
+        args += ["--setenv", "PATH", f"{guard}:{env.get('PATH', '/usr/bin:/bin')}"]
+        args += ["--setenv", "ROCQ_GUARD_REAL", rocq_bin]
     if h == "copilot":
         # The skills, agents, hooks and instructions copilot would load from
         # the stage: whatever a session writes there never reaches the next
@@ -1158,6 +1204,22 @@ def sandbox_probe(args):
 
 # --------------------------------------------------------------------------
 
+def disable_opencode_service():
+    """Stop the shared OpenCode server for the run, so no global server
+    lingers beside the code-blind sessions (design/2026-12-17-fix.md §4; the
+    OpenCode CLI documents `service set disabled true`). Best effort: a
+    failure is a warning, never a reason not to start the session."""
+    try:
+        r = subprocess.run(["opencode", "service", "set", "disabled", "true"],
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"cc-actor: warning: could not disable the opencode service ({type(e).__name__})",
+              file=sys.stderr)
+        return
+    if r.returncode != 0:
+        print("cc-actor: warning: `opencode service set disabled true` exited "
+              f"{r.returncode}: {plain_reason(r.stderr or r.stdout)}", file=sys.stderr)
+
 def start(args):
     if len(args) < 2 or args[0] not in ROLES:
         usage()
@@ -1172,6 +1234,12 @@ def start(args):
     h = harness()
     if h not in ("claude", "opencode", "copilot"):
         die(f"no-fresh-context: the harness {h or '<none>'} cannot start a code-blind session")
+    # A session whose stage is already gone may have left an opencode/pty
+    # process behind: reap it here, so orphans cannot accumulate over a
+    # campaign (design/2026-12-17-fix.md §4).
+    reap(quiet=True)
+    if h == "opencode":
+        disable_opencode_service()
     commit = pin()
     if not commit:
         die("no-skill-pin: no commit of this project holds config/skills/cleanroom-sl/SKILL.md")
@@ -1589,33 +1657,138 @@ def state(p, actor, rec):
             os.killpg(pid, signal.SIGKILL)
         except OSError:
             pass
+        # The group kill misses the double-forked pty daemon: end the whole
+        # tree too (design/2026-12-17-fix.md §4).
+        kill_session(rec, stage)
         return "dead"
     return "running"
 
+def proc_cmdline(pid):
+    """The argv of pid, or None (a kernel thread, gone, or unreadable)."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    return [os.fsdecode(a) for a in raw.rstrip(b"\x00").split(b"\x00")] if raw else None
+
+def proc_cwd(pid):
+    """The (resolved) working directory of pid, or None."""
+    try:
+        return os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
+    except OSError:
+        return None
+
+def stage_of_path(path):
+    """The `cc-stage.*` directory a path lives under, or None. The launcher
+    makes its stages with tempfile.mkdtemp(prefix="cc-stage.") under TMPDIR,
+    and the pty daemon of a session lives under <stage>/.tmp/."""
+    if not path:
+        return None
+    parts = os.path.abspath(path).split(os.sep)
+    for i, c in enumerate(parts):
+        if c.startswith("cc-stage."):
+            return os.sep.join(parts[:i + 1]) or os.sep
+    return None
+
+def is_opencode_session(args):
+    """An `opencode run` session, or its `opencode-pty` daemon. The drone is
+    matched by argv[0]; the daemon, which double-forks and can run through an
+    interpreter (`/bin/sh <script> --runtime-dir …`), is matched by its
+    `--runtime-dir` under a `cc-stage` (design/2026-12-17-fix.md §4)."""
+    if not args:
+        return False
+    exe = os.path.basename(args[0])
+    if exe == "opencode-pty" or (exe == "opencode" and "run" in args[1:]):
+        return True
+    for i, a in enumerate(args):
+        if a == "--runtime-dir" and i + 1 < len(args):
+            return stage_of_path(args[i + 1]) is not None
+        if a.startswith("--runtime-dir="):
+            return stage_of_path(a.split("=", 1)[1]) is not None
+    return False
+
+def process_stage(args, cwd):
+    """The cc-stage a process belongs to: the `--runtime-dir` of an
+    opencode-pty daemon (under <stage>/.tmp/), else its working directory."""
+    runtime = None
+    for i, a in enumerate(args or ()):
+        if a == "--runtime-dir" and i + 1 < len(args):
+            runtime = args[i + 1]
+        elif a.startswith("--runtime-dir="):
+            runtime = a.split("=", 1)[1]
+    return stage_of_path(runtime) or stage_of_path(cwd)
+
+def kill_pid(pid):
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
 def kill_session(rec, stage):
-    """Kill what is left of an ended session: the processes whose session id
-    is the recorded pid and whose working directory is still in the stage.
-    Both are checked, so a pid that was reused since is not touched."""
+    """Kill what is left of an ended session: every process whose session id
+    is the recorded pid and whose working directory is still in the stage, and
+    the per-session `opencode-pty` daemon, which double-forks and so escapes
+    the leader's process group: it is found by the `--runtime-dir` under the
+    stage's .tmp/ (design/2026-12-17-fix.md §4). Both checks are positive, so
+    a pid that was reused since is not touched."""
     try:
         sid = int(rec.get("pid", "0") or 0)
-    except ValueError:
+    except (ValueError, TypeError):
+        sid = 0
+    if not stage or not os.path.isdir("/proc"):
         return
-    if sid <= 1 or not stage or not os.path.isdir("/proc"):
-        return
+    root = stage.rstrip("/")
     for n in os.listdir("/proc"):
         if not n.isdigit():
             continue
         try:
             with open(f"/proc/{n}/stat") as f:
                 fields = f.read().rsplit(")", 1)[-1].split()
-            cwd = os.path.realpath(os.readlink(f"/proc/{n}/cwd"))
         except OSError:
             continue
-        if len(fields) > 3 and fields[3] == str(sid) and (cwd + "/").startswith(stage.rstrip("/") + "/"):
-            try:
-                os.kill(int(n), signal.SIGKILL)
-            except OSError:
-                pass
+        cwd = proc_cwd(n)
+        args = proc_cmdline(n)
+        by_sid = sid > 1 and len(fields) > 3 and fields[3] == str(sid) \
+            and cwd is not None and (cwd + "/").startswith(root + "/")
+        by_stage = args is not None and is_opencode_session(args) \
+            and process_stage(args, cwd) == root
+        if by_sid or by_stage:
+            kill_pid(int(n))
+
+def orphan_processes():
+    """[(pid, command, stage)] of `opencode`/`opencode-pty` processes of a
+    code-blind session of THIS launcher (a stage under its TMPDIR) whose stage
+    is already gone: a campaign that died without collecting, or a stage
+    removed by hand. Scoped to TMPDIR so one campaign never reaps another's
+    sessions (two launchers under different TMPDIRs are independent)."""
+    out = []
+    if not os.path.isdir("/proc"):
+        return out
+    tmp = os.path.realpath(os.environ.get("TMPDIR") or "/tmp")
+    for n in os.listdir("/proc"):
+        if not n.isdigit() or int(n) == os.getpid():
+            continue
+        args = proc_cmdline(n)
+        if not args or not is_opencode_session(args):
+            continue
+        st = process_stage(args, proc_cwd(n))
+        if st and os.path.dirname(os.path.realpath(st)) == tmp and not os.path.isdir(st):
+            out.append((int(n), " ".join(args)[:160], st))
+    return out
+
+def reap(quiet=False):
+    """Kill the orphaned code-blind opencode processes. Returns what was
+    killed; prints one line each unless `quiet` (start reaps silently)."""
+    killed = []
+    for pid, cmd, st in orphan_processes():
+        kill_pid(pid)
+        killed.append((pid, cmd, st))
+        if not quiet:
+            print(f"reaped pid {pid} (stage {st} is gone): {cmd}")
+    if not quiet and not killed:
+        print("nothing to reap")
+    return killed
 
 def status(args):
     if len(args) not in (2, 4) or (len(args) == 4 and args[2] != "--wait"):
@@ -1902,11 +2075,20 @@ def collect(args):
     print(result)
     sys.exit(0)
 
+def reap_command(args):
+    """`reap`: report and kill the orphaned code-blind sessions of a campaign
+    that no longer has its stage (design/2026-12-17-fix.md §4)."""
+    if args:
+        usage()
+    reap()
+    sys.exit(0)
+
 argv = sys.argv[1:]
 if not argv:
     usage()
 cmd, rest = argv[0], argv[1:]
 if not os.path.isfile(LINT_PATH):
     die("run from the project root (bin/cc-lint.sh not found)", 2)
-{"start": start, "status": status, "collect": collect, "sandbox": sandbox_probe}.get(cmd, lambda a: usage())(rest)
+{"start": start, "status": status, "collect": collect, "sandbox": sandbox_probe,
+ "reap": reap_command}.get(cmd, lambda a: usage())(rest)
 PYACTOR

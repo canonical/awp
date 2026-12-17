@@ -14,9 +14,14 @@ under that version.
 
 - `bin/create-multipass-instance.sh`: create the arm64 Ubuntu VM of way B of a
   generated project's README on macOS — `multipass launch` with way B's sizes
-  (6 CPUs, 12G RAM, 150G disk), then LXD 6, Workshop and poppler-utils
+  (6 CPUs, **24G** RAM, 150G disk), then LXD 6, Workshop, poppler-utils
   (`pdftotext`, which the `cc` driver's `cc-specs/import-cc-specs.py` needs)
-  through cloud-init, so the VM is ready for way A. It puts your SSH public
+  and an **8 GiB swapfile** (`/swap.img`, in `/etc/fstab`) through cloud-init,
+  so the VM is ready for way A. The memory and the swapfile are for a
+  code-blind Rocq model build (`design/2026-12-17-fix.md` §2: a `rocqworker`
+  pool reached 8.6 GiB on a 12G VM with no swap and the kernel OOM-killed it);
+  the READMEs (way B) and `docs/usage.md` name the operator path for a VM that
+  already exists. It puts your SSH public
   keys (`~/.ssh/*.pub`) in
   the VM, so `ssh ubuntu@<ip>` works when `multipass shell` fails with
   `No route to host` (macOS Local Network privacy), copies this repository
@@ -160,9 +165,34 @@ under that version.
   and quotes the offending words, and after one Author A re-audits every
   entry; the three non-model prompts say the harness refuses every other
   tool at the boundary; `.kb/cc-corpus.md` records the deny and the rule.
+- `bin/rocq-guard.sh`, the resource guard of a code-blind Rocq model build
+  (`design/2026-12-17-fix.md` §3): a wrapper that sets a per-process
+  `ulimit -v` (`ROCQ_GUARD_MEM_KB`, default 8 GiB), `oom_score_adj=1000` (so
+  `bin/mem-watchdog` can end a runaway), and caps the `rocqworker` pool with
+  `-async-proofs-j` (`ROCQ_GUARD_WORKERS`, default 2 — Rocq 9.2's flag,
+  `stmargs.ml`), then `exec`s the real rocq. `bin/cc-actor.sh` binds it as
+  `rocq` early on a Rocq model role's sandbox `PATH`, ahead of the SDK's
+  `rocq`, so `rocq compile …` runs guarded while the barrier log still reads
+  the shape `rocq compile …` (grammar, prompts and T17 unchanged).
 
 ### Changed
 
+- `bin/cc-actor.sh` reaps a code-blind session's whole tree
+  (`design/2026-12-17-fix.md` §4): `collect` (and the dead-timeout in
+  `status`) now also kills the `opencode-pty` daemon that `opencode run`
+  double-forks — found by its `--runtime-dir` under the stage's `.tmp/` —
+  beside the leader's group and the processes whose cwd is in the stage;
+  `start` runs `opencode service set disabled true` and reaps
+  `opencode`/`opencode-pty` whose stage is already gone; and a new
+  `bin/cc-actor.sh reap` reports and kills those by hand. The barrier log and
+  the stage comparison (`STAGE_OWN`, `STAGE_LAUNCHER`, `LAKE_DIRS`) are
+  unchanged.
+- `bin/time-loop-watchdog.py` (`design/2026-12-17-fix.md` §5): a run under
+  `--min-runtime` stops the watchdog only when it made no progress and
+  printed no `build · <model>` banner. A short idle cycle that advanced the
+  state file, or printed a `cycle`/`wake` line, is healthy; the 2026-11-25
+  signature (died in seconds, no default model) still stops it, and the alert
+  names which case fired.
 - `auto-wp.py --driver cc` under `--harness agy` or `none` warns, in the
   orange asterisk banner, that the cleanroom phases cannot run
   (`bin/cc-actor.sh` holds them with `no-fresh-context`) and that they need

@@ -3,7 +3,10 @@
 # A "heavy job" is anything that forks provers or eats memory: frama-c, WP provers (alt-ergo, z3),
 # clang preprocessing and coqc on the C side; cargo, creusot and why3 on the Rust side. Every heavy
 # call site goes through this: the overlay's verify.sh, the patched-frama-c wrapper, the parse-sweep
-# tool (C); the creusot/cargo driver (Rust).
+# tool (C); the creusot/cargo driver (Rust). A code-blind Rocq model build does not: its command
+# shapes are read from the barrier log, so `rocq compile …` goes through bin/rocq-guard.sh (the same
+# class: ulimit -v, oom_score_adj=1000, a proof-worker cap), bound as `rocq` by bin/cc-actor.sh
+# (design/2026-12-17-fix.md §3).
 #
 #   heavy <command> [args...]
 #

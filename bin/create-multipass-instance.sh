@@ -14,14 +14,27 @@
 #
 # NAME defaults to autowp. The disk holds the VM's LXD storage pool (the SDKs
 # and the builds of the code under study), so it is the value to be generous
-# with. The setup commands are way B step 1 of a generated project; the same
-# ones can be run by hand in `multipass shell`. Needs the multipass client
-# (https://multipass.run; on macOS, `brew install --cask multipass`).
+# with. The default RAM was raised to 24G and an 8 GiB swapfile is created:
+# a code-blind Rocq model build spawns a `rocqworker` pool that reached 8.6 GiB
+# on a 12G VM with no swap, and the kernel OOM-killed it (design/2026-12-17-fix
+# §2). The swapfile is the cushion for a compile that spikes; §3's per-process
+# guard is the real fix. The setup commands are way B step 1 of a generated
+# project; the same ones can be run by hand in `multipass shell`. Needs the
+# multipass client (https://multipass.run; on macOS, `brew install --cask
+# multipass`).
+#
+# For an instance that already exists, make the same change with the operator
+# commands (there is no way to resize a running VM's cloud-init):
+#   multipass set local.autowp.memory=24G && multipass restart autowp
+#   # then, in the VM, the same swapfile:
+#   sudo fallocate -l 8G /swap.img && sudo chmod 600 /swap.img \
+#     && sudo mkswap /swap.img && sudo swapon /swap.img \
+#     && echo '/swap.img none swap sw 0 0' | sudo tee -a /etc/fstab
 #
 # Options:
 #   --name NAME     instance name (default: autowp)
 #   --cpus N        virtual CPUs (default: 6)
-#   --memory SIZE   RAM, e.g. 12G (default: 12G)
+#   --memory SIZE   RAM, e.g. 24G (default: 24G)
 #   --disk SIZE     disk, e.g. 150G (default: 150G)
 #   --no-repo       do not copy this repository into the VM
 #   --no-git-info   do not set a git identity in the VM from the host
@@ -34,7 +47,7 @@ set -euo pipefail
 IMAGE=${UBUNTU_RELEASE:-24.04}
 NAME=autowp
 CPUS=6
-MEMORY=12G
+MEMORY=24G
 DISK=150G
 SETUP=1
 COPY_REPO=1
@@ -51,13 +64,14 @@ usage: create-multipass-instance.sh [options] [NAME]
 
 Create the arm64 Ubuntu VM of way B of a generated project's README, on macOS
 (Workshop runs only on Linux). Unless --no-setup is given, LXD 6, Workshop and
-poppler-utils are installed in it through cloud-init, ready for way A of the
-README; this repository is copied into it as /home/ubuntu/<name>, to generate
-a project.
+poppler-utils are installed in it through cloud-init, together with an 8 GiB
+swapfile, ready for way A of the README; this repository is copied into it as
+/home/ubuntu/<name>, to generate a project. The default RAM is 24G, for a
+code-blind Rocq model build (design/2026-12-17-fix §2).
 
   --name NAME     instance name (default: autowp)
   --cpus N        virtual CPUs (default: 6)
-  --memory SIZE   RAM, e.g. 12G (default: 12G)
+  --memory SIZE   RAM, e.g. 24G (default: 24G)
   --disk SIZE     disk, e.g. 150G (default: 150G)
   --no-repo       do not copy this repository into the VM
   --no-git-info   do not set a git identity in the VM from the host
@@ -149,6 +163,13 @@ if [ "$SETUP" = 1 ] || [ -n "$KEYS" ] || [ -n "$GITCONFIG_B64" ]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
     apt-get install -y -qq poppler-utils
+  - |
+    set -e
+    fallocate -l 8G /swap.img || dd if=/dev/zero of=/swap.img bs=1M count=8192
+    chmod 600 /swap.img
+    mkswap /swap.img
+    swapon /swap.img
+    grep -q '^/swap.img ' /etc/fstab || printf '/swap.img none swap sw 0 0\n' >> /etc/fstab
 YAML
             fi
             if [ -n "$GITCONFIG_B64" ]; then

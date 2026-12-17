@@ -58,7 +58,7 @@ C_COMMANDS = ["cc", "ebios", "fips", "rmf", "time-loop"]
 CC_COMMON_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl"]
 CC_C_SKILLS = ["model-acsl-monitoring", "model-acsl-sl"]
 # The scripts of the cc driver (10.3): common, then C layer.
-CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh", "cc-approve.sh"]
+CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh", "cc-approve.sh", "rocq-guard.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
 RUST_COMMANDS = ["time-loop"]
 RUST_LAYER_SKILLS = [
@@ -436,6 +436,71 @@ class TestTemplates(unittest.TestCase):
         watch = (bindir / "mem-watchdog").read_text()
         for token in ("MemAvailable", "MAX_TASKS", "oom_score_adj"):
             self.assertIn(token, watch, f"mem-watchdog missing {token}")
+
+    def test_rocq_guard_wrapper(self):
+        """design/2026-12-17-fix.md §3: bin/rocq-guard.sh sets a per-process
+        memory cap and oom_score_adj=1000, caps the proof pool with
+        `-async-proofs-j`, and execs the real rocq under the same arguments, so
+        the barrier log still reads the shape `rocq compile …`."""
+        guard = TEMPLATES / "common/tools/bin/rocq-guard.sh"
+        self.assertTrue(guard.is_file(), "rocq-guard.sh missing from common/tools/bin")
+        self.assertTrue(os.access(guard, os.X_OK), "rocq-guard.sh not executable")
+        r = subprocess.run(["bash", "-n", str(guard)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            recorder = root / "record"
+            real = root / "real-rocq"
+            real.write_text("#!/bin/sh\n"
+                            f"echo \"args: $*\" >> '{recorder}'\n"
+                            f"echo \"ulimit: $(ulimit -v)\" >> '{recorder}'\n")
+            real.chmod(0o755)
+            env = dict(os.environ, ROCQ_GUARD_REAL=str(real), ROCQ_GUARD_MEM_KB="655360",
+                       ROCQ_GUARD_WORKERS="3")
+            r = subprocess.run(["bash", str(guard), "compile", "-Q", "theories", "T", "theories/F.v"],
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            rec = recorder.read_text()
+            self.assertIn("args: compile -async-proofs-j 3 -Q theories T theories/F.v", rec)
+            if sys.platform.startswith("linux"):
+                self.assertIn("ulimit: 655360", rec)
+            # The worker cap is only for the subcommand that spawns the pool.
+            subprocess.run(["bash", str(guard), "--version"], capture_output=True, text=True, env=env)
+            self.assertIn("args: --version\n", recorder.read_text())
+
+    def test_multipass_cloud_init_swap(self):
+        """design/2026-12-17-fix.md §2: the generated cloud-init carries the
+        8 GiB swapfile and the launch uses 24G."""
+        script = REPO / "bin/create-multipass-instance.sh"
+        with tempfile.TemporaryDirectory() as d:
+            bindir = Path(d) / "bin"
+            captured = Path(d) / "captured"
+            bindir.mkdir()
+            captured.mkdir()
+            stub = bindir / "multipass"
+            stub.write_text(f"""#!/bin/sh
+case "$1" in
+  info) exit 1 ;;
+  launch) printf '%s\\n' "$@" > '{captured}/argv'
+          while [ $# -gt 0 ]; do [ "$1" = --cloud-init ] && cp "$2" '{captured}/cloud-init'; shift; done
+          exit 0 ;;
+  list) exit 0 ;;
+esac
+exit 0
+""")
+            stub.chmod(0o755)
+            env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": d, "LANG": "C.UTF-8"}
+            r = subprocess.run(["bash", str(script), "--no-repo", "testvm"],
+                               capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            argv = (captured / "argv").read_text().split()
+            self.assertIn("--memory", argv)
+            self.assertEqual(argv[argv.index("--memory") + 1], "24G")
+            self.assertIn("--cloud-init", argv)
+            cloud = (captured / "cloud-init").read_text()
+            for needle in ("fallocate -l 8G /swap.img", "chmod 600 /swap.img",
+                           "mkswap /swap.img", "swapon /swap.img", "/etc/fstab"):
+                self.assertIn(needle, cloud, needle)
 
     # T8 (auto-wp.md 3.7, 4.5): the workshop/ layer files.
     WORKSHOP_SDKS = {
@@ -7089,6 +7154,10 @@ exit $s
     # --- the four roles under the two harnesses (A.3, A.6), on a full project.
     STUB = r'''#!/usr/bin/env python3
 import json, os, sys
+# `cc-actor.sh start` disables the shared OpenCode service before a session
+# (design/2026-12-17-fix.md §4): not the session itself, so it is a no-op.
+if sys.argv[1:3] == ["service", "set"]:
+    sys.exit(0)
 seen, ctl = sys.argv[0] + ".seen", sys.argv[0] + ".ctl"
 os.makedirs(seen, exist_ok=True)
 files = sorted(os.path.relpath(os.path.join(r, n), ".") for r, _, fs in os.walk(".") for n in fs)
@@ -7202,7 +7271,7 @@ if mode == "oc-held":
         shutil.rmtree(proj / "rocq")
         (proj / "bin").mkdir()
         (proj / "config/skills").mkdir(parents=True, exist_ok=True)
-        for n in ("cc-lint.sh", "cc-actor.sh", "cc-model-check.sh"):
+        for n in ("cc-lint.sh", "cc-actor.sh", "cc-model-check.sh", "rocq-guard.sh"):
             shutil.copy2(TEMPLATES / "common/tools/bin" / n, proj / "bin" / n)
         for skill in ("cleanroom-sl", "lean", "rocq"):
             shutil.copytree(TEMPLATES / "common/skills" / skill, proj / "config/skills" / skill)
@@ -7270,7 +7339,15 @@ esac
                     opts, _, cmd = self.parse_bwrap(self.bwrap_argv())
                     self.assertIn((str(sdk / "opam/rocq"), str(sdk / "opam/rocq")), opts["--ro-bind"])
                     self.assertIn((str(sdk), str(rbin.parent.parent.parent)), opts["--symlink"])
-                    self.assertEqual(opts.get("--setenv", []), [])
+                    # §3: bin/rocq-guard.sh is bound as `rocq` and put early on
+                    # PATH, ahead of the SDK's rocq; ROCQ_GUARD_REAL names the
+                    # SDK's rocq it execs. No Lean variable passes.
+                    guard = os.path.join(seen["cwd"], ".tmp", "rocq-guard")
+                    self.assertIn((guard, guard), opts["--ro-bind"])
+                    setenv = dict(opts.get("--setenv", []))
+                    self.assertEqual(setenv.get("ROCQ_GUARD_REAL"), str(rbin / "rocq"))
+                    self.assertTrue(setenv.get("PATH", "").startswith(guard + ":"), setenv)
+                    self.assertNotIn("ELAN_HOME", setenv)
                     self.assertFalse([x for x in opts["--ro-bind"] if "elan" in x[0] or "lean-lsp" in x[0]])
                     # The compile probe ran in the sandbox, without a Rocq variable.
                     renv = (fbin / "rocq-env").read_text()
@@ -7922,6 +7999,106 @@ sleep 300
                 break
             time.sleep(0.1)
         self.assertFalse(session_alive(), "a process of the session survived collect")
+
+    def test_T22_collect_kills_the_pty_daemon(self):
+        """§4: `opencode run` starts an `opencode-pty` daemon that double-forks,
+        so the leader's group kill misses it; collect kills it by the
+        --runtime-dir under the stage's .tmp/."""
+        if not os.path.isdir("/proc"):
+            self.skipTest("needs /proc")
+        self.commit()
+        fbin = self.tmp / "fbin-pty"
+        fbin.mkdir()
+        pidfile = self.tmp / "pty.pid"
+        (fbin / "opencode-pty").write_text("#!/bin/sh\nwhile :; do sleep 5; done\n")
+        (fbin / "opencode-pty").chmod(0o755)
+        (fbin / "claude").write_text(f"""#!/bin/sh
+echo accepted > answer.md
+echo 0 > .exit
+setsid '{fbin}/opencode-pty' --runtime-dir "$PWD/.tmp/pty" &
+echo $! > '{pidfile}'
+sleep 300
+""")
+        (fbin / "claude").chmod(0o755)
+        e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages)}
+        r = self.run_script(self.proj / "bin/cc-actor.sh", "start", "screener", "toy-analysis",
+                            cwd=self.proj, env=e)
+        actor = r.stdout.strip()
+        self.run_script(self.proj / "bin/cc-actor.sh", "status", actor, "toy-analysis", "--wait", "30",
+                        cwd=self.proj, env=e)
+        for _ in range(100):
+            if pidfile.exists():
+                break
+            time.sleep(0.05)
+        pty = int(pidfile.read_text())
+        launch = (self.proj / f"toy-analysis-cc7/repro/launch-{actor}.txt").read_text()
+        sid = int(re.search(r"(?m)^pid: (\d+)$", launch).group(1))
+        self.assertNotEqual(os.getsid(pty), sid, "the daemon left the leader's session")
+        c = self.run_script(self.proj / "bin/cc-actor.sh", "collect", actor, "toy-analysis",
+                            cwd=self.proj, env=e)
+        self.assertEqual(c.returncode, 0, c.stderr)
+        for _ in range(50):
+            if not Path(f"/proc/{pty}").exists():
+                break
+            time.sleep(0.1)
+        self.assertFalse(Path(f"/proc/{pty}").exists(), "the pty daemon survived collect")
+
+    def test_T22_reap_orphan_and_spares_live(self):
+        """§4: `reap` kills an opencode/pty whose stage is gone and leaves a
+        live session's process alone."""
+        if not os.path.isdir("/proc"):
+            self.skipTest("needs /proc")
+        self.commit()
+        fbin = self.tmp / "fbin-reap"
+        fbin.mkdir()
+        (fbin / "opencode-pty").write_text("#!/bin/sh\nwhile :; do sleep 5; done\n")
+        (fbin / "opencode-pty").chmod(0o755)
+
+        def spawn(stage):
+            d = stage / ".tmp"
+            d.mkdir(parents=True, exist_ok=True)
+            p = subprocess.Popen([str(fbin / "opencode-pty"), "--runtime-dir", str(d / "pty")],
+                                 start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Wait until it has exec'd (its cmdline carries --runtime-dir), so
+            # `reap` does not race a not-yet-exec'd child on a loaded runner.
+            for _ in range(100):
+                try:
+                    cmd = Path(f"/proc/{p.pid}/cmdline").read_bytes()
+                except OSError:
+                    cmd = b""
+                if b"--runtime-dir" in cmd:
+                    break
+                time.sleep(0.05)
+            return p
+
+        dead_stage = self.stages / "cc-stage.gone"
+        live_stage = self.stages / "cc-stage.alive"
+        live_stage.mkdir()
+        dead, live = spawn(dead_stage), spawn(live_stage)
+        time.sleep(0.4)
+        shutil.rmtree(dead_stage)
+        try:
+            e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages)}
+            r = self.run_script(self.proj / "bin/cc-actor.sh", "reap", cwd=self.proj, env=e)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(str(dead.pid), r.stdout, r.stdout)
+            # The daemon is the test's own child, so reap's SIGKILL leaves a
+            # zombie until its parent waits; reap it, then /proc/<pid> is gone.
+            try:
+                dead.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.fail("reap did not kill the orphan")
+            self.assertFalse(Path(f"/proc/{dead.pid}").exists(), "the orphan survived reap")
+            self.assertTrue(Path(f"/proc/{live.pid}").exists(), "reap killed a live session")
+        finally:
+            for p in (dead, live):
+                if p.poll() is None:
+                    p.kill()
+                try:
+                    p.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
 
     def test_T22_candidate_inputs_and_findings(self):
         P = "toy-analysis"
@@ -8584,7 +8761,9 @@ sleep 300
         is never refused. A scratch HOME, never the tester's."""
         self.commit()
         oc = self.fbin / "opencode"
-        oc.write_text("#!/bin/sh\necho accepted > answer.md\n")
+        # `cc-actor.sh start` calls `opencode service set disabled true` first
+        # (design/2026-12-17-fix.md §4); only the real run writes a product.
+        oc.write_text("#!/bin/sh\n[ \"$1\" = service ] && exit 0\necho accepted > answer.md\n")
         oc.chmod(0o755)
         self.ctl.write_text("held")
         n = 0

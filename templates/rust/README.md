@@ -120,24 +120,39 @@ section is designed, not yet run. The arm64 SDKs are on the SDK Store
 (`latest/edge`, seen 2026-12-14) but have not been tested in a workshop.*
 
 The auto-wp repository's `bin/create-multipass-instance.sh` does step 1 for
-you (`multipass launch` with these sizes, then LXD 6 and Workshop through
-cloud-init; it puts your SSH public keys in the VM so `ssh ubuntu@<ip>` works
-when `multipass shell` does not, copies the auto-wp repository into the VM as
+you (`multipass launch` with these sizes, then LXD 6, Workshop and an
+**8 GiB swapfile** (`/swap.img`, in `/etc/fstab`) through cloud-init; it puts
+your SSH public keys in the VM so `ssh ubuntu@<ip>` works when `multipass
+shell` does not, copies the auto-wp repository into the VM as
 `/home/ubuntu/awp`, ready to generate the project there, and sets a git
 identity from the host). The manual commands follow.
 
 **1. On the Mac:**
 
 ```
-multipass launch 24.04 --name autowp --cpus 6 --memory 12G --disk 150G
+multipass launch 24.04 --name autowp --cpus 6 --memory 24G --disk 150G
 multipass shell autowp
 ```
 
-Smaller sizes have not been tried. The disk holds the VM's LXD storage pool
-for the workshop (the SDKs and the builds of the crate under study), so it
-is the value to be generous with. **In the VM**, install LXD 6 (Ubuntu
-24.04 images ship LXD as a snap; Workshop needs 6.8 or later) and
-Workshop:
+The default RAM is **24G**, for a code-blind Rocq model build: a `rocqworker`
+pool, one of which reached 8.6 GiB on a 12G VM with no swap, OOM-killed the
+kernel (`design/2026-12-17-fix.md` §2); the **8 GiB swapfile** cushions a
+compile that spikes. The disk holds the VM's LXD storage pool for the
+workshop (the SDKs and the builds of the crate under study), so it is the
+value to be generous with. For a VM created before this change, `multipass set
+local.autowp.memory=24G && multipass restart autowp`, then create the same
+swapfile in the VM:
+
+```
+sudo fallocate -l 8G /swap.img || sudo dd if=/dev/zero of=/swap.img bs=1M count=8192
+sudo chmod 600 /swap.img
+sudo mkswap /swap.img
+sudo swapon /swap.img
+echo '/swap.img none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+**In the VM**, install LXD 6 (Ubuntu 24.04 images ship LXD as a snap;
+Workshop needs 6.8 or later) and Workshop:
 
 ```
 sudo snap refresh lxd --channel=6/stable || sudo snap install lxd --channel=6/stable
@@ -417,9 +432,9 @@ These skills can also be asked for by name:
   `workshop refresh`).
 - `bin/` — `bin/rmf-lint.sh`, the lint check of `rmf-sl`'s risk study, run
   from the project root; `bin/cc-lint.sh`, `bin/cc-actor.sh`,
-  `bin/cc-model-check.sh` and `bin/cc-approve.sh`, the linter, the launcher,
-  the Rocq model gate and the interactive approval of the C-only `cc` driver,
-  inert here. Two read-only queries keep the campaign's own
+  `bin/cc-model-check.sh`, `bin/cc-approve.sh` and `bin/rocq-guard.sh`, the
+  linter, the launcher, the Rocq model gate, the interactive approval and the
+  Rocq build guard of the C-only `cc` driver, inert here. Two read-only queries keep the campaign's own
   bookkeeping out of the agent's context: `bin/ledger` filters and clips
   `verdicts.tsv` instead of `cat`-ing it, and `bin/check-delivery` answers in
   one line whether a cycle really delivered its report, logs and commit. The
