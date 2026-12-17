@@ -7247,8 +7247,11 @@ if mode == "oc-held":
         non-model role): the V1 `permission` object and the V2 `permissions`
         array (deny first; `edit` only on a text role's product file; the shell
         shapes of a model role; `execute` for a Lean model role), plus `mcp` for
-        a Lean model role. See design/2026-12-17-fix.md and the getting-better
-        note."""
+        a Lean model role, and the code-blind policy `compaction.auto: false`
+        with a bounded `tool_output` (no auto-compaction: the input is bounded
+        and coverage must be exact; and some providers refuse OpenCode's
+        compaction request). See design/2026-12-17-fix.md and the getting-better
+        notes."""
         perm = dict(self.PERMISSION_V1)
         if lang != "lean":
             perm["execute"] = "deny"
@@ -7273,7 +7276,9 @@ if mode == "oc-held":
             perms += [{"action": "shell", "resource": f"{c} *", "effect": "allow"} for c in prefixes]
             if lang == "lean" and lsp:
                 perms.append({"action": "execute", "resource": "*", "effect": "allow"})
-        conf = {"permission": perm, "permissions": perms}
+        conf = {"permission": perm, "permissions": perms,
+                "compaction": {"auto": False},
+                "tool_output": {"max_lines": 300, "max_bytes": 12288}}
         if lang == "lean" and lsp:
             conf["mcp"] = {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}}
         return conf
@@ -7597,6 +7602,12 @@ esac
                                                 "-m", "prov/model-x", prompt])
                         self.assertEqual(seen["conf"]["opencode.json"],
                                          self.staged_opencode_conf(role, "lean" if lean else None, lsp=lean))
+                        # Every code-blind role forbids auto-compaction and caps
+                        # its tool output (2026-12-17: a model-author died on a
+                        # provider-refused compaction request).
+                        self.assertIs(seen["conf"]["opencode.json"]["compaction"]["auto"], False)
+                        self.assertEqual(seen["conf"]["opencode.json"]["tool_output"],
+                                         {"max_lines": 300, "max_bytes": 12288})
                     rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
                     self.assertIn(f"harness: {harness}\n", rec)
                     self.assertIn("credential: none\n", rec, "an empty home and no key")

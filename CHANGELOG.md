@@ -270,6 +270,19 @@ under that version.
   is unreadable from the host; `start` keeps the pidfile's process-start
   identity and its lock. `tests/test_harness.py` and the two `time-loop`
   skills say so.
+- `cc` driver: a code-blind `opencode` session could die at the V2 server's
+  auto-compaction step and produce no product. The compaction request is
+  refused by some providers — `provider.invalid-request` (a "toolcall model"
+  needs a non-empty `tools` array; OpenRouter's upstream `ScaleDown`) or a
+  summary that misses OpenCode's template raises `compaction.failed` — and it
+  fires far below the declared window (2026-12-17, a Rocq `model-author` over
+  the 1556-entry outline died at ~75 k tokens of context against a declared
+  1 M window, the account setting no `limit`/`compaction`). The launcher now
+  stages `"compaction": {"auto": false}` and a bounded `"tool_output"` in every
+  code-blind session's `opencode.json`: their input is bounded and their
+  coverage must be exact, so a lossy summary is both a crash and a correctness
+  hazard. A long-lived coordinator or wake keeps auto-compaction. `barrier.md`,
+  a `getting-better` note and T22 say so.
 - `cc` driver: a code-blind OpenCode session could invoke tools the barrier
   log cannot attest. The launcher wrote the deprecated **V1** `permission`
   object, which OpenCode V2 does not read (its base policy is

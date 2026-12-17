@@ -623,16 +623,21 @@ the project root and exits 2 on a usage error.
    no `-m` is passed and the record says `default`. Under `copilot` the
    model is `CC_COPILOT_MODEL` (step 4), `default` when it is not set.
 
-   **A role that reads a large input needs a large-context model (captured
-   2026-12-17).** A `screener` over the whole-tree outline (1556 entries,
-   ≈0.8 MB, 9 429 lines) ran on an account default too small to hold it:
-   the session overflowed, the V2 server then sent an auto-compaction
-   request for a "toolcall model" with no tools, the provider refused it
-   (`provider.invalid-request: … non-empty 'tools' array`), and the session
-   ended `DEAD` with no product. So the coordinator sets `CC_OPENCODE_MODEL`
-   to a large-context model of the account (the launcher never names one
-   itself: a model is the account's, not the repository's); the same file on
-   such a model produced a verdict.
+   **A code-blind role never auto-compacts (captured 2026-12-17).** A
+   `model-author` over the whole-tree outline (1556 entries, ≈0.8 MB, 9 429
+   lines) died twice at the V2 server's auto-compaction step — once
+   `provider.invalid-request` (the "toolcall model" needs a non-empty `tools`
+   array; OpenRouter's upstream `ScaleDown` refused it) and once
+   `compaction.failed` — and ended `DEAD` with no product. So the launcher
+   stages `"compaction": {"auto": false}` and a bounded `"tool_output"` in the
+   code-blind session's `opencode.json`: the input is bounded and the role must
+   account for every entry, so a lossy summary is both a crash and a
+   correctness hazard. Only these bounded roles: a long-lived session (the
+   interactive coordinator, a wake) keeps auto-compaction. When a role's input
+   is large the coordinator still sets `CC_OPENCODE_MODEL` to a large-context
+   model of the account (the launcher never names one itself: a model is the
+   account's, not the repository's) — with compaction off, an input larger than
+   the model's window is a context-limit `DEAD`, not a lossy summary.
 
    **The model of the intent review.** The intent reviewer alone is
    started with a model of its own, since its use is to be read next to a
