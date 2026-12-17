@@ -10,12 +10,19 @@ files. Model what they state; do not guess at code.
 
 - `outline.json`: one entry per function (`description`, `input`, `output`,
   `assumptions`) and a list of `oddities`.
+- `outline-counts.txt`: the number of `fun` entries and of `oddities`, staged
+  so the count theorem needs no shell command. Read it with the file tools
+  (`Read`/`Grep`, or the `read`/`grep` tool), never the shell: a
+  `grep`/`python3` command is refused (`Permission denied: shell` under
+  OpenCode).
 - `architecture.md`: the intent, in six sections.
 - `model/`, when present: the model to continue (a previous model, or your
   own work in progress).
 - `changes.txt`, when present: the outline keys and the architecture
   headings that changed since the model was written. Update the model for
   them and keep the rest.
+- `audit-findings.txt`, when present: the checks a model auditor reported as
+  failing, in the auditor's own words.
 - `.refs/model-authoring.md`: the layout, grades, idealizations and axioms
   the model must follow. Read it first.
 - the `lean` skill: `.claude/skills/lean/SKILL.md` and its references under
@@ -32,6 +39,17 @@ function with the count theorem, the oddities, `README.md` with the grade of
 every property, `IDEALIZATIONS.md` with one home line and one non-vacuity
 theorem per idealization, and a `.gitignore` holding `.lake/`. Do not write
 `AUDIT.md`.
+
+**A continue is not a no-op.** When `model/` is present, it is a model to
+finish, not a model to keep: read the staged model, check it section by
+section against `outline.json`, `architecture.md` and
+`.refs/model-authoring.md`, and **complete, correct or extend every part that
+does not meet them** — a missing or stub contract (a `repeat`, a single
+default contract), a section whose module is absent, a property that is not
+graded, an idealization without a home line. When `audit-findings.txt` is
+present, address every finding it names, and when `changes.txt` is present,
+update those keys and headings. Leaving the staged model byte-identical is
+wrong: it means the part the auditor named was not fixed.
 
 `lake -d model build` must be green with no `sorry`, and `#print axioms` on every
 proved property must show only the allowed axioms.

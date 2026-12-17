@@ -153,6 +153,30 @@ def alert(reasons):
         pass
 
 
+def next_idle(elapsed, idle, short_idle):
+    """The idle window for the next ping (design/2026-12-17-2-fix.md §5h).
+
+    A code-blind session is short (`DEAD` in minutes, a stub author, a gate
+    reject) or long (a real Rocq build). After a short session the loop should
+    not wait out a quarter hour to collect it, so the next ping uses the short
+    window; after a healthy long run it keeps the long one. `--min-runtime` is
+    still the floor that guards a too-fast re-fire.
+    """
+    return short_idle if elapsed < idle else idle
+
+
+def record_cadence(state, interval, idle, pid):
+    """Record the cadence the worker is running at, as the campaign did by hand
+    on 2026-12-17 (`--interval 150 --idle 300, pid 639816`), so a reader sees
+    the rate the loop is actually running at. Best effort: never a reason to
+    stop."""
+    try:
+        with open(state, "a", encoding="utf-8") as fh:
+            fh.write(f"watchdog: --interval {interval:g} --idle {idle:g}, pid {pid}\n")
+    except OSError:
+        pass
+
+
 class RunMonitor:
     """Tees a run's output to the log while watching for failure signatures.
 
@@ -244,6 +268,8 @@ def work(args):
         lock.write(json.dumps({"pid": os.getpid(), "start": identity(os.getpid())}))
         lock.flush()
         child = None
+        current_idle = args.idle
+        record_cadence(args.state, args.interval, current_idle, os.getpid())
         try:
             while not STOPFILE.exists() and time.time() < args.deadline:
                 time.sleep(min(args.interval, max(0, args.deadline - time.time())))
@@ -254,7 +280,7 @@ def work(args):
                     idle = time.time() - state_mtime
                 except FileNotFoundError:
                     continue
-                if idle < args.idle:
+                if idle < current_idle:
                     continue
                 monitor = RunMonitor(args.expect_model)
                 started = time.time()
@@ -325,6 +351,10 @@ def work(args):
                 # cycle/wake line the run printed (2026-12-17).
                 progressed = advanced or monitor.progressed
                 reasons = monitor.verdict(elapsed, rc, args.min_runtime, progressed, args.state)
+                # §5h: adapt the wake cadence to the session's lifetime, and
+                # record it so a reader sees the rate the loop is running at.
+                current_idle = next_idle(elapsed, args.idle, args.short_idle)
+                record_cadence(args.state, args.interval, current_idle, os.getpid())
                 if reasons and args.fail_fast:
                     alert(reasons)
                     break
@@ -342,6 +372,8 @@ def main():
     parser.add_argument("prompt", nargs="?")
     parser.add_argument("--interval", type=float, default=480)
     parser.add_argument("--idle", type=float, default=600)
+    parser.add_argument("--short-idle", type=float, default=300,
+                        help="the idle window for the next ping after a short session (seconds)")
     parser.add_argument("--min-runtime", type=float, default=60,
                         help="a run that exits sooner than this is a failure (seconds)")
     parser.add_argument("--expect-model", default="qwen3.8:27b-mlx",
@@ -363,6 +395,8 @@ def main():
         parser.error("start/run needs state, deadline epoch and resume prompt")
     if args.interval <= 0 or args.idle < 0:
         parser.error("interval must be positive and idle nonnegative")
+    if args.short_idle < 0:
+        parser.error("short-idle must be nonnegative")
     if args.min_runtime < 0:
         parser.error("min-runtime must be nonnegative")
     if args.action == "run":
@@ -383,6 +417,7 @@ def main():
         argv = [sys.executable, str(Path(__file__).resolve()), "run", args.state,
                 str(args.deadline), args.prompt, "--lock-fd", str(lock.fileno()),
                 "--interval", str(args.interval), "--idle", str(args.idle),
+                "--short-idle", str(args.short_idle),
                 "--min-runtime", str(args.min_runtime),
                 "--expect-model", args.expect_model]
         if not args.fail_fast:

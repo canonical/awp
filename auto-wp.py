@@ -186,7 +186,11 @@ CC_NOTE = (
     "read and approved `grub-analysis-architecture.md` (`BARRIER-HOLD`,\n"
     "`intent-unreviewed`: the message gives the row to append and an intent\n"
     "review to read), when no intent can be written from the documentation,\n"
-    "and when the corpus or the patched Frama-C is missing (`PREFLIGHT-HOLD`).")
+    "and when the corpus or the patched Frama-C is missing (`PREFLIGHT-HOLD`).\n"
+    "A whole-tree outline of thousands of functions is beyond one code-blind\n"
+    "model pass: scope the campaign with `--fresh --dir=<subtree>` so a pass\n"
+    "can hold the architecture section it models, rather than let it stub the\n"
+    "functions it cannot describe.")
 
 
 # Appended to CC_NOTE for --model-language rocq (proove-with-rocq.md 2.3).
