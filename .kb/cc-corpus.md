@@ -228,8 +228,9 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
   `opencode_list_mcp_events` stay and run; neither a `permissions` rule nor a
   `policies` `tool.use` deny removes them, verified on 2.5.1), so the log — not
   the config — is what catches those, and the sandbox bounds what they touch.
-  A code-blind role that reads a large input needs a large-context model
-  (`OPENCODE_LARGE_MODEL`, the default when `CC_OPENCODE_MODEL` is unset).
+  A code-blind role that reads a large input needs a large-context model: the
+  coordinator sets `CC_OPENCODE_MODEL` to one (the launcher names no model
+  itself).
   `cc-lint.sh`'s grammar and tool lists (`OPENCODE_TOOLS`, `OPENCODE_LEAN`)
   are unchanged, since the deny makes an agent tool unreachable rather than
   relaxing a rule. 2026-12-17: the launcher had written the deprecated V1

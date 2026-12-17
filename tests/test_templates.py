@@ -7231,9 +7231,6 @@ if mode == "oc-held":
                       "lake -d previous build", "lake -d previous env lean", "lean"]
     ROCQ_EXACT = ["rocq --version", "rocq --help"]
     ROCQ_PREFIXES = ["rocq compile", "rocq dep", "rocqchk"]
-    # The large-context default the launcher names under opencode when
-    # CC_OPENCODE_MODEL is unset (OPENCODE_LARGE_MODEL in bin/cc-actor.sh).
-    OPENCODE_LARGE_MODEL = "openrouter/google/gemini-3.1-pro-preview"
     STAGE_OWN = {"screener": "answer.md", "intent-author": "architecture.md",
                  "model-author": "model", "model-auditor": "audit-body.md",
                  "intent-reviewer": "review.md"}
@@ -7722,8 +7719,7 @@ esac
         # not one, so CC_OPENCODE_MODEL stays; a CC_REVIEW_MODEL of that form wins.
         for env, model in (({}, "prov/model-x"),
                            ({"CC_REVIEW_MODEL": "anthropic/claude-fable-5-2"}, "anthropic/claude-fable-5-2"),
-                           ({"CC_REVIEW_MODEL": "claude-fable-5-2", "CC_OPENCODE_MODEL": ""},
-                            self.OPENCODE_LARGE_MODEL)):
+                           ({"CC_REVIEW_MODEL": "claude-fable-5-2", "CC_OPENCODE_MODEL": ""}, None)):
             with self.subTest(env=env):
                 r, seen, c = self.run_role(proj, fbin, "opencode", "intent-reviewer", P, mode="review", env=env)
                 actor = r.stdout.strip()

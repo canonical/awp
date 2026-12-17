@@ -191,14 +191,6 @@ REFS = {"screener": ["outline-format.md"], "intent-author": ["architecture-outli
 ADVISORY_ROLES = ("intent-reviewer",)
 # The model of the intent review, unless CC_REVIEW_MODEL names another.
 REVIEW_MODEL = "claude-fable-5-2"
-# A code-blind role that reads a large input (a screener over a whole-tree
-# outline, ~1 MB) needs a large-context model: an account default can be too
-# small, the session overflows, and the V2 server then sends an auto-compaction
-# request the provider refuses (`provider.invalid-request: ... non-empty 'tools'
-# array`), so the session ends DEAD with no product (observed 2026-12-17). Name
-# this model under `opencode` unless the operator set CC_OPENCODE_MODEL; change
-# it to a large-context model of the account's provider.
-OPENCODE_LARGE_MODEL = "openrouter/google/gemini-3.1-pro-preview"
 PROVIDERS = ("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_", "OLLAMA_")
 SKILL = "config/skills/cleanroom-sl"
 # The command prefixes opened to a Lean role; `exact` ones take no argument.
@@ -1274,8 +1266,6 @@ def start(args):
     if busy:
         die(f"{busy} is not collected yet: run bin/cc-actor.sh status/collect {busy} {prefix}")
     model = os.environ.get("CC_OPENCODE_MODEL", "") if h == "opencode" else ""
-    if h == "opencode" and not model:
-        model = OPENCODE_LARGE_MODEL
     if re.search(r"[\x00-\x1f\x7f]", model):
         die("CC_OPENCODE_MODEL holds a control character", 2)
     if h == "copilot":

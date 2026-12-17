@@ -629,11 +629,10 @@ the project root and exits 2 on a usage error.
    the session overflowed, the V2 server then sent an auto-compaction
    request for a "toolcall model" with no tools, the provider refused it
    (`provider.invalid-request: … non-empty 'tools' array`), and the session
-   ended `DEAD` with no product. The launcher therefore names a large-context
-   default (`OPENCODE_LARGE_MODEL` in `bin/cc-actor.sh`; shipped as
-   `openrouter/google/gemini-3.1-pro-preview`, to change to a large-context
-   model of the account's provider) when `CC_OPENCODE_MODEL` is unset; the
-   same file on that model produced a verdict.
+   ended `DEAD` with no product. So the coordinator sets `CC_OPENCODE_MODEL`
+   to a large-context model of the account (the launcher never names one
+   itself: a model is the account's, not the repository's); the same file on
+   such a model produced a verdict.
 
    **The model of the intent review.** The intent reviewer alone is
    started with a model of its own, since its use is to be read next to a

@@ -61,9 +61,9 @@ when the verdict was correct.
    `review.md`); a model role keeps `edit` `*`, adds its `shell` allowlist, and a Lean model role adds
    `execute`. A stray helper write is then `denied` (the log recognizes `Permission denied: edit` as
    `denied`, harmless) instead of an `R-STAGE` loss.
-2. **Name a large-context model when `CC_OPENCODE_MODEL` is unset**
-   (`openrouter/google/gemini-3.1-pro-preview` here), so a role that reads a large file does not
-   overflow into a refused compaction request.
+2. **Set `CC_OPENCODE_MODEL` to a large-context model for a role that reads a large file** (the
+   launcher must not name one itself — a model belongs to the account, not the repository), so the
+   session does not overflow into a refused compaction request.
 3. **Accept the residual** of (2) honestly: the session-management tools cannot be removed by config
    in 2.5.1, so the log is the backstop — a call is an unattestable `tool` line and the session is
    `NOT-HELD` and retried. Record it as a known limit of the confinement, not a guarantee.

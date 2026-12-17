@@ -272,9 +272,10 @@ under that version.
   file only; a model role keeps `edit` `*` and its language's shell shapes, a
   Lean model role keeps `execute` for `lean-lsp`. The array bounds the agent
   tools only — `opencode_*`/`automation_*` session tools run regardless and
-  the log is the backstop — and a role reading a large input now gets a
-  large-context default model (`OPENCODE_LARGE_MODEL`). `barrier.md`,
-  `.kb/cc-corpus.md`, two `getting-better` notes and T22 say so.
+  the log is the backstop — and a role reading a large input needs
+  `CC_OPENCODE_MODEL` set to a large-context model (the launcher names none
+  itself). `barrier.md`, `.kb/cc-corpus.md`, two `getting-better` notes and
+  T22 say so.
 - `cc` driver: a code-blind OpenCode session in the sandbox could not resolve
   a model and died, because the derived credential database carried only the
   five credential tables and not the model catalog. `opencode_credentials`
