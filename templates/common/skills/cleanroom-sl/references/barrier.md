@@ -1717,7 +1717,12 @@ person wrote or edited it, C-B6 on a source), the gate prints the row to
 append as a `ROW` line, with `human:<NAME>` and `<DATE>` left for the
 person. The row of an architecture repeats the origin and the `sources`
 cell of its text row; that of a text without a row has the origin `human`.
-No agent writes that row. When the architecture's approval is among them,
+No agent writes that row. The person writes it with
+`bin/cc-approve.sh PREFIX <gate>` (`intent-unreviewed`, `outline-rejected`),
+a human-run scribe (`design/2026-12-16-fix.md` §9): it prints the file, its
+digest, the sources and the review, asks `Approve …?`, the name for the
+`human:<name>` row and the decision, echoes the exact row, and appends it —
+so no one hand-edits `PREFIX-barrier.tsv`. When the architecture's approval is among them,
 the gate also prints the intent reviews of its digest, or the command that
 starts one, as `INFO C-B5` lines (*Actors*, *The intent review*); it
 prints none for a text that fails another rule, which is not ready to be
