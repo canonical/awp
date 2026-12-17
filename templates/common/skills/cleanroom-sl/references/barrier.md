@@ -538,41 +538,101 @@ the project root and exits 2 on a usage error.
      count (`premium-requests:`) and no limit is passed.
 
    Under `opencode` the stage's `opencode.json` confines the session; with
-   `--auto` alone a session reads and runs anything outside the stage. For
-   the two Lean roles (the others have no `mcp` key and `"shell":
-   "deny"`):
+   `--auto` alone a session reads and runs anything outside the stage. The
+   confinement is written in **two forms**, because the permission model
+   changed between OpenCode versions, and only the first is the guarantee:
 
-   ```json
-   {"mcp": {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}},
-    "permission": {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
-                   "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
-                   "shell": {"*": "deny", "lake --version": "allow", "lean --version": "allow",
-                             "lake --help": "allow", "lean --help": "allow",
-                             "lake build": "allow", "lake -d model build": "allow",
-                             "lake -d previous build": "allow", "lake build *": "allow",
-                             "lake env lean *": "allow", "lake -d model build *": "allow",
-                             "lake -d model env lean *": "allow", "lake -d previous build *": "allow",
-                             "lake -d previous env lean *": "allow", "lean *": "allow"}}}
-   ```
+   - **V2, `permissions`, an ordered rule array — this is what a V2 server
+     reads.** V2's shipped base policy is
+     `{"action":"*","resource":"*","effect":"allow"}`, and the **last
+     matching rule wins**, so the stage denies every action and then allows
+     exactly the actions the role's tools use. A text role writes exactly one
+     file, so its `edit` is allowed on that path alone (a stray helper write
+     is then `denied` — harmless, see below — instead of changing the stage,
+     R-STAGE):
+
+     ```json
+     {"permissions": [{"action": "*", "resource": "*", "effect": "deny"},
+                      {"action": "read", "resource": "*", "effect": "allow"},
+                      {"action": "edit", "resource": "answer.md", "effect": "allow"},
+                      {"action": "glob", "resource": "*", "effect": "allow"},
+                      {"action": "grep", "resource": "*", "effect": "allow"}]}
+     ```
+
+     (`answer.md` for a screener, `architecture.md` for an intent author,
+     `review.md` for the intent reviewer.) A model role writes a whole tree,
+     so it keeps `edit` `*`, adds its `shell` allowlist one command at a
+     time, and a Lean model role adds `execute` for `lean-lsp`.
+
+     **The array bounds the AGENT tools, not the session-management ones
+     (verified on 2.5.1).** With the array above, the model's own tool list
+     drops `webfetch`, `search`, `shell` and the rest — but
+     `opencode_worktree_remove`, `automation_*` and
+     `opencode_list_mcp_events` remain in it, and a call to one **runs** (a
+     probe returned the tool's own error, not a refusal). Neither a
+     `permissions` rule naming the tool nor a `policies` `tool.use` deny
+     removes it. The sandbox bounds what they can touch (only the stage is
+     mounted); the log is the backstop — such a call is an unattestable
+     `tool` line, the session is `NOT-HELD`, and it is retried.
+
+   - **V1, `permission`, an object — kept only for a server that still reads
+     it; it is not the guarantee.** For the two Lean roles (the others have
+     no `mcp` key and `"shell": "deny"`):
+
+     ```json
+     {"mcp": {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}},
+      "permission": {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
+                     "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
+                     "shell": {"*": "deny", "lake --version": "allow", "lean --version": "allow",
+                               "lake --help": "allow", "lean --help": "allow",
+                               "lake build": "allow", "lake -d model build": "allow",
+                               "lake -d previous build": "allow", "lake build *": "allow",
+                               "lake env lean *": "allow", "lake -d model build *": "allow",
+                               "lake -d model env lean *": "allow", "lake -d previous build *": "allow",
+                               "lake -d previous env lean *": "allow", "lean *": "allow"}}}
+     ```
+
+   **Why both, and why the array is the one that counts (captured breach,
+   2026-12-17).** A `screener` ran beside a V2 server that read only
+   `permissions`: the V1 object denies `execute`, `search` and the tools of
+   its day, but a tool added later — `automation_create`,
+   `automation_delete`, `opencode_list_mcp_events` — has no V1 key, and the
+   V2 base policy allows it. The session called it, the log read
+   `tool <name>`, unattestable, and the result was `NOT-HELD` (a breach).
+   So the confinement must be stated in the V2 `permissions` array, deny
+   first; the V1 object is a compatibility fallback.
 
    OpenCode reaches an MCP server only through its `execute` tool, which
    runs JavaScript (`tools.<server>.<tool>(…)`) and also offers
    `tools.opencode.*`, among them `session_move` and `worktree_create`.
-   Only a Lean model role needs it, for `lean-lsp`: the staged
-   `opencode.json` therefore denies `execute` for every other code-blind
-   role, and denies the other tools the log cannot attest (`search`,
-   `classify`, `generate_image`, `generate_video`), the way it confines the
-   shell. The log reads the code of each `execute` call a Lean model role
-   makes (*The record*); a code-blind role of any other kind can make none,
-   and a session that reaches for an unattestable tool is refused at the
-   harness boundary rather than left to breach (a capture:
-   `tests/fixtures` in the generator, `repro/captures/` in a campaign).
+   Only a Lean model role needs it, for `lean-lsp`: the stage's
+   `permissions` array therefore denies `execute` with its leading
+   `{"action":"*","effect":"deny"}` for every other code-blind role, and
+   refuses every other **agent** tool the log cannot attest (`search`,
+   `classify`, `generate_image`, `generate_video`, and any tool a later
+   server adds to that set) the same way. The session-management tools are
+   the exception and are not refused (above): the log, not the config, is
+   what catches them. The log reads the code of each `execute` call a Lean
+   model role makes (*The record*); a code-blind role of any other kind can
+   make none (a capture: `tests/fixtures` in the generator,
+   `repro/captures/` in a campaign).
    `CC_OPENCODE_MODEL` is read from the
    coordinator's environment and passed as `-m` when set, since the default
    model of an account may be refused; it is recorded in the launch record.
    A value that holds a control character is a usage error. Under `claude`
    no `-m` is passed and the record says `default`. Under `copilot` the
    model is `CC_COPILOT_MODEL` (step 4), `default` when it is not set.
+
+   **A role that reads a large input needs a large-context model (captured
+   2026-12-17).** A `screener` over the whole-tree outline (1556 entries,
+   ≈0.8 MB, 9 429 lines) ran on an account default too small to hold it:
+   the session overflowed, the V2 server then sent an auto-compaction
+   request for a "toolcall model" with no tools, the provider refused it
+   (`provider.invalid-request: … non-empty 'tools' array`), and the session
+   ended `DEAD` with no product. So the coordinator sets `CC_OPENCODE_MODEL`
+   to a large-context model of the account (the launcher never names one
+   itself: a model is the account's, not the repository's); the same file on
+   such a model produced a verdict.
 
    **The model of the intent review.** The intent reviewer alone is
    started with a model of its own, since its use is to be read next to a

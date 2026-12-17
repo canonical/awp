@@ -1448,6 +1448,36 @@ def start(args):
             else:
                 perm["shell"] = "deny"
             conf["permission"] = perm
+            # V2 (OpenCode 2.5.x) reads an ordered `permissions` rule array, and
+            # its shipped base policy is `{action:*,resource:*,effect:allow}`; the
+            # V1 `permission` object above is deprecated and denies no action added
+            # after it. Observed 2026-12-17: a `screener` session reached
+            # `automation_create`, `automation_delete` and `opencode_list_mcp_events`
+            # (none readable by the barrier log -> result NOT-HELD, a breach). Deny
+            # every action, then allow exactly the actions the role's tools use.
+            # The array bounds the AGENT tools; the session-management tools
+            # (`opencode_*`, `automation_*`) are not governed by it and the log is
+            # the backstop (barrier.md, *The launch*).
+            perms = [{"action": "*", "resource": "*", "effect": "deny"},
+                     {"action": "read", "resource": "*", "effect": "allow"},
+                     {"action": "edit", "resource": "*", "effect": "allow"},
+                     {"action": "glob", "resource": "*", "effect": "allow"},
+                     {"action": "grep", "resource": "*", "effect": "allow"}]
+            # A text role writes exactly one file; allow `edit` only on it, so a
+            # session that writes a helper (a `check.py`, a `dump.py`) is denied
+            # (logged `denied`, harmless) instead of changing its stage (R-STAGE)
+            # and losing the run. A model role writes a whole tree and keeps `*`.
+            if role in ("screener", "intent-author", "intent-reviewer"):
+                perms[2]["resource"] = STAGE_OWN.get(role, "*")
+            if role in MODEL_ROLES:
+                exact, prefixes = SHELL[lang]
+                for c in exact:
+                    perms.append({"action": "shell", "resource": c, "effect": "allow"})
+                for c in prefixes:
+                    perms.append({"action": "shell", "resource": f"{c} *", "effect": "allow"})
+                if not rocq:
+                    perms.append({"action": "execute", "resource": "*", "effect": "allow"})
+            conf["permissions"] = perms
             stage_file("opencode.json", json.dumps(conf, indent=1) + "\n")
         prompt = show(commit, f"{SKILL}/references/prompts/{prompt_name}").decode().replace("{{STAGE}}", stage)
         stage_file(".prompt.md", prompt)
