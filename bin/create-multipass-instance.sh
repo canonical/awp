@@ -5,13 +5,14 @@
 # `ssh ubuntu@<ip>` works even when `multipass shell` cannot, copies this
 # repository (the parent of bin/) into the VM as /home/ubuntu/<name>, gives the
 # VM the host's git user.name and user.email so auto-wp.py's commit works, and,
-# unless --no-setup is given, starts the LXD 6, Workshop and poppler-utils
-# (pdftotext, which the cc driver's corpus import needs) install through
-# cloud-init — in the background, because those snaps can take longer than
-# `multipass launch` waits and would otherwise time out while the VM is fine.
-# The VM is ready for way A of the README once that install finishes
-# (/var/lib/autowp-setup-done, log /var/log/autowp-setup.log): a project can be
-# generated in the VM from the copied repository, or copied in.
+# unless --no-setup is given, starts through cloud-init — in the background,
+# because it can take longer than `multipass launch` waits and would otherwise
+# time out while the VM is fine — the package update (`apt-get update` and
+# `apt-get upgrade -y`) and the LXD 6, Workshop and poppler-utils (pdftotext,
+# which the cc driver's corpus import needs) install. The VM is ready for way A
+# of the README once that finishes (/var/lib/autowp-setup-done, log
+# /var/log/autowp-setup.log): a project can be generated in the VM from the
+# copied repository, or copied in.
 #
 #   bin/create-multipass-instance.sh [options] [NAME]
 #
@@ -70,8 +71,9 @@ usage() {
 usage: create-multipass-instance.sh [options] [NAME]
 
 Create the arm64 Ubuntu VM of way B of a generated project's README, on macOS
-(Workshop runs only on Linux). Unless --no-setup is given, LXD 6, Workshop and
-poppler-utils are installed in it through cloud-init — in the background, so
+(Workshop runs only on Linux). Unless --no-setup is given, the packages are
+updated (apt-get update && apt-get upgrade -y), and LXD 6, Workshop and
+poppler-utils are installed, through cloud-init — in the background, so
 `multipass launch` does not time out — together with an 8 GiB swapfile, ready
 for way A of the README; this repository is copied into it as
 /home/ubuntu/<name>, to generate a project. The default RAM is 24G, for a
@@ -169,7 +171,7 @@ if [ "$SETUP" = 1 ] || [ -n "$KEYS" ] || [ -n "$GITCONFIG_B64" ]; then
     swapon /swap.img
     grep -q '^/swap.img ' /etc/fstab || printf '/swap.img none swap sw 0 0\n' >> /etc/fstab
   - |
-    setsid bash -c 'set -e; export DEBIAN_FRONTEND=noninteractive; snap refresh lxd --channel=6/stable || snap install lxd --channel=6/stable; lxd init --auto; usermod -aG lxd ubuntu; snap install --classic workshop; apt-get update -qq; apt-get install -y -qq poppler-utils; touch /var/lib/autowp-setup-done' >/var/log/autowp-setup.log 2>&1 </dev/null &
+    setsid bash -c 'set -e; export DEBIAN_FRONTEND=noninteractive; apt-get update; apt-get upgrade -y; snap refresh lxd --channel=6/stable || snap install lxd --channel=6/stable; lxd init --auto; usermod -aG lxd ubuntu; snap install --classic workshop; apt-get install -y poppler-utils; touch /var/lib/autowp-setup-done' >/var/log/autowp-setup.log 2>&1 </dev/null &
 YAML
             fi
             if [ -n "$GITCONFIG_B64" ]; then
@@ -241,20 +243,22 @@ EOF
 fi
 if [ "$SETUP" = 1 ]; then
 cat <<EOF
+     The packages are updated (apt-get update && apt-get upgrade -y), and
      LXD 6, Workshop and poppler-utils (pdftotext, for the cc driver) are
-     installed in the background (they can take longer than 'multipass launch'
-     waits). Inside the VM, wait for the install to finish, then leave and
-     re-enter the shell so the new 'lxd' group applies:
+     installed, in the background (they can take longer than 'multipass launch'
+     waits). Inside the VM, wait for it to finish, then leave and re-enter the
+     shell so the new 'lxd' group applies:
        until [ -e /var/lib/autowp-setup-done ]; do sleep 5; done    # log: /var/log/autowp-setup.log
 EOF
 else
 cat <<EOF
-     Install LXD 6, Workshop and poppler-utils in the VM (way B step 1):
+     Update the VM and install LXD 6, Workshop and poppler-utils (way B step 1):
+       sudo apt-get update && sudo apt-get upgrade -y
        sudo snap refresh lxd --channel=6/stable || sudo snap install lxd --channel=6/stable
        sudo lxd init --auto
        sudo usermod -aG lxd "\$USER"
        sudo snap install --classic workshop
-       sudo apt-get update && sudo apt-get install -y poppler-utils
+       sudo apt-get install -y poppler-utils
      then leave the shell and open it again, so the group change applies.
 EOF
 fi
