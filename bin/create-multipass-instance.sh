@@ -5,9 +5,12 @@
 # `ssh ubuntu@<ip>` works even when `multipass shell` cannot, copies this
 # repository (the parent of bin/) into the VM as /home/ubuntu/<name>, gives the
 # VM the host's git user.name and user.email so auto-wp.py's commit works, and,
-# unless --no-setup is given, installs LXD 6, Workshop and poppler-utils
-# (pdftotext, which the cc driver's corpus import needs) in it through
-# cloud-init, so the VM is ready for way A of the README — a project can be
+# unless --no-setup is given, starts the LXD 6, Workshop and poppler-utils
+# (pdftotext, which the cc driver's corpus import needs) install through
+# cloud-init — in the background, because those snaps can take longer than
+# `multipass launch` waits and would otherwise time out while the VM is fine.
+# The VM is ready for way A of the README once that install finishes
+# (/var/lib/autowp-setup-done, log /var/log/autowp-setup.log): a project can be
 # generated in the VM from the copied repository, or copied in.
 #
 #   bin/create-multipass-instance.sh [options] [NAME]
@@ -68,8 +71,9 @@ usage: create-multipass-instance.sh [options] [NAME]
 
 Create the arm64 Ubuntu VM of way B of a generated project's README, on macOS
 (Workshop runs only on Linux). Unless --no-setup is given, LXD 6, Workshop and
-poppler-utils are installed in it through cloud-init, together with an 8 GiB
-swapfile, ready for way A of the README; this repository is copied into it as
+poppler-utils are installed in it through cloud-init — in the background, so
+`multipass launch` does not time out — together with an 8 GiB swapfile, ready
+for way A of the README; this repository is copied into it as
 /home/ubuntu/<name>, to generate a project. The default RAM is 24G, for a
 code-blind Rocq model build (design/2026-12-17-fix §2).
 
@@ -159,21 +163,13 @@ if [ "$SETUP" = 1 ] || [ -n "$KEYS" ] || [ -n "$GITCONFIG_B64" ]; then
                 cat <<'YAML'
   - |
     set -e
-    snap refresh lxd --channel=6/stable || snap install lxd --channel=6/stable
-    lxd init --auto
-    usermod -aG lxd ubuntu
-    snap install --classic workshop
-  - |
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
-    apt-get install -y -qq poppler-utils
-  - |
-    set -e
     fallocate -l 8G /swap.img || dd if=/dev/zero of=/swap.img bs=1M count=8192
     chmod 600 /swap.img
     mkswap /swap.img
     swapon /swap.img
     grep -q '^/swap.img ' /etc/fstab || printf '/swap.img none swap sw 0 0\n' >> /etc/fstab
+  - |
+    setsid bash -c 'set -e; export DEBIAN_FRONTEND=noninteractive; snap refresh lxd --channel=6/stable || snap install lxd --channel=6/stable; lxd init --auto; usermod -aG lxd ubuntu; snap install --classic workshop; apt-get update -qq; apt-get install -y -qq poppler-utils; touch /var/lib/autowp-setup-done' >/var/log/autowp-setup.log 2>&1 </dev/null &
 YAML
             fi
             if [ -n "$GITCONFIG_B64" ]; then
@@ -246,9 +242,10 @@ fi
 if [ "$SETUP" = 1 ]; then
 cat <<EOF
      LXD 6, Workshop and poppler-utils (pdftotext, for the cc driver) are
-     installed by cloud-init: wait for it inside the VM with
-     'cloud-init status --wait', then leave and re-enter the shell so the new
-     'lxd' group applies.
+     installed in the background (they can take longer than 'multipass launch'
+     waits). Inside the VM, wait for the install to finish, then leave and
+     re-enter the shell so the new 'lxd' group applies:
+       until [ -e /var/lib/autowp-setup-done ]; do sleep 5; done    # log: /var/log/autowp-setup.log
 EOF
 else
 cat <<EOF
