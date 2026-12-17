@@ -286,13 +286,17 @@ approval is reserved to the human).
   never retried by the loop. The review is encouraged, not required: when
   it cannot be started, or ends `DEAD` or `NOT-HELD`, the hold is the same
   and nothing else follows: no incident, no second hold.
-- **The handoff names what to read.** The handoff note `XXX.md` of the
-  first idle cycle, and of the cycle in which the review arrives, gives:
-  `XXX-analysis-architecture.md` and its sha256; the `ROW` line printed by
-  `bin/cc-lint.sh --barrier XXX-analysis`, to append to
-  `XXX-analysis-barrier.tsv` with the person's name and the date; the path
-  of the intent review and the model that wrote it, or the sentence that
-  none is available; and row `H2` of `DECISIONS.md`, to set to `DECIDED`.
+- **The handoff names what to read, and how the person answers.** The
+  handoff note `XXX.md` of the first idle cycle, and of the cycle in which
+  the review arrives, gives `XXX-analysis-architecture.md` and its sha256,
+  and the path of the intent review and the model that wrote it, or the
+  sentence that none is available. The person answers by running
+  `bin/cc-approve.sh XXX-analysis intent-unreviewed` from the project root;
+  it prints the file, its digest, the sources and the review, asks
+  `Approve …?`, the name for the `human:<name>` row and the `H2` decision,
+  echoes the exact row, and — on `y` — appends it to
+  `XXX-analysis-barrier.tsv` and sets `H2` to `DECIDED`. No one hand-edits
+  the row: the gate prints the `ROW` line it would write as a cross-check.
 - **A candidate of a model change waits the same way, without a hold.**
   `XXX-analysis-architecture.next.md` is not promoted and no Author B is
   started on it before a `human:` row approves its digest; its review is
