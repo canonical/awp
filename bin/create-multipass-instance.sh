@@ -52,6 +52,10 @@ DISK=150G
 SETUP=1
 COPY_REPO=1
 GIT_INFO=1
+# Multipass waits 5 minutes for initialization by default; the LXD 6 and
+# Workshop snaps installed through cloud-init can take longer, so `launch`
+# would time out on a VM that is in fact fine. Wait up to 20 minutes.
+LAUNCH_TIMEOUT=${LAUNCH_TIMEOUT:-1200}
 # This is the source tree: the script lives in bin/, so its parent is the root.
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 REPO_NAME=$(basename "$REPO")
@@ -184,7 +188,7 @@ fi
 
 printf 'Creating Multipass instance %s (Ubuntu %s, %s CPUs, %s RAM, %s disk)...\n' \
     "$NAME" "$IMAGE" "$CPUS" "$MEMORY" "$DISK"
-launch=(multipass launch "$IMAGE" --name "$NAME" --cpus "$CPUS" --memory "$MEMORY" --disk "$DISK")
+launch=(multipass launch "$IMAGE" --name "$NAME" --cpus "$CPUS" --memory "$MEMORY" --disk "$DISK" --timeout "$LAUNCH_TIMEOUT")
 if [ -n "$CLOUD_INIT" ]; then
     launch+=(--cloud-init "$CLOUD_INIT")
 fi
