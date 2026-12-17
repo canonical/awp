@@ -8057,9 +8057,20 @@ sleep 300
         def spawn(stage):
             d = stage / ".tmp"
             d.mkdir(parents=True, exist_ok=True)
-            return subprocess.Popen([str(fbin / "opencode-pty"), "--runtime-dir", str(d / "pty")],
-                                    start_new_session=True,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            p = subprocess.Popen([str(fbin / "opencode-pty"), "--runtime-dir", str(d / "pty")],
+                                 start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Wait until it has exec'd (its cmdline carries --runtime-dir), so
+            # `reap` does not race a not-yet-exec'd child on a loaded runner.
+            for _ in range(100):
+                try:
+                    cmd = Path(f"/proc/{p.pid}/cmdline").read_bytes()
+                except OSError:
+                    cmd = b""
+                if b"--runtime-dir" in cmd:
+                    break
+                time.sleep(0.05)
+            return p
 
         dead_stage = self.stages / "cc-stage.gone"
         live_stage = self.stages / "cc-stage.alive"
