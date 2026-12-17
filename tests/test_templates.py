@@ -8628,9 +8628,10 @@ sleep 300
                    CC_COPILOT_REVIEW_MODEL="fixture-model-b")
         want_files = {
             "screener": [".prompt.md", ".refs/outline-format.md", "outline.json"],
-            "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
-                            + model + skills,
-            "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+            "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json",
+                             "outline-counts.txt"] + model + skills,
+            "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json",
+                              "outline-counts.txt"]
                              + model + [m.replace("model/", "previous/") for m in model] + skills,
         }
         for role in ("screener", "intent-author", "intent-reviewer", "model-author", "model-auditor"):
