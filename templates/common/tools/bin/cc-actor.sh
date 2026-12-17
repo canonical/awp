@@ -1758,11 +1758,14 @@ def kill_session(rec, stage):
 
 def orphan_processes():
     """[(pid, command, stage)] of `opencode`/`opencode-pty` processes of a
-    code-blind session whose stage is already gone: a campaign that died
-    without collecting, or a stage removed by hand."""
+    code-blind session of THIS launcher (a stage under its TMPDIR) whose stage
+    is already gone: a campaign that died without collecting, or a stage
+    removed by hand. Scoped to TMPDIR so one campaign never reaps another's
+    sessions (two launchers under different TMPDIRs are independent)."""
     out = []
     if not os.path.isdir("/proc"):
         return out
+    tmp = os.path.realpath(os.environ.get("TMPDIR") or "/tmp")
     for n in os.listdir("/proc"):
         if not n.isdigit() or int(n) == os.getpid():
             continue
@@ -1770,7 +1773,7 @@ def orphan_processes():
         if not args or not is_opencode_session(args):
             continue
         st = process_stage(args, proc_cwd(n))
-        if st and not os.path.isdir(st):
+        if st and os.path.dirname(os.path.realpath(st)) == tmp and not os.path.isdir(st):
             out.append((int(n), " ".join(args)[:160], st))
     return out
 
