@@ -283,3 +283,10 @@ cat <<EOF
   4. Keep the Mac awake for the whole campaign, e.g. 'caffeinate -s'.
 EOF
 fi
+
+cat <<EOF
+
+To delete the '$NAME' multipass instance type:
+    multipass delete $NAME
+    multipass purge
+EOF
