@@ -538,35 +538,50 @@ the project root and exits 2 on a usage error.
      count (`premium-requests:`) and no limit is passed.
 
    Under `opencode` the stage's `opencode.json` confines the session; with
-   `--auto` alone a session reads and runs anything outside the stage. For
-   the two Lean roles (the others have no `mcp` key and `"shell":
-   "deny"`):
+   `--auto` alone a session reads and runs anything outside the stage. The
+   file sets the OpenCode V2 `permissions` array — an ordered rule list,
+   last match wins, whose shipped base policy is
+   `{action:*,resource:*,effect:allow}`; the deprecated V1 `permission`
+   object is ignored (https://opencode.ai/docs/permissions). It **denies by
+   default** and allows only the tools the log can attest — `read`, `edit`
+   (write/edit/patch), `glob`, `grep`, `skill` — so no other tool can run,
+   whatever it is named. For the two Lean roles (which keep `execute` for
+   `lean-lsp`):
 
    ```json
    {"mcp": {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}},
-    "permission": {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
-                   "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
-                   "shell": {"*": "deny", "lake --version": "allow", "lean --version": "allow",
-                             "lake --help": "allow", "lean --help": "allow",
-                             "lake build": "allow", "lake -d model build": "allow",
-                             "lake -d previous build": "allow", "lake build *": "allow",
-                             "lake env lean *": "allow", "lake -d model build *": "allow",
-                             "lake -d model env lean *": "allow", "lake -d previous build *": "allow",
-                             "lake -d previous env lean *": "allow", "lean *": "allow"}}}
+    "permissions": [
+      {"action": "*", "resource": "*", "effect": "deny"},
+      {"action": "read", "resource": "*", "effect": "allow"},
+      {"action": "edit", "resource": "*", "effect": "allow"},
+      {"action": "glob", "resource": "*", "effect": "allow"},
+      {"action": "grep", "resource": "*", "effect": "allow"},
+      {"action": "skill", "resource": "*", "effect": "allow"},
+      {"action": "shell", "resource": "*", "effect": "deny"},
+      {"action": "shell", "resource": "lake build", "effect": "allow"},
+      {"action": "shell", "resource": "lake build *", "effect": "allow"},
+      {"action": "execute", "resource": "*", "effect": "allow"}]}
    ```
+
+   The array carries one `shell` allow per exact shape and one `"<prefix> *"`
+   per prefix of the role's language (`SHELL` in `bin/cc-actor.sh`); a Rocq
+   model role allows only `rocq compile`/`rocq dep`/`rocqchk`, and a
+   non-model role has no `shell` allow at all.
 
    OpenCode reaches an MCP server only through its `execute` tool, which
    runs JavaScript (`tools.<server>.<tool>(…)`) and also offers
    `tools.opencode.*`, among them `session_move` and `worktree_create`.
-   Only a Lean model role needs it, for `lean-lsp`: the staged
-   `opencode.json` therefore denies `execute` for every other code-blind
-   role, and denies the other tools the log cannot attest (`search`,
-   `classify`, `generate_image`, `generate_video`), the way it confines the
-   shell. The log reads the code of each `execute` call a Lean model role
-   makes (*The record*); a code-blind role of any other kind can make none,
-   and a session that reaches for an unattestable tool is refused at the
-   harness boundary rather than left to breach (a capture:
-   `tests/fixtures` in the generator, `repro/captures/` in a campaign).
+   Only a Lean model role needs it, for `lean-lsp`: its `permissions` keeps
+   `execute`; every other code-blind role's has no `execute` allow, so the
+   deny-by-default rule refuses it. The log reads the code of each `execute`
+   call a Lean model role makes (*The record*); a code-blind role of any
+   other kind can make none, and a session that reaches for an unattestable
+   tool is refused at the harness boundary rather than left to breach —
+   including a tool added after this text was written, because the deny is by
+   default (2026-12-17: `automation_create`, `automation_delete`,
+   `opencode_list_mcp_events` had slipped through while the launcher wrote
+   the deprecated V1 object; a capture: `tests/fixtures` in the generator,
+   `repro/captures/` in a campaign).
    `CC_OPENCODE_MODEL` is read from the
    coordinator's environment and passed as `-m` when set, since the default
    model of an account may be refused; it is recorded in the launch record.

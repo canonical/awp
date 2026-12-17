@@ -1423,31 +1423,36 @@ def start(args):
             servers = {"lean-lsp": {"command": "lean-lsp-mcp", "args": []}} if lsp else {}
             stage_file(".mcp.json", json.dumps({"mcpServers": servers}) + "\n")
         if h == "opencode":
-            # Every tool the code-blind log cannot attest is denied here, at the
-            # harness boundary, the way the shell is confined. cc-lint --barrier-log
-            # reads only OPENCODE_TOOLS (read, write, edit, glob, grep, skill) for
-            # these roles, so a call to any other tool -- the Code-Mode `execute`,
-            # `search`, `classify`, `generate_image`, `generate_video` -- is a call
-            # the log cannot read, and the session must not be able to make it
-            # (barrier.md, *The launch*). A Lean model role alone keeps `execute`:
-            # OpenCode reaches lean-lsp only through it.
-            perm = {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
-                    "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
-                    "generate_image": "deny", "generate_video": "deny",
-                    "search": "deny", "classify": "deny"}
-            if not (role in MODEL_ROLES and not rocq):
-                perm["execute"] = "deny"
+            # OpenCode V2 permissions: an ordered rule array, last match wins
+            # (https://opencode.ai/docs/permissions). Its shipped base policy is
+            # {action:*,resource:*,effect:allow}, and the deprecated V1
+            # `permission` object is ignored by V2 -- so tools added after the V1
+            # form (automation_create, automation_delete,
+            # opencode_list_mcp_events) were never denied and a code-blind
+            # session invoked them (barrier-log NOT-HELD, 2026-12-17). Deny by
+            # default and allow only the tools cc-lint --barrier-log can attest
+            # (OPENCODE_TOOLS: read, write/edit, glob, grep, skill; barrier.md,
+            # *The launch*).
+            rules = [{"action": "*", "resource": "*", "effect": "deny"},
+                     {"action": "read", "resource": "*", "effect": "allow"},
+                     {"action": "edit", "resource": "*", "effect": "allow"},
+                     {"action": "glob", "resource": "*", "effect": "allow"},
+                     {"action": "grep", "resource": "*", "effect": "allow"},
+                     {"action": "skill", "resource": "*", "effect": "allow"}]
             conf = {}
             if role in MODEL_ROLES:
+                # The shell of a model role is opened only for the command
+                # shapes of its language: an explicit allow after the deny.
                 exact, prefixes = SHELL[lang]
-                perm["shell"] = {"*": "deny"}
-                perm["shell"].update({c: "allow" for c in exact})
-                perm["shell"].update({f"{c} *": "allow" for c in prefixes})
+                rules.append({"action": "shell", "resource": "*", "effect": "deny"})
+                rules += [{"action": "shell", "resource": c, "effect": "allow"} for c in exact]
+                rules += [{"action": "shell", "resource": f"{c} *", "effect": "allow"} for c in prefixes]
                 if lsp:
+                    # A Lean model role alone keeps Code Mode `execute`: OpenCode
+                    # reaches lean-lsp only through it (barrier.md, *The launch*).
+                    rules.append({"action": "execute", "resource": "*", "effect": "allow"})
                     conf["mcp"] = {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}}
-            else:
-                perm["shell"] = "deny"
-            conf["permission"] = perm
+            conf["permissions"] = rules
             stage_file("opencode.json", json.dumps(conf, indent=1) + "\n")
         prompt = show(commit, f"{SKILL}/references/prompts/{prompt_name}").decode().replace("{{STAGE}}", stage)
         stage_file(".prompt.md", prompt)

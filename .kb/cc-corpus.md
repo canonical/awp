@@ -214,13 +214,20 @@ roles, both harnesses, inside `bwrap`, and a cap is the fallback.
   with `claude auth status` / `opencode auth list` in the sandbox, not
   with a session, then add it to the list, `barrier.md` and
   `test_T22_sandbox_command_line`.
-- **A code-blind role cannot make a call the log cannot attest.** The
-  staged `opencode.json` denies `execute` (`search`, `classify`,
-  `generate_image`, `generate_video` too) for every role but a Lean model
-  role, which alone keeps `execute` for `lean-lsp`; `cc-lint.sh`'s grammar
-  and tool lists (`OPENCODE_TOOLS`, `OPENCODE_LEAN`) are unchanged, since
-  the deny makes the non-model `execute` unreachable rather than relaxing a
-  rule (`barrier.md`, *The launch*; T17 `execute-old`/`execute-new`, T22
+- **A code-blind role cannot make a call the log cannot attest.** The staged
+  `opencode.json` sets the OpenCode V2 `permissions` **ordered rule array**
+  (last match wins; the shipped base policy is allow-all and the V1
+  `permission` object is ignored; `https://opencode.ai/docs/permissions`),
+  deny-by-default with only `read`, `edit`, `glob`, `grep` and `skill`
+  allowed, so a tool cannot run whatever it is named. A Lean model role alone
+  keeps `execute` (for `lean-lsp`), and a model role keeps only its
+  language's shell shapes; `cc-lint.sh`'s grammar and tool lists
+  (`OPENCODE_TOOLS`, `OPENCODE_LEAN`) are unchanged, since the deny makes an
+  unattestable tool unreachable rather than relaxing a rule. 2026-12-17: the
+  launcher had written the deprecated V1 object, so `automation_create`,
+  `automation_delete` and `opencode_list_mcp_events` ran and a screener came
+  back `NOT-HELD`; the deny-by-default array closes the whole class
+  (`barrier.md`, *The launch*; T17 `execute-old`/`execute-new`, T22
   `test_T22_sandbox_command_line`).
 - Without the sandbox (`sandbox: no (<reason>)` in the launch record) the
   session runs as before. `--barrier-log` takes `--sandbox yes|no` from
