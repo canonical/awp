@@ -7231,33 +7231,55 @@ if mode == "oc-held":
                       "lake -d previous build", "lake -d previous env lean", "lean"]
     ROCQ_EXACT = ["rocq --version", "rocq --help"]
     ROCQ_PREFIXES = ["rocq compile", "rocq dep", "rocqchk"]
-    # The V2 ordered permission array the launcher stages: deny by default and
-    # allow only the attested file tools (OpenCode V2 reads `permissions`, an
-    # ordered rule array whose shipped base policy is allow-all; it ignores the
-    # V1 `permission` object). https://opencode.ai/docs/permissions
-    PERMISSION = [
-        {"action": "*", "resource": "*", "effect": "deny"},
-        {"action": "read", "resource": "*", "effect": "allow"},
-        {"action": "edit", "resource": "*", "effect": "allow"},
-        {"action": "glob", "resource": "*", "effect": "allow"},
-        {"action": "grep", "resource": "*", "effect": "allow"},
-        {"action": "skill", "resource": "*", "effect": "allow"},
-    ]
+    # The large-context default the launcher names under opencode when
+    # CC_OPENCODE_MODEL is unset (OPENCODE_LARGE_MODEL in bin/cc-actor.sh).
+    OPENCODE_LARGE_MODEL = "openrouter/google/gemini-3.1-pro-preview"
+    STAGE_OWN = {"screener": "answer.md", "intent-author": "architecture.md",
+                 "model-author": "model", "model-auditor": "audit-body.md",
+                 "intent-reviewer": "review.md"}
+    TEXT_ROLES = ("screener", "intent-author", "intent-reviewer")
+    # The V1 `permission` object, kept only as a compatibility fallback: it does
+    # not confine an OpenCode V2 server (which reads `permissions`).
+    PERMISSION_V1 = {"external_directory": "deny", "webfetch": "deny", "websearch": "deny",
+                     "subagent": "deny", "question": "deny", "experimental_image_generate": "deny",
+                     "generate_image": "deny", "generate_video": "deny",
+                     "search": "deny", "classify": "deny"}
 
-    def permissions(self, lang=None, lsp=False):
-        """The staged `permissions` array for a role of `lang` (None = a
-        non-model role): the deny-by-default base, the shell shapes of a model
-        role, and `execute` for a Lean model role that keeps lean-lsp."""
-        rules = [dict(r) for r in self.PERMISSION]
+    def staged_opencode_conf(self, role, lang=None, lsp=False):
+        """The whole staged `opencode.json` for a role of `lang` (None = a
+        non-model role): the V1 `permission` object and the V2 `permissions`
+        array (deny first; `edit` only on a text role's product file; the shell
+        shapes of a model role; `execute` for a Lean model role), plus `mcp` for
+        a Lean model role. See design/2026-12-17-fix.md and the getting-better
+        note."""
+        perm = dict(self.PERMISSION_V1)
+        if lang != "lean":
+            perm["execute"] = "deny"
         if lang is not None:
             exact, prefixes = {"lean": (self.SHELL_EXACT, self.SHELL_PREFIXES),
                                "rocq": (self.ROCQ_EXACT, self.ROCQ_PREFIXES)}[lang]
-            rules.append({"action": "shell", "resource": "*", "effect": "deny"})
-            rules += [{"action": "shell", "resource": c, "effect": "allow"} for c in exact]
-            rules += [{"action": "shell", "resource": f"{c} *", "effect": "allow"} for c in prefixes]
+            perm["shell"] = {"*": "deny", **{c: "allow" for c in exact},
+                             **{f"{c} *": "allow" for c in prefixes}}
+        else:
+            perm["shell"] = "deny"
+        perms = [{"action": "*", "resource": "*", "effect": "deny"},
+                 {"action": "read", "resource": "*", "effect": "allow"},
+                 {"action": "edit", "resource": "*", "effect": "allow"},
+                 {"action": "glob", "resource": "*", "effect": "allow"},
+                 {"action": "grep", "resource": "*", "effect": "allow"}]
+        if role in self.TEXT_ROLES:
+            perms[2]["resource"] = self.STAGE_OWN[role]
+        if lang is not None:
+            exact, prefixes = {"lean": (self.SHELL_EXACT, self.SHELL_PREFIXES),
+                               "rocq": (self.ROCQ_EXACT, self.ROCQ_PREFIXES)}[lang]
+            perms += [{"action": "shell", "resource": c, "effect": "allow"} for c in exact]
+            perms += [{"action": "shell", "resource": f"{c} *", "effect": "allow"} for c in prefixes]
             if lang == "lean" and lsp:
-                rules.append({"action": "execute", "resource": "*", "effect": "allow"})
-        return rules
+                perms.append({"action": "execute", "resource": "*", "effect": "allow"})
+        conf = {"permission": perm, "permissions": perms}
+        if lang == "lean" and lsp:
+            conf["mcp"] = {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}}
+        return conf
 
     def full_project(self, name, harness):
         """A generated-like project: the skeleton as project root, the two skills
@@ -7398,7 +7420,7 @@ esac
                     else:
                         conf = seen["conf"]["opencode.json"]
                         self.assertNotIn("mcp", conf)
-                        self.assertEqual(conf["permissions"], self.permissions("rocq"))
+                        self.assertEqual(conf, self.staged_opencode_conf(role, "rocq"))
                     log = (repro / f"barrier-log-{actor}.txt").read_text()
                     self.assertIn("\nsandbox: yes\nmodel-language: rocq\n", log)
         # The build products a compile writes beside a staged source are the
@@ -7576,17 +7598,8 @@ esac
                     else:
                         self.assertEqual(argv, ["run", "--standalone", "--format", "json", "--auto",
                                                 "-m", "prov/model-x", prompt])
-                        if lean:
-                            rules = self.permissions("lean", lsp=True)
-                            self.assertEqual(seen["conf"]["opencode.json"], {
-                                "mcp": {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}},
-                                "permissions": rules})
-                            shells = [r for r in rules if r["action"] == "shell"]
-                            self.assertEqual(shells[0], {"action": "shell", "resource": "*", "effect": "deny"},
-                                             "the deny-all shell rule comes first")
-                            self.assertNotIn({"action": "shell", "resource": "lake *", "effect": "allow"}, shells)
-                        else:
-                            self.assertEqual(seen["conf"]["opencode.json"], {"permissions": self.permissions(None)})
+                        self.assertEqual(seen["conf"]["opencode.json"],
+                                         self.staged_opencode_conf(role, "lean" if lean else None, lsp=lean))
                     rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
                     self.assertIn(f"harness: {harness}\n", rec)
                     self.assertIn("credential: none\n", rec, "an empty home and no key")
@@ -7709,7 +7722,8 @@ esac
         # not one, so CC_OPENCODE_MODEL stays; a CC_REVIEW_MODEL of that form wins.
         for env, model in (({}, "prov/model-x"),
                            ({"CC_REVIEW_MODEL": "anthropic/claude-fable-5-2"}, "anthropic/claude-fable-5-2"),
-                           ({"CC_REVIEW_MODEL": "claude-fable-5-2", "CC_OPENCODE_MODEL": ""}, None)):
+                           ({"CC_REVIEW_MODEL": "claude-fable-5-2", "CC_OPENCODE_MODEL": ""},
+                            self.OPENCODE_LARGE_MODEL)):
             with self.subTest(env=env):
                 r, seen, c = self.run_role(proj, fbin, "opencode", "intent-reviewer", P, mode="review", env=env)
                 actor = r.stdout.strip()
@@ -7717,7 +7731,8 @@ esac
                 self.assertEqual(seen["argv"], ["run", "--standalone", "--format", "json", "--auto"]
                                  + (["-m", model] if model else []) + [prompt])
                 self.assertIn(f"model: {model or 'default'}\n", (repro / f"launch-{actor}.txt").read_text())
-                self.assertEqual(seen["conf"]["opencode.json"], {"permissions": self.permissions(None)})
+                self.assertEqual(seen["conf"]["opencode.json"],
+                                 self.staged_opencode_conf("intent-reviewer", None))
                 self.assertTrue((repro / f"intent-review-{actor}.md").is_file())
         self.assertEqual((proj / f"{P}-barrier.tsv").read_bytes(), before)
         # A project whose pin predates the role: no review, and a reason.
@@ -9178,23 +9193,19 @@ sleep 300
                     self.assertEqual(run("status", actor, P, "--wait", "30").stdout.strip(), "ended")
                     rec = (repro / f"launch-{actor}.txt").read_text()
                     stage = re.search(r"(?m)^stage: (.*)$", rec).group(1)
-                    # §2.2 / V2 permissions: the staged opencode.json denies by
-                    # default and allows only the attested file tools, keeping
-                    # `execute` only for a Lean model role (for `lean-lsp`).
+                    # The staged opencode.json: the V1 `permission` object (a
+                    # compatibility fallback) and the V2 `permissions` array,
+                    # deny-first, with `edit` on a text role's product file only
+                    # and `execute` only for a Lean model role.
                     if harness == "opencode":
-                        rules = json.loads((fbin / f"{harness}.seen/last.json").read_text())["conf"] \
-                            ["opencode.json"]["permissions"]
+                        conf = json.loads((fbin / f"{harness}.seen/last.json").read_text())["conf"] \
+                            ["opencode.json"]
+                        self.assertEqual(conf, self.staged_opencode_conf(role, "lean" if lean else None, lsp=lean))
+                        rules = conf["permissions"]
                         self.assertEqual(rules[0], {"action": "*", "resource": "*", "effect": "deny"},
                                          "deny by default")
-                        allowed = {r["action"] for r in rules if r["effect"] == "allow"}
-                        self.assertTrue({"read", "edit", "glob", "grep", "skill"} <= allowed)
-                        for tool in ("webfetch", "websearch", "automation_create", "automation_delete",
-                                     "opencode_list_mcp_events"):
-                            self.assertNotIn(tool, allowed, tool)
-                        if lean:
-                            self.assertIn("execute", allowed, "a Lean model role keeps execute for lean-lsp")
-                        else:
-                            self.assertNotIn("execute", allowed)
+                        if not lean:
+                            self.assertNotIn({"action": "execute", "resource": "*", "effect": "allow"}, rules)
                     opts, flags, cmd = self.parse_bwrap(self.bwrap_argv())
                     self.assertEqual(flags, self.SANDBOX_FLAGS)
                     # One writable directory, the stage; the session starts in it.

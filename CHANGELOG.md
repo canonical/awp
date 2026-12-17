@@ -263,15 +263,18 @@ under that version.
 
 - `cc` driver: a code-blind OpenCode session could invoke tools the barrier
   log cannot attest. The launcher wrote the deprecated **V1** `permission`
-  object, which OpenCode V2 ignores — its base policy is
-  `{action:*,resource:*,effect:allow}` — so tools added since were not
-  denied and a screener came back `NOT-HELD` on 2026-12-17
-  (`automation_create`, `automation_delete`, `opencode_list_mcp_events`).
-  The staged `opencode.json` now sets the V2 `permissions` **ordered rule
-  array**, deny-by-default with only `read`, `edit`, `glob`, `grep` and
-  `skill` allowed (a Lean model role keeps `execute` for `lean-lsp`; a model
-  role keeps its language's shell shapes). `barrier.md`, `.kb/cc-corpus.md`
-  and T22 (`test_T22_sandbox_command_line`) say so.
+  object, which OpenCode V2 does not read (its base policy is
+  `{action:*,resource:*,effect:allow}`), so tools added since were not denied
+  and a screener came back `NOT-HELD` on 2026-12-17 (`automation_create`,
+  `automation_delete`, `opencode_list_mcp_events`). The staged
+  `opencode.json` now also sets the V2 `permissions` **ordered rule array**,
+  deny-first: `read`, `glob`, `grep`, and `edit` on a text role's product
+  file only; a model role keeps `edit` `*` and its language's shell shapes, a
+  Lean model role keeps `execute` for `lean-lsp`. The array bounds the agent
+  tools only — `opencode_*`/`automation_*` session tools run regardless and
+  the log is the backstop — and a role reading a large input now gets a
+  large-context default model (`OPENCODE_LARGE_MODEL`). `barrier.md`,
+  `.kb/cc-corpus.md`, two `getting-better` notes and T22 say so.
 - `cc` driver: a code-blind OpenCode session in the sandbox could not resolve
   a model and died, because the derived credential database carried only the
   five credential tables and not the model catalog. `opencode_credentials`
