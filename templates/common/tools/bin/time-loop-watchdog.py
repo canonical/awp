@@ -21,7 +21,10 @@ ALERTFILE = Path(".time-loop-watchdog.alert")
 # 2026-11-25: fail loudly. 55 h of a 96 h budget produced nothing because every
 # `opencode run` died in seconds with `Error: Free usage limit reached` (no default
 # model was configured, so it fell back to a cloud free tier) while this watchdog
-# kept re-firing every 8 minutes and told nobody.
+# kept re-firing every 8 minutes and told nobody. The floor stays for that
+# signature, but since 2026-12-17 a short run is a failure only when it made no
+# progress: an idle cycle is legitimately short (cycle 14 took 47.7 s and
+# appended `wake=`/`cycle` to time-loop.state, yet was flagged). See `verdict`.
 ANSI = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
 # The banner opens a run's output line: "> build · <model>". Anchored at the start
 # of the line so a `build · <model>` that appears mid-line — a quoted banner, or
@@ -30,6 +33,10 @@ ANSI = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
 # stopped on a spurious model `<model>"`).
 BANNER = re.compile(rb"^>?\s*build\s+\xc2\xb7\s+(\S+)")   # "> build · <model>"
 TOOL_FAILURE = b"\xe2\x9c\x97"                      # the "✗ <tool> failed" marker
+# A `cycle`/`wake` line a run prints: the other half of the "did it do work"
+# test, beside the state file's mtime. A whole word, so `time-loop`'s own
+# vocabulary ("cycle 14", "wake 3") counts and an unrelated "bicycle" does not.
+CYCLE = re.compile(rb"(?<![0-9A-Za-z_])(?:cycle|wake)(?![0-9A-Za-z_])", re.IGNORECASE)
 
 
 def identity(pid):
@@ -108,6 +115,7 @@ class RunMonitor:
         self.models = []
         self.fatal_errors = []
         self.tool_errors = 0
+        self.progressed = False           # a `cycle`/`wake` line was printed
 
     def feed(self, chunk):
         data = self.partial + chunk
@@ -137,14 +145,27 @@ class RunMonitor:
                 text = line.decode("utf-8", "replace")
                 if len(self.fatal_errors) < 3:
                     self.fatal_errors.append(text[:200])
+        if CYCLE.search(line):
+            self.progressed = True             # the run printed a cycle/wake line
         self.prev = line
 
-    def verdict(self, elapsed, rc, min_runtime):
-        """Reasons to stop re-firing; empty means the run looked healthy."""
+    def verdict(self, elapsed, rc, min_runtime, progressed=False, state=None):
+        """Reasons to stop re-firing; empty means the run looked healthy.
+
+        A run under `min_runtime` is a failure only when it made no progress
+        and printed no banner (the 2026-11-25 signature: it died in seconds
+        with `Error: Free usage limit reached`, before any model banner). A
+        short run that advanced the state file (the caller's `progressed`, from
+        the file's mtime) or printed a `cycle`/`wake` line is an idle cycle,
+        and one that at least printed a `build · <model>` banner started real
+        work: neither stops the watchdog.
+        """
         reasons = []
-        if elapsed < min_runtime:
-            reasons.append(f"run exited after {elapsed:.1f}s, under the {min_runtime:g}s "
-                           f"floor (exit={rc}) — it is not doing any work")
+        if elapsed < min_runtime and not progressed and not self.models:
+            where = f"advanced {state}" if state else "advanced the state file"
+            reasons.append(f"run exited after {elapsed:.1f}s, under the {min_runtime:g}s floor "
+                           f"(exit={rc}), and neither {where} nor printed a 'build · <model>' "
+                           f"line — it is not doing any work")
         for text in self.fatal_errors:
             reasons.append(f"session error in run output: {text}")
         wrong = [m for m in self.models if m != self.expect_model]
@@ -175,7 +196,8 @@ def work(args):
                 if STOPFILE.exists() or time.time() >= args.deadline:
                     break
                 try:
-                    idle = time.time() - Path(args.state).stat().st_mtime
+                    state_mtime = Path(args.state).stat().st_mtime
+                    idle = time.time() - state_mtime
                 except FileNotFoundError:
                     continue
                 if idle < args.idle:
@@ -241,7 +263,14 @@ def work(args):
                 if not monitor.models:
                     print("wake WARNING: no 'build · <model>' banner in this run's output",
                           flush=True)
-                reasons = monitor.verdict(elapsed, rc, args.min_runtime)
+                try:
+                    advanced = Path(args.state).stat().st_mtime > state_mtime
+                except OSError:
+                    advanced = False
+                # Progress is either the state file moving forward or a
+                # cycle/wake line the run printed (2026-12-17).
+                progressed = advanced or monitor.progressed
+                reasons = monitor.verdict(elapsed, rc, args.min_runtime, progressed, args.state)
                 if reasons and args.fail_fast:
                     alert(reasons)
                     break

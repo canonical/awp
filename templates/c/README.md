@@ -122,25 +122,40 @@ section is designed, not yet run. The arm64 SDKs are on the SDK Store
 (`latest/edge`, seen 2026-12-14) but have not been tested in a workshop.*
 
 The auto-wp repository's `bin/create-multipass-instance.sh` does step 1 for
-you (`multipass launch` with these sizes, then LXD 6, Workshop and
-poppler-utils through cloud-init; it puts your SSH public keys in the VM so
-`ssh ubuntu@<ip>` works when `multipass shell` does not, copies the auto-wp
-repository into the VM as `/home/ubuntu/awp`, ready to generate the project
-there, and sets a git identity from the host). The manual commands follow.
+you (`multipass launch` with these sizes, then LXD 6, Workshop, poppler-utils
+and an **8 GiB swapfile** (`/swap.img`, in `/etc/fstab`) through cloud-init;
+it puts your SSH public keys in the VM so `ssh ubuntu@<ip>` works when
+`multipass shell` does not, copies the auto-wp repository into the VM as
+`/home/ubuntu/awp`, ready to generate the project there, and sets a git
+identity from the host). The manual commands follow.
 
 **1. On the Mac:**
 
 ```
-multipass launch 24.04 --name autowp --cpus 6 --memory 12G --disk 150G
+multipass launch 24.04 --name autowp --cpus 6 --memory 24G --disk 150G
 multipass shell autowp
 ```
 
-Smaller sizes have not been tried. The disk holds the VM's LXD storage pool
+The default RAM is **24G**: a code-blind Rocq model build runs a `rocqworker`
+pool, one of which reached 8.6 GiB on a 12G VM with no swap, and the kernel
+OOM-killed it (`design/2026-12-17-fix.md` §2). The **8 GiB swapfile** is the
+cushion for a compile that spikes. The disk holds the VM's LXD storage pool
 for the workshop (the SDKs, the Frama-C sources, the builds of the code
-under study), so it is the value to be generous with. **In the VM**, install
-LXD 6 (Ubuntu 24.04 images ship LXD as a snap; Workshop needs 6.8 or
-later), Workshop and poppler-utils (`pdftotext`, for the `cc` driver's
-`cc-specs/import-cc-specs.py`):
+under study), so it is the value to be generous with. For a VM created before
+this change, `multipass set local.autowp.memory=24G && multipass restart
+autowp`, then create the same swapfile in the VM:
+
+```
+sudo fallocate -l 8G /swap.img || sudo dd if=/dev/zero of=/swap.img bs=1M count=8192
+sudo chmod 600 /swap.img
+sudo mkswap /swap.img
+sudo swapon /swap.img
+echo '/swap.img none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+**In the VM**, install LXD 6 (Ubuntu 24.04 images ship LXD as a snap;
+Workshop needs 6.8 or later), Workshop and poppler-utils (`pdftotext`, for
+the `cc` driver's `cc-specs/import-cc-specs.py`):
 
 ```
 sudo snap refresh lxd --channel=6/stable || sudo snap install lxd --channel=6/stable

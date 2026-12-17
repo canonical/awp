@@ -311,6 +311,17 @@ caps the verdict.
   OpenCode writes into a stage that holds `.opencode/`; a file there
   would make every OpenCode Lean session `UNVERIFIED`, which is the
   fail-closed side. Add a path to the three lists only from a capture.
+- **A session's leftovers are reaped.** A session is its own group
+  (`setsid`), but `opencode run` also starts an `opencode-pty` daemon that
+  double-forks, so the leader's group kill misses it: `collect` (and the
+  dead-timeout in `status`) also kills every process of the recorded session
+  whose cwd is in the stage, and the daemon, found by the `--runtime-dir`
+  under the stage's `.tmp/`. `start` runs `opencode service set disabled true`
+  so no global server lingers, and reaps `opencode`/`opencode-pty` whose stage
+  is already gone; `bin/cc-actor.sh reap` reports and kills those by hand.
+  None of this changes what the barrier log reads, and the stage comparison
+  (`STAGE_OWN`, `STAGE_LAUNCHER`, `LAKE_DIRS`) is not weakened
+  (`design/2026-12-17-fix.md` §4).
 
 ## The outline screener checks behaviour, not purpose
 
@@ -582,6 +593,19 @@ bubblewrap 0.9.0), and must not be undone without a new run:
 - Without `XDG_DATA_DIRS` (never passed) Rocq looks for libraries in the
   switch and `$HOME/.local/share/coq` only, not `/usr/share/coq` (`strace`
   in the sandbox).
+- **The Rocq build runs under a guard.** `cc-actor.sh` binds
+  `bin/rocq-guard.sh` as `rocq` early on the sandbox `PATH`, ahead of the
+  SDK's rocq (a read-only `--ro-bind` of a guard dir under the stage's
+  `.tmp/`, `--setenv PATH <guard>:$PATH` and `--setenv ROCQ_GUARD_REAL <real
+  rocq>`), so a code-blind `rocq compile …` runs with a per-process
+  `ulimit -v` (`ROCQ_GUARD_MEM_KB`, default 8 GiB) and `oom_score_adj=1000`
+  (`bin/mem-watchdog` then sweeps it) and with the proof pool capped by
+  `-async-proofs-j` (`ROCQ_GUARD_WORKERS`, default 2; the flag is Rocq 9.2's
+  — `stmargs.ml` — not guessed). The wrapper execs the real rocq, so the
+  barrier log still records the shape `rocq compile …`: the grammar, the two
+  Rocq prompts and T17 do not change. `rocqchk` is not wrapped (the gate is
+  not a session). Both values are settled from a real model build
+  (`design/2026-12-17-fix.md` §3, §8).
 - Build products: `X.vo`, `X.glob`, `.X.aux` beside `X.v`, never `.vos`;
   `build_product` in both scripts, **in a Rocq project only**: a Lean
   model's digest counts an `x.glob` beside an `x.v` as before

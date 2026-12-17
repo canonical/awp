@@ -160,3 +160,24 @@ background shells (watchdogs, drivers) are cancelled with it. On
 fresh service does re-read the global config at startup — sometimes that
 is exactly what a stuck MCP registration needs; accept the shell loss,
 re-arm what died, and move on.
+
+## Recovering a campaign's leftover sessions
+
+A code-blind session is its own process group, but `opencode run` also
+starts an `opencode-pty` daemon that double-forks: the group kill on
+`collect` used to miss it, and the 2026-12-16/17 dqlite OOM found six
+`opencode` and three `opencode-pty` processes resident. Since
+`design/2026-12-17-fix.md` §4, `collect` (and the dead-timeout in `status`)
+kills the whole tree — the group, every process of the session whose cwd is
+in the stage, and the daemon, by its `--runtime-dir` under the stage's
+`.tmp/`; `start` disables the shared service and reaps `opencode`/`opencode-pty`
+whose stage is gone; and `bin/cc-actor.sh reap` reports and kills those by
+hand. Run `reap` to recover a campaign after a driver died or a stage was
+removed by hand, instead of hunting pids.
+
+The same crash is why a Rocq model build is guarded
+(`design/2026-12-17-fix.md` §3): `cc-actor.sh` binds `bin/rocq-guard.sh` as
+`rocq` ahead of the SDK's rocq, so `rocq compile` runs with `ulimit -v` and
+`oom_score_adj=1000` and a capped `rocqworker` pool, which `bin/mem-watchdog`
+can then end before the kernel OOM-kills the VM. The VM itself needs the
+memory and swap of §2 (24G and an 8 GiB swapfile).

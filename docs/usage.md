@@ -147,7 +147,7 @@ Workshop runs on Linux only. What is tested where:
 |---|---|
 | amd64 Linux with snapd, LXD and Workshop | The tested route: the container tests and the campaigns run there, and the SDK Store has the amd64 SDKs (channel `latest/edge`). |
 | arm64 Linux | The four SDKs are built for arm64 in CI (`.github/workflows/sdks.yml`), and the SDK Store lists arm64 revisions on `latest/edge` for both bases (`sdk info <name> --arch arm64`, seen 2026-12-14). They have not been tested in an arm64 machine, and no generated project has been launched on one: treat arm64 as untested. [`sdks/README.md`](../sdks/README.md) ("arm64") says how they are built and what differs on arm64. |
-| macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)): designed, not yet run. `bin/create-multipass-instance.sh` creates that VM — `multipass launch` with way B's sizes, then LXD 6 and Workshop through cloud-init. Copy the project into the VM; do not use `multipass mount`. |
+| macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)): designed, not yet run. `bin/create-multipass-instance.sh` creates that VM — `multipass launch` with way B's sizes (6 CPUs, 24G RAM, 150G disk), then LXD 6, Workshop and an 8 GiB swapfile through cloud-init. Copy the project into the VM; do not use `multipass mount`. |
 | Stock GitHub runners | The level-1 tests run on `ubuntu-24.04` and `ubuntu-26.04` (Python 3.10 and 3.12 on each); `ubuntu-24.04` runs the linters and the end-to-end job (`.github/workflows/e2e.yml`: a generated project proves a small C file with the stock Frama-C image, without LXD). The SDK workflow builds the SDKs there with LXD, on `ubuntu-24.04` and `ubuntu-24.04-arm`. |
 
 A generated project can also run in a plain LXD container, without
@@ -160,9 +160,12 @@ one of the campaigns.
 
 Workshop runs only on Linux, so on a Mac the project runs inside an arm64
 Ubuntu VM. `bin/create-multipass-instance.sh` creates it — `multipass launch`
-with way B's sizes (6 CPUs, 12G RAM, 150G disk), then LXD 6, Workshop and
+with way B's sizes (6 CPUs, **24G** RAM, 150G disk), then LXD 6, Workshop,
 poppler-utils (`pdftotext`, for the `cc` driver's `cc-specs/import-cc-specs.py`)
-through cloud-init:
+and an **8 GiB swapfile** (`/swap.img`, in `/etc/fstab`) through cloud-init.
+The memory and the swapfile are for a code-blind Rocq model build: a
+`rocqworker` pool reached 8.6 GiB on a 12G VM with no swap and the kernel
+OOM-killed it (`design/2026-12-17-fix.md` §2):
 
 ```bash
 git clone https://github.com/canonical/awp.git && cd awp
@@ -184,6 +187,22 @@ rmf --harness opencode <DIR>`), or copy one in with `multipass transfer -r
 also sets the VM's git identity (`user.name`, `user.email`) from the host, so
 `auto-wp.py`'s commit of the generated project has an author; `--no-git-info`
 leaves it unset.
+
+For a VM created before this change, raise its memory and add the swapfile by
+hand (a VM's cloud-init cannot be re-run):
+
+```bash
+multipass set local.autowp.memory=24G && multipass restart autowp
+multipass shell autowp
+```
+
+then, in the VM, the same swapfile:
+
+```bash
+sudo fallocate -l 8G /swap.img && sudo chmod 600 /swap.img \
+  && sudo mkswap /swap.img && sudo swapon /swap.img \
+  && echo '/swap.img none swap sw 0 0' | sudo tee -a /etc/fstab
+```
 
 ## The generated directory
 
