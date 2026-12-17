@@ -1478,6 +1478,18 @@ def start(args):
                 if not rocq:
                     perms.append({"action": "execute", "resource": "*", "effect": "allow"})
             conf["permissions"] = perms
+            # A code-blind role does not auto-compact (barrier.md, *The launch*).
+            # Its input is bounded (the staged outline/architecture) and it must
+            # account for every entry, so a lossy summary is unnecessary and
+            # wrong; and OpenCode's compaction request is refused by some
+            # providers (2026-12-17: OpenRouter -> ScaleDown, `provider.invalid-request`
+            # "… non-empty 'tools' array", and a second run `compaction.failed`),
+            # ending the session DEAD with no product. The tool-output cap keeps a
+            # session that re-reads a large file from growing its context to the
+            # threshold. Only these bounded roles: a long-lived session (the
+            # interactive coordinator, a wake) keeps auto-compaction.
+            conf["compaction"] = {"auto": False}
+            conf["tool_output"] = {"max_lines": 300, "max_bytes": 12288}
             stage_file("opencode.json", json.dumps(conf, indent=1) + "\n")
         prompt = show(commit, f"{SKILL}/references/prompts/{prompt_name}").decode().replace("{{STAGE}}", stage)
         stage_file(".prompt.md", prompt)

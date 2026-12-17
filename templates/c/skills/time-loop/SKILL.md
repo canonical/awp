@@ -1011,12 +1011,13 @@ not re-arming. The primitives differ:
   checkpoint and drives ONE cycle (arm-last is then implicit: the watchdog IS the armed wake). At the
   terminus or the deadline create `.time-loop-watchdog.stop`. To interrupt externally, run
   `python3 bin/time-loop-watchdog.py stop`; it stops the live worker's process group, including an
-  active wake. `status` and `stop` find the worker by its command line, not only by the recorded
-  pid: after repeated restarts the pidfile can hold a dead pid while the worker still runs (a
-  container worker's cwd is unreadable from the host), and the command line finds it where the
-  pidfile would report `stopped` and make `stop` a silent no-op. `start` still uses the pidfile
-  with process-start identity and locks it to prevent duplicate watchdogs, removing the stop flag
-  only for an unexpired deadline.
+  active wake. `status` and `stop` find the live worker **of this directory**, not only by the
+  recorded pid: after repeated restarts the pidfile can hold a dead pid while the worker still runs,
+  and a second campaign (or a concurrent test shard) on the same host has a worker of its own. The
+  match is by the `/proc` command line, scoped by the worker's working directory (by the command
+  line alone when that directory is unreadable — a container worker seen from the host). `start`
+  still uses the pidfile with process-start identity and locks it to prevent duplicate watchdogs,
+  removing the stop flag only for an unexpired deadline.
   **It fails loudly.** A wake that exits under `--min-runtime` (60 s), prints a session-fatal
   `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the re-firing,
   writes `.time-loop-watchdog.alert` and says so in `status` — 55 h of one 96 h budget were lost to
