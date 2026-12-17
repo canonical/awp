@@ -8072,14 +8072,21 @@ sleep 300
             r = self.run_script(self.proj / "bin/cc-actor.sh", "reap", cwd=self.proj, env=e)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn(str(dead.pid), r.stdout, r.stdout)
-            time.sleep(0.4)
+            # The daemon is the test's own child, so reap's SIGKILL leaves a
+            # zombie until its parent waits; reap it, then /proc/<pid> is gone.
+            try:
+                dead.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.fail("reap did not kill the orphan")
             self.assertFalse(Path(f"/proc/{dead.pid}").exists(), "the orphan survived reap")
             self.assertTrue(Path(f"/proc/{live.pid}").exists(), "reap killed a live session")
         finally:
             for p in (dead, live):
+                if p.poll() is None:
+                    p.kill()
                 try:
-                    os.kill(p.pid, signal.SIGKILL)
-                except OSError:
+                    p.wait(timeout=5)
+                except subprocess.TimeoutExpired:
                     pass
 
     def test_T22_candidate_inputs_and_findings(self):

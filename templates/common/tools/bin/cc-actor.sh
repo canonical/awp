@@ -1692,11 +1692,21 @@ def stage_of_path(path):
     return None
 
 def is_opencode_session(args):
-    """An `opencode run` session, or its `opencode-pty` daemon, by argv[0]."""
+    """An `opencode run` session, or its `opencode-pty` daemon. The drone is
+    matched by argv[0]; the daemon, which double-forks and can run through an
+    interpreter (`/bin/sh <script> --runtime-dir …`), is matched by its
+    `--runtime-dir` under a `cc-stage` (design/2026-12-17-fix.md §4)."""
     if not args:
         return False
     exe = os.path.basename(args[0])
-    return exe == "opencode-pty" or (exe == "opencode" and "run" in args[1:])
+    if exe == "opencode-pty" or (exe == "opencode" and "run" in args[1:]):
+        return True
+    for i, a in enumerate(args):
+        if a == "--runtime-dir" and i + 1 < len(args):
+            return stage_of_path(args[i + 1]) is not None
+        if a.startswith("--runtime-dir="):
+            return stage_of_path(a.split("=", 1)[1]) is not None
+    return False
 
 def process_stage(args, cwd):
     """The cc-stage a process belongs to: the `--runtime-dir` of an
