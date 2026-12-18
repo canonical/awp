@@ -77,7 +77,7 @@ credential; it skips (exit 0) without LXD or Workshop.
 
 `auto-wp.py --provers no-alt-ergo` in the workshop of a generated project,
 with the Frama-C of `frama-c-sdk` (`design/tests.md` §5.9): PV.1 the list is
-`z3,coq` and the SDK still lists Alt-Ergo, PV.2 `tests/e2e/sum.c` proves
+`z3,cvc5,coq` and the SDK still lists Alt-Ergo, Z3, CVC5 and Coq, PV.2 `tests/e2e/sum.c` proves
 with no goal closed by Alt-Ergo, PV.3 it also proves under `alt-ergo,z3`,
 PV.4 the two mutants do not prove, PV.5 `bin/framac-canary.sh` passes. No
 credential. `provers-measure.sh` is not a test: run in such a workshop, it

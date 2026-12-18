@@ -9,10 +9,14 @@ its description and ships the licence text. The questions to settle before
 the SDKs are distributed are in
 [`design/non-commercial-licence-alt-ergo.md`](../design/non-commercial-licence-alt-ergo.md).
 Until they are answered, assume you need your own right to use Alt-Ergo, or
-leave it out: `frama-c-sdk` also ships Z3 and Coq, `creusot` Z3, CVC4 and
-CVC5. `./auto-wp.py --provers no-alt-ergo` generates a project whose tools
+leave it out: `frama-c-sdk` also ships Z3, CVC5 and Coq, `creusot` Z3, CVC4
+and CVC5. `./auto-wp.py --provers no-alt-ergo` generates a project whose tools
 and skills do not call it ([provers.md](provers.md)); Alt-Ergo stays
 installed in the SDK, and the option makes no legal claim.
+
+CVC5 in `frama-c-sdk` is the upstream `static-gpl` release binary under
+GPL-3.0 (the cvc5 source is BSD-3-Clause, but this build links CLN and
+GLPK); its licence files are in `share/licenses/cvc5/`. Z3 is MIT.
 
 The SDKs bundle third-party tools under their own licences; Alt-Ergo, in
 `frama-c-sdk` and `creusot`, is for non-commercial use only

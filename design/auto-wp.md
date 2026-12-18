@@ -1930,6 +1930,11 @@ used.
 - **CVC5 in `frama-c-sdk`** is not added; it is decided after that
   measurement.
 
+> Update (2026-12-18): CVC5 1.2.0 is now in `frama-c-sdk` (the upstream
+> `static-gpl` binary, GPL-3.0) and the C `no-alt-ergo` list is
+> `z3,cvc5,coq`. The table and measurements above record the earlier state;
+> the SDK still awaits a rebuild on its four platforms.
+
 Tests (`TestProversOption` in `tests/test_auto_wp.py`): the default equals
 `--provers all` (manifest, README, output); `no-alt-ergo` in C (manifest,
 output line, the helper prints `z3,coq`, the README paragraph, the Workshop

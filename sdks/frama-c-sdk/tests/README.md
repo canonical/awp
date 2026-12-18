@@ -37,21 +37,22 @@ goals than goals, **and** lists the expected goal as unproved.
 | check | what it proves |
 |---|---|
 | `launch`, `health` | the workshop launches and reaches `ready` (the SDK's `check-health`) |
-| `versions` | Frama-C 34.0, Why3 1.8, Alt-Ergo 2.6.4, Z3 on `PATH` |
-| `wp-list-provers` | `frama-c -wp-list-provers` (which replaced `-wp-detect` in 33.0) lists Alt-Ergo 2.6.4, Z3 and Coq 8.20.1 |
-| `why3-provers` | `why3 config list-provers` has Coq 8.20.1, Alt-Ergo, Z3, nothing partial |
+| `versions` | Frama-C 34.0, Why3 1.8, Alt-Ergo 2.6.4, Z3, CVC5 1.2.0 on `PATH` |
+| `wp-list-provers` | `frama-c -wp-list-provers` (which replaced `-wp-detect` in 33.0) lists Alt-Ergo 2.6.4, Z3, CVC5 1.2.0 and Coq 8.20.1 |
+| `why3-provers` | `why3 config list-provers` has Coq 8.20.1, Alt-Ergo, Z3, CVC5 1.2.0, nothing partial |
 | `no-coqc-on-path` | the switch's Coq is not exported (it would shadow rocq) |
 | `patched-sources` | `$FRAMA_C_SDK_SRC` holds the patched sources; WP's `cbits.mlw` has `land_le_l` |
 | `health-script`, `neg-health-macsl` | the script of `hooks/check-health`, extracted from the hook by `run.sh`, passes as the workshop user; with `FRAMA_C_SDK_MACSL` naming a missing file, then a truncated copy of `macsl.cmxs`, it fails (a macsl that does not load fails the hook; `frama-c -load-module X -version` alone exits 0 on 34.0) |
 | `alt-ergo-licence` | `share/licenses/alt-ergo/` has `LICENSE.md` and `OCamlPro-Non-Commercial-License.txt` (spec open point 11) |
-| `why3-prove` | `why3 prove -P alt-ergo` and `-P z3` on `cases/why3/arith.mlw`, without Frama-C |
+| `cvc5-licence` | `share/licenses/cvc5/` has `COPYING`, `GPL-3.0.txt` and `NOTICE.md` |
+| `why3-prove` | `why3 prove -P alt-ergo`, `-P z3` and `-P cvc5` on `cases/why3/arith.mlw`, without Frama-C |
 | `arrays` | `cases/arrays.c`: find max, linear search, binary search on a sorted array (overflow-safe midpoint), memset, a bounded sum; loop invariants, loop assigns, variants, behaviors |
 | `pointers` | `cases/pointers.c`: swap and a caller, `\valid`, `\separated` arrays and scalars, struct fields, `assigns` |
 | `rte` | `cases/rte.c`: array bounds, division (`INT_MIN / -1` excluded), `INT_MIN` negation, overflow-free sums and midpoints, an unsigned shift, unsigned wrap |
 | `behaviors` | `cases/behaviors.c`: named behaviors with `complete`/`disjoint` |
 | `rte-goals`, `behavior-goals` | `frama-c -rte` really emits signed-overflow, index-bound, division-by-zero and shift assertions on `rte.c`; WP's JSON report (`-wp-report-json`) has the `complete`/`disjoint` goals of both functions of `behaviors.c` |
 | `prover-alt-ergo`, `prover-z3` | `pointers.c behaviors.c` proved by `-wp-prover alt-ergo` alone, then `z3` alone; WP's summary credits only that prover (`arrays.c` is not used: Z3 5.1.0 alone times out on a `binary_search` invariant at 10 s, which Alt-Ergo proves) |
-| `prover-why3` | `pointers.c` with the exact Why3 prover names `-wp-list-provers` prints (`Alt-Ergo:2.6.4,Z3:5.1.0`); WP runs every prover through Why3, and the skills use `alt-ergo,z3` |
+| `prover-why3` | `pointers.c` with the exact Why3 prover names `-wp-list-provers` prints (`Alt-Ergo:2.6.4,Z3:5.1.0,CVC5:1.2.0`); WP runs every prover through Why3, and the skills use the project's list |
 | `machdep-x86_64` | `arrays.c pointers.c` with `-machdep gcc_x86_64`, as the skills run kernel units |
 | `neg-wrong-post` | `cases/neg/wrong_post.c`: `ensures wrong_post` (off by one) unproved |
 | `neg-wrong-post-right-proved` | the correct `ensures right_post` of the same file is proved |

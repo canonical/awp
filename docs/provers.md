@@ -16,7 +16,7 @@ has no list of its own: Creusot's provers are those of each crate's
 
 | | `--provers all` (the default) | `--provers no-alt-ergo` |
 |---|---|---|
-| C | `alt-ergo,z3` | `z3,coq` |
+| C | `alt-ergo,z3` | `z3,cvc5,coq` |
 | Rust | every prover of `why3find.json` (Alt-Ergo, Z3, CVC5, CVC4) | the Creusot skills remove Alt-Ergo from each `why3find.json` before the first proof |
 
 `no-alt-ergo` is a configuration choice with a descriptive name. Alt-Ergo
@@ -28,20 +28,26 @@ and that is all it does:
   under which licence a binary is used.
 - **Alt-Ergo is still installed in the SDKs.** The option sets what the
   tools and skills of the project use, not what an agent can call. The
-  SDK's health check still requires Alt-Ergo, Z3 and Coq.
+  SDK's health check still requires Alt-Ergo, Z3, CVC5 and Coq.
 - **The choice is fixed when the project is generated.** Changing it during
   a campaign mixes verdicts of two prover lists, and replays WP caches and
   sessions (Creusot: `proof.json` files) recorded under the other one.
   Generate a new project instead.
+- **CVC5** is in `frama-c-sdk` (1.2.0, the last version Why3 1.8.2
+  recognises) and is a WP prover. In `no-alt-ergo` it is a second SMT solver
+  beside Z3. It ships as the upstream `static-gpl` binary under GPL-3.0
+  ([licensing.md](licensing.md)).
 - **Coq** is in `frama-c-sdk` and is a WP prover. In the list it runs on the
-  goals Z3 leaves, and it proves a goal only where a proof script exists.
+  goals the SMT solvers leave, and it proves a goal only where a proof script
+  exists.
 
 ## What leaving Alt-Ergo out costs
 
 Measured on 2026-12-14 in a workshop of a generated project, with
 `frama-c-sdk` from `latest/edge` (revision 12, `ubuntu@24.04`, amd64):
-patched Frama-C 32.1, Alt-Ergo 2.6.4, Z3 5.1.0, Coq 8.20.1. The stock
-Frama-C image of the e2e check has no Z3, so it cannot show this.
+patched Frama-C 32.1, Alt-Ergo 2.6.4, Z3 5.1.0, Coq 8.20.1, before CVC5 was
+added to the SDK. The stock Frama-C image of the e2e check has no Z3, so it
+cannot show this.
 
 Each unit was run once per list with
 `frama-c -machdep gcc_x86_64 -wp -wp-rte -wp-prover <list> -wp-timeout 10 -wp-par 4`,
@@ -96,7 +102,8 @@ git.
 The same calls (`tests/c/provers-measure.sh`, same units, stubs, flags,
 `-wp-timeout 10 -wp-par 4`, same 12-CPU host), measured again on
 2026-12-15 with the Frama-C 34.0 `frama-c-sdk` (patched 34.0, OCaml 5.4.1,
-Alt-Ergo 2.6.4, Z3 5.1.0, Coq 8.20.1), `ubuntu@24.04`, amd64, built by CI
+Alt-Ergo 2.6.4, Z3 5.1.0, Coq 8.20.1, before CVC5 was added), `ubuntu@24.04`,
+amd64, built by CI
 (run 49444977796, the SDK of the integration branch `frama-c-34`). The
 figures above are the 32.1 baseline. The measurement was made twice, on
 that SDK and on an earlier CI build with the same Frama-C sources (run
@@ -127,6 +134,9 @@ By name (the unproved goals of each log, 32.1 against 34.0):
   `function_pointer` guard that 0012 keeps (stock 34.0 drops it) adds no
   goal here.
 
-Adding CVC5 to `frama-c-sdk` would give `no-alt-ergo` a second SMT solver.
-It is not done: it needs an SDK rebuild on four platforms, and these
-figures do not show that Z3 alone is too weak.
+CVC5 1.2.0 is now in `frama-c-sdk` (in `sdks/frama-c-sdk/sdkcraft.yaml`;
+the SDK still awaits a rebuild and publication on its four platforms), so
+`--provers no-alt-ergo` for C is `z3,cvc5,coq`: two SMT solvers, then Coq.
+The figures above were measured before CVC5 was added, with `z3,coq` and
+`z3` alone; they have not been re-measured with CVC5, and they do not show
+that Z3 alone is too weak.

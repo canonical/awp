@@ -1,16 +1,18 @@
 name: frama-c-sdk
 version: "34.0"
 title: Frama-C for auto-wp
-summary: Frama-C 34.0 with auto-wp's patches, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3
+summary: Frama-C 34.0 with auto-wp's patches, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3, CVC5
 description: |
   The Frama-C toolchain auto-wp's C campaigns run: Frama-C 34.0 (Selenium)
   built from source with auto-wp's frama-c-patches, the macsl plugin, Why3
-  1.8 with its Coq 8.20.1 realizations, Alt-Ergo and Z3, in a read-only
-  opam switch. Build it with `make sdk-framac` from the auto-wp repository,
-  which first copies the patches and bin/fetch-sources.sh into vendor/.
-  Alt-Ergo 2.6.4 is bundled under the OCamlPro Non-Commercial Purpose
-  License: research use only, see share/licenses/alt-ergo/ in the SDK.
-license: LGPL-2.1-only AND LicenseRef-OCamlPro-Non-Commercial-1.0
+  1.8 with its Coq 8.20.1 realizations, Alt-Ergo, Z3 and CVC5 1.2.0, in a
+  read-only opam switch. Build it with `make sdk-framac` from the auto-wp
+  repository, which first copies the patches and bin/fetch-sources.sh into
+  vendor/. Alt-Ergo 2.6.4 is bundled under the OCamlPro Non-Commercial
+  Purpose License: research use only, see share/licenses/alt-ergo/ in the
+  SDK. CVC5 1.2.0 is the upstream static-gpl release, GPL-3.0 because it
+  links CLN and GLPK; see share/licenses/cvc5/ in the SDK.
+license: LGPL-2.1-only AND LicenseRef-OCamlPro-Non-Commercial-1.0 AND GPL-3.0-only
 platforms:
   noble:
     build-on: [ubuntu@24.04:amd64]
@@ -58,6 +60,33 @@ parts:
       opam install "why3>=1.8.2" "why3<1.9" "why3-coq>=1.8.2" "why3-coq<1.9" alt-ergo.2.6.4 z3
       test -f "$(why3 --print-libdir)/coq/BuiltIn.vo"
       coqc --version | grep -q "version 8\.20\.1"
+      # CVC5 is the upstream static-gpl binary: the opam `cvc5` package is
+      # only OCaml bindings and installs no `cvc5` executable. 1.2.0 is the
+      # last version Why3 1.8.2 recognises: its detection data matches the
+      # 1.0-1.2 "This is cvc5 version X" banner, changed in 1.3. The
+      # -static-gpl build links CLN and GLPK, so it is GPL-3.0.
+      CVC5_VERSION=1.2.0
+      case "${CRAFT_ARCH_TRIPLET_BUILD_FOR%%-*}" in
+          x86_64)  CVC5_ARCH=x86_64
+                   CVC5_SHA256=ab9344e2dddda794669c888a3afcd99f25f2627e1d426bd7d08ecb267361b331 ;;
+          aarch64) CVC5_ARCH=arm64
+                   CVC5_SHA256=68ccc8e9f008b3a0195c67eed1e31ed069613dc3a736f5abb6ac866ffe7a84a1 ;;
+          *) echo "unsupported architecture: ${CRAFT_ARCH_TRIPLET_BUILD_FOR%%-*}"; exit 1 ;;
+      esac
+      curl -fsSL -o /tmp/cvc5.zip \
+          "https://github.com/cvc5/cvc5/releases/download/cvc5-$CVC5_VERSION/cvc5-Linux-$CVC5_ARCH-static-gpl.zip"
+      echo "$CVC5_SHA256  /tmp/cvc5.zip" | sha256sum -c -
+      unzip -q -o /tmp/cvc5.zip \
+          "cvc5-Linux-$CVC5_ARCH-static-gpl/bin/cvc5" \
+          "cvc5-Linux-$CVC5_ARCH-static-gpl/COPYING" -d /tmp/cvc5
+      install -m 0755 "/tmp/cvc5/cvc5-Linux-$CVC5_ARCH-static-gpl/bin/cvc5" \
+          "$OPAMROOT/framac-coq8/bin/cvc5"
+      mkdir -p "$R/share/licenses/cvc5"
+      cp "/tmp/cvc5/cvc5-Linux-$CVC5_ARCH-static-gpl/COPYING" "$R/share/licenses/cvc5/"
+      rm -rf /tmp/cvc5.zip /tmp/cvc5
+      cvc5 --version | grep -q '^This is cvc5 version 1\.2\.0'
+      why3 config detect
+      why3 config list-provers | grep -q '^CVC5 1\.2\.0'
       # The patched sources, exactly as a generated project gets them.
       bin/fetch-sources.sh
       grep -q land_le_l framac-src/plugins/wp/share/why3/frama_c_wp/cbits.mlw
@@ -68,6 +97,8 @@ parts:
       frama-c -version | grep -q '^34\.0'
       coqc --version | grep -q "version 8\.20\.1"   # still pinned after the Frama-C pin
       grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"
+      frama-c -wp-list-provers 2>&1 | grep -qi 'CVC5' \
+          || { echo "frama-c -wp-list-provers: no CVC5"; exit 1; }
       # macsl (Plane H), loaded with -load-module.
       (cd macsl && dune build)
       mkdir -p "$R/macsl"

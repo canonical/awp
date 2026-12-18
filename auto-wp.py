@@ -110,11 +110,11 @@ PROVER_SETS = ["all", "no-alt-ergo"]
 # The prover list of a C project, the `provers` key of config/auto-wp.json:
 # the one place the list is written, read by bin/framac-provers.sh and,
 # through it, by every bin/framac-*.sh script. A project without the key
-# (generated before 0.12.0) gets alt-ergo,z3 from the script. Coq is in the
-# SDK and is a WP prover. A Rust project has no list: Creusot's provers are
-# in each crate's why3find.json, which `cargo creusot new` writes during the
-# campaign; its skills read `prover_set` and edit that file.
-C_PROVERS = {"all": "alt-ergo,z3", "no-alt-ergo": "z3,coq"}
+# (generated before 0.12.0) gets alt-ergo,z3 from the script. Coq and CVC5
+# are in the SDK and are WP provers. A Rust project has no list: Creusot's
+# provers are in each crate's why3find.json, which `cargo creusot new`
+# writes during the campaign; its skills read `prover_set` and edit that file.
+C_PROVERS = {"all": "alt-ergo,z3", "no-alt-ergo": "z3,cvc5,coq"}
 # --model-language (design/proove-with-rocq.md 2): the language of the
 # code-blind model of the cc driver, the `model_language` key of
 # config/auto-wp.json, written under cc only. A cc project without the key
@@ -143,7 +143,7 @@ PROVERS_NOTE = {
         "scripts and skills take it from there)."),
     ("c", "no-alt-ergo"): (
         "This project was generated with `--provers no-alt-ergo`: its prover "
-        "list is `z3,coq` (`provers` in `config/auto-wp.json`; "
+        "list is `z3,cvc5,coq` (`provers` in `config/auto-wp.json`; "
         "`bin/framac-provers.sh` prints it, and the scripts and skills take "
         "it from there)."),
     ("rust", "all"): (
@@ -286,7 +286,7 @@ def parse_args(argv):
                            "provider and ask no question about local inference")
     parser.add_argument("--provers", dest="prover_set", choices=PROVER_SETS, default="all",
                         help="which provers the project's tools and skills "
-                        "use: all (the default) or no-alt-ergo (C: z3,coq; "
+                        "use: all (the default) or no-alt-ergo (C: z3,cvc5,coq; "
                         "Rust: Alt-Ergo removed from each why3find.json). "
                         "Alt-Ergo stays installed in the SDK either way")
     parser.add_argument("--no-byobu", dest="byobu", action="store_false",

@@ -7,8 +7,8 @@
 #   tests/c/provers-test.sh
 #
 # W.1, W.2  the project is generated with --provers no-alt-ergo and launched
-# PV.1  bin/framac-provers.sh prints z3,coq in the workshop, and
-#       `frama-c -wp-list-provers` still lists Alt-Ergo, Z3 and Coq (the SDK is unchanged)
+# PV.1  bin/framac-provers.sh prints z3,cvc5,coq in the workshop, and
+#       `frama-c -wp-list-provers` lists Alt-Ergo, Z3, CVC5 and Coq (the SDK is unchanged)
 # PV.2  tests/e2e/sum.c is proved with the project's list (bin/framac-smoke.sh),
 #       and no goal of that run is closed by Alt-Ergo
 # PV.3  the same unit under AUTOWP_PROVERS=alt-ergo,z3 is proved too
@@ -52,10 +52,10 @@ detect=$(in_ws <<'SH' || true
 frama-c -wp-list-provers 2>&1
 SH
 )
-if [ "$list" = "z3,coq" ] && grep -qi 'alt-ergo' <<<"$detect" && grep -qi 'z3' <<<"$detect" && grep -qi 'coq' <<<"$detect"; then
+if [ "$list" = "z3,cvc5,coq" ] && grep -qi 'alt-ergo' <<<"$detect" && grep -qi 'z3' <<<"$detect" && grep -qi 'cvc5' <<<"$detect" && grep -qi 'coq' <<<"$detect"; then
     pass PV.1
 else
-    fail PV.1 "bin/framac-provers.sh printed '$list' (expected z3,coq), or -wp-list-provers lacks a prover: $(tr '\n' ' ' <<<"$detect")"
+    fail PV.1 "bin/framac-provers.sh printed '$list' (expected z3,cvc5,coq), or -wp-list-provers lacks a prover: $(tr '\n' ' ' <<<"$detect")"
 fi
 
 # --- PV.2, PV.3 -----------------------------------------------------------------
@@ -69,15 +69,15 @@ t0=$(date +%s)
 v=$(bin/framac-smoke.sh "$2" 2>/dev/null | grep -E '^SMOKE-' | tail -1)
 t1=$(date +%s)
 closers=$(frama-c -wp -wp-rte -machdep gcc_x86_64 -wp-prover "$(bin/framac-provers.sh)" -wp-timeout 20 "$2" 2>&1 \
-    | grep -oE '^ +(Qed|Alt-Ergo|Z3|Coq)[^:]*: +[0-9]+' | tr -s ' ' | tr '\n' ';')
+    | grep -oE '^ +(Qed|Alt-Ergo|Z3|CVC5|Coq)[^:]*: +[0-9]+' | tr -s ' ' | tr '\n' ';')
 echo "${v:-SMOKE-ERROR no verdict}|$((t1 - t0))|$closers"
 SH
 wp_run() { in_ws <<<"bash e2e/wp-run.sh '$1' '$2'" || true; }
 r=$(wp_run "" e2e/sum.c)
-info PV.2 "sum.c, the project's list (z3,coq): ${r//|/ | }"
+info PV.2 "sum.c, the project's list (z3,cvc5,coq): ${r//|/ | }"
 case "$r" in
     "SMOKE-PASS 0/0|"*) fail PV.2 "sum.c produced no goal" ;;
-    SMOKE-PASS*) if grep -q 'Alt-Ergo' <<<"${r##*|}"; then fail PV.2 "Alt-Ergo closed a goal under the list z3,coq: $r"; else pass PV.2; fi ;;
+    SMOKE-PASS*) if grep -q 'Alt-Ergo' <<<"${r##*|}"; then fail PV.2 "Alt-Ergo closed a goal under the list z3,cvc5,coq: $r"; else pass PV.2; fi ;;
     *) fail PV.2 "sum.c is not fully proved without Alt-Ergo: $r" ;;
 esac
 r=$(wp_run "alt-ergo,z3" e2e/sum.c)

@@ -126,7 +126,7 @@ code-blind Rocq session has been captured yet). It is fixed for the project
 
 `--provers all|no-alt-ergo` chooses which provers the project's tools and
 skills use; the default, `all`, is what every project used before the
-option. `no-alt-ergo` leaves Alt-Ergo out (C: `z3,coq`; Rust: Alt-Ergo
+option. `no-alt-ergo` leaves Alt-Ergo out (C: `z3,cvc5,coq`; Rust: Alt-Ergo
 removed from each `why3find.json`). What it changes and what it costs is in
 [provers.md](provers.md).
 

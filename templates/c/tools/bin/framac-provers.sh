@@ -24,7 +24,7 @@ manifest="$(cd "$(dirname "$0")/.." && pwd)/config/auto-wp.json"
 
 list=${AUTOWP_PROVERS:-}
 if [ -z "$list" ] && [ -f "$manifest" ]; then
-    # auto-wp.py writes one key per line: `  "provers": "z3,coq",`.
+    # auto-wp.py writes one key per line: `  "provers": "z3,cvc5,coq",`.
     list=$(sed -n 's/^[[:space:]]*"provers"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -1)
 fi
 [ -n "$list" ] || list=$DEFAULT

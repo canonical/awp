@@ -9897,6 +9897,8 @@ class TestProverList(unittest.TestCase):
         self.manifest("alt-ergo,z3")
         self.assertEqual(self.run_bin("framac-provers.sh", "--names").stdout, "Alt-Ergo / Z3\n")
         self.assertEqual(self.run_bin("framac-provers.sh", "--with", "coq").stdout, "alt-ergo,z3,coq\n")
+        self.manifest("z3,cvc5,coq")
+        self.assertEqual(self.run_bin("framac-provers.sh", "--names").stdout, "Z3 / CVC5 / Coq\n")
 
     def test_helper_fallback_without_the_key(self):
         """A project generated before the key existed, and one with no manifest."""
@@ -10078,7 +10080,7 @@ class TestProverList(unittest.TestCase):
             self.assertEqual(self.wp_commands_without_prover(ok), [], ok)
 
     def test_no_c_skill_names_cvc5_as_a_prover(self):
-        """The C SDK ships no CVC5: outside dated notes, no C skill lists it among WP's provers."""
+        """The C skills take the list from config/auto-wp.json: outside dated notes, none hardcodes CVC5 among WP's provers."""
         for f in sorted((TEMPLATES / "c/skills").rglob("*.md")):
             rel = f.relative_to(TEMPLATES).as_posix()
             if "/getting-better/" in rel:

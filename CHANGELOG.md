@@ -12,6 +12,11 @@ under that version.
 
 ### Added
 
+- `frama-c-sdk` now ships CVC5 1.2.0 (the upstream `static-gpl` release
+  binary, GPL-3.0), and the C `--provers no-alt-ergo` list becomes
+  `z3,cvc5,coq`: two SMT solvers, then Coq. `--provers all` stays
+  `alt-ergo,z3`. The `docs/provers.md` figures were measured before CVC5
+  was added, and the SDK still needs rebuilding on its four platforms.
 - `bin/create-multipass-instance.sh`: create the arm64 Ubuntu VM of way B of a
   generated project's README on macOS — `multipass launch` with way B's sizes
   (6 CPUs, **24G** RAM, 150G disk), then LXD 6, Workshop, poppler-utils

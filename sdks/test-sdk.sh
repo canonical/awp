@@ -68,8 +68,8 @@ for s in "$@"; do
                 && pass "$s.prove" || fail "$s.prove" "$(tail -3 <<<"$out" | tr '\n' ' ')"
             ;;
         frama-c-sdk)
-            out=$(wx 'frama-c -version && frama-c -wp-list-provers 2>&1 | grep -iE "alt-ergo|z3|coq"' 2>&1)
-            grep -q "^34\.0" <<<"$out" && grep -qi coq <<<"$out" \
+            out=$(wx 'frama-c -version && frama-c -wp-list-provers 2>&1 | grep -iE "alt-ergo|z3|cvc5|coq"' 2>&1)
+            grep -q "^34\.0" <<<"$out" && grep -qi coq <<<"$out" && grep -qi cvc5 <<<"$out" \
                 && pass "$s.detect" || fail "$s.detect" "$(tail -3 <<<"$out" | tr '\n' ' ')"
             out=$(wx 'd=$(mktemp -d) && cd "$d" && printf "/*@ requires n >= 0 && n < 1000;\n    ensures \\\\result == n + 1; */\nint inc(int n) { return n + 1; }\n" > inc.c && frama-c -wp -wp-rte inc.c 2>&1 | grep -E "Proved goals"' 2>&1)
             if grep -qE "Proved goals: +([0-9]+) / \1\b" <<<"$out"; then pass "$s.wp"

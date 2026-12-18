@@ -106,19 +106,21 @@ info=$(workshop -p "$P" info "$NAME" 2>&1)
 grep -qE "^status: +ready" <<<"$info" && pass health || fail health "$(last "$info" 6)"
 
 # --- the installation ---------------------------------------------------
-out=$(run version 'frama-c -version; why3 --version; alt-ergo --version; z3 --version')
+out=$(run version 'frama-c -version; why3 --version; alt-ergo --version; z3 --version; cvc5 --version')
 grep -q "^34\.0" <<<"$out" && grep -q "Why3 platform, version 1\.8" <<<"$out" \
     && grep -qE "^v?2\.6\.4" <<<"$out" && grep -q "Z3 version" <<<"$out" \
+    && grep -q "^This is cvc5 version 1\.2\.0" <<<"$out" \
     && pass versions || fail versions "$(last "$out" 6)"
 
 out=$(run wp-list-provers 'frama-c -wp-list-provers')
 grep -qiE "Alt-Ergo +2\.6\.4" <<<"$out" && grep -qiE "Z3 +[0-9]" <<<"$out" \
-    && grep -qiE "Coq +8\.20\.1" <<<"$out" \
+    && grep -qiE "Coq +8\.20\.1" <<<"$out" && grep -qiE "CVC5 +1\.2\.0" <<<"$out" \
     && pass wp-list-provers || fail wp-list-provers "$(last "$out" 8)"
 
 out=$(run why3-provers 'why3 config list-provers')
 grep -qE "^Coq 8\.20\.1" <<<"$out" && grep -qE "^Alt-Ergo 2\.6\.4" <<<"$out" \
-    && grep -qE "^Z3 " <<<"$out" && ! grep -q partial <<<"$out" \
+    && grep -qE "^Z3 " <<<"$out" && grep -qE "^CVC5 1\.2\.0" <<<"$out" \
+    && ! grep -q partial <<<"$out" \
     && pass why3-provers || fail why3-provers "$(last "$out" 6)"
 
 # The switch's coqc is not on PATH (it would shadow rocq's Rocq).
@@ -133,6 +135,12 @@ grep -qx "EXIT=0" <<<"$out" && pass patched-sources || fail patched-sources "$(l
 out=$(run licence 'ls /opt/frama-c-sdk/share/licenses/alt-ergo/')
 grep -qx "LICENSE.md" <<<"$out" && grep -qx "OCamlPro-Non-Commercial-License.txt" <<<"$out" \
     && pass alt-ergo-licence || fail alt-ergo-licence "$(last "$out")"
+
+# CVC5's static-gpl binary is GPL-3.0; its licence ships with the SDK.
+out=$(run cvc5-licence 'ls /opt/frama-c-sdk/share/licenses/cvc5/')
+grep -qx "COPYING" <<<"$out" && grep -qx "GPL-3.0.txt" <<<"$out" \
+    && grep -qx "NOTICE.md" <<<"$out" \
+    && pass cvc5-licence || fail cvc5-licence "$(last "$out")"
 
 # The health check fails when macsl does not load: its script, run with
 # FRAMA_C_SDK_MACSL naming a missing file, then a truncated copy of the
@@ -149,8 +157,8 @@ out=$(run neg-health-macsl 'for m in "$PWD/missing.cmxs" "$PWD/broken.cmxs"; do
     || fail neg-health-macsl "$(last "$out" 6)"
 
 # --- the provers on their own ------------------------------------------
-out=$(run why3-prove 'why3 prove -P alt-ergo why3/arith.mlw; why3 prove -P z3 why3/arith.mlw')
-[ "$(grep -cE "Valid" <<<"$out")" -ge 2 ] && grep -qx "EXIT=0" <<<"$out" \
+out=$(run why3-prove 'why3 prove -P alt-ergo why3/arith.mlw; why3 prove -P z3 why3/arith.mlw; why3 prove -P cvc5 why3/arith.mlw')
+[ "$(grep -cE "Valid" <<<"$out")" -ge 3 ] && grep -qx "EXIT=0" <<<"$out" \
     && pass why3-prove || fail why3-prove "$(last "$out" 6)"
 
 # --- positive cases: every goal proved ---------------------------------
@@ -186,7 +194,7 @@ for pr in alt-ergo z3; do
     fi
 done
 # The same, with the exact Why3 prover names -wp-list-provers lists ([Alt-Ergo:2.6.4]).
-out=$(run prover-why3 "$WP -wp-prover \$(frama-c -wp-list-provers | grep -oE '\[(Alt-Ergo|Z3):[0-9.]+\]' | tr -d '[]' | paste -sd,) pointers.c")
+out=$(run prover-why3 "$WP -wp-prover \$(frama-c -wp-list-provers | grep -oE '\[(Alt-Ergo|Z3|CVC5):[0-9.]+\]' | tr -d '[]' | paste -sd,) pointers.c")
 all_proved "$out" && pass "prover-why3: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
     || fail prover-why3 "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -8 | tr '\n' ' ')"
 
