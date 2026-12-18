@@ -1,7 +1,7 @@
 name: frama-c-sdk
 version: "34.0"
 title: Frama-C for auto-wp
-summary: Frama-C 34.0 with auto-wp's patches, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3, CVC5
+summary: Frama-C 34.0 with auto-wp patches, macsl, Why3, Coq 8.20.1, Alt-Ergo, Z3, CVC5
 description: |
   The Frama-C toolchain auto-wp's C campaigns run: Frama-C 34.0 (Selenium)
   built from source with auto-wp's frama-c-patches, the macsl plugin, Why3
