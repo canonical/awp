@@ -10089,5 +10089,18 @@ class TestProverList(unittest.TestCase):
                 self.assertNotRegex(line, r"(?i)\bcvc5\b", f"{rel}:{n}")
 
 
+class TestSdkcraftManifests(unittest.TestCase):
+    """sdkcraft rejects a manifest whose `summary` is longer than 78 characters
+    (a ValidationError at pack time: every job of the platform fails and no SDK
+    is built, as the CVC5 summary did on the merge of PR #78)."""
+
+    def test_summary_is_at_most_78_chars(self):
+        for path in sorted((REPO / "sdks").glob("*/sdkcraft.yaml")):
+            with self.subTest(sdk=path.parent.name):
+                summary = yaml.safe_load(path.read_text())["summary"]
+                self.assertLessEqual(len(summary), 78,
+                                     f"{path.relative_to(REPO)}: summary is {len(summary)} chars: {summary!r}")
+
+
 if __name__ == "__main__":
     unittest.main()
