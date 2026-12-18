@@ -1944,6 +1944,10 @@ class TestCcDriver(AutoWpTestCase):
         self.assertEqual(lines[4], "**This project uses the `cc` driver.** The list here replaces the file")
         self.assertIn("Linter: `bin/cc-lint.sh grub-analysis-cc7`.", text)
         self.assertIn("(`PREFLIGHT-HOLD`).\n", text)
+        self.assertIn("A whole-tree outline of thousands of functions is beyond one code-blind\n"
+                      "model pass: scope the campaign with `--fresh --dir=<subtree>` so a pass\n"
+                      "can hold the architecture section it models, rather than let it stub the\n"
+                      "functions it cannot describe.", text)
         self.assertIn("/time-loop grub 72\n```\n\nEAL7 is only tractable for a small, "
                       "security-focused code base: scope the campaign to it with "
                       "`/time-loop <dir> <hours> --dir=<subdir>`.", text)

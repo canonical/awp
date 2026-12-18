@@ -11,12 +11,19 @@ guess at code.
 
 - `outline.json`: one entry per function (`description`, `input`, `output`,
   `assumptions`) and a list of `oddities`.
+- `outline-counts.txt`: the number of `fun` entries and of `oddities`, staged
+  so the count theorem needs no shell command. Read it with the file tools
+  (`Read`/`Grep`, or the `read`/`grep` tool), never the shell: a
+  `grep`/`python3` command is refused (`Permission denied: shell` under
+  OpenCode).
 - `architecture.md`: the intent, in six sections.
 - `model/`, when present: the model to continue (a previous model, or your
   own work in progress).
 - `changes.txt`, when present: the outline keys and the architecture
   headings that changed since the model was written. Update the model for
   them and keep the rest.
+- `audit-findings.txt`, when present: the checks a model auditor reported as
+  failing, in the auditor's own words.
 - `.refs/model-authoring-rocq.md`: the layout, grades, idealizations and
   axioms the model must follow. Read it first.
 - the `rocq` skill: `.claude/skills/rocq/SKILL.md` and its references under
@@ -35,6 +42,17 @@ every property, `IDEALIZATIONS.md` with one home line and one non-vacuity
 theorem per idealization, and a `.gitignore` holding the build products.
 Do not write `AUDIT.md`.
 
+**A continue is not a no-op.** When `model/` is present, it is a model to
+finish, not a model to keep: read the staged model, check it section by
+section against `outline.json`, `architecture.md` and
+`.refs/model-authoring-rocq.md`, and **complete, correct or extend every part
+that does not meet them** — a missing or stub contract (a `repeat`, a single
+default contract), a section whose module is absent, a property that is not
+graded, an idealization without a home line. When `audit-findings.txt` is
+present, address every finding it names, and when `changes.txt` is present,
+update those keys and headings. Leaving the staged model byte-identical is
+wrong: it means the part the auditor named was not fixed.
+
 Every file of `model/theories/` must compile, in the order of
 `_RocqProject`, and `Print Assumptions` on every proved property must show
 `Closed under the global context` or only the idealizations.
@@ -52,6 +70,18 @@ an `Instance` without a name, a theorem with a second statement (`Lemma a :
 A with b : B.`), or a name that does not start with an ASCII letter or `_`.
 The linter and the gate fail on anything else; `.refs/model-authoring-rocq.md`
 says why.
+
+Two parseable forms the gate reads literally (a wrong one grades or locates
+**zero**, which the gate now fails loudly):
+
+- in `README.md`, a property's grade lives in the **same block as the tag**:
+  the name and its `[thm]`, `[def]` or `[assumed]` tag, together (a `### [thm]`
+  heading, with the names on a later bullet, flushes the block and grades
+  nothing);
+- in `IDEALIZATIONS.md`, each home line `- I<n> — <name>: …` is **one physical
+  line**, and its code span names its declaration on that same line (a home
+  line that wraps puts the span on a later line, and 0 idealizations are
+  located).
 
 ## The shell
 
@@ -125,9 +155,11 @@ To list the dot files of the stage, use the patterns `.refs/*` and
 the record and leaves the session unverified. No `Load`, `Redirect`,
 `Print Universes` to a file, `Extraction` of any form or `Declare ML
 Module` in any file: each reads or writes a file the record does not name,
-or starts or loads a program. `nia` and `psatz` write a cache file into
-the stage, which leaves the session unattested: use `lia` where it is
-enough.
+or starts or loads a program. A solver cache (`.lia.cache` written by `lia`,
+`.nia.cache` by `nia`, `.csdp.cache` by `psatz`) is a build product: it is
+never staged, never copied out and in no digest, so it does not leave the
+session unattested. Use `lia` where it is enough; `psatz` needs `csdp`, which
+is not installed.
 
 Where the `rocq` skill shows other commands (`coqc`, `make`, `dune`, a slash
 command, `$ROCQ_SCRIPTS`, a scratch file under `/tmp`) or MCP tools, this

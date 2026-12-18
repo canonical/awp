@@ -1024,6 +1024,11 @@ not re-arming. The primitives differ:
   a watchdog that re-fired every 8 minutes into a provider error and told nobody. Pass
   `--expect-model <model>` when the campaign does not run the default local model, and
   `--no-fail-fast` only to downgrade all three to warnings.
+  **Its cadence tracks the session lifetime.** After a short wake it re-arms a shorter window
+  (`--short-idle`, default 300 s) so the next collection is minutes away, and after a healthy long
+  run it keeps the longer `--idle` (default 600 s); `--min-runtime` stays the floor. The worker
+  records the cadence it is running at as a `watchdog:` line of the state file
+  (`--interval <i> --idle <idle>, pid <pid>`).
   Verify the watchdog at the start of every cycle: a live process is not enough on its own — check
   the state file is being refreshed and, if the watchdog died (container restart), re-arm it.
   Entry point: `/time-loop XXX N`. Verifier spawn/report read-back and background stop are

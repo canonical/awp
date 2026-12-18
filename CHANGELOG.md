@@ -182,6 +182,32 @@ under that version.
 
 ### Changed
 
+- `bin/cc-actor.sh`, the cleanroom barrier and the reference
+  (`design/2026-12-17-2-fix.md`): a code-blind role's **effective input
+  window is the upstream provider's**, not the model's `models.dev` catalog
+  `limit.context`. `barrier.md` names the instance (OpenRouter's
+  `deepseek-v4.1-flash` served from `ScaleDown` `toolcall-fast` accepts
+  100 000 tokens, below the model's declared 1 048 576), and the launcher
+  records the operator's `CC_OPENCODE_MODEL_LIMIT` as `model-limit:` when it
+  is known — omitted when unknown, never invented. `compaction.auto: false`
+  is kept, re-described as a coverage guard, not as the fix (§3–§4).
+- `bin/cc-actor.sh` reads `CC_OPENCODE_MODEL_FALLBACKS`, an ordered
+  comma-separated list of `provider/model` routes, and advances it when a
+  model role stalls (§5g): a per-role counter of consecutive same-outcome
+  sessions (the auditor's failing body, an unchanged `staged-model` digest,
+  or the `DEAD` reason) reaches K = 2, the launcher records the entry
+  (`model-fallback:`) and the model (`model:`), and refuses with
+  `model-fallbacks-exhausted` (exit 1) when the list runs out, so the human
+  decides. The launcher names no model of its own. The `cc` command and
+  `time-loop/references/cc-cycle.md` document the escalation step.
+- `bin/time-loop-watchdog.py` (`design/2026-12-17-2-fix.md` §5h) adapts the
+  wake cadence to the session's lifetime: a new `--short-idle` (default 300)
+  is used for the next ping after a session that ended before a full idle
+  window, the long `--idle` after a healthy long run, with `--min-runtime`
+  still the floor, and the cadence is recorded in the state file as the
+  campaign recorded by hand on 2026-12-17 (`--interval 150 --idle 300, pid
+  …`).
+
 - `bin/cc-actor.sh` reaps a code-blind session's whole tree
   (`design/2026-12-17-fix.md` §4): `collect` (and the dead-timeout in
   `status`) now also kills the `opencode-pty` daemon that `opencode run`
@@ -266,6 +292,30 @@ under that version.
 
 ### Fixed
 
+- `cc` driver, `bin/cc-actor.sh` and `bin/cc-model-check.sh`
+  (`design/2026-12-17-2-fix.md` §5, §5b–§5e, §5i–§5j): the metadata defects
+  that stalled the 2026-12-17 campaign, each now fail-closed.
+  `bin/cc-model-check.sh` names the fix for the recurring `_RocqProject`
+  defect (a blank line: "drop the blank line"), rejects a **stub**
+  `allContracts` — a body that is one value repeated (`repeat`/`List.repeat`,
+  a constant `map`, an all-equal list or cons chain, a recursive `Fixpoint`,
+  or an alias of any of these), however it is introduced (a `Notation`, a
+  `Local`/`Global`/`Program` prefix, an attribute, a comment), parsed to the
+  true end of the definition — and fails **loudly** when it grades 0 `[thm]`
+  or locates 0 idealizations (a silent zero read as success, §5i). `bin/cc-actor.sh` stages the outline's
+  `fun`/`oddities` counts as `outline-counts.txt` beside the outline (§5) and
+  stages a model auditor's `Auditor: FAIL` body as `audit-findings.txt` for a
+  model-author continue (§5e: a continue is not a structural no-op); the model
+  author prompts and references of **both** languages say so. The
+  Rocq solver caches (`lia` writes `.lia.cache` too, `nia`/`psatz` theirs)
+  are build products — `stage_changes()` treats `*.cache` like `X.vo`, the
+  model `.gitignore` template gains `*.cache`, and the digest excludes them
+  (§5j) — so an allowed compile is no longer a false-positive `R-STAGE`.
+  `barrier.md` states that the pin freezes a running campaign's method and
+  that a skill fix reaches only new projects (§5f), and the reference states
+  the exact `_RocqProject`, a distinct contract per key, the input contract
+  (a whole-tree model must be split, not stubbed, §5d) and the two parseable
+  formats (§5i).
 - `bin/time-loop-watchdog.py`: after repeated restarts the pidfile could hold
   a **dead** pid while a worker kept running, so `status` reported `stopped`
   and `stop` was a silent no-op (observed 2026-12-17 in a container: pidfile

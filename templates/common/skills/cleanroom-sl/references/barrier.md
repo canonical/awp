@@ -114,6 +114,25 @@ the project root and exits 2 on a usage error.
    that a campaign agent left in a skill directory reaches no code-blind
    actor, and a later update of the skills changes nothing for the
    campaign. Without a pin: exit 1, `no-skill-pin`.
+   **A running campaign is frozen to the skill at its generation commit, and
+   the pin cannot be advanced without rewriting history
+   (design/2026-12-17-2-fix.md §5f).** Every launch record names that commit
+   (`pin:`), the barrier log binds the prompt and reference digests to it,
+   and the cooperation of the two is the reproducibility guarantee. So a
+   skill fix made after a project was generated — the working tree or
+   `HEAD` — reaches only **new** projects; it is **INERT** for a campaign
+   already running, and a campaign that hit a skill defect keeps it. The
+   only supported lever for a stale-pin campaign is to **generate a new
+   project** (a new pin) and run it, or to scope a model that cannot fit
+   with a `--fresh --dir` campaign: `/cc`'s `--fresh` rebuilds the model but
+   does **not** re-pin the skill, and no command advances the pin of a live
+   project, because a rewrite would invalidate the `pin:` of every launch
+   record and the attested digests with it. **This is the decision, not a
+   gap** (design/2026-12-17-2-fix.md §5f): the deliverable is this
+   documentation and the operator's lever below, never a `bin/cc-actor.sh`
+   command. A person who must repair a
+   running campaign records the reproducible defect and regenerates; the
+   coordinator reports the pin as a **BLOCKER** and writes no model text.
 2. **Stage.** `STAGE=$(mktemp -d "${TMPDIR:-/tmp}/cc-stage.XXXXXX")`,
    outside the project root and inside no git work tree (`git -C "$STAGE"
    rev-parse` fails; otherwise exit 1). No directory above the stage may
@@ -618,7 +637,15 @@ the project root and exits 2 on a usage error.
    `repro/captures/` in a campaign).
    `CC_OPENCODE_MODEL` is read from the
    coordinator's environment and passed as `-m` when set, since the default
-   model of an account may be refused; it is recorded in the launch record.
+   model of an account may be refused; it is recorded in the launch record,
+   and `CC_OPENCODE_MODEL_LIMIT` (a positive integer of tokens, when the
+   operator knows it) is recorded as `model-limit:` — the **effective input
+   cap of the route**, which is the upstream provider's cap, not the model's
+   `models.dev` catalog window (design/2026-12-17-2-fix.md §4):
+   OpenRouter serves `deepseek/deepseek-v4.1-flash` upstream from
+   `ScaleDown` `toolcall-fast`, which accepts at most **100 000** input
+   tokens, far below the model's declared 1 048 576, and a request over the
+   cap is refused (`provider.invalid-request`), ending the session `DEAD`.
    A value that holds a control character is a usage error. Under `claude`
    no `-m` is passed and the record says `default`. Under `copilot` the
    model is `CC_COPILOT_MODEL` (step 4), `default` when it is not set.
@@ -628,16 +655,20 @@ the project root and exits 2 on a usage error.
    lines) died twice at the V2 server's auto-compaction step — once
    `provider.invalid-request` (the "toolcall model" needs a non-empty `tools`
    array; OpenRouter's upstream `ScaleDown` refused it) and once
-   `compaction.failed` — and ended `DEAD` with no product. So the launcher
+   `compaction.failed` — and ended `DEAD` with no product. The compaction
+   request fails **because** the route caps the input, so it is not the
+   cause and does not remove it: the route is (§4). So the launcher
    stages `"compaction": {"auto": false}` and a bounded `"tool_output"` in the
    code-blind session's `opencode.json`: the input is bounded and the role must
-   account for every entry, so a lossy summary is both a crash and a
-   correctness hazard. Only these bounded roles: a long-lived session (the
+   account for every entry, so a lossy summary is **a coverage hazard** (it can
+   drop outline entries and still pass the gates), not only a crash. Only
+   these bounded roles: a long-lived session (the
    interactive coordinator, a wake) keeps auto-compaction. When a role's input
-   is large the coordinator still sets `CC_OPENCODE_MODEL` to a large-context
-   model of the account (the launcher never names one itself: a model is the
-   account's, not the repository's) — with compaction off, an input larger than
-   the model's window is a context-limit `DEAD`, not a lossy summary.
+   is large the coordinator still sets `CC_OPENCODE_MODEL` to a route of the
+   account whose **upstream** accepts it (the launcher never names one itself:
+   a model is the account's, not the repository's) — with compaction off, an
+   input larger than the route's effective window is a context-limit `DEAD`,
+   not a lossy summary.
 
    **The model of the intent review.** The intent reviewer alone is
    started with a model of its own, since its use is to be read next to a
@@ -671,6 +702,8 @@ the project root and exits 2 on a usage error.
    started: <ISO time>
    pin: <commit>
    model: <the -m value, or the --model value of an intent reviewer> | default
+   model-limit: <the effective input cap of the route, when recorded>    (opencode only, when known)
+   model-fallback: <step/len, when the list of CC_OPENCODE_MODEL_FALLBACKS was advanced>  (opencode only)
    harness: claude | opencode | copilot
    copilot-session: <the --session-id of the session>                (copilot only)
    sources: <sha256 of the source list given to an intent author or an intent reviewer> | -
@@ -748,7 +781,9 @@ one. Otherwise:
    `PREFIX-cc7/repro/barrier-log-<actor>.txt`. It then lists the stage
    again and compares it with the `staged-file:` lines of the launch
    record, which name every file `start` staged: the inputs, an intent
-   author's `sources/`, `lint-findings.txt`, `changes.txt`, `previous/`,
+   author's `sources/`, `lint-findings.txt`, a model role's
+   `outline-counts.txt`, a model author's `audit-findings.txt` (the auditor's
+   own failing body, `changes.txt`), `previous/`,
    an auditor's `model/`, `.prompt.md`, `.refs/`, the skill, `.mcp.json`
    and `opencode.json`. A difference is a staged file whose content
    changed or that is gone, and a file, link or other entry that `start`
@@ -759,7 +794,7 @@ one. Otherwise:
    |---|---|
    | what is under the path the role writes its product to: `answer.md` (screener), `architecture.md` (intent author), `model/` (model author), `audit-body.md` (model auditor), `review.md` (intent reviewer, whose staged `architecture.md` is compared like any input) | it is the session's product. `collect` cannot tell the session's own file from one placed under the same name, and the product has gates of its own: its digest in the log, the auditor, and for `model/` the `instruction` line below. A model author's staged `model/` is its input and its product at once (`staged-model:` tells the two apart) |
    | `.tmp/`, `.exit`, `.exit.tmp` | the scratch directory the prompts name (`TMPDIR` of the session) and the exit status the launcher's wrapper writes |
-   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged; for the two Rocq roles, in their place, a build product (`X.vo`, `X.glob`, `.X.aux`, a regular file) beside its `X.v` under `model/theories/` or `previous/theories/`, and no Lake name | what an allowed `lake build` or `rocq compile` creates; a staged `lake-manifest.json` that changed is a difference |
+   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged; for the two Rocq roles, in their place, a build product (`X.vo`, `X.glob`, `.X.aux`, a regular file) beside its `X.v` under `model/theories/` or `previous/theories/`, a Rocq solver cache (a `*.cache`, written by `lia`, `nia` or `psatz` at any depth under `model/` or `previous/`), and no Lake name | what an allowed `lake build` or `rocq compile` creates; a staged `lake-manifest.json` that changed is a difference |
 
    So a session that writes a file anywhere else (a note at the top of
    the stage, a file in an auditor's `model/` or `previous/`) is a
@@ -912,7 +947,8 @@ differs, all positive lists:
   | `Extraction TestCompile` | **starts a process**: the switch's `ocamlfind ocamlc` compiles the extracted text in `TMPDIR` (the code is compiled, not run) | runs in the sandbox, with what it shows |
   | `Declare ML Module "<package>"` | loads an OCaml library and runs its initialisation, found by findlib in the switch or in a directory of `OCAMLPATH` (a library put there ran a process: seen) | the switch only: no session, and not `bin/cc-model-check.sh`, gets `OCAMLPATH`, and no shape adds a directory (`-I` is refused) |
   | `psatz` | looks for the `csdp` program on `PATH` and would start it (through the switch's `csdpcert`); writes `.csdp.cache` in the directory of the compile | `csdp` is not installed: the tactic fails |
-  | `nia` | writes `.nia.cache` in the directory of the compile | in the stage: a difference at `collect` |
+  | `nia` | writes `.nia.cache` in the directory of the compile | in the stage: a build product, not a difference (§5j) |
+  | `lia` | writes `.lia.cache` in the directory of the compile | in the stage: a build product, not a difference (§5j) |
   | `native_compute` | falls back to `vm_compute` (disabled when the switch was built): no compiler | — |
   | `Drop` | refused by `rocq compile` (a syntax error) | — |
   | `Timeout` | bounds the time of a command; runs nothing | — |
@@ -921,13 +957,17 @@ differs, all positive lists:
   model role without the sandbox is `UNVERIFIED` at best, `cap:
   R-SANDBOX`, never relaxed for Rocq (decision D10 of
   `design/proove-with-rocq.md`). The prompts forbid every command of the
-  table but the tactics, and say that `nia` and `psatz` leave a file in
-  the stage.
+  table but the tactics, and say that a solver cache (`lia` writes `.lia.cache`
+  too, `nia` and `psatz` write theirs) is a build product: it is never
+  staged, never copied out and in no digest (design/2026-12-17-2-fix.md §5j).
 - **The stage.** The build products of `rocq compile` (`X.vo`, `X.glob`,
   `.X.aux`, regular files beside `X.v`) under `model/theories/` and
   `previous/theories/` are the session's own, in place of `.lake/` and
   `lake-manifest.json`, which are differences for a Rocq role; a `.vo`
-  with no source beside it, or a product elsewhere, is a difference. In a
+  with no source beside it, or a product elsewhere, is a difference. A
+  Rocq solver cache (`lia`, `nia`, `psatz` write `.lia.cache`, `.nia.cache`,
+  `.psatz.cache` at the model root, or a `*.cache` at any depth under
+  `model/` or `previous/`) is a build product too (§5j). In a
   project whose model is in Rocq no build product is ever staged, copied
   out or counted in a digest; in a Lean project the same names are
   ordinary files.

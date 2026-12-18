@@ -15,7 +15,7 @@ A Rocq development, compiled file by file. No build system.
 ```
 PREFIX-formal/
 ├── _RocqProject            -Q theories <Root>, then the files in dependency order
-├── .gitignore              *.vo, *.glob, .*.aux
+├── .gitignore              *.vo, *.glob, .*.aux, *.cache
 ├── theories/<Section>.v    one module per architecture section
 ├── theories/Contracts/….v  one Contract value per outline function
 ├── theories/Oddities.v     the oddities, collected and labelled
@@ -24,8 +24,20 @@ PREFIX-formal/
 └── AUDIT.md                written at promotion, never by Author B
 ```
 
-- **`_RocqProject`** holds one option line, `-Q theories <Root>`, then one
-  `theories/….v` path per line, each after the files it requires. `<Root>`
+- **`_RocqProject`** holds exactly one option line, `-Q theories <Root>`, then
+  one `theories/….v` path per line — **and nothing else**: no blank line
+  between the option and the first path, and no blank line between paths. The
+  exact text, for a model whose root is `ToyModel` and one file:
+
+  ```
+  -Q theories ToyModel
+  theories/Checksum.v
+  ```
+
+  (a second file is a second `theories/<File>.v` line, in dependency order).
+  A **blank line** where a path must be is the defect
+  `bin/cc-model-check.sh` refuses as `a blank line follows …: drop the blank
+  line`; it costs a whole author, so copy the form above. `<Root>`
   is a capitalised name such as `ToyModel`, and never the root of a library
   of the switch (`Corelib`, `Stdlib`, `Ltac2`, `Coq`, `Rocq`, `Top`), which
   it would shadow. `theories/A/B.v` is the module
@@ -49,11 +61,14 @@ PREFIX-formal/
   of any form (`Extraction TestCompile` starts the OCaml compiler), no
   `Unset Guard Checking`, `Unset Positivity Checking`, `Unset Universe
   Checking` and no `bypass_check` attribute.
-- **`lia`, not `nia` or `psatz`, where it is enough.** `nia` and `psatz`
-  write a cache file (`.nia.cache`, `.csdp.cache`) in the directory the
-  compile runs in, which is the stage: a file there that was not staged
-  leaves the session unattested. `psatz` also needs the `csdp` program,
-  which is not installed.
+- **`lia`, not `nia` or `psatz`, where it is enough.** A solver cache is a
+  build product: `lia` writes `.lia.cache`, `nia` `.nia.cache`, `psatz`
+  `.csdp.cache`, at the model root — and none is staged, copied out or
+  counted in a digest, so an allowed compile that writes one is not a stage
+  change (`bin/cc-model-check.sh` and `stage_changes()` treat `*.cache` like
+  `X.vo`; `design/2026-12-17-2-fix.md` §5j). `lia` is still preferred where
+  it is enough; `psatz` also needs the `csdp` program, which is not
+  installed.
 - **One module per section** of the architecture: typed models of its data
   and state (a `Record` state, a step function, an inductive `reachable`),
   and the invariants it states, proved where possible. Numbers are `nat`,
@@ -65,15 +80,25 @@ PREFIX-formal/
   Record Contract := { name : string; pre : Prop; post : Prop }.
   ```
 
-  (refined as the model needs), one value per key of `fun` in the outline,
-  collected in a list `allContracts`, transparent, with a count theorem:
+  (refined as the model needs), **one distinct, named contract per key of
+  `fun`** in the outline, collected in a list `allContracts`, transparent,
+  with a count theorem:
 
   ```coq
+  Definition contract_crc32 : Contract := {| name := "crc32"; … |}.
+  …
+  Definition allContracts := [contract_crc32; contract_open; … ].
   Theorem total_count : length allContracts = N.
   Proof. reflexivity. Qed.
   ```
 
-  where `N` is the number of entries of `fun` in your `outline.json`.
+  where `N` is the number of entries of `fun` in your `outline.json`. A
+  **distinct** contract per key, each its own declaration: a filler that
+  repeats one default (`Definition allContracts := repeat defaultContract N`)
+  satisfies the count theorem and **fails the machine gate** — it is a stub,
+  not coverage, and `bin/cc-model-check.sh` rejects it
+  (`design/2026-12-17-2-fix.md` §5c). The count theorem is not the coverage
+  check; the per-key declarations are.
 - **Oddities.** Every oddity of the outline, as a labelled definition or
   comment, so that step 3 can decide which are defects.
 - **One declaration per sentence** (no `Theorem a … with b …`), each keyword
@@ -140,6 +165,15 @@ PREFIX-formal/
 | `[def]` | Rocq only states it (a `Definition`, `Fixpoint`, `Inductive`, `Record`, … the code may conform to) |
 | `[assumed]` | an abstract field that step 3 will assume of the code: a field of a `Record` or `Class` (preferred), a `Variable`, `Hypothesis` or `Context` of a `Section`, or a top-level `Parameter` named in `IDEALIZATIONS.md` |
 
+**The tag and the name share one block.** The linter grades a name only when
+its tag and the name are in the same block; a Markdown **heading** flushes
+its block. So write the name and its grade together, for example a table
+row ``| `ToyModel.Checksum.accept_sound` | [thm] | … |`` or a line
+`` `ToyModel.Checksum.accept_sound` [thm] ``, **not** a `### [thm]` heading
+with the names on a later bullet — that grades **0** `[thm]`, which
+`bin/cc-model-check.sh` now fails loudly ("README.md grades 0 [thm]")
+(`design/2026-12-17-2-fix.md` §5i).
+
 A known limit of the linter, the same as for a Lean model: rule C-V6 asks
 for a catalogue row for every name graded `[assumed]` that the model
 declares, a record field included, but rule C-V1 checks a row's `theorem`
@@ -162,6 +196,14 @@ home line in `IDEALIZATIONS.md`:
 ```
 - I<n> — <name>: <statement>
 ```
+
+**One physical line.** The home line, and the code span that names its
+declaration, must stay on **one physical line**: the reader takes the spans
+of the `- I<n> — ` line alone, so a home line that **wraps** puts its span
+on a later physical line, locates **0** idealizations, and leaves the
+model's axioms bare — `bin/cc-model-check.sh` now fails loudly
+("IDEALIZATIONS.md holds N home line(s) but 0 idealizations were located")
+(`design/2026-12-17-2-fix.md` §5i).
 
 and a **non-vacuity theorem** in the model: the assumed fields are
 satisfiable (an instance exists). An idealization may be carried into the
@@ -208,6 +250,25 @@ with `Qed`. No `Axiom`, `Parameter` or `Conjecture` outside an idealization.
 The gate is `bin/cc-model-check.sh PREFIX-formal`: the build from the
 sources, `Print Assumptions` on every `[thm]`, and `rocqchk`.
 
+## The input contract
+
+A pass is given, and only: `outline.json` (with `outline-counts.txt`, its
+`fun`/`oddities` counts, so no shell command is needed), `architecture.md`,
+the model to continue as `model/` when there is one, `audit-findings.txt`
+(the auditor's own failing body) and `changes.txt` (what changed); the
+references and the `rocq` skill are under `.refs/` and the skill directory.
+Read the counts with the `read`/`grep` **tool**, never the shell.
+
+**A whole-tree model is beyond one pass.** A `model-author` cannot hold the
+1556 function descriptions of the whole `dqlite` tree and its input cap at
+once: it will **stub** them. That is the crux the campaign hit
+(`design/2026-12-17-2-fix.md` §5d). The scope, not the model, is the lever:
+build the model for a sub-part of the tree, with `--fresh --dir <subtree>`
+(scope the campaign to the architecture section it can hold), rather than
+stub a function the pass cannot describe. When the outline is huge a
+coordinator must say so **before** it spends authors on a model that cannot
+fit.
+
 ## Working rules
 
 - Write files with the file tools (Write, Edit), not through the shell. The
@@ -244,10 +305,22 @@ sources, `Print Assumptions` on every `[thm]`, and `rocqchk`.
   `Print`.
 - `model/` in the stage may hold the model of record or your own work in
   progress: continue it.
+- **A continue is not a no-op.** Check the staged model against
+  `outline.json`, `architecture.md` and this reference, and complete or
+  correct every part that does not meet them (a stub or missing contract, an
+  absent section module, an ungraded property). A model left byte-identical
+  because there was no `changes.txt` is the defect the campaign hit
+  (`design/2026-12-17-2-fix.md` §5e).
 - **`changes.txt`**, when present (a model change), lists, as computed by
   the launcher, the outline keys whose entry differs from the outline of
   record and the architecture headings whose section differs, and nothing
   else. Update the model for those changes; keep the rest.
+- **`audit-findings.txt`**, when present, is the body of a model auditor
+  that reported `Auditor: FAIL` (the failing checks and declarations, in the
+  auditor's own words). A continue must **address every finding it names**,
+  not only `changes.txt`: a model left byte-identical because there was no
+  `changes.txt` is the defect the campaign hit
+  (`design/2026-12-17-2-fix.md` §5e).
 
 ## The auditor
 

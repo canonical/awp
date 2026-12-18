@@ -307,6 +307,27 @@ author whose log records the staged model, and its auditor) prints a head withou
 promoted to `PREFIX-formal/` (`barrier.md`, *Promoting a model*). When they do not, it is kept as work
 in progress and the command ends at `PHASE-INCOMPLETE:model`.
 
+**A huge outline is beyond one authoring pass.** Before it starts Author B, count the entries of
+`PREFIX-fun.json` (`fun` and `oddities`). A whole-tree outline of thousands of functions does not
+fit one code-blind pass on a route whose effective input cap is a fraction of the model's catalog
+window (`barrier.md`, *never auto-compacts*; `design/2026-12-17-2-fix.md` §5d): the pass will
+**stub** what it cannot hold, and a stub passes the count theorem but not the coverage (the machine
+gate now rejects a `repeat`; §5c). **Say so before spending authors.** The lever is the scope, not
+a stronger model: shrink the campaign with `/cc DIR PREFIX --fresh --dir=<subtree>` (a model for the
+architecture section a pass can hold), or record the size as the reason the stage waits. A model
+that cannot fit is not a defect to retry.
+
+**A stalled model role escalates its route, then forks to the human.** The launcher keeps a
+per-role counter of consecutive same-outcome sessions (the auditor's failing body, an unchanged
+`staged-model` digest, or the `DEAD` reason; `bin/cc-actor.sh`, barrier.md). When it reaches K (2),
+`bin/cc-actor.sh` advances `CC_OPENCODE_MODEL_FALLBACKS`, an ordered comma-separated list of
+`provider/model` routes the operator supplies (account data; the launcher names no model of its
+own), and records the entry as `model-fallback:` and the model as `model:` in the launch record.
+When the list is exhausted, `start` exits 1 with `model-fallbacks-exhausted` and the coordinator
+raises the fork to the human (`cc-cycle.md`, *Holds and waits*): `/cc` does not start an identical
+author again. `/cc` itself reads no `CC_OPENCODE_MODEL_FALLBACKS` and advances nothing: the launcher
+does.
+
 ## Phase 3 — Enforcement (code meets math)
 
 Run `frama-c-launch` for the onboarding (the real build, the preprocessing context, the overlay

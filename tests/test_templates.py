@@ -1052,11 +1052,14 @@ class TestCcRocqPrompts(unittest.TestCase):
                      "Do not write to `.prompt.md`", "You write under `model/` and `.tmp/`",
                      "You write `audit-body.md` and files under", "- `architecture.md`: the intent",
                      "- `outline.json`: one entry per function", "- `changes.txt`, when present",
+                     "- `outline-counts.txt`", "- `audit-findings.txt`, when present",
                      "Write `audit-body.md` in")
     SHARED_REF = ("Author B writes the model from two inputs only", "An idealization is a property",
                   "and a **non-vacuity theorem** in the model", "- A refusal concerns the one command",
                   "- The files the launcher wrote for the session", "- `model/` in the stage may hold",
-                  "- **`changes.txt`**, when present", "Its body, `audit-body.md`, starts with",
+                  "- **A continue is not a no-op.**", "- **`changes.txt`**, when present",
+                  "- **`audit-findings.txt`**",
+                  "Its body, `audit-body.md`, starts with",
                   "on the first line, then one finding per line", "a blank line, then the auditor's body",
                   "Written at promotion, never by Author B")
 
@@ -1699,6 +1702,10 @@ class TestCcLint(CcScripts):
                 # A build product beside its source is in no digest.
                 (lambda r: [(r / f"{P}-formal/theories" / n).write_text("product") for n in
                             ("Checksum.vo", "Checksum.glob", ".Checksum.aux")], True),
+                # §5j: a Rocq solver cache is a build product too — `lia` writes
+                # `.lia.cache` at the model root, not beside a source.
+                (lambda r: [(r / f"{P}-formal" / n).write_text("cache") for n in
+                            (".lia.cache", ".nia.cache")], True),
                 # The same names with no source beside them are files of the model.
                 (lambda r: (r / f"{P}-formal/theories/stray.vo").write_text("x"), False),
                 (lambda r: (r / f"{P}-formal/.Checksum.aux").write_text("x"), False))):
@@ -5393,7 +5400,23 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
                 ("a file beside a directory of its name", lambda m: (
                     (m / "theories/Checksum").mkdir(), (m / "theories/Checksum/B.v").write_text("Definition b := 1.\n"),
                     (m / "_RocqProject").write_text((m / "_RocqProject").read_text() + "theories/Checksum/B.v\n")),
-                 "layout: FAIL theories/Checksum.v and the directory theories/Checksum/ give two modules one name prefix")):
+                 "layout: FAIL theories/Checksum.v and the directory theories/Checksum/ give two modules one name prefix"),
+                # §5b: a blank line after `-Q theories <Root>`, the defect that
+                # recurred across authors; the message names the fix.
+                ("a blank line in _RocqProject", lambda m: (m / "_RocqProject").write_text(
+                    "-Q theories ToyModel\n\ntheories/Checksum.v\n"), "drop the blank line"),
+                # §5c: a `repeat` stub satisfies the count theorem, not coverage.
+                ("an allContracts stub", lambda m: (m / "theories/Checksum.v").write_text(
+                    (m / "theories/Checksum.v").read_text() + "\nDefinition allContracts := repeat 1 3.\n"),
+                 "allContracts is a stub"),
+                # §5i: a silent zero reads as success; the gate fails loudly.
+                ("README grades 0 [thm]", lambda m: (m / "README.md").write_text(
+                    (m / "README.md").read_text().replace("`ToyModel.Checksum.accept_sound` [thm]",
+                                                          "`ToyModel.Checksum.accept_sound`")),
+                 "README.md grades 0 [thm]"),
+                ("IDEALIZATIONS locates 0", lambda m: (m / "IDEALIZATIONS.md").write_text(
+                    "# Idealizations\n\n- I1 — crc oracle: the checksum function of the model,\n`crcOracle`, is abstract.\n"),
+                 "0 idealizations were located")):
             with self.subTest(case=name):
                 r = case(edit)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -5401,6 +5424,51 @@ sys.stderr.write(open(os.path.join({str(self.ctl)!r}, "chk")).read())
         # Build products beside their source are allowed.
         r = case(lambda m: [(m / "theories" / n).write_text("") for n in ("Checksum.vo", ".Checksum.aux")])
         self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_allcontracts_stub_is_rejected(self):
+        """§5c: a count theorem a stub satisfies is not coverage. Every bypass
+        form is refused, and a per-key list of distinct named declarations
+        passes."""
+        def case(extra):
+            shutil.rmtree(self.proj / "m")
+            shutil.copytree(SKELETON / "rocq/toy-analysis-formal", self.proj / "m")
+            v = self.proj / "m/theories/Checksum.v"
+            v.write_text(v.read_text() + "\n" + extra + "\n")
+            return self.check("m")
+        defs = "Definition contract_a : nat := 1.\nDefinition contract_b : nat := 2.\n"
+        legit = {
+            "a per-key list": defs + "Definition contract_c : nat := 3.\n"
+                                     "Definition allContracts := [contract_a; contract_b; contract_c].\n",
+            "a per-key map (the lambda uses its binder)":
+                defs + "Definition allContracts := map (fun k => contract_for k) keys.\n",
+        }
+        stubs = {
+            "a list of one value": defs + "Definition allContracts := [contract_a; contract_a; contract_a].\n",
+            "a cons chain of one value": defs + "Definition allContracts := contract_a :: contract_a :: contract_a :: nil.\n",
+            "a bare repeat": defs + "Definition allContracts := repeat contract_a 3.\n",
+            "List.repeat": defs + "Definition allContracts := List.repeat contract_a 3.\n",
+            "a map of a constant": defs + "Definition allContracts := map (fun _ => contract_a) (seq 1 3).\n",
+            "an alias of a stub": defs + "Definition fill := repeat contract_a 3.\nDefinition allContracts := fill.\n",
+            "a recursive Fixpoint": defs + "Fixpoint allContracts (n : nat) : list nat :=\n"
+                                            "  match n with 0 => nil | S k => contract_a :: allContracts k end.\n",
+            # A prefix, attribute or comment before the keyword must not hide it.
+            "Local Definition": defs + "Local Definition allContracts := repeat contract_a 3.\n",
+            "Global Definition": defs + "Global Definition allContracts := repeat contract_a 3.\n",
+            "Program Definition": defs + "Program Definition allContracts := repeat contract_a 3.\n",
+            "an attribute": defs + "#[local] Definition allContracts := repeat contract_a 3.\n",
+            "a comment before the keyword": defs + "(* note *) Definition allContracts := repeat contract_a 3.\n",
+            "a Notation of the name": defs + "Notation allContracts := (repeat contract_a 3).\n",
+        }
+        for name, extra in legit.items():
+            with self.subTest(case=name):
+                r = case(extra)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("MODEL-CHECK PASS", r.stdout)
+        for name, extra in stubs.items():
+            with self.subTest(case=name):
+                r = case(extra)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("allContracts is a stub", r.stdout)
 
     def test_long_names(self):
         """A name long enough that Rocq 9.2, at its default width, breaks the
@@ -7446,6 +7514,9 @@ esac
                 ("model/Notes.v model/Notes.vo model/.Notes.aux", "model/.Notes.aux model/Notes.v model/Notes.vo"),
                 ("previous/theories/Checksum.v previous/theories/Checksum.vo", "previous/theories/Checksum.v"),
                 ("@model/theories/Checksum.glob", "model/theories/Checksum.glob"),
+                # §5j: a Rocq solver cache (lia writes `.lia.cache`, nia/psatz
+                # theirs) is a build product, at the model root or any depth.
+                ("model/.lia.cache model/.nia.cache model/sub/.psatz.cache", None),
                 (".tmp/Scratch.v .tmp/Scratch.vo model/theories/Checksum.vo", None)):
             with self.subTest(files=files):
                 r, seen, c = self.run_role(proj, fbin, "claude", "model-auditor", P, mode=f"rocq-write {files}",
@@ -7560,9 +7631,11 @@ esac
                 "screener": [".prompt.md", ".refs/outline-format.md", "outline.json"] + conf,
                 "intent-author": [".prompt.md", ".refs/architecture-outline.md"] +
                                  [f"sources/{s}" for s in sources] + conf,
-                "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+                "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json",
+                                  "outline-counts.txt"]
                                  + model + [m.replace("model/", "previous/") for m in model] + skills + lean_conf,
-                "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+                "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json",
+                                 "outline-counts.txt"]
                                 + model + skills + lean_conf,
             }
             for role in ("screener", "intent-author", "model-auditor", "model-author"):
@@ -8179,6 +8252,68 @@ sleep 300
                 r = self.run_script(proj / "bin/cc-actor.sh", "start", *args, cwd=proj, env=e)
                 self.assertEqual(r.returncode, 2, r.stderr)
 
+    def test_T22_counts_limit_and_findings(self):
+        """§5/§4/§5e: a model role is staged the outline's counts and, when the
+        route's effective cap is known, records it; a continue is staged the
+        auditor's failing body as `audit-findings.txt`."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("counts", "opencode")
+        # The counts are read before collect removes the stage.
+        actor, stage, collect = self.start_wait(proj, fbin, "opencode", "model-author", P, "--no-model",
+                                                env={"CC_OPENCODE_MODEL_LIMIT": "100000"})
+        self.assertEqual((stage / "outline-counts.txt").read_text(), "fun: 3\noddities: 1\n")
+        rec = (proj / f"{P}-cc7/repro/launch-{actor}.txt").read_text()
+        self.assertIn("model-limit: 100000\n", rec)
+        collect()
+        # Unset: no `model-limit:` line, and a bad value is a usage error.
+        r, seen, c = self.run_role(proj, fbin, "opencode", "model-author", P, "--no-model")
+        rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+        self.assertNotIn("model-limit:", rec)
+        e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages), "CC_OPENCODE_MODEL_LIMIT": "10k"}
+        bad = self.run_script(proj / "bin/cc-actor.sh", "start", "model-author", P, "--no-model",
+                              cwd=proj, env=e)
+        self.assertEqual(bad.returncode, 2, bad.stderr)
+        # §5e: the auditor's own failing body is staged for a continue.
+        proj, fbin = self.full_project("findings", "claude")
+        body = proj / f"{P}-cc7/repro/audit-body-model-auditor-1.md"
+        body.write_text("Auditor: FAIL\n- 4a: `ToyModel.Contracts.All.allContracts = repeat "
+                        "defaultContract 3`, a stub, not one named contract per key.\n")
+        actor, stage, collect = self.start_wait(proj, fbin, "claude", "model-author", P)
+        self.assertIn("audit-findings.txt", sorted(p.name for p in stage.iterdir()))
+        self.assertEqual((stage / "audit-findings.txt").read_text(), body.read_text())
+        collect()
+        body.write_text("Auditor: PASS\n- all checks re-run, no defect.\n")
+        actor, stage, collect = self.start_wait(proj, fbin, "claude", "model-author", P)
+        self.assertNotIn("audit-findings.txt", sorted(p.name for p in stage.iterdir()))
+        collect()
+
+    def test_T22_stall_escalates_the_model(self):
+        """§5g: two consecutive same-outcome model sessions reach K = 2, and the
+        next start advances CC_OPENCODE_MODEL_FALLBACKS; an exhausted list
+        refuses with `model-fallbacks-exhausted`."""
+        P = "toy-analysis"
+        proj, fbin = self.full_project("stall", "opencode")
+        env = {"CC_OPENCODE_MODEL_FALLBACKS": "prov/fallback-1,prov/fallback-2"}
+        for _ in (1, 2):
+            r, seen, c = self.run_role(proj, fbin, "opencode", "model-author", P, "--no-model",
+                                       mode="fail", env=env)
+            self.assertEqual(c.stdout.strip(), "DEAD", c.stderr)
+        # The third session uses the first fallback, and records the entry.
+        r, seen, c = self.run_role(proj, fbin, "opencode", "model-author", P, "--no-model", env=env)
+        rec = (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text()
+        self.assertIn("model: prov/fallback-1\n", rec)
+        self.assertIn("model-fallback: 1/2\n", rec)
+        # A longer stall reaches the second; one past the list refuses.
+        def write_count(n):
+            (proj / f"{P}-cc7/repro/stall-model-author.txt").write_text(f"count: {n}\nkey: dead:x\n")
+        write_count(4)
+        r, seen, c = self.run_role(proj, fbin, "opencode", "model-author", P, "--no-model", env=env)
+        self.assertIn("model: prov/fallback-2\n",
+                      (proj / f"{P}-cc7/repro/launch-{r.stdout.strip()}.txt").read_text())
+        write_count(6)
+        r, _, _ = self.run_role(proj, fbin, "opencode", "model-author", P, "--no-model", env=env, expect=1)
+        self.assertIn("model-fallbacks-exhausted", r.stderr)
+
     def test_T22_dead_harness_and_missing_answer(self):
         """A.3 collect: a harness that did not start is DEAD; a screener without an answer rejects."""
         self.commit()
@@ -8493,9 +8628,10 @@ sleep 300
                    CC_COPILOT_REVIEW_MODEL="fixture-model-b")
         want_files = {
             "screener": [".prompt.md", ".refs/outline-format.md", "outline.json"],
-            "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
-                            + model + skills,
-            "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json"]
+            "model-author": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json",
+                             "outline-counts.txt"] + model + skills,
+            "model-auditor": [".prompt.md", ".refs/model-authoring.md", "architecture.md", "outline.json",
+                              "outline-counts.txt"]
                              + model + [m.replace("model/", "previous/") for m in model] + skills,
         }
         for role in ("screener", "intent-author", "intent-reviewer", "model-author", "model-auditor"):
@@ -8927,11 +9063,12 @@ sleep 300
 
     # --- audit-5: the whole stage is compared; no instruction file in a model
 
-    def start_wait(self, proj, fbin, harness, *args, mode=""):
+    def start_wait(self, proj, fbin, harness, *args, mode="", env=None):
         """Start a session on a full project and wait for its end. Returns
         (actor, stage, collect): the stage can be changed before `collect()`."""
         (fbin / f"{harness}.ctl").write_text(mode)
         e = {"PATH": f"{fbin}:/usr/bin:/bin", "TMPDIR": str(self.stages), "CC_OPENCODE_MODEL": "prov/model-x"}
+        e.update(env or {})
         run = lambda *a: self.run_script(proj / "bin/cc-actor.sh", *a, cwd=proj, env=e)
         r = run("start", *args)
         self.assertEqual(r.returncode, 0, r.stderr)
