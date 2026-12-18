@@ -57,7 +57,7 @@ launch late with `"<SDK>" SDK: Revision not found`.
 
 `workshop launch` reads `.workshop/autowp.yaml`, creates an LXD container
 named `autowp`, installs the SDKs it lists (Frama-C 34.0 with WP, macsl,
-Why3, Coq 8.20.1 for WP, Alt-Ergo and Z3; Rocq 9.2; Lean 4 with elan, Lake
+Why3, Coq 8.20.1 for WP, Alt-Ergo, Z3 and CVC5; Rocq 9.2; Lean 4 with elan, Lake
 and lean-lsp-mcp) and this project's own apt packages
 (`.workshop/autowp-packages/`), then mounts `{{DIR}}` at `/project`. It
 takes minutes, mostly to download the SDKs (about 2 GB). `workshop shell`
@@ -99,9 +99,11 @@ and clones `macsl/`.
 
 Alt-Ergo, bundled in the Frama-C SDK, is under the OCamlPro Non-Commercial
 Purpose License: research use only (the licence files are in the SDK under
-`share/licenses/alt-ergo/`). Without it, WP still has Z3 and Coq:
+`share/licenses/alt-ergo/`). Without it, WP still has Z3, CVC5 and Coq:
 `auto-wp.py --provers no-alt-ergo` generates a project whose tools and
-skills leave Alt-Ergo out.
+skills leave Alt-Ergo out. CVC5 is the upstream `static-gpl` release binary,
+under GPL-3.0 (the licence files are in the SDK under
+`share/licenses/cvc5/`).
 
 {{PROVERS_NOTE}}
 
@@ -389,8 +391,8 @@ without a container. The agent then acts with all your rights.
 - **In the container:** {{HARNESS}} (see step 2) and Frama-C 34.0
   with WP and the provers in the `framac-coq8` opam switch. With A and B the
   switch is the one the `frama-c-sdk` SDK ships, read-only under
-  `/opt/frama-c-sdk`, with `frama-c`, `why3`, `alt-ergo` and `z3` on `PATH`
-  and `FRAMA_C_SDK_SWITCH`, `FRAMA_C_SDK_SRC` and `FRAMA_C_SDK_MACSL` set;
+  `/opt/frama-c-sdk`, with `frama-c`, `why3`, `alt-ergo`, `z3` and `cvc5` on
+  `PATH`, and `FRAMA_C_SDK_SWITCH`, `FRAMA_C_SDK_SRC` and `FRAMA_C_SDK_MACSL` set;
   `frama-c-launch` accepts it on its first run. With C, `frama-c-launch`
   checks the toolchain on the first run, and builds it from `framac-src/`
   (fetched by `bin/fetch-sources.sh`, with `frama-c-patches/` applied) if it

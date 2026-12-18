@@ -37,7 +37,8 @@ only".
    store listing, or shown to the user at install time?
 3. If it does not, is the expected answer to publish without Alt-Ergo and
    let users install it themselves? Z3 remains in both SDKs, and CVC4 and
-   CVC5 in `creusot`.
+   CVC5 in `creusot`. (Since 2026-12-18 `frama-c-sdk` also ships CVC5 1.2.0,
+   as the upstream `static-gpl` binary under GPL-3.0.)
 4. Does Canonical, or the Workshop team, have an arrangement with
    OCamlPro, such as Alt-Ergo Club membership?
 

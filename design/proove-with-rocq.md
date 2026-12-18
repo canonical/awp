@@ -34,6 +34,9 @@ They shape the design:
 | Rule C-C10 knows one identity, Frama-C's, for plane `PROOF`. Nothing gates the identity of the Lean toolchain; the model's `lean-toolchain` file pins it inside the model digest | `cc-lint.sh:1441-1447`, `:1866-1876` |
 | WP's Coq output needs Coq 8.16 to 8.20. Rocq 9.x fails Why3's detection. A workshop therefore has two provers of the family: Coq 8.20.1 (`frama-c-sdk`) and Rocq 9.2.0 (`rocq`). With `--provers no-alt-ergo` the first is in the project's WP prover list (`z3,coq`) | `templates/c/skills/frama-c/references/coq-escalation.md:18-27`; `sdks/rocq/sdkcraft.yaml:6-9`; `sdks/frama-c-sdk/sdkcraft.yaml:49-57`; `auto-wp.py:104-112` |
 
+Note (2026-12-18): CVC5 1.2.0 is now in `frama-c-sdk`, so the C
+`no-alt-ergo` list is `z3,cvc5,coq`.
+
 ## 1. Goal, scope, non-goals
 
 ### 1.1 Goal

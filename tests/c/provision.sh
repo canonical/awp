@@ -91,6 +91,21 @@ else
         # pinned: a plain install is upgraded to Coq 9.x when alt-ergo upgrades dune
         opam pin add -y coq 8.20.1
         opam install -y "why3>=1.8.2" "why3<1.9" "why3-coq>=1.8.2" "why3-coq<1.9" alt-ergo.2.6.4 z3
+        # CVC5 1.2.0 static-gpl binary (the opam cvc5 package is only bindings);
+        # 1.2.0 is the last version Why3 1.8.2 detects.
+        case "$(uname -m)" in
+            x86_64)  CVC5_ARCH=x86_64
+                     CVC5_SHA256=ab9344e2dddda794669c888a3afcd99f25f2627e1d426bd7d08ecb267361b331 ;;
+            aarch64) CVC5_ARCH=arm64
+                     CVC5_SHA256=68ccc8e9f008b3a0195c67eed1e31ed069613dc3a736f5abb6ac866ffe7a84a1 ;;
+            *) echo "unsupported architecture: $(uname -m)"; exit 1 ;;
+        esac
+        curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-1.2.0/cvc5-Linux-$CVC5_ARCH-static-gpl.zip"
+        echo "$CVC5_SHA256  /tmp/cvc5.zip" | sha256sum -c -
+        unzip -q -o /tmp/cvc5.zip "cvc5-Linux-$CVC5_ARCH-static-gpl/bin/cvc5" -d /tmp/cvc5
+        install -m 0755 "/tmp/cvc5/cvc5-Linux-$CVC5_ARCH-static-gpl/bin/cvc5" "$(opam var bin)/cvc5"
+        rm -rf /tmp/cvc5.zip /tmp/cvc5
+        cvc5 --version | grep -q '^This is cvc5 version 1\.2\.0'
         why3 config detect
         test -f "$(why3 --print-libdir)/coq/BuiltIn.vo"
         opam install -y yaml ppx_deriving_yaml ocamlgraph ppx_inline_test unionFind dune
@@ -108,7 +123,7 @@ else
     ver=$(autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"; frama-c -version')
     detect=$(autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"; frama-c -wp-list-provers 2>&1')
     case "$ver" in 34.0*) pass C-prov.3-version ;; *) fail C-prov.3-version "frama-c -version: $ver" ;; esac
-    for p in Alt-Ergo Z3 Coq; do
+    for p in Alt-Ergo Z3 CVC5 Coq; do
         check "C-prov.3-detect-$p" "frama-c -wp-list-provers does not list $p" grep -qi "$p" <<<"$detect"
     done
     # The patched build ships the cbits bound lemmas (frama-c-patches/wp-cbits-bound-lemmas).

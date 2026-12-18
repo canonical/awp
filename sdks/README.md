@@ -7,7 +7,7 @@ proof environments auto-wp's skills need. The designs are
 
 | SDK | Version | Contents |
 |---|---|---|
-| `frama-c-sdk/` | 34.0 | Frama-C 34.0 built from source with `templates/c/tools/frama-c-patches/`, macsl, Why3 1.8, Coq 8.20.1 (pinned) for WP, Alt-Ergo, Z3; `bear` and the C build tools at run time |
+| `frama-c-sdk/` | 34.0 | Frama-C 34.0 built from source with `templates/c/tools/frama-c-patches/`, macsl, Why3 1.8, Coq 8.20.1 (pinned) for WP, Alt-Ergo, Z3, CVC5 1.2.0; `bear` and the C build tools at run time |
 | `rocq/` | 9.2.0 | Rocq 9.2.0 and its standard library, with `coqc`, `coqtop`, `coqdep` |
 | `lean/` | 4.35.0 | elan 4.2.4 with the toolchain `leanprover/lean4:v4.35.0`, Lake, ripgrep, lean-lsp-mcp 0.32.0 |
 | `creusot/` | 0.15.0-f15b985 | Creusot at `f15b985` (cargo-creusot, creusot-rustc), Rust `nightly-2026-08-03`, Creusot's Why3 1.8.2 and why3find switch, Alt-Ergo 2.6.4, Z3 5.3.2, CVC4 1.8, CVC5 1.4.1, the Creusot sources `creusot-std` is patched to |
@@ -19,7 +19,12 @@ connection with a product or service which is sold, … or used in a
 profit-making context". The licence and OCamlPro's notice are shipped in
 `$SDK/share/licenses/alt-ergo/`; anyone redistributing the SDK must keep
 them. Commercial use needs a licence from OCamlPro (contact@ocamlpro.com).
-Without Alt-Ergo, WP and Creusot still have Z3 (and CVC4/CVC5 for Creusot).
+Without Alt-Ergo, WP and Creusot still have Z3 and CVC5 (Creusot also CVC4).
+
+**CVC5 licence.** `frama-c-sdk` ships CVC5 1.2.0 as the upstream
+`static-gpl` release binary, which links CLN and GLPK and is therefore
+under GPL-3.0. The release's `COPYING` and the GPL-3.0 text are shipped in
+`$SDK/share/licenses/cvc5/`.
 
 All four are built for `ubuntu@24.04` and `ubuntu@26.04` on amd64 (one
 `.sdk` per base) and are independent of each other.
@@ -32,7 +37,7 @@ Needs LXD 6.8 or later, `sdkcraft` and `workshop`
 ```
 make sdk-lean        # minutes
 make sdk-rocq        # about an hour on the first build
-make sdk-framac      # hours on the first build (Coq, Why3, Z3, Frama-C)
+make sdk-framac      # hours on the first build (Coq, Why3, Z3, CVC5, Frama-C)
 make sdk-creusot     # about 40 minutes (Creusot's ./INSTALL, both bases)
 make test-sdks       # the four together in one workshop
 ```
@@ -134,7 +139,7 @@ does. The try route is for developing the SDKs, not for users of a
 generated project. On arm64 it is also the way to test a build before
 relying on the Store's untested revision (above).
 
-- `frama-c`, `why3`, `alt-ergo`, `z3`, `dune` and
+- `frama-c`, `why3`, `alt-ergo`, `z3`, `cvc5`, `dune` and
   `ocamlfind` are wrappers in `/opt/frama-c-sdk/bin` that run the tool in
   the SDK's opam switch; `frama-c-sdk-exec <cmd>` runs any other command
   there. There is no `frama-c-gui` since 34.0: the GTK GUI is gone, and

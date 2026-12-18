@@ -1347,16 +1347,18 @@ class TestProversOption(AutoWpTestCase):
 
     def test_no_alt_ergo_c(self):
         r, d, m, readme = self.generate("c", "--provers", "no-alt-ergo")
-        self.assertEqual((m["prover_set"], m["provers"]), ("no-alt-ergo", "z3,coq"))
-        self.assertIn("  provers:  no-alt-ergo (z3,coq)\n", r.stdout)
+        self.assertEqual((m["prover_set"], m["provers"]), ("no-alt-ergo", "z3,cvc5,coq"))
+        self.assertIn("  provers:  no-alt-ergo (z3,cvc5,coq)\n", r.stdout)
         # The scripts and skills read the list through the one helper.
         out = subprocess.run([str(d / "bin/framac-provers.sh")], capture_output=True, text=True)
-        self.assertEqual(out.stdout, "z3,coq\n", out.stderr)
+        self.assertEqual(out.stdout, "z3,cvc5,coq\n", out.stderr)
         out = subprocess.run([str(d / "bin/framac-provers.sh"), "--with", "coq"], capture_output=True, text=True)
-        self.assertEqual(out.stdout, "z3,coq\n")
+        self.assertEqual(out.stdout, "z3,cvc5,coq\n")
+        out = subprocess.run([str(d / "bin/framac-provers.sh"), "--names"], capture_output=True, text=True)
+        self.assertEqual(out.stdout, "Z3 / CVC5 / Coq\n")
         note = self.note(readme)
         self.assertIn("generated with `--provers no-alt-ergo`", note)
-        self.assertIn("prover list is `z3,coq`", note)
+        self.assertIn("prover list is `z3,cvc5,coq`", note)
         self.assertIn("Alt-Ergo is still installed in the SDK", note)
         self.assertIn("not what an agent can call", note)
         self.assertIn("WP caches and sessions", note)
@@ -1422,7 +1424,7 @@ class TestProversOption(AutoWpTestCase):
     def test_with_the_other_drivers(self):
         """The option is independent of the driver."""
         _, d, m, readme = self.generate("c", "--driver", "cc", "--provers", "no-alt-ergo", name="ccp")
-        self.assertEqual((m["driver"], m["provers"]), ("cc", "z3,coq"))
+        self.assertEqual((m["driver"], m["provers"]), ("cc", "z3,cvc5,coq"))
         self.note(readme)
 
     def test_project_without_the_key_falls_back(self):
