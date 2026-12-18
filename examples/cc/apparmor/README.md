@@ -235,6 +235,16 @@ The campaign recorded six candidate findings in AppArmor's authorization
 and mediation logic. They are kept private pending upstream reporting and
 are not part of this example.
 
+## Contributions to the kernel
+
+The following contributions to the Linux kernel were done thanks to the
+Lean model in [`lean/`](lean/):
+
+- <https://lore.kernel.org/linux-security-module/20261213165752.1477921-1-fabrice.derepas@canonical.com/>
+- <https://lore.kernel.org/linux-security-module/20261213181201.1545866-1-fabrice.derepas@canonical.com/>
+- <https://lore.kernel.org/linux-security-module/20261213184004.1571290-1-fabrice.derepas@canonical.com/>
+- <https://lore.kernel.org/linux-security-module/20261214142426.40663-1-fabrice.derepas@canonical.com/>
+
 ## How to reproduce
 
 Generate a `cc` project and start the harness in a workshop, as in the
