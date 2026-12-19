@@ -91,7 +91,8 @@ forms are `[def]`.
 
 **The system layer** is the prelude, `PROPERTIES.tsv` and every source
 file but the root file, `<Root>/Contracts/` and `<Root>/Oddities.lean`
-(Rocq: `theories/Contracts.v`, `theories/Contracts/`, `theories/Oddities.v`):
+(Rocq: `theories/Contracts/`, or the one file `theories/Contracts.v` in
+its place, never both, and `theories/Oddities.v`):
 the section modules and `<Root>/System/<Name>.lean`
 (`theories/System/<Name>.v`), where every `System` value, every
 specification function of the data model and every theorem of
@@ -145,7 +146,8 @@ findings of `bin/cc-lint.sh --depth` on the work in progress: for a system
 session the FAIL lines, with the `FAIL C-D9` lines of the typed file, when
 there is one (the build, an axiom: fix them first), else the `DEBT C-D3`
 lines and the `DEBT C-D4 … no-invariant` lines; for a contract session the
-FAIL lines only. Rule ids,
+FAIL lines only (a Rocq model with `theories/X.v` beside a directory
+`theories/X/`, which the build gate refuses, has its FAIL C-D0 line there). Rule ids,
 `C<n>`, `P<n>` and the reasons the author wrote: never a line about a form
 or a count of contracts.
 

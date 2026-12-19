@@ -4581,6 +4581,17 @@ def depth_measure(c, model, fmt, why, previous, systems, excluded, adopted):
     if dl_language(model) == "lean" and os.path.isfile(os.path.join(model, "lakefile.lean")):
         # Code Lake runs to read the configuration (review 3, finding 4).
         fail("C-D0", "lakefile.lean: a model of the depth format is configured by lakefile.toml only")
+    if dl_language(model) == "rocq":
+        # The layout rule of bin/cc-model-check.sh (theories/A.v beside
+        # theories/A/), stated here too so that the FAIL line is in the depth
+        # report, hence in depth-findings.txt of the next continue: the gate's
+        # own output is staged for no session. --systems reads no file of the
+        # contract layer, so it names none.
+        for s in dl_files(model):
+            if s.startswith("theories/") and s.endswith(".v") and os.path.isdir(os.path.join(model, s[:-2])) \
+                    and not (systems and (dl_contract_file(model, s) or dl_contract_file(model, s[:-2] + "/"))):
+                fail("C-D0", f"{s} and the directory {s[:-2]}/ give two modules one name prefix: keep one of "
+                             "the two (the file, or the directory with its modules), never both")
     tp, head, tlines = typed_file(c, model, systems)
     if head is None:
         fail("C-D0", f"no typed file {tp} for this model (bin/cc-model-check.sh --depth {model}"

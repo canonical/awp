@@ -160,9 +160,15 @@ PREFIX-formal/
 A campaign of depth format 1 builds the model in two layers: the prelude
 `theories/Cleanroom.v` (the module `<Root>.Cleanroom`, first in
 `_RocqProject`; never edit it), the system layer (the prelude,
-`PROPERTIES.tsv`, every file but `theories/Contracts.v`,
-`theories/Contracts/` and `theories/Oddities.v`) and the contract layer
+`PROPERTIES.tsv`, every file but those of `theories/Contracts/` and
+`theories/Oddities.v`) and the contract layer
 (`Definition <name> : Contract := <form> <n> "<key>" … .`, one per key).
+The contracts are files of the directory `theories/Contracts/`, with
+`allContracts` and its count theorem in `theories/Contracts/All.v`; one
+file `theories/Contracts.v` and no directory is also read as the contract
+layer. **Never both**: `theories/X.v` beside a directory `theories/X/`
+gives two modules one name prefix, `bin/cc-model-check.sh` refuses the pair
+(`layout: FAIL`), and the depth report fails C-D0 on it.
 The six forms, the format of `PROPERTIES.tsv`, `depth-findings.txt`, the
 limits and the lines of the system auditor are stated once, in
 `.refs/model-authoring.md`, *The two layers*, staged beside this file in
