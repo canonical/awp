@@ -1,0 +1,9 @@
+depth-typed 1
+model-sha256: f0f7342d6bf1084212858f1fba44313ca385d3a0c00cc4c280e541cd1ecc4907
+prelude-sha256: b91b7e3e4b875d49aff5f1076fbc9a44f2c8bb139a22e78292dd788f53709f26
+systems-sha256: 6e024c74b9ec2fc28126cd56625aaf58f7641ba24d1f3a1bcda32262177b741a
+tool: Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0
+pair P1 ok
+law P2 says
+FAIL C-D9 Toy.System.Frame.frame_len_ge depends on axioms: Frame.cheat
+DEPTH-CHECK FAIL

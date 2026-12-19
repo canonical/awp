@@ -1,0 +1,14 @@
+depth-typed 1
+model-sha256: fa9e42f1839b3d3c0d9a91b34b2a29a8ae13658878f82f8fcdd0e31e78f88096
+prelude-sha256: 70e77f358d30b261850c5128564eb2320629096ef28300d2a92d6c234856a79e
+systems-sha256: 4db8972ca0e7537804443680dab44a650058db8eb5bc2f38a90f076491553e7b
+tool: Lean (version 4.37.1, x86_64-unknown-linux-gnu, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+typed toy_flush codes 1 -
+typed toy_len functional 2 -
+typed toy_log opaque 1 -
+typed toy_new establishes 1 Toy.Session
+typed toy_open refines 1 Toy.Session
+typed toy_poke writes 1 Toy.Session
+pair P1 ok
+law P2 says
+DEPTH-CHECK PASS

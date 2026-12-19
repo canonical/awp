@@ -23,10 +23,13 @@ new test module adds the two lines.
 ## §2 - A host capability is asked for by name, and skips without it
 
 What only the host can give (a Lean toolchain: `CC_TEST_LAKE` or `lake` on
-`PATH`; a Rocq toolchain: `CC_TEST_ROCQ` or `rocq` on `PATH`; a `bwrap` that can create a user namespace; LXD; the imported
+`PATH`; a Rocq toolchain: `CC_TEST_ROCQ` or `rocq` on `PATH`; Frama-C:
+`CC_TEST_FRAMAC` or `frama-c` on `PATH`, with its provers beside it; a `bwrap` that can create a user namespace; LXD; the imported
 corpora) is probed in the test, read with `hermetic.host_env()` when it is
 a variable, and the test skips with the reason. Never a default taken from
-the host's environment.
+the host's environment. A test whose fixture names a version (the Rocq
+typed file of `tests/test_depth.py` names Rocq 9.2 in its `tool:` line)
+also skips, with the reason, on another version.
 
 ## §3 - The suite passes in a hostile environment
 

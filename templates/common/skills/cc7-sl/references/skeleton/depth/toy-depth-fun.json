@@ -1,0 +1,41 @@
+{
+  "fun": {
+    "toy_new": {
+      "description": "Creates the session table with no session open.",
+      "input": "None.",
+      "output": "The new table; zero.",
+      "assumptions": "None."
+    },
+    "toy_open": {
+      "description": "Opens the session of an idle table and counts it.",
+      "input": "The table.",
+      "output": "Zero when the session was opened, minus one when one was already open; the table.",
+      "assumptions": "The table was created."
+    },
+    "toy_poke": {
+      "description": "Touches the table for diagnostics.",
+      "input": "The table.",
+      "output": "The table, possibly written.",
+      "assumptions": "The table was created."
+    },
+    "toy_len": {
+      "description": "Computes the length of a frame from its payload.",
+      "input": "The payload.",
+      "output": "The payload length plus four.",
+      "assumptions": "None."
+    },
+    "toy_flush": {
+      "description": "Flushes the pending output of the table.",
+      "input": "The table.",
+      "output": "Zero or minus one.",
+      "assumptions": "The table was created."
+    },
+    "toy_log": {
+      "description": "Writes a line to the log.",
+      "input": "A message.",
+      "output": "Nothing.",
+      "assumptions": "None."
+    }
+  },
+  "oddities": {}
+}

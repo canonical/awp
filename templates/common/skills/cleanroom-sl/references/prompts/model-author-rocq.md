@@ -36,7 +36,8 @@ guess at code.
 
 The Rocq development `model/` in `{{STAGE}}`, as
 `.refs/model-authoring-rocq.md` describes it: `_RocqProject`, one module
-per architecture section under `theories/`, one contract per outline
+per architecture section under `theories/` (in a model of the depth
+format, the system layer stands for them: see below), one contract per outline
 function with the count theorem, the oddities, `README.md` with the grade of
 every property, `IDEALIZATIONS.md` with one home line and one non-vacuity
 theorem per idealization, and a `.gitignore` holding the build products.
@@ -82,6 +83,30 @@ Two parseable forms the gate reads literally (a wrong one grades or locates
   line**, and its code span names its declaration on that same line (a home
   line that wraps puts the span on a later line, and 0 idealizations are
   located).
+
+## The prelude and the system layer
+
+When `model/` holds the prelude `Cleanroom` (the six forms of a contract
+and the `System` structure), it is a model of the depth format
+(`.refs/model-authoring-rocq.md`, *The two layers*):
+
+- never edit the prelude, nor the system layer (the systems,
+  `PROPERTIES.tsv` and their proofs): it was audited, and a changed system
+  layer fails the gate. Write the contract layer only;
+- the sections of `architecture.md` are modelled by the system layer:
+  write no module per section, and add no module outside the contract
+  layer (`theories/Contracts/`, `theories/Contracts.v`, `theories/Oddities.v`); a "one module per
+  section" or a "section whose module is absent" above does not apply;
+- a finding of `audit-findings.txt` that names the system layer (a grade,
+  a system, a proof of `PROPERTIES.tsv`) is not yours to fix: leave the
+  layer as it is; the coordinator gives that finding to a system session;
+- one contract per key, written with one of the six forms; a function
+  that fits no action set of a system it writes is `writes`;
+- `opaque` is the accepted form for a key whose entry does not specify
+  it, and `codes` for one whose entry gives only its results: never state
+  a specification the outline entry does not support;
+- `depth-findings.txt`, when present, holds the FAIL lines of the depth
+  reader on the model in progress: address every one.
 
 ## The shell
 

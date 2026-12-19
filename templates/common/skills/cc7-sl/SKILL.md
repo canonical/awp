@@ -75,7 +75,7 @@ Every actor is a fresh context that receives files, never a transcript.
 | # | Actor | Upper bound | Lower bound | Must not see |
 |---|---|---|---|---|
 | 1 | coordinator | Part 5 Table 8, the dependency map | the gate outputs | developer rationale, evaluator deliberation |
-| 2 | ST author (ASE) | the architecture, the outline, Part 1 | every SFR is statable in the model's language | `PREFIX-acsl/`, `DIR/`, the submission |
+| 2 | ST author (ASE) | the architecture, the outline, Part 1 | every SFR is statable in the model's language; with identified lines, the SFRs derive from the `P<n>` lines and cite them (an SFR derived from a `liveness` property cannot have a `proof` row on plane `MODEL`, C-C21) | `PREFIX-acsl/`, `DIR/`, the submission |
 | 3 | SPM author (ADV_SPM.1) | the ST's SFRs, Part 3 | the model oracle of `toe.json` (`lake build`, `#print axioms`; `bin/cc-model-check.sh` for Rocq) | the C |
 | 4 | developer of record (sub-loop `model-acsl-monitoring`) | the ST, the FSP and TDS obligations | the WP recipes, the gates | the independent tests, the flaw hypotheses |
 | 5 | evaluator | Part 3 elements, the work units | its own re-run of every oracle | developer rationale |

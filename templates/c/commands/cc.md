@@ -74,6 +74,7 @@ a function outside the scope that the scope calls is a stub with a contract, hen
 | `PREFIX-barrier.tsv` | `bin/cc-actor.sh` and the coordinator; a human for `human:` rows | the barrier record |
 | `PREFIX-intent/` | a human, optional | documents a human supplies as sources of intent |
 | `PREFIX-fun.next.json`, `PREFIX-architecture.next.md`, `PREFIX-formal.next/` | phases 1 and 2, a model change | candidates; none is ever read as a file of record |
+| `PREFIX-formal.next.untrusted-<actor>/` | phase 2, a system session's `collect` | a `PREFIX-formal.next/` that no collected model author produced, moved aside and not laid upon (the launch record's `moved-aside:` line holds its digest); never read again: delete it once you know where it came from |
 | `PREFIX-formal/` | phase 2, by promotion; or a human, for an adopted model | the Lake project |
 | `PREFIX-formal.rejected/` | the coordinator | a model set aside after a breach, or a replaced adopted model: kept for a human, never staged, enforced or evaluated |
 | `PREFIX-acsl/` | phase 3 | the overlay, with `catalogue.tsv`, `tcb.tsv`, `verdicts.tsv`, `scripts/`, `patches/` (the name of the other drivers, so `bin/ledger` and `bin/check-delivery` find it) |
@@ -257,11 +258,14 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
    whole file again. Three rejections in a row are the hold `outline-rejected`.
 4. The intent author (code-blind) writes the candidate architecture from the admissible sources,
    the output of `bin/cc-lint.sh --sources PREFIX`. Rules C-B1 and C-B2 are run on the candidate
-   (`bin/cc-lint.sh --barrier PREFIX --candidate`); when it prints no `FAIL C-B1` and no `FAIL C-B2`
-   line the candidate becomes `PREFIX-architecture.md` (that gate still fails, on C-B5: no person has
-   read the text yet, which is step 5). On a failure of C-B1 or C-B2 the coordinator appends a
-   `rejected:<n>` row and a new intent author tries again, three attempts in all (hold
-   `intent-rejected`). A file that a human wrote or approved is kept as it is, and so is an
+   (`bin/cc-lint.sh --barrier PREFIX --candidate`), and in a campaign with a depth format
+   (`barrier.md`, *The depth format*) rule C-B8 too, on the identified lines (`C<n>`, `X<n>`, the
+   `state` lines, `P<n>`: `architecture-outline.md`, *The identified lines*); when it prints no
+   `FAIL C-B1`, `FAIL C-B2` or `FAIL C-B8` line the candidate becomes `PREFIX-architecture.md` (that
+   gate still fails, on C-B5: no person has read the text yet, which is step 5). On a failure of
+   C-B1, C-B2 or C-B8 the coordinator appends a `rejected:<n>` row and a new intent author tries
+   again, three attempts in all (hold `intent-rejected`). A `WARN C-B8` (a legacy campaign, or a
+   text a person wrote) is no failure and gets no `rejected:<n>` row. A file that a human wrote or approved is kept as it is, and so is an
    architecture that has a current row and passes C-B1 and C-B2 (it waits for its review), and one
    that has no row at all because a person edited it: no intent author is started over any of them.
    **Author A is never asked to write the intent.**
@@ -291,6 +295,13 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
    the campaign. When the gate prints other `ROW` lines (a source that needs a `human:` approval),
    report them for the human too. **No agent writes a `human:` row or sets a decision to
    `DECIDED`**, and no agent approves on the strength of a review.
+6. **What the person needs to know of the intent.** At the end of phase 1, print the `WARN C-B9`
+   and `WARN C-B10` lines of `bin/cc-lint.sh --barrier PREFIX` (a component whose lifecycle is not
+   stated, a stateless component, a stateful component with no safety property; a reference that
+   was not supplied). They hold ids and counts only. A person lifts a C-B10 line by placing the
+   reference document under `PREFIX-intent/` with its `human:` row; a C-B9 line, by a source that
+   states the lifecycle or the property. `bin/cc-approve.sh PREFIX intent-unreviewed` prints the
+   C-B8 to C-B10 lines before it asks for the approval.
 
 ## Phase 2 — Code-Blind Formalization (code forbidden, math only)
 
@@ -316,6 +327,77 @@ gate now rejects a `repeat`; §5c). **Say so before spending authors.** The leve
 a stronger model: shrink the campaign with `/cc DIR PREFIX --fresh --dir=<subtree>` (a model for the
 architecture section a pass can hold), or record the size as the reason the stage waits. A model
 that cannot fit is not a defect to retry.
+
+**A campaign of depth format 1** (`bin/cc-lint.sh --state PREFIX` prints `depth-format: 1`) whose
+architecture of record has identified lines (`- C<n> — …`) builds the model in this order, on
+`PREFIX-formal.next/` only, never on a model of record
+(`config/skills/cleanroom-sl/references/model-authoring.md`, *The two layers*):
+
+1. **System session**: `bin/cc-actor.sh start model-author PREFIX --systems` (no outline in its
+   stage); after `collect`, `bin/cc-model-check.sh --depth PREFIX-formal.next --systems` (the build
+   gate of a system layer, alone: the layer as laid has no root module nor `README.md`, so `lake
+   build` and `bin/cc-model-check.sh PREFIX-formal.next` do not apply; `DEPTH-CHECK FAIL` is a gate,
+   its reasons are written into the typed file and staged for the continue) and `bin/cc-lint.sh
+   --depth PREFIX --model PREFIX-formal.next --systems`, in that order.
+2. **Depth loop, on system sessions only**: start `model-author PREFIX --systems` again while the
+   launcher accepts it, and not after the system audit except by the audit route of step 5 (a system
+   session after the contract session throws away the audit and the contracts' work). It refuses
+   (`depth-loop-ended`) once a contract session wrote `PREFIX-formal.next/` after the last system
+   session that laid a layer, when the `progress:` pair is `0 0`, is not
+   smaller than that of the session before, or when `CC_DEPTH_SESSIONS` (default 3) continues of this
+   build were started; it stages `depth-findings.txt` itself. No contract session is repeated to
+   lower a count of forms.
+3. **System audit**: `bin/cc-actor.sh start model-auditor PREFIX --systems` (refused with
+   `typed-file-fail` while the typed file of the layer does not end with `DEPTH-CHECK PASS`). On
+   `Auditor: FAIL`, a continue of step 1 (its body is staged as `audit-findings.txt`).
+4. **Contract session**, once: `bin/cc-actor.sh start model-author PREFIX` (refused with
+   `no-system-audit` before a system audit `PASS`), with the gates above and `bin/cc-lint.sh --depth
+   PREFIX --model PREFIX-formal.next` (C-D0, C-D1, C-D9 are FAIL gates); a continue only for a FAIL.
+5. **Model auditor** (refused with `no-system-audit` on a layer no system auditor passed). When its
+   body is `Auditor: FAIL` with a valid `layer <path> <id> <class>` line, `start model-author PREFIX
+   --systems` is accepted once more, outside the progress test (`audit-route:` in its record), with
+   those lines only, rewritten from their fields and sorted (at most 20); then steps 3 and 4 again.
+   A route session that lays nothing leaves the route open for one more; one that laid a layer, or a
+   second one, closes it (a new FAIL of the auditor on the new layer opens a new one). `collect` of
+   the auditor prints `layer-lines: <n> valid` and each `layer` line it does not read, with why. A
+   FAIL with no valid line opens no route (`no-audit-route` at the system start): a finding about
+   the system layer is answered by `start model-auditor PREFIX` again, one about a contract by the
+   contract session. Then promotion with the debt that
+   remains: keep the output of `bin/cc-lint.sh --depth PREFIX --model PREFIX-formal.next --previous
+   PREFIX-formal` (C-D6, the ratchet, on an update; on a rebuild after `layers-changed` without
+   `--previous`: the record, written against the old identified lines, can no longer be measured, and
+   C-D6 would fail for ever) as `PREFIX-cc7/repro/depth-<12 hex>.txt` (the first digits of `model-sha256`). The `O#` row
+   of the promotion names that depth report and the pairs file and repeats the `excluded:` and
+   `judged:` lines.
+6. **What the person is told.** At the end of phase 2, print the `component` lines, the `DEBT C-D5`
+   lines and the `judged:` line of that depth report, and the path of the pairs file
+   (`PREFIX-cc7/repro/properties-<12 hex>.md`) that row `H8` asks a person to read, and the outcome
+   that accepts it, the `h8-accept:` line of `bin/cc-lint.sh --state PREFIX` (`accepted
+   <systems-sha256> <identified-sha256>`; `--depth` prints the verdict on the `judged:` line, not the
+   digests). No other line of the report is summarized: the absence of debt is not a result.
+
+A model change (`barrier.md`, *Changes to the model*) in such a campaign keeps the system layer of
+record: `start model-author PREFIX --candidate` (and `model-auditor`) exits 1 `layers-changed` when
+the candidate architecture changes an identified line. That transaction fails (step 6); once a
+person approved the new text, it replaces `PREFIX-architecture.md`, and `/cc DIR PREFIX --fresh
+--from=model` rebuilds the model: remove `PREFIX-formal.next/`; `start model-author PREFIX
+--systems` and its loop; `start model-auditor PREFIX --systems` (an audit of the old identified
+lines no longer opens the gate); `start model-author PREFIX --no-model`, which is staged with the
+prelude and the audited system layer, not the model of record; the model auditor; the promotion.
+A system session whose product fails a gate (a FAIL line of the depth report or of its typed file)
+is continued with those lines within `CC_DEPTH_SESSIONS`; `start` refuses with `typed-file-missing`
+until `bin/cc-model-check.sh --depth PREFIX-formal.next --systems` has run. A contract session that
+changed the system layer is not continued (`no-system-audit`): a system session lays it again.
+
+Worst case for one build: 1 + `CC_DEPTH_SESSIONS` system sessions, the system audit, one contract
+session, the auditor, plus the audit-failure continues. A system session that changes nothing leaves
+`count: 1` in `stall-model-author.txt`, so a later unchanged session reaches K = 2 one session
+early. When a `stateful` component shows `no-members` or a large `opaque` count after a build, the
+recommended next run is `/cc DIR PREFIX --fresh --dir=<the subtree of that component>`. A model of
+record with debt is not reopened by the loop. With the depth format, `oracles.model` gains `{"id":
+"depth-typed", "cmd": "bin/cc-model-check.sh --depth PREFIX-formal"}` and `oracles.gates` gains
+`{"id": "depth", "cmd": "bin/cc-lint.sh --depth PREFIX"}`. An architecture without identified lines
+gets the prelude and one contract session; a legacy campaign none of this.
 
 **A stalled model role escalates its route, then forks to the human.** The launcher keeps a
 per-role counter of consecutive same-outcome sessions (the auditor's failing body, an unchanged

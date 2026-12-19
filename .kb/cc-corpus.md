@@ -654,6 +654,55 @@ the skeleton. The barrier log of a Lean session keeps its text byte for
 byte, so the role constant was renamed (`MODEL_ROLES`) but the words "a Lean
 role" in the `not-attested:` note of `R-SANDBOX` were not.
 
+## The depth of a model belongs to a format
+
+Added with `design/more-proofs-4.md`. The forms of a contract (`establishes`,
+`refines`, `writes`, `functional`, `codes`, `opaque`) are computed from the
+prelude `cleanroom-sl/references/prelude/Cleanroom.lean` (`Cleanroom.v`)
+*as read at the skill pin*, never from the working copy, and a rule
+`C-D<n>` belongs to the depth format the pin holds
+(`references/depth-format`, added last, in the commit that holds every file
+it needs). A campaign whose pin has no marker is `legacy` for ever: a newer
+template never changes its verdict. A new prelude appends its digest to
+`PRELUDE_DIGESTS` (the last entry is the template's; the test checks it).
+Three shared blocks, each one text wherever it appears, compared by a
+test: `depth_format` and `depth_layers` in `cc-lint.sh`, `cc-actor.sh` and
+`cc-model-check.sh`; `audit_gate` (the audit gate and the digest of the
+identified lines) in `cc-lint.sh` and `cc-actor.sh`.
+
+The system session never sees the outline: its stage holds the
+architecture and the system layer only, and the system auditor's the same.
+Nothing else reaches it but lines computed from what it already has: the
+FAIL and `DEBT C-D3`/`DEBT C-D4 … no-invariant` lines of `--depth
+--systems` and the `FAIL C-D9` lines of the typed reader (both stop at the
+system layer, Rocq included, and the typed reader takes the project files
+`_RocqProject` and `lakefile.toml` as the system session laid them), the
+system auditor's body, and, by the audit route, `layer <path> <id> <class>`
+lines that the launcher parses from the whole-model auditor's body and
+writes again from their fields, sorted, at most 20, with an `I<n>` only of
+the `IDEALIZATIONS.md` the system session laid (no free text of a session
+that read the outline crosses; a word filter is not a barrier). The depth
+loop is refused once a contract session wrote `.next` after the last system
+session that laid a layer: a reader's line is staged only when every file
+it read was last written by a system session. The depth loop stages no DEBT line about a form or a count, so it
+cannot be satisfied by a change of constructor; a contract session's
+continue gets the lexer's FAIL lines, which may name its own contracts.
+
+The absence of debt is not a result: a model with no `DEBT` line has
+statements that three judges (the system auditor, the person who decides
+`H8`, step 3) still read. Only FAIL lines and C-D0 hold a model.
+
+## The once-per-key exception to MODEL-INPUT
+
+Taken with `design/more-proofs-4.md` §3.8 (the default of its §8, question
+3): a proof that fails is never by itself a reason for `MODEL-INPUT`,
+except once per outline key in the life of a campaign, on a gap document
+that names only member rows and frame lines of one system and carries a
+`**Keys:**` line. The bound is checked before the transaction runs (C-B11
+on the candidate) and again in the evaluation mode (C-C14); the systems
+and the properties cannot move in such a transaction (C-D0, C-D6). Never
+widen it to a second ruling on a key, nor to a document without the line.
+
 ## A new edition
 
 A new revision of CC or CEM is a new manifest row set, a new denominator

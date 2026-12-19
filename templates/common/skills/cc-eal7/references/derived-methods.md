@@ -69,11 +69,18 @@ Procedure:
   2. Re-run `lake build` on the model and `#print axioms` on the cited theorems;
      for an ACSL description, re-run its WP recipe.
   3. Check that the notation has a defined semantics (Lean 4 or Rocq, ACSL), not prose
-     shaped like a formula.
+     shaped like a formula. In a model of the depth format an `opaque` contract is
+     prose shaped like a formula: a TSFI whose only formal description is the
+     `opaque` contract of a key of its `keys:` cell fails, **unless** it has an ACSL
+     contract in the overlay cited by a catalogue row; while some TSFI line has no
+     `keys:` cell, any such `opaque` contract in the boundary fails it. A `codes`
+     contract describes the results only, and the record says so.
 PASS: every TSFI has a formal description that builds (or is proved) with only
   the allowed axioms.
-FAIL: a TSFI is described only in prose or semiformally, or its formal
-  description does not build or rests on an axiom that is not allowed.
+FAIL: a TSFI is described only in prose or semiformally, or only by an `opaque`
+  contract (above), or its formal description does not build or rests on an axiom
+  that is not allowed; or `bin/cc-lint.sh --depth PREFIX` prints a FAIL (the oracle
+  is absent).
 INCONCLUSIVE: the functional specification or the formal presentation is absent.
 Plane: MODEL, or PROOF for a TSFI described by an ACSL contract; never EXEC or CONFIG.
 
@@ -336,10 +343,17 @@ Procedure:
      with their definitions and theorems.
   2. Re-run `lake build` and `#print axioms` on the theorems of each.
   3. Check that the explanatory text agrees with the formal objects.
+  4. In a model of the depth format, the design document names for each subsystem
+     the `C<n>` lines it corresponds to; read the depth report (`bin/cc-lint.sh
+     --depth PREFIX`). The floor is necessary, not sufficient: still read what the
+     members say, with the `shape` lines.
 PASS: every subsystem is specified formally, builds with only the allowed axioms,
   and the text agrees.
 FAIL: a subsystem has no formal specification, or it does not build, or rests on
-  an axiom that is not allowed.
+  an axiom that is not allowed; or one of its components inside the boundary has a
+  `DEBT C-D4` line (`no-invariant`, `no-members`, `no-functional`) or a `DEBT C-D5`
+  line (`unspecified`, `no-safety`); or `bin/cc-lint.sh --depth PREFIX` prints a
+  FAIL (the oracle is absent).
 INCONCLUSIVE: the design or the formal specification is absent.
 Plane: MODEL; never EXEC or CONFIG.
 
@@ -371,7 +385,10 @@ Procedure:
   2. Re-run `lake build` and `#print axioms` on each.
   3. Check that the theorem states refinement in both senses the element asks
      for: correct (no behaviour the TSFI does not allow) and complete (all the
-     behaviour it requires).
+     behaviour it requires). The prelude's theorems (`call_preserves`,
+     `init_reachable`, `steps_reachable`) and a member contract are not refinement
+     theorems: `call_preserves` is conditional on `[def]` contracts and gives one
+     sense only.
 PASS: every TSFI has a refinement theorem that builds with only the allowed
   axioms and states both senses.
 FAIL: a theorem is missing, does not build, rests on an axiom that is not

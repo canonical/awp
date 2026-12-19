@@ -13,8 +13,9 @@
 # Lint modes (exit 0 pass, WARN/INFO allowed; 1 violations; 2 usage or format error):
 #   bin/cc-lint.sh [--phase R|E] PREFIX-cc7                  an evaluation directory  C-C0..C-C19
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
-#   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B7
-#   bin/cc-lint.sh --overlay DIR [--model DIR]               the overlay ledgers      C-V0..C-V8
+#   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
+#   bin/cc-lint.sh --overlay DIR [--model DIR [--frame]]     the overlay ledgers      C-V0..C-V9
+#     (C-V8 and C-V9 read the campaign of an overlay named PREFIX-acsl only)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -25,6 +26,9 @@
 #                                                            the barrier log of one actor
 #   bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]
 #                                                            the head of AUDIT.md
+#   bin/cc-lint.sh --depth PREFIX [--model DIR] [--previous DIR] [--systems]
+#                                                            the depth report of the model C-D0..C-D8
+#                                                            (design/more-proofs-4.md §3.5)
 #   bin/cc-lint.sh --model-names DIR                         the [thm] and idealization names of a
 #                                                            Rocq model, for bin/cc-model-check.sh
 #
@@ -43,16 +47,25 @@
 #   C-C14 GAPS.tsv and gap documents     C-C15 closure (phase E)
 #   C-C16 SOFT-RESIDUAL.md (phase E)     C-C17 DECISIONS.md
 #   C-C18 traceability matrix (phase E)  C-C19 cb-monitor-review.md (phase E)
+#   C-C20 the depth report pasted in READINESS.md §5 and ETR.md §5.2
+#   C-C21 a MODEL discharge names a proved property (phase E)
+#   C-C22 a PASS the derived method calls a FAIL (ADV_TDS.6.8C, ADV_FSP.6.2C; WARN)
 #   C-O0  outline shape (precondition)   C-O1  four fields     C-O2  oddities
 #   C-O3  function list                  C-O4  no math         C-O5  counts (INFO)
 #   C-B0  barrier files (precondition)   C-B1  six sections    C-B2  no function named
 #   C-B3  current rows   C-B4  outline approval   C-B5  architecture origin, and a
 #         human:<name> row for its current digest               C-B6  sources
 #   C-B7  no breach and no open incident
+#   C-B8  the identified lines of the intent (FAIL on an intent author's
+#         candidate of a campaign with a depth format; WARN otherwise)
+#   C-B9  a component without a lifecycle or a safety property (WARN)
+#   C-B10 a reference not supplied or not a source (WARN)
+#   C-B11 a candidate for a gap document with a **Keys:** line (--candidate)
 #   C-V0  ledgers present (precondition) C-V1  vocabulary and modules   C-V2  grade caps
 #   C-V3  trust ids      C-V4  evidence  C-V5  done
 #   C-V6  coverage of the model's graded properties (with --model)
 #   C-V7  verdicts.tsv names catalogue rows    C-V8  the profile toe.json follows the overlay
+#   C-V9  members and the frame (with --model, a model of the depth format): WARN, FAIL with --frame
 #
 # --barrier-log fails closed (barrier.md, *The record*): a shell command is
 # accepted only in one of a few exact shapes (any other is a breach), the code
@@ -243,6 +256,24 @@ def section_text(text, start):
             return "\n".join(out)
     return None
 
+def section_raw(text, start):
+    """section_text, with its fenced code blocks kept (the headings are read
+    as a reader sees them: md_visible keeps the line breaks)."""
+    vis, raw = md_visible(text).split("\n"), text.split("\n")
+    if len(vis) != len(raw):
+        return None
+    for i, l in enumerate(vis):
+        if l.startswith(start):
+            level = len(l) - len(l.lstrip("#"))
+            out = []
+            for j in range(i + 1, len(vis)):
+                mm = re.match(r"(#{1,6}) ", vis[j])
+                if mm and len(mm.group(1)) <= level:
+                    break
+                out.append(raw[j])
+            return "\n".join(out)
+    return None
+
 def whole_word(word, text, flags=0):
     return re.search(r"(?<![A-Za-z0-9_])" + re.escape(word) + r"(?![A-Za-z0-9_])", text, flags)
 
@@ -253,6 +284,148 @@ def id_in(ident, text):
 def git(cwd, *args):
     return subprocess.run(["git", "--no-optional-locks", "-C", cwd, *args],
                           capture_output=True)
+
+# --- depth_format: the same text in bin/cc-lint.sh, bin/cc-actor.sh and
+# bin/cc-model-check.sh (design/more-proofs-4.md §3.1;
+# tests/test_depth.py test_depth_format_one_text compares the three copies). The depth format
+# of a campaign: at the top of a git work tree that is not shallow, the
+# integer of the marker file in the skill pin (the oldest commit that holds
+# the skill), and `legacy` when the pin has no marker or there is no pin; in
+# a shallow clone or outside a repository, `depth_format` of
+# PREFIX-cc7/toe.json when it is an integer, and `legacy` otherwise. Run from
+# the project root.
+DEPTH_SKILL = "config/skills/cleanroom-sl/SKILL.md"
+DEPTH_MARKER = "config/skills/cleanroom-sl/references/depth-format"
+
+def depth_format(prefix):
+    """(format, reason): format is a positive integer or "legacy"."""
+    def run(*args):
+        try:
+            r = subprocess.run(["git", "--no-replace-objects", "--no-optional-locks", *args],
+                               capture_output=True, stdin=subprocess.DEVNULL)
+        except OSError:
+            return None
+        return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else None
+    top = run("rev-parse", "--show-toplevel")
+    where = None
+    if top is None or os.path.realpath(top) != os.path.realpath("."):
+        where = "no repository"
+    elif run("rev-parse", "--is-shallow-repository") != "false":
+        where = "shallow repository"
+    if where is None:
+        log = run("log", "--diff-filter=A", "--format=%H", "--", DEPTH_SKILL)
+        pins = [x for x in (log or "").split("\n") if x.strip()]
+        if not pins:
+            return "legacy", "no skill pin"
+        text = run("show", f"{pins[-1]}:{DEPTH_MARKER}")
+        if text is None:
+            return "legacy", f"pin {pins[-1][:12]} has no depth-format"
+        if not re.fullmatch(r"[1-9][0-9]{0,3}", text):
+            return "legacy", f"pin {pins[-1][:12]} has a depth-format that is not a positive integer"
+        return int(text), f"pin {pins[-1][:12]}"
+    try:
+        with open(f"{prefix}-cc7/toe.json", encoding="utf-8") as f:
+            v = json.load(f).get("depth_format")
+    except (OSError, ValueError, AttributeError):
+        v = None
+    if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
+        return v, f"toe.json; {where}"
+    return "legacy", where
+# --- end of depth_format
+
+# --- depth_layers: the same text in bin/cc-lint.sh, bin/cc-actor.sh and
+# bin/cc-model-check.sh (tests/test_depth.py test_depth_layers_one_text
+# compares the three copies). The layers of a model of depth format 1
+# (design/more-proofs-4.md §3.4): the **system layer** is the prelude,
+# PROPERTIES.tsv and every source file except the root file (Lean
+# `<Root>.lean`), the contract files (`<Root>/Contracts/`, Rocq
+# `theories/Contracts/` and `theories/Contracts.v`) and the oddities module
+# (`<Root>/Oddities.lean`, `theories/Oddities.v`); the **contract layer** is
+# the rest. A digest is that of barrier.md (the sha256 of the `sha256sum`
+# listing of the files, paths sorted under LC_ALL=C, without .lake/, the
+# top-level AUDIT.md and, in a Rocq model, the build products of a source).
+DL_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
+
+def dl_language(model):
+    """`rocq` when the model holds _RocqProject, else `lean`."""
+    return "rocq" if os.path.isfile(os.path.join(model, "_RocqProject")) else "lean"
+
+def dl_prelude(model):
+    """The path of the prelude in a model, relative to it."""
+    return "theories/Cleanroom.v" if dl_language(model) == "rocq" else "Cleanroom.lean"
+
+def dl_files(model):
+    """The files of a model that its digest covers, sorted."""
+    rocq = dl_language(model) == "rocq"
+    rels = []
+    for root, dirs, files in os.walk(model):
+        dirs[:] = [x for x in dirs if x != ".lake"]
+        names = set(files)
+        for n in files:
+            p = os.path.join(root, n)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            m = DL_PRODUCT.match(n)
+            if rocq and (n.endswith(".cache") or (m and f"{m.group('a') or m.group('b')}.v" in names)):
+                continue
+            rel = os.path.relpath(p, model)
+            if rel != "AUDIT.md":
+                rels.append(rel)
+    return sorted(rels, key=lambda s: s.encode("utf-8", "surrogateescape"))
+
+def dl_digest(model, rels):
+    import hashlib
+    lines = []
+    for r in rels:
+        h = hashlib.sha256()
+        with open(os.path.join(model, r), "rb") as f:
+            h.update(f.read())
+        lines.append(f"{h.hexdigest()}  {r}\n")
+    return hashlib.sha256("".join(lines).encode("utf-8", "surrogateescape")).hexdigest()
+
+def dl_roots(model):
+    """The roots of a Lean model: its top-level .lean files other than the
+    prelude, and its top-level directories (but .lake) that hold one; a
+    system session's product has the directory and no root file."""
+    out = set()
+    for n in os.listdir(model):
+        p = os.path.join(model, n)
+        if n.endswith(".lean") and n != "Cleanroom.lean" and os.path.isfile(p):
+            out.add(n[:-5])
+        elif os.path.isdir(p) and n != ".lake" and not os.path.islink(p) and \
+                any(f.endswith(".lean") for _, _, fs in os.walk(p) for f in fs):
+            out.add(n)
+    return sorted(out)
+
+def dl_contract_file(model, rel):
+    """True for a file of the contract layer."""
+    if dl_language(model) == "rocq":
+        return rel in ("theories/Contracts.v", "theories/Oddities.v") or rel.startswith("theories/Contracts/")
+    for r in dl_roots(model):
+        if rel in (f"{r}.lean", f"{r}/Oddities.lean") or rel.startswith(f"{r}/Contracts/"):
+            return True
+    return False
+
+def dl_system_layer(model):
+    """The files of the system layer, sorted."""
+    src = ".v" if dl_language(model) == "rocq" else ".lean"
+    return [r for r in dl_files(model)
+            if r == "PROPERTIES.tsv" or (r.endswith(src) and not dl_contract_file(model, r))]
+
+def dl_model_digest(model):
+    return dl_digest(model, dl_files(model))
+
+def dl_systems_digest(model):
+    return dl_digest(model, dl_system_layer(model))
+
+def dl_typed_name(model, systems):
+    """The name of the typed file of a model under repro/ (review 3, finding
+    11): `depth-typed-<12 hex>.txt` by the model's digest; a run with
+    --systems on a model that holds a file of the contract layer writes
+    `depth-typed-<12 hex>-systems.txt`, so the two runs never share a file."""
+    tail = "-systems" if systems and any(dl_contract_file(model, r) for r in dl_files(model)) else ""
+    return f"depth-typed-{dl_model_digest(model)[:12]}{tail}.txt"
+# --- end of depth_layers
 
 class Report:
     def __init__(self):
@@ -679,6 +852,181 @@ def lint_outline(path, functions=None, exclude=None, rep=None):
 # --------------------------------------------------------------------------
 # the barrier gate (C-B0..C-B7)
 
+# --------------------------------------------------------------------------
+# the identified lines of the intent (design/more-proofs-4.md §3.2; their
+# home is cleanroom-sl/references/architecture-outline.md)
+
+DASH = " \u2014 "
+C_LINE = re.compile(r"- C([1-9]\d*) \u2014 (\S[^:]*?): (\S.*)")
+X_LINE = re.compile(r"- X([1-9]\d*) \u2014 C([1-9]\d*) \u2014 (\S[^:]*?): (\S.*?); reference: (\S.*)")
+S_LINE = re.compile(r"- C([1-9]\d*) \u2014 state: (\S.*)")
+P_LINE = re.compile(r"- P([1-9]\d*) \u2014 C([1-9]\d*) \u2014 (safety|liveness) \u2014 (\S[^:]*?): (\S.*)")
+ID_START = re.compile(r"\s*[-*+]\s+\**`?([CXP])(\d+)\b")
+
+class Intent:
+    """The identified lines of an architecture text: components C<n>,
+    references X<n>, state lines, properties P<n>; the problems of rule C-B8
+    (malformed, duplicate, unresolved, missing); class and kind."""
+    def __init__(self, text):
+        self.components, self.refs, self.states, self.props = {}, {}, {}, {}
+        self.problems = []
+        self.identified = 0
+        dup = set()
+        for si, head in ((2, "3"), (4, "5"), (5, "6")):
+            body = section_text(text, ARCH_SECTIONS[si]) or ""
+            for l in body.split("\n"):
+                m0 = ID_START.match(l)
+                if not m0:
+                    continue
+                self.identified += 1
+                line = l.rstrip()
+                kind = m0.group(1)
+                if head == "3" and kind == "C" and (m := C_LINE.fullmatch(line)) and \
+                        not m.group(2).startswith("state"):
+                    self.add(self.components, int(m.group(1)), (m.group(2), m.group(3)), "C", dup)
+                elif head == "3" and kind == "X" and (m := X_LINE.fullmatch(line)):
+                    self.add(self.refs, int(m.group(1)), (int(m.group(2)), m.group(3), m.group(4), m.group(5)),
+                             "X", dup)
+                elif head == "5" and kind == "C" and (m := S_LINE.fullmatch(line)):
+                    self.add(self.states, int(m.group(1)), m.group(2), "state line of C", dup)
+                elif head == "6" and kind == "P" and (m := P_LINE.fullmatch(line)):
+                    self.add(self.props, int(m.group(1)), (int(m.group(2)), m.group(3), m.group(4), m.group(5)),
+                             "P", dup)
+                else:
+                    self.problems.append(f"section {head}: a line that is not a well-formed identified line of "
+                                         f"that section: {plain(line, 80)!r}")
+        for n, (cm, *_r) in sorted(self.refs.items()):
+            if cm not in self.components:
+                self.problems.append(f"X{n} names C{cm}, which no component line of section 3 declares")
+        for n in sorted(self.states):
+            if n not in self.components:
+                self.problems.append(f"the state line of C{n} names no component of section 3")
+        for n in sorted(self.components):
+            if n not in self.states:
+                self.problems.append(f"C{n} has no state line in section 5")
+        for n, (cm, kind, *_r) in sorted(self.props.items()):
+            if cm not in self.components:
+                self.problems.append(f"P{n} names C{cm}, which no component line of section 3 declares")
+        if self.identified and not self.props:
+            self.problems.append("section 6 has no P<n> line")
+    def add(self, table, n, value, what, dup):
+        if n in table:
+            if (what, n) not in dup:
+                dup.add((what, n))
+                self.problems.append(f"{what}{n} is declared twice" if what != "state line of C"
+                                     else f"C{n} has two state lines")
+            return
+        table[n] = value
+    def klass(self, n):
+        """stateful, stateless (`none`) or unspecified (`Not stated`)."""
+        v = self.states.get(n)
+        if v is None or v.strip() == UNSOURCED:
+            return "unspecified"
+        return "stateless" if v.strip() == "none" else "stateful"
+    def safety(self, n):
+        return [p for p, (cm, kind, *_r) in sorted(self.props.items()) if cm == n and kind == "safety"]
+
+def source_paths(c):
+    """The paths of the current output of --sources (C-B10)."""
+    out = set()
+    for l in sources_text(c).split("\n"):
+        m = re.match(r"^[0-9a-f]{64}  (.+)$", l)
+        if m:
+            out.add(m.group(1))
+    return out
+
+def intent_rules(c, arch_p, rows, dig, candidate, rep):
+    """C-B8 to C-B10. C-B8 fails exactly when the campaign has a depth
+    format, the candidate PREFIX-architecture.next.md exists and is the text
+    checked, and its current text row names an intent author; otherwise it
+    warns (a legacy text, or a person's)."""
+    it = Intent(read(arch_p))
+    fmt, _ = depth_format(c.prefix)
+    texts = [r for r in rows if r["file"] == "architecture" and r["sha256"] == dig and r["approved_by"] == "-"]
+    strict = fmt != "legacy" and candidate and arch_p == f"{c.prefix}-architecture.next.md" and \
+        bool(texts) and re.fullmatch(r"intent-author-\d+", texts[-1]["actor"]) is not None
+    probs = list(it.problems)
+    if not it.identified:
+        probs = ["no identified line (C<n>, X<n>, P<n>)"]
+    for p in probs:
+        if strict:
+            rep.fail("C-B8", f"{arch_p}: {p}")
+        else:
+            rep.warn("C-B8", f"{arch_p}: legacy text: {p}")
+            if not it.identified:
+                break
+    for n in sorted(it.components):
+        k = it.klass(n)
+        if k == "unspecified" and n in it.states:
+            rep.warn("C-B9", f"C{n} ({it.components[n][0]}): its state is '{UNSOURCED}'")
+        elif k == "stateless":
+            rep.warn("C-B9", f"C{n} ({it.components[n][0]}): its state is none (stateless)")
+        elif k == "stateful" and not it.safety(n):
+            rep.warn("C-B9", f"C{n} ({it.components[n][0]}): stateful, and no safety property P<n> names it")
+    have = None
+    for n, (cm, name, use, ref) in sorted(it.refs.items()):
+        if ref.strip() == "not supplied":
+            rep.warn("C-B10", f"X{n} ({name}): reference: not supplied")
+            continue
+        have = source_paths(c) if have is None else have
+        path = ref.strip().strip("`")
+        path = path[len("sources/"):] if path.startswith("sources/") else path
+        if path not in have:
+            rep.warn("C-B10", f"X{n} ({name}): the reference {plain(ref, 60)!r} is not in the current source list "
+                              "(bin/cc-lint.sh --sources)")
+    return it
+
+def gap_keys(path):
+    """The keys of the `**Keys:**` line of a gap document, or None."""
+    m = re.search(r"(?m)^\*\*Keys:\*\*[ \t]*(.*)$", read(path))
+    return m.group(1).split() if m else None
+
+def keyed_gaps(c):
+    """[(gap id, keys, ruled MODEL-INPUT, open and addressed to cleanroom-sl)]
+    of the gap documents that carry a `**Keys:**` line."""
+    out = []
+    gdir = f"{c.cc7}/gaps"
+    if not os.path.isdir(gdir):
+        return out
+    _, dall = decisions(f"{c.cc7}/DECISIONS.md")
+    for n in lc_sorted(os.listdir(gdir)):
+        if not n.endswith(".md"):
+            continue
+        keys = gap_keys(os.path.join(gdir, n))
+        if keys is None:
+            continue
+        gid = n[:-3]
+        d = gap_doc(os.path.join(gdir, n))
+        ruled = any(r["_cells"][0].startswith("L") and id_in(gid, r.get("Decision", ""))
+                    and r.get("By") == "MODEL-INPUT" for r in dall)
+        out.append((gid, keys, ruled, d.get("Status") == "OPEN" and d.get("Addressed to") == "cleanroom-sl"))
+    return out
+
+def keys_rule(c, outline_p, rep):
+    """C-B11 (design/more-proofs-4.md §3.8): a candidate made for an open gap
+    document with a `**Keys:**` line changes exactly those entries, and no key
+    of the line is in the line of an earlier document ruled MODEL-INPUT."""
+    gaps = keyed_gaps(c)
+    current = [g for g in gaps if g[3]]
+    if not current:
+        return
+    for gid, keys, _, _ in current:
+        for k in keys:
+            for gid2, keys2, ruled2, _ in gaps:
+                if gid2 != gid and ruled2 and k in keys2:
+                    rep.fail("C-B11", f"gaps/{gid}.md: the key {k} was already ruled MODEL-INPUT once "
+                                      f"(gaps/{gid2}.md): a second failure is ruled as before the exception")
+    want = sorted({k for _, keys, _, _ in current for k in keys})
+    try:
+        a = json.loads(read(c.outline)).get("fun", {})
+        b = json.loads(read(outline_p)).get("fun", {})
+    except (OSError, ValueError, AttributeError):
+        return
+    changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+    if changed != want:
+        rep.fail("C-B11", f"{outline_p}: the entries that differ from {c.outline} ({' '.join(changed) or 'none'}) "
+                          f"are not the **Keys:** line ({' '.join(want)})")
+
 def barrier_gate(c, candidate=False, rep=None, quiet_info=False):
     """Run C-B0..C-B7; return (report, offers) where offers are ROW lines."""
     rep = rep or Report()
@@ -737,6 +1085,11 @@ def barrier_gate(c, candidate=False, rep=None, quiet_info=False):
                 break
     dig = {"outline": digest(outline_p), "architecture": digest(arch_p)}
     cur = {k: current_rows(rows, k, dig[k]) for k in dig}
+    # C-B8 to C-B10, the identified lines of the intent
+    intent_rules(c, arch_p, rows, dig["architecture"], candidate, rep)
+    # C-B11, the once-per-key exception to the MODEL-INPUT rule
+    if candidate:
+        keys_rule(c, outline_p, rep)
     offers = []
     human_only = True
     unreviewed = False
@@ -1006,6 +1359,15 @@ def read_audit(path):
         rest = rest[1:]
     return head, rest
 
+def launch_record_of(path):
+    """The `key: value` lines of a file, the first of each key."""
+    rec = {}
+    for l in read(path).split("\n"):
+        m = re.match(r"^([a-z0-9-]+): (.*)$", l)
+        if m:
+            rec.setdefault(m.group(1), m.group(2).strip())
+    return rec
+
 def launch_record(c, actor):
     """The lines of PREFIX-cc7/repro/launch-<actor>.txt, the first of each key."""
     rec = {}
@@ -1181,6 +1543,18 @@ def audit(c, model=None, actors=None, previous=None, rebuilt=False, emit=True):
             if rec.get(k) != head[k]:
                 mism.append(f"mismatch {k}: the launch record of {a} names {rec.get(k) or 'none'}, "
                             f"not {head[k]}")
+    # A model of depth format 1 is promoted on a system layer a collected
+    # system session laid and a system auditor passed (review 3, finding 7):
+    # the head names the model's actors, and these are checked with them.
+    if depth_format(c.prefix)[0] != "legacy" and os.path.isfile(os.path.join(model, dl_prelude(model))) \
+            and os.path.isfile(c.architecture) and Intent(read(c.architecture)).components:
+        sdig = dl_systems_digest(model)
+        auds = system_audits(c, sdig)
+        if system_session_of(c, sdig) is None:
+            mism.append(f"mismatch system layer {sdig[:12]}: not one a collected system session laid")
+        elif not auds or ag_problems(auds[-1][1], model):
+            mism.append(f"mismatch system layer {sdig[:12]}: no collected system auditor passed it against "
+                        "the identified lines of the architecture")
     lines = [f"{k}: {head[k]}" for k in HEAD_KEYS]
     bad = head["barrier"] == "NOT-HELD" or head["prompts"] == "DIVERGED" or mism
     return lines, mism, 1 if bad else 0
@@ -1233,7 +1607,9 @@ CAP_COMPONENTS = {
 }
 CAP_RESIDUAL = {"H2": "R-INTENT", "R-CLEANROOM": "R-CLEANROOM", "R-SANDBOX": "R-SANDBOX",
                 "R-USERFILES": "R-USERFILES", "R-STAGE": "R-STAGE",
-                "R-CORPUS": "R-CORPUS", "R-SITE": "R-SITE"}
+                "R-CORPUS": "R-CORPUS", "R-SITE": "R-SITE", "R-DEPTH": "R-DEPTH", "H8": "R-STATEMENT"}
+# The components of the depth caps are computed (design/more-proofs-4.md §3.9).
+H8_COMPONENTS = ["ADV_SPM.1", "ADV_TDS.6"]
 # The caps a launch record activates, in the order the head prints them.
 RECORD_CAPS = ("R-USERFILES", "R-STAGE")
 
@@ -1434,7 +1810,260 @@ def decision_state(c, cc7=None, arch_human=None):
     if "CC2022-P2" in (toe.get("corpus_missing") or []):
         caps["R-CORPUS"] = CAP_COMPONENTS["R-CORPUS"]
     caps["R-SITE"] = CAP_COMPONENTS["R-SITE"]
+    # R-DEPTH and H8 (design/more-proofs-4.md §3.9): computed from the depth
+    # report of the model of record; no component verdict changes otherwise.
+    rd = record_depth(c)
+    if rd is not None:
+        if rd["comps"]:
+            caps["R-DEPTH"] = rd["comps"]
+        if rd["state"] != "legacy" and rd["h8"] != "accepted":
+            caps["H8"] = H8_COMPONENTS
+            if rd["h8"] == "stale":
+                stale.append("H8")
     return caps, stale, rows
+
+_RECORD_DEPTH = {}
+
+def depth_block(text):
+    """The lines of the ```depth block of a section, or None."""
+    m = re.search(r"(?ms)^```depth[ \t]*\n(.*?)^```", text)
+    return None if m is None else [l for l in m.group(1).split("\n") if l.strip()]
+
+def depth_block_norm(lines):
+    """The lines C-C20 compares: the reason of the `depth:` line is where the
+    report was computed (a pin, no repository), and is left out."""
+    return [re.sub(r"^depth: (\S+) \(.*\)$", r"depth: \1", l) for l in lines if l.strip()]
+
+def spm_problems(c, theorem):
+    """C-C21: a MODEL discharge names, for a model that is not legacy, the
+    theorem of a PROPERTIES.tsv row of grade thm that is neither trivial nor
+    foreign."""
+    rd = record_depth(c)
+    if rd is None or rd["state"] == "legacy":
+        return []
+    rows, _ = properties(c.model_dir())
+    for r in rows or []:
+        if r["theorem"] != "-" and same_name(r["theorem"], theorem):
+            if r["grade"] != "thm":
+                return [f"spm_theorem {theorem} is the theorem of {r['property']}, graded {r['grade']}"]
+            if any(re.match(rf"^DEBT C-D3 {r['property']} (trivial|foreign)$", l) for l in rd["debt"]):
+                return [f"spm_theorem {theorem} is the theorem of {r['property']}, marked trivial or foreign"]
+            return []
+    return [f"spm_theorem {theorem!r} is no theorem of {c.model_dir()}/PROPERTIES.tsv (a count, excludes or "
+            "non-vacuity theorem is not a property)"]
+
+def pass_problems(c, rd, wu):
+    """C-C22: why the derived method of ADV_TDS.6.8C or ADV_FSP.6.2C calls a
+    PASS of that row a FAIL, from the depth report of the model of record."""
+    if not (wu.startswith("ADV_TDS.6.8C") or wu.startswith("ADV_FSP.6.2C")):
+        return []
+    if rd["state"] == "failed":
+        return [f"bin/cc-lint.sh --depth prints a FAIL ({(rd['fails'] or ['not measured'])[0]}): the oracle is absent"]
+    out = []
+    if wu.startswith("ADV_TDS.6.8C"):
+        for l in rd["debt"]:
+            m = re.match(r"^DEBT C-D[45] C(\d+) ", l)
+            if m and int(m.group(1)) in rd["inside"]:
+                out.append(f"'{l}' (a component inside the boundary has no formal specification; "
+                           "derived-methods.md, ADV_TDS.6.8C)")
+    else:
+        homes, keyed = tsfi_keys(c)
+        opaque = {k for ks in rd["opaque"].values() for k in ks}
+        for tid, ks in sorted(keyed.items()):
+            for k in ks:
+                if k in opaque:
+                    out.append(f"the TSFI {tid} is described by the opaque contract of {k} only "
+                               "(derived-methods.md, ADV_FSP.6.2C)")
+        if len(keyed) < len(homes) and opaque:
+            out.append(f"{len(homes) - len(keyed)} TSFI lines have no keys: cell and {len(opaque)} opaque "
+                       "contracts are inside the boundary (derived-methods.md, ADV_FSP.6.2C)")
+    return out
+
+def tsfi_keys(c):
+    """([TSFI ids], {TSFI id: [keys]}) of the home lines of
+    evidence/ADV/ADV_FSP.md and their `keys:` cells."""
+    fsp = f"{c.cc7}/evidence/ADV/ADV_FSP.md"
+    text = read(fsp) if os.path.isfile(fsp) else ""
+    homes, keyed = [], {}
+    for tid, rest in re.findall(r"(?m)^- TSFI (\S+) \u2014 (.*)$", text):
+        homes.append(tid)
+        m = re.match(r"^keys: ([^\u2014]*?) \u2014", rest)
+        if m:
+            keyed[tid] = m.group(1).split()
+    return homes, keyed
+
+def sfr_citations(c, matrix_only=False):
+    """{P<n> or X<n>} cited (as a whole word) by an SFR home line of
+    evidence/ASE/ST.md; with matrix_only, by an SFR the traceability matrix
+    names."""
+    st = f"{c.cc7}/evidence/ASE/ST.md"
+    text = read(st) if os.path.isfile(st) else ""
+    named = None
+    if matrix_only:
+        mp = f"{c.cc7}/traceability-matrix.tsv"
+        named = set()
+        if os.path.isfile(mp):
+            _, rows = tsv(mp)
+            named = {r[0] for r in rows if r}
+    out = set()
+    for sid, rest in re.findall(r"(?m)^- SFR (\S+) \u2014 (.*)$", text):
+        if named is None or sid in named:
+            out |= set(re.findall(r"(?<![\w-])([PX][1-9]\d*)(?![\w-])", rest))
+    return out
+
+def uncovered_line(c):
+    """The line of ETR §3 (C-C20): the P<n> and X<n> of the architecture of
+    record that no SFR home line cites; None for a text without identified
+    lines."""
+    it = Intent(read(c.architecture)) if os.path.isfile(c.architecture) else Intent("")
+    if not it.components:
+        return None
+    ids = [f"P{n}" for n in sorted(it.props)] + [f"X{n}" for n in sorted(it.refs)]
+    cited = sfr_citations(c)
+    left = [i for i in ids if i not in cited]
+    return f"Not covered by an SFR: {' '.join(left) if left else 'none'}"
+
+def rdepth_text(c, rd):
+    """The computed text of the R-DEPTH residual (design/more-proofs-4.md
+    §3.9): its parts, each of which the line in SOFT-RESIDUAL.md §D holds
+    verbatim (C-C16)."""
+    if rd["state"] == "legacy":
+        return ["legacy: depth not measured"]
+    if rd["state"] == "failed":
+        return ["not measured: the depth report fails"]
+    parts = []
+    inside = rd["inside"]
+    unproved = [l.split()[2] for l in rd["debt"] if l.startswith("DEBT C-D3 ")
+                and rd["props"].get(l.split()[2], (None, None))[0] in inside
+                and rd["props"].get(l.split()[2], (None, None))[1] == "safety"]
+    # The two sets are always said, `-` when empty (review 1, finding 11).
+    cited = sfr_citations(c, matrix_only=True) if unproved else set()
+    a_ = [x for x in unproved if x in cited]
+    b_ = [x for x in unproved if x not in cited]
+    parts.append(f"safety not proved: cited by an SFR of the matrix {' '.join(a_) or '-'}; "
+                 f"cited by none {' '.join(b_) or '-'}")
+    live = [p for p, (cm, kind) in sorted(rd["props"].items(), key=lambda x: int(x[0][1:])) if kind == "liveness"]
+    if live:
+        parts.append(f"liveness, which the method does not prove: {' '.join(live)}")
+    floor = [l for l in rd["debt"] if re.match(r"^DEBT C-D[45] C(\d+) ", l)
+             and int(re.match(r"^DEBT C-D[45] C(\d+) ", l).group(1)) in inside]
+    if floor:
+        parts.append(", ".join(floor))
+    opaque = sorted({k for ks in rd["opaque"].values() for k in ks})
+    if opaque:
+        homes, keyed = tsfi_keys(c)
+        under = {k for ks in keyed.values() for k in ks}
+        parts.append(f"opaque {len(opaque)} in the boundary, {sum(1 for k in opaque if k in under)} under a "
+                     f"keys: cell, {len(homes) - len(keyed)} TSFI lines without a keys: cell")
+    codes = [l for l in rd["debt"] if re.match(r"^DEBT C-D8 C(\d+) ", l)
+             and int(re.match(r"^DEBT C-D8 C(\d+) ", l).group(1)) in inside]
+    if codes:
+        parts.append(", ".join(codes))
+    return parts
+
+def rstatement_text(c):
+    """The computed text of the R-STATEMENT residual (design/more-proofs-4.md
+    §3.6, §3.9; review 2, finding 9): its parts, each of which the line in
+    SOFT-RESIDUAL.md §D holds verbatim (C-C16). A `rejected` outcome of H8
+    names its properties; an accepted digest of another layer is stale."""
+    rd = record_depth(c)
+    state = rd["h8"] if rd is not None else "PENDING"
+    if state == "rejected":
+        rows, _ = decisions(f"{c.cc7}/DECISIONS.md")
+        ids = re.findall(r"\bP[1-9]\d*\b", (rows.get("H8") or {}).get("Outcome", ""))
+        return [f"rejected: {' '.join(ids) or '-'}"]
+    if state == "stale":
+        return ["stale: H8 accepted another system layer"]
+    return ["no person accepted the statements"]
+
+def record_depth(c):
+    """The depth of the model of record, read from its depth report: None
+    without a model; else {state: legacy | measured | failed, lines, comps
+    (the components R-DEPTH caps), inside, debt, h8, ...}. Computed once. A
+    report that fails or cannot be computed keeps the widest caps of a
+    measured model (review 1, finding 6)."""
+    model = c.model_dir()
+    key = (c.prefix, model)
+    if key in _RECORD_DEPTH:
+        return _RECORD_DEPTH[key]
+    out = None
+    if os.path.isdir(model):
+        lines = depth_report(c, model)
+        out = {"lines": lines, "comps": [], "inside": set(), "debt": [], "h8": "PENDING", "fails": [],
+               "props": {}, "opaque": {}, "state": depth_state(lines)}
+        if out["state"] == "legacy":
+            out["comps"] = ["ADV_TDS.6"]
+        elif out["state"] == "failed":
+            out["fails"] = [l for l in lines if l.startswith("FAIL ")]
+            out["comps"] = ["ADV_SPM.1", "ADV_FSP.6", "ADV_TDS.6"]
+        else:
+            it = Intent(read(c.architecture)) if os.path.isfile(c.architecture) else Intent("")
+            b = next((l for l in lines if l.startswith("boundary: ")), "boundary: all")
+            inside = set(it.components) if b == "boundary: all" else \
+                {int(x[1:]) for x in b.split()[1:] if re.fullmatch(r"C\d+", x)}
+            out["inside"] = inside
+            for l in lines:
+                m = re.match(r"^property (P\d+) C(\d+) (\S+) ", l)
+                if m:
+                    out["props"][m.group(1)] = (int(m.group(2)), m.group(3))
+            out["debt"] = [l for l in lines if l.startswith("DEBT ")]
+            comps = set()
+            for l in out["debt"]:
+                m = re.match(r"^DEBT (C-D\d) (\S+) ", l)
+                if not m:
+                    continue
+                rule, who = m.groups()
+                if rule == "C-D3":
+                    cm, kind = out["props"].get(who, (None, None))
+                    if cm in inside and kind == "safety":
+                        comps.add("ADV_SPM.1")
+                elif rule in ("C-D4", "C-D5") and re.fullmatch(r"C\d+", who) and int(who[1:]) in inside:
+                    comps.add("ADV_TDS.6")
+            out["opaque"] = opaque_keys(c, model, inside)
+            if any(out["opaque"].values()):
+                comps.add("ADV_FSP.6")
+            out["comps"] = [x for x in ("ADV_SPM.1", "ADV_FSP.6", "ADV_TDS.6") if x in comps]
+            j = next((l for l in lines if l.startswith("judged: ")), "")
+            m = re.search(r"H8 (\S+)$", j)
+            out["h8"] = m.group(1) if m else "PENDING"
+        out["text"] = rdepth_text(c, out)
+    _RECORD_DEPTH[key] = out
+    return out
+
+def opaque_keys(c, model, inside):
+    """{component: [keys]} of the opaque contracts inside the boundary whose
+    function has no VERIFIED verdict row naming a catalogue row (the
+    ADV_FSP.6 leg of R-DEPTH). A key of the outline in scope that the lexer
+    finds no one declaration for counts as opaque, under component 0: its
+    component is unknown, so it is inside (review 1, finding 5)."""
+    decls = contract_decls(model)
+    cited = set()
+    ov = c.overlay_dir() or f"{c.prefix}-acsl"
+    vp, cp = os.path.join(ov, "verdicts.tsv"), os.path.join(ov, "catalogue.tsv")
+    if os.path.isfile(vp) and os.path.isfile(cp):
+        _, crows = tsv(cp)
+        ids = {r[0] for r in crows if r}
+        vh, vrows = tsv(vp)
+        if vh == VERD_HEADER:
+            for r in vrows:
+                v = dict(zip(VERD_HEADER, r))
+                if v.get("verdict") == "VERIFIED" and any(i in ids for i in v.get("SA#", "").split("/")):
+                    cited.add(v.get("function"))
+    names, _ = excluded_names(c)
+    try:
+        keys = {k for k in json.loads(read(c.outline)).get("fun", {}) if k not in names}
+    except (OSError, ValueError, AttributeError):
+        keys = set()
+    out = {}
+    for key in sorted(keys | set(decls)):
+        ds = decls.get(key, [])
+        if key in cited:
+            continue
+        if len(ds) == 1 and ds[0]["form"] == "opaque" and ds[0]["component"] in inside:
+            out.setdefault(ds[0]["component"], []).append(key)
+        elif len(ds) != 1 and key in keys:
+            out.setdefault(0, []).append(key)
+    return {k: sorted(v) for k, v in out.items()}
 
 def rollup(ledger, den_order, deps, caps):
     own = {}
@@ -1629,6 +2258,12 @@ def check_toe(cc7, toe, problems):
         problems.append(f"toe.json: model_language is {toe['model_language']!r}, not lean or rocq")
     if "model_tool_identity" in toe and not isinstance(toe["model_tool_identity"], (str, type(None))):
         problems.append("toe.json: model_tool_identity is not of type str/NoneType")
+    # The depth format (design/more-proofs-4.md §3.1), optional: absent, a
+    # profile written before the key existed, which reads as legacy.
+    if "depth_format" in toe and not (toe["depth_format"] == "legacy" or (
+            isinstance(toe["depth_format"], int) and not isinstance(toe["depth_format"], bool)
+            and toe["depth_format"] >= 1)):
+        problems.append(f"toe.json: depth_format is {toe['depth_format']!r}, not a positive integer or \"legacy\"")
     if "lean" in toe["oracles"] and "model" in toe["oracles"]:
         problems.append("toe.json: oracles.lean beside oracles.model (lean is the former name of model)")
     for plane in ("lean" if legacy_toe(toe) else "model", "wp", "gates", "tests", "witnesses"):
@@ -1724,6 +2359,14 @@ def profile_problems(c, toe):
         if toe["cleanroom"] != cl:
             out.append(f"toe.json: cleanroom is {toe['cleanroom']} while the records compute {cl} "
                        "(bin/cc-lint.sh --state)")
+    # depth_format is computed (pasted from --state): compared with the skill
+    # pin whenever the pin can be read, so a campaign cannot become legacy by
+    # losing its history, and a wrong value is found on any full clone. A
+    # profile without the key is legacy.
+    fmt, why = depth_format(c.prefix)
+    if why.startswith(("pin ", "no skill pin")) and toe.get("depth_format", "legacy") != fmt:
+        out.append(f"toe.json: depth_format is {toe.get('depth_format', 'legacy')!r} while the skill pin "
+                   f"gives {fmt} ({why}; bin/cc-lint.sh --state)")
     missing, manifest = corpus_missing_now()
     cm = toe.get("corpus_missing")
     if manifest and isinstance(cm, list) and sorted(map(str, cm)) != sorted(missing):
@@ -2161,6 +2804,16 @@ def lint_eval(cc7, phase_override=None):
                                       "ruling MODEL-INPUT or CODE-DIFFERS on it")
                 if status == "OPEN" and not ruled:
                     rep.info("C-C14", f"gaps/{n}: addressed to cleanroom-sl and not yet ruled (no L# row)")
+        # The once-per-key exception (C-B11): no key in two documents ruled MODEL-INPUT.
+        seen_keys = {}
+        for gid, keys, ruled, _ in keyed_gaps(Campaign(cc7[:-4])):
+            if not ruled:
+                continue
+            for k in keys:
+                if k in seen_keys:
+                    rep.fail("C-C14", f"gaps/{gid}.md: the key {k} of its **Keys:** line was already ruled "
+                                      f"MODEL-INPUT in gaps/{seen_keys[k]}.md")
+                seen_keys.setdefault(k, gid)
     # C-C17 (both phases)
     ids_present = [r["_cells"][0] for r in dall]
     for hid in ("H1", "H2", "H4", "H5", "H6", "H7"):
@@ -2206,6 +2859,56 @@ def lint_eval(cc7, phase_override=None):
                 rep.fail("C-C17", f"DECISIONS.md: H5 outcome {out!r}, not 'accepted <commit>' or 'rejected'")
             if hid == "H6" and out not in ("push", "no-push"):
                 rep.fail("C-C17", f"DECISIONS.md: H6 outcome {out!r}")
+            if hid == "H8" and not re.match(r"^(accepted [0-9a-f]{64} [0-9a-f]{64}\b|rejected( P[1-9]\d*)+\b)", out):
+                rep.fail("C-C17", f"DECISIONS.md: H8 outcome {out!r}, not 'accepted <systems-sha256> "
+                                  "<identified-sha256>' or "
+                                  "'rejected P<n> …'")
+            if hid == "H1" and out.startswith("components:"):
+                # The list of boundary() (review 1, finding 12): then free text.
+                mb = re.match(H1_COMPONENTS, out)
+                ids_ = mb.group(1).split() if mb else []
+                it_ = Intent(read(c.architecture)) if os.path.isfile(c.architecture) else Intent("")
+                if not ids_:
+                    rep.fail("C-C17", "DECISIONS.md: H1 outcome 'components:' names no C<n>")
+                for x in ids_:
+                    if not re.fullmatch(r"C[1-9]\d*", x) or int(x[1:]) not in it_.components:
+                        rep.fail("C-C17", f"DECISIONS.md: H1 names {x}, which is no C<n> line of {c.architecture}")
+    # C-C20: the depth report pasted in the reports equals the computed one.
+    rd = record_depth(c)
+    if rd is not None and rd["state"] == "failed":
+        rep.fail("C-C20", f"the depth report of the model of record fails "
+                          f"({(rd['fails'] or ['no judged: line'])[0]}): the oracle is absent "
+                          "(bin/cc-model-check.sh --depth, then bin/cc-lint.sh --depth)")
+    unc = uncovered_line(c) if rd is not None and rd["state"] != "legacy" else None
+    if unc is not None and os.path.isfile(P("ETR.md")):
+        s3 = section_text(read(P("ETR.md")), "## 3. TOE description and boundary")
+        if s3 is not None and unc not in [l.strip() for l in s3.split("\n")]:
+            rep.fail("C-C20", f"ETR.md section 3: no line {unc!r} (the P<n> and X<n> no SFR of the ST cites)")
+    if rd is not None:
+        want = depth_block_norm(rd["lines"])
+        for f, sec in (("READINESS.md", "## 5. Formal-methods readiness"), ("ETR.md", "### 5.2 ADV")):
+            if not os.path.isfile(P(f)):
+                continue
+            sect = section_raw(read(P(f)), sec)
+            if sect is None:
+                continue  # a missing section is C-C2's
+            got = depth_block(sect)
+            if got is None:
+                rep.fail("C-C20", f"{f} {sec[3:] if sec.startswith('## ') else sec[4:]}: no depth report "
+                                  "(the output of bin/cc-lint.sh --depth PREFIX in a ```depth block)")
+            elif depth_block_norm(got) != want:
+                diff = next((f"{a!r} where --depth prints {b!r}" for a, b in zip(depth_block_norm(got), want)
+                             if a != b), "a different number of lines")
+                rep.fail("C-C20", f"{f}: the depth report differs from bin/cc-lint.sh --depth: {diff}")
+    # C-C22: a PASS the derived method itself calls a FAIL (WARN until decided, §8).
+    if rd is not None and rd["state"] != "legacy" and os.path.isfile(P(".workunits.tsv")):
+        _, wrows = tsv(P(".workunits.tsv"))
+        for r in wrows:
+            w = dict(zip(LEDGER_HEADER, r))
+            if w.get("verdict") != "PASS" or w.get("attest") == "ATTESTED:human":
+                continue
+            for msg in pass_problems(c, rd, w["work_unit"]):
+                rep.warn("C-C22", f"{w['work_unit']}: PASS while {msg}")
     # Row H6 opens the push. The push guard (bin/cc-pre-push.sh) refuses a
     # file that is not in the one canonical form; the same reading, here.
     if os.path.isfile(P("DECISIONS.md")):
@@ -2235,11 +2938,12 @@ def lint_eval(cc7, phase_override=None):
                 if not id_in(hid, sec_c):
                     rep.fail("C-C17", f"{hid} is not DECIDED (or is stale) and is not named in SOFT-RESIDUAL.md §C")
         sec_d = section_text(sr, "## D. Named residuals") or ""
-        residuals = {}
+        residuals, rtexts = {}, {}
         for l in sec_d.split("\n"):
             m = re.match(r"^- (R-[A-Z0-9-]+) — (.+?) — (.+)$", l.strip())
             if m:
                 residuals[m.group(1)] = [] if m.group(2).strip() == "-" else m.group(2).split()
+                rtexts[m.group(1)] = m.group(3)
         if ok:
             # C-C15
             for comp in den_order:
@@ -2272,6 +2976,19 @@ def lint_eval(cc7, phase_override=None):
                     for comp in comps:
                         if comp not in residuals[rid]:
                             rep.fail("C-C16", f"SOFT-RESIDUAL.md §D: the {rid} line does not name {comp}")
+            # The text of R-DEPTH is computed (design/more-proofs-4.md §3.9;
+            # bin/cc-lint.sh --state prints it): the line holds each part.
+            rdx = record_depth(c)
+            if "R-DEPTH" in residuals and rdx is not None and "R-DEPTH" in must:
+                for part in rdx["text"]:
+                    if part not in rtexts["R-DEPTH"]:
+                        rep.fail("C-C16", f"SOFT-RESIDUAL.md §D: the R-DEPTH line does not say {part!r} "
+                                          "(bin/cc-lint.sh --state, r-depth:)")
+            if "R-STATEMENT" in residuals and "R-STATEMENT" in must:
+                for part in rstatement_text(c):
+                    if part not in rtexts["R-STATEMENT"]:
+                        rep.fail("C-C16", f"SOFT-RESIDUAL.md §D: the R-STATEMENT line does not say {part!r} "
+                                          "(bin/cc-lint.sh --state, r-statement:)")
             sec_e = section_text(sr, "## E. Routed work") or ""
             for gid, g in gaps.items():
                 if g["status"] == "ROUTED" and not id_in(gid, sec_e):
@@ -2295,6 +3012,15 @@ def lint_eval(cc7, phase_override=None):
         fsp_text = read(P("evidence", "ADV", "ADV_FSP.md")) if os.path.isfile(P("evidence", "ADV", "ADV_FSP.md")) else ""
         sfr_homes = set(re.findall(r"(?m)^- SFR (\S+) —", st_text))
         tsfi_homes = set(re.findall(r"(?m)^- TSFI (\S+) —", fsp_text))
+        # A TSFI home line may read `- TSFI <id> — keys: <outline key> … — <text>` (§3.9).
+        try:
+            okeys = set(json.loads(read(c.outline)).get("fun", {}))
+        except (OSError, ValueError, AttributeError):
+            okeys = set()
+        for tid, kcell in re.findall(r"(?m)^- TSFI (\S+) — keys: ([^—\n]*?) —", fsp_text):
+            for k in kcell.split():
+                if k not in okeys:
+                    rep.fail("C-C18", f"evidence/ADV/ADV_FSP.md: TSFI {tid}: the key {k} is not a key of {c.outline}")
         if mh != MATRIX_HEADER:
             rep.fail("C-C18", "traceability-matrix.tsv: header is not the header of the matrix")
         else:
@@ -2309,6 +3035,9 @@ def lint_eval(cc7, phase_override=None):
                 mp = name_of(cc7, "MODEL")
                 if m["plane"] not in (mp, "PROOF", "EXEC", "CONFIG", "ASSUMED"):
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: plane {m['plane']!r}")
+                if m["discharge"] == "proof" and m["plane"] == mp:
+                    for msg in spm_problems(c, m["spm_theorem"]):
+                        rep.fail("C-C21", f"traceability-matrix.tsv:{n}: {msg}")
                 pairs = {"proof": (mp, "PROOF"), "test": ("EXEC",), "config": ("CONFIG",), "assumed": ("ASSUMED",)}
                 if m["discharge"] in pairs and m["plane"] not in pairs[m["discharge"]]:
                     rep.fail("C-C18", f"traceability-matrix.tsv:{n}: discharge {m['discharge']} on plane {m['plane']}")
@@ -2942,9 +3671,11 @@ def rocq_requires(code, root):
             deps += ["theories/" + x.replace(".", "/") + ".v" for x in m.group(2).split()]
     return deps
 
-def lint_overlay(d, model=None, profile=None):
+def lint_overlay(d, model=None, profile=None, frame=False):
     """The report of the overlay rules; `profile` is the list of
-    profile_problems of the campaign the overlay belongs to, when it has one."""
+    profile_problems of the campaign the overlay belongs to, when it has one.
+    `frame`: C-V9 is a FAIL (else a WARN, until the measurement of stage 3b
+    of design/more-proofs-4.md decides)."""
     rep = Report()
     files = {"catalogue.tsv": CAT_HEADER, "tcb.tsv": TCB_HEADER, "verdicts.tsv": VERD_HEADER}
     data = {}
@@ -3117,7 +3848,198 @@ def lint_overlay(d, model=None, profile=None):
     # C-V8: the profile of the campaign follows the overlay.
     for msg in profile or []:
         rep.fail("C-V8", msg)
+    # C-V9: the members and the frame of each system (design/more-proofs-4.md §3.8).
+    if model is not None and cat:
+        for msg in frame_problems(d, model, cat, tcb, ver):
+            (rep.fail if frame else rep.warn)("C-V9", msg)
     return rep
+
+FRAME_HEADER = ["function", "how", "callers", "evidence"]
+
+def depth_report(c, model, previous=None):
+    """The lines of the depth report of a model (print_depth). A report that
+    cannot be computed (an exception, an unreadable file) is not legacy: it
+    is a report that fails, `FAIL C-D0 …` then `judged: not measured (C-D0)`
+    (review 1, finding 6)."""
+    import contextlib, io
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            print_depth(c.prefix, model, previous)
+    except SystemExit:
+        pass
+    except Exception as e:
+        return [l for l in out.getvalue().split("\n") if l] + [
+            f"FAIL C-D0 the depth report of {model} cannot be computed: {type(e).__name__}: {e}",
+            "judged: not measured (C-D0)"]
+    lines = [l for l in out.getvalue().split("\n") if l]
+    return lines or [f"FAIL C-D0 the depth report of {model} is empty", "judged: not measured (C-D0)"]
+
+def depth_state(lines):
+    """legacy | measured | failed, of the lines of a depth report: a report
+    with a FAIL line, or without its judged: line, failed."""
+    if any(l.startswith("FAIL ") for l in lines) or not any(l.startswith("judged: ") for l in lines) or \
+            any(l.startswith("judged: not measured") for l in lines):
+        return "failed"
+    if lines[0].startswith("depth: legacy"):
+        return "legacy"
+    return "measured"
+
+def report_members(lines):
+    """{system: {key: form}} of the `members` lines of a depth report."""
+    out = {}
+    for l in lines:
+        m = re.match(r"^members C\d+ (\S+) (.*)$", l)
+        if not m:
+            continue
+        form = None
+        for w in m.group(2).split():
+            if w.endswith(":") and w[:-1] in MEMBER_FORMS:
+                form = w[:-1]
+            elif form:
+                out.setdefault(m.group(1), {})[w] = form
+    return out
+
+def frame_problems(d, model, cat, tcb, ver):
+    """C-V9 (design/more-proofs-4.md §3.8): what a K2 invariant needs of its
+    members and of its frame, read from the depth report of the model, the
+    catalogue and PREFIX-acsl/frame/. Nothing for a model the depth report
+    does not measure."""
+    if not d.endswith("-acsl"):
+        return []
+    c = Campaign(d[:-5])
+    lines = depth_report(c, model)
+    st = depth_state(lines)
+    if st == "failed" and os.path.isfile(os.path.join(model, dl_prelude(model))):
+        # A model with a prelude whose report fails: the rule cannot be read,
+        # and is not switched off (review 1, finding 6).
+        why = next((l for l in lines if l.startswith("FAIL ")), "no judged: line")
+        return [f"the depth report of {model} fails ({why}): the members and the frame cannot be checked"]
+    if st != "measured":
+        return []
+    out = []
+    rows, _ = properties(model)
+    rows = rows or []
+    members = report_members(lines)
+    decls = contract_decls(model)
+    def decl_of(key):
+        ds = decls.get(key, [])
+        return ds[0]["name"] if len(ds) == 1 else None
+    def cat_rows(name):
+        return [r for r in cat if same_name(r["theorem"], name)]
+    tkind = {r["id"]: r["kind"] for r in tcb}
+    # 4. the kind of the row of a property theorem: an invariant row is K2,
+    # a law row K1 or K4 (never K6); so rule 1 cannot be evaded by the kind
+    # (review 1, finding 7). An excludes theorem may be of any kind.
+    for r in cat:
+        for p in rows:
+            if p["theorem"] == "-" or p["kind"] not in ("invariant", "law") or \
+                    not same_name(r["theorem"], p["theorem"]):
+                continue
+            want = ("K2",) if p["kind"] == "invariant" else ("K1", "K4")
+            if r["kind"] not in want:
+                out.append(f"catalogue {r['id']}: kind {r['kind']} for {r['theorem']}, the theorem of the "
+                           f"{p['kind']} row {p['property']} of PROPERTIES.tsv (an invariant row is K2, a law "
+                           "row K1 or K4)")
+    systems = sorted({p["system"] for p in rows if p["kind"] == "invariant" and p["system"] != "-"})
+    for sname in systems:
+        mem = next((v for k, v in members.items() if same_name(k, sname)), {})
+        frows = [r for r in cat_rows(sname) if r["kind"] == "K2" and r["grade"] == "def"]
+        frow = frows[0] if frows else None
+        # 1. a PROVEN invariant needs every member row and the frame row CONFORMS
+        for p in rows:
+            if p["kind"] != "invariant" or p["grade"] != "thm" or not same_name(p["system"], sname):
+                continue
+            for r in cat_rows(p["theorem"]):
+                if r["status"] != "PROVEN":
+                    continue
+                for key in sorted(mem):
+                    name = decl_of(key)
+                    mrows = cat_rows(name) if name else []
+                    if not mrows:
+                        out.append(f"catalogue {r['id']}: PROVEN while the member {key} of {sname} has no row")
+                    elif (mrows[0]["kind"], mrows[0]["grade"]) != ("K2", "def"):
+                        out.append(f"catalogue {r['id']}: PROVEN while the member row {mrows[0]['id']} ({key}) "
+                                   f"is of kind {mrows[0]['kind']} and grade {mrows[0]['grade']}, not K2 and def")
+                    elif mrows[0]["status"] != "CONFORMS":
+                        out.append(f"catalogue {r['id']}: PROVEN while the member row {mrows[0]['id']} "
+                                   f"({key}) is {mrows[0]['status']}")
+                if frow is None:
+                    out.append(f"catalogue {r['id']}: PROVEN while {sname} has no frame row")
+                elif frow["status"] != "CONFORMS":
+                    out.append(f"catalogue {r['id']}: PROVEN while the frame row {frow['id']} is {frow['status']}")
+        fp = os.path.join(d, "frame", f"{sname}.tsv")
+        if frow is None and not os.path.isfile(fp):
+            continue
+        # 2. the frame file
+        if not os.path.isfile(fp):
+            out.append(f"{fp}: missing (the frame row {frow['id']} of {sname})")
+            continue
+        header, frs = tsv(fp)
+        if header != FRAME_HEADER or any(len(x) != 4 for x in frs):
+            out.append(f"{fp}: header is not {chr(9).join(FRAME_HEADER)!r} or a line has not 4 cells")
+            continue
+        frs = [dict(zip(FRAME_HEADER, x)) for x in frs]
+        names_x, _ = excluded_names(c)
+        try:
+            keys = {k for k in json.loads(read(c.outline)).get("fun", {}) if k not in names_x}
+        except (OSError, ValueError, AttributeError):
+            keys = set()
+        listed = [x["function"] for x in frs]
+        for k in sorted(keys - set(listed)):
+            out.append(f"{fp}: no line for {k}")
+        for k in sorted(set(listed) - keys):
+            out.append(f"{fp}: {k} is not a key of the outline in scope")
+        for k in sorted({k for k in listed if listed.count(k) > 1}):
+            out.append(f"{fp}: two lines for {k}")
+        ids = [] if frow is None or frow["tcb"] == "-" else frow["tcb"].split()
+        for x in frs:
+            f, how = x["function"], x["how"]
+            if how not in ("member", "link", "assumed"):
+                out.append(f"{fp}: {f}: how {how!r}")
+                continue
+            if (how == "member") != (f in mem):
+                out.append(f"{fp}: {f} is {how}, and {'is' if f in mem else 'is not'} a member of {sname}")
+            if how == "member" and x["callers"] not in ("verified", "entry"):
+                out.append(f"{fp}: {f}: callers {x['callers']!r}, not verified or entry")
+            if how != "member" and x["callers"] != "-":
+                out.append(f"{fp}: {f}: callers {x['callers']!r} on a {how} line")
+            if how == "link" and not any(v["function"] == f and v["verdict"] == "VERIFIED" and frow is not None
+                                         and frow["id"] in v["SA#"].split("/") for v in ver):
+                out.append(f"{fp}: {f} is link and no VERIFIED row of verdicts.tsv names it with the frame row")
+            ev = x["evidence"]
+            if how == "assumed" and ev != "-":
+                out.append(f"{fp}: {f}: evidence {ev!r} on an assumed line (it is '-')")
+            if how != "assumed" and (ev == "-" or not os.path.isfile(ev)):
+                out.append(f"{fp}: {f}: evidence {ev!r} names no file (the recipe log of its proof)")
+            if how == "assumed" and not any(tkind.get(t) == "frame" for t in ids):
+                out.append(f"{fp}: {f} is assumed and the frame row names no tcb id of kind frame")
+            if how == "member" and x["callers"] == "entry" and not any(tkind.get(t) == "other" for t in ids):
+                out.append(f"{fp}: {f} is an entry member and the frame row names no tcb id of kind other")
+        # 3. the footprint
+        fo = os.path.join(d, "frame", f"{sname}.footprint")
+        if not os.path.isfile(fo):
+            out.append(f"{fo}: missing")
+            continue
+        flines = [l.split(None, 1) for l in read(fo).split("\n") if l.strip()]
+        kinds = {}
+        for w in flines:
+            kinds.setdefault(w[0], []).append(w[1].strip() if len(w) > 1 else "")
+        if kinds.get("system") != [sname]:
+            out.append(f"{fo}: its system line is not 'system {sname}'")
+        if not kinds.get("field"):
+            out.append(f"{fo}: no field line (a system that mirrors nothing in the C is not about the C)")
+        if not kinds.get("ghost"):
+            out.append(f"{fo}: no ghost line (the ghost state of the system)")
+        hdr = os.path.join(d, "frame", f"{sname}.h")
+        htext = read(hdr) if os.path.isfile(hdr) else ""
+        for k in ("link", "frame"):
+            names = kinds.get(k, [])
+            if len(names) != 1:
+                out.append(f"{fo}: {len(names)} {k} lines, not one")
+            elif not re.search(r"\bpredicate\s+" + re.escape(names[0]) + r"\b", htext):
+                out.append(f"{fo}: the {k} predicate {names[0]} is not declared in {hdr}")
+    return out
 
 def overlay_profile(d):
     """The profile problems of the campaign an overlay PREFIX-acsl belongs to;
@@ -3160,11 +4082,26 @@ def print_state(prefix):
     caps, stale, _ = decision_state(c)
     print(f"model: {ms}")
     print(f"model-language: {model_language()}")
+    fmt, why = depth_format(prefix)
+    print(f"depth-format: {fmt} ({why})")
     print(f"cleanroom: {cl}")
     print(f"corpus-missing: {' '.join(missing) or '-'}")
     print(f"inputs: {inputs}")
     print(f"caps: {' '.join(caps) or '-'}")
     print(f"stale: {' '.join(stale) or '-'}")
+    if "R-DEPTH" in caps:
+        # The residual line of SOFT-RESIDUAL.md §D, computed (C-C16).
+        print(f"r-depth: - R-DEPTH \u2014 {' '.join(caps['R-DEPTH'])} \u2014 {'; '.join(record_depth(c)['text'])}")
+    if "H8" in caps:
+        print(f"r-statement: - R-STATEMENT \u2014 {' '.join(caps['H8'])} \u2014 {'; '.join(rstatement_text(c))}")
+    rd_ = record_depth(c)
+    if rd_ is not None and rd_["state"] == "measured":
+        # The outcome of row H8 a person writes once they read the pairs
+        # file: the layer and the identified lines read (review 3, finding 8).
+        print(f"h8-accept: accepted {dl_systems_digest(c.model_dir())} {h8_ident(c)}")
+    unc = uncovered_line(c) if rd_ is not None and rd_["state"] != "legacy" else None
+    if unc:
+        print(f"etr-3: {unc}")
     for n, line in idealizations(c.model_dir()):
         print(f"idealization I{n}: {ideal_digest(line)}")
     _, rows, _ = barrier_rows(c.barrier)
@@ -3192,6 +4129,830 @@ def print_state(prefix):
         else:
             print(f"overlay: {ov} consistent")
     sys.exit(0)
+
+# --------------------------------------------------------------------------
+# the depth of the model (design/more-proofs-4.md §3.5; the report's one home
+# is cc7-sl/references/report-format.md, *The depth report*)
+
+def excluded_names(c):
+    """(names, digest or None) of PREFIX-cc7/repro/functions-excluded.txt."""
+    p = f"{c.repro}/functions-excluded.txt"
+    if not os.path.isfile(p):
+        return [], None
+    return [l.strip() for l in read(p).split("\n") if l.strip()], sha256_file(p)
+
+def grade_counts(model):
+    """The INFO line of the README grades of a model."""
+    g = readme_grades(model) if os.path.isdir(model) else None
+    if g is None:
+        return "grades: none (no README.md)"
+    n = {k: sum(1 for v in g.values() if k in v) for k in ("thm", "def", "assumed")}
+    return f"grades: thm {n['thm']} def {n['def']} assumed {n['assumed']} ({len(g)} names)"
+
+def depth_language(model):
+    """The language of a model directory: a Rocq model holds _RocqProject."""
+    return "rocq" if os.path.isfile(os.path.join(model, "_RocqProject")) else "lean"
+
+def prelude_path(model):
+    if depth_language(model) == "rocq":
+        return os.path.join(model, "theories", "Cleanroom.v")
+    return os.path.join(model, "Cleanroom.lean")
+
+# PRELUDE_DIGESTS: per language, the sha256 of every prelude the templates
+# ever shipped, append-only (design/more-proofs-4.md §3.1). The digest of each
+# template file is the last entry of its list
+# (tests/test_depth.py test_prelude_digest_is_last).
+PRELUDE_DIGESTS = {
+    "lean": ["70e77f358d30b261850c5128564eb2320629096ef28300d2a92d6c234856a79e"],
+    "rocq": ["b91b7e3e4b875d49aff5f1076fbc9a44f2c8bb139a22e78292dd788f53709f26"],
+}
+PRELUDE_PIN = {"lean": "config/skills/cleanroom-sl/references/prelude/Cleanroom.lean",
+               "rocq": "config/skills/cleanroom-sl/references/prelude/Cleanroom.v"}
+PROPERTIES_HEADER = ["property", "component", "kind", "system", "theorem", "excludes", "grade", "reason"]
+FORMS = ("establishes", "refines", "writes", "functional", "codes", "opaque")
+MEMBER_FORMS = ("establishes", "refines", "writes")
+OPEN_BR, CLOSE_BR = "([{\u27e8", ")]}\u27e9"
+LEAN_CONTRACT = re.compile(r"def\s+([^\W\d][\w'.«»!?]*)\s*:\s*(?:Cleanroom\.)?Contract\s*:=\s*(.*)\Z", re.S)
+LEAN_STRICT = re.compile(r"(?:Cleanroom\.Contract\.|Contract\.|\.)(" + "|".join(FORMS) +
+                         r")\s+(\d+)\s+\"([^\"\\\n]*)\"(?=\s|\Z)(.*)\Z", re.S)
+ROCQ_CONTRACT = re.compile(r"Definition\s+([A-Za-z_][\w']*)\s*:\s*(?:Cleanroom\.)?Contract\s*:=\s*(.*)\Z", re.S)
+ROCQ_STRICT = re.compile(r"(?:Cleanroom\.)?(" + "|".join(FORMS) +
+                         r")\s+(\d+)(?:%nat)?\s+\"([^\"\n]*)\"(?:%string)?(?=\s|\Z)(.*)\Z", re.S)
+LOOSE_KEY = re.compile(r"(\d+)(?:%nat)?\s+\"([^\"\\\n]*)\"")
+
+def split_args(text):
+    """The arguments of an application, as texts: split at the spaces that
+    are outside brackets."""
+    out, cur, depth = [], [], 0
+    for ch in text.strip():
+        if ch in OPEN_BR:
+            depth += 1
+        elif ch in CLOSE_BR:
+            depth -= 1
+        if ch.isspace() and depth == 0:
+            if cur:
+                out.append("".join(cur))
+                cur = []
+            continue
+        cur.append(ch)
+    if cur:
+        out.append("".join(cur))
+    return out
+
+def lean_decls_of(code):
+    """The top-level declarations of Lean code: (head line, text up to the
+    next line that starts in column 0)."""
+    out, cur = [], None
+    for l in code.split("\n"):
+        if l and not l[0].isspace():
+            if cur is not None:
+                out.append("\n".join(cur))
+            cur = [l]
+        elif cur is not None:
+            cur.append(l)
+    if cur is not None:
+        out.append("\n".join(cur))
+    return out
+
+def contract_decls(model):
+    """{key: [decl]} of the contract layer as the lexer reads it, a decl a
+    dict (name, form, component, system, arg, strict, file). A declaration of
+    type Contract that is not a direct application of a constructor of the
+    prelude to a numeral and a string literal is `opaque` (strict False), with
+    the numeral and the key read loosely when they are there."""
+    lang, out = dl_language(model), {}
+    for rel in dl_files(model):
+        if not dl_contract_file(model, rel):
+            continue
+        try:
+            text = read(os.path.join(model, rel))
+        except OSError:
+            continue
+        if lang == "rocq":
+            # rocq_code blanks the contents of strings and keeps the offsets:
+            # the structure is read on it, a key from the text at its offset.
+            code = rocq_code(text)
+            sents = [] if code is None else [(s, text[o:o + len(s)]) for s, o in rocq_sentences(code)]
+            pat, strict_pat = ROCQ_CONTRACT, ROCQ_STRICT
+        else:
+            sents = [(d.strip(), d.strip()) for d in lean_decls_of(lean_code(text))]
+            pat, strict_pat = LEAN_CONTRACT, LEAN_STRICT
+        for s, raw in sents:
+            m = pat.match(s)
+            if not m:
+                continue
+            name, body = m.group(1), m.group(2)
+            lead = len(body) - len(body.lstrip())
+            body, rawbody = body.strip(), raw[m.start(2) + lead:m.start(2) + lead + len(body.strip())]
+            sm = strict_pat.match(body)
+            if lang == "rocq" and sm:
+                sm = strict_pat.match(body[:sm.start(3)] + rawbody[sm.start(3):sm.end(3)] + body[sm.end(3):])
+            if sm:
+                form, comp, key, rest = sm.group(1), int(sm.group(2)), sm.group(3), sm.group(4)
+                args = split_args(rest)
+                if lang == "rocq" and form == "functional":
+                    args = args[2:]          # the two explicit types
+                system = args[0] if form in MEMBER_FORMS and args else "-"
+                arg = args[1] if form == "refines" and len(args) > 1 else \
+                    args[0] if form == "functional" and args else "-"
+                d = {"name": name, "form": form, "component": comp, "system": system,
+                     "arg": " ".join(arg.split()), "strict": True, "file": rel}
+            else:
+                lm = LOOSE_KEY.search(rawbody)
+                if not lm:
+                    continue
+                d = {"name": name, "form": "opaque", "component": int(lm.group(1)), "system": "-",
+                     "arg": "-", "strict": False, "file": rel}
+                key = lm.group(2)
+            out.setdefault(key, []).append(d)
+    return out
+
+def properties(model):
+    """(rows, problems) of PROPERTIES.tsv."""
+    p = os.path.join(model, "PROPERTIES.tsv")
+    if not os.path.isfile(p):
+        return None, ["no PROPERTIES.tsv"]
+    lines = read(p).split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not lines or lines[0].split("\t") != PROPERTIES_HEADER:
+        return None, ["PROPERTIES.tsv: the header is not " + "\\t".join(PROPERTIES_HEADER)]
+    rows, probs = [], []
+    for i, l in enumerate(lines[1:], 2):
+        cells = l.split("\t")
+        if len(cells) != len(PROPERTIES_HEADER):
+            probs.append(f"PROPERTIES.tsv:{i}: {len(cells)} cells, not {len(PROPERTIES_HEADER)}")
+            continue
+        rows.append(dict(zip(PROPERTIES_HEADER, cells)))
+    return rows, probs
+
+def typed_file(c, model, systems=False):
+    """(path, head dict, lines) of the typed file of a model (dl_typed_name)."""
+    p = f"{c.repro}/{dl_typed_name(model, systems)}"
+    if not os.path.isfile(p):
+        return p, None, []
+    lines = read(p).split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    head = {}
+    for l in lines[:5]:
+        m = re.match(r"^(depth-typed|model-sha256|prelude-sha256|systems-sha256|tool)(?::)? (.*)$", l)
+        if m:
+            head[m.group(1)] = m.group(2)
+    return p, head, lines[5:]
+
+# --- audit_gate: the same text in bin/cc-lint.sh and bin/cc-actor.sh
+# (tests/test_depth.py test_audit_gate_one_text compares the two copies).
+# A system auditor's body is a PASS of a system layer (design/more-proofs-4.md
+# §2.3, §3.6) when it starts with `Auditor: PASS`, holds one `statement P<n>
+# faithful` line per row of PROPERTIES.tsv of grade thm or assumed and one
+# `system <name> C<n> faithful` line per system of an invariant row, and no
+# line that says weaker or unrelated. Anything else is read as a FAIL.
+def ag_rows(model):
+    """The rows of the PROPERTIES.tsv of a model, as dicts, or None."""
+    try:
+        lines = open(os.path.join(model, "PROPERTIES.tsv"), encoding="utf-8", errors="replace").read().split("\n")
+    except OSError:
+        return None
+    head = lines[0].split("\t") if lines else []
+    return [dict(zip(head, l.split("\t"))) for l in lines[1:] if l.strip()]
+
+def ag_ident_digest(text):
+    """The digest of the identified lines of an architecture (`- C<n> — `,
+    `- X<n> — `, `- P<n> — `, the `state` lines among them), in order: what
+    a system layer is written and audited against (review 2, finding 8). A
+    change of prose leaves it unchanged."""
+    lines = [l.rstrip() for l in text.split("\n") if re.match(r"^- [CXP][1-9]\d* \u2014 ", l)]
+    return hashlib.sha256("".join(l + "\n" for l in lines).encode()).hexdigest()
+
+def ag_verdicts(body):
+    """(first line, {P<n>: verdict}, {(system, C<n>): verdict}, [weaker or
+    unrelated lines]) of an audit body, every line read after its leading
+    and trailing blanks (a CRLF body, read in text mode, as an LF one): the one reading of the
+    gate and of the report (review 3, finding 6). A `statement` or `system`
+    line that says weaker or unrelated counts whatever else it names."""
+    lines = [l.strip() for l in body.split("\n")]
+    stmt, syst, bad = {}, {}, []
+    for l in lines[1:]:
+        m = re.match(r"^statement (P[1-9]\d*) (\S+)", l)
+        if m:
+            stmt.setdefault(m.group(1), m.group(2))
+        m = re.match(r"^system (\S+) (C[1-9]\d*) (\S+)", l)
+        if m:
+            syst.setdefault((m.group(1), m.group(2)), m.group(3))
+        m = re.match(r"^(statement \S+|system \S+(?: C[1-9]\d*)?) (weaker|unrelated)\b", l)
+        if m:
+            bad.append(f"{m.group(1)} {m.group(2)}")
+        if l == "Auditor: FAIL":
+            bad.append("a line 'Auditor: FAIL'")
+    return (lines[0] if lines else ""), stmt, syst, bad
+
+def ag_problems(body, model):
+    """Why the body is not a PASS of the system layer of model; [] for a PASS.
+    Read by ag_verdicts; a `system` line names the system in full, as the
+    `system` column of PROPERTIES.tsv does, and the component of its
+    invariant rows (review 2, finding 7)."""
+    first, stmt, syst, out = ag_verdicts(body)
+    if first != "Auditor: PASS":
+        return ["it does not start with 'Auditor: PASS'"]
+    rows = ag_rows(model)
+    if rows is None:
+        return [f"{model}/PROPERTIES.tsv cannot be read"]
+    for r in rows:
+        if r.get("grade") in ("thm", "assumed") and r.get("kind") != "liveness":
+            v = stmt.get(r.get("property", ""))
+            if v != "faithful" and not any(o.startswith(f"statement {r.get('property')} ") for o in out):
+                out.append(f"statement {r.get('property')} {v or 'missing'}")
+    want = sorted({(r.get("system", "-"), r.get("component", "")) for r in rows if r.get("kind") == "invariant"
+                   and r.get("system", "-") not in ("-", "")})
+    for name, comp in want:
+        v = syst.get((name, comp))
+        if v != "faithful" and not any(o.startswith(f"system {name} {comp} ") for o in out):
+            out.append(f"system {name} {comp} {v or 'missing'}")
+    return out
+# --- end of audit_gate
+
+def collected_records(c, role):
+    """[(actor, record)] of the launch records of a role that `collect`
+    closed with the result of a barrier log that is HELD or UNVERIFIED
+    (review 1, finding 13), in order."""
+    out = []
+    if not os.path.isdir(c.repro):
+        return out
+    for n in sorted(os.listdir(c.repro), key=lambda x: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", x)]):
+        m = re.match(r"^launch-(%s-\d+)\.txt$" % role, n)
+        if not m:
+            continue
+        rec = launch_record(c, m.group(1))
+        if not rec.get("collected"):
+            continue
+        lp = f"{c.repro}/barrier-log-{m.group(1)}.txt"
+        res = launch_record_of(lp).get("result") if os.path.isfile(lp) else None
+        if res not in ("HELD", "UNVERIFIED") or rec["collected"].split()[-1] != res:
+            continue
+        out.append((m.group(1), rec))
+    return out
+
+def system_session_of(c, sdig):
+    """The collected system session (`systems: yes` model author) whose
+    product laid the system layer sdig, or None (review 2, finding 2)."""
+    best = None
+    for a, rec in collected_records(c, "model-author"):
+        if rec.get("systems") == "yes" and rec.get("systems-sha256") == sdig:
+            best = a
+    return best
+
+def system_audits(c, sdig):
+    """[(actor, body)] of the collected system auditors whose launch record
+    names the system layer `sdig` and the identified lines of the
+    architecture of record (`identified-sha256:`, review 2, finding 8), the
+    latest last: a launch record that `collect` closed with the result of a
+    barrier log that is HELD or UNVERIFIED (review 1, finding 13)."""
+    out = []
+    if not os.path.isdir(c.repro):
+        return out
+    ident = ag_ident_digest(read(c.architecture)) if os.path.isfile(c.architecture) else None
+    for n in sorted(os.listdir(c.repro), key=lambda x: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", x)]):
+        m = re.match(r"^launch-(model-auditor-\d+)\.txt$", n)
+        if not m:
+            continue
+        rec = launch_record(c, m.group(1))
+        if rec.get("systems") != "yes" or rec.get("systems-sha256") != sdig or not rec.get("collected") or \
+                ident is None or rec.get("identified-sha256") != ident:
+            continue
+        lp = f"{c.repro}/barrier-log-{m.group(1)}.txt"
+        res = launch_record_of(lp).get("result") if os.path.isfile(lp) else None
+        if res not in ("HELD", "UNVERIFIED") or rec["collected"].split()[-1] != res:
+            continue
+        bp = f"{c.repro}/audit-body-{m.group(1)}.md"
+        if os.path.isfile(bp):
+            out.append((m.group(1), read(bp)))
+    return out
+
+H1_COMPONENTS = r"^components:((?:\s+C[1-9]\d*(?![\w.-]))+)"
+
+def boundary(c, it):
+    """The components inside the boundary: those the outcome of a DECIDED
+    `H1` lists after `components:`, or all."""
+    rows, _ = decisions(f"{c.cc7}/DECISIONS.md")
+    h1 = rows.get("H1")
+    if h1 and h1.get("Status") == "DECIDED":
+        m = re.match(H1_COMPONENTS, h1.get("Outcome", ""))
+        ids = [int(x[1:]) for x in m.group(1).split()] if m else []
+        # An id that is no C<n> line (C-C17 fails it) leaves the full boundary.
+        if ids and all(i in it.components for i in ids):
+            return ids, True
+    return sorted(it.components), False
+
+def h8_ident(c):
+    """ag_ident_digest of the architecture of record, or None."""
+    try:
+        return ag_ident_digest(read(c.architecture))
+    except OSError:
+        return None
+
+def h8_state(c, sdig):
+    rows, _ = decisions(f"{c.cc7}/DECISIONS.md")
+    h8 = rows.get("H8")
+    if not h8 or h8.get("Status") != "DECIDED":
+        return "PENDING"
+    out = h8.get("Outcome", "")
+    m = re.match(r"^accepted ([0-9a-f]{64})(?: ([0-9a-f]{64}))?\b", out)
+    if m:
+        # The person read the pairs of this layer against these identified
+        # lines (review 3, finding 8): both digests, or it is stale.
+        return "accepted" if (m.group(1), m.group(2)) == (sdig, h8_ident(c)) else "stale"
+    return "rejected" if out.startswith("rejected") else "PENDING"
+
+def system_layer_decls(model):
+    """{last component: keyword} of the declarations of the system layer."""
+    out = {}
+    lang = dl_language(model)
+    for rel in dl_system_layer(model):
+        if rel == "PROPERTIES.tsv" or rel == dl_prelude(model):
+            continue
+        if lang == "rocq":
+            _, files, _ = rocq_model(model)
+            for q, kw, qed, _ in files.get(rel) or []:
+                out.setdefault(q.split(".")[-1], "theorem" if kw in ROCQ_THM and qed else "def")
+            continue
+        try:
+            code = lean_code(read(os.path.join(model, rel)))
+        except OSError:
+            continue
+        for kw, name in DECL_NAME.findall(code):
+            out.setdefault(name.split(".")[-1], "theorem" if kw in ("theorem", "lemma") else kw)
+    return out
+
+def system_layer_imports(model):
+    """The imports of the system layer that are neither the prelude nor a file
+    of the layer: [(file, import)]."""
+    layer = set(dl_system_layer(model))
+    bad = []
+    if dl_language(model) == "rocq":
+        root = rocq_root(model)
+        for rel in sorted(layer):
+            if not rel.endswith(".v") or rel == "theories/Cleanroom.v":
+                continue
+            code = rocq_code(read(os.path.join(model, rel)))
+            deps = None if code is None else rocq_requires(code, root)
+            for d in deps or []:
+                f = rocq_resolve([d], set(x for x in dl_files(model) if x.endswith(".v")))
+                if not f or f[0] not in layer:
+                    bad.append((rel, d if isinstance(d, str) else str(d)))
+        return bad
+    imps = lean_imports(model)
+    for rel in sorted(layer):
+        for i in imps.get(rel, []):
+            if i != "Cleanroom.lean" and i not in layer:
+                bad.append((rel, i[:-5].replace("/", ".")))
+    return bad
+
+def pin_prelude(lang):
+    """The prelude of the skill pin, as bytes, or None."""
+    log = git(".", "log", "--diff-filter=A", "--format=%H", "--", DEPTH_SKILL)
+    pins = [x for x in log.stdout.decode("utf-8", "replace").split("\n") if x.strip()] if log.returncode == 0 else []
+    if not pins:
+        return None
+    try:
+        r = subprocess.run(["git", "--no-replace-objects", "show", f"{pins[-1]}:{PRELUDE_PIN[lang]}"],
+                           capture_output=True, stdin=subprocess.DEVNULL)
+    except OSError:
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+def depth_measure(c, model, fmt, why, previous, systems, excluded, adopted):
+    """The depth report of a measured model (§3.5); exit 1 on a FAIL."""
+    rep = []
+    fails = []
+    def fail(rule, msg):
+        fails.append(f"FAIL {rule} {msg}")
+    lang = dl_language(model)
+    names, xdig = excluded
+    it = Intent(read(c.architecture)) if os.path.isfile(c.architecture) else Intent("")
+    identified = bool(it.components)
+    print(f"depth: {fmt} ({why})" if identified or adopted else f"depth: legacy (text without identified lines)")
+    print(f"excluded: {len(names)} names ({xdig[:12] if xdig else '-'})")
+    inside, typed_b = boundary(c, it)
+    if identified:
+        print(f"boundary: {' '.join(f'C{n}' for n in inside) if typed_b else 'all'}")
+    mdig, sdig = dl_model_digest(model), dl_systems_digest(model)
+    pre = os.path.join(model, dl_prelude(model))
+    # --- C-D0, the precondition
+    if not os.path.isfile(pre):
+        fail("C-D0", f"{model}/{dl_prelude(model)}: no prelude")
+        pre_sha = None
+    else:
+        pre_sha = sha256_file(pre)
+        if pre_sha not in PRELUDE_DIGESTS[lang]:
+            fail("C-D0", f"{model}/{dl_prelude(model)}: a prelude no template shipped (sha256 {pre_sha[:12]})")
+        elif why.startswith("pin "):
+            pinned = pin_prelude(lang)
+            if pinned is None:
+                fail("C-D0", f"the skill pin holds no {PRELUDE_PIN[lang]}")
+            elif sha256_bytes(pinned) != pre_sha:
+                fail("C-D0", f"{model}/{dl_prelude(model)} is not the prelude of the skill pin")
+    rows, probs = properties(model)
+    for p in probs:
+        fail("C-D0", p)
+    rows = rows or []
+    rowmap = {}
+    for r in rows:
+        if r["property"] in rowmap:
+            fail("C-D0", f"PROPERTIES.tsv: two rows for {r['property']}")
+        rowmap[r["property"]] = r
+    if identified and rows is not None and not probs:
+        for n in sorted(it.props):
+            if f"P{n}" not in rowmap:
+                fail("C-D0", f"PROPERTIES.tsv: no row for P{n}")
+        for p in rowmap:
+            if not re.fullmatch(r"P[1-9]\d*", p) or int(p[1:]) not in it.props:
+                fail("C-D0", f"PROPERTIES.tsv: a row for {p}, which is no P<n> line of the architecture")
+    decls = {} if systems else contract_decls(model)
+    if not systems:
+        for key, ds in sorted(decls.items()):
+            for d in ds:
+                if identified and d["component"] not in it.components:
+                    fail("C-D0", f"{d['file']}: {d['name']} names component {d['component']}, "
+                                 "which is no C<n> of the architecture")
+                elif not identified and d["component"] != 0:
+                    fail("C-D0", f"{d['file']}: {d['name']} names component {d['component']}; "
+                                 "the architecture has no C<n> line (component 0)")
+    if dl_language(model) == "lean" and os.path.isfile(os.path.join(model, "lakefile.lean")):
+        # Code Lake runs to read the configuration (review 3, finding 4).
+        fail("C-D0", "lakefile.lean: a model of the depth format is configured by lakefile.toml only")
+    tp, head, tlines = typed_file(c, model, systems)
+    if head is None:
+        fail("C-D0", f"no typed file {tp} for this model (bin/cc-model-check.sh --depth {model}"
+                     f"{' --systems' if systems else ''})")
+    else:
+        for k, v in (("model-sha256", mdig), ("prelude-sha256", pre_sha), ("systems-sha256", sdig)):
+            if head.get(k) != v:
+                fail("C-D0", f"{tp}: {k} is not that of the model")
+        if head.get("depth-typed") != "1" or "tool" not in head:
+            fail("C-D0", f"{tp}: its head is not that of a typed file")
+        if not tlines or tlines[-1] != "DEPTH-CHECK PASS":
+            # The reasons the typed reader wrote (review 3, finding 1), then
+            # the gate.
+            for l in tlines:
+                if l.startswith("FAIL C-D9 "):
+                    fail("C-D9", l[len("FAIL C-D9 "):])
+            fail("C-D0", f"{tp}: it does not end with DEPTH-CHECK PASS (rule C-D9 of the typed reader)")
+    audits = [] if adopted else system_audits(c, sdig)
+    if identified and not adopted and not systems:
+        if system_session_of(c, sdig) is None:
+            fail("C-D0", f"the system layer {sdig[:12]} is not one a collected system session laid (start "
+                         f"model-author {c.prefix} --systems): a contract session changed it, or no system "
+                         "session wrote it")
+        elif not audits:
+            fail("C-D0", f"no collected system auditor (start model-auditor {c.prefix} --systems) "
+                         f"audited the system layer {sdig[:12]}")
+        else:
+            for why_ in ag_problems(audits[-1][1], model):
+                fail("C-D0", f"the body of {audits[-1][0]}, the system auditor of {sdig[:12]}, is not a PASS: "
+                             f"{why_}")
+    typed = {}
+    for l in tlines:
+        p = l.split()
+        if p and p[0] == "typed" and len(p) == 5:
+            typed[p[1]] = (p[2], p[3], p[4])
+    laws = {l.split()[1]: l.split()[2] for l in tlines if l.startswith("law ") and len(l.split()) == 3}
+    pairs = {l.split()[1] for l in tlines if l.startswith("pair ") and l.endswith(" ok")}
+    keys = []
+    if not systems and os.path.isfile(c.outline):
+        try:
+            keys = sorted(k for k in json.loads(read(c.outline)).get("fun", {}) if k not in names)
+        except (ValueError, AttributeError):
+            keys = []
+    if not identified:
+        for l in fails:
+            print(l)
+        n = {f: 0 for f in FORMS}
+        for k in keys:
+            ds = decls.get(k, [])
+            n[ds[0]["form"] if len(ds) == 1 else "opaque"] += 1
+        print("INFO C-D7 forms: " + " ".join(f"{f} {n[f]}" for f in FORMS))
+        print("DEBT C-D5 legacy")
+        print("judged: legacy (text without identified lines)")
+        sys.exit(1 if fails else 0)
+    if fails:
+        for l in fails:
+            print(l)
+        print("judged: not measured (C-D0)")
+        sys.exit(1)
+    # --- C-D1
+    sl = system_layer_decls(model)
+    grades = readme_grades(model) or {}
+    def graded(name):
+        return set().union(*[v for k, v in grades.items() if same_name(k, name)] or [set()])
+    for p, r in sorted(rowmap.items(), key=lambda x: int(x[0][1:])):
+        n = int(p[1:])
+        cm, kind, *_ = it.props.get(n, (None, None))
+        if r["component"] != f"C{cm}":
+            fail("C-D1", f"PROPERTIES.tsv {p}: component {r['component']}, while its line names C{cm}")
+        if r["kind"] not in ("invariant", "law", "liveness"):
+            fail("C-D1", f"PROPERTIES.tsv {p}: kind {r['kind']!r}, not invariant, law or liveness")
+        if (r["kind"] == "liveness") != (kind == "liveness"):
+            fail("C-D1", f"PROPERTIES.tsv {p}: a liveness row exactly for a liveness line ({p} is {kind})")
+        if r["grade"] not in ("thm", "def", "assumed"):
+            fail("C-D1", f"PROPERTIES.tsv {p}: grade {r['grade']!r}")
+        if r["kind"] == "liveness":
+            if (r["system"], r["theorem"], r["excludes"], r["grade"], r["reason"]) != ("-", "-", "-", "def", "liveness"):
+                fail("C-D1", f"PROPERTIES.tsv {p}: a liveness row is '-', '-', '-', 'def', 'liveness'")
+            continue
+        if (r["grade"] == "thm") != (r["reason"] == "-") or \
+                (r["reason"] != "-" and not re.fullmatch(r"unproved: \S.*|needs I[1-9]\d*", r["reason"])):
+            fail("C-D1", f"PROPERTIES.tsv {p}: reason {r['reason']!r} for grade {r['grade']}")
+        mi = re.fullmatch(r"needs I([1-9]\d*)", r["reason"])
+        if mi and mi.group(1) not in {n_ for n_, _ in idealizations(model)}:
+            fail("C-D1", f"PROPERTIES.tsv {p}: needs I{mi.group(1)}, which is no home line of "
+                         f"{model}/IDEALIZATIONS.md")
+        if r["kind"] == "invariant":
+            if r["system"] == "-" or sl.get(r["system"].split(".")[-1]) is None:
+                fail("C-D1", f"PROPERTIES.tsv {p}: the system {r['system']!r} is not declared in the system layer")
+            if r["grade"] == "thm" and r["excludes"] == "-":
+                fail("C-D1", f"PROPERTIES.tsv {p}: an invariant row of grade thm without its excludes theorem")
+        elif r["system"] != "-" or r["excludes"] != "-":
+            fail("C-D1", f"PROPERTIES.tsv {p}: a law row has system and excludes '-'")
+        for col in ("theorem", "excludes"):
+            nm = r[col]
+            if nm == "-":
+                if col == "theorem" and r["grade"] == "thm":
+                    fail("C-D1", f"PROPERTIES.tsv {p}: grade thm and no theorem")
+                continue
+            kw = sl.get(nm.split(".")[-1])
+            if kw is None:
+                fail("C-D1", f"PROPERTIES.tsv {p}: {nm} is not declared in the system layer")
+            elif r["grade"] == "thm" and kw != "theorem":
+                fail("C-D1", f"PROPERTIES.tsv {p}: {nm} is graded thm and declared as a {kw}, not a theorem")
+            g = graded(nm)
+            want = r["grade"] if col == "theorem" else "thm"
+            # Under --systems the README is not there: the contract session
+            # writes it (review 2, finding 1).
+            if not systems and (r["grade"] == "thm" or col == "theorem") and g != {want}:
+                fail("C-D1", f"PROPERTIES.tsv {p}: {nm} is {want} here and {sorted(g) or 'ungraded'} in README.md")
+        if r["kind"] == "invariant" and r["grade"] == "thm" and p not in pairs:
+            fail("C-D1", f"PROPERTIES.tsv {p}: an invariant row of grade thm and no `pair {p} ok` line in the "
+                         "typed file (the typed reader did not confirm its theorem and excludes)")
+        if r["kind"] == "law" and r["grade"] == "thm" and p not in laws:
+            fail("C-D1", f"PROPERTIES.tsv {p}: a law row of grade thm and no `law {p}` line in the typed file "
+                         "(the typed reader did not read its theorem)")
+    if lang == "rocq":
+        # A sentence the readers do not read (ROCQ_UNREAD, a functor, a file
+        # left open) makes its file declare nothing: fail closed.
+        _, _, unread = rocq_model(model)
+        if systems:
+            # --systems reads the system layer only: a message about a file
+            # of the contract layer would carry its text into the stage of a
+            # system session (review 4, finding 2).
+            layer = set(dl_system_layer(model))
+            unread = {r_: w for r_, w in unread.items() if r_ in layer}
+        for rel, w in sorted(unread.items()):
+            fail("C-D1", f"{rel} {w}")
+    for rel, imp in system_layer_imports(model):
+        fail("C-D1", f"{rel}: imports {imp}, which is neither the prelude nor a file of the system layer")
+    if not systems:
+        for key, ds in sorted(decls.items()):
+            if len(ds) > 1:
+                fail("C-D1", f"the key {key} is the name of {' '.join(d['name'] for d in ds)}")
+            if keys and key not in keys and key not in names:
+                fail("C-D1", f"{ds[0]['name']}: \"{key}\" is not a key of the outline")
+        for key in keys:
+            ds = decls.get(key, [])
+            mine = ds[0] if len(ds) == 1 else None
+            t = typed.get(key)
+            if mine is None:
+                if t is not None and t[0] != "opaque":
+                    fail("C-D1", f"typed {key} {' '.join(t)}: the lexer reads no declaration of the strict shape")
+                continue
+            if t is None:
+                fail("C-D1", f"{mine['name']} ({key}): no typed line")
+                continue
+            sys_ok = (t[2] == "-" and mine["system"] == "-") or (t[2] != "-" and mine["system"] != "-" and
+                                                                  same_name(t[2], mine["system"]))
+            if t[0] != mine["form"] or t[1] != str(mine["component"]) or not sys_ok:
+                fail("C-D1", f"typed {key} {' '.join(t)}: the lexer reads {mine['form']} {mine['component']} "
+                             f"{mine['system']}")
+        for key in typed:
+            if key not in decls:
+                fail("C-D1", f"typed {key}: no declaration of the contract layer names it")
+        code = ""
+        for rel in dl_files(model):
+            if dl_contract_file(model, rel):
+                t_ = read(os.path.join(model, rel))
+                code += (rocq_code(t_) or "") if lang == "rocq" else lean_code(t_)
+        if not re.search(r"(?<![\w'.])allContracts\b\s*:", code) and \
+                not re.search(r"Definition\s+allContracts\b", code):
+            fail("C-D1", "no allContracts in the contract layer")
+        if not re.search(r"allContracts\.length\s*=\s*\d+|length\s+allContracts\s*=\s*\d+", code):
+            fail("C-D1", "no count theorem (allContracts.length = N) in the contract layer")
+    # --- the report
+    comp_contracts = {n: [] for n in it.components}
+    unassigned = 0
+    for key in keys:
+        ds = decls.get(key, [])
+        if len(ds) == 1 and ds[0]["component"] in comp_contracts:
+            d = dict(ds[0], key=key)
+            t = typed.get(key)
+            if t and t[2] != "-":
+                d["sysname"] = t[2]
+            else:
+                d["sysname"] = d["system"]
+            comp_contracts[d["component"]].append(d)
+        else:
+            unassigned += 1
+    audit_lines = {}
+    auditor = "-"
+    if audits:
+        auditor = audits[-1][0]
+        # Read as the gate reads it (ag_verdicts; review 3, finding 6).
+        audit_lines = {k: v for k, v in ag_verdicts(audits[-1][1])[1].items()
+                       if v in ("faithful", "weaker", "unrelated")}
+    debt = {"C-D2": [], "C-D8": [], "C-D3": [], "C-D4": [], "C-D5": []}
+    proved_inv = {}
+    for p, r in rowmap.items():
+        if r["kind"] == "invariant" and r["grade"] == "thm" and p in pairs:
+            proved_inv.setdefault(int(r["component"][1:]) if r["component"][1:].isdigit() else 0, []).append(r)
+    lines_out = []
+    for n in sorted(it.components):
+        cs = comp_contracts[n]
+        cnt = {f: sum(1 for d in cs if d["form"] == f) for f in FORMS}
+        members = sum(cnt[f] for f in MEMBER_FORMS)
+        klass = it.klass(n)
+        if not systems:
+            lines_out.append(f"component C{n} {klass} members {members} " +
+                             " ".join(f"{f} {cnt[f]}" for f in FORMS))
+    if not systems:
+        for n in sorted(it.components):
+            cs = comp_contracts[n]
+            bysys = {}
+            for d in cs:
+                if d["form"] in MEMBER_FORMS:
+                    bysys.setdefault(d["sysname"], []).append(d)
+            for s in sorted(bysys):
+                acts = {d["arg"] for d in bysys[s] if d["form"] == "refines"}
+                lines_out.append(f"shape C{n} {s} members {len(bysys[s])} action-sets {len(acts)}")
+            fun = [d for d in cs if d["form"] == "functional"]
+            if fun:
+                specs = {d["arg"] for d in fun}
+                anchored = {s_ for s_ in specs if re.fullmatch(r"[^\W\d][\w'.]*", s_) and s_.split(".")[-1] in sl}
+                lines_out.append(f"shape C{n} functional {len(fun)} specs {len(specs)} anchored {len(anchored)}")
+        for n in sorted(it.components):
+            cs = comp_contracts[n]
+            weak = sum(1 for d in cs if d["form"] in ("codes", "opaque"))
+            lines_out.append(f"share C{n} weak {weak}/{len(cs)}")
+    for n in sorted(it.props):
+        cm, kind, *_ = it.props[n]
+        r = rowmap.get(f"P{n}", {})
+        mark = laws.get(f"P{n}", "-")
+        mark = mark if mark in ("trivial", "foreign") else "-"
+        lines_out.append(f"property P{n} C{cm} {kind} {r.get('kind', '-')} {r.get('grade', '-')} {mark} "
+                         f"audit:{audit_lines.get(f'P{n}', '-')}")
+    if not systems:
+        for n in sorted(it.components):
+            bysys = {}
+            for d in comp_contracts[n]:
+                if d["form"] in MEMBER_FORMS:
+                    bysys.setdefault(d["sysname"], {}).setdefault(d["form"], []).append(d["key"])
+            for s in sorted(bysys):
+                parts = [f"{f}: {' '.join(sorted(bysys[s][f]))}" for f in MEMBER_FORMS if f in bysys[s]]
+                lines_out.append(f"members C{n} {s} {' '.join(parts)}")
+        for n in sorted(it.components):
+            cs = comp_contracts[n]
+            o = sum(1 for d in cs if d["form"] == "opaque")
+            if o:
+                debt["C-D2"].append(f"DEBT C-D2 C{n} opaque {o}")
+            k = sum(1 for d in cs if d["form"] == "codes")
+            if k:
+                debt["C-D8"].append(f"DEBT C-D8 C{n} codes {k}")
+        if unassigned:
+            debt["C-D2"].append(f"DEBT C-D2 unassigned opaque {unassigned}")
+    not_proved = 0
+    ideal_ids = {n_ for n_, _ in idealizations(model)}
+    for n in sorted(it.props):
+        cm, kind, *_ = it.props[n]
+        if kind != "safety":
+            continue
+        r = rowmap.get(f"P{n}", {})
+        mark = laws.get(f"P{n}")
+        mi = re.fullmatch(r"needs I([1-9]\d*)", r.get("reason", ""))
+        if r.get("grade") == "assumed" and mi and mi.group(1) in ideal_ids:
+            continue
+        if r.get("grade") != "thm":
+            debt["C-D3"].append(f"DEBT C-D3 P{n} def {r.get('reason', '-')}")
+        elif mark in ("trivial", "foreign"):
+            debt["C-D3"].append(f"DEBT C-D3 P{n} {mark}")
+        else:
+            continue
+        if cm in inside:
+            not_proved += 1
+    no_inv = 0
+    for n in sorted(it.components):
+        klass = it.klass(n)
+        cs = comp_contracts[n]
+        if klass == "stateful":
+            invs = proved_inv.get(n, [])
+            safe = {f"P{p}" for p in it.safety(n)}
+            invs = [r for r in invs if r["property"] in safe]
+            if not invs:
+                debt["C-D4"].append(f"DEBT C-D4 C{n} no-invariant")
+                if n in inside:
+                    no_inv += 1
+            elif not systems and not any(d["form"] in MEMBER_FORMS and any(same_name(d["sysname"], r["system"])
+                                                                            for r in invs) for d in cs):
+                debt["C-D4"].append(f"DEBT C-D4 C{n} no-members")
+            if not it.safety(n):
+                debt["C-D5"].append(f"DEBT C-D5 C{n} no-safety")
+        elif klass == "stateless":
+            if not systems and not any(d["form"] == "functional" for d in cs):
+                debt["C-D4"].append(f"DEBT C-D4 C{n} no-functional")
+        else:
+            debt["C-D5"].append(f"DEBT C-D5 C{n} unspecified")
+    if previous and not systems:
+        ratchet(c, previous, lines_out, debt, it, fail)
+    for l in fails:
+        print(l)
+    for l in lines_out:
+        print(l)
+    for k in ("C-D2", "C-D8", "C-D3", "C-D4", "C-D5"):
+        for l in debt[k]:
+            print(l)
+    print(f"progress: {not_proved} {no_inv}")
+    rows_judged = [r for r in rowmap.values() if r["grade"] in ("thm", "assumed")]
+    faithful = sum(1 for r in rows_judged if audit_lines.get(r["property"]) == "faithful")
+    print(f"judged: auditor {auditor} statements {faithful}/{len(rows_judged)}; H8 {h8_state(c, sdig)}")
+    sys.exit(1 if fails else 0)
+
+def ratchet(c, previous, lines_out, debt, it, fail):
+    """C-D6 (design/more-proofs-4.md §3.8): against the previous model, no key
+    leaves the members of a system that has a thm invariant, and no component
+    that met its floor falls below it unless the promotion marker names a gap
+    whose document names the component. Nothing when the previous model is
+    not measured."""
+    prev = depth_report(c, previous.rstrip("/"))
+    st = depth_state(prev)
+    if st == "failed" and os.path.isfile(os.path.join(previous, dl_prelude(previous))):
+        why = next((l for l in prev if l.startswith("FAIL ")), "no judged: line")
+        fail("C-D6", f"the depth report of the previous model {previous} fails ({why}): the ratchet cannot "
+                     "be checked (bin/cc-model-check.sh --depth on it)")
+        return
+    if st != "measured":
+        return
+    rows, _ = properties(previous.rstrip("/"))
+    held = {r["system"] for r in rows or [] if r["kind"] == "invariant" and r["grade"] == "thm"}
+    was, now = report_members(prev), report_members(lines_out)
+    for sname in sorted(was):
+        if not any(same_name(sname, h) for h in held):
+            continue
+        cur = next((v for k, v in now.items() if same_name(k, sname)), {})
+        for key in sorted(set(was[sname]) - set(cur)):
+            fail("C-D6", f"{key} leaves the members of {sname}, which has a thm invariant")
+    def below(lines):
+        out = set()
+        for l in lines:
+            m = re.match(r"^DEBT C-D[45] C(\d+) ", l)
+            if m:
+                out.add(int(m.group(1)))
+        return out
+    now_debt = [l for k in ("C-D4", "C-D5") for l in debt[k]]
+    excused = set()
+    mp = f"{c.repro}/promotion.txt"
+    if os.path.isfile(mp):
+        m = re.search(r"(?m)^gap: (\S+)$", read(mp))
+        gp = f"{c.cc7}/gaps/{m.group(1)}.md" if m and m.group(1) != "-" else None
+        if gp and os.path.isfile(gp):
+            excused = {int(x) for x in re.findall(r"(?<![\w-])C([1-9]\d*)(?![\w-])", read(gp))}
+    for n in sorted(below(now_debt) - below(prev)):
+        if n in it.components and n not in excused:
+            fail("C-D6", f"C{n} met its floor in {previous} and falls below it "
+                         f"({'; '.join(l for l in now_debt if re.match(rf'^DEBT C-D[45] C{n} ', l))})")
+
+def print_depth(prefix, model=None, previous=None, systems=False):
+    global DIGEST_LANGUAGE
+    c = Campaign(prefix)
+    model = (model or c.model_dir()).rstrip("/")
+    if not os.path.isdir(model):
+        print(f"cc-lint: {model}/ is not a directory", file=sys.stderr)
+        sys.exit(2)
+    DIGEST_LANGUAGE = dl_language(model)
+    fmt, why = depth_format(prefix)
+    names, xdig = excluded_names(c)
+    adopted = not os.path.isfile(c.barrier)
+    has_prelude = os.path.isfile(os.path.join(model, dl_prelude(model)))
+    if adopted:
+        if has_prelude:
+            fmt, why = 1, "adopted, with a prelude"
+        else:
+            fmt, why = "legacy", "adopted"
+    if fmt == "legacy":
+        # A legacy model: no rule runs and nothing fails (§3.1).
+        print(f"depth: legacy ({why})")
+        print(f"excluded: {len(names)} names ({xdig[:12] if xdig else '-'})")
+        print(f"INFO C-D7 {grade_counts(model)}")
+        print("DEBT C-D5 legacy")
+        print("judged: legacy (depth not measured)")
+        sys.exit(0)
+    depth_measure(c, model, fmt, why, previous, systems, (names, xdig), adopted)
 
 def print_sources(prefix):
     c = Campaign(prefix)
@@ -5086,12 +6847,14 @@ def main(argv):
         rep, _ = barrier_gate(Campaign(argv[1]), candidate=len(argv) == 3)
         rep.finish()
     if a == "--overlay":
-        if len(argv) not in (2, 4) or (len(argv) == 4 and argv[2] != "--model"):
-            raise Usage("--overlay DIR [--model DIR]")
+        if len(argv) not in (2, 4, 5) or (len(argv) >= 4 and argv[2] != "--model") or \
+                (len(argv) == 5 and argv[4] != "--frame"):
+            raise Usage("--overlay DIR [--model DIR [--frame]]")
         if not os.path.isdir(argv[1]):
             die(f"{argv[1]}/ is not a directory")
         d = argv[1].rstrip("/")
-        lint_overlay(d, argv[3].rstrip("/") if len(argv) == 4 else None, overlay_profile(d)).finish()
+        lint_overlay(d, argv[3].rstrip("/") if len(argv) >= 4 else None, overlay_profile(d),
+                     frame=len(argv) == 5).finish()
     if a == "--rollup":
         if len(argv) != 2:
             raise Usage("--rollup DIR")
@@ -5110,6 +6873,28 @@ def main(argv):
         print_delta(argv[1])
     if a == "--barrier-log":
         barrier_log(argv[1:])
+    if a == "--depth":
+        rest = argv[1:]
+        if not rest or rest[0].startswith("--"):
+            raise Usage("--depth PREFIX [--model DIR] [--previous DIR] [--systems]")
+        prefix, rest = rest[0], rest[1:]
+        model = previous = None
+        systems = False
+        while rest:
+            o = rest.pop(0)
+            if o == "--model" and rest and model is None:
+                model = rest.pop(0)
+            elif o == "--previous" and rest and previous is None:
+                previous = rest.pop(0)
+            elif o == "--systems" and not systems:
+                systems = True
+            else:
+                raise Usage(f"--depth: unknown argument {o}")
+        try:
+            print_depth(prefix, model, previous, systems)
+        except OSError as e:
+            print(f"cc-lint: --depth: {e.filename or ''}: {e.strerror or e}", file=sys.stderr)
+            sys.exit(2)
     if a == "--model-names":
         if len(argv) != 2:
             raise Usage("--model-names DIR")

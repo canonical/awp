@@ -104,7 +104,7 @@ procedure that removes it, never commented out.
 
 ## Rules of `bin/cc-lint.sh --overlay`
 
-`bin/cc-lint.sh --overlay PREFIX-acsl [--model PREFIX-formal]` reads the
+`bin/cc-lint.sh --overlay PREFIX-acsl [--model PREFIX-formal [--frame]]` reads the
 three ledgers, with `--model` the files of the model (the `.lean` files of a
 Lean model, the `.v` files under `theories/` of a Rocq model) and the `README.md` of the
 model, and `PREFIX-cc7/toe.json` when it exists.
@@ -120,6 +120,7 @@ model, and `PREFIX-cc7/toe.json` when it exists.
 | C-V6 | coverage, with `--model`: every name `README.md` of the model grades `[thm]` or `[assumed]`, and the model declares, has a catalogue row (for a Rocq model a theorem is a sentence of `Theorem`, `Lemma`, `Fact`, `Remark`, `Corollary`, `Proposition` or `Property` closed by `Qed`, and a name graded `[thm]` that the model declares only otherwise fails); a row of grade `thm` or `assumed` names a property graded so, and a row whose name is graded has that grade (*What must have a row*). A missing `README.md`, or one that grades no such name, fails. Not run on an empty catalogue, which C-V5 fails | FAIL; INFO for the counts, and for the `[def]` names without a row |
 | C-V7 | the working ledger names the record: every id in an `SA#` cell of `verdicts.tsv` is a row of the catalogue. An `OPEN` row with evidence `-` whose naming verdict rows are all `VERIFIED` is reported, and so is the count of `VERIFIED` rows that bear no catalogue id. Not run on an empty catalogue | FAIL; WARN for the `OPEN` row; INFO for the count |
 | C-V8 | the profile follows the overlay: when `DIR` is `PREFIX-acsl` and `PREFIX-cc7/toe.json` exists, the profile checks of rule C-C0 (`config/skills/cc7-sl/references/toe-profile.md`, *What the linter checks*) pass: `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing` | FAIL |
+| C-V9 | members and the frame, with `--model` on a model the depth report measures (*Members and the frame*): (1) a K2 row of grade `thm` whose theorem is an `invariant` row of `PROPERTIES.tsv` is `PROVEN` only when every member row of its system and its frame row are `CONFORMS`; (2) the functions of `frame/<system>.tsv` are exactly the outline keys minus the excluded names, its `member` lines exactly the members; every `link` function is `VERIFIED` in a row of `verdicts.tsv` that names the frame row; an `assumed` line needs a `tcb` id of kind `frame` on the frame row, an `entry` member one of kind `other`; (3) the footprint has a `ghost` and a `field` line, one `link` and one `frame` line, both predicates declared in `frame/<system>.h`, and each `evidence` cell names a file (`-` on an `assumed` line only); (4) the row of the theorem of an `invariant` row is K2, of a `law` row K1 or K4; a member row is K2 and `def`. C-V9 reads the overlay named `PREFIX-acsl`, as C-V8 does; when the depth report of the model fails, it prints one FAIL, that it cannot check | WARN; FAIL with `--frame` (advisory on campaigns until the measurement of `design/more-proofs-4.md` §7, stage 3b) |
 
 **Unfinished or inconsistent.** A `FAIL C-V5 catalogue T<n>: OPEN` line is
 unfinished work: it stands until step 3 is DONE. Every other `FAIL` line is
@@ -130,12 +131,88 @@ INCONSISTENT <rule>:<count> …`, which leaves the `OPEN` rows out.
 
 A format is changed here and in `bin/cc-lint.sh` together.
 
+## Members and the frame
+
+For a model of the depth format (`config/skills/cleanroom-sl/references/model-authoring.md`,
+*The two layers*). The row of the `theorem` of a `PROPERTIES.tsv` row is
+never K6: for an `invariant` row it is K2, its `unit` the unit that declares
+the ghost state; for a `law` row K1 or K4 (C-V9 fails another kind, so rule
+1 cannot be left by re-kinding the row). The `excludes` theorem of an
+invariant row is about the model alone and may be of any kind, K6
+included.
+
+**Member rows.** When the K2 row of an invariant is taken up, each member
+of its system gets one row (grade `def`, kind K2, the contract's name; C-V9
+fails a member row of another kind or grade), from
+the `members` lines of `bin/cc-lint.sh --depth PREFIX`; its ACSL transcribes
+`InitCall`, `RefinesCall` or `WritesCall`. A system that no `thm` invariant
+covers adds no row.
+
+**The frame row**, one per system (grade `def`, kind K2, the `System`
+value's name), and three files under `PREFIX-acsl/frame/`:
+
+`<system>.footprint`, the ghost variables (at least one `ghost` line), at
+least one real field they mirror, and the names of the two predicates:
+
+```
+system <qualified name of the System value>
+ghost <ghost variable>
+field <struct>.<member>
+link <ACSL predicate, one label>
+frame <ACSL predicate, two labels>
+```
+
+`<system>.h`, the overlay header that declares the two predicates (the
+*link*: the ghost state equals its abstraction of the real fields; the
+*frame*: the link holds after, and the ghost state is unchanged) and makes
+the footprint's struct types complete in every unit that uses it.
+
+`<system>.tsv`, one line per function of the scope that is not excluded:
+
+```
+function	how	callers	evidence
+```
+
+`how`: `member`, `link`, `assumed`. `callers`: `verified` or `entry` on a
+`member` line, `-` otherwise. `evidence`: the recipe log of the proof, a
+path to a file that exists (relative to `DIR/`), or `-` for `assumed` (and
+only there). A `link` function is `VERIFIED` with the frame predicate
+as a postcondition under the link as a precondition, its verdict row naming
+the frame row. A `member` is `entry` when it can be entered from elsewhere
+than a `member` or `link` function (a public entry point, a callback, an
+`assumed` caller). The frame row is `CONFORMS` when the file covers every
+function; its `tcb` cell names a row of kind `frame` when any line is
+`assumed` ("`<n>` functions are assumed not to write the footprint of
+`<system>`") and a row of kind `other` when any member is `entry` ("the
+members of `<system>` are entered only when its link and invariant hold").
+`PROVEN` for the invariant then means proved under the named assumptions.
+
+**Why a proved postcondition and not a reading of `assigns`.** A clause
+`assigns *p` says nothing of where `p` points; a member may return a
+pointer into the state; a unit where the struct is incomplete can still
+write it through a helper. The example under
+`cc7-sl/references/skeleton/depth/frame-example/` (a member that returns
+`&n->term`, a helper `util_clear(int *p)` with `assigns *p`, a caller
+`other_reset(n)` that passes one to the other) looks clean by its `assigns`
+clauses while the state is written; with the frame predicate, `util_clear`
+is proved only with `requires \separated(p, &g_node->term)`, and
+`other_reset` then fails on exactly that precondition at the call. There is
+no scan of what a unit can name: an `assumed` line is the honest form of
+that trust.
+
+**Gate Φ** checks what the linter cannot read: the footprint lists every
+ghost and every mirrored field; each member's contract transcribes its
+form; each `link` function's contract holds the frame predicate; the
+`entry` cells agree with the call graph (stored beside the frame file, from
+Frama-C). `phi-canary.py frame` holds the two case classes of the frame.
+
 ## DONE
 
 `model-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay PREFIX-acsl
 --model PREFIX-formal` exits 0 (in particular no catalogue row is `OPEN`),
 `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits 0
-and no open gap document is addressed to it. The state is computed, not
+and no open gap document is addressed to it. DONE is unchanged by C-V9,
+which is not required on a campaign before the measurement of stage 3b. The state is computed, not
 declared. Rows of `tcb.tsv` tagged `LOOP-DISCHARGEABLE` do not block DONE,
 and DONE does not end a `/time-loop` campaign.
 

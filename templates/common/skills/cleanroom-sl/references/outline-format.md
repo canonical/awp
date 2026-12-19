@@ -68,6 +68,17 @@ listed name. Once the build of step 3 has shown which names it leaves out
 `PREFIX-cc7/repro/functions-excluded.txt`; an entry for such a name is
 allowed and not required.
 
+The depth report (`bin/cc-lint.sh --depth`) leaves out the names of that
+list, so a shorter list means less debt, and no agent types it. After step
+3 it comes from the build. Before step 3 it may only be the output of a
+command stored beside it, `PREFIX-cc7/repro/functions-excluded.cmd` with
+its output in `functions-excluded.log`: the function extraction of phase 1
+over the compile database of the project's own build. Without one there is
+no early list; a person narrows the scope with `--fresh --dir=<subtree>`.
+`--depth` prints `excluded: <n> names (<12 hex>)`, and the `O#` row of a
+promotion repeats it. The linter cannot prove where a list came from: this
+is visibility, not a check.
+
 ## The screener
 
 The screener is code-blind: it sees the outline as `outline.json` in its

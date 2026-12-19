@@ -1,0 +1,6 @@
+system Toy.Session
+ghost g_session
+field toy_table.is_open
+field toy_table.opened
+link toy_session_link
+frame toy_session_frame

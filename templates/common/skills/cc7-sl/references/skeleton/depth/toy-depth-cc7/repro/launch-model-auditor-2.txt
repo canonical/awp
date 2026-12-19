@@ -1,0 +1,18 @@
+actor: model-auditor-2
+product: audit
+stage: /tmp/cc-stage.depth
+pid: 4711
+started: 2026-12-18T10:00:00Z
+pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+model: default
+harness: claude
+sources: -
+candidate: no
+systems: yes
+outline-sha256: -
+architecture-sha256: 37f4cec88bb53b841e63ebfc8ef0c15aa14be46d46bd6d4fd08d0d97e80efc26
+staged-model: -
+systems-sha256: 371121b36bda3fbe661ce6b6fd1639586a87495297f30b6bb2aa867e75188f2f
+identified-sha256: 32792bdf700f1d71dcb2e107d41bc50fa116c935deb371bebb6812cea3445405
+sandbox: yes
+collected: 2026-12-18T11:00:00Z HELD

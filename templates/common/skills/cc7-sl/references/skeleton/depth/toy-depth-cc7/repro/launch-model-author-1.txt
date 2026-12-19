@@ -1,0 +1,17 @@
+actor: model-author-1
+product: model
+stage: /tmp/cc-stage.depth
+pid: 4711
+started: 2026-12-18T10:00:00Z
+pin: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+model: default
+harness: claude
+sources: -
+candidate: no
+systems: yes
+outline-sha256: -
+architecture-sha256: 37f4cec88bb53b841e63ebfc8ef0c15aa14be46d46bd6d4fd08d0d97e80efc26
+staged-model: -
+systems-sha256: 4db8972ca0e7537804443680dab44a650058db8eb5bc2f38a90f076491553e7b
+sandbox: yes
+collected: 2026-12-18T11:00:00Z HELD

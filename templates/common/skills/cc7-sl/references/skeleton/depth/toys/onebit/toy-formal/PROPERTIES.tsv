@@ -1,0 +1,4 @@
+property	component	kind	system	theorem	excludes	grade	reason
+P1	C3	invariant	Toy.Node	Toy.p1_holds	Toy.p1_holds_excludes	thm	-
+P2	C3	law	-	Toy.p2_holds	-	thm	-
+P3	C3	law	-	Toy.p3_holds	-	thm	-

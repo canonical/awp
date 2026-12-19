@@ -70,8 +70,153 @@ exist, and `tool_identity` until a phase that needs Frama-C has run, but
 not once a ledger of the overlay has a row; `oracles.wp` is not empty once
 `verdicts.tsv` has a `VERIFIED` row (rule C-C0). `corpus_missing` lists manifest ids, possibly none.
 Each entry of `oracles` has an `id`, unique in its plane, and the command
-that re-runs it from the project root. `cleanroom` and `corpus_missing` are
-pasted from `bin/cc-lint.sh --state PREFIX`.
+that re-runs it from the project root. `cleanroom`, `corpus_missing` and the optional
+`depth_format` (`toe-profile.md`) are pasted from `bin/cc-lint.sh --state
+PREFIX`.
+
+## The depth report and the typed file
+
+`bin/cc-lint.sh --depth PREFIX [--model DIR] [--previous DIR] [--systems]`
+prints the depth report; `/cc` keeps the output of a promotion as
+`repro/depth-<the first 12 hex digits of model-sha256>.txt`. It is never a
+verdict, and only its FAIL lines and C-D0 hold the model. One fact per
+line:
+
+```
+depth: <n> (<reason>) | legacy (<reason>)
+excluded: <n> names (<12 hex> | -)
+boundary: all | C<n> …
+component C3 stateful members 21 establishes 1 refines 12 writes 8 functional 9 codes 6 opaque 5
+shape C3 <system> members 21 action-sets 9
+shape C3 functional 9 specs 7 anchored 3
+share C3 weak 11/41
+property P4 C3 safety invariant thm - audit:faithful
+property P5 C3 safety law thm trivial audit:-
+members C3 <system> establishes: <key> refines: <key> … writes: <key> …
+DEBT C-D2 C3 opaque 5
+DEBT C-D2 unassigned opaque <n>
+DEBT C-D8 C3 codes 6
+DEBT C-D3 P5 trivial | foreign | def unproved: <reason>
+DEBT C-D4 C3 no-invariant | no-members | no-functional
+DEBT C-D5 C2 unspecified | no-safety | legacy
+progress: <safety P not proved> <stateful components without a proved invariant>
+judged: auditor <actor | -> statements <faithful>/<rows>; H8 PENDING | accepted | rejected | stale
+```
+
+`action-sets` and `specs` count distinct argument texts as the lexer reads
+them; `anchored` counts specifications that are one identifier declared in
+the system layer, which the typed reader confirms. They are INFO. `DEBT
+C-D2 unassigned opaque <n>` counts the outline keys in scope that no
+`C<n>` line places and that have no single contract: a key without a
+contract is opaque, and a key no component holds is inside the boundary.
+
+The other lines it prints, each with this one home:
+
+```
+FAIL C-D<n> <the reason>                                   (before the component lines; C-D0 alone stops the report)
+judged: not measured (C-D0)                                (after a FAIL C-D0, in place of the measured lines)
+INFO C-D7 forms: establishes <n> refines <n> writes <n> functional <n> codes <n> opaque <n>   (a text without identified lines)
+DEBT C-D5 legacy
+judged: legacy (text without identified lines)
+depth: legacy (<reason>)                                   (a legacy model: nothing below fails)
+INFO C-D7 grades: thm <n> def <n> assumed <n> (<n> names) | grades: none (no README.md)
+judged: legacy (depth not measured)
+```
+
+A report that cannot be computed (an exception of the lexer, an empty
+output) is the line `FAIL C-D0 the depth report of <model> cannot be
+computed: <error>` then `judged: not measured (C-D0)`: it fails closed,
+never as legacy. `--depth` on a file it cannot read prints one line on
+stderr and exits 2. A report that fails keeps the widest caps (R-DEPTH on
+ADV_SPM.1, ADV_FSP.6 and ADV_TDS.6, and H8), and C-C20, C-V9 and C-D6 fail
+on it rather than reading nothing.
+
+The typed file `repro/depth-typed-<12 hex>.txt`, written by
+`bin/cc-model-check.sh --depth`, with beside it the pairs file
+`repro/properties-<12 hex>.md`:
+
+```
+depth-typed 1
+model-sha256: <64 hex>
+prelude-sha256: <64 hex>
+systems-sha256: <64 hex>
+tool: <the line of `lean --version`, or of `bin/cc-model-check.sh --identity`>
+typed <key> <form> <component> <system | ->
+pair P<n> ok
+law P<n> trivial | foreign | says
+bodiless <name> …
+FAIL C-D9 <reason>                                  (one per reason, before DEPTH-CHECK FAIL)
+DEPTH-CHECK PASS | FAIL
+```
+
+The `FAIL C-D9` lines are the reasons of a failure, as stdout prints them,
+made stable (no path of the scratch directory, no timing, one line each):
+`bin/cc-lint.sh --depth` repeats them as its own `FAIL C-D9` lines, and the
+launcher stages them for the continue of the session that wrote the model.
+A run with `--systems` on a model that also holds a contract layer writes
+`repro/depth-typed-<12 hex>-systems.txt` (and `properties-<12 hex>-systems.md`),
+so it never shares a file with the run on the whole model, and stops at the
+system layer: no file of the contract layer is compiled, read or quoted, and
+the project files (`_RocqProject`, `lakefile.toml`, `lean-toolchain`) are
+read as the system session that laid the layer laid them (its `laid-file:`
+lines and `repro/laid-files/`), never as a contract session left them. A
+`lakefile.toml` Lake cannot read is a `FAIL C-D9` line. An
+existing typed file of the same name that ends with `DEPTH-CHECK PASS` and
+holds another content is never overwritten: the reader prints `DEPTH-CHECK
+MISMATCH` and exits 1. A typed file that ends with `DEPTH-CHECK FAIL` is
+written again (the reason of a failed build is its sorted `error:` lines,
+without job counters, `trace:` lines or host directories). A Lean model of the depth
+format with a `lakefile.lean` is refused before Lake runs (`FAIL C-D9
+lakefile.lean: …`).
+
+**In the reports.** `READINESS.md` §5 and ETR §5.2 hold the depth report of
+the model of record as a fenced block opened by ```` ```depth ````: the
+output of `bin/cc-lint.sh --depth PREFIX`, pasted. It is the depth table
+(the `component`, `shape`, `share` and debt lines), the statement table
+(the `property` lines) and the `judged:` sentence. C-C20 fails a block that
+differs from the computed report (the reason in parentheses of the
+`depth:` line is where the report was computed, and is not compared).
+
+**The residuals** of the depth (`decisions.md`, *Caps*):
+
+```
+- R-DEPTH — <components> — <text>
+- R-STATEMENT — ADV_SPM.1 ADV_TDS.6 — <text>
+```
+
+in `SOFT-RESIDUAL.md` §D, with row `H8` in §C while it is not decided. The
+text of R-DEPTH is computed: `bin/cc-lint.sh --state PREFIX` prints the
+line as `r-depth: - R-DEPTH — <components> — <parts>`, and C-C16 fails a
+line that does not hold each part verbatim. The parts, joined by `; `:
+
+```
+legacy: depth not measured                                  (a legacy model, alone)
+not measured: the depth report fails                        (a report that fails, alone)
+safety not proved: cited by an SFR of the matrix <P<n> … | ->; cited by none <P<n> … | ->
+liveness, which the method does not prove: <P<n> …>         (when a liveness row exists)
+DEBT C-D4 C<n> …, DEBT C-D5 C<n> …                          (the floor, components inside the boundary)
+opaque <n> in the boundary, <k> under a keys: cell, <t> TSFI lines without a keys: cell   (when <n> > 0)
+DEBT C-D8 C<n> codes <n>, …                                 (inside the boundary)
+```
+
+The text of R-STATEMENT is computed the same way (`r-statement: - R-STATEMENT
+— ADV_SPM.1 ADV_TDS.6 — <part>`, C-C16): `rejected: <P<n> …>` when row `H8`
+is `rejected P<n> …` (the properties it names), `stale: H8 accepted another
+system layer` when its digests are not those of the model of record, else `no
+person accepted the statements`. The outcome that accepts the statements of
+the model of record is printed by `--state` as `h8-accept: accepted
+<systems-sha256> <identified-sha256>`; `--depth` prints only the verdict on
+its `judged:` line.
+
+**ETR §3.** In a campaign of depth format 1 with a model of record, section
+`## 3. TOE description and boundary` of `ETR.md` holds the line
+`Not covered by an SFR: <P<n> and X<n> of the architecture of record that
+no SFR home line of the ST cites, or none`, which `--state` prints as
+`etr-3:`; C-C20 fails without it.
+
+**TSFI keys.** The home line of a TSF interface in `evidence/ADV/ADV_FSP.md`
+may read `- TSFI <id> — keys: <outline key> … — <text>`: the outline keys
+whose contracts describe it. C-C18 checks each key. It narrows no count.
 
 ## The scope-honesty statement
 
@@ -249,8 +394,20 @@ A `ROUTED` row has a document `gaps/<gap_id>.md` whose first lines are:
 **Status:** OPEN | CLOSED
 ```
 
+A document addressed to `cleanroom-sl` under the once-per-key exception
+(`cleanroom-sl/references/barrier.md`, *The once-per-key exception*) also
+carries the line
+
+```
+**Keys:** <outline key> …
+```
+
+naming the outline keys of the member rows and frame lines of one system it
+is about.
+
 Rules C-C14 and C-C15 check the register: in phase E nothing is left without
-an owner.
+an owner. C-C14 also fails when a key is in the `**Keys:**` lines of two
+documents ruled `MODEL-INPUT` (`L#` rows).
 
 **Who writes.** Any loop may raise a gap: it adds the document and its
 register row (class `FID` or `LOOP` when it is not the evaluator) and
@@ -408,6 +565,15 @@ the annotation, where the author may add words to the ids that `--rollup`
 prints. Other tables of the two reports are free.
 
 ## Rules of `bin/cc-lint.sh` for an evaluation directory
+
+The depth of the model adds C-C20 (the pasted depth report), C-C21 (for a
+model that is not legacy, a matrix row with discharge `proof` and plane
+`MODEL` names in `spm_theorem` the theorem of a `PROPERTIES.tsv` row of
+grade `thm` that is neither `trivial` nor `foreign`: never a count, an
+`excludes` or a non-vacuity theorem) and C-C22 (WARN: a `PASS` of
+`ADV_TDS.6.8C` or `ADV_FSP.6.2C` that the derived method calls a FAIL;
+`decisions.md`, *Caps*); C-C17 reads `H8` and the `components:` outcome of
+`H1`, C-C18 the `keys:` cell.
 
 `bin/cc-lint.sh [--phase R|E] PREFIX-cc7` checks the formats above. Exit 0
 means pass (`WARN` and `INFO` allowed), 1 violations, 2 a usage or format

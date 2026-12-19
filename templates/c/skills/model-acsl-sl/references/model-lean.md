@@ -29,6 +29,17 @@ a project generated before the option is a Lean model.
 
 The worked fragments of `obligation-kinds.md` state the model in Lean.
 
+In a model of the depth format the K2 state machine is a `System` value of
+the prelude `Cleanroom` and its invariant a theorem of type
+`Invariant S P` named by an `invariant` row of `PROPERTIES.tsv`; the
+members of `S` are the contracts the depth report lists in its `members`
+lines. The meaning a member's ACSL transcribes is the term of the prelude
+(`InitCall`, `RefinesCall`, `WritesCall`, `FunctionalCall`, `CodesCall`), read
+with `#print` in a scratch file. With several instances of the state in
+the C, the ghost state is per object and the link and frame predicates
+quantify over the tracked instances. A theorem of `PROPERTIES.tsv` is never
+K6.
+
 ## Axiom-clean
 
 A cited theorem is axiom-clean when `#print axioms` on it shows only

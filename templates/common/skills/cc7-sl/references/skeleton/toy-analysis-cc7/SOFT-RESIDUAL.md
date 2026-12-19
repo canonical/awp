@@ -24,6 +24,7 @@ H1, H2, H3.1, H4, H5, H6 and H7 are not decided.
 - R-INTENT — ADV_SPM.1 ASE_OBJ.2 ASE_REQ.2 — no human accepted the intent the model formalises.
 - R-CLEANROOM — ADV_SPM.1 ASE_OBJ.2 ASE_REQ.2 — nothing attests that the model was written code-blind.
 - R-SITE — ALC_DVS.2 — no site was observed and no evaluation authority was consulted.
+- R-DEPTH — ADV_TDS.6 — legacy: depth not measured.
 - R-CERT — - — no agent issues a certificate.
 - R-DERIVED — - — four components were evaluated with methods no scheme approved.
 - R-BLIND — - — the code-blind actors are blind in context only.

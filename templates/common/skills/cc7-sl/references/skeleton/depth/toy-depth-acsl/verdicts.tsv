@@ -1,0 +1,8 @@
+unit	SA#	function	verdict	goals	notes
+toy.c	T1	toy_open	VERIFIED	9/9	the invariant of Toy.Session, under its members and its frame
+toy.c	T3	toy_len	VERIFIED	3/3	the frame length bound
+toy.c	T4	toy_new	VERIFIED	5/5	InitCall of Toy.Session
+toy.c	T5	toy_open	VERIFIED	11/11	RefinesCall of Toy.Session
+toy.c	T6	toy_poke	VERIFIED	4/4	WritesCall of Toy.Session
+toy.c	T7	toy_len	VERIFIED	6/6	the frame of Toy.Session under its link
+toy.c	T7	toy_flush	VERIFIED	6/6	the frame of Toy.Session under its link

@@ -128,7 +128,13 @@ Follow `references/dependencies-eal7.tsv`. What distinguishes EAL7:
   proofs of their properties and a correspondence to the functional specification.
   Check the proofs, not their presence: are the proved properties the SFR-relevant
   ones, are the hypotheses justified? Re-run the model oracle of `toe.json` (`oracles.model`:
-  `lake build` and `#print axioms` for Lean, `bin/cc-model-check.sh` for Rocq).
+  `lake build` and `#print axioms` for Lean, `bin/cc-model-check.sh` for Rocq). With a depth
+  format, re-run the two depth oracles (`depth-typed`, `depth`); for each SFR read the theorem the
+  matrix names beside its `P<n>` line and the definitions in the pairs file
+  (`repro/properties-<12 hex>.md`), with the system auditor's line and the state of `H8`. Not
+  acceptable as the model's support of an SFR: a count, a non-vacuity or `excludes` theorem, a
+  `[def]`, a prelude theorem, a row marked `trivial` or `foreign`, a theorem of another component
+  (C-C21 checks the matrix).
 - **ADV_FSP.6**: every TSFI in a formal style with explanatory text, all error
   messages accounted for, the SFRs traced to TSFIs (derived methods).
 - **ADV_TDS.6**: subsystems and modules described semiformally, the subsystems

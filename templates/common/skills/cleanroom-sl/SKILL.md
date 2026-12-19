@@ -111,6 +111,24 @@ gate, and becomes `PREFIX-formal/` only by the promotion procedure of
 When a gate fails, the staged model is kept as work in progress and `/cc`
 ends at `PHASE-INCOMPLETE:model`; the next run continues it.
 
+**The order of step 2 in a campaign of depth format 1** whose architecture
+has identified lines (`references/model-authoring.md`, *The two layers*):
+
+1. the system session (`bin/cc-actor.sh start model-author PREFIX
+   --systems`), then the build, `bin/cc-model-check.sh --depth
+   PREFIX-formal.next --systems` and `bin/cc-lint.sh --depth PREFIX --model
+   PREFIX-formal.next --systems`;
+2. the depth loop, on system sessions only, while the `progress:` pair
+   falls and `CC_DEPTH_SESSIONS` is not spent;
+3. the system audit (`model-auditor --systems`); on `FAIL`, a continue of
+   step 1 with its findings;
+4. one contract session, with the gates above and C-D0, C-D1, C-D9 of
+   `bin/cc-lint.sh --depth`; a continue only for a FAIL;
+5. the model auditor, then promotion with the debt that remains.
+
+The depth report (`cc7-sl/references/report-format.md`) states debt; only
+its FAIL lines and C-D0 hold the model.
+
 ## 3. The actors
 
 | Actor | Sees | Never sees | Produces |
@@ -130,7 +148,7 @@ is a headless session started, watched and collected by the launcher, and by
 no other way:
 
 ```
-bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model]
+bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] [--systems]
 bin/cc-actor.sh status ACTOR PREFIX [--wait SECONDS]
 bin/cc-actor.sh collect ACTOR PREFIX
 ```

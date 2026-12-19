@@ -49,9 +49,10 @@ Paths are relative to the project root, except `scope_dir`, which is relative to
 | `tool_identity` | string or `null` | phase 0, for the phases that need Frama-C: the line printed by `bin/framac-identity.sh`, also stored in `repro/tool-identity.txt` | `null` until a phase that needs Frama-C has run, and never once a ledger of the overlay has a row. It is the identity of the project's prover, which rule C-C10 requires as soon as a row has plane `PROOF`; in a C project the prover is Frama-C |
 | `model_language` | string, optional | phase 0: `model_language` of `config/auto-wp.json` | `lean` or `rocq`; absent means `lean` (a profile written before `--model-language`) |
 | `model_tool_identity` | string or `null`, optional | for a Rocq model, before the first work unit on plane `MODEL`: the line of `bin/cc-model-check.sh --identity`, also stored in `repro/model-identity.txt` | `null` (or absent) for a Lean model; for a Rocq model, not `null` once a work unit has plane `MODEL` (rule C-C10, second half) |
+| `depth_format` | integer or `"legacy"`, optional | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`depth-format:`, the word before the parenthesis) | the depth format of the campaign (`cleanroom-sl/references/barrier.md`, *The depth format*): the integer of `config/skills/cleanroom-sl/references/depth-format` in the skill pin, or `legacy` when the pin has none. Absent means `legacy` (a profile written before the key). In a shallow clone or a copy without `.git` it is the value the format is read from |
 | `oracles` | object of five lists | the coordinator, as oracles become known | planes `model` (`lean` in a campaign started before 2026-12-15, whose records keep the former names), `wp`, `gates`, `tests`, `witnesses`; each entry `{"id": …, "cmd": …}`, the `id` unique in its plane, the `cmd` re-running it from the project root. `wp` holds the proof recipes of step 3: it is not empty once `verdicts.tsv` has a `VERIFIED` row |
 
-**Computed keys are pasted, never typed.** `cleanroom` and `corpus_missing` come from
+**Computed keys are pasted, never typed.** `cleanroom`, `corpus_missing` and `depth_format` come from
 `bin/cc-lint.sh --state PREFIX`; `baseline` from `bin/cc-baseline-verify.sh --pin`; `push_guard`
 from `bin/cc-pre-push.sh --check`; `tool_identity` from `bin/framac-identity.sh`; `model_tool_identity`
 from `bin/cc-model-check.sh --identity`.
@@ -71,8 +72,15 @@ The same rule compares the profile with the tree and with the computed state, an
 | `model_language` | it is not `model_language` of `config/auto-wp.json` (both absent: `lean`); or the model directory is not of that language (a Rocq model holds `_RocqProject` and no `lakefile.lean`, `lakefile.toml` or `lean-toolchain`; a Lean model holds no `_RocqProject`) |
 | `model_tool_identity` | for a Rocq model: it is `null` while a work unit has plane `MODEL`; for a Lean model: it is not `null` |
 | `oracles.model` | for a Rocq model: it is empty while a work unit has plane `MODEL` (its entry is `{"id": "check", "cmd": "bin/cc-model-check.sh PREFIX-formal"}`) |
+
+With a depth format (`depth_format` 1) `oracles.model` also holds
+`{"id": "depth-typed", "cmd": "bin/cc-model-check.sh --depth PREFIX-formal"}`
+(the re-run regenerates the typed file and fails on a difference) and
+`oracles.gates` holds `{"id": "depth", "cmd": "bin/cc-lint.sh --depth
+PREFIX"}`.
 | `cleanroom` | it is not the word `bin/cc-lint.sh --state PREFIX` computes, in either direction: `NOT-ATTESTED` kept after a promotion that attests the model is a failure too |
 | `corpus_missing` | it is not the list `--state` computes (checked when the project has `cc-specs/MANIFEST.tsv`) |
+| `depth_format` | it is neither a positive integer nor `"legacy"`; or, whenever the skill pin can be read (the project root is the top of a git work tree that is not shallow), it is not the format the pin gives (absent counts as `legacy`). So a campaign cannot become legacy by losing its history, and a wrong value is found on any full clone |
 
 `bin/cc-lint.sh --state PREFIX` prints these as `profile: INCONSISTENT …` lines (`profile:
 consistent` otherwise), and `bin/cc-lint.sh --overlay PREFIX-acsl` fails on them as rule C-V8.

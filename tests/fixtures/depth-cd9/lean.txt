@@ -1,0 +1,9 @@
+depth-typed 1
+model-sha256: fae1a9e9ae39d64e2d85a566455bed81d4c234cb99d0d72deeea8b22d2df62d3
+prelude-sha256: 70e77f358d30b261850c5128564eb2320629096ef28300d2a92d6c234856a79e
+systems-sha256: 4525ba8bfac8ced8624e96c2e72e84bd72ffe8e112d9732d2f2a3e51ba0462e8
+tool: Lean (version 4.37.1, x86_64-unknown-linux-gnu, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+pair P1 ok
+law P2 says
+FAIL C-D9 Toy.frame_len_ge depends on axioms: Toy.cheat
+DEPTH-CHECK FAIL

@@ -976,7 +976,8 @@ class TestCcSkills(unittest.TestCase):
         self.assertIsNotNone(d, "the cleanroom-sl skill is missing")
         prompts = sorted(p.stem for p in (d / "references/prompts").glob("*.md"))
         self.assertEqual(prompts, ["intent-author", "intent-reviewer", "model-auditor", "model-auditor-rocq",
-                                   "model-author", "model-author-rocq", "screener"])
+                                   "model-author", "model-author-rocq", "model-systems", "model-systems-rocq",
+                                   "screener", "system-auditor", "system-auditor-rocq"])
         # The Rocq twins are checked by test_T14_rocq_prompts.
         prompts = [p for p in prompts if not p.endswith("-rocq")]
         for role in prompts:
@@ -986,8 +987,9 @@ class TestCcSkills(unittest.TestCase):
                 self.assertEqual(set(re.findall(r"\{\{(.*?)\}\}", text)), {"STAGE"})
                 self.assertIn(norm("Work only inside `{{STAGE}}`; open no path outside it and use "
                                    "no network."), norm(text))
-                # The two Lean roles are told the only command shapes the log accepts.
-                if role.startswith("model-"):
+                # The two Lean roles (and their system sessions, design/more-proofs-4.md
+                # §3.4) are told the only command shapes the log accepts.
+                if role.startswith("model-") or role == "system-auditor":
                     for cmd in ("lake -d model build", "lake -d model env lean model/<File>.lean",
                                 "lake -d model env lean .tmp/<File>.lean", "lean <File>.lean"):
                         self.assertIn(cmd, text)
@@ -1086,7 +1088,7 @@ class TestCcRocqPrompts(unittest.TestCase):
     def test_T14_rocq_prompts(self):
         ref = (self.REFS / "model-authoring-rocq.md").read_text()
         self.assertGreater(self.shared((self.REFS / "model-authoring.md").read_text(), ref, self.SHARED_REF), 8)
-        for role in ("model-author", "model-auditor"):
+        for role in ("model-author", "model-auditor", "model-systems", "system-auditor"):
             with self.subTest(role=role):
                 lean = (self.REFS / f"prompts/{role}.md").read_text()
                 text = (self.REFS / f"prompts/{role}-rocq.md").read_text()
@@ -1112,13 +1114,15 @@ class TestCcRocqPrompts(unittest.TestCase):
                         if cmd.startswith(("rocq", "rocqchk")):
                             cmds.append(re.sub(r"<(File|Root|Module)>", "R", cmd).replace(" ...", ""))
                 self.assertEqual(len(cmds), 7)
+                # A system session runs as the role it is a session of.
+                actor_role = {"model-systems": "model-author", "system-auditor": "model-auditor"}.get(role, role)
                 for cmd in cmds:
                     for lang, held in (("rocq", True), ("lean", False)):
                         with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as tf:
                             tf.write(json.dumps({"tool": "Bash", "command": cmd}) + "\n")
                             tf.flush()
                             r = subprocess.run(
-                                [str(CC_LINT), "--barrier-log", f"{role}-1", "/tmp/cc-stage.t14", tf.name, "model",
+                                [str(CC_LINT), "--barrier-log", f"{actor_role}-1", "/tmp/cc-stage.t14", tf.name, "model",
                                  "--format", "calls", "--sandbox", "yes", "--model-language", lang],
                                 capture_output=True, text=True, env=dict(os.environ, CC_PROJECT_ROOT="/srv/elsewhere"))
                         self.assertEqual("result: HELD" in r.stdout, held, f"{lang}: {cmd!r}\n{r.stdout}")
@@ -2177,7 +2181,11 @@ class TestCcLint(CcScripts):
                 self.assertEqual(self.fails(r), [rule], r.stdout)
                 covered.add(rule)
         listed = set()
-        for line in (SKELETON / "CANARIES.md").read_text().splitlines():
+        # The FAIL canaries of the skeleton; the sections from *Warnings and
+        # debt* on (the WARN, debt and depth canaries) are tested in
+        # tests/test_depth.py.
+        text = (SKELETON / "CANARIES.md").read_text()
+        for line in text[:text.index("\n## Warnings and debt")].splitlines():
             m = re.match(r"^\| (C-[A-Z]\d+(?:(?:, | to )C-[A-Z]\d+)*) \|", line)
             if not m:
                 continue
@@ -2313,7 +2321,7 @@ class TestCcLint(CcScripts):
         self.assertRegex(st, r"(?m)^model: record$")
         self.assertRegex(st, r"(?m)^cleanroom: NOT-ATTESTED$")
         self.assertRegex(st, r"(?m)^inputs: [0-9a-f]{12}$")
-        self.assertRegex(st, r"(?m)^caps: H2 H3\.1 R-CLEANROOM( R-CORPUS)? R-SITE$")
+        self.assertRegex(st, r"(?m)^caps: H2 H3\.1 R-CLEANROOM( R-CORPUS)? R-SITE R-DEPTH$")
         line = [l for l in (root / f"{P}-formal/IDEALIZATIONS.md").read_text().splitlines()
                 if l.startswith("- I1 — ")][0]
         self.assertIn(f"idealization I1: {hashlib.sha256(line.encode()).hexdigest()[:12]}", st)
@@ -6972,6 +6980,17 @@ class TestCcPushGuard(CcScripts):
 
 
 
+def legacy_pin(skills):
+    """The cleanroom-sl skill of a test project without the marker of a depth
+    format, for the few tests whose expected stages are those of a legacy
+    campaign (the skeleton is one: design/more-proofs-4.md §3.1). The other
+    tests run on the default, depth format 1, which every new project has;
+    tests/test_depth.py covers format 1 in depth."""
+    m = Path(skills) / "cleanroom-sl/references/depth-format"
+    if m.exists():
+        m.unlink()
+
+
 class TestCcActor(CcScripts):
     """T22 (A.3): the launcher, with a stub harness on PATH."""
 
@@ -7235,8 +7254,9 @@ for c in (".mcp.json", "opencode.json"):
         conf[c] = json.load(open(c))
 token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
 holds = [f for f in files if token and token.encode() in open(f, "rb").read()]
+texts = {f: open(f, encoding="utf-8", errors="replace").read() for f in files if f.endswith("-findings.txt")}
 json.dump({"argv": sys.argv[1:], "files": files, "conf": conf, "cwd": os.getcwd(),
-           "env": dict(os.environ), "token_files": holds}, open(os.path.join(seen, "last.json"), "w"))
+           "env": dict(os.environ), "token_files": holds, "texts": texts}, open(os.path.join(seen, "last.json"), "w"))
 mode = open(ctl).read().strip() if os.path.isfile(ctl) else ""
 if mode == "fail":
     print("harness: account refused", file=sys.stderr)
@@ -7351,9 +7371,10 @@ if mode == "oc-held":
             conf["mcp"] = {"servers": {"lean-lsp": {"type": "local", "command": ["lean-lsp-mcp"]}}}
         return conf
 
-    def full_project(self, name, harness):
+    def full_project(self, name, harness, legacy=False):
         """A generated-like project: the skeleton as project root, the two skills
-        committed (the pin), stubs of both harnesses and of lean-lsp-mcp."""
+        committed (the pin), stubs of both harnesses and of lean-lsp-mcp; with
+        legacy, a pin without the marker of a depth format (legacy_pin)."""
         proj = self.tmp / name
         shutil.copytree(SKELETON, proj)
         (proj / "bin").mkdir()
@@ -7362,6 +7383,8 @@ if mode == "oc-held":
             shutil.copy2(TEMPLATES / "common/tools/bin" / n, proj / "bin" / n)
         for skill in ("cleanroom-sl", "lean"):
             shutil.copytree(TEMPLATES / "common/skills" / skill, proj / "config/skills" / skill)
+        if legacy:
+            legacy_pin(proj / "config/skills")
         (proj / "config/auto-wp.json").write_text(json.dumps({"driver": "cc", "harness": harness}) + "\n")
         env = dict(os.environ, **self.IDENT)
         for cmd in (["git", "init", "-q", "-b", "main"], ["git", "add", "-A"],
@@ -7376,7 +7399,7 @@ if mode == "oc-held":
         (fbin / "lean-lsp-mcp").chmod(0o755)
         return proj, fbin
 
-    def rocq_project(self, name, harness, pin_rocq=True):
+    def rocq_project(self, name, harness, pin_rocq=True, legacy=False):
         """full_project with the Rocq twin of the skeleton, the rocq skill in the
         pin and a stand-in Rocq switch reached through a link, as the rocq SDK
         installs it (/opt/rocq -> the SDK): returns (project, stubs, the
@@ -7392,6 +7415,8 @@ if mode == "oc-held":
             shutil.copy2(TEMPLATES / "common/tools/bin" / n, proj / "bin" / n)
         for skill in ("cleanroom-sl", "lean", "rocq"):
             shutil.copytree(TEMPLATES / "common/skills" / skill, proj / "config/skills" / skill)
+        if legacy:
+            legacy_pin(proj / "config/skills")
         if not pin_rocq:
             for n in ("prompts/model-author-rocq.md", "prompts/model-auditor-rocq.md", "model-authoring-rocq.md"):
                 (proj / "config/skills/cleanroom-sl/references" / n).unlink()
@@ -7435,7 +7460,7 @@ esac
         P = "toy-analysis"
         self.account(self.home)
         for harness in ("claude", "opencode"):
-            proj, fbin, rbin, sdk = self.rocq_project(f"rq-{harness}", harness)
+            proj, fbin, rbin, sdk = self.rocq_project(f"rq-{harness}", harness, legacy=True)
             shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
             e = {"PATH": f"{fbin}:{rbin}:/usr/bin:/bin", "TMPDIR": str(self.stages),
                  "ROCQPATH": "/srv/lib", "COQPATH": "/srv/lib", "OCAMLPATH": "/srv/lib", "ELAN_HOME": "/srv/elan"}
@@ -7619,7 +7644,7 @@ esac
         model = sorted(f"model/{p.name}" for p in (SKELETON / f"{P}-formal").iterdir()
                        if p.is_file() and p.name != "AUDIT.md")
         for harness in ("claude", "opencode"):
-            proj, fbin = self.full_project(f"roles-{harness}", harness)
+            proj, fbin = self.full_project(f"roles-{harness}", harness, legacy=True)
             shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next",
                             ignore=shutil.ignore_patterns("AUDIT.md"))
             skills = self.lean_files(".claude/skills/lean" if harness == "claude" else ".opencode/skills/lean")
@@ -7932,7 +7957,7 @@ esac
     def test_T22_model_digest_checks(self):
         """A.3 step 2: a model directory is staged only under its author's log."""
         P = "toy-analysis"
-        proj, fbin = self.full_project("digest", "claude")
+        proj, fbin = self.full_project("digest", "claude", legacy=True)
         shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next",
                         ignore=shutil.ignore_patterns("AUDIT.md"))
         # The model of record edited after its author's session: no previous/ for the auditor.
@@ -7946,13 +7971,13 @@ esac
         self.assertIn("not staged", r.stderr)
         self.assertFalse(any(f.startswith("model/") for f in seen["files"]), seen["files"])
         # --no-model stages none, also when the model of record passes the check.
-        proj, fbin = self.full_project("digest-nomodel", "claude")
+        proj, fbin = self.full_project("digest-nomodel", "claude", legacy=True)
         r, seen, _ = self.run_role(proj, fbin, "claude", "model-author", P)
         self.assertIn("model/Toy.lean", seen["files"])
         r, seen, _ = self.run_role(proj, fbin, "claude", "model-author", P, "--no-model")
         self.assertFalse(any(f.startswith("model/") for f in seen["files"]), seen["files"])
         # A log that is a breach does not vouch for the model either.
-        proj, fbin = self.full_project("digest2", "claude")
+        proj, fbin = self.full_project("digest2", "claude", legacy=True)
         shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next",
                         ignore=shutil.ignore_patterns("AUDIT.md"))
         log = proj / f"{P}-cc7/repro/barrier-log-model-author-1.txt"
@@ -7961,7 +7986,7 @@ esac
         self.assertIn("not the product of a collected model author", r.stderr)
         # Audit-2 finding 16: a log written by hand, for an actor no launch record
         # closed, vouches for nothing.
-        proj, fbin = self.full_project("digest3", "claude")
+        proj, fbin = self.full_project("digest3", "claude", legacy=True)
         nxt = proj / f"{P}-formal.next"
         shutil.copytree(proj / f"{P}-formal", nxt, ignore=shutil.ignore_patterns("AUDIT.md"))
         (nxt / "M.lean").write_text('def evil := "written by hand"\n')
@@ -8619,7 +8644,7 @@ sleep 300
         """The command line, environment, stage and sandbox of each role under
         copilot: Tier 1A (a token in the environment) for all five roles."""
         P = "toy-analysis"
-        proj, fbin = self.full_project("cp-roles", "copilot")
+        proj, fbin = self.full_project("cp-roles", "copilot", legacy=True)
         shutil.copytree(proj / f"{P}-formal", proj / f"{P}-formal.next", ignore=shutil.ignore_patterns("AUDIT.md"))
         model = sorted(f"model/{p.name}" for p in (SKELETON / f"{P}-formal").iterdir()
                        if p.is_file() and p.name != "AUDIT.md")

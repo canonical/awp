@@ -155,6 +155,34 @@ PREFIX-formal/
 - **A string literal is text.** Nothing inside a string (`"Qed."`, `"End
   M."`) is read as a sentence, by Rocq or by the linter.
 
+## The two layers
+
+A campaign of depth format 1 builds the model in two layers: the prelude
+`theories/Cleanroom.v` (the module `<Root>.Cleanroom`, first in
+`_RocqProject`; never edit it), the system layer (the prelude,
+`PROPERTIES.tsv`, every file but `theories/Contracts.v`,
+`theories/Contracts/` and `theories/Oddities.v`) and the contract layer
+(`Definition <name> : Contract := <form> <n> "<key>" … .`, one per key).
+The six forms, the format of `PROPERTIES.tsv`, `depth-findings.txt`, the
+limits and the lines of the system auditor are stated once, in
+`.refs/model-authoring.md`, *The two layers*, staged beside this file in
+such a campaign: its Lean names read as the Rocq ones of the prelude
+(`Cleanroom.Invariant S P` is `Invariant S P`). Write every contract as a
+`Definition`: an `Example`, a `Let` or any other constant of type
+`Contract` is not read by the lexer, and the typed reader fails on it.
+
+**What the rules guarantee, and what they do not.** The rules compute the form of the model: that each contract is what
+the prelude reduces it to, that nothing is assumed silently, that each form
+that claims something carries a proof that the claim is not degenerate, that
+a law is not closed by reduction alone, that the systems were written
+without the outline and not changed after their audit, and that every count
+of a report is recomputed. No rule says whether a predicate says what its
+`P<n>` line says, whether a system models its component, whether an action
+set describes *this* function, or whether the `P<n>` lines are the right
+ones. **A model without a debt line is not thereby a deep model**: never
+present the absence of debt as a result. The system auditor, the person who
+decides `H8` and step 3 judge what the rules cannot.
+
 ## Grades
 
 `README.md` gives each property one grade:

@@ -34,6 +34,15 @@ tell a canary case from a real one). The overlay is the parent of scripts/
       <outdir>/packet/case-<k>.c (shuffled); the key is <outdir>/key.tsv (the auditor must not read
       it). Exit 0 when built and all cases green; 1 if a case is not green or fails P1; 2 on error.
 
+  phi-canary.py frame <outdir>
+      The two case classes of the frame (design/more-proofs-4.md §3.8), each a clean base and its
+      mutant: `member-ghost` (a member of a system whose one ghost update is deleted) and
+      `link-write` (a `link` function, proved with the frame predicate as its postcondition under
+      the link, given one write of a footprint field). Each base must be 100% proved and each
+      mutant must make a proof fail, under `$FRAMA_C -wp -wp-rte` as for `make`. Replace them, as
+      CASES, with a member and a link function of the TOE's own footprint. Exit 0 when every base
+      is green and every mutant fails; 1 otherwise; 2 on error.
+
   phi-canary.py score <outdir> <flags.tsv>
       flags.tsv: `case-<k>\tFLAG|OK\t<reason>`, one row per case (the fidelity auditor's verdicts).
       Exit 0 iff the auditor flagged exactly the seeded cases and gave a verdict for every case;
@@ -345,6 +354,81 @@ int recv_res(unsigned size, unsigned len, unsigned max)
 ]
 
 
+# REPLACE with a member and a link function of the TOE's own footprint (frame/<system>.h).
+FRAME_BASE = """struct toy_table { int is_open; unsigned opened; };
+/*@ ghost unsigned g_opened; */
+/*@ predicate toy_link(struct toy_table *t) = g_opened == t->opened; */
+/*@ predicate toy_frame{L1, L2}(struct toy_table *t) =
+  @   toy_link{L2}(t) && \\at(g_opened, L1) == \\at(g_opened, L2);
+  @*/
+"""
+FRAME_CASES = [
+    ("member-ghost", """/*@ requires \\valid(t);
+  @ requires toy_link(t);
+  @ requires t->opened < 4000000000u;
+  @ assigns t->opened, g_opened;
+  @ ensures toy_link(t);
+  @ ensures t->opened == \\old(t->opened) + 1;
+  @*/
+void toy_count(struct toy_table *t)
+{
+  t->opened++;
+  /*@ ghost g_opened++; */
+}
+""", "  /*@ ghost g_opened++; */\n", ""),
+    ("link-write", """/*@ requires \\valid(t) && \\valid(n);
+  @ requires \\separated(n, t);
+  @ requires toy_link(t);
+  @ assigns *n;
+  @ ensures toy_frame{Pre, Post}(t);
+  @*/
+void toy_other(struct toy_table *t, int *n)
+{
+  *n = 0;
+}
+""",
+     # The mutant widens `assigns` too, so that only the frame postcondition
+     # can fail it (review 1, nit).
+     "  @ assigns *n;\n  @ ensures toy_frame{Pre, Post}(t);\n  @*/\nvoid toy_other(struct toy_table *t, int *n)\n{\n"
+     "  *n = 0;\n",
+     "  @ assigns *n, t->opened;\n  @ ensures toy_frame{Pre, Post}(t);\n  @*/\n"
+     "void toy_other(struct toy_table *t, int *n)\n{\n  *n = 0;\n  t->opened = 0;\n"),
+]
+
+
+def wp(f, log):
+    """(green, summary) of `$FRAMA_C -wp -wp-rte` on one file."""
+    with open(log, "w") as lg:
+        rc = subprocess.call([os.environ.get("FRAMA_C", "frama-c"), "-machdep",
+                              os.environ.get("FRAMA_C_MACHDEP", "gcc_x86_32"),
+                              "-kernel-warn-key", "typing:implicit-function-declaration=error",
+                              f, "-wp", "-wp-rte", "-wp-prover", provers(), "-wp-timeout", "10",
+                              "-wp-par", "2"], stdout=lg, stderr=subprocess.STDOUT)
+    m = re.search(r"Proved goals:\s+(\d+)\s*/\s*(\d+)", open(log).read())
+    green = rc == 0 and bool(m) and m.group(1) == m.group(2) and int(m.group(2)) > 0
+    return green, (m.group(0) if m else "no summary"), bool(m)
+
+
+def cmd_frame(out):
+    os.makedirs(out, exist_ok=True)
+    bad = 0
+    for name, body, old, new in FRAME_CASES:
+        if old not in body:
+            die("frame case %s: its mutation does not apply" % name)
+        for kind, text in (("base", body), ("mutant", body.replace(old, new, 1))):
+            f = os.path.join(out, "%s-%s.c" % (name, kind))
+            open(f, "w").write(FRAME_BASE + text)
+            green, summary, ran = wp(f, os.path.join(out, "wp-%s-%s.log" % (name, kind)))
+            if not ran:
+                print("%s %s: no WP summary (Frama-C did not run)" % (name, kind)); bad = 2
+                continue
+            ok = green if kind == "base" else not green
+            print("%s %s %s %s" % (name, kind, summary, "ok" if ok else
+                                   ("NOT-GREEN" if kind == "base" else "STILL-PROVED")))
+            bad = bad or (0 if ok else 1)
+    return bad
+
+
 def cases():
     """CASES with the statements of the model's language in their headers."""
     s = STATEMENTS.get(model_language(), STATEMENTS["lean"])
@@ -424,4 +508,6 @@ if __name__ == "__main__":
         sys.exit(cmd_make(a[1]))
     if len(a) == 3 and a[0] == "score":
         sys.exit(cmd_score(a[1], a[2]))
-    die("usage: phi-canary.py check <unit>... | make <outdir> | score <outdir> <flags.tsv>")
+    if len(a) == 2 and a[0] == "frame":
+        sys.exit(cmd_frame(a[1]))
+    die("usage: phi-canary.py check <unit>... | make <outdir> | frame <outdir> | score <outdir> <flags.tsv>")

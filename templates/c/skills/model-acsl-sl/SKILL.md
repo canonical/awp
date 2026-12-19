@@ -67,6 +67,11 @@ The fidelity auditor is disjoint from the spec author. **Gate Φ** has two halve
    same thing as the model. Only then may a row be `ACCEPTED`. No agent writes `ACCEPTED` without a
    `DECIDED` `H5` with outcome `accepted <commit>`, and no agent sets a decision to `DECIDED`.
 
+**Members and the frame** (a model of the depth format, `model-acsl-monitoring/references/overlay-ledgers.md`,
+*Members and the frame*): the auditor also checks that the footprint lists every ghost and every
+mirrored field, that each member's contract transcribes its form, that each `link` function's
+contract holds the frame predicate, and that the `entry` cells agree with the call graph.
+
 **Calibration.** The gate is calibrated by a canary: the per-TOE script under
 `PREFIX-acsl/scripts/` seeds green but mis-transcribed contracts (and clean controls), and the
 auditor must flag exactly the seeded ones before its `CHECKED` counts

@@ -67,6 +67,14 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
   skip without it: `CC_TEST_LAKE` (or `lake` on `PATH`) for a Lean model,
   `CC_TEST_ROCQ` (or `rocq` on `PATH`) for `TestCcModelCheck.test_real_rocq`,
   the real Rocq gate; in a workshop with the `rocq` SDK it runs.
+- `test_depth.py` — level 1: the depth format of `/cc`
+  (`design/more-proofs-4.md`): the marker, the lexer `bin/cc-lint.sh
+  --depth` on the fixtures of `cc7-sl/references/skeleton/depth/` and their
+  canaries, the system sessions of `bin/cc-actor.sh`, C-V9 and C-D6, and
+  the evaluation rules (R-DEPTH, H8, C-C16 to C-C22). Its probed classes
+  run the typed reader `bin/cc-model-check.sh --depth` under Lean
+  (`CC_TEST_LAKE`) and Rocq 9.2 (`CC_TEST_ROCQ`), and the frame example
+  under Frama-C (`CC_TEST_FRAMAC`).
 - `parallel.py` — what `make test` runs: the test classes in parallel
   processes. `python3 -m unittest discover -s tests` runs them in one.
 - `test_templates.py` — level 1 template checks T1–T7 (`tests.md` §3.2):

@@ -13,9 +13,28 @@
 | `H5` | Gate Φ: the transcriptions are faithful | not accepted: residual `R-PHI` | a commit of the project: the outcome is `accepted <commit>` |
 | `H6` | pushing the campaign's repository to a remote: `push` or `no-push` | `no-push` (`time-loop/references/cc-cycle.md`) | — |
 | `H7` | other outward acts: disclosing a finding, landing a fix, merging a pull request | nothing is sent, published or landed; each prepared act is an `O#` row | — |
+| `H8` | the statements of the model are faithful: each `thm` row of `PROPERTIES.tsv` says what its `P<n>` line says, and each system models its component's `state` line | not accepted: cap `H8`, residual `R-STATEMENT` | the system layer and the identified lines of the architecture, by their digests: the outcome is `accepted <systems-sha256> <identified-sha256>` (`bin/cc-lint.sh --state` prints it as `h8-accept:`; a change of either makes the row stale), or `rejected P<n> …` |
 
 There is one row `H3.<n>` per home line of `IDEALIZATIONS.md`, and no plain
 `H3` row.
+
+**`H1` may name the components of the boundary.** The outcome of a
+`DECIDED` `H1` may start with `components: C1 C3` (then free text): the
+`C<n>` lines of the architecture of record inside the boundary (C-C17 fails
+an id that is no such line). While `H1` is not `DECIDED`, or its outcome has
+no such list, every component is inside. Debt of a component outside is
+printed by `--depth` and reaches no cap and no C-C22 test: this is the exit
+from a permanent `R-DEPTH`, and only a person takes it.
+
+**`H8` is optional in `DECISIONS.md`**: absent means not decided, so C-C17
+does not fail a campaign that predates it. Only a person sets it, after
+reading the pairs file (`repro/properties-<12 hex>.md`). It is stale when
+the system layer of the model of record has another digest (a contract
+change does not stale it). `rejected` keeps the cap and names the
+properties in the residual; the remedy is a rebuild a person asks for
+(`--fresh --from=model`): nothing typed by the person is staged for a
+code-blind session. As for `H5`, the loop does not wait. It is never asked
+of a legacy model.
 
 ## Defaults and staleness
 
@@ -57,6 +76,21 @@ without the idealization.
 A default is not free: while it stands, the components it governs cannot be
 PASS. The roll-up applies the caps and the linter recomputes them.
 
+**No component verdict changes in version 1 of the depth format**
+(`design/more-proofs-4.md` §3.9): the depth of the model reaches a verdict
+only through the caps `R-DEPTH` and `H8` below (computed from the depth
+report of the model of record, their components lists not constants), the
+residuals they name, and rule C-C22. C-D8 (`codes`) activates nothing; it is
+listed in the residual text and the depth table.
+
+**C-C22 is the first rule about what was examined.** It flags a `PASS` of
+`ADV_TDS.6.8C` or `ADV_FSP.6.2C` that the derived method itself calls a
+FAIL (a component inside the boundary with a floor or C-D5 line; a TSFI
+whose only formal description is an `opaque` contract; a depth report that
+prints a FAIL), unless the row's `attest` column is `ATTESTED:human`. It chooses no
+verdict. Until the user decides it (`design/more-proofs-4.md` §8,
+question 1) it ships as a WARN.
+
 | Cap id | Active while | Components capped at INCONCLUSIVE | Residual |
 |---|---|---|---|
 | `H2` | row `H2` is not `DECIDED`, or is stale | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-INTENT`: no decision of a human that the intent the model formalises is accepted is on record (for a model of record a person approved the text, by the `human:` row the barrier requires; the decision itself is row `H2`) |
@@ -67,6 +101,16 @@ PASS. The roll-up applies the caps and the linter recomputes them.
 | `R-STAGE` | as above, with a `stage-changed:` line (`--audit` prints `records: … R-STAGE`) | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-STAGE`: the stage of a session behind the model was not, when it was collected, what its launch recorded, so nothing attests what the session was given; names the actor and what changed |
 | `R-CORPUS` | `corpus_missing` contains `CC2022-P2` | ASE_REQ.2, ASE_ECD.1, ASE_CCL.1 | `R-CORPUS`: names the missing document |
 | `R-SITE` | always, in version 1 | ALC_DVS.2 | `R-SITE`: no site was observed and no evaluation authority was consulted, which ALC_DVS.2-4 asks for |
+| `R-DEPTH` | the model of record is legacy | ADV_TDS.6 | `R-DEPTH`: `legacy: depth not measured`. Lifted only by a model built in a project of depth format 1: no act in this campaign |
+| | its depth report fails (a FAIL line, no typed file, an error of the lexer): it is not read as legacy | ADV_SPM.1, ADV_FSP.6, ADV_TDS.6, and cap `H8` | `R-DEPTH`: `not measured: the depth report fails`. C-C20 fails while it lasts |
+| | (a measured model) a `safety` `P<n>` of a component inside the boundary is not proved (C-D3) | ADV_SPM.1 | the ids, in two sets: cited by an SFR of the matrix, cited by none. A `liveness` property is listed and never activates the cap |
+| | (a measured model) C-D4 or C-D5 on a component inside the boundary | ADV_TDS.6 | the lines. For a project whose intent states no safety property this is lifted only by a source that states one, or by the boundary |
+| | (a measured model) an `opaque` contract of a component inside the boundary, or an outline key in scope with no single contract (a key no `C<n>` line places is inside), unless its function has a `VERIFIED` verdict row whose `SA#` cell names a catalogue row (C-D2) | ADV_FSP.6 | three numbers: `opaque` in the boundary; of those under a `keys:` cell; TSFI lines without a `keys:` cell |
+
+The text of the `R-DEPTH` line is computed (`report-format.md`, *The
+residuals*): `bin/cc-lint.sh --state` prints it as `r-depth:`, and C-C16
+checks that the line holds each of its parts.
+| `H8` | row `H8` is absent, not `DECIDED` with `accepted <systems-sha256> <identified-sha256>` (the `h8-accept:` line of `bin/cc-lint.sh --state`), or stale; never for a legacy model | ADV_SPM.1, ADV_TDS.6 | `R-STATEMENT`: no person accepted that the proved statements say what the intent says; names the `rejected` properties |
 
 `cleanroom` is `ATTESTED` when the barrier gate passes on the current files
 and `bin/cc-lint.sh --audit` shows no mismatch and prints their digests with
