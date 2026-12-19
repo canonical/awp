@@ -11,7 +11,7 @@
     set -o pipefail
     umask 022
     # renovate: datasource=github-releases depName=anomalyco/opencode extractVersion=^v(?<version>.+)$
-    OPENCODE_VERSION=2.5.1
+    OPENCODE_VERSION=2.6.4
     if ! command -v opencode >/dev/null; then
         case "$(uname -m)" in
             x86_64|amd64) asset=opencode-linux-x64
