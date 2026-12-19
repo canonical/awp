@@ -10,7 +10,7 @@ otherwise.
 
 ```
 PREFIX-formal/
-├── lakefile.toml        (or lakefile.lean)
+├── lakefile.toml        (or lakefile.lean; lakefile.toml only in the depth format)
 ├── lean-toolchain
 ├── .gitignore           holds .lake/
 ├── <Root>.lean          imports every module
@@ -23,7 +23,9 @@ PREFIX-formal/
 ```
 
 - **One module per section** of the architecture: typed models of its data
-  and state, and the invariants it states, proved where possible.
+  and state, and the invariants it states, proved where possible. In the
+  depth format the system layer stands for the sections (*The two layers*):
+  no other section module is asked.
 - **Contracts.** A structure such as
 
   ```lean
@@ -43,6 +45,128 @@ PREFIX-formal/
   where `N` is the number of entries of `fun` in your `outline.json`.
 - **Oddities.** Every oddity of the outline, as a labelled definition or
   comment, so that step 3 can decide which are defects.
+
+## The two layers
+
+A campaign of depth format 1 (`references/depth-format`, read at the skill
+pin) whose architecture has identified lines (`- C<n> — …`) builds the
+model in two layers, by two sessions of the model author
+(`barrier.md`, *Actors*). A campaign whose architecture has none gets the
+prelude and every contract with component `0`; a legacy campaign none of
+this section. A model of the depth format is configured by `lakefile.toml`
+only: a `lakefile.lean` is code Lake runs to read it, and fails C-D0 (and
+the typed reader runs nothing of such a model).
+
+**What the rules guarantee, and what they do not.** The rules compute the form of the model: that each contract is what
+the prelude reduces it to, that nothing is assumed silently, that each form
+that claims something carries a proof that the claim is not degenerate, that
+a law is not closed by reduction alone, that the systems were written
+without the outline and not changed after their audit, and that every count
+of a report is recomputed. No rule says whether a predicate says what its
+`P<n>` line says, whether a system models its component, whether an action
+set describes *this* function, or whether the `P<n>` lines are the right
+ones. **A model without a debt line is not thereby a deep model**: never
+present the absence of debt as a result. The system auditor, the person who
+decides `H8` and step 3 judge what the rules cannot.
+
+**The prelude** `Cleanroom.lean` (Rocq: `theories/Cleanroom.v`, the module
+`<Root>.Cleanroom`, first in `_RocqProject`) is staged from the skill pin.
+**Never edit it**: its digest is checked (C-D0). It defines `System`
+(`State`, `Action`, `init`, `step`), `Reachable`, `Invariant`,
+`InductiveInv` with `invariant_of_inductive`, `Excludes P`, `Live S`,
+`Steps S acts`, `Moves S acts`, `Results` and the six forms of a contract:
+
+| Form | Says of a call of the function | Carries | Counted |
+|---|---|---|---|
+| `establishes c "key" S res sat` | afterwards the abstract state satisfies `S.init` | `sat : Live S` | member |
+| `refines c "key" S acts res moves narrows` | the state moves by zero or more steps whose actions satisfy `acts` | `moves : Moves S acts`, `narrows : ∃ a, ¬ acts a` | member |
+| `writes c "key" S res sat` | the state moves by any steps of `S`: the function writes the state and preserves every invariant | `sat : Live S` | member, shown apart |
+| `functional c "key" spec varies` | the result equals `spec` of the input | `varies : ∃ a b, spec a ≠ spec b` | — |
+| `codes c "key" first rest` | the integer result is one of a non-empty list; nothing else | — | debt C-D8 |
+| `opaque c "key"` | nothing but the name | — | debt C-D2 |
+
+`c` is the numeral of the component's `C<n>` line and `"key"` a string
+literal equal to the outline key. A contract is never `[thm]`: all six
+forms are `[def]`.
+
+**The system layer** is the prelude, `PROPERTIES.tsv` and every source
+file but the root file, `<Root>/Contracts/` and `<Root>/Oddities.lean`
+(Rocq: `theories/Contracts.v`, `theories/Contracts/`, `theories/Oddities.v`):
+the section modules and `<Root>/System/<Name>.lean`
+(`theories/System/<Name>.v`), where every `System` value, every
+specification function of the data model and every theorem of
+`PROPERTIES.tsv` are declared. Its files import only the prelude and one
+another. The **system session** (`prompts/model-systems.md`) writes it from
+the architecture alone, with its grades in `PROPERTIES.tsv` (it writes no
+`README.md`: the contract session does); the system auditor audits it; the
+**contract session** never changes it. A system layer that is not the one
+a system session laid (its `systems-sha256:`) fails C-D0, is given to no
+system auditor, and no contract session continues on it: a system session
+lays it again.
+
+**The contract layer** is the rest: one top-level declaration per outline
+key, of type `Cleanroom.Contract`, whose body is a direct application of
+one of the six constructors to the numeral and the key; `allContracts` and
+the count theorem; the oddities; the README, which grades the same names
+the same way.
+
+**Limits.** `Contract : Type 1`: a `functional` whose input or output type
+holds a `System` or a `Contract` is rejected. A Lean model's root is never
+named `Cleanroom`, and the lakefile has a second
+`[[lean_lib]] name = "Cleanroom"`. In Rocq the prelude puts `init`,
+`step`, `name`, `form`, `component`, `system`, `admits`, `opaque`,
+`codes`, `writes` at the top of `<Root>.Cleanroom`: a model declaration of
+the same short name shadows them (and a pattern variable named `S` is the
+successor of `nat`); no section module is named `System`.
+
+**`PROPERTIES.tsv`**, at the root of the model, tab-separated, one row per
+`P<n>`:
+
+```
+property	component	kind	system	theorem	excludes	grade	reason
+```
+
+`kind`: `invariant`, `law`, `liveness`. `system`: the `System` value of an
+`invariant` row, else `-`. `excludes`: a theorem of type `Cleanroom.Excludes
+P` for the same `P`, or `-`. `grade`: `thm`, `def`, `assumed`. `reason`: `-`
+for `thm`; otherwise `unproved: <the step that failed>`, `needs I<n>`, or
+`liveness` (then `theorem` and `excludes` are `-` and `grade` is `def`).
+`needs I<n>` names a home line `- I<n> — …` of the model's
+`IDEALIZATIONS.md` (C-D1 fails otherwise); only such an `assumed` row is
+not counted as debt. The theorem of an `assumed` row is checked and its
+axioms printed as for `thm`: an axiom of the idealization is allowed.
+An `invariant` theorem has type `Cleanroom.Invariant S P` for the system
+of the row; a `thm` invariant row needs its `pair P<n> ok` line in the typed
+file, and a `thm` law row its `law P<n>` line (C-D1). A property that is not proved is graded `def` with the step
+that failed; it is never weakened.
+
+**`depth-findings.txt`**, staged by the launcher on a continue, holds the
+findings of `bin/cc-lint.sh --depth` on the work in progress: for a system
+session the FAIL lines, with the `FAIL C-D9` lines of the typed file, when
+there is one (the build, an axiom: fix them first), else the `DEBT C-D3`
+lines and the `DEBT C-D4 … no-invariant` lines; for a contract session the
+FAIL lines only. Rule ids,
+`C<n>`, `P<n>` and the reasons the author wrote: never a line about a form
+or a count of contracts.
+
+**The system auditor** (`prompts/system-auditor.md`) writes, after its
+first line, one line per row of grade `thm` or `assumed` and one per
+system:
+
+```
+statement P<n> faithful|weaker|unrelated — <one sentence>
+system <name> C<n> faithful|weaker|unrelated — <one sentence>
+```
+
+`<name>` is the system as the `system` column writes it, in full, and
+`C<n>` the component of its rows. Any `weaker` or `unrelated` makes the
+body `Auditor: FAIL`. The audit is a gate: no contract session starts, and
+C-D0 fails, unless the body starts with `Auditor: PASS` and holds a
+`faithful` line for every row of grade `thm` or `assumed` and for every
+system of an `invariant` row (every line read after its leading blanks). A
+missing line is a FAIL. An audit holds for the identified lines of the
+architecture it read (`- C<n>`, `- X<n>`, `- P<n>` lines): a change of one
+of them, not of prose, asks for a new system session and audit.
 
 ## Grades
 
@@ -151,6 +275,13 @@ Auditor: FAIL
 
 on the first line, then one finding per line (each oracle re-run, its
 result, and every defect found).
+
+In a model of the depth format the model auditor also checks that the
+system layer is the one the system auditor read, and, for a sample of ten
+contracts per form, reports a `functional` whose specification does not
+follow from its outline entry and a member whose action set does not. It
+does not judge the statements again: the system auditor did (*The two
+layers*).
 
 ## `AUDIT.md`
 

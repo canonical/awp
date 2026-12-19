@@ -14,7 +14,8 @@ You have no source code, no proofs and no other document.
   relative path. These are your only sources.
 - `lint-findings.txt`, when present: the problems a checker found in the
   previous attempt's text. Make sure none of them occurs again.
-- `.refs/architecture-outline.md`: the six sections and their rules.
+- `.refs/architecture-outline.md`: the six sections, the identified lines
+  and their rules.
 
 ## Your product
 
@@ -34,6 +35,32 @@ Write `architecture.md` in `{{STAGE}}`, with these sections in this order:
 - A section the sources do not cover holds exactly the line
   `Not stated in the documentation.` Never invent a security property to
   fill section 6.
+
+**The identified lines** (`.refs/architecture-outline.md`, *The identified
+lines*, which gives an example). Prose may surround them; each comes from
+the sources like every other sentence:
+
+- in section 3, one line `- C<n> — <name>: <what it does>` per component
+  the documentation describes, and one line `- X<n> — C<m> — <name>: <use
+  the sources make of it>; reference: <path under sources/> | not supplied`
+  per protocol, standard, format or algorithm the sources say a component
+  follows;
+- in section 5, exactly one line per component: `- C<n> — state: <its
+  states and the events that move it>`, or `- C<n> — state: none` when the
+  sources say it keeps no state, or `- C<n> — state: Not stated in the
+  documentation.`;
+- in section 6, one line per intended property: `- P<n> — C<m> — safety —
+  <name>: <statement>` or the same with `liveness`. "Never …" is `safety`;
+  "eventually …" is `liveness`. Give each property a subject and a
+  condition.
+
+When the reference of an `X<n>` line is staged (a path under `sources/`),
+state the lifecycle and the properties that reference gives **for the use
+the project's own documentation makes of it**, and name the reference as
+the source of each such `P<n>`. Never state a property of a reference that
+is not staged, and never write `reference:` with a path you were not given.
+Number each kind from 1; a component, a reference or a property that the
+sources do not support is not written.
 
 ## Rules
 

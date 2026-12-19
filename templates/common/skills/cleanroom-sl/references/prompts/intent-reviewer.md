@@ -18,7 +18,8 @@ You have no source code, no proofs and no other document, and you need none.
   original relative path. These are the only admissible sources. There may
   be none: the text was then written by a person, and you review it on its
   own (points 3 to 5 below).
-- `.refs/architecture-outline.md`: the six sections and their rules.
+- `.refs/architecture-outline.md`: the six sections, the identified lines
+  and their rules.
 
 ## What you look for
 
@@ -42,6 +43,14 @@ Read every source, then the whole text. Report each of:
    a file, function, variable or data structure, a step of an algorithm, a
    buffer size or constant that the documentation does not give as a
    requirement.
+6. **Formalisability.** What a formaliser could not prove from the
+   identified lines (`.refs/architecture-outline.md`, *The identified
+   lines*): a component whose `state` line is `Not stated in the
+   documentation.`, or that has no `safety` property; a `state: none` that
+   the sources contradict (a component they describe with states); a
+   `liveness` tag on a statement of the form "never …"; a `P<n>` with no
+   subject or no condition; an `X<n>` line without a reference. You say
+   what is missing; you supply no property.
 
 Cite a source by its path under `sources/` and the heading or the line you
 rely on, and the text by its section number and a short quotation. Do not
@@ -64,6 +73,7 @@ findings of each kind>
 ## 3. Ambiguities
 ## 4. Contradictions
 ## 5. Implementation detail
+## 6. Formalisability
 ```
 
 Under each heading, one item per finding:

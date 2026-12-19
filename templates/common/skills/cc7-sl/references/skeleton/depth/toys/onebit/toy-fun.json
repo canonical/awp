@@ -1,0 +1,2273 @@
+{
+  "fun": {
+    "toy_op_001": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_002": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_003": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_004": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_005": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_006": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_007": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_008": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_009": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_010": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_011": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_012": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_013": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_014": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_015": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_016": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_017": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_018": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_019": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_020": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_021": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_022": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_023": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_024": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_025": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_026": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_027": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_028": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_029": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_030": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_031": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_032": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_033": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_034": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_035": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_036": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_037": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_038": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_039": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_040": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_041": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_042": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_043": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_044": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_045": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_046": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_047": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_048": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_049": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_050": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_051": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_052": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_053": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_054": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_055": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_056": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_057": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_058": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_059": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_060": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_061": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_062": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_063": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_064": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_065": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_066": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_067": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_068": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_069": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_070": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_071": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_072": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_073": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_074": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_075": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_076": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_077": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_078": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_079": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_080": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_081": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_082": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_083": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_084": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_085": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_086": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_087": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_088": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_089": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_090": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_091": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_092": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_093": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_094": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_095": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_096": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_097": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_098": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_099": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_100": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_101": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_102": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_103": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_104": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_105": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_106": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_107": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_108": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_109": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_110": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_111": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_112": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_113": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_114": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_115": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_116": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_117": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_118": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_119": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_120": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_121": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_122": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_123": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_124": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_125": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_126": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_127": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_128": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_129": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_130": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_131": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_132": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_133": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_134": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_135": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_136": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_137": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_138": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_139": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_140": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_141": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_142": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_143": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_144": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_145": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_146": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_147": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_148": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_149": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_150": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_151": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_152": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_153": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_154": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_155": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_156": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_157": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_158": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_159": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_160": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_161": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_162": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_163": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_164": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_165": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_166": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_167": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_168": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_169": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_170": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_171": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_172": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_173": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_174": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_175": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_176": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_177": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_178": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_179": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_180": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_181": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_182": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_183": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_184": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_185": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_186": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_187": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_188": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_189": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_190": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_191": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_192": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_193": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_194": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_195": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_196": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_197": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_198": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_199": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_200": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_201": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_202": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_203": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_204": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_205": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_206": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_207": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_208": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_209": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_210": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_211": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_212": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_213": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_214": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_215": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_216": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_217": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_218": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_219": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_220": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_221": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_222": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_223": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_224": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_225": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_226": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_227": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_228": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_229": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_230": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_231": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_232": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_233": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_234": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_235": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_236": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_237": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_238": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_239": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_240": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_241": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_242": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_243": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_244": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_245": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_246": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_247": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_248": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_249": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_250": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_251": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_252": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_253": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_254": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_255": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_256": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_257": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_258": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_259": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_260": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_261": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_262": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_263": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_264": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_265": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_266": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_267": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_268": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_269": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_270": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_271": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_272": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_273": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_274": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_275": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_276": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_277": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "toy_op_278": {
+      "description": "An operation of the node.",
+      "input": "The node.",
+      "output": "The node.",
+      "assumptions": "None."
+    },
+    "util_fn_001": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_002": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_003": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_004": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_005": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_006": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_007": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_008": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_009": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_010": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_011": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_012": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_013": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_014": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_015": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_016": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_017": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_018": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_019": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_020": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_021": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_022": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_023": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_024": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_025": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_026": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_027": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_028": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_029": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_030": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_031": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_032": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_033": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_034": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_035": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_036": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_037": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_038": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_039": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_040": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_041": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_042": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_043": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_044": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_045": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_046": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_047": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_048": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_049": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_050": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_051": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_052": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_053": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_054": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_055": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_056": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_057": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_058": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_059": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_060": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_061": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_062": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_063": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_064": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_065": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_066": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_067": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_068": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_069": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_070": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_071": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_072": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_073": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_074": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_075": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_076": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_077": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_078": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_079": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_080": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_081": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_082": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_083": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_084": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_085": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_086": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_087": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_088": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_089": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_090": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_091": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_092": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_093": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_094": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_095": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_096": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_097": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_098": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_099": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    },
+    "util_fn_100": {
+      "description": "A helper.",
+      "input": "A number.",
+      "output": "A number.",
+      "assumptions": "None."
+    }
+  },
+  "oddities": {}
+}

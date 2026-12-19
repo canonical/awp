@@ -36,11 +36,67 @@ These headings, in this order; more sections may follow:
   the file is not an input of the model: the gate fails (C-B1) and the run
   holds until a human supplies documentation or writes the page.
 
+## The identified lines
+
+Four kinds of line give the components and the properties an identity, so
+that a later step can check that each was formalised
+(`design/more-proofs-4.md` §3.2). They follow the convention of `- I<n> —`
+and `- SFR <id> —`: a list item, the id, an em dash (`—`) with a space on
+each side. Prose may surround them, and every line still comes from a
+staged source.
+
+| Section | Line | Meaning |
+|---|---|---|
+| 3 | `- C<n> — <name>: <what it does>` | a component, as the documentation describes it, never a file |
+| 3 | `- X<n> — C<m> — <name>: <use the sources make of it>; reference: <path under sources/> \| not supplied` | a protocol, standard, format or algorithm the sources say the component follows |
+| 5 | `- C<n> — state: <its states and the events that move it>` \| `none` \| `Not stated in the documentation.` | exactly one per component |
+| 6 | `- P<n> — C<m> — safety \| liveness — <name>: <statement>` | one intended property |
+
+For example:
+
+```
+## 3. Structure
+- C1 — the frame checker: accepts a frame only when its checksum matches.
+- C2 — the session layer: opens, uses and closes sessions with a peer.
+- X1 — C2 — the session protocol: sessions follow it; reference: sources/doc/protocol.md
+
+## 5. Lifecycle and state
+- C1 — state: none
+- C2 — state: a session is idle, open or closed; open moves idle to open, close moves open to closed.
+
+## 6. Intended security properties
+- P1 — C1 — safety — no corrupted frame: a frame whose checksum differs is never delivered.
+- P2 — C2 — safety — closed stays closed: a closed session is never used again.
+- P3 — C2 — liveness — progress: an open session eventually closes.
+```
+
+- **An id is never renumbered or reused.** `C<n>`, `X<n>` and `P<n>` are
+  numbered from 1, each kind on its own; a later text keeps the ids of the
+  text it replaces.
+- **The class of a component** is computed from its `state` line:
+  `stateful` (a lifecycle), `stateless` (`none`) or `unspecified` (`Not
+  stated in the documentation.`). It is not chosen by the model author.
+- **The kind of a property** is on its line: `safety` (something bad never
+  happens; the model proves it or says why not) or `liveness` (something
+  good eventually happens; outside what the model proves). A statement of
+  the form "never …" is `safety`. Like the class, the kind is not the model
+  author's to choose: a property tagged `liveness` would leave the model's
+  debt.
+- **A reference.** When the sources say that a component follows a
+  protocol, a standard, a format or an algorithm, an `X<n>` line names it
+  and the use the project's own documentation makes of it. Its reference is
+  the path, under `sources/`, of a document a person placed beside the
+  campaign (under `PREFIX-intent/`, with a `human:` row for its digest), or
+  `not supplied`. When the reference is staged, state the lifecycle and the
+  properties it gives, for the use the project's documentation makes of
+  it, each `P<n>` naming the reference as its source; never state a
+  property of a reference that is not staged. No agent fetches a reference.
+
 ## `lint-findings.txt`
 
 On a later attempt, after a rejection, the stage may hold `lint-findings.txt`:
-the `FAIL C-B1` and `FAIL C-B2` lines the gate printed on the previous
-attempt's text, computed by the launcher. They quote only words of that text.
+the `FAIL C-B1`, `FAIL C-B2` and `FAIL C-B8` lines the gate printed on the
+previous attempt's text, computed by the launcher. They quote only words of that text.
 Rewrite so that none of them occurs again. Three rejected attempts in a row
 are the hold `intent-rejected`.
 
@@ -51,6 +107,17 @@ are the hold `intent-rejected`.
 | C-B1 | The architecture has the six sections in order, and section 6 is not the line `Not stated in the documentation.` | FAIL |
 | C-B2 | The architecture names no function of the outline. FAIL: a key of `fun` that contains an underscore and occurs as a whole word, case-sensitively; or any key immediately followed by `(`. WARN: any other key that occurs as a whole word, whatever the case. An algorithm named after what it computes (`crc32`, `AES`) and an English word (`open`) therefore only warn. The message quotes the matched word and its line number, nothing else of the outline | FAIL / WARN |
 
+| C-B8 | The identified lines: the four kinds are well formed, each in its section; ids are unique; every `C<m>` a line names is a component of section 3; every component has exactly one `state` line; section 6 has at least one `P<n>`. **FAIL** exactly when the campaign has a depth format (`barrier.md`, *The depth format*), the text checked is the candidate `PREFIX-architecture.next.md` and its current text row names an intent author; otherwise **WARN** (`legacy text`): a text a person wrote, the architecture of record, or a legacy campaign. A WARN is written to no `lint-findings.txt` and counts toward no `rejected:<n>` | FAIL / WARN |
+| C-B9 | A component whose state is `Not stated in the documentation.`; every component whose state is `none`; a `stateful` component that no `safety` property names | WARN |
+| C-B10 | An `X<n>` line with `reference: not supplied`, or whose path is not in the current source list (`bin/cc-lint.sh --sources`) | WARN |
+
+C-B9 and C-B10 have different remedies: a lifecycle or a property stated by
+a source, and a document supplied by a person. A missing reference is shown
+by C-B10 and by nothing else: it reaches no cap. `/cc` prints the C-B9 and
+C-B10 lines at the end of phase 1, and `bin/cc-approve.sh PREFIX
+intent-unreviewed` prints the C-B8 to C-B10 lines before it asks the person
+to approve the text.
+
 A heading matches when it starts with the pinned words. The other barrier
-rules (C-B0, C-B3 to C-B7: the record, the approvals, the admissible sources,
-the barrier logs) are in `barrier.md`.
+rules (C-B0, C-B3 to C-B7, C-B11: the record, the approvals, the admissible
+sources, the barrier logs, a model change) are in `barrier.md`.

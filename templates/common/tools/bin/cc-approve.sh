@@ -11,8 +11,9 @@
 #
 #   1. it resolves the gate to its file and digest (for `intent-unreviewed`,
 #      PREFIX-architecture.md and its sha256), prints the file, its digest,
-#      the admissible sources digest and the advisory intent review, and asks
-#      the person to open them;
+#      the admissible sources digest, the advisory intent review and, for the
+#      architecture, the C-B8 to C-B10 lines of the gate (components, their
+#      lifecycles, properties and references), and asks the person to open them;
 #   2. it asks, in order, showing the default at each step: approve the file?
 #      the name for the human row? the decision to set to DECIDED? and a
 #      final echo of the exact 7 cells with `Write this row? [y/N]`;
@@ -124,6 +125,13 @@ if [ "$r_sha" != "$digest" ]; then
 fi
 
 reviews=$(printf '%s\n' "$out" | grep '^INFO C-B5 intent review of this digest: ' || true)
+# The identified lines of the intent (design/more-proofs-4.md §3.2): what the
+# person should know of the components, their lifecycles, the properties and
+# the references before approving the text.
+intent=""
+if [ "$key" = architecture ]; then
+    intent=$(printf '%s\n' "$out" | grep -E '^(FAIL|WARN) C-B(8|9|10) ' || true)
+fi
 
 echo "gate:    $gate"
 echo "file:    $file"
@@ -134,6 +142,11 @@ if [ "$r_src" != "-" ]; then
 fi
 if [ -n "$reviews" ]; then
     printf '%s\n' "$reviews"
+fi
+if [ -n "$intent" ]; then
+    echo
+    echo "The identified lines of the intent (rules C-B8 to C-B10):"
+    printf '%s\n' "$intent"
 fi
 echo
 echo "Open $file (and the sources) before you answer."

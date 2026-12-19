@@ -81,6 +81,15 @@ Nothing else is admissible: no file under `PREFIX-cc7/`, `PREFIX-acsl/` or
 `PREFIX-formal/`, not `PREFIX-found-issues.md`, not the outline, and no file
 an agent placed in `PREFIX-intent/`.
 
+**A reference specification** (`design/more-proofs-4.md` §3.2) is a file of
+the second kind: the published document a person places under
+`PREFIX-intent/` and approves by a `human:` row, for an `X<n>` line of the
+architecture (`architecture-outline.md`, *The identified lines*). No new
+admission rule applies to it. **A document supplied for an `X<n>` line
+exists independently of the campaign: it is never a transcription of
+something an agent of the campaign printed.** The templates ship no
+reference, and no agent fetches one.
+
 ## Launching a code-blind actor
 
 The screener, the intent author, Author B, the model auditor and the intent
@@ -94,7 +103,7 @@ started by `bin/cc-actor.sh`, and no other way: the coordinator, which may
 have read proofs and findings, chooses nothing that the session reads.
 
 ```
-bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model]    start a session; print its actor id
+bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] [--systems]  start a session; print its actor id
 bin/cc-actor.sh status ACTOR PREFIX [--wait SECONDS]            print running | ended | dead
 bin/cc-actor.sh collect ACTOR PREFIX                            log, gate, product; print the result
 bin/cc-actor.sh sandbox ROLE                                    probe the sandbox of a role; exit 0 yes, 1 no
@@ -149,7 +158,10 @@ the project root and exits 2 on a usage error.
    `--candidate` an input is read from its candidate when one exists. A
    model directory is staged only when its digest is the `product-sha256`
    of the log of the actor that produced it, and that log's result is
-   `HELD` or `UNVERIFIED`; `--no-model` stages none. This holds for
+   `HELD` or `UNVERIFIED`; `--no-model` stages none (in a campaign of
+   depth format 1 whose architecture has identified lines it stages the
+   prelude and the audited system layer of `PREFIX-formal.next/`, under
+   the same gate as a contract session: *Actors*). This holds for
    `model/` and for `previous/`: the model of record counts as produced by
    the one `model-author-<n>` its `AUDIT.md` names. A log counts only when
    its actor has a launch record that `collect` closed with the same
@@ -711,6 +723,16 @@ the project root and exits 2 on a usage error.
    outline-sha256: <digest of the staged outline.json> | -
    architecture-sha256: <digest of the staged architecture.md> | -
    staged-model: <digest of the staged model/> | -
+   systems: yes                                                    (only a --systems model-author or model-auditor)
+   systems-sha256: <digest of the system layer staged or read>     (only with systems: yes)
+   identified-sha256: <digest of the identified lines of the architecture staged>  (only with systems: yes)
+   depth-progress: <the two numbers of the progress: line of --depth on the staged work> | fail  (a continue of the depth loop)
+   audit-route: <model-auditor-n>                                  (a --systems model-author given the part of that whole-model auditor's FAIL body that names the system layer)
+   layer-sha256: <systems-sha256 of the model staged>              (a model-auditor of the whole model in a layered campaign)
+   moved-aside: <PREFIX-formal.next.untrusted-<actor>> <digest of the .next moved>  (a --systems model-author, written by collect)
+   laid-file: <sha256>  <path>                                     (a --systems model-author, written by collect: one per project file laid that is not of the system layer; its bytes are kept as repro/laid-files/<sha256>)
+   systems-sha256: <digest of the system layer laid>               (a --systems model-author, written by collect)
+   laid-sha256: <digest of the whole PREFIX-formal.next/ as laid>  (a --systems model-author, written by collect)
    staged-sha256: <the staged-sha256 of the log, taken at start>
    prompt-sha256: <digest of the staged .prompt.md>
    user-instructions: not-exposed | <sha256 of the user-file lines> | none
@@ -861,6 +883,43 @@ tools opened, not what a model already knew: for a public code base the
 code-blind actors are blind in context only (residual `R-BLIND`). With
 `sandbox: yes` it also attests that the file system of the session held no
 file of the project.
+
+### The depth format
+
+A campaign has a *depth format* (`design/more-proofs-4.md` §3.1): the
+positive integer of `config/skills/cleanroom-sl/references/depth-format` in
+its skill pin, or `legacy` when the pin has no such file. A project
+generated before the templates shipped the marker is legacy for ever: no
+command advances its pin. The same function, the same text in each, is in
+`bin/cc-actor.sh`, `bin/cc-lint.sh` and `bin/cc-model-check.sh`:
+
+| Project root is | Format |
+|---|---|
+| the top of a git work tree that is not shallow | the integer of the marker in the pin; `legacy` when the pin has no marker or there is no pin |
+| a shallow clone, or no repository (an export, a test copy) | `depth_format` of `PREFIX-cc7/toe.json` when it is an integer; otherwise `legacy` |
+
+`bin/cc-lint.sh --state PREFIX` prints it (`depth-format: 1 (pin
+00dee453640c)`, `depth-format: legacy (pin 479b9364ec94 has no
+depth-format)`, `depth-format: 1 (toe.json; shallow repository)`), and
+`toe.json` records it as the computed key `depth_format`, which rule C-C0
+compares with the pin whenever the pin can be read: a campaign cannot
+become legacy by losing its history.
+
+**A shallow clone starts no session of a campaign that has a format.** A
+shallow clone moves the pin (the oldest commit it holds is not the
+generation commit), so `start` exits 1 with `shallow-repository` when the
+clone is shallow and `toe.json` gives a format; the remedy is `git fetch
+--unshallow`. It is a message, never a hold. A legacy campaign in a
+shallow clone runs as before.
+
+**A rule belongs to a format.** A rule that can fail the product of a
+code-blind session (C-B8, C-D0, C-D1, C-D9 and any later one) applies only
+to a campaign whose format is at least the one whose prompts explain it; a
+new such rule, or a change of the prelude an older prompt would
+contradict, comes with a new format and its prompts in the same commit.
+`WARN`, debt and `INFO` lines, and rules on files no code-blind session
+writes, may change freely. No code-blind session is failed by a rule its
+pinned prompt does not explain.
 
 ### A Rocq model role
 
@@ -1067,18 +1126,48 @@ gap document, no proof log, nothing of `PREFIX-acsl/` or `PREFIX-cc7/`.
 | Role | Inputs | References from the pin | Product | Lower bound |
 |---|---|---|---|---|
 | `screener` | the outline as `outline.json` | `outline-format.md` | `answer.md`: the first line is `accepted` or `rejected`; then, when rejected, one line per entry to rewrite, `<key>: <reason>` | rule C-O4 and its own reading |
-| `intent-author` | every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`; on a later attempt `lint-findings.txt` | `architecture-outline.md` | `architecture.md` | rules C-B1, C-B2 and C-B6 |
-| `model-author` (Author B) | `outline.json`, `architecture.md`; the model of record, or its own work in progress, as `model/`; in a model change `changes.txt` | `model-authoring.md`, the `lean` skill | `model/` | `lake build`; `#print axioms` |
-| `model-auditor` | `outline.json`, `architecture.md`, the staged model as `model/`, the model of record as `previous/` on an update | `model-authoring.md`, the `lean` skill | `audit-body.md` | the same oracles, re-run |
+| `intent-author` | every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`; on a later attempt `lint-findings.txt` | `architecture-outline.md` | `architecture.md` | rules C-B1, C-B2, C-B6 and, in a campaign with a depth format, C-B8 |
+| `model-author` (Author B) | `outline.json`, `architecture.md`; the model of record, or its own work in progress, as `model/`; in a model change `changes.txt`; in a campaign with a depth format the prelude in `model/` and, on a continue, `depth-findings.txt` | `model-authoring.md`, the `lean` skill | `model/` | `lake build`; `#print axioms` |
+| `model-author --systems` (system session) | `architecture.md`; `model/` with the prelude of the pin and, on a continue, the system layer of the work in progress when it is the one a collected system session laid (its `systems-sha256:`), by allow-list: the sources of the system layer, `PROPERTIES.tsv`, and the project files that session laid (its `laid-file:` lines), with the bytes it laid, kept in `repro/laid-files/`; never `README.md`, a file of the contract layer or another file a contract session wrote. A system layer a contract session changed is not staged: the session writes the layer again, and `collect` lays its product in place of the whole system layer; `depth-findings.txt` and `audit-findings.txt` when present. No `outline.json`, no `outline-counts.txt`, no `changes.txt` | `model-authoring.md` (and `-rocq`), the `lean` or `rocq` skill | the system layer, laid by `collect` on `PREFIX-formal.next/` when that directory is the product of a collected model author or a laid product (its system layer replaced, its contract layer kept), else on nothing: a `.next` of another origin is moved to `PREFIX-formal.next.untrusted-<actor>/` and none of it is laid upon. A file of the contract layer or a `README.md` is not laid. The launch record gains `laid-file:`, `systems-sha256:` and `laid-sha256:` | the build; `bin/cc-model-check.sh --depth --systems` |
+| `model-auditor` | `outline.json`, `architecture.md`, the staged model as `model/`, the model of record as `previous/` on an update. In a layered campaign `start` exits 1 `no-system-audit` unless the system layer of `PREFIX-formal.next/` is one a collected system session laid and a system auditor passed, and the record gains `layer-sha256:` | `model-authoring.md`, the `lean` skill | `audit-body.md`; a finding about the system layer is written again as a line `layer <path> <P<n> \| I<n> \| -> <class>`, `<class>` one of `build`, `axioms`, `grade`, `idealization`, `non-vacuity`, `digest`. When the body is a FAIL with at least one such line whose path is a file of the system layer (or the `IDEALIZATIONS.md` the system session laid) and whose id (at most four digits) is a `P<n>` of the architecture or an `I<n>` home line of that laid `IDEALIZATIONS.md`, one system session is accepted outside the progress test (`audit-route:`), staged with `Auditor: FAIL` and those lines, rewritten from their parsed fields, sorted, at most 20: no other character of the body reaches it, so the system session stays outline-blind by staging, not by a filter of words. The route closes once a system session that took it laid a layer, or after two that laid nothing. `collect` prints `layer-lines: <n> valid` and why each other `layer` line is not read | the same oracles, re-run |
+| `model-auditor --systems` (system auditor) | `architecture.md` and the system layer of `PREFIX-formal.next/` as `model/`, by the allow-list of the system session; never the outline. `start` exits 1 `layer-not-of-a-system-session` when that layer is not the one a collected system session laid, `typed-file-missing` without the typed file of the layer (`--systems`), and `typed-file-fail` when it does not end with `DEPTH-CHECK PASS` | `model-authoring.md` (and `-rocq`), the `lean` or `rocq` skill | `audit-body.md`, with one `statement` line per row of grade `thm` or `assumed` and one `system` line per system (its full name and its `C<n>`); the launch record holds `systems: yes`, the `systems-sha256:` it read and the `identified-sha256:` of the architecture | the build and the axioms of the layer, re-run |
 | `intent-reviewer` (advisory) | the architecture, or with `--candidate` its candidate, as `architecture.md`; every line of the current output of `bin/cc-lint.sh --sources`, as `sources/<its path>`. Never the outline, the model or a file of the C | `architecture-outline.md` | `review.md` | none: the person who reads it |
 
 Two inputs are computed by the script, so that no word of the coordinator
-enters a stage: `lint-findings.txt` (the `FAIL C-B1` and `FAIL C-B2` lines
-of the gate on `PREFIX-architecture.next.md`, when its last row is
+enters a stage: `lint-findings.txt` (the `FAIL C-B1` and `FAIL C-B2` lines,
+and in a campaign with a depth format the `FAIL C-B8` lines, of the gate on `PREFIX-architecture.next.md`, when its last row is
 `rejected:<n>`; they quote only words of that text) and `changes.txt` (with
 `--candidate`: the outline keys whose entry differs between the file of
 record and the candidate, and the architecture headings whose section
-differs, and nothing else).
+differs, and nothing else). In a campaign with a depth format the launcher
+also computes `depth-findings.txt` from `bin/cc-lint.sh --depth` on the
+model in progress (for a system session: the FAIL lines, with the
+`FAIL C-D9` lines of its typed file, when there are any; else the `DEBT
+C-D3` and `DEBT C-D4 … no-invariant` lines; for a contract session the
+FAIL lines): rule ids, `C<n>`, `P<n>` and the reasons the author wrote,
+never a line about a form or a count of contracts. No contract session,
+with or without `--no-model`, is started against a system layer that a
+collected system session did not lay (its `systems-sha256:`; a contract
+session that changed it is not continued, a system session lays it again)
+or that no system auditor passed (`no-system-audit`): a body that starts
+with `Auditor: PASS` and holds a `faithful` line for every row of
+`PROPERTIES.tsv` of grade `thm` or `assumed` and for every system of an
+`invariant` row, with a launch record `collect` closed on a `HELD` or
+`UNVERIFIED` log whose `identified-sha256:` is that of the identified
+lines of the architecture of record; a missing line, or a `weaker` or
+`unrelated` one, is a FAIL. A first contract session on a laid system
+layer gets no `depth-findings.txt`. A system session is a continue of the
+depth loop when the report of its work has a FAIL line (outside the
+progress test; `depth-progress: fail`), or else while the `progress:`
+pair falls; both within `CC_DEPTH_SESSIONS` (default 3) continues per
+build, a build being the system sessions since the last one that was not
+a continue (`depth-loop-ended`). The loop is over once a contract session
+wrote `.next` after the last system session that laid a layer
+(`depth-loop-ended: a contract session wrote …`): the readers' lines about
+the project files a contract session left are never staged for a system
+session. A FAIL of the whole-model auditor with no valid `layer` line gives
+`no-audit-route`. Without the typed file of the work, `start` exits 1
+`typed-file-missing` and names the reader to run.
 
 **The intent review.** A person must approve the architecture (*The
 rule*), and reading a text against its sources is slow. For each
@@ -1152,7 +1241,7 @@ starts again at step 2.
 
 1. Write `PREFIX-cc7/repro/promotion.txt`: the `model-sha256:` and
    `changed-modules:` lines of that head, the digests of the candidate
-   inputs or `-`, and the gap id or `-`.
+   inputs or `-`, and the line `gap: <gap id>` or `gap: -`.
 2. Replace the files of record by the candidates named in the marker, and
    `PREFIX-formal/` by the staged model; write the head and the auditor's
    body as its `AUDIT.md`.
@@ -1187,12 +1276,43 @@ sessions need; the files of record are not touched before the promotion.
 
 | Step | What happens |
 |---|---|
-| 1. Ruling | The coordinator rules on the finding and records the ruling as an `L#` row of `DECISIONS.md` that names the gap id. **`CODE-DIFFERS`**: the code does something other than what the model requires. The model is not touched; the finding goes to `PREFIX-found-issues.md`; the catalogue rows the gap names become `VIOLATION` with that entry as `evidence`; the document is closed with `**Closed by:** L<n>`, which ends the transaction. **`MODEL-INPUT`**: the model is silent or wrong about what a function does, or about the intent. A proof that fails is never by itself a reason for `MODEL-INPUT`, and an unclear case is `CODE-DIFFERS`: the specification is never bent toward the code |
+| 1. Ruling | The coordinator rules on the finding and records the ruling as an `L#` row of `DECISIONS.md` that names the gap id. **`CODE-DIFFERS`**: the code does something other than what the model requires. The model is not touched; the finding goes to `PREFIX-found-issues.md`; the catalogue rows the gap names become `VIOLATION` with that entry as `evidence`; the document is closed with `**Closed by:** L<n>`, which ends the transaction. **`MODEL-INPUT`**: the model is silent or wrong about what a function does, or about the intent. A proof that fails is never by itself a reason for `MODEL-INPUT`, and an unclear case is `CODE-DIFFERS`: the specification is never bent toward the code. **One exception** (*The once-per-key exception*, below) |
 | 2. Candidates | The missing fact enters through one of the two inputs. *A fact about a function*: Author A writes `PREFIX-fun.next.json`; it is given `redescribe.txt`, the outline keys to describe again, and never the gap document, which quotes proof artifacts. *A fact about intent*: when `bin/cc-lint.sh --sources` prints a list other than the one the architecture was written from, an intent author writes `PREFIX-architecture.next.md` from it; a human may supply that file instead. With an unchanged list and no human file the intent author would rewrite the same text: it is not started and the transaction fails (step 6) |
-| 3. Gates on the candidates | The outline lint and a new screener on a candidate outline; C-B1 and C-B2 on a candidate architecture, with the three attempts of the first one; the rows carry the candidates' digests; `bin/cc-lint.sh --barrier PREFIX --candidate` exits 0. For a candidate architecture that needs a `human:` row for its digest, like the architecture of record. **A candidate that only waits for that row is not a failure**: the coordinator starts one intent review of it (`bin/cc-actor.sh start intent-reviewer PREFIX --candidate`, *Actors*), the candidates are kept, the document gets the line `**Waiting:** intent-unreviewed <inputs>`, and the run reports the candidate, its digest, the `ROW` line and the review. Each later run runs this gate again, whatever `inputs` is, and goes on to step 4 once it exits 0 |
-| 4. Model | `bin/cc-actor.sh start model-author PREFIX --candidate`: a new Author B is staged with the candidates, the model of record and `changes.txt`. After the breach gate its result is `PREFIX-formal.next/`. The gates of step 2 run there with a new model auditor, and the head is computed with `--previous PREFIX-formal` |
+| 3. Gates on the candidates | The outline lint and a new screener on a candidate outline; C-B11 when the document carries a `**Keys:**` line; C-B1 and C-B2 on a candidate architecture, with the three attempts of the first one; the rows carry the candidates' digests; `bin/cc-lint.sh --barrier PREFIX --candidate` exits 0. For a candidate architecture that needs a `human:` row for its digest, like the architecture of record. **A candidate that only waits for that row is not a failure**: the coordinator starts one intent review of it (`bin/cc-actor.sh start intent-reviewer PREFIX --candidate`, *Actors*), the candidates are kept, the document gets the line `**Waiting:** intent-unreviewed <inputs>`, and the run reports the candidate, its digest, the `ROW` line and the review. Each later run runs this gate again, whatever `inputs` is, and goes on to step 4 once it exits 0 |
+| 4. Model | `bin/cc-actor.sh start model-author PREFIX --candidate`: a new Author B is staged with the candidates, the model of record and `changes.txt`. After the breach gate its result is `PREFIX-formal.next/`. The gates of step 2 run there with a new model auditor, and the head is computed with `--previous PREFIX-formal`. **In a campaign of depth format 1** the system layer was written from the identified lines of the architecture of record and was audited against them: a candidate architecture that changes one (`C<n>`, `X<n>`, `P<n>` or a `state` line) is not a model change but a rebuild, and `start` exits 1 `layers-changed` for both model roles. The transaction fails (step 6, `**Waiting:** layers-changed <inputs>`); the person who approves the new text (a `human:` row for its digest) puts it in place of `PREFIX-architecture.md`, and `/cc DIR PREFIX --fresh --from=model` rebuilds the model from it: `PREFIX-formal.next/` is removed; then `start model-author PREFIX --systems` (and the loop), `start model-auditor PREFIX --systems`, `start model-author PREFIX --no-model` (the prelude and the audited layer, not the model of record), the model auditor and the promotion. The audits of the old text no longer open the gate (their `identified-sha256:` differs), and until the rebuild `start` names it (`layers-changed: … rebuild …`) for the contract session and the model auditor. The rebuilt model is measured without `--previous` (`--previous PREFIX-formal` would fail C-D6: the record cannot be measured against the new lines), and its head with `--rebuilt`. A candidate that changes only prose keeps the system layer of record |
 | 5. Promotion | Only when steps 3 and 4 passed: *Promoting a model*, with the gap id in the marker |
 | 6. Failure | If a gate of step 3 or 4 fails (three rejections, a barrier gate that fails for another reason than the missing `human:` row of the candidate architecture, two incidents in a row, a model that does not build, an auditor's `FAIL`), the candidates are deleted and nothing of record changes. The document gets the line `**Waiting:** <gate> <inputs>`, with the `inputs` value of `bin/cc-lint.sh --state`, and an `O#` row names the gate. **The transaction is not tried again** while the line is there and `inputs` is unchanged: only when a source, the outline or the architecture changed, or a human deleted the line. **This is not a hold of the campaign**: only that gap waits, and the run continues on the model of record |
+
+### The once-per-key exception
+
+A contract is written blind from behaviour-only prose, and a wrong mapping
+(the wrong actions, a writer left out of the members) means the `output`
+field of the entry ("its result and the state it writes") did not say
+enough: a fact about a function. The coordinator may rule `MODEL-INPUT` on
+a gap document that names only member rows and frame lines of one system,
+each outline key **at most once** in the life of the campaign. The document
+carries a line `**Keys:** <key> …`. A second failure on a key is ruled as
+before the exception (an unclear case is `CODE-DIFFERS`).
+
+The bound is checked before the transaction runs: **C-B11** of
+`bin/cc-lint.sh --barrier PREFIX --candidate` (the gate of step 3, before
+any Author B is started) fails when a key of the line is in the `**Keys:**`
+line of an earlier document ruled `MODEL-INPUT`, or when the entries of
+the candidate outline that differ from the outline of record are not
+exactly the keys of the line. C-C14 repeats the first test in the
+evaluation mode.
+
+One gap document per system and cycle. Author A gets `redescribe.txt` (the
+keys, never the document), a new screener reads the candidate outline,
+Author B gets `changes.txt`: what the batch tells Author B is that these
+keys belong to one system that failed in step 3, a bit `changes.txt`
+already gives per key. No system session is started in a transaction whose
+architecture is unchanged, so C-D0 holds the system layer and every
+property row at the audited digest; the ratchet **C-D6** (`bin/cc-lint.sh
+--depth PREFIX --model PREFIX-formal.next --previous PREFIX-formal`) adds
+that no key leaves the members of a system that has a `thm` invariant, and
+that no component that met its floor falls below it unless the promotion
+marker's `gap:` line names a gap whose document names the component.
 
 ## The record
 

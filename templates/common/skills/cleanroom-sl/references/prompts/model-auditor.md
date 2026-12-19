@@ -26,11 +26,44 @@ find. You have no implementation, no proofs about it and no other document.
    only `propext`, `Classical.choice`, `Quot.sound` and the axioms named in
    `model/IDEALIZATIONS.md`.
 3. Coverage: one contract per key of `fun` in `outline.json`, and a count
-   theorem that matches; one module per section of `architecture.md`.
+   theorem that matches; one module per section of `architecture.md` (in a
+   model of the depth format, below: the system layer stands for the
+   sections, and no section module is asked).
 4. For each idealization: one home line in `IDEALIZATIONS.md` and one
    non-vacuity theorem.
 
 Also note any property whose grade does not match what Lean proved.
+
+When `model/` holds the prelude `Cleanroom` (a model of the depth
+format), check the two things below, and do not judge the statements of
+the system layer again (the system auditor did). First, how to write a
+finding about that layer:
+
+- write each finding about a file of the system layer (a system,
+  `PROPERTIES.tsv`, a proof of it, `IDEALIZATIONS.md`) a second time, as
+  one line of exactly this form, with nothing else on the line:
+
+  ```
+  layer <path> <P<n> | I<n> | -> <class>
+  ```
+
+  `<path>` is the file under `model/` (`Toy/System/Frame.lean`,
+  `PROPERTIES.tsv`), the id the property or idealization concerned (`-`
+  for none), and `<class>` one of `build`, `axioms`, `grade`,
+  `idealization`, `non-vacuity`, `digest`. A line with a bullet, a tab or
+  two blanks between fields, or another word, is not read. Only these
+  lines reach the session that writes the system layer, rebuilt from
+  their fields, sorted: it never sees your other lines, the outline or the
+  contracts.
+
+The two checks:
+
+- the system layer (the prelude, the systems, `PROPERTIES.tsv` and their
+  proofs) is the one the system auditor read: `architecture.md` and the
+  contracts change nothing of it, and no contract file defines a system;
+- for a sample of ten contracts per form, report a `functional` whose
+  specification does not follow from its outline entry, and a member
+  whose action set does not.
 
 ## Your product
 

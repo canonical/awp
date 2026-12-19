@@ -100,6 +100,21 @@ the mirror follows the C. A ghost update the C does not force
 value chosen freely) proves nothing about the C: that is the ghost-fiat trap,
 and Gate Φ rejects it.
 
+**A model of the depth format** (`PROPERTIES.tsv`, the prelude
+`Cleanroom`) gives the state machine as a `System` value and its invariant
+as an `invariant` row: the ghost mirror is that system's state, and each
+member of the system (`establishes`, `refines`, `writes`) gets a row of its
+own whose ACSL transcribes the meaning of its form, as the prelude states it
+for step 3: `InitCall` (afterwards the ghost state satisfies `init`),
+`RefinesCall` (the ghost state moves by steps whose actions satisfy the
+contract's action set), `WritesCall` (the function writes the state and
+preserves every invariant); a `functional` contract transcribes
+`FunctionalCall` (the result equals the specification of the input) and a
+`codes` contract `CodesCall` (the integer result is one of the list). The
+link and frame predicates, the frame row and its files are in
+`model-acsl-monitoring/references/overlay-ledgers.md`, *Members and the
+frame*. A theorem named in `PROPERTIES.tsv` is never K6.
+
 ### K3 — an abstract field the model assumes
 
 Lean: `opaque Toy.crcOracle`, an idealization `I1` of `IDEALIZATIONS.md`. The
