@@ -95,8 +95,15 @@ and the `System` structure), it is a model of the depth format
   layer fails the gate. Write the contract layer only;
 - the sections of `architecture.md` are modelled by the system layer:
   write no module per section, and add no module outside the contract
-  layer (`theories/Contracts/`, `theories/Contracts.v`, `theories/Oddities.v`); a "one module per
+  layer (`theories/Contracts/` and `theories/Oddities.v`); a "one module per
   section" or a "section whose module is absent" above does not apply;
+- the contracts are files of the directory `theories/Contracts/`, with
+  `allContracts` and its count theorem in one of them
+  (`theories/Contracts/All.v`). Never write a `theories/Contracts.v` beside
+  that directory: a file `theories/X.v` and a directory `theories/X/` give
+  two modules one name prefix, and the gate refuses the pair. (One file
+  `theories/Contracts.v` and no directory is the other accepted form;
+  never both);
 - a finding of `audit-findings.txt` that names the system layer (a grade,
   a system, a proof of `PROPERTIES.tsv`) is not yours to fix: leave the
   layer as it is; the coordinator gives that finding to a system session;

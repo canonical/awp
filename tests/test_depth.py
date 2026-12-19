@@ -1043,6 +1043,23 @@ class TestDepthRocq(DepthFixture):
         pin = self.git(root, "log", "--format=%H").stdout.split()[-1][:12]
         self.assertEqual((r.returncode, r.stdout), (0, EXPECTED_ROCQ.format(pin=pin)), r.stderr)
 
+    def test_file_beside_directory_lexer_rule(self):
+        """theories/Contracts.v beside theories/Contracts/, which the build
+        gate refuses (layout: FAIL), fails the depth report on C-D0 by its own
+        rule, with the typed file of the changed model in place, so that the
+        line reaches depth-findings.txt of the next continue (the apparmor
+        campaign of 2026-12-19 stopped on that pair). Under --systems the
+        pair is of the contract layer and no line names it."""
+        root = self.lay("pair")
+        self.reseal(root, lambda m: (m / "theories/Contracts.v").write_text(
+            "From Toy Require Export Contracts.Session.\n"))
+        out = self.depth(root).stdout
+        self.assertEqual([l for l in out.splitlines() if l.startswith("FAIL")],
+                         ["FAIL C-D0 theories/Contracts.v and the directory theories/Contracts/ give two modules "
+                          "one name prefix: keep one of the two (the file, or the directory with its modules), "
+                          "never both"])
+        self.assertNotIn("Contracts.v", self.depth(root, "--systems").stdout)
+
     def fail_canaries(self):
         P, M = self.P, f"{self.P}-formal"
         def prelude_byte(root):
