@@ -1,0 +1,55 @@
+# Phase 0 — the architectural audit (full procedure)
+
+Moved verbatim from `../SKILL.md` "Phase 0" (the stub there keeps the three outputs and the
+Gate A_top rules). Section references (§4b, §5, §Phase 0) point into `../SKILL.md`; paths are
+relative to the skill folder, as in `../SKILL.md`.
+
+**Before delegating any unit, run a generic architectural audit of the target so the loop
+is aimed, not blind.** If the target was onboarded by **`frama-c-launch`** (`../frama-c-launch/SKILL.md`), this audit + the scope map + attack-surface ranking arrive in its **onboarding package** (`../frama-c-launch/templates/onboarding-package.md`) — *consume* it rather than re-deriving, but still **re-judge** it at Gate A_top against the *verification* guidance (a launch PASS certifies the setup, not the units). With no onboarding package, run the audit here from scratch. Fan out read-only sub-agents (one per subsystem/module — the
+`sl-monitoring-sl` sub-agent isolation keeps the coordinator's context clean), each
+deep-reading its area, then synthesize one **architecture report**. The audit produces the
+three things the rest of the loop runs on:
+
+1. **An upper bound (`U`).** The report's **claims** — the properties the system asserts
+   about itself ("these parsers bounds-check and never overflow", "this allocator never
+   returns aliasing pointers") — become part of `U`. The loop's job becomes *check those
+   claims hold*, per unit, rather than the vaguer "specify thoroughly."
+2. **A scope map.** Which units are WP-amenable (pure-ish, bounded, in-scope memory) vs
+   genuinely hard for WP (inline asm, true concurrency / data races, arbitrary function
+   pointers, `setjmp`/`longjmp`, float where the model is weak). The loop concentrates on the
+   amenable set and *records* the rest — never failing on, or faking, what WP cannot model.
+   **GROUNDING RULE (load-bearing): "BLOCKED / out of scope / out of WP's reach" is a
+   *verifiable* claim, not an assumption.** Confirm before marking it — much that is *assumed*
+   unreachable is not: Frama-C's **ACSL libc** (`$(frama-c -print-share-path)/libc`) specifies
+   the string / IO / **syscall** / socket functions (`string.h`, `unistd.h`, `sys/socket.h`),
+   and variadics (`snprintf`/`sscanf`) go through the **Variadic** plugin — so libc/syscall-heavy
+   code is reachable via those (coarse) contracts. Check the share dir, or run a one-file probe;
+   **never assert a negative capability claim from memory** (two were filed wrong here — the
+   system-property tool wrongly called a "no-op" (an invocation-order error, since fixed by macsl
+   instrumenting in place) and "main.c is out of WP's reach"; see `getting-better/`).
+3. **A value/risk ranking that focuses the schedule.** Leaf-first order is *refined by
+   importance*: for a security audit, rank by **input-exposure** so the parsers of
+   untrusted input (the attack surface) are proven first, and coverage is reported as a
+   fraction of the *high-value* surface, not of the whole tree.
+
+**Gate A_top** then judges the audit + the resulting `U`/scope/ranking before any unit is
+delegated. The architecture report is a first-class output (alongside the verdicts).
+
+**Also at Gate A_top: write the squeeze table (WS2).** Before any delegation the coordinator fills
+the per-campaign `(U,L)` table from `templates/squeeze-table.md` — each actor's upper
+bound, lower bound, **denied evidence**, and **provider** — and `bin/framac-squeeze-audit.sh` must pass
+(C1 pairwise-distinct pairs; C3 every judge — property-author, verifier, completeness oracle,
+monitor — denies the implementation/annotation; providers recorded). The table is pasted row-by-row
+into each sub-agent prompt, so an actor learns from fresh context which authorities bind it and, by
+omission, which evidence it is denied. A campaign that has not passed the squeeze audit is not
+`APPROVED`.
+
+**Honesty — endogenous vs exogenous `U`.** The audit reads the *implementation*, so any
+*functional* claims it extracts are an **endogenous** upper bound: verifying them is a
+**self-consistency** check, not conformance to an external spec — *unless* a `framac-gold/`
+reference or an external requirement supplies an independent intent. **Safety/robustness**
+properties the audit *motivates* (no overflow / div-by-zero / out-of-bounds for **any**
+input, via `-wp-rte`) are **exogenous** — universal, not derived from the code — so proving
+those is genuinely sound. The audit's load-bearing jobs are to **focus** the loop and
+**surface scope**; functional claims are self-consistency unless `framac-gold` or an
+external requirement is also supplied.

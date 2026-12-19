@@ -1,12 +1,12 @@
 ---
 name: sl-builder
 description: >-
-  Interview a human and design a concrete Squeeze Loop: deliverable, normative upper bound, executable lower bound, disjoint actor pairs, context barriers, counterexample handling and completion gates. Use when building a new SL workflow.
+  Interview a human and design a concrete Squeeze Loop: deliverable, normative upper bound, executable lower bound, disjoint actor pairs, context barriers, counterexample handling and completion gates, emitted as a plan plus the coordinator-owned SL-1.0 *.sl.json. Use when building a new SL workflow, or when the user says "draft a plan to generate a squeeze loop", "draft an SL validation plan", "build an SL strategy for X", "design a squeeze loop for my problem", "help me set up a squeeze loop", "SL validation plan for C code with Frama-C", "an SL that monitors another SL", or "nested squeeze loop / monitor of a monitor".
 ---
 
 # SL Builder — interview a human, then draft a Squeeze Loop plan
 
-Interview a human who wants to build a Squeeze Loop (SL) for their problem, then draft a concrete, structured plan. Elicits the deliverable, the upper bound (soft normative authority — spec/standard/policy/contracts), the lower bound (executable oracle — prover/checker/tests/runtime/reference impl), the actors and their disjoint (U,L) pairs, the context barriers, the gates (A editorial / B machine / C coverage-no-blend), the coherent-and-wrong failure to guard, and the stabilizers/collapse modes to pre-empt — then turns the answers into a roles+bounds+barriers+gates+loop-steps plan. Use when the user says any of: "draft a plan to generate a squeeze loop", "draft an SL validation plan", "build an SL strategy for X", "design a squeeze loop for my problem", "help me set up a squeeze loop", "SL validation plan for C code with Frama-C", "an SL that monitors another SL", "nested squeeze loop / monitor of a monitor". Action-oriented: figure out what is known, ASK the missing interview questions, then OUTPUT a plan in the template.
+Interview a human who wants to build a Squeeze Loop (SL) for their problem, then draft a concrete, structured plan. Elicits the deliverable, the upper bound (soft normative authority — spec/standard/policy/contracts), the lower bound (executable oracle — prover/checker/tests/runtime/reference impl), the actors and their disjoint (U,L) pairs, the context barriers, the gates (A editorial / B machine / C coverage-no-blend), the coherent-and-wrong failure to guard, and the stabilizers/collapse modes to pre-empt — then turns the answers into a roles+bounds+barriers+gates+loop-steps plan. Action-oriented: figure out what is known, ASK the missing interview questions, then OUTPUT a plan in the template.
 
 This skill turns a vague wish ("I want correctness for X") into a concrete
 **Squeeze Loop (SL)** plan. It does two things, in order:
@@ -14,7 +14,7 @@ This skill turns a vague wish ("I want correctness for X") into a concrete
 1. **Interview.** Ask the structured questions below that the human has *not*
    already answered, to elicit the SL design.
 2. **Draft.** Synthesize the answers into a plan using the template in
-   *How to draft the plan*.
+   §2 *How to draft the plan*.
 
 Be action-oriented. When invoked: read the request, mark each interview slot as
 KNOWN or MISSING, ASK only the MISSING ones (batched, grouped), then DRAFT. If
@@ -47,6 +47,28 @@ touches the acceptance evidence), **exerciser/verifier** (authors acceptance
 evidence from the spec+surface only; never reads the implementation),
 **probe** (one experiment, one recorded verdict; writes verdicts, never fixes).
 
+## When invoked — operating procedure
+
+1. Parse the request; mark each interview slot (Groups 1–8) KNOWN or MISSING.
+2. If the request matches Example A or B (`references/worked-examples.md`), use it
+   as the scaffold and ask only what diverges from it.
+3. **ASK** the MISSING questions, grouped, with one-line rationale each. If the
+   human wants the plan now, proceed with `ASSUMPTION:` markers.
+4. **DRAFT** the plan in the §2 template, and emit the coordinator-owned SL-1.0
+   `<id>.sl.json` (§9) encoding the same actors/bounds/barriers.
+5. Run the two checks before delivering: **(C1) disjointness** (no shared pair;
+   no actor relieves its own constraint) and **(C2) catchability** (every blind
+   spot has a catcher) — mechanically via
+   `sl-internal/scripts/sl_disjointness_check.py <id>.sl.json`. For a **nested**
+   design, also run the **cross-loop source-of-truth check** (§9) between the
+   controlling and controlled `*.sl.json` — no shared base-internal sources, no
+   conflicting shared ids. Surface any unmet check as an `OPEN QUESTION:`.
+6. **Specify packaging (§10).** The plan must name the SL's four delivery
+   artifacts — the `config/skills/<name>/` skill dir, the `<name>.sl.json`, the
+   `docs/<name>.md` companion, and both `docs/img/<name>.{png,svg}` renderings —
+   with the `sl2plantuml.py` commands that produce the diagrams. This is the
+   standing convention for *every* new SL, single or nested.
+
 ---
 
 ## 1. The interview — questions to elicit an SL design
@@ -54,6 +76,7 @@ evidence from the spec+surface only; never reads the implementation),
 Group the questions; explain *why* each matters; ask only what is MISSING.
 
 ### Group 1 — The deliverable and "correct"
+
 - **What is the deliverable?** (verified C, a paper, an agent policy, a dataset…)
 - **What does "correct" mean for it, operationally?** Push for a definition that
   could in principle be *checked*, not admired. ("Reads well" is what the
@@ -62,6 +85,7 @@ Group the questions; explain *why* each matters; ask only what is MISSING.
   specific to this problem (see Group 7).
 
 ### Group 2 — The upper bound `U` (soft normative authority)
+
 - **What is the authority every claim answers to?** Spec, standard, policy,
   requirement, contracts (e.g. ACSL), a CFP, a global interface spec.
 - **Does it exist externally, or must it be authored?** This sets the **terrain
@@ -79,6 +103,7 @@ Group the questions; explain *why* each matters; ask only what is MISSING.
   a standard, the upstream interface).
 
 ### Group 3 — The lower bound `L` (executable oracle)
+
 - **What runnable process renders a verdict the actor cannot argue with?**
   A prover/checker (Frama-C/WP discharge), a test suite, a runtime, a reference
   implementation, gold tests, a measure, a type checker, link/integration tests.
@@ -88,6 +113,7 @@ Group the questions; explain *why* each matters; ask only what is MISSING.
   an `L` — sharpen it until it is (a VC discharges or it does not).
 
 ### Group 4 — The actors and their disjoint `(U,L)` pairs
+
 - **Who are the actors?** Start from the canonical cast; add a role only for a
   *new evidence base*. Two actors with identical `(U,L)` are one actor.
 - **For each actor, what is its `(U,L)` pair?**
@@ -99,6 +125,7 @@ Group the questions; explain *why* each matters; ask only what is MISSING.
   other actor catches it*? If none, you are missing a role or a pair.
 
 ### Group 5 — Context barriers (physical, not honorary)
+
 - **What must each actor NOT see?** Most importantly: who must be denied the
   implementation? (The exerciser/verifier and the spec author must not see it.)
 - **How is each barrier enforced in the delegation context?** Barriers live in
@@ -107,6 +134,7 @@ Group the questions; explain *why* each matters; ask only what is MISSING.
   them.
 
 ### Group 6 — Gates and "done"
+
 - **Gate A (editorial):** the coordinator's *judgment* approval of the plan
   against `U` (amend / cut / sharpen — never a rubber stamp). No source edit
   from a `DRAFT`. What does Gate A check here?
@@ -120,12 +148,14 @@ Group the questions; explain *why* each matters; ask only what is MISSING.
   actor's self-report counts.
 
 ### Group 7 — The coherent-and-wrong failure specific to this problem
+
 - **What would a plausible-but-wrong deliverable look like that passes the naive
   check?** (e.g. a contract so weak it is vacuously true; a proof of an adjacent
   weaker property; an abstract that over-claims the body.) Name it; it tells you
   what Gate C and the catchability pairing must target.
 
 ### Group 8 — Stabilizers / collapse modes to pre-empt
+
 Walk the collapse modes and pick the ones this problem is prone to:
 - **Self-judging** (an actor edits/authors its own acceptance) → forbidden moves
   + physical barriers.
@@ -155,8 +185,8 @@ Walk the collapse modes and pick the ones this problem is prone to:
 - **Unsequenced parallelism** → sequence by mechanism reuse; parallelize only
   across true independence.
 - **Un-squeezed coordinator (the soft-side hole)** → the coordinator's *editorial*
-  judgment (Gate~A) is the one actor nothing holds a disjoint `(U,L)` over; the hard
-  side (Gate~B/C against `L`) has no such hole. If soft-side soundness matters,
+  judgment (Gate A) is the one actor nothing holds a disjoint `(U,L)` over; the hard
+  side (Gate B/C against `L`) has no such hole. If soft-side soundness matters,
   **nest** the loop under a monitor SL (`sl-monitoring-sl`) that squeezes the
   coordinator's *accepted readings* — and any learned skills — against `U`/`L` from
   outside. Nesting **closes** the inner coordinator's hole — it is now squeezed by an
@@ -177,7 +207,7 @@ Once the slots are filled, emit the plan in this shape, **plus the SL-1.0
 coordinator's build products, alongside approvals and gate verdicts. Keep
 `ASSUMPTION:` and `OPEN QUESTION:` markers where the human under-specified.
 
-```
+```markdown
 # SL Plan: <deliverable>
 
 ## 0. Deliverable & correctness
@@ -256,9 +286,11 @@ Catchability (C2): <blind spot → who catches it> for each actor.
   itself on base-internal evidence is not disjoint.
 ```
 
----
+### 10. Packaging — ship the SL as a skill (standing convention)
 
-## 10. Packaging — ship the SL as a skill (standing convention)
+(Numbered §10 to follow the template's plan sections 0–9; other skills and
+`sl-internal/scripts/sl2doc.py` cite it as "sl-builder §10".)
+
 Every new SL is delivered as a **skill**, not a loose plan. The convention has
 four artifacts, all carrying the same kebab-case `<name>` = the loop `id`:
 - **Skill directory.** `config/skills/<name>/SKILL.md` — the SL written up as a
@@ -276,237 +308,30 @@ four artifacts, all carrying the same kebab-case `<name>` = the loop `id`:
 - **Both renderings in `docs/img/`.** Generate a PNG *and* an SVG from the
   `.sl.json`, written to the `docs/img/` directory (the standing convention for all
   SL diagrams):
-      python sl-internal/scripts/sl2plantuml.py <name>.sl.json -o docs/img/<name>.png
-      python sl-internal/scripts/sl2plantuml.py <name>.sl.json --svg -o docs/img/<name>.svg
+
+  ```bash
+  python sl-internal/scripts/sl2plantuml.py <name>.sl.json -o docs/img/<name>.png
+  python sl-internal/scripts/sl2plantuml.py <name>.sl.json --svg -o docs/img/<name>.svg
+  ```
+
   (add `--direction tb` for large, dense loops). Embed the SVG in `docs/<name>.md`
   as `img/<name>.svg` (scalable, zoom-lossless); keep the PNG for renderers that do
   not display SVG.
 
----
-
-## 3. Worked example A — Frama-C C validation (single SL)
-
-Request: *"Draft a plan to generate an SL validation of C code using Frama-C."*
-
-**Deliverable:** C code proven to satisfy its requirement.
-**Terrain:** A/B mix — the *requirement* is external (transcription) but the
-**ACSL contracts** that make it checkable must be **authored upstream**
-(authored authority), so author independence is load-bearing.
-**Dominant coherent-and-wrong:** a **vacuously-true contract** — `ensures \true`,
-an `assigns` clause so loose nothing is constrained, a postcondition implied by a
-too-strong (unreachable) precondition. WP discharges, but the proved theorem is
-not the property intended.
-
-**Bounds**
-- `U` = the requirement (plain English) **plus** a coding standard, made precise
-  as ACSL contracts (requires/ensures/assigns/loop invariants).
-- `L` = **Frama-C/WP proof-obligation discharge** — each VC discharges or it does
-  not — **plus** test execution of the compiled code.
-
-**Actors and disjoint (U,L) pairs**
-
-| Actor | Builds | U (above) | L (below) | Forbidden move | Must NOT see |
-|-------|--------|-----------|-----------|----------------|--------------|
-| coordinator | approvals, sequencing, gate verdicts, the SL-1.0 `framac.sl.json` | the requirement + plan sections | gate output (WP logs, test logs) | edit C/ACSL; approve an unjudged plan | — |
-| contract/spec author | the ACSL contracts from the requirement | the requirement + coding standard | expressibility: each clause dischargeable by *some* WP/test mechanism | propose or read the implementation | the C implementation |
-| implementer | the C code satisfying the contracts | the ACSL contracts (strongest mandated claim) | WP discharge + standing test suite | weaken a contract/gate to land; touch acceptance properties | the acceptance/adversarial properties |
-| exerciser/verifier | runs WP; authors adversarial properties from the spec only | the requirement's acceptance clauses + the documented surface | what actually discharges/proves when WP is run | read the implementation or any diff | the C implementation |
-| probe (opt.) | minimal Frama-C experiments (does WP handle this construct?) | one design claim per probe | Frama-C's actual behaviour | implement a fix | — |
-
-Disjointness (C1): the author holds the requirement (never the code); the
-implementer holds the contracts (never the adversarial properties); the verifier
-holds the spec + the runnable WP (never the code). No actor can relieve its own
-constraint. Intersection = C that *both* discharges all VCs and meets adversarial
-properties derived independently from the spec.
-> **Encoding note (SL-1.0).** The optional `probe` and the `verifier` answer to
-> genuinely distinct evidence bases — the verifier asks "does *this unit's spec*
-> discharge when the prover runs?", the probe asks "how does the *tool itself*
-> behave on a construct, independent of any unit." When you encode this cast as an
-> SL-1.0 `*.sl.json`, give them **distinct source ids** (e.g. verifier →
-> `req_spec`/`proof_log`/`acceptance_run`; probe → `tool_trace`/`construct_output`/
-> `design_eval`). Reusing one id-set for both makes `sl_disjointness_check.py`
-> false-trip a *shared-evidence* (C1) failure on a cast that is actually disjoint.
-> (Cross-provider-judged ENCODING-ARTIFACT, not a doctrine defect, 2026-06-26.)
-Catchability (C2): implementer's blind spot (writing C that games a weak
-contract) is caught by the verifier's adversarial properties + the author's
-clause coverage; the author's blind spot (a vacuous contract) is caught at
-**Gate C** by the verifier (who proves the contract is non-trivial) and by the
-adversarial properties that *should* fail against a vacuous spec.
-
-**Gates**
-- **Gate A (editorial):** coordinator approves the contract & plan — each
-  requirement clause is typed and pre-bound to an ACSL obligation; the
-  strongest-claim check; NOT-claims named. Amend/cut/sharpen, never rubber-stamp.
-- **Gate B (machine):** all VCs **discharged** by WP; tests pass; **no axioms or
-  `assumes`/`admit`/`lemma`-as-axiom smuggled in** to make a VC vanish; standing
-  proof count (previously discharged VCs stay discharged — total additivity).
-- **Gate C (coverage / no-blend / coherent-and-wrong):** every requirement clause
-  maps to a *proven* contract clause, **and the proved theorem is the property
-  intended** — i.e. guard against vacuous/trivial contracts: a non-vacuity check
-  (the postcondition is reachable and constrains the output; the `assigns` set is
-  tight; mutation of the implementation that violates the requirement is *caught*
-  by some VC or adversarial property). Two planes — the *proof plane* (WP
-  discharge) and the *test plane* (execution) — must never blend (a discharged VC
-  never stands in for an untested runtime behaviour, and vice versa).
-
-**Loop steps:** coordinator delegates a function/unit → contract author writes
-ACSL @ DRAFT → Gate A → implementer writes C, runs WP locally → verifier runs WP
-fresh + authors adversarial properties from the spec → Gate B → Gate C → DONE.
-Divergence (a VC won't discharge, or a vacuity probe fires) → gap doc → re-plan.
-
-**Executable oracle setup:** `frama-c -wp` over the unit; "a verdict" = the per-VC
-discharge status; build the WP invocation + a determinism re-run convention as
-the first item (pilot on the smallest function end-to-end before any sweep).
-
-**Done:** **all proof obligations discharged** (no `Admitted`/axiom/`assumes`
-shortcut), tests pass, Gate C coverage map complete, no vacuous contract.
-
-**Stabilizers engaged:** guard against **vacuously-true contracts** (Gate C
-non-vacuity check); **assigns/ensures gaming** (tight `assigns`; mutation check);
-no smuggled axioms (Gate B); **strictness has a safe direction** (the C may be
-stricter than the contract, never weaker); **author independence** (contract
-author and verifier never see the code); **done is gate-defined**.
-
----
-
-## 4. Worked example B — Nested SL (a monitor of a monitor)
-
-Request: *"Draft a plan to generate an SL validating a bunch of C files. This SL
-monitors another SL validating C code with Frama-C. The top-level SL starts with
-leaf functions and coordinates contracts between compilation units."*
-
-This is **two levels**. Use the `sl-monitoring-sl` meta-pattern (a loop
-monitoring a loop): the top SL squeezes the **base SL's soft outputs** (the
-contracts it infers or strengthens) against the **global spec**, from a disjoint
-evidence base.
-
-### Level 0 — the base SL (per compilation unit)
-Exactly Example A, instantiated **once per compilation unit (CU)**. Each base SL
-validates one CU with Frama-C/WP; its deliverable is that CU's functions proven
-against their ACSL contracts. Its `U` = that CU's local contracts + the
-requirement; its `L` = WP discharge + unit tests.
-
-### Level 1 — the top-level SL (cross-CU contract coordination)
-- **Deliverable:** a coherent set of **interface contracts across compilation
-  units** such that every caller/callee pair is consistent and the whole program
-  meets the global spec.
-- **Strategy — bottom-up:** process **leaf functions first** (functions calling
-  nothing un-contracted), then their callers. Propagate each callee's proven
-  **`ensures` as the caller's `assumes`/`requires`**; reconcile interface
-  contracts where a caller's expectation and a callee's guarantee disagree.
-- **Upper bound `U_top`:** the **global / interface specification** (the
-  cross-CU requirement: what the whole program must guarantee at its module
-  boundaries).
-- **Lower bound `L_top`:** the **base SLs' machine verdicts** — WP discharge
-  *across* units (a callee's `ensures` actually proves; the caller's assumed
-  `requires` is actually established at the call site) — **plus integration /
-  link tests** of the linked binary.
-- **It monitors the base SL (`sl-monitoring-sl`):** the base SL's *soft outputs*
-  are the contracts it **infers or strengthens** while proving a CU. Those are
-  learned, one-signal artifacts — they can be **coherent-and-wrong**: a contract
-  the base loop strengthened to make *its own* VCs discharge may over-constrain a
-  callee in a way the *global* spec forbids, or weaken an interface the global
-  spec relies on. The top SL squeezes each such contract between `U_top` (the
-  global spec — the contract must not contradict it) and `L_top` (cross-unit WP
-  discharge + integration tests — the differential comparator), **from an
-  evidence base the base SL's actors do not hold**.
-
-**Two-level actor map**
-
-| Level | Actor | Builds | U | L | Must NOT see |
-|-------|-------|--------|---|---|--------------|
-| base (per CU) | base coordinator / contract author / implementer / verifier | per-CU proofs (Example A) | local contracts + requirement | per-CU WP discharge + unit tests | (Example A barriers) |
-| top | top coordinator | the bottom-up schedule; cross-CU gate verdicts; the contract-reconciliation ledger; the top loop's SL-1.0 `*.sl.json` (each base loop owns its own) | global/interface spec | cross-unit WP verdicts + integration tests | the CU implementations |
-| top | interface-spec author | the global interface contracts (what each boundary must guarantee) | the global requirement | expressibility across units | any CU implementation |
-| top | **base-SL monitor** | per-contract verdicts on the base SLs' inferred/strengthened contracts | `U_top` (global spec the contract must not contradict) | `L_top` (cross-unit WP + integration tests, used as differential comparator) | the base SL's *rationale* for the contract; the CU code |
-
-**The monitor's discipline (from `sl-monitoring-sl`):**
-- It judges each inferred/strengthened contract **against `U_top` and `L_top`
-  only** — never the base loop's account of *why* it inferred the contract, and
-  it never edits the base SL's implementation. It emits a **verdict** (and a
-  carve-out), never a silent fix.
-- Verdicts: **PASS** (the contract agrees with the global spec, confirmed across
-  units), **CARVE-OUT** (the contract over-reaches on some reachable cross-unit
-  input → narrow it with an exception citing the global-spec clause it defers
-  to), **REJECT/loud-fail** (the strengthened contract contradicts the global
-  spec and cannot be reconciled → discard, gap doc, re-plan).
-- Classify the contract by kind: a contract that **drops/ignores** a precondition
-  the global spec needs is the high-risk *ignore-signal* kind → **trigger test**
-  (perturb the dropped input across the link boundary; does a cross-unit VC or
-  integration test move?) → carve-out. A contract that merely **follows** a
-  callee guarantee the global spec sanctions is *defer-to-oracle* → **validity
-  test** (does WP actually distinguish that case across units?) → usually PASS.
-
-**How the top SL coordinates and audits the base SL**
-1. Topo-sort the call graph; schedule **leaves first** (bottom-up).
-2. For each function: run its **base SL** (Example A) to prove it against its
-   contract. The base SL emits the proven `ensures` (and any contract it had to
-   strengthen to discharge). The top coordinator **requests each base loop's
-   `*.sl.json`** from its base coordinator and runs the **cross-loop
-   source-of-truth check** (`U_top`/`L_top` bound sources disjoint from any
-   base-internal/endogenous source; no conflicting shared ids) — so the two levels
-   are verified-disjoint before any base output is trusted, not merely asserted.
-3. **Propagate:** the top coordinator installs each proven callee `ensures` as
-   the caller's `assumes`, and records the binding in the reconciliation ledger.
-4. **Audit (monitor):** before accepting a *strengthened* contract, the base-SL
-   monitor squeezes it against `U_top`/`L_top` — does it hold across *all*
-   callers (cross-unit WP), and does it contradict the global spec? PASS /
-   CARVE-OUT / REJECT.
-5. **Reconcile interfaces:** where a caller's required precondition and a callee's
-   guarantee disagree, the divergence is a gap doc against the interface spec, not
-   a silent edit; the interface-spec author re-authors the boundary contract,
-   re-running affected base SLs.
-6. **Top Gate C:** every global-spec clause maps to a cross-unit-proven interface
-   contract; **no plane blends** — a *base* SL's local WP verdict never stands in
-   for the *cross-unit* obligation or the integration test, and an inferred
-   contract never silently substitutes for the global spec.
-
-**Why two levels are disjoint (the soundness argument):** the base SLs hold
-"what discharges within this CU"; the top SL holds "what the global spec mandates
-across CUs" + "what discharges/links across CUs." These are **disjoint evidence
-bases** — so a contract the base loop strengthened for *local* convenience that is
-*globally* wrong is exactly the coherent-and-wrong the monitor is positioned to
-catch, and the carve-out (the cross-unit exception) can only come from the actor
-holding `U_top` and `L_top`, never from the base loop that produced the contract.
-**Nesting closes the base coordinators' hole — by disjoint authority, so it must
-terminate.** The top SL squeezes the base coordinators (each now answers to an
-authority it does not hold). The closure is by disjoint authority, not mechanical, so
-it terminates: the *top* coordinator's editorial judgment is closed only when an
-**external reviewer or a human** with true context-independence squeezes it. State
-plainly who supplies that terminal check. A nested SL that claims its automation alone
-*fully* verified the soft side of the system is making the coherent-and-wrong claim it
-was built to catch.
-
-**Done (top level):** every CU's base SL DONE; every interface contract proven
-consistent across all callers (cross-unit WP discharged); integration/link tests
-pass; the reconciliation ledger complete; every base-SL-inferred contract has a
-monitor verdict (PASS or carved); no global-spec clause unmapped.
-
----
-
-## When invoked — operating procedure
-
-1. Parse the request; mark each interview slot (Groups 1–8) KNOWN or MISSING.
-2. If the request matches Example A or B, use it as the scaffold and ask only
-   what diverges from it.
-3. **ASK** the MISSING questions, grouped, with one-line rationale each. If the
-   human wants the plan now, proceed with `ASSUMPTION:` markers.
-4. **DRAFT** the plan in the §2 template, and emit the coordinator-owned SL-1.0
-   `<id>.sl.json` (§9) encoding the same actors/bounds/barriers.
-5. Run the two checks before delivering: **(C1) disjointness** (no shared pair;
-   no actor relieves its own constraint) and **(C2) catchability** (every blind
-   spot has a catcher) — mechanically via
-   `sl-internal/scripts/sl_disjointness_check.py <id>.sl.json`. For a **nested**
-   design, also run the **cross-loop source-of-truth check** (§9) between the
-   controlling and controlled `*.sl.json` — no shared base-internal sources, no
-   conflicting shared ids. Surface any unmet check as an `OPEN QUESTION:`.
-6. **Specify packaging (§10).** The plan must name the SL's four delivery
-   artifacts — the `config/skills/<name>/` skill dir, the `<name>.sl.json`, the
-   `docs/<name>.md` companion, and both `docs/img/<name>.{png,svg}` renderings —
-   with the `sl2plantuml.py` commands that produce the diagrams. This is the
-   standing convention for *every* new SL, single or nested.
+## Output boundary
 
 Do not run git or commit. This skill produces a *plan* (plus the coordinator-owned
 `<id>.sl.json` it is asked to emit), not the loop's implementation. When the human
 moves from plan to build, the deliverable is packaged per §10: as a skill with its
 `.sl.json` and its `docs/<name>.md` companion carrying both the SVG and PNG.
+
+## Reference files
+
+- `references/worked-examples.md` — the two scaffolds to imitate, verbatim: **Example A**
+  (Frama-C C validation, single SL: bounds, actor table, the SL-1.0 encoding note on
+  verifier/probe source ids, Gates A/B/C, loop steps, oracle setup, done, stabilizers) and
+  **Example B** (nested SL / monitor of a monitor: base SL per compilation unit, top-level
+  cross-CU contract coordination, the two-level actor map, the monitor's discipline, the
+  bottom-up audit procedure, the two-level soundness argument and termination). Read it
+  when the request matches either example (operating procedure step 2) or when you need a
+  filled-in plan to model a new one on.

@@ -1,7 +1,7 @@
 ---
 name: time-loop
 description: >-
-  An N-hour, deadline-driven META loop for Rust that drives creusot-monitoring
+  Run an N-hour, deadline-driven META loop for Rust that drives creusot-monitoring
   (and its creusot-sl sub-loops) on a crate XXX to maximize high-value proved
   coverage, ranked by a code-blind risk study (rmf-sl, or fips-sl under the fips
   driver). It does not prove code itself: each cycle it triages the open items
@@ -12,7 +12,8 @@ description: >-
   and pushes, and re-arms its heartbeat. There is no diminishing-returns stop:
   it ends only at the true terminus and pauses at the deadline. A re-run keeps
   the original deadline. XXX/ stays pristine (never run cargo in it). Use for
-  `/time-loop XXX N` on a Rust crate.
+  `/time-loop XXX N` on a Rust crate, or when asked to start, resume, continue
+  or check on an N-hour Creusot campaign on a crate.
 ---
 
 # time-loop (Rust) — an N-hour Creusot campaign over a crate `XXX`
@@ -26,7 +27,9 @@ an exemption, and burning the clock — on one hard function, or on idle cycles.
 It is the Rust port of the C `time-loop` (Frama-C/WP). The cycle, the state file, the heartbeat
 and the report are the same; the verifier, the residue classes and the oracles are Creusot's.
 
-**Invocation and arguments.** `/time-loop XXX N [flags]` reaches this skill in one of two ways.
+## Invocation and arguments
+
+`/time-loop XXX N [flags]` reaches this skill in one of two ways.
 Under Claude Code and OpenCode, `config/commands/time-loop.md` parses the arguments, then loads
 this skill. The GitHub Copilot CLI and the Google Antigravity CLI load this skill directly for
 `/time-loop`, in place of the command. Copilot writes the typed arguments between these
@@ -75,25 +78,29 @@ When `XXX` is a path, the artifacts use a root-safe slug (`crates/foo` → `crat
 - **U (target):** the code-blind risk study's ranked items on the crate's untrusted-input surface,
   bounded by what Creusot can express (the moving frontier of L).
 - **Invariants, inherited by every sub-agent (put them in its prompt):**
-  - **`XXX/` is pristine — BUILD IN A COPY.** Never run `cargo`, a build script or any tool that
-    writes inside `XXX/` (cargo rewrites `Cargo.lock`, and the SDK's global `[patch]` adds a
-    `[[patch.unused]]` stanza). To build or run the real code: `cp -a XXX /tmp/XXX-build` and
-    build there with `--target-dir` outside the project. After any build step,
-    `git -C XXX status --short` must be empty.
-  - No `#[trusted]`, `assume` or `#[ensures(false)]` in a shipped proof unless the item is an entry
-    of `trusted-base.md`. A proof that relies on an unlisted trusted item is REJECTED.
-  - Honest residuals: an item is PROVEN, a finding, a filed Creusot bug, or OUT OF REACH with a
-    reason. "Hard" is not a status.
-  - The Authorize step stays **PENDING**: the human signs (driver table), the loop never does.
+    - **`XXX/` is pristine — BUILD IN A COPY.** Never run `cargo`, a build script or any tool that
+      writes inside `XXX/` (cargo rewrites `Cargo.lock`, and the SDK's global `[patch]` adds a
+      `[[patch.unused]]` stanza). To build or run the real code: `cp -a XXX /tmp/XXX-build` and
+      build there with `--target-dir` outside the project. After any build step,
+      `git -C XXX status --short` must be empty.
+    - No `#[trusted]`, `assume` or `#[ensures(false)]` in a shipped proof unless the item is an
+      entry of `trusted-base.md`. A proof that relies on an unlisted trusted item is REJECTED.
+    - Honest residuals: an item is PROVEN, a finding, a filed Creusot bug, or OUT OF REACH with a
+      reason. "Hard" is not a status.
+    - The Authorize step stays **PENDING**: the human signs (driver table), the loop never does.
 
 ## 2. State — `XXX-creusot/time-loop.state`
 
 **Pinned lines** (`key=value`, one per line, epoch seconds from `date +%s`; tests and resumes parse
-them, so never reword them): `start=<epoch>` and `deadline=<epoch>` once, written on the first
-invocation and never changed; then **`wake=<epoch>` appended as the first action of every wake**,
-never rewritten or removed; `scope=<subdir>` when `--dir` is given; and each cycle's log entry starts
-`cycle <n>: ` (a space before the number). Take every time from `date -u` or `date +%s`, never from
-your own estimate. Free text goes on other lines.
+them, so never reword them):
+
+- `start=<epoch>` and `deadline=<epoch>` once, written on the first invocation and never changed;
+- then **`wake=<epoch>` appended as the first action of every wake**, never rewritten or removed;
+- `scope=<subdir>` when `--dir` is given;
+- and each cycle's log entry starts `cycle <n>: ` (a space before the number).
+
+Take every time from `date -u` or `date +%s`, never from your own estimate. Free text goes on
+other lines.
 
 **A re-run keeps the original deadline:** if the state file exists, the invocation reuses the
 stored start and deadline and ignores its own `N`; if the stored deadline has passed, it writes the
@@ -129,85 +136,48 @@ Each wake, in this order:
    (§7) and re-arm it if not. `cargo creusot` on the overlay must still print `Proved` for every
    item the ledger calls VERIFIED; a regression is the first thread of this cycle.
 1. **Triage (Gate A).** Classify every open item:
-   - **Class A — a Creusot / Why3 / solver limit** on an expressible goal (an unsupported feature:
-     `fn` pointers, some closures, trait objects; solver incompleteness). **Skip**, unless the
-     toolchain improved since it was tried. A class-A claim needs: the failing goal named (not
-     "timeout"), a minimal reproduction that still fails, and a disjoint check (another solver, a
-     split goal, a manual Why3 session). Without them it is **class C**. A genuine Creusot bug
-     with a reproducer goes to `config/skills/creusot/bugs-to-report/`.
-   - **Class B — crypto, entropy, side channels, supply chain.** Residual by design. **Skip.**
-   - **OUT OF REACH — system state.** FFI, `unsafe` over raw memory, PAM, `exec`, terminals,
-     signals, file-system races, the libc. **Recorded, never modelled with trusted axioms.** Its
-     *pure* parts are not out of reach: an index computation, a parser of a `/proc` line, a
-     permission predicate are extracted and proved (they are class C).
-   - **Class C — unfinished contract work:** a missing `#[requires]`, a loop `#[invariant]` or
-     `#[variant]`, a callee `#[ensures]`, a model of a std type. **The only class budget is spent
-     on.**
-   - **Value order, all by default within the budget — never stop to ask between tiers:**
-     1. finding-bearing class C, by risk rank on the untrusted-input surface;
-     2. absence of panics, overflows and out-of-bounds accesses on every remaining in-scope
-        function;
-     3. stronger, functional properties (the reference model, if the crate ships one) on the
-        items already proved;
-     4. reducing the trusted base: every REDUCIBLE entry of `trusted-base.md` proved away.
+    - **Class A — a Creusot / Why3 / solver limit** on an expressible goal (an unsupported feature:
+      `fn` pointers, some closures, trait objects; solver incompleteness). **Skip**, unless the
+      toolchain improved since it was tried. A class-A claim needs: the failing goal named (not
+      "timeout"), a minimal reproduction that still fails, and a disjoint check (another solver, a
+      split goal, a manual Why3 session). Without them it is **class C**. A genuine Creusot bug
+      with a reproducer goes to `config/skills/creusot/bugs-to-report/`.
+    - **Class B — crypto, entropy, side channels, supply chain.** Residual by design. **Skip.**
+    - **OUT OF REACH — system state.** FFI, `unsafe` over raw memory, PAM, `exec`, terminals,
+      signals, file-system races, the libc. **Recorded, never modelled with trusted axioms.** Its
+      *pure* parts are not out of reach: an index computation, a parser of a `/proc` line, a
+      permission predicate are extracted and proved (they are class C).
+    - **Class C — unfinished contract work:** a missing `#[requires]`, a loop `#[invariant]` or
+      `#[variant]`, a callee `#[ensures]`, a model of a std type. **The only class budget is spent
+      on.**
+    - **Value order, all by default within the budget — never stop to ask between tiers:**
+        1. finding-bearing class C, by risk rank on the untrusted-input surface;
+        2. absence of panics, overflows and out-of-bounds accesses on every remaining in-scope
+           function;
+        3. stronger, functional properties (the reference model, if the crate ships one) on the
+           items already proved;
+        4. reducing the trusted base: every REDUCIBLE entry of `trusted-base.md` proved away.
 2. **Drive one thread per verifier, as a sub-agent.** The coordinator **never verifies inline**:
    writing a model, running `cargo creusot` or a reproduction is done only inside a spawned
    sub-agent (`creusot-monitoring` / `creusot-sl` for that file), and the coordinator records only
    its delivered report, never a mid-run artifact.
-   - **TIME BOX — 45 minutes of wall clock per verifier** (state it in its prompt). At the box it
-     stops and delivers: each finished item with its verdict, each unfinished one as `RESIDUE(C)`
-     with its last `valid/total` goal count, the obstacle and the next lever. Re-queue the open
-     part as a narrower thread. A verifier still running 15 minutes past its box is stopped
-     (`TaskStop`) and its thread re-spawned narrower.
-   - **PARALLEL** — never wait on one verifier while a disjoint file is nameable, but count
-     PROCESSES, not agents: one agent fans out to many cargo/creusot/why3/prover processes. The
-     concurrent-agent cap is `min(nproc / 2, floor(RAM_GiB / 3))` (2 on a 6-core / 8 GiB box), and
-     every agent works under the resource guard below (overloaded solvers time out: flaky verdicts,
-     not residue).
-   - **RESOURCE GUARD (R6 — mandatory; added after a 2026-11-15 OOM crash on the C side that killed
-     the coordinator and every agent — a self-referential shared wrapper fork bomb on top of uncapped
-     parallelism).** Prose limits did not prevent it, so the guard is MECHANICAL and applies here too:
-     - **`bin/heavy <cmd>`** — every heavy job (cargo build, `creusot`, `why3`, the SMT provers) runs
-       through it: a slot pool shared by ALL agents (`HEAVY_SLOTS`, default `nproc / 2` — 3 on a
-       6-core box — flock), `ulimit -v` per
-       process (`HEAVY_MEM_KB`, default 1.5 GiB), `oom_score_adj=1000` (the kernel kills a prover,
-       never the session), its own process group killed on exit (no orphan solvers), and a
-       nesting-depth guard that refuses wrapper recursion. The creusot/cargo driver execs through it,
-       so agents inherit it without remembering it.
-     - **`bin/mem-watchdog start XXX-creusot/watchdog.log`** — the last line of defence: below 1 GiB
-       `MemAvailable` or above 1 500 tasks it kills the heaviest `bin/heavy` job group and logs it. It
-       only ever targets `bin/heavy` jobs, complementary to the session heartbeat
-       (`time-loop-watchdog.py`) — run both.
-     - **Coordinator duties:** at activation AND at the start of every cycle run `bin/mem-watchdog
-       status` (re-`start` it after a reboot), read the tail of `watchdog.log`, treat any KILLED line
-       as an incident, and never record a verdict from a killed run. Never let an agent overwrite a
-       SHARED tool (any driver script, `bin/*`); a variant gets its own name in its own directory.
-       Calling `creusot`/`why3`/a prover directly, not through `bin/heavy`, is a loop-behaviour bug.
-   - **CONTEXT HYGIENE (the parent's context is the scarcest resource).** 85 % of the visible stream
-     is bash I/O, and ledger/state queries are its single biggest source (measured 2026-11-24 on the
-     C side: 158k characters in one session; single `notes` fields reach 4 853 characters).
-     - **Query the ledger with `bin/ledger`, never with `cat` / `grep -n` / `awk` on
-       `verdicts.tsv`.** It selects rows by unit, function or status, prints only the columns asked
-       for, clips every field (default 200 chars), caps rows (default 40) and prints a count of what
-       it omitted. It finds `XXX-creusot/verdicts.tsv` by itself, is read-only and never writes the
-       ledger. Examples: `bin/ledger -s RESIDUE -n 20` ·
-       `bin/ledger -u parser -c unit,verdict,notes -w 80` · `bin/ledger -f parse -c all` ·
-       `bin/ledger --count -s VERIFIED` · `bin/ledger --help`.
-     - **Tool output is capped at 300 lines / 12 KiB** (`tool_output` in
-       `/home/workshop/.config/opencode/opencode.json` under `--local-inference`). Output past the
-       cap is spilled to a file whose ABSOLUTE path is
-       **`/home/workshop/.local/share/opencode/tool-output/tool_<id>`** — read it with that absolute
-       path, never a guessed relative one (three reads failed that way on 2026-11-24). Cheaper than
-       reading the spill file is re-running the command with a narrower filter.
-     - **Gate a subagent delivery with `bin/check-delivery <cycle>`** before reading anything it
-       claims: one line, read-only, checks that the report exists, the logs are non-empty and the
-       commit is present (on the C side c191 reported DELIVERED with none of the three, and
-       establishing that cost ~540 log lines).
-   - **BUILD IN A COPY** (§1) is in every verifier's prompt.
-   - **A finding needs two witnesses:** an expected-failing model in `XXX-creusot/failing/<name>/`
-     (the faithful model has exactly the unproved goal; the minimal fix makes it prove) **and**,
-     wherever the code can run, a reproduction on the unmodified code (built in a copy, or the
-     verbatim function in a small `main.rs`). A finding seen only by reading is labelled so.
+    - **TIME BOX — 45 minutes of wall clock per verifier** (state it in its prompt). At the box it
+      stops and delivers: each finished item with its verdict, each unfinished one as `RESIDUE(C)`
+      with its last `valid/total` goal count, the obstacle and the next lever. Re-queue the open
+      part as a narrower thread. A verifier still running 15 minutes past its box is stopped
+      (`TaskStop`) and its thread re-spawned narrower.
+    - **PARALLEL** — never wait on one verifier while a disjoint file is nameable, but count
+      PROCESSES, not agents: one agent fans out to many cargo/creusot/why3/prover processes. The
+      concurrent-agent cap is `min(nproc / 2, floor(RAM_GiB / 3))` (2 on a 6-core / 8 GiB box), and
+      every agent works under the resource guard below (overloaded solvers time out: flaky
+      verdicts, not residue).
+    - **RESOURCE GUARD (R6)** and **CONTEXT HYGIENE** apply to every verifier and to the
+      coordinator; both are set out in full after this list.
+    - **BUILD IN A COPY** (§1) is in every verifier's prompt.
+    - **A finding needs two witnesses:** an expected-failing model in `XXX-creusot/failing/<name>/`
+      (the faithful model has exactly the unproved goal; the minimal fix makes it prove) **and**,
+      wherever the code can run, a reproduction on the unmodified code (built in a copy, or the
+      verbatim function in a small `main.rs`). A finding seen only by reading is labelled so.
 3. **Monitor (`sl-monitoring-sl`).** Judge the delivered verdicts against U and L only:
    **PASS** (proved with no unlisted trusted item; a finding with its witnesses) · **CARVE-OUT** (a
    claim wider than its proof → narrow it) · **REJECT** (an unlisted `#[trusted]`/`assume`, a model
@@ -231,8 +201,11 @@ Each wake, in this order:
    checkpoint. **Never** "converged, the next budget should target …": if you can name the next
    target, drive it.
 
+### When a cycle finds nothing new
+
 **No no-op cycle.** While the deadline is ahead, a cycle that finds nothing new on the current
 thread is not a pause: it must start the first of these that applies, in order —
+
 1. an unproved function in an in-scope file;
 2. a **mutation check** for a proof that lacks one (break the code or drop a `#[requires]`, and the
    proof must fail — otherwise the contract is vacuous);
@@ -240,7 +213,54 @@ thread is not a pause: it must start the first of these that applies, in order �
 4. the next file by exposure, including the pure-logic parts of files first classed OUT OF REACH;
 5. a stronger, functional property for an item already proved;
 6. a REDUCIBLE entry of `trusted-base.md`.
+
 Logging "nothing new" and re-arming is a loop-behaviour bug.
+
+### Resource guard (R6)
+
+**RESOURCE GUARD (R6 — mandatory; added after a 2026-11-15 OOM crash on the C side that killed
+the coordinator and every agent — a self-referential shared wrapper fork bomb on top of uncapped
+parallelism).** Prose limits did not prevent it, so the guard is MECHANICAL and applies here too:
+
+- **`bin/heavy <cmd>`** — every heavy job (cargo build, `creusot`, `why3`, the SMT provers) runs
+  through it: a slot pool shared by ALL agents (`HEAVY_SLOTS`, default `nproc / 2` — 3 on a
+  6-core box — flock), `ulimit -v` per process (`HEAVY_MEM_KB`, default 1.5 GiB),
+  `oom_score_adj=1000` (the kernel kills a prover, never the session), its own process group
+  killed on exit (no orphan solvers), and a nesting-depth guard that refuses wrapper recursion.
+  The creusot/cargo driver execs through it, so agents inherit it without remembering it.
+- **`bin/mem-watchdog start XXX-creusot/watchdog.log`** — the last line of defence: below 1 GiB
+  `MemAvailable` or above 1 500 tasks it kills the heaviest `bin/heavy` job group and logs it. It
+  only ever targets `bin/heavy` jobs, complementary to the session heartbeat
+  (`time-loop-watchdog.py`) — run both.
+- **Coordinator duties:** at activation AND at the start of every cycle run `bin/mem-watchdog
+  status` (re-`start` it after a reboot), read the tail of `watchdog.log`, treat any KILLED line
+  as an incident, and never record a verdict from a killed run. Never let an agent overwrite a
+  SHARED tool (any driver script, `bin/*`); a variant gets its own name in its own directory.
+  Calling `creusot`/`why3`/a prover directly, not through `bin/heavy`, is a loop-behaviour bug.
+
+### Context hygiene
+
+**CONTEXT HYGIENE (the parent's context is the scarcest resource).** 85 % of the visible stream
+is bash I/O, and ledger/state queries are its single biggest source (measured 2026-11-24 on the
+C side: 158k characters in one session; single `notes` fields reach 4 853 characters).
+
+- **Query the ledger with `bin/ledger`, never with `cat` / `grep -n` / `awk` on
+  `verdicts.tsv`.** It selects rows by unit, function or status, prints only the columns asked
+  for, clips every field (default 200 chars), caps rows (default 40) and prints a count of what
+  it omitted. It finds `XXX-creusot/verdicts.tsv` by itself, is read-only and never writes the
+  ledger. Examples: `bin/ledger -s RESIDUE -n 20` ·
+  `bin/ledger -u parser -c unit,verdict,notes -w 80` · `bin/ledger -f parse -c all` ·
+  `bin/ledger --count -s VERIFIED` · `bin/ledger --help`.
+- **Tool output is capped at 300 lines / 12 KiB** (`tool_output` in
+  `/home/workshop/.config/opencode/opencode.json` under `--local-inference`). Output past the
+  cap is spilled to a file whose ABSOLUTE path is
+  **`/home/workshop/.local/share/opencode/tool-output/tool_<id>`** — read it with that absolute
+  path, never a guessed relative one (three reads failed that way on 2026-11-24). Cheaper than
+  reading the spill file is re-running the command with a narrower filter.
+- **Gate a subagent delivery with `bin/check-delivery <cycle>`** before reading anything it
+  claims: one line, read-only, checks that the report exists, the logs are non-empty and the
+  commit is present (on the C side c191 reported DELIVERED with none of the three, and
+  establishing that cost ~540 log lines).
 
 ## 5. Oracles and the ledger
 
@@ -268,6 +288,7 @@ complete at any moment (`/time-loop sudo-rs 96` → `sudo-rs.md`); git history k
 versions. Its counts come from `verdicts.tsv` and the finding ledger, never from memory. Under the
 `fips` driver, each rewrite also regenerates the compliance dossier `XXX-fips-compliance/` in full
 (`fips-sl` §10). Sections:
+
 1. summary (deadline, status: final or interim, the numbers);
 2. method and toolchain versions;
 3. proved, by item, with what each proof assumes;
@@ -287,7 +308,7 @@ REDUCIBLE trusted-base entry; every proof re-checked with `--no-cache`; every fi
 witnesses; `git -C XXX status --short` empty; the report regenerated from the ledger. Any
 failure is the next thread, not a stop.
 
-## 7. Primitives on each harness
+## 7. The heartbeat on each harness — primitives per harness
 
 This mapping overrides Claude-specific tool names and delegation requirements elsewhere
 in this skill. The risk study must still be code-blind under every harness.
@@ -297,65 +318,81 @@ cycle's **last** action (on Claude Code `ScheduleWakeup` ends the turn, so armin
 yield before any work), keep an idle watchdog live, check both at the start of every cycle, and
 stop by not re-arming.
 
-- **Claude Code:**
-  ```
-  ScheduleWakeup({
-    delaySeconds: 120,
-    prompt: "/time-loop XXX N",          // the same invocation verbatim
-    reason: "time-loop heartbeat: next cycle of the XXX Creusot campaign"
-  })
-  ```
-  plus, on activation, a `CronCreate` restart-after-idle watchdog on an off-minute recurrence
-  (e.g. `6,16,26,36,46,56 * * * *`, prompt `/time-loop XXX N`); check it with `CronList` at the
-  start of every cycle and re-arm it if absent (cron jobs are session-only and expire after 7
-  days). At the terminus or the deadline: `ScheduleWakeup({ stop: true })` and `CronDelete`.
-  Spawn with `Agent`/`Task`, read its delivered report, and stop background work with
-  `TaskStop`. Entry point: `/time-loop XXX N`.
-- **OpenCode:** no in-session wakeup; the loop is resumable from `time-loop.state`, so the
-  heartbeat is an external watchdog owned by the skill, in tests and manual sessions alike:
-  ```bash
-  opencode service set disabled true
-  python3 bin/time-loop-watchdog.py start XXX-creusot/time-loop.state DEADLINE_EPOCH \
-      "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-creusot/time-loop.state"
-  ```
-  The private server inherits the launcher's provider key. At the terminus or deadline create
-  `.time-loop-watchdog.stop`; externally, `python3 bin/time-loop-watchdog.py stop` stops the
-  live worker's process group including an active wake. `status` and `stop` find the live worker
-  **of this directory**, not only by the recorded pid: after repeated restarts the pidfile can hold
-  a dead pid while the worker still runs, and a second campaign (or a concurrent test shard) on the
-  same host has a worker of its own. The match is by the `/proc` command line, scoped by the
-  worker's working directory (by the command line alone when that directory is unreadable — a
-  container worker seen from the host). `start` still uses the pidfile with process-start identity
-  and locks it against duplicate watchdogs, removing the stop flag only for an unexpired deadline. **It fails loudly:** a wake that exits under `--min-runtime` (60 s), prints a
-  session-fatal `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the
-  re-firing, writes `.time-loop-watchdog.alert` and says so in `status` (55 h of one 96 h budget
-  were lost to a watchdog that re-fired into a provider error and told nobody). Pass
+### Claude Code
+
+```javascript
+ScheduleWakeup({
+  delaySeconds: 120,
+  prompt: "/time-loop XXX N",          // the same invocation verbatim
+  reason: "time-loop heartbeat: next cycle of the XXX Creusot campaign"
+})
+```
+
+plus, on activation, a `CronCreate` restart-after-idle watchdog on an off-minute recurrence
+(e.g. `6,16,26,36,46,56 * * * *`, prompt `/time-loop XXX N`); check it with `CronList` at the
+start of every cycle and re-arm it if absent (cron jobs are session-only and expire after 7
+days). At the terminus or the deadline: `ScheduleWakeup({ stop: true })` and `CronDelete`.
+Spawn with `Agent`/`Task`, read its delivered report, and stop background work with
+`TaskStop`. Entry point: `/time-loop XXX N`.
+
+### OpenCode
+
+No in-session wakeup; the loop is resumable from `time-loop.state`, so the
+heartbeat is an external watchdog owned by the skill, in tests and manual sessions alike:
+
+```bash
+opencode service set disabled true
+python3 bin/time-loop-watchdog.py start XXX-creusot/time-loop.state DEADLINE_EPOCH \
+    "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-creusot/time-loop.state"
+```
+
+- The private server inherits the launcher's provider key.
+- At the terminus or deadline create `.time-loop-watchdog.stop`; externally,
+  `python3 bin/time-loop-watchdog.py stop` stops the live worker's process group including an
+  active wake.
+- `status` and `stop` find the live worker **of this directory**, not only by the recorded pid:
+  after repeated restarts the pidfile can hold a dead pid while the worker still runs, and a
+  second campaign (or a concurrent test shard) on the same host has a worker of its own. The
+  match is by the `/proc` command line, scoped by the worker's working directory (by the command
+  line alone when that directory is unreadable — a container worker seen from the host). `start`
+  still uses the pidfile with process-start identity and locks it against duplicate watchdogs,
+  removing the stop flag only for an unexpired deadline.
+- **It fails loudly:** a wake that exits under `--min-runtime` (60 s), prints a session-fatal
+  `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the re-firing,
+  writes `.time-loop-watchdog.alert` and says so in `status` (55 h of one 96 h budget were lost
+  to a watchdog that re-fired into a provider error and told nobody). Pass
   `--expect-model <model>` when the campaign does not run the default local model, and
   `--no-fail-fast` only to downgrade all three to warnings.
-  Check state-file freshness too; re-arm only if dead.
-  Entry point: `/time-loop XXX N`. Until verifier spawn/report read-back is verified, **run
+- Check state-file freshness too; re-arm only if dead.
+- Entry point: `/time-loop XXX N`. Until verifier spawn/report read-back is verified, **run
   the verifier inline**, a known weakening of the delegation barrier. If no fresh isolated
   study actor can be created, require an independently prepared code-blind risk report before
   reading source. Stop tool processes by recorded PID, never by name.
-- **Copilot (supervised only):** Entry point: `/time-loop XXX N` typed in the CLI, which loads
-  this skill with the arguments in its brackets ("Invocation and arguments" above). Do not stop to
-  ask which harness mode to use: state once that the session has no self-firing heartbeat, then
-  start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated
-  on the spike in the generator's `design/choose-harness.md`), so chain cycles within the turn
-  for as long as the session runs. At the end of every cycle, checkpoint and commit so that the
-  human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
-  assume Claude primitives exist. Delegation is unverified: **run the verifier inline**. If no
-  fresh isolated study actor can be created, require an independently prepared code-blind risk
-  report before reading source. Stop tool processes by their recorded PID, never by name.
-- **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the
-  cycle's last action, plus a recurring `CronExpression` idle watchdog checked via `manage_task`
-  `Action="list"` at the start of every cycle and re-armed if absent). At the terminus or deadline,
-  cancel active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with
-  `invoke_subagent`, read its delivered `send_message` report, and stop subagents with
-  `manage_subagents` (`Action="kill"` / `"kill_all"`). Entry point: `/time-loop XXX N` (expands
-  `.agents/skills/time-loop/SKILL.md`; see "Invocation and arguments" above). Short idle wakes
-  and subagent return were verified in the spike (`agy 1.5.31`); multi-hour compaction survival
-  is pending Level 3 campaign verification.
+
+### Copilot (supervised only)
+
+Entry point: `/time-loop XXX N` typed in the CLI, which loads
+this skill with the arguments in its brackets ("Invocation and arguments" above). Do not stop to
+ask which harness mode to use: state once that the session has no self-firing heartbeat, then
+start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated
+on the spike in the generator's `design/choose-harness.md`), so chain cycles within the turn
+for as long as the session runs. At the end of every cycle, checkpoint and commit so that the
+human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
+assume Claude primitives exist. Delegation is unverified: **run the verifier inline**. If no
+fresh isolated study actor can be created, require an independently prepared code-blind risk
+report before reading source. Stop tool processes by their recorded PID, never by name.
+
+### Google Antigravity CLI (`agy`)
+
+`schedule` (`DurationSeconds` one-shot timer armed as the
+cycle's last action, plus a recurring `CronExpression` idle watchdog checked via `manage_task`
+`Action="list"` at the start of every cycle and re-armed if absent). At the terminus or deadline,
+cancel active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with
+`invoke_subagent`, read its delivered `send_message` report, and stop subagents with
+`manage_subagents` (`Action="kill"` / `"kill_all"`). Entry point: `/time-loop XXX N` (expands
+`.agents/skills/time-loop/SKILL.md`; see "Invocation and arguments" above). Short idle wakes
+and subagent return were verified in the spike (`agy 1.5.31`); multi-hour compaction survival
+is pending Level 3 campaign verification.
 
 ## Pairs with
 

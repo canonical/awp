@@ -1,7 +1,7 @@
 ---
 name: directory-structure
 description: >-
-  A reference blueprint for laying out an AI-agent project so that agent
+  Lay out an AI-agent project from a reference blueprint so that agent
   capabilities (personas, tools, skills) are decoupled from the runtime
   framework/harness — swapping frameworks should touch only the harness layer.
   Defines the four layers (agents/personas = who the agent is, tools = atomic
@@ -11,7 +11,9 @@ description: >-
   Jinja2 prompt templating). Use when the user asks how to structure or lay out
   an AI-agent project, where personas/tools/skills/harness code should live, how
   to keep an agent codebase framework-agnostic or harness-independent, or how to
-  organize an agent repo for easy framework migration.
+  organize an agent repo for easy framework migration — e.g. "scaffold an agent
+  repo", "folder layout for my agents", "where do prompts and tools go",
+  "decouple my agent from LangChain/CrewAI/AutoGen".
 ---
 
 # Harness-Independent Agent Directory Structure
@@ -50,7 +52,6 @@ my-agent-project/
 │   └── harness/                 # The "Engine" Layer: The Runtime Orchestration
 │       ├── main.py              # Framework execution boundary (LangGraph, CrewAI, Custom Loop)
 │       └── guardrails.py        # Intercepting layer for routing, permissions, and safety
-
 ```
 
 ---
@@ -59,25 +60,25 @@ my-agent-project/
 
 ### A. Personas (`config/agents/personas/`)
 
-* **Purpose:** Defines *who* the agent is, its boundaries, tone, and operational rules.
-* **Separation Rule:** Absolutely zero executable orchestration code or framework-specific objects (`LangChain.Runnable`, etc.) are permitted here.
-* **Modern Practice:** Use text formats (`.md`) or templating extensions (`.j2`). System prompts are treated as configuration artifacts rather than inline strings inside code files.
+- **Purpose:** Defines *who* the agent is, its boundaries, tone, and operational rules.
+- **Separation Rule:** Absolutely zero executable orchestration code or framework-specific objects (`LangChain.Runnable`, etc.) are permitted here.
+- **Modern Practice:** Use text formats (`.md`) or templating extensions (`.j2`). System prompts are treated as configuration artifacts rather than inline strings inside code files.
 
 ### B. Tools (`config/tools/`)
 
-* **Purpose:** Atomic, fine-grained integrations that provide external capabilities (e.g., querying an API, reading a file, mutating state).
-* **Separation Rule:** Tools must use primitive parameters or standard serialization layers like Pydantic models. They remain generic enough to be converted into an OpenAI tool call schema, an Anthropic tool schema, or a LangChain tool wrapper inside the harness layer.
-* **Emerging Strategy:** Abstract these as **Model Context Protocol (MCP)** servers if sharing tools across multiple distinct applications is required.
+- **Purpose:** Atomic, fine-grained integrations that provide external capabilities (e.g., querying an API, reading a file, mutating state).
+- **Separation Rule:** Tools must use primitive parameters or standard serialization layers like Pydantic models. They remain generic enough to be converted into an OpenAI tool call schema, an Anthropic tool schema, or a LangChain tool wrapper inside the harness layer.
+- **Emerging Strategy:** Abstract these as **Model Context Protocol (MCP)** servers if sharing tools across multiple distinct applications is required.
 
 ### C. Skills (`config/skills/`)
 
-* **Purpose:** Procedural knowledge graphs or structural multi-step guidelines designed to teach an LLM *how* to achieve a long-horizon objective.
-* **Separation Rule:** Captures workflow intent. While a Tool provides raw ability (e.g., `execute_grep`), a Skill combines logic, sub-steps, evaluation metrics, and deterministic scripts (`config/skills/code_audit/scripts/`) into an integrated operational playbook.
+- **Purpose:** Procedural knowledge graphs or structural multi-step guidelines designed to teach an LLM *how* to achieve a long-horizon objective.
+- **Separation Rule:** Captures workflow intent. While a Tool provides raw ability (e.g., `execute_grep`), a Skill combines logic, sub-steps, evaluation metrics, and deterministic scripts (`config/skills/code_audit/scripts/`) into an integrated operational playbook.
 
 ### D. Harness (`config/harness/`)
 
-* **Purpose:** The wrapper, engine, or application scaffold that drives execution. It handles token tracking, asynchronous execution, framework state machines, human-in-the-loop gates, and exception-retry flows.
-* **Separation Rule:** This is the only folder tightly coupled to your framework of choice. If you migrate from a library-driven agent loop to a custom state machine, **only this folder should undergo code modification.**
+- **Purpose:** The wrapper, engine, or application scaffold that drives execution. It handles token tracking, asynchronous execution, framework state machines, human-in-the-loop gates, and exception-retry flows.
+- **Separation Rule:** This is the only folder tightly coupled to your framework of choice. If you migrate from a library-driven agent loop to a custom state machine, **only this folder should undergo code modification.**
 
 ---
 

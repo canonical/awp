@@ -1,6 +1,6 @@
 ---
 name: ebios-risk-manager
-description: Conduct a digital/cyber risk assessment using ANSSI's EBIOS Risk Manager (EBIOS RM) method — the French national cybersecurity agency's 5-workshop methodology. Use this whenever the user wants to assess, analyse, or treat cyber/digital risk for a system, product, or organisation; mentions EBIOS, EBIOS RM, or ANSSI risk methodology; needs to identify business assets, supporting assets, feared events, a security baseline, risk origins, target objectives, strategic scenarios, operational scenarios, or a risk treatment plan; is preparing a security accreditation, risk mapping, or a security continuous improvement plan (SCIP); or asks to build any of the EBIOS RM deliverables. Trigger this even when the user describes the task in their own words ("help me figure out who might attack our system and how", "map our cyber risks", "build a risk treatment plan") without naming the method explicitly.
+description: Conduct a digital/cyber risk assessment using ANSSI's EBIOS Risk Manager (EBIOS RM) method — the French national cybersecurity agency's 5-workshop methodology. Use this whenever the user wants to assess, analyse, or treat cyber/digital risk for a system, product, or organisation; mentions EBIOS, EBIOS RM, EBIOS Risk Manager, or ANSSI risk methodology; needs to identify business assets, supporting assets, feared events, a security baseline, risk origins, target objectives, strategic scenarios, operational scenarios, or a risk treatment plan; is preparing a security accreditation, risk mapping, or a security continuous improvement plan (SCIP); or asks to build any of the EBIOS RM deliverables. Trigger this even when the user describes the task in their own words ("help me figure out who might attack our system and how", "map our cyber risks", "build a risk treatment plan") without naming the method explicitly.
 license: Method © ANSSI, published under the Open Licence (Etalab v1). This skill is a derivative reformatting for assistant use.
 ---
 
@@ -21,6 +21,8 @@ So the scenario work (workshops 2–4) deliberately focuses on **intentional thr
 
 ## The five workshops
 
+Throughout this skill, W1–W5 abbreviate workshops 1–5.
+
 | # | Workshop | Produces |
 |---|----------|----------|
 | 1 | **Scope & Security Baseline** | Framing, missions, business assets, supporting assets, feared events + severity, security baseline + gaps |
@@ -35,7 +37,7 @@ Detailed how-to for each lives in `references/workshop-N-*.md`. **Read the relev
 
 This linkage is the backbone of the whole method — keep it straight:
 
-```
+```text
 RO/TO pair (W2)
    └─ Strategic scenario (W3)  ── severity (from feared events, W1)
         ├─ Attack path 1 ── Operational scenario 1 (W4) ── likelihood
@@ -51,6 +53,7 @@ RO/TO pair (W2)
 ## The two cycles
 
 Durations are fixed in workshop 1.
+
 - **Strategic cycle** revisits the whole study, especially strategic scenarios. Typical default for an accreditation: **3 years**.
 - **Operational cycle** revisits operational scenarios in light of incidents, new vulnerabilities, and evolving attack methods. Typical default: **1 year**.
 
@@ -74,6 +77,17 @@ EBIOS RM is not always run end-to-end. Match the workshops to the objective:
 \* In a preliminary study, adapt the depth of W1 (e.g. list business assets only, do a summary baseline analysis).
 
 When a user's goal is narrower than a full study, **say which workshops apply and skip the rest** rather than forcing all five.
+
+## Running a study with a user — workflow
+
+1. **Frame it first.** Establish the *studied object* (organisation, system, or product), the *goal* of the study, and therefore which workshops apply (see the adaptation table). Identify who accepts residual risk. Set the cycle durations.
+2. **Work one workshop at a time.** Read `references/workshop-N-*.md` before going deep. Produce that workshop's named outputs before moving on; later workshops consume them.
+3. **Keep it agile, not exhaustive.** ANSSI's volume guidance: ~5–10 business assets, 3–6 RO/TO pairs, 1–3 attack paths per RO/TO pair. Favour a varied, representative panel over completeness.
+4. **Preserve the chain.** Severity flows from feared events (W1) into strategic scenarios (W3); likelihood is set in W4; risk level combines them in W5. Don't reassess severity per attack path.
+5. **Check coverage at the end.** In W5, verify every high-severity feared event from W1 is reflected in at least one risk scenario; a gap means iterating W2–W4.
+6. **Format deliverables as tables/diagrams** the way each reference shows, so they're usable in a real risk file or accreditation dossier.
+
+When producing a substantial written deliverable (a full study report, a baseline table, a SCIP, a residual-risk dossier), create an actual file rather than only answering inline, and follow the relevant document skill if one applies.
 
 ## Cross-cutting scales
 
@@ -109,19 +123,17 @@ For availability-type feared events, **state the threshold** at which the severi
 
 Risk scenarios are usually plotted on a grid / radar / **Farmer diagram** by severity × likelihood to form the risk mapping (before treatment), then again after treatment for residual risk.
 
-## Running a study with a user — workflow
-
-1. **Frame it first.** Establish the *studied object* (organisation, system, or product), the *goal* of the study, and therefore which workshops apply (see the adaptation table). Identify who accepts residual risk. Set the cycle durations.
-2. **Work one workshop at a time.** Read `references/workshop-N-*.md` before going deep. Produce that workshop's named outputs before moving on; later workshops consume them.
-3. **Keep it agile, not exhaustive.** ANSSI's volume guidance: ~5–10 business assets, 3–6 RO/TO pairs, 1–3 attack paths per RO/TO pair. Favour a varied, representative panel over completeness.
-4. **Preserve the chain.** Severity flows from feared events (W1) into strategic scenarios (W3); likelihood is set in W4; risk level combines them in W5. Don't reassess severity per attack path.
-5. **Check coverage at the end.** In W5, verify every high-severity feared event from W1 is reflected in at least one risk scenario; a gap means iterating W2–W4.
-6. **Format deliverables as tables/diagrams** the way each reference shows, so they're usable in a real risk file or accreditation dossier.
-
-When producing a substantial written deliverable (a full study report, a baseline table, a SCIP, a residual-risk dossier), create an actual file rather than only answering inline, and follow the relevant document skill if one applies.
-
 ## Output conventions
 
 - Use the EBIOS RM vocabulary precisely (business asset vs supporting asset; risk origin vs threat; feared event vs risk scenario; strategic vs operational scenario). When in doubt, check `references/glossary.md`.
 - Label scenarios with stable IDs (R1, R2, …) and stakeholders with category codes (clients C1…, partners P1…, providers F1…) so they can be cross-referenced across workshops, as ANSSI's example does.
 - Attribute the method to ANSSI when presenting formal output.
+
+## Reference files
+
+- `references/workshop-1-scope-and-security-baseline.md` — before running or explaining W1 in depth: framing the study, missions, business and supporting assets, feared events and severity, the security baseline and its gaps.
+- `references/workshop-2-risk-origins.md` — before running or explaining W2: identifying, assessing and selecting RO/TO pairs and mapping risk origins.
+- `references/workshop-3-strategic-scenarios.md` — before running or explaining W3: ecosystem digital threat mapping, critical stakeholders, strategic scenarios and ecosystem security measures.
+- `references/workshop-4-operational-scenarios.md` — before running or explaining W4: building operational scenarios on supporting assets and assessing their likelihood.
+- `references/workshop-5-risk-treatment.md` — before running or explaining W5: risk summary and mapping, treatment strategy and SCIP, residual risks, the risk-monitoring framework.
+- `references/glossary.md` — whenever the precise meaning of an EBIOS RM term matters (business vs supporting asset, risk origin vs threat, feared event vs risk scenario, strategic vs operational scenario).

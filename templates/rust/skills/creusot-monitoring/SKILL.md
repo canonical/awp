@@ -1,25 +1,45 @@
 ---
 name: creusot-monitoring
 description: >-
-  Drive creusot-sl across a Rust crate: map dependencies, schedule leaf-first proofs, propagate contracts, triage residues and maintain whole-crate coverage. Use for a crate-wide verification campaign, with independent monitoring and faithful source models.
+  Drive creusot-sl across a Rust crate: map dependencies, schedule leaf-first proofs, propagate contracts, triage residues and maintain whole-crate coverage. Use for a crate-wide verification campaign, with independent monitoring and faithful source models: "analyze the crate <xxx> in directory <yyy>", verify a whole crate (not a single file) with Creusot, orchestrate or monitor many creusot-sl runs, run the Phase-0 architectural audit or rank files by risk, audit creusot-sl's learned skills or inferred contracts against the mission guidance, or collect Creusot feature requests and bug reports surfaced during verification.
 ---
 
 # creusot-monitoring — a Squeeze Loop driving and monitoring `creusot-sl`
 
-A top-level Squeeze Loop that drives the creusot-sl loop across a whole crate. Given a mission like "analyze the crate xxx in directory yyy", it builds the file/dependency graph, schedules the *.rs files in the right order (leaf files first, propagating each proven callee #[ensures] as the caller's #[requires]), and instantiates a creusot-sl sub-loop (with its own coordinator/spec-author/ annotator/verifier sub-agents) on each file. It is itself a squeeze loop MONITORING a squeeze loop (the sl-monitoring-sl meta-pattern): its lower bound / ground truth is the creusot-sl loop's own machine verdicts, and its upper bound is compliance with the mission guidance (e.g. "specify thoroughly the Rust file but disregard network access"). It audits creusot-sl's accumulated learned skills and inferred contracts against that guidance from a disjoint base, routes tooling gaps to getting-better/ and bugs to bugs-to-report/, and capitalizes its own learning under config/skills/creusot-monitoring/. Before analysing, it runs a Phase-0 generic architectural audit (fan-out read-only sub-agents -> an architecture report) whose extracted claims become the upper bound and whose value/risk ranking focuses the schedule (e.g. attack-surface-first for a security audit). Use to verify a crate (not a single file) with Creusot, to orchestrate/monitor many creusot-sl runs, to schedule files leaf-first, or to collect Creusot feature requests and bug reports surfaced during verification.
+A top-level Squeeze Loop that drives the creusot-sl loop across a whole crate. Given a mission
+like "analyze the crate xxx in directory yyy", it builds the file/dependency graph, schedules the
+`*.rs` files in the right order (leaf files first, propagating each proven callee `#[ensures]` as
+the caller's `#[requires]`), and instantiates a creusot-sl sub-loop (with its own
+coordinator/spec-author/annotator/verifier sub-agents) on each file.
 
-`creusot-monitoring` is the **top** loop; `creusot-sl` (the `creusot-sl` skill (`config/skills/creusot-sl/SKILL.md`))
-is the **base** loop it drives, one `*.rs` file at a time. It is built with the
-`sl-builder` methodology and monitored with the `sl-monitoring-sl` meta-pattern
-("a squeeze loop monitoring a squeeze loop"). It launches sub-agents: for each file
-it instantiates a full `creusot-sl` (coordinator + spec author + annotator +
-verifier + probe), and it adds its own top-level cast on top.
+- It is itself a squeeze loop MONITORING a squeeze loop (the sl-monitoring-sl meta-pattern): its
+  lower bound / ground truth is the creusot-sl loop's own machine verdicts, and its upper bound is
+  compliance with the mission guidance (e.g. "specify thoroughly the Rust file but disregard
+  network access").
+- It audits creusot-sl's accumulated learned skills and inferred contracts against that guidance
+  from a disjoint base, routes tooling gaps to getting-better/ and bugs to bugs-to-report/, and
+  capitalizes its own learning under config/skills/creusot-monitoring/.
+- Before analysing, it runs a Phase-0 generic architectural audit (fan-out read-only sub-agents ->
+  an architecture report) whose extracted claims become the upper bound and whose value/risk
+  ranking focuses the schedule (e.g. attack-surface-first for a security audit).
+
+Use to verify a crate (not a single file) with Creusot, to orchestrate/monitor many creusot-sl
+runs, to schedule files leaf-first, or to collect Creusot feature requests and bug reports
+surfaced during verification.
+
+`creusot-monitoring` is the **top** loop; `creusot-sl` (the `creusot-sl` skill,
+`config/skills/creusot-sl/SKILL.md`) is the **base** loop it drives, one `*.rs` file at a time.
+It is built with the `sl-builder` methodology and monitored with the `sl-monitoring-sl`
+meta-pattern ("a squeeze loop monitoring a squeeze loop"). It launches sub-agents: for each file
+it instantiates a full `creusot-sl` (coordinator + spec author + annotator + verifier + probe),
+and it adds its own top-level cast on top.
 
 > Drafted with `sl-builder`; monitoring discipline from `sl-monitoring-sl`. Slots the
 > mission did not fix are marked `ASSUMPTION:`; unresolved forks are in *Open
-> questions*. Run the C1/C2 checks before trusting an instance.
+> questions* (end of file). Run the C1/C2 checks (§2, §9) before trusting an instance.
 
 ## 0. Mission & deliverable
+
 - **Mission shape:** `analyze the crate <xxx> in directory <yyy>` + **guidance** (the
   upper bound — see §1), e.g. *"specify thoroughly the Rust file but disregard
   network access."*
@@ -35,13 +55,14 @@ verifier + probe), and it adds its own top-level cast on top.
   monitor is positioned to catch.
 
 ## 1. Bounds
+
 - **Upper bound `U` (soft, normative):** the **mission guidance** — the citable
   instruction on *what and how much* to verify ("specify thoroughly … disregard
   network access …"), plus the mission scope (`crate xxx`, `dir yyy`). The strongest
   claim any base-loop output may make is "a reading the guidance does not refute."
-  `U` is **seeded and sharpened by the Phase-0 architectural audit** (§ before Loop
-  steps): the audit's extracted *claims* about the system become citable, per-file
-  obligations the loop must check — turning vague guidance ("specify thoroughly") into a
+  `U` is **seeded and sharpened by the Phase-0 architectural audit** (the *Phase 0* section,
+  just before §5 Loop steps): the audit's extracted *claims* about the system become citable,
+  per-file obligations the loop must check — turning vague guidance ("specify thoroughly") into a
   concrete upper bound to verify against.
 - **Lower bound `L` (executable, ground truth):** the **`creusot-sl` loop itself** —
   its machine gate verdicts per file (`DONE` with Gate B/C passed, or a `gap-N`),
@@ -78,6 +99,7 @@ in the wrong order (a callee not yet proven) is caught by the scheduler's leaf-f
 order + cross-unit Gate B.
 
 ## 3. Physical barriers
+
 - **Monitor ⊥ base rationale.** The monitor judges each base-loop skill/contract only
   against `U` (guidance) and `L` (the base oracle) — never the base agent's account of
   *why* it learned the skill. It emits a verdict and a carve-out, never a silent fix.
@@ -86,7 +108,6 @@ order + cross-unit Gate B.
 - **Base barriers are inherited, not weakened.** Driving `creusot-sl` as a sub-loop
   must not hand a barriered base role (spec author, verifier) anything it is forbidden
   to see; the monitoring layer adds barriers, it never removes the base's.
-
 - **The crate under study is read-only, for builds too.** Never run `cargo` (build, check,
   test, update) inside `dir yyy`: cargo rewrites its `Cargo.lock` (a global `[patch]`, such as the
   creusot SDK's, adds `[[patch.unused]]`; resolution may change versions), and the original cannot
@@ -94,6 +115,7 @@ order + cross-unit Gate B.
   `git -C yyy status --short` is still empty afterwards.
 
 ## 4. Gates (top level)
+
 - **Gate A_top — editorial.** The coordinator judges the per-crate plan + file
   schedule + the *interpretation of the guidance* against `U`: is "disregard network
   access" actually applied (no network preconditions specified), is "specify
@@ -110,19 +132,23 @@ order + cross-unit Gate B.
   guidance or another unit is caught by the monitor (§6); a base **local** WP verdict
   never stands in for the **cross-unit** obligation (no plane blend); every tooling
   surprise was **routed** (§7), never absorbed.
-  - **Cross-crate read (optional MCP).** A `creusot-mcp` server speeds the
-    cross-unit *read* — `creusot_status`/`creusot_remaining` over the whole
-    `verif/` tree, `creusot_diff` between committed revisions to feed the
-    standing-proof-count check. Canary `creusot_status`; fallback to parsing
-    `proof.json` + the `cargo creusot` summary directly (`proofjson-check.py`
-    shape). **The MCP NEVER banks a verdict:** Gate B_top is still the committed
-    `cargo creusot` runs and the aggregated `creusot-sl` DONEs
-    (`design/creusot-mcp.md` §0, §8). Mode A honours oracle-integrity: it refuses
-    to summarize a `verif/` tree while a `why3find prove` is active on it.
 - **Gate S — skill-consistency (both levels).** The base loop's learned skills are
   audited by the monitor (§6). The monitoring loop's **own** learned skills are
   audited from a *disjoint base* (a cross-provider agent or a human — the recursion
   must stop at an external reviewer, per `sl-auditor` Dimension 8); never self-audited.
+
+### Cross-crate read (optional MCP)
+
+Supports the cross-unit checks of Gate B_top / Gate C_top. A `creusot-mcp` server speeds the
+cross-unit *read* — `creusot_status`/`creusot_remaining` over the whole `verif/` tree,
+`creusot_diff` between committed revisions to feed the standing-proof-count check.
+
+- Canary `creusot_status`; fallback to parsing `proof.json` + the `cargo creusot` summary
+  directly (`proofjson-check.py` shape).
+- **The MCP NEVER banks a verdict:** Gate B_top is still the committed `cargo creusot` runs and
+  the aggregated `creusot-sl` DONEs (`design/creusot-mcp.md` §0, §8).
+- Mode A honours oracle-integrity: it refuses to summarize a `verif/` tree while a
+  `why3find prove` is active on it.
 
 ## Phase 0 — architectural audit (run this before §5, to *focus* the loop)
 
@@ -145,37 +171,46 @@ three things the rest of the loop runs on:
    input (the attack surface) are proven first, and coverage is reported as a fraction of the
    *high-value* surface, not of the whole tree.
 
-**Exogenous ranking from a risk study (when the mission asks for one, or
-`<target>-analysis-rmf-report.md` already exists).** The `rmf-sl` skill
-(`config/skills/rmf-sl/SKILL.md`) authors a **code-blind** NIST RMF risk assessment of the
-target, `<target>-analysis-rmf-report.md` at the project root, whose R4 risk levels
+### Exogenous ranking from a risk study
+
+Applies when the mission asks for one, or `<target>-analysis-rmf-report.md` already exists. The
+`rmf-sl` skill (`config/skills/rmf-sl/SKILL.md`) authors a **code-blind** NIST RMF risk assessment
+of the target, `<target>-analysis-rmf-report.md` at the project root, whose R4 risk levels
 (likelihood x impact) and R5 controls give the ranking of item 3 an **exogenous** origin
-instead of "input-exposure read off the code". Rules: (a) the study is written **before**
-the audit, by a **fresh sub-agent that never sees the crate** — give it only the mission,
-the threat model and the crate's public documentation, never a source path (`rmf-sl` §4b:
-the delegation boundary is the barrier); (b) it must pass `bin/rmf-lint.sh
-<target>-analysis-rmf-report.md` (exit 0), whose C8 tripwire fails on any Rust or C code
-artifact in R1-R4; (c) the architect then reads the report and refines the value/risk
-ranking with it: a file is ranked by the highest-risk `RS#` whose supporting asset it
-implements, and the scope map records, per `RS#`, whether its control is amenable to
-Creusot (panic/overflow/bounds freedom, functional contracts) or out of reach (FFI, PAM,
-process state), as a named residual. Record the mapping file -> `RS#` in the architecture
-report, so that the proofs can be read back as control-effectiveness evidence (the RMF
-Monitor step). The audit's own, endogenous ranking stays the fallback when no study exists.
+instead of "input-exposure read off the code". Rules:
+
+- (a) the study is written **before** the audit, by a **fresh sub-agent that never sees the
+  crate** — give it only the mission, the threat model and the crate's public documentation,
+  never a source path (`rmf-sl` §4b: the delegation boundary is the barrier);
+- (b) it must pass `bin/rmf-lint.sh <target>-analysis-rmf-report.md` (exit 0), whose C8 tripwire
+  fails on any Rust or C code artifact in R1-R4;
+- (c) the architect then reads the report and refines the value/risk ranking with it: a file is
+  ranked by the highest-risk `RS#` whose supporting asset it implements, and the scope map
+  records, per `RS#`, whether its control is amenable to Creusot (panic/overflow/bounds freedom,
+  functional contracts) or out of reach (FFI, PAM, process state), as a named residual.
+
+Record the mapping file -> `RS#` in the architecture report, so that the proofs can be read back
+as control-effectiveness evidence (the RMF Monitor step). The audit's own, endogenous ranking
+stays the fallback when no study exists.
+
+### Gate A_top on the audit
 
 **Gate A_top** then judges the audit + the resulting `U`/scope/ranking before any file is
 delegated. The architecture report is a first-class output (alongside the verdicts).
 
-**Honesty — endogenous vs exogenous `U`.** The audit reads the *implementation*, so any
-*functional* claims it extracts are an **endogenous** upper bound: verifying them is a
-**self-consistency** check (the same caveat as the lightweight `creusot-sl` variant), not
-conformance to an external spec. **Safety/robustness** properties the audit *motivates* (no
-panic / overflow / out-of-bounds for **any** input) are **exogenous** — universal, not
-derived from the code — so proving those is genuinely sound. The audit's load-bearing jobs
-are therefore to **focus** the loop and **surface scope**; its functional claims are checked
-as self-consistency unless an external requirement is also supplied.
+### Honesty — endogenous vs exogenous `U`
+
+The audit reads the *implementation*, so any *functional* claims it extracts are an
+**endogenous** upper bound: verifying them is a **self-consistency** check (the same caveat as
+the lightweight `creusot-sl` variant), not conformance to an external spec.
+**Safety/robustness** properties the audit *motivates* (no panic / overflow / out-of-bounds for
+**any** input) are **exogenous** — universal, not derived from the code — so proving those is
+genuinely sound. The audit's load-bearing jobs are therefore to **focus** the loop and
+**surface scope**; its functional claims are checked as self-consistency unless an external
+requirement is also supplied.
 
 ## 5. Loop steps (per mission)
+
 0. **Architect/auditor** runs the **Phase-0 architectural audit** → the claim set (folded
    into `U`), the Creusot-amenability scope map, and the value/risk ranking. Read-only.
 1. **Coordinator** parses the mission + guidance + **audit** → `U`; opens the crate plan @
@@ -188,10 +223,10 @@ as self-consistency unless an external requirement is also supplied.
    **`creusot-sl`** sub-loop, threading the guidance into the spec author/annotator
    (e.g. "specify thoroughly; disregard network access"). Propagate each proven callee
    `#[ensures]` as the caller's `#[requires]` (bottom-up).
-   **Time box:** each sub-loop delivers within 45 min of wall clock (say so in its prompt):
-   finished items with their verdict, unfinished ones as open with the last goal count, the
-   obstacle and the next lever. Re-queue the open part as a narrower item; never wait on one
-   sub-loop while an independent file is nameable (run them side by side, at most `nproc / 2`).
+   - **Time box:** each sub-loop delivers within 45 min of wall clock (say so in its prompt):
+     finished items with their verdict, unfinished ones as open with the last goal count, the
+     obstacle and the next lever. Re-queue the open part as a narrower item; never wait on one
+     sub-loop while an independent file is nameable (run them side by side, at most `nproc / 2`).
 5. **Base-SL monitor** audits that sub-loop's *soft outputs* — its newly written
    `config/skills/creusot/references/learned-*.md` entries and any
    inferred/strengthened contracts — against `U` and `L` (§6): **PASS / CARVE-OUT /
@@ -210,6 +245,7 @@ as self-consistency unless an external requirement is also supplied.
    contract has a monitor verdict.
 
 ## 6. Monitoring `creusot-sl` (the `sl-monitoring-sl` discipline)
+
 The base loop accumulates **soft outputs** — the `learned-*.md` skills (coordinator /
 spec-author / annotator / verifier) and the contracts it *infers or strengthens* to
 make a file discharge. These can be **coherent-and-wrong**: right for one file, wrong
@@ -235,13 +271,15 @@ not share:
 - A confirmed mismatch between the base loop's needs and the tool/guidance is **routed**
   (§7), not patched in place.
 
-**Calibrate the loop's own coverage against ground truth.** Gate S audits the base loop's
-*skills and inferred contracts* — but **not the coordinator's triage/coverage decisions**,
-above all the fast-path that marks a file `TRIVIAL` and never spawns a sub-agent. Those
-decisions need a separate check: when a **reference / gold annotation set** exists,
-periodically **diff the loop's outputs against it**. A class of units the loop marked
+### Calibrate the loop's own coverage against ground truth
+
+Gate S audits the base loop's *skills and inferred contracts* — but **not the coordinator's
+triage/coverage decisions**, above all the fast-path that marks a file `TRIVIAL` and never spawns
+a sub-agent. Those decisions need a separate check: when a **reference / gold annotation set**
+exists, periodically **diff the loop's outputs against it**. A class of units the loop marked
 done-or-trivial that the reference actually annotates is a *systematic triage error*, not
 noise — feed it back as a carve-out to the triage rule (`references/learned-monitor.md`).
+
 Concretely, the 241-file comparison against the Creusot reference suite
 (`annotate/COMPARISON-SUMMARY.md`) found **188/241 faithful but ~44 `TRIVIAL` files missing
 the reference's `#[logic]`/law/`impl` scaffolding**: the "no safety VC ⇒ trivial" triage was
@@ -250,10 +288,13 @@ calibration that catches an over-broad triage; without it, a fast-path that sile
 whole category *looks like clean progress*.
 
 ## 7. Knowledge capitalization & routing — `config/skills/creusot-monitoring/`
-Append-only, **Gate-S-gated** (per the `creusot-sl` skill (`config/skills/creusot-sl/SKILL.md`) §11 and `sl-monitoring-sl`).
+
+Append-only, **Gate-S-gated** (per the `creusot-sl` skill, `config/skills/creusot-sl/SKILL.md`
+§11, and `sl-monitoring-sl`).
 
 **What the top agents learn** (under `references/`, drafted by the role, audited from a
 disjoint base, committed only on PASS/CARVE-OUT, with provenance):
+
 - `references/learned-coordinator.md` — mission-decomposition & guidance-interpretation
   heuristics; when to cut a crate plan.
 - `references/learned-scheduler.md` — dependency-graph & leaf-first ordering heuristics
@@ -262,6 +303,7 @@ disjoint base, committed only on PASS/CARVE-OUT, with provenance):
   to over-reach; ignore-signal vs defer-to-oracle tells).
 
 **Routed surprises** (a surprise is *routed, never absorbed*):
+
 - `getting-better/` — one `*.md` per **feature suggestion** that would make files easier
   to verify (a missing Creusot capability, a helpful lemma/template, a tooling
   improvement). Surfaced by any agent, confirmed by the monitor against `L` (the gap is
@@ -274,6 +316,7 @@ disjoint base, committed only on PASS/CARVE-OUT, with provenance):
 observed behaviour, the desired behaviour, and a minimal example.
 
 ## 8. Done criteria
+
 Crate-level: every in-scope file base-DONE in leaf-first order; cross-unit
 `#[requires]`/`#[ensures]` consistent and cross-unit-discharged; `cargo test` green;
 the guidance honored uniformly (Gate C_top); every base skill/inferred contract has a
@@ -281,6 +324,7 @@ monitor verdict; routed suggestions/bugs filed; top-agent skills Gate-S-gated. *
 sub-loop's self-report ends the mission — only the top gates.**
 
 ## 9. Compliance & execution order
+
 - **C1 Disjointness:** ✓ scheduler / base instances / monitor / coordinator hold four
   distinct `(U,L)` bases; the monitor's base is disjoint from the base loop it audits.
 - **C2 Catchability:** ✓ local-but-global/guidance-wrong contracts → monitor;
@@ -293,16 +337,8 @@ sub-loop's self-report ends the mission — only the top gates.**
   `#[ensures]` upward as `#[requires]`; parallelize only across files sharing no
   dependency; sequence the rest by mechanism reuse.
 
-## Reference files
-- `references/learned-coordinator.md`, `references/learned-scheduler.md`,
-  `references/learned-monitor.md` — Gate-S-gated learned knowledge for the top agents.
-- `getting-better/` — feature suggestions (`YYYYMMDD-hhmm-name.md`).
-- `bugs-to-report/` — bug reports (`YYYYMMDD-hhmm-name.md`).
-- Base loop: the `creusot-sl` skill (`config/skills/creusot-sl/SKILL.md`); base learning: `config/skills/creusot/`.
-- Methodology: `sl-builder` (design), `sl-monitoring-sl` (monitor), `sl-internal`
-  (theory), `sl-auditor` (audit an instance).
-
 ## ASSUMPTIONS & open questions
+
 - `ASSUMPTION:` "in scope" = every `*.rs` under `dir yyy` that is part of crate `xxx`
   (excluding generated/vendored code); partial correctness unless the guidance asks for
   termination.
@@ -315,3 +351,19 @@ sub-loop's self-report ends the mission — only the top gates.**
   variant.
 - **Sub-agent fan-out.** **OPEN:** how many `creusot-sl` instances run in parallel
   (independent leaves), and what is the per-mission budget?
+
+## Reference files
+
+- `references/learned-coordinator.md`, `references/learned-scheduler.md`,
+  `references/learned-monitor.md` — Gate-S-gated learned knowledge for the top agents. Read the
+  one for your role before acting as coordinator, scheduler or monitor; append to it only through
+  Gate S (§7).
+- `getting-better/` — feature suggestions (`YYYYMMDD-hhmm-name.md`); its `README.md` gives the
+  per-file fields. Check it before filing a new suggestion, to avoid a duplicate.
+- `bugs-to-report/` — bug reports (`YYYYMMDD-hhmm-name.md`); its `README.md` gives the per-file
+  fields. Check it before filing a new bug.
+- `creusot-monitoring.sl.json` — the machine-readable loop registry (actors, bounds, disjointness
+  rationale, endogeneity flags); consult it when auditing this loop with `sl-auditor`.
+- Base loop: the `creusot-sl` skill (`config/skills/creusot-sl/SKILL.md`); base learning: `config/skills/creusot/`.
+- Methodology: `sl-builder` (design), `sl-monitoring-sl` (monitor), `sl-internal`
+  (theory), `sl-auditor` (audit an instance).

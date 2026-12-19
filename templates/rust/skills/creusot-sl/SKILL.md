@@ -3,10 +3,15 @@ name: creusot-sl
 description: >-
   A Squeeze Loop (SL) that annotates existing Rust with Pearlite and proves it
   with Creusot, structured so the loop converges on correct code-with-specs
-  rather than on a plausible-looking one. This document defines the full,
-  SL-compliant form (coordinator + canonical cast + disjoint bounds + physical
-  barriers + gates + gap-document mechanics). A lighter 3-agent variant is kept
-  in the appendix.
+  rather than on a plausible-looking one. Defines the full, SL-compliant form
+  (coordinator + canonical cast + disjoint bounds + physical barriers + gates +
+  gap-document mechanics); a lighter 3-agent variant is kept in the appendix.
+  Use when proving one Rust file or function with cargo creusot, adding
+  Pearlite contracts (requires/ensures/invariant/variant) to existing code
+  ("prove this Rust function correct", "add Creusot specs"), catching vacuous
+  or weaker-than-intended contracts with mutation probes, or running a
+  creusot-sl sub-loop under creusot-monitoring. For a whole crate, use
+  creusot-monitoring.
 ---
 # creusot-sl — a full SL-compliant loop for Creusot verification
 
@@ -20,7 +25,7 @@ gap-document mechanics). A lighter 3-agent variant is kept in the appendix.
 
 > Drafted with the `sl-builder` methodology. Interview slots that the established
 > context did not fix are marked `ASSUMPTION:`; unresolved forks are listed under
-> *Open questions*. Run the C1/C2 checks (end of doc) before trusting an instance.
+> *Open questions*. Run the C1/C2 checks (§10) before trusting an instance.
 
 ---
 
@@ -74,8 +79,8 @@ requirement *and* survives adversarial properties derived independently from tha
 same requirement — and no single actor can certify it alone.
 
 **Catchability (C2):**
-- annotator games a weak contract → caught by the verifier's adversarial properties
-  + Gate C mutation probe;
+- annotator games a weak contract → caught by the verifier's adversarial
+  properties + Gate C mutation probe;
 - spec author writes a **vacuous** contract → caught at Gate C (mutation probe fires)
   and by the verifier (adversarial properties that *should* fail against a vacuous
   spec but don't);
@@ -239,7 +244,7 @@ governed exception).
 capitalization compounds across files without ever crossing a barrier.
 
 **Entry format:**
-```
+```text
 ### <short heuristic title>
 - Kind: ignore-signal | defer-to-oracle      (Gate S classification)
 - Gate S: PASS | CARVE-OUT
@@ -285,3 +290,11 @@ stated out loud.
   bottom-up, leaves first).
 - **Termination.** **OPEN:** partial correctness only, or total (`#[variant]` +
   `#[check(terminates)]`)?
+
+---
+
+## Companion files
+- `creusot-sl.sl.json` — the machine-readable SL registry for the **full** loop
+  (sources, actors, `(U,L)` pairs, catchability, terminus). Consult it when
+  auditing this loop with `sl-auditor` or wiring it as the base loop of
+  `creusot-monitoring`.

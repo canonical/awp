@@ -57,9 +57,9 @@ and `workshop tasks <ID>` if anything failed.
 | Repository layout, README, CI | Canonical template conventions | [sdk-shipping](references/sdk-shipping.md#canonical-sdk-repository-conventions-canonicaltemplate-sdk) |
 | Automated tests for an SDK | spread tests and `sdkcraft test` | [sdk-shipping](references/sdk-shipping.md#spread-tests-for-sdks) |
 | Put it on the Store | `sdkcraft register/upload/release` | [sdk-shipping](references/sdk-shipping.md#publishing-to-the-sdk-store) |
-| Plugs, slots and connections | | [workshop-usage](references/workshop-usage.md#interfaces-plugs-slots-connections) |
-| Workshop in Waiting or Error, hook failed | | [workshop-usage](references/workshop-usage.md#troubleshooting-workshops-and-sdks) |
-| Running an AI agent in a workshop | | [ai-agents](references/ai-agents.md) |
+| Plugs, slots and connections | — | [workshop-usage](references/workshop-usage.md#interfaces-plugs-slots-connections) |
+| Workshop in Waiting or Error, hook failed | — | [workshop-usage](references/workshop-usage.md#troubleshooting-workshops-and-sdks) |
+| Running an AI agent in a workshop | — | [ai-agents](references/ai-agents.md) |
 
 ## Minimal workshop definition
 
@@ -125,6 +125,8 @@ parts:
     source-type: tar
 ```
 
+### Hooks
+
 Hooks live in `hooks/<name>`. They are executable bash scripts, linted with
 ShellCheck at pack time and not listed in `sdkcraft.yaml`.
 
@@ -140,7 +142,7 @@ Every hook gets `$SDK`, the SDK's read-only install root
 (`/var/lib/workshop/sdk/<SDK>`). Details, examples and `workshopctl` are in
 [sdk-authoring](references/sdk-authoring.md#sdk-hooks).
 
-**Publisher loop:**
+### Publisher loop
 
 ```bash
 sdkcraft init                         # sdkcraft.yaml, hooks/, tests/ skeleton
@@ -154,7 +156,9 @@ sdkcraft upload hello_amd64_ubuntu@24.04.sdk --release latest/edge
 sdk info hello                        # what the Store serves: version, base, rev
 ```
 
-**Is it on the Store?** After an upload, check what users will get with
+### Is it on the Store?
+
+After an upload, check what users will get with
 `sdk info`, not `sdkcraft revisions`: its CHANNELS table gives one line per
 base (`ubuntu@24.04`, `ubuntu@26.04`) with version and revision, while
 `sdkcraft revisions` has no base column and needs a keyring. For several
@@ -208,7 +212,7 @@ can take a while to show up; `sdk info` tells you when it has.
 - Git commands fail inside a workshop launched from a git worktree. Run them
   on the host.
 
-## References
+## Reference files
 
 Each file opens with a contents list. Load the one that matches the task:
 

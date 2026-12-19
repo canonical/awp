@@ -1,7 +1,7 @@
 ---
 name: time-loop
 description: >-
-  Drive a time-boxed C verification campaign with code-blind risk or requirement study, Frama-C/WP proofs, residue triage, checkpoints and a self-armed heartbeat. There is no diminishing-returns stop: the loop ends only at the true terminus (every goal PROVEN, VIOLATION reported, or BUG IN FRAMA-C filed, and Gate T passes) and pauses at the deadline; never terminate early. Use /time-loop XXX N to maximize high-value verified coverage within the stored deadline, not raw goal counts.
+  Drive a time-boxed C verification campaign with code-blind risk or requirement study, Frama-C/WP proofs, residue triage, checkpoints and a self-armed heartbeat. There is no diminishing-returns stop: the loop ends only at the true terminus (every goal PROVEN, VIOLATION reported, or BUG IN FRAMA-C filed, and Gate T passes) and pauses at the deadline; never terminate early. Use /time-loop XXX N to maximize high-value verified coverage within the stored deadline, not raw goal counts. Use when asked to run, resume or supervise an N-hour `/time-loop XXX N` campaign (rmf, fips or cc driver), to "keep proving until the deadline", or to drive /rmf, /fips or /cc unattended under a wall-clock budget.
 ---
 
 # time-loop — an N-hour high-value-coverage squeeze over any target `XXX`
@@ -100,29 +100,10 @@ feedback packet. Only the names, the ranking scale and the terminus change.
   every out-of-plane residual** (liveness/DoS — neither plane can express) to a named tool and route it to
   the AO. None of (2)/(2.5)/(3) is gated on the user asking — asking is `coherent-and-wrong (f)`.
   - **TCB-minimization is load-bearing rigor-completion — the trusted base is SOFT and EXTENSIBLE, exactly
-    like the Frama-C ceiling (§1).** A verification's TCB is every fact it *trusts instead of proves*: a
-    callee interface `assigns`/`ensures` whose body is not verified; a Plane-H **establishing-oracle ghost
-    model** (`sc_model_drop_complete` `ensures priv_dropped==1`) that MODELS a leaf primitive's effect; a
-    frontend shim; a sound stub. **Each such element is either REDUCIBLE or IRREDUCIBLE, and that
-    classification is probe-gated exactly like class-A-vs-C:**
-    - **REDUCIBLE** = the trusted fact has an **in-scope body** that WP/macsl could verify (e.g.
-      `sc_privs_drop` is snap-confine-private C; its ghost model can be REPLACED by proving the real body
-      establishes the postcondition). A reducible element is **class-C rigor-completion — verify the body,
-      moving the fact TRUSTED→PROVEN and shrinking the TCB.** Parking a reducible leaf as "trusted base" is
-      the TCB analog of a class-C-relabeled-as-class-A (coherent-and-wrong i): a fixed-point declared where a
-      lever exists. Writing the verification kit while a reducible leaf sits trusted is **premature terminus**.
-    - **IRREDUCIBLE** = the trust is genuinely unavoidable *for this loop*: the foundational base (the
-      prover, the compiler/ABI machdep, Frama-C's WP/cbits/why3 memory model + its libc ACSL specs), an
-      **out-of-scope** body (Go, another declared-out-of-scope TU), or a true **external boundary** (a real
-      libc/libcap syscall whose body is not source you verify). An irreducible element is a **declared,
-      enumerated TCB entry** in the trusted-base appendix — not a residue, but *named*, so the reader sees
-      exactly what is assumed. (A too-narrow `assigns` on an irreducible leaf is still a smuggled axiom —
-      irreducible ≠ unchecked; it must be a faithful over-approximation.)
-    **The terminus is NOT reached while a REDUCIBLE TCB element remains** (Gate S): the trusted-base ledger
-    must show every entry is either PROVEN-away (body verified) or classified IRREDUCIBLE-with-reason. The
-    kit's trusted-base appendix is the *irreducible* set only. **Prefer shrinking the TCB near the security
-    core first** — a Plane-H establishing-oracle ghost for an authorization primitive (verify the real
-    drop/gate body ⟹ the whole gate rests on proven code, not a model) outranks a peripheral logging stub.
+    like the Frama-C ceiling (§1).** Each trusted fact is **REDUCIBLE** (an in-scope body WP/macsl could verify:
+    class-C rigor-completion, verify it) or **IRREDUCIBLE** (a declared, enumerated TCB entry with its reason).
+    **The terminus is NOT reached while a REDUCIBLE TCB element remains** (Gate S). The full rule, with both
+    definitions and the security-core-first order, is in `references/tcb-minimization.md`.
   - **Driver ≠ in-situ (load-bearing for Plane H).** A HAPPY `\prop` verified only on a macsl
     *compliant driver* (an abstraction, e.g. `tier3_compliant.c`) is **NOT done** — it is a
     self-consistency check on the model. The deliverable is the **in-situ** proof on the real kernel
@@ -170,46 +151,12 @@ feedback packet. Only the names, the ranking scale and the terminus change.
   requirement = the report). The two must never blend.
 - **Dominant coherent-and-wrong:** (a) **EXEMPT-BUCKET RELABELING** — a cycle reporting
   exhaustive/converged while hard in-scope **class-C** work was reclassified residual/PARSE-BLOCKED/
-  COQ-NEEDED **without** the refutation probe; (b) **budget-burning** — spending cycles re-grinding
-  class-A (tool ceiling) / class-B (BLOCKED) to look productive when the high-value class-C thread is
-  exhausted (the diminishing-returns trap the triage exists to prevent); (c) an **endogenous U** —
-  an RMF report contaminated by reading the implementation; (d) **PLANE-BLINDNESS** — terminating on
-  Plane W (Tier-1 RTE) exhaustion while Plane H (Tier-3 HAPPY/authorization) leverage remains
-  un-driven, i.e. treating the authorization-logic plane as out-of-scope rigor when an EoP property is
-  a finding; (e) **DRIVER-FOR-IN-SITU BLEND** — a HAPPY `\prop` proven on the macsl abstraction
-  reported as if proven on the shipped kernel; (f) **PREMATURE-CONVERGENCE / STOP-AND-ASK** — treating
-  "no finding-bearing class-C left" as the terminus, or **asking the user whether to spend remaining
-  budget on rigor-completion / on the out-of-plane residual, instead of just doing both by default**.
-  Findings first, THEN rigor-completion, THEN scoped out-of-plane routing is the **expected quality of
-  an N-hour run** — deliver it within budget; a menu is not a deliverable; (g) **OUT-OF-PLANE ABSORPTION**
-  — a flagged risk that NEITHER plane can express (liveness/availability/DoS — see the residual class)
-  silently counted as "covered/exhausted" instead of named, scoped to the right tool, and routed to the AO;
-  (h) **SINGLE-GATE COMPLACENCY** (the intra-plane form of plane-blindness) — driving ONE HAPPY `\prop`
-  and treating Plane H as exhausted while other tractable, **distinct** authorization gates remain
-  un-driven, justified by a coordinator "low marginal value" / "complex host RTE" self-judgment. A
-  distinct authorization gate (one whose policy would FAIL on the already-proven site) is high-value by
-  definition and is **not** subject to the (b) budget cut; parking it is the same exempt-bucket relabel
-  as (a), one plane down. (The discriminator: re-proving the *same* policy on a redundant site is
-  correctly cut by (b); a gate on a *different sensitive resource* is not.)
-  (i) **TCB-FIXED-POINT / TRUSTING-A-VERIFIABLE-BODY** — assembling the kit / declaring terminus while a
-  **REDUCIBLE** trusted-base element (a callee `assigns`/`ensures`, or a Plane-H establishing-oracle ghost
-  model, whose body is **in-scope C**) sits TRUSTED, when verifying that body would move it TRUSTED→PROVEN
-  and shrink the TCB. The trusted base is soft/extensible (like the Frama-C ceiling); treating it as a fixed
-  boundary is the exempt-bucket relabel one layer below class-A — a lever (verify the leaf body) declared
-  absent where it exists. Especially acute at the **security core**: a gate proven only against a *ghost
-  model* of its leaf primitive (`sc_privs_drop`) is weaker than one proven against the leaf's *verified
-  body*; leaving the model in place when the body is verifiable is (i). (Discriminator: an IRREDUCIBLE leaf
-  — foundational base, out-of-scope/Go body, real external syscall — is correctly a declared TCB entry, not
-  (i); a leaf with an in-scope verifiable body parked as trusted IS (i).)
-  (j) **RECORD-FROM-ARTIFACT / MONITOR OVER-CLAIM** — recording a closure/verdict (a class-C goal marked
-  CLOSED/PROVEN, a CEILING confirmed) by **INFERRING from a mid-run on-disk ARTIFACT** — the overlay / session
-  file a verifier sub-agent is still writing — **before that verifier has DELIVERED its final report**. A
-  verdict may be recorded ONLY from (1) the verifier's DELIVERED final report, or (2) the coordinator's OWN
-  independent re-run — NEVER from a premature peek at a partial artifact while the run is live. The observed
-  relapse: a class-C goal was booked CLOSED off the overlay-file-on-disk, then the verifier's real report
-  **REFUTED** it (the added contract closed ZERO goals). This is a **monitor-discipline break** — the
-  monitor's whole job is to judge DELIVERED verdicts, not to front-run them from disk residue — caught by
-  **Gate T item 6** (verdict-provenance, §3) and the §7 verdict-provenance stabilizer.
+  COQ-NEEDED **without** the refutation probe; (b) **budget-burning**; (c) an **endogenous U**;
+  (d) **PLANE-BLINDNESS**; (e) **DRIVER-FOR-IN-SITU BLEND**; (f) **PREMATURE-CONVERGENCE / STOP-AND-ASK**;
+  (g) **OUT-OF-PLANE ABSORPTION**; (h) **SINGLE-GATE COMPLACENCY**; (i) **TCB-FIXED-POINT /
+  TRUSTING-A-VERIFIABLE-BODY**; (j) **RECORD-FROM-ARTIFACT / MONITOR OVER-CLAIM**. The letters are cited
+  throughout this file; each one's definition, discriminator and observed relapse is in
+  `references/coherent-and-wrong.md`.
 
 ## 1. Bounds (the squeeze)
 - **Upper bound `U` = the code-blind `XXX-analysis-rmf-report.md` risk-ranked coverage target,
@@ -239,43 +186,11 @@ feedback packet. Only the names, the ranking scale and the terminus change.
   - **Oracle B — formal-test emission (the nondet harness; the half that is easy to MISS).** *Emits
     the complete alarm set* by exercising the **real entry** over the **whole admissible input space at
     once**.
-    1. **WP-over-nondet-harness (PRIMARY, pure WP).** Write a driver that builds the entry's inputs
-       with `Frama_C_make_unknown` / `Frama_C_interval` / `Frama_C_nondet_*` constrained by a
-       `requires` envelope = the **deployment admissible-input contract**, then analyze the entry's
-       **body** under that envelope with `-wp -wp-rte`. WP discharges the RTE POs **for ALL inputs the
-       nondet precondition admits**, not just the per-unit contract's — pure WP, **no EVA**. This is
-       alarm-completeness over the admissible space.
-       **VACUOUS-HARNESS TRAP (coherent-and-wrong h — the load-bearing Oracle-B gotcha; zk37-verified).**
-       In modular WP, `-wp-fct driver` proves the driver's body under the **callees' contracts, not their
-       bodies** — a contract-less entry is havoc, so a driver that merely *calls* the entry passes
-       **VACUOUSLY**. Two ways to fall in: (i) no inlining at all; (ii) `-inline-calls=<X>` with the WRONG
-       `X` — **`-inline-calls=F` inlines calls *TO* F (the callee), NOT calls *within* F**, so inlining the
-       *driver* is a no-op. Concrete (zk37): `ft_msgq_put` → "2/2" both bare and with
-       `-inline-calls=ft_msgq_put` (wrong dir), while the real `z_impl_k_msgq_put` body has **24** RTE goals.
-       **THE FIX:** `-inline-calls=<the entry>` (the callee) so the driver's nondet `requires` flow into the
-       body's POs — then `ft_msgq_put` emits all **24** (15 discharged, 9 = pre-ledgered cast-wall/swap_data
-       GAP). **EVIDENCE GATE (mandatory before any Oracle-B GREEN):** the driver's emitted goal count on the
-       entry MUST equal the entry's **direct `-wp-fct <entry>`** count. A driver matching the trivial-call
-       count analyzed NOTHING → REJECT. *(Caveat: many syscall entries are THIN dispatchers whose
-       direct count is genuinely small — e.g. `z_impl_k_condvar_signal`/`k_heap_alloc` = 2 entry-local, real
-       alarms leaf-delegated to `sys_heap_*`/`z_unpend_*`; there a 2==2 match is FAITHFUL, and the leaf
-       callees need their own harnesses. The gate is count==direct, NOT count>large.)*
-       **NON-VACUITY MASKING (second gotcha):** a seeded out-of-contract input only witnesses non-vacuity if
-       the goal it breaks is **PROVED in the compliant run**. If that goal is already in the carried residue
-       (cast-wall/GAP Timeout), the attack is **masked** — same verdict either way, no discrimination (zk37
-       `ft_msgq_put_ATTACK` = 15/24 = compliant, masked). And if the compliant count equals the envelope-FREE
-       direct count, the envelope is **not load-bearing** (the body self-guards) — also no non-vacuity witness
-       on that entry. A clean discriminating witness needs an entry with an **envelope-dependent provable
-       goal** (the pilot `oracle_b_pilot.c`: in-envelope all-Valid, widen → `requires_envelope` Unproved).
-       The harness's distinct value over a hand-written per-goal precond is that the envelope is ONE
-       deployment-faithful space grounded in a concrete separated backing store (demonstrably satisfiable =
-       not vacuous, demonstrably not-narrower = not a smuggled axiom), discharging the WHOLE alarm set at
-       once rather than per-goal preconds tuned to land each.
-    2. **Concrete corroboration (secondary, OUT of the proof TCB).** A `clang -fsanitize=…`
-       UBSan/ASan run of the same harness on seeded boundary inputs — corroborates, never substitutes,
-       the WP verdict; recorded as test evidence, not a discharge.
-    3. **Coverage accounting.** Which entries have a nondet harness vs which are still per-contract
-       only (the latter are NOT alarm-complete — log them, never count them as covered).
+    The harness recipe — WP-over-nondet-harness (PRIMARY, pure WP), the **VACUOUS-HARNESS TRAP** and its
+    mandatory **EVIDENCE GATE** (the driver's goal count on the entry MUST equal the entry's direct
+    `-wp-fct <entry>` count), **NON-VACUITY MASKING**, concrete UBSan/ASan corroboration (OUT of the proof
+    TCB) and coverage accounting — is in `references/two-oracle-completeness.md`. Read it before writing or
+    judging any nondet harness.
   - **Oracle-B non-vacuity (its own floor):** a seeded **out-of-envelope** input MUST raise an alarm
     (else the harness proves nothing), and the nondet `requires` envelope must be **no narrower than
     the deployment contract** — a too-tight envelope is the formal-test analog of a **smuggled axiom**
@@ -372,41 +287,16 @@ class (esp. the A-vs-C call) is set by the monitor's probe, from a base the veri
   bare "✓"). **A self-declared terminus that has not passed Gate-T is the premature-terminus loop-behaviour
   bug — it is NOT a stop.** Any single FAIL ⇒ you are not done: drive the exposed work this cycle and arm the
   next wake (never `stop: true`). Cross-refs, not restatements — each item points at the gate it mechanizes:
-  1. **ENUMERATION-COMPLETE — `{in-scope .c} ∖ {covered} == ∅`, re-run THIS cycle (never cached).** Every
-     in-scope `.c` file — **INCLUDING the ENCODE / serialize / output-sizing side (not just decode/parse),
-     macro-instantiation units, thin wrappers, and every "trivial-looking 4-line" file** — is either
-     **covered-by-driven-verdict** or **OUT-OF-SCOPE-BY-ROLE with a written reason**. "Looks trivial" / "macro
-     only" / "wrapper" is **NOT a coverage class** — a file is covered only by a verdict or an explicit
-     justified out-of-scope declaration. (Observed near-miss: a "trivial 4-line macro" file instantiated the
-     encode-side serializers — the RS10 flagged untrusted-output-sizing surface — and hid a CWE-787 heap-OOB
-     VIOLATION.) §8's "coverage as a fraction of the high-value surface" ranks *effort*; it is **NOT a licence
-     to leave an in-scope file un-classified.** Under `--dir`, intersect with the subtree (Invocation §).
-  2. **GOAL-STATUS-COMPLETE — no bare class-C, no CEILING-PENDING (§6 trichotomy).** Every open goal is
-     EXACTLY one of: **PROVEN** · **VIOLATION-reported** (in found-issues.md) · **status-3 FILED** (with its
-     ≤10-line non-proving twin + `no_ceiling_gate.py` PASS) · **OUT-OF-PLANE-routed** (named tool + AO, §4.1) ·
-     **class-B BLOCKED** (RR#). A **bare class-C**, a **`CEILING-CLAIM (PENDING)`** (bundle-unattested class-A,
-     §4.1), or any un-probed relabel is an OPEN goal ⇒ FAIL.
-  3. **GATE-S TCB-CLEAN — no REDUCIBLE trusted-base entry (§0 tier 2.5, §6).** Re-scan
-     `…-analysis-acsl/trusted-base.md`: every entry is PROVEN-away or IRREDUCIBLE-with-reason. A reducible leaf
-     / transcription-faithfulness assumption / un-onboarded real TU is class-C rigor-completion ⇒ FAIL
-     (coherent-and-wrong i).
-  4. **TWO-ORACLE — discharge-complete ≠ alarm-complete (§1 two-oracle squeeze).** `…-kit/formal-tests.tsv`
-     **EXISTS**, and **every in-scope Tier-1 untrusted-input entry** is Oracle-B-harnessed (a
-     `Frama_C_make_unknown` nondet harness over the deployment envelope, satisfying the EVIDENCE-GATE
-     `count == direct -wp-fct`, §1) **or** OUT-OF-SCOPE-declared. An entry with only an Oracle-A per-contract
-     pass and NO nondet harness is a class-C completeness row ⇒ FAIL. (Observed near-miss: terminus declared on
-     an Oracle-A all-green with **no `formal-tests.tsv` at all** — alarm-completeness never certified.)
-  5. **GATE-R RECONCILED (§4.5).** The interim/summary report was REGENERATED from `verdicts.tsv` this cycle;
-     every asserted count `== grep -c` ledger count; `git diff` on the report is empty except this cycle's
-     legitimate additions; ALL VIOLATIONS are consolidated into `…-found-issues.md`. A report that changes on
-     regeneration ⇒ FAIL.
+  1. **ENUMERATION-COMPLETE — `{in-scope .c} ∖ {covered} == ∅`, re-run THIS cycle (never cached).**
+  2. **GOAL-STATUS-COMPLETE — no bare class-C, no CEILING-PENDING (§6 trichotomy).**
+  3. **GATE-S TCB-CLEAN — no REDUCIBLE trusted-base entry (§0 tier 2.5, §6).**
+  4. **TWO-ORACLE — discharge-complete ≠ alarm-complete (§1 two-oracle squeeze).**
+  5. **GATE-R RECONCILED (§4.5).**
   6. **VERDICT-PROVENANCE — every recorded verdict traces to a DELIVERED verifier report OR the coordinator's
-     OWN re-run — NEVER a mid-run artifact (coherent-and-wrong j, §7 stabilizer).** No CLOSED/PROVEN/CEILING
-     row may be recorded by inferring from a partial on-disk ARTIFACT (an overlay/session file a sub-agent is
-     still writing) while its verifier is still running. (Observed near-miss: a class-C goal was recorded CLOSED
-     off the overlay-file-on-disk *before* the verifier delivered — and the delivered report REFUTED it, the
-     added contract closed ZERO goals.) A verdict whose provenance is a still-running verifier's disk snapshot
-     ⇒ FAIL; re-record only from the delivered report or your own re-run.
+     OWN re-run — NEVER a mid-run artifact (coherent-and-wrong j, §7 stabilizer).**
+
+  Each item's full text — what counts as covered, the FAIL conditions and the observed near-miss behind
+  it — is in `references/gate-t-checklist.md`. Read it every time before a true-terminus stop.
 
   **Log the Gate-T run in `time-loop.state` (six PASS lines + evidence) as the immediate precondition of a
   true-terminus `ScheduleWakeup({ stop: true })`.** The **deadline** / **explicit-user-STOP** stops (Invocation
@@ -498,18 +388,9 @@ on other lines. Each wake:
      judges this triage (Gate A) and logs the **self-justification** (tier + thread + plane chosen + why;
      what is genuinely exhausted + why).
    - **TCB-REDUCTION IS SELF-GENERATING — the loop asks itself "how to reduce the TCB?" EVERY cycle; the
-     user must NEVER have to ask it.** Once finding-bearing and rigor-only class-C are exhausted, the loop's
-     standing next-target generator is the trusted-base ledger itself: re-scan `…-analysis-acsl/trusted-base.md`
-     (and every trusted callee `assigns`/`ensures`, every ghost model, every transcription-faithfulness
-     assumption), pick the **highest-value REDUCIBLE entry security-core-first** (a leaf on the untrusted-input
-     / authorization path before a peripheral one), and DRIVE its body-proof this cycle — moving it
-     TRUSTED→PROVEN. A REDUCIBLE entry parked as "trusted base" is a nameable next target, so by Gate S its
-     naming IS the trigger to drive it — the loop keeps sweeping reducible leaves until only IRREDUCIBLE ones
-     remain. Enumerating the reduction levers and picking the most relevant is the loop's OWN job, done by
-     default; a turn where the human had to ask "what's next / how to reduce the TCB" is a loop-behaviour bug.
-     (Transcription-faithfulness — proofs run on `attacks/*.c` transcriptions rather than the pristine TU
-     because of a `-nostdinc`/third-party-header wall — is itself a REDUCIBLE TCB element: the standing lever
-     is to onboard the real TU via `frama-c-launch`, retiring the "transcription matches source" assumption.)
+     user must NEVER have to ask it.** Once finding-bearing and rigor-only class-C are exhausted, the
+     trusted-base ledger is the standing next-target generator; the sweep is in
+     `references/tcb-minimization.md`.
 2. **Drive ONE targeted `/rmf XXX XXX-analysis` continue-converge cycle as a sub-agent** (the
    delegation barrier — the monitor sees the returned verdicts, never the sub-agent's rationale)
    scoped to the chosen class-C thread.
@@ -620,57 +501,25 @@ on other lines. Each wake:
    `delaySeconds: 120, prompt: "/time-loop XXX N"` call from Invocation) so the heartbeat persists to the
    next cycle — unless this cycle reached the terminus (§6) or `now > deadline`, in which case call
    `ScheduleWakeup({ stop: true })` instead. Reserve the last ~15–20 min for the terminus.
-   - **Gate R — REPORT/LEDGER RECONCILIATION (mandatory before every push; the anti-drift gate).**
-     `verdicts.tsv` is the SINGLE SOURCE OF TRUTH; any interim/progress/summary report is a **derived
-     view** that must be **MECHANICALLY REGENERATED** from the ledger every cycle — **never hand-bump one
-     number (e.g. the `+N` headline) while its prose sections drift.** The failure this gate exists to
-     catch (observed 2026-07-18): the report's flagged-hazards / self-overturn / area / unit counts and
-     lists were last refreshed N cycles ago, only the headline `+N` was `sed`-bumped, so the report
-     silently contradicted the ledger (said "2 flagged hazards" while `verdicts.tsv` recorded 3; a
-     just-witnessed unit was in the ledger but absent from the report; the hand-maintained "+136" had
-     drifted from the true computed 152). **The mechanism (mandatory, not optional):** the summary report
-     MUST be produced by a **checked-in generator script** (`XXX-analysis/gen-interim-report.py` or
-     equivalent) that PARSES `verdicts.tsv` and COMPUTES every count + the per-area unit table. All
-     row-derivable facts (total WITNESSED units, per-subsystem coverage + the unit list, distinct
-     flagged-hazard functions, active-vs-overturned CLASS-A status rows, duplicate detection) are COMPUTED
-     by the script and are authoritative; the small residue of genuinely-editorial facts (banked-lever
-     names, self-overturn list) is a clearly-LABELLED "curated" section kept minimal. **Before `git
-     push`:** re-run the generator, overwrite the report, and confirm `git diff` on the report is empty
-     *except* for content the current cycle legitimately added — a report that changes when regenerated
-     was STALE, which is a **push-blocking REJECT** until reconciled. The generator itself must key
-     WITNESSED strictly on the STATUS column (`WITNESSED` or `NN/NN`) — **never** infer from the
-     description prose (a CLASS-A row whose text says "NOT WITNESSED" or "OVERTURNS ... class-A" must NOT
-     be counted; a later WITNESSED row for the same `(area,fn)` means an earlier CLASS-A was OVERTURNED),
-     and must **dedup by `(area, function)`** so a re-proposed duplicate is counted once and surfaced.
-     (Dedup sub-case: a verifier sub-agent's own novelty check must likewise grep the ledger by **function
-     name**, `grep -icE '\bFN\b' verdicts.tsv`, NOT by unit filename — the same function under a different
-     filename prefix is still a duplicate and is NOT counted.)
-   - **Gate ND — CUMULATIVE-ARTIFACT NON-DESTRUCTION / APPEND-ONLY (mandatory before every push; the
-     anti-clobber gate; observed clobber 2026-08-15 destroyed FI-7…FI-23).** Every **cumulative append-only
-     artifact** — `…-found-issues.md` (the finding ledger FI-1…FI-N), `verdicts.tsv`, `time-loop.state`, the
-     trusted-base ledger — is a **monotone log: prior rows/findings are NEVER lost, only appended-to or
-     surgically Edited.** Two mechanical rules, both hard:
-     1. **NEVER recreate a cumulative artifact with a whole-file `Write` (it OVERWRITES).** Add to it with a
-        shell append (`cat >> file`, `printf … >> file`) or a targeted `Edit` on the exact old→new hunk —
-        NEVER `Write file` on a path that already exists. If you believe the file is new, **prove it with an
-        ABSOLUTE-PATH check that is immune to `cd`** — `git ls-files --error-unmatch <path>` (exit 0 ⇒ it is
-        tracked ⇒ it EXISTS ⇒ append, do not Write), or `test -f "$PWD/<abs path>"`. **A bare `ls
-        <relative>/*glob*` AFTER a `cd` in the same compound command is a FALSE-NEGATIVE trap** — the `cd`
-        shifts the directory so the glob looks in the wrong place and reports "none", and you then Write-clobber
-        a file that was there all along (exactly the 2026-08-15 root cause: `cd linux-sec-analysis && … ls
-        linux-sec-analysis/*found-issues*` searched `linux-sec-analysis/linux-sec-analysis/…`). Use absolute
-        paths for existence checks, or `git ls-files`.
-     2. **Pre-push NON-DESTRUCTION check (push-blocking REJECT):** for every cumulative artifact this cycle
-        touched, run `git diff --stat <artifact>` (staged) and confirm it is **net-additive** — insertions
-        for this cycle's new row/finding, and deletions ONLY for a deliberate, named surgical edit of an
-        existing entry (an overturn/correction you can point at). **A large deletion count / a drop in the
-        FI-count or ledger row-count / any prior finding vanished = a CLOBBER ⇒ do NOT push. Restore the
-        artifact from git first** (`git show HEAD:<path> > <path>` or `git checkout HEAD -- <path>`), then
-        **re-apply your intended change by APPEND** and re-run the check. (Mechanical count invariants:
-        `grep -c '^## FI-' found-issues.md` never decreases across cycles; `grep -c … verdicts.tsv` monotone —
-        this is the finding-ledger analog of the monotone-coverage invariant, §0.1.) A cycle that shrank a
-        cumulative artifact and pushed anyway is the **cumulative-artifact-clobber loop-behaviour bug** — the
-        same severity class as skipping the heartbeat or recording from a mid-run artifact.
+   - **Report/ledger reconciliation (Gate R, anti-drift):** `verdicts.tsv` is the single source of truth;
+     the interim/summary report is a DERIVED view, re-derived-and-verified against the ledger EVERY cycle —
+     never hand-bump the headline `+N` while the prose sections (flagged hazards, self-overturns, areas,
+     levers, monitor-corrections) drift. Before every push, every count the report asserts must equal its
+     `grep -c` count from the ledger; a mismatch is a push-blocking REJECT. Prefer a regenerated summary
+     over a hand-edited one. **Dedup by function NAME (`grep -icE '\bFN\b' verdicts.tsv`), not by unit
+     filename** — the same function under a different filename is still a duplicate and is not counted.
+   - **Cumulative-artifact non-destruction / append-only (Gate ND, anti-clobber; observed clobber 2026-08-15).**
+     `…-found-issues.md` (FI-1…FI-N), `verdicts.tsv`, `time-loop.state`, the trusted-base ledger are MONOTONE
+     append-only logs — prior findings/rows are NEVER lost. NEVER recreate one with a whole-file `Write` (it
+     overwrites); ADD to it via `cat >>`/`printf >>`/targeted `Edit`. Check existence with `git ls-files
+     --error-unmatch <path>` or an ABSOLUTE-PATH `test -f`, NEVER a relative `ls *glob*` after a `cd` (the `cd`
+     shifts the dir → false "none" → Write-clobber; that was the exact root cause). Pre-push: `git diff --stat`
+     each touched cumulative artifact must be NET-ADDITIVE (deletions only for a named surgical overturn); a
+     drop in `grep -c '^## FI-'` / ledger row-count / any vanished prior finding ⇒ push-blocking REJECT —
+     restore from git (`git checkout HEAD -- <path>`), re-apply by APPEND, re-check.
+   - The full text of both gates (the checked-in generator script, its STATUS-column and `(area, function)`
+     dedup rules, the two non-destruction rules and the `cd`-glob false-negative trap) is in
+     `references/checkpoint-gates.md`. Read it before the first push of a session.
 6. **Terminus / pause.** If the whole in-scope goal set is PROVEN / VIOLATION-reported / FRAMA-C-bug-filed
    (§6), emit the **final report per plane** (Plane W + Plane H goals PROVEN in-situ; VIOLATIONS with
    triggers; the filed Frama-C-bug reproducers; anything OUT-OF-SCOPE-by-declaration) + the cumulative
@@ -764,32 +613,13 @@ class-C, *proposes* class+justification, never signs REVIEWED-FALSE); `time-loop
 (computes closure, assembles the kit, routes every REVIEWED-FALSE to a disjoint reviewer / the AO).
 
 **TCB-minimization is a CLOSURE condition (§0 tier 2.5) — the trusted-base appendix ships the IRREDUCIBLE
-set only.** Before terminus, `time-loop` enumerates the TCB (every trusted callee `assigns`/`ensures`, every
-Plane-H establishing-oracle ghost model, every shim/stub) and tags each REDUCIBLE (in-scope C body →
-verifiable) or IRREDUCIBLE (foundational base / out-of-scope body / real external syscall, with the reason).
-**A REDUCIBLE entry BLOCKS the terminus** — it is class-C rigor-completion (verify the body, PROVEN-away),
-not a trusted-base entry; assembling the kit with it still trusted is coherent-and-wrong (i). The kit's
-`§trusted-base/deployment appendix` lists **only the IRREDUCIBLE entries**, each named with its
-irreducibility reason (so the reader sees exactly what is assumed and *why it cannot be verified in this
-scope*). Drive TCB-reduction security-core-first (a leaf under an authorization gate before a logging stub).
-The trusted-base ledger (`…-analysis-acsl/trusted-base.md`) records, per entry: the trusted fact · REDUCIBLE
-(→ the verifying-unit, then its PROVEN status) or IRREDUCIBLE(reason) · faithfulness of the `assigns`
-(non-vacuity — a too-narrow assigns is a smuggled axiom even on an irreducible leaf).
+set only.** **A REDUCIBLE entry BLOCKS the terminus.** The enumeration, the tagging and the format of the
+trusted-base ledger (`…-analysis-acsl/trusted-base.md`) are in `references/tcb-minimization.md`.
 
-**Closure requires BOTH oracles (§1 two-oracle squeeze) — discharge-complete is NOT alarm-complete.** A
-ledger where every *generated* PO is DISCHARGED/REVIEWED-FALSE/CARRIED is only **discharge-complete** — it
-answers "every alarm I emitted is resolved." Closure additionally requires **alarm-completeness**: for every
-Tier-1 untrusted-input entry in scope, the alarm set was **emitted by Oracle B** (a WP-over-nondet-harness
-over the deployment admissible-input envelope — §1), not merely by the entry's hand-written contract. An
-in-scope entry that has **only** an Oracle-A per-contract pass and **no nondet harness** is **NOT covered** —
-it is a **class-C completeness row** (the harness is the missing, closeable lever; build it), and a class-C
-row blocks closure. The kit therefore ships `…-kit/formal-tests.tsv` (one row per entry: harness path ·
-admissible envelope · Oracle-B WP verdict · non-vacuity seed caught Y/N · UBSan corroboration) alongside the
-reviewed-alarms ledger; an entry absent from BOTH the harness table and the OUT-OF-SCOPE statement is the
-silent-completeness-gap coherent-and-wrong. (`frama-c-monitoring` builds the harnesses + runs Oracle B;
-`rmf-sl`/`ebios-sl` authors the admissible-input envelope **code-blind**, as a deployment-contract risk
-decision; `time-loop` checks every in-scope Tier-1 entry is harnessed-or-OUT-OF-SCOPE before declaring the
-ledger CLOSED.)
+**Closure requires BOTH oracles (§1 two-oracle squeeze) — discharge-complete is NOT alarm-complete.** An
+in-scope Tier-1 entry with only an Oracle-A per-contract pass and no nondet harness is a class-C
+completeness row and blocks closure; the kit ships `…-kit/formal-tests.tsv`. The full closure rule and the
+per-loop ownership of the harnesses are in `references/two-oracle-completeness.md`.
 
 Every reachable in-scope goal is **PROVEN**, a reported **VIOLATION**, or a filed **BUG IN FRAMA-C**;
 the coverage ledger is complete; Gates B/C green; monotone coverage held; code-blind barrier intact; no
@@ -806,19 +636,22 @@ that says "done" is the one where the whole in-scope goal set is Proven / Violat
 Frama-C-bug-filed.
 
 ## 7. Stabilizers engaged
-- **Anti-relabel (load-bearing):** every residue is class-tagged + evidence-bearing — class-C carries
-  a passing refutation probe, class-A carries an attempted-and-failed lever/lemma; an un-probed
-  exemption or a class-C-parked-as-class-A is a REJECT. *A principle satisfiable by relabeling is not
-  enforced.*
-- **No soft residue / no stop-and-propose (the terminus discipline):** the loop keeps driving until every
-  in-scope goal is PROVEN, a reported VIOLATION, or a filed BUG IN FRAMA-C (§6). It NEVER stops at a
-  "diminishing-returns" / "converged with carried residue" state, and it NEVER reports "done, here are the
-  next targets" — if a next target is nameable, it is driven this cycle. Budget is still ordered (findings
-  first, then the rest of the un-PROVEN surface), but "low marginal value" is never a licence to leave a
-  goal un-PROVEN-and-un-filed: park it only by PROVING it or FILING the Frama-C bug. Re-grinding a claim
-  that keeps timing out is fine ONLY as the escalation ladder toward status 3 (name the obstacle → minimal
-  reproducer → `no_ceiling_gate.py` → file) — spinning without advancing that ladder is the budget-burn to
-  avoid.
+The full text of these stabilizers is in `references/stabilizers.md`; each restates, as a relapse guard,
+a rule stated above:
+- **Anti-relabel (load-bearing)** — §3 Gate C.
+- **No soft residue / no stop-and-propose (the terminus discipline)** — §6, Gate S.
+- **SELF-PERPETUATION — THE LOOP ARMS ITS OWN HEARTBEAT; IT NEVER WAITS TO BE POKED** — Invocation /
+  activation.
+- **VERDICTS COME FROM DELIVERED REPORTS OR OWN RE-RUNS, NEVER MID-RUN ARTIFACTS** — Gate T item 6.
+- **PRE-STOP GATE-T** — §3.
+- **Value order (drive, don't menu)** — §4 step 1.
+- **No EVA / pure WP / minimal TCB**, and the other inherited invariants — §0, §1.
+- **Report/ledger reconciliation (Gate R)** and **Cumulative-artifact non-destruction (Gate ND)** — §4
+  step 5.
+- **Dedup blind-spot #4 — SCOUTING with an AREA-filtered grep misses OLD bare-name-format rows** — run
+  the hardened per-function dedup on the chosen candidate before spawning.
+
+The turn-end stabilizers stay here in full:
 - **CHAIN-WITHIN-TURN — a recorded checkpoint is NOT a pausing point (background-orchestration discipline;
   cycle-448 relapse).** When cycles run as background sub-agents, the flow is: scout → spawn verifier →
   yield (async, unavoidable) → completion-notification re-invokes you → monitor + record → **immediately
@@ -854,71 +687,6 @@ Frama-C-bug-filed.
   budget-exhaustion (`budget.remaining()` truly out), and even then it PAUSES with an interim report, it does
   not stop-and-propose. If you catch yourself narrating "this session is extraordinarily long" as a lead-in
   to yielding at a checkpoint, that is the relapse signal — scout and spawn the next cycle instead.
-- **SELF-PERPETUATION — THE LOOP ARMS ITS OWN HEARTBEAT; IT NEVER WAITS TO BE POKED (the 6-hour-idle
-  relapse, 2026-08-01).** CHAIN-WITHIN-TURN keeps the loop moving *while a turn is live*; but a turn
-  eventually ENDS (compaction, context-limit, a completed cycle, a genuine pause). If nothing is scheduled
-  to RE-INVOKE the loop when the REPL goes idle, it sits DEAD until a human happens to re-engage — the
-  autonomous campaign silently degrades into "advances one step per human poke." **The fix is a self-armed
-  heartbeat (Invocation §): `CronCreate` a recurring re-invocation (fires only while idle = restarts the
-  chain at the turn-END), VERIFIED live via `CronList` at the start of every cycle and re-armed if absent
-  (cron is session-only + 7-day-expiring).** Concrete tripwire: sensing "the turn is about to end" WITHOUT
-  a confirmed-live heartbeat this turn IS the relapse — `CronList`/arm before yielding. A live heartbeat is
-  what makes the word "autonomous" true; relying on the human's next `/time-loop` or "continue" is the
-  failure this abolishes. (Distinct from stop-and-propose, which is a *phrasing* relapse at the turn-end;
-  this is a *mechanism* relapse — even a perfectly-phrased "the loop carries forward" is a silent death if
-  no wakeup is armed to carry it.)
-- **VERDICTS COME FROM DELIVERED REPORTS OR OWN RE-RUNS, NEVER MID-RUN ARTIFACTS (verdict-provenance;
-  coherent-and-wrong j; Gate T item 6).** A CLOSED/PROVEN/CEILING verdict is recorded ONLY from (1) a verifier
-  sub-agent's **DELIVERED final report**, or (2) the coordinator's OWN independent **re-run** — NEVER inferred
-  from a partial on-disk artifact (an overlay/session file) while its verifier is still running. Front-running a
-  live run off disk residue is a **monitor-discipline break**: the observed relapse booked a class-C goal CLOSED
-  off the overlay file, and the delivered report REFUTED it (the added contract closed ZERO goals). The monitor
-  judges DELIVERED verdicts, it does not front-run them from disk. Gate T item 6 is the mechanical enforcement
-  before any stop.
-- **PRE-STOP GATE-T (mechanical terminus enforcement; §3).** Prose anti-premature-terminus (Gate S, §6, the
-  stabilizers above) proved insufficient — one campaign hit THREE premature-halt near-misses. **No
-  `ScheduleWakeup({ stop: true })` for a self-declared terminus until all six Gate-T items log PASS in
-  `time-loop.state`:** enumeration-complete (incl. encode-side + "trivial" files) · no bare class-C / no
-  CEILING-PENDING · no REDUCIBLE TCB entry · `formal-tests.tsv` exists + every Tier-1 entry harnessed-or-OUT ·
-  Gate-R reconciled · every verdict traces to a delivered report or own re-run. A stop that skipped Gate-T IS
-  the premature-terminus bug.
-- **Value order (drive, don't menu):** findings first (a VIOLATION outranks a rigor PROVEN), then the
-  remaining un-PROVEN goals by RMF risk, then diagnose-and-file the true-but-unprovable ones as Frama-C
-  bugs. This is an ordering over what to DRIVE, never a menu handed to the user.
-- **No EVA / pure WP / minimal TCB**; **admit-free audited Coq**; **faithfulness gate**; **monotone
-  coverage**; **code-blind barrier** (rmf-sl fresh sub-agent); **emergent-obligation awareness** (the
-  verifier's move-set includes cross-callee invariants threaded `requires`→`ensures` leaf-first, not
-  only local fixes); **crash-safe per-cycle checkpoint** (commit+push, rebase-before-push); **three-status
-  terminus** (every goal PROVEN / VIOLATION-reported / FRAMA-C-bug-filed — no soft residue); **human-AO
-  terminus** (R5 PENDING).
-- **Report/ledger reconciliation (Gate R, anti-drift):** `verdicts.tsv` is the single source of truth;
-  the interim/summary report is a DERIVED view, re-derived-and-verified against the ledger EVERY cycle —
-  never hand-bump the headline `+N` while the prose sections (flagged hazards, self-overturns, areas,
-  levers, monitor-corrections) drift. Before every push, every count the report asserts must equal its
-  `grep -c` count from the ledger; a mismatch is a push-blocking REJECT. Prefer a regenerated summary
-  over a hand-edited one. **Dedup by function NAME (`grep -icE '\bFN\b' verdicts.tsv`), not by unit
-  filename** — the same function under a different filename is still a duplicate and is not counted.
-- **Cumulative-artifact non-destruction / append-only (Gate ND, anti-clobber; observed clobber 2026-08-15).**
-  `…-found-issues.md` (FI-1…FI-N), `verdicts.tsv`, `time-loop.state`, the trusted-base ledger are MONOTONE
-  append-only logs — prior findings/rows are NEVER lost. NEVER recreate one with a whole-file `Write` (it
-  overwrites); ADD to it via `cat >>`/`printf >>`/targeted `Edit`. Check existence with `git ls-files
-  --error-unmatch <path>` or an ABSOLUTE-PATH `test -f`, NEVER a relative `ls *glob*` after a `cd` (the `cd`
-  shifts the dir → false "none" → Write-clobber; that was the exact root cause). Pre-push: `git diff --stat`
-  each touched cumulative artifact must be NET-ADDITIVE (deletions only for a named surgical overturn); a
-  drop in `grep -c '^## FI-'` / ledger row-count / any vanished prior finding ⇒ push-blocking REJECT —
-  restore from git (`git checkout HEAD -- <path>`), re-apply by APPEND, re-check.
-- **Dedup blind-spot #4 — SCOUTING with an AREA-filtered grep misses OLD bare-name-format rows.** When
-  picking the next target, enumerating an area's already-witnessed leaves via `awk '$(1) ~ /area/'` (col1
-  contains the area path) SILENTLY MISSES ledger rows whose col1 is a **bare function name with no area
-  prefix** (early-campaign format, e.g. `cap_inode_setxattr<TAB>VERIFIED<TAB>...`). A mature ledger mixes
-  `area/file.c fn`, `area/file.c::fn`, AND bare-`fn` rows. So an area-scan can report a function "fresh"
-  when it is already VERIFIED under a bare-name row — and you waste a spawn on a duplicate (the verifier's
-  mandatory first-step hardened dedup catches it and ABORTS, but that is a burned cycle). **RULE: before
-  spawning, run the hardened per-function dedup on the CHOSEN candidate itself —
-  `awk -F'\t' -v fn=FN '$(1) ~ ("\\<" fn "\\>"){print NR": ["$(2)"] "$(1)}' verdicts.tsv` (word-boundary match,
-  format-agnostic) — and require it to print NOTHING. The area-scan is fine for BROWSING candidates; it is
-  NOT sufficient to certify freshness. Companion to blind-spots #1 (header-comment `FN (` false-match),
-  #2 (unit-filename ≠ function), #3 (VIOLATION/FI/CLASS-A rows invisible to a keyed awk).**
 
 ## 8. Execution order
 Reconcile the base `/rmf` state → triage → sweep highest-value class-C first: the report's
@@ -935,7 +703,7 @@ enforced by the resumable `time-loop.state` deadline + a **pinned, checkpoint-dr
 `ScheduleWakeup` ENDS THE TURN, so it is the LAST action of the cycle, never the first.** The correct
 per-wake sequence is: (1) reconcile → (2) drive the cycle's work (the WP/macsl proofs, ledger, checkpoint)
 → (3) **as the final tool call**, arm the next wake:
-```
+```js
 ScheduleWakeup({
   delaySeconds: 120,                 // the 2-min heartbeat (clamped to [60,3600]); until `now > deadline`
   prompt: "/time-loop XXX N",        // the SAME invocation verbatim, so the wake re-enters this skill
@@ -997,65 +765,12 @@ not re-arming. The primitives differ:
 - **Claude Code:** `ScheduleWakeup` (arm-last, ends the turn) and `CronCreate`/`CronList` (the idle
   watchdog), as written above. Spawn with `Agent`/`Task`, read the delivered report, and stop
   background work with `TaskStop`. Entry point: `/time-loop XXX N`.
-- **OpenCode:** there is no in-session wakeup, but the loop is resumable from `time-loop.state` (§0 —
-  a fresh `/time-loop XXX N` reuses the stored start and deadline), so the heartbeat is an EXTERNAL
-  watchdog the skill owns in tests and manual sessions alike, armed once at activation and
-  re-armed if absent. It re-invokes the campaign headlessly when the state file has gone quiet.
-  Disable the shared service so wakes inherit the launcher's provider key:
-  ```bash
-  opencode service set disabled true
-  python3 bin/time-loop-watchdog.py start XXX-analysis-acsl/time-loop.state DEADLINE_EPOCH \
-      "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-analysis-acsl/time-loop.state"
-  ```
-  Each wake is a fresh `opencode run` session that re-enters this skill, reconciles from the last
-  checkpoint and drives ONE cycle (arm-last is then implicit: the watchdog IS the armed wake). At the
-  terminus or the deadline create `.time-loop-watchdog.stop`. To interrupt externally, run
-  `python3 bin/time-loop-watchdog.py stop`; it stops the live worker's process group, including an
-  active wake. `status` and `stop` find the live worker **of this directory**, not only by the
-  recorded pid: after repeated restarts the pidfile can hold a dead pid while the worker still runs,
-  and a second campaign (or a concurrent test shard) on the same host has a worker of its own. The
-  match is by the `/proc` command line, scoped by the worker's working directory (by the command
-  line alone when that directory is unreadable — a container worker seen from the host). `start`
-  still uses the pidfile with process-start identity and locks it to prevent duplicate watchdogs,
-  removing the stop flag only for an unexpired deadline.
-  **It fails loudly.** A wake that exits under `--min-runtime` (60 s), prints a session-fatal
-  `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the re-firing,
-  writes `.time-loop-watchdog.alert` and says so in `status` — 55 h of one 96 h budget were lost to
-  a watchdog that re-fired every 8 minutes into a provider error and told nobody. Pass
-  `--expect-model <model>` when the campaign does not run the default local model, and
-  `--no-fail-fast` only to downgrade all three to warnings.
-  **Its cadence tracks the session lifetime.** After a short wake it re-arms a shorter window
-  (`--short-idle`, default 300 s) so the next collection is minutes away, and after a healthy long
-  run it keeps the longer `--idle` (default 600 s); `--min-runtime` stays the floor. The worker
-  records the cadence it is running at as a `watchdog:` line of the state file
-  (`--interval <i> --idle <idle>, pid <pid>`).
-  Verify the watchdog at the start of every cycle: a live process is not enough on its own — check
-  the state file is being refreshed and, if the watchdog died (container restart), re-arm it.
-  Entry point: `/time-loop XXX N`. Verifier spawn/report read-back and background stop are
-  not yet verified: **run the verifier inline**, a known weakening of the delegation barrier,
-  rather than calling unavailable Claude tools. Keep the risk study code-blind: if no fresh
-  isolated study actor can be created, require an independently prepared report before reading
-  source. Stop tool processes by their recorded PID. Never use name-based process killing.
-- **Copilot (supervised only):** Entry point: `/time-loop XXX N` typed in the CLI, which loads
-  this skill with the arguments in its brackets ("Invocation and arguments" above). Do not stop to
-  ask which harness mode to use: state once that the session has no self-firing heartbeat, then
-  start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated on
-  the spike in `design/choose-harness.md` of the generator repository), so chain cycles within the
-  turn for as long as the session runs. At the end of every cycle, checkpoint and commit so that
-  the human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
-  assume Claude primitives exist. Delegation is unverified: **run the verifier inline**, a known
-  weakening of the delegation barrier. Keep the study code-blind: if no fresh isolated study actor
-  can be created, require an independently prepared report before reading source. Stop tool
-  processes by their recorded PID, never by name.
-- **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the cycle's
-  LAST action, plus a recurring `CronExpression` idle watchdog checked at the start of every cycle via
-  `manage_task` `Action="list"` and re-armed if absent). Stop at the terminus or deadline by cancelling
-  active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with `invoke_subagent`, read
-  its delivered `send_message` report, and stop subagents with `manage_subagents` (`Action="kill"` /
-  `"kill_all"`). Entry point: `/time-loop XXX N` (expands `.agents/skills/time-loop/SKILL.md`;
-  see "Invocation and arguments" above). Short idle wakes and subagent return were verified in
-  the spike (`agy 1.5.31`); multi-hour compaction survival is pending Level 3 campaign
-  verification.
+- **OpenCode, GitHub Copilot CLI, Google Antigravity CLI (`agy`):** the primitives — OpenCode's external
+  `opencode run` watchdog (`bin/time-loop-watchdog.py`, which fails loudly: pass `--expect-model <model>`
+  when the campaign does not run the default local model), Copilot's supervised mode, Antigravity's
+  `schedule` / `manage_task` / `invoke_subagent` — are in `references/harness-primitives.md`. Read it at
+  activation on any of these harnesses. On OpenCode and Copilot delegation is unverified: **run the
+  verifier inline**, a known weakening of the delegation barrier.
 
 **`--dir=<subdir>` — focus an EXISTING campaign on a subdirectory (a scope filter, not a new campaign).**
 When present, `XXX` still names the existing campaign — its `XXX-analysis-rmf-report.md`, onboarding,
@@ -1072,32 +787,11 @@ DRIVE** (Plane-W memory-safety, plus any Plane-H gate the whole-file privilege-o
 it is NOT forwarded to `/rmf` (the whole build still onboards — the filter acts on which units the loop's
 cycles target). Value order and gates are unchanged, just computed over the narrowed surface.
 
-**ONBOARDING SOUNDNESS — the preprocessing context is REAL or you STOP; NEVER hand-synthesize it.** A
-unit is verifiable only under its REAL compilation context: the actual `-I` include paths, `-D` defines,
-force-includes, and — critically — the **real headers that define its structs / unions / enums / macros /
-`__packed` layouts**. When a unit depends on a header or module that is NOT in an existing build (e.g. a
-`--dir` file whose subsystem was never onboarded, or an external module the build pulls in — MCUboot's
-`bootutil`, a west module, a vendor HAL), there are **exactly TWO options**:
-1. **Produce a REAL build that compiles it.** Explore the **WHOLE source hierarchy** under the target
-   (`./XXX/` — its Kconfig fragments, `west.yml` / module manifests, `CMakeLists.txt`, `modules/`,
-   submodules, and the dependency's own tree) to find or enable the config that pulls the dependency and
-   compiles the unit; take the `-cpp-extra-args` from **that real `compile_commands.json` entry**. This is
-   `frama-c-launch`'s job — drive it, do not shortcut it.
-2. **STOP and report the onboarding blocker honestly** — record it as a **class-A onboarding wall** (the
-   module/headers are genuinely absent and cannot be built here) routed to `frama-c-launch`, and pause the
-   loop. An un-onboardable unit is NOT a terminus and NOT a residue to fake past.
-
-**NEVER hand-synthesize the missing header, nor "faithful-looking" stub structs / enum values / macro
-constants / packed type definitions.** At the precision WP's byte-level memory model needs, a hand-written
-struct or enum (a wrong field offset, a wrong size, a wrong `__packed`/alignment, a wrong endian or magic
-constant) is **silently WRONG**: it yields an UNSOUND or VACUOUS proof about a *fabricated* data layout,
-not the shipped one — and the faithfulness gate (`strip(//@)==pristine`) **cannot catch it**, because the
-defect lives in the *harness/headers*, not the annotated overlay. Fabricating the data-layout context is
-the onboarding analog of a smuggled axiom, and is a hard REJECT. (This is DISTINCT from — and does not
-forbid — a faithful `assigns`/`ensures` **contract on an external FUNCTION** whose *body* is the
-out-of-scope trusted boundary: that remains the legitimate TCB pattern, but the types that contract ranges
-over must still come from the REAL headers. The rule bans fabricating the *type / data-layout context*,
-never contracting an external function's behavior over real types.)
+**ONBOARDING SOUNDNESS — the preprocessing context is REAL or you STOP; NEVER hand-synthesize it.** When a
+unit depends on a header or module that is NOT in an existing build, there are exactly two options: produce
+a REAL build that compiles it, or STOP and report the onboarding blocker as a class-A onboarding wall.
+Hand-written stub structs, enum values, macro constants or packed layouts are a hard REJECT. Read
+`references/onboarding-soundness.md` before onboarding such a unit.
 
 **On every `/time-loop XXX N` (re-)invocation, CONTINUE — do not stop-and-propose.** Reconcile state,
 pick the highest-value goal that is not yet PROVEN / VIOLATION-reported / FRAMA-C-bug-filed, and drive it.
@@ -1106,19 +800,9 @@ the loop's behavior: if you can name the target you must drive it (§0, §6, Gat
 the whole in-scope goal set is in one of the three statuses.
 
 **SELF-PERPETUATION IS MANDATORY AND GATED — the loop keeps ITSELF alive; it NEVER waits for the human to
-re-invoke it (the 6-hour-idle relapse, 2026-08-01).** The **FIRST action on activation** is to ARM a
-self-re-invoking heartbeat — `CronCreate` a recurring re-invocation of this loop (or `ScheduleWakeup` in a
-`/loop` session; on OpenCode, the external `opencode run` watchdog of "Primitives on each harness"
-above) — and to **VERIFY it is live
-(`CronList`) at the start of every cycle**, re-arming if absent. A turn that ENDS (checkpoint, compaction,
-context-limit, or a completed cycle) while **no heartbeat job is armed** is a **SILENT DEATH**: the loop
-sits idle until a human happens to re-engage — which is exactly the failure this gate abolishes.
-**Concrete tripwire:** if you catch yourself finishing a cycle report — or sensing the turn/context is
-about to end — WITHOUT having confirmed a live heartbeat this turn, that IS the relapse; run `CronList`
-(or re-arm the `ScheduleWakeup`) and arm/re-arm BEFORE the turn ends. The heartbeat is the mechanism
-that makes "autonomous N-hour campaign" true; without it the loop is merely "advances one step each time a
-human pokes it." Activating an N-hour autonomous campaign is a deliberate, resource-significant step —
-arrange the schedule explicitly AND keep it armed until the deadline, then let each wake run steps 0–6.
+re-invoke it (the 6-hour-idle relapse, 2026-08-01).** Arm the heartbeat on activation and verify it at the
+start of every cycle, as the heartbeat bullet above says; the full gate and its tripwire are in
+`references/stabilizers.md`.
 Inherited from the `/rmf` campaign: **pure WP, NO EVA; `XXX/` pristine; R5/Authorize PENDING (human AO).**
 
 ## Pairs with
@@ -1128,3 +812,23 @@ command (`config/commands/rmf.md` or `config/commands/fips.md`, per the driver t
 `frama-c-launch`, `frama-c-monitoring`/`framac-sl`, `sl-monitoring-sl` (the meta-pattern this
 instantiates), `bin/crosswalk-gen.sh` + `bin/ledger-ratchet.sh` (the ledger/coverage gates), the
 `never-use-eva` rule, `bugs-to-report/wp-bitwise-smt-incompleteness/` (the canonical class-A residue).
+
+## Reference files
+- `references/cc-cycle.md` — read first under `driver: cc`; where it differs from this file, it wins.
+- `references/coherent-and-wrong.md` — the full definitions of coherent-and-wrong (a)–(j), with their
+  discriminators and observed relapses; read when a cycle's claim may match one of them.
+- `references/two-oracle-completeness.md` — Oracle B: the nondet-harness recipe, the VACUOUS-HARNESS TRAP
+  and its EVIDENCE GATE, NON-VACUITY MASKING, and the both-oracles closure rule; read before writing or
+  judging a harness and before declaring the ledger CLOSED.
+- `references/gate-t-checklist.md` — the six Gate-T items in full; read before every true-terminus stop.
+- `references/tcb-minimization.md` — REDUCIBLE vs IRREDUCIBLE trusted-base entries, the self-generating
+  reduction sweep and the trusted-base ledger format; read once class-C work is exhausted and before
+  assembling the kit.
+- `references/checkpoint-gates.md` — the full Gate R (report regenerated from `verdicts.tsv`) and Gate ND
+  (append-only cumulative artifacts); read before the first push of a session.
+- `references/stabilizers.md` — the §7 stabilizers not kept in full in §7, and the self-perpetuation gate;
+  read when recording a verdict, picking a target, or ending a turn.
+- `references/harness-primitives.md` — the OpenCode watchdog, Copilot's supervised mode and the Antigravity
+  primitives; read at activation on any harness other than Claude Code.
+- `references/onboarding-soundness.md` — the two allowed options when a unit's headers are not in an
+  existing build, and the ban on hand-synthesized headers; read before onboarding such a unit.

@@ -1,7 +1,7 @@
 ---
 name: cleanroom-sl
 description: >-
-  Run steps 1 and 2 of the Three-Step Cleanroom Methodology (English extraction of a C code base, then a code-blind Lean 4 model written from the outline and the architectural intent only), only in a project generated with `--driver cc`. It specifies the outline PREFIX-fun.json, the architectural intent PREFIX-architecture.md, the Lake project PREFIX-formal/ with its contracts, grades, idealizations and audit, the gates of step 2, and the barrier that keeps the author of the model from ever seeing the C: code-blind actors are headless sessions started by bin/cc-actor.sh, never sub-agents, and every input crosses the barrier only with a recorded approval. Use it when /cc runs its phases extract and model, when a model change is ruled MODEL-INPUT, or when asked to write, screen or audit the outline, the intent or the formal model of a cc campaign.
+  Run steps 1 and 2 of the Three-Step Cleanroom Methodology (English extraction of a C code base, then a code-blind Lean 4 model written from the outline and the architectural intent only), only in a project generated with `--driver cc`. It specifies the outline PREFIX-fun.json, the architectural intent PREFIX-architecture.md, the Lake project PREFIX-formal/ with its contracts, grades, idealizations and audit, the gates of step 2, and the barrier that keeps the author of the model from ever seeing the C: code-blind actors are headless sessions started by bin/cc-actor.sh, never sub-agents, and every input crosses the barrier only with a recorded approval. Use it when /cc runs its phases extract and model, when a model change is ruled MODEL-INPUT, or when asked to write, screen or audit the outline, the intent or the formal model of a cc campaign ("start a code-blind actor", "review the architecture", "why is the run at BARRIER-HOLD", "promote the model").
 ---
 
 # cleanroom-sl — the outline, the intent and the code-blind model
@@ -11,6 +11,11 @@ WP) is `model-acsl-monitoring`; the evaluation is `cc7-sl`. `/cc` runs this
 skill in its phases `extract` (step 1) and `model` (step 2);
 `config/commands/cc.md` gives the order, the reuse decisions and the end
 states.
+
+`PREFIX` and `DIR` are the placeholders of `/cc`: the artifact prefix and
+the source directory. Every file lives at the project root, never in `DIR/`.
+
+## Rules that hold in every phase
 
 The value of the model comes from one barrier: **the author of the model
 never sees the code**, so the model cannot restate a bug as if it were the
@@ -33,9 +38,6 @@ a Fable-class model (`CC_REVIEW_MODEL`, default `claude-fable-5-2`) that
 compares the text with its sources. The review is encouraged, not
 required, and it approves nothing (`references/barrier.md`, *The intent
 review*).
-
-`PREFIX` and `DIR` are the placeholders of `/cc`: the artifact prefix and
-the source directory. Every file lives at the project root, never in `DIR/`.
 
 ## 1. Step 1 — English Extraction (code visible, no math)
 
@@ -61,7 +63,7 @@ source states a security intent, section 6 holds `Not stated in the
 documentation.` and the run holds: a human supplies documentation or writes
 the page.
 
-The gate of step 1 is `bin/cc-lint.sh --barrier PREFIX`: rules C-B0 to C-B7
+**The gate of step 1** is `bin/cc-lint.sh --barrier PREFIX`: rules C-B0 to C-B7
 (`references/barrier.md`). Step 2 does not start unless it exits 0, and it
 exits 0 only for an architecture a person approved: while the `human:` row
 is missing the gate prints it as a `ROW` line, with the intent reviews of
@@ -147,7 +149,7 @@ works in the project and is handed its instruction files and git status. It
 is a headless session started, watched and collected by the launcher, and by
 no other way:
 
-```
+```text
 bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] [--systems]
 bin/cc-actor.sh status ACTOR PREFIX [--wait SECONDS]
 bin/cc-actor.sh collect ACTOR PREFIX
@@ -176,13 +178,17 @@ and in the second case runs the transaction on candidates described in
 `MODEL-INPUT`; an unclear case is `CODE-DIFFERS`. The specification is never
 bent toward the code.
 
-## 5. References
+## 5. Reference files
 
-| File | Content |
-|---|---|
-| `references/barrier.md` | the barrier policy: the rule, admissible sources, the launcher, breaches, holds, actors, promotion, model changes, the record; rules C-B0 to C-B7 |
-| `references/outline-format.md` | the outline and the screener's answer; rules C-O0 to C-O5 |
-| `references/architecture-outline.md` | the six sections of the intent; rules C-B1 and C-B2 |
-| `references/model-authoring.md` | the Lake project, grades, idealizations, axioms, the auditor's body, `AUDIT.md` |
-| `references/model-authoring-rocq.md` | the same for a Rocq model: `_RocqProject`, `theories/`, the two `Require` forms, grades by keyword, no allowed axiom, the four logical axioms as idealizations |
-| `references/prompts/<role>.md` | the four prompts of the code-blind roles; `{{STAGE}}` is their only placeholder. `model-author-rocq.md` and `model-auditor-rocq.md` are the prompts of the two model roles of a Rocq project |
+| File | Consult when | Content |
+|---|---|---|
+| `references/barrier.md` | launching or collecting an actor, a breach or hold, a promotion, a model change, a barrier-file row | the barrier policy: the rule, admissible sources, the launcher, breaches, holds, actors, promotion, model changes, the record; rules C-B0 to C-B7 |
+| `references/outline-format.md` | writing, linting or screening the outline | the outline and the screener's answer; rules C-O0 to C-O5 |
+| `references/architecture-outline.md` | writing or reviewing the architectural intent | the six sections of the intent; rules C-B1 and C-B2 |
+| `references/model-authoring.md` | building, grading or auditing a Lean model | the Lake project, grades, idealizations, axioms, the auditor's body, `AUDIT.md` |
+| `references/model-authoring-rocq.md` | the project's `model_language` is `rocq` | the same for a Rocq model: `_RocqProject`, `theories/`, the two `Require` forms, grades by keyword, no allowed axiom, the four logical axioms as idealizations |
+| `references/prompts/<role>.md` | checking what a code-blind role is told | the four prompts of the code-blind roles; `{{STAGE}}` is their only placeholder. `model-author-rocq.md` and `model-auditor-rocq.md` are the prompts of the two model roles of a Rocq project |
+
+The `getting-better/` notes are dated field reports on the launcher
+(`bin/cc-actor.sh`) under OpenCode; read them when a code-blind session
+breaches, changes its stage or dies before producing its product.

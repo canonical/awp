@@ -9,7 +9,9 @@ description: >-
   ledgers beside verdicts.tsv in PREFIX-acsl/: catalogue.tsv (one row per targeted property) and
   tcb.tsv (the trusted base), receives the gap documents the CC evaluation addresses to it, and is
   DONE only when bin/cc-lint.sh --overlay, bin/cc-baseline-verify.sh and bin/framac-identity.sh all
-  exit 0 and no open gap is addressed to it. Run by phase 3 of /cc and stage 1 of /time-loop.
+  exit 0 and no open gap is addressed to it. Run by phase 3 of /cc and stage 1 of /time-loop. Use
+  it to run or resume step 3 (enforce), work the `OPEN` catalogue rows, or act on a gap document
+  addressed to `model-acsl-monitoring`.
 ---
 
 # model-acsl-monitoring — the code base against the model
@@ -47,8 +49,8 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
    (`config/skills/cleanroom-sl/references/barrier.md`), and the rows the new model needs are added
    before any proof work resumes.
 3. **Run the checks every cycle, and repair first.** `bin/cc-lint.sh --state PREFIX` must print
-   `profile: consistent` and `overlay: PREFIX-acsl consistent`; `bin/cc-lint.sh --overlay
-   PREFIX-acsl --model PREFIX-formal` gives the lines. A `FAIL C-V5 catalogue T<n>: OPEN` line is
+   `profile: consistent` and `overlay: PREFIX-acsl consistent`;
+   `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` gives the lines. A `FAIL C-V5 catalogue T<n>: OPEN` line is
    unfinished work. **Any other `FAIL` line, and any `INCONSISTENT` line of `--state`, is repaired
    before other work of the cycle**: a missing row is written, a stale one re-pointed or removed
    by the promotion procedure, a `toe.json` key set. "Only C-V5 fails" is the one acceptable
@@ -86,9 +88,10 @@ the canary's placeholder cases with the TOE's own; both are run before a unit cl
 
 ## Every cycle
 
-0. **The records.** `bin/cc-lint.sh --state PREFIX` and `bin/cc-lint.sh --overlay PREFIX-acsl
-   --model PREFIX-formal`: an `INCONSISTENT` line, or a `FAIL` line other than `C-V5 catalogue
-   T<n>: OPEN`, is repaired now (*The record of enforcement*, duty 3).
+0. **The records.** `bin/cc-lint.sh --state PREFIX` and
+   `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal`: an `INCONSISTENT` line, or a
+   `FAIL` line other than `C-V5 catalogue T<n>: OPEN`, is repaired now (*The record of
+   enforcement*, duty 3).
 1. **Tool identity.** `bin/framac-identity.sh` exits 0, or the cycle stops: a mismatch means the
    Frama-C on `PATH` is not the patched one this project's records cite. Its line is the
    `tool_identity` of `toe.json`; when it changed (new patches), paste the new line there and in
@@ -127,3 +130,16 @@ particular no catalogue row is `OPEN`), `bin/cc-baseline-verify.sh PREFIX` exits
 `bin/framac-identity.sh` exits 0, and no open gap document is addressed to this loop.
 `LOOP-DISCHARGEABLE` rows of `tcb.tsv` do not block DONE, and DONE does not end a `/time-loop`
 campaign: the evaluation follows, and stage 3 may send work back.
+
+## Reference files
+
+- `references/overlay-ledgers.md` — the formats of `catalogue.tsv`, `tcb.tsv` and `verdicts.tsv`
+  (columns, status words, *What must have a row*), the rules C-V0 to C-V8 of
+  `bin/cc-lint.sh --overlay`, DONE, what `bin/cc-baseline-verify.sh` takes for a patch, and what
+  the two per-TOE scripts must do. Consult it when writing or updating a ledger row, reading a
+  `FAIL` line of the overlay lint, or adapting the scripts in the Phase-0 audit.
+- `references/scripts/phi-canary.py` — template of the Gate Φ mechanical half (`check`, rules P1 to
+  P4) and its canary (`make`, `score`); copy it into `PREFIX-acsl/scripts/` in the Phase-0 audit
+  and replace its placeholder `CASES`.
+- `references/scripts/tcb-check.py` — template of the trusted-base check (rules T0 to T4) of
+  `tcb.tsv` against the overlay; copied into `PREFIX-acsl/scripts/` with the canary.

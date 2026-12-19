@@ -1,7 +1,7 @@
 ---
 name: rmf-sl
 description: >-
-  Author a code-blind NIST RMF risk assessment for C or Rust verification. Use SP 800-37, SP 800-30, SP 800-53 and FIPS 199 as authority; validate with rmf-lint and feed ranked risks to verification without exposing the study actor to source code.
+  Author a code-blind NIST RMF risk assessment for C or Rust verification. Use SP 800-37, SP 800-30, SP 800-53 and FIPS 199 as authority; validate with rmf-lint and feed ranked risks to verification without exposing the study actor to source code. Use when asked to "run an RMF risk study", "write the rmf-report", run the `/rmf` risk step, author or audit sections R1-R5, re-author an assessment after new threat intel or a categorization change, or produce the code-blind risk ranking that frama-c-launch or creusot-monitoring consumes.
 ---
 
 # rmf-sl — author a NIST RMF risk assessment as a code-disjoint squeeze loop
@@ -25,6 +25,7 @@ trustworthy-by-construction. It is the faithful sibling of `ebios-sl` (EBIOS W1-
 grounded in the (U,L) theory of `sl-internal`, audited with `sl-auditor`.**
 
 ## When to run this loop — high-stakes / repeated risk studies, NOT every assessment
+
 The squeeze is assurance machinery for the *risk study*, not a substitute for the method. Its cost
 (author ⊥ reviewer ⊥ AO + the linter) is justified when a **plausible-but-wrong study is expensive** —
 and it is when the study **drives formal verification across many codebases**: a coverage gap or an
@@ -32,6 +33,7 @@ endogenous ranking silently mis-aims the whole downstream campaign. For a one-of
 assessment, run the NIST process directly. Reach for `rmf-sl` deliberately.
 
 ## 0. Deliverable & correctness
+
 - **Deliverable:** a NIST RMF risk assessment for a target system, **authored independently of the
   implementation**. For the verification-feeding use it produces **R1-R5** (the crosswalk table in §1):
   R1 Prepare & Categorize; R2 threat sources & events; R3 vulnerabilities & predisposing conditions;
@@ -53,6 +55,7 @@ assessment, run the NIST process directly. Reach for `rmf-sl` deliberately.
   that would void RMF as an exogenous bound for `frama-c-launch`.
 
 ## 1. Bounds
+
 - **Upper bound `U`:** NIST RMF **doctrine** — 800-30 (threat sources -> threat events ->
   vulnerabilities/predisposing conditions -> likelihood -> impact -> risk), 800-37 (the 7-step
   lifecycle, FIPS-199 Low/Mod/High categorization, ATO governance), 800-53 (the control catalog) —
@@ -95,6 +98,7 @@ coordinator Gate A + the AO terminus; mis-framed scope -> Gate A; malformed chai
 the linter.
 
 ## 3. Gates
+
 - **Gate A — editorial.** Coordinator judges framing + report against doctrine + mission: right RMF
   steps for the goal; object/scope correct; scales applied but the **Lo/Mod/Hi + L1..L4 + ADV/ACC/ENV**
   structure kept; **agile volume** (≈5-10 information assets, 3-6 threat sources, 1-3 risk scenarios
@@ -110,6 +114,7 @@ the linter.
   **endogeneity flag** — content traceable to code-reading => discount and re-author code-blind.
 
 ## 4. Loop steps (per study)
+
 1. **Coordinator** frames: object + goal -> RMF step subset + barriers (author ⊥ code) + the volume
    budget + the requirement that R2 cover ADV/ACC/ENV.
 2. **Assessment author** drafts R1 `@ DRAFT` from the mission/threat model only -> **Gate A**; then R2
@@ -129,15 +134,16 @@ the linter.
 8. **Handoff:** approved R1-R5 -> the launch loop consumes them (`frama-c-launch`: the
    `rmf-crosswalk.md` ranking; `creusot-monitoring`: the Phase-0 value/risk ranking and scope map);
    later the monitoring loop's verdicts -> the **Monitor** step (its §8e-style feedback), the AO
+   re-adjudicates ongoing authorization — closing the cycle between disjoint loops.
    - **`--linux` / `--full-tu` (spec: repo-root `linux-analysis.md`).** Accepted on the `/rmf`
      invocation when the target is Linux kernel code. They do **not** affect the code-blind risk
      study (R1–R4 stay barriered; at most set `system-type=linux-kernel` for the threat model).
      They are **forwarded to the `frama-c-launch` handoff** as onboarding profile `linux`, which
      registers the `linux/linux-acsl/` modeled-runtime overlay via `onboard-linux.sh`.
      `--full-tu` engages the gated kernel-TU parse layer (loud-fail; harness mode is the default).
-   re-adjudicates ongoing authorization — closing the cycle between disjoint loops.
 
 ## 4b. Re-authoring an existing assessment (event-driven; the contaminated-context rule)
+
 A re-author is worthwhile **only on a real trigger** — otherwise it reproduces the report (a flat
 no-delta cycle; don't). The triggers:
 - **Control-baseline / categorization change** — e.g. the system impact level is re-categorized
@@ -162,8 +168,8 @@ delegation boundary IS the physical barrier** (the same principle `frama-c-launc
 provers; the same `sl-monitoring-sl` rule that the observed loop runs one delegation level deeper).
 
 **Endogeneity nuance — don't over-sanitize scope/control language.** A 800-53 control ID (`SI-7`,
-`AC-6`) or a build-config token (`CONFIG_PIPES`) is legitimate *scope/baseline/control* language in R1
-/R5, **not** a code artifact; the `bin/rmf-lint.sh` endogeneity tripwire correctly passes it (C8 flags
+`AC-6`) or a build-config token (`CONFIG_PIPES`) is legitimate *scope/baseline/control* language in
+R1/R5, **not** a code artifact; the `bin/rmf-lint.sh` endogeneity tripwire correctly passes it (C8 flags
 source artifacts of either language — C: `.c`/`.h`/`.cpp`/`.cc`/`#include`/`#define`/`0x...`/`::`/`->`;
 Rust: `.rs`, `fn name(`, `impl X`, `unsafe {`, `#[attr]`, `&mut`, `Vec<`/`Option<`/..., `macro!(`,
 `.unwrap()` — not control or config tokens; and R5 is not scanned at all). What stays banned in R1-R4:
@@ -171,6 +177,7 @@ translation-unit, module or crate-path names, function names, ACSL or Pearlite, 
 prose use the unicode arrow `→` or "then", never `->`.
 
 ## 5. Executable oracle setup
+
 - **`bin/rmf-lint.sh REPORT.md`** (project root; installed for both C and Rust projects) — the
   mechanical `L`. Parses a report written to the
   **pinned format contract** (`references/report-format.md`) and checks the §1 invariants + the
@@ -184,6 +191,7 @@ prose use the unicode arrow `→` or "then", never `->`.
   `DEPENDENCY: human reviewer`, never faked.
 
 ## 6. Done criteria
+
 `bin/rmf-lint.sh` green (Gate B) + reviewer completeness/realism PASS with no open carve-outs (Gate C) +
 endogeneity flag clear + all three origins covered + RMF steps appropriate to goal + agile volume
 respected + capitalized heuristics Gate-S'd, **and the Authorizing Official signs** (human terminus,
@@ -191,6 +199,7 @@ the 800-37 Authorize step). **MACHINE-DONE** = linter+coverage; **DONE** = AO si
 PENDING until then). No self-report ends the study.
 
 ## 7. Stabilizers engaged
+
 - **Endogenous `U` / unpinned reality** -> *the* one: author physically barriered from the code;
   Gate-B endogeneity tripwire; the reviewer's anchoring tell.
 - **Self-judging** -> author ⊥ reviewer ⊥ AO, physical barriers.
@@ -205,6 +214,7 @@ PENDING until then). No self-report ends the study.
   requirement.
 
 ## 8. Execution order & topology
+
 - **Pilot** `bin/rmf-lint.sh` on a known-good report first.
 - Run `rmf-sl` as a **code-disjoint PEER that precedes the launch loop** (`frama-c-launch`, or
   `creusot-launch` / `creusot-monitoring` for Rust) — *not* a child of it. Orchestration: a thin top
@@ -219,7 +229,7 @@ PENDING until then). No self-report ends the study.
   step as control-effectiveness evidence + POA&M updates, emitted as `PREFIX-monitor-feedback-NN.md`;
   the AO re-adjudicates ongoing authorization; that feeds the **next `rmf-sl` cycle**:
 
-  ```
+  ```text
   rmf-sl (code-blind: R1-R5, R5 Authorize PENDING)
      |  exogenous risk bound + STRIDE->800-53->property crosswalk
      v
@@ -249,6 +259,7 @@ PENDING until then). No self-report ends the study.
   exogenous; a packet carrying code/proof content is the cycle's endogeneity breach.
 
 ## 9. Compliance check
+
 - **C1 Disjointness:** ✓ four `(U,L)` pairs; no actor relieves its own bound; **all content actors
   share the code barrier** (the exogeneity invariant). Sound only if the barriers are physical
   (author/reviewer contexts hold mission+threat model, never the source).
@@ -260,25 +271,8 @@ PENDING until then). No self-report ends the study.
 - **C4 Gate-defined done:** ✓ linter + reviewer + origin-coverage + endogeneity-clear + AO sign-off;
   no self-report.
 
-## Reference files
-- The **NIST corpus** — the RMF method content: `nist/800-30.txt` (assessment mechanics), `nist/
-  800-37.txt` (the 7-step lifecycle / ATO governance), `nist/800-53.txt` (control catalog), `nist/
-  sp-800-stride-link.txt` (STRIDE->800-53-family map), `nist/README.txt` (the EBIOS↔NIST crosswalk).
-  This loop is the *squeeze* around them, the way `ebios-sl` defers method to `ebios-risk-manager`.
-- `references/report-format.md` — the **pinned** report-format tag convention (the linter's contract +
-  the author's spec; one source of truth).
-- `bin/rmf-lint.sh` (project root, C and Rust projects alike) — the mechanical `L` (structure +
-  coverage + endogeneity linter), parses the pinned format.
-- Downstream consumer, C: `../frama-c-launch/SKILL.md` + `../frama-c-launch/templates/rmf-crosswalk.md`
-  (the report becomes the ranking `U`) and `../frama-c-launch/references/rmf-feedback.md` (verdicts ->
-  the Monitor step, the cycle's downstream half).
-- Downstream consumer, Rust: `../creusot-monitoring/SKILL.md` Phase 0 (the report's risk levels
-  refine the value/risk ranking and the scope map; no crosswalk template yet).
-- Methodology: **`sl-builder`** (design the loop), **`sl-monitoring-sl`** (monitor + the endogenous-`U`
-  discipline), **`sl-internal`** (the (U,L) theory), **`sl-auditor`** (the Gate-S disjoint audit).
-- Sibling: `../ebios-sl/SKILL.md` — the EBIOS RM twin (W1-W5); `rmf-sl` mirrors it 1:1, NIST-instantiated.
-
 ## The STRIDE -> 800-53 -> verification-property table (drives frama-c-monitoring)
+
 Each discovered STRIDE threat maps to a control family and a verification property the monitoring loop
 can discharge (the engine that makes the report drive `frama-c-monitoring`):
 
@@ -297,6 +291,7 @@ Spoofing/Repudiation are typically BLOCKED (crypto/audit) -> recorded residual (
 non-formal treatment — same discipline as EBIOS BLOCKED.
 
 ### The EoP / integrity rows are SYSTEM-level — macsl is imperative, and each scenario is a UNIVERSAL
+
 The authorization/integrity rows (EoP → AC-6; Tampering-as-invariant) are **not** memory-safety. They are
 **system-level properties** — universals over *all* attack vectors ("privilege, once dropped, is
 unrecoverable **by any means**"; "the confinement cannot be escaped **by any path**") — which per-function
@@ -321,6 +316,7 @@ such a scenario has **not** verified the risk it named. This has two consequence
 partials into findings. See `the-snap-story.md`, `recover-root.md`, `ghost-fiat-pattern.md`.*
 
 ## ASSUMPTIONS & open questions
+
 - **Report format: PINNED** in `references/report-format.md` (the stable tag set + locality/chaining
   rules + scales — the linter's contract and the author's spec). No longer an open question.
 - **OPEN — reviewer gold:** is there an external attack catalog (MITRE ATT&CK / 800-53 baselines /
@@ -331,3 +327,29 @@ partials into findings. See `the-snap-story.md`, `recover-root.md`, `ghost-fiat-
   non-formal treatment as residual (`RR#`), the same as BLOCKED STRIDE classes.
 - **OPEN — reviewer is agent or human:** the AO is human (terminus); the reviewer may be a disjoint
   agent (ideally a different provider family).
+
+## Reference files
+
+- The **NIST corpus** — the RMF method content: `nist/800-30.txt` (assessment mechanics),
+  `nist/800-37.txt` (the 7-step lifecycle / ATO governance), `nist/800-53.txt` (control catalog),
+  `nist/sp-800-stride-link.txt` (STRIDE->800-53-family map), `nist/README.txt` (the EBIOS↔NIST
+  crosswalk).
+  This loop is the *squeeze* around them, the way `ebios-sl` defers method to `ebios-risk-manager`.
+- `references/report-format.md` — the **pinned** report-format tag convention (the linter's contract +
+  the author's spec; one source of truth). Consult it whenever writing or linting a report.
+- `references/stride-families.md` — the code-blind STRIDE feared-event families (WS1/WS3/WS4/WS6/WS7)
+  with their 800-30 origin and macsl `\context(...)`; consult when enumerating R2 threat sources/events.
+- `references/attack-mapping.md` — the feared-event -> MITRE ATT&CK technique and -> 800-53 control
+  family taxonomy; consult when binding `CTL#` controls in R5 or giving the reviewer an external catalog.
+- `references/crosswalk-format.md` — thin pointer to the canonical crosswalk schema plus the RMF tag
+  bindings; consult at the handoff, when the report is joined to verification in the crosswalk.
+- `bin/rmf-lint.sh` (project root, C and Rust projects alike) — the mechanical `L` (structure +
+  coverage + endogeneity linter), parses the pinned format.
+- Downstream consumer, C: `../frama-c-launch/SKILL.md` + `../frama-c-launch/templates/rmf-crosswalk.md`
+  (the report becomes the ranking `U`) and `../frama-c-launch/references/rmf-feedback.md` (verdicts ->
+  the Monitor step, the cycle's downstream half).
+- Downstream consumer, Rust: `../creusot-monitoring/SKILL.md` Phase 0 (the report's risk levels
+  refine the value/risk ranking and the scope map; no crosswalk template yet).
+- Methodology: **`sl-builder`** (design the loop), **`sl-monitoring-sl`** (monitor + the endogenous-`U`
+  discipline), **`sl-internal`** (the (U,L) theory), **`sl-auditor`** (the Gate-S disjoint audit).
+- Sibling: `../ebios-sl/SKILL.md` — the EBIOS RM twin (W1-W5); `rmf-sl` mirrors it 1:1, NIST-instantiated.

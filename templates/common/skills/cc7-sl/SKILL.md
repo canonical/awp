@@ -10,7 +10,8 @@ description: >-
   squeezes the evaluator, and a human terminus. It writes the readiness report, the verdict
   ledger and records, a simulated ETR, the traceability matrix and the sign-off sheet under
   PREFIX-cc7/, in the formats bin/cc-lint.sh checks. No certificate is granted or implied. Use
-  when /cc reaches its evaluate phase, or to run phase R or E of an EAL7-ready evaluation.
+  when /cc reaches its evaluate phase, or to run phase R or E of an EAL7-ready evaluation; also for
+  "run the CC evaluation", "EAL7 readiness report" or "write the ETR".
 ---
 
 # cc7-sl — the CC-EAL7-ready evaluation as a squeeze loop
@@ -30,12 +31,9 @@ It is driven by the `/cc` command (phases 4 and 5) and, under `/time-loop`, by
 dependency map, the denominator, the derived methods, where the texts are read) is the `cc-eal7`
 skill, `config/skills/cc-eal7/`.
 
-| Reference | What it holds |
-|---|---|
-| `references/report-format.md` | every format under `PREFIX-cc7/`: the single home. A format is changed there and in `bin/cc-lint.sh` together |
-| `references/toe-profile.md` | `toe.json`: each key, its type, who writes it and when |
-| `references/decisions.md` | the decisions reserved to a human, their defaults, staleness and the caps |
-| `references/skeleton/` | a miniature project on which every lint mode passes, and `CANARIES.md`, the edits that must trip each rule |
+The evaluation runs in two phases, phase R (readiness) and phase E (the ETR); section 6, *Order*,
+gives their order and what each writes. The formats, the `toe.json` keys and the human decisions live in the reference
+files listed at the end.
 
 ## 1. Parameters, not text
 
@@ -54,7 +52,7 @@ document addressed to that tree's own loop (`cleanroom-sl` or `model-acsl-monito
 only way the evaluation sends work back to steps 1 to 3.
 
 Conversely, exactly three things under `PREFIX-cc7/` are written by another loop
-(`report-format.md`, the gap register): a gap document with its register row; the status lines of a
+(`references/report-format.md`, the gap register): a gap document with its register row; the status lines of a
 gap document, by its receiver; and a file of `evidence/` that a gap of kind *document* names, by the
 developer of record. `bin/cc-baseline-verify.sh PREFIX` must exit 0 before any verdict that relies on
 faithfulness.
@@ -100,39 +98,27 @@ human. It writes `cb-monitor-review.md` and issues no certificate.
 | B, machine | `bin/cc-baseline-verify.sh PREFIX`, then the tool-identity gate `bin/framac-identity.sh`, then the evaluator's own re-run of every cited oracle |
 | C, coverage and no blend | One verdict per row of the denominator; two-way traceability from SFR to TSFI to module to implementation to proof or test; every leaf claim carries a plane and planes are not blended |
 | D, dependency admissibility | `PASS(c)` implies `PASS(d)` for every dependency `d` of `c` (the roll-up rule) |
-| E, exemption | The exemption buckets are named, so none can be invented quietly. No agent may issue an exemption: the most an agent produces is a `CANDIDATE`, and the verdict belongs to the human. A `CANDIDATE` is evidence-bearing. Its lower bound is the three scripts under `config/skills/sl-internal/scripts/`: `refutation_probe.py` for every candidate, `no_ceiling_gate.py` for a `BLOCKED-ON-TOOLING` claim, `conservation_gate.py` where an artifact was transformed. Their output is stored under `repro/` and named by the record's `Re-run:` line |
+| E, exemption | The exemption buckets are named, so none can be invented quietly. See *Gate E in detail* below |
 | Φ, fidelity | inherited from step 3 (`model-acsl-sl`): the mechanical half, and decision `H5` for the human half |
 | S | learned notes are squeezed before being cited |
 
+**Gate E in detail.** No agent may issue an exemption: the most an agent produces is a `CANDIDATE`,
+and the verdict belongs to the human. A `CANDIDATE` is evidence-bearing. Its lower bound is the three
+scripts under `config/skills/sl-internal/scripts/`:
+
+- `refutation_probe.py` for every candidate,
+- `no_ceiling_gate.py` for a `BLOCKED-ON-TOOLING` claim,
+- `conservation_gate.py` where an artifact was transformed.
+
+Their output is stored under `repro/` and named by the record's `Re-run:` line.
+
 Gates C and D, the form of Gate E and the format of every record are mechanised in `bin/cc-lint.sh`:
-`bin/cc-lint.sh --phase R PREFIX-cc7` after phase R, `bin/cc-lint.sh PREFIX-cc7` after phase E, and
-`bin/cc-lint.sh --rollup PREFIX-cc7` prints section 6 of the ETR, to paste, never to retype.
 
-## 6. Fixed rules
+- `bin/cc-lint.sh --phase R PREFIX-cc7` after phase R,
+- `bin/cc-lint.sh PREFIX-cc7` after phase E,
+- `bin/cc-lint.sh --rollup PREFIX-cc7` prints ETR §6, to paste, never to retype.
 
-Settled in the reference runs as rules of the process, not open per TOE:
-
-- **Readiness first, then the full ETR.** The ETR proceeds unless readiness finds the one
-  show-stopper: no boundary on which ADV_SPM.1 and ADV_FSP.6 are both reachable. A projected FAIL is
-  not a show-stopper. (A failing baseline never reaches phase R, nor a failing tool identity phase
-  E: phase 0 of `/cc` holds first.)
-- Any verdict the evidence supports may be emitted, including AVA_VAN.5 = FAIL and an overall FAIL.
-  Verdicts are the CEM's three, rolled up and never averaged; "evidence absent" is INCONCLUSIVE,
-  "examined and inadequate" is FAIL.
-- The cast has a developer side (actors 2 to 4, who write the ST, the SPM and the files of
-  `evidence/`) and an evaluation side (actors 5 to 11), which never writes developer evidence. An
-  evaluator re-run that diverges, or evidence that CC requires and that does not exist (above all the
-  functional specification, ADV_FSP.6, and the design, ADV_TDS.6), is a gap document addressed to
-  `model-acsl-monitoring`, of kind *proof* or *document*. The evaluation never starts that loop
-  itself.
-- Actors 2 and 3 are kept from the C and the overlay by their instructions only: they are ordinary
-  fresh contexts, not code-blind sessions of `bin/cc-actor.sh`, and no log covers them. Residual
-  `R-ST` says so in every report.
-- **No agent writes a `human:` row, sets a decision to `DECIDED`, attests an exemption or ticks the
-  sign-off line** (`references/decisions.md`). The loop applies the rigorous default, marks the row
-  `ASSUMED` and continues.
-
-## 7. Order
+## 6. Order
 
 Phase R (readiness over the whole package; `PENDING` rows and absent evidence are allowed), then phase
 E (the ETR). In each: the E-0 pilot on ADV_SPM.1; ASE whole class; ADV (FSP.6, TDS.6, SPM.1 against
@@ -146,3 +132,36 @@ rows. Phase E writes `workunits/<COMPONENT>.md`, `ETR.md`, `traceability-matrix.
 `cb-monitor-review.md` and a first `SOFT-RESIDUAL.md` (rule C-C0 requires it in phase E); phase 5 of
 `/cc` updates `SOFT-RESIDUAL.md` and hands it to the human. A later pass that changes no record and no computed
 verdict writes nothing and says "no delta".
+
+## 7. Fixed rules
+
+Settled in the reference runs as rules of the process, not open per TOE:
+
+- **Readiness first, then the full ETR.** The ETR proceeds unless readiness finds the one
+  show-stopper: no boundary on which ADV_SPM.1 and ADV_FSP.6 are both reachable. A projected FAIL is
+  not a show-stopper. (A failing baseline never reaches phase R, nor a failing tool identity phase
+  E: phase 0 of `/cc` holds first.)
+- **Any verdict the evidence supports may be emitted**, including AVA_VAN.5 = FAIL and an overall FAIL.
+  Verdicts are the CEM's three, rolled up and never averaged; "evidence absent" is INCONCLUSIVE,
+  "examined and inadequate" is FAIL.
+- **The cast has a developer side** (actors 2 to 4, who write the ST, the SPM and the files of
+  `evidence/`) and an evaluation side (actors 5 to 11), which never writes developer evidence. An
+  evaluator re-run that diverges, or evidence that CC requires and that does not exist (above all the
+  functional specification, ADV_FSP.6, and the design, ADV_TDS.6), is a gap document addressed to
+  `model-acsl-monitoring`, of kind *proof* or *document*. The evaluation never starts that loop
+  itself.
+- **Actors 2 and 3 are kept from the C and the overlay by their instructions only**: they are ordinary
+  fresh contexts, not code-blind sessions of `bin/cc-actor.sh`, and no log covers them. Residual
+  `R-ST` says so in every report.
+- **No agent writes a `human:` row, sets a decision to `DECIDED`, attests an exemption or ticks the
+  sign-off line** (`references/decisions.md`). The loop applies the rigorous default, marks the row
+  `ASSUMED` and continues.
+
+## Reference files
+
+| File | Consult it when |
+|---|---|
+| `references/report-format.md` | writing or checking any record under `PREFIX-cc7/`: every format under `PREFIX-cc7/`, the single home. A format is changed there and in `bin/cc-lint.sh` together |
+| `references/toe-profile.md` | reading or writing `toe.json`: each key, its type, who writes it and when |
+| `references/decisions.md` | a decision reserved to a human is reached: the decisions reserved to a human, their defaults, staleness and the caps |
+| `references/skeleton/` | testing the linter or a format change: a miniature project on which every lint mode passes, and `CANARIES.md`, the edits that must trip each rule |

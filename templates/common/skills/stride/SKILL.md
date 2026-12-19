@@ -1,6 +1,6 @@
 ---
 name: stride
-description: Learn and apply STRIDE threat modeling — Microsoft's framework for systematically finding security threats in a system design across six categories (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege). Use this skill whenever the user wants to threat model a system, design, feature, API, or architecture; asks "what could go wrong with this system / where are the security risks"; mentions STRIDE, data flow diagrams (DFDs), trust boundaries, attack surface, or a design/security review; wants to derive security requirements or countermeasures from a design; or is preparing for a threat-modeling interview. Trigger it even when the request is informal ("can you sanity-check the security of this design", "we're adding a payments flow, what should we worry about") — STRIDE gives the structured checklist that turns vague security worry into an enumerated, prioritized threat list with concrete mitigations.
+description: Learn and apply STRIDE threat modeling — Microsoft's framework for systematically finding security threats in a system design across six categories (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege). Use this skill whenever the user wants to threat model a system, design, feature, API, or architecture; asks "what could go wrong with this system / where are the security risks"; mentions STRIDE, data flow diagrams (DFDs), trust boundaries, attack surface, or a design/security review; wants to derive security requirements or countermeasures from a design, or to rank threats (STRIDE then DREAD); or is preparing for a threat-modeling interview. Trigger it even when the request is informal ("can you sanity-check the security of this design", "we're adding a payments flow, what should we worry about") — STRIDE gives the structured checklist that turns vague security worry into an enumerated, prioritized threat list with concrete mitigations.
 ---
 
 # STRIDE Threat Modeling
@@ -107,7 +107,7 @@ genuinely applies, ideally tied to the specific trust boundary or flow it threat
 
 Produce a **threat table** as you go (this is the required output format):
 
-```
+```markdown
 | ID | Element / flow | STRIDE | Threat (what an attacker does) | Mitigation | Priority |
 ```
 
@@ -171,3 +171,17 @@ the filled threat table walking elements through the six categories, then priori
 and give concrete mitigations. When asked to explain or teach STRIDE, use the
 four-questions spine and the six-category table, and offer to run a real exercise on
 something the user is building.
+
+## Reference files
+
+- `references/stride-categories.md` — read when you need a precise definition, more
+  examples, or a countermeasure catalog for one of the six categories (Step 5, or
+  writing the Mitigation column); ends with a quick mitigation lookup.
+- `references/dfd-and-trust-boundaries.md` — read when building the DFD (Step 2),
+  choosing STRIDE-per-element vs STRIDE-per-interaction (Step 3), picking a level of
+  abstraction, or working without a drawing tool.
+- `references/worked-example-banking.md` — read when the user wants to see a full
+  exercise, or as the template to imitate when producing your own threat table.
+- `references/interview-prep.md` — read when the user is preparing for a
+  threat-modeling interview: model answers, distinctions interviewers probe
+  (threat modeling vs risk assessment, STRIDE vs OWASP Top 10 / NIST), and common pitfalls.
