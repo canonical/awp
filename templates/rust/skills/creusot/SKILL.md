@@ -12,7 +12,7 @@ description: >-
   soundness cost. Use whenever the user wants to "add a Creusot spec", "write
   Pearlite", "annotate this Rust for verification", "add requires/ensures", "add
   a loop invariant", "prove this Rust function correct", "specify sortedness /
-  permutation / bounds", asks why a proof obligation won't discharge, or asks
+  permutation / bounds", "install Creusot", asks why a proof obligation won't discharge, or asks
   what @, ^, forall, ==>, Int, or Seq mean in a Creusot spec.
 ---
 
@@ -27,6 +27,11 @@ the reference for *writing those annotations correctly*.
 Run the verifier with `cargo creusot` in a project (scaffold one with
 `cargo creusot new <name>` / `init`). A function is verified when its obligations
 report `Proved … ✔`.
+
+Layout: setup and project rules come first (install, prover set, preamble);
+§1–§9 are the Pearlite reference; §10–§11 are the soundness rules (escape
+hatches, functional specs); §12 is a complete worked example; §13 lists the
+gotchas. Tooling, sources and reference files close the file.
 
 ## Installing Creusot
 
@@ -107,6 +112,9 @@ The contract attributes (`requires`, `ensures`, `invariant`, …) and macros
 #[ensures(forall<x: usize> result == Ok(x) ==> arr[x@] == elem)]
 pub fn binary_search(arr: &Vec<u32>, elem: u32) -> Result<usize, usize> { /* … */ }
 ```
+
+`sorted` is a user-defined `#[logic]` predicate (§6); §12 gives its full
+definition and the complete `binary_search`.
 
 Rename or destructure the result with a closure-style binder:
 
@@ -321,11 +329,39 @@ open a `#[logic(open)]` body the prover can't see, add an intermediate
 `proof_assert!` to guide the solver, or split the lemma — not weaken the contract
 or assume the goal. A contract may legitimately be made *stronger* than required;
 making it *weaker* to land is a bug. (See the `creusot-sl` loop in
-the `creusot-sl` skill (`config/skills/creusot-sl/SKILL.md`): a
+the `creusot-sl` skill, `config/skills/creusot-sl/SKILL.md`: a
 vacuously-true contract that discharges is the dominant "coherent-and-wrong"
 failure.)
 
-## 11. Worked example (read top to bottom)
+## 11. Functional specs, not just safety
+
+Proving "no panic / overflow / out-of-bounds" is necessary but **not the whole job** — a
+function can be fully safe yet still carry a *functional* obligation worth proving, and a
+large class of code has its entire verification content at the **spec level** with no
+safety VC at all. **Do not equate "nothing can panic/overflow/index" with "nothing to
+verify."**
+
+- After safety, state the **functional intent**: a constant-returning fn deserves
+  `#[ensures(result@ == K)]`; a selector deserves `result == a || result == b`; a `&mut`
+  function deserves its prophecy postcondition (`^x`) — none of which computes anything
+  that can fault, yet each is a real obligation.
+- **Spec-only items ARE the verification target** in many units: `#[logic]` functions and
+  their `#[logic(law)]` laws, `View`/`DeepModel`/`Invariant` impls, `proof_assert!` and
+  prophecy lemmas, and pure functional `#[ensures]` emit *no* panic/overflow obligation but
+  are exactly what such a unit exists to establish. **An empty-bodied function or a
+  struct-only file is not automatically trivial** — check whether the intended content is a
+  logical definition, a law, or a model before concluding there is nothing to prove.
+- **Prefer proving over `#[trusted]`.** Where an existing annotation leans on `#[trusted]`
+  to *assume* a fact, a discharged `#[requires]`/`#[ensures]`/`#[variant]` that *proves* it
+  is strictly stronger (less trusted code) — drop the hatch whenever the obligation is
+  dischargeable.
+
+*(Provenance: the 241-file comparison against the Creusot reference suite —
+`annotate/COMPARISON-SUMMARY.md` — found that safety-only triage systematically dropped
+this spec-demonstration content; ~44 files marked "trivial" were missing the reference's
+`#[logic]`/law/`impl` scaffolding.)*
+
+## 12. Worked example (read top to bottom)
 
 ```rust
 extern crate creusot_std;
@@ -362,7 +398,7 @@ pub fn binary_search(arr: &Vec<u32>, elem: u32) -> Result<usize, usize> {
 }
 ```
 
-## 12. Gotchas
+## 13. Gotchas
 
 - Use `==>` not `=>`; `==` in specs is logical equality.
 - Reason about `@` models, not raw machine values: write `x@ + 1 <= y@`, and bound
@@ -375,51 +411,6 @@ pub fn binary_search(arr: &Vec<u32>, elem: u32) -> Result<usize, usize> {
 - Partial vs total correctness: without `#[check(terminates)]`/`#[variant]`, a
   proof says nothing about termination.
 - Proofs are validated for the target architecture (integer widths matter).
-
-## Functional specs, not just safety
-
-Proving "no panic / overflow / out-of-bounds" is necessary but **not the whole job** — a
-function can be fully safe yet still carry a *functional* obligation worth proving, and a
-large class of code has its entire verification content at the **spec level** with no
-safety VC at all. **Do not equate "nothing can panic/overflow/index" with "nothing to
-verify."**
-
-- After safety, state the **functional intent**: a constant-returning fn deserves
-  `#[ensures(result@ == K)]`; a selector deserves `result == a || result == b`; a `&mut`
-  function deserves its prophecy postcondition (`^x`) — none of which computes anything
-  that can fault, yet each is a real obligation.
-- **Spec-only items ARE the verification target** in many units: `#[logic]` functions and
-  their `#[logic(law)]` laws, `View`/`DeepModel`/`Invariant` impls, `proof_assert!` and
-  prophecy lemmas, and pure functional `#[ensures]` emit *no* panic/overflow obligation but
-  are exactly what such a unit exists to establish. **An empty-bodied function or a
-  struct-only file is not automatically trivial** — check whether the intended content is a
-  logical definition, a law, or a model before concluding there is nothing to prove.
-- **Prefer proving over `#[trusted]`.** Where an existing annotation leans on `#[trusted]`
-  to *assume* a fact, a discharged `#[requires]`/`#[ensures]`/`#[variant]` that *proves* it
-  is strictly stronger (less trusted code) — drop the hatch whenever the obligation is
-  dischargeable.
-
-*(Provenance: the 241-file comparison against the Creusot reference suite —
-`annotate/COMPARISON-SUMMARY.md` — found that safety-only triage systematically dropped
-this spec-demonstration content; ~44 files marked "trivial" were missing the reference's
-`#[logic]`/law/`impl` scaffolding.)*
-
-## Learned knowledge (creusot-sl) — reference files
-
-The `creusot-sl` loop (the `creusot-sl` skill (`config/skills/creusot-sl/SKILL.md`)) capitalizes role-scoped heuristics
-into this skill after each file is verified. Load the file for your role at the start
-of a run; append to it only through **Gate S** (`sl-monitoring-sl`) — a disjoint
-monitor audits each proposed heuristic against the requirement `U` and `cargo creusot`
-`L`, and only PASS/CARVE-OUT entries are kept, with provenance. The `spec-author` and
-`verifier` files must never contain implementation specifics (those roles are
-barriered from the code).
-
-- `references/learned-coordinator.md` — judgment/gate heuristics (clause-typing,
-  NOT-claims, when to cut a DRAFT).
-- `references/learned-spec-author.md` — requirement→Pearlite patterns (requirement-level only).
-- `references/learned-annotator.md` — proof-scaffolding patterns (invariant templates,
-  ghost idioms, prover tips).
-- `references/learned-verifier.md` — adversarial-property & mutation patterns.
 
 ## Creusot MCP (optional, read-only)
 
@@ -446,4 +437,28 @@ This summarizes the Creusot guide (`guide/src/` in the creusot repo:
 `snapshots.md`, `view.md`, `type_invariants.md`, `termination.md`, `trusted.md`,
 `limitations.md`) and the `examples/*.rs`. When a detail is load-bearing or looks
 to have changed, verify against the installed guide and `cargo creusot version`.
-```
+
+## Reference files
+
+- `references/install.md` — read before installing Creusot or setting up a
+  project: the system packages, the AppArmor fix needed inside an LXD
+  container, the tested versions, the smoke test and the workaround for a
+  parent `Cargo.toml`.
+
+### Learned knowledge (creusot-sl)
+
+The `creusot-sl` loop (the `creusot-sl` skill,
+`config/skills/creusot-sl/SKILL.md`) capitalizes role-scoped heuristics
+into this skill after each file is verified. Load the file for your role at the start
+of a run; append to it only through **Gate S** (`sl-monitoring-sl`) — a disjoint
+monitor audits each proposed heuristic against the requirement `U` and `cargo creusot`
+`L`, and only PASS/CARVE-OUT entries are kept, with provenance. The `spec-author` and
+`verifier` files must never contain implementation specifics (those roles are
+barriered from the code).
+
+- `references/learned-coordinator.md` — judgment/gate heuristics (clause-typing,
+  NOT-claims, when to cut a DRAFT).
+- `references/learned-spec-author.md` — requirement→Pearlite patterns (requirement-level only).
+- `references/learned-annotator.md` — proof-scaffolding patterns (invariant templates,
+  ghost idioms, prover tips).
+- `references/learned-verifier.md` — adversarial-property & mutation patterns.

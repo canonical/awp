@@ -1,7 +1,7 @@
 ---
 name: polish-skill
 description: >-
-  Polish a SKILL.md so it triggers reliably, scans well and preserves technical claims. Use when asked to clean up, shorten or reorganize a skill, including splitting detailed reference material into references/ without losing requirements.
+  Polish a SKILL.md so it triggers reliably, scans well and preserves technical claims. Use when asked to clean up, shorten or reorganize a skill, including splitting detailed reference material into references/ without losing requirements. Triggers on "polish this skill", "clean up my skill", "make this skill better", "this SKILL.md is too long", or a request to check a skill for undertriggering descriptions, mis-numbered headings, dead file paths or oversize.
 ---
 
 # Polish Skill
@@ -20,9 +20,36 @@ Do not use this skill to:
 - Rewrite a skill's technical content. If a rule looks wrong or outdated, flag it and ask before changing it. Hard-won verification, transpiler, or domain knowledge in the original should be preserved even when it looks odd; the user almost certainly earned it through painful debugging.
 - Translate a skill between languages or harnesses. That is a port, not a polish.
 
+## Content-preservation rules
+
+These are absolute. Violating them turns a polish into a rewrite, which is not what the user asked for.
+
+- **Preserve every NEVER rule verbatim** — including any explanation of *why* the rule exists. The "because Alt-Ergo times out on nonlinear products" rationale is as important as the rule itself.
+- **Preserve every workaround verbatim** — the suggested fix ("introduce a `found` variable", "use `i = n` to force loop exit") is the actionable part. Do not paraphrase it.
+- **Preserve every worked example verbatim** in both input and output blocks. Re-fence with ` ```python ` if the original lacked language tags, but do not edit the code.
+- **Preserve cautionary warnings verbatim** ("ASPIRATIONAL ONLY", "CONTAINS FALSE INVARIANTS"). These are load-bearing; the user added them after the original failed in some specific way.
+- **Preserve technical terminology verbatim** even if it looks idiosyncratic. Domain-specific terms ("frame condition", "Hoare logic", "discharge a proof obligation") are not jargon to simplify away — they signal precision and the user's audience expects them.
+
+### What you may change
+
+- Heading numbering, heading levels, and section ordering (when fixing forward references or moving cautionary examples out of the imitate-these block).
+- Bullet indentation, list markers, line wrapping.
+- Code fence language tags.
+- Internal references when you renumber sections (`§7` → `§3` if §7 became §3).
+- Prose around technical claims (transitions, framing sentences) — but not the claims themselves.
+
+## Anti-patterns to avoid
+
+- **Don't rewrite the frontmatter description from scratch.** Edit the existing one. Wholesale rewrites tend to drop triggering phrases the user added on purpose.
+- **Don't merge similar NEVER rules** into a single combined rule even if they share structure. They were probably written as separate rules because they fail in subtly different ways and the user wants the model to see them as distinct.
+- **Don't add new examples.** The user has not asked for new content. Polish operates only on what is already there.
+- **Don't drop content silently.** If something genuinely doesn't fit anywhere in the new structure, surface it in the summary so the user can decide.
+- **Don't reorder the worked examples.** Examples 1–8 are usually ordered by complexity for a reason (each builds on patterns from earlier ones).
+- **Don't infer missing context.** If a section references "the schema" or "the format" without specifying, leave it ambiguous in the output and flag it for the user — do not guess what was meant.
+
 ## Workflow
 
-Follow these steps in order. Do not skip the audit step — most of the value of this skill is in catching specific failure modes that are hard to see when you're already writing the output.
+Follow these steps in order. Do not skip the audit step — most of the value of this skill is in catching specific failure modes that are hard to see when you're already writing the output. Apply the Content-preservation rules and Anti-patterns above at every step that writes output.
 
 ### Step 1 — Read the entire file
 
@@ -117,33 +144,6 @@ End with a short, honest summary of what changed. Explicitly call out:
 - Anything the user should double-check (e.g., "if I dropped a claim by accident, flag it and I'll restore the original wording").
 
 Do not pad the summary with marketing language. The user just gave you a working artifact; respect that by being precise about what is different.
-
-## Content-preservation rules
-
-These are absolute. Violating them turns a polish into a rewrite, which is not what the user asked for.
-
-- **Preserve every NEVER rule verbatim** — including any explanation of *why* the rule exists. The "because Alt-Ergo times out on nonlinear products" rationale is as important as the rule itself.
-- **Preserve every workaround verbatim** — the suggested fix ("introduce a `found` variable", "use `i = n` to force loop exit") is the actionable part. Do not paraphrase it.
-- **Preserve every worked example verbatim** in both input and output blocks. Re-fence with ` ```python ` if the original lacked language tags, but do not edit the code.
-- **Preserve cautionary warnings verbatim** ("ASPIRATIONAL ONLY", "CONTAINS FALSE INVARIANTS"). These are load-bearing; the user added them after the original failed in some specific way.
-- **Preserve technical terminology verbatim** even if it looks idiosyncratic. Domain-specific terms ("frame condition", "Hoare logic", "discharge a proof obligation") are not jargon to simplify away — they signal precision and the user's audience expects them.
-
-### What you may change
-
-- Heading numbering, heading levels, and section ordering (when fixing forward references or moving cautionary examples out of the imitate-these block).
-- Bullet indentation, list markers, line wrapping.
-- Code fence language tags.
-- Internal references when you renumber sections (`§7` → `§3` if §7 became §3).
-- Prose around technical claims (transitions, framing sentences) — but not the claims themselves.
-
-## Anti-patterns to avoid
-
-- **Don't rewrite the frontmatter description from scratch.** Edit the existing one. Wholesale rewrites tend to drop triggering phrases the user added on purpose.
-- **Don't merge similar NEVER rules** into a single combined rule even if they share structure. They were probably written as separate rules because they fail in subtly different ways and the user wants the model to see them as distinct.
-- **Don't add new examples.** The user has not asked for new content. Polish operates only on what is already there.
-- **Don't drop content silently.** If something genuinely doesn't fit anywhere in the new structure, surface it in the summary so the user can decide.
-- **Don't reorder the worked examples.** Examples 1–8 are usually ordered by complexity for a reason (each builds on patterns from earlier ones).
-- **Don't infer missing context.** If a section references "the schema" or "the format" without specifying, leave it ambiguous in the output and flag it for the user — do not guess what was meant.
 
 ## Output requirements
 

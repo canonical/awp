@@ -1,12 +1,26 @@
 ---
 name: ebios-sl
 description: >-
-  Author a code-blind EBIOS Risk Manager report grounded in ANSSI doctrine and its five workshops. Use independent evidence, explicit severity and likelihood scales, validation gates and constrained feedback for a trustworthy upstream risk study.
+  Author a code-blind EBIOS Risk Manager report grounded in ANSSI doctrine and its five workshops. Use independent evidence, explicit severity and likelihood scales, validation gates and constrained feedback for a trustworthy upstream risk study. Use when asked to run /ebios, author or audit EBIOS workshops W1-W4 code-blind, produce the risk ranking that frama-c-launch consumes, or re-author a study after a config, threat-intel or mission change.
 ---
 
 # ebios-sl — author an EBIOS RM report as a code-disjoint squeeze loop
 
-A squeeze loop that AUTHORS an EBIOS Risk Manager (ANSSI) report as a trustworthy, code-disjoint deliverable — the upstream risk study that frama-c-launch consumes as its exogenous upper bound. Its upper bound U is EBIOS RM doctrine itself (the published ANSSI standard: the five workshops, the severity/likelihood/acceptability scales, the chaining rules, the vocabulary) plus the mission + threat intelligence; its lower bound L is a mechanical structure+coverage+endogeneity linter (bin/ebios-lint.sh) over the report PLUS a human terminus (a disjoint completeness/realism reviewer and the risk owner who accepts residual risk). It is a soft-side, human-terminus SL: the dominant coherent-and-wrong it guards is a fluent, well-chained but threat-wrong report — a coverage gap masked by fluency, or scenarios silently shaped by reading the implementation (endogeneity). The single load-bearing invariant is that the scenario author is physically BARRIERED FROM THE CODE (W1-W3 code-blind), which is what makes the output a valid exogenous U for frama-c-launch. Use to produce an EBIOS RM report for a system under verification, to run a risk study whose ranking will drive frama-c-launch/frama-c-monitoring, or to author/audit EBIOS workshops 1-4 independently of the implementation. Built with sl-builder, monitored with sl-monitoring-sl; the method content is the ebios-risk-manager skill.
+A squeeze loop that AUTHORS an EBIOS Risk Manager (ANSSI) report as a trustworthy, code-disjoint
+deliverable — the upstream risk study that frama-c-launch consumes as its exogenous upper bound. Its
+upper bound U is EBIOS RM doctrine itself (the published ANSSI standard: the five workshops, the
+severity/likelihood/acceptability scales, the chaining rules, the vocabulary) plus the mission +
+threat intelligence; its lower bound L is a mechanical structure+coverage+endogeneity linter
+(bin/ebios-lint.sh) over the report PLUS a human terminus (a disjoint completeness/realism reviewer
+and the risk owner who accepts residual risk). It is a soft-side, human-terminus SL: the dominant
+coherent-and-wrong it guards is a fluent, well-chained but threat-wrong report — a coverage gap
+masked by fluency, or scenarios silently shaped by reading the implementation (endogeneity). The
+single load-bearing invariant is that the scenario author is physically BARRIERED FROM THE CODE
+(W1-W3 code-blind), which is what makes the output a valid exogenous U for frama-c-launch. Use to
+produce an EBIOS RM report for a system under verification, to run a risk study whose ranking will
+drive frama-c-launch/frama-c-monitoring, or to author/audit EBIOS workshops 1-4 independently of the
+implementation. Built with sl-builder, monitored with sl-monitoring-sl; the method content is the
+ebios-risk-manager skill.
 
 `ebios-sl` produces the **EBIOS Risk Manager** report that `frama-c-launch` consumes as its
 **exogenous upper bound** (the risk-level ranking). It is a **peer that runs first and
@@ -17,6 +31,7 @@ makes the report trustworthy-by-construction. Built with `sl-builder`, monitored
 `sl-monitoring-sl`.
 
 ## When to run this loop — high-stakes / repeated risk studies, NOT every assessment
+
 The squeeze is assurance machinery for the *risk study*, not a substitute for the method. Its cost
 (author ⊥ reviewer ⊥ risk-owner + the linter) is justified when a **plausible-but-wrong study is
 expensive** — and it is when the study **drives formal verification across many codebases**: a
@@ -24,6 +39,7 @@ coverage gap or an endogenous ranking silently mis-aims the whole downstream cam
 low-stakes assessment, run the `ebios-risk-manager` skill directly. Reach for `ebios-sl` deliberately.
 
 ## 0. Deliverable & correctness
+
 - **Deliverable:** an EBIOS RM report for a target system, **authored independently of the
   implementation**. For the verification-feeding use it produces **W1–W4** (scope & baseline; risk
   origins; strategic scenarios + attack paths; operational scenarios + likelihood). **W5 is not
@@ -42,6 +58,7 @@ low-stakes assessment, run the `ebios-risk-manager` skill directly. Reach for `e
   failure that would void EBIOS as an exogenous bound for `frama-c-launch`.
 
 ## 1. Bounds
+
 - **Upper bound `U`:** EBIOS RM **doctrine** (workshops, 4/4/3 scales, chaining + coverage rules,
   vocabulary — the `ebios-risk-manager` skill) **plus** the **mission + threat intelligence +
   stakeholder/ecosystem context**. Strongest claim a deliverable may make: *"a reading EBIOS doctrine
@@ -78,6 +95,7 @@ implementation quirk); reviewer rubber-stamps → coordinator Gate A + the risk-
 mis-framed scope → Gate A vs the adaptation table; malformed chain / coverage gap → the linter.
 
 ## 3. Gates
+
 - **Gate A — editorial.** Coordinator judges framing + report against doctrine + mission: right
   workshops for the goal (adaptation table); object/scope correct; scales adapted but **4/4/3**
   structure kept; **agile volume** (≈5–10 business assets, 3–6 RO/TO, 1–3 attack paths each);
@@ -92,6 +110,7 @@ mis-framed scope → Gate A vs the adaptation table; malformed chain / coverage 
   code-reading ⇒ discount and re-author code-blind.
 
 ## 4. Loop steps (per study)
+
 1. **Coordinator** frames: object + goal → workshop subset (adaptation table) + barriers (author ⊥
    code) + the volume budget.
 2. **Scenario author** drafts W1 `@ DRAFT` from the mission/threat model only → **Gate A**; then W2 →
@@ -108,7 +127,8 @@ mis-framed scope → Gate A vs the adaptation table; malformed chain / coverage 
    `frama-c-monitoring` verdicts → **W5** (its §8e feedback), risk owner adjudicates — closing the
    cycle between disjoint loops.
 
-## 4b. Re-authoring an existing study (event-driven; the contaminated-context rule)
+## 5. Re-authoring an existing study (event-driven; the contaminated-context rule)
+
 A re-author is worthwhile **only on a real trigger** — otherwise it reproduces the report (a flat
 no-delta cycle; don't). The triggers:
 - **Config/deployment-profile change** — e.g. a build flag flips ON, pulling a previously
@@ -133,7 +153,8 @@ endogeneity tripwire correctly passes it (C8 flags `.c`/`.h`/`.cpp`/`.cc`/`.rs`/
 i.e. source artifacts, not config flags). What stays banned in W1–W3: translation-unit names, function
 names, ACSL, goal counts.
 
-## 5. Executable oracle setup
+## 6. Executable oracle setup
+
 - **`bin/ebios-lint.sh REPORT.md`** (repo root) — the mechanical `L`. Parses a report written to the
   **pinned format contract** (`references/report-format.md`) and checks the §1 invariants + the
   endogeneity tripwire; exit 0 = pass, 1 = violations, 2 = usage/format. **Content realism is *not* in
@@ -145,13 +166,15 @@ names, ACSL, goal counts.
 - **Human-terminus parts** (reviewer realism, risk-owner acceptance) have **no machine `L`** —
   declared `DEPENDENCY: human reviewer`, never faked (the `sl-monitoring-sl` honesty rule).
 
-## 6. Done criteria
+## 7. Done criteria
+
 `bin/ebios-lint.sh` green (Gate B) + reviewer completeness/realism PASS with no open carve-outs (Gate C)
 + endogeneity flag clear + workshops appropriate to goal + agile volume respected + capitalized
 heuristics Gate-S'd, **and the risk owner signs** (human terminus). **MACHINE-DONE** = linter+coverage;
 **DONE** = risk-owner sign-off. No self-report ends the study.
 
-## 7. Stabilizers engaged
+## 8. Stabilizers engaged
+
 - **Endogenous `U` / unpinned reality** → *the* one: author physically barriered from the code;
   Gate-B endogeneity tripwire; the reviewer's anchoring tell.
 - **Self-judging** → author ⊥ reviewer ⊥ risk-owner, physical barriers.
@@ -163,7 +186,8 @@ heuristics Gate-S'd, **and the risk owner signs** (human terminus). **MACHINE-DO
 - **Over-exhaustiveness** → agile volume; accidental/env risk → baseline; cap W3/W4 at 2 iterations.
 - **No-blend** → structure (linter) vs realism (reviewer) vs acceptance (risk owner) never substitute.
 
-## 8. Execution order & topology
+## 9. Execution order & topology
+
 - **Pilot** `bin/ebios-lint.sh` on a known-good report first.
 - Run `ebios-sl` as a **code-disjoint PEER that precedes `frama-c-launch`** — *not* a child of it.
   Orchestration: a thin top driver, **or** the `frama-c-launch` *coordinator* (itself code-barriered)
@@ -190,7 +214,8 @@ heuristics Gate-S'd, **and the risk owner signs** (human terminus). **MACHINE-DO
   `../frama-c-launch/references/ebios-feedback.md` § "The return half". This is what keeps the *next*
   `U` exogenous; a packet carrying code/proof content is the cycle's endogeneity breach.
 
-## 9. Compliance check
+## 10. Compliance check
+
 - **C1 Disjointness:** ✓ four `(U,L)` pairs; no actor relieves its own bound; **all content actors
   share the code barrier** (the exogeneity invariant). Sound only if the barriers are physical
   (author/reviewer contexts hold mission+threat model, never the source).
@@ -198,15 +223,20 @@ heuristics Gate-S'd, **and the risk owner signs** (human terminus). **MACHINE-DO
   tell; rubber-stamp → Gate A+risk owner; malformed → linter.
 - **C3 Physical barriers:** ✓ author/reviewer built from mission+threat model, never the code —
   **including on feedback re-runs**: the verification packet enters W5 as a code-free control signal,
-  so the code barrier holds across cycles (return half, §8 / `ebios-feedback.md`).
+  so the code barrier holds across cycles (return half, §9 / `ebios-feedback.md`).
 - **C4 Gate-defined done:** ✓ linter + reviewer + endogeneity-clear + risk-owner sign-off; no
   self-report.
 
 ## Reference files
+
 - **`ebios-risk-manager`** skill — the EBIOS RM method content (workshops, scales, chaining, coverage,
   adaptation table); this loop is the *squeeze* around it. Invocable via the Skill tool.
 - `references/report-format.md` — the **pinned** report-format tag convention (the linter's contract
   + the author's spec; one source of truth).
+- `references/stride-families.md` — the STRIDE feared-event families (WS1/WS3/WS4/WS6/WS7) authored
+  **code-blind** as W1 feared events; consult when enumerating feared events and their severities.
+- `references/crosswalk-format.md` — thin pointer to the canonical crosswalk schema (the one
+  code-aware join, authored by the architect, not here); consult at the `frama-c-launch` handoff.
 - `bin/ebios-lint.sh` (repo root) — the mechanical `L` (structure + coverage + endogeneity linter), parses
   the pinned format.
 - Downstream consumer: `../frama-c-launch/SKILL.md` + `../frama-c-launch/templates/ebios-crosswalk.md`
@@ -216,6 +246,7 @@ heuristics Gate-S'd, **and the risk owner signs** (human terminus). **MACHINE-DO
   `sl-internal` (theory).
 
 ## ASSUMPTIONS & open questions
+
 - **Report format: PINNED** in `references/report-format.md` (the stable tag set + locality/chaining
   rules + scales — the linter's contract and the author's spec). No longer an open question.
 - **OPEN — reviewer gold:** is there an external attack catalog (MITRE ATT&CK / sector threat reports)

@@ -1,7 +1,7 @@
 ---
 name: frama-c-monitoring
 description: >-
-  Drive framac-sl across a C/C++ codebase: architectural audit, dependency scheduling, contract propagation, WP proof coverage, residue triage and independent monitoring. Use for whole-codebase verification with faithful preprocessing and executable evidence.
+  Drive framac-sl across a whole C/C++ codebase with Frama-C/WP: architectural audit, leaf-first dependency scheduling, contract propagation, WP proof coverage, residue triage (refutation probe, Coq escalation) and independent four-gate monitoring. Use for whole-codebase verification with faithful preprocessing and executable evidence: "verify the library xxx in directory yyy", "prove the whole code base with WP", orchestrating or monitoring many framac-sl runs, calibrating coverage against a framac-gold reference, or filing Frama-C/WP bugs and feature requests. Reserve the full multi-agent loop for high-stakes code; not for a single function.
 ---
 
 # frama-c-monitoring — a Squeeze Loop driving and monitoring `framac-sl`
@@ -46,63 +46,71 @@ window — exactly as `references/framac-workflow.md` describes.
   (`framac/.verdicts.tsv` → `VERDICTS.md`), and every filed Frama-C bug under `bugs-to-report/`.
   **`PARTIAL` is NOT a terminal status — it is unfinished work** to drive to PROVEN (author the spec)
   or to a filed Frama-C bug; it never survives as an acceptable end-state.
-- **KEY PRINCIPLE — a missing-spec Timeout/PARTIAL is the loop's unfinished work, not a verdict:
-  re-invoke `framac-sl` to finish it, *before* the report.** Calling `framac-sl` again where a unit
-  did not fully discharge **is the whole purpose of this loop** ("drive `framac-sl` where needed").
-  A bare-RTE pass *always* leaves undischarged goals that are **specification gaps, not
-  prover-strength gaps**: an unconstrained pointer needing `requires \valid(p)`; a blocking /
-  unbounded loop needing `terminates \false` (or a `loop variant`); a callee whose proven `ensures`
-  was never propagated as the caller's stub; an index needing a bound. Those are **not** the unit's
-  final verdict — the coordinator must **re-instantiate the `framac-sl` sub-loop to author exactly
-  those contracts**, iterating (and cascading into the callee inlines each precondition surfaces)
-  until WP converges. A goal that *survives* spec-convergence and is **probe-confirmed true-but-hard
-  is not yet residue — it is escalated to Coq and *discharged*, not merely labelled** (§5 step 4):
-  `COQ-NEEDED` names *work to do*, not a terminal verdict. Only what **even a sound Coq replay cannot
-  close** (Coq-attempted), or an unmodelled construct (e.g. a linker-section iteration) / tooling
-  defect, becomes an honest PARTIAL/`gap-N`. **This strengthening (spec-convergence *and* the Coq
-  discharge) MUST complete before any report is generated (§8b):** a
-  report that lists missing-spec Timeouts as residual risk is reporting the loop's own unfinished
-  work, not the program's risk. (Worked example: a bare-RTE pass on Zephyr `kheap.c` left 7
-  Timeouts; one `requires \valid` per API fn + `terminates \false` on the blocking allocs + the
-  `\valid` cascade into `sys_dlist_init`/`z_waitq_init` closed all but the `statics_init`
-  linker-section residue — SMT only, no Coq.)
-- **MANDATORY GATE — the refutation probe: no goal may be labeled `COQ-NEEDED` / residue until a
-  spec antecedent has been tried and *failed to flip it*.** A missing-hypothesis goal and a
-  true-but-hard goal both print as `[Timeout]` — they are indistinguishable by the timeout alone,
-  and the cheap-but-wrong move is to read "SMT timed out (esp. over a big aggregate / after an
-  unspecified call)" as prover-weakness. It usually is not. **Before writing `COQ-NEEDED`, run the
-  probe:** identify the antecedent the goal points at — a callee `ensures`, a caller `requires`, a
-  `loop invariant`, a frame/`assigns` — add it, and re-run. **Flips to `Valid` instantly (Qed, ms) ⇒
-  it was a *missing hypothesis* (a spec gap): keep authoring, it is NOT residue.** **Stays stuck with
-  the antecedent in scope ⇒ genuinely true-but-hard: escalate to Coq.** Rationale: a missing
-  hypothesis means the goal is *false in some model* (a counterexample exists) — no prover, SMT or
-  Coq, proves a non-theorem; only the antecedent fixes it. A `COQ-NEEDED` verdict is a claim
-  ("entailed but SMT-intractable") that MUST be backed by this probe — an unprobed `COQ-NEEDED` is an
-  unaudited dead-end and is rejected at Gate C_top (§4) / §6. (Crisp tell: a function whose body is
-  `{ }` still times out on `ensures \valid(p)` with no `requires \valid(p)` — a do-nothing function
-  is not a hard proof; it is a missing antecedent.)
-- **PATTERN — global-invariant threading (the cross-callee case the local patterns miss).** The four
-  patterns above are *local* (one function, one clause). The harder, common residue is a **system
-  invariant** that is *not read off any single function* and must be **invented, then threaded** as
-  `requires`/`ensures` through a whole transitive callee chain — often across **shared headers**, and
-  with **backtracking** (an over-broad contract that a callee body cannot prove must be narrowed or
-  moved to a leaf). Recognize it when `\valid(x)` / a state fact is repeatedly lost *after calls* to
-  several different helpers: the fix is one invariant (e.g. *"a syscall handler never frees the
-  running thread"* → `requires \valid(_current); ensures \valid(_current)`) carried from the entry
-  function down through every helper it transitively calls (extern leaves get it as an assumed
-  contract; helpers with bodies must *prove* it from their callees — so thread leaf-first). This is
-  in-scope `framac-sl` work, not residue. (Worked example: Zephyr `userspace_handler.c` — the 7
-  `_current`-after-call goals were mislabeled `COQ-NEEDED`; threading `\valid(_current)` through
-  `z_impl_*`→`z_vrfy_*`→`k_thread_perms_*`→`k_object_validation_check`→`k_object_dump_error` closed
-  the 4 marshaller goals with SMT only, 43/50→59/64. The probe flips them instantly — proof it was a
-  spec gap, not Coq. Residue only begins where the chain reaches a no-return I/O tier (`printk`) or
-  genuine aggregate-grind survives the probe.)
-- **Dominant coherent-and-wrong to guard:** a codebase that *looks* verified because
-  each unit's WP went all-`Valid`, but where a goal is **vacuously** green — discharged
-  through an unspecified callee (`\false` block), a trivially-true postcondition, a
-  smuggled `axiom`/`Admitted`, or a spec that omits the intended property (the *sorting
-  trap*: `Sorted` proved but not *permutation*). Each is right-by-the-machine yet wrong
-  against intent — exactly what the four base monitor gates (§6) are positioned to catch.
+
+### Key principle — re-invoke `framac-sl` before the report
+**KEY PRINCIPLE — a missing-spec Timeout/PARTIAL is the loop's unfinished work, not a verdict:
+re-invoke `framac-sl` to finish it, *before* the report.** Calling `framac-sl` again where a unit
+did not fully discharge **is the whole purpose of this loop** ("drive `framac-sl` where needed").
+A bare-RTE pass *always* leaves undischarged goals that are **specification gaps, not
+prover-strength gaps**: an unconstrained pointer needing `requires \valid(p)`; a blocking /
+unbounded loop needing `terminates \false` (or a `loop variant`); a callee whose proven `ensures`
+was never propagated as the caller's stub; an index needing a bound. Those are **not** the unit's
+final verdict — the coordinator must **re-instantiate the `framac-sl` sub-loop to author exactly
+those contracts**, iterating (and cascading into the callee inlines each precondition surfaces)
+until WP converges. A goal that *survives* spec-convergence and is **probe-confirmed true-but-hard
+is not yet residue — it is escalated to Coq and *discharged*, not merely labelled** (§5 step 4):
+`COQ-NEEDED` names *work to do*, not a terminal verdict. Only what **even a sound Coq replay cannot
+close** (Coq-attempted), or an unmodelled construct (e.g. a linker-section iteration) / tooling
+defect, becomes an honest PARTIAL/`gap-N`. **This strengthening (spec-convergence *and* the Coq
+discharge) MUST complete before any report is generated (§8b):** a
+report that lists missing-spec Timeouts as residual risk is reporting the loop's own unfinished
+work, not the program's risk. (Worked example: a bare-RTE pass on Zephyr `kheap.c` left 7
+Timeouts; one `requires \valid` per API fn + `terminates \false` on the blocking allocs + the
+`\valid` cascade into `sys_dlist_init`/`z_waitq_init` closed all but the `statics_init`
+linker-section residue — SMT only, no Coq.)
+
+### Mandatory gate — the refutation probe
+**MANDATORY GATE — the refutation probe: no goal may be labeled `COQ-NEEDED` / residue until a
+spec antecedent has been tried and *failed to flip it*.** A missing-hypothesis goal and a
+true-but-hard goal both print as `[Timeout]` — they are indistinguishable by the timeout alone,
+and the cheap-but-wrong move is to read "SMT timed out (esp. over a big aggregate / after an
+unspecified call)" as prover-weakness. It usually is not. **Before writing `COQ-NEEDED`, run the
+probe:** identify the antecedent the goal points at — a callee `ensures`, a caller `requires`, a
+`loop invariant`, a frame/`assigns` — add it, and re-run. **Flips to `Valid` instantly (Qed, ms) ⇒
+it was a *missing hypothesis* (a spec gap): keep authoring, it is NOT residue.** **Stays stuck with
+the antecedent in scope ⇒ genuinely true-but-hard: escalate to Coq.** Rationale: a missing
+hypothesis means the goal is *false in some model* (a counterexample exists) — no prover, SMT or
+Coq, proves a non-theorem; only the antecedent fixes it. A `COQ-NEEDED` verdict is a claim
+("entailed but SMT-intractable") that MUST be backed by this probe — an unprobed `COQ-NEEDED` is an
+unaudited dead-end and is rejected at Gate C_top (§4) / §6. (Crisp tell: a function whose body is
+`{ }` still times out on `ensures \valid(p)` with no `requires \valid(p)` — a do-nothing function
+is not a hard proof; it is a missing antecedent.)
+
+### Pattern — global-invariant threading
+**PATTERN — global-invariant threading (the cross-callee case the local patterns miss).** The four
+patterns above are *local* (one function, one clause). The harder, common residue is a **system
+invariant** that is *not read off any single function* and must be **invented, then threaded** as
+`requires`/`ensures` through a whole transitive callee chain — often across **shared headers**, and
+with **backtracking** (an over-broad contract that a callee body cannot prove must be narrowed or
+moved to a leaf). Recognize it when `\valid(x)` / a state fact is repeatedly lost *after calls* to
+several different helpers: the fix is one invariant (e.g. *"a syscall handler never frees the
+running thread"* → `requires \valid(_current); ensures \valid(_current)`) carried from the entry
+function down through every helper it transitively calls (extern leaves get it as an assumed
+contract; helpers with bodies must *prove* it from their callees — so thread leaf-first). This is
+in-scope `framac-sl` work, not residue. (Worked example: Zephyr `userspace_handler.c` — the 7
+`_current`-after-call goals were mislabeled `COQ-NEEDED`; threading `\valid(_current)` through
+`z_impl_*`→`z_vrfy_*`→`k_thread_perms_*`→`k_object_validation_check`→`k_object_dump_error` closed
+the 4 marshaller goals with SMT only, 43/50→59/64. The probe flips them instantly — proof it was a
+spec gap, not Coq. Residue only begins where the chain reaches a no-return I/O tier (`printk`) or
+genuine aggregate-grind survives the probe.)
+
+### Dominant coherent-and-wrong to guard
+**Dominant coherent-and-wrong to guard:** a codebase that *looks* verified because
+each unit's WP went all-`Valid`, but where a goal is **vacuously** green — discharged
+through an unspecified callee (`\false` block), a trivially-true postcondition, a
+smuggled `axiom`/`Admitted`, or a spec that omits the intended property (the *sorting
+trap*: `Sorted` proved but not *permutation*). Each is right-by-the-machine yet wrong
+against intent — exactly what the four base monitor gates (§6) are positioned to catch.
 
 ## 1. Bounds
 - **Upper bound `U` (soft, normative):** the **mission guidance** — the citable
@@ -197,10 +205,7 @@ soundness audit (`Print Assumptions`).
 ## Phase 0 — architectural audit (run this before §5, to *focus* the loop)
 
 **Before delegating any unit, run a generic architectural audit of the target so the loop
-is aimed, not blind.** If the target was onboarded by **`frama-c-launch`** (`../frama-c-launch/SKILL.md`), this audit + the scope map + attack-surface ranking arrive in its **onboarding package** (`../frama-c-launch/templates/onboarding-package.md`) — *consume* it rather than re-deriving, but still **re-judge** it at Gate A_top against the *verification* guidance (a launch PASS certifies the setup, not the units). With no onboarding package, run the audit here from scratch. Fan out read-only sub-agents (one per subsystem/module — the
-`sl-monitoring-sl` sub-agent isolation keeps the coordinator's context clean), each
-deep-reading its area, then synthesize one **architecture report**. The audit produces the
-three things the rest of the loop runs on:
+is aimed, not blind.** It produces the three things the rest of the loop runs on:
 
 1. **An upper bound (`U`).** The report's **claims** — the properties the system asserts
    about itself ("these parsers bounds-check and never overflow", "this allocator never
@@ -211,40 +216,19 @@ three things the rest of the loop runs on:
    pointers, `setjmp`/`longjmp`, float where the model is weak). The loop concentrates on the
    amenable set and *records* the rest — never failing on, or faking, what WP cannot model.
    **GROUNDING RULE (load-bearing): "BLOCKED / out of scope / out of WP's reach" is a
-   *verifiable* claim, not an assumption.** Confirm before marking it — much that is *assumed*
-   unreachable is not: Frama-C's **ACSL libc** (`$(frama-c -print-share-path)/libc`) specifies
-   the string / IO / **syscall** / socket functions (`string.h`, `unistd.h`, `sys/socket.h`),
-   and variadics (`snprintf`/`sscanf`) go through the **Variadic** plugin — so libc/syscall-heavy
-   code is reachable via those (coarse) contracts. Check the share dir, or run a one-file probe;
-   **never assert a negative capability claim from memory** (two were filed wrong here — the
-   system-property tool wrongly called a "no-op" (an invocation-order error, since fixed by macsl
-   instrumenting in place) and "main.c is out of WP's reach"; see `getting-better/`).
+   *verifiable* claim, not an assumption.** Confirm before marking it —
+   **never assert a negative capability claim from memory** (how: `references/phase0-audit.md`).
 3. **A value/risk ranking that focuses the schedule.** Leaf-first order is *refined by
    importance*: for a security audit, rank by **input-exposure** so the parsers of
    untrusted input (the attack surface) are proven first, and coverage is reported as a
    fraction of the *high-value* surface, not of the whole tree.
 
 **Gate A_top** then judges the audit + the resulting `U`/scope/ranking before any unit is
-delegated. The architecture report is a first-class output (alongside the verdicts).
-
-**Also at Gate A_top: write the squeeze table (WS2).** Before any delegation the coordinator fills
-the per-campaign `(U,L)` table from `templates/squeeze-table.md` — each actor's upper
-bound, lower bound, **denied evidence**, and **provider** — and `bin/framac-squeeze-audit.sh` must pass
-(C1 pairwise-distinct pairs; C3 every judge — property-author, verifier, completeness oracle,
-monitor — denies the implementation/annotation; providers recorded). The table is pasted row-by-row
-into each sub-agent prompt, so an actor learns from fresh context which authorities bind it and, by
-omission, which evidence it is denied. A campaign that has not passed the squeeze audit is not
-`APPROVED`.
-
-**Honesty — endogenous vs exogenous `U`.** The audit reads the *implementation*, so any
-*functional* claims it extracts are an **endogenous** upper bound: verifying them is a
-**self-consistency** check, not conformance to an external spec — *unless* a `framac-gold/`
-reference or an external requirement supplies an independent intent. **Safety/robustness**
-properties the audit *motivates* (no overflow / div-by-zero / out-of-bounds for **any**
-input, via `-wp-rte`) are **exogenous** — universal, not derived from the code — so proving
-those is genuinely sound. The audit's load-bearing jobs are to **focus** the loop and
-**surface scope**; functional claims are self-consistency unless `framac-gold` or an
-external requirement is also supplied.
+delegated. **Also at Gate A_top: write the squeeze table (WS2).** A campaign that has not passed the
+squeeze audit is not `APPROVED`. The full procedure — consuming a `frama-c-launch` onboarding
+package, the fan-out, each output in detail, the squeeze table and `bin/framac-squeeze-audit.sh`,
+and the endogenous-vs-exogenous `U` honesty rule — is in `references/phase0-audit.md`; read it
+before step 0 of §5.
 
 ## 4b. Verification depth ladder — RTE floor → formal tests → macsl/HAPPY policies
 *What* to prove **per unit** is a Gate-A_top depth decision, not one-size-fits-all. Three tiers, in a
@@ -276,6 +260,19 @@ covers all six STRIDE letters via its `\context` families (`\writing`/`\reading`
 `\total`/`\noninterference`); see `references/macsl-recipe.md`. `U` = a **security policy**; terminus =
 the **risk owner** (the EBIOS W5 sign-off, §8e).
 
+**Tier-3 tooling: `macsl`** — the canonical system-property framework (HAPPY policies). The recipe —
+policy syntax (`happy \prop, \targets, \context, P;`), the `\context` families
+(`\writing`/`\reading`/`\precond`/`\postcond`/`\total`/`\noninterference`) covering all six STRIDE
+letters, exemptions (`\fguard`/`\diff`), the **in-place** command line
+(`-no-autoload-plugins -load-module <macsl.cmxs> -macsl -wp`, **no `-then-last`**), and the
+**mandatory negative control** — is in `references/macsl-recipe.md`. **The built plugin is always at
+`$FRAMA_C_SDK_MACSL` (never "missing in the project"); the source tree `macsl/` (docs/tests:
+`macsl/tests/README.md`, `macsl.md`) is cloned by `bin/fetch-sources.sh` — if it is absent, run that
+script, do not report macsl unavailable.** **RUNS on this
+switch.** What still gates a real Tier-3 *result* is the **target code**: a logic-class risk in
+BLOCKED validation code (out of WP reach) must be lifted into scope first. Never trust a
+`[macsl] Will process N` + `Proved N/N` line without the negative control going red.
+
 ### Climb by risk, not by waterfall
 RTE is the **universal floor** — every in-scope unit. The upper tiers are applied **selectively, by the
 EBIOS risk ranking** (the crosswalk, §Phase 0 / `../frama-c-launch/templates/ebios-crosswalk.md`): the
@@ -285,41 +282,12 @@ unit**, and within a high-value unit RTE and functional goals **co-discharge** i
 are a dependency relation, not separate passes). **Gate A_top sets the depth per unit** from the
 guidance + the ranking; the floor is non-negotiable, the height is risk-driven.
 
-### Breadth: a SLICE witnesses the class; the DEFAULT deliverable is the WHOLE-FUNCTION in-situ proof
-The ladder above is the *depth* axis (what property); this is the *breadth* axis (how much of the unit).
-A **guarded-site slice** — a small driver modeling one site (an E2BIG bound, a `sh_link<sec_cnt` check, a
-`vlen` member walk) with the site's envelope as `requires` — is a legitimate **WITNESS of the
-memory-safety class** at that site, and it settles the anti-vacuity question (remove the guard => the
-access goes Unproved). **But a slice is NOT the terminus. By DEFAULT drive every in-scope unit to
-WHOLE-FUNCTION IN-SITU on the real TU** — all paths, the full body, the actual callees (contracted
-leaf-first) — not a slice. A function proven **only** at slice-level, with its full body store-bloated or
-deferred, is **class-C unfinished work** (the whole-function in-situ proof is the missing lever), never
-"done"; record it class-C, and carry the slice in `formal-tests.tsv` as the **interim witness**. The
-slice's second, diagnostic job: **localize a residual** — slice proves AND full-body times out => the
-residual is a **store-bloat artifact blocking rigor, not a safety gap** (see [[no-ceiling-gate]]); slice
-*also* fails => a real gap. When the whole-function proof store-bloats, the required closure ladder is:
-**Typed-vs-bytes model split · `-simplify-cfg` · a proven region/derivation LEMMA fired at the site ·
-checkpoint-slice · context reduction · Coq-clear escalation** — never relabeling the slice as the
-deliverable. (Worked: libbpf `relo_core`/`linker`/`btf_dump` guarded sites are slice-WITNESSED for the
-memory-safety class but stay **class-C until whole-function in-situ**; the `btf_validate_type` member-walk
-slice proves the *same* walk that store-bloats in-situ, so the store-bloat blocks the whole-function
-rigor, not the safety — the closure is the envelope-carry-across-switch store-bloat.)
-
-### The ladder retires the EBIOS risk classes in order (no-blend, operationalized)
-**Tier 1 retires the memory-safety class** (OOB/overflow on parse bytes — e.g. wolfSSL OS1/OS2);
-**Tiers 2–3 retire the logic / policy class** (path validation, signature acceptance, downgrade — wrong
-accept/reject decisions in well-typed, in-bounds code, which RTE *cannot* reach). A campaign must
-**never** report a Tier-1 result as covering a Tier-3 risk — that is the no-blend violation the
-crosswalk and §8e guard.
-
-### The dominant failure shifts as you climb — and the catcher must too
-At Tier 1 the coherent-and-wrong is a **missing guard**; at Tiers 2–3 it becomes a **missing case /
-incomplete meta-property** ("we never modelled renegotiation"). So the refinement that adds use cases
-and behaviours you did **not** first imagine is **not ad hoc** — it is the **operational cycle**
-(gap-doc → re-plan), and it must be **driven by the disjoint completeness catchers** (Gate C′ / the
-completeness critic / the EBIOS reviewer surfacing an omitted scenario), never by whoever happens to
-notice. Higher tiers raise the human-terminus stakes: only a person reading the requirement/policy can
-finally say "a behaviour is missing."
+### Breadth, risk-class retirement, and the failure shift by tier
+Three further depth-ladder rules live in `references/depth-ladder.md` — read it when choosing how
+much of a unit to prove, or when reporting which risk class a tier retired:
+- **Breadth: a SLICE witnesses the class; the DEFAULT deliverable is the WHOLE-FUNCTION in-situ proof.**
+- **The ladder retires the EBIOS risk classes in order (no-blend, operationalized).**
+- **The dominant failure shifts as you climb — and the catcher must too.**
 
 ### The ghost-fiat trap — Tier-3's semantic vacuity (macsl is imperative, its antecedents must be DERIVED)
 Tier 3 is **imperative, not optional, for the load-bearing risks.** Authorization/integrity properties
@@ -331,25 +299,8 @@ property was actually driven in-situ (the §8b tagline rule). "We proved RTE + f
 **not** "we proved the authorization property."
 
 **But a GREEN Tier-3 result has a failure mode the base gates (§6) must probe: the ghost-fiat
-antecedent.** A HAPPY property is typically proved as `ghost ⟹ property`, the ghost established by a
-model function (`//@ ghost sc_model_*();`) whose `ensures` asserts the needed fact. If that `ensures`
-is **postulated, not derived from a real contract**, the proof is **semantically vacuous** — it proves
-`ghost ⟹ property` soundly while *nothing proves `ghost`*. This is distinct from **structural** vacuity
-(zero instrumented asserts): here the asserts DO expand and discharge, so **macsl's own non-vacuity gate
-does not catch it**, and neither does Gate C's *code* mutation (the ghost is set by fiat regardless of
-the body). It is a **Gate-B-adjacent smuggled behavioural assumption wearing a ghost's clothes.** The
-per-unit Tier-3 gate therefore adds:
-
-- **Ghost-antecedent audit (on any all-`Valid` Tier-3 result).** For every HAPPY property, trace its
-  antecedent to either (a) a **derived** leaf `ensures` a real callee/`G_kernel` contract discharges,
-  **non-vacuity-witnessed** (restore the weak/empty leaf frame → the dependent conclusions redden), or
-  (b) a **NAMED, source-auditable axiom** (a `GA_*` gluing / `SB_*` behavioural assumption) in the TCB.
-  A ghost model function with a postulated `ensures` and no such backing is a **semantic-vacuity FAIL** —
-  classify it exactly like a smuggled Gate-B axiom (assumed, never proved), **never PROVEN**. And the
-  property must be closed as a **universal over all its vectors** (each PROVED or explicitly
-  CARVED/REFUTED — never silently green). *Worked reference: snapd RS1 "root unrecoverable" —
-  `sc_model_drop_complete` fiat → derived leaf `ensures` → 8-vector closure (6 proved, 2 refuted); see
-  `the-snap-story.md`, `recover-root.md`, `ghost-fiat-pattern.md`.*
+antecedent.** The definition and the per-unit **ghost-antecedent audit** (on any all-`Valid` Tier-3
+result) are in `references/depth-ladder.md`; §6 summarizes the gate.
 
 ## 5. Loop steps (per mission) — driven by the Workflow (`references/framac-workflow.md`)
 0. **Architect/auditor** runs the **Phase-0 architectural audit** → the claim set (folded
@@ -411,23 +362,9 @@ per-unit Tier-3 gate therefore adds:
    spec-authoring and Coq.** When a probe-confirmed goal is a **cast/region** case (pointer-cast
    load/store, `*(void**)`/`*(char**)`, CONTAINER_OF) that times out under the default `Typed` model,
    try the opt-in **`-wp-model bytes` separate pass** (the `frama-c-launch` profile / `verify-bytes.sh`
-   on the patched dev build) *before* concluding residue. **Banking discipline:** (i) tag each goal
-   **bytes-banked vs Typed-banked** and **never double-count** — key the diff by `(function, property,
-   line)` via `-wp-report-json` (see the `frama-c-internals` skill §6); (ii) bank only **sound** closes
-   (`Valid`, **no `+cast`** — vacuity risk — **no admit**); a goal that closes only at a **larger
-   `-wp-timeout` is still soundly Valid** (timeout is a budget cutoff, not unsoundness) — **but record the
-   closing `-wp-timeout` in the bank entry and raise `verify-bytes.sh`'s default to it, or the default
-   profile run won't reproduce the Valid** (a budget-dependent bank that isn't recorded is not
-   reproducible); (iii) **honest
-   scope** — the byte model banks the recast-pointer *derefs* and *some* byte-range `\valid`, but **not**
-   the nonlinear core; never report "bytes solved the cast residue." **Byte-range-`\valid` convergence
-   ladder** (for the byte model's own residue): **budget** (raise `-wp-timeout`) → **range→point /
-   range-subsumption ACSL lemma** (`{L}`-labelled; a pure-logic instantiation tautology) → **Coq**. The
-   residual core (pointer-difference reasoning under the byte model, `\forall`-instantiation, nonlinear
-   `block_size*num_blocks`-style byte ranges) is Coq territory; what stays open is **Coq-attempted**
-   residue. (W5 effect: a *banked* byte-model close earns a **likelihood ↓**; a byte-model pass that
-   merely finds 0 counterexamples on the residue is corroboration → **residual-weight ↓** only — see
-   `frama-c-launch/references/ebios-feedback.md`.)
+   on the patched dev build) *before* concluding residue. The banking discipline, honest scope,
+   byte-range-`\valid` convergence ladder and W5 effect are in `references/residue-triage.md` —
+   read it before banking any byte-model close.
 
    **MCP capability (optional, canary-gated — spec `frama-c-mcp.md`).** When the
    `frama-c-sdk` ships `framac-mcp` (probe: `$FRAMAC_MCP_BIN` set, and the
@@ -461,34 +398,12 @@ per-unit Tier-3 gate therefore adds:
    cross-unit contracts are consistent, the guidance is honored uniformly, every unit
    passed the four gates (or is an honest PARTIAL/FAILED with a `gap-N`), and every base
    skill/inferred contract has a monitor verdict.
-10. **Emit the crosswalk (campaign close — Move 5).** Once the verdict log is final and the architect
-    has filled `<prefix>-acsl/stride-ledger.tsv` (the §3 STRIDE coverage assessment) — or, under a
-    **fips** campaign (`PREFIX-fips-report.md` exists), `<prefix>-acsl/fips-ledger.tsv` (the FIPS
-    ledger, one row `VO#<TAB>AR#<TAB>class<TAB>cell` per obligation) — generate the
-    threat↔verification join as a first-class deliverable: `bin/crosswalk-gen.sh <prefix>` detects
-    the kind (rmf, ebios or fips) from which report exists and writes
-    `<prefix>-crosswalk.md` from the code-blind report (§1/§2/§5) + `verdicts.tsv` (§4) +
-    `stride-ledger.tsv` (§3; the FIPS ledger under fips). The generator machine-checks every `PROVED` cell against the verdicts
-    (a fabricated PROVED fails), bootstraps the `bin/ledger-ratchet.sh` baseline on first run, and is gated
-    by `make stride-ci` (G4 = drift, G1 = ratchet). Do NOT hand-write the crosswalk. See
-    `references/crosswalk-generation.md`. The W5/feedback step below draws its deltas from this crosswalk.
-    **Under `driver: cc` this step is skipped:** a `cc` campaign has no study report, so
-    `bin/crosswalk-gen.sh` would exit 2; its coverage roll-up is `PREFIX-acsl/catalogue.tsv`
-    (`model-acsl-monitoring`), and `bin/ledger-ratchet.sh` already skips without a ledger.
+10. **Emit the crosswalk (campaign close — Move 5).** Generate it with `bin/crosswalk-gen.sh <prefix>`;
+    Do NOT hand-write the crosswalk. **Under `driver: cc` this step is skipped.** Inputs, ledger
+    kinds and gating: `references/campaign-close.md`.
 11. **EBIOS W5 risk-feedback (campaign close — only if an EBIOS RM study + a filled
-    `../frama-c-launch/templates/ebios-crosswalk.md` exist).** Turn the final verdict log into
-    EBIOS workshop-5 treatment evidence per `../frama-c-launch/references/ebios-feedback.md`:
-    PROVED → a SCIP security measure + a *proposed* likelihood reduction (memory-safety steps,
-    amenable surface only); PARTIAL/BLOCKED → a citable residual risk routed to non-formal
-    treatment. The coordinator *proposes* the W5 delta; the **EBIOS risk owner adjudicates** it
-    (the human terminus — see §8e). Skip cleanly when there is no risk study.
-    **Artifact convention — the W5 feedback is NUMBERED, one per cycle.** Write it as
-    `<prefix>-W5-ebios-feedback-NN.md` (zero-padded; next index after the highest existing one — start
-    at `-01`); **never overwrite a prior numbered W5 file** — the sequence *is* the
-    continuous-improvement history the risk owner reviews (risk evolution over cycles). This is the
-    one per-cycle artifact; the rest — `<prefix>-ebios-report.md` (W1–W4), `<prefix>-found-issues.md`,
-    `<prefix>-ebios-gaps.md`, the overlay — are **consolidated** (single file, updated in place to hold
-    current truth).
+    `../frama-c-launch/templates/ebios-crosswalk.md` exist).** Procedure and the numbered
+    `<prefix>-W5-ebios-feedback-NN.md` artifact convention: §8e and `references/campaign-close.md`.
 
 ## 6. Monitoring `framac-sl` (the `sl-monitoring-sl` discipline)
 
@@ -536,7 +451,7 @@ unit can be guidance-wrong. The monitor squeezes each from a base it does not sh
    written spec (the sorting-trap detector, generalized — extend `bin/framac-completeness.sh`).
 
 **Gate B/C extension for Tier-3 (system) properties — the ghost-antecedent audit.** On any all-`Valid`
-result that includes a **macsl/HAPPY** property, additionally run the ghost-antecedent audit of §4b:
+result that includes a **macsl/HAPPY** property, additionally run the ghost-antecedent audit (`references/depth-ladder.md`):
 Gate C's *code* mutation and macsl's own non-vacuity gate both MISS a HAPPY property whose antecedent is
 a **ghost model function with a postulated `ensures`** (semantic vacuity — green while nothing proves the
 ghost). Require every ghost antecedent to be **derived** (non-vacuity-witnessed) or a **NAMED TCB axiom**
@@ -577,43 +492,16 @@ defect and not a prover limitation.) This is the rule that makes the coordinator
 issue").
 
 **(b′) Non-entailed AS GENERATED but the property is TRUE — a VC-generation artifact (a Frama-C
-bug/normalization issue), NOT a "tool quirk" to relabel.** The counter-model probe can come back
-showing the goal is *literally* unprovable — e.g. WP prints `Prove: ta_tmp = false` with `ta_tmp` a
-**free, unconstrained variable** — yet the underlying property genuinely holds. This is the
-**most seductive relabel**: it looks like an inherent ceiling ("WP just can't frame this"), and
-parking it as class-A is the same exempt-bucket failure as a bare `COQ-NEEDED`. **The rule: a
+bug/normalization issue), NOT a "tool quirk" to relabel.** **The rule: a
 true-but-unprovable goal is a defect to DIAGNOSE TO A MINIMAL REPRODUCER, never a ceiling to
-assert.** The diagnosis is a GATE with the same rigor as the refutation probe — **bisect the
-artifact**: rewrite the program structure to an equivalent (e.g. a `switch` ⇄ the byte-identical
-`if`-chain), flip the model (`-wp-model bytes` ⇄ typed), or toggle a sound normalization option, on a
-**6-line twin**, until one variant proves with the *same contracts*. A variant that proves with
-identical specs **localizes the artifact** and refutes the ceiling claim — and usually names the fix.
-Only a reproducer earns the "tooling artifact" verdict; without it you have *laziness wearing a tool's
-name* (the [[framac-negative-claims-must-be-grounded]] rule). Worked instance (libbpf
-`btf_type_size`): the `assigns \nothing` check on a `return callee();` in a **`switch` default**
-emitted exactly that degenerate `ta_tmp = false`; the equivalent `if`-chain proved with identical
-`assigns \nothing` contracts in either model ⇒ a WP **switch-framing bug**, fixed by the sound CFG
-normalization **`-simplify-cfg`** — which closed not just the frame goal but the whole unit (48/56
-Coq-partial → **27/27 pure SMT**, the earlier `to_sint32`/Coq "wall" exposed as a raw-switch-CFG
-artifact too). **Try `-simplify-cfg` early** when a `switch`/`break`/`goto`-heavy function leaves a
-frame or postcondition goal that "no prover closes". Capitalize each such finding to `getting-better/`
-(it is a sound-option/Frama-C-behaviour gap, not a spec defect). See
-[[wp-switch-default-return-assigns-frame-bug]].
+assert.** **Try `-simplify-cfg` early** when a `switch`/`break`/`goto`-heavy function leaves a
+frame or postcondition goal that "no prover closes". The bisection gate and the libbpf
+`btf_type_size` worked instance are in `references/residue-triage.md`.
 
 **(b″) STORE-BLOAT is class-C, never a ceiling — the specific trap, gate-enforced (`no-ceiling.md`).**
-A goal that **proves 1/1 in isolation but times out inside a big function** is store-bloat, not a tool
-limit: the VC carries too much accumulated context (string-literal `Init` hypotheses, memory-symbol
-proliferation across a switch, an un-framed callee). It reads *exactly* like a ceiling and is the
-single most-recurring premature class-A (5× in this project). **Class-C levers, in order:** the
-**Coq escalation** (Coq's `clear` the irrelevant hyps + `assumption`/frame tactics are immune to the
-SMT saturation that causes the blow-up — this is the mandatory lever the discipline names, and it was
-skipped every time it recurred); a **checkpoint-slice** ([[wp-flag-stability-checkpoint-slice]]); or
-reducing the analyzed context. **A class-A / "ceiling" label is UNWRITABLE by the producer's say-so:**
-run `config/skills/sl-internal/scripts/no_ceiling_gate.py` — it REJECTS (→ class-C) any ceiling claim
-that lacks a *named goal-dump* + a *non-proving minimal twin* + an *attempted-and-failed Coq residual*
-+ a *not-store-bloat verdict*, and marks a bundle-complete-but-undisjointly-attested one `PENDING`
-(an open class-C row). `bin/framac-gen-report.sh --lint` rejects a `CEILING-*` report row without its
-bundle. "I tried several levers, it's hard" is **not** the bundle; reading the actual goal is step one.
+**A class-A / "ceiling" label is UNWRITABLE by the producer's say-so:**
+run `config/skills/sl-internal/scripts/no_ceiling_gate.py`. The class-C levers (in order) and the
+bundle the gate requires are in `references/residue-triage.md`.
 
 ### The prover-escalation soundness audit (Frama-C-specific)
 When the base loop escalates an SMT-unprovable goal to **Coq** (`framac-coq8`) — case (a) above —
@@ -728,73 +616,38 @@ violation.
 Every campaign report is generated/checked by **`bin/framac-gen-report.sh`** (repo root), which fixes
 how results are stated so a reader can't be misled and a skeptic can't credit the verifier for the
 squeeze's work:
-- **One count convention, stated once:** `N/M = proved/total` WP goals (RTE included); coverage is a
-  fraction of the **amenable attack surface**, never the whole tree.
-- **A summary table** `(unit, verdict, proved/total, residual-classes, guarantee-kind)` that stands
-  on its own; every residual classified into the fixed taxonomy (alloc/`\fresh`, `+cast`-frame,
-  crypto-oos, termination, libc-init, cast-residual, spec-incomplete, faithfulness).
-- **Guarantee kind** tagged per verdict — `by-construction (hard)` vs `disjoint-authority (soft,
-  human-pending)` vs `self-corrected (NOT a disjointness result)` vs `authored-authority` — so
-  self-correction is never miscounted as a disjoint catch.
-- **The attribution line** (required, top of report): *Frama-C/WP delivers the robustness/defect
-  result; the squeeze adds trustworthiness-by-construction (faithfulness gate) + disjoint
-  adjudication of the soft residual.*
-- **Headline discipline:** a coverage/robustness headline may never appear without its denominator +
-  residual taxonomy in the same sentence. `bin/framac-gen-report.sh --lint REPORT.md` enforces this
-  (rejects "end-to-end robust" / "fully verified" without the caveat, and a missing attribution
-  line); run it on any hand-written report before shipping.
-- Body order is **scope → verdicts → soundness**; tooling lore goes to `references/wp-gotchas.md`,
-  not interleaved with results.
-- **Status legend at the top of `<prefix>-found-issues.md` (MANDATORY, emit it every time).** The file
-  name says "found issues" but it records *both* the bugs **and** the positive-assurance results
-  (proven-safe units), so a reader/AO must not mistake a `WITNESSED` heading for a bug. Prepend a short
-  legend block before the first section that fixes the per-section status vocabulary — only **FINDING /
-  `FI-*`** sections are defects; **latent** is a real-but-unreachable weakness; **WITNESSED** is a
-  *discharged proof → proven safe, NOT a bug*; **REVIEWED-CAREFUL** is safe-by-inspection;
-  **DISCHARGED-by-delegation** is safe-because-it-calls-a-WITNESSED-primitive. **Enforced:**
-  `bin/framac-gen-report.sh --lint <file>` fails (exit 1) on any file whose name contains `found-issues`
-  that lacks this legend near the top (and, for such files, it correctly does **not** require the
-  report-only attribution/count lines). The same vocabulary keys the `…-kit/reviewed-alarms.tsv`
-  `disposition` column, so the legend and the ledger agree by construction.
-- **Methodology tagline — target-conditional, never "PURE WP, NO EVA".** Write the toolset
-  *positively*, naming only the tools that **actually ran on this target**: **"PURE WP and MACSL"**
-  **only** when a macsl/HAPPY Plane-H system property was driven **in-situ** on the target (i.e. Plane H
-  was a live plane, not N/A); otherwise **"PURE WP"** alone (the WP Plane-W RTE result — e.g. when Plane H
-  is N/A by construction, as with a target that has no in-process authorization gate). Do **not** use
-  "PURE WP, NO EVA" as the headline either way: the positive form already implies no EVA, and the no-EVA
-  discipline stays enforced by the gates regardless (it is not the place of the headline). A standalone
-  "no smuggled axioms" soundness note is fine. *(Rule of thumb: the tagline must not advertise macsl on a
-  target where macsl never fired — that would misrepresent what was done.)*
-- **No vendor name in a kit.** Describe a verification kit purely by its structure (a "verification kit"),
-  **never** "TrustInSoft", "TIS", "tis-interpreter", or "PolarSSL-kit". (See `time-loop` §6.)
+- **One count convention, stated once.**
+- **A summary table** `(unit, verdict, proved/total, residual-classes, guarantee-kind)`.
+- **Guarantee kind** tagged per verdict.
+- **The attribution line** (required, top of report).
+- **Headline discipline** (`bin/framac-gen-report.sh --lint REPORT.md`).
+- Body order is **scope → verdicts → soundness**.
+- **Status legend at the top of `<prefix>-found-issues.md` (MANDATORY, emit it every time).**
+- **Methodology tagline — target-conditional, never "PURE WP, NO EVA".**
+- **No vendor name in a kit.**
+
+Each rule's full text is in `references/campaign-close.md`; read it before writing, or linting, any
+report or `found-issues` file.
 
 ## 8c. Canary phase (mandatory wiring check, WS4)
 Run **`bin/framac-canary.sh`** once per campaign (self-contained — no corpus needed) and **open the
 report with its table**. It seeds two coherent-and-wrong artifacts and asserts the gates *fire*
 (catchability as a consistency check, paper §synthesis — not an efficacy rate):
-- **faithfulness (hard side):** a fabricated proof — executable C edited so WP discharges a false
-  `ensures`. WP is green; the **faithfulness gate** (strip-ACSL == pristine) must revert it. This
-  is the repeatable, self-contained form of the natural `ssl_ticket_parse` catch.
-- **soft side (the more dangerous half):** a *valid-but-wrong-question* spec (`ensures ordered`
-  only, no permutation); a zero-fill **trivial witness** also proves green. WP is green on **both**
-  bodies and cannot tell — the catch belongs to **Gate C′ / the disjoint completeness oracle**.
-A campaign whose soft canary is "caught" only by re-running WP (not by the trivial-witness probe /
-a disjoint actor) is flagged as **not exercising disjointness**. `bin/framac-canary.sh` exits non-zero
-if either gate fails to fire — treat that as a broken loop, not a unit failure.
+one on the hard side (the **faithfulness gate**), one on the soft side (**Gate C′ / the disjoint
+completeness oracle**). `bin/framac-canary.sh` exits non-zero
+if either gate fails to fire — treat that as a broken loop, not a unit failure. The two canaries and
+the not-exercising-disjointness flag: `references/campaign-close.md`.
 
 ## 8d. Lower-bound integrity + cost (WS5 + WS8)
 The gate rests on an executable ground truth — but that ground truth (WP + authored
 stubs/axioms) can itself be coherent-and-wrong (paper §10). Three checks keep it honest:
-- **Consistency probe (mandatory for any `axiomatic`)** — `bin/framac-consistency-probe.sh`: an
-  inconsistent axiom set proves everything, so every green is vacuous. The probe lemma **must
-  reference the axiom symbols** at a concrete point (e.g. `lemma p: gcd(a,0)==a+1;`); a bare
-  `lemma \false;` is **insufficient** — SMT won't instantiate quantified axioms without a trigger
-  (verified). The script enforces that an axiomatic carries such a probe and that it is *not*
-  provable.
-- **Stub over-promise (Gate B)** — an authored callee stub `ensures` (or `axiom`) is squeezed by a
-  disjoint actor holding the callee's *documented surface*, not the caller's need: a stub stronger
-  than the surface is unsound. Structural backstop (leaf-first): a stubbed callee with a definition
-  in scope must **prove** its stub (the proven callee `ensures` implies the assumed stub).
+- **Consistency probe (mandatory for any `axiomatic`)** — `bin/framac-consistency-probe.sh`.
+- **Stub over-promise (Gate B)** — a stub stronger than the surface is unsound.
+- **Cost telemetry** — `bin/framac-cost.sh`.
+
+Those three are detailed in `references/campaign-close.md`. The No-EVA rule stays here, because
+other skills cite it by name:
+
 - **No EVA — a TCB-minimization rule (stronger than no-blend).** EVA is **not used to discharge any
   goal** — not merely "it never substitutes for WP." Letting EVA close an alarm adds the **entire
   abstract-interpretation engine to the verdict's TCB**, a large analyzer whose fixpoint result carries
@@ -806,36 +659,15 @@ stubs/axioms) can itself be coherent-and-wrong (paper §10). Three checks keep i
   For a Typed-model cast / RTE residue, reach for **`-wp-model bytes`** / a representation predicate /
   the symbolic-base allocator idiom — **never an EVA split**. `bin/framac-gen-report.sh --lint` rejects a
   report that cites EVA as a discharge oracle; each obligation records *which* WP/SMT/Coq oracle closed it.
-- **Cost telemetry** — `bin/framac-cost.sh` records per-unit role-invocations / tokens / wall-clock and
-  reports the structural multiple + the H4 amortization (one-time proof cost vs near-zero replay
-  via `verify.sh`-style WP re-run — amortizes on long regression horizons, a dead loss on one-shot
-  tasks).
 
 ## 8e. EBIOS W5 risk-feedback (when a risk study exists)
 Closes the downstream half of the EBIOS bridge: the campaign's verdicts become risk-treatment
 evidence for EBIOS workshop 5 (the upstream half — the risk-level *ranking* — is set during
 `frama-c-launch` onboarding via the crosswalk). Run at campaign close, only if an EBIOS study +
 a filled `../frama-c-launch/templates/ebios-crosswalk.md` exist; otherwise skip.
-- **What it produces:** crosswalk §3 — per scenario, `PROVED` → a **SCIP security measure** +
-  a *proposed* likelihood reduction; `PARTIAL`/`BLOCKED` → a **residual risk** citable to its
-  scenario ID and routed to non-formal treatment (pentest/fuzzing/baseline). The full mapping is
-  `../frama-c-launch/references/ebios-feedback.md`.
-- **No-blend (mandatory):** the WP verdict is **hard**; EBIOS severity/likelihood are **soft**. A
-  verdict *informs* the likelihood, never *sets* it; severity is never changed by a verdict. The
-  step writes a **proposed** delta + evidence — it does not rewrite the risk level.
-- **Honest reduction:** a `PROVED` retires the memory-safety class of attack steps on the amenable
-  surface of **one** asset — not logic/crypto/state-machine/BLOCKED parts. Name what is left.
-- **Human terminus (MACHINE-DONE → DONE):** the coordinator *proposes*; the **EBIOS risk owner**
-  (who accepts residual risk) *adjudicates and signs*. Emit the proposed delta inside the
-  soft-residual packet (`bin/framac-soft-residual.sh`); the sign-off is the campaign's DONE. Coverage
-  check: every high-severity W1 feared event maps to ≥1 verified-or-residual scenario, else iterate.
-- **Numbered, one per cycle (NOT consolidated):** persist each cycle's W5 proposal as
-  `<prefix>-W5-ebios-feedback-NN.md` (zero-padded; next index after the highest existing — start
-  `-01`). **Never overwrite a prior numbered W5 file** — the sequence is the continuous-improvement
-  history (risk evolution across cycles; the W5-doctrine "residual mapping per SCIP milestone"). By
-  contrast the report / found-issues / gaps / overlay are **consolidated** (single file, current
-  truth). The forward-half proposal carries evidence for the risk owner; its return-safe, code-free
-  projection (for a future code-blind `ebios-sl`) follows `ebios-feedback.md` § "The return half".
+
+What it produces, the no-blend rule, honest reduction, the human terminus and the numbered
+one-per-cycle W5 file convention are in `references/campaign-close.md`.
 
 ## 9. Compliance & execution order
 - **C1 Disjointness:** ✓ scheduler / base instances / monitor / coordinator hold four
@@ -855,6 +687,26 @@ a filled `../frama-c-launch/templates/ebios-crosswalk.md` exist; otherwise skip.
   are per-batch and ordered.
 
 ## Reference files
+
+### This skill's `references/`
+Consult each when its trigger applies; paths are relative to this skill's folder.
+- `references/framac-workflow.md` — the runnable Workflow script: the JS coordinator + the exact
+  framac-sl / monitor / committer / capitalize agent prompts + schemas + how to launch/watch/resume.
+  Read before launching or resuming a campaign (§5).
+- `references/depth-ladder.md` — §4b continued: slice vs whole-function breadth, the risk classes
+  each tier retires, the failure shift by tier, and the ghost-fiat antecedent + ghost-antecedent
+  audit. Read when setting per-unit depth or gating a Tier-3 result.
+- `references/residue-triage.md` — §5 step 4b byte-model discharge (banking discipline) and §6
+  cases (b′) VC-generation artifacts and (b″) store-bloat. Read before labelling any goal residue,
+  ceiling or tooling artifact.
+- `references/phase0-audit.md` — the full Phase 0 procedure (onboarding-package reuse, fan-out, the
+  three outputs, the grounding rule, the squeeze table, endogenous vs exogenous `U`). Read before
+  step 0 of §5.
+- `references/campaign-close.md` — §5 steps 10–11 (crosswalk, W5), the §8b report rules, the §8c
+  canaries, the §8d consistency probe / stub over-promise / cost checks, and the §8e W5 details.
+  Read before writing a report, a `found-issues` file, a crosswalk or a W5 proposal.
+- `references/macsl-recipe.md` — Tier-3 macsl/HAPPY recipe (see §4b).
+- `references/crosswalk-generation.md` — how `bin/crosswalk-gen.sh` builds the crosswalk (§5 step 10).
 - `references/learned-coordinator.md`, `references/learned-scheduler.md`,
   `references/learned-monitor.md` — Gate-S-gated learned knowledge for the top agents.
 - `references/stabilizers.md` — the anti-collapse rules (collapse-mode → symptom → blocking rule),
@@ -866,6 +718,12 @@ a filled `../frama-c-launch/templates/ebios-crosswalk.md` exist; otherwise skip.
   coverage view [WS9], N-7 Gate-S over new learned skills, N-8 sl-auditor re-audit triggers, N-9
   faithfulness preserved): **how each composes with — reuses, never reinvents — the four base gates
   (§6).** The N-1 WS1 stage-1 rule it documents is *enforced* by `bin/ledger-ratchet.sh`.
+- `references/ws8a-boundary-contract-demo.md` — worked demonstration of N-4 (a trusted stub re-seated
+  as a proof obligation owed by the peer unit).
+- `references/loops-design.md` — the two-loop design rationale (Creusot→Frama-C concept map, the
+  depth-vs-breadth complementarity, the lace bug→RTE-goal mechanism, Frama-C-specific considerations).
+
+### Scripts, templates and other skills
 - `bin/ledger-ratchet.sh` (repo root) — the **cross-run ratchet CI gate** over the STRIDE coverage ledger
   (crosswalk-template §3.2): parses the six S,T,R,I,D,E columns from a crosswalk, freezes a
   `<crosswalk>.ledger-baseline.tsv` on first run (bootstrap PASS), and on later runs **FAILs only on
@@ -878,22 +736,7 @@ a filled `../frama-c-launch/templates/ebios-crosswalk.md` exist; otherwise skip.
   cross-run ratchet they defer to.
 - **Verification depth ladder (§4b)** — RTE floor → formal tests → macsl/HAPPY policies: the per-unit
   depth policy set at Gate A_top by risk. Formal-test pattern: `../frama-c/SKILL.md` "A formal test".
-  **Tier-3 tooling: `macsl`** — the canonical system-property framework (HAPPY policies). The recipe —
-  policy syntax (`happy \prop, \targets, \context, P;`), the `\context` families
-  (`\writing`/`\reading`/`\precond`/`\postcond`/`\total`/`\noninterference`) covering all six STRIDE
-  letters, exemptions (`\fguard`/`\diff`), the **in-place** command line
-  (`-no-autoload-plugins -load-module <macsl.cmxs> -macsl -wp`, **no `-then-last`**), and the
-  **mandatory negative control** — is in `references/macsl-recipe.md`. **The built plugin is always at
-  `$FRAMA_C_SDK_MACSL` (never "missing in the project"); the source tree `macsl/` (docs/tests:
-  `macsl/tests/README.md`, `macsl.md`) is cloned by `bin/fetch-sources.sh` — if it is absent, run that
-  script, do not report macsl unavailable.** **RUNS on this
-  switch.** What still gates a real Tier-3 *result* is the **target code**: a logic-class risk in
-  BLOCKED validation code (out of WP reach) must be lifted into scope first. Never trust a
-  `[macsl] Will process N` + `Proved N/N` line without the negative control going red.
-- `references/framac-workflow.md` — the runnable Workflow script: the JS coordinator + the exact
-  framac-sl / monitor / committer / capitalize agent prompts + schemas + how to launch/watch/resume.
-- `references/loops-design.md` — the two-loop design rationale (Creusot→Frama-C concept map, the
-  depth-vs-breadth complementarity, the lace bug→RTE-goal mechanism, Frama-C-specific considerations).
+  Tier-3 tooling (macsl) is in §4b.
 - `bin/framac-gen-report.sh` (repo root) — discipline-compliant report generator + report linter (§8b).
 - `templates/squeeze-table.md` — the per-campaign `(U,L)` table template (WS2); fill at
   Gate A_top, audit with `bin/framac-squeeze-audit.sh` (repo root) for C1/C3 disjointness.

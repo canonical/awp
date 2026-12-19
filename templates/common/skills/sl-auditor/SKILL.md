@@ -1,12 +1,30 @@
 ---
 name: sl-auditor
 description: >-
-  Audit a Squeeze Loop for soundness: disjoint authority pairs, physical context barriers, gate-defined completion, executable lower bounds and demonstrated detection of coherent-and-wrong outputs. Use to review a loop, its evidence, or its compliance with the SL method.
+  Audit a Squeeze Loop for soundness: disjoint authority pairs, physical context barriers, gate-defined completion, executable lower bounds and demonstrated detection of coherent-and-wrong outputs. Use to review a loop, its evidence, or its compliance with the SL method, e.g. "audit a squeeze loop", "is this squeeze loop sound", "check my SL for collapse", "is the barrier real or honorary", "who certifies the certifier", "is this monitor a rubber stamp", "validate an sl.json / run the disjointness checker".
 ---
 
 # sl-auditor — auditing an existing Squeeze Loop
 
-Audits an existing Squeeze Loop (SL) for soundness — checking whether a target loop is truly compliant (pairwise-disjoint authority pairs, physically barriered contexts, gate-defined "done", a genuine executable lower bound, and demonstrated catching of coherent-and-wrong) or is quietly collapsing into a rubber stamp. It applies the squeeze's own discipline to the loop under audit: it maps the actual (upper, lower) authority pairs and hunts for an actor certifying its own work; probes whether each context barrier is physical or merely honorary; confirms an executable oracle disjoint from the actor it judges; checks Gate A / Gate B / Gate C are present and load-bearing; seeds coherent-and-wrong artifacts to calibrate the monitors (flag rate not zero, not saturated); audits the loop's accumulated learned skills VIA the sl-monitoring-sl pattern; checks each known collapse mode is blocked by a stabilizer; and routes whatever an internal audit cannot self-certify to a disjoint base (external / cross-provider / human reviewer). Emits a per-dimension findings report with severities. Where the target carries an SL-1.0 `*.sl.json` self-description (owned by its coordinator), it ingests that and runs `sl-internal/scripts/sl_disjointness_check.py` as the mechanical floor of the disjointness/barrier/oracle dimensions (a floor, not a ceiling), and runs the cross-loop source-of-truth check when the target is itself a monitor of another loop. Use when asked to "audit a squeeze loop", "review an existing SL", "is this squeeze loop sound", "check my SL for collapse", "does this loop actually have disjoint authorities", "is the barrier real or honorary", "who certifies the certifier", "is done gate-defined or self- reported", "is this monitor a rubber stamp", "validate an sl.json / run the disjointness checker", or "is my loop quietly collapsing".
+Audits an existing Squeeze Loop (SL) for soundness — checking whether a target loop is truly compliant (pairwise-disjoint authority pairs, physically barriered contexts, gate-defined "done", a genuine executable lower bound, and demonstrated catching of coherent-and-wrong) or is quietly collapsing into a rubber stamp. It applies the squeeze's own discipline to the loop under audit:
+
+- it maps the actual (upper, lower) authority pairs and hunts for an actor certifying its own work;
+- probes whether each context barrier is physical or merely honorary;
+- confirms an executable oracle disjoint from the actor it judges;
+- checks Gate A / Gate B / Gate C are present and load-bearing;
+- seeds coherent-and-wrong artifacts to calibrate the monitors (flag rate not zero, not saturated);
+- audits the loop's accumulated learned skills VIA the sl-monitoring-sl pattern;
+- checks each known collapse mode is blocked by a stabilizer;
+- and routes whatever an internal audit cannot self-certify to a disjoint base (external / cross-provider / human reviewer).
+
+Emits a per-dimension findings report with severities. Where the target carries an SL-1.0 `*.sl.json` self-description (owned by its coordinator), it ingests that and runs `sl-internal/scripts/sl_disjointness_check.py` as the mechanical floor of the disjointness/barrier/oracle dimensions (a floor, not a ceiling), and runs the cross-loop source-of-truth check when the target is itself a monitor of another loop.
+
+Use when asked to:
+
+- "audit a squeeze loop", "review an existing SL", "is this squeeze loop sound", "check my SL for collapse";
+- "does this loop actually have disjoint authorities", "is the barrier real or honorary", "who certifies the certifier";
+- "is done gate-defined or self-reported", "is this monitor a rubber stamp";
+- "validate an sl.json / run the disjointness checker", or "is my loop quietly collapsing".
 
 This skill is an **audit methodology** for a *target* Squeeze Loop (SL). It does
 not design or operate a loop; it interrogates one that already runs and decides
@@ -238,27 +256,36 @@ monitor **discriminates** — it flags a *strict, nonempty subset*.
 **Procedure.**
 
 1. **Seed plausible-but-wrong artifacts.** Plant a controlled set of
-   coherent-and-wrong inputs the loop *should* catch: a valid result that proves an
-   adjacent / weaker property; a doc-vs-runtime blend (compliant documentation over
-   broken behaviour); an over-stated comparative claim that survives an abstract
-   read but not a full-text read; a result that holds on one seed but not on a
-   perturbed one; **a relabeling** (hard in-scope work parked in an exempt bucket)
-   and **a fabrication** (work invented on a trivial input). (Two seeding patterns
-   worth a primitive in any concrete instance: *perturbation* — perturb the anchor/seed
+   coherent-and-wrong inputs the loop *should* catch:
+   - a valid result that proves an adjacent / weaker property;
+   - a doc-vs-runtime blend (compliant documentation over broken behaviour);
+   - an over-stated comparative claim that survives an abstract read but not a
+     full-text read;
+   - a result that holds on one seed but not on a perturbed one;
+   - **a relabeling** (hard in-scope work parked in an exempt bucket)
+   - and **a fabrication** (work invented on a trivial input).
+
+   (Two seeding patterns worth a primitive in any concrete instance: *perturbation* — perturb the anchor/seed
    and confirm the verdict moves; *category-overreach* — test a generated category on
    every instance, not just the one it was read off. The shipped executable gates in
-   `sl-internal/scripts/` cover the two highest-value seeds directly: `refutation_probe.py`
-   (A2 — an exemption without an attached constructive-negation probe is a gate failure;
-   verdict flips when the claimed-missing piece is supplied ⇒ REJECT) and
-   `conservation_gate.py` (A6 — strip the added kind-`X` and require the remainder to
-   equal the original input; catches a mutated/fabricated `Y` and trivial-input
-   fabrication), and — for a loop whose exemption bucket is a *tool-limitation / "ceiling"*
-   claim — `no_ceiling_gate.py` (rejects a class-A/ceiling label lacking {read goal-dump,
-   non-proving minimal twin, attempted-and-failed escalation, not-store-bloat} + a disjoint
-   attestation; PENDING blocks the terminus — the `sl-monitoring-sl` solo-collapse substitute).
-   Each carries a `--selftest`.) **For a SOLO-instantiated target (one agent, no sub-agents),
+   `sl-internal/scripts/` cover the two highest-value seeds directly:
+   - `refutation_probe.py`
+     (A2 — an exemption without an attached constructive-negation probe is a gate failure;
+     verdict flips when the claimed-missing piece is supplied ⇒ REJECT) and
+   - `conservation_gate.py` (A6 — strip the added kind-`X` and require the remainder to
+     equal the original input; catches a mutated/fabricated `Y` and trivial-input
+     fabrication), and — for a loop whose exemption bucket is a *tool-limitation / "ceiling"*
+     claim —
+   - `no_ceiling_gate.py` (rejects a class-A/ceiling label lacking {read goal-dump,
+     non-proving minimal twin, attempted-and-failed escalation, not-store-bloat} + a disjoint
+     attestation; PENDING blocks the terminus — the `sl-monitoring-sl` solo-collapse substitute).
+
+   Each carries a `--selftest`.)
+
+   **For a SOLO-instantiated target (one agent, no sub-agents),
    D1/D3 additionally FAIL the loop if it lets that agent self-certify exemptions with no
    mechanical gate + external attestor — the collapsed-monitor case (`sl-monitoring-sl`).**
+
 2. **Run the loop on the seeds.** Every seed must be caught with the *right verdict
    and the right localization* — a verification run that would not have caught a
    planted falsehood has not verified anything. A missed seed *voids the run*.
@@ -348,9 +375,9 @@ and confirm it is real:
 | Collapse mode | Symptom to look for | Blocked by |
 |---|---|---|
 | Self-judging | implementer edits/authors its own acceptance; tests pass suspiciously fast | forbidden moves load-bearing; physical barriers |
-| Shared evidence | two actors hold identical `(U,L)`; an error propagates unchecked | the C1 disjointness audit (Dim 1) |
-| Honorary barrier | internals in the judge's context; drivers mirror implementation quirks | barriers physical, not honorary (Dim 2) |
-| Self-declared done | "the agent reported success" ends the item | done gate-defined (Dim 4) |
+| Shared evidence | two actors hold identical `(U,L)`; an error propagates unchecked | the C1 disjointness audit (Dimension 1) |
+| Honorary barrier | internals in the judge's context; drivers mirror implementation quirks | barriers physical, not honorary (Dimension 2) |
+| Self-declared done | "the agent reported success" ends the item | done gate-defined (Dimension 4) |
 | Absorbed surprise | a local workaround; the loop's model of reality drifts | surprise is routed, never absorbed |
 | Rubber-stamp approval | plans approved verbatim, instantly | editorial approval gates the plan, must amend/cut/sharpen |
 | Coherent-and-wrong | a valid result proving an adjacent, weaker property | independence-is-the-soundness-argument + Gate C calibration |
@@ -360,7 +387,7 @@ and confirm it is real:
 | Unpinned reality | design built on assumed tool behaviour | pin reality before building on it |
 | Scope blur | silent over-claiming; unclassified escape hatches | honest scope is a deliverable (NOT-claims, residual ledger) |
 | Relabel-to-exempt | in-scope work parked in `residual`/`out-of-scope`/`BLOCKED`/"tool limitation"; artifact-only gates pass | each exemption is evidence-bearing; `scripts/refutation_probe.py` (supply the claimed-impossible piece, re-run; flip ⇒ REJECT) |
-| Emergent obligation exempted | a cross-cutting obligation with no local move silently lands in the residue bucket | name the emergent class as a first-class move before dispatch (Dim 1 / sl-builder) |
+| Emergent obligation exempted | a cross-cutting obligation with no local move silently lands in the residue bucket | name the emergent class as a first-class move before dispatch (Dimension 1 / sl-builder) |
 | Trivial-input fabrication | a trivial/empty input yields a non-trivial deliverable; `Y` mutated | `scripts/conservation_gate.py` (strip `X`, remainder must equal input); triage trivial inputs away from producers |
 | Over-broad coordinator triage | a one-signal "skip the cheap inputs" fast-path drops a whole real-work class | `scripts/triage_audit.py` (triage vs ground-truth reference; carve on dropped real work) — the monitor's remit covers the coordinator's triage, not just producers' skills |
 | Orphan change | an edit with no plan, no gap, no authority behind it | traceability is an acceptance criterion |
@@ -429,34 +456,13 @@ passed calibration; non-authoritative otherwise)**. A capable model that passes
 calibration upgrades the D8 residual from *PENDING-human* to *cross-provider-attested*
 — but a *human* AO adjudication is still the gold standard for R5/Authorize.
 
-**Reaching the cross-provider judge — the `~/.local-llm-machine-ip.txt` trick.** The
-canonical disjoint attestor is a **local/LAN LLM host running a non-Anthropic model**
-(an ollama server — e.g. a Qwen / Gemma / DeepSeek / Mistral model, genuinely
-cross-provider from Claude). Its address lives in one line at
-`~/.local-llm-machine-ip.txt` (the host IP; the ollama API is `$(cat
-~/.local-llm-machine-ip.txt):11434`). The shipped gates already reference it
-(`no_ceiling_gate.py`'s `disjoint_attestation.judge = "ollama@$(cat
-~/.local-llm-machine-ip.txt)"`). **If the file is ABSENT, do NOT fall back to a
-same-provider (Claude) self-judgment or to a too-weak local base model — that is the
-self-certification failure the audit hunts. Instead, STOP and ask the user to create
-the file** with their LLM host's IP (one line), and to name a *capable instruct*
-model on it (`curl -s $IP:11434/api/tags` lists them; prefer a ≥20B instruct model,
-never a `*-base` completion model). Then: (1) pick the model; (2) run the
-**known-contradiction / known-consistent calibration controls** and only trust the
-judge if it discriminates them; (3) POST each review claim to
-`http://$IP:11434/api/generate` (`{"model":..., "prompt":..., "stream":false}`) and
-record the verdict as **cross-provider (authoritative if the model is capable and
-passed calibration; non-authoritative otherwise)**. A capable model that passes
-calibration upgrades the D8 residual from *PENDING-human* to *cross-provider-attested*
-— but a *human* AO adjudication is still the gold standard for R5/Authorize.
-
 ---
 
 ## Dimension 9 — Output: the audit report
 
 Produce a structured report, not a verdict. Form:
 
-```
+```text
 SL AUDIT — <target loop name>           date: <YYYY-MM-DD>
 
 SL-1.0 INPUT
@@ -499,3 +505,10 @@ DISJOINT-BASE ROUTING (the residual)
 - **Do not self-certify the residual.** The audit's own soft-vs-soft judgments are
   themselves routed to a disjoint base; an internal audit that claims to have
   certified everything has just demonstrated the failure it was hunting for.
+
+## Companion files
+
+- `sl-auditor.sl.json` — this skill's own SL-1.0 self-description (`kind: meta`): the
+  auditor, the audited loop as a `sub_loop` bridge, and the disjoint base. Consult it when
+  auditing the auditor itself, or as a worked example of a `meta` registry to feed to
+  `sl-internal/scripts/sl_disjointness_check.py`.

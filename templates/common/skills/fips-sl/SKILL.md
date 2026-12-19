@@ -1,12 +1,20 @@
 ---
 name: fips-sl
 description: >-
-  Author a code-blind FIPS 140-3 requirement study for a cryptographic module. Use the FIPS 140-3 corpus in specs/ (standard, ISO/IEC 19790/24759, SP 800-140A-F, IG, algorithm standards) and the selected security level as authority, validate with fips-lint, and produce the upstream requirements consumed by verification launch and monitoring. Also defines the compliance dossier XXX-fips-compliance/ that every fips-driver report regenerates.
+  Author a code-blind FIPS 140-3 requirement study for a cryptographic module as a code-disjoint squeeze loop. Use the FIPS 140-3 corpus in specs/ (standard, ISO/IEC 19790/24759, SP 800-140A-F, IG, algorithm standards) and the selected security level as authority, validate with fips-lint, and produce the upstream requirements (F1-F5, PREFIX-fips-report.md) consumed by verification launch and monitoring. Use when running /fips or the fips driver, writing, re-authoring or auditing a FIPS 140-3 study, ranking verification by FIPS requirements, or asked "what does level N require for this module". Also defines the compliance dossier XXX-fips-compliance/ that every fips-driver report regenerates.
 ---
 
 # fips-sl — author a FIPS 140-3 requirement study as a code-disjoint squeeze loop
 
-A squeeze loop that AUTHORS a FIPS 140-3 requirement study of a cryptographic module as a trustworthy, code-disjoint deliverable — the upstream requirement study that the verification launch loop (frama-c-launch, then frama-c-monitoring) consumes as its exogenous upper bound, the faithful sibling of rmf-sl. Its upper bound U is the FIPS 140-3 corpus in ./specs/ (FIPS 140-3, ISO/IEC 19790 and 24759 when licensed, SP 800-140 and 140A-F, the Implementation Guidance, the CMVP Management Manual, SP 800-131A and the algorithm standards; specs/MANIFEST.tsv lists them) plus the module's public description (purpose, services, documented interfaces, Security Policy if one exists) plus the target security level from the manifest; its lower bound L is a mechanical structure+coverage+source-honesty+endogeneity linter (bin/fips-lint.sh) over the report PLUS a human terminus (a disjoint completeness/realism reviewer and the owner of the protected information, or the agency's responsible authority, who accepts the residual risk — Ann. 13). It is a soft-side, human-terminus SL: the dominant coherent-and-wrong it guards is a fluent, well-chained report in which the requirements are INVENTED while stated as if sourced from the corpus (a cited section that does not say it, or a locator that does not exist — rule F3 makes every requirement's sources explicit as src:<DOC>:<LOC>, the linter checks the document and the locator, and src:UNSOURCED stays the honest state of what the corpus does not cover). The single load-bearing invariant is that the study author is physically BARRIERED FROM THE CODE (F1-F4 code-blind), which makes the output a valid exogenous U for the launch and monitoring loops. Use to produce a FIPS 140-3 requirement study for a cryptographic module at a chosen target level (1-4, from config/auto-wp.json), to run a study whose ranking will drive the launch loop, or to author/audit FIPS sections F1-F4 independently of the implementation. Built with sl-builder, monitored with sl-monitoring-sl, grounded in sl-internal, audited with sl-auditor; the method content is the corpus in ./specs/.
+A squeeze loop that AUTHORS a FIPS 140-3 requirement study of a cryptographic module as a trustworthy, code-disjoint deliverable — the upstream requirement study that the verification launch loop (frama-c-launch, then frama-c-monitoring) consumes as its exogenous upper bound, the faithful sibling of rmf-sl.
+
+Its upper bound U is the FIPS 140-3 corpus in ./specs/ (FIPS 140-3, ISO/IEC 19790 and 24759 when licensed, SP 800-140 and 140A-F, the Implementation Guidance, the CMVP Management Manual, SP 800-131A and the algorithm standards; specs/MANIFEST.tsv lists them) plus the module's public description (purpose, services, documented interfaces, Security Policy if one exists) plus the target security level from the manifest; its lower bound L is a mechanical structure+coverage+source-honesty+endogeneity linter (bin/fips-lint.sh) over the report PLUS a human terminus (a disjoint completeness/realism reviewer and the owner of the protected information, or the agency's responsible authority, who accepts the residual risk — Ann. 13).
+
+It is a soft-side, human-terminus SL: the dominant coherent-and-wrong it guards is a fluent, well-chained report in which the requirements are INVENTED while stated as if sourced from the corpus (a cited section that does not say it, or a locator that does not exist — rule F3 makes every requirement's sources explicit as src:<DOC>:<LOC>, the linter checks the document and the locator, and src:UNSOURCED stays the honest state of what the corpus does not cover).
+
+The single load-bearing invariant is that the study author is physically BARRIERED FROM THE CODE (F1-F4 code-blind), which makes the output a valid exogenous U for the launch and monitoring loops.
+
+Use to produce a FIPS 140-3 requirement study for a cryptographic module at a chosen target level (1-4, from config/auto-wp.json), to run a study whose ranking will drive the launch loop, or to author/audit FIPS sections F1-F4 independently of the implementation. Built with sl-builder, monitored with sl-monitoring-sl, grounded in sl-internal, audited with sl-auditor; the method content is the corpus in ./specs/.
 
 `fips-sl` produces the **FIPS 140-3 requirement study** that the **launch loop** consumes as its
 **exogenous upper bound** (the priority ranking). The launch loop is the language's
@@ -34,6 +42,7 @@ faithful sibling of `rmf-sl` (NIST RMF → FIPS 140-3). **Built with `sl-builder
 `sl-monitoring-sl`, grounded in the (U,L) theory of `sl-internal`, audited with `sl-auditor`.**
 
 ## When to run this loop — high-stakes / repeated requirement studies, NOT every study
+
 The squeeze is assurance machinery for the *requirement study*, not a substitute for the standard.
 Its cost (author ⊥ reviewer ⊥ terminus + the linter) is justified when a **plausible-but-wrong study
 is expensive** — and it is when the study **drives formal verification across many codebases**: an
@@ -42,6 +51,7 @@ one-off, low-stakes reading of the standard, work from the corpus directly. Reac
 deliberately.
 
 ## 0. Deliverable & correctness
+
 - **Deliverable:** a FIPS 140-3 requirement study for a **cryptographic module** — its boundary,
   services, roles, SSPs, interfaces and states — **authored independently of the implementation**,
   at the target level recorded in `config/auto-wp.json` (`fips_level`). It produces **F1–F5** (§4.4
@@ -66,8 +76,9 @@ deliberately.
   signs (soft, human terminus).
 - **Terrain archetype: A + B.** **A** (transcription of external standards) for what the corpus
   actually says — the per-area, per-level requirements, their test assertions, the IG's
-  interpretations, the Approved functions and their algorithm rules. **B** (authored authority) for everything else — and **author independence *from the code***
-  is the soundness argument, exactly as in `rmf-sl`.
+  interpretations, the Approved functions and their algorithm rules. **B** (authored authority)
+  for everything else — and **author independence *from the code*** is the soundness argument,
+  exactly as in `rmf-sl`.
 - **Dominant coherent-and-wrong:** a **fluent, well-chained, all-eleven-areas-present** report in
   which **the requirements are invented while stated as if sourced from the corpus** — the linter's
   F-C5 admits only documents of `specs/MANIFEST.tsv` (and of FIPS 140-3 itself only Ann. 6, 7, 10,
@@ -77,6 +88,7 @@ deliberately.
   masked by fluency** (an area silently dropped, or an `N/A` without a real reason).
 
 ## 1. Bounds
+
 - **Upper bound `U`:** the **corpus** in `./specs/` (`MANIFEST.tsv`; precedence in
   `references/report-format.md` "What the corpus contains") **plus** the **module's public
   description** (purpose, services, documented interfaces, Security Policy if one exists) **plus**
@@ -95,9 +107,9 @@ deliberately.
     count; WARN above half when the corpus is present), F-C12 (every locator found in its
     document's text, WARN) and F-C13 (draft-only sources, WARN).
   - *Human terminus:* content realism/completeness — including whether a `src:<DOC>:<LOC>`
-    requirement really says what the cited section says — has **no machine oracle**; it terminates in the
-    **disjoint reviewer** + the **residual-risk owner** (Ann. 13). Declared `DEPENDENCY: human
-    reviewer`; never faked (the `sl-monitoring-sl` honesty rule).
+    requirement really says what the cited section says — has **no machine oracle**; it
+    terminates in the **disjoint reviewer** + the **residual-risk owner** (Ann. 13). Declared
+    `DEPENDENCY: human reviewer`; never faked (the `sl-monitoring-sl` honesty rule).
 
 ## 2. Actors and their disjoint `(U,L)` pairs
 
@@ -117,22 +129,23 @@ output (never authoring what it grades); the terminus holds the acceptance duty 
 invariant.** Intersection = a report format-conformant **and** complete/realistic per an independent
 reviewer **and** signed by the terminus.
 
-**Catchability (C2):** an invented requirement stated as corpus-sourced → the reviewer's `src:` audit +
-F-C5 (manifest documents only) + F-C12 (the locator exists); missed area / vacuous `N/A` → reviewer (independent enumeration +
-F-C3); content shaped by code knowledge (endogeneity) → the physical **code barrier** + the F-C9
+**Catchability (C2):** an invented requirement stated as corpus-sourced → the reviewer's `src:`
+audit + F-C5 (manifest documents only) + F-C12 (the locator exists); missed area / vacuous `N/A` →
+reviewer (independent enumeration + F-C3); content shaped by code knowledge (endogeneity) → the physical **code barrier** + the F-C9
 tripwire + the reviewer's **anchoring tell**; reviewer rubber-stamps → coordinator Gate A + the
 terminus; mis-framed scope or level → Gate A; malformed chain / missing source / level-line drift →
 the linter.
 
 ## 3. Gates
-- **Gate A — editorial.** Coordinator judges framing + report against the corpus + public description
-  + level: right sections for the goal; the module boundary correct (a module, not a whole system);
-  the level line matches the manifest; **every area covered** (requirement items or `N/A` with a
-  real reason — never a silent drop); **the level's volume budget** (with the corpus, level 1 ≈
-  3–40 `RQ#` per applicable area, rising to 6–70 at level 4: the ISO/IEC 24759 assertion counts per
-  area; placeholders, see ASSUMPTIONS); `min-level K`
-  monotone within an area (a `min-level 3` item is not weaker than a `min-level 2` one). Amend/
-  cut/sharpen, never rubber-stamp.
+
+- **Gate A — editorial.** Coordinator judges framing + report against the corpus + public
+  description + level: right sections for the goal; the module boundary correct (a module, not a
+  whole system); the level line matches the manifest; **every area covered** (requirement items or
+  `N/A` with a real reason — never a silent drop); **the level's volume budget** (with the corpus,
+  level 1 ≈ 3–40 `RQ#` per applicable area, rising to 6–70 at level 4: the ISO/IEC 24759 assertion
+  counts per area; placeholders, see ASSUMPTIONS); `min-level K` monotone within an area (a
+  `min-level 3` item is not weaker than a `min-level 2` one). Amend/cut/sharpen, never
+  rubber-stamp.
 - **Gate B — machine.** `bin/fips-lint.sh` passes (F-C0..F-C9), **including the endogeneity
   tripwire** (no code artifacts in F1–F4) and F-C2 (the level line equals the manifest's
   `fips_level`). The FIPS analogue of "all VCs discharged."
@@ -148,12 +161,12 @@ the linter.
   code-blind.
 
 ## 4. Loop steps (per study)
+
 1. **Coordinator** frames: module + goal → F1–F5 subset + barriers (author ⊥ code) + the level's
    volume budget + the requirement that F2 cover `AR1`–`AR11` (item or `N/A`+reason each).
 2. **Study author** drafts F1 `@ DRAFT` from the public description + the manifest level → **Gate
    A**; then F2 (`AR1`–`AR11`, each `RQ#` with its `src:<DOC>:<LOC>` tokens, most binding
-   first — rule F3) → F3 (failure modes per
-   requirement) → F4 (obligations with property class + priority, `RQ#` set equal to its `FM#`s')
+   first — rule F3) → F3 (failure modes per requirement) → F4 (obligations with property class + priority, `RQ#` set equal to its `FM#`s')
    → F5 (residuals incl. the six standing planes, sign-off PENDING); iterate F3/F4 **≤ 2x**.
 3. **Reviewer** independently authors the completeness/realism critique from the corpus + public
    description + its own per-area enumeration (not the author's notes, not the code) — and audits
@@ -172,6 +185,7 @@ the linter.
    owner re-adjudicates the residual risk — closing the cycle between disjoint loops.
 
 ## 4b. Re-authoring an existing study (event-driven; the contaminated-context rule)
+
 A re-author is worthwhile **only on a real trigger** — otherwise it reproduces the report (a flat
 no-delta cycle; don't). The triggers:
 - **Corpus change** — a new IG edition, an SP 800-131A transition date passed, a document added
@@ -192,8 +206,8 @@ implementation *or any verification artifact* (found-issues, the overlay, goal d
 **contaminated** — it can no longer author code-blind, because it now knows implementation quirks the
 requirements would anchor to (endogeneity). So the orchestrator (whose context is usually contaminated
 by Phase-2 work) **MUST delegate the re-author to a FRESH agent** whose context never saw the code,
-and **MUST NOT leak implementation detail into that agent's prompt** — give it only: the corpus (`specs/`), the
-module's public description, the target level, the existing (code-blind) report to extend, and the
+and **MUST NOT leak implementation detail into that agent's prompt** — give it only: the corpus
+(`specs/`), the module's public description, the target level, the existing (code-blind) report to extend, and the
 method/format/linter. "The corpus" is `specs/`, never the compliance dossier or a feedback
 packet with code in it. **The delegation boundary IS the physical barrier** (the same principle
 `frama-c-launch` uses for its provers; the same `sl-monitoring-sl` rule that the observed loop runs
@@ -208,6 +222,7 @@ What stays banned in F1–F4: translation-unit, module or crate-path names, func
 Pearlite, goal counts. In F1–F4 prose use the unicode arrow `→` or "then", never `->`.
 
 ## 5. Executable oracle setup
+
 - **`bin/fips-lint.sh REPORT.md`** (project root) — the mechanical `L`. Reads the target level from
   `config/auto-wp.json` (`fips_level`; `FIPS_LEVEL=N` overrides it, a test hook only), parses a
   report written to the **pinned format contract** (`references/report-format.md`) and checks the
@@ -222,6 +237,7 @@ Pearlite, goal counts. In F1–F4 prose use the unicode arrow `→` or "then", n
   declared `DEPENDENCY: human reviewer`, never faked.
 
 ## 6. Done criteria
+
 `bin/fips-lint.sh` green (Gate B) + reviewer completeness/realism PASS with no open carve-outs (Gate
 C) + the `src:` honesty audit clear + endogeneity flag clear + every area covered (item or justified
 `N/A`) + the level's volume budget respected + `min-level` monotone + the six standing residuals
@@ -230,6 +246,7 @@ Ann. 13 acknowledgment). **MACHINE-DONE** = linter+coverage; **DONE** = the owne
 PENDING until then). No self-report ends the study — and no proof inside it replaces CMVP validation.
 
 ## 7. Stabilizers engaged
+
 - **Endogenous `U` / unpinned reality** → *the* one: author physically barriered from the code;
   F-C9 endogeneity tripwire; the reviewer's anchoring tell.
 - **Invented-but-attributed requirements (the FIPS coherent-and-wrong)** → rule F3's `src:` tokens +
@@ -250,6 +267,7 @@ PENDING until then). No self-report ends the study — and no proof inside it re
   CMVP/CST step stays outside the loop (the standing `validation` residual).
 
 ## 8. Execution order & topology
+
 - **Pilot** `bin/fips-lint.sh` on `references/skeleton.md` first.
 - Run `fips-sl` as a **code-disjoint PEER that precedes the launch loop** (`frama-c-launch`, or
   `creusot-launch` / `creusot-monitoring` for Rust) — *not* a child of it. Orchestration: a thin top
@@ -264,7 +282,7 @@ PENDING until then). No self-report ends the study — and no proof inside it re
   typed, code-free evidence keyed by requirement, emitted as `PREFIX-fips-feedback-NN.md`; the owner
   re-adjudicates the residual risk; that feeds the next `fips-sl` cycle:
 
-  ```
+  ```text
   fips-sl (code-blind: F1-F5, F5 sign-off PENDING)
      |  exogenous requirement bound + areas→properties crosswalk
      v
@@ -292,6 +310,7 @@ PENDING until then). No self-report ends the study — and no proof inside it re
   content is the cycle's endogeneity breach.
 
 ## 9. Compliance check
+
 - **C1 Disjointness:** ✓ four `(U,L)` pairs; no actor relieves its own bound; **all content actors
   share the code barrier** (the exogeneity invariant). Sound only if the barriers are physical
   (author/reviewer contexts hold corpus+public description+level, never the source).
@@ -305,9 +324,10 @@ PENDING until then). No self-report ends the study — and no proof inside it re
   owner sign-off; no self-report.
 
 ## 10. The compliance dossier — always generated
+
 The study (F1–F5) says what the module must do; the verification ledgers say what the code does. The
-**compliance dossier** joins them for a reader: a directory `XXX-fips-compliance/` (`XXX` = the source directory's root-safe slug) at the project
-root with nine files — `README.md`, `module-definition.md`, `requirements-matrix.md`,
+**compliance dossier** joins them for a reader: a directory `XXX-fips-compliance/` (`XXX` = the
+source directory's root-safe slug) at the project root with nine files — `README.md`, `module-definition.md`, `requirements-matrix.md`,
 `XXX-found-violations.md`, `design-gaps.md`, `other-findings.md`, `proof-evidence.md`,
 `trusted-base.md`, `residuals-and-signoff.md`. Contents, sources, status vocabulary and the ISO/IEC
 19790 clause table: **`references/compliance-dossier.md`**.
@@ -325,37 +345,8 @@ root with nine files — `README.md`, `module-definition.md`, `requirements-matr
 - **No validation claim; sign-off PENDING.** Like F5, the dossier is evidence for the laboratory, and
   says so in its first paragraph.
 
-## Reference files
-- **The corpus** — `./specs/` at the project root: `MANIFEST.tsv` (document ids, editions,
-  licences), `pdf/`, `text/` (read these), `checklist/` (optional; `chk:` cross-references, never a
-  source), `README.md`. "What the corpus contains" in `references/report-format.md` gives the
-  precedence and what is missing; the skill never presents a requirement as coming from a document
-  that does not say it.
-- `references/report-format.md` — the **pinned** report-format convention (the tag set + home-line /
-  source / chaining rules + scales — the linter's contract + the author's spec; one source of truth).
-- `references/skeleton.md` — the minimal conformant report; the linter's known-good fixture.
-- `references/area-properties.md` — the eleven areas → verification properties (the engine that
-  makes the report drive `frama-c-monitoring`; a declared design choice, not corpus text).
-- `references/compliance-dossier.md` — the always-generated compliance dossier
-  `XXX-fips-compliance/` (§10): its nine files, sources, rules, status vocabulary and the ISO/IEC
-  19790 clause of each area.
-- `references/crosswalk-format.md` — the thin pointer to the canonical crosswalk schema with the
-  FIPS tag bindings.
-- `bin/fips-lint.sh` (project root) — the mechanical `L` (structure + coverage + source honesty +
-  endogeneity linter), parses the pinned format.
-- Downstream consumer, C: `../frama-c-launch/SKILL.md` +
-  `../frama-c-launch/templates/fips-crosswalk.md` (the report becomes the priority ranking) and
-  `../frama-c-launch/references/fips-feedback.md` (verdicts → requirement evidence, the cycle's
-  downstream half).
-- Downstream consumer, Rust: `../creusot-monitoring/SKILL.md` Phase 0 (the study's priorities refine
-  the value/risk ranking and the scope map).
-- Methodology: **`sl-builder`** (design the loop), **`sl-monitoring-sl`** (monitor + the
-  endogenous-`U` discipline), **`sl-internal`** (the (U,L) theory), **`sl-auditor`** (the Gate-S
-  disjoint audit).
-- Sibling: `../rmf-sl/SKILL.md` — the NIST RMF twin (R1–R5); `fips-sl` mirrors it 1:1,
-  FIPS-140-3-instantiated (and `../ebios-sl/SKILL.md`, the EBIOS RM twin).
-
 ## The eleven areas → verification-property table (drives frama-c-monitoring)
+
 Each requirement maps to a verification property the monitoring loop can discharge, or to a plane
 that stays residual (the engine that makes the report drive `frama-c-monitoring`; the full table
 with its rationale is `references/area-properties.md` — **a design choice of this skill, not text
@@ -393,6 +384,7 @@ per plane, even if no requirement surfaced them — each naming its area or `STA
   laboratory, not a validation.
 
 ## ASSUMPTIONS & open questions
+
 - **Report format: PINNED** in `references/report-format.md` (the tag set + home-line/source/
   chaining rules + scales — the linter's contract and the author's spec).
 - **RESOLVED — the corpus:** `specs/` holds FIPS 140-3, SP 800-140 and 140A–F, the IG, the CMVP
@@ -411,3 +403,34 @@ per plane, even if no requirement surfaced them — each naming its area or `STA
   6–70 at level 4; without it 1–3 to 3–6) are placeholders until a first campaign calibrates them.
 - **OPEN — reviewer is agent or human:** the terminus is human (Ann. 13); the reviewer may be a
   disjoint agent (ideally a different provider family).
+
+## Reference files
+
+- **The corpus** — `./specs/` at the project root: `MANIFEST.tsv` (document ids, editions,
+  licences), `pdf/`, `text/` (read these), `checklist/` (optional; `chk:` cross-references, never a
+  source), `README.md`. "What the corpus contains" in `references/report-format.md` gives the
+  precedence and what is missing; the skill never presents a requirement as coming from a document
+  that does not say it.
+- `references/report-format.md` — the **pinned** report-format convention (the tag set + home-line /
+  source / chaining rules + scales — the linter's contract + the author's spec; one source of truth).
+- `references/skeleton.md` — the minimal conformant report; the linter's known-good fixture.
+- `references/area-properties.md` — the eleven areas → verification properties (the engine that
+  makes the report drive `frama-c-monitoring`; a declared design choice, not corpus text).
+- `references/compliance-dossier.md` — the always-generated compliance dossier
+  `XXX-fips-compliance/` (§10): its nine files, sources, rules, status vocabulary and the ISO/IEC
+  19790 clause of each area.
+- `references/crosswalk-format.md` — the thin pointer to the canonical crosswalk schema with the
+  FIPS tag bindings.
+- `bin/fips-lint.sh` (project root) — the mechanical `L` (structure + coverage + source honesty +
+  endogeneity linter), parses the pinned format.
+- Downstream consumer, C: `../frama-c-launch/SKILL.md` +
+  `../frama-c-launch/templates/fips-crosswalk.md` (the report becomes the priority ranking) and
+  `../frama-c-launch/references/fips-feedback.md` (verdicts → requirement evidence, the cycle's
+  downstream half).
+- Downstream consumer, Rust: `../creusot-monitoring/SKILL.md` Phase 0 (the study's priorities refine
+  the value/risk ranking and the scope map).
+- Methodology: **`sl-builder`** (design the loop), **`sl-monitoring-sl`** (monitor + the
+  endogenous-`U` discipline), **`sl-internal`** (the (U,L) theory), **`sl-auditor`** (the Gate-S
+  disjoint audit).
+- Sibling: `../rmf-sl/SKILL.md` — the NIST RMF twin (R1–R5); `fips-sl` mirrors it 1:1,
+  FIPS-140-3-instantiated (and `../ebios-sl/SKILL.md`, the EBIOS RM twin).

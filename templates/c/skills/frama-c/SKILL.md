@@ -1,18 +1,18 @@
 ---
 name: frama-c
 description: >-
-  Annotate C with ACSL for Frama-C/WP verification. Covers contracts, memory predicates, behaviors, loop invariants and variants, ghost code, logic functions and SMT proof diagnosis. Use when writing or reviewing ACSL or proving C with WP.
+  Annotate C with ACSL for Frama-C/WP verification. Covers contracts, memory predicates, behaviors, loop invariants and variants, ghost code, logic functions and SMT proof diagnosis. Use when writing or reviewing ACSL, proving C with WP, or diagnosing a WP goal that won't discharge.
 ---
 
 # Annotating C programs with ACSL
 
-Annotate C programs with ACSL specifications for verification with Frama-C (the analysis platform whose WP plugin translates C + ACSL into verification conditions and discharges them with SMT solvers via Why3). Covers function contracts (requires/ensures/assigns), the memory predicates \valid/\valid_read/ \separated, \result, \old/\at, behaviors and assumes/ensures, loop annotations (loop invariant/loop assigns/loop variant), assertions //@ assert and //@ check, ghost code /*@ ghost ... */, logic functions and predicates, lemmas and axiomatic blocks, the RTE plugin (-wp-rte: overflow/div-by-zero/mem-access/shift goals), EVA value analysis, ACSL stubs for external functions, the machine model (-machdep), prover/timeout selection (-wp-prover/-wp-timeout), and the escape hatches (Admitted, lemma-as-axiom, trusted stubs) with their soundness cost. Use whenever the user wants to "add an ACSL spec", "annotate this C for Frama-C", "add requires/ensures/assigns", "add a loop invariant", "prove this C function has no runtime errors", "prove absence of overflow / out-of-bounds", asks why a WP goal won't discharge, or asks what \valid, \result, \old, assigns, behavior, or \separated mean in an ACSL contract.
+Annotate C programs with ACSL specifications for verification with Frama-C (the analysis platform whose WP plugin translates C + ACSL into verification conditions and discharges them with SMT solvers via Why3). Covers function contracts (requires/ensures/assigns), the memory predicates `\valid`/`\valid_read`/`\separated`, `\result`, `\old`/`\at`, behaviors and assumes/ensures, loop annotations (loop invariant/loop assigns/loop variant), assertions `//@ assert` and `//@ check`, ghost code `/*@ ghost ... */`, logic functions and predicates, lemmas and axiomatic blocks, the RTE plugin (`-wp-rte`: overflow/div-by-zero/mem-access/shift goals), EVA value analysis, ACSL stubs for external functions, the machine model (`-machdep`), prover/timeout selection (`-wp-prover`/`-wp-timeout`), and the escape hatches (Admitted, lemma-as-axiom, trusted stubs) with their soundness cost. Use whenever the user wants to "add an ACSL spec", "annotate this C for Frama-C", "add requires/ensures/assigns", "add a loop invariant", "prove this C function has no runtime errors", "prove absence of overflow / out-of-bounds", asks why a WP goal won't discharge, or asks what `\valid`, `\result`, `\old`, `assigns`, `behavior`, or `\separated` mean in an ACSL contract.
 
 Frama-C verifies C by parsing it together with **ACSL** (ANSI/ISO C Specification
 Language) annotations, and — through the **WP** plugin — computing verification
 conditions (proof obligations) that it discharges with SMT solvers (the project's
-prover list: Alt-Ergo and Z3 by default) via the Why3 platform. You write specifications in ACSL, carried entirely in
-special comments. This skill is the reference for *writing those annotations
+prover list: Alt-Ergo and Z3 by default) via the Why3 platform. You write specifications
+in ACSL, carried entirely in special comments. This skill is the reference for *writing those annotations
 correctly*.
 
 Run the verifier with `frama-c -wp [FLAGS] FILE.c`; add `-wp-rte` to also generate
@@ -53,6 +53,7 @@ recipe itself on a first run when the toolchain is missing.
 ## Where ACSL lives (load-bearing for the faithfulness gate)
 
 ACSL is confined to comments and never changes executable C:
+
 - **Function/statement contracts and clauses:** `/*@ ... */` before a declaration.
 - **Line annotations:** `//@ assert ...;`
 - **Ghost code:** `/*@ ghost ... */` (logical-only statements).
@@ -83,6 +84,7 @@ void zero(int *a, int n);
 ## Loop annotations
 
 WP needs a loop invariant to reason past a loop:
+
 ```c
 /*@ loop invariant 0 <= i <= n;
   @ loop invariant \forall integer k; 0 <= k < i ==> a[k] == 0;
@@ -91,6 +93,7 @@ WP needs a loop invariant to reason past a loop:
   @*/
 for (int i = 0; i < n; i++) a[i] = 0;
 ```
+
 - `loop invariant` — holds before and after every iteration.
 - `loop assigns` — what the loop body may modify (required for soundness of the frame).
 - `loop variant` — a non-negative integer expression that strictly decreases — proves
@@ -99,6 +102,7 @@ for (int i = 0; i < n; i++) a[i] = 0;
 ## Behaviors
 
 Split a contract by case:
+
 ```c
 /*@ behavior pos: assumes x >= 0; ensures \result == x;
   @ behavior neg: assumes x <  0; ensures \result == -x;
@@ -106,10 +110,77 @@ Split a contract by case:
   @*/
 ```
 
+## Logic functions, predicates, lemmas
+
+```c
+/*@ predicate sorted(int *a, integer n) =
+  @   \forall integer i, j; 0 <= i <= j < n ==> a[i] <= a[j];
+  @*/
+/*@ logic integer sum(int *a, integer n) = n <= 0 ? 0 : a[n-1] + sum(a, n-1);
+  @*/
+/*@ lemma sum_nonneg: \forall int *a, integer n;
+  @   (\forall integer k; 0 <= k < n ==> a[k] >= 0) ==> sum(a, n) >= 0;
+  @*/
+```
+
+A `lemma` is itself a proof obligation WP must discharge. An `axiomatic { ... }` block
+can declare logic symbols **and axioms** — an axiom is *assumed, never checked*, so an
+axiom that encodes a behavioral fact is an escape hatch (the C analogue of an unproven
+assumption) and is banned on the target by Gate B.
+
+## The ACSL standard library — Frama-C ships contracts (check before you stub)
+
+Frama-C bundles an **ACSL-annotated standard library** at `$(frama-c -print-share-path)/libc`,
+**included by default** (`-no-framac-stdlib` disables it). So most libc calls a real program makes
+are *already specified* — you neither stub them nor treat them as out of scope:
+
+- **`string.h`** — `strcmp`/`strncpy`/`strchr`/`strstr`/`memcpy`/… with `assigns`/`\from` footprints;
+  `strlen` and `strcmp` are exposed as ACSL **logic functions**; `strtok` is modelled stateful (a
+  ghost `__fc_strtok_ptr`).
+- **`unistd.h` / `sys/socket.h`** — `read`/`write`/`close`, `socket`/`bind`/`listen`/`accept` carry
+  contracts (named behaviors, bounded `\result`, `\from` deps). **Syscalls are not automatically
+  "out of reach."**
+- **`stdio.h` variadics** (`snprintf`/`sscanf`/`printf`) carry **no direct contract** — the header
+  says so — they go through the **Variadic plugin**, which rewrites each call to a specialized,
+  specified function. Reachable, just via that transformation.
+
+These specs are deliberately **coarse** (mostly `assigns`/`\from` + bounded result, not full
+input→output semantics), so proving deep functional properties *through* them still needs your own
+loop invariants and contracts — **effort, not impossibility**. Verbatim contract excerpts (grounded
+in this install) and the grep recipe are in **`references/acsl-stdlib.md`**.
+
+### ⚠ Grounding rule — never assert a negative capability claim from memory
+
+"WP can't prove this", "this is out of WP's reach", "this function is unspecified", "this plugin is a
+no-op", "this unit is BLOCKED" are all **claims about the installed tool**, and they have been *wrong*
+here before (a meta-property tool wrongly called a "no-op" — really an invocation-order mistake, since
+moot under macsl which instruments in place; "main.c's libc is out of reach"
+when it is fully specified). **Before stating any such limitation, get evidence:** `grep` the function
+in `$(frama-c -print-share-path)/libc`, check `-wp-list-provers` / the plugin's own test, or run a one-file
+probe. This is the same discipline as "a goal that won't close is never a *prover limitation*" (below)
+and the non-vacuity gate: a *negative* claim about what the tool can do is as much an evidence claim as
+a *positive* one. When unsure, say "I have not checked" — do not assert.
+
+## External functions — ACSL stubs (only when nothing specifies them)
+
+When neither a body in scope nor the libc (above) specifies a call, model it by an ACSL stub written
+from the *documented surface* (never the body):
+
+```c
+/*@ requires \valid_read(s + (0 .. n-1));
+  @ assigns \nothing;
+  @ ensures \result <= n; @*/
+size_t scan(const char *s, size_t n);
+```
+
+A stub `ensures` **stronger** than the real callee guarantees is unsound — when the
+callee is in scope, its proven `ensures` must imply the stub.
+
 ## Robustness (RTE) — the bug-finding lever
 
 `-wp-rte` emits a goal for each potential runtime error. An RTE goal that **cannot be
 discharged without restricting the input** localizes a latent bug:
+
 - signed overflow on `a + b`, `a * b`, `-x` (at `INT_MIN`);
 - division/modulo by zero;
 - out-of-bounds access (`\valid` fails);
@@ -133,8 +204,10 @@ over the whole domain. The quantifier shift vs a unit test:
 | verdict | pass/fail on that input | `Valid` = holds over the whole domain; an undischarged goal = a class of inputs that breaks it |
 
 ### The canonical pattern — broad precondition, simple postcondition, the property in the BODY
+
 The functional property is **not** carried by a complex `ensures`; it lives in a small **test
 driver**, and the postcondition is deliberately trivial:
+
 ```c
 /*@ requires 0 <= a <= 4294967295;   // as BROAD as the function supports — wider = stronger claim
   @ ensures \result == 1;            // deliberately simple: "this test always passes"
@@ -145,6 +218,7 @@ int formal_test_f(uint32_t a) {
     return 1;
 }
 ```
+
 `ensures \result == 1` is **correct by design, not vacuous.** Because the body branches, proving
 `\result == 1` over the broad `requires` forces WP to prove **every failure branch is unreachable**
 — i.e. the checks hold for *every* `a` in the domain. A `function_under_test` that misbehaved on some
@@ -154,6 +228,7 @@ supplies the ∀.** It is property-based testing that is *proven*, not sampled �
 for the function's correctness.
 
 ### The cast (why it is sound) — disjoint authorship
+
 - **Agent A** writes an English description of what `function_under_test` does — the requirement (`U`).
 - A **disjoint Agent B** writes the driver **from that description, never from the implementation**:
   the broadest precondition + the checks + `return 1` on success.
@@ -165,9 +240,11 @@ spec-author/verifier ⊥ body barrier as the rest of the loop; the formal test *
 acceptance artifact, lifted from sampled adversarial checks to a **universally-proven** test.
 
 ### Where the real risk lives (and how the loop already guards it)
+
 The risk is **not** "the postcondition is too weak" (the simple `\result == 1` is the design). It is
 **"does the driver body genuinely test the intended property?"** — and that is exactly the loop's
 non-vacuity machinery, not a new concern:
+
 - **author independence** — B writes from `U`, blind to the code, so the test reflects intent;
 - **non-vacuity (mutation probe / Gate C)** — mutate `function_under_test`; if `\result == 1` *still*
   proves, the driver has no teeth (e.g. it `return 1`s with no real check) → reject;
@@ -180,22 +257,23 @@ input"), and the **boundary harness** is a concrete symbolic-input formal test: 
 `read()` may return, and **EVA exhibits the `[0..255]` domain** — the symbolic "any value" made visible
 (harness recipe + `-wp-model +cast`: `../frama-c-monitoring/references/wp-gotchas.md`).
 
-## Logic functions, predicates, lemmas
+## Invocation knobs that affect soundness / determinism
 
-```c
-/*@ predicate sorted(int *a, integer n) =
-  @   \forall integer i, j; 0 <= i <= j < n ==> a[i] <= a[j];
-  @*/
-/*@ logic integer sum(int *a, integer n) = n <= 0 ? 0 : a[n-1] + sum(a, n-1);
-  @*/
-/*@ lemma sum_nonneg: \forall int *a, integer n;
-  @   (\forall integer k; 0 <= k < n ==> a[k] >= 0) ==> sum(a, n) >= 0;
-  @*/
-```
-A `lemma` is itself a proof obligation WP must discharge. An `axiomatic { ... }` block
-can declare logic symbols **and axioms** — an axiom is *assumed, never checked*, so an
-axiom that encodes a behavioral fact is an escape hatch (the C analogue of an unproven
-assumption) and is banned on the target by Gate B.
+- `-machdep gcc_x86_64` — the machine model (integer widths, `sizeof`, endianness).
+  Overflow bounds depend on it; fix it so re-runs agree.
+- `-wp-prover "$(bin/framac-provers.sh)"` and `-wp-timeout 10` — prover set and per-goal timeout.
+  The prover set is **the project's prover list**: it is fixed when the project is generated
+  (`provers` in `config/auto-wp.json`; `alt-ergo,z3` when the key is absent) and
+  `bin/framac-provers.sh` prints it. Never write a literal list in a command, a script or a
+  report: every verdict of a campaign must come from the same provers. For the Coq
+  escalation, `bin/framac-provers.sh --with coq` appends `coq` when the list lacks it.
+  A goal that only closes at a longer timeout is a probe finding, not a silent win.
+- `-wp-rte` — add runtime-error goals (above).
+- `-eva` — the abstract-interpretation plugin; whole-program, automatic, sound but
+  approximate. **Not used in this methodology** — the no-EVA / TCB-minimization rule
+  (verdicts are pure WP; see `frama-c-monitoring` "No EVA" and `../frama-c-monitoring/references/loops-design.md` §6.2).
+  Risk-ranking comes from the Phase-0 architectural-audit attack-surface ranking, **not**
+  an EVA sweep — EVA is excluded both as an oracle and as a triage plane.
 
 ## A goal that won't close is never a "prover limitation" (Curry–Howard)
 
@@ -252,6 +330,7 @@ Full install commands, the verified WP interactive-Coq workflow, the GCD worked 
 **`references/coq-escalation.md`**.
 
 ### The trust root underneath a coq green — `coqwp`
+
 A `Print Assumptions`-clean script is necessary but **not sufficient**: `-wp-prover coq`
 **inlines** WP's Coq *realization library* `coqwp` (`$(frama-c -print-share-path)/wp/coqwp/`)
 into every goal, and those files themselves ship ~57 `Admitted` **lemmas** — the actual TCB of
@@ -261,68 +340,6 @@ the lemmas into machine-checked theorems (self-contained `*_hardened.v` + `Print
 whitelist + a `check.sh` CI gate). The rule that governs it — *never realize an abstract Why3
 symbol with content to close a goal* (that smuggles an axiom) — and the full witness-model /
 axiom-bar / Coq-8.20 recipe are in **`references/coqwp-trust-root.md`**.
-
-## The ACSL standard library — Frama-C ships contracts (check before you stub)
-
-Frama-C bundles an **ACSL-annotated standard library** at `$(frama-c -print-share-path)/libc`,
-**included by default** (`-no-framac-stdlib` disables it). So most libc calls a real program makes
-are *already specified* — you neither stub them nor treat them as out of scope:
-- **`string.h`** — `strcmp`/`strncpy`/`strchr`/`strstr`/`memcpy`/… with `assigns`/`\from` footprints;
-  `strlen` and `strcmp` are exposed as ACSL **logic functions**; `strtok` is modelled stateful (a
-  ghost `__fc_strtok_ptr`).
-- **`unistd.h` / `sys/socket.h`** — `read`/`write`/`close`, `socket`/`bind`/`listen`/`accept` carry
-  contracts (named behaviors, bounded `\result`, `\from` deps). **Syscalls are not automatically
-  "out of reach."**
-- **`stdio.h` variadics** (`snprintf`/`sscanf`/`printf`) carry **no direct contract** — the header
-  says so — they go through the **Variadic plugin**, which rewrites each call to a specialized,
-  specified function. Reachable, just via that transformation.
-
-These specs are deliberately **coarse** (mostly `assigns`/`\from` + bounded result, not full
-input→output semantics), so proving deep functional properties *through* them still needs your own
-loop invariants and contracts — **effort, not impossibility**. Verbatim contract excerpts (grounded
-in this install) and the grep recipe are in **`references/acsl-stdlib.md`**.
-
-### ⚠ Grounding rule — never assert a negative capability claim from memory
-"WP can't prove this", "this is out of WP's reach", "this function is unspecified", "this plugin is a
-no-op", "this unit is BLOCKED" are all **claims about the installed tool**, and they have been *wrong*
-here before (a meta-property tool wrongly called a "no-op" — really an invocation-order mistake, since
-moot under macsl which instruments in place; "main.c's libc is out of reach"
-when it is fully specified). **Before stating any such limitation, get evidence:** `grep` the function
-in `$(frama-c -print-share-path)/libc`, check `-wp-list-provers` / the plugin's own test, or run a one-file
-probe. This is the same discipline as "a goal that won't close is never a *prover limitation*" (above)
-and the non-vacuity gate: a *negative* claim about what the tool can do is as much an evidence claim as
-a *positive* one. When unsure, say "I have not checked" — do not assert.
-
-## External functions — ACSL stubs (only when nothing specifies them)
-
-When neither a body in scope nor the libc (above) specifies a call, model it by an ACSL stub written
-from the *documented surface* (never the body):
-```c
-/*@ requires \valid_read(s + (0 .. n-1));
-  @ assigns \nothing;
-  @ ensures \result <= n; @*/
-size_t scan(const char *s, size_t n);
-```
-A stub `ensures` **stronger** than the real callee guarantees is unsound — when the
-callee is in scope, its proven `ensures` must imply the stub.
-
-## Invocation knobs that affect soundness / determinism
-
-- `-machdep gcc_x86_64` — the machine model (integer widths, `sizeof`, endianness).
-  Overflow bounds depend on it; fix it so re-runs agree.
-- `-wp-prover "$(bin/framac-provers.sh)"` and `-wp-timeout 10` — prover set and per-goal timeout.
-  The prover set is **the project's prover list**: it is fixed when the project is generated
-  (`provers` in `config/auto-wp.json`; `alt-ergo,z3` when the key is absent) and
-  `bin/framac-provers.sh` prints it. Never write a literal list in a command, a script or a
-  report: every verdict of a campaign must come from the same provers. For the Coq
-  escalation, `bin/framac-provers.sh --with coq` appends `coq` when the list lacks it.
-  A goal that only closes at a longer timeout is a probe finding, not a silent win.
-- `-wp-rte` — add runtime-error goals (above).
-- `-eva` — the abstract-interpretation plugin; whole-program, automatic, sound but
-  approximate. **Not used in this methodology** — the no-EVA / TCB-minimization rule
-  (verdicts are pure WP; see `frama-c-monitoring` "No EVA" and `loops-design.md` §6.2).
-  Risk-ranking comes from the Phase-0 architectural-audit attack-surface ranking, **not**
-  an EVA sweep — EVA is excluded both as an oracle and as a triage plane.
 
 ## Escape hatches and their soundness cost (banned on the target)
 
@@ -337,4 +354,31 @@ The loop forbids them on the target and routes the gap to a `gap-N` document ins
 
 ## The per-unit squeeze loop this skill serves
 
-This skill is the ACSL/WP **authoring** reference. The per-unit **squeeze loop** that consumes it — the actor cast and their disjoint `(U,L)` pairs, the physical barriers, Gates A/B/C/C′/S, the loop steps, the executable-oracle setup, the worked pilot, the compliance checks, and the knowledge-capitalization discipline (§11, which the `learned-*.md` files implement) — is specified in **`../framac-sl/SKILL.md`**. The outer loop that drives it over a whole codebase, and the two-loop design rationale, live in the sister skill (`../frama-c-monitoring/references/framac-workflow.md` and `.../loops-design.md`).
+This skill is the ACSL/WP **authoring** reference.
+
+- **Per-unit squeeze loop** — **`../framac-sl/SKILL.md`** specifies the loop that consumes this
+  skill: the actor cast and their disjoint `(U,L)` pairs, the physical barriers, Gates
+  A/B/C/C′/S, the loop steps, the executable-oracle setup, the worked pilot, the compliance
+  checks, and the knowledge-capitalization discipline (§11, which the `learned-*.md` files
+  implement).
+- **Outer loop** — the outer loop that drives it over a whole codebase, and the two-loop design
+  rationale, live in the sister skill (`../frama-c-monitoring/references/framac-workflow.md` and
+  `../frama-c-monitoring/references/loops-design.md`).
+
+## Reference files
+
+- **`references/install.md`** — when installing or repairing the toolchain: system packages, the
+  AppArmor fix inside an LXD container, the macsl build, checking the patches are in the
+  installed binary, and install pitfalls.
+- **`references/acsl-stdlib.md`** — before stubbing a libc call or claiming it is unspecified:
+  verbatim contract excerpts from the bundled ACSL libc and the grep recipe.
+- **`references/coq-escalation.md`** — when a goal is classified as case 1 (entailed, SMT can't):
+  install commands, the WP interactive-Coq workflow, the GCD worked example, `Z.rem`-based proof
+  patterns, and the gate checklist.
+- **`references/coqwp-trust-root.md`** — for "extreme rigor" work on a Coq green: classifying and
+  hardening the `Admitted` items of WP's `coqwp` realization library.
+- **`references/learned-spec-author.md`**, **`references/learned-annotator.md`**,
+  **`references/learned-verifier.md`**, **`references/learned-coordinator.md`** — the per-role,
+  append-only, Gate-S-gated learned patterns of the `framac-sl` loop (`../framac-sl/SKILL.md`
+  §11); each role loads its own file at delegation time, and each file states its own scope and
+  barrier.

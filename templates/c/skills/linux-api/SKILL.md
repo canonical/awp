@@ -1,12 +1,34 @@
 ---
 name: linux-api
 description: >-
-  Build a Frama-C/WP-checkable model of Linux kernel APIs: ACSL contract stubs, logic models and ghost-state protocols. Use to verify real kernel callers against auditable service models, with coverage accounting and non-vacuity checks.
+  Build a Frama-C/WP-checkable model of Linux kernel APIs: ACSL contract stubs, logic models and ghost-state protocols. Use to verify real kernel callers against auditable service models, with coverage accounting and non-vacuity checks. Use when adding a new kernel-API model, writing ACSL contract/logic/ghost stubs for a subsystem (kmalloc, copy_from_user, ERR_PTR, spinlocks, kref, list/container_of), authoring a client harness, diagnosing a WP proof failure on a kernel stub, deciding the per-unit memory model (Typed vs Bytes), filling the Soundness Ledger, or "apply the linux-api convergence principle to <section>" (e.g. "model the user-boundary API").
 ---
 
 # Linux Kernel API Modeling (Squeeze Loop)
 
-A Squeeze Loop that BUILDS the Linux kernel's API as a Frama-C/WP-checkable "modeled runtime" — ACSL contract stubs, logic/axiomatic models, and ghost-state protocol stubs that stand in for the kernel services a unit calls, so that real kernel code can later be verified against them. It is the kernel analog of pycsl-stdlib-coverage: a coverage CAMPAIGN over the API surface inventoried in linux/linux-api-plan.md (14 subsystems: allocation, mem/string, the user/kernel boundary, locks, atomics, refcounting, containers, ERR_PTR, integer/overflow, sleep/preempt context, time/timers/work, logging, MMIO/IRQ, registration), faithful to the Linux sources in linux/linux-7.1.1/. Each model is squeezed between two sources of truth — the kernel-doc/man/POSIX English (upper bound, the strongest property each API buys) and the actual C in linux-7.1.1/ (lower bound, the fidelity oracle) — and is accepted only when (a) it is faithful to the source, (b) a client harness proves a downstream CONSEQUENCE through the public API, and (c) a seeded-bad caller is CAUGHT (non-vacuity mutation probe). Produces the durable linux/linux-acsl/ overlay consumed by frama-c-launch / frama-c-monitoring / framac-sl, with an explicit Soundness Ledger (TCB) of what is trusted vs proved. Use when adding a new kernel-API model, writing ACSL contract/logic/ghost stubs for a subsystem, authoring a client harness, diagnosing a WP proof failure on a kernel stub, deciding the per-unit memory model (Typed vs Bytes), or applying the convergence loop ("apply the linux-api convergence principle to <section>" — e.g. "model the user-boundary API").
+A Squeeze Loop that BUILDS the Linux kernel's API as a Frama-C/WP-checkable "modeled runtime" — ACSL contract stubs, logic/axiomatic models, and ghost-state protocol stubs that stand in for the kernel services a unit calls, so that real kernel code can later be verified against them.
+
+- **What it is:** the kernel analog of pycsl-stdlib-coverage: a coverage CAMPAIGN
+  over the API surface inventoried in `linux/linux-api-plan.md` (14 subsystems:
+  allocation, mem/string, the user/kernel boundary, locks, atomics, refcounting,
+  containers, ERR_PTR, integer/overflow, sleep/preempt context, time/timers/work,
+  logging, MMIO/IRQ, registration), faithful to the Linux sources in
+  `linux/linux-7.1.1/`.
+- **How a model is accepted:** each model is squeezed between two sources of truth —
+  the kernel-doc/man/POSIX English (upper bound, the strongest property each API
+  buys) and the actual C in `linux-7.1.1/` (lower bound, the fidelity oracle) — and
+  is accepted only when (a) it is faithful to the source, (b) a client harness
+  proves a downstream CONSEQUENCE through the public API, and (c) a seeded-bad
+  caller is CAUGHT (non-vacuity mutation probe).
+- **What it produces:** the durable `linux/linux-acsl/` overlay consumed by
+  frama-c-launch / frama-c-monitoring / framac-sl, with an explicit Soundness Ledger
+  (TCB) of what is trusted vs proved.
+
+**Use when** adding a new kernel-API model, writing ACSL contract/logic/ghost stubs
+for a subsystem, authoring a client harness, diagnosing a WP proof failure on a
+kernel stub, deciding the per-unit memory model (Typed vs Bytes), or applying the
+convergence loop ("apply the linux-api convergence principle to <section>" — e.g.
+"model the user-boundary API").
 
 ## Purpose and scope
 
@@ -34,14 +56,15 @@ ghost code, `-wp-rte`). It does **not** re-derive them; it points at them.
 ### What the deliverable is NOT
 
 - It is **not** a re-implementation of the kernel. A contract stub is a *bodiless*
-  ACSL header (kind C/G) or a *logic model* (kind L) — it captures the
+  ACSL header (kind C/G; the C/L/G kinds are defined in `references/modeling-kinds.md`) or a *logic model* (kind L) — it captures the
   contract-relevant behavior (pre/post, state transition, error condition), not the
   real allocator/list/lock machinery.
 - It is **not** a race-freedom proof. WP is sequential; locks modeled as ghost
   balance give lock-discipline *under assumed mutual exclusion* — see the
   **concurrency boundary** decision below.
 - It is **not** done when "the stubs parse." A stub that parses but is vacuous (too
-  weak to reject a bad caller) certifies a fiction. Done is gate-defined (Step 5).
+  weak to reject a bad caller) certifies a fiction. Done is gate-defined (Step 5 of
+  the workflow below).
 
 ---
 
@@ -57,10 +80,12 @@ discipline `pycsl-stdlib-coverage` applies to a stdlib stub, lifted to ACSL):
     blocks — e.g. `ERR_PTR`'s "Encodes @error into a pointer value"),
   - `linux/linux-7.1.1/Documentation/` (subsystem semantics), and
   - `man 9` / POSIX where the API mirrors a libc one (`memcpy`, `str*`).
+
   **This is the source of the *property* each model buys** — every `ensures` should
   be a formal shadow of a documented sentence, and every section of
   `linux-api-plan.md` already names its "*Property:*" line. Write the **strongest**
-  property the English justifies (see "Contract-writing rules").
+  property the English justifies (see "Contract-writing rules" at the top of the
+  workflow section below).
 - **Execution — the reference implementation (lower bound `L`, the fidelity oracle).**
   What the API *actually does*: the C body in `linux/linux-7.1.1/`. It is ground
   truth for everything the English leaves implementation-defined — exact return
@@ -71,6 +96,7 @@ discipline `pycsl-stdlib-coverage` applies to a stdlib stub, lifted to ACSL):
   the client harness exercises.**
 
 **How they divide the work on a stub:**
+
 1. Read the **kernel-doc / Documentation** entry → write the strongest property it
    justifies (the `ensures`, the `assigns`, the `allocates`/`frees`).
 2. Where the English is silent or ambiguous → read the **C body in `linux-7.1.1/`**
@@ -188,6 +214,7 @@ These govern HOW you write postconditions in Step 2 and the strongest forms you
 propagate in Step 5. (Same two rules as `pycsl-stdlib-coverage`, in ACSL.)
 
 #### Contracts must reflect the English specification
+
 Derive each `ensures` from the kernel-doc / `Documentation/` sentence, not from what
 is "minimal" or "safe" to assert. `ensures \result == 0 ==> (\forall i; to[i]==from[i])`
 for `copy_from_user` is a transcription of "on success the destination holds the
@@ -196,18 +223,22 @@ when the English says more produces a model that is provable but **unfaithful**,
 that is exactly what lets client code "verify" while the property is hollow.
 
 #### Always maximise postcondition precision
+
 After writing a contract, **ask: can I make the postcondition stricter?** A loose
 post like `ensures \result >= 0` is vacuous — it tells the caller almost nothing and
 *accepts bad callers* (the non-vacuity failure). Capture the API's essence:
+
 - the exact return discipline (`copy_from_user` → **bytes-not-copied**, 0 == success);
 - the boundary/error case (`IS_ERR(p) ==> p` is in the reserved range);
 - the frame: a tight `assigns` (a no-op stub assigns `\nothing`, never the ghost
   context it does not own);
 - `allocates`/`frees`/`\fresh`/`\separated` for §1 allocation.
+
 A caller must be able to prove **more** about its own code using the contract; if not,
 it is too weak. (See the worked `copy_from_user` / `ERR_PTR` contracts below.)
 
 ### Step 1 — Read both sources, pick bucket + memory model, seed a bad caller (scratch)
+
 For the chosen API: read the kernel-doc and the C body in `linux-7.1.1/`; decide the
 **bucket** (M/S/X) and **kind** (C/L/G); decide the **memory model** (Typed/Bytes) for
 the unit; and sketch — on scratch — both a *good* client (uses the API correctly) and
@@ -216,11 +247,13 @@ result used as length, a sleep while `atomic_depth>0`, a missing `put` after `ge
 The bad caller is the seed of the Step-5 non-vacuity probe; the scratch is not kept.
 
 ### Step 2 — Write the ACSL model in `linux/linux-acsl/`
+
 Add the bodiless contract (C), the `logic`/`axiomatic` (L), or the ghost-protocol stub
 (G), in the overlay file mirroring the real header path, per the Contract-writing
 rules. Anchor every clause with a `// cite:` to its kernel-doc/source line.
 
 ### Step 3 — Parse with Frama-C and iterate
+
 ```bash
 frama-c -wp -wp-rte -machdep gcc_x86_64 \
   -cpp-extra-args="-I linux/linux-acsl/include -I linux/linux-7.1.1/include ..." \
@@ -232,6 +265,7 @@ overlay layout, and how this plugs into `frama-c-launch`/`frama-c-monitoring` ar
 `references/frama-c-running.md`.) Iterate until it parses clean.
 
 ### Step 4 — Discharge the model's own VCs (Modelled bucket only)
+
 For **(L)** logic models, discharge the `axiomatic` lemmas and any small modeled body
 with WP; escalate SMT→Coq/Rocq only for irreducible facts (the cross-validated-lemma
 discipline from `frama-c-monitoring`), **never** `Admitted`/lemma-as-axiom/`\trusted`
@@ -239,6 +273,7 @@ to land a goal. For **(S)/(G)** there is no body VC — the contract is trusted;
 it in the Soundness Ledger and proceed to Step 5.
 
 ### Step 5 — Write the client harness (the loop-closer)
+
 This is the heart, and the kernel analog of pycsl's *formal test*. Create a harness
 in `linux/linux-acsl/harness/<section>_*.c`. The crisp acceptance bar is in
 `references/what-is-a-faithful-stub.md`; the five rules:
@@ -268,6 +303,7 @@ leaves the rest's property unpropagated: the loop is **not** closed and the sect
 **not** done, however green those few are.
 
 ### Step 6 — Document Frama-C tool gaps → convergence
+
 Any WP/ACSL limitation found in Steps 3–5 (a memory-model wall, an `assigns`-inference
 gap, a cast/region unsoundness, a missing builtin) is recorded as a tool-gap document
 and fed to the convergence loop below. Known gaps and workarounds live in
@@ -279,6 +315,7 @@ skill.
 ## Worked examples (the three buckets)
 
 ### (L / Modelled) — `ERR_PTR` / `IS_ERR` — §8, the clean logic model
+
 The kernel stuffs a small negative errno into the top page and returns it as a
 pointer. Model the encoding explicitly (Bytes model on this unit — pointer↔integer
 punning). Faithful to `include/linux/err.h` (`MAX_ERRNO = 4095`):
@@ -300,6 +337,7 @@ The round-trip `PTR_ERR(ERR_PTR(e)) == e` and `IS_ERR(ERR_PTR(e))` are the lemma
 the *property* (callers test `IS_ERR` before dereferencing) is proved by the harness.
 
 ### (C / Specified) — `copy_from_user` — §3, the flagship trust boundary
+
 Highest security value: the user pointer is **untrusted, possibly faulting, separated
 from kernel memory**, and the return is **bytes NOT copied** (0 == full success).
 Faithful to `include/linux/uaccess.h` (and its note that `copy_from_user` zero-pads on
@@ -324,6 +362,7 @@ unsigned long copy_from_user(void *to, const void *from, unsigned long n);
   the contract is too weak — tighten it.
 
 ### (G / Specified) — sleep-in-atomic — §10 + §4, the kernel-specific discipline
+
 The property libc has no analog for. Ghost `atomic_depth`; spinlock/preempt raise it,
 `might_sleep` (and every sleeping op) requires it zero:
 
@@ -347,6 +386,7 @@ void might_sleep(void);
 
 Building this modeled runtime serves **two purposes that converge**, exactly as in
 `pycsl-stdlib-coverage`:
+
 1. **Model the kernel API faithfully** — re-express each API as a squeezed ACSL
    model and discharge a consequence harness (the workflow, Steps 1–6).
 2. **Stress Frama-C/WP** — driving real kernel idioms (`container_of`, `ERR_PTR`
@@ -396,13 +436,16 @@ non-vacuity, completeness-vs-gold) on each `framac-sl` run. `linux-api` decides 
 *inventory, ordering, buckets, and Soundness Ledger* and feeds them in.
 
 ### Invocation
+
 **"apply the linux-api convergence principle to `<section>`"** spawns the coordination
 agent on a section of `linux-api-plan.md` — e.g. **"…to the user-boundary API"**
 targets §3 (`copy_from_user` & friends), **"…to allocation"** targets §1.
 
 ### MVP ordering (faithful to `linux-api-plan.md`)
+
 Model in this order — each tier unblocks the next (full rationale in
 `references/api-inventory.md`):
+
 1. **§1 allocation + §8 ERR_PTR + §9 overflow-safe sizing** — highest bug density;
    nothing allocates or sizes safely without them.
 2. **§2 mem/string + §3 copy_\*_user** — data handling and the trust boundary.
@@ -440,7 +483,7 @@ Model in this order — each tier unblocks the next (full rationale in
 
 ---
 
-## Reference files (load on demand)
+## Reference files
 
 - **`references/api-inventory.md`** — the 14-section inventory enriched with, per
   section: the upper-bound `Property`, the lower-bound fidelity oracle, the bucket
@@ -464,6 +507,7 @@ Model in this order — each tier unblocks the next (full rationale in
   artifact.
 
 ## Related skills & files
+
 - `linux/linux-api-plan.md` — the authoritative API inventory (the source of truth for
   WHAT to model).
 - `sl-internal` / `sl-builder` / `sl-auditor` / `sl-monitoring-sl` — the SL strategy,

@@ -3,7 +3,7 @@ name: cc-eal7
 description: >-
   The evaluator knowledge of a Common Criteria CC:2022 EAL7 evaluation of a C code base (the package, its dependency map, the 210 work units and the derived methods), for use only in a project generated with `--driver cc`.
   It is loaded by the `cc7-sl` evaluation loop that `/cc` runs: it tells an actor where each component and work unit is read in the corpus `cc-specs/text/`, which dependencies are normative, how a verdict is reached and what each class needs as evidence.
-  Use it to assign a CEM verdict to a work unit, to check evidence against an EAL7 component (ASE, ADV, AGD, ALC, ATE, AVA), to rate attack potential for AVA_VAN.5, or to answer what EAL7 requires.
+  Use it to assign a CEM verdict to a work unit, to check evidence against an EAL7 component (ASE, ADV, AGD, ALC, ATE, AVA), to apply the derived methods (ADV_FSP.6, ADV_TDS.6, ATE_DPT.4, ATE_IND.3), to rate attack potential for AVA_VAN.5, or to answer what EAL7 requires ("is this EAL7-ready").
   It never answers from memory: CC:2022 Parts 3 and 5 and CEM:2022 are its authority, and without them the evaluation holds.
   It performs a CC-EAL7-ready assessment, never a certification.
 ---
@@ -176,15 +176,16 @@ or below fails AVA_VAN.5. Only the human may accept a "beyond High" rating
 - Verdicts roll up from work unit to component to evaluation and are **never
   averaged**. The roll-up is computed by `bin/cc-lint.sh --rollup PREFIX-cc7`,
   never declared.
-- **Not applicable by the CEM's own text is a PASS.** When the text of a work unit
-  states a condition under which it "is not applicable and therefore considered to
-  be satisfied", and the condition holds (an ST that claims conformance to no PP
-  makes several ASE_CCL.1 work units so), the row is `PASS` with bucket `-`, and the
-  record's `Analysis:` line states the condition and why it holds. The bucket
-  `NOT-APPLICABLE` is for the other case only, where the evaluator judges that a
-  work unit does not apply and the CEM does not say so: that is an exemption, which
-  an agent may only propose as a `CANDIDATE` and only a human attests.
 - Exemptions are kept apart from verdicts (the `bucket` and `attest` columns).
+
+**Not applicable by the CEM's own text is a PASS.** When the text of a work unit
+states a condition under which it "is not applicable and therefore considered to
+be satisfied", and the condition holds (an ST that claims conformance to no PP
+makes several ASE_CCL.1 work units so), the row is `PASS` with bucket `-`, and the
+record's `Analysis:` line states the condition and why it holds. The bucket
+`NOT-APPLICABLE` is for the other case only, where the evaluator judges that a
+work unit does not apply and the CEM does not say so: that is an exemption, which
+an agent may only propose as a `CANDIDATE` and only a human attests.
 
 **Report formats** — the verdict ledger, the records, the ETR, the readiness report,
 the gap register, the sign-off sheet — are stated once, in
@@ -216,10 +217,17 @@ file; do not restate a format here or anywhere else.
 ## 5. Reference files
 
 - `references/eal7-package.md`: the 26 components by class, the dependency table,
-  the deliverables checklist, the attack-potential pointers. Read at step 1.
+  the deliverables checklist, the attack-potential pointers. Read at Step 1, and
+  again at Step 5 for the attack-potential factors.
 - `references/dependencies-eal7.tsv`: the 47 edges (`component`, `depends_on`,
-  `part3_edge`).
+  `part3_edge`). Consult to order Step 3 and when a component's verdict depends on
+  another's.
 - `references/workunits-eal7.tsv`: the 210-row denominator (`work_unit`,
-  `component`, `class`, `source`).
+  `component`, `class`, `source`). Consult to build the tracking view (Step 1) and
+  to check that every row has a verdict.
 - `references/derived-methods.md`: one method per derived work unit, 34 in all.
-- `cc7-sl/references/report-format.md`: every format of the evaluation's records.
+  Consult for ADV_FSP.6, ADV_TDS.6, ATE_DPT.4 and ATE_IND.3, whose CEM search finds
+  no work unit.
+- `cc7-sl/references/report-format.md` (in the sibling `cc7-sl` skill): every
+  format of the evaluation's records. Consult before writing any ledger row,
+  record, ETR, readiness report, gap register or sign-off sheet.

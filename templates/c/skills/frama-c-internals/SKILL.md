@@ -1,16 +1,20 @@
 ---
 name: frama-c-internals
 description: >-
-  Grounded knowledge of Frama-C/WP internals — the memory-model architecture
+  Stores grounded knowledge of Frama-C/WP internals — the memory-model architecture
   (Typed / +cast / Bytes / Region), how casts/validity/assigns/frame compile to
-  proof obligations, the exact source-file/line map (Frama-C 32.1), the dev-build
-  workflow, and the open "cast/region soundness" investigation trail (the cast-frame
-  defect + the CONTAINER_OF round-trip). Use when working ON WP itself — modifying or
+  proof obligations, the exact source-file/line map (Frama-C 32.1, with the 34.0 path
+  mapping), the dev-build workflow, and the open "cast/region soundness" investigation trail (the cast-frame
+  defect + the CONTAINER_OF round-trip), plus the bitwise-SMT and C23-frontend trails. Use when working ON WP itself — modifying or
   reasoning about a memory model, diagnosing why a pointer-cast / intrusive-container
   RTE goal won't discharge, distinguishing model-limitation from spec-gap from
-  prover-weakness, or resuming the sound-+cast/region-model fix. NOT for ordinary ACSL
+  prover-weakness, or resuming the sound-+cast/region-model fix; also for "patch WP",
+  "rebuild the WP plugin", "is this green vacuous", "why does -wp-model bytes / +cast
+  change the result", or "where is X in the Frama-C source". NOT for ordinary ACSL
   authoring (that is the `frama-c` skill) or campaign orchestration (`frama-c-monitoring`).
 ---
+
+# frama-c-internals — WP memory-model internals & the cast/region soundness trail
 
 > **Provenance.** References to `bugs-to-report/<item>/`, `23-0545-*.md` and other investigation
 > files point to the campaign workspaces where this knowledge was gathered. Those workspaces are
@@ -18,12 +22,12 @@ description: >-
 > as a citation, not as a path to open, and file new reports under this campaign's own
 > `bugs-to-report/`.
 
-# frama-c-internals — WP memory-model internals & the cast/region soundness trail
-
 > Built from a grounded investigation (Frama-C **32.1 Germanium**): every source line cited
 > was read in `framac-src` (`opam source frama-c.32.1`); every prover result was reproduced.
 > Verified facts are stated plainly; the **open question** is flagged as such. When resuming,
 > re-confirm line numbers against the version in use — they drift between releases.
+
+## Frama-C 34.0 path mapping
 
 > **Describes Frama-C 32.1; paths and line numbers were not re-read on 34.0.** The project now
 > pins Frama-C 34.0 (Selenium), whose source tree was reorganised. To find a file cited here in
@@ -42,6 +46,7 @@ description: >-
 > section when a campaign needs it. A dated line number is better than a wrong one.
 
 ## 0. Why this skill exists
+
 A class of RTE goals on idiomatic systems C — a load/store **through a pointer cast** (`*(char**)p`,
 `*(void**)head`, `CONTAINER_OF`, intrusive dlist/slist/free-list nodes) — does not discharge in WP's
 default model, and is **not** a spec gap and **not** prover-weakness: it is a **memory-model
@@ -51,15 +56,18 @@ be resumed without re-deriving. The full report/plan/impl-design live at repo ro
 the investigation log §0–§0quater). This skill is the durable, version-anchored companion.
 
 > **Two other distinct blockers are filed separately (don't conflate with the cast/region trail).**
-> (a) **Proof residue — bitwise:** elementary `land`/`lor`/`lnot` lemmas SMT can't discharge (class
-> (2) true-but-hard) — `references/bitwise-smt-trail.md`, `bugs-to-report/wp-bitwise-smt-incompleteness/`.
-> (b) **Frontend / PARSE gap — C23:** real kernel TUs don't even type-check (C23 `auto` mistyped as
-> int, `__typeof_unqual__` unrecognized, `__int128` unsupported) — this *precedes* WP, NOT a residue
-> class — `references/c23-frontend-trail.md`, `bugs-to-report/frama-c-c23-frontend-gaps/`. The C23
-> `auto` gap is the sound blocker capping full-TU kernel onboarding (`linux-analysis.md` §5.2).
+>
+> - (a) **Proof residue — bitwise:** elementary `land`/`lor`/`lnot` lemmas SMT can't discharge (class
+>   (2) true-but-hard) — `references/bitwise-smt-trail.md`, `bugs-to-report/wp-bitwise-smt-incompleteness/`.
+> - (b) **Frontend / PARSE gap — C23:** real kernel TUs don't even type-check (C23 `auto` mistyped as
+>   int, `__typeof_unqual__` unrecognized, `__int128` unsupported) — this *precedes* WP, NOT a residue
+>   class — `references/c23-frontend-trail.md`, `bugs-to-report/frama-c-c23-frontend-gaps/`. The C23
+>   `auto` gap is the sound blocker capping full-TU kernel onboarding (`linux-analysis.md` §5.2).
 
 ## 1. The residue taxonomy (the lens)
+
 Every undischarged WP goal is exactly one of three — keep them distinct:
+
 1. **missing-hypothesis (spec gap)** — the goal is *false in some model*; add the antecedent
    (`requires \valid`, `terminates`, a `loop invariant`, callee `ensures`). No prover (SMT *or* Coq)
    closes a non-theorem. Tell: adding the antecedent flips it to `Valid` instantly.
@@ -71,10 +79,12 @@ Every undischarged WP goal is exactly one of three — keep them distinct:
 3. **model-limitation** — the model *discarded* the fact (cast/region); neither spec nor Coq helps;
    needs a WP change. Tell: even `+cast` (the only complete option) is unsound/vacuous or
    mis-computes. **This is the cast/region trail.**
+
 The discriminator between (1) and (2) is the **refutation probe**; (3) is identified when the probe
 shows the fact is gone from the encoding regardless of prover. (See `frama-c-monitoring` §0.)
 
 ## 2. WP memory-model architecture (verified, 32.1)
+
 - **Model selection — `Factory`** (`src/plugins/wp/Factory.ml/.mli`).
   `type mheap = Hoare | ZeroAlias | Eva | Bytes | Region | Typed of MemTyped.pointer`;
   `type mvar = Raw | Var | Ref | Caveat`. `-wp-model` strings map in `Factory.parse`
@@ -99,6 +109,7 @@ shows the fact is gone from the encoding regardless of prover. (See `frama-c-mon
   hardened-`coqwp` posture; CI-gated via `axiom-wp/coqwp`).
 
 ## 3. How a cast compiles (the heart of the trail)
+
 - `CodeSemantics.exp_node` (`:314`): `CastE(tr,e) → cast tr (typeOf e) (s_exp env e)` → `MemTyped.cast`.
 - `MemTyped.cast s l` (`:910`): `NoCast`→`Warning.error`; `Fits`→ if `Layout.fits` return `l` **else
   `Warning.error`**; `Unsafe`→ warn (`"Keep pointer value"`) and **return `l`**. The location is
@@ -110,27 +121,31 @@ shows the fact is gone from the encoding regardless of prover. (See `frama-c-mon
   ACSL-side twin.)
 
 ## 4. The two mechanisms (and what is settled vs open)
+
 - **Mechanism (1) — non-fitting value access** (`*(char**)p = v`): under `Fits` the cast errors → the
   store target is hidden → `assigns`+`valid` can't reduce (e.g. `castmin.c` = 2/4). Under `+cast` it is
   4/4 (sound *for this no-call case*). The documented **`wp-cast-frame-defect`**: `+cast` drops the
   malloc-frame across an `assigns *(cast)ptr` **call**, yielding vacuous greens — a *distinct*
   call/frame scenario (the soundness boundary to locate).
 - **Mechanism (2) — CONTAINER_OF round-trip** (`(T*)((char*)&c->m − offsetof(m)) == c`): **ROOT-CAUSED.**
-  WP's Typed model indexes offsets in **CELLS, not bytes** (`length_of_object` of any scalar = `F.e_one`,
-  `MemTyped.ml:234`). So `&c->m` shifts by `position_of_field(m)` *cells* (`:256`, e.g. 1 for the 2nd
-  field) while the source's `(char*)… − offsetof(m)` shifts by `offsetof(m)` *bytes-taken-as-cells* (e.g.
-  4) — net displacement `position − offsetof ≠ 0`, so Qed correctly decides `c2 ≠ c` → `Prove: false`
-  under `+cast`, and the term is *hidden* under default `Fits`. **Decisive confirmation:** replacing the
-  byte literal with the *cell* position (e.g. `−1` instead of `−4`) proves **4/4**
-  (`references/reproducers/c2_cellconfirm.c`). It is a **byte↔cell representation-consistency gap**, not
-  extensionality/fresh-addr/spec-gap (H1–H4 refuted; H5 confirmed — `references/cast-region-trail.md`).
-  The fix plan + consistency law is `23-0545-consistency-plan.md`. **Open is now the *fix direction*
-  (byte-indexed offsets vs cell-kept), not the diagnosis.**
+  - WP's Typed model indexes offsets in **CELLS, not bytes** (`length_of_object` of any scalar = `F.e_one`,
+    `MemTyped.ml:234`). So `&c->m` shifts by `position_of_field(m)` *cells* (`:256`, e.g. 1 for the 2nd
+    field) while the source's `(char*)… − offsetof(m)` shifts by `offsetof(m)` *bytes-taken-as-cells* (e.g.
+    4) — net displacement `position − offsetof ≠ 0`, so Qed correctly decides `c2 ≠ c` → `Prove: false`
+    under `+cast`, and the term is *hidden* under default `Fits`.
+  - **Decisive confirmation:** replacing the
+    byte literal with the *cell* position (e.g. `−1` instead of `−4`) proves **4/4**
+    (`references/reproducers/c2_cellconfirm.c`). It is a **byte↔cell representation-consistency gap**, not
+    extensionality/fresh-addr/spec-gap (H1–H4 refuted; H5 confirmed — `references/cast-region-trail.md`).
+  - The fix plan + consistency law is `23-0545-consistency-plan.md`. **Open is now the *fix direction*
+    (byte-indexed offsets vs cell-kept), not the diagnosis.**
 
 ## 5. Dev-build workflow (verified)
+
 On 34.0 there is no `frama-c.34.0` opam package: get the patched tree with `bin/fetch-sources.sh`
 (then `opam install --deps-only ./` in it), and the WP sources are under `plugins/wp/src/`.
-```
+
+```bash
 opam source frama-c.32.1 --dir=framac-src          # 78M source
 cd framac-src
 eval $(opam env --switch=framac-coq8 --set-switch)
@@ -138,76 +153,135 @@ dune exec --root . -- frama-c -version             # builds kernel+WP, sets runt
 # edit src/plugins/wp/*.ml, then RELINK the plugin (see below), then:
 dune exec --root . -- frama-c -wp -wp-rte -wp-prover <the project's prover list> <file.c>   # bin/framac-provers.sh prints it
 ```
-- **A WP `.ml` edit needs `dune build @install` to take effect — `dune exec frama-c` alone runs the
-  STALE plugin** ([[framac-dev-plugin-relink]]). WP is a *dynamically-loaded* plugin: the boot exe
+
+### Relink the plugin after every WP `.ml` edit
+
+**A WP `.ml` edit needs `dune build @install` to take effect — `dune exec frama-c` alone runs the
+STALE plugin** ([[framac-dev-plugin-relink]]).
+
+- WP is a *dynamically-loaded* plugin: the boot exe
   doesn't statically depend on it, so `dune exec` (and `dune build src/init/boot/empty_file.exe`)
   recompile the source but don't relink what's loaded at runtime. Do `dune build @install` first. The
   earlier "do NOT @install (~40 min)" caution was wrong — @install is fast once e-ACSL is built once;
-  the install-target relink is the real requirement. **Tell you're on a stale plugin:** an error
-  backtrace cites the *old* line numbers even though you inserted lines. `bin/frama-c.exe` is not a
+  the install-target relink is the real requirement.
+- **Tell you're on a stale plugin:** an error
+  backtrace cites the *old* line numbers even though you inserted lines.
+- `bin/frama-c.exe` is not a
   target; the binary is `src/init/boot/empty_file.exe` (symlinked `frama-c`), only runnable via
-  `dune exec` (sets `FRAMAC_SHARE`/plugin paths) — bare it gives `Failure("hd")`. To drive an overlay's
+  `dune exec` (sets `FRAMAC_SHARE`/plugin paths) — bare it gives `Failure("hd")`.
+- To drive an overlay's
   `verify.sh` (calls bare `frama-c`) with the dev build, PATH-shim a `frama-c` that execs
   `dune exec --root <framac-src> -- frama-c "$@"`.
-- **Shared wrappers are shared state — never overwrite, never self-reference (2026-11-15 OOM crash).**
-  A frontend agent replaced the shared `frama-c-patched` wrapper with a sweep "shim" whose body called
-  `frama-c-patched` again: every invocation forked itself, tasks went 860 → 11 746 and the OOM killer
-  took the whole campaign down. Rules: (1) a wrapper execs the built binary by ABSOLUTE path, never its
-  own name or anything PATH can resolve back to it; (2) an experiment-specific shim (extra options, extra
-  logging) gets its OWN name in your own directory and calls the shared wrapper, never replaces it;
-  (3) every wrapper execs through `bin/heavy` (its nesting-depth guard turns a recursion into an error
-  instead of a fork bomb); (4) rebuild out of place and switch the shared wrapper atomically (write a
-  temp file, check `<wrapper> -wp-h` loads and all regression suites pass, then `mv`) — an in-place
-  rebuild leaves other agents with a broken WP plugin while it runs.
-- **Persist source patches in `frama-c-patches/` (repo root).** `framac-src` is vendored + untracked,
-  so its edits can't live in this repo's git — `frama-c-patches/` is how they survive a fresh checkout
-  and **re-base as Frama-C evolves**: a README (pinned version, per-patch table + upstream status, the
-  rebuild gotcha, the rebase procedure), numbered self-documenting `.patch` files (git-style
-  `From:/Subject:` header with problem/fix/verified), and `apply.sh` (`apply` / `--check` vs
-  `$FRAMAC_SRC`). Each patch pairs with a filed report under `bugs-to-report/`. Delete a patch when it
-  lands upstream. First entry: `0001-membytes-unknown-size-array-sizeof.patch` (the `-wp-model bytes`
-  unknown-size-array fatal, §4 of the cast/region trail).
-- **Fast theory iteration:** the `*.mlw` theories are loaded at *runtime*; editing
-  `share/why3/frama_c_wp/memaddr.mlw` (or the installed copy under
-  `~/.opam/framac-coq8/share/frama-c/share/wp/why3/frama_c_wp/`) changes SMT behavior **without an
-  OCaml rebuild** — good for probing lemma effects (but the Coq realization must match for soundness).
+
+### Shared wrappers are shared state — never overwrite, never self-reference (2026-11-15 OOM crash)
+
+A frontend agent replaced the shared `frama-c-patched` wrapper with a sweep "shim" whose body called
+`frama-c-patched` again: every invocation forked itself, tasks went 860 → 11 746 and the OOM killer
+took the whole campaign down. Rules:
+
+1. a wrapper execs the built binary by ABSOLUTE path, never its
+   own name or anything PATH can resolve back to it;
+2. an experiment-specific shim (extra options, extra
+   logging) gets its OWN name in your own directory and calls the shared wrapper, never replaces it;
+3. every wrapper execs through `bin/heavy` (its nesting-depth guard turns a recursion into an error
+   instead of a fork bomb);
+4. rebuild out of place and switch the shared wrapper atomically (write a
+   temp file, check `<wrapper> -wp-h` loads and all regression suites pass, then `mv`) — an in-place
+   rebuild leaves other agents with a broken WP plugin while it runs.
+
+### Persist source patches in `frama-c-patches/` (repo root)
+
+`framac-src` is vendored + untracked,
+so its edits can't live in this repo's git — `frama-c-patches/` is how they survive a fresh checkout
+and **re-base as Frama-C evolves**:
+
+- a README (pinned version, per-patch table + upstream status, the
+  rebuild gotcha, the rebase procedure);
+- numbered self-documenting `.patch` files (git-style
+  `From:/Subject:` header with problem/fix/verified);
+- and `apply.sh` (`apply` / `--check` vs
+  `$FRAMAC_SRC`).
+
+Each patch pairs with a filed report under `bugs-to-report/`. Delete a patch when it
+lands upstream. First entry: `0001-membytes-unknown-size-array-sizeof.patch` (the `-wp-model bytes`
+unknown-size-array fatal, §4 of the cast/region trail).
+
+### Fast theory iteration
+
+The `*.mlw` theories are loaded at *runtime*; editing
+`share/why3/frama_c_wp/memaddr.mlw` (or the installed copy under
+`~/.opam/framac-coq8/share/frama-c/share/wp/why3/frama_c_wp/`) changes SMT behavior **without an
+OCaml rebuild** — good for probing lemma effects (but the Coq realization must match for soundness).
 
 ## 6. Probing recipes (verified)
+
 - **Dump a goal term:** `frama-c -wp -wp-prop <name> -wp-print file.c` (shows `Assume … Prove …`).
 - **Why3 task:** `-wp-prover why3 -wp-gen -wp-msg-key print-generated`.
 - **Interactive Coq:** `-wp-prover coq -wp-interactive -wp-session <dir> -wp-cache none` (cache MUST be
   `none` — a cached SMT result masks the Coq script; imports go *inside* `Proof.`).
 - **Model compare:** add `-wp-model +cast` (= `Typed Unsafe`) to see the cast-policy delta.
 - **Per-goal verdict diff (banking method):** `-wp-report-json <file.json>` emits one record per goal
-  (`file`, `function`, `property`, `line`, `passed`, `verdict`, `provers`). To find what a second
-  model/setting newly closes, run both and diff by the key **`(file, function, property, line)`** (NOT the
-  goal name — it is model-prefixed, e.g. `typed_…`/`bytes_…`; include `file` so keys don't collide across
-  a multi-file run). A goal `passed` under B but not A = newly banked; under A but not B = lost. This is
-  how to bank a `-wp-model bytes` separate pass against `Typed` without double-counting. (Goal *numbering*
-  also shifts between runs — Qed-discharged goals get no prover goal — so always key by
-  file+function+property+line, and re-diff after any annotation change.)
+  (`file`, `function`, `property`, `line`, `passed`, `verdict`, `provers`).
+  - To find what a second
+    model/setting newly closes, run both and diff by the key **`(file, function, property, line)`** (NOT the
+    goal name — it is model-prefixed, e.g. `typed_…`/`bytes_…`; include `file` so keys don't collide across
+    a multi-file run).
+  - A goal `passed` under B but not A = newly banked; under A but not B = lost. This is
+    how to bank a `-wp-model bytes` separate pass against `Typed` without double-counting.
+  - (Goal *numbering*
+    also shifts between runs — Qed-discharged goals get no prover goal — so always key by
+    file+function+property+line, and re-diff after any annotation change.)
 - **Vacuity probe (is a green non-vacuous?):** inject `/*@ assert vac: \false; */` at the goal's exact
-  program point and run that prop. If the prover **proves `\false`** there, the context is inconsistent →
-  the green was **vacuous**; if it **cannot** (0/1), the context is consistent → the green is a genuine
-  derivation. Pair with a teeth check (mutate so the property is genuinely violated → must go RED) to rule
-  out a model that "proves everything." (WP's `-wp-smoke-tests` is the built-in analogue for whole-function
-  inconsistency; the `assert \false` probe is the per-goal, point-precise version.)
+  program point and run that prop.
+  - If the prover **proves `\false`** there, the context is inconsistent →
+    the green was **vacuous**; if it **cannot** (0/1), the context is consistent → the green is a genuine
+    derivation.
+  - Pair with a teeth check (mutate so the property is genuinely violated → must go RED) to rule
+    out a model that "proves everything."
+  - (WP's `-wp-smoke-tests` is the built-in analogue for whole-function
+    inconsistency; the `assert \false` probe is the per-goal, point-precise version.)
 - Reproducers preserved in `references/reproducers/` (`castmin.c`, `c2_roundtrip.c`, `c2_literal.c`,
   `canary.c`, `c2_cellconfirm.c`, `frame_char.c`, `membytes_sizeof_crash.c`).
 
 ## 7. The open trail — how to resume
+
 Goal: a memory model **sound AND complete** on pointer-cast lvalues. **The diagnosis is DONE** (the
 Qed-term trace is complete — mechanism (2) is the cell-vs-byte offset unit mismatch, §4 above;
 `23-0545-consistency-plan.md` states the consistency law + oracle). Next concrete step is the **fix
 direction**, the design gate of `22-2208-plan.md` Phase 1, now informed by the root cause:
+
 - **(A) byte-indexed offsets** — make `length_of_object`/`position_of_field` measure real bytes (as
   `MemBytes` does) so `+offsetof`/`−offsetof` cancel; largest blast radius on cell-based typed-separation.
 - **(B) keep cells, lift byte arith** — treat `(char*)`+`offsetof` as a reinterpretation lifted back to a
   field path, never mixed numerically; smaller radius, cannot express true sub-object byte-puns (those
   stay honest residual).
+
 Build the §4 consistency oracle first (round-trip family over the field-offset matrix **with the
 perturbation teeth** — `offsetof ± 1` / wrong field must go RED — that is what the `−4` vs `−1` probe
-proved). Hold the line: a `COQ-NEEDED`/residue label needs the refutation probe; never adopt `+cast` to
-turn an honest residual into a vacuous green (here it produces `false`, not even a vacuous green); any new
-consistency axiom must be admit-free realized. See `references/cast-region-trail.md` (H5 confirmed) for
+proved).
+
+Hold the line:
+
+- a `COQ-NEEDED`/residue label needs the refutation probe;
+- never adopt `+cast` to
+  turn an honest residual into a vacuous green (here it produces `false`, not even a vacuous green);
+- any new
+  consistency axiom must be admit-free realized.
+
+See `references/cast-region-trail.md` (H5 confirmed) for
 the full log.
+
+## Reference files
+
+- `references/cast-region-trail.md` — read when resuming the cast/region (CONTAINER_OF, mechanism 2)
+  work: the hypothesis/refutation log (H1–H5), goal dumps, the root cause, and the later runs (frame /
+  cast-assigns-call scenario, consistency-oracle matrix, at-scale regression, corpus-wide `bytes` pass,
+  vacuity probe, precision cost), so refuted paths are not re-walked.
+- `references/bitwise-smt-trail.md` — read when a WP goal over `&`/`|`/`~` won't discharge: residue
+  class (2) bitmask sub-case, which facts fail, what to do, and the filed fix.
+- `references/c23-frontend-trail.md` — read when a Linux-kernel (or any C23) TU won't even parse or
+  type-check: the three frontend gaps (`auto`, `__typeof_unqual__`, `__int128`), what to do, and their
+  resolution.
+- `references/reproducers/` — minimal C reproducers for the probes in §4 and §6 and the trail files:
+  `castmin.c`, `c2_roundtrip.c`, `c2_literal.c`, `canary.c`, `c2_cellconfirm.c`, `frame_char.c`,
+  `frame_castcall.c`, `membytes_sizeof_crash.c`.
