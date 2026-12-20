@@ -65,7 +65,7 @@ sudo apparmor_parser -R /etc/apparmor.d/opam
 
 ```sh
 opam init --disable-sandboxing -y --bare
-RUSTUP_VERSION=1.29.3 RUST_TOOLCHAIN=1.100.1
+RUSTUP_VERSION=1.29.4 RUST_TOOLCHAIN=1.100.1
 u=https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init
 curl -fsSLo /tmp/rustup-init "$u" && echo "$(curl -fsSL "$u.sha256" | cut -d' ' -f1)  /tmp/rustup-init" | sha256sum -c - &&
     chmod +x /tmp/rustup-init && /tmp/rustup-init -y --default-toolchain "$RUST_TOOLCHAIN"
