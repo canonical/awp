@@ -2357,6 +2357,98 @@ class TestCampaignTools(AutoWpTestCase):
                            env=dict(os.environ, HEAVY_SLOTS="7"))
         self.assertEqual(r.stdout.strip(), "7", r.stderr)
 
+    HEAVY = TEMPLATES / "common/tools/bin/heavy"
+    WATCHDOG = TEMPLATES / "common/tools/bin/mem-watchdog"
+
+    def heavy_env(self, **extra):
+        return hermetic.minimal_env(self.tmp / "home", self.tmp, HEAVY_LOCKDIR=self.tmp / "locks", **extra)
+
+    def stub_systemd_run(self, fail):
+        """A systemd-run on PATH that logs its arguments, then fails or execs what follows `--`."""
+        stub = self.tmp / "stub"
+        stub.mkdir(exist_ok=True)
+        (stub / "systemd-run").write_text(
+            '#!/bin/bash\necho "$*" >> "$STUB_LOG"\n'
+            + ("exit 1\n" if fail else 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"\n'))
+        (stub / "systemd-run").chmod(0o755)
+        return f"{stub}:{hermetic.minimal_env(self.tmp, self.tmp)['PATH']}"
+
+    def test_heavy_runs_each_job_in_its_own_scope(self):
+        """2026-12-20 crash: a job left in the caller's systemd scope took the coordinator down with it."""
+        log = self.tmp / "systemd-run.log"
+        env = self.heavy_env(PATH=self.stub_systemd_run(fail=False), STUB_LOG=log, HEAVY_JOB_MEM_KB="3145728")
+        r = subprocess.run([str(self.HEAVY), "bash", "-c", "echo job; exit 5"], env=env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout), (5, "job\n"), r.stderr)
+        self.assertEqual(r.stderr, "")
+        calls = log.read_text().splitlines()
+        self.assertEqual(len(calls), 2, calls)          # the probe, then the job
+        self.assertTrue(calls[0].endswith("-- true"), calls)
+        for token in ("--user --scope", "-p OOMPolicy=continue", "-p MemoryMax=3145728K",
+                      "-p MemorySwapMax=0", "-- bash -c echo job; exit 5"):
+            self.assertIn(token, calls[1])
+        # HEAVY_SCOPE=0: no systemd-run at all.
+        log.unlink()
+        r = subprocess.run([str(self.HEAVY), "true"], env=dict(env, HEAVY_SCOPE="0"),
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(log.exists())
+
+    def test_heavy_falls_back_without_a_user_systemd(self):
+        """No session bus (CI, a bare container): the job still runs, with one warning per lock dir."""
+        log = self.tmp / "systemd-run.log"
+        env = self.heavy_env(PATH=self.stub_systemd_run(fail=True), STUB_LOG=log)
+        warnings = []
+        for _ in range(2):
+            r = subprocess.run([str(self.HEAVY), "bash", "-c", "echo job; exit 3"], env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual((r.returncode, r.stdout), (3, "job\n"), r.stderr)
+            warnings.append(r.stderr.count("no user systemd scope"))
+        self.assertEqual(warnings, [1, 0])
+        self.assertTrue(all(c.endswith("-- true") for c in log.read_text().splitlines()))
+
+    def test_heavy_job_cgroup_differs_from_the_callers(self):
+        """With a real user systemd, the job's cgroup is its own scope, capped at HEAVY_JOB_MEM_KB."""
+        extra = {k: hermetic.host_env(k) for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+                 if hermetic.host_env(k)}
+        env = self.heavy_env(HEAVY_JOB_MEM_KB="3145728", **extra)
+        if not shutil.which("systemd-run", path=env["PATH"]):
+            self.skipTest("no systemd-run on PATH")
+        probe = subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", "true"],
+                               env=env, capture_output=True, text=True, timeout=60)
+        if probe.returncode != 0:
+            self.skipTest(f"no user systemd scope on this host: {probe.stderr.strip()}")
+        r = subprocess.run([str(self.HEAVY), "sh", "-c",
+                            'g=$(cut -d: -f3 /proc/self/cgroup); echo "$g"; cat "/sys/fs/cgroup$g/memory.max" 2>/dev/null'],
+                           env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = r.stdout.split()
+        mine = Path("/proc/self/cgroup").read_text().strip().split(":", 2)[2]
+        self.assertNotEqual(lines[0], mine)
+        self.assertTrue(lines[0].endswith(".scope"), lines)
+        if len(lines) > 1:                              # memory controller delegated to the user
+            self.assertEqual(lines[1], str(3145728 * 1024))
+
+    def test_mem_watchdog_reads_memory_pressure(self):
+        """lxcfs hid host memory from MemAvailable (2026-12-20): PSI full avg10 triggers too."""
+        psi = self.tmp / "memory.pressure"
+        env = hermetic.minimal_env(self.tmp / "home", self.tmp, WATCHDOG_PSI_FILE=psi, WATCHDOG_MIN_AVAIL_KB="0")
+        for full, expected in (("42.50", "TRIGGER memory-pressure full_avg10=42%>=10%"), ("3.10", "ok")):
+            with self.subTest(full=full):
+                psi.write_text(f"some avg10=60.00 avg60=1.00 avg300=0.50 total=1\n"
+                               f"full avg10={full} avg60=1.00 avg300=0.50 total=1\n")
+                r = subprocess.run([str(self.WATCHDOG), "probe"], env=env,
+                                   capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout.splitlines()[-1], expected, r.stdout)
+        # The threshold is a knob, and MemAvailable still triggers on its own.
+        r = subprocess.run([str(self.WATCHDOG), "probe"], env=dict(env, WATCHDOG_MAX_PSI_FULL="50"),
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.splitlines()[-1], "ok", r.stdout)
+        r = subprocess.run([str(self.WATCHDOG), "probe"], env=dict(env, WATCHDOG_MIN_AVAIL_KB="999999999999"),
+                           capture_output=True, text=True, timeout=60)
+        self.assertIn("TRIGGER MemAvailable=", r.stdout)
+
     def test_time_loop_skills_point_at_the_new_tools(self):
         """Both layers' time-loop skills carry the CONTEXT HYGIENE block (4.2.2)."""
         for language, ledger in (("c", "XXX-analysis-acsl/verdicts.tsv"),
