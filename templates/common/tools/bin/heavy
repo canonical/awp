@@ -22,6 +22,15 @@
 #   4. CLEANUP     — the job runs in its own process group; on exit or on SIGINT/SIGTERM the whole
 #                    group (frama-c + why3server + alt-ergo/z3 children) is killed, so no orphan
 #                    solvers keep memory.
+#   4b. OWN SCOPE  — the job runs in its own systemd scope (`systemd-run --user --scope`,
+#                    OOMPolicy=continue, MemoryMax=HEAVY_JOB_MEM_KB, no swap), never in the
+#                    caller's. Without it, one kernel OOM kill of a prover failed the caller's tmux
+#                    scope, and systemd (OOMPolicy=stop) SIGKILLed the coordinator with it
+#                    (2026-12-20 crash). The per-job caps sum to at most 3/4 of
+#                    MemTotal, so the heavy jobs alone cannot exhaust the machine. With no user
+#                    systemd (no session bus) it warns once and runs the job as before.
+#                    HEAVY_SCOPE=0 turns the scope off.
+#   4c. NO CORES   — ulimit -c 0: a crashing prover writes no core (650 cvc5 crashes did).
 #   5. RECURSION   — refuses to run beyond HEAVY_MAX_DEPTH nested levels (a wrapper that calls
 #                    itself was the fork bomb behind the 2026-11-15 OOM crash).
 set -u
@@ -39,6 +48,13 @@ DEFAULT_SLOTS=$(( CORES / WP_PAR ))
 if [ "$DEFAULT_SLOTS" -lt 1 ]; then DEFAULT_SLOTS=1; fi
 SLOTS=${HEAVY_SLOTS:-$DEFAULT_SLOTS}
 MEM_KB=${HEAVY_MEM_KB:-1572864}          # 1.5 GiB per process
+# Per-job cgroup cap (the whole job tree): 3/4 of MemTotal shared by the slots, at least 2 GiB.
+MEMTOTAL_KB=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)
+case $MEMTOTAL_KB in ''|*[!0-9]*) MEMTOTAL_KB=8388608 ;; esac
+DEFAULT_JOB_MEM_KB=$(( MEMTOTAL_KB * 3 / 4 / SLOTS ))
+if [ "$DEFAULT_JOB_MEM_KB" -lt 2097152 ]; then DEFAULT_JOB_MEM_KB=2097152; fi
+JOB_MEM_KB=${HEAVY_JOB_MEM_KB:-$DEFAULT_JOB_MEM_KB}
+SCOPE=${HEAVY_SCOPE:-1}
 LOCKDIR=${HEAVY_LOCKDIR:-/tmp/heavy-slots}
 MAX_DEPTH=${HEAVY_MAX_DEPTH:-4}
 WAIT_LOG_EVERY=${HEAVY_WAIT_LOG_EVERY:-60}
@@ -70,12 +86,27 @@ while [ -z "$slot" ]; do
 done
 export HEAVY_SLOT=$slot
 
+# Own systemd scope (4b): probe the user manager once per call; a failed probe falls back.
+scope=()
+if [ "$SCOPE" != 0 ]; then
+  if systemd-run --user --scope --quiet --collect -- true >/dev/null 2>&1; then
+    scope=(systemd-run --user --scope --quiet --collect -p OOMPolicy=continue
+           -p "MemoryMax=${JOB_MEM_KB}K" -p MemorySwapMax=0 --)
+  elif [ ! -e "$LOCKDIR/.no-scope-warned" ]; then
+    : > "$LOCKDIR/.no-scope-warned"
+    echo "heavy: warning: no user systemd scope (systemd-run --user failed); an OOM kill of a job" \
+         "can stop the caller's unit (HEAVY_SCOPE=0 silences this)" >&2
+  fi
+fi
+
 ulimit -v "$MEM_KB" 2>/dev/null || echo "heavy: warning: could not set ulimit -v $MEM_KB" >&2
+ulimit -c 0 2>/dev/null || true
 echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true
 
 # Own process group so the whole job tree can be killed at once. The lock fd is held by this shell
-# only (closed in the child), so the slot frees as soon as this shell exits.
-setsid "$@" {fd}>&- &
+# only (closed in the child), so the slot frees as soon as this shell exits. In a scope, setsid
+# then systemd-run exec in place: $! is the job's pid and its process group.
+setsid "${scope[@]}" "$@" {fd}>&- &
 child=$!
 cleanup() { kill -TERM -- "-$child" 2>/dev/null; sleep 1; kill -KILL -- "-$child" 2>/dev/null; }
 trap 'cleanup; exit 143' INT TERM HUP

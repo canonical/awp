@@ -226,10 +226,13 @@ parallelism).** Prose limits did not prevent it, so the guard is MECHANICAL and 
   through it: a slot pool shared by ALL agents (`HEAVY_SLOTS`, default `nproc / 2` — 3 on a
   6-core box — flock), `ulimit -v` per process (`HEAVY_MEM_KB`, default 1.5 GiB),
   `oom_score_adj=1000` (the kernel kills a prover, never the session), its own process group
-  killed on exit (no orphan solvers), and a nesting-depth guard that refuses wrapper recursion.
+  killed on exit (no orphan solvers), its own systemd scope (`OOMPolicy=continue`, `MemoryMax`,
+  `HEAVY_JOB_MEM_KB`) so an OOM kill of a prover never stops the coordinator's unit, and a
+  nesting-depth guard that refuses wrapper recursion.
   The creusot/cargo driver execs through it, so agents inherit it without remembering it.
 - **`bin/mem-watchdog start XXX-creusot/watchdog.log`** — the last line of defence: below 1 GiB
-  `MemAvailable` or above 1 500 tasks it kills the heaviest `bin/heavy` job group and logs it. It
+  `MemAvailable`, at 10 % memory pressure (PSI `full avg10`) or above 1 500 tasks it kills the
+  heaviest `bin/heavy` job group and logs it (`bin/mem-watchdog probe`: reading only). It
   only ever targets `bin/heavy` jobs, complementary to the session heartbeat
   (`time-loop-watchdog.py`) — run both.
 - **Coordinator duties:** at activation AND at the start of every cycle run `bin/mem-watchdog
