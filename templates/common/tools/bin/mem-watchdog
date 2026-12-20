@@ -4,23 +4,54 @@
 #   mem-watchdog start <log-file>     # start in the background (idempotent; one instance)
 #   mem-watchdog status | stop
 #   mem-watchdog run <log-file>       # foreground loop (what `start` launches)
+#   mem-watchdog probe                # one reading and the decision, kills nothing
 #
-# Every INTERVAL seconds it reads MemAvailable and the system task count. When available memory
-# drops below MIN_AVAIL_KB, or the task count exceeds MAX_TASKS, it kills ONE heavy job — the
+# Every INTERVAL seconds it reads MemAvailable, the memory pressure (PSI `full avg10`) and the
+# system task count. When available memory drops below MIN_AVAIL_KB, the pressure reaches
+# MAX_PSI_FULL percent, or the task count exceeds MAX_TASKS, it kills ONE heavy job — the
 # process group (started by bin/heavy, oom_score_adj=1000) with the largest total RSS, or with the
 # most processes in the fork-bomb case — and logs what it killed. It never touches processes that
 # bin/heavy did not start, so the Claude session and coordinator are never its targets.
+# After a kill for memory it waits COOLDOWN seconds before acting on memory again (PSI is an
+# average and decays slowly).
 #
+# Why PSI: inside an LXD container lxcfs reports the container's own MemAvailable, which with no
+# container memory limit stayed at 15.7 GB while the host had 6.8 GB and its swap was full: the
+# watchdog never fired (2026-12-20 crash). Pressure counts the time tasks stall on
+# memory whatever the cause, so it rises in the container when the host reclaims.
 # This is the MEMORY/OOM watchdog; it is separate from and complementary to the session heartbeat
 # (time-loop-watchdog.py). Run both.
 set -u
 INTERVAL=${WATCHDOG_INTERVAL:-10}
 MIN_AVAIL_KB=${WATCHDOG_MIN_AVAIL_KB:-1048576}   # 1 GiB
 MAX_TASKS=${WATCHDOG_MAX_TASKS:-1500}            # normal campaign load is ~50-300 tasks
+MAX_PSI_FULL=${WATCHDOG_MAX_PSI_FULL:-10}        # percent of the last 10 s with all tasks stalled
+COOLDOWN=${WATCHDOG_COOLDOWN:-30}
 PIDFILE=${WATCHDOG_PIDFILE:-/tmp/mem-watchdog.pid}
 
 avail_kb() { awk '/^MemAvailable:/{print $2}' /proc/meminfo; }
 task_count() { ls /proc | grep -c '^[0-9]'; }
+# PSI `full avg10` as an integer percent; 0 where the kernel has no PSI.
+psi_full() {
+  local f
+  for f in ${WATCHDOG_PSI_FILE:-} /proc/pressure/memory /sys/fs/cgroup/memory.pressure; do
+    [ -r "$f" ] || continue
+    awk '/^full /{for(i=2;i<=NF;i++) if($i ~ /^avg10=/){sub(/avg10=/,"",$i); printf "%d\n", $i; exit}}' "$f"
+    return
+  done
+  echo 0
+}
+
+# The reason to kill one heavy job now, or nothing. $1 = 1 when memory triggers are in cooldown.
+reason() {
+  local a t p
+  a=$(avail_kb); t=$(task_count); p=$(psi_full)
+  if [ "$t" -gt "$MAX_TASKS" ]; then echo "3 tasks=$t>$MAX_TASKS (fork bomb?)"; return; fi
+  [ "${1:-0}" = 1 ] && return
+  if [ "${a:-0}" -lt "$MIN_AVAIL_KB" ]; then echo "2 MemAvailable=${a}kB<${MIN_AVAIL_KB}kB"
+  elif [ "${p:-0}" -ge "$MAX_PSI_FULL" ]; then echo "2 memory-pressure full_avg10=${p}%>=${MAX_PSI_FULL}%"
+  fi
+}
 
 # Process groups of heavy jobs: "pgid total_rss_kb nproc", one per line.
 heavy_groups() {
@@ -43,11 +74,15 @@ kill_group() { # $1 = sort column (2 = rss, 3 = process count), $2 = reason
 log() { echo "$(date -u +%FT%TZ) mem-watchdog: $*" >> "$LOG"; }
 
 run() {
-  LOG=$1; echo $$ > "$PIDFILE"; log "started (min_avail=${MIN_AVAIL_KB}kB max_tasks=$MAX_TASKS interval=${INTERVAL}s)"
+  LOG=$1; echo $$ > "$PIDFILE"
+  log "started (min_avail=${MIN_AVAIL_KB}kB max_psi_full=${MAX_PSI_FULL}% max_tasks=$MAX_TASKS interval=${INTERVAL}s cooldown=${COOLDOWN}s)"
+  local last=0 now cool r
   while :; do
-    a=$(avail_kb); t=$(task_count)
-    if [ "$t" -gt "$MAX_TASKS" ]; then kill_group 3 "tasks=$t>$MAX_TASKS (fork bomb?)"
-    elif [ "$a" -lt "$MIN_AVAIL_KB" ]; then kill_group 2 "MemAvailable=${a}kB<${MIN_AVAIL_KB}kB"
+    now=$(date +%s); cool=0; [ $((now - last)) -lt "$COOLDOWN" ] && cool=1
+    r=$(reason "$cool")
+    if [ -n "$r" ]; then
+      kill_group "${r%% *}" "${r#* }"
+      [ "${r%% *}" = 2 ] && last=$(date +%s)
     fi
     sleep "$INTERVAL"
   done
@@ -57,11 +92,14 @@ alive() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 
 case "${1:-}" in
   run)    run "${2:?log file}";;
+  probe)  r=$(reason 0)
+          echo "MemAvailable=$(avail_kb)kB psi_full_avg10=$(psi_full)% tasks=$(task_count)"
+          if [ -n "$r" ]; then echo "TRIGGER ${r#* }"; else echo "ok"; fi;;
   start)  if alive; then echo "mem-watchdog already running (pid $(cat "$PIDFILE"))"; exit 0; fi
           LOGF=$(readlink -f "${2:?log file}")
           setsid nohup "$0" run "$LOGF" >/dev/null 2>&1 < /dev/null &
           sleep 1; alive && echo "mem-watchdog started (pid $(cat "$PIDFILE"), log $LOGF)" || { echo "mem-watchdog failed to start" >&2; exit 1; };;
   status) if alive; then echo "running (pid $(cat "$PIDFILE"))"; else echo "not running"; exit 1; fi;;
   stop)   alive && kill "$(cat "$PIDFILE")" && rm -f "$PIDFILE" && echo stopped || echo "not running";;
-  *)      sed -n '2,16p' "$0"; exit 64;;
+  *)      sed -n '2,25p' "$0"; exit 64;;
 esac

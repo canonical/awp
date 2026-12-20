@@ -432,13 +432,17 @@ on other lines. Each wake:
      it: a slot pool shared by ALL agents (`HEAVY_SLOTS`, default `nproc / -wp-par` — 3 on a 6-core
      box — flock), `ulimit -v` per process
      (`HEAVY_MEM_KB`, default 1.5 GiB), `oom_score_adj=1000` (the kernel kills a prover, never the
-     session), its own process group killed on exit (no orphan solvers), and a nesting-depth guard
+     session), its own process group killed on exit (no orphan solvers), its own systemd scope
+     (`OOMPolicy=continue`, `MemoryMax` = 3/4 of RAM shared by the slots, `HEAVY_JOB_MEM_KB`) so an
+     OOM kill of a prover never stops the coordinator's unit (2026-12-20 crash), and a nesting-depth guard
      that refuses wrapper recursion. `verify.sh`, the patched-frama-c wrapper and the parse-sweep tool
      all exec through it, so agents inherit it without remembering it. `verify.sh` also forces
      `-wp-par 2` AFTER the caller's arguments.
    - **`bin/mem-watchdog start XXX-analysis-acsl/watchdog.log`** — the last line of defence: below
-     1 GiB `MemAvailable` or above 1 500 tasks it kills the heaviest `bin/heavy` job group (most RSS, or
-     most processes for a fork bomb) and logs it. It only ever targets `bin/heavy` jobs, so it is
+     1 GiB `MemAvailable`, at 10 % memory pressure (PSI `full avg10`, which still sees host reclaim
+     inside a container where `MemAvailable` does not), or above 1 500 tasks it kills the heaviest
+     `bin/heavy` job group (most RSS, or most processes for a fork bomb) and logs it;
+     `bin/mem-watchdog probe` shows the reading and the decision without killing. It only ever targets `bin/heavy` jobs, so it is
      separate from and complementary to the session heartbeat (`time-loop-watchdog.py`) — run both.
    - **Coordinator duties:** at activation AND at the start of every cycle run `bin/mem-watchdog status`
      (re-`start` it if not running — a reboot kills it, exactly like the cron heartbeat), read the tail

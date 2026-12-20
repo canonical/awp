@@ -431,10 +431,11 @@ class TestTemplates(unittest.TestCase):
             r = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"{name} bash syntax: {r.stderr}")
         heavy = (bindir / "heavy").read_text()
-        for token in ("oom_score_adj", "ulimit -v", "HEAVY_MAX_DEPTH", "flock"):
+        for token in ("oom_score_adj", "ulimit -v", "HEAVY_MAX_DEPTH", "flock",
+                      "systemd-run --user --scope", "OOMPolicy=continue", "MemoryMax="):
             self.assertIn(token, heavy, f"heavy missing {token}")
         watch = (bindir / "mem-watchdog").read_text()
-        for token in ("MemAvailable", "MAX_TASKS", "oom_score_adj"):
+        for token in ("MemAvailable", "MAX_TASKS", "oom_score_adj", "/proc/pressure/memory", "MAX_PSI_FULL"):
             self.assertIn(token, watch, f"mem-watchdog missing {token}")
 
     def test_rocq_guard_wrapper(self):
