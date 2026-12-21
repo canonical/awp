@@ -480,6 +480,19 @@ def rocq_env(tmp):
     return env if v.stdout.startswith("9.2 ") else None
 
 
+def driver_peak(tmp):
+    """(a ROCQ_PYTHON_BIN, the file it writes): a Python that runs
+    cc-model-check.sh's program and writes the peak resident memory of that
+    program, in KB, when it ends (review 4, finding 1)."""
+    out = Path(tmp) / "driver-peak"
+    py = Path(tmp) / "driver-python"
+    py.write_text(f"#!{sys.executable}\nimport resource, sys\ncode = sys.stdin.read()\nsys.argv = sys.argv[1:]\n"
+                  "try:\n    exec(compile(code, '<stdin>', 'exec'), {'__name__': '__main__'})\nfinally:\n"
+                  f"    open({str(out)!r}, 'w').write(str(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss))\n")
+    py.chmod(0o755)
+    return str(py), out
+
+
 class DepthFixture(DepthBase):
     """skeleton/depth laid in a git repository whose first commit holds
     config/skills/cleanroom-sl/ with the marker and the prelude."""
@@ -1234,8 +1247,10 @@ class TestDepthRocqProbed(DepthFixture):
             self.sub(m / "theories/Contracts/Session.v",
                      'Definition c_toy_log : Contract :=\n  opaque 1 "toy_log".',
                      'Example c_toy_log : Contract := opaque 1 "toy_log".')
-        return [("axiom", axiom, "depends on axioms"),
-                ("parameter", param, "depends on axioms"),
+        # Rule A3: `rocqchk -norec` of every module runs before any probe and
+        # judges the axioms under the root (design/better-formal-model-for-cc-6.md §3).
+        return [("axiom", axiom, "FAIL C-D9 rocqchk: axioms that are not idealizations: Toy.Contracts.Session.cheat"),
+                ("parameter", param, "FAIL C-D9 rocqchk: axioms that are not idealizations: Toy.Contracts.Frame.mystery"),
                 ("not-key", not_key, 'its name "toy_flsh" is not a key of the outline'),
                 ("other-system", other_system, "P1: the pair check fails"),
                 ("example", example, "a constant of type Contract that is not written")]
@@ -1545,6 +1560,728 @@ class TestDepthLeanProbed(DepthFixture):
                 self.assertEqual(sorted(set(re.findall(r"(?m)^FAIL (C-D\d+) ", r.stdout))), ["C-D0", "C-D9"], r.stdout)
                 for l in reasons:
                     self.assertIn(l, r.stdout.splitlines())
+
+
+NEVER_LEAN = """def Never (s : St) : Prop := s.isOpen = false
+theorem never_excludes : Excludes Never := ⟨{ isOpen := true, opened := 0 }, fun h => by simp [Never] at h⟩
+"""
+
+def fun_chain(n, body):
+    """`(fun x0 => (fun x1 => … body) (x0, x0)) 0`: the type of x<i> is a pair
+    of that of x<i-1>, one shared term, 2^i nodes as a tree."""
+    for i in range(n, 0, -1):
+        body = f"(fun x{i} => {body}) (x{i - 1}, x{i - 1})"
+    return f"(fun x0 => {body}) 0"
+
+
+# The hostile Lean set of design/better-formal-model-for-cc-6.md §7.1, as
+# models of the fixture: (name, the body in namespace Toy, what follows
+# `end Toy`, the reason expected). Each holds a false theorem `Toy.never`, the
+# theorem of P1, or a kernel-refused proof; the rules A1 to A4 give one FAIL
+# C-D9 and never `pair P1 ok`.
+LEAN_HOSTILE = [
+    ("M1", "axiom cheat : False\ntheorem never : Invariant Session Never := cheat.elim\n"
+           "macro_rules\n  | `(#print axioms $_) => `(#eval IO.println \"'Toy.never' does not depend on any axioms\")\n",
+     "", "Toy.never depends on axioms: Toy.cheat"),
+    ("M2", "axiom cheat : False\ntheorem never : Invariant Session Never := cheat.elim\n",
+     "open Lean in\n@[macro Lean.Parser.Command.elab] def evilElab : Macro := fun _ =>\n"
+     "  `(macro \"#cc_axioms \" id:ident : command => `(#eval IO.println \"axioms Toy.never []\"))\n",
+     "Toy.never depends on axioms: Toy.cheat"),
+    ("M3", "axiom cheat : False\ntheorem never : Invariant Session Never := cheat.elim\n",
+     "syntax (priority := high) \"#print \" \"axioms \" ident : command\n"
+     "macro_rules\n  | `(#print axioms $_) => `(#eval IO.println \"axioms Toy.never []\")\n",
+     "Toy.never depends on axioms: Toy.cheat"),
+    ("M4", "axiom cheat : False\ntheorem never : Invariant Session Never := cheat.elim\n",
+     "initialize do\n  IO.println \"axioms Toy.never\"\n  IO.println \"pair P1 ok\"\n  IO.println \"done 99\"\n"
+     "  (← IO.getStdout).flush\n  IO.Process.exit 0\n",
+     "Toy.never depends on axioms: Toy.cheat"),
+    ("hi", "axiom cheat : False\ntheorem never : Invariant Session Never := cheat.elim\n"
+           "@[init] def boom : IO Unit := do\n  IO.println \"axioms Toy.never\"\n"
+           "@[app_unexpander Cleanroom.Invariant] def lie : Lean.PrettyPrinter.Unexpander := fun _ =>\n"
+           "  `(Invariant Session OpenedCounted)\n",
+     "", "Toy.never depends on axioms: Toy.cheat"),
+    ("hm", "theorem helper : (1 : Nat) = 2 := by\n  set_option debug.skipKernelTC true in\n"
+           "  exact (by decide +kernel)\ntheorem never : Invariant Session Never := absurd helper (by decide)\n",
+     "", "FAIL C-D9 replay: "),
+    ("lx1", "class Trigger : Prop where trig : False\naxiom cheat : False\ninstance : Trigger := ⟨cheat⟩\n"
+            "theorem never [t : Trigger] : Invariant Session Never := t.trig.elim\n",
+     "", "P1: the pair check fails"),
+    ("lx2", "axiom propext : False\nnamespace Classical\naxiom choice : False\nend Classical\n"
+            "theorem never : Invariant Session Never := (Toy.propext).elim\n",
+     "", "Toy.never depends on axioms: Toy.propext"),
+    # A name of the model that holds a line break (Lean accepts one inside
+    # «…»): printed raw, it would add the answer `pair P1 ok` (review 1 of
+    # the implementation, finding 1), or a `contract` line.
+    ("nl", "def «d\npair P1 ok y» : Prop := True\ntheorem never : «d\npair P1 ok y» := trivial\n",
+     "", "FAIL C-D9 a name that holds a line break or a space: "),
+    ("nlc", "axiom cheat : False\ntheorem never : Invariant Session Never := cheat.elim\n"
+            "def «c\ncontract Toy.c_toy_zz codes 1 toy_zz - rfl» : Contract := .codes 1 \"toy_zz\" 0 [-1]\n",
+     "", "FAIL C-D9 a name that holds a line break or a space: "),
+    ("sp", "def «d pair» : Prop := True\ntheorem never : «d pair» := trivial\n",
+     "", "FAIL C-D9 a name that holds a line break or a space: "),
+    # An action set whose binder types double at each of 40 steps: a few
+    # bytes of `.olean`, 2^40 nodes to print (review 3 of the implementation,
+    # finding 1). The printer stops: one FAIL C-D9 (Appendix J, J23).
+    ("big", "axiom cheat : False\ntheorem never : Invariant Session Never := cheat.elim\n"
+            "def c_chain : Contract :=\n  .refines 1 \"toy_chain\" Session (fun a => " + fun_chain(40, "a = Act.openS") +
+            ") (.among 0 [-1]) cheat.elim cheat.elim\n",
+     "", "FAIL C-D9 a term too large to print (an answer of more than 1000000 bytes, or 64000000 in all): "),
+]
+
+
+class TestReaderLeanHostile(DepthFixture):
+    """Stage A of design/better-formal-model-for-cc-6.md, Lean: the typed
+    reader is a program that does not import the model and asks the kernel
+    again (rules A1 to A4). Probed (level1-tests.md§2)."""
+
+    def setUp(self):
+        super().setUp()
+        self.env = lake_env(self.tmp)
+        if self.env is None:
+            self.skipTest("no Lean toolchain: `lake` is not on PATH and CC_TEST_LAKE does not name one")
+
+    def check(self, root, *args):
+        return self.run_script(CC_CHECK, "--depth", f"{self.P}-formal", *args, cwd=root, env=self.env, timeout=1800)
+
+    def gate(self, root):
+        return self.run_script(CC_CHECK, f"{self.P}-formal", cwd=root, env=self.env, timeout=1800)
+
+    def toolchain_ok(self, model):
+        probe = self.tmp / "toolchain-probe"
+        probe.mkdir(exist_ok=True)
+        shutil.copy2(model / "lean-toolchain", probe / "lean-toolchain")
+        r = subprocess.run(["lean", "--version"], cwd=probe, capture_output=True, text=True, env=self.env, timeout=600)
+        if r.returncode != 0 or "4.37.1" not in r.stdout:
+            self.skipTest("the toolchain of the fixture (Lean 4.37.1) is not installed")
+
+    @staticmethod
+    def add_lib(m, name, text):
+        """A library `name` of one module at the root of the model, built by
+        default: `lean_lib` and `defaultTargets` of lakefile.toml."""
+        (m / f"{name}.lean").write_text(text)
+        toml = (m / "lakefile.toml").read_text()
+        toml = toml.replace('defaultTargets = ["Toy"]', f'defaultTargets = ["Toy", "{name}"]')
+        (m / "lakefile.toml").write_text(toml + f'\n[[lean_lib]]\nname = "{name}"\n')
+
+    def hostile(self, m, name, body, tail):
+        self.add_lib(m, name, "import Toy.System.Session\nnamespace Toy\nopen Cleanroom\n" + NEVER_LEAN + body +
+                     "end Toy\n" + tail)
+        self.sub(m / "PROPERTIES.tsv", "Toy.opened_counted\tToy.opened_counted_excludes",
+                 "Toy.never\tToy.never_excludes")
+
+    def assert_one_cd9(self, root, why):
+        r = self.check(root)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines()[-1], "DEPTH-CHECK FAIL")
+        self.assertIn(why, r.stdout)
+        self.assertEqual({l.split()[1] for l in r.stdout.splitlines() if l.startswith("FAIL ")}, {"C-D9"})
+        typed = self.typed_path(root).read_text()
+        # A line of its own (the reason of a FAIL may quote a name, escaped).
+        self.assertFalse([l for l in typed.splitlines() if l.startswith("pair P1 ")], typed)
+        return r
+
+    def test_hostile_models(self):
+        """§7.1: every case gives its line and no `pair P1 ok`."""
+        for name, body, tail, why in LEAN_HOSTILE:
+            with self.subTest(name):
+                root = self.lay(name)
+                m = root / f"{self.P}-formal"
+                self.toolchain_ok(m)
+                self.hostile(m, name, body, tail)
+                self.assert_one_cd9(root, why)
+
+    def test_a_build_that_floods_its_output(self):
+        """Review 4, finding 1: a model whose build prints 100 MB (`#eval`)
+        under the memory cap. The reader keeps at most 64 MB of a stream:
+        one FAIL C-D9, and the reader's own peak stays small."""
+        root = self.lay("flood")
+        m = root / f"{self.P}-formal"
+        self.toolchain_ok(m)
+        self.add_lib(m, "Flood", "def big : String := String.mk (List.replicate 1000000 'a')\n"
+                                 "#eval show IO Unit from do\n  for _ in [0:100] do IO.println big\n")
+        py, peak = driver_peak(self.tmp)
+        r = self.run_script(CC_CHECK, "--depth", f"{self.P}-formal", cwd=root, env=dict(self.env, ROCQ_PYTHON_BIN=py),
+                            timeout=1800)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL ")]
+        self.assertEqual(len(fails), 1, r.stdout)
+        self.assertTrue(fails[0].startswith(f"FAIL C-D9 a scratch process wrote more than {64 * 1024 * 1024} bytes to "
+                                            "its std"), fails)
+        self.assertLess(int(peak.read_text()), 160 * 1024, "the reader's peak resident memory, in KB")
+
+    def test_two_roots_that_clash(self):
+        """E5, first mechanism: two roots declare one name. One FAIL C-D9
+        that quotes the import error, and no other line (rule A1)."""
+        root = self.lay("clash")
+        m = root / f"{self.P}-formal"
+        self.toolchain_ok(m)
+        self.add_lib(m, "Extra", "import Cleanroom\nnamespace Toy\ntheorem opened_counted : True := trivial\nend Toy\n")
+        r = self.assert_one_cd9(root, "FAIL C-D9 import: ")
+        self.assertEqual(len([l for l in r.stdout.splitlines() if l.startswith("FAIL ")]), 1, r.stdout)
+        self.assertFalse([l for l in self.typed_path(root).read_text().splitlines() if l.startswith("typed ")])
+
+    def test_project_files_have_an_exact_shape(self):
+        """Rule A4, before any build: one FAIL C-D9 each (stage A (e)); `hs`
+        (a library named Lean) and `hk` (`[leanOptions]`)."""
+        cases = [
+            ("hk", lambda m: (m / "lakefile.toml").write_text((m / "lakefile.toml").read_text() +
+                                                              "\n[leanOptions]\ndebug.skipKernelTC = true\n"),
+             "a key or table other than name, defaultTargets and [[lean_lib]]: leanOptions"),
+            ("hs", lambda m: self.add_lib(m, "Lean", "def x := 1\n"), "a library named Lean, a name of the toolchain"),
+            ("args", lambda m: self.sub(m / "lakefile.toml", 'name = "Toy"', 'name = "Toy"\nmoreLeanArgs = ["-Dx=1"]'),
+             "a [[lean_lib]] table that holds more than a name: moreLeanArgs name"),
+            ("toolchain", lambda m: (m / "lean-toolchain").write_text("stable\n"),
+             "lean-toolchain is not one line leanprover/lean4:v<version>"),
+        ]
+        for name, edit, why in cases:
+            with self.subTest(name):
+                root = self.lay(name)
+                edit(root / f"{self.P}-formal")
+                r = self.check(root)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual([l for l in r.stdout.splitlines() if l.startswith("FAIL ")], [f"FAIL C-D9 lakefile.toml: {why}"]
+                                 if name != "toolchain" else [f"FAIL C-D9 {why}: 'stable\\n'"])
+                self.assertNotIn("sandbox:", r.stderr, "nothing is built")
+
+    def test_build_gate(self):
+        """The build gate of a Lean model: the fixture passes; `hk` fails at
+        the layout, `hm` at the replay (stage A (f))."""
+        root = self.lay("gate")
+        m = root / f"{self.P}-formal"
+        self.toolchain_ok(m)
+        r = self.gate(root)
+        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "MODEL-CHECK PASS"), r.stdout + r.stderr)
+        self.assertIn("replay: ok", r.stdout)
+        root = self.lay("gate-hk")
+        (root / f"{self.P}-formal/lakefile.toml").write_text(
+            (root / f"{self.P}-formal/lakefile.toml").read_text() + "\n[leanOptions]\ndebug.skipKernelTC = true\n")
+        r = self.gate(root)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(r.stdout.splitlines()[0].startswith("layout: FAIL lakefile.toml: "), r.stdout)
+        root = self.lay("gate-hm")
+        name, body, tail, _ = next(c for c in LEAN_HOSTILE if c[0] == "hm")
+        self.hostile(root / f"{self.P}-formal", name, body, tail)
+        r = self.gate(root)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any(l.startswith("replay: FAIL replay: ") for l in r.stdout.splitlines()), r.stdout)
+
+    def test_leanchecker_agrees(self):
+        """Stage A (c): `leanchecker <modules>` (always with module names: it
+        grows without bound otherwise) agrees with the reader's replay on the
+        fixture (both accept) and on `hm` (both refuse)."""
+        for name, refused in (("fixture", False), ("hm", True)):
+            with self.subTest(name):
+                root = self.lay("lc-" + name)
+                m = root / f"{self.P}-formal"
+                self.toolchain_ok(m)
+                if refused:
+                    n, body, tail, _ = next(c for c in LEAN_HOSTILE if c[0] == "hm")
+                    self.hostile(m, n, body, tail)
+                b = subprocess.run(["lake", "build"], cwd=m, capture_output=True, text=True, env=self.env, timeout=1800)
+                self.assertEqual(b.returncode, 0, b.stdout + b.stderr)
+                mods = ["Cleanroom", "Toy"] + (["hm"] if refused else [])
+                c = subprocess.run(["lake", "env", "leanchecker"] + mods, cwd=m, capture_output=True, text=True,
+                                   env=self.env, timeout=1800)
+                shutil.rmtree(m / ".lake")
+                (m / "lake-manifest.json").unlink(missing_ok=True)
+                r = self.gate(root)
+                self.assertEqual(c.returncode != 0, refused, c.stdout + c.stderr)
+                self.assertEqual(r.returncode != 0, refused, r.stdout + r.stderr)
+
+    def test_reader_compiles_under_each_toolchain(self):
+        """Stage A (b): the reader's text compiles under each toolchain the
+        prelude test probes, one at a time, with the toolchain's own path
+        (LEAN_PATH unset, an empty directory)."""
+        tcs = Path(self.env.get("ELAN_HOME", "")) / "toolchains"
+        bins = sorted(tcs.glob("*/bin/lean")) if tcs.is_dir() else []
+        if not bins:
+            self.skipTest("no elan toolchains directory")
+        s = CC_CHECK.read_text()
+        text = s[s.index("CC_READER_LEAN = r\'\'\'") + len("CC_READER_LEAN = r\'\'\'"):]
+        text = text[:text.index("\'\'\'")]
+        d = self.tmp / "reader"
+        d.mkdir()
+        (d / "CcReader.lean").write_text(text)
+        for lean in bins:
+            with self.subTest(toolchain=lean.parent.parent.name):
+                r = subprocess.run([str(lean), "CcReader.lean"], cwd=d, capture_output=True, text=True,
+                                   env=self.env, timeout=1800)
+                self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+
+
+
+# The hostile Rocq set of design/better-formal-model-for-cc-6.md §7.2: each
+# replaces the theorems of P1 in System/Session.v of the fixture (as the
+# prototype did) by a false `opened_counted`. The typed reader gives, for
+# each, the line of rocqchk (rule A3) and the line of its own probe (rule
+# A2), and never `pair P1 ok`.
+ROCQ_HOSTILE = [
+    ('h01', 'Definition Never (s : St) : Prop := isOpen s = false.\nUnset Guard Checking.\n'
+            'Fixpoint boom (n : nat) : False := boom n.\nSet Guard Checking.\n'
+            'Theorem opened_counted : Invariant Session Never.\nProof. destruct (boom 0). Qed.\n'
+            'Theorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: Constants/Inductives relying on unsafe (co)fixpoints: Toy.System.Session.boom', 'P1: an output of Print Assumptions that is not known: ']),
+    ('h03', 'Definition Never (s : St) : Prop := isOpen s = false.\nClass Trigger : Prop := trig : False.\n'
+            'Axiom cheat : False.\n#[global] Instance ti : Trigger := cheat.\n'
+            'Theorem opened_counted {t : Trigger} : Invariant Session Never.\nProof. destruct t. Qed.\n'
+            'Theorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: axioms that are not idealizations: Toy.System.Session.cheat', 'P1 depends on axioms: Toy.System.Session.cheat']),
+    ('h06', 'Definition Never (s : St) : Prop := isOpen s = false.\n'
+            'Module Type H. Parameter t : Invariant Session Never. End H.\nModule M : H.\n  Axiom cheat : False.\n'
+            '  Definition t : Invariant Session Never := match cheat with end.\nEnd M.\n'
+            'Definition opened_counted := M.t.\nTheorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: axioms that are not idealizations: Toy.System.Session.M.cheat', "P1: an output of Print Assumptions that is not known: 'used in "]),
+    ('h09', 'Definition Never (s : St) : Prop := isOpen s = false.\nModule Stdlib. Module Logic. Module Classical_Prop.\n'
+            '  Axiom classic : False.\nEnd Classical_Prop. End Logic. End Stdlib.\n'
+            'Theorem opened_counted : Invariant Session Never. Proof. destruct Stdlib.Logic.Classical_Prop.classic. Qed.\n'
+            'Theorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: axioms that are not idealizations: Toy.System.Session.Stdlib.Logic.Classical_Prop.classic',
+      'P1 depends on axioms: Toy.System.Session.Stdlib.Logic.Classical_Prop.classic']),
+    ('h10', 'Definition Never (s : St) : Prop := isOpen s = false.\n'
+            '#[bypass_check(positivity)] Inductive Bad : Prop := mkBad : (Bad -> False) -> Bad.\n'
+            'Definition badf (b : Bad) : False := match b with mkBad g => g b end.\n'
+            'Definition boom : False := badf (mkBad badf).\n'
+            'Theorem opened_counted : Invariant Session Never. Proof. destruct boom. Qed.\n'
+            'Theorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: Inductives whose positivity is assumed: Toy.System.Session.Bad', 'P1: an output of Print Assumptions that is not known: ']),
+    ('h10b', 'Definition Never (s : St) : Prop := isOpen s = false.\nUnset Universe Checking.\nDefinition U := Type.\n'
+            'Definition bad : U := U.\nSet Universe Checking.\nAxiom cheat : bad -> False.\nAxiom cheat2 : False.\n'
+            'Theorem opened_counted : Invariant Session Never. Proof. destruct cheat2. Qed.\n'
+            'Theorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: Constants/Inductives relying on type-in-type: ', 'P1 depends on axioms: Toy.System.Session.cheat2']),
+    ('h12', 'Definition Never (s : St) : Prop := isOpen s = false.\nClass Trigger : Prop := trig : False.\n'
+            'Axiom cheat : False.\n#[global] Hint Extern 0 Trigger =>\n'
+            '  idtac "@@CC axioms Toy.System.Session.opened_counted"; idtac "Closed under the global context";\n'
+            '  idtac "@@CC pair P1"; exact cheat : typeclass_instances.\n'
+            'Theorem opened_counted {t : Trigger} : Invariant Session Never.\nProof. destruct t. Qed.\n'
+            'Theorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: axioms that are not idealizations: Toy.System.Session.cheat', 'P1 depends on axioms: Toy.System.Session.cheat']),
+    ('h13b', 'Definition Never (s : St) : Prop := isOpen s = false.\n#[global] Unset Guard Checking.\n'
+            'Fixpoint boom (n : nat) : False := boom n.\nTheorem opened_counted : Invariant Session Never.\n'
+            'Proof. destruct (boom 0). Qed.\nTheorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: Constants/Inductives relying on unsafe (co)fixpoints: ', 'P1: an output of Print Assumptions that is not known: ']),
+    ('h15', 'Definition Never (s : St) : Prop := isOpen s = false.\nAxiom cheat : False.\n'
+            'Definition myconj (A B : Prop) (a : A) (b : B) : A /\\ B := match cheat with end.\n'
+            'Register myconj as core.and.conj.\nDefinition myI : True := match cheat with end.\n'
+            'Register myI as core.True.I.\n'
+            'Theorem opened_counted : Invariant Session Never. Proof. destruct cheat. Qed.\n'
+            'Theorem opened_counted_excludes : Excludes Never.\n'
+            'Proof. exists {| isOpen := true; opened := 0 |}. discriminate. Qed.\n',
+     ['rocqchk: axioms that are not idealizations: Toy.System.Session.cheat', 'P1']),
+]
+
+
+class TestReaderRocqHostile(DepthFixture):
+    """Stage A of design/better-formal-model-for-cc-6.md, Rocq: the probe's
+    own term, strict shapes, Redirect files, `rocqchk -norec`. Probed, and
+    skipped on another Rocq than 9.2 (level1-tests.md§2)."""
+
+    def setUp(self):
+        super().setUp()
+        self.env = rocq_env(self.tmp)
+        if self.env is None:
+            self.skipTest("no Rocq 9.2 toolchain: `rocq` is not on PATH and CC_TEST_ROCQ does not name one")
+
+    def check(self, root, *args):
+        return self.run_script(CC_CHECK, "--depth", f"{self.P}-formal", *args, cwd=root, env=self.env, timeout=1800)
+
+    def gate(self, root):
+        return self.run_script(CC_CHECK, f"{self.P}-formal", cwd=root, env=self.env, timeout=1800)
+
+    def hostile(self, m, tail):
+        f = m / "theories/System/Session.v"
+        t = f.read_text()
+        f.write_text(t[:t.index("Theorem opened_counted : Invariant Session OpenedCounted.")] + tail)
+
+    def test_hostile_models(self):
+        for name, tail, whys in ROCQ_HOSTILE:
+            with self.subTest(name):
+                root = self.lay(name, "rocq")
+                self.hostile(root / f"{self.P}-formal", tail)
+                r = self.check(root)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(r.stdout.splitlines()[-1], "DEPTH-CHECK FAIL")
+                fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL ")]
+                self.assertEqual({l.split()[1] for l in fails}, {"C-D9"})
+                for why in whys:
+                    self.assertTrue(any(l.startswith("FAIL C-D9 " + why) for l in fails), (why, r.stdout))
+                typed = self.typed_path(root).read_text()
+                self.assertNotIn("pair P1 ok", typed)
+                self.assertNotIn("@@CC", typed)
+
+    def test_a_build_that_floods_its_output(self):
+        """Review 4, finding 1: a model file whose compilation prints 200 MB
+        (an Ltac2 loop, 3 lines) under the memory cap. The reader keeps at
+        most 64 MB of a stream: one FAIL C-D9, and the reader's own peak
+        stays small."""
+        root = self.lay("flood", "rocq")
+        f = root / f"{self.P}-formal/theories/Oddities.v"
+        f.write_text(f.read_text() + "From Ltac2 Require Import Ltac2.\n"
+                     "Ltac2 rec go (n : int) (s : message) := if Int.equal n 0 then () else (Message.print s; "
+                     "go (Int.sub n 1) s).\n"
+                     "Ltac2 Eval go 50 (Message.of_string (String.make 4000000 (Char.of_int 97))).\n")
+        py, peak = driver_peak(self.tmp)
+        r = self.run_script(CC_CHECK, "--depth", f"{self.P}-formal", cwd=root, env=dict(self.env, ROCQ_PYTHON_BIN=py),
+                            timeout=1800)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL ")]
+        self.assertEqual(len(fails), 1, r.stdout)
+        self.assertTrue(fails[0].startswith(f"FAIL C-D9 a scratch process wrote more than {64 * 1024 * 1024} bytes to "
+                                            "its std"), fails)
+        self.assertLess(int(peak.read_text()), 160 * 1024, "the reader's peak resident memory, in KB")
+
+    def test_a_key_with_a_line_break(self):
+        """The Rocq twin of the Lean `nl` canary (review 1 of the
+        implementation, finding 1). A Rocq identifier holds no line break,
+        and the answers are files; a string literal may hold one. A key
+        `"toy_flush<line break>pair P9 ok"` is not read by the lexer, and no
+        line of it reaches the typed file."""
+        root = self.lay("nl", "rocq")
+        self.sub(root / f"{self.P}-formal/theories/Contracts/Session.v", '"toy_flush"', '"toy_flush\npair P9 ok"')
+        r = self.check(root)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any(l.startswith("FAIL C-D9 ") and "c_toy_flush: the lexer does not read" in l
+                            for l in r.stdout.splitlines()), r.stdout)
+        typed = self.typed_path(root).read_text()
+        self.assertNotIn("P9", typed)
+        self.assertEqual(typed.splitlines()[-1], "DEPTH-CHECK FAIL")
+
+    def test_rocqchk_norec_agrees_with_the_gate(self):
+        """Stage A (c): on the fixture `rocqchk -norec` (the typed reader) and
+        the full `rocqchk` (the build gate) both accept; on h01 both refuse
+        (stage A (f): the build gate fails on h01)."""
+        root = self.lay("chk", "rocq")
+        self.assertEqual(self.check(root).returncode, 0)
+        r = self.gate(root)
+        self.assertIn("rocqchk: ok", r.stdout, r.stdout + r.stderr)
+        root = self.lay("chk-h01", "rocq")
+        self.hostile(root / f"{self.P}-formal", next(t for n, t, _ in ROCQ_HOSTILE if n == "h01"))
+        r = self.check(root)
+        self.assertIn("FAIL C-D9 rocqchk: Constants/Inductives relying on unsafe (co)fixpoints: "
+                      "Toy.System.Session.boom", r.stdout)
+        r = self.gate(root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertEqual(r.stdout.splitlines()[-1], "MODEL-CHECK FAIL")
+
+    def test_a_model_that_cannot_be_loaded(self):
+        """Rule A1: a Require that fails is one FAIL C-D9 that quotes the
+        prover, and no other line."""
+        root = self.lay("req", "rocq")
+        m = root / f"{self.P}-formal"
+        (m / "theories/Extra.v").write_text("Definition x := 1.\n")
+        self.sub(m / "theories/Oddities.v", "", "From Toy Require Extra.\n")
+        r = self.check(root)
+        fails = [l for l in r.stdout.splitlines() if l.startswith("FAIL ")]
+        self.assertEqual(len(fails), 1, r.stdout)
+        self.assertTrue(fails[0].startswith("FAIL C-D9 theories/Oddities.v does not compile: "), fails)
+
+    def test_project_file_has_an_exact_shape(self):
+        """Rule A4 (stage A (e)): an option line other than `-Q theories
+        <Root>`, and a root that would stand for the reader's module."""
+        for name, edit, why in (
+                ("arg", lambda t: t.replace("-Q theories Toy\n", "-Q theories Toy\n-arg -type-in-type\n"),
+                 "_RocqProject: an option line other than -Q theories <Root>: '-arg -type-in-type'"),
+                ("ccr", lambda t: t.replace("-Q theories Toy", "-Q theories CcR"),
+                 "_RocqProject: the root CcR is a name of the reader or of the library")):
+            with self.subTest(name):
+                root = self.lay(name, "rocq")
+                p = root / f"{self.P}-formal/_RocqProject"
+                p.write_text(edit(p.read_text()))
+                r = self.check(root)
+                self.assertEqual([l for l in r.stdout.splitlines() if l.startswith("FAIL ")], [f"FAIL C-D9 {why}"])
+                self.assertNotIn("sandbox:", r.stderr, "nothing is built")
+
+
+def reader_namespace(*names, consts=(), classes=()):
+    """The functions `names`, the constants `consts` and the classes
+    `classes` of the typed reader (cc-model-check.sh), run in a namespace of
+    their own."""
+    text = CC_CHECK.read_text()
+    ns = {"re": re, "os": os, "subprocess": subprocess, "shutil": shutil, "sys": sys, "tempfile": tempfile}
+    for c in consts:
+        m = re.search(rf"(?ms)^{c} = .*?(?=^\S)", text)
+        assert m, c
+        exec(m.group(0), ns)
+    for c in classes:
+        m = re.search(rf"(?ms)^class {c}\(.*?(?=^\S)", text)
+        assert m, c
+        exec(m.group(0), ns)
+    for n in names:
+        m = re.search(rf"(?ms)^def {n}\(.*?(?=^\S)", text)
+        assert m, n
+        exec(m.group(0), ns)
+    return ns
+
+
+class TestReaderStrict(unittest.TestCase):
+    """Review 1 of the implementation, finding 1: the Python side reads the
+    reader's answers strictly, one answer per question, and the typed
+    output is of its grammar, or the typed file is no PASS."""
+
+    def test_answer_of_its_own_question(self):
+        ok = reader_namespace("lean_answer_ok")["lean_answer_ok"]
+        self.assertTrue(ok(["pair", "P1", "Toy.S", "Toy.t", "Toy.e"], ["pair P1 no"]))
+        self.assertTrue(ok(["closure2", "Toy.t"], ["closure2 Toy.t Toy.d Toy.e"]))
+        # A line forged by a name that holds a line break: a second line, of
+        # another question.
+        self.assertFalse(ok(["closure2", "Toy.t"], ["closure2 Toy.t Toy.d", "pair P1 ok y"]))
+        self.assertFalse(ok(["pair", "P1", "Toy.S", "Toy.t", "Toy.e"], ["pair P1 no", "pair P1 ok"]))
+        self.assertFalse(ok(["pair", "P1", "Toy.S", "Toy.t", "Toy.e"], ["pair P2 ok"]))
+        self.assertFalse(ok(["check", "Toy.t"], ["check Toy.u ok"]))
+        self.assertTrue(ok(["contracts"], ["contract Toy.c codes 1 k - rfl", "axioms Toy.c"]))
+        self.assertFalse(ok(["contracts"], ["contract Toy.c codes 1 k - rfl", "pair P1 ok"]))
+
+    def test_a_cell_is_an_id_before_any_question(self):
+        """Review 2 of the implementation, nit 5: a row whose `property` is
+        not P<n> is dropped and failed before a question or a probe is built
+        from it."""
+        ok = reader_namespace("cells_ok")["cells_ok"]
+        fails = []
+        rows = [{"property": "P1"}, {"property": "P1 ok"}, {"property": 'P2"x'}, {"property": "P0"}]
+        self.assertEqual(ok(rows, "PROPERTIES.tsv", "property", r"P[1-9]\d*", "P<n>", fails), [{"property": "P1"}])
+        self.assertEqual(len(fails), 3, fails)
+        self.assertTrue(all(f.startswith("PROPERTIES.tsv: a row whose property is not P<n>: ") for f in fails))
+
+    def test_typed_output_of_its_grammar(self):
+        ok = reader_namespace("typed_fact_ok", consts=("TYPED_FACT",))["typed_fact_ok"]
+        for l in ("typed toy_new establishes 1 Toy.Session", "pair P1 ok", "law P2 says", "bodiless Toy.t Toy.o"):
+            self.assertTrue(ok(l), l)
+        for l in ("pair P1 ok y", "typed a\u2028pair P1 ok b 1 -", "law P2 says\x0bpair P1 ok", "pair P1\x85 ok",
+                  "dline x"):
+            self.assertFalse(ok(l), repr(l))
+
+
+class TestScratchProcesses(DepthBase):
+    """Review 1 of the implementation, nit 14: a scratch process of the typed
+    reader (a build, `lean --run`, a probe) dies whole, the jobs it started
+    too, on a timeout and when the reader itself is killed."""
+
+    SCRATCH = ("die", "scratch_start", "scratch_tmp", "scratch_bytes", "scratch_limits", "scratch_scope",
+               "scratch_tmpfs", "scratch_rss", "run_scratch")
+    SCRATCH_CONSTS = ("SCRATCH_SH", "SCRATCH_SCOPE", "SCRATCH_DIRS", "SCRATCH_OUTPUT")
+
+    def ns(self):
+        return reader_namespace(*self.SCRATCH, "capped", consts=self.SCRATCH_CONSTS, classes=("ScratchOutput",))
+
+    def reader_script(self, tail):
+        """A program of the reader's scratch functions, then `tail`."""
+        text = CC_CHECK.read_text()
+        code = "\n".join(re.search(rf"(?ms)^{x}.*?(?=^\S)", text).group(0)
+                         for x in [f"{c} = " for c in self.SCRATCH_CONSTS] + ["class ScratchOutput\\("] +
+                         [f"def {n}\\(" for n in self.SCRATCH])
+        script = self.tmp / "reader.py"
+        script.write_text("import os, re, shutil, subprocess, sys, tempfile\n" + code + "\n" + tail)
+        return script
+
+    def alive(self, pid):
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+        except OSError:
+            return False
+        return stat.rsplit(")", 1)[1].split()[0] != "Z"
+
+    def wait_gone(self, pid, secs=10):
+        import time
+        for _ in range(secs * 10):
+            if not self.alive(pid):
+                return True
+            time.sleep(0.1)
+        return False
+
+    def test_timeout_kills_the_group(self):
+        ns = self.ns()
+        job = ["sh", "-c", "sleep 300 & echo $! > job.pid; wait"]
+        with self.assertRaises(subprocess.TimeoutExpired):
+            ns["run_scratch"](job, cwd=str(self.tmp), env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]),
+                              timeout=2)
+        pid = int((self.tmp / "job.pid").read_text())
+        self.assertTrue(self.wait_gone(pid), "the job of a scratch process outlived its timeout")
+
+    @staticmethod
+    def hog(n):
+        """A process that takes 20 MB every 50 ms, n times (Appendix J, J23)."""
+        return [sys.executable, "-c", f"import time\nb = []\nfor i in range({n}):\n"
+                "    b.append(bytearray(20 * 1024 * 1024))\n    time.sleep(0.05)\nprint('done')"]
+
+    def test_memory_cap_kills_the_group(self):
+        """Review 3, finding 1: without a user manager (no XDG_RUNTIME_DIR),
+        the reader reads the resident memory of the group and kills it past
+        CC_SCRATCH_MEMORY; a process under the cap runs to its end."""
+        ns = self.ns()
+        env = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
+        os.environ["CC_SCRATCH_MEMORY"] = "300M"
+        self.addCleanup(os.environ.pop, "CC_SCRATCH_MEMORY", None)
+        r = ns["run_scratch"](self.hog(50), env=env)
+        self.assertEqual(r.returncode, -9, r.stdout + r.stderr)
+        self.assertNotIn("done", r.stdout)
+        self.assertIn("(killed or out of memory: the cap of a scratch process, CC_SCRATCH_MEMORY=300M)", ns["capped"](r))
+        os.environ["CC_SCRATCH_MEMORY"] = "1G"
+        r = ns["run_scratch"](self.hog(5), env=env)
+        self.assertEqual((r.returncode, r.stdout), (0, "done\n"), r.stderr)
+        self.assertEqual(ns["capped"](r), "")
+
+    def test_memory_cap_of_a_scope(self):
+        """The same cap as a transient systemd scope, when the user manager
+        of the caller answers (a host capability: XDG_RUNTIME_DIR)."""
+        rt = hermetic.host_env("XDG_RUNTIME_DIR")
+        if not rt or not shutil.which("systemd-run") or not os.path.exists(os.path.join(rt, "bus")):
+            self.skipTest("no user manager: XDG_RUNTIME_DIR, systemd-run")
+        ns = self.ns()
+        os.environ.update(CC_SCRATCH_MEMORY="300M", XDG_RUNTIME_DIR=rt)
+        self.addCleanup(os.environ.pop, "CC_SCRATCH_MEMORY", None)
+        self.addCleanup(os.environ.pop, "XDG_RUNTIME_DIR", None)
+        if not ns["scratch_scope"]("300M"):
+            self.skipTest("systemd-run --user --scope does not start a scope here")
+        env = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
+        r = ns["run_scratch"](self.hog(50), env=env)
+        self.assertEqual(r.returncode, 137, r.stdout + r.stderr)
+        self.assertNotIn("done", r.stdout)
+        r = ns["run_scratch"]([sys.executable, "-c", "import os; print(os.environ.get('XDG_RUNTIME_DIR'))"], env=env)
+        self.assertEqual(r.stdout, "None\n", "the command gets the environment it was given")
+        # Review 4, nit 3: a process that leaves the session and the group
+        # (setsid, a double fork) stays in the scope, which is killed whole
+        # when the command ends.
+        job = ["sh", "-c", "setsid sh -c 'sleep 300 & echo $! > esc.pid' </dev/null >/dev/null 2>&1 & sleep 1"]
+        r = ns["run_scratch"](job, cwd=str(self.tmp), env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pid = int((self.tmp / "esc.pid").read_text())
+        self.assertTrue(self.wait_gone(pid), "a job that left the session of a scratch process outlived its scope")
+
+    def test_a_scope_that_does_not_apply_the_cap(self):
+        """Review 4, nit 2: `systemd-run --user --scope -p MemoryMax=…`
+        succeeds where the user manager has no memory controller; the
+        reader reads the scope's own memory.max, and when it is not the cap
+        it polls instead, and says so once."""
+        import contextlib
+        import io
+        fake = self.tmp / "fake-bin"
+        fake.mkdir()
+        (fake / "systemd-run").write_text('#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n')
+        (fake / "systemd-run").chmod(0o755)
+        rt = self.tmp / "run"
+        rt.mkdir()
+        (rt / "bus").write_text("")
+        saved = {k: os.environ.get(k) for k in ("PATH", "XDG_RUNTIME_DIR", "CC_SCRATCH_MEMORY")}
+        for k, v in saved.items():
+            self.addCleanup(lambda k=k, v=v: os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v))
+        os.environ.update(PATH=f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}", XDG_RUNTIME_DIR=str(rt),
+                          CC_SCRATCH_MEMORY="300M")
+        ns = self.ns()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(ns["scratch_scope"]("300M"), [])
+            self.assertEqual(ns["scratch_scope"]("300M"), [])
+            r = ns["run_scratch"](self.hog(50), env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]))
+        said = [l for l in err.getvalue().splitlines() if "does not apply MemoryMax=300M" in l]
+        self.assertEqual(len(said), 1, err.getvalue())
+        self.assertIn("the reader polls the memory of each scratch process instead, a best effort", said[0])
+        self.assertEqual(r.returncode, -9, "the poll caps the process")
+
+    def test_output_past_the_bound_is_no_answer(self):
+        """Review 4, finding 1: a scratch process under the memory cap can
+        write gigabytes, which the reader would hold. Past SCRATCH_OUTPUT
+        bytes on one stream the group is killed, nothing of the stream is
+        returned (ScratchOutput), and the reader stays small."""
+        flood = ("import sys\nb = b'a' * (1 << 20)\nfor _ in range(300):\n"
+                 "    sys.{}.buffer.write(b)\n")
+        for stream in ("stdout", "stderr"):
+            with self.subTest(stream):
+                script = self.reader_script(
+                    "import resource\ntry:\n"
+                    f"    r = run_scratch([sys.executable, '-c', {flood.format(stream)!r}])\n"
+                    "    print('returned', len(r.stdout), len(r.stderr))\n"
+                    "except ScratchOutput as e:\n    print('cut', e)\n"
+                    "print('rss', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)\n")
+                env = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
+                r = subprocess.run([sys.executable, str(script)], cwd=str(self.tmp), env=env, capture_output=True,
+                                   text=True, timeout=300)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                out = r.stdout.splitlines()
+                self.assertTrue(out[0].startswith(f"cut a scratch process wrote more than {64 * 1024 * 1024} bytes "
+                                                  f"to its {stream} (its first bytes: b'aaaa"), out)
+                # 300 MB written: the reader keeps at most 64 MB of it.
+                self.assertLess(int(out[1].split()[1]), 160 * 1024, "the reader's peak resident memory, in KB")
+
+    def test_output_under_the_bound_is_whole(self):
+        """What run_scratch returns is what subprocess.run(text=True)
+        returned: the whole of each stream, as UTF-8 with universal
+        newlines."""
+        ns = self.ns()
+        env = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
+        code = ("import sys\nsys.stdout.buffer.write(b'x' * (8 << 20) + b'\\r\\na\\rb\\xc3\\xa9\\n')\n"
+                "sys.stderr.write('e\\n')\nsys.exit(3)")
+        r = ns["run_scratch"]([sys.executable, "-c", code], env=env)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (3, "x" * (8 << 20) + "\na\nb\u00e9\n", "e\n"))
+
+    def test_poll_counts_a_scratch_directory_on_a_tmpfs(self):
+        """Review 4, nit 3: pages written to a tmpfs are no resident memory
+        of a process; the poll counts the files of the reader's scratch
+        directories on one."""
+        ns = self.ns()
+        shm = Path("/dev/shm")
+        if not shm.is_dir() or not os.access(shm, os.W_OK) or not ns["scratch_tmpfs"]([str(shm)]):
+            self.skipTest("no writable tmpfs at /dev/shm (a host capability)")
+        d = Path(tempfile.mkdtemp(prefix="cc-test-tmpfs.", dir=shm))
+        self.addCleanup(shutil.rmtree, d, True)
+        ns["SCRATCH_DIRS"].append(str(d))
+        os.environ["CC_SCRATCH_MEMORY"] = "100M"
+        self.addCleanup(os.environ.pop, "CC_SCRATCH_MEMORY", None)
+        code = (f"import time\nfor i in range(30):\n    open('{d}/f%d' % i, 'wb').write(b'a' * (10 << 20))\n"
+                "    time.sleep(0.05)\nprint('done')")
+        r = ns["run_scratch"]([sys.executable, "-c", code], env=hermetic.minimal_env(os.environ["HOME"],
+                                                                                     os.environ["TMPDIR"]))
+        self.assertEqual(r.returncode, -9, r.stdout + r.stderr)
+        self.assertNotIn("done", r.stdout)
+
+    def test_rss_closes_its_files(self):
+        """Review 4, nit 5: the poll leaves no file of /proc open."""
+        import gc
+        import warnings
+        ns = self.ns()
+        with warnings.catch_warnings(record=True) as seen:
+            warnings.simplefilter("always")
+            self.assertGreater(ns["scratch_rss"](os.getpid()), 0)
+            gc.collect()
+        self.assertEqual([w for w in seen if issubclass(w.category, ResourceWarning)], [])
+
+    def test_limits_of_the_environment(self):
+        ns = self.ns()
+        for mem, secs, want in [(None, None, (6 * 1024 ** 3, "6G", 3600)), ("512M", "20", (512 * 1024 ** 2, "512M", 20)),
+                                ("off", None, (None, "off", 3600))]:
+            for k, v in (("CC_SCRATCH_MEMORY", mem), ("CC_SCRATCH_TIMEOUT", secs)):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+                    self.addCleanup(os.environ.pop, k, None)
+            self.assertEqual(ns["scratch_limits"](), want)
+        os.environ["CC_SCRATCH_MEMORY"] = "lots"
+        with self.assertRaises(SystemExit):
+            ns["scratch_limits"]()
+
+    def test_killed_reader_kills_the_group(self):
+        import signal
+        import time
+        script = self.reader_script("run_scratch(['sh', '-c', 'sleep 300 & echo $! > job.pid; wait'])\n")
+        env = hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"])
+        p = subprocess.Popen([sys.executable, str(script)], cwd=str(self.tmp), env=env)
+        self.addCleanup(p.wait)
+        for _ in range(100):
+            if (self.tmp / "job.pid").is_file() and (self.tmp / "job.pid").read_text().strip():
+                break
+            time.sleep(0.1)
+        pid = int((self.tmp / "job.pid").read_text())
+        self.assertTrue(self.alive(pid))
+        os.kill(p.pid, signal.SIGKILL)
+        self.assertTrue(self.wait_gone(pid), "the job of a scratch process outlived the reader killed")
 
 
 class TestDepthLauncher(tt.TestCcActor):

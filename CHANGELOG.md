@@ -12,6 +12,27 @@ under that version.
 
 ### Added
 
+- `--driver cc`, the typed reader of `bin/cc-model-check.sh --depth`
+  (`design/better-formal-model-for-cc-6.md` §3, Part A) is a program that
+  does not import the model and asks the kernel again. Lean: `CcReader.lean`
+  run by the model's own `lean --run`, with the toolchain's search path
+  only, replays every constant of the model in an environment of the
+  toolchain alone (a refusal is `FAIL C-D9 replay: …`); every name of the
+  model must be one word, and each answer is read with its question. Rocq:
+  `rocqchk -norec` first (`FAIL C-D9 rocqchk: …`), then a probe whose
+  answers are terms the kernel checks and `Redirect` files. Rule A4: the
+  project files have an exact shape (`lakefile.toml` holds `name`,
+  `defaultTargets` and `[[lean_lib]]` names only; `_RocqProject` is
+  `-Q theories <Root>`), checked before anything is built. The build gate
+  of a Lean model replays too. A scratch build or reader dies with
+  `cc-model-check.sh`, and runs under a memory cap and a timeout
+  (`CC_SCRATCH_MEMORY`, default `6G`, a systemd scope when the user
+  manager answers and applies the cap, else a best-effort poll;
+  `CC_SCRATCH_TIMEOUT`, default 3600 s). The reader keeps at most 64 MiB
+  of what a scratch process writes (`FAIL C-D9 a scratch process wrote
+  more than …`). The Lean reader's printer stops past 1 MB a line
+  (`FAIL C-D9 a term too large to print`). The typed files of depth
+  format 1 are unchanged.
 - `frama-c-sdk` now ships CVC5 1.2.0 (the upstream `static-gpl` release
   binary, GPL-3.0), and the C `--provers no-alt-ergo` list becomes
   `z3,cvc5,coq`: two SMT solvers, then Coq. `--provers all` stays

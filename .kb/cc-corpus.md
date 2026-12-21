@@ -692,6 +692,85 @@ The absence of debt is not a result: a model with no `DEBT` line has
 statements that three judges (the system auditor, the person who decides
 `H8`, step 3) still read. Only FAIL lines and C-D0 hold a model.
 
+## The typed reader is a program, and the kernel is asked again
+
+Decided with `design/better-formal-model-for-cc-6.md` §3 (Part A), every
+depth format. Four Lean models that proved `1 = 2` from an axiom wrote the
+answer of the former reader (a macro, a `syntax`, an `initialize`), and five
+Rocq models got a false `pair P1 ok` (an unsafe flag line not read, an axiom
+behind an instance, standard output trusted).
+
+- **The typed reader is a program that does not import the model, and it
+  asks the kernel again.** Lean: `CcReader.lean`, whose text is
+  `CC_READER_LEAN` of `cc-model-check.sh`, run by `lean --run` of the
+  model's toolchain with `LEAN_PATH` unset in an empty directory (never
+  `lake env`), the toolchain's library first in its search path (from
+  `IO.appPath`, never `findSysroot`); it loads the model with
+  `importModules` (no initializer, no extension state) and replays every
+  constant of the model's libraries over the toolchain's modules before it
+  answers. Rocq: `rocqchk -silent -o -norec <module>` for every module, then
+  a probe file that `Require`s and never `Import`s the model, whose answers
+  are terms it defines (absolute names, `@`, no notation) or `Redirect`
+  files named by a token drawn for the run; `Print Assumptions` of the
+  probe's own term, read in strict shapes; the Ltac2 program `CcReader.v`
+  compiled before and without the model under `CcR`. Standard output is
+  never read for an answer.
+- **Rule A4 is the first check**: `lakefile.toml` holds `name`,
+  `defaultTargets` and `[[lean_lib]]` tables with `name` only, no library
+  named `Lean`, `Init`, `Std` or `Lake`, a one-line `lean-toolchain`;
+  `_RocqProject` is `-Q theories <Root>` and source lines, the root none of
+  `CcR`, `Stdlib`, `Corelib`, `Ltac2`, `Coq`, `Rocq` (a model under the name
+  `CcR` would stand for the reader's own module: found while writing the
+  reader, not in the specification).
+- **The build gate of a Lean model** is `bin/cc-model-check.sh
+  PREFIX-formal`: the shape, `lake build` in the sandbox, the replay.
+  `leanchecker` agrees with it on the fixture and on `hm`; never run
+  `leanchecker` without module names (it checks every module it finds and
+  reached 8.4 GB).
+- **A hostile model is written in both languages for every rule of the
+  reader** (`TestReaderLeanHostile`, `TestReaderRocqHostile` of
+  `tests/test_depth.py`, from §7 of the specification). A new mechanism
+  that forges an answer becomes a case there, in both languages. The Lean
+  reader's answers are one line each and read with their question: every
+  name of the model is one word (`FAIL C-D9 a name that holds a line break
+  or a space`), each question's lines end with `end <i>`
+  (`lean_answer_ok`), and `depth()` writes no fact that is not of the typed
+  grammar (`typed_fact_ok`).
+- **Every cell that reaches a question or a generated file is checked
+  first**: a `property` that is not `P<n>` is dropped and failed
+  (`cells_ok`); an answer is keyed by its question, never by a word of the
+  answer. A new question or probe follows the same rule.
+- **The scratch processes of the reader** (`run_scratch`) run in a process
+  group of their own under a shell that kills the group when the reader
+  dies (`PR_SET_PDEATHSIG`); bwrap adds `--die-with-parent`. An uncapped
+  `lean` once took this host down, so each one runs under a memory cap and
+  a timeout (`CC_SCRATCH_MEMORY`, default `6G`; `CC_SCRATCH_TIMEOUT`,
+  default 3600 s). A cap: a systemd scope, when the caller's user manager
+  answers and the scope's own `memory.max` is the cap; it is killed whole
+  when the command ends. Else a best effort: the reader polls the resident
+  memory and the scratch directories on a tmpfs and kills the group past
+  the cap; a fast allocation overshoots between polls, the sandbox's
+  `/tmp` is not counted, and without bwrap a `setsid` double fork escapes
+  (Appendix J, J23). Never an address-space limit (`RLIMIT_AS`): Lean
+  cannot start a thread under one.
+- **The reader bounds what it reads, not only what it runs**: a capped
+  process can still write gigabytes, which the uncapped Python driver
+  would hold (a 3-line Rocq model took it to 2.9 GB). `run_scratch` keeps
+  at most 64 MiB of a stream and the Rocq answer files are read bounded,
+  64 MiB in all; past it, one `FAIL C-D9 a scratch process wrote more
+  than …` and nothing of the stream is parsed. A new way to read the
+  output of a scratch process is bounded the same way.
+- **A print of a kernel term is bounded**: a term shares its subterms, and
+  a chain of 40 steps is a few bytes of `.olean` and 2^40 nodes as a tree.
+  The Lean printer stops past 1 MB a line (`FAIL C-D9 a term too large to
+  print`). A new printer follows the same rule.
+- What is not an answer stays apart: the texts of the pairs file come from a
+  second run (Lean `#check`/`#print`, Rocq `Check`/`Print` after the
+  `Require`) and are copied, never searched for a line; the `law` mark is a
+  tactic script in a file of its own (`DepthLaw.lean`, `DepthLaw.v`). One
+  exception, frozen with format 1: the Rocq view picks the declarations it
+  prints by scanning its `Check`/`Print` texts.
+
 ## The once-per-key exception to MODEL-INPUT
 
 Taken with `design/more-proofs-4.md` §3.8 (the default of its §8, question

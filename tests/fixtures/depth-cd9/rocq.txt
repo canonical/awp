@@ -5,5 +5,6 @@ systems-sha256: 6e024c74b9ec2fc28126cd56625aaf58f7641ba24d1f3a1bcda32262177b741a
 tool: Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0
 pair P1 ok
 law P2 says
-FAIL C-D9 Toy.System.Frame.frame_len_ge depends on axioms: Frame.cheat
+FAIL C-D9 rocqchk: axioms that are not idealizations: Toy.System.Frame.cheat
+FAIL C-D9 Toy.System.Frame.frame_len_ge depends on axioms: Toy.System.Frame.cheat
 DEPTH-CHECK FAIL
