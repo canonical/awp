@@ -1,0 +1,2 @@
+unit	SA#	function	verdict	goals	notes
+hook.c	T1	trace_hook	VERIFIED	7/7	the hook, over the contract of may_trace

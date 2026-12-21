@@ -8,7 +8,8 @@ which all four lint modes pass (the barrier mode with one C-B2 warning, for
 legacy text: the skeleton has no skill pin), and the `INFO` line of the
 `human:` row on record; the evaluation
 mode with one C-C17 warning, since that row is there and `H2` is not
-`DECIDED`). No Lean build is run on it. It holds:
+`DECIDED`; the overlay mode with one C-V11 warning, that its legacy model
+gives no contract to read). No Lean build is run on it. It holds:
 
 - `denominator.tsv`, 26 rows, one work unit per component (used through
   `CC_DENOMINATOR`), and `calls/`, the transcripts of *Fixture transcripts*;
@@ -306,10 +307,14 @@ C-D2`, `no-members`) and all `codes` (`DEBT C-D8`, `no-members`).
 `depth/toy-depth-acsl/` is an overlay of the Lean model: the invariant
 `T1` (`PROVEN`, K2), its three member rows and its frame row `T7`, with
 `frame/Toy.Session.footprint`, `.h` and `.tsv` (two `link` functions, one
-`assumed`, one `entry` member). `bin/cc-lint.sh --overlay toy-depth-acsl
---model toy-depth-formal --frame` exits 0 with no WARN and no FAIL; without
-`--frame` C-V9 is a WARN (advisory until stage 3b of
-`design/more-proofs-4.md`).
+`assumed`, one `entry` member), and one C unit, `toy.c`, in the manner of
+`toy/main.c`: the six functions of the outline, each under the contract
+that transcribes its contract in the model (`// model:`). `bin/cc-lint.sh
+--overlay toy-depth-acsl --model toy-depth-formal --frame --callees` exits
+0 with no WARN and no FAIL; without `--frame` C-V9 is a WARN (advisory
+until stage 3b of `design/more-proofs-4.md`), without `--callees` C-V10
+and C-V11 are (design/better-formal-model-for-cc-6.md §4, until its
+pilot).
 
 | Rule | Edit that must fail, alone (`--frame`) |
 |---|---|
@@ -317,6 +322,21 @@ C-D2`, `no-members`) and all `codes` (`DEBT C-D8`, `no-members`).
 | C-D6 | (`--depth --previous`) a member turned into `codes`; the invariant row `P1` regraded `def`, which passes once the promotion marker's `gap:` line names a gap document that names `C1` |
 | C-B11 | (on a copy of the skeleton, `--barrier --candidate`) a candidate that changes an entry beside the `**Keys:**` line; a key of an earlier document ruled `MODEL-INPUT` |
 | C-C14 | (evaluation mode) one key in the `**Keys:**` lines of two documents ruled `MODEL-INPUT` |
+
+The canaries of Part B (design/better-formal-model-for-cc-6.md §7.3), each
+an edit of `toy.c` that gives its one line of C-V10 or C-V11, a `FAIL` with
+`--callees` and the same `WARN` without it (exit 0):
+
+| Rule | Edit that must fail, alone (`--callees`) |
+|---|---|
+| C-V10 | `p2b`: `#define TOY_POST \true; admit ensures …` and `ensures TOY_POST;` in the contract of `toy_len` (a macro with `;` in an annotation); `p8`: `behavior b: assumes \true; admit ensures …` (the prefix is stripped, `admit` is read); `p4`: a contract on `DEFINE_HELPER(toy_len_raw)`, a function a macro builds (not the definition of an outline key); a ghost annotation that calls a function; a `// tcb: O1` in the contract of `toy_poke` while `T6` does not name `O1`; a cited id that is no row of `tcb.tsv`; the same `admit` in a hunk of `toy-depth-acsl/patches/` over the pristine `toy.c` of `source_dir` |
+| C-V11 | `p1`: the definition of `toy_poke` moved to the overlay header `toy_poke.h`, which also holds the contract of `toy_log` on its prototype, and `toy_new` calling `toy_poke` (`T6 … names toy_log: no row`; `T4` waits for `T6`, `CONFORMS`); `p1b`: the same header in the pristine tree of `source_dir`; `toy_len` defined twice under `#ifdef` (`unit+headers`, on `T3` and `T7`); `toy_poke` defined in a second unit and the verdict row of `T6` moved there (`not CONFORMS in toy.c`); with `p1`, a row `T8` of `Toy.c_toy_log` that is `TOOL-LIMIT` (`not CONFORMS` until the `tcb` cell of `T6` names `T8`, then `INFO … proved under T8`), `OPEN` or `VIOLATION` (never satisfied); the fixture `tests/fixtures/callees-t27/`, the case of T27 written by hand (one line, `no row`; with the callee's row `OPEN`, `not CONFORMS`) |
+
+Green: a binder (`\forall`, `\let`) that keeps its clause open past its
+`;`; the same canaries on the Rocq model give the same C-V11 line. With a
+pin without the marker (a legacy model) C-V11 prints one `WARN` that it
+cannot check, also with `--callees`. The `WARN C-V7` of an `OPEN` row whose
+verdict rows are all `VERIFIED` ends with `; it waits for <keys> (C-V11)`.
 
 Probed (Frama-C): the example `depth/frame-example/` fails on exactly the
 precondition of `util_clear` at the call in `other_reset`, and without that

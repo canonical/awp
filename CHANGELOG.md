@@ -33,6 +33,20 @@ under that version.
   more than …`). The Lean reader's printer stops past 1 MB a line
   (`FAIL C-D9 a term too large to print`). The typed files of depth
   format 1 are unchanged.
+- `--driver cc`, step 3: `bin/cc-lint.sh --overlay` rules C-V10 (an
+  assumption in an annotation cites a row of `tcb.tsv` or a model name) and
+  C-V11 (a `PROVEN` or `CONFORMS` row waits for the contract rows of the
+  functions its text names: the function, or the unit and every header
+  read, pristine headers that hold a `#define` included, `unit+headers`).
+  A `TOOL-LIMIT` callee satisfies the wait only when the waiting row's
+  `tcb` cell names its catalogue id (`proved under T<n>`); C-V3 accepts no
+  other catalogue id, and an `ASSUMED` or `K3` row still names a row of
+  `tcb.tsv`. WARN by default, FAIL with `--callees`
+  (`design/better-formal-model-for-cc-6.md` §4, Part B). The old K3 example
+  (`/* model: … */` before the annotation, `// frame: tcb S1` on a clause
+  line) is not read by C-V10: a campaign that followed it gets C-V10 WARNs
+  (FAILs with `--callees`); run `--callees` once and move each citation
+  into its annotation (`// tcb: <id>` above the clause).
 - `frama-c-sdk` now ships CVC5 1.2.0 (the upstream `static-gpl` release
   binary, GPL-3.0), and the C `--provers no-alt-ergo` list becomes
   `z3,cvc5,coq`: two SMT solvers, then Coq. `--provers all` stays

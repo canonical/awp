@@ -1,0 +1,17 @@
+{
+  "fun": {
+    "trace_hook": {
+      "description": "Decides whether a task may trace another.",
+      "input": "The tracing task and the traced one, and the mode.",
+      "output": "Zero when tracing is allowed, a negative error otherwise.",
+      "assumptions": "None."
+    },
+    "may_trace": {
+      "description": "Checks the policy of the traced task for the mode.",
+      "input": "The traced task and the mode.",
+      "output": "Zero when the policy allows it, a negative error otherwise.",
+      "assumptions": "None."
+    }
+  },
+  "oddities": {}
+}

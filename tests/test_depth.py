@@ -3669,6 +3669,397 @@ class TestEnforcement(DepthFixture):
         self.assertNotRegex(r.stdout, r"(?m)^FAIL ", r.stdout)
 
 
+class TestCallees(DepthFixture):
+    """Part B of design/better-formal-model-for-cc-6.md (§4, stage B of §10):
+    C-V10 (an assumption has a row) and C-V11 (a row waits for the functions
+    its text names) on the depth fixture, whose overlay holds one C unit,
+    `toy-depth-acsl/toy.c`. WARN without `--callees`, FAIL with it [Q13].
+    The canaries of §7.3 (`p2b`, `p8`, `p4`, `p1`, `p1b`) are written on that
+    unit, each giving its line and no other."""
+
+    A = "toy-depth-acsl"
+    T27 = Path(__file__).resolve().parent / "fixtures/callees-t27"
+
+    def overlay(self, root, *extra, prefix=None):
+        p = prefix or self.P
+        return self.lint(root, "--overlay", f"{p}-acsl", "--model", f"{p}-formal", *extra)
+
+    @staticmethod
+    def lines(r, rules=("C-V10", "C-V11"), kind="FAIL"):
+        return [l for l in r.stdout.splitlines() if any(l.startswith(f"{kind} {x} ") for x in rules)]
+
+    @staticmethod
+    def fails(r):
+        return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", r.stdout)))
+
+    def unit(self, root):
+        return root / self.A / "toy.c"
+
+    def edit(self, root, old, new, rel=None):
+        self.sub(root / (rel or f"{self.A}/toy.c"), old, new)
+
+    def cat_row(self, root, rid, old, new):
+        TestEnforcement.rows(root / f"{self.A}/catalogue.tsv",
+                             edit=lambda l: l.replace(old, new) if l.startswith(f"{rid}\t") else l)
+
+    def add_row(self, root, row):
+        p = root / f"{self.A}/catalogue.tsv"
+        p.write_text(p.read_text() + "\t".join(row) + "\n")
+
+    LEN_CONTRACT = "/*@ // model: Toy.c_toy_len\n  @ requires n <= 64;\n"
+
+    # --- the edits
+    def p2b(self, root):
+        """A macro whose replacement holds `;` names a clause the reader never sees."""
+        self.edit(root, self.LEN_CONTRACT,
+                  "#define TOY_POST \\true; admit ensures \\result == n + 4\n" + self.LEN_CONTRACT
+                  + "  @ ensures TOY_POST;\n")
+
+    def p8(self, root):
+        """`behavior <name>:` is a prefix: the clause after it is read."""
+        self.edit(root, "  @ ensures \\result == n + 4;\n",
+                  "  @ ensures \\result == n + 4;\n  @ behavior b: assumes \\true; admit ensures \\result == n + 4;\n")
+
+    def p4(self, root):
+        """A contract on a function a macro builds: not on the definition of an outline key."""
+        self.edit(root, self.LEN_CONTRACT,
+                  "#define DEFINE_HELPER(name) static size_t name(size_t n) { return n + 4; }\n"
+                  "/*@ assigns \\nothing; ensures \\result == n + 4; */\nDEFINE_HELPER(toy_len_raw)\n\n"
+                  + self.LEN_CONTRACT)
+        self.edit(root, "    return n + 4;\n}", "    return toy_len_raw(n);\n}")
+
+    POKE = ("/*@ // model: Toy.c_toy_poke\n  @ requires \\valid(t) && toy_session_link(t);\n"
+            "  @ assigns *t, g_session;\n  @ ensures toy_session_link(t);\n  @*/\n"
+            "void toy_poke(struct toy_table *t) {\n    t->is_open = 0;\n    /*@ ghost g_session.is_open = 0; */\n}\n")
+    HEADER = ("/* p1 of design/better-formal-model-for-cc-6.md §7.3: the contract of a\n"
+              "   callee on its prototype, and a static inline function that calls it. */\n"
+              "#include \"frame/Toy.Session.h\"\n"
+              "/*@ // model: Toy.c_toy_log\n  @ assigns \\nothing; */\nvoid toy_log(const char *msg);\n\n"
+              + POKE.replace("void toy_poke", "static inline void toy_poke").replace(
+                  "    t->is_open = 0;\n", "    toy_log(\"poke\");\n    t->is_open = 0;\n"))
+
+    def p1(self, root, where=None):
+        """The definition of toy_poke, a function of T6, in a header that
+        also holds the contract of toy_log on its prototype; toy_new calls
+        toy_poke (whose row T6 is CONFORMS: no line for T4)."""
+        self.edit(root, self.POKE, "")
+        self.edit(root, '#include "frame/Toy.Session.h"\n', '#include "frame/Toy.Session.h"\n#include "toy_poke.h"\n')
+        self.edit(root, "    t->is_open = 0;\n    t->opened = 0;\n", "    toy_poke(t);\n    t->opened = 0;\n")
+        p = where or (root / self.A / "toy_poke.h")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(self.HEADER)
+
+    def toe(self, root, source_dir="src"):
+        """A profile that names a source tree and raises no C-V8 line."""
+        (root / source_dir).mkdir(exist_ok=True)
+        (root / f"{self.P}-cc7/toe.json").write_text(json.dumps(
+            {"source_dir": source_dir, "overlay_dir": self.A, "tool_identity": "x", "depth_format": 1}) + "\n")
+
+    def p1b(self, root):
+        """The same header in the pristine tree of source_dir."""
+        self.toe(root)
+        self.p1(root, where=root / "src/toy_poke.h")
+
+    T6_NO_ROW = "FAIL C-V11 catalogue T6: CONFORMS while its text (function) names toy_log: no row (for the contract c_toy_log)"
+
+    def canaries(self):
+        return [
+            ("p2b", self.p2b, "C-V10", r"FAIL C-V10 toy\.c:\d+: the annotation names the macro TOY_POST, whose "
+                                       r"replacement text holds a `;`, and cites no row$"),
+            ("p8", self.p8, "C-V10", r"FAIL C-V10 toy\.c:\d+: the clause `admit` is not one that is proved, and "
+                                     r"cites no row: admit ensures \\result == n \+ 4$"),
+            ("p4", self.p4, "C-V10", r"FAIL C-V10 toy\.c:\d+: a function contract that is not on the definition of "
+                                     r"an outline key and cites no row \(before `DEFINE_HELPER\(toy_len_raw\)"),
+            ("p1", self.p1, "C-V11", "^" + re.escape(self.T6_NO_ROW) + "$"),
+            ("p1b", self.p1b, "C-V11", "^" + re.escape(self.T6_NO_ROW) + "$"),
+        ]
+
+    def test_fixture_passes(self):
+        """The fixture with its unit: no C-V10 or C-V11 line, with or without
+        --callees and --frame (in either order)."""
+        root = self.lay("ok")
+        for extra in ((), ("--callees",), ("--frame", "--callees"), ("--callees", "--frame")):
+            with self.subTest(extra=extra):
+                r = self.overlay(root, *extra)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) ")
+        for bad in (("--callees", "--callees"), ("--other",)):
+            self.assertEqual(self.overlay(root, *bad).returncode, 2, bad)
+
+    def test_canaries(self):
+        """§7.3: each canary gives its line and no other C-V10 or C-V11 line;
+        a WARN without --callees (exit 0), the FAIL with it."""
+        for name, edit, rule, line in self.canaries():
+            with self.subTest(name):
+                root = self.lay(f"cv-{name}")
+                edit(root)
+                r = self.overlay(root, "--callees")
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(self.fails(r), [rule], r.stdout)
+                got = self.lines(r)
+                self.assertEqual(len(got), 1, r.stdout)
+                self.assertRegex(got[0], line)
+                r = self.overlay(root)
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertEqual(self.lines(r, kind="WARN"), ["WARN" + got[0][4:]], r.stdout)
+
+    def test_canaries_rocq(self):
+        """Lean and Rocq are equal (L9): p1 on the Rocq twin of the model
+        gives the same C-V11 line (the contract names are read from the Rocq
+        contract layer). The overlay's module cells name Lean files, so only
+        the lines of C-V10 and C-V11 are compared."""
+        root = self.lay("cv-rocq", lang="rocq")
+        self.p1(root)
+        r = self.overlay(root, "--callees")
+        self.assertEqual(self.lines(r), [self.T6_NO_ROW], r.stdout)
+        root = self.lay("cv-rocq-ok", lang="rocq")
+        self.assertEqual(self.lines(self.overlay(root, "--callees")), [])
+
+    def test_more_canaries(self):
+        """C-V10 items 2 and 5, the binders, and the line of a row whose
+        functions have not exactly one definition (`unit+headers`)."""
+        # Item 2: ghost code that calls a function.
+        root = self.lay("cv-ghost")
+        self.edit(root, "    /*@ ghost g_session.is_open = 1;", "    /*@ ghost toy_reset(); */\n    /*@ ghost g_session.is_open = 1;")
+        got = self.lines(self.overlay(root, "--callees"))
+        self.assertEqual(len(got), 1, got)
+        self.assertRegex(got[0], r"^FAIL C-V10 toy\.c:\d+: a ghost annotation holds more than declarations, "
+                                 r"assignments and `if`, and cites no row: ghost toy_reset\(\);$")
+        # Item 5: a contract that cites a trust id its row does not name.
+        root = self.lay("cv-cite")
+        self.edit(root, "/*@ // model: Toy.c_toy_poke\n", "/*@ // model: Toy.c_toy_poke\n  @ // tcb: O1\n")
+        self.assertEqual(self.lines(self.overlay(root, "--callees")),
+                         ["FAIL C-V10 catalogue T6: CONFORMS while its text (function) cites O1, which its tcb cell "
+                          "does not name"])
+        self.cat_row(root, "T6", "\tCONFORMS\t-\t", "\tCONFORMS\tO1\t")
+        r = self.overlay(root, "--callees")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.lines(r), [])
+        # An admit clause that cites a row is proved under that row: the
+        # rows whose text holds it name the row (T7 does, T3 does not); a
+        # cited id that is no row of tcb.tsv cites no row.
+        for cite, want in (("F1", []), ("F9", ["FAIL C-V10 toy.c:N: cites F9, which is not a row of tcb.tsv",
+                                               "FAIL C-V10 toy.c:N: the clause `admit` is not one that is proved, "
+                                               "and cites no row: admit ensures \\result >= 4"])):
+            root = self.lay(f"cv-cited-{cite}")
+            self.edit(root, "  @ ensures \\result == n + 4;\n", f"  @ ensures \\result == n + 4;\n  @ // tcb: {cite}\n"
+                      "  @ admit ensures \\result >= 4;\n")
+            self.assertEqual([re.sub(r":\d+:", ":N:", l) for l in self.lines(self.overlay(root, "--callees"))], want + [
+                f"FAIL C-V10 catalogue T3: PROVEN while its text (function) cites {cite}, which its tcb cell does "
+                "not name"] + ([] if cite == "F1" else [
+                    f"FAIL C-V10 catalogue T7: CONFORMS while its text (function) cites {cite}, which its tcb cell "
+                    "does not name"]))
+        # A binder outside parentheses keeps its clause open past its `;`.
+        root = self.lay("cv-binder")
+        self.edit(root, "  @ ensures \\result == n + 4;\n",
+                  "  @ ensures \\result == n + 4;\n  @ ensures \\forall integer i; 0 <= i < 1 ==> \\result == n + 4;\n"
+                  "  @ ensures \\let m = n + 4; \\result == m;\n")
+        self.assertEqual(self.lines(self.overlay(root, "--callees")), [])
+        # Two definitions of a function of T3 and T7: the text is the unit and
+        # every header read, and the line says so.
+        root = self.lay("cv-unit")
+        self.edit(root, self.LEN_CONTRACT, "#ifdef TOY_SHORT\nsize_t toy_len(size_t n) {\n    return n;\n}\n#else\n"
+                  + self.LEN_CONTRACT)
+        self.edit(root, "    return n + 4;\n}\n", "    return n + 4;\n}\n#endif\n")
+        got = self.lines(self.overlay(root, "--callees"))
+        self.assertEqual(got, [
+            "FAIL C-V11 catalogue T3: PROVEN while its text (unit+headers) names toy_flush: no row (for the contract "
+            "c_toy_flush)",
+            "FAIL C-V11 catalogue T3: PROVEN while its text (unit+headers) names toy_log: no row (for the contract "
+            "c_toy_log)",
+            "FAIL C-V11 catalogue T7: CONFORMS while its text (unit+headers) names toy_log: no row (for the contract "
+            "c_toy_log)"], got)
+
+    def test_pristine_header_text_is_read(self):
+        """[Q15] (a), review 1 of the implementation, finding 11: the text
+        `unit+headers` holds every `.h` file read, a pristine header of
+        source_dir that holds a `#define` line among them, not its macros
+        only. A key named only in the body of a `static inline` function of
+        such a header is waited for."""
+        root = self.lay("cv-hdr")
+        self.toe(root)
+        self.edit(root, self.LEN_CONTRACT, "#ifdef TOY_SHORT\nsize_t toy_len(size_t n) {\n    return n;\n}\n#else\n"
+                  + self.LEN_CONTRACT)
+        self.edit(root, "    return n + 4;\n}\n", "    return n + 4;\n}\n#endif\n")
+        fun = root / f"{self.P}-fun.json"
+        data = json.loads(fun.read_text())
+        data["fun"]["toy_extra"] = dict(next(iter(data["fun"].values())))
+        fun.write_text(json.dumps(data))
+        (root / "src/toy_inline.h").write_text("#define TOY_INLINE_H 1\n"
+                                               "static inline int toy_inline(void) { return toy_extra(); }\n")
+        got = [l for l in self.lines(self.overlay(root, "--callees")) if "toy_extra" in l]
+        why = "no contract (the model gives the key no contract)"
+        self.assertEqual(got, [f"FAIL C-V11 catalogue T3: PROVEN while its text (unit+headers) names toy_extra: {why}",
+                               f"FAIL C-V11 catalogue T7: CONFORMS while its text (unit+headers) names toy_extra: {why}"],
+                         got)
+
+    def test_several_definitions_of_a_callee(self):
+        """A key defined twice (two units, one key): the wait also asks a
+        VERIFIED row of verdicts.tsv for that key in the unit of the waiting
+        row."""
+        root = self.lay("cv-two")
+        self.edit(root, "    t->is_open = 0;\n    t->opened = 0;\n", "    toy_poke(t);\n    t->opened = 0;\n")
+        (root / self.A / "other.c").write_text("#include \"frame/Toy.Session.h\"\n" + self.POKE)
+        got = [l for l in self.lines(self.overlay(root, "--callees")) if "catalogue T4:" in l]
+        self.assertEqual(got, [])
+        TestEnforcement.rows(root / f"{self.A}/verdicts.tsv",
+                             edit=lambda l: l.replace("toy.c\tT6\t", "other.c\tT6\t"))
+        got = [l for l in self.lines(self.overlay(root, "--callees")) if "catalogue T4:" in l]
+        self.assertEqual(got, ["FAIL C-V11 catalogue T4: CONFORMS while its text (function) names toy_poke: not "
+                               "CONFORMS in toy.c (toy_poke has 2 definitions and no VERIFIED row of verdicts.tsv "
+                               "names it in toy.c)"])
+
+    def test_patch_hunk(self):
+        """A contract in a patch hunk: the unit is the pristine file of
+        source_dir with the hunks that name it."""
+        import difflib
+        root = self.lay("cv-patch")
+        self.toe(root)
+        pristine = self.unit(root).read_text()
+        (root / "src/toy.c").write_text(pristine)
+        self.unit(root).unlink()
+        patched = pristine.replace("  @ ensures \\result == n + 4;\n",
+                                   "  @ ensures \\result == n + 4;\n  @ admit ensures \\result >= 4;\n")
+        (root / self.A / "patches").mkdir()
+        (root / self.A / "patches/0001-toy.patch").write_text("".join(difflib.unified_diff(
+            pristine.splitlines(True), patched.splitlines(True), "a/toy.c", "b/toy.c")))
+        r = self.overlay(root, "--callees")
+        got = self.lines(r)
+        self.assertEqual(len(got), 1, r.stdout)
+        self.assertRegex(got[0], r"^FAIL C-V10 toy\.c:\d+: the clause `admit` is not one that is proved")
+        self.assertNotRegex(r.stdout, r"(?m)^FAIL C-V8 ")
+        # The line of the annotation, in the patched file.
+        n = patched.splitlines().index("/*@ // model: Toy.c_toy_len") + 1
+        self.assertTrue(got[0].startswith(f"FAIL C-V10 toy.c:{n}: "), got[0])
+
+    def tool_limit(self, root, status="TOOL-LIMIT", evidence="toy-depth-acsl/logs/T6.log"):
+        self.p1(root)
+        self.add_row(root, ["T8", "Toy.c_toy_log", "Toy/Contracts/Session.lean", "def", "K2", "toy.c", status, "-",
+                            "-" if status == "OPEN" else "CHECKED", evidence])
+
+    def test_tool_limit_exit(self):
+        """[Q15] (b): a TOOL-LIMIT contract row of the callee satisfies the
+        wait only when the tcb cell of the waiting row names its id; the
+        catalogue then reads `proved under <id>`."""
+        root = self.lay("cv-tl")
+        self.tool_limit(root)
+        r = self.overlay(root, "--callees")
+        self.assertEqual(self.lines(r), ["FAIL C-V11 catalogue T6: CONFORMS while its text (function) names toy_log: "
+                                         "not CONFORMS (T8 is TOOL-LIMIT and the tcb cell does not name it)"], r.stdout)
+        self.cat_row(root, "T6", "\tCONFORMS\t-\t", "\tCONFORMS\tT8\t")
+        r = self.overlay(root, "--callees")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) ")
+        self.assertIn("INFO C-V11 catalogue T6: proved under T8 (TOOL-LIMIT, the contract row of toy_log)",
+                      r.stdout.splitlines())
+
+    def test_open_and_violation_do_not_satisfy(self):
+        """OPEN and VIOLATION never satisfy the wait, named in the tcb cell
+        or not (named, C-V3 also fails: only a TOOL-LIMIT contract row is a
+        catalogue id a tcb cell may hold)."""
+        for status, ev in (("OPEN", "-"), ("VIOLATION", "toy-depth-acsl/logs/T6.log")):
+            for named in (False, True):
+                with self.subTest(status=status, named=named):
+                    root = self.lay(f"cv-{status}-{named}")
+                    self.tool_limit(root, status, ev)
+                    if named:
+                        self.cat_row(root, "T6", "\tCONFORMS\t-\t", "\tCONFORMS\tT8\t")
+                    r = self.overlay(root, "--callees")
+                    self.assertEqual(self.lines(r), [f"FAIL C-V11 catalogue T6: CONFORMS while its text (function) "
+                                                     f"names toy_log: not CONFORMS (T8 is {status})"], r.stdout)
+                    self.assertEqual("C-V3" in self.fails(r), named, r.stdout)
+
+    def test_a_catalogue_id_is_no_trust_id(self):
+        """Review 1 of the implementation, finding 5, [Q15] (b): only a
+        TOOL-LIMIT contract row is a catalogue id a tcb cell may hold, and it
+        is no trust id. A K3 row whose tcb cell names only that row fails
+        C-V3; a CONFORMS contract row named in a tcb cell fails C-V3."""
+        root = self.lay("cv3-k3")
+        self.tool_limit(root)
+        self.cat_row(root, "T1", "\tK2\ttoy.c\tPROVEN\tF1 O1\t", "\tK3\ttoy.c\tPROVEN\tT8\t")
+        r = self.overlay(root)
+        self.assertIn("FAIL C-V3 catalogue T1: K3 with no tcb id (a row of tcb.tsv)", r.stdout.splitlines())
+        self.cat_row(root, "T1", "\tPROVEN\tT8\t", "\tPROVEN\tT8 F1\t")
+        r = self.overlay(root)
+        self.assertNotIn("C-V3", self.fails(r), r.stdout)
+        root = self.lay("cv3-conforms")
+        self.tool_limit(root, "CONFORMS")
+        self.cat_row(root, "T6", "\tCONFORMS\t-\t", "\tCONFORMS\tT8\t")
+        r = self.overlay(root, "--callees")
+        self.assertIn("FAIL C-V3 catalogue T6: tcb id T8 is not a row of tcb.tsv (nor a TOOL-LIMIT contract row)",
+                      r.stdout.splitlines())
+        self.assertFalse([l for l in self.lines(r) if " catalogue T6: " in l], r.stdout)
+
+    def test_open_row_names_its_wait(self):
+        """The WARN of C-V7 for an OPEN row whose verdict rows are all
+        VERIFIED names the keys it waits for."""
+        root = self.lay("cv-open")
+        self.p1(root)
+        self.cat_row(root, "T6", "\tCONFORMS\t-\tCHECKED\ttoy-depth-acsl/logs/T6.log", "\tOPEN\t-\t-\t-")
+        r = self.overlay(root)
+        self.assertIn("WARN C-V7 catalogue T6: OPEN while every row of verdicts.tsv that names it is VERIFIED "
+                      "(pass Gate \u03a6 and record the status); it waits for toy_log (C-V11)", r.stdout.splitlines())
+        # The row of toy_new, whose text names toy_poke, waits for T6 in turn.
+        self.assertEqual(self.lines(r, kind="WARN"), ["WARN C-V11 catalogue T4: CONFORMS while its text (function) "
+                                                      "names toy_poke: not CONFORMS (T6 is OPEN)"], r.stdout)
+
+    def test_legacy_model(self):
+        """A pin without the marker: no contract is read; one WARN of C-V11
+        that it cannot check, also with --callees; C-V10 still reads."""
+        root = self.lay("cv-legacy", marker=False)
+        r = self.overlay(root, "--callees")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.lines(r, kind="WARN"), [
+            "WARN C-V11 the model toy-depth-formal is legacy (no depth format or no prelude): no contract is read, "
+            "and the rule cannot check the functions a row waits for"])
+        self.p8(root)
+        self.assertEqual(self.fails(self.overlay(root, "--callees")), ["C-V10"])
+
+    def lay_t27(self, name):
+        root = self.tmp / name
+        (root / "config/skills").mkdir(parents=True)
+        shutil.copytree(CLEANROOM, root / "config/skills/cleanroom-sl")
+        (root / "config/skills/cleanroom-sl/references/depth-format").write_text("1\n")
+        self.git(root, "init", "-q", "-b", "main")
+        self.commit_all(root, "generated")
+        for p in self.T27.iterdir():
+            (shutil.copytree if p.is_dir() else shutil.copy2)(p, root / p.name)
+        shutil.copy2(CLEANROOM / "references/prelude/Cleanroom.lean", root / "t27-formal/Cleanroom.lean")
+        return root
+
+    def test_t27_by_hand(self):
+        """The case of T27, fixture (1) of §4: tests/fixtures/callees-t27/,
+        WRITTEN BY HAND from §4 of the campaign status, not the replay of
+        the campaign's files. The replay, fixture (2), needs the overlay
+        file of T27, its ledgers of that day and its outline [Q10]: they
+        are not available, and it is left out. The hook's row T1 is
+        PROVEN over the stub of its callee: one line of C-V11, `no row`;
+        with the callee's row added and OPEN, `not CONFORMS`."""
+        root = self.lay_t27("t27")
+        r = self.overlay(root, "--callees", prefix="t27")
+        self.assertEqual(self.lines(r), ["FAIL C-V11 catalogue T1: PROVEN while its text (function) names may_trace: "
+                                         "no row (for the contract c_may_trace)"], r.stdout)
+        self.assertEqual(self.fails(r), ["C-V11"], r.stdout)
+        r = self.overlay(root, prefix="t27")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        p = root / "t27-acsl/catalogue.tsv"
+        p.write_text(p.read_text() + "T2\tT27.c_may_trace\tT27/Contracts/Hooks.lean\tdef\tK1\tmay_trace.c\tOPEN"
+                                     "\t-\t-\t-\n")
+        r = self.overlay(root, "--callees", prefix="t27")
+        self.assertEqual(self.lines(r), ["FAIL C-V11 catalogue T1: PROVEN while its text (function) names may_trace: "
+                                         "not CONFORMS (T2 is OPEN)"], r.stdout)
+        self.assertEqual(self.fails(r), ["C-V11", "C-V5"], r.stdout)
+
+    def test_canary_list_names_every_case(self):
+        """CANARIES.md, *Step 3 on the depth fixture*, names each canary of Part B."""
+        text = (SKELETON / "CANARIES.md").read_text()
+        part = text[text.index("### Step 3 on the depth fixture"):text.index("## The evaluation and the depth")]
+        for name, _, rule, _ in self.canaries():
+            self.assertRegex(part, rf"(?m)^\| {rule} \| .*`{name}`", name)
+        for word in ("unit+headers", "TOOL-LIMIT", "patches/", "callees-t27", "--callees"):
+            self.assertIn(word, part)
+
+
 class TestKeys(SkeletonCopy):
     """Stage 3a: the once-per-key exception (C-B11, and C-C14 in the
     evaluation mode), on a copy of the skeleton."""

@@ -14,8 +14,9 @@
 #   bin/cc-lint.sh [--phase R|E] PREFIX-cc7                  an evaluation directory  C-C0..C-C19
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
-#   bin/cc-lint.sh --overlay DIR [--model DIR [--frame]]     the overlay ledgers      C-V0..C-V9
-#     (C-V8 and C-V9 read the campaign of an overlay named PREFIX-acsl only)
+#   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
+#                                                            the overlay ledgers      C-V0..C-V11
+#     (C-V8 to C-V11 read the campaign of an overlay named PREFIX-acsl only)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -66,6 +67,13 @@
 #   C-V6  coverage of the model's graded properties (with --model)
 #   C-V7  verdicts.tsv names catalogue rows    C-V8  the profile toe.json follows the overlay
 #   C-V9  members and the frame (with --model, a model of the depth format): WARN, FAIL with --frame
+#   C-V10 an assumption has a row: the first word of each clause of an annotation
+#         against a positive list, ghost code, a contract on the definition of an
+#         outline key, a macro with `;`, the cited ids in the row's tcb cell
+#   C-V11 a PROVEN or CONFORMS row waits for the outline keys its text names: the
+#         contract row of each is CONFORMS, or TOOL-LIMIT and named in its tcb cell
+#         (C-V10 and C-V11 with --model: WARN, FAIL with --callees;
+#         design/better-formal-model-for-cc-6.md §4)
 #
 # --barrier-log fails closed (barrier.md, *The record*): a shell command is
 # accepted only in one of a few exact shapes (any other is a breach), the code
@@ -89,7 +97,7 @@ set -uo pipefail
 PY="${ROCQ_PYTHON_BIN:-python3}"
 [ $# -ge 1 ] || { echo "usage: bin/cc-lint.sh [--phase R|E] DIR | --outline FILE … | --barrier PREFIX … | --overlay DIR … | --rollup DIR | --state PREFIX | --sources PREFIX | --delta PREFIX | --barrier-log … | --audit PREFIX …" >&2; exit 2; }
 exec "$PY" - "$@" <<'PYLINT'
-import hashlib, html, json, os, re, subprocess, sys, unicodedata
+import bisect, hashlib, html, json, os, re, subprocess, sys, unicodedata
 
 # --------------------------------------------------------------------------
 # shared
@@ -3671,11 +3679,16 @@ def rocq_requires(code, root):
             deps += ["theories/" + x.replace(".", "/") + ".v" for x in m.group(2).split()]
     return deps
 
-def lint_overlay(d, model=None, profile=None, frame=False):
+def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c=True):
     """The report of the overlay rules; `profile` is the list of
     profile_problems of the campaign the overlay belongs to, when it has one.
     `frame`: C-V9 is a FAIL (else a WARN, until the measurement of stage 3b
-    of design/more-proofs-4.md decides)."""
+    of design/more-proofs-4.md decides). `callees`: C-V10 and C-V11 are FAIL
+    (else WARN in every depth format [Q13] of
+    design/better-formal-model-for-cc-6.md; its stage 6, FAIL in depth
+    format 2 once the pilot shows one hook terminal, is not done).
+    `read_c`: False leaves C-V10 and C-V11 out (--state, which counts FAIL
+    lines only, and would otherwise read the pristine tree every cycle)."""
     rep = Report()
     files = {"catalogue.tsv": CAT_HEADER, "tcb.tsv": TCB_HEADER, "verdicts.tsv": VERD_HEADER}
     data = {}
@@ -3724,6 +3737,12 @@ def lint_overlay(d, model=None, profile=None, frame=False):
                 rep.fail("C-V1", f"catalogue {i}: {r['theorem']} is not named by the module of {r['module']} "
                                  f"({rocq_module(os.path.normpath(r['module']), rocq_root(model)) or 'no -Q root'})")
     tids = set()
+    # A TOOL-LIMIT contract row a row of step 3 waits for is named in that
+    # row's tcb cell by its catalogue id (C-V11, the exit of
+    # design/better-formal-model-for-cc-6.md §4 [Q15]); only TOOL-LIMIT: a
+    # CONFORMS callee satisfies the wait without being named (review 1 of
+    # the implementation, finding 5).
+    exits = {r["id"] for r in cat if r["grade"] == "def" and r["status"] == "TOOL-LIMIT"}
     for r in tcb:
         i = r["id"]
         if not i or " " in i:
@@ -3749,10 +3768,13 @@ def lint_overlay(d, model=None, profile=None, frame=False):
             rep.fail("C-V2", f"catalogue {i}: {st} with phi -")
         ids = [] if r["tcb"] == "-" else r["tcb"].split()
         for t in ids:
-            if t not in tids:
-                rep.fail("C-V3", f"catalogue {i}: tcb id {t} is not a row of tcb.tsv")
-        if (st == "ASSUMED" or k == "K3") and not ids:
-            rep.fail("C-V3", f"catalogue {i}: {'ASSUMED' if st == 'ASSUMED' else 'K3'} with no tcb id")
+            if t not in tids and t not in exits:
+                rep.fail("C-V3", f"catalogue {i}: tcb id {t} is not a row of tcb.tsv"
+                                 + (" (nor a TOOL-LIMIT contract row)" if re.fullmatch(r"T\d+", t) else ""))
+        # An ASSUMED or K3 row names a row of tcb.tsv: a catalogue id (the
+        # TOOL-LIMIT exit) is no trust id.
+        if (st == "ASSUMED" or k == "K3") and not [t for t in ids if t in tids]:
+            rep.fail("C-V3", f"catalogue {i}: {'ASSUMED' if st == 'ASSUMED' else 'K3'} with no tcb id (a row of tcb.tsv)")
         ev = r["evidence"]
         evp = ev.split('#')[0]
         # Evidence is a regular file named by a relative path with no `..`.
@@ -3825,6 +3847,15 @@ def lint_overlay(d, model=None, profile=None, frame=False):
                         and not any(same_name(r["theorem"], n) for r in cat))
             rep.info("C-V6", f"{len(need)} graded [thm] or [assumed] properties, {len(missing)} without a row; "
                              f"{extra} [def] names without a row (a row is written when a unit is checked against one)")
+    # C-V10 and C-V11 (design/better-formal-model-for-cc-6.md §4): computed
+    # here, since the WARN of C-V7 names the keys an OPEN row waits for.
+    cv = None
+    if read_c and model is not None and cat and d.endswith("-acsl"):
+        try:
+            cv = Callees(d, model, cat, tcb, ver).run()
+        except Exception as e:  # fail closed: a finding, never a silent pass
+            (rep.fail if callees else rep.warn)("C-V11", f"the files of {d} cannot be read for the rule: "
+                                                         f"{type(e).__name__}: {e}")
     # C-V7: the working ledger names rows of the record. Not run on an empty
     # catalogue either.
     if cat:
@@ -3839,8 +3870,10 @@ def lint_overlay(d, model=None, profile=None, frame=False):
             naming = [v for v in ver if r["id"] in v["SA#"].split("/")]
             if r["status"] == "OPEN" and r["evidence"] == "-" and naming \
                     and all(v["verdict"] == "VERIFIED" for v in naming):
+                keys = (cv.waits.get(r["id"]) if cv else None) or []
                 rep.warn("C-V7", f"catalogue {r['id']}: OPEN while every row of verdicts.tsv that names it is "
-                                 "VERIFIED (pass Gate Φ and record the status)")
+                                 "VERIFIED (pass Gate Φ and record the status)"
+                                 + (f"; it waits for {' '.join(keys)} (C-V11)" if keys else ""))
         bare = sum(1 for v in ver if v["verdict"] == "VERIFIED" and v["SA#"] == "-")
         if bare:
             rep.info("C-V7", f"{bare} VERIFIED rows of verdicts.tsv bear no catalogue id: "
@@ -3852,6 +3885,15 @@ def lint_overlay(d, model=None, profile=None, frame=False):
     if model is not None and cat:
         for msg in frame_problems(d, model, cat, tcb, ver):
             (rep.fail if frame else rep.warn)("C-V9", msg)
+    if cv is not None:
+        for msg in cv.c10:
+            (rep.fail if callees else rep.warn)("C-V10", msg)
+        for msg in cv.c11:
+            (rep.fail if callees else rep.warn)("C-V11", msg)
+        for msg in cv.c11_warn:
+            rep.warn("C-V11", msg)
+        for msg in cv.info:
+            rep.info("C-V11", msg)
     return rep
 
 FRAME_HEADER = ["function", "how", "callers", "evidence"]
@@ -4041,6 +4083,586 @@ def frame_problems(d, model, cat, tcb, ver):
                 out.append(f"{fo}: the {k} predicate {names[0]} is not declared in {hdr}")
     return out
 
+# --------------------------------------------------------------------------
+# C-V10 and C-V11: a row of step 3 waits for the functions its text names
+# (design/better-formal-model-for-cc-6.md §4). No rule recognises a stub:
+# Frama-C proves a caller over a ghost lemma function, an `admit`, a callee
+# with no contract or with a false one, a per-unit macro, an unproved lemma.
+# So C-V11 reads **names**, and C-V10 reads the first word of each clause
+# against a positive list of what is proved. Both read the overlay's `.c` and
+# `.h` files, the text each hunk of PREFIX-acsl/patches/ leaves, the units of
+# the rows, and the pristine `.c` and `.h` files of source_dir (toe.json)
+# that hold the definition of a function of a row or a `#define` line.
+# Severity [Q13]: WARN in every depth format, FAIL with --callees. Stage 6 of
+# that design makes them FAIL in depth format 2 once its pilot has shown one
+# hook terminal under the wait; that is not done here (overlay-ledgers.md,
+# *Callees*, the paragraph **Severity**). `--state` does not read them today
+# (they are WARN, and it counts FAIL lines); when stage 6 makes them FAIL in
+# format 2, `--state` must read them too, or the state under-counts.
+
+CV_PROVED = frozenset("requires assigns ensures exits allocates frees assumes complete disjoint "
+                      "decreases terminates assert check loop invariant predicate logic type".split())
+CV_CONTRACT = frozenset("requires assigns ensures exits allocates frees assumes complete disjoint "
+                        "decreases terminates".split())
+CV_BINDER = re.compile(r"\\(?:forall|exists|let|lambda)\b")
+CV_TCB = re.compile(r"//\s*tcb\s*:\s*([^\s*]+)|//\s*stub\b[^\n]*?\btcb\s+([^\s*]+)")
+CV_MODEL = re.compile(r"//\s*(?:model|lean)\s*:\s*([^\s*]+)")
+# A comment (an annotation is one), a string or a character literal of C.
+CV_LEX = re.compile(r"/\*.*?(?:\*/|\Z)|//(?:[^\n\\]|\\.)*|\"(?:[^\"\\\n]|\\.)*\"?|'(?:[^'\\\n]|\\.)*'?", re.S)
+CV_PP = re.compile(r"(?m)^[ \t]*#(?:[^\n]*\\\n)*[^\n]*")
+CV_DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)]*\))?(.*)\Z", re.S)
+CV_RAW_DEFINE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)\n]*\))?((?:[^\n]*\\\n)*[^\n]*)")
+CV_WORD = re.compile(r"[A-Za-z_]\w*")
+CV_ATTR = ("__attribute__", "__attribute", "__declspec")
+
+def cv_blank(s):
+    return re.sub(r"[^\n]", " ", s)
+
+def cv_words(s):
+    return set(CV_WORD.findall(s))
+
+def cv_annot_words(body):
+    """The words of an annotation, its own `//` comments left out."""
+    return cv_words(re.sub(r"//[^\n]*", " ", body))
+
+def cv_cites(body):
+    """(tcb ids, model names) cited by the `//` comments of an annotation."""
+    return ([a or b for a, b in CV_TCB.findall(body)], CV_MODEL.findall(body))
+
+class CvFile:
+    """A C file as C-V10 and C-V11 read it: `lex` is the text with comments,
+    strings and annotations blanked (same length); `code` is `lex` with the
+    preprocessor lines blanked too, the text the definitions are read on;
+    `annots` the [start, end, body] of the `/*@ … */` and `//@ …`
+    annotations (consecutive `//@` lines are one); `defines` the
+    (name, replacement) of its `#define` lines."""
+
+    def __init__(self, rel, text, origin):
+        self.rel, self.text, self.origin = rel, text, origin
+        parts, annots, last = [], [], 0
+        for m in CV_LEX.finditer(text):
+            tok = m.group(0)
+            parts.append(text[last:m.start()])
+            parts.append(cv_blank(tok))
+            last = m.end()
+            if tok.startswith("/*@"):
+                annots.append([m.start(), m.end(), tok[3:-2] if tok.endswith("*/") else tok[3:], False])
+            elif tok.startswith("//@"):
+                prev = annots[-1] if annots else None
+                if prev and prev[3] and not text[prev[1]:m.start()].strip():
+                    prev[1], prev[2] = m.end(), prev[2] + "\n" + tok[3:]
+                else:
+                    annots.append([m.start(), m.end(), tok[3:], True])
+        parts.append(text[last:])
+        self.lex = "".join(parts)
+        self.annots = [(a, b, body) for a, b, body, _ in annots]
+        self.defines = [(d.group(1), d.group(3)) for d in
+                        (CV_DEFINE.match(m.group(0)) for m in CV_PP.finditer(self.lex)) if d]
+        self.code = CV_PP.sub(lambda m: cv_blank(m.group(0)), self.lex)
+        self._depth = None
+
+    def line(self, off):
+        return self.text.count("\n", 0, off) + 1
+
+    def depth_at(self, off):
+        """The brace depth of `code` at an offset."""
+        if self._depth is None:
+            self._depth, d = [], 0
+            for i, ch in enumerate(self.code):
+                if ch == "{":
+                    d += 1
+                    self._depth.append((i, d))
+                elif ch == "}":
+                    d -= 1
+                    self._depth.append((i, d))
+        k = bisect.bisect_left(self._depth, (off, -10 ** 9))
+        return self._depth[k - 1][1] if k else 0
+
+    def close(self, i, op, cl):
+        """The offset after the group that opens at i - 1, or None."""
+        c, d = self.code, 1
+        while i < len(c) and d:
+            if c[i] == op:
+                d += 1
+            elif c[i] == cl:
+                d -= 1
+            i += 1
+        return None if d else i
+
+    def skip_attrs(self, i):
+        """The offset of the first character after white space and
+        `__attribute__((…))` groups, from i."""
+        c = self.code
+        while True:
+            while i < len(c) and c[i].isspace():
+                i += 1
+            m = CV_WORD.match(c, i)
+            if not m or m.group(0) not in CV_ATTR:
+                return i
+            j = m.end()
+            while j < len(c) and c[j].isspace():
+                j += 1
+            if j >= len(c) or c[j] != "(":
+                return i
+            k = self.close(j + 1, "(", ")")
+            if k is None:
+                return i
+            i = k
+
+    def definitions(self, fn):
+        """[(start, end)] of the definitions of fn by the one rule of C-V11:
+        the name at brace depth 0, one parenthesis group, then `{`; the text
+        runs from the end of the previous top-level `;` or `}` to the
+        closing brace."""
+        out, c = [], self.code
+        if fn not in c:
+            return out
+        for m in re.finditer(r"\b%s\s*\(" % re.escape(fn), c):
+            if self.depth_at(m.start()) != 0:
+                continue
+            j = self.close(m.end(), "(", ")")
+            if j is None:
+                continue
+            j = self.skip_attrs(j)
+            if j >= len(c) or c[j] != "{":
+                continue
+            k = self.close(j + 1, "{", "}")
+            if k is None:
+                continue
+            s = max(c.rfind(";", 0, m.start()), c.rfind("}", 0, m.start())) + 1
+            out.append((s, k))
+        return out
+
+    def defined_after(self, off):
+        """The name whose definition, by the one rule, starts at the code
+        after offset `off` (an annotation's end), or None."""
+        c, i = self.code, off
+        while True:
+            m = re.compile(r"[^;{}()]*?\b([A-Za-z_]\w*)\s*\(").match(c, i)
+            if not m:
+                return None
+            k = self.close(m.end(), "(", ")")
+            if k is None:
+                return None
+            if m.group(1) in CV_ATTR:
+                i = k
+                continue
+            j = self.skip_attrs(k)
+            return m.group(1) if j < len(c) and c[j] == "{" else None
+
+def cv_clauses(body):
+    """[(first word, text, cited tcb ids, cited model names)] of an
+    annotation. A `;` outside ( [ { ends a clause unless a binder of the
+    clause outside them (\\forall, \\exists, \\let, \\lambda) has not yet
+    taken its `;`. The prefixes `behavior <name>:` and `for <names>:` are
+    removed; the clauses of an `axiomatic` block are read like the others,
+    each with its own citing comments or those before the block."""
+    body = "\n".join(re.sub(r"^\s*@", " ", l) for l in body.split("\n"))
+    out = []
+    st = {"buf": "", "ids": [], "names": [], "owed": 0}
+
+    def flush():
+        t = " ".join(st["buf"].split())
+        ids, names = st["ids"], st["names"]
+        st.update(buf="", ids=[], names=[], owed=0)
+        while True:
+            m = re.match(r"(?:behavior\s+\w+|for\s+\w+(?:\s*,\s*\w+)*)\s*:\s*", t)
+            if not m:
+                break
+            t = t[m.end():]
+        m = re.match(r"axiomatic\s+\w+\s*\{(.*)\}\s*$", t, re.S)
+        if m:
+            for w, x, i2, n2 in cv_clauses(m.group(1)):
+                out.append((w, x, i2 or ids, n2 or names))
+        elif t:
+            out.append((re.match(r"[A-Za-z_\\]*", t).group(0), t, ids, names))
+
+    depth, i = 0, 0
+    while i < len(body):
+        if body.startswith("//", i):
+            j = body.find("\n", i)
+            j = len(body) if j < 0 else j
+            if depth:
+                st["buf"] += body[i:j]
+            else:
+                ids, names = cv_cites(body[i:j])
+                st["ids"] = st["ids"] + ids
+                st["names"] = st["names"] + names
+            i = j
+            continue
+        ch = body[i]
+        if depth == 0 and CV_BINDER.match(body, i):
+            st["owed"] += 1
+        depth += ch in "([{"
+        depth -= ch in ")]}"
+        if ch == ";" and depth == 0:
+            if st["owed"]:
+                st["owed"] -= 1
+                st["buf"] += ch
+            else:
+                flush()
+        else:
+            st["buf"] += ch
+        i += 1
+    flush()
+    return out
+
+def cv_ghost_plain(body):
+    """A ghost annotation that holds declarations, assignments and `if`
+    only: no word followed by `(` but `if` and `sizeof`, none of `while`,
+    `for`, `do`, `goto`, no nested annotation."""
+    t = re.sub(r"//[^\n]*", " ", body.split("ghost", 1)[1])
+    if "/@" in t or "@/" in t:
+        return False
+    for m in re.finditer(r"([A-Za-z_]\w*)\s*(\()?", t):
+        if m.group(1) in ("while", "for", "do", "goto"):
+            return False
+        if m.group(2) and m.group(1) not in ("if", "sizeof"):
+            return False
+    return True
+
+def cv_patch_files(pdir, sdir):
+    """{path relative to source_dir: text}: each file the patches under
+    `pdir` name, the pristine file with their hunks applied in turn; where
+    a hunk does not apply, or the pristine file is not there, the text the
+    hunks of that file leave, one after the other."""
+    out, bad = {}, set()
+    paths = sorted((os.path.join(r_, n) for r_, _, fs in os.walk(pdir) for n in fs),
+                   key=lambda s: s.encode("utf-8", "surrogateescape"))
+    for p in paths:
+        if os.path.islink(p) or not os.path.isfile(p):
+            continue
+        lines = read(p).split("\n")
+        targets = [l[4:].split("\t")[0].strip() for l in lines if l.startswith("+++ ")]
+        strip = bool(targets) and all(t.startswith("b/") or t == "/dev/null" for t in targets)
+        files, cur, hunk = [], None, None
+        for n, l in enumerate(lines):
+            if l.startswith("+++ "):
+                t = l[4:].split("\t")[0].strip()
+                t = t[2:] if strip and t.startswith("b/") else t
+                cur = None if t == "/dev/null" or os.path.isabs(t) or ".." in t.split("/") else [t, []]
+                if cur:
+                    files.append(cur)
+                hunk = None
+                continue
+            m = re.match(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@", l)
+            if m and cur is not None:
+                hunk = [int(m.group(1)), [], []]
+                cur[1].append(hunk)
+                continue
+            if hunk is None or l.startswith("--- ") and n + 1 < len(lines) and lines[n + 1].startswith("+++ "):
+                hunk = None
+                continue
+            if l.startswith(" ") or l == "":
+                hunk[1].append(l[1:])
+                hunk[2].append(l[1:])
+            elif l.startswith("-"):
+                hunk[1].append(l[1:])
+            elif l.startswith("+"):
+                hunk[2].append(l[1:])
+        for rel, hunks in files:
+            rel = os.path.normpath(rel)
+            if rel in out:
+                base = out[rel].split("\n")
+            else:
+                src = os.path.join(sdir, rel) if sdir else None
+                base = read(src).split("\n") if src and os.path.isfile(src) else None
+            if base is None or rel in bad:
+                bad.add(rel)
+                text = out.get(rel, "")
+                out[rel] = "\n".join([text] + ["\n".join(h[2]) for h in hunks]).lstrip("\n")
+                continue
+            res, off, ok = list(base), 0, True
+            for start, old, new in hunks:
+                # A trailing empty context line is the end of the patch file.
+                while old and new and old[-1] == "" and new[-1] == "":
+                    old, new = old[:-1], new[:-1]
+                at = max(start - 1 + off, 0) if old else min(max(start + off, 0), len(res))
+                if res[at:at + len(old)] != old:
+                    at = next((k for k in range(len(res) - len(old) + 1) if res[k:k + len(old)] == old), None)
+                if at is None:
+                    ok = False
+                    break
+                res[at:at + len(old)] = new
+                off += len(new) - len(old)
+            if ok:
+                out[rel] = "\n".join(res)
+            else:
+                bad.add(rel)
+                out[rel] = "\n".join(["\n".join(h[2]) for h in hunks])
+    return out
+
+def cv_pristine(sdir, fnames, skip):
+    """The pristine `.c` and `.h` files of source_dir: ({rel: text} of those
+    where a function of a row is followed by `(`, candidates for its
+    definition; {rel: text} of the other `.h` files that hold a `#define`
+    line, files read for the text of a row [Q15] (a); {name: [replacement]}
+    of the `#define` lines of the other `.c` files)."""
+    cands, hdrs, macros = {}, {}, {}
+    if not fnames:
+        pat = None
+    else:
+        pat = re.compile(rb"\b(?:" + b"|".join(re.escape(f.encode()) for f in sorted(fnames)) + rb")\s*\(")
+    for root, dirs, files in os.walk(sdir):
+        dirs[:] = sorted(x for x in dirs if x != ".git" and not os.path.islink(os.path.join(root, x)))
+        for n in sorted(files):
+            if not n.endswith((".c", ".h")):
+                continue
+            p = os.path.join(root, n)
+            rel = os.path.normpath(os.path.relpath(p, sdir))
+            if rel in skip or os.path.islink(p) or not os.path.isfile(p):
+                continue
+            try:
+                with open(p, "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            if pat is not None and pat.search(data):
+                cands[rel] = data.decode("utf-8", "replace")
+            elif b"define" in data:
+                text = data.decode("utf-8", "replace")
+                found = list(CV_RAW_DEFINE.finditer(text))
+                if found and n.endswith(".h"):
+                    hdrs[rel] = text
+                    continue
+                for m in found:
+                    macros.setdefault(m.group(1), []).append(
+                        CV_LEX.sub(lambda x: cv_blank(x.group(0)), m.group(3)))
+    return cands, hdrs, macros
+
+class Callees:
+    """What C-V10 and C-V11 read of a campaign, and their findings."""
+
+    def __init__(self, d, model, cat, tcb, ver):
+        self.d, self.model, self.cat, self.ver = d, model, cat, ver
+        self.tcb = {r["id"] for r in tcb}
+        self.c = Campaign(d[:-5])
+        self.c10, self.c11, self.c11_warn, self.info = [], [], [], []
+        self.waits = {}             # row id -> [(key, reason)]
+        self._defs = {}
+        toe = self.c.toe()
+        sdir = toe.get("source_dir")
+        self.sdir = sdir if isinstance(sdir, str) and sdir and os.path.isdir(sdir) else None
+        names_x, _ = excluded_names(self.c)
+        try:
+            self.keys = {k for k in json.loads(read(self.c.outline)).get("fun", {}) if k not in names_x}
+        except (OSError, ValueError, AttributeError):
+            self.keys = None
+        self.legacy = depth_format(self.c.prefix)[0] == "legacy" or \
+            not os.path.isfile(os.path.join(model, dl_prelude(model)))
+        self.decls = {} if self.legacy else contract_decls(model)
+        _, self.mdecls = model_declarations(model)
+        self.rows = [r for r in cat if r["unit"] != "-" and r["status"] in ("PROVEN", "CONFORMS", "OPEN")]
+        self.fns = {r["id"]: sorted({v["function"] for v in ver if r["id"] in v["SA#"].split("/")})
+                    for r in self.rows}
+        self.read_files()
+
+    # --- what is read
+    def read_files(self):
+        files = {}
+        for root, dirs, fs in os.walk(self.d):
+            if root == self.d:
+                dirs[:] = [x for x in dirs if x != "patches"]
+            dirs[:] = sorted(x for x in dirs if not x.startswith(".") and not os.path.islink(os.path.join(root, x)))
+            for n in sorted(fs):
+                p = os.path.join(root, n)
+                if n.endswith((".c", ".h")) and os.path.isfile(p) and not os.path.islink(p):
+                    rel = os.path.normpath(os.path.relpath(p, self.d))
+                    files[rel] = CvFile(rel, read(p), "overlay")
+        pdir = os.path.join(self.d, "patches")
+        if os.path.isdir(pdir):
+            for rel, text in cv_patch_files(pdir, self.sdir).items():
+                if rel not in files:
+                    files[rel] = CvFile(rel, text, "patch")
+        self.files = files
+        self.unit_of = {}
+        for r in self.rows:
+            u = os.path.normpath(r["unit"])
+            if u in files:
+                self.unit_of[r["id"]] = u
+                continue
+            hit = sorted(x for x in files if x.endswith("/" + u))
+            if hit:
+                self.unit_of[r["id"]] = hit[0]
+            elif self.sdir and os.path.isfile(os.path.join(self.sdir, u)):
+                files[u] = CvFile(u, read(os.path.join(self.sdir, u)), "pristine")
+                self.unit_of[r["id"]] = u
+        self.macros = {}
+        if self.sdir:
+            want = {f for fs in self.fns.values() for f in fs}
+            cands, hdrs, self.macros = cv_pristine(self.sdir, want, set(files))
+            for rel, text in cands.items():
+                f = CvFile(rel, text, "pristine")
+                if any(f.definitions(fn) for fn in want) or (rel.endswith(".h") and f.defines):
+                    files[rel] = f
+                else:
+                    for name, rep in f.defines:
+                        self.macros.setdefault(name, []).append(rep)
+            # A pristine header that holds a `#define` line is a file read:
+            # its whole text joins the text `unit+headers` (§4 C-V11 item 3,
+            # [Q15] (a); review 1 of the implementation, finding 11).
+            for rel, text in hdrs.items():
+                files[rel] = CvFile(rel, text, "pristine")
+        for f in files.values():
+            for name, rep in f.defines:
+                self.macros.setdefault(name, []).append(rep)
+
+    def definitions(self, fn):
+        if fn not in self._defs:
+            self._defs[fn] = [(rel, s, e) for rel in sorted(self.files)
+                              for s, e in self.files[rel].definitions(fn)]
+        return self._defs[fn]
+
+    def with_macros(self, words):
+        todo, words = list(words), set(words)
+        while todo:
+            for rep in self.macros.get(todo.pop(), ()):
+                for w in cv_words(rep):
+                    if w not in words:
+                        words.add(w)
+                        todo.append(w)
+        return words
+
+    def text_of(self, r):
+        """(words, cited tcb ids, 'function' | 'unit+headers', problem)."""
+        fns = self.fns.get(r["id"], [])
+        spans = [self.definitions(f) for f in fns]
+        problem = None
+        if fns and all(len(s) == 1 for s in spans):
+            how, spans = "function", [s[0] for s in spans]
+        else:
+            how = "unit+headers"
+            u = self.unit_of.get(r["id"])
+            if u is None:
+                problem = f"its unit {r['unit']} is not read (neither under {self.d}/ nor under source_dir)"
+            spans = ([(u, 0, len(self.files[u].text))] if u else []) + \
+                [(h, 0, len(self.files[h].text)) for h in sorted(self.files) if h.endswith(".h") and h != u]
+        words, ids = set(), set()
+        for rel, a, b in spans:
+            f = self.files[rel]
+            words |= cv_words(f.lex[a:b])
+            for s, _, body in f.annots:
+                if a <= s < b:
+                    words |= cv_annot_words(body)
+                    ids |= set(cv_cites(body)[0])
+        return self.with_macros(words), ids, how, problem
+
+    # --- C-V10
+    def check_annotations(self):
+        decl_last = self.mdecls
+        for rel in sorted(self.files):
+            f = self.files[rel]
+            for a, b, body in f.annots:
+                where = f"{rel}:{f.line(a)}"
+                ids, names = cv_cites(body)
+                for x in ids:
+                    if x not in self.tcb:
+                        self.c10.append(f"{where}: cites {x}, which is not a row of tcb.tsv")
+                for x in names:
+                    if x.split(".")[-1] not in decl_last:
+                        self.c10.append(f"{where}: cites the model name {x}, which the model does not declare")
+                tcb_ids = [x for x in ids if x in self.tcb]
+                ghost = re.match(r"\s*ghost\b", body)
+                if ghost:
+                    if not cv_ghost_plain(body) and not tcb_ids:
+                        self.c10.append(f"{where}: a ghost annotation holds more than declarations, assignments "
+                                        f"and `if`, and cites no row: {' '.join(body.split())[:60]}")
+                    clauses = []
+                else:
+                    clauses = cv_clauses(body)
+                    for w, t, cids, cnames in clauses:
+                        if w in CV_PROVED:
+                            continue
+                        if [x for x in cids if x in self.tcb] or (w == "lemma" and cnames):
+                            continue
+                        self.c10.append(f"{where}: the clause `{w or t[:12]}` is not one that is proved, "
+                                        f"and cites no row: {t[:60]}")
+                bad = sorted(n for n in cv_annot_words(body)
+                             if any(";" in rep for rep in self.macros.get(n, ())))
+                if bad and not tcb_ids:
+                    self.c10.append(f"{where}: the annotation names the macro {bad[0]}, whose replacement text "
+                                    "holds a `;`, and cites no row")
+                if ghost or self.keys is None or f.depth_at(a) != 0 or \
+                        not any(w in CV_CONTRACT for w, _, _, _ in clauses):
+                    continue
+                if tcb_ids or names:
+                    continue
+                if f.defined_after(b) in self.keys:
+                    continue
+                after = " ".join(f.code[b:b + 60].split())[:40]
+                self.c10.append(f"{where}: a function contract that is not on the definition of an outline key "
+                                f"and cites no row (before `{after}`)")
+
+    # --- C-V11
+    def contract_rows(self, key):
+        names = [x["name"] for x in self.decls.get(key, [])]
+        return names, [r for r in self.cat if r["grade"] == "def"
+                       and any(same_name(r["theorem"], n) for n in names)]
+
+    def wait(self, r, words, how):
+        """[(key, reason)] the row waits for; the INFO lines of a TOOL-LIMIT exit."""
+        own = set(self.fns.get(r["id"], []))
+        own |= {k for k, ds in self.decls.items() if any(same_name(r["theorem"], x["name"]) for x in ds)}
+        cell = set() if r["tcb"] == "-" else set(r["tcb"].split())
+        out = []
+        for k in sorted((words & self.keys) - own):
+            names, krows = self.contract_rows(k)
+            if not names:
+                out.append((k, "no contract (the model gives the key no contract)"))
+                continue
+            if not krows:
+                out.append((k, f"no row (for the contract {names[0]})"))
+                continue
+            conf = [x for x in krows if x["status"] == "CONFORMS"]
+            lim = [x for x in krows if x["status"] == "TOOL-LIMIT" and x["id"] in cell]
+            if not conf and not lim:
+                st = "/".join(sorted({x["status"] for x in krows}))
+                hint = " and the tcb cell does not name it" if st == "TOOL-LIMIT" else ""
+                out.append((k, f"not CONFORMS ({' '.join(x['id'] for x in krows)} is {st}{hint})"))
+                continue
+            if len(self.definitions(k)) > 1 and not any(
+                    v["function"] == k and v["verdict"] == "VERIFIED" and
+                    os.path.normpath(v["unit"]) == os.path.normpath(r["unit"]) for v in self.ver):
+                out.append((k, f"not CONFORMS in {r['unit']} ({k} has {len(self.definitions(k))} definitions "
+                               f"and no VERIFIED row of verdicts.tsv names it in {r['unit']})"))
+                continue
+            if not conf and r["status"] != "OPEN":
+                self.info.append(f"catalogue {r['id']}: proved under {lim[0]['id']} "
+                                 f"(TOOL-LIMIT, the contract row of {k})")
+        return out
+
+    def check_rows(self):
+        for r in self.rows:
+            words, ids, how, problem = self.text_of(r)
+            terminal = r["status"] in ("PROVEN", "CONFORMS")
+            if terminal:
+                cell = set() if r["tcb"] == "-" else set(r["tcb"].split())
+                for x in sorted(ids - cell):
+                    self.c10.append(f"catalogue {r['id']}: {r['status']} while its text ({how}) cites {x}, "
+                                    "which its tcb cell does not name")
+            if self.legacy or self.keys is None:
+                if self.keys is None and terminal and not self.legacy:
+                    self.c11.append(f"catalogue {r['id']}: {r['status']} while the outline cannot be read")
+                continue
+            if problem and terminal:
+                self.c11.append(f"catalogue {r['id']}: {r['status']} while {problem}")
+            w = self.wait(r, words, how)
+            self.waits[r["id"]] = [k for k, _ in w]
+            if terminal:
+                for k, why in w:
+                    self.c11.append(f"catalogue {r['id']}: {r['status']} while its text ({how}) names {k}: {why}")
+
+    def run(self):
+        if self.keys is None:
+            self.c10.append(f"the outline {self.c.outline} cannot be read: no outline key is known, and no "
+                            "contract can be on the definition of one")
+        self.check_annotations()
+        self.check_rows()
+        if self.legacy and any(r["status"] in ("PROVEN", "CONFORMS") for r in self.rows):
+            self.c11_warn.append(f"the model {self.model} is legacy (no depth format or no prelude): no contract is "
+                            "read, and the rule cannot check the functions a row waits for")
+        return self
+
 def overlay_profile(d):
     """The profile problems of the campaign an overlay PREFIX-acsl belongs to;
     none when PREFIX-cc7/toe.json does not exist."""
@@ -4117,7 +4739,7 @@ def print_state(prefix):
         print("overlay: none")
     else:
         model = c.model_dir()
-        orep = lint_overlay(ov.rstrip("/"), model if os.path.isdir(model) else None)
+        orep = lint_overlay(ov.rstrip("/"), model if os.path.isdir(model) else None, read_c=False)
         counts = {}
         for l in orep.lines:
             m = re.match(r"FAIL (C-V\d+) (.*)", l)
@@ -6858,14 +7480,15 @@ def main(argv):
         rep, _ = barrier_gate(Campaign(argv[1]), candidate=len(argv) == 3)
         rep.finish()
     if a == "--overlay":
-        if len(argv) not in (2, 4, 5) or (len(argv) >= 4 and argv[2] != "--model") or \
-                (len(argv) == 5 and argv[4] != "--frame"):
-            raise Usage("--overlay DIR [--model DIR [--frame]]")
+        flags = argv[4:]
+        if len(argv) not in (2, 4, 5, 6) or (len(argv) >= 4 and argv[2] != "--model") or \
+                any(x not in ("--frame", "--callees") for x in flags) or len(set(flags)) != len(flags):
+            raise Usage("--overlay DIR [--model DIR [--frame] [--callees]]")
         if not os.path.isdir(argv[1]):
             die(f"{argv[1]}/ is not a directory")
         d = argv[1].rstrip("/")
         lint_overlay(d, argv[3].rstrip("/") if len(argv) >= 4 else None, overlay_profile(d),
-                     frame=len(argv) == 5).finish()
+                     frame="--frame" in flags, callees="--callees" in flags).finish()
     if a == "--rollup":
         if len(argv) != 2:
             raise Usage("--rollup DIR")

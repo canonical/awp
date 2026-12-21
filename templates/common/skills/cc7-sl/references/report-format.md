@@ -403,7 +403,10 @@ carries the line
 ```
 
 naming the outline keys of the member rows and frame lines of one system it
-is about.
+is about. A document of step 3 whose proof needs more of a callee than the
+callee's model contract says carries it too, naming that callee
+(`model-acsl-monitoring/references/overlay-ledgers.md`, *Callees*); step 3
+never writes a stub that says more instead.
 
 Rules C-C14 and C-C15 check the register: in phase E nothing is left without
 an owner. C-C14 also fails when a key is in the `**Keys:**` lines of two

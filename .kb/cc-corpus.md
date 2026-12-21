@@ -466,6 +466,35 @@ so nothing stood out.
   verdict rows are all `VERIFIED`, and counts the `VERIFIED` rows without
   an id.
 
+## Step 3 recognises no stub: a row waits for the functions its text names
+
+Found in the AppArmor campaign (its status `20236-12-20-1-better.md` §4, the proof T27): a hook was
+`VERIFIED 7/7` over the contract its header put on the prototype of a
+callee, a stub false of the callee's code, and the fidelity audit alone
+rejected it. Frama-C 32.1 proves a caller over a ghost lemma function, an
+`admit`, a callee with no contract, a false contract beside a body, a
+per-unit macro, an unproved `lemma`: no reader of a stub is sound. So
+(design/better-formal-model-for-cc-6.md §4):
+
+- C-V11 of `cc-lint.sh --overlay --model` reads **names**: a `PROVEN` or
+  `CONFORMS` row waits for every outline key its text names (the
+  definitions of its functions, read in every file read, macros added
+  transitively; `unit+headers` when a function has not exactly one
+  definition) until that key's contract row is `CONFORMS`, or `TOOL-LIMIT`
+  and named by its `T<n>` in the waiting row's `tcb` cell (C-V3 accepts
+  such an id). C-V10 reads the first word of each clause against a
+  **positive** list of what WP proves; anything else cites a `tcb` row.
+- Both are WARN in every depth format and FAIL with `--callees`, like C-V9
+  with `--frame`: a running campaign that copies the new `bin/` gets WARN
+  lines and no new FAIL. Turning them FAIL in depth format 2 waits for the
+  pilot (stage 6 of that design). A legacy model prints one WARN C-V11
+  (the skeleton `toy-analysis` does).
+- They read the pristine tree of `source_dir` (definitions of the rows'
+  functions, every `#define`) in one pass over its `.c` and `.h` files:
+  on a kernel tree that pass is the cost of the rule.
+- The fixture `tests/fixtures/callees-t27/` is the case of T27 written by
+  hand; the replay of the campaign's own files waits for them [Q10].
+
 ## The intent is approved by a person, and reviewed by a model
 
 Decided by the user on 2026-12-12; before, an architecture of origin

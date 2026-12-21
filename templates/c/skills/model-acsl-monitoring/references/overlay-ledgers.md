@@ -40,7 +40,8 @@ CEM verdicts and never appear in a CC report.
 that grade: the helper lemmas the README does not grade need none. A theorem
 about the model alone (a count, a non-vacuity theorem) gets a `K6` row,
 `OUT-OF-PLANE`, whose evidence says so; no graded theorem is left out
-silently. A `[def]` gets its row when a unit is checked against it. A row of
+silently. A `[def]` gets its row when a unit is checked against it, and
+when a row waits for it (C-V11, *Callees*). A row of
 grade `thm` or `assumed` names a property the README grades so, and a row
 whose name the README grades carries that grade. Rule C-V6 checks all of
 this; a README it cannot read fails it. It reads the README this way: a
@@ -104,23 +105,26 @@ procedure that removes it, never commented out.
 
 ## Rules of `bin/cc-lint.sh --overlay`
 
-`bin/cc-lint.sh --overlay PREFIX-acsl [--model PREFIX-formal [--frame]]` reads the
+`bin/cc-lint.sh --overlay PREFIX-acsl [--model PREFIX-formal [--frame] [--callees]]` reads the
 three ledgers, with `--model` the files of the model (the `.lean` files of a
 Lean model, the `.v` files under `theories/` of a Rocq model) and the `README.md` of the
-model, and `PREFIX-cc7/toe.json` when it exists.
+model, and `PREFIX-cc7/toe.json` when it exists; for C-V10 and C-V11 also
+the C files of *Callees*.
 
 | Rule | Checks | Severity |
 |---|---|---|
 | C-V0 | the three files exist with their headers and cell counts | FAIL, precondition |
 | C-V1 | vocabulary and ids: the enumerations of the two ledgers; unique ids; the `verdict` values of `verdicts.tsv`. With `--model`: the file of each `module` cell exists and declares the row's theorem, that is, holds a line where `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`, `instance`, `axiom` or `opaque`, possibly after modifiers and attributes, is followed by the last component of the name, outside a Lean comment. When several files declare it, the recorded one is kept if it is one of them, otherwise the first under `LC_ALL=C`. For a Rocq model (`model_language` `rocq`): the `module` cell is `theories/….v`; the file declares the name by a sentence (ended by a `.` followed by white space) that starts with one of the keywords of `model-acsl-sl/references/model-rocq.md` (after attributes and `Local`, `Global`, `Polymorphic`, `Monomorphic`, `Program`), outside a `(* *)` comment and a string literal, each name of an assumption's binders counted, a `Module` (also `Module Type`, `Module Import`, `Module Export`, `<:` or `:` with `with … :=` clauses, the name possibly on the next line) adding its name until its `End`, a module alias (`:=` outside a `with` clause) adding none, a `Section` adding none; and the `theorem` cell starts with the module's name, `<Root>` of `_RocqProject` then the path under `theories/`. A file with a sentence the reader does not read (a functor, an assumption binder without a name and a type, a control prefix such as `Time` or `Fail`, `Include`, `Declare`, `Let`, an obligation command, an `Instance` without a name, a theorem with a second statement by `with`) declares nothing, and C-V6 fails on it | FAIL |
 | C-V2 | grade caps: each terminal status only for the grades and kinds the status table allows; a `PROVEN` or `CONFORMS` row has `phi` other than `-` | FAIL |
-| C-V3 | trust: every id in a `tcb` cell is a row of `tcb.tsv`; every `ASSUMED` row and every `K3` row names at least one | FAIL |
+| C-V3 | trust: every id in a `tcb` cell is a row of `tcb.tsv`, or the catalogue id of a contract row (grade `def`) that is `TOOL-LIMIT`, the exit of C-V11; every `ASSUMED` row and every `K3` row names at least one row of `tcb.tsv` (a catalogue id is no trust id) | FAIL |
 | C-V4 | evidence: every terminal row has an `evidence` path that names a regular file of the project (relative, no `..`; the part before a `#` is the file), and so has an `OPEN` row whose `evidence` is not `-`; every `PROVEN` or `CONFORMS` row is named in the `SA#` cell of at least one row of `verdicts.tsv`, and every row that names it is `VERIFIED` | FAIL |
 | C-V5 | done: the catalogue has at least one row and no row is `OPEN`; the counts of `OPEN` rows and of `LOOP-DISCHARGEABLE` items are reported | FAIL for an empty catalogue or an `OPEN` row, INFO for the counts |
 | C-V6 | coverage, with `--model`: every name `README.md` of the model grades `[thm]` or `[assumed]`, and the model declares, has a catalogue row (for a Rocq model a theorem is a sentence of `Theorem`, `Lemma`, `Fact`, `Remark`, `Corollary`, `Proposition` or `Property` closed by `Qed`, and a name graded `[thm]` that the model declares only otherwise fails); a row of grade `thm` or `assumed` names a property graded so, and a row whose name is graded has that grade (*What must have a row*). A missing `README.md`, or one that grades no such name, fails. Not run on an empty catalogue, which C-V5 fails | FAIL; INFO for the counts, and for the `[def]` names without a row |
-| C-V7 | the working ledger names the record: every id in an `SA#` cell of `verdicts.tsv` is a row of the catalogue. An `OPEN` row with evidence `-` whose naming verdict rows are all `VERIFIED` is reported, and so is the count of `VERIFIED` rows that bear no catalogue id. Not run on an empty catalogue | FAIL; WARN for the `OPEN` row; INFO for the count |
+| C-V7 | the working ledger names the record: every id in an `SA#` cell of `verdicts.tsv` is a row of the catalogue. An `OPEN` row with evidence `-` whose naming verdict rows are all `VERIFIED` is reported, with the outline keys it waits for (C-V11) when there are, and so is the count of `VERIFIED` rows that bear no catalogue id. Not run on an empty catalogue | FAIL; WARN for the `OPEN` row; INFO for the count |
 | C-V8 | the profile follows the overlay: when `DIR` is `PREFIX-acsl` and `PREFIX-cc7/toe.json` exists, the profile checks of rule C-C0 (`config/skills/cc7-sl/references/toe-profile.md`, *What the linter checks*) pass: `overlay_dir`, `tool_identity`, `oracles.wp`, `cleanroom`, `corpus_missing` | FAIL |
 | C-V9 | members and the frame, with `--model` on a model the depth report measures (*Members and the frame*): (1) a K2 row of grade `thm` whose theorem is an `invariant` row of `PROPERTIES.tsv` is `PROVEN` only when every member row of its system and its frame row are `CONFORMS`; (2) the functions of `frame/<system>.tsv` are exactly the outline keys minus the excluded names, its `member` lines exactly the members; every `link` function is `VERIFIED` in a row of `verdicts.tsv` that names the frame row; an `assumed` line needs a `tcb` id of kind `frame` on the frame row, an `entry` member one of kind `other`; (3) the footprint has a `ghost` and a `field` line, one `link` and one `frame` line, both predicates declared in `frame/<system>.h`, and each `evidence` cell names a file (`-` on an `assumed` line only); (4) the row of the theorem of an `invariant` row is K2, of a `law` row K1 or K4; a member row is K2 and `def`. C-V9 reads the overlay named `PREFIX-acsl`, as C-V8 does; when the depth report of the model fails, it prints one FAIL, that it cannot check | WARN; FAIL with `--frame` (advisory on campaigns until the measurement of `design/more-proofs-4.md` §7, stage 3b) |
+| C-V10 | an assumption has a row, with `--model` (*Callees*): the first word of each clause of an annotation is one of the positive list, or the clause cites a row; a ghost annotation holds declarations, assignments and `if` only, or cites a row; a function contract is on the definition of an outline key, or cites a row or the model contract it transcribes; a macro named in an annotation has a replacement text without `;`, or the annotation cites a row; every id cited in the text of a `PROVEN` or `CONFORMS` row is in its `tcb` cell; every cited id is a row of `tcb.tsv`, every `// model:` name one the model declares | WARN; FAIL with `--callees` |
+| C-V11 | a row waits for the functions its text names, with `--model` (*Callees*): a `PROVEN` or `CONFORMS` row whose `unit` is not `-` names no outline key, other than its own functions and the key whose contract it is, whose contract row is not `CONFORMS` (or `TOOL-LIMIT` and named in its `tcb` cell). On a `legacy` model no contract is read: one WARN that the rule cannot check | WARN; FAIL with `--callees` |
 
 **Unfinished or inconsistent.** A `FAIL C-V5 catalogue T<n>: OPEN` line is
 unfinished work: it stands until step 3 is DONE. Every other `FAIL` line is
@@ -206,13 +210,137 @@ form; each `link` function's contract holds the frame predicate; the
 `entry` cells agree with the call graph (stored beside the frame file, from
 Frama-C). `phi-canary.py frame` holds the two case classes of the frame.
 
+## Callees
+
+Two rules, C-V10 and C-V11, for a model of every depth format and both
+languages: a row of step 3 waits for the functions its proof names. **No
+rule recognises a stub.** Frama-C proves a caller over a ghost lemma
+function, over ghost code that does not terminate, over an `admit`, over a
+callee with no contract (the default `assigns`), over a callee with a body
+and a false contract in the same unit, over a contract whose text a
+per-unit macro changes, and over an unproved `lemma`. So C-V11 reads
+names, and C-V10 reads the first word of each clause against a list of what
+is proved.
+
+**What is read.** Every `.c` and `.h` file under `PREFIX-acsl/` (not under
+`patches/`); the text each patch under `PREFIX-acsl/patches/` leaves (the
+pristine file of `source_dir` with its hunks, or, where a hunk does not
+apply, the text of the hunks); the unit of a row, which is the overlay's
+own copy of it, or the pristine file with the hunks that name it; and the
+pristine `.c` and `.h` files of `source_dir` that hold the definition of a
+function of a row, or a `#define` line (these give their macros only).
+Strings and plain comments are blanked. Annotations are `/*@ … */` and
+`//@ …` (consecutive `//@` lines are one). A row is cited by a `// tcb:
+<id>` comment (or the opening `// stub …: tcb <id>`) inside the
+annotation, directly above the clause; a model contract by `// model:
+<name>` (`// lean:` is read too). An outline key is a function name of
+`PREFIX-fun.json`, the excluded names left out. A finding names the file
+and the line of the annotation.
+
+**C-V11, a row waits for the functions its text names.**
+
+1. The functions of a row are the `function` cells of the rows of
+   `verdicts.tsv` that name it.
+2. The definition of a function is read by one rule: the name at brace
+   depth 0, one parenthesis group (then possibly `__attribute__((…))`),
+   then `{`. It is looked for in every file read, not in the unit only: a
+   `static inline` function of a header is found in its header.
+3. The text of a row is, for each of its functions, the lines from the end
+   of the previous top-level `;` or `}` to the closing brace of its
+   definition, annotations included. When a function of the row has not
+   exactly one definition read so (a macro builds it, an `#if` holds two),
+   the text is the whole unit and every `.h` file read for its text (the
+   overlay's, the patched ones and the pristine ones that hold a
+   definition of a function of a row), and the line says `unit+headers`.
+   Added to the text, transitively: the replacement text of every macro it
+   names that a file read defines.
+4. **The wait.** A row `PROVEN` or `CONFORMS` whose `unit` is not `-` fails
+   unless, for every outline key that occurs as a word in its text, other
+   than its own functions and the key whose contract the row is: the
+   catalogue holds the contract row of that key (the declaration the model
+   gives it, grade `def`) and it is `CONFORMS`; or that row is
+   **`TOOL-LIMIT` and the `tcb` cell of the waiting row names its id**
+   (`T<n>`; C-V3 accepts it): the catalogue then reads "proved under
+   `T<n>`", and the linter prints `INFO C-V11 catalogue <id>: proved under
+   T<n>`. `OPEN` and `VIOLATION` never satisfy the wait. For a key with
+   several definitions read (a `static` function defined in two files has
+   one key), the wait also asks a `VERIFIED` row of `verdicts.tsv` of that
+   key in the unit of the waiting row. The line names the row, the key,
+   `function` or `unit+headers`, and one of `no contract`, `no row`, `not
+   CONFORMS`.
+
+The wait is transitive by its own rule and is a test of a final state: two
+keys that name each other become `CONFORMS` in one cycle. Nothing is lost
+while a row waits: `verdicts.tsv` keeps `VERIFIED` per function, an `OPEN`
+row may hold `phi` and `evidence`, and the `WARN C-V7` of an `OPEN` row
+whose verdict rows are all `VERIFIED` names the keys it waits for. A row
+does not wait in batches: its text is its functions, not its unit. No
+header is added to the overlay for this: `bin/cc-baseline-verify.sh`
+refuses any line that is not an annotation.
+
+**C-V10, an assumption has a row.** A clause ends at a `;` outside
+parentheses, brackets and braces, unless a binder of the clause outside
+them (`\forall`, `\exists`, `\let`, `\lambda`) has not yet taken its `;`.
+The prefixes `behavior <name>:` and `for <names>:` are removed before the
+first word is read; the clauses of an `axiomatic` block are read like the
+others.
+
+1. The first word of a clause is one of `requires`, `assigns`, `ensures`,
+   `exits`, `allocates`, `frees`, `assumes`, `complete`, `disjoint`,
+   `decreases`, `terminates`, `assert`, `check`, `loop`, `invariant`,
+   `predicate`, `logic`, `type`. Any other first word (`admit`, `axiom`,
+   `lemma`, an extension, a word the reader does not know) cites a row of
+   `tcb.tsv`; a `lemma` that transcribes a theorem may cite it by `//
+   model: <name>` instead.
+2. A ghost annotation holds declarations, assignments and `if` only: no
+   word followed by `(` other than `if` and `sizeof`, none of `while`,
+   `for`, `do`, `goto`, and no nested annotation. Any other cites a row.
+3. A function contract (an annotation outside a function body with a
+   clause of the first eleven words) cites a row, or the model contract it
+   transcribes (`// model: <name>`), unless the code after it is, by the
+   rule of C-V11, the definition of an outline key. So a contract on a
+   prototype, and a contract on a function a macro builds, are "proved
+   under `<id>`", whatever builds the function.
+4. A macro named in an annotation, that a file read defines, has a
+   replacement text without `;`; otherwise the annotation cites a row.
+5. Every id cited in the text of a `PROVEN` or `CONFORMS` row is in its
+   `tcb` cell: the catalogue then reads "proved under `<id>`".
+
+**When a proof needs more of a callee** than its model contract says, step
+3 writes a gap document with a `**Keys:**` line naming the callee
+(`SKILL.md`); it never writes a stub that says more. A clause that cites a
+`tcb` row states nothing about the result or the effect of a function of
+the scope (`model-acsl-sl/references/obligation-kinds.md`, *The contract of
+a callee*).
+
+**What neither rule covers**: a call through a macro of a header outside
+`source_dir`; a call through a function pointer (WP then asks a `calls`
+clause or a `requires`, which names the callee); a call from a file given
+to Frama-C by `-include`; an alias attribute; a fact about a callee
+written in the caller's own `requires`; a stub stronger than what the
+callee is proved against, when the callee's unit does not see that text
+(Gate Φ reads `frama-c -print`; one Frama-C run over both units is a sound
+witness where a campaign can afford it).
+
+**Severity.** WARN in every depth format, FAIL with the option
+`--callees` (as C-V9 with `--frame`); the `legacy` line is a WARN in both.
+No test was added to C-V1 or to any rule that failed before: a campaign
+that copies the new `bin/` gets WARN lines and no new FAIL. **Not done
+yet**: stage 6 of `design/better-formal-model-for-cc-6.md` makes both FAIL
+in depth format 2 once its pilot has shown one hook terminal under the
+wait (go condition 6); until then a campaign runs `--callees` to see what
+its rows wait for.
+
 ## DONE
 
 `model-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay PREFIX-acsl
 --model PREFIX-formal` exits 0 (in particular no catalogue row is `OPEN`),
 `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits 0
 and no open gap document is addressed to it. DONE is unchanged by C-V9,
-which is not required on a campaign before the measurement of stage 3b. The state is computed, not
+which is not required on a campaign before the measurement of stage 3b,
+and by C-V10 and C-V11, WARN until the pilot of
+`design/better-formal-model-for-cc-6.md` (run `--callees` once to see what
+a row waits for). The state is computed, not
 declared. Rows of `tcb.tsv` tagged `LOOP-DISCHARGEABLE` do not block DONE,
 and DONE does not end a `/time-loop` campaign.
 

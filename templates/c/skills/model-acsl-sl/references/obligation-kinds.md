@@ -36,6 +36,25 @@ it, and for a comment whose name does not resolve in the model.
 The tag was `lean:` before 2026-12-15. An overlay written with it keeps it:
 `phi-canary.py` reads both, and a new clause uses `model:`.
 
+## The contract of a callee
+
+The contract of a callee is read **as the unit sees it**: `frama-c -print`
+of the unit, kept beside the recipe log, shows each contract after
+preprocessing and merging. Each assumed clause is the transcription of the
+call term of that callee's model contract and says nothing more. For an
+`opaque` contract: no `ensures` and no `exits`. For `codes`: results only.
+For a member whose result is `void` or `unbounded`: nothing about
+`\result`.
+
+A clause that cites a `tcb` row states nothing about the result or the
+effect of a function of the scope.
+
+A row that rests on a callee of the scope waits for it: it is `PROVEN` or
+`CONFORMS` only once the contract row of every outline key its text names
+is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
+`bin/cc-lint.sh --overlay`; `model-acsl-monitoring/references/overlay-ledgers.md`,
+*Callees*).
+
 ## Worked fragments
 
 The names are those of an imaginary toy TOE. Each fragment shows the shape
@@ -123,13 +142,20 @@ clause is a row of `tcb.tsv` (here `S1`), and the catalogue row is `ASSUMED`
 with `tcb` `S1`:
 
 ```c
-/* model: Toy.crcOracle */
-/*@ requires \valid_read(key + (0 .. 15));
-  @ assigns \result \from key[0 .. 15];   // frame: tcb S1
-  @ ensures \result == crc_oracle(key);   // assumed: tcb S1
+/*@ // model: Toy.crcOracle
+  @ requires \valid_read(key + (0 .. 15));
+  @ // tcb: S1
+  @ assigns \result \from key[0 .. 15];
+  @ // tcb: S1
+  @ ensures \result == crc_oracle(key);
   @*/
 uint32_t hw_crc(const uint8_t *key);
 ```
+
+The `// tcb: S1` comment directly above a clause is what `tcb-check.py`,
+`phi-canary.py` and rule C-V10 read; a contract on a prototype cites its
+row so (C-V10: a contract that is not on the definition of an outline key
+cites a row).
 
 ### K4 — a rejection or non-flow fact
 
