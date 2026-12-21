@@ -809,7 +809,7 @@ class TestAutoWp(AutoWpTestCase):
                 self.assertFalse(os.access(ws / "autowp.yaml", os.X_OK))
                 top, sdks = parse_definition((ws / "autowp.yaml").read_text())
                 self.assertEqual(top.get("name"), "autowp")
-                self.assertEqual(top.get("base"), "ubuntu@24.04")
+                self.assertEqual(top.get("base"), "ubuntu@26.04")
                 self.assertEqual([n for n, _ in sdks], expected[lang])
                 for name, channel in sdks:
                     if name.startswith("project-"):

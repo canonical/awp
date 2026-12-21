@@ -86,7 +86,7 @@ workshop); 16 GB of RAM is tight for two, 32 GB is comfortable.
 | `SUDORS_HOURS=<n>` | sudo-rs budget in hours (default 96; stopped at n + 30 min, or after 30 idle minutes) |
 | `KEEP=1` | Keep the workshop and the project at the end, to inspect them |
 | `WORKSHOP_DIR=<dir>` | Generate the project in `<dir>` instead of a new directory under `~/.awp` |
-| `WORKSHOP_BASE=ubuntu@26.04` | Rewrite the definition's `base:` (default as generated, `ubuntu@24.04`) |
+| `WORKSHOP_BASE=ubuntu@26.04` | Rewrite the definition's `base:` (default as generated, `ubuntu@26.04`) |
 | `WORKSHOP_TRY="rocq lean"` | Use `try-<name>` SDKs packed on this host with `sdkcraft try` instead of the Store |
 | `IDLE_S=<s>` | Stop early when the transcript has been idle that long (default 1800) |
 

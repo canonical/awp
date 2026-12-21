@@ -145,7 +145,7 @@ esac
 
 # --- P8: the definition -------------------------------------------------------
 # The file auto-wp.py writes has a fixed shape, so a line parser reads it:
-#   base: ubuntu@24.04      # comment
+#   base: ubuntu@26.04      # comment
 #   sdks:
 #     - name: frama-c-sdk   # comment
 #       channel: latest/edge
@@ -171,7 +171,7 @@ else
     base=$(awk '$1 == "base" {print $2; exit}' <<<"$parsed")
     sdks=$(awk '$1 == "sdk" {print $2, $3}' <<<"$parsed")
     if [ -z "$base" ]; then
-        bad P8 "$def has no \`base:\` line" "add: base: ubuntu@24.04"
+        bad P8 "$def has no \`base:\` line" "add: base: ubuntu@26.04"
     elif [ -z "$sdks" ]; then
         bad P8 "$def lists no SDK under \`sdks:\`" "restore the file from git: git checkout -- .workshop/autowp.yaml"
     else

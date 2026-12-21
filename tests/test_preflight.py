@@ -140,16 +140,26 @@ class TestPreflight(unittest.TestCase):
         for n in range(1, 9):
             self.assertEqual(len(self.lines(r, "ok", f"P{n}")), 1, f"P{n}\n{r.stdout}")
         ok = "\n".join(self.lines(r, "ok", "P9"))
-        self.assertIn("frama-c-sdk: latest/edge has revision 12 (32.1) for ubuntu@24.04, amd64", ok)
-        self.assertIn("rocq: latest/edge has revision 9 (9.2.0)", ok)
-        self.assertIn("lean: latest/edge has revision 7 (4.35.0)", ok)
+        self.assertIn("frama-c-sdk: latest/edge has revision 25 (34.0) for ubuntu@26.04, amd64", ok)
+        self.assertIn("rocq: latest/edge has revision 18 (9.2.0)", ok)
+        self.assertIn("lean: latest/edge has revision 16 (4.35.0)", ok)
         self.assertIn("project-autowp-packages", "\n".join(self.lines(r, "skip", "P9")))
         # The Store is asked for the definition's base and the host's architecture,
         # never for the project-local SDK.
         self.assertEqual(self.log.read_text().splitlines(),
-                         [f"info {s} --base ubuntu@24.04 --arch amd64" for s in ("frama-c-sdk", "rocq", "lean")])
+                         [f"info {s} --base ubuntu@26.04 --arch amd64" for s in ("frama-c-sdk", "rocq", "lean")])
         # It changes nothing.
         self.assertEqual(before, {p: p.read_bytes() for p in d.rglob("*") if p.is_file() and ".git" not in p.parts})
+
+    def test_ready_host_on_the_older_base(self):
+        """ubuntu@24.04 is still a base the SDKs are built for: the Store is asked for it."""
+        d = self.project("c")
+        self.edit(d, "base: ubuntu@26.04", "base: ubuntu@24.04")
+        r = self.preflight(d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("frama-c-sdk: latest/edge has revision 12 (32.1) for ubuntu@24.04, amd64", r.stdout)
+        self.assertEqual(self.log.read_text().splitlines(),
+                         [f"info {s} --base ubuntu@24.04 --arch amd64" for s in ("frama-c-sdk", "rocq", "lean")])
 
     def test_ready_host_rust_and_directory_argument(self):
         d = self.project("rust")
@@ -158,7 +168,7 @@ class TestPreflight(unittest.TestCase):
         # The copy of another project, given this project's directory.
         r = subprocess.run([str(self.project("c") / "bin/preflight.sh"), str(d)], capture_output=True, text=True, env=e)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("creusot: latest/edge has revision 6 (0.15.0-f15b985)", r.stdout)
+        self.assertIn("creusot: latest/edge has revision 15 (0.15.0-f15b985)", r.stdout)
         self.assertNotIn("frama-c-sdk", r.stdout)
 
     def test_arm64_host_asks_for_arm64(self):
@@ -167,13 +177,13 @@ class TestPreflight(unittest.TestCase):
         self.assertIn("--arch arm64", self.log.read_text())
         # No arm64 fixture: the stub answers as for a base without a revision.
         self.assertEqual(r.returncode, 1)
-        self.assertIn("no revision for ubuntu@24.04 (arm64) on latest/edge", r.stdout)
+        self.assertIn("no revision for ubuntu@26.04 (arm64) on latest/edge", r.stdout)
 
     # --- the Store ---------------------------------------------------------
 
     def test_base_without_revision(self):
         d = self.project("c")
-        self.edit(d, "base: ubuntu@24.04", "base: ubuntu@22.04")
+        self.edit(d, "base: ubuntu@26.04", "base: ubuntu@22.04")
         r = self.preflight(d)
         self.assertEqual(r.returncode, 1, r.stdout)
         fails = self.lines(r, "FAIL", "P9")
@@ -191,11 +201,11 @@ class TestPreflight(unittest.TestCase):
         r = self.preflight(d)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertEqual(len(self.lines(r, "FAIL", "P9")), 1, r.stdout)
-        self.assertIn("rocq: no revision for ubuntu@24.04 (amd64) on latest/stable", r.stdout)
+        self.assertIn("rocq: no revision for ubuntu@26.04 (amd64) on latest/stable", r.stdout)
         # A channel the table does not list at all.
         self.edit(d, "channel: latest/stable", "channel: 9/stable")
         r = self.preflight(d)
-        self.assertIn("rocq: no revision for ubuntu@24.04 (amd64) on 9/stable", r.stdout)
+        self.assertIn("rocq: no revision for ubuntu@26.04 (amd64) on 9/stable", r.stdout)
 
     def test_unknown_sdk_name(self):
         d = self.project("c")
@@ -237,7 +247,7 @@ class TestPreflight(unittest.TestCase):
         skips = "\n".join(self.lines(r, "skip", "P9"))
         self.assertIn("try-rocq: a try SDK packed on this host", skips)
         self.assertIn("lean: no channel in the definition", skips)
-        self.assertEqual(self.log.read_text().splitlines(), ["info frama-c-sdk --base ubuntu@24.04 --arch amd64"])
+        self.assertEqual(self.log.read_text().splitlines(), ["info frama-c-sdk --base ubuntu@26.04 --arch amd64"])
 
     # --- the host ----------------------------------------------------------
 
@@ -312,7 +322,7 @@ class TestPreflight(unittest.TestCase):
     def test_definition_missing_or_empty(self):
         d = self.project("c")
         text = self.definition(d).read_text()
-        self.definition(d).write_text(text.replace("base: ubuntu@24.04", "bas: ubuntu@24.04"))
+        self.definition(d).write_text(text.replace("base: ubuntu@26.04", "bas: ubuntu@26.04"))
         r = self.preflight(d)
         self.assertFailure(r, "P8", "no `base:` line")
         self.assertIn("skip     P9: SDK Store revisions (P8 failed)", r.stdout)

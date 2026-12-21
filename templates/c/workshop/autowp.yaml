@@ -4,7 +4,7 @@
 # Edit .workshop/autowp-packages/hooks/setup-base for the apt packages of
 # the code under study, then `workshop refresh`.
 name: autowp
-base: ubuntu@24.04      # or ubuntu@26.04; the SDKs are built for both
+base: ubuntu@26.04      # or ubuntu@24.04; the SDKs are built for both
 sdks:
   # From the SDK Store. latest/edge is where auto-wp's builds are released
   # first; change the channel to a stable one when it exists, then
