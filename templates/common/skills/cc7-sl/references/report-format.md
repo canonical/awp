@@ -131,6 +131,54 @@ stderr and exits 2. A report that fails keeps the widest caps (R-DEPTH on
 ADV_SPM.1, ADV_FSP.6 and ADV_TDS.6, and H8), and C-C20, C-V9 and C-D6 fail
 on it rather than reading nothing.
 
+**Depth format 2.** A report of a format-2 model has these lines in place
+of, or beside, those above (a format-1 report keeps its lines byte for
+byte):
+
+```
+component C3 stateful members 25 establishes 1 refines 12 writes 8 performs 4 functional 9 relates 5 codes 6 opaque 5
+shape C3 <system> members 25 action-sets 9 unbounded 3
+property P4 C3 safety invariant thm - audit:faithful nature:input-keyed
+carriers P4 C3 members 25 performs 4 unbounded 3 implies 1 differs 0 unlinked 1 none 0 audit:follows 4 empty 1
+assumes I2 C3 A1 audit:faithful rests P4 P7
+stands-for C3 model <System>.<constructor> rests P4
+INFO C-D7 inputs relates 312 Toy.Mode 300 Prod Nat Nat 4 …
+INFO C-D7 inputs performs 4 Unit 2 Bool 1 …
+DEBT C-D10 P4 no-carrier | no-relation | empty-carrier <key>
+INFO C-D11 P14 <key> <theorem> | gone
+DEBT C-D13 C3 abstracted 2
+```
+
+- `unbounded` counts the members whose `result` line says so. The two
+  `INFO C-D7 inputs` lines give, per form, the count and the five most
+  frequent input types: three hundred contracts over one type show at a
+  glance, and no list of suspect types is kept.
+- `nature:` is the system auditor's `nature` line of the property, and
+  `audit:` of an `assumes` line its `assumption` line; `audit:follows <n>
+  empty <m>` counts the model auditor's `carrier` lines; `audit:-` without
+  an audit body of this model. The bodies of this model are those of the
+  collected model auditors whose `staged-model:` is the digest of the
+  model, read together (one per component, or one); the same union is the
+  one `--audit` reads.
+- One `carriers` line, and the C-D10 lines, per `safety` property of grade
+  `thm` or `assumed`; `members` counts its member carriers (the keys whose
+  typed form is a member form of the system of an `invariant` row), and the
+  `members` line of a system lists `performs:` after `writes:`. `assumes`
+  is one line per `assumption` row of `ABSTRACTIONS.tsv`, its `rests` the
+  `abstraction` line of the typed file; `stands-for` one per `input` row,
+  its `rests` the `invariant` rows of the system whose `action` line names
+  the constructor (of the row's component for a field). The lines come in
+  this order: `component`, `shape`, `share`, `property`, `members`,
+  `carriers`, `assumes`, `stands-for`, `INFO C-D7 inputs`, then the debts
+  as above, then `DEBT C-D10`, `INFO C-D11`, `DEBT C-D13`.
+- A missing `abstraction` line of the typed file is a `FAIL C-D12` and a
+  missing `relies` line a `FAIL C-D14`, as a missing `pair` line is C-D1.
+  C-D15 fails a file of the model that holds what its list does not name
+  (`cleanroom-sl/references/model-authoring.md`, *Depth format 2*).
+- With `--systems`: the `property`, `assumes` and `stands-for` lines and
+  C-D12, C-D13, C-D15; none of the others, since a line of the contract
+  layer names an outline key.
+
 The typed file `repro/depth-typed-<12 hex>.txt`, written by
 `bin/cc-model-check.sh --depth`, with beside it the pairs file
 `repro/properties-<12 hex>.md`:
@@ -167,7 +215,73 @@ MISMATCH` and exits 1. A typed file that ends with `DEPTH-CHECK FAIL` is
 written again (the reason of a failed build is its sorted `error:` lines,
 without job counters, `trace:` lines or host directories). A Lean model of the depth
 format with a `lakefile.lean` is refused before Lake runs (`FAIL C-D9
-lakefile.lean: …`).
+lakefile.lean: …`). The typed file of a format-2 model starts with
+`depth-typed 2`.
+
+### The typed reader
+
+**The typed reader is a program that does not import the model, and it
+asks the kernel again.** That holds in every depth format and in both
+languages (`design/better-formal-model-for-cc-6.md` §3, Part A):
+
+- **A1, a positive answer.** Every line of the typed file is written only
+  from an answer its own question produced. A model that cannot be loaded
+  ends the run with one `FAIL C-D9` that quotes the prover's message, cut
+  to one line, and no other line.
+- **A2, the model is data.** Lean: a program, `CcReader.lean`, compiled by
+  `lean --run` of the model's toolchain with the toolchain's own search
+  path and nothing else, loads the compiled modules of the model with
+  `importModules` (no initializer and no extension of the model runs) and
+  answers through the API, with its own walk for the axioms and its own
+  printer for a type. Rocq: a probe file `DepthCheck.v` `Require`s the
+  model's modules and never `Import`s one; each answer is a term the probe
+  file defines, with absolute names, `@` and no notation, that the kernel
+  checks, with `Print Assumptions` of that term; one `Redirect` file per
+  answer, never standard output. The closure of format 2 is computed by
+  an Ltac2 module, `CcReader.v`, compiled before and without the model.
+- **A3, the kernel again.** Lean: the program replays every constant of
+  the model's modules in a kernel environment that holds only the
+  toolchain's modules (`FAIL C-D9 replay: …`). Rocq: `rocqchk -silent -o
+  -norec` on every module of the model before the probe file is compiled
+  (`FAIL C-D9 rocqchk: …`).
+- **A4, the project files have an exact shape**, checked before anything is
+  built. Lean: `lakefile.toml` holds `name`, `defaultTargets` and
+  `[[lean_lib]]` tables that hold `name` only, no library is named `Lean`,
+  `Init`, `Std` or `Lake`, and `lean-toolchain` is one line. Rocq:
+  `_RocqProject` is the line `-Q theories <Root>` and then one source path
+  per line. Anything else is a `FAIL C-D9`.
+- **A5, two things are not answers.** The texts of the pairs file (a type,
+  a printed declaration) come from a second run that loads the model's
+  extensions: they are copied under a heading and never searched for a
+  line. The `law` mark runs a short tactic script over the model: `trivial`
+  is its answer, `says` the absence of one, and nothing rests on a `says`.
+  In depth format 2, rule C-D15 keeps both honest.
+
+This is the one home of the grammar of every typed line, for both
+languages:
+
+| Typed line | Format | Grammar |
+|---|---|---|
+| `typed` | 1 and 2 | `typed <key> <form> <component> <system \| ->` |
+| `pair` | 1 and 2 | `pair P<n> ok` |
+| `law` | 1 and 2 | `law P<n> trivial \| foreign \| says` |
+| `bodiless` | 1 and 2 | `bodiless <name> …` |
+| `result` | 2 | `result <key> void\|among\|unbounded`, or `result <key> typed <input type> \| <result type>` for a `relates` or a `performs`; the types by the reader's own printer |
+| `action` | 2 | `action <system> <constructor> <arity>`, or `action <system> - -` when the system's `Action` is not an inductive type of the model |
+| `abstraction` | 2 | `abstraction I<n> ok rests P<a> P<b> …`, or `rests -` |
+| `relies` | 2 | `relies P<n> <key> implies\|differs ok <12 hex>` |
+
+`rests` lists the properties whose closure holds the predicate of the
+assumption (for a witness `axiom`, those whose theorem lists the axiom);
+the `<12 hex>` of a `relies` line is the digest of the row, which the
+`Decision` cell of its `H9.<n>` row repeats (`decisions.md`). Both are
+computed by the reader's program, never listed by an author.
+
+**The pairs file** `repro/properties-<12 hex>.md` shows, under each `P<n>`,
+its statement and its theorem; in depth format 2 also its `nature` line,
+the rows of `ABSTRACTIONS.tsv` it rests on, and its rows of `RELIES.tsv`
+with the type of each theorem. The person who decides `H8` or an `H9.<n>`
+reads it; its texts come from the second run of rule A5.
 
 **In the reports.** `READINESS.md` §5 and ETR §5.2 hold the depth report of
 the model of record as a fenced block opened by ```` ```depth ````: the
@@ -198,6 +312,32 @@ DEBT C-D4 C<n> …, DEBT C-D5 C<n> …                          (the floor, comp
 opaque <n> in the boundary, <k> under a keys: cell, <t> TSFI lines without a keys: cell   (when <n> > 0)
 DEBT C-D8 C<n> codes <n>, …                                 (inside the boundary)
 ```
+
+A format-2 model adds, for the properties of components inside the
+boundary (format 2 only):
+
+```
+carriers: none <P<n> … | ->; no relation <P<n> … | ->; empty <P<n>:<key> … | ->
+differs: <P<n>:<key>:<H9 status or outcome> … | ->
+inputs of source model: <n>
+keys ruled MODEL-INPUT once: <n>
+```
+
+`carriers:` is read from the `DEBT C-D10` lines. In `differs:`, each
+`differs` row of the model of record is followed by what its `H9.<n>` row
+says: the first word of the outcome of a row `DECIDED` on the current
+digest (`intent-stands`, `code-stands`), `stale` when it was decided on
+another digest, its status (`PENDING`) otherwise, `missing` without a row;
+an `H9.<n>` row whose `differs` row has left the model and that is not
+`DECIDED` `row-gone` adds `P<n>:<key>:gone`. `inputs of source model`
+sums the `DEBT C-D13` lines. The last part counts the outline keys ruled
+`MODEL-INPUT` under the once-per-key exception, a gap of members or a
+carrier gap (`cleanroom-sl/references/barrier.md`); `--state` prints the
+same keys as `model-input-keys: <n> <key> …` in every format, and in depth
+format 2 one line `differs: differs P<n> <key> [<12 hex>]` per `differs`
+row of the model of record, read from its `relies` line: the `Decision`
+cell of its `H9.<n>` row. The caps of these parts are in `decisions.md`
+(*Caps*, `R-DEPTH`).
 
 The text of R-STATEMENT is computed the same way (`r-statement: - R-STATEMENT
 — ADV_SPM.1 ADV_TDS.6 — <part>`, C-C16): `rejected: <P<n> …>` when row `H8`
@@ -403,8 +543,10 @@ carries the line
 ```
 
 naming the outline keys of the member rows and frame lines of one system it
-is about. A document of step 3 whose proof needs more of a callee than the
-callee's model contract says carries it too, naming that callee
+is about, or, for a carrier gap (the widening the user decided on
+2026-12-21), the callee keys whose model contract is too thin, and nothing
+else: a document of step 3 whose proof needs more of a callee than the
+callee's model contract says carries it, naming that callee
 (`model-acsl-monitoring/references/overlay-ledgers.md`, *Callees*); step 3
 never writes a stub that says more instead.
 

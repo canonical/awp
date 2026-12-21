@@ -1,0 +1,5 @@
+property	component	kind	system	theorem	excludes	grade	reason
+P1	C1	invariant	Toy.Session	Toy.opened_counted	Toy.opened_counted_excludes	thm	-
+P2	C2	law	-	Toy.frame_len_ge	-	thm	-
+P3	C1	liveness	-	-	-	def	liveness
+P4	C3	invariant	Toy.Gate	Toy.gate_granted	Toy.gate_granted_excludes	thm	-

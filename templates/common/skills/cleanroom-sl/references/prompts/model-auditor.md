@@ -65,6 +65,63 @@ The two checks:
   specification does not follow from its outline entry, and a member
   whose action set does not.
 
+In depth format 2 (the prelude defines `relates` and `performs`; the model
+has `ABSTRACTIONS.tsv` and `RELIES.tsv`), the second check becomes the
+following, as `.refs/model-authoring.md` (*Depth format 2*) says:
+
+- **every row** of `RELIES.tsv` with a key, **and every `performs`
+  contract**: the contract beside its outline entry, and the theorem
+  beside its row. One line each, at the start of a line; `-` stands for
+  the property of a `performs` member without a row:
+
+  ```
+  carrier P<n>|- <key> follows|overstated|hides|empty — <contract|Q|pre|input|row>: <one sentence>
+  ```
+
+  | Value | When |
+  |---|---|
+  | `follows` | the contract follows from the entry, its input is what the entry names, its `pre` leaves out no case the entry describes, and `Q` is the property's own function or predicate |
+  | `overstated` | the contract or `Q` says more than the entry or the property supports; a `Q` that is the contract's own relation written again; a `differs` theorem that compares the contract with something else than the property's function or predicate, or from states its `pre` does not ask to be reachable; a relation over the state on a key whose entry says nothing of the state |
+  | `hides` | the entry supports more than is written, and what is left out disagrees with a property: a `pre` that excludes the disputed case, an `unlinked` row or a weaker form where the entry supports a relation |
+  | `empty` | neither, and nothing the property needs: a `Q` weaker than, or unrelated to, the property; a relation that adds to its action set only a constraint over an argument the entry does not name; a member's `Implies` of its invariant's own predicate |
+- a sample of ten contracts per form among the others, and at least three
+  per component that has no system;
+- for each `safety` property, read **every outline entry** and report, at
+  most five per property: a key whose entry describes the property's
+  decision, check or state change and that is neither a member carrier
+  nor a row, as one line
+
+  ```
+  carrier-missing P<n> <key>
+  ```
+
+  and a member carrier whose entry gives the result and the state change
+  while its form says neither (`refines … unbounded`, `writes`), as a
+  `carrier P<n> <key> hides — row` line;
+- **Observations**, which never fail the body: each theorem of the
+  contract layer graded `[thm]` that holds by unfolding a definition.
+
+An `overstated` or `hides` line, a sampled contract that does not follow,
+or a `carrier-missing` line makes the body `Auditor: FAIL`. A `differs` row
+is a fact about two definitions of the model: judge whether its theorem
+compares the contract with the property, never whether the intent or the
+code is right. The promotion (`bin/cc-lint.sh --audit`) refuses a body that
+lacks a `carrier` line for a row of `RELIES.tsv` with a key or for a
+`performs` key; it takes the union of the `carrier` lines of the bodies
+of the same model, one per component when the model is audited by parts,
+and a FAIL in one of them is a FAIL. It also refuses a body when an
+earlier body of the campaign has a `carrier` line for a `differs` row that
+the model no longer has, unless your body has a `carrier` or
+`carrier-missing` line for that key: say what became of it.
+
+**One component.** When `{{STAGE}}` holds `scope.txt`, you audit one
+component of the model, the one its first line `component C<n>` names:
+write the `carrier` lines for its `row P<m> <key> <relation>` lines and
+for its `key <key> performs` lines only, sample among its `key` lines,
+and look for `carrier-missing` keys of its `property` lines only. The
+other components are audited by other sessions on the same model; read
+the rest of `model/` as context, and report nothing of it.
+
 ## Your product
 
 Write `audit-body.md` in `{{STAGE}}`. Its first line is exactly

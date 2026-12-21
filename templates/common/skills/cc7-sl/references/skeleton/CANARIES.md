@@ -320,7 +320,7 @@ pilot).
 |---|---|
 | C-V9 | the member row `T5` made `TOOL-LIMIT` (an `OPEN` row also fails C-V5, so the canary takes another status that is not `CONFORMS`; a separate test asserts that `OPEN` gives the FAIL C-V9 beside the count of C-V5); the invariant row `T1` of kind K1, K3, K4 or K5; the member row `T5` of kind K5; the frame row removed (with its verdict rows); `toy_log` removed from the frame file; the `frame` trust id removed from `T7` (an `assumed` line); the `other` trust id removed (an `entry` member); the `field` lines removed from the footprint; the `ghost` line removed; the evidence of `toy_new` naming no file; an evidence on the `assumed` line; the law row `T3` of kind K6 |
 | C-D6 | (`--depth --previous`) a member turned into `codes`; the invariant row `P1` regraded `def`, which passes once the promotion marker's `gap:` line names a gap document that names `C1` |
-| C-B11 | (on a copy of the skeleton, `--barrier --candidate`) a candidate that changes an entry beside the `**Keys:**` line; a key of an earlier document ruled `MODEL-INPUT` |
+| C-B11 | (on a copy of the skeleton, `--barrier --candidate`) a candidate that changes an entry beside the `**Keys:**` line; a key of an earlier document ruled `MODEL-INPUT`; the same two with a carrier gap, which names keys only (the widening of 2026-12-21) |
 | C-C14 | (evaluation mode) one key in the `**Keys:**` lines of two documents ruled `MODEL-INPUT` |
 
 The canaries of Part B (design/better-formal-model-for-cc-6.md §7.3), each

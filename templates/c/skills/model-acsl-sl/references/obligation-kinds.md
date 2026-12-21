@@ -134,6 +134,24 @@ link and frame predicates, the frame row and its files are in
 `model-acsl-monitoring/references/overlay-ledgers.md`, *Members and the
 frame*. A theorem named in `PROPERTIES.tsv` is never K6.
 
+**A model of depth format 2** (the prelude also defines `relates` and
+`performs`; `cleanroom-sl/references/model-authoring.md`, *Depth format 2*)
+has two more call terms, transcribed like the five: a `relates` contract
+transcribes `RelatesCall` (for an input that satisfies `pre`, the result
+satisfies `post input output`), and a `performs` contract, a member,
+transcribes `PerformsCall`: **the ghost run always** (the ghost state moves
+by steps whose actions satisfy its action set, as for `RefinesCall`), **and
+the relation under `pre`** (when the input and the state before satisfy
+`pre`, the state after and the result satisfy the relation). The relation
+of a `performs` is proved under the link and the invariants of its system:
+its witnesses hold from reachable states, and the call term asks it from
+every state that satisfies `pre`, which the C reaches only through the
+link. The ACSL logic function that maps the C parameters and result to the
+`input` and the result of a `relates` or a `performs` is part of the
+transcription, and Gate Φ reads it. `Implies`, `Differs`, `Assumes` and
+`Moves` theorems are out of plane (K6): they relate two definitions of the
+model, never the C.
+
 ### K3 — an abstract field the model assumes
 
 Lean: `opaque Toy.crcOracle`, an idealization `I1` of `IDEALIZATIONS.md`. The

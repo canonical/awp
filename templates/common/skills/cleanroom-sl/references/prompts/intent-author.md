@@ -45,6 +45,11 @@ the sources like every other sentence:
   the sources make of it>; reference: <path under sources/> | not supplied`
   per protocol, standard, format or algorithm the sources say a component
   follows;
+- in section 4 (depth format 2, which this prompt is written for), one line
+  `- A<n> — C<m> — <name>: <what the sources say the environment, the host
+  or another mechanism does or guarantees>` per assumption a component
+  relies on and the sources state: a transport, the host, a mechanism of
+  another system. Say no more than the source says. Zero lines is allowed;
 - in section 5, exactly one line per component: `- C<n> — state: <its
   states and the events that move it>`, or `- C<n> — state: none` when the
   sources say it keeps no state, or `- C<n> — state: Not stated in the
@@ -59,8 +64,18 @@ state the lifecycle and the properties that reference gives **for the use
 the project's own documentation makes of it**, and name the reference as
 the source of each such `P<n>`. Never state a property of a reference that
 is not staged, and never write `reference:` with a path you were not given.
-Number each kind from 1; a component, a reference or a property that the
-sources do not support is not written.
+Number each kind from 1; a component, a reference, an assumption or a
+property that the sources do not support is not written.
+
+**A guarantee is a `P<n>` line** (`.refs/architecture-outline.md`). A
+sentence of sections 1 to 5 that bounds what the system grants or does is
+restated as a `P<n>` line of section 6, when the sources state it. A
+guarantee relative to another mechanism names that mechanism's `A<n>` line
+in its statement.
+
+**Parts of the data.** When the sources describe a datum by its parts (a
+set with its members, a request with its fields, a decision with its
+outcome and its qualifiers), section 2 lists the parts and what each means.
 
 ## Rules
 

@@ -115,7 +115,9 @@ The campaign is resumable and idempotent. In order:
    INCONSISTENT` line names a key to set now (rule C-C0 fails on the same). Create `DECISIONS.md` if needed and add every `H#` row that is
    missing, at `PENDING` (a human may have written the file before the first run). Add the missing
    `H3.<n>` rows for the home lines of `IDEALIZATIONS.md` and refresh the digest of those that are
-   not `DECIDED`. **Never change a `DECIDED` row**, and never write one. The file is one Markdown
+   not `DECIDED`; with a model of depth format 2, the same for the `H9.<n>` rows of its `differs`
+   rows (the `differs:` lines of `--state`), which stay `PENDING` until a person decides them, never
+   `ASSUMED`. **Never change a `DECIDED` row**, and never write one. The file is one Markdown
    table in the fixed form of `config/skills/cc7-sl/references/report-format.md` (*`DECISIONS.md`*):
    every row from `|` to `|`, no `|` outside the table, no escaped pipe, no HTML tag. Rule C-C17
    fails and the push guard refuses on any other form.
@@ -362,13 +364,23 @@ architecture of record has identified lines (`- C<n> — …`) builds the model 
    the auditor prints `layer-lines: <n> valid` and each `layer` line it does not read, with why. A
    FAIL with no valid line opens no route (`no-audit-route` at the system start): a finding about
    the system layer is answered by `start model-auditor PREFIX` again, one about a contract by the
-   contract session. Then promotion with the debt that
+   contract session. In depth format 2 a large model may be audited by parts: `start model-auditor
+   PREFIX --component C<n>` once per component, each on the same `PREFIX-formal.next/` (the
+   promotion takes the union of their `carrier` lines; a FAIL in one is a FAIL). Then promotion with
+   the debt that
    remains: keep the output of `bin/cc-lint.sh --depth PREFIX --model PREFIX-formal.next --previous
    PREFIX-formal` (C-D6, the ratchet, on an update; on a rebuild after `layers-changed` without
    `--previous`: the record, written against the old identified lines, can no longer be measured, and
    C-D6 would fail for ever) as `PREFIX-cc7/repro/depth-<12 hex>.txt` (the first digits of `model-sha256`). The `O#` row
    of the promotion names that depth report and the pairs file and repeats the `excluded:` and
-   `judged:` lines.
+   `judged:` lines. **In depth format 2** the `O#` row also lists the `differs` rows of `RELIES.tsv`
+   (property, key, theorem), the `INFO C-D11 … gone` lines, the assumptions of source `model` and
+   the count of `input` rows of `ABSTRACTIONS.tsv`, and the promotion adds one row `H9.<n>`,
+   `PENDING`, per `differs` row (`barrier.md`, *Promoting a model*; `<n>` never reused; the
+   `Decision` cell `differs P<n> <key> [<12 hex digits>]`, rewritten in place when the digest
+   changed unless the row is `DECIDED`). It opens no gap document. At the end of phase 2, print the
+   `differs` rows and their `H9.<n>` rows with the pairs file: only a person decides them
+   (`intent-stands`, `code-stands`, `row-gone`).
 6. **What the person is told.** At the end of phase 2, print the `component` lines, the `DEBT C-D5`
    lines and the `judged:` line of that depth report, and the path of the pairs file
    (`PREFIX-cc7/repro/properties-<12 hex>.md`) that row `H8` asks a person to read, and the outcome
@@ -384,6 +396,27 @@ person approved the new text, it replaces `PREFIX-architecture.md`, and `/cc DIR
 --systems` and its loop; `start model-auditor PREFIX --systems` (an audit of the old identified
 lines no longer opens the gate); `start model-author PREFIX --no-model`, which is staged with the
 prelude and the audited system layer, not the model of record; the model auditor; the promotion.
+
+**A gap about a `differs` row** (depth format 2: step 3 raises a gap about the key or the property
+of a `differs` row) is ruled neither `CODE-DIFFERS` nor `MODEL-INPUT` from the row itself:
+
+| The contract row of the key | `H9.<n>` not `DECIDED`, or stale | `DECIDED intent-stands` | `DECIDED code-stands` |
+|---|---|---|---|
+| `OPEN`: not yet checked on the C | no ruling; the key is scheduled first | the same | the same |
+| `CONFORMS`: the C does what the entry says | no ruling; the gap stays open (C-C14 prints it as not yet ruled) | `CODE-DIFFERS`: `VIOLATION`, `PREFIX-found-issues.md` | no ruling, until a corrected architecture with its `human:` row is of record: a rebuild (`layers-changed`) |
+| fails on the C: the entry was wrong | `MODEL-INPUT`: the new entry removes the row or keeps it | the same | the same |
+
+No agent decides an `H9.<n>` row and no agent act lifts the cap of a `differs` row
+(`barrier.md`, *A `differs` row in step 3*).
+
+**A carrier gap** (step 3 needs more of a callee than its model contract says, and writes a gap
+document whose `**Keys:**` line names the callee keys only) is ruled like a gap of members, under the
+once-per-key exception the user widened on 2026-12-21 (`barrier.md`, *The once-per-key exception*):
+`MODEL-INPUT` at most once per key; Author A gets `redescribe.txt` and Author B `changes.txt` with
+those keys and nothing else; a second gap on a key is not ruled and waits for a person, its row of
+step 3 staying `OPEN`. Report the `model-input-keys:` line of `bin/cc-lint.sh --state PREFIX` in the
+`O#` row of such a promotion (`keys ruled MODEL-INPUT once: <n>`).
+
 A system session whose product fails a gate (a FAIL line of the depth report or of its typed file)
 is continued with those lines within `CC_DEPTH_SESSIONS`; `start` refuses with `typed-file-missing`
 until `bin/cc-model-check.sh --depth PREFIX-formal.next --systems` has run. A contract session that

@@ -1,0 +1,59 @@
+{
+ "fun": {
+  "toy_new": {
+   "description": "Creates the session table with no session open.",
+   "input": "None.",
+   "output": "The new table; zero.",
+   "assumptions": "None."
+  },
+  "toy_open": {
+   "description": "Opens the session of an idle table and counts it.",
+   "input": "The table.",
+   "output": "Zero when the session was opened, minus one when one was already open; the table.",
+   "assumptions": "The table was created."
+  },
+  "toy_poke": {
+   "description": "Touches the table for diagnostics.",
+   "input": "The table.",
+   "output": "The table, possibly written.",
+   "assumptions": "The table was created."
+  },
+  "toy_len": {
+   "description": "Computes the length of a frame from its payload.",
+   "input": "The payload.",
+   "output": "The payload length plus four.",
+   "assumptions": "None."
+  },
+  "toy_flush": {
+   "description": "Flushes the pending output of the table.",
+   "input": "The table.",
+   "output": "Zero or minus one.",
+   "assumptions": "The table was created."
+  },
+  "toy_log": {
+   "description": "Writes a line to the log.",
+   "input": "A message.",
+   "output": "Nothing.",
+   "assumptions": "None."
+  },
+  "toy_gate": {
+   "description": "Decides whether a peer may pass what it asks.",
+   "input": "Who asks and what is asked.",
+   "output": "Zero when the pass is allowed, a negative value otherwise.",
+   "assumptions": "None."
+  },
+  "toy_check_lax": {
+   "description": "Checks the claimed length of a frame against its payload.",
+   "input": "The payload and the claimed length.",
+   "output": "Zero when the claimed length is at least the frame length, a negative value otherwise.",
+   "assumptions": "None."
+  },
+  "toy_reopen": {
+   "description": "Marks the session of the table open again.",
+   "input": "The table.",
+   "output": "The table with its session open; zero.",
+   "assumptions": "The table was created."
+  }
+ },
+ "oddities": {}
+}

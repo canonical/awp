@@ -1,0 +1,3 @@
+kind	id	component	source	object	witness	moves	stands-for
+assumption	I1	C3	A1	Toy.System.Gate.I1	Toy.System.Gate.I1_assumes	Toy.System.Gate.I1_moves	-
+input	-	C3	model	Toy.System.Gate.Pass	-	-	intact: stands for the checksum comparison of the frame checker

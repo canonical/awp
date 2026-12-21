@@ -62,8 +62,13 @@ and the `System` structure), it is a model of the depth format
 (`.refs/model-authoring.md`, *The two layers*):
 
 - never edit the prelude, nor the system layer (the systems,
-  `PROPERTIES.tsv` and their proofs): it was audited, and a changed system
-  layer fails the gate. Write the contract layer only;
+  `PROPERTIES.tsv` and their proofs; in depth format 2, where the prelude
+  defines `relates` and `performs`, also `ABSTRACTIONS.tsv` and
+  `IDEALIZATIONS.md`): it was audited, and a changed system layer fails
+  the gate. Write the contract layer only (in depth format 2 with
+  `RELIES.tsv`), and add no home line: a contract that would need a new
+  abstract primitive gets the weaker form and one line in the notes for
+  step 3;
 - the sections of `architecture.md` are modelled by the system layer:
   write no module per section, and add no module outside the contract
   layer (`Contracts/`, the oddities, the root file); a "one module per
@@ -71,11 +76,59 @@ and the `System` structure), it is a model of the depth format
 - a finding of `audit-findings.txt` that names the system layer (a grade,
   a system, a proof of `PROPERTIES.tsv`) is not yours to fix: leave the
   layer as it is; the coordinator gives that finding to a system session;
-- one contract per key, written with one of the six forms; a function
-  that fits no action set of a system it writes is `writes`;
-- `opaque` is the accepted form for a key whose entry does not specify
-  it, and `codes` for one whose entry gives only its results: never state
-  a specification the outline entry does not support;
+- one contract per key, written with one of the forms of the prelude
+  (six; eight in depth format 2); a function that fits no action set of a
+  system it writes is `writes`;
+- **Order of work** (depth format 2). First the carriers: for each row of
+  `PROPERTIES.tsv` of grade `thm` or `assumed`, the keys whose entry
+  describes the decision, the check or the state change the property
+  speaks of. Then the components that have no system. Then the rest;
+- **Choosing a form.** `performs` when the entry gives the result and the
+  state change of a member; `establishes` or `refines` with a bounded
+  result; `functional` or `relates` when the entry gives the result from
+  the inputs; `writes`; `codes` (a result set that does not depend on the
+  input: `relates` refuses it); `opaque`. The last three stay the honest
+  forms for an entry that gives no more: `opaque` for a key whose entry
+  does not specify it, `codes` for one whose entry gives only its results.
+  **The input type of a `relates` or a `performs` is what the entry's
+  `input` field names, never an invented argument, and its `pre` leaves
+  out no case the entry describes.** Never state a specification the
+  outline entry does not support;
+- **When an entry disagrees with a property** (depth format 2). Do not
+  force a member form, do not change the relation to fit, do not choose a
+  weaker form or a narrower `pre` to hide it, do not touch the system
+  layer. Write what the entry supports and a row `differs` of `RELIES.tsv`
+  with a theorem `Cleanroom.Differs <contract> Q`. You give no verdict: whether
+  the intent or the behaviour the entry describes is right is a person's
+  decision, never a session's. **Such a row is repaired, never removed.**
+  Two cases, one kind of row:
+  - *against a decision*: the entry describes a result the decision
+    refuses. The contract is a `relates`, a `functional` or a `performs`,
+    and `Q` is written with the named decision function of the system
+    layer (`fun x r => r = 0 → allowed x`). A member keeps its
+    membership;
+  - *against an invariant*: the entry of a writer describes a state change
+    that is no step of its system, so `sound` has no proof. The relation
+    is a `relates` whose input holds the state before and whose output the
+    state after, with `Reachable S` in its `pre`, and `Q` is the predicate
+    of the invariant row on the state after. The key is then no member.
+
+  Where a key carries a property and its entry agrees, an `implies` row
+  (`Cleanroom.Implies <contract> Q`) says so; a carrier with no statement is an
+  `unlinked` row with its reason in `note`; a property that no key carries
+  is a `none` row (`.refs/model-authoring.md`, *Carriers and
+  `RELIES.tsv`*). Every file you write holds only what rule C-D15 lists
+  (*What a file of the model holds*, same reference), and `lean-toolchain`
+  stays `leanprover/lean4:v4.35.0` or `leanprover/lean4:v4.37.1`;
+- **Notes for step 3** (depth format 2). `README.md` ends with the heading
+  `## Notes for step 3` and a free list: results the outline admits that
+  look unusual; places where a contract follows the outline and a property
+  the architecture, other than the `differs` rows; the caller-side
+  conditions several keys share (a lock held, a reference owned, a bound,
+  a calling context), with the object the entries name; one word for the
+  kind of an oddity when it helps triage. No verdict, no id, no rule, no
+  file, **and no grade tag**: nothing under that heading is graded (C-V6
+  stops reading there), so grade every property above it;
 - `depth-findings.txt`, when present, holds the FAIL lines of the depth
   reader on the model in progress: address every one.
 

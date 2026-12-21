@@ -121,10 +121,15 @@ the canary's placeholder cases with the TOE's own; both are run before a unit cl
      `GAPS.tsv` to `CLOSED`, after its own re-run.
 4. **Work** the `OPEN` rows, `[thm]` first, leaf first, each unit through `model-acsl-sl`. A
    delivered verdict is recorded in `verdicts.tsv` **and** in the catalogue rows it concerns before
-   the cycle ends.
+   the cycle ends. With a model of depth format 2, the keys of the `differs` rows of `RELIES.tsv`
+   come first, then the keys of its other rows, then the `performs` members
+   (`references/overlay-ledgers.md`, *A model of depth format 2*).
 5. **Model changes.** A finding that needs a change of the model, the outline or the architecture is
    a gap document addressed to `cleanroom-sl` (with its `GAPS.tsv` row, class `FID` or `LOOP`).
    This loop never edits them; a proof that fails is never by itself a reason to change the model.
+   A `differs` row of a format-2 model is no finding by itself: what the C does about its key is
+   recorded as for any row, and its exit is the table of `cleanroom-sl/references/barrier.md`, *A
+   `differs` row in step 3*; no agent rules on the row.
 
 ## Under the cc driver
 

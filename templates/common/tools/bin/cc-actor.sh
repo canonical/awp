@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cc-actor.sh — the launcher of the code-blind sessions of the cc driver.
 #
-#   bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] [--systems]
+#   bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] [--systems] [--component C<n>]
 #                                                                  start a session; print its actor id
 #   bin/cc-actor.sh status ACTOR PREFIX [--wait SECONDS]           print running | ended | dead
 #   bin/cc-actor.sh collect ACTOR PREFIX                           log, gate, product; print the result
@@ -387,7 +387,7 @@ def die(msg, code=1):
     sys.exit(code)
 
 def usage():
-    die("usage: bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] [--systems] | "
+    die("usage: bin/cc-actor.sh start ROLE PREFIX [--candidate] [--no-model] [--systems] [--component C<n>] | "
         "status ACTOR PREFIX [--wait SECONDS] | collect ACTOR PREFIX | sandbox ROLE | reap", 2)
 
 def now():
@@ -618,6 +618,13 @@ class P:
         self.barrier = f"{self.prefix}-barrier.tsv"
         self.formal = f"{self.prefix}-formal"
         self.next = f"{self.prefix}-formal.next"
+        self._fmt = None
+    @property
+    def fmt(self):
+        """The depth format of the campaign (depth_format), read once."""
+        if self._fmt is None:
+            self._fmt = depth_format(self.prefix)[0]
+        return self._fmt
     def cand(self, which):
         c = f"{self.prefix}-fun.next.json" if which == "outline" else f"{self.prefix}-architecture.next.md"
         return c if os.path.isfile(c) else (self.outline if which == "outline" else self.architecture)
@@ -714,9 +721,13 @@ def depth_format(prefix):
 # `<Root>.lean`), the contract files (`<Root>/Contracts/`, Rocq
 # `theories/Contracts/` and `theories/Contracts.v`) and the oddities module
 # (`<Root>/Oddities.lean`, `theories/Oddities.v`); the **contract layer** is
-# the rest. A digest is that of barrier.md (the sha256 of the `sha256sum`
-# listing of the files, paths sorted under LC_ALL=C, without .lake/, the
-# top-level AUDIT.md and, in a Rocq model, the build products of a source).
+# the rest. In depth format 2 (design/better-formal-model-for-cc-6.md
+# §5.3, §5.4) the system layer also holds ABSTRACTIONS.tsv and
+# IDEALIZATIONS.md, and RELIES.tsv is a file of the contract layer; a
+# format-1 layer, hence every systems-sha256 it recorded, is unchanged. A
+# digest is that of barrier.md (the sha256 of the `sha256sum` listing of
+# the files, paths sorted under LC_ALL=C, without .lake/, the top-level
+# AUDIT.md and, in a Rocq model, the build products of a source).
 DL_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
 
 def dl_language(model):
@@ -771,7 +782,10 @@ def dl_roots(model):
     return sorted(out)
 
 def dl_contract_file(model, rel):
-    """True for a file of the contract layer."""
+    """True for a file of the contract layer (RELIES.tsv, which only a
+    model of depth format 2 holds, among them)."""
+    if rel == "RELIES.tsv":
+        return True
     if dl_language(model) == "rocq":
         return rel in ("theories/Contracts.v", "theories/Oddities.v") or rel.startswith("theories/Contracts/")
     for r in dl_roots(model):
@@ -779,17 +793,19 @@ def dl_contract_file(model, rel):
             return True
     return False
 
-def dl_system_layer(model):
-    """The files of the system layer, sorted."""
+def dl_system_layer(model, fmt):
+    """The files of the system layer of a model of depth format fmt, sorted."""
     src = ".v" if dl_language(model) == "rocq" else ".lean"
+    top = ("PROPERTIES.tsv", "ABSTRACTIONS.tsv", "IDEALIZATIONS.md") \
+        if isinstance(fmt, int) and fmt >= 2 else ("PROPERTIES.tsv",)
     return [r for r in dl_files(model)
-            if r == "PROPERTIES.tsv" or (r.endswith(src) and not dl_contract_file(model, r))]
+            if r in top or (r.endswith(src) and not dl_contract_file(model, r))]
 
 def dl_model_digest(model):
     return dl_digest(model, dl_files(model))
 
-def dl_systems_digest(model):
-    return dl_digest(model, dl_system_layer(model))
+def dl_systems_digest(model, fmt):
+    return dl_digest(model, dl_system_layer(model, fmt))
 
 def dl_typed_name(model, systems):
     """The name of the typed file of a model under repro/ (review 3, finding
@@ -1055,7 +1071,14 @@ def latest_audit_fail(p, systems=False, sdig=None):
 # §2.3, §3.6) when it starts with `Auditor: PASS`, holds one `statement P<n>
 # faithful` line per row of PROPERTIES.tsv of grade thm or assumed and one
 # `system <name> C<n> faithful` line per system of an invariant row, and no
-# line that says weaker or unrelated. Anything else is read as a FAIL.
+# line that says weaker or unrelated. In depth format 2
+# (design/better-formal-model-for-cc-6.md §5.3) it also holds one `nature`
+# line per row of grade thm or assumed, one `assumption I<n> faithful` line
+# per assumption row of ABSTRACTIONS.tsv, and one `input` line per action
+# constructor that takes arguments of every system of an invariant row (the
+# `action` lines of the typed file; `input <system> -` for `action <system>
+# - -`), none `plain` or `declared` only: an `undeclared`, `stronger` or
+# `unrelated` line fails. Anything else is read as a FAIL.
 def ag_rows(model):
     """The rows of the PROPERTIES.tsv of a model, as dicts, or None."""
     try:
@@ -1065,13 +1088,75 @@ def ag_rows(model):
     head = lines[0].split("\t") if lines else []
     return [dict(zip(head, l.split("\t"))) for l in lines[1:] if l.strip()]
 
-def ag_ident_digest(text):
+def ag_ident_digest(text, fmt=1):
     """The digest of the identified lines of an architecture (`- C<n> — `,
-    `- X<n> — `, `- P<n> — `, the `state` lines among them), in order: what
-    a system layer is written and audited against (review 2, finding 8). A
-    change of prose leaves it unchanged."""
-    lines = [l.rstrip() for l in text.split("\n") if re.match(r"^- [CXP][1-9]\d* \u2014 ", l)]
+    `- X<n> — `, `- P<n> — `, the `state` lines among them, and in depth
+    format 2 the `- A<n> — ` lines), in order: what a system layer is
+    written and audited against (review 2, finding 8). A change of prose
+    leaves it unchanged; a format-1 digest is the same as before format 2."""
+    kinds = "ACPX" if isinstance(fmt, int) and fmt >= 2 else "CPX"
+    lines = [l.rstrip() for l in text.split("\n") if re.match(r"^- [" + kinds + r"][1-9]\d* \u2014 ", l)]
     return hashlib.sha256("".join(l + "\n" for l in lines).encode()).hexdigest()
+
+def ag_same(a, b):
+    """Two names of one declaration: equal, or one a suffix of the other
+    after a dot (`Toy.GateAct.pass`, `pass`)."""
+    return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+def ag_abstractions(model):
+    """The rows of the ABSTRACTIONS.tsv of a model, as dicts, or None."""
+    try:
+        lines = open(os.path.join(model, "ABSTRACTIONS.tsv"), encoding="utf-8", errors="replace").read().split("\n")
+    except OSError:
+        return None
+    head = lines[0].split("\t") if lines else []
+    return [dict(zip(head, l.split("\t"))) for l in lines[1:] if l.strip()]
+
+def ag_actions(model, repro):
+    """{system: [(constructor, arity)] or None} of the `action` lines of the
+    typed file of depth format 2 of a model in repro (None for `action
+    <system> - -`: the system's Action is not an inductive type of the
+    model), or None when there is no such typed file."""
+    for systems in (False, True):
+        try:
+            lines = open(os.path.join(repro, dl_typed_name(model, systems)), encoding="utf-8",
+                         errors="replace").read().split("\n")
+        except OSError:
+            continue
+        if not lines or not re.fullmatch(r"depth-typed [2-9]\d*", lines[0]):
+            continue
+        out = {}
+        for l in lines:
+            m = re.fullmatch(r"action (\S+) (\S+) (\S+)", l)
+            if m and m.group(2) == "-" and m.group(3) == "-":
+                out[m.group(1)] = None
+            elif m and m.group(3).isdigit() and out.get(m.group(1), []) is not None:
+                out.setdefault(m.group(1), []).append((m.group(2), int(m.group(3))))
+        return out
+    return None
+
+def ag_judgements(body):
+    """({P<n>: nature}, {(system, constructor or -): verdict}, {I<n>:
+    verdict}, [failing lines]) of the depth-format-2 lines of an audit body,
+    the first of each, read as ag_verdicts reads the others. An `input`
+    line that says undeclared, and an `assumption` line that says stronger
+    or unrelated, fail whatever they name."""
+    nature, inp, asm, bad = {}, {}, {}, []
+    for l in [l.strip() for l in body.split("\n")][1:]:
+        m = re.match(r"^nature (P[1-9]\d*) (independent|definitional|input-keyed)(?!\S)", l)
+        if m:
+            nature.setdefault(m.group(1), m.group(2))
+        m = re.match(r"^input (\S+) (\S+) (plain|declared|undeclared)(?!\S)", l)
+        if m:
+            inp.setdefault((m.group(1), m.group(2)), m.group(3))
+            if m.group(3) == "undeclared":
+                bad.append(f"input {m.group(1)} {m.group(2)} undeclared")
+        m = re.match(r"^assumption (I[1-9]\d*) (faithful|stronger|unrelated)(?!\S)", l)
+        if m:
+            asm.setdefault(m.group(1), m.group(2))
+            if m.group(2) != "faithful":
+                bad.append(f"assumption {m.group(1)} {m.group(2)}")
+    return nature, inp, asm, bad
 
 def ag_verdicts(body):
     """(first line, {P<n>: verdict}, {(system, C<n>): verdict}, [weaker or
@@ -1095,11 +1180,12 @@ def ag_verdicts(body):
             bad.append("a line 'Auditor: FAIL'")
     return (lines[0] if lines else ""), stmt, syst, bad
 
-def ag_problems(body, model):
+def ag_problems(body, model, fmt=1, repro=None):
     """Why the body is not a PASS of the system layer of model; [] for a PASS.
     Read by ag_verdicts; a `system` line names the system in full, as the
     `system` column of PROPERTIES.tsv does, and the component of its
-    invariant rows (review 2, finding 7)."""
+    invariant rows (review 2, finding 7). In depth format 2 `fmt` is 2 and
+    `repro` the directory of the typed file of the model (ag_actions)."""
     first, stmt, syst, out = ag_verdicts(body)
     if first != "Auditor: PASS":
         return ["it does not start with 'Auditor: PASS'"]
@@ -1117,6 +1203,35 @@ def ag_problems(body, model):
         v = syst.get((name, comp))
         if v != "faithful" and not any(o.startswith(f"system {name} {comp} ") for o in out):
             out.append(f"system {name} {comp} {v or 'missing'}")
+    if not (isinstance(fmt, int) and fmt >= 2):
+        return out
+    nature, inp, asm, bad = ag_judgements(body)
+    for r in rows:
+        if r.get("grade") in ("thm", "assumed") and r.get("kind") != "liveness" and r.get("property") not in nature:
+            out.append(f"nature {r.get('property')} missing")
+    abst = ag_abstractions(model)
+    if abst is None:
+        out.append(f"{model}/ABSTRACTIONS.tsv cannot be read")
+    for a in abst or []:
+        if a.get("kind") == "assumption" and a.get("id", "") not in asm:
+            out.append(f"assumption {a.get('id')} missing")
+    acts = ag_actions(model, repro) if repro else None
+    if acts is None:
+        out.append("no typed file of depth format 2 of this model, whose action lines say which input lines "
+                   "are asked (bin/cc-model-check.sh --depth)")
+    else:
+        for name, comp in want:
+            found = [s for s in acts if ag_same(s, name)]
+            if not found:
+                out.append(f"input {name}: the typed file has no action line for this system")
+                continue
+            need = ["-"] if acts[found[0]] is None else [k for k, n in acts[found[0]] if n > 0]
+            for k in need:
+                v = next((v for (s, o), v in inp.items() if ag_same(s, name) and
+                          (o == k if "-" in (o, k) else ag_same(o, k))), None)
+                if v is None:
+                    out.append(f"input {name} {k} missing")
+    out.extend(b for b in bad if b not in out)
     return out
 # --- end of audit_gate
 
@@ -1143,14 +1258,16 @@ def identified(path):
         return False
     return re.search(r"(?m)^- C[1-9]\d* \u2014 ", text) is not None
 
-def identified_lines(path):
+def identified_lines(path, fmt):
     """The identified lines of an architecture (`- C<n> — `, `- X<n> — `,
-    `- P<n> — `, the `state` lines among them), in order; [] when unreadable."""
+    `- P<n> — `, the `state` lines among them, and in depth format 2 the
+    `- A<n> — ` lines), in order; [] when unreadable."""
     try:
         text = open(path, encoding="utf-8", errors="replace").read()
     except OSError:
         return []
-    return [l.rstrip() for l in text.split("\n") if re.match(r"^- [CXP][1-9]\d* \u2014 ", l)]
+    kinds = "ACXP" if isinstance(fmt, int) and fmt >= 2 else "CXP"
+    return [l.rstrip() for l in text.split("\n") if re.match(rf"^- [{kinds}][1-9]\d* \u2014 ", l)]
 
 def laid_product(p, dig):
     """A collected system session whose product, laid over .next, gave the
@@ -1182,7 +1299,8 @@ def system_sessions(p):
 def arch_ident(p):
     """ag_ident_digest of the architecture of record, or None."""
     try:
-        return ag_ident_digest(open(p.architecture, encoding="utf-8", errors="replace").read())
+        return ag_ident_digest(open(p.architecture, encoding="utf-8", errors="replace").read(),
+                               depth_format(p.prefix)[0])
     except OSError:
         return None
 
@@ -1224,7 +1342,7 @@ def system_audit(p, sdig, model):
         log = parse_log(f"{p.repro}/barrier-log-{m.group(1)}.txt")
         if log.get("result") not in ("HELD", "UNVERIFIED"):
             continue
-        found.append((int(m.group(2)), m.group(1), not ag_problems(body, model)))
+        found.append((int(m.group(2)), m.group(1), not ag_problems(body, model, depth_format(p.prefix)[0], p.repro)))
     if found:
         _, a, ok = sorted(found)[-1]
         best = (a, ok)
@@ -1250,6 +1368,46 @@ def rebuild_hint(p, prefix):
             f"audited against (the architecture was replaced): rebuild (cc.md, a rebuild): remove {p.next}/, "
             f"start model-author {prefix} --systems (and its loop), start model-auditor {prefix} --systems, "
             f"then start model-author {prefix} --no-model")
+
+def component_scope(p, model, comp):
+    """The lines of `scope.txt` of a model auditor of one component
+    (design/better-formal-model-for-cc-6.md §5.4, §5.8 [Q14]): `component
+    C<n>`; `property P<m>` per row of PROPERTIES.tsv of that component;
+    `key <key> <form>` per contract of the typed file of the whole model
+    whose component is n; `row P<m> <key> <relation>` per row of RELIES.tsv
+    whose property is of that component or whose key is one of those. All
+    computed, never listed by an author. Raises SystemExit when the typed
+    file is missing or failed, or the component has nothing to audit."""
+    n = comp[1:]
+    tp = f"{p.repro}/{dl_typed_name(model, False)}"
+    try:
+        lines = [l.rstrip("\n") for l in open(tp, encoding="utf-8", errors="replace")]
+    except OSError:
+        raise SystemExit(f"typed-file-missing: no {tp}: run bin/cc-model-check.sh --depth {model}, then start "
+                         "this session again (the scope of a component is read from the typed file)")
+    if not lines or lines[-1] != "DEPTH-CHECK PASS":
+        raise SystemExit(f"typed-file-fail: {tp} does not end with DEPTH-CHECK PASS: no component is audited "
+                         "on a model the typed reader failed")
+    keys = {}
+    for l in lines:
+        w = l.split(" ")
+        if len(w) == 5 and w[0] == "typed" and w[3] == n:
+            keys[w[1]] = w[2]
+    props = [r.get("property", "") for r in ag_rows(model) or [] if r.get("component") == comp]
+    rows = []
+    try:
+        rl = open(os.path.join(model, "RELIES.tsv"), encoding="utf-8", errors="replace").read().split("\n")
+    except OSError:
+        rl = []
+    for l in rl[1:]:
+        c_ = l.split("\t")
+        if len(c_) == 5 and c_[1] != "-" and (c_[0] in props or c_[1] in keys):
+            rows.append(f"row {c_[0]} {c_[1]} {c_[2]}")
+    if not keys and not props:
+        raise SystemExit(f"no-component: {comp} has no contract in the typed file and no row in PROPERTIES.tsv "
+                         f"of {model}: nothing to audit")
+    return [f"component {comp}"] + [f"property {x}" for x in props] + \
+        [f"key {k} {f}" for k, f in sorted(keys.items())] + rows
 
 def typed_state(p, model):
     """(path, last line or None) of the typed file of the system layer of
@@ -1293,8 +1451,8 @@ def layer_findings(p, body, model):
     LAYER_CAP (review 5, nit 3). rejected: [(line, why)] of the other lines
     that start with `layer` (after an optional `- `), for the coordinator
     (review 5, finding 3)."""
-    sdig = dl_systems_digest(model)
-    paths = set(dl_system_layer(model))
+    sdig = dl_systems_digest(model, p.fmt)
+    paths = set(dl_system_layer(model, p.fmt))
     ideal = laid_idealizations(p, sdig)
     if ideal is not None:
         paths.add("IDEALIZATIONS.md")
@@ -1419,10 +1577,10 @@ def stage_layer(p, src, dst, why):
     the system session, or None when the layer is of none (nothing staged)."""
     if not os.path.isdir(src):
         return None
-    by = system_session_of(p, dl_systems_digest(src))
+    by = system_session_of(p, dl_systems_digest(src, p.fmt))
     if by is None:
         return None
-    for rel in dl_system_layer(src):
+    for rel in dl_system_layer(src, p.fmt):
         out = os.path.join(dst, rel)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copyfile(os.path.join(src, rel), out)
@@ -1906,11 +2064,24 @@ def start(args):
     if len(args) < 2 or args[0] not in ROLES:
         usage()
     role, prefix = args[0], args[1]
-    flags = set(args[2:])
+    rest = list(args[2:])
+    # A model auditor of one component (§5.4, §5.8 [Q14]): `--component C<n>`.
+    comp = None
+    if role == "model-auditor" and "--component" in rest:
+        i = rest.index("--component")
+        if i + 1 >= len(rest) or not re.fullmatch(r"C[1-9]\d*", rest[i + 1]):
+            usage()
+        comp = rest[i + 1]
+        rest = rest[:i] + rest[i + 2:]
+    flags = set(rest)
     allowed = {"screener": {"--candidate"}, "intent-author": set(),
                "model-author": {"--candidate", "--no-model", "--systems"}, "model-auditor": {"--candidate", "--systems"},
                "intent-reviewer": {"--candidate"}}[role]
-    if flags - allowed or len(flags) != len(args[2:]):
+    if flags - allowed or len(flags) != len(rest):
+        usage()
+    if comp and flags:
+        # The whole model of record's successor, by parts: never a system
+        # auditor, never against a candidate.
         usage()
     systems = "--systems" in flags
     if systems and "--no-model" in flags:
@@ -1963,6 +2134,11 @@ def start(args):
     if systems and not layered:
         die(f"no-identified-lines: {p.architecture} holds no C<n> line: no system session; the model "
             "is written by one contract session")
+    if comp and not (layered and isinstance(fmt, int) and fmt >= 2):
+        die(f"no-component: the campaign {prefix} is not of depth format 2 with identified lines ({why}): its "
+            "model is audited whole")
+    if comp and not any(l.startswith(f"- {comp} \u2014 ") for l in identified_lines(p.architecture, fmt)):
+        die(f"no-component: {comp} is no C<n> line of {p.architecture}")
     base_name = {"model-author": "model-systems", "model-auditor": "system-auditor"}[role] if systems else role
     prompt_name = f"{base_name}-rocq.md" if rocq else f"{base_name}.md"
     refs = ["model-authoring-rocq.md"] if rocq else REFS[role]
@@ -2055,11 +2231,13 @@ def start(args):
     outline_src = p.cand("outline") if candidate else p.outline
     arch_src = p.cand("architecture") if candidate else p.architecture
     if candidate and role in MODEL_ROLES and layered and arch_src != p.architecture and \
-            identified_lines(arch_src) != identified_lines(p.architecture):
+            identified_lines(arch_src, fmt) != identified_lines(p.architecture, fmt):
         # A system layer is written from the identified lines of the
         # architecture of record (§3.4): a model change whose candidate
         # changes one is a rebuild (barrier.md, Changes to the model, step 4).
-        die(f"layers-changed: {arch_src} changes an identified line (C<n>, X<n>, P<n> or a state line) of "
+        kinds_ = "C<n>, X<n>, P<n>, A<n> or a state line" if isinstance(fmt, int) and fmt >= 2 else \
+            "C<n>, X<n>, P<n> or a state line"
+        die(f"layers-changed: {arch_src} changes an identified line ({kinds_}) of "
             f"{p.architecture}: in a campaign of depth format {fmt} that is not a model change but a rebuild "
             "of the system layer. The transaction fails (step 6); once a person approved the new text, "
             f"it replaces {p.architecture} and /cc DIR {prefix} --fresh --from=model rebuilds the model")
@@ -2126,7 +2304,8 @@ def start(args):
             if not os.path.isfile(arch_src):
                 raise SystemExit(f"no {arch_src}")
             shutil.copyfile(arch_src, os.path.join(stage, "architecture.md"))
-            ident_sha = ag_ident_digest(open(arch_src, encoding="utf-8", errors="replace").read())
+            ident_sha = ag_ident_digest(open(arch_src, encoding="utf-8", errors="replace").read(),
+                                        depth_format(p.prefix)[0])
             nxt_ok = os.path.isdir(p.next) and (logged_product(p, ("model-author",), sha_dir(p.next))
                                                or laid_product(p, sha_dir(p.next)))
             if role == "model-auditor":
@@ -2134,14 +2313,14 @@ def start(args):
                     raise SystemExit(f"no {p.next}/: the system auditor reads the layer a system session laid: "
                                      f"start model-author {prefix} --systems first"
                                      + (f" ({rebuild_hint(p, prefix)})" if os.path.isdir(p.formal)
-                                        and layers_changed_since(p, dl_systems_digest(p.formal)) else ""))
+                                        and layers_changed_since(p, dl_systems_digest(p.formal, p.fmt)) else ""))
                 if not nxt_ok:
                     raise SystemExit(f"{p.next}/ is not the product of a collected model author")
                 if stage_layer(p, p.next, os.path.join(stage, "model"), "model/") is None:
                     # A layer a contract session changed is never audited
                     # (review 2, finding 2): a system session lays it again.
                     raise SystemExit(f"layer-not-of-a-system-session: the system layer of {p.next}/ "
-                                     f"({dl_systems_digest(p.next)[:12]}) is not the one a collected system session "
+                                     f"({dl_systems_digest(p.next, p.fmt)[:12]}) is not the one a collected system session "
                                      f"laid (a contract session changed it): start model-author {prefix} --systems, "
                                      "which lays it again")
                 # The layer is audited only once the typed reader passed it
@@ -2154,7 +2333,7 @@ def start(args):
                 if last_ != "DEPTH-CHECK PASS":
                     raise SystemExit(f"typed-file-fail: {tp_} does not end with DEPTH-CHECK PASS: the system "
                                      f"session is continued first (start model-author {prefix} --systems)")
-                systems_sha = dl_systems_digest(os.path.join(stage, "model"))
+                systems_sha = dl_systems_digest(os.path.join(stage, "model"), p.fmt)
                 staged_model = sha_dir(os.path.join(stage, "model"))
             else:
                 if os.path.isdir(p.next) and not nxt_ok:
@@ -2168,7 +2347,7 @@ def start(args):
                           "not staged; this session lays it again", file=sys.stderr)
                     shutil.rmtree(os.path.join(stage, "model"), ignore_errors=True)
                 elif nxt_ok:
-                    sdig = dl_systems_digest(p.next)
+                    sdig = dl_systems_digest(p.next, p.fmt)
                     aud, passed = system_audit(p, sdig, p.next)
                     findings = latest_audit_fail(p, systems=True, sdig=sdig)
                     route = audit_route(p, sdig, p.next)
@@ -2307,7 +2486,7 @@ def start(args):
                             laid_product(p, sha_dir(p.next))):
                         raise SystemExit(f"no-system-audit: {p.next}/ is not the product of a collected model "
                                          f"author; a rebuild starts with start model-author {prefix} --systems")
-                    sdig_ = dl_systems_digest(src_) if os.path.isdir(src_) else None
+                    sdig_ = dl_systems_digest(src_, p.fmt) if os.path.isdir(src_) else None
                     if sdig_ is None or system_session_of(p, sdig_) is None:
                         raise SystemExit(f"no-system-audit: the system layer of {src_}/ is not one a collected "
                                          "system session laid (none was laid, or a contract session changed it): "
@@ -2358,7 +2537,7 @@ def start(args):
                 if layered and not candidate:
                     # The whole model is audited on a layer a system session
                     # laid and a system auditor passed (review 3, finding 7).
-                    sdig_ = dl_systems_digest(p.next)
+                    sdig_ = dl_systems_digest(p.next, p.fmt)
                     if system_session_of(p, sdig_) is None:
                         raise SystemExit(f"no-system-audit: the system layer of {p.next}/ is not one a collected "
                                          "system session laid (a contract session changed it): start model-author "
@@ -2371,6 +2550,11 @@ def start(args):
                 staged_model = stage_model(p.next, os.path.join(stage, "model"), "model/")
                 if not logged_product(p, ("model-author",), staged_model):
                     raise SystemExit(f"{p.next}/ changed while it was staged")
+                if comp:
+                    # The keys and rows of one component; the gate takes the
+                    # union of the bodies of one model digest (cc-lint.sh,
+                    # carrier_bodies).
+                    stage_file("scope.txt", "".join(l + "\n" for l in component_scope(p, p.next, comp)))
                 # The model of record, on an update: staged only under the same
                 # digest check as model/; without AUDIT.md (the head names the
                 # actors of the old model, nothing the auditor needs).
@@ -2561,6 +2745,7 @@ def start(args):
                 + f"harness: {h}\n" + (f"copilot-session: {copilot_session}\n" if h == "copilot" else "")
                 + f"sources: {sources_sha}\ncandidate: {'yes' if candidate else 'no'}\n"
                 + ("systems: yes\n" if systems else "")
+                + (f"component: {comp}\n" if comp else "")
                 + (f"systems-sha256: {systems_sha}\n" if systems_sha else "")
                 + (f"identified-sha256: {ident_sha}\n" if ident_sha else "")
                 + (f"depth-progress: {depth_progress}\n" if depth_progress else "")
@@ -3108,21 +3293,25 @@ def collect(args):
                         # The contract layer and the files of the base are kept;
                         # its system layer is replaced by the product's.
                         copy_tree(base, new)
-                        for rel in dl_system_layer(new):
+                        for rel in dl_system_layer(new, p.fmt):
                             os.remove(os.path.join(new, rel))
                     else:
                         os.makedirs(new)
-                    skipped, layer = [], set(dl_system_layer(prod))
+                    skipped, layer = [], set(dl_system_layer(prod, p.fmt))
                     for rel in dl_files(prod):
                         if dl_contract_file(prod, rel) or rel == "README.md":
                             # A file of the contract layer (the README grades the
-                            # contracts) is never written by a system session.
+                            # contracts; RELIES.tsv in depth format 2) is never
+                            # written by a system session.
                             skipped.append(rel)
                             continue
                         out = os.path.join(new, rel)
                         os.makedirs(os.path.dirname(out), exist_ok=True)
                         shutil.copyfile(os.path.join(prod, rel), out)
-                        if rel not in layer:
+                        # In depth format 2 ABSTRACTIONS.tsv and IDEALIZATIONS.md
+                        # are of the layer and keep their `laid-file:` lines
+                        # (design/better-formal-model-for-cc-6.md §5.8).
+                        if rel not in layer or rel in ("ABSTRACTIONS.tsv", "IDEALIZATIONS.md"):
                             sha_ = sha_file(out)
                             extra_laid.append(f"laid-file: {sha_}  {rel}")
                             # The bytes, for a later system stage (review 2,
@@ -3140,7 +3329,7 @@ def collect(args):
                 if skipped:
                     print(f"cc-actor: {actor} wrote {len(skipped)} file(s) of the contract layer "
                           f"({', '.join(skipped[:5])}): not laid over {p.next}/", file=sys.stderr)
-                extra_laid += [f"systems-sha256: {dl_systems_digest(p.next)}", f"laid-sha256: {sha_dir(p.next)}"]
+                extra_laid += [f"systems-sha256: {dl_systems_digest(p.next, p.fmt)}", f"laid-sha256: {sha_dir(p.next)}"]
         elif role == "model-author":
             if os.path.isdir(src) and made:
                 if os.path.isdir(p.next):

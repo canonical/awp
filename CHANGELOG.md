@@ -12,6 +12,25 @@ under that version.
 
 ### Added
 
+- `--driver cc`, depth format 2 for new projects (marker 2 at the skill
+  pin; `design/better-formal-model-for-cc-6.md` §5, Part C): the intent's
+  `A<n>` lines; the system layer's `ABSTRACTIONS.tsv` (assumptions and
+  inputs, `abstraction I<n> ok rests …` computed by the typed reader) and
+  `IDEALIZATIONS.md`; the contract forms `relates` and `performs`;
+  `RELIES.tsv` (`implies` and `differs` rows, each with a digest of every
+  definition its closure walks through, a `where` or `let rec` helper, an
+  anonymous instance and a matcher included; a closure lists the
+  declarations the lexer reads, in both languages: `bin/cc-lint.sh
+  --model-decls`); rules C-D10 to C-D15 of the depth report (C-D15 of a
+  Lean model asks a toolchain its list was read from: 4.35.0, the Lean
+  SDK's, or 4.37.1); the model auditor's `carrier` lines, one auditor per
+  component with `bin/cc-actor.sh start model-auditor PREFIX --component
+  C<n>`; the `H9.<n>` decision rows of a `differs` row and its cap. The
+  reader's walks of a term visit a shared subterm once (Lean) or stop
+  after 200,000 nodes (Rocq), so a `let` chain cannot blow them up; the
+  Rocq printer also stops past 1 MB a print and quotes a string in linear
+  time. A campaign of depth format 1 keeps its pin, its prompts and its
+  typed files.
 - `--driver cc`, the typed reader of `bin/cc-model-check.sh --depth`
   (`design/better-formal-model-for-cc-6.md` §3, Part A) is a program that
   does not import the model and asks the kernel again. Lean: `CcReader.lean`

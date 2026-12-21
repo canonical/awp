@@ -40,6 +40,13 @@ the C, the ghost state is per object and the link and frame predicates
 quantify over the tracked instances. A theorem of `PROPERTIES.tsv` is never
 K6.
 
+In a model of depth format 2 the call terms also hold `RelatesCall` (a
+`relates` contract) and `PerformsCall` (a `performs` member: the ghost run
+always, and the relation under `pre`), read with `#print` in a scratch file
+like the five; the relation of a `performs` is proved under the link and
+the invariants of its system. `Implies`, `Differs`, `Assumes` and `Moves`
+theorems are out of plane (K6), as `obligation-kinds.md` says.
+
 ## Axiom-clean
 
 A cited theorem is axiom-clean when `#print axioms` on it shows only

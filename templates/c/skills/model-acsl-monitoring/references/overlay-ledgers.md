@@ -210,6 +210,33 @@ form; each `link` function's contract holds the frame predicate; the
 `entry` cells agree with the call graph (stored beside the frame file, from
 Frama-C). `phi-canary.py frame` holds the two case classes of the frame.
 
+### A model of depth format 2
+
+(`config/skills/cleanroom-sl/references/model-authoring.md`, *Depth format
+2*.)
+
+- **`performs` is a member form.** A `performs` contract of a system is one
+  of its members for the member rows and for C-V9, like `establishes`,
+  `refines` and `writes`; its ACSL transcribes `PerformsCall`: the ghost run
+  always, and the relation under `pre`. A `relates` contract is no member:
+  its row transcribes `RelatesCall`.
+- **Each assumption and each `input` row of `ABSTRACTIONS.tsv` has a row of
+  `tcb.tsv`**: the assumption `I<n>`, or the input (`<system>.<constructor>`
+  or the field), bound to what the C observes (the value the C reads where
+  the model has its input), cited in the `tcb` cell of the rows that rest on
+  it (the `rests` list of its `abstraction` line in the typed file).
+- **The order of work.** The keys of the `differs` rows of `RELIES.tsv`
+  first, then the keys of its other rows, then the `performs` members, then
+  the rest as before: a `differs` row waits for what the C does, and that is
+  what step 3 finds out (`cleanroom-sl/references/barrier.md`, *A `differs`
+  row in step 3*).
+- **A `differs` row against an invariant needs no rule of its own.** Its key
+  is no member, so by the frame rule above it is a `link` function of that
+  system, and its frame proof fails where the C does what the entry says:
+  the frame row is not `CONFORMS`, and C-V9 already keeps the invariant from
+  `PROVEN`. The exit is the table of *A `differs` row in step 3*. No other
+  `how` value is added.
+
 ## Callees
 
 Two rules, C-V10 and C-V11, for a model of every depth format and both

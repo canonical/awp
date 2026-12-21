@@ -1,0 +1,32 @@
+depth-typed 2
+model-sha256: fcac2ef87f20fbfe9111e3e7e8dc421ba186a2a9f32e5dd8958aa8d410d298f1
+prelude-sha256: 5a8ab9eb7858402cb15c0cc208f1f53d923bd2c51dc0d072c449409eb97089dc
+systems-sha256: 0cb7a7cfa10d6e3f0f12abb611b123b1c02fc6e70af4bb4db1bebdb2e7418d65
+tool: Lean (version 4.37.1, x86_64-unknown-linux-gnu, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+typed toy_check_lax relates 2 -
+typed toy_flush codes 1 -
+typed toy_gate relates 3 -
+typed toy_len functional 2 -
+typed toy_log opaque 1 -
+typed toy_new establishes 1 Toy.Session
+typed toy_open performs 1 Toy.Session
+typed toy_poke writes 1 Toy.Session
+typed toy_reopen relates 1 -
+pair P1 ok
+pair P4 ok
+law P2 says
+result toy_check_lax typed Prod (List Nat) Nat | Int
+result toy_gate typed Prod Nat Nat | Int
+result toy_new void
+result toy_open typed Unit | Option Int
+result toy_poke unbounded
+result toy_reopen typed Prod Unit Toy.St | Prod Toy.St Int
+action Toy.Gate Toy.GateAct.pass 4
+action Toy.Session Toy.Act.openS 0
+action Toy.Session Toy.Act.closeS 0
+action Toy.Session Toy.Act.poke 0
+abstraction I1 ok rests P4
+relies P1 toy_reopen differs ok 262e6c9718aa
+relies P2 toy_check_lax differs ok 9615bdf3752c
+relies P4 toy_gate implies ok ce04f8e4f486
+DEPTH-CHECK PASS

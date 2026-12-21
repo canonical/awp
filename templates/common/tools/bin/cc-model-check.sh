@@ -78,11 +78,12 @@ set -uo pipefail
 PY="${ROCQ_PYTHON_BIN:-python3}"
 LINT="$(dirname "$0")/cc-lint.sh"
 exec "$PY" - "$LINT" "$@" <<'PYCHECK'
-import json, os, re, shutil, subprocess, sys, tempfile
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile
 
 LINT = sys.argv[1]
 ARGS = sys.argv[2:]
-TOP_FILES = {"_RocqProject", ".gitignore", "README.md", "IDEALIZATIONS.md", "AUDIT.md", "PROPERTIES.tsv"}
+TOP_FILES = {"_RocqProject", ".gitignore", "README.md", "IDEALIZATIONS.md", "AUDIT.md", "PROPERTIES.tsv",
+             "ABSTRACTIONS.tsv", "RELIES.tsv"}
 PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
 SEG = r"[A-Za-z0-9_][A-Za-z0-9_']*"
 SOURCE = re.compile(rf"theories/(?:{SEG}/)*{SEG}\.v")
@@ -343,9 +344,13 @@ def depth_format(prefix):
 # `<Root>.lean`), the contract files (`<Root>/Contracts/`, Rocq
 # `theories/Contracts/` and `theories/Contracts.v`) and the oddities module
 # (`<Root>/Oddities.lean`, `theories/Oddities.v`); the **contract layer** is
-# the rest. A digest is that of barrier.md (the sha256 of the `sha256sum`
-# listing of the files, paths sorted under LC_ALL=C, without .lake/, the
-# top-level AUDIT.md and, in a Rocq model, the build products of a source).
+# the rest. In depth format 2 (design/better-formal-model-for-cc-6.md
+# §5.3, §5.4) the system layer also holds ABSTRACTIONS.tsv and
+# IDEALIZATIONS.md, and RELIES.tsv is a file of the contract layer; a
+# format-1 layer, hence every systems-sha256 it recorded, is unchanged. A
+# digest is that of barrier.md (the sha256 of the `sha256sum` listing of
+# the files, paths sorted under LC_ALL=C, without .lake/, the top-level
+# AUDIT.md and, in a Rocq model, the build products of a source).
 DL_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
 
 def dl_language(model):
@@ -400,7 +405,10 @@ def dl_roots(model):
     return sorted(out)
 
 def dl_contract_file(model, rel):
-    """True for a file of the contract layer."""
+    """True for a file of the contract layer (RELIES.tsv, which only a
+    model of depth format 2 holds, among them)."""
+    if rel == "RELIES.tsv":
+        return True
     if dl_language(model) == "rocq":
         return rel in ("theories/Contracts.v", "theories/Oddities.v") or rel.startswith("theories/Contracts/")
     for r in dl_roots(model):
@@ -408,17 +416,19 @@ def dl_contract_file(model, rel):
             return True
     return False
 
-def dl_system_layer(model):
-    """The files of the system layer, sorted."""
+def dl_system_layer(model, fmt):
+    """The files of the system layer of a model of depth format fmt, sorted."""
     src = ".v" if dl_language(model) == "rocq" else ".lean"
+    top = ("PROPERTIES.tsv", "ABSTRACTIONS.tsv", "IDEALIZATIONS.md") \
+        if isinstance(fmt, int) and fmt >= 2 else ("PROPERTIES.tsv",)
     return [r for r in dl_files(model)
-            if r == "PROPERTIES.tsv" or (r.endswith(src) and not dl_contract_file(model, r))]
+            if r in top or (r.endswith(src) and not dl_contract_file(model, r))]
 
 def dl_model_digest(model):
     return dl_digest(model, dl_files(model))
 
-def dl_systems_digest(model):
-    return dl_digest(model, dl_system_layer(model))
+def dl_systems_digest(model, fmt):
+    return dl_digest(model, dl_system_layer(model, fmt))
 
 def dl_typed_name(model, systems):
     """The name of the typed file of a model under repro/ (review 3, finding
@@ -1093,7 +1103,7 @@ def check(model):
 
 PROPERTIES_HEADER = ["property", "component", "kind", "system", "theorem", "excludes", "grade", "reason"]
 LEAN_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-DEPTH_USAGE = "usage: bin/cc-model-check.sh --depth PREFIX-formal[.next] [--systems]"
+DEPTH_USAGE = "usage: bin/cc-model-check.sh --depth PREFIX-formal[.next] [--systems] [--closures]"
 
 def properties_rows(model):
     """The rows of PROPERTIES.tsv as dicts, or [] (the lexer judges the file)."""
@@ -1109,6 +1119,10 @@ def properties_rows(model):
         if len(cells) == len(PROPERTIES_HEADER):
             rows.append(dict(zip(PROPERTIES_HEADER, cells)))
     return sorted(rows, key=lambda r: int(r["property"][1:]) if re.fullmatch(r"P\d+", r["property"]) else 0)
+
+# A key of the outline (a C function), as a RELIES.tsv row names one: it is
+# a word of a question of the reader (review 3 of the implementation, nit 6).
+KEY_CELL = r"[A-Za-z_][A-Za-z0-9_]*"
 
 def cells_ok(rows, name, col, pat, what, fails):
     """The rows whose `col` cell is of the pattern `pat` (`what` names it);
@@ -1134,6 +1148,28 @@ def idealization_spans(model):
         if re.match(r"- I\d+ \u2014 ", l):
             out.update(s.strip() for s in re.findall(r"`([^`\n]+)`", l))
     return out
+
+def idealization_homes(model):
+    """{I<n>: the code spans of its home line} of IDEALIZATIONS.md."""
+    try:
+        text = open(os.path.join(model, "IDEALIZATIONS.md"), encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    out = {}
+    for l in text.split("\n"):
+        m = re.match(r"- (I\d+) \u2014 ", l)
+        if m:
+            out.setdefault(m.group(1), set()).update(s.strip() for s in re.findall(r"`([^`\n]+)`", l))
+    return out
+
+def lexer_decls(model):
+    """The declarations of the model as its lexer reads them, the list
+    `bin/cc-lint.sh --model-decls` prints (§5.3, *Closure*; Appendix J, J6
+    and J17), in both languages."""
+    dm = subprocess.run([LINT, "--model-decls", model], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if dm.returncode != 0:
+        die(f"bin/cc-lint.sh --model-decls fails: {tail(dm.stdout + dm.stderr)}")
+    return [l[5:] for l in dm.stdout.split("\n") if l.startswith("decl ")]
 
 def outline_keys(prefix):
     try:
@@ -1310,6 +1346,7 @@ partial def plainGo (e : Expr) : Printer Unit := do
   | .sort _ => emit "Type"
   | .forallE _ d b _ => do emit "("; plainGo d; emit " → "; plainGo b; emit ")"
   | .lam _ d b _ => do emit "(fun "; plainGo d; emit " => "; plainGo b; emit ")"
+  | .letE _ t v b _ => do emit "(let "; plainGo t; emit " := "; plainGo v; emit " in "; plainGo b; emit ")"
   | .lit (.natVal n) => emit (toString n)
   | .lit (.strVal s) => emit s.quote
   | .bvar i => emit s!"#{i}"
@@ -1322,6 +1359,7 @@ end
 
 /-- The text of `plainGo`, cut a little past `lineLimit` bytes. -/
 def plain (e : Expr) : String := ((plainGo e).run.run "").2
+def plainA (e : Expr) : String := ((plainArg e).run.run "").2
 
 def moduleRoot (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!.getRoot
@@ -1345,9 +1383,11 @@ def readable (env : Environment) (n : Name) : Bool :=
       | some (.axiomInfo _) => true
       | _ => false)
 
-/-- Format 1: the constants of the model a declaration names (its type, and the
-value of a definition or an inductive type), and those these name, to depth 2. -/
-def closure2 (env : Environment) (roots : List Name) (n : Name) : Array Name := Id.run do
+/-- The pairs file: the constants of the model a declaration names (its type,
+and the value of a definition or an inductive type), and those these name, to
+depth 2, those `keep` says a person reads (format 1 by their names,
+`readable`; format 2 the lexer's declarations, `listed`: Appendix J, J20). -/
+def closure2 (env : Environment) (roots : List Name) (keep : Name → Bool) (n : Name) : Array Name := Id.run do
   let some ci := env.find? n | return #[]
   let d1 := (ci.type.getUsedConstants ++ (if ci matches .inductInfo _ || ci matches .defnInfo _ then
     ci.value?.map (·.getUsedConstants) |>.getD #[] else #[])).filter (inRoots env roots)
@@ -1356,7 +1396,7 @@ def closure2 (env : Environment) (roots : List Name) (n : Name) : Array Name := 
   for c in d1 do
     if !seen.contains c && c != n then
       seen := seen.insert c
-      if readable env c then out := out.push c
+      if keep c then out := out.push c
     match env.find? c with
     | some cj =>
       let sub := cj.type.getUsedConstants ++ (cj.value?.map (·.getUsedConstants) |>.getD #[])
@@ -1366,7 +1406,7 @@ def closure2 (env : Environment) (roots : List Name) (n : Name) : Array Name := 
       for c2 in sub.filter (inRoots env roots) do
         if !seen.contains c2 && c2 != n then
           seen := seen.insert c2
-          if readable env c2 then out := out.push c2
+          if keep c2 then out := out.push c2
     | none => pure ()
   return out
 
@@ -1413,6 +1453,137 @@ def actsOf (env : Environment) (n : Name) : IO String := ccMeta env do
   if k == `Cleanroom.Contract.functional && args.size > 4 then return plain (← instantiateMVars args[4]!)
   return "-"
 
+/-- Format 2 (design/better-formal-model-for-cc-6.md §5.3, *Closure*). The
+constants of an expression, and the structures a projection names. Each
+shared subterm is visited once (`Expr.forEach` caches what it visited, as
+`getUsedConstants` does): a tree walk of a shared term is unbounded
+(Appendix J, J23). -/
+def refsOf (e : Expr) : MetaM (Array Name) := do
+  let ps ← IO.mkRef (#[] : Array Name)
+  e.forEach fun x => do
+    if let .proj s _ _ := x then ps.modify (·.push s)
+  return e.getUsedConstants ++ (← ps.get)
+
+def isContract (ci : ConstantInfo) : Bool := ci.type == mkConst `Cleanroom.Contract
+
+/-- The reading of a contract: its constructor and the arguments that are no
+proof (its witnesses are left out). -/
+def readingOf (n : Name) : MetaM (Option (Name × Array Expr)) := do
+  let e ← whnf (mkConst n)
+  let .const k _ := e.getAppFn | return none
+  if k.getPrefix != `Cleanroom.Contract then return none
+  let mut keep := #[]
+  for a in e.getAppArgs do
+    unless (← isProof a) do keep := keep.push (← instantiateMVars a)
+  return some (k, keep)
+
+def showReading (n : Name) : MetaM String := do
+  match ← readingOf n with
+  | some (k, args) => return " ".intercalate (toString k :: args.toList.map plainA)
+  | none => return "?"
+
+/-- A declaration of the model as the lexer reads it (design/better-formal-model-for-cc-6.md
+§5.3, *Closure*): its full name, or that of a private name, is a line of the
+list `bin/cc-lint.sh --model-decls` printed. Never a name the elaborator
+makes (`match_1`, `instDecidableEq…`, a constructor), whatever its spelling,
+and always a helper of the model, whatever its name (`eq_len`, `proof_ok`). -/
+def listed (decls : Std.HashSet String) (n : Name) : Bool :=
+  decls.contains (toString ((privateToUserName? n).getD n))
+
+/-- The walk of a closure: every constant of the model that a set of constants
+names, and what these name; a theorem and an `opaque` by their type only, a
+contract by its reading, an inductive type with its constructors. It walks
+through constructors, projections, recursors, matchers and every other
+constant of the model, listed or not. -/
+partial def walkM (env : Environment) (roots : List Name) (start : Array Name) : MetaM (Array Name) := do
+  let mut seen : NameSet := {}
+  let mut todo := start
+  let mut out := #[]
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    unless inRoots env roots n do continue
+    let some ci := env.find? n | continue
+    out := out.push n
+    let mut next ← refsOf ci.type
+    if isContract ci then
+      if let some (_, args) ← readingOf n then
+        for a in args do next := next ++ (← refsOf a)
+    else
+      match ci with
+      | .defnInfo v => next := next ++ (← refsOf v.value)
+      | .inductInfo v => next := next ++ v.ctors.toArray
+      | .ctorInfo v => next := next.push v.induct
+      | .recInfo v => next := next ++ v.all.toArray
+      | _ => pure ()
+    todo := todo ++ next
+  return out
+
+/-- The closure of a set of constants (design/better-formal-model-for-cc-6.md
+§5.3, *Closure*): the declarations of the walk that the lexer reads
+(`listed`), sorted. -/
+def closureM (env : Environment) (roots : List Name) (decls : Std.HashSet String) (start : Array Name) :
+    MetaM (Array Name) := do
+  return ((← walkM env roots start).filter (listed decls)).qsort Name.lt
+
+/-- A constant of the walk whose text the digest of a row holds (§5.4, *The
+digest*; Appendix J, J16): every one, listed or not (a `where` or `let rec`
+helper, an anonymous `instance`, a matcher, `f._unary`), but for what an
+inductive type alone determines and its own lines describe: a constructor,
+a recursor, `casesOn`, `recOn`, `brecOn`, `below`, `noConfusion`, a
+projection. -/
+def described (env : Environment) (n : Name) : Bool :=
+  match env.find? n with
+  | some (.ctorInfo _) | some (.recInfo _) | some (.quotInfo _) | none => false
+  | some _ => !(isAuxRecursor env n) && !(isNoConfusion env n) && !(env.isProjectionFn n)
+
+/-- One line of the digest of a declaration, by the reader's own printer. -/
+def describe (env : Environment) (n : Name) : MetaM (Array String) := do
+  let some ci := env.find? n | return #[s!"{n} ?"]
+  if isContract ci then return #[s!"{n} := {← showReading n}"]
+  match ci with
+  | .defnInfo v => return #[s!"{n} : {plain ci.type} := {plain v.value}"]
+  | .inductInfo v =>
+    let mut out := #[s!"{n} : {plain ci.type}"]
+    for c in v.ctors do
+      if let some cc := env.find? c then out := out.push s!"| {c} : {plain cc.type}"
+    return out
+  | _ => return #[s!"{n} : {plain ci.type}"]
+
+def resultOf (n : Name) : MetaM String := do
+  let e ← whnf (mkConst n)
+  let args := e.getAppArgs
+  let .const k _ := e.getAppFn | return "?"
+  let res (i : Nat) : MetaM String := do
+    if h : i < args.size then
+      let r ← whnf args[i]
+      match r.getAppFn with
+      | .const c _ =>
+        if c == `Cleanroom.Results.void then return "void"
+        if c == `Cleanroom.Results.among then return "among"
+        if c == `Cleanroom.Results.unbounded then return "unbounded"
+        return "?"
+      | _ => return "?"
+    else return "?"
+  let ty (i j : Nat) : MetaM String := do
+    if h : j < args.size then
+      return s!"typed {plain (← instantiateMVars args[i]!)} | {plain (← instantiateMVars args[j])}"
+    else return "?"
+  match k with
+  | `Cleanroom.Contract.establishes => res 3
+  | `Cleanroom.Contract.refines => res 4
+  | `Cleanroom.Contract.writes => res 3
+  | `Cleanroom.Contract.relates => ty 2 3
+  | `Cleanroom.Contract.performs => ty 3 4
+  | _ => return "-"
+
+def moduleOf (env : Environment) (n : Name) : String :=
+  match env.getModuleIdxFor? n with
+  | some i => toString env.header.moduleNames[i.toNat]!
+  | none => "?"
+
 /-- One `contract` line per constant of type `Cleanroom.Contract` of the model,
 sorted, unfolded to a constructor; `rfl` says whether the four accessors reduce
 to what was read, as the kernel's definitional equality decides. -/
@@ -1452,13 +1623,25 @@ def contracts (env : Environment) (roots : List Name) : IO (Array String) := do
       let sysS := match sys? with | some x => toString x | none => "-"
       return s!"contract {n} {form} {c} {s} {sysS} {if ok1 && ok2 && ok3 && ok4 then "rfl" else "norfl"}"
     out := out.push line
+    out := out.push s!"result {n} {← ccMeta env (resultOf n)}"
     let a ← actsOf env n
     if a != "-" then out := out.push s!"acts {n} {a}"
     out := out.push s!"axioms {n}{let xs := (axiomsOf env n).qsort Name.lt; if xs.isEmpty then "" else " " ++ names xs}"
     out := out.push s!"bodiless {n}{let xs := bodiless env n; if xs.isEmpty then "" else " " ++ names xs}"
   return out
 
-def answer (env : Environment) (roots : List Name) (q : List String) : IO (Array String) := do
+def contractNames (env : Environment) (roots : List Name) : IO (Array Name) := do
+  let mut ns : Array Name := #[]
+  for i in [0:env.header.moduleNames.size] do
+    if roots.contains env.header.moduleNames[i]!.getRoot then
+      for n in env.header.moduleData[i]!.constNames do
+        match env.find? n with
+        | some ci => if isContract ci && !n.isInternal then ns := ns.push n
+        | none => pure ()
+  return ns.qsort Name.lt
+
+def answer (env : Environment) (roots : List Name) (f2 : Bool) (decls : Std.HashSet String) (q : List String) :
+    IO (Array String) := do
   match q with
   | ["contracts"] => contracts env roots
   | ["acts", n] => return #[s!"acts {n} {← actsOf env n.toName}"]
@@ -1477,7 +1660,9 @@ def answer (env : Environment) (roots : List Name) (q : List String) : IO (Array
     return #[s!"uses {p}{if us.isEmpty then "" else " " ++ names us}"]
   | ["closure2", n] =>
     if (env.find? n.toName).isNone then return #[s!"closure2 {n} ?"]
-    let xs := closure2 env roots n.toName
+    -- format 1 by name (its bytes are frozen), format 2 by the lexer's list (a
+    -- private name is not printed: `#print` does not reach it from the view)
+    let xs := closure2 env roots (if f2 then fun c => listed decls c && !c.isInternal else readable env) n.toName
     return #[s!"closure2 {n}{if xs.isEmpty then "" else " " ++ names xs}"]
   | ["pair", p, sys, thm, exc] =>
     let ok ← ccMeta env do
@@ -1493,6 +1678,78 @@ def answer (env : Environment) (roots : List Name) (q : List String) : IO (Array
       let pv ← instantiateMVars pv
       isDefEq e.type (← mkAppOptM `Cleanroom.Excludes #[none, some pv])
     return #[s!"pair {p} {if ok then "ok" else "no"}"]
+  | ["closure", "stmt", n] =>
+    let some ci := env.find? n.toName | return #[s!"closure {n} ?"]
+    let xs ← ccMeta env do closureM env roots decls (← refsOf ci.type)
+    return #[s!"closure {n}{if xs.isEmpty then "" else " " ++ names xs}"]
+  | ["closure", "decl", n] =>
+    if (env.find? n.toName).isNone then return #[s!"closure {n} ?"]
+    -- the declarations it names, not itself (as the Rocq program answers)
+    let xs := (← ccMeta env (closureM env roots decls #[n.toName])).filter (· != n.toName)
+    return #[s!"closure {n}{if xs.isEmpty then "" else " " ++ names xs}"]
+  | ["result", n] =>
+    if (env.find? n.toName).isNone then return #[s!"result {n} ?"]
+    return #[s!"result {n} {← ccMeta env (resultOf n.toName)}"]
+  | ["action", sys] =>
+    if (env.find? sys.toName).isNone then return #[s!"action {sys} ?"]
+    ccMeta env do
+      let a ← whnf (mkApp (mkConst `Cleanroom.System.Action) (mkConst sys.toName))
+      let .const i _ := a.getAppFn | return #[s!"action {sys} - -"]
+      unless a.getAppArgs.isEmpty && inRoots env roots i do return #[s!"action {sys} - -"]
+      let some (.inductInfo v) := env.find? i | return #[s!"action {sys} - -"]
+      let mut out := #[]
+      for c in v.ctors do
+        if let some (.ctorInfo cv) := env.find? c then out := out.push s!"action {sys} {c} {cv.numFields}"
+      return out
+  | ["assumes", thm, pred] =>
+    let ok ← ccMeta env do
+      let some t := env.find? thm.toName | return false
+      unless t matches .thmInfo _ do return false
+      unless (env.find? pred.toName).isSome do return false
+      try isDefEq t.type (← mkAppM `Cleanroom.Assumes #[mkConst pred.toName]) catch _ => return false
+    return #[s!"assumes {thm} {if ok then "ok" else "no"}"]
+  | ["moves", thm, pred] =>
+    let some t := env.find? thm.toName | return #[s!"moves {thm} ?"]
+    unless t matches .thmInfo _ do return #[s!"moves {thm} ?"]
+    let ty := t.type.consumeMData
+    let sys? : Option Name := match ty.getAppFn, ty.getAppArgs.toList with
+      | .const `Cleanroom.Moves _, [.const s _, _] => some s
+      | .const `Cleanroom.Live _, [.const s _] => some s
+      | _, _ => none
+    let some s := sys? | return #[s!"moves {thm} ?"]
+    let cl ← ccMeta env (closureM env roots decls #[s])
+    return #[s!"moves {thm} {s} {if cl.contains pred.toName then "holds" else "lacks"}"]
+  | ["relies", thm, key, rel] =>
+    let ds ← contractNames env roots
+    ccMeta env do
+      let bad := #[s!"relies {thm} no"]
+      let some t := env.find? thm.toName | return bad
+      unless t matches .thmInfo _ do return bad
+      let mut found := #[]
+      for n in ds do
+        let e ← whnf (mkConst n)
+        if h : 1 < e.getAppArgs.size then
+          if let .lit (.strVal s) := (← whnf e.getAppArgs[1]) then
+            if s == key then found := found.push n
+      unless found.size == 1 do return bad
+      let decl := found[0]!
+      let d := mkConst decl
+      let qT ← mkArrow (mkApp (mkConst `Cleanroom.Contract.In) d)
+        (← mkArrow (mkApp (mkConst `Cleanroom.Contract.Out) d) (mkSort 0))
+      let q ← mkFreshExprMVar qT
+      let head := if rel == "implies" then `Cleanroom.Implies else if rel == "differs" then `Cleanroom.Differs else `none
+      if head == `none then return bad
+      let ok ← try isDefEq t.type (mkApp2 (mkConst head) d q) catch _ => pure false
+      unless ok do return bad
+      -- the digest describes every constant of the walk, listed or not
+      let ns := ((← walkM env roots (← refsOf t.type)) ++ (← walkM env roots #[decl])).filter (described env)
+        |>.toList.eraseDups
+      let ns := ns.toArray.qsort Name.lt
+      let mut out := #[s!"relies {thm} ok {moduleOf env thm.toName} {decl}", s!"dline {thm} T {plain t.type}",
+        s!"dline {thm} R {← showReading decl}"]
+      for n in ns do
+        for l in ← describe env n do out := out.push s!"dline {thm} {l}"
+      return out
   | ["type", n] =>
     let some ci := env.find? n.toName | return #[s!"type {n} ?"]
     return #[s!"type {n} {plain ci.type}"]
@@ -1502,7 +1759,7 @@ def splitList (s : String) : List Name :=
   (s.splitOn ",").filter (· ≠ "") |>.map (·.toName)
 
 unsafe def main (args : List String) : IO UInt32 := do
-  let libdir :: libsS :: importsS :: rootsS :: rest := args
+  let libdir :: libsS :: importsS :: rootsS :: declsF :: rest := args
     | do IO.println "FAIL C-D9 the reader: usage"; return (2 : UInt32)
   -- the toolchain of the `lean` that runs this program: never `findSysroot`, which asks the `lean` on PATH
   let some sysroot := (← IO.appPath).parent.bind (·.parent)
@@ -1547,6 +1804,10 @@ unsafe def main (args : List String) : IO UInt32 := do
   catch e =>
     IO.println s!"FAIL C-D9 replay: {((toString e).replace "\n" " ").take 200}"
     return (1 : UInt32)
+  -- the declarations the lexer reads (format 2), a file in the reader's directory, or `-`
+  let decls : Std.HashSet String ← if declsF == "-" then pure {} else do
+    let ls ← IO.FS.lines declsF
+    pure (ls.foldl (fun acc l => if l.isEmpty then acc else acc.insert l) {})
   -- The answers are printed when all are known and bounded (Appendix J, J23):
   -- a line longer than `lineLimit` bytes, or more than `outLimit` bytes in
   -- all, is one FAIL C-D9 and no other line.
@@ -1557,7 +1818,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   for a in rest.drop 1 ++ [","] do
     if a == "," then
       if !cur.isEmpty then
-        for l in ← answer env roots cur.reverse do
+        for l in ← answer env roots (declsF != "-") decls cur.reverse do
           size := size + l.utf8ByteSize + 1
           if l.utf8ByteSize > lineLimit || size > outLimit then
             IO.println s!"FAIL C-D9 a term too large to print (an answer of more than {lineLimit} bytes, or {outLimit} in all): {(" ".intercalate cur.reverse).quote.take 160}"
@@ -1630,28 +1891,43 @@ def lean_answer_ok(q, ls):
     """Rule A1, read strictly: the lines `ls` the reader printed for the
     question `q` are the answer of that question, of its own word and its
     own argument, and of the number of lines it has (one but for
-    `contracts`). A line of any other shape, a line of another question, or
-    a second line fails (review 1 of the implementation, finding 1)."""
+    `contracts`, `action` and `relies`). A line of any other shape, a line
+    of another question, or a second line fails (review 1 of the
+    implementation, finding 1)."""
     if any(not l or l != l.strip() or len(l.splitlines()) != 1 for l in ls):
         return False
     h, one = q[0], len(ls) == 1
     def words(head, arg):
         return one and re.fullmatch(rf"{head} {re.escape(arg)}(?: \S+)*", ls[0]) is not None
     if h == "contracts":
-        return all(re.fullmatch(r"(?:contract|acts|axioms|bodiless) \S+(?: \S.*)?", l) for l in ls)
+        return all(re.fullmatch(r"(?:contract|result|acts|axioms|bodiless) \S+(?: \S.*)?", l) for l in ls)
     if h == "check":
         return one and ls[0] in (f"check {q[1]} ok", f"check {q[1]} ?")
     if h in ("axioms", "bodiless", "closure2"):
         return words(h, q[1])
     if h == "uses":
         return words("uses", q[1])
-    if h in ("acts", "type"):
+    if h in ("acts", "result", "type"):
         return one and ls[0].startswith(f"{h} {q[1]} ") and len(ls[0]) > len(f"{h} {q[1]} ")
     if h == "pair":
         return one and ls[0] in (f"pair {q[1]} ok", f"pair {q[1]} no")
+    if h == "closure":
+        return words("closure", q[2])
+    if h == "action":
+        return bool(ls) and all(re.fullmatch(rf"action {re.escape(q[1])} \S+(?: \S+)?", l) for l in ls)
+    if h == "assumes":
+        return one and ls[0] in (f"assumes {q[1]} ok", f"assumes {q[1]} no")
+    if h == "moves":
+        return one and (ls[0] == f"moves {q[1]} ?" or re.fullmatch(rf"moves {re.escape(q[1])} \S+ (?:holds|lacks)", ls[0])
+                        is not None)
+    if h == "relies":
+        if ls == [f"relies {q[1]} no"]:
+            return True
+        return bool(ls) and re.fullmatch(rf"relies {re.escape(q[1])} ok \S+ \S+", ls[0]) is not None and \
+            all(l.startswith(f"dline {q[1]} ") for l in ls[1:])
     return False
 
-def lean_reader(tmp, copy, env, bw, libs, imports, roots, questions):
+def lean_reader(tmp, copy, env, bw, libs, imports, roots, questions, decls=None):
     """Run the typed reader (rule A2): `lean --run CcReader.lean` of the
     model's toolchain, with the toolchain's own search path only (LEAN_PATH
     unset, its own empty directory, never `lake env`), the model's library
@@ -1668,13 +1944,17 @@ def lean_reader(tmp, copy, env, bw, libs, imports, roots, questions):
     os.makedirs(rd, exist_ok=True)
     with open(os.path.join(rd, "CcReader.lean"), "w", encoding="utf-8") as f:
         f.write(CC_READER_LEAN)
+    # The declarations the lexer reads (format 2: what a closure lists).
+    if decls is not None:
+        with open(os.path.join(rd, "decls.txt"), "w", encoding="utf-8") as f:
+            f.write("".join(d + "\n" for d in decls))
     args = []
     for q in questions:
         args += q + [","]
     renv = {k: v for k, v in env.items() if k not in ("LEAN_PATH", "LEAN_SRC_PATH", "LEAN_SYSROOT")}
     r = run_scratch(sandboxed([lean, "--run", "CcReader.lean", os.path.join(copy, ".lake/build/lib/lean"),
-                               ",".join(libs), ",".join(imports), ",".join(roots), "--"] + args, tmp, renv, bw),
-                    cwd=rd, env=renv)
+                               ",".join(libs), ",".join(imports), ",".join(roots),
+                               "-" if decls is None else "decls.txt", "--"] + args, tmp, renv, bw), cwd=rd, env=renv)
     lines = [l for l in r.stdout.split("\n") if l != ""]
     if r.returncode != 0:
         if len(lines) == 1 and lines[0].startswith("FAIL C-D9 "):
@@ -1753,7 +2033,40 @@ def check_lean(model):
     line("MODEL-CHECK PASS")
     sys.exit(0)
 
-def depth_lean(model, prefix, rows, keys, systems, fails):
+MEMBER_FORMS_2 = ("establishes", "refines", "writes", "performs")
+ABSTRACTIONS_HEADER = ["kind", "id", "component", "source", "object", "witness", "moves", "stands-for"]
+RELIES_HEADER = ["property", "key", "relation", "theorem", "note"]
+
+def tsv_rows(model, name, header):
+    """The rows of a TSV of the model with this exact header, as dicts; []
+    when the file is absent or its header is another (bin/cc-lint.sh fails
+    it: C-D12, C-D14)."""
+    try:
+        lines = open(os.path.join(model, name), encoding="utf-8", errors="replace").read().split("\n")
+    except OSError:
+        return []
+    if not lines or lines[0].split("\t") != header:
+        return []
+    return [dict(zip(header, l.split("\t"))) for l in lines[1:] if l.strip() and len(l.split("\t")) == len(header)]
+
+def format2_lines(rows, model, results, actions, abstr, relies, systems):
+    """The typed lines of depth format 2 (cc7-sl/references/report-format.md,
+    *The typed reader*), from the reader's answers: `result` (not under
+    --systems), `action`, `abstraction`, `relies` (not under --systems)."""
+    out = []
+    if not systems:
+        out += [f"result {k} {v}" for k, v in sorted(results.items())]
+    out += actions
+    def pnum(x):
+        return int(x[1:]) if x[1:].isdigit() else 0
+    for i, rests in sorted(abstr.items(), key=lambda kv: pnum(kv[0])):
+        out.append(f"abstraction {i} ok rests {' '.join(sorted(rests, key=pnum)) or '-'}")
+    if not systems:
+        for (p, key, rel), hx in sorted(relies.items(), key=lambda kv: (pnum(kv[0][0]), kv[0][1])):
+            out.append(f"relies {p} {key} {rel} ok {hx}")
+    return out
+
+def depth_lean(model, prefix, rows, keys, systems, fails, fmt=1):
     """(facts, pairs, tool) of a Lean model; appends to `fails`."""
     if not shutil.which("lake"):
         die("no Lean toolchain: `lake` is not on PATH")
@@ -1788,7 +2101,8 @@ def depth_lean(model, prefix, rows, keys, systems, fails):
         # (--systems: no contract layer, no root file) builds its modules.
         mods = [r for r in roots if os.path.isfile(os.path.join(model, r + ".lean"))]
         if systems or not mods:
-            mods = [r[:-5].replace("/", ".") for r in dl_system_layer(model)
+            # The source files of the layer are the same in every depth format.
+            mods = [r[:-5].replace("/", ".") for r in dl_system_layer(model, 1)
                     if r.endswith(".lean") and r != "Cleanroom.lean"]
         b = run_scratch(sandboxed(["lake", "build", "Cleanroom"] + mods, tmp, env, bw), cwd=copy, env=env)
         if b.returncode != 0:
@@ -1813,19 +2127,65 @@ def depth_lean(model, prefix, rows, keys, systems, fails):
                if r["kind"] == "law" and NAME_OK.fullmatch(r["theorem"])]
         qs += [["pair", r["property"], r["system"], r["theorem"], r["excludes"]] for r in thm_rows
                if r["kind"] == "invariant" and all(NAME_OK.fullmatch(r[k]) for k in ("system", "theorem", "excludes"))]
-        answers, why = lean_reader(tmp, copy, env, bw, libs, ["Cleanroom"] + mods, roots, qs)
+        # Depth format 2 (design/better-formal-model-for-cc-6.md §5.3, §5.4):
+        # the actions of each system, the closures, the assumptions of
+        # ABSTRACTIONS.tsv and the rows of RELIES.tsv, asked of the same run.
+        abst, rel_rows, prop_rows = [], [], []
+        if fmt >= 2:
+            abst = cells_ok([r for r in tsv_rows(model, "ABSTRACTIONS.tsv", ABSTRACTIONS_HEADER) if r["kind"] == "assumption"
+                             and NAME_OK.fullmatch(r["object"])], "ABSTRACTIONS.tsv", "id", r"I[1-9]\d*", "I<n>", fails)
+            rel_rows = [] if systems else cells_ok(cells_ok(
+                [r for r in tsv_rows(model, "RELIES.tsv", RELIES_HEADER)
+                 if r["relation"] in ("implies", "differs") and NAME_OK.fullmatch(r["theorem"])],
+                "RELIES.tsv", "property", r"P[1-9]\d*", "P<n>", fails), "RELIES.tsv", "key", KEY_CELL, "<key>", fails)
+            prop_rows = [r for r in rows if r["grade"] in ("thm", "assumed") and NAME_OK.fullmatch(r["theorem"])]
+            qs += [["action", s] for s in systems_named]
+            qs += [["closure", "stmt", r["theorem"]] for r in prop_rows]
+            qs += [["closure", "decl", s] for s in systems_named]
+            for r in abst:
+                if r["witness"] == "axiom":
+                    qs += [["axioms", r["object"]]]
+                elif NAME_OK.fullmatch(r["witness"]) and NAME_OK.fullmatch(r["moves"]):
+                    qs += [["assumes", r["witness"], r["object"]], ["moves", r["moves"], r["object"]],
+                           ["axioms", r["witness"]], ["axioms", r["moves"]]]
+            for r in rel_rows:
+                qs += [["relies", r["theorem"], r["key"], r["relation"]], ["axioms", r["theorem"]]]
+        decls = None
+        if fmt >= 2:
+            # The declarations the lexer reads: a closure lists these and no
+            # other (§5.3, *Closure*; review 1 of the implementation, finding 4).
+            decls = lexer_decls(model)
+        answers, why = lean_reader(tmp, copy, env, bw, libs, ["Cleanroom"] + mods, roots, qs, decls)
         if why:
             # Rule A1: a model that cannot be loaded, or a replay the kernel
             # refuses, is one FAIL C-D9 and no other line.
             fails.append(why)
             return facts, pairs, tool
         contracts, acts, unknown, axioms, bodiless, closure, uses, pair_ok = [], {}, set(), {}, {}, {}, {}, set()
-        # An answer is read with its question: `pair` and `uses` are keyed by
-        # the question's property, never by a word of the answer (review 2 of
-        # the implementation, nit 5).
+        results, actions, closure_f2, assumes, moves, relies, dlines = {}, [], {}, {}, {}, {}, {}
+        abstr_f2, clos_f2 = {}, {}
+        # An answer is read with its question (review 1 of the
+        # implementation, finding 2): two rows of RELIES.tsv may name one
+        # theorem, two rows of ABSTRACTIONS.tsv one witness.
         for q, a in [(q, a) for q, g in answers for a in g]:
             w = a.split(" ")
-            if w[0] == "contract":
+            if w[0] == "dline" and len(w) > 2:
+                dlines.setdefault(tuple(q[1:4]), []).append(a.split(" ", 2)[2])
+            elif w[0] == "result" and len(w) > 2:
+                results[w[1]] = " ".join(w[2:])
+            elif w[0] == "action" and len(w) == 4:
+                actions.append(a)
+            elif w[0] == "closure":
+                # keyed by its question: `closure stmt <t>` and `closure decl
+                # <s>` may name one constant (review 2 of the implementation, nit 4)
+                closure_f2[tuple(q[:3])] = [] if w[2:] == ["?"] else w[2:]
+            elif w[0] == "assumes" and len(w) == 3:
+                assumes[(q[1], q[2])] = w[2] == "ok"
+            elif w[0] == "moves" and len(w) == 4:
+                moves[(q[1], q[2])] = (w[2], w[3] == "holds")
+            elif w[0] == "relies":
+                relies[tuple(q[1:4])] = w[2:] if len(w) == 5 and w[2] == "ok" else None
+            elif w[0] == "contract":
                 contracts.append(w[1:])
             elif w[0] == "acts":
                 acts[w[1]] = a.split(" ", 2)[2]
@@ -1865,6 +2225,7 @@ def depth_lean(model, prefix, rows, keys, systems, fails):
             typed.append((key, form, comp, sysn, decl))
         typed.sort()
         ideal = idealization_spans(model)
+        homes = idealization_homes(model)
         unproved = set()
         for n in [d for *_, d in typed] + [n for n in names if n not in unknown]:
             bad = [a for a in axioms.get(n, []) if a not in LEAN_AXIOMS and a not in ideal]
@@ -1905,7 +2266,8 @@ def depth_lean(model, prefix, rows, keys, systems, fails):
         # Rule A5 (1): what a person reads in the pairs file comes from a second
         # run that loads the model's extensions; it is copied under a heading
         # and never searched for a line.
-        show = [n for n in names if n not in unknown]
+        show = [n for n in names if n not in unknown] + \
+            [r["theorem"] for r in rel_rows if r["theorem"] not in names and r["theorem"] not in unknown]
         printed = sorted({c for n in show + systems_named for c in closure.get(n, [])} | set(systems_named))
         view = [("type", n, f"#check ({n})") for n in show] + [("print", n, f"#print {n}") for n in printed]
         text_of = {}
@@ -1921,10 +2283,58 @@ def depth_lean(model, prefix, rows, keys, systems, fails):
         facts[:0] = [f"typed {k} {f} {c} {s}" for k, f, c, s, _ in typed]
         facts += [f"pair {p} ok" for p in sorted(pair_ok, key=lambda x: int(x[1:]))]
         facts += [f"law {p} {laws[p]}" for p in sorted(laws, key=lambda x: int(x[1:]))]
+        if fmt >= 2:
+            def allowed_axioms(n):
+                return n in axioms and axioms[n] != ["?"] and \
+                    not [x for x in axioms[n] if x not in LEAN_AXIOMS and x not in ideal]
+            res = {k: results[d] for k, f, c, s, d in typed
+                   if d in results and results[d] not in ("-", "?") and f in MEMBER_FORMS_2 + ("relates",)}
+            # The closure of a property: of the statement of its theorem, and
+            # of its system for an invariant row (§5.3, *Closure*).
+            pclos = {}
+            for r in prop_rows:
+                c_ = set(closure_f2.get(("closure", "stmt", r["theorem"]), []))
+                if r["kind"] == "invariant":
+                    c_ |= set(closure_f2.get(("closure", "decl", r["system"]), [])) | {r["system"]}
+                pclos[r["property"]] = c_
+            abstr = {}
+            for r in abst:
+                o = r["object"]
+                if r["witness"] == "axiom":
+                    # The axiom is the one declaration a span of its own home
+                    # line names, as --model-names resolves it for Rocq (J8, J18).
+                    named = set()
+                    for x in homes.get(r["id"], ()):
+                        cands = [d for d in decls or [] if d == x or d.endswith("." + x)]
+                        if len(cands) == 1:
+                            named.add(cands[0])
+                    if o in named and axioms.get(o) == [o]:
+                        abstr[r["id"]] = [p["property"] for p in prop_rows if o in axioms.get(p["theorem"], [])]
+                    continue
+                mv = moves.get((r["moves"], o))
+                if assumes.get((r["witness"], o)) and mv and mv[1] and allowed_axioms(r["witness"]) \
+                        and allowed_axioms(r["moves"]):
+                    abstr[r["id"]] = [p for p, c_ in pclos.items() if o in c_]
+            rel_ok = {}
+            for r in rel_rows:
+                k3 = (r["theorem"], r["key"], r["relation"])
+                got = relies.get(k3)
+                if not got:
+                    continue
+                module = got[1]
+                if not dl_contract_file(model, module.replace(".", "/") + ".lean") or not allowed_axioms(r["theorem"]):
+                    continue
+                text = "".join(l + "\n" for l in dlines.get(k3, []))
+                rel_ok[(r["property"], r["key"], r["relation"])] = hashlib.sha256(text.encode()).hexdigest()[:12]
+            facts += format2_lines(rows, model, res, actions, abstr, rel_ok, systems)
+            abstr_f2 = abstr
+            clos_f2 = dict(pclos)
+            clos_f2.update({s_: set(closure_f2.get(("closure", "decl", s_), [])) for s_ in systems_named})
         pairs = {"type": {n: text_of.get(("type", n), "") for n in show},
                  "print": {n: text_of.get(("print", n), "") for n in printed},
                  "closure": closure,
-                 "contracts": [(k, f, c, s, acts.get(d, "-")) for k, f, c, s, d in typed]}
+                 "contracts": [(k, f, c, s, acts.get(d, "-")) for k, f, c, s, d in typed],
+                 "abstr": abstr_f2, "relies": rel_rows, "closures": clos_f2}
         return facts, pairs, tool
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1963,6 +2373,17 @@ def pairs_text(prefix, model, rows, pairs):
                     texts.append(pairs["print"][n])
         if texts:
             out += ["```"] + texts + ["```", ""]
+        # Depth format 2: the rows of ABSTRACTIONS.tsv the property rests on
+        # (the `rests` of the typed file) and its rows of RELIES.tsv, each
+        # with the type of its theorem from the second run.
+        rests = [i for i, ps in sorted(pairs.get("abstr", {}).items()) if p in ps]
+        if rests:
+            out += ["Rests on: " + ", ".join(rests) + " (ABSTRACTIONS.tsv)", ""]
+        for rr in pairs.get("relies", []):
+            if rr["property"] == p:
+                out += [f"Row of RELIES.tsv: {rr['key']} {rr['relation']} {rr['theorem']}", ""]
+                if rr["theorem"] in pairs.get("type", {}):
+                    out += ["```", pairs["type"][rr["theorem"]], "```", ""]
     members = {}
     for key, form, comp, sysn, acts in pairs.get("contracts", []):
         if sysn not in ("-", "?"):
@@ -2032,7 +2453,7 @@ def laid_by_session(prefix, sdig):
             best = (int(m.group(1)), laid)
     return best[1] if best else None
 
-def systems_view(model, prefix, tmp):
+def systems_view(model, prefix, tmp, fmt):
     """What --systems reads (review 4, finding 2; review 5, finding 1): the
     files of the system layer, and the project files (`_RocqProject`,
     `lakefile.toml`, `lean-toolchain`, …) with the bytes the system session
@@ -2047,10 +2468,10 @@ def systems_view(model, prefix, tmp):
         out = os.path.join(view, rel)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copyfile(src, out)
-    layer = dl_system_layer(model)
+    layer = dl_system_layer(model, fmt)
     for rel in layer:
         put(rel, os.path.join(model, rel))
-    laid = laid_by_session(prefix, dl_systems_digest(model))
+    laid = laid_by_session(prefix, dl_systems_digest(model, fmt))
     if not laid:
         # No campaign, or a record without `laid-file:` lines (one written
         # before collect kept them): the project files of the model. The
@@ -2069,7 +2490,9 @@ def systems_view(model, prefix, tmp):
     return view
 
 TYPED_FACT = re.compile(
-    r"typed \S+ \S+ \d+ \S+|pair P\d+ ok|law P\d+ (?:trivial|says|foreign)|bodiless \S+(?: \S+)+")
+    r"typed \S+ \S+ \d+ \S+|pair P\d+ ok|law P\d+ (?:trivial|says|foreign)|bodiless \S+(?: \S+)+"
+    r"|result \S+ \S.*|action \S+ \S+ \d+|abstraction I\d+ ok rests (?:-|P\d+(?: P\d+)*)"
+    r"|relies P\d+ \S+ (?:implies|differs) ok [0-9a-f]{12}")
 
 def typed_fact_ok(l):
     """A fact line of the typed file (cc7-sl/references/report-format.md,
@@ -2081,8 +2504,11 @@ def typed_fact_ok(l):
 
 def depth(args):
     systems = args.count("--systems")
-    rest = [a for a in args if a != "--systems"]
-    if systems > 1 or len(rest) != 1 or rest[0].startswith("-"):
+    # --closures: the closures of format 2 on stderr, `closure <P<n> or
+    # system> <names>`, the same in both languages (a test compares them).
+    closures = args.count("--closures")
+    rest = [a for a in args if a not in ("--systems", "--closures")]
+    if systems > 1 or closures > 1 or len(rest) != 1 or rest[0].startswith("-"):
         die(DEPTH_USAGE)
     model = rest[0].rstrip("/")
     if not os.path.isdir(model):
@@ -2099,15 +2525,20 @@ def depth(args):
     pre_sha = hashlib.sha256(open(pre, "rb").read()).hexdigest() if os.path.isfile(pre) else "-"
     if pre_sha == "-":
         fails.append(f"no prelude {dl_prelude(model)}")
-    mdig, sdig = dl_model_digest(model), dl_systems_digest(model)
+    # The depth format of the campaign (the marker at the skill pin): a
+    # format-2 model gets the lines of design/better-formal-model-for-cc-6.md
+    # §5; a format-1 typed file keeps its bytes.
+    fmt = depth_format(prefix)[0]
+    fmt = fmt if isinstance(fmt, int) else 1
+    mdig, sdig = dl_model_digest(model), dl_systems_digest(model, fmt)
     vtmp = scratch_tmp("cc-view.") if systems else None
     try:
         # --systems reads the system layer as the system session laid it.
-        src = systems_view(model, prefix, vtmp) if systems else model
+        src = systems_view(model, prefix, vtmp, fmt) if systems else model
         if dl_language(src) == "rocq":
-            facts, pairs, tool = depth_rocq(src, prefix, rows, keys, systems, fails)
+            facts, pairs, tool = depth_rocq(src, prefix, rows, keys, systems, fails, fmt)
         else:
-            facts, pairs, tool = depth_lean(src, prefix, rows, keys, systems, fails)
+            facts, pairs, tool = depth_lean(src, prefix, rows, keys, systems, fails, fmt)
     except subprocess.TimeoutExpired as e:
         # A scratch process that outlives CC_SCRATCH_TIMEOUT: one line, no fact.
         facts, pairs, tool = [], {}, "unknown"
@@ -2131,12 +2562,15 @@ def depth(args):
         else:
             fails.append(f"the typed output holds a line that is not of its grammar: {l[:120]!r}")
     facts = good
+    if closures:
+        for k, v in sorted((pairs or {}).get("closures", {}).items()):
+            print(f"closure {k} {' '.join(sorted(v)) or '-'}", file=sys.stderr)
     verdict = "FAIL" if fails else "PASS"
     # The reasons are written into the typed file (review 3, finding 1), where
     # the launcher reads them for a continue: stable, so a second run gives
     # the same bytes (no path of the scratch directory, no timing).
     fails = [stable_reason(l) for l in fails]
-    text = "".join(f"{l}\n" for l in ["depth-typed 1", f"model-sha256: {mdig}", f"prelude-sha256: {pre_sha}",
+    text = "".join(f"{l}\n" for l in [f"depth-typed {2 if fmt >= 2 else 1}", f"model-sha256: {mdig}", f"prelude-sha256: {pre_sha}",
                                       f"systems-sha256: {sdig}", f"tool: {tool}"] + facts +
                    [f"FAIL C-D9 {l}" for l in fails] + [f"DEPTH-CHECK {verdict}"])
     repro = f"{prefix}-cc7/repro"
@@ -2233,26 +2667,46 @@ CC_READER_V = r'''(* The closure program of the typed reader (design/better-form
    logical path CcR. It lists the declarations of the model a term names,
    by a walk over Constr.Unsafe.kind, never from printed text. *)
 From Ltac2 Require Import Ltac2.
+From Ltac2 Require Pstring Reference.
 
-Ltac2 rec refs (acc : Std.reference list) (c : constr) : Std.reference list :=
+(* A kernel term shares its subterms and a walk of it is a walk of a tree: a
+   `let` chain of 40 steps is 2^40 nodes. Ltac2 has no table keyed by a term,
+   so each walk and each print of one term stops after [budget] nodes, and
+   each print past [byte_budget] bytes, with the exception CcTooLarge (the
+   probe does not compile: a FAIL C-D9), and a reference is listed once per
+   term (Appendix J, J23). *)
+Ltac2 Type exn ::= [ CcTooLarge ].
+Ltac2 budget () : int := 200000.
+Ltac2 tick (b : int ref) : unit :=
+  Ref.decr b;
+  if Int.lt (Ref.get b) 0 then Control.throw CcTooLarge else ().
+Ltac2 rec ref_mem (r : Std.reference) (l : Std.reference list) : bool :=
+  match l with [] => false | x :: q => if Reference.equal r x then true else ref_mem r q end.
+Ltac2 push (r : Std.reference) (acc : Std.reference list) : Std.reference list :=
+  if ref_mem r acc then acc else r :: acc.
+
+Ltac2 rec refs_in (b : int ref) (acc : Std.reference list) (c : constr) : Std.reference list :=
+  tick b;
+  let go := refs_in b in
   match Constr.Unsafe.kind c with
-  | Constr.Unsafe.Cast a _ b => refs (refs acc a) b
-  | Constr.Unsafe.Prod b t => refs (refs acc (Constr.Binder.type b)) t
-  | Constr.Unsafe.Lambda b t => refs (refs acc (Constr.Binder.type b)) t
-  | Constr.Unsafe.LetIn b v t => refs (refs (refs acc (Constr.Binder.type b)) v) t
-  | Constr.Unsafe.App f args => Array.fold_left refs (refs acc f) args
-  | Constr.Unsafe.Constant k _ => Std.ConstRef k :: acc
-  | Constr.Unsafe.Ind i _ => Std.IndRef i :: acc
-  | Constr.Unsafe.Constructor k _ => Std.ConstructRef k :: acc
-  | Constr.Unsafe.Case _ r _ s brs => let (rt, _) := r in Array.fold_left refs (refs (refs acc rt) s) brs
+  | Constr.Unsafe.Cast a _ t => go (go acc a) t
+  | Constr.Unsafe.Prod x t => go (go acc (Constr.Binder.type x)) t
+  | Constr.Unsafe.Lambda x t => go (go acc (Constr.Binder.type x)) t
+  | Constr.Unsafe.LetIn x v t => go (go (go acc (Constr.Binder.type x)) v) t
+  | Constr.Unsafe.App f args => Array.fold_left go (go acc f) args
+  | Constr.Unsafe.Constant k _ => push (Std.ConstRef k) acc
+  | Constr.Unsafe.Ind i _ => push (Std.IndRef i) acc
+  | Constr.Unsafe.Constructor k _ => push (Std.ConstructRef k) acc
+  | Constr.Unsafe.Case _ r _ s brs => let (rt, _) := r in Array.fold_left go (go (go acc rt) s) brs
   | Constr.Unsafe.Fix _ _ bs ts =>
-      Array.fold_left refs (Array.fold_left (fun a b => refs a (Constr.Binder.type b)) acc bs) ts
+      Array.fold_left go (Array.fold_left (fun a x => go a (Constr.Binder.type x)) acc bs) ts
   | Constr.Unsafe.CoFix _ bs ts =>
-      Array.fold_left refs (Array.fold_left (fun a b => refs a (Constr.Binder.type b)) acc bs) ts
-  | Constr.Unsafe.Proj _ _ c => refs acc c
-  | Constr.Unsafe.Array _ vs d t => Array.fold_left refs (refs (refs acc d) t) vs
+      Array.fold_left go (Array.fold_left (fun a x => go a (Constr.Binder.type x)) acc bs) ts
+  | Constr.Unsafe.Proj p _ c => go (push (Std.IndRef (Proj.ind p)) acc) c
+  | Constr.Unsafe.Array _ vs d t => Array.fold_left go (go (go acc d) t) vs
   | _ => acc
   end.
+Ltac2 refs (acc : Std.reference list) (c : constr) : Std.reference list := refs_in (Ref.ref (budget ())) acc c.
 
 Ltac2 path_eq (a : ident list) (b : ident list) : bool := List.equal Ident.equal a b.
 Ltac2 rec mem (p : ident list) (l : ident list list) : bool :=
@@ -2264,14 +2718,14 @@ Ltac2 rec path_string (p : ident list) : string :=
   | x :: r => String.app (Ident.to_string x) (String.app "." (path_string r))
   end.
 
-(* a reference of the model: under <root>, and not under <root>.Cleanroom *)
+(* a reference of the model: under <root>, and not of the prelude, the module
+   <root>.Cleanroom (a module under it, theories/Cleanroom/X.v, is the model's) *)
 Ltac2 in_model (root : ident) (p : ident list) : bool :=
   match p with
-  | [] => false
-  | a :: q => match q with
-              | [] => false
-              | b :: _ => if Ident.equal a root then Bool.neg (Ident.equal b @Cleanroom) else false
-              end
+  | a :: b :: q =>
+      if Ident.equal a root then Bool.neg (Bool.and (Ident.equal b @Cleanroom) (Int.equal (List.length q) 1))
+      else false
+  | _ => false
   end.
 
 (* the transparent body of a constant, or None: a Qed proof and an opaque constant are never read *)
@@ -2289,6 +2743,126 @@ Ltac2 kind_of (r : Std.reference) : string :=
   | Std.VarRef _ => "var"
   end.
 
+(* Format 2 (design/better-formal-model-for-cc-6.md §5.3, §5.4). The reader's
+   own printer: names and applications, binders by their types, a local by its
+   index; never the pretty printer, so no notation of the model reaches it.
+   It gathers its pieces in a list and joins them once, and each print stops
+   past [byte_budget] bytes (Appendix J, J23). *)
+Ltac2 int_s (n : int) : string := Message.to_string (Message.of_int n).
+Ltac2 cat (l : string list) : string := String.concat "" l.
+Ltac2 byte_budget () : int := 1000000.
+(* a piece of a print, charged to the byte budget [y] *)
+Ltac2 emit (y : int ref) (acc : string list) (s : string) : string list :=
+  Ref.set y (Int.sub (Ref.get y) (String.length s));
+  if Int.lt (Ref.get y) 0 then Control.throw CcTooLarge else s :: acc.
+(* a primitive string, quoted: a character outside the printable ASCII, a
+   quote and a backslash by their code, so no answer holds a line break; in
+   time linear in its length, which the budget is charged before *)
+Ltac2 quote (y : int ref) (acc : string list) (s : string) : string list :=
+  let n := String.length s in
+  (if Int.lt (Ref.get y) (Int.add n 2) then Control.throw CcTooLarge else ());
+  let rec go (i : int) (start : int) (out : string list) :=
+    if Int.equal i n then String.sub s start (Int.sub n start) :: out
+    else
+      let k := Char.to_int (String.get s i) in
+      if Bool.or (Int.lt k 32) (Bool.or (Int.gt k 126) (Bool.or (Int.equal k 34) (Int.equal k 92)))
+      then go (Int.add i 1) (Int.add i 1) (cat ["#"; int_s k; ";"] :: String.sub s start (Int.sub i start) :: out)
+      else go (Int.add i 1) start out in
+  emit y acc (cat ["'"; cat (List.rev (go 0 0 [])); "'"]).
+(* the pieces of [f] of each of [xs], each after [sep] *)
+Ltac2 pieces (e : string list -> string -> string list) (f : string list -> 'a -> string list)
+    (acc : string list) (sep : string) (xs : 'a array) : string list :=
+  Array.fold_left (fun acc x => f (e acc sep) x) acc xs.
+Ltac2 rec pr_in (b : int ref) (y : int ref) (acc : string list) (c : constr) : string list :=
+  tick b;
+  let e := emit y in
+  let pr := pr_in b y in
+  match Constr.Unsafe.kind c with
+  | Constr.Unsafe.Rel n => e (e acc "#") (int_s n)
+  | Constr.Unsafe.Var x => e acc (Ident.to_string x)
+  | Constr.Unsafe.Sort _ =>
+      e acc (if Constr.equal c 'Prop then "Prop" else if Constr.equal c 'Set then "Set" else "Type")
+  | Constr.Unsafe.Cast a _ _ => pr acc a
+  | Constr.Unsafe.Prod x t => e (pr (e (pr (e acc "(") (Constr.Binder.type x)) " -> ") t) ")"
+  | Constr.Unsafe.Lambda x t => e (pr (e (pr (e acc "(fun ") (Constr.Binder.type x)) " => ") t) ")"
+  | Constr.Unsafe.LetIn x v t =>
+      e (pr (e (pr (e (pr (e acc "(let ") (Constr.Binder.type x)) " := ") v) " in ") t) ")"
+  | Constr.Unsafe.App f args => e (pieces e pr (pr (e acc "(") f) " " args) ")"
+  | Constr.Unsafe.Constant k _ => e acc (path_string (Env.path (Std.ConstRef k)))
+  | Constr.Unsafe.Ind i _ => e acc (path_string (Env.path (Std.IndRef i)))
+  | Constr.Unsafe.Constructor k _ => e acc (path_string (Env.path (Std.ConstructRef k)))
+  | Constr.Unsafe.Case _ r _ s brs =>
+      let (rt, _) := r in
+      e (pieces e pr (e (pr (e (pr (e acc "(match ") s) " return ") rt) " with") " ; " brs) ")"
+  | Constr.Unsafe.Fix ks i bs ts =>
+      let acc := pieces e (fun a k => e a (int_s k)) (e (e acc "(fix ") (int_s i)) " " ks in
+      let acc := pieces e (fun a x => pr a (Constr.Binder.type x)) (e acc " :") " " bs in
+      e (pieces e pr (e acc " :=") " " ts) ")"
+  | Constr.Unsafe.CoFix i bs ts =>
+      let acc := pieces e (fun a x => pr a (Constr.Binder.type x)) (e (e (e acc "(cofix ") (int_s i)) " :") " " bs in
+      e (pieces e pr (e acc " :=") " " ts) ")"
+  | Constr.Unsafe.Proj p _ x =>
+      let acc := e (e (e (e acc "(proj ") (path_string (Env.path (Std.IndRef (Proj.ind p))))) " ")
+                   (int_s (Proj.index p)) in
+      e (pr (e acc " ") x) ")"
+  | Constr.Unsafe.Uint63 i => e (e (e acc "(uint63 ") (Message.to_string (Uint63.print i))) ")"
+  | Constr.Unsafe.Float _ => e (e (e acc "(float ") (Message.to_string (Message.of_constr c))) ")"
+  | Constr.Unsafe.String x => e (quote y (e acc "(string ") (Pstring.to_string x)) ")"
+  | Constr.Unsafe.Array _ vs d t => e (pieces e pr (pr (e (pr (e acc "(array ") t) " ") d) " " vs) ")"
+  | _ => e acc "_"
+  end.
+Ltac2 pr (c : constr) : string := cat (List.rev (pr_in (Ref.ref (budget ())) (Ref.ref (byte_budget ())) [] c)).
+
+(* a constant of type Cleanroom.Contract (of the prelude under the model's root) *)
+Ltac2 is_contract (r : Std.reference) : bool :=
+  match r with
+  | Std.ConstRef _ =>
+      match Constr.Unsafe.kind (Constr.type (Env.instantiate r)) with
+      | Constr.Unsafe.Ind i _ =>
+          match List.rev (Env.path (Std.IndRef i)) with
+          | a :: b :: _ => Bool.and (String.equal (Ident.to_string a) "Contract")
+                                    (String.equal (Ident.to_string b) "Cleanroom")
+          | _ => false
+          end
+      | _ => false
+      end
+  | _ => false
+  end.
+
+(* the reading of a contract: its constructor and the arguments that are no
+   proof (its witnesses are left out) *)
+Ltac2 reading (r : Std.reference) : (constr * constr list) option :=
+  match body r with
+  | None => None
+  | Some b =>
+      match Constr.Unsafe.kind b with
+      | Constr.Unsafe.App f args =>
+          Some (f, List.filter (fun a => Bool.neg (Constr.equal (Constr.type (Constr.type a)) 'Prop))
+                               (Array.to_list args))
+      | _ => Some (b, [])
+      end
+  end.
+
+(* what a declaration names: its type; the reading of a contract, the body of
+   a constant that unfolds, the constructors of an inductive type *)
+Ltac2 next_of (r : Std.reference) : Std.reference list :=
+  let more := refs [] (Constr.type (Env.instantiate r)) in
+  match r with
+  | Std.ConstRef _ =>
+      match is_contract r with
+      | true => match reading r with Some (_, args) => List.fold_left refs more args | None => more end
+      | false => match body r with Some b => refs more b | None => more end
+      end
+  | Std.IndRef i =>
+      let d := Ind.data i in
+      let n := Ind.nconstructors d in
+      let rec go (k : int) (acc : Std.reference list) :=
+        if Int.equal k n then acc
+        else go (Int.add k 1) (Std.ConstructRef (Ind.get_constructor d k) :: acc) in
+      go 0 more
+  | _ => more
+  end.
+
 Ltac2 rec walk (root : ident) (seen : ident list list) (out : (ident list * string) list)
     (todo : Std.reference list) : (ident list * string) list :=
   match todo with
@@ -2296,23 +2870,7 @@ Ltac2 rec walk (root : ident) (seen : ident list list) (out : (ident list * stri
   | r :: rest =>
     let p := Env.path r in
     if Bool.or (mem p seen) (Bool.neg (in_model root p)) then walk root seen out rest
-    else
-      let seen := p :: seen in
-      let ty := Constr.type (Env.instantiate r) in
-      let more := refs [] ty in
-      let more :=
-        match r with
-        | Std.ConstRef _ => match body r with Some b => refs more b | None => more end
-        | Std.IndRef i =>
-            let d := Ind.data i in
-            let n := Ind.nconstructors d in
-            let rec go (k : int) (acc : Std.reference list) :=
-              if Int.equal k n then acc
-              else go (Int.add k 1) (Std.ConstructRef (Ind.get_constructor d k) :: acc) in
-            go 0 more
-        | _ => more
-        end in
-      walk root seen ((p, kind_of r) :: out) (List.append more rest)
+    else walk root (p :: seen) ((p, kind_of r) :: out) (List.append (next_of r) rest)
   end.
 
 Ltac2 rec show (l : (ident list * string) list) : unit :=
@@ -2340,7 +2898,130 @@ Ltac2 closure_of (tok : string) (stmt : bool) (p : ident list) : unit :=
       Message.print (Message.of_string (String.app tok " end"))
   end.
 Ltac2 statement (tok : string) (p : ident list) : unit := closure_of tok true p.
+
+(* format 2, the pairs file: the constants of the model a declaration names,
+   and those these name (depth 2), never read from printed text *)
+Ltac2 near (tok : string) (p : ident list) : unit :=
+  match Env.get p with
+  | None => Message.print (Message.of_string (String.app tok (String.app " near ? " (path_string p))))
+  | Some r =>
+      let root := List.hd p in
+      let keep l := List.filter (fun x => in_model root (Env.path x)) l in
+      let d1 := keep (next_of r) in
+      let d2 := List.concat (List.map (fun x => keep (next_of x)) d1) in
+      let rec emit (seen : ident list list) (l : Std.reference list) :=
+        match l with
+        | [] => ()
+        | x :: rest =>
+            let q := Env.path x in
+            if Bool.or (mem q seen) (path_eq q p) then emit seen rest
+            else (Message.print (Message.of_string (cat ["  "; path_string q; ":"; kind_of x])); emit (q :: seen) rest)
+        end in
+      Message.print (Message.of_string (String.app tok (String.app " near " (path_string p))));
+      emit [] (List.append d1 d2);
+      Message.print (Message.of_string (String.app tok " end"))
+  end.
 Ltac2 declaration (tok : string) (p : ident list) : unit := closure_of tok false p.
+
+Ltac2 say (tok : string) (l : string list) : unit := Message.print (Message.of_string (cat (tok :: " " :: l))).
+
+Ltac2 reading_string (r : Std.reference) : string :=
+  match reading r with
+  | Some (f, args) => cat (pr f :: List.map (fun a => String.app " " (pr a)) args)
+  | None => "?"
+  end.
+
+(* the reading of a contract, one line per argument that is no proof *)
+Ltac2 contract_reading (tok : string) (p : ident list) : unit :=
+  match Env.get p with
+  | None => say tok ["reading ?"]
+  | Some r =>
+      match reading r with
+      | None => say tok ["reading ?"]
+      | Some (f, args) =>
+          say tok ["reading "; pr f];
+          List.iter (fun a => say tok ["rarg "; pr a]) args
+      end
+  end;
+  say tok ["end"].
+
+(* the constructors of the action type of a system, with their arity, or - - *)
+Ltac2 actions (tok : string) (act : ident list) (sys : ident list) : unit :=
+  match Env.get act, Env.get sys with
+  | Some a, Some s =>
+      let root := List.hd sys in
+      let c := Std.eval_hnf (Constr.Unsafe.make (Constr.Unsafe.App (Env.instantiate a) (Array.make 1 (Env.instantiate s)))) in
+      (match Constr.Unsafe.kind c with
+       | Constr.Unsafe.Ind i _ =>
+           if in_model root (Env.path (Std.IndRef i)) then
+             let d := Ind.data i in
+             let n := Ind.nconstructors d in
+             let rec arity (t : constr) (k : int) :=
+               match Constr.Unsafe.kind t with
+               | Constr.Unsafe.Prod _ b => arity b (Int.add k 1)
+               | _ => k
+               end in
+             let rec go (k : int) :=
+               if Int.equal k n then ()
+               else
+                 let ctor := Std.ConstructRef (Ind.get_constructor d k) in
+                 say tok ["action "; path_string (Env.path ctor); " ";
+                          int_s (Int.sub (arity (Constr.type (Env.instantiate ctor)) 0) (Ind.nparams d))];
+                 go (Int.add k 1) in
+             go 0
+           else say tok ["action - -"]
+       | _ => say tok ["action - -"]
+       end)
+  | _, _ => say tok ["action ?"]
+  end;
+  say tok ["end"].
+
+(* one line of the digest of a declaration, by the printer above *)
+Ltac2 describe (tok : string) (p : ident list) : unit :=
+  match Env.get p with
+  | None => ()
+  | Some r =>
+      let ty := Constr.type (Env.instantiate r) in
+      match r with
+      | Std.ConstRef _ =>
+          match is_contract r with
+          | true => say tok ["dN "; path_string p; " := "; reading_string r]
+          | false =>
+              match body r with
+              | Some b => say tok ["dN "; path_string p; " : "; pr ty; " := "; pr b]
+              | None => say tok ["dN "; path_string p; " : "; pr ty]
+              end
+          end
+      | Std.IndRef i =>
+          say tok ["dN "; path_string p; " : "; pr ty];
+          let d := Ind.data i in
+          let n := Ind.nconstructors d in
+          let rec go (k : int) :=
+            if Int.equal k n then ()
+            else
+              let ctor := Std.ConstructRef (Ind.get_constructor d k) in
+              say tok ["dN "; path_string p; " | "; path_string (Env.path ctor); " : ";
+                       pr (Constr.type (Env.instantiate ctor))];
+              go (Int.add k 1) in
+          go 0
+      | _ => ()
+      end
+  end.
+
+(* the digest lines of a row of RELIES.tsv: the type of the theorem, the
+   reading of the contract, and the declarations of their closures *)
+Ltac2 digest (tok : string) (thm : ident list) (decl : ident list) : unit :=
+  match Env.get thm, Env.get decl with
+  | Some t, Some d =>
+      let root := List.hd decl in
+      let ty := Constr.type (Env.instantiate t) in
+      say tok ["dT "; pr ty];
+      say tok ["dR "; reading_string d];
+      let l := walk root [] [] (List.append (refs [] ty) [d]) in
+      List.iter (fun (q, k) => match String.equal k "ctor" with true => () | false => describe tok q end) l
+  | _, _ => say tok ["d ?"]
+  end;
+  say tok ["end"].
 '''
 
 ROCQ_FORMS = ("establishes", "refines", "writes", "functional", "codes", "opaque", "relates", "performs")
@@ -2389,13 +3070,14 @@ def rocq_contract_terms(text):
             out[m.group(1)] = None
     return out
 
-def read_pa_depth(text, allowed):
+def read_pa_depth(text, allowed, every=False):
     """(axioms, why) of one `Print Assumptions` answer file (rule A2, the Rocq
     strict shapes): exactly `Closed under the global context`, or `Axioms:`
     followed by lines `<full name> : <type>` and their continuation lines
     (indented by two spaces). Any other line is a failure: `… is assumed to
     be guarded.`, `… is assumed to be positive.`, `… relies on an unsafe
-    hierarchy.`, `used in … to prove`. `allowed` judges a full name."""
+    hierarchy.`, `used in … to prove`. `allowed` judges a full name; with
+    `every`, the axioms are all the names listed, allowed or not."""
     if text == "Closed under the global context\n":
         return [], None
     lines = text.split("\n")
@@ -2412,9 +3094,89 @@ def read_pa_depth(text, allowed):
             return [], f"an output of Print Assumptions that is not known: {l[:120]!r}"
     if not names:
         return [], "an Axioms: list with no name"
-    return [n for n in names if not allowed(n)], None
+    return names if every else [n for n in names if not allowed(n)], None
 
-def depth_rocq(model, prefix, rows, keys, systems, fails):
+def rocq_format2(f2, tok, typed, abst, rel_rows, prop_rows, systems_named, model, root, systems, idealized,
+                 axioms_of, listed):
+    """(lines, abstractions, closures) of depth format 2 of a Rocq model, from
+    the answers of the probe (kernel-checked terms, Print Assumptions, the
+    Ltac2 program). `idealized(o, I<n>)` says whether a full name is an
+    axiom a span of the home line I<n> of IDEALIZATIONS.md names;
+    `axioms_of` gives every axiom of the `Print Assumptions` answer of a
+    theorem (or None); `listed`, the declarations the lexer reads: a
+    closure lists these and no other, as in Lean (Appendix J, J17)."""
+    def closure(kind, ref):
+        return {l.strip().split(":")[0] for l in f2.get((kind, ref)) or [] if l.startswith("  ")} & listed
+    def ok_pa(kind, ref):
+        return f2.get((kind, ref)) == []
+    results = {}
+    for k, form, c, s, d in typed:
+        ls = f2.get(("f2read", k)) or []
+        args = [l[len(tok) + 6:] for l in ls if l.startswith(f"{tok} rarg ")]
+        def res(i):
+            if i >= len(args):
+                return None
+            v = args[i].lstrip("(").split(" ")[0].split(".")[-1]
+            return {"r_void": "void", "r_among": "among", "r_unbounded": "unbounded"}.get(v)
+        def top(s):
+            # An application is printed in parentheses; the top one is
+            # written without them, as the Lean printer does.
+            if not (s.startswith("(") and s.endswith(")")):
+                return s
+            d = 0
+            for i_, ch in enumerate(s):
+                d += {"(": 1, ")": -1}.get(ch, 0)
+                if d == 0 and i_ < len(s) - 1:
+                    return s
+            return s[1:-1]
+        def typ(i, j):
+            return f"typed {top(args[i])} | {top(args[j])}" if j < len(args) else None
+        v = {"establishes": lambda: res(3), "writes": lambda: res(3), "refines": lambda: res(4),
+             "relates": lambda: typ(2, 3), "performs": lambda: typ(3, 4)}.get(form, lambda: None)()
+        if v:
+            results[k] = v
+    actions = []
+    for S in systems_named:
+        for l in f2.get(("f2act", S)) or []:
+            w = l.split(" ")
+            if len(w) == 4 and w[1] == "action":
+                actions.append(f"action {S} {w[2]} {w[3]}")
+    pclos = {}
+    for r in prop_rows:
+        c_ = closure("f2stmt", r["theorem"])
+        if r["kind"] == "invariant":
+            c_ |= closure("f2decl", r["system"]) | {r["system"]}
+        pclos[r["property"]] = c_
+    abstr = {}
+    for r in abst:
+        o = r["object"]
+        if r["witness"] == "axiom":
+            # The gate's confirmation, as in Lean: the axiom is an
+            # idealization and rests on no other axiom; its properties are
+            # those whose theorem lists it among its axioms (§5.3 item 3;
+            # review 1 of the implementation, finding 3).
+            if f2.get(("f2axiom", r["id"])) == [o] and idealized(o, r["id"]):
+                abstr[r["id"]] = [p["property"] for p in prop_rows if o in (axioms_of(p["theorem"]) or [])]
+            continue
+        mv = [ref for (kind, ref) in f2 if kind == "f2moves" and ref[0] == r["id"]]
+        if ok_pa("f2assumes", r["id"]) and mv and ok_pa("f2moves", mv[0]) and o in closure("f2decl", mv[0][1]):
+            abstr[r["id"]] = [p for p, c_ in pclos.items() if o in c_]
+    rel_ok = {}
+    for r in rel_rows:
+        k3 = (r["property"], r["key"], r["relation"])
+        rel = "theories/" + "/".join(r["theorem"].split(".")[1:-1]) + ".v"
+        if not ok_pa("f2relies", k3) or not dl_contract_file(model, rel) or not r["theorem"].startswith(root + "."):
+            continue
+        body = [l[len(tok) + 1:] for l in f2.get(("f2digest", k3)) or []]
+        if len(body) < 2 or not body[0].startswith("dT ") or not body[1].startswith("dR "):
+            continue
+        text = "".join(l + "\n" for l in body[:2] + sorted(set(body[2:])))
+        rel_ok[k3] = hashlib.sha256(text.encode()).hexdigest()[:12]
+    clos = dict(pclos)
+    clos.update({S: closure("f2decl", S) for S in systems_named})
+    return format2_lines([], model, results, actions, abstr, rel_ok, systems), abstr, clos
+
+def depth_rocq(model, prefix, rows, keys, systems, fails, fmt=1):
     """(facts, pairs, tool) of a Rocq model (design/better-formal-model-for-cc-6.md
     §3, rules A1 to A5); appends to `fails`. Only the output forms of Rocq 9.2
     named here are read; anything else fails."""
@@ -2455,11 +3217,16 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
         # The idealizations, by the full name of the one declaration each
         # names (bin/cc-lint.sh --model-names), and the logical axioms.
         names_ = subprocess.run([LINT, "--model-names", model], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-        ideal = {}
+        ideal, ideal_span = {}, {}
         for l in names_.stdout.split("\n"):
             w = l.split()
             if len(w) == 5 and w[0] == "ideal":
                 ideal[w[1]] = w[2]
+                ideal_span.setdefault(w[3], set()).add(w[1])
+        homes = idealization_homes(model)
+        # The declarations the lexer reads (format 2: what a closure lists,
+        # as in Lean; Appendix J, J17).
+        listed = set(lexer_decls(model)) if fmt >= 2 else set()
         def allowed(n):
             return (ideal.get(n) in ASSUMPTION) or n in LOGICAL
         # Rule A3: the kernel is asked again, every module, before any probe.
@@ -2560,6 +3327,87 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
                     f"{r['excludes']}).\n", "Print Assumptions @@.")
         for n in [d for *_, d in typed] + names:
             add("axioms", n, f"Definition @@ := @{n}.\n", "Print Assumptions @@.")
+        # Depth format 2 (design/better-formal-model-for-cc-6.md §5.3, §5.4).
+        # A soft pass first (DepthSoft.v, tactics, marks on stdout) says which
+        # checks hold; only those become terms of the probe, which the kernel
+        # checks, so a check that does not hold is a missing line, never a
+        # probe that does not compile. Every typed line comes from the probe.
+        abst, rel_rows, prop_rows, key_decl = [], [], [], {k: d for k, f, c, s, d in typed}
+        if fmt >= 2:
+            abst = cells_ok([r for r in tsv_rows(model, "ABSTRACTIONS.tsv", ABSTRACTIONS_HEADER) if r["kind"] == "assumption"
+                             and NAME_OK.fullmatch(r["object"])], "ABSTRACTIONS.tsv", "id", r"I[1-9]\d*", "I<n>", fails)
+            rel_rows = [] if systems else [r for r in cells_ok(cells_ok(
+                [r for r in tsv_rows(model, "RELIES.tsv", RELIES_HEADER)
+                 if r["relation"] in ("implies", "differs") and NAME_OK.fullmatch(r["theorem"])],
+                "RELIES.tsv", "property", r"P[1-9]\d*", "P<n>", fails), "RELIES.tsv", "key", KEY_CELL, "<key>", fails)
+                if r["key"] in key_decl]
+            prop_rows = [r for r in rows if r["grade"] in ("thm", "assumed") and NAME_OK.fullmatch(r["theorem"])]
+            all_systems = sorted(f"{m_}.{n}" for n, ms in sys_defs.items() for m_ in ms)
+            soft = [f"From Stdlib Require Import String.\nRequire {' '.join(mods)}.\n"]
+            # A check is marked by its number: no cell of a row is written
+            # into a string of the file (review 2 of the implementation, nit 5).
+            soft_ids = {}
+            def soft_check(k, goal, tac):
+                i = soft_ids.setdefault(k, f"s{len(soft_ids)}")
+                soft.append(f"Goal True. idtac \"{MARK}{i}\". Abort.\n"
+                            f"Goal True. tryif (assert ({goal}) by ({tac})) then idtac \"OK\" else idtac \"NO\". Abort.\n")
+            def what(rel):
+                return "Implies" if rel == "implies" else "Differs"
+            for r in abst:
+                if r["witness"] != "axiom" and NAME_OK.fullmatch(r["witness"]) and NAME_OK.fullmatch(r["moves"]):
+                    soft_check(f"assumes {r['id']}", f"@{CR}.Assumes _ {r['object']}", f"exact {r['witness']}")
+                    for S in all_systems:
+                        soft_check(f"moves {r['id']} {S}", f"exists a, {CR}.Moves {S} a", f"eexists; exact {r['moves']}")
+                        soft_check(f"live {r['id']} {S}", f"{CR}.Live {S}", f"exact {r['moves']}")
+            for r in rel_rows:
+                soft_check(f"relies {r['property']} {r['key']}", f"exists Q, {CR}.{what(r['relation'])} {key_decl[r['key']]} Q",
+                    f"eexists; exact {r['theorem']}")
+            with open(os.path.join(tmp, "DepthSoft.v"), "w", encoding="utf-8") as f:
+                f.write("".join(soft))
+            rs = rocq_run([rocq, "compile", "-Q", os.path.join(copy, "theories"), root, "DepthSoft.v"], tmp)
+            sb = rocq_blocks(rs.stdout) if rs.returncode == 0 else {}
+            if rs.returncode != 0:
+                fails.append(f"the soft pass of format 2 does not compile: {tail(rs.stdout + rs.stderr, 3)}")
+            holds = {k for k, i in soft_ids.items() if sb.get(i, "").strip() == "OK"}
+            def lpath(n):
+                return "[" + "; ".join("@" + x for x in n.split(".")) + "]"
+            for r in abst:
+                o = r["object"]
+                if r["witness"] == "axiom":
+                    add("f2axiom", r["id"], f"Definition @@ := @{o}.\n", "Print Assumptions @@.")
+                    continue
+                if f"assumes {r['id']}" in holds:
+                    add("f2assumes", r["id"], f"Definition @@ : @{CR}.Assumes _ {o} := {r['witness']}.\n",
+                        "Print Assumptions @@.")
+                for S in all_systems:
+                    if f"moves {r['id']} {S}" in holds:
+                        add("f2moves", (r["id"], S), f"Definition @@ : @ex ({CR}.Action {S} -> Prop) "
+                            f"(fun a => {CR}.Moves {S} a) := @ex_intro _ _ _ {r['moves']}.\n", "Print Assumptions @@.")
+                        break
+                    if f"live {r['id']} {S}" in holds:
+                        add("f2moves", (r["id"], S), f"Definition @@ : {CR}.Live {S} := {r['moves']}.\n",
+                            "Print Assumptions @@.")
+                        break
+            for S in sorted(set(systems_named) | set(all_systems)):
+                add("f2decl", S, "", f'Ltac2 Eval CcR.CcReader.declaration "{tok}" {lpath(S)}.')
+            for S in systems_named:
+                add("f2act", S, "", f'Ltac2 Eval CcR.CcReader.actions "{tok}" {lpath(CR + ".Action")} {lpath(S)}.')
+            for r in prop_rows:
+                add("f2stmt", r["theorem"], "", f'Ltac2 Eval CcR.CcReader.statement "{tok}" {lpath(r["theorem"])}.')
+            # The pairs file: the names printed come from the program, never
+            # from the text Rocq prints (review 2 of the implementation, nit 9).
+            for n in names + sorted(systems_named):
+                add("f2near", n, "", f'Ltac2 Eval CcR.CcReader.near "{tok}" {lpath(n)}.')
+            for k, f, c, s, d in typed:
+                add("f2read", k, "", f'Ltac2 Eval CcR.CcReader.contract_reading "{tok}" {lpath(d)}.')
+            for r in rel_rows:
+                k3 = (r["property"], r["key"], r["relation"])
+                if f"relies {r['property']} {r['key']}" in holds:
+                    d = key_decl[r["key"]]
+                    add("f2relies", k3, f"Definition @@ : @ex ({CR}.contract_in {d} -> {CR}.contract_out {d} -> Prop) "
+                        f"(fun Q => {CR}.{what(r['relation'])} {d} Q) := @ex_intro _ _ _ {r['theorem']}.\n",
+                        "Print Assumptions @@.")
+                    add("f2digest", k3, "", f'Ltac2 Eval CcR.CcReader.digest "{tok}" {lpath(r["theorem"])} {lpath(d)}.')
         law_rows = [r for r in thm_rows if r["kind"] == "law" and NAME_OK.fullmatch(r["theorem"])]
         for r in law_rows:
             add("uses", r["property"], "", f'Ltac2 Eval CcR.CcReader.statement "{tok}" '
@@ -2572,7 +3420,11 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
             ln = rocq_error_line(r.stdout + r.stderr)
             near = min((k for k in where if ln is not None and k >= ln), default=None)
             kind, ref = where.get(near, ("probe", "the probe file"))
-            if kind == "pair":
+            if "CcTooLarge" in r.stdout + r.stderr:
+                # The reader's walk or printer stopped (Appendix J, J23).
+                fails.append(f"{ref}: a term too large to print (a walk or a print of more than 200000 nodes, "
+                             "or a print of more than 1000000 bytes)")
+            elif kind == "pair":
                 fails.append(f"{ref}: the pair check fails (the theorem is not an invariant of its row's "
                              f"system, or the excludes theorem is not about its predicate): {tail(r.stderr, 2)}")
             elif kind == "typed":
@@ -2596,7 +3448,30 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
                 raise ScratchOutput(f"the answer files of the probe ({os.path.basename(p)})", b[:200])
             return b.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
         pair_ok, unproved, uses = set(), set(), {}
+        f2, axioms_all = {}, {}
+        def ltac2_lines(got):
+            ls = [l for l in got.split("\n") if l != ""]
+            if ls and ls[-1] in ("- : Ltac2.Init.unit = ()", "- : Init.unit = ()"):
+                ls.pop()
+            return ls
         for kind, ref, i in asks:
+            if kind.startswith("f2"):
+                got = answer(i)
+                if got is None:
+                    fails.append(f"{ref}: no answer file for the {kind[2:]} probe")
+                    continue
+                if kind in ("f2assumes", "f2moves", "f2relies", "f2axiom"):
+                    # An axiom witness: every axiom its answer lists.
+                    bad, why = read_pa_depth(got, allowed, every=kind == "f2axiom")
+                    f2[(kind, ref)] = None if why else bad
+                else:
+                    ls = ltac2_lines(got)
+                    if not ls or ls[-1] != f"{tok} end" or not all(l.startswith(tok + " ") or l.startswith("  ")
+                                                                   for l in ls):
+                        fails.append(f"{ref}: an output of the reader's program that is not known: {tail(got, 2)!r}")
+                        continue
+                    f2[(kind, ref)] = ls[:-1]
+                continue
             got = answer(i) if kind in ("search", "pair", "axioms", "uses") else ""
             if got is None:
                 fails.append(f"{ref}: no answer file for the {kind} probe")
@@ -2615,6 +3490,8 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
                                      "`Definition <name> : Contract := …`: the lexer does not read it")
             elif kind in ("pair", "axioms"):
                 bad, why = read_pa_depth(got, allowed)
+                if kind == "axioms" and not why:
+                    axioms_all[ref] = read_pa_depth(got, allowed, every=True)[0]
                 if why:
                     fails.append(f"{ref}: {why}")
                     unproved.add(ref)
@@ -2676,6 +3553,15 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
         facts[:0] = [f"typed {k} {f} {c} {s}" for k, f, c, s, _ in typed]
         facts += [f"pair {p} ok" for p in sorted(pair_ok, key=lambda x: int(x[1:]))]
         facts += [f"law {p} {laws[p]}" for p in sorted(laws, key=lambda x: int(x[1:]))]
+        abstr_f2, clos_f2 = {}, {}
+        if fmt >= 2:
+            # An axiom witness: an assumption that a span of its own home line
+            # resolves to (J8, J18).
+            more, abstr_f2, clos_f2 = rocq_format2(
+                f2, tok, typed, abst, rel_rows, prop_rows, systems_named, model, root, systems,
+                lambda o, i: ideal.get(o) in ASSUMPTION and any(o in ideal_span.get(x, ()) for x in homes.get(i, ())),
+                axioms_all.get, listed)
+            facts += more
         # Rule A5 (1): what a person reads in the pairs file comes from a second
         # run (Check, Print after the Require), copied under a heading and
         # never searched for a line. The constants of the model a statement or
@@ -2703,7 +3589,8 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
                 return {}
             b3 = rocq_blocks(r3.stdout)
             return {n: b3.get(f"{kind} {n}", "") for n in todo}
-        checks = print_pass(names, "0", "check")
+        rel_thms = [r["theorem"] for r in rel_rows if r["theorem"] not in names]
+        checks = print_pass(names + rel_thms, "0", "check")
         prints = print_pass(systems_named, "S")
         closure = {}
         roots_ = {n: checks.get(n, "") for n in names}
@@ -2718,22 +3605,33 @@ def depth_rocq(model, prefix, rows, keys, systems, fails):
                 seen_.add(last)
                 out.append(x)
             return out
-        first = {n: named(t, n) for n, t in roots_.items()}
-        lvl1 = sorted({x for v in first.values() for x in v} - set(prints))
-        prints.update(print_pass(lvl1, "1"))
-        second = {x: named(prints.get(x, ""), x) for x in lvl1}
-        lvl2 = sorted({x for v in second.values() for x in v} - set(prints))
-        prints.update(print_pass(lvl2, "2"))
-        for n, v in first.items():
-            closure[n] = list(dict.fromkeys(v + [y for x in v for y in second.get(x, []) + first.get(x, [])]))
+        if fmt >= 2:
+            # The names, to depth 2, from the program (CcReader.near), the
+            # declarations the lexer reads among them.
+            for n in roots_:
+                got = [l.strip().rsplit(":", 1) for l in f2.get(("f2near", n)) or [] if l.startswith("  ")]
+                closure[n] = sorted({q for q, k in got if q in listed and k != "ctor" and q != n
+                                     and q.split(".")[-1] not in proofs})
+            lvl1 = sorted({x for v in closure.values() for x in v} - set(prints))
+            prints.update(print_pass(lvl1, "1"))
+        else:
+            first = {n: named(t, n) for n, t in roots_.items()}
+            lvl1 = sorted({x for v in first.values() for x in v} - set(prints))
+            prints.update(print_pass(lvl1, "1"))
+            second = {x: named(prints.get(x, ""), x) for x in lvl1}
+            lvl2 = sorted({x for v in second.values() for x in v} - set(prints))
+            prints.update(print_pass(lvl2, "2"))
+            for n, v in first.items():
+                closure[n] = list(dict.fromkeys(v + [y for x in v for y in second.get(x, []) + first.get(x, [])]))
         acts = {}
         for rel in files:
             if dl_contract_file(model, rel):
                 acts.update(rocq_action_sets(open(os.path.join(model, rel), encoding="utf-8").read(), module(rel)))
-        pairs = {"type": {n: checks.get(n, "") for n in names},
+        pairs = {"type": {n: checks.get(n, "") for n in names + rel_thms},
                  "print": prints,
                  "closure": closure,
-                 "contracts": [(k, f, c, s, acts.get(d, "-")) for k, f, c, s, d in typed]}
+                 "contracts": [(k, f, c, s, acts.get(d, "-")) for k, f, c, s, d in typed],
+                 "abstr": abstr_f2, "relies": rel_rows, "closures": clos_f2}
         return facts, pairs, tool
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
