@@ -530,7 +530,7 @@ exit 0
                 self.assertEqual(len(re.findall(r"(?m)^\s+channel:\s*latest/edge\s*(#.*)?$",
                                                 text)), 3)
                 self.assertRegex(text, r"(?m)^name: autowp$")
-                self.assertRegex(text, r"(?m)^base: ubuntu@24\.04\b")
+                self.assertRegex(text, r"(?m)^base: ubuntu@26\.04\b")
                 self.assertRegex((ws / "autowp-packages/sdk.yaml").read_text(),
                                  r"(?m)^name: autowp-packages$")
                 for p in all_files(ws):

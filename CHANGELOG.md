@@ -182,6 +182,12 @@ under that version.
 
 ### Changed
 
+- The default Workshop base of a generated project is `ubuntu@26.04`
+  (`.workshop/autowp.yaml`, C and Rust; `ubuntu@24.04` still works, the
+  SDKs are built for both), and so is `preflight.sh`'s hint for a
+  definition with no `base:` line. The lint and end-to-end CI jobs move to
+  `ubuntu-26.04` with it. A project generated before keeps its base.
+
 - `bin/cc-actor.sh`, the cleanroom barrier and the reference
   (`design/2026-12-17-2-fix.md`): a code-blind role's **effective input
   window is the upstream provider's**, not the model's `models.dev` catalog
@@ -229,8 +235,8 @@ under that version.
   (`bin/cc-actor.sh` holds them with `no-fresh-context`) and that they need
   `claude`, `opencode` or `copilot`.
 - CI: the level-1 job runs on `ubuntu-24.04` and `ubuntu-26.04`, each with
-  Python 3.10 and 3.12 (four jobs); the lint and end-to-end jobs stay on
-  `ubuntu-24.04`, the release of the default Workshop base.
+  Python 3.10 and 3.12 (four jobs); the lint and end-to-end jobs run on
+  the release of the default Workshop base, now `ubuntu-26.04`.
 - `auto-wp.py --driver cc`: the warning that CC corpus documents are missing
   is printed between two lines of 78 asterisks, in orange when stderr is a
   terminal and `NO_COLOR` is unset, with the import command on a line of its
