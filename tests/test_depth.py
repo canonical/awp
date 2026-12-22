@@ -2293,6 +2293,115 @@ def reader_namespace(*names, consts=(), classes=()):
     return ns
 
 
+class TestProbeAnswerBound(unittest.TestCase):
+    """The AppArmor campaign, cycle 95: a Rocq model of ~400 contracts and
+    398 RELIES.tsv rows printed more than SCRATCH_OUTPUT bytes of digests in
+    all, one under the bound each, and the run failed C-D9 with no typed
+    line. One answer file is bounded, and the answers the reader keeps; a
+    digest is reduced to its 12 hex at once and not kept (Appendix J, J23)."""
+
+    def ns(self, bound=1000):
+        ns = reader_namespace("probe_answer", "rocq_digest", consts=("SCRATCH_OUTPUT",), classes=("ScratchOutput",))
+        ns["hashlib"] = hashlib
+        ns["SCRATCH_OUTPUT"] = bound
+        return ns
+
+    def answers(self, sizes):
+        d = Path(tempfile.mkdtemp(prefix="cc-answers."))
+        self.addCleanup(shutil.rmtree, d)
+        for i, n in enumerate(sizes):
+            (d / f"cc-t-{i}.out").write_bytes(b"a" * n)
+        return str(d)
+
+    def test_digests_are_not_kept(self):
+        ns = self.ns()
+        d = self.answers([600] * 10)
+        kept = [0]
+        # 6000 bytes of digests, 600 each: none past the bound.
+        self.assertEqual([len(ns["probe_answer"](d, "t", i, kept, keep=False)) for i in range(10)], [600] * 10)
+        self.assertEqual(kept, [0])
+        self.assertIsNone(ns["probe_answer"](d, "t", 10, kept))
+
+    def test_what_is_kept_is_bounded_in_all(self):
+        ns = self.ns()
+        d = self.answers([400, 400, 400])
+        kept = [0]
+        ns["probe_answer"](d, "t", 0, kept)
+        ns["probe_answer"](d, "t", 1, kept)
+        with self.assertRaises(ns["ScratchOutput"]) as e:
+            ns["probe_answer"](d, "t", 2, kept)
+        # The reason says it is a sum, and the size of the answer it stopped
+        # at: no reader takes the last answer for one too large.
+        self.assertTrue(str(e.exception).startswith(
+            "the answers of the probe that the reader keeps hold more than 1000 bytes in all at cc-t-2.out, "
+            "an answer of 400 bytes (a digest is not kept) (its first bytes: b'aaaa"), str(e.exception))
+
+    def test_one_file_is_bounded(self):
+        ns = self.ns()
+        d = self.answers([1001])
+        for keep in (True, False):
+            with self.subTest(keep=keep), self.assertRaises(ns["ScratchOutput"]) as e:
+                ns["probe_answer"](d, "t", 0, [0], keep)
+            self.assertTrue(str(e.exception).startswith(
+                "a scratch process wrote more than 1000 bytes to the answer file cc-t-0.out of the probe"),
+                str(e.exception))
+
+    def test_digest_of_an_answer(self):
+        """The digest is the one the reader made before: the type, the
+        reading, the closure sorted and each once."""
+        dig = self.ns()["rocq_digest"]
+        ls = ["tk dT (T x)", "tk dR r", "tk dN b : B", "tk dN a : A", "tk dN b : B"]
+        text = "dT (T x)\ndR r\ndN a : A\ndN b : B\n"
+        self.assertEqual(dig(ls, "tk"), hashlib.sha256(text.encode()).hexdigest()[:12])
+        self.assertIsNone(dig(["tk d ?"], "tk"))
+        self.assertIsNone(dig(["tk dR r", "tk dT (T x)"], "tk"))
+
+
+class TestTypedFallback(unittest.TestCase):
+    """The AppArmor campaign, cycle 95: the full run stopped at a C-D9 of its
+    probe, before any typed line; ag_actions read it, found no action line,
+    and the launcher refused the contract session that was to correct it
+    (no-system-audit), though the run of --systems had passed."""
+
+    FULL, SYSTEMS = "depth-typed-aaaaaaaaaaaa.txt", "depth-typed-aaaaaaaaaaaa-systems.txt"
+    HEAD = "depth-typed 2\nmodel-sha256: a\nprelude-sha256: b\nsystems-sha256: c\ntool: t\n"
+
+    def ag_actions(self, script):
+        text = script.read_text()
+        m = re.search(r"(?ms)^def ag_actions\(.*?(?=^\S)", text)
+        self.assertTrue(m)
+        ns = {"re": re, "os": os,
+              "dl_typed_name": lambda model, systems: self.SYSTEMS if systems else self.FULL}
+        exec(m.group(0), ns)
+        return ns["ag_actions"]
+
+    def repro(self, files):
+        d = Path(tempfile.mkdtemp(prefix="cc-repro."))
+        self.addCleanup(shutil.rmtree, d)
+        for n, t in files.items():
+            (d / n).write_text(self.HEAD + t)
+        return str(d)
+
+    def test_fallback(self):
+        cut = "FAIL C-D9 the answers of the probe that the reader keeps hold more than 67108864 bytes\nDEPTH-CHECK FAIL\n"
+        acts_sys = "action Toy.S Toy.A.a 0\naction Toy.S Toy.A.b 2\nDEPTH-CHECK PASS\n"
+        acts_full = "action Toy.S Toy.A.a 0\nFAIL C-D9 Toy.c: an accessor does not reduce\nDEPTH-CHECK FAIL\n"
+        want = {"Toy.S": [("Toy.A.a", 0), ("Toy.A.b", 2)]}
+        for script in (CC_ACTOR, CC_LINT):
+            ag = self.ag_actions(script)
+            with self.subTest(script.name):
+                # A run cut before its typed lines: the run of --systems.
+                self.assertEqual(ag("m", self.repro({self.FULL: cut, self.SYSTEMS: acts_sys})), want)
+                self.assertIsNone(ag("m", self.repro({self.FULL: cut})))
+                # A run that failed after its typed lines is still read: its
+                # action lines are those of this model.
+                self.assertEqual(ag("m", self.repro({self.FULL: acts_full})), {"Toy.S": [("Toy.A.a", 0)]})
+                self.assertEqual(ag("m", self.repro({self.FULL: acts_full, self.SYSTEMS: acts_sys})),
+                                 {"Toy.S": [("Toy.A.a", 0)]})
+                # A passing run without a system: no action line, read as it is.
+                self.assertEqual(ag("m", self.repro({self.FULL: "DEPTH-CHECK PASS\n", self.SYSTEMS: acts_sys})), {})
+
+
 class TestReaderStrict(unittest.TestCase):
     """Review 1 of the implementation, finding 1: the Python side reads the
     reader's answers strictly, one answer per question, and the typed

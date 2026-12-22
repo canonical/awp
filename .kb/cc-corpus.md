@@ -787,10 +787,13 @@ behind an instance, standard output trusted).
 - **The reader bounds what it reads, not only what it runs**: a capped
   process can still write gigabytes, which the uncapped Python driver
   would hold (a 3-line Rocq model took it to 2.9 GB). `run_scratch` keeps
-  at most 64 MiB of a stream and the Rocq answer files are read bounded,
-  64 MiB in all; past it, one `FAIL C-D9 a scratch process wrote more
-  than …` and nothing of the stream is parsed. A new way to read the
-  output of a scratch process is bounded the same way.
+  at most 64 MiB of a stream; a Rocq answer file is read bounded at
+  64 MiB, and the answers the reader keeps at 64 MiB in all (a digest is
+  reduced to its 12 hex as it is read and not kept: a real model of 400
+  `RELIES.tsv` rows prints far more than 64 MiB of them). Past a bound,
+  one `FAIL C-D9 …` and nothing of the stream is parsed. A new way to read
+  the output of a scratch process is bounded the same way, and a bound on
+  a sum counts only what the reader holds.
 - **A walk or a print of a kernel term is bounded**: a term shares its
   subterms, and a `let` chain of 40 steps (18 KB of `.olean`) is 2^40
   nodes as a tree. Lean visits each shared subterm once (`Expr.forEach`,

@@ -5493,7 +5493,11 @@ def ag_actions(model, repro):
     """{system: [(constructor, arity)] or None} of the `action` lines of the
     typed file of depth format 2 of a model in repro (None for `action
     <system> - -`: the system's Action is not an inductive type of the
-    model), or None when there is no such typed file."""
+    model), or None when there is no such typed file. A failed run that
+    stopped before its typed lines (a FAIL C-D9 of a probe: no `action`
+    line) says nothing of the systems: the run of --systems is read
+    instead, so a contract session can still be started to correct what
+    failed (the AppArmor campaign, cycle 95)."""
     for systems in (False, True):
         try:
             lines = open(os.path.join(repro, dl_typed_name(model, systems)), encoding="utf-8",
@@ -5501,6 +5505,8 @@ def ag_actions(model, repro):
         except OSError:
             continue
         if not lines or not re.fullmatch(r"depth-typed [2-9]\d*", lines[0]):
+            continue
+        if "DEPTH-CHECK PASS" not in lines and not any(l.startswith("action ") for l in lines):
             continue
         out = {}
         for l in lines:
