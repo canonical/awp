@@ -3374,19 +3374,37 @@ FIELD_NAME = re.compile(r"(?m)^\s+([^\W\d][\w'!?]*)\s*:(?!=)")
 
 def readme_blocks(text):
     """The blocks of a Markdown text in which a grade applies: a list item with
-    its continuation lines, a paragraph, a heading, a table cell."""
+    its continuation lines, a paragraph, a heading, a table cell. A cell that
+    holds a tag and no name joins the nearest cell before it in its row that
+    holds a name, so the documented row ``| `Name` | [thm] | … |`` grades
+    Name (model-authoring-rocq.md). Every other cell is its own block: a
+    module named in the first column of ``| `Toy.lean` | `Toy.ok` [thm] |``
+    is not graded, and the tag of a legend row ``| `[thm]` | a `Theorem` … |``
+    grades no word of the prose after it."""
     blocks, cur = [], []
     def flush():
         if cur:
             blocks.append(" ".join(cur))
             del cur[:]
+    def row_blocks(s):
+        out, named = [], None
+        for c in s.split("|"):
+            toks = list(GRADE_TOKEN.finditer(c))
+            has_name = any(t.group(1) is None for t in toks)
+            if toks and not has_name and named is not None:
+                out[named] += " " + c
+                continue
+            if has_name:
+                named = len(out)
+            out.append(c)
+        return out
     for line in text.split("\n"):
         s = line.strip()
         if not s:
             flush()
         elif s.startswith("|"):
             flush()
-            blocks.extend(s.split("|"))
+            blocks.extend(row_blocks(s))
         elif s.startswith("#") or re.match(r"(?:[-*+]|\d+[.)])\s", s):
             flush()
             cur.append(s)
