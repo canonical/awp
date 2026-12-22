@@ -352,6 +352,19 @@ under that version.
 
 ### Fixed
 
+- `--driver cc`, Rocq model roles: a solver cache left at the stage root no
+  longer marks the session UNVERIFIED. `lia`, `nia`, `nra` and `psatz` write
+  `.lia.cache`, `.nia.cache`, `.nra.cache` and `.csdp.cache` in the
+  directory of the compile, and a session's working directory is the stage
+  root, so every Rocq session that used `lia` was collected with
+  `stage-changed: .lia.cache`, cap R-STAGE and the cleanroom NOT-ATTESTED
+  (seen on all 12 model sessions of an AppArmor campaign). `stage_changes()`
+  now takes exactly those four names, as regular files, at the stage root
+  and at any depth under `model/` and `previous/`; any other `*.cache`,
+  `model/theories/` included, is a difference, where any `*.cache` under
+  `model/` or `previous/` was accepted before. The docs no longer name
+  `.psatz.cache`, which no Rocq 9.2 solver writes.
+
 - `cc` driver, `bin/cc-actor.sh` and `bin/cc-model-check.sh`
   (`design/2026-12-17-2-fix.md` §5, §5b–§5e, §5i–§5j): the metadata defects
   that stalled the 2026-12-17 campaign, each now fail-closed.
