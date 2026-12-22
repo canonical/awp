@@ -65,9 +65,9 @@ PREFIX-formal/
   Checking` and no `bypass_check` attribute.
 - **`lia`, not `nia` or `psatz`, where it is enough.** A solver cache is a
   build product: `lia` writes `.lia.cache`, `nia` `.nia.cache`, `psatz`
-  `.csdp.cache`, at the model root — and none is staged, copied out or
-  counted in a digest, so an allowed compile that writes one is not a stage
-  change (`bin/cc-model-check.sh` and `stage_changes()` treat `*.cache` like
+  `.csdp.cache`, in the directory of the compile — and none is staged,
+  copied out or counted in a digest, so an allowed compile that writes one is
+  not a stage change (`bin/cc-model-check.sh` and `stage_changes()` treat it like
   `X.vo`; `design/2026-12-17-2-fix.md` §5j). `lia` is still preferred where
   it is enough; `psatz` also needs the `csdp` program, which is not
   installed.

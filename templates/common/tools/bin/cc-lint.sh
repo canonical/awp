@@ -140,8 +140,8 @@ def lc_sorted(xs):
 # the last two. A name of one of these forms is a build product only when
 # X.v is in the same directory; otherwise it is an ordinary file
 # (design/proove-with-rocq.md 3.2). The same rule is in bin/cc-actor.sh.
-# A Rocq solver cache (`lia`, `nia`, `psatz` write `.lia.cache`,
-# `.nia.cache`, `.psatz.cache`, at the model root rather than beside a
+# A Rocq solver cache (`lia`, `nia`, `nra`, `psatz` write `.lia.cache`,
+# `.nia.cache`, `.nra.cache`, `.csdp.cache`, at the model root rather than beside a
 # source) is a build product too (design/2026-12-17-2-fix.md §5j).
 # It applies only in a project whose model is in Rocq: in a Lean project an
 # X.glob beside an X.v is a file like any other, and every digest is what it

@@ -7585,9 +7585,24 @@ esac
                 ("model/Notes.v model/Notes.vo model/.Notes.aux", "model/.Notes.aux model/Notes.v model/Notes.vo"),
                 ("previous/theories/Checksum.v previous/theories/Checksum.vo", "previous/theories/Checksum.v"),
                 ("@model/theories/Checksum.glob", "model/theories/Checksum.glob"),
-                # §5j: a Rocq solver cache (lia writes `.lia.cache`, nia/psatz
-                # theirs) is a build product, at the model root or any depth.
-                ("model/.lia.cache model/.nia.cache model/sub/.psatz.cache", None),
+                # §5j: a Rocq solver cache (lia, nia, nra, psatz write
+                # `.lia.cache`, `.nia.cache`, `.nra.cache`, `.csdp.cache`) is a
+                # build product, at the model root or any depth under it.
+                ("model/.lia.cache model/.nia.cache model/sub/.csdp.cache previous/.nra.cache", None),
+                # The session's working directory is the stage root, so a
+                # compile run from there leaves its cache there: exactly the
+                # four solver names are build products at the root too.
+                (".lia.cache .nia.cache .nra.cache .csdp.cache", None),
+                # Any other `*.cache` is a difference, at the root, under
+                # model/ or elsewhere; and a name no Rocq 9.2 solver writes
+                # (`.psatz.cache`) is no exception.
+                (".other.cache", ".other.cache"),
+                (".psatz.cache", ".psatz.cache"),
+                ("model/.other.cache model/theories/x.cache", "model/.other.cache model/theories/x.cache"),
+                ("x/.lia.cache", "x/.lia.cache"),
+                # A solver name that is a link is a difference.
+                ("@.lia.cache", ".lia.cache"),
+                ("@model/.nia.cache", "model/.nia.cache"),
                 (".tmp/Scratch.v .tmp/Scratch.vo model/theories/Checksum.vo", None)):
             with self.subTest(files=files):
                 r, seen, c = self.run_role(proj, fbin, "claude", "model-auditor", P, mode=f"rocq-write {files}",

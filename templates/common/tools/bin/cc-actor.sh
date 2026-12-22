@@ -407,10 +407,14 @@ def sha_file(p):
 # (Rocq 9.2). Such a name is a build product only beside its X.v and only in
 # a project whose model is in Rocq; a build product is in no digest, never
 # staged and never copied out of a stage (design/proove-with-rocq.md 3.2).
-# The same rule is in bin/cc-lint.sh. A Rocq solver cache (`lia`, `nia`,
-# `psatz` write `.lia.cache`, `.nia.cache`, `.psatz.cache`, at the model root
-# rather than beside a source) is a build product too, so an allowed compile
-# that writes one is not a stage change (design/2026-12-17-2-fix.md §5j).
+# The same rule is in bin/cc-lint.sh. A Rocq solver cache is a build product
+# too, so an allowed compile that writes one is not a stage change
+# (design/2026-12-17-2-fix.md §5j). The micromega solvers of Rocq 9.2 write
+# exactly these names, in the working directory of the compile: `lia`
+# `.lia.cache`, `nia` `.nia.cache`, `nra` `.nra.cache`, `psatz` `.csdp.cache`.
+# A session's working directory is the stage root, so the cache lands there
+# unless the session compiles from under model/ or previous/.
+ROCQ_SOLVER_CACHES = frozenset({".lia.cache", ".nia.cache", ".nra.cache", ".csdp.cache"})
 ROCQ_PRODUCT = re.compile(r"^(?:(?P<a>.+)\.(?:vo|glob)|\.(?P<b>.+)\.aux)$")
 
 def build_product(name, names):
@@ -568,16 +572,18 @@ def stage_changes(role, stage, staged):
     if rocq:
         # What an allowed `rocq compile` writes beside a source of
         # model/theories/ or previous/theories/ (never staged: copy_tree
-        # leaves build products out), or, for a Rocq solver cache, at any
-        # depth under model/ or previous/ (a `lia`, `nia` or `psatz` compile
-        # writes `.lia.cache` at the model root: design/2026-12-17-2-fix.md §5j).
+        # leaves build products out), or a Rocq solver cache: one of the
+        # names of ROCQ_SOLVER_CACHES, at the stage root (the session's
+        # working directory) or at any depth under model/ or previous/
+        # (design/2026-12-17-2-fix.md §5j). Any other `*.cache` is a difference.
         def product(n):
             d, b = os.path.split(n)
             under = any(d == f"{x}/theories" or d.startswith(f"{x}/theories/") for x in LAKE_DIRS)
-            cache = b.endswith(".cache") and any(d == x or d.startswith(f"{x}/") for x in LAKE_DIRS)
+            cache = b in ROCQ_SOLVER_CACHES and (d == "" or any(d == x or d.startswith(f"{x}/") for x in LAKE_DIRS))
             regular = not current[n].startswith("link:") and current[n] not in ("special", "unreadable")
-            return regular and (cache or (under and build_product(b, {os.path.basename(x) for x in current
-                                                                       if os.path.dirname(x) == d})))
+            beside = under and not b.endswith(".cache") and build_product(
+                b, {os.path.basename(x) for x in current if os.path.dirname(x) == d})
+            return regular and (cache or beside)
         built = {n for n in current if n not in staged and product(n)}
     changed = [n for n in sorted(staged) if not mine(n) and current.get(n) != staged[n]]
     changed += [n for n in sorted(current) if n not in staged and not mine(n) and n not in built]

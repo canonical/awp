@@ -816,7 +816,7 @@ one. Otherwise:
    |---|---|
    | what is under the path the role writes its product to: `answer.md` (screener), `architecture.md` (intent author), `model/` (model author), `audit-body.md` (model auditor), `review.md` (intent reviewer, whose staged `architecture.md` is compared like any input) | it is the session's product. `collect` cannot tell the session's own file from one placed under the same name, and the product has gates of its own: its digest in the log, the auditor, and for `model/` the `instruction` line below. A model author's staged `model/` is its input and its product at once (`staged-model:` tells the two apart) |
    | `.tmp/`, `.exit`, `.exit.tmp` | the scratch directory the prompts name (`TMPDIR` of the session) and the exit status the launcher's wrapper writes |
-   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged; for the two Rocq roles, in their place, a build product (`X.vo`, `X.glob`, `.X.aux`, a regular file) beside its `X.v` under `model/theories/` or `previous/theories/`, a Rocq solver cache (a `*.cache`, written by `lia`, `nia` or `psatz` at any depth under `model/` or `previous/`), and no Lake name | what an allowed `lake build` or `rocq compile` creates; a staged `lake-manifest.json` that changed is a difference |
+   | for the two Lean roles, `.lake/` under `model/` and `previous/`, and their `lake-manifest.json` when it was not staged; for the two Rocq roles, in their place, a build product (`X.vo`, `X.glob`, `.X.aux`, a regular file) beside its `X.v` under `model/theories/` or `previous/theories/`, a Rocq solver cache (exactly `.lia.cache`, `.nia.cache`, `.nra.cache` or `.csdp.cache`, written by `lia`, `nia`, `nra` or `psatz` in the directory of the compile: at the stage root, the session's working directory, or at any depth under `model/` or `previous/`; any other `*.cache` is a difference), and no Lake name | what an allowed `lake build` or `rocq compile` creates; a staged `lake-manifest.json` that changed is a difference |
 
    So a session that writes a file anywhere else (a note at the top of
    the stage, a file in an auditor's `model/` or `previous/`) is a
@@ -1034,7 +1034,7 @@ differs, all positive lists:
   | `Separate Extraction`, `Extraction Library` | write `.ml` files in the directory of the compile | in the stage: a difference at `collect` |
   | `Extraction TestCompile` | **starts a process**: the switch's `ocamlfind ocamlc` compiles the extracted text in `TMPDIR` (the code is compiled, not run) | runs in the sandbox, with what it shows |
   | `Declare ML Module "<package>"` | loads an OCaml library and runs its initialisation, found by findlib in the switch or in a directory of `OCAMLPATH` (a library put there ran a process: seen) | the switch only: no session, and not `bin/cc-model-check.sh`, gets `OCAMLPATH`, and no shape adds a directory (`-I` is refused) |
-  | `psatz` | looks for the `csdp` program on `PATH` and would start it (through the switch's `csdpcert`); writes `.csdp.cache` in the directory of the compile | `csdp` is not installed: the tactic fails |
+  | `psatz` | looks for the `csdp` program on `PATH` and would start it (through the switch's `csdpcert`); writes `.csdp.cache` in the directory of the compile | `csdp` is not installed: the tactic fails; a `.csdp.cache` it leaves is a build product (§5j) |
   | `nia` | writes `.nia.cache` in the directory of the compile | in the stage: a build product, not a difference (§5j) |
   | `lia` | writes `.lia.cache` in the directory of the compile | in the stage: a build product, not a difference (§5j) |
   | `native_compute` | falls back to `vm_compute` (disabled when the switch was built): no compiler | — |
@@ -1053,9 +1053,11 @@ differs, all positive lists:
   `previous/theories/` are the session's own, in place of `.lake/` and
   `lake-manifest.json`, which are differences for a Rocq role; a `.vo`
   with no source beside it, or a product elsewhere, is a difference. A
-  Rocq solver cache (`lia`, `nia`, `psatz` write `.lia.cache`, `.nia.cache`,
-  `.psatz.cache` at the model root, or a `*.cache` at any depth under
-  `model/` or `previous/`) is a build product too (§5j). In a
+  Rocq solver cache (`lia`, `nia`, `nra`, `psatz` write `.lia.cache`,
+  `.nia.cache`, `.nra.cache`, `.csdp.cache` in the directory of the
+  compile: exactly these names, at the stage root, which is the session's
+  working directory, or at any depth under `model/` or `previous/`) is a
+  build product too (§5j); any other `*.cache` is a difference. In a
   project whose model is in Rocq no build product is ever staged, copied
   out or counted in a digest; in a Lean project the same names are
   ordinary files.
