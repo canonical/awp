@@ -352,6 +352,23 @@ under that version.
 
 ### Fixed
 
+- `--driver cc`, the depth check of a large Rocq model (format 2): the
+  answer files of the probe were read under one bound of 64 MiB in all,
+  and the digests of a model of about 400 contracts and 400 `RELIES.tsv`
+  rows go past it, each well under it. The run failed `FAIL C-D9 a scratch
+  process wrote more than 67108864 bytes to the answer files of the probe`
+  with no typed line, whatever the model's author changed (an AppArmor
+  campaign). Now one answer file is bounded at 64 MiB, and so are the
+  answers the reader keeps, in all; a digest is reduced to its 12 hex as
+  it is read and is not kept, so the driver still holds at most about
+  twice 64 MiB. A C-D9 past the sum says so, with the size of the answer
+  it stopped at, so it is not read as one contract too large to print.
+  Then `bin/cc-actor.sh` refused the contract session that was to correct
+  it (`no-system-audit`): it read the system actions from the full run's
+  typed file, which held no `action` line, and not from the passing run of
+  `--systems`. A typed file that failed and holds no `action` line is now
+  skipped there, in both copies of `audit_gate`. The Lean reader keeps its
+  bound of 64,000,000 bytes on all its answers.
 - `--driver cc`, the grades of a model's `README.md`: in a table, a cell that
   holds a tag and no name now grades the nearest cell before it in its row
   that holds a name, so the row that `model-authoring-rocq.md` gives as the

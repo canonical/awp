@@ -494,16 +494,19 @@ def scratch_start(parent):
 # too. The reader keeps at most SCRATCH_OUTPUT bytes of each stream: past
 # it the group is killed and the run fails (ScratchOutput), so a capped
 # process cannot pour its output into the uncapped reader, and a cut
-# answer is never read.
+# answer is never read. The answer files of a Rocq probe are bounded the
+# same way, each, and in all what the reader keeps of them (probe_answer).
 SCRATCH_SCOPE = {}
 SCRATCH_DIRS = []
 SCRATCH_OUTPUT = 64 * 1024 * 1024
 
 class ScratchOutput(Exception):
     """A scratch process wrote more than SCRATCH_OUTPUT bytes to `stream`
-    (or the answer files of a probe hold more); `head`: its first bytes."""
-    def __init__(self, stream, head):
-        super().__init__(f"a scratch process wrote more than {SCRATCH_OUTPUT} bytes to {stream} "
+    (or to one answer file of a probe); `head`: its first bytes. With
+    `what`, the reason is `what` and the first bytes instead (the answers
+    of a probe that the reader keeps hold more in all: probe_answer)."""
+    def __init__(self, stream, head, what=None):
+        super().__init__(f"{what or f'a scratch process wrote more than {SCRATCH_OUTPUT} bytes to {stream}'} "
                          f"(its first bytes: {head[:80]!r})")
 
 def scratch_tmp(prefix):
@@ -3167,14 +3170,49 @@ def rocq_format2(f2, tok, typed, abst, rel_rows, prop_rows, systems_named, model
         rel = "theories/" + "/".join(r["theorem"].split(".")[1:-1]) + ".v"
         if not ok_pa("f2relies", k3) or not dl_contract_file(model, rel) or not r["theorem"].startswith(root + "."):
             continue
-        body = [l[len(tok) + 1:] for l in f2.get(("f2digest", k3)) or []]
-        if len(body) < 2 or not body[0].startswith("dT ") or not body[1].startswith("dR "):
-            continue
-        text = "".join(l + "\n" for l in body[:2] + sorted(set(body[2:])))
-        rel_ok[k3] = hashlib.sha256(text.encode()).hexdigest()[:12]
+        # The digest, made when its answer was read (rocq_digest).
+        if f2.get(("f2digest", k3)):
+            rel_ok[k3] = f2[("f2digest", k3)]
     clos = dict(pclos)
     clos.update({S: closure("f2decl", S) for S in systems_named})
     return format2_lines([], model, results, actions, abstr, rel_ok, systems), abstr, clos
+
+def probe_answer(tmp, tok, i, kept, keep=True):
+    """The text of the answer file `i` of a Rocq probe, or None when there is
+    none (Appendix J, J23). One file holds at most SCRATCH_OUTPUT bytes, and
+    the answers the reader keeps (`keep`) at most SCRATCH_OUTPUT in all,
+    counted in `kept` (a list of one int); past either, ScratchOutput and no
+    text. An answer read with keep=False is one the caller reduces at once
+    to a few bytes (a digest: rocq_digest), so it is not counted: a model
+    of a few hundred RELIES.tsv rows prints far more than SCRATCH_OUTPUT in
+    its digests, while the reader holds one of them at a time."""
+    name = f"cc-{tok}-{i}.out"
+    p = os.path.join(tmp, name)
+    if not os.path.isfile(p):
+        return None
+    with open(p, "rb") as f:
+        b = f.read(SCRATCH_OUTPUT + 1)
+    if len(b) > SCRATCH_OUTPUT:
+        raise ScratchOutput(f"the answer file {name} of the probe", b[:200])
+    if keep:
+        kept[0] += len(b)
+        if kept[0] > SCRATCH_OUTPUT:
+            raise ScratchOutput(name, b[:200], what=(
+                f"the answers of the probe that the reader keeps hold more than {SCRATCH_OUTPUT} bytes in all "
+                f"at {name}, an answer of {len(b)} bytes (a digest is not kept)"))
+    return b.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+
+def rocq_digest(ls, tok):
+    """The digest (12 hex) of a RELIES.tsv row of a Rocq model, of the lines
+    `ls` of its answer of CcReader.digest without the closing `end` line:
+    the type of the theorem (`dT`), the reading of the contract (`dR`), then
+    the declarations of their closures, sorted, each once. None when the
+    answer is not of that shape."""
+    body = [l[len(tok) + 1:] for l in ls]
+    if len(body) < 2 or not body[0].startswith("dT ") or not body[1].startswith("dR "):
+        return None
+    text = "".join(l + "\n" for l in body[:2] + sorted(set(body[2:])))
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 def depth_rocq(model, prefix, rows, keys, systems, fails, fmt=1):
     """(facts, pairs, tool) of a Rocq model (design/better-formal-model-for-cc-6.md
@@ -3434,19 +3472,10 @@ def depth_rocq(model, prefix, rows, keys, systems, fails, fmt=1):
             else:
                 fails.append(f"{ref}: the probe does not compile{capped(r)}: {tail(r.stdout + r.stderr, 3)}")
             return facts, pairs, tool
-        read = [0]
-        def answer(i):
-            # An answer file is read when it and all read before it hold
-            # at most SCRATCH_OUTPUT bytes (Appendix J, J23).
-            p = os.path.join(tmp, f"cc-{tok}-{i}.out")
-            if not os.path.isfile(p):
-                return None
-            with open(p, "rb") as f:
-                b = f.read(SCRATCH_OUTPUT - read[0] + 1)
-            read[0] += len(b)
-            if read[0] > SCRATCH_OUTPUT:
-                raise ScratchOutput(f"the answer files of the probe ({os.path.basename(p)})", b[:200])
-            return b.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+        kept = [0]
+        def answer(i, keep=True):
+            # Bounded per file and in all that is kept (Appendix J, J23).
+            return probe_answer(tmp, tok, i, kept, keep)
         pair_ok, unproved, uses = set(), set(), {}
         f2, axioms_all = {}, {}
         def ltac2_lines(got):
@@ -3456,7 +3485,8 @@ def depth_rocq(model, prefix, rows, keys, systems, fails, fmt=1):
             return ls
         for kind, ref, i in asks:
             if kind.startswith("f2"):
-                got = answer(i)
+                # A digest is reduced to its 12 hex at once, and not kept.
+                got = answer(i, keep=kind != "f2digest")
                 if got is None:
                     fails.append(f"{ref}: no answer file for the {kind[2:]} probe")
                     continue
@@ -3470,7 +3500,7 @@ def depth_rocq(model, prefix, rows, keys, systems, fails, fmt=1):
                                                                    for l in ls):
                         fails.append(f"{ref}: an output of the reader's program that is not known: {tail(got, 2)!r}")
                         continue
-                    f2[(kind, ref)] = ls[:-1]
+                    f2[(kind, ref)] = rocq_digest(ls[:-1], tok) if kind == "f2digest" else ls[:-1]
                 continue
             got = answer(i) if kind in ("search", "pair", "axioms", "uses") else ""
             if got is None:
