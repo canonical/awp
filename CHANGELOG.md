@@ -352,6 +352,18 @@ under that version.
 
 ### Fixed
 
+- `--driver cc`, the grades of a model's `README.md`: in a table, a cell that
+  holds a tag and no name now grades the nearest cell before it in its row
+  that holds a name, so the row that `model-authoring-rocq.md` gives as the
+  way to grade, ``| `Name` | [thm] | … |``, grades `Name`. Before, every
+  cell was its own block, the row graded nothing, and
+  `bin/cc-model-check.sh` failed with "README.md grades 0 [thm]" (two
+  contract-session rounds of an AppArmor campaign). Every other cell is
+  still its own block, so a module named in the first column, or the prose
+  of a legend row after its tag, is not graded. A test feeds every inline
+  grading example and every legend row of the authoring references to the
+  grader.
+
 - `--driver cc`, Rocq model roles: a solver cache left at the stage root no
   longer marks the session UNVERIFIED. `lia`, `nia`, `nra` and `psatz` write
   `.lia.cache`, `.nia.cache`, `.nra.cache` and `.csdp.cache` in the

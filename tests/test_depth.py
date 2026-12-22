@@ -5848,6 +5848,74 @@ class TestDepth2Lexer(DepthFixture):
         self.assertEqual(g2["Toy.gate_granted"], {"thm"})
         self.assertEqual({k: v for k, v in g1.items() if k != "Toy.noted"}, g2)
 
+    def test_readme_grades_a_table_row(self):
+        """A cell of a table row that holds a tag and no name grades the
+        nearest cell before it that holds a name, so `| `Name` | [thm] |`
+        grades Name (before, a block per cell graded 0 and
+        `bin/cc-model-check.sh` failed with "README.md grades 0 [thm]").
+        Every other cell is its own block: a module in the first column is
+        not graded, a legend row's tag grades no word of its prose, and a
+        header row and the separator grade nothing."""
+        ns = lint_namespace()
+        m = self.tmp / "rt"
+        m.mkdir()
+
+        def grades(text, fmt=2):
+            (m / "README.md").write_text(text)
+            return ns["readme_grades"](str(m), fmt)
+
+        table = ("| Property | Name | Grade | Note |\n|---|---|---|---|\n"
+                 "| P1 | `Toy.gate_granted` | [thm] | uses `Toy.helper` |\n"
+                 "| P2 | `Toy.Session` | `[def]` | |\n"
+                 "| P3 | `Toy.open_ok`, `Toy.close_ok` | [thm] | |\n")
+        for fmt in (1, 2):
+            with self.subTest(fmt=fmt):
+                self.assertEqual(grades(table, fmt), {
+                    "Toy.gate_granted": {"thm"}, "Toy.Session": {"def"},
+                    "Toy.open_ok": {"thm"}, "Toy.close_ok": {"thm"}})
+        # The one-cell form is unchanged.
+        self.assertEqual(grades("| P1 | `Toy.a` [thm], `Toy.b` [def] |\n"),
+                         {"Toy.a": {"thm"}, "Toy.b": {"def"}})
+        # A module in the first column is no graded name: the tag joins the
+        # nearest cell with a name, never the whole row (the skeleton's row).
+        self.assertEqual(grades("| `Toy.lean` | 1 to 6 | `Toy.ok` [thm], `Toy.spec` [def] |\n"),
+                         {"Toy.ok": {"thm"}, "Toy.spec": {"def"}})
+        self.assertEqual(grades("| `Toy.lean` | `Toy.ok` | [thm] |\n"), {"Toy.ok": {"thm"}})
+        # A legend row: the tag leads, the names after it are words of prose.
+        legend = ("| Tag | Meaning |\n|---|---|\n"
+                  "| `[thm]` | Rocq proved it: a `Theorem`, `Lemma` or `Fact` closed by `Qed` |\n"
+                  "| `[assumed]` | a field of a `Record` or `Class` |\n")
+        self.assertEqual(grades(legend), {})
+        # A tag and its names inside one cell of a tag-led row still grade.
+        self.assertEqual(grades("| `[thm]` `Toy.a` | prose `Toy.b` |\n"), {"Toy.a": {"thm"}})
+
+    def test_readme_grading_examples_of_the_docs(self):
+        """Every grading example the authoring references give inline, such
+        as ``| `ToyModel.Checksum.accept_sound` | [thm] | … |``, grades what
+        it shows; every row of their legend tables grades nothing."""
+        ns = lint_namespace()
+        m = self.tmp / "rd"
+        m.mkdir()
+        refs = CLEANROOM / "references"
+        seen = 0
+        for doc in ("model-authoring.md", "model-authoring-rocq.md"):
+            text = (refs / doc).read_text()
+            for ex in re.findall(r"``(.+?)``", text):
+                tags = re.findall(r"\[(thm|def|assumed)\]", ex)
+                names = re.findall(r"`([A-Za-z][\w.']*)`", ex)
+                if len(tags) != 1 or not names:
+                    continue
+                with self.subTest(doc=doc, example=ex):
+                    (m / "README.md").write_text(ex + "\n")
+                    self.assertEqual(ns["readme_grades"](str(m), 2), {n: {tags[0]} for n in names})
+                    seen += 1
+            legend = [l for l in text.splitlines() if re.match(r"\|\s*`\[(thm|def|assumed)\]`\s*\|", l)]
+            self.assertTrue(legend, doc)
+            with self.subTest(doc=doc, legend=True):
+                (m / "README.md").write_text("| Tag | Meaning |\n|---|---|\n" + "\n".join(legend) + "\n")
+                self.assertEqual(ns["readme_grades"](str(m), 2), {})
+        self.assertGreaterEqual(seen, 2)
+
     def test_ratchet_excepts_a_differs_key(self):
         """C-D6 of format 2: a key that leaves the members of a system with
         a thm invariant fails, unless RELIES.tsv has a `differs` row on it;

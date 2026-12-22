@@ -458,7 +458,9 @@ A) (r : B) => …`).
 
 **The tag and the name share one block.** The linter grades a name only when
 its tag and the name are in the same block; a Markdown **heading** flushes
-its block. So write the name and its grade together, for example a table
+its block. In a table each cell is a block, except that a cell holding only
+a tag grades the nearest cell before it that holds a name. So write the name
+and its grade together, for example a table
 row ``| `ToyModel.Checksum.accept_sound` | [thm] | … |`` or a line
 `` `ToyModel.Checksum.accept_sound` [thm] ``, **not** a `### [thm]` heading
 with the names on a later bullet — that grades **0** `[thm]`, which
