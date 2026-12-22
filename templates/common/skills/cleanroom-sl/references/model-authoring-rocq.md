@@ -21,6 +21,8 @@ PREFIX-formal/
 ├── theories/Oddities.v     the oddities, collected and labelled
 ├── README.md               the module map and the grade of every property
 ├── IDEALIZATIONS.md        one home line per idealization
+├── ABSTRACTIONS.tsv        depth format 2: the assumptions and the declared inputs
+├── RELIES.tsv              depth format 2: what a contract session adds to the carriers
 └── AUDIT.md                written at promotion, never by Author B
 ```
 
@@ -173,9 +175,24 @@ The six forms, the format of `PROPERTIES.tsv`, `depth-findings.txt`, the
 limits and the lines of the system auditor are stated once, in
 `.refs/model-authoring.md`, *The two layers*, staged beside this file in
 such a campaign: its Lean names read as the Rocq ones of the prelude
-(`Cleanroom.Invariant S P` is `Invariant S P`). Write every contract as a
-`Definition`: an `Example`, a `Let` or any other constant of type
+(`Cleanroom.Invariant S P` is `Invariant S P`). A Rocq model meets the
+same rules as a Lean one: C-D1 (a `thm` row needs its `pair` or `law`
+line in the typed file), C-D2 and C-D8 (the debt of `opaque` and `codes`),
+C-D3 (an unproved property), C-D4 (the floor) and C-D9 (the typed reader),
+and the two lines the system auditor writes after its first line:
+
+```
+statement P<n> faithful|weaker|unrelated — <one sentence>
+system <name> C<n> faithful|weaker|unrelated — <one sentence>
+```
+
+Write every contract as a `Definition`: an `Example`, a `Let` or any other constant of type
 `Contract` is not read by the lexer, and the typed reader fails on it.
+In depth format 2 the eight forms, the files `ABSTRACTIONS.tsv` and
+`RELIES.tsv`, the closure, the rules C-D10 to C-D15 and the lines of the two
+auditors are stated in *Depth format 2* below, with their Rocq names; the
+system layer then also holds `ABSTRACTIONS.tsv` and `IDEALIZATIONS.md`, and
+the contract layer `RELIES.tsv`.
 
 **What the rules guarantee, and what they do not.** The rules compute the form of the model: that each contract is what
 the prelude reduces it to, that nothing is assumed silently, that each form
@@ -188,6 +205,246 @@ set describes *this* function, or whether the `P<n>` lines are the right
 ones. **A model without a debt line is not thereby a deep model**: never
 present the absence of debt as a result. The system auditor, the person who
 decides `H8` and step 3 judge what the rules cannot.
+
+## Depth format 2
+
+A campaign whose pin holds depth format 2 (`references/depth-format`; its
+prelude defines the forms `relates` and `performs`, and its typed file
+starts with `depth-typed 2`) keeps everything above and adds what follows.
+A campaign of depth format 1 reads none of it: its pin keeps its own
+prelude and texts.
+
+**The eight forms.** The prelude adds two forms to the six, both `[def]`:
+
+| Form | Says of a call of the function | Carries | Counted |
+|---|---|---|---|
+| `relates c "key" A B pre post binds` | for an input that satisfies `pre`, the output satisfies `post input output`; the input and output types are the model's own and may hold a state of a system | `binds : RelatesBinds pre post`: a result admitted for one input is refused for another input that has a result | — |
+| `performs c "key" S A B acts pre rel sound narrows sat binds` | the call is a run of the actions `acts` of `S`, and from an input and a state that satisfy `pre` it ends in a state and a result that satisfy `rel input s s' ret`; the result type is a parameter | `sound`: under `pre`, from a reachable state, `rel` implies `Steps S acts s s'`; `narrows : exists a, ~ acts a`; `sat`: `rel` holds from a reachable state; `binds : PerformsBinds S acts pre rel` | member |
+
+`A` and `B`, the input and output types, are explicit arguments. `functional` stays: it is the `relates` whose result is a
+function of the input. A result set that does not depend on the input is
+`codes`: `relates` refuses it.
+
+**The two call terms**, what step 3 transcribes: `RelatesCall pre post
+input output` is `pre input -> post input output`; `PerformsCall S acts pre
+rel i s s' r` is `Steps S acts s s'` and, under `pre i s`, `rel i s s' r`.
+The steps hold unconditionally, as in `RefinesCall`: `performs_preserves`
+gives every invariant of `S` after a call from a reachable state, with no
+hypothesis on `pre`.
+
+**The floor** (C-D4) does not change: `no-members` reads `performs` as a
+member form, and `no-functional` is met by a `functional` or a `relates`
+contract.
+
+**`Implies`, `Differs`, `Assumes`.** `contract_in`, `contract_out`, `contract_pre`, `contract_post` say what a contract takes,
+gives, asks and promises, for `functional`, `relates` and `performs`; for
+the other five forms the precondition is `False`: nothing follows from them
+and nothing differs from them. `Implies c Q`: every outcome contract `c`
+admits satisfies `Q`, and `Q` refuses some outcome of an admitted input.
+`Differs c Q`: `c` admits an outcome that `Q` refuses. Both name the
+contract declaration itself, and `Q` is written with its types (`fun (x :
+A) (r : B) => …`). `Assumes I`, for `I : E -> Prop`: some value
+satisfies `I` and some value does not.
+
+**Closure.** One meaning of "names" and of "closure", the same in both
+languages, used for two things only: the `rests` list of an abstraction and
+the digest of a `RELIES.tsv` row.
+
+- *A declaration of the model* is a constant or an inductive type (a
+  structure or a record is one) declared in a file of the model other than
+  the prelude. *It names* the declarations of the model that occur in its
+  type; in its body too when it is a definition; in the types of its
+  constructors when it is an inductive type. **The body of a theorem is
+  never read**, nor the value of an opaque constant (a proof ended by `Qed`).
+- *The closure* of a term is the least set that holds the declarations the
+  term names and what each of them names: transitive, and it stops at the
+  prelude and at the library. The closure of a system is that of its
+  definition; of a statement, that of the type of its theorem; of a
+  property `P<n>`, that of the statement of its theorem, with that of its
+  system for an `invariant` row.
+- *The reading* of a contract leaves its witnesses out: the arguments of
+  its constructor that are no proof.
+- **Computed, never listed by an author, and never read from printed
+  text.** Rocq: the Ltac2 program of the typed reader walks the type of a constant,
+the body of a constant that unfolds (a `Qed` proof does not, and the
+`Opaque` command hides nothing from it) and the constructor types of an
+inductive type, through constructors, projections, recursors and
+  matchers, and lists only the names the lexer reads as a declaration of a
+  source file of the model: a name the elaborator makes changes with a
+  toolchain.
+
+**`ABSTRACTIONS.tsv`**, at the root of the model, tab-separated, written
+by the system session: part of the system layer and of `systems-sha256`.
+No column says which properties rest on a row: that is computed.
+
+```
+kind	id	component	source	object	witness	moves	stands-for
+```
+
+| Cell | `assumption` | `input` |
+|---|---|---|
+| `id`; `source` | `I<n>`; `A<m>` or `model` | `-`; `A<m>` (the mechanism is outside the system, by that line) or `model` |
+| `object` | the predicate, in full | the action constructor, or the state field, in full |
+| `witness`; `moves` | the `Assumes` theorem, or `axiom`; the `Moves` (or `Live`) theorem, `-` with `axiom` | `-`; `-` |
+| `stands-for` | `-` | `<parameter>: <one sentence>` |
+
+- **An assumption** constrains the environment: for each `A<m>` line, and
+  for each condition on the environment the system session needs and no
+  `A<m>` states (source `model`), an input of the system of some type `E`;
+  a predicate `I<n> : E -> Prop` that says no more than its line says,
+  used as a guard of `init` or `step`; a theorem `Assumes I<n>`; a
+  theorem `Moves S acts`, `acts` being exactly the actions the predicate
+  guards (`Live S` for a guard of `init`). One of source `model` has a
+  home line in `IDEALIZATIONS.md`; one of source `A<m>` has none: its
+  sentence is the `A<m>` line, approved with the architecture. An axiom
+  named in `IDEALIZATIONS.md` stays admitted for an abstract primitive: its
+  row has `axiom` as witness, a home line, and its properties are graded
+  `assumed`.
+- **An input** constrains nothing: a parameter of an action, or a field
+  that `init` or `step` leaves free, that stands for the outcome of a
+  mechanism the model does not hold (a check passed, an allocation
+  succeeded). One row, with one sentence "stands for …". A plain input (who
+  asks, what is asked) has no row.
+
+The typed reader prints `abstraction I<n> ok rests P<a> P<b> …` (or `rests
+-`): the properties whose closure holds the predicate, and, for a witness
+`axiom`, those whose theorem lists the axiom among its axioms. An `input`
+row rests on every property of the system of its object.
+
+- **C-D12** (FAIL): the header; every `A<m>` of the architecture is the
+  source of at least one row; one home line per `assumption` row of source
+  `model` or of witness `axiom`, and no other; every object is declared in
+  the system layer; the typed file holds `abstraction I<n> ok …` for every
+  `assumption` row (the witness is an `Assumes` of the row's own predicate;
+  the `moves` theorem is a `Moves` or a `Live` of a system whose closure
+  holds the predicate; their axioms are allowed; for `axiom`, the gate's
+  confirmation of the axiom); an `input` row names a constructor that takes
+  arguments, or a field.
+- **C-D13** (debt): per component, the count of `input` rows of source
+  `model` (`DEBT C-D13 C<n> abstracted <n>`).
+
+**What a file of the model holds** (C-D15, FAIL, read by the lexer; with
+`--systems`, over the files of the system layer only). A positive list:
+a file is `From Stdlib Require Import …` and `From <Root> Require Import …`
+sentences, then declarations. Outside a proof a sentence starts, after its
+attributes, with `Definition`, `Fixpoint`, `Inductive`, `Record`,
+`Theorem`, `Lemma`, `Example`, `Class`, `Instance`, `Axiom`, `Parameter`,
+`Section`, `End`, `Module` (a plain `Module <name>.`: no type, no functor
+argument), `Variable`, `Context`, `Open Scope`, `Import`, `Arguments`,
+`Proof`, `Qed`, `Defined`, `Set` or `Unset`; inside a proof, after bullets
+and braces, with a lowercase word or a goal selector. `#[…]` and the
+legacy prefixes hold only `local`, `global`, `export`. `Set` and `Unset`
+are followed by `Implicit Arguments`, `Strict Implicit`, `Contextual
+Implicit` or `Maximal Implicit Insertion`. So a model holds no `Notation`,
+`Ltac`, `Ltac2`, `Tactic Notation`, `Hint`, `Coercion`, `Canonical`,
+`Declare`, `Register`, `Extraction`, `Opaque`, `Module Type` or functor:
+the sentences of *Layout* that a format-1 model may hold and this list
+leaves out (`Module Type`, `Module M <: S.`, `Fact`, `Remark`, …) are
+refused in depth format 2. The list keeps honest what a person reads in the
+pairs file and the `law` mark, which are text. (The toolchain pin of the
+Lean twin does not apply: a Rocq model is read with the Rocq of the SDK.)
+
+**Carriers and `RELIES.tsv`.** The *member carriers* of an `invariant` row
+are computed: every key whose typed form is a member of the row's system.
+Nobody lists them. `RELIES.tsv`, at the root of the model, tab-separated,
+part of the contract layer, holds what an author can add:
+
+```
+property	key	relation	theorem	note
+```
+
+| `relation` | Meaning | `theorem` |
+|---|---|---|
+| `implies` | every outcome the key's contract admits satisfies the property's function or predicate | of type `Implies <the key's contract> Q` |
+| `differs` | the contract admits an outcome that function or predicate refuses | of type `Differs <the key's contract> Q` |
+| `unlinked` | a carrier with no statement; the reason is in `note` | `-` |
+| `none` | no key of the outline carries the property (`key` is `-`) | `-` |
+
+- **C-D14** (FAIL), form only: the header; each `property` is a row of
+  `PROPERTIES.tsv`; each `key` an outline key; a `safety` property of grade
+  `thm` or `assumed` that has no member carrier has at least one row (it
+  may be `none`); the typed file holds `relies P<n> <key> implies|differs
+  ok <12 hex>` for each such row. `ok` means that the theorem is declared
+  in the contract layer, that it is an `Implies` (or a `Differs`) **of the
+  contract of that key**, and that its axioms are allowed. Whether `Q` is
+  the property's function is the model auditor's, and no test stands in
+  for it. The digest is that of the type of the theorem, the reading of the
+  contract and every definition the walk of their closures passes through,
+  listed or not (a `let`, a `fix`, a `Local Definition`, a `Program`
+  definition, a scheme), each written by the reader's own printer: a new
+  witness does not change it, a changed helper does whatever its shape, a
+  notation does not, and a new toolchain may (the row then goes stale).
+- **C-D10** (debt), per `safety` `P<n>` of grade `thm` or `assumed`:
+  `no-carrier` (no member carrier, and no row or only `none`);
+  `no-relation` (carriers, but no `performs` member and no `implies` or
+  `differs` row that the model auditor's line calls `follows`: without an
+  audit body for this model, none counts); `empty-carrier <key>` (an
+  `unlinked` row, or a row or a `performs` member judged `empty`).
+- **C-D11** (INFO, never debt, never a FAIL): one line per `differs` row;
+  with `--previous`, one line `INFO C-D11 P<n> <key> gone` per `differs`
+  row of the previous model that the new one lacks. The ratchet C-D6
+  excepts a key that has a `differs` row.
+
+A `differs` row is how the contract session reports that an outline entry
+and a property disagree (`prompts/model-author-rocq.md`): it is written, never
+ruled on by a session, and **repaired, never removed**. The promotion adds
+a decision row `H9.<n>` per `differs` row, which only a person decides
+(`barrier.md`, *Promoting a model*).
+
+**The system auditor, in depth format 2** (`prompts/system-auditor-rocq.md`),
+also writes four judgements:
+
+```
+nature P<n> independent|definitional|input-keyed — <one sentence>
+input <system> <constructor or field> plain|declared|undeclared — <one sentence>
+assumption I<n> faithful|stronger|unrelated — <one sentence>
+data <type> faithful|collapsed — <one sentence>
+```
+
+| Line | Values | Fails the body? |
+|---|---|---|
+| `nature`, one per row of grade `thm` or `assumed` | `definitional`: the statement follows by unfolding one definition or reading one hypothesis. `input-keyed`: it holds because a function has a branch on a free input that decides the case. `independent` otherwise | never |
+| `input` | `declared`: every parameter that stands for the outcome of a mechanism the intent describes has a row of `ABSTRACTIONS.tsv`. `undeclared`: one has none. `plain`: none stands for a mechanism | `undeclared`; and a row of source `A<m>` whose mechanism that line does not put outside the system |
+| `assumption`, one per `assumption` row: the predicate beside its `A<m>` or home line, the place it guards and its `moves` theorem | `faithful`: it says what the line says, or less, and constrains the step it guards. `stronger`: it excludes a behaviour the line allows. `unrelated`: it is about something else, or constrains no step | `stronger`, `unrelated` |
+| `data`, for a type the intent describes with parts the type does not have | `collapsed` | never |
+
+The gate (C-D0) asks, beside the `faithful` lines, one `nature` line per
+row of grade `thm` or `assumed`, one `assumption` line per `assumption`
+row, and one `input` line per action constructor that takes arguments, of
+every system of an `invariant` row. That list is computed: the typed reader
+prints `action <system> <constructor> <arity>` for an `Action` that is an
+inductive type of the model, and `action <system> - -` otherwise (one
+`input <system> -` line is then asked). An audit also holds for the `A<n>`
+lines it read: a change of one is a rebuild, like a change of a `C<n>`,
+`X<n>`, `P<n>` or `state` line.
+
+**What the rules guarantee in depth format 2, and what they do not.** No
+rule says that a relation describes its function, that the rows of
+`RELIES.tsv` name every function a property rests on, that the `Q` of a row
+is the property's own function, that an input is plain, or that a guard
+binds a step: the witnesses refuse degenerate cases only, and the lines of
+the two auditors are judgements. Three things ask for no `input` line: a
+field of the state that `step` or `init` leaves free; an `Action` that is
+not an inductive type of the model (one line for the whole type); an
+argument fixed when the system is built by applying a function to a
+constant. A guard that applies its predicate to a constant, and a `moves`
+theorem whose action set holds an action the predicate does not guard, pass
+every probe and bind nothing: the judge is the `assumption` line. A
+`relates` over an input type the entry does not name passes every probe:
+the judge is the sample of the model auditor, and the report shows the
+input types. A `differs` row is a proved fact about two definitions of the
+model, not a verdict on the code; it frees its key from the ratchet C-D6,
+and a row against a property no SFR cites costs no cap: the judge is the
+auditor's `overstated`.
+
+**Limits, in depth format 2.** Every name the prelude adds
+(`RelatesBinds`, `PerformsBinds`, `relates`, `performs`, `F_relates`,
+`F_performs`, `RelatesCall`, `PerformsCall`, `performs_preserves`,
+`contract_in`, `contract_out`, `contract_pre`, `contract_post`, `Implies`,
+`Differs`, `Assumes`) is at the top of `<Root>.Cleanroom`: a model that
+defines one of them shadows it, and the lexer then fails closed. The
+predicate of `Implies` and `Differs` is written with its types (`fun (x :
+A) (r : B) => …`).
 
 ## Grades
 
@@ -221,6 +478,11 @@ stated with `Definition … Qed`, and never closed by `Defined`, `Admitted`
 or `Abort`. A definition that must compute (the list of contracts) ends with
 `.` after its body, or with `Defined`.
 
+In depth format 2 the README ends with the heading `## Notes for step 3`
+and a free list (the prompt of the contract session says what goes there).
+No grade tag is read under that heading: C-V6 stops reading at it, so a
+name graded there is not graded.
+
 ## Idealizations
 
 An idealization is a property the model assumes of something it does not
@@ -244,6 +506,18 @@ satisfiable (an instance exists). An idealization may be carried into the
 Security Target as an environment assumption; it is never a proof about the
 TOE. Do not number or rename an existing idealization: its line is bound by
 digest to a human decision.
+
+**In depth format 2** an idealization is one of two kinds, each a row of
+`ABSTRACTIONS.tsv` (*Depth format 2*): an assumption of source `model` (a
+predicate on an input of a system, used as a guard), or an axiom admitted
+for an abstract primitive (witness `axiom`; the properties that use it are
+graded `assumed`). An assumption of source `A<m>` has no home line: its
+sentence is the `A<m>` line of the architecture, approved with it. The home
+line keeps its format and its binding to `H3.<n>`. `IDEALIZATIONS.md` is
+then part of the system layer (`systems-sha256`): a contract session can
+neither reword a home line after the system audit nor add one. A contract
+session that would need a new abstract primitive writes the weaker form and
+one line in its notes for step 3.
 
 In Rocq the home line names, in a code span, every `Parameter` or `Axiom`
 the idealization introduces (`crcOracle`). **A span names exactly one
@@ -385,6 +659,46 @@ Auditor: FAIL
 
 on the first line, then one finding per line (each oracle re-run, its
 result, and every defect found).
+
+**The model auditor, in depth format 2** (`prompts/model-auditor-rocq.md`).
+The second of its checks becomes:
+
+- **every row** of `RELIES.tsv` with a key, **and every `performs`
+  contract**: the contract beside its outline entry, and the theorem beside
+  its row. One line each; `-` stands for the property of a `performs`
+  member without a row:
+
+  ```
+  carrier P<n>|- <key> follows|overstated|hides|empty — <contract|Q|pre|input|row>: <one sentence>
+  ```
+
+  | Value | When |
+  |---|---|
+  | `follows` | the contract follows from the entry, its input is what the entry names, its `pre` leaves out no case the entry describes, and `Q` is the property's own function or predicate |
+  | `overstated` | the contract or `Q` says more than the entry or the property supports; a `Q` that is the contract's own relation written again; a `differs` theorem that compares the contract with something else than the property's function or predicate, or from states its `pre` does not ask to be reachable; a relation over the state on a key whose entry says nothing of the state |
+  | `hides` | the entry supports more than is written, and what is left out disagrees with a property: a `pre` that excludes the disputed case, an `unlinked` row or a weaker form where the entry supports a relation |
+  | `empty` | neither, and nothing the property needs: a `Q` weaker than, or unrelated to, the property; a relation that adds to its action set only a constraint over an argument the entry does not name; a member's `Implies` of its invariant's own predicate |
+- a sample of ten contracts per form among the others, and at least three
+  per component that has no system;
+- for each `safety` property, **every outline entry** is read, and at most
+  five per property are reported: a key whose entry describes the
+  property's decision, check or state change and that is neither a member
+  carrier nor a row, as `carrier-missing P<n> <key>`; and a member carrier
+  whose entry gives the result and the state change while its form says
+  neither (`refines … unbounded`, `writes`), as a `carrier P<n> <key> hides
+  — row` line. Writing less is then no way out of a FAIL body;
+- **Observations**, which never fail the body: each theorem of the
+  contract layer graded `[thm]` that holds by unfolding a definition.
+
+An `overstated` or `hides` line, a sampled contract that does not follow,
+or a `carrier-missing` line makes the body `Auditor: FAIL`. The promotion
+(`bin/cc-lint.sh --audit`) refuses a format-2 body without one `carrier`
+line per row of `RELIES.tsv` that has a key and per `performs` key of the
+typed file; the lines may come from several bodies of the same model
+digest, one per component, and the gate takes their union (a FAIL in one
+is a FAIL). It also refuses one when an earlier body of the same campaign
+holds a `carrier` line for a `differs` row and the model has neither that
+row nor a `carrier` or `carrier-missing` line for that key.
 
 ## `AUDIT.md`
 

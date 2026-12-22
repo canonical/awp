@@ -49,8 +49,13 @@ Read every source, then the whole text. Report each of:
    documentation.`, or that has no `safety` property; a `state: none` that
    the sources contradict (a component they describe with states); a
    `liveness` tag on a statement of the form "never …"; a `P<n>` with no
-   subject or no condition; an `X<n>` line without a reference. You say
-   what is missing; you supply no property.
+   subject or no condition; an `X<n>` line without a reference. Three more
+   cases, of depth format 2 (the `A<n>` lines of section 4): a
+   guarantee or a limit of sections 1 to 5 that no `P<n>` restates; a
+   `P<n>` that speaks of another mechanism with no `A<n>` line for it, and
+   an `A<n>` line no source supports; a datum that a `P<n>` distinguishes by
+   parts section 2 does not list. You say what is missing; you supply no
+   property.
 
 Cite a source by its path under `sources/` and the heading or the line you
 rely on, and the text by its section number and a short quotation. Do not

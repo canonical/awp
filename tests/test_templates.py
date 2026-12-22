@@ -895,7 +895,7 @@ class CcScripts(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="cc-test-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def run_script(self, script, *args, cwd=None, env=None, stdin=None):
+    def run_script(self, script, *args, cwd=None, env=None, stdin=None, timeout=120):
         # The minimal environment of tests/hermetic.py, never the host's:
         # no CC_* knob, no GIT_DIR, and no CLAUDE_CODE_OAUTH_TOKEN (the
         # launcher passes it to a session, and a stub harness records its
@@ -905,7 +905,7 @@ class CcScripts(unittest.TestCase):
         if env:
             e.update(env)
         return subprocess.run([str(script), *map(str, args)], capture_output=True, text=True,
-                              cwd=str(cwd or self.tmp), env=e, input=stdin, timeout=120)
+                              cwd=str(cwd or self.tmp), env=e, input=stdin, timeout=timeout)
 
 
 class TestCcSkills(unittest.TestCase):
@@ -1085,6 +1085,50 @@ class TestCcRocqPrompts(unittest.TestCase):
             self.assertEqual(a, b, k)
             n += len(a)
         return n
+
+    # Stage 4 of design/better-formal-model-for-cc-6.md (§6, row 26): each
+    # Lean prompt or reference and its Rocq twin name the same rule ids, the
+    # same line kinds and the same file names, so that a rule cannot reach
+    # one language only.
+    TWINS = ("prompts/model-systems", "prompts/model-author", "prompts/model-auditor",
+             "prompts/system-auditor", "model-authoring")
+    SHELL_WORDS = {"lake", "lean", "rocq", "rocqchk", "mkdir"}
+
+    @classmethod
+    def line_kinds(cls, text):
+        """The first words of the lines of the untagged fenced blocks (the
+        line formats a session writes or reads), shell commands left out."""
+        out = set()
+        for m in re.finditer(r"(?ms)^[ \t]*```([a-z]*)\n(.*?)^[ \t]*```", text):
+            if m.group(1):
+                continue
+            for line in m.group(2).splitlines():
+                w = line.strip().split(" ", 1)[0] if line.strip() else ""
+                if re.fullmatch(r"[a-z][a-z-]*", w) and w not in cls.SHELL_WORDS:
+                    out.add(w)
+        return out
+
+    def test_T14_rocq_twins_name_the_same_things(self):
+        for name in self.TWINS:
+            lean = (self.REFS / f"{name}.md").read_text()
+            rocq = (self.REFS / f"{name}-rocq.md").read_text()
+            for what, get in (("rule ids", lambda t: set(re.findall(r"\bC-[A-Z]+\d+\b", t))),
+                              ("line kinds", self.line_kinds),
+                              ("file names", lambda t: set(re.findall(r"\b[A-Z_]+\.(?:tsv|md)\b", t)))):
+                with self.subTest(twin=name, what=what):
+                    a, b = get(lean), get(rocq)
+                    self.assertEqual(sorted(a - b), [], f"{name}.md only")
+                    self.assertEqual(sorted(b - a), [], f"{name}-rocq.md only")
+        # The rule of depth format 2 that each twin must hold (§5.3 to §5.5).
+        for name, want in (("prompts/model-systems", ["C-D12", "C-D13", "C-D15", "ABSTRACTIONS.tsv"]),
+                           ("prompts/system-auditor", ["nature", "assumption", "C-D0"]),
+                           ("prompts/model-author", ["RELIES.tsv", "## Notes for step 3"]),
+                           ("prompts/model-auditor", ["carrier-missing", "--audit"]),
+                           ("model-authoring", ["C-D10", "C-D11", "C-D14", "RELIES.tsv", "Closure"])):
+            for lang in ("", "-rocq"):
+                text = (self.REFS / f"{name}{lang}.md").read_text()
+                for w in want:
+                    self.assertIn(w, text, f"{name}{lang}.md")
 
     def test_T14_rocq_prompts(self):
         ref = (self.REFS / "model-authoring-rocq.md").read_text()
@@ -7081,7 +7125,7 @@ exit $s
         self.home = self.tmp / "home"
         self.home.mkdir()
 
-    def run_script(self, script, *args, cwd=None, env=None, stdin=None, bwrap="stub"):
+    def run_script(self, script, *args, cwd=None, env=None, stdin=None, bwrap="stub", timeout=120):
         """The launcher never sees the home of whoever runs the tests, and
         finds the stand-in for bwrap unless the test asks for the real one
         (`bwrap="real"`)."""
@@ -7092,7 +7136,7 @@ exit $s
         if self.FAST_WAIT and len(args) == 5 and args[0] == "status" and args[3] == "--wait" \
                 and str(args[4]).isdigit():
             self.wait_not_running(script, args[1], args[2], cwd, e, int(args[4]))
-        return super().run_script(script, *args, cwd=cwd, env=e, stdin=stdin)
+        return super().run_script(script, *args, cwd=cwd, env=e, stdin=stdin, timeout=timeout)
 
     # `status --wait` looks again every 5 s, and a stub session ends within
     # the first look: each wait cost 5 s. run_script asks `status` without
@@ -7255,7 +7299,8 @@ for c in (".mcp.json", "opencode.json"):
         conf[c] = json.load(open(c))
 token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
 holds = [f for f in files if token and token.encode() in open(f, "rb").read()]
-texts = {f: open(f, encoding="utf-8", errors="replace").read() for f in files if f.endswith("-findings.txt")}
+texts = {f: open(f, encoding="utf-8", errors="replace").read() for f in files
+         if f.endswith("-findings.txt") or f == "scope.txt"}
 json.dump({"argv": sys.argv[1:], "files": files, "conf": conf, "cwd": os.getcwd(),
            "env": dict(os.environ), "token_files": holds, "texts": texts}, open(os.path.join(seen, "last.json"), "w"))
 mode = open(ctl).read().strip() if os.path.isfile(ctl) else ""

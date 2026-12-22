@@ -85,6 +85,22 @@ Every actor is a fresh context that receives files, never a transcript.
 | 11 | certification-body monitor | the verdict rules, Table 8 | the evaluator's records and spot re-runs | the TOE-side rationale |
 | 12 | human | the ST and the package | none | — |
 
+**With a model of depth format 2** (`references/report-format.md`, *Depth format 2*):
+
+- **The ST author**: every assumption `I<n>` of `ABSTRACTIONS.tsv` of source `A<m>` whose system
+  auditor's `assumption` line is `faithful` is an assumption of the security problem definition,
+  cited by its id, **with an objective for the operational environment that upholds it**
+  (ASE_OBJ.2.6C); one of source `model` only once its `H3.<n>` row accepts it; an `input` row never
+  is one; every unproven assertion a property uses is in its `rests` cells (ADV_SPM.1-8).
+- **The SPM author**: for each SFR, the property, its `nature`, the assumptions and inputs it rests
+  on, and its `carriers` line.
+- **The correspondence auditor (Gate Φ)** reads `RelatesCall` and `PerformsCall` like the other call
+  terms: for `PerformsCall`, the ghost run always and the relation under `pre`; the ACSL logic
+  function that maps the C parameters and result to the input and result of a `relates` or a
+  `performs` is part of what it reads. `Implies`, `Differs`, `Assumes` and `Moves` theorems are no
+  transcription. A `differs` row is no verdict of the evaluator either: it waits for its `H9.<n>`
+  (`references/decisions.md`).
+
 Actor 11 squeezes the evaluator. It reads records, not the TOE, and checks: every work unit has a
 verdict; no PASS sits on a non-PASS dependency; the rate of non-PASS verdicts is neither zero (a
 rubber stamp) nor everything (saturation); every exemption is a `CANDIDATE` or is attested by the

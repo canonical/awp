@@ -84,7 +84,9 @@ neutral names, and writes `PREFIX-formal/`, a Lake project in pure Lean 4
 | `Contracts/` | one `Contract` value per outline function, and a theorem that the catalogue has as many entries as the outline |
 | `Oddities.lean` | the oddities of the outline, collected and labelled |
 | `README.md` | the module map, and for each property its grade: `[thm]` (Lean proved it), `[def]` (Lean only states it), `[assumed]` (an abstract field step 3 will assume) |
-| `IDEALIZATIONS.md` | one home line per idealization, `- I<n> — <name>: <statement>`; each is decision `H3.<n>` of `PREFIX-cc7/DECISIONS.md`, carried as an environment assumption, never counted as a proof about the TOE |
+| `IDEALIZATIONS.md` | one home line per idealization, `- I<n> — <name>: <statement>`; each is decision `H3.<n>` of `PREFIX-cc7/DECISIONS.md`, carried as an environment assumption, never counted as a proof about the TOE. In depth format 2 it is part of the system layer |
+| `ABSTRACTIONS.tsv` | depth format 2, system layer: one row per assumption on the environment (`I<n>`, from an `A<n>` line of the architecture or of source `model`) and per declared input that stands for the outcome of a mechanism the model does not hold |
+| `RELIES.tsv` | depth format 2, contract layer: what the contract session adds to the computed carriers of a property, `implies`, `differs`, `unlinked` or `none` rows; a `differs` row says that an outline entry and a property disagree |
 | `AUDIT.md` | the head computed by `bin/cc-lint.sh --audit`, then the model auditor's body |
 
 The result leaves the stage only as `PREFIX-formal.next/`, after the breach
@@ -127,6 +129,15 @@ has identified lines (`references/model-authoring.md`, *The two layers*):
 4. one contract session, with the gates above and C-D0, C-D1, C-D9 of
    `bin/cc-lint.sh --depth`; a continue only for a FAIL;
 5. the model auditor, then promotion with the debt that remains.
+
+**Depth format 2** keeps that order. The architecture may hold `A<n>`
+lines (section 4: what the sources say the environment or another mechanism
+guarantees); the system session also writes `ABSTRACTIONS.tsv` and the home
+lines of `IDEALIZATIONS.md`, the system auditor judges `nature`, `input`,
+`assumption` and `data` lines, the contract session writes `RELIES.tsv`
+and the notes for step 3, and the model auditor writes a `carrier` line
+per row and per `performs` contract (`references/model-authoring.md`,
+*Depth format 2*). Rules C-D10 to C-D15 and C-B8 with five kinds apply.
 
 The depth report (`cc7-sl/references/report-format.md`) states debt; only
 its FAIL lines and C-D0 hold the model.
@@ -178,15 +189,33 @@ and in the second case runs the transaction on candidates described in
 `MODEL-INPUT`; an unclear case is `CODE-DIFFERS`. The specification is never
 bent toward the code.
 
+**A `differs` row** (depth format 2) is no ruling. The contract session
+writes it when an outline entry describes an outcome a property refuses;
+the promotion adds a decision row `H9.<n>`, `PENDING`, that **only a person
+decides** (`intent-stands`, `code-stands`, or `row-gone` once the row has
+left the model). The coordinator rules neither `CODE-DIFFERS` nor
+`MODEL-INPUT` from the row itself: what happens when step 3 raises a gap
+about its key or its property depends on the contract row of the key and on
+the decision (`references/barrier.md`, *A `differs` row in step 3*). No
+agent act lifts the cap the row puts on ADV_SPM.1 (`cc7-sl`).
+
+**A campaign of depth format 1 stays in format 1.** No command advances a
+skill pin. To build a format-2 model of the same code: generate a new
+project with `--driver cc` from the current templates, give it the same
+sources, run step 1 again so that a new intent (with its `A<n>` lines) is
+written and **approved by a person** (its own `human:` row; an approval of
+the old text does not carry over), then step 2. The format-1 campaign and
+its records are left as they are.
+
 ## 5. Reference files
 
 | File | Consult when | Content |
 |---|---|---|
-| `references/barrier.md` | launching or collecting an actor, a breach or hold, a promotion, a model change, a barrier-file row | the barrier policy: the rule, admissible sources, the launcher, breaches, holds, actors, promotion, model changes, the record; rules C-B0 to C-B7 |
+| `references/barrier.md` | launching or collecting an actor, a breach or hold, a promotion, a model change, a barrier-file row | the barrier policy: the rule, admissible sources, the launcher, breaches, holds, actors, promotion (the `H9.<n>` rows of depth format 2), model changes (a `differs` row in step 3, the once-per-key exception), the record; rules C-B0 to C-B7 and C-B11 |
 | `references/outline-format.md` | writing, linting or screening the outline | the outline and the screener's answer; rules C-O0 to C-O5 |
-| `references/architecture-outline.md` | writing or reviewing the architectural intent | the six sections of the intent; rules C-B1 and C-B2 |
-| `references/model-authoring.md` | building, grading or auditing a Lean model | the Lake project, grades, idealizations, axioms, the auditor's body, `AUDIT.md` |
-| `references/model-authoring-rocq.md` | the project's `model_language` is `rocq` | the same for a Rocq model: `_RocqProject`, `theories/`, the two `Require` forms, grades by keyword, no allowed axiom, the four logical axioms as idealizations |
+| `references/architecture-outline.md` | writing or reviewing the architectural intent | the six sections of the intent, the identified lines (the `A<n>` lines of depth format 2); rules C-B1, C-B2, C-B8 to C-B10 |
+| `references/model-authoring.md` | building, grading or auditing a Lean model | the Lake project, grades, idealizations, axioms, the auditor's body, `AUDIT.md`; *Depth format 2*: the eight forms, the closure, `ABSTRACTIONS.tsv`, `RELIES.tsv`, rules C-D10 to C-D15, the lines of the two auditors |
+| `references/model-authoring-rocq.md` | the project's `model_language` is `rocq` | the same for a Rocq model: `_RocqProject`, `theories/`, the two `Require` forms, grades by keyword, no allowed axiom, the four logical axioms as idealizations; *Depth format 2* with the Rocq names |
 | `references/prompts/<role>.md` | checking what a code-blind role is told | the four prompts of the code-blind roles; `{{STAGE}}` is their only placeholder. `model-author-rocq.md` and `model-auditor-rocq.md` are the prompts of the two model roles of a Rocq project |
 
 The `getting-better/` notes are dated field reports on the launcher

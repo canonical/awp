@@ -1,0 +1,4 @@
+property	key	relation	theorem	note
+P4	toy_gate	implies	Toy.toy_gate_implies	-
+P2	toy_check_lax	differs	Toy.toy_check_lax_differs	the entry accepts a longer claimed length
+P1	toy_reopen	differs	Toy.toy_reopen_differs	the entry opens without counting; not a member

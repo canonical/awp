@@ -466,6 +466,35 @@ so nothing stood out.
   verdict rows are all `VERIFIED`, and counts the `VERIFIED` rows without
   an id.
 
+## Step 3 recognises no stub: a row waits for the functions its text names
+
+Found in the AppArmor campaign (its status `20236-12-20-1-better.md` §4, the proof T27): a hook was
+`VERIFIED 7/7` over the contract its header put on the prototype of a
+callee, a stub false of the callee's code, and the fidelity audit alone
+rejected it. Frama-C 32.1 proves a caller over a ghost lemma function, an
+`admit`, a callee with no contract, a false contract beside a body, a
+per-unit macro, an unproved `lemma`: no reader of a stub is sound. So
+(design/better-formal-model-for-cc-6.md §4):
+
+- C-V11 of `cc-lint.sh --overlay --model` reads **names**: a `PROVEN` or
+  `CONFORMS` row waits for every outline key its text names (the
+  definitions of its functions, read in every file read, macros added
+  transitively; `unit+headers` when a function has not exactly one
+  definition) until that key's contract row is `CONFORMS`, or `TOOL-LIMIT`
+  and named by its `T<n>` in the waiting row's `tcb` cell (C-V3 accepts
+  such an id). C-V10 reads the first word of each clause against a
+  **positive** list of what WP proves; anything else cites a `tcb` row.
+- Both are WARN in every depth format and FAIL with `--callees`, like C-V9
+  with `--frame`: a running campaign that copies the new `bin/` gets WARN
+  lines and no new FAIL. Turning them FAIL in depth format 2 waits for the
+  pilot (stage 6 of that design). A legacy model prints one WARN C-V11
+  (the skeleton `toy-analysis` does).
+- They read the pristine tree of `source_dir` (definitions of the rows'
+  functions, every `#define`) in one pass over its `.c` and `.h` files:
+  on a kernel tree that pass is the cost of the rule.
+- The fixture `tests/fixtures/callees-t27/` is the case of T27 written by
+  hand; the replay of the campaign's own files waits for them [Q10].
+
 ## The intent is approved by a person, and reviewed by a model
 
 Decided by the user on 2026-12-12; before, an architecture of origin
@@ -665,6 +694,12 @@ prelude `cleanroom-sl/references/prelude/Cleanroom.lean` (`Cleanroom.v`)
 it needs). A campaign whose pin has no marker is `legacy` for ever: a newer
 template never changes its verdict. A new prelude appends its digest to
 `PRELUDE_DIGESTS` (the last entry is the template's; the test checks it).
+The template marker is `2` since `design/better-formal-model-for-cc-6.md`
+§10 stage 8; the skill of format 1 (prelude, references and marker `1`)
+is frozen in `tests/fixtures/depth-format-1/cleanroom-sl`, and every test
+of format 1 lays that copy (`CLEANROOM_F1`, `skill_of(fmt)` of
+`tests/test_depth.py`), never the template. Never edit that copy: it is
+the pin of the campaigns that run in format 1.
 Three shared blocks, each one text wherever it appears, compared by a
 test: `depth_format` and `depth_layers` in `cc-lint.sh`, `cc-actor.sh` and
 `cc-model-check.sh`; `audit_gate` (the audit gate and the digest of the
@@ -692,16 +727,249 @@ The absence of debt is not a result: a model with no `DEBT` line has
 statements that three judges (the system auditor, the person who decides
 `H8`, step 3) still read. Only FAIL lines and C-D0 hold a model.
 
+## The typed reader is a program, and the kernel is asked again
+
+Decided with `design/better-formal-model-for-cc-6.md` §3 (Part A), every
+depth format. Four Lean models that proved `1 = 2` from an axiom wrote the
+answer of the former reader (a macro, a `syntax`, an `initialize`), and five
+Rocq models got a false `pair P1 ok` (an unsafe flag line not read, an axiom
+behind an instance, standard output trusted).
+
+- **The typed reader is a program that does not import the model, and it
+  asks the kernel again.** Lean: `CcReader.lean`, whose text is
+  `CC_READER_LEAN` of `cc-model-check.sh`, run by `lean --run` of the
+  model's toolchain with `LEAN_PATH` unset in an empty directory (never
+  `lake env`), the toolchain's library first in its search path (from
+  `IO.appPath`, never `findSysroot`); it loads the model with
+  `importModules` (no initializer, no extension state) and replays every
+  constant of the model's libraries over the toolchain's modules before it
+  answers. Rocq: `rocqchk -silent -o -norec <module>` for every module, then
+  a probe file that `Require`s and never `Import`s the model, whose answers
+  are terms it defines (absolute names, `@`, no notation) or `Redirect`
+  files named by a token drawn for the run; `Print Assumptions` of the
+  probe's own term, read in strict shapes; the Ltac2 program `CcReader.v`
+  compiled before and without the model under `CcR`. Standard output is
+  never read for an answer.
+- **Rule A4 is the first check**: `lakefile.toml` holds `name`,
+  `defaultTargets` and `[[lean_lib]]` tables with `name` only, no library
+  named `Lean`, `Init`, `Std` or `Lake`, a one-line `lean-toolchain`;
+  `_RocqProject` is `-Q theories <Root>` and source lines, the root none of
+  `CcR`, `Stdlib`, `Corelib`, `Ltac2`, `Coq`, `Rocq` (a model under the name
+  `CcR` would stand for the reader's own module: found while writing the
+  reader, not in the specification).
+- **The build gate of a Lean model** is `bin/cc-model-check.sh
+  PREFIX-formal`: the shape, `lake build` in the sandbox, the replay.
+  `leanchecker` agrees with it on the fixture and on `hm`; never run
+  `leanchecker` without module names (it checks every module it finds and
+  reached 8.4 GB).
+- **Hostile models**: `TestReaderLeanHostile`, `TestReaderRocqHostile` and
+  `TestDepth2ReaderCanaries` of `tests/test_depth.py` (§7 of the
+  specification); the rule is under *Depth format 2: what the rules
+  guarantee, and who decides*. A new mechanism that forges an answer
+  becomes a case there, in both languages. The Lean reader's answers are
+  one line each and read with their question: every name of the model is
+  one word (`FAIL C-D9 a name that holds a line break or a space`), each
+  question's lines end with `end <i>`, and `depth()` writes no fact that
+  is not of the typed grammar (`typed_fact_ok`).
+- **The scratch processes of the reader** (`run_scratch`) run in a process
+  group of their own under a shell that kills the group when the reader
+  dies (`PR_SET_PDEATHSIG`); bwrap adds `--die-with-parent`. An uncapped
+  `lean` once took this host down, so each one runs under a memory cap and
+  a timeout (`CC_SCRATCH_MEMORY`, default `6G`; `CC_SCRATCH_TIMEOUT`,
+  default 3600 s). A cap: a systemd scope, when the caller's user manager
+  answers and the scope's own `memory.max` is the cap; it is killed whole
+  when the command ends. Else a best effort: the reader polls the resident
+  memory and the scratch directories on a tmpfs and kills the group past
+  the cap; a fast allocation overshoots between polls, the sandbox's
+  `/tmp` is not counted, and without bwrap a `setsid` double fork escapes
+  (Appendix J, J23). Never an address-space limit (`RLIMIT_AS`): Lean
+  cannot start a thread under one.
+- **The reader bounds what it reads, not only what it runs**: a capped
+  process can still write gigabytes, which the uncapped Python driver
+  would hold (a 3-line Rocq model took it to 2.9 GB). `run_scratch` keeps
+  at most 64 MiB of a stream and the Rocq answer files are read bounded,
+  64 MiB in all; past it, one `FAIL C-D9 a scratch process wrote more
+  than …` and nothing of the stream is parsed. A new way to read the
+  output of a scratch process is bounded the same way.
+- **A walk or a print of a kernel term is bounded**: a term shares its
+  subterms, and a `let` chain of 40 steps (18 KB of `.olean`) is 2^40
+  nodes as a tree. Lean visits each shared subterm once (`Expr.forEach`,
+  `getUsedConstants`; never a plain recursion over `Expr`), and its printer
+  stops past 1 MB a line (`FAIL C-D9 a term too large to print`). Rocq's
+  Ltac2 has no table keyed by a term: each walk stops after 200,000 nodes,
+  and each print after 200,000 nodes or 1 MB; the printer joins its pieces
+  once, so a large primitive string is quoted in linear time. A new walk
+  or printer follows the same rule.
+- What is not an answer stays apart: the texts of the pairs file come from a
+  second run (Lean `#check`/`#print`, Rocq `Check`/`Print` after the
+  `Require`) and are copied, never searched for a line; the `law` mark is a
+  tactic script in a file of its own (`DepthLaw.lean`, `DepthLaw.v`). Which
+  declarations are printed comes from the program too (Lean `closure2`,
+  Rocq `CcReader.near` in format 2). One exception, frozen with format 1:
+  a format-1 Rocq model still picks them by scanning its `Check`/`Print`
+  texts (Appendix J, J20, of the specification).
+- **Every cell that reaches a question or a generated file is checked
+  first**: a `property` that is not `P<n>`, an assumption `id` that is not
+  `I<n>`, a `RELIES.tsv` `key` that is not an outline key, is dropped and
+  failed (`cells_ok`); an answer is keyed by its question, never by a word
+  of the answer; a Rocq soft check is marked by its number. A new question
+  or probe follows the same rule.
+
+## Depth format 2: what the rules guarantee, and who decides
+
+Added with `design/better-formal-model-for-cc-6.md` §5 (the user's
+decisions of 2026-12-21). The texts are `model-authoring.md` (*Depth format
+2*, and its Rocq twin), `barrier.md` and `cc7-sl/references/decisions.md`.
+
+- **No agent rules on a `differs` row and no agent act lifts its cap.** A
+  `differs` row of `RELIES.tsv` is a proved fact about two definitions of
+  the model (an outline entry and a property disagree), not a verdict on
+  the code. Its decision row `H9.<n>` stays `PENDING` until a person
+  decides (`intent-stands`, `code-stands`, `row-gone`), never `ASSUMED`;
+  the coordinator rules neither `CODE-DIFFERS` nor `MODEL-INPUT` from the
+  row itself; on a property an SFR cites the row caps ADV_SPM.1 whatever
+  its `H9.<n>` says, until the row has left the model and a person wrote
+  `row-gone`. A contract session repairs such a row, never removes it.
+- **What the rules do not say.** No rule says that a relation describes its
+  function, that the rows of `RELIES.tsv` name every function a property
+  rests on, that the `Q` of a row is the property's own function, that an
+  input is plain, or that a guard binds a step: the witnesses refuse
+  degenerate cases only, and the lines of the two auditors (`nature`,
+  `input`, `assumption`, `data`; `carrier`, `carrier-missing`) are
+  judgements. A guard that applies its predicate to a constant, a `moves`
+  theorem over an action the predicate does not guard, and a `relates`
+  over an input type the entry does not name pass every probe. Do not add
+  a mechanical test where a judge exists: the auditors' lines are in the
+  gates, one per object, and counted in the report.
+- **A hostile model is written in both languages for every rule of the
+  reader.** Lean and Rocq play equal roles: a rule of the typed reader or
+  of the lexer (C-D9, C-D12, C-D14, C-D15, the closure) gets its canaries
+  as a Lean model and as a Rocq model, and a mechanism that was only
+  reasoned in one language is a listed risk with its acceptance criterion.
+  Each Lean prompt or reference of `cleanroom-sl` has a `-rocq` twin with
+  the same rule ids, line kinds and file names (`tests/test_templates.py`,
+  `test_T14_rocq_twins_name_the_same_things`); change both in one commit.
+- **The `A<n>` lines** of the intent (section 4, format 2) are approved with
+  the architecture, so an assumption of source `A<m>` has no home line and
+  no `H3.<n>` row; a changed `A<n>` line is a rebuild, like a `C<n>`,
+  `X<n>`, `P<n>` or `state` line. The digest of the identified lines
+  (`ag_ident_digest`) takes the format: in format 2 it holds the `- A<n> — `
+  lines, in format 1 it is what it was. Every caller passes the format of
+  the campaign (`cc-lint.sh` and `cc-actor.sh`), or a launch record and the
+  gate disagree.
+- **The gate of format 2 reads the typed file.** `ag_problems(body, model,
+  fmt, repro)` asks one `input` line per constructor that takes arguments,
+  and that list is the `action` lines of the model's typed file in
+  `repro/`: without such a file the gate fails closed. A caller that passes
+  no format gets the format-1 gate, so `cc-actor.sh` passes
+  `depth_format(p.prefix)[0]` and `p.repro` too.
+- **What the auditors judge is read, never computed.** C-D10 counts a row
+  only through a `carrier … follows` line of a model auditor of this model
+  (the union of the bodies whose `staged-model:` is the model's digest), and
+  `audit:-` without one. The `differs:` part of `R-DEPTH` and the cap on
+  ADV_SPM.1 are computed from the `relies … differs` lines of the typed file
+  of the model of record and the `H9.<n>` rows; `DECIDED intent-stands`
+  changes the word shown, never the cap.
+- **A closure lists; a digest covers.** The closure of a statement or a
+  system (the `closure` answers, `rests`, `--closures`) lists only the
+  declarations the lexer reads, `bin/cc-lint.sh --model-decls`, in both
+  languages: never a field, a constructor, a recursor, a matcher, an
+  anonymous instance. The digest of a `RELIES.tsv` row describes every
+  constant the walk passes through, listed or not (a `where` or `let rec`
+  helper, an anonymous instance, a matcher, `f._unary`), by the reader's
+  printer, which prints every node of a term. Never make the digest follow
+  the lexer's list: a helper it does not list would then change no digest
+  and a decided `H9.<n>` would stay current over a changed model (review 2
+  of the implementation). `test_every_shape_of_a_helper_changes_the_digest`
+  and `test_two_readers_list_the_same_closures_outside_the_gate` hold both.
+- **The tests of format 2 read the reader's own typed files**
+  (`DEPTH2_TYPED` of `tests/test_depth.py` is the body of the typed files
+  committed under `skeleton/depth2/toy-depth2-cc7/repro/`, with one
+  digest per `relies` row so that both languages name the same one). When
+  the fixture or the reader changes, regenerate them with
+  `cc-model-check --depth` on a laid fixture (delete the old file first: a
+  run that differs from a committed file says `DEPTH-CHECK MISMATCH`) and
+  run `TestDepth2Probed`, which checks that they regenerate byte for byte.
+
+## The lexer of depth format 2
+
+Added with `design/better-formal-model-for-cc-6.md` §10 stage 3 (the
+lexer's part; the typed-file consumers are another part).
+
+- **A format is a parameter, never a guess.** `dl_system_layer(model,
+  fmt)` and `dl_systems_digest(model, fmt)` (shared block `depth_layers`)
+  take the campaign's format: format 2 adds `ABSTRACTIONS.tsv` and
+  `IDEALIZATIONS.md` to the system layer, and `RELIES.tsv` is a file of the
+  contract layer in every format (a format-1 model has none, so every
+  recorded `systems-sha256` of format 1 is unchanged; `test_layers_by_format`
+  checks the committed typed files). The source files of the layer are the
+  same in every format, so a reader of sources passes `1`. `cc-actor.sh`
+  reads the format once per project (`P.fmt`). `forms(fmt)` and
+  `member_forms(fmt)` give the forms: a format-1 model reads a `.relates`
+  or `.performs` as `opaque`, as before; Rocq writes the two types of
+  `relates` and `performs` explicitly and the lexer drops them.
+- **C-D15 is read before the typed file**, so its lines are printed with
+  the C-D0 lines of a model that has none. Lean: a command starts a line in
+  column 0 (a comment before it is blanked); the words that start an
+  allowed declaration or a block (`def`, …, `end`, `mutual`) are read only
+  there, and the keywords of every other Lean command, the modifiers the
+  list leaves out, `#…` and `builtin_…` are refused anywhere, strings and
+  comments blanked (`lean_blank`): a Lean command does not depend on the
+  column, so an indented one (`unif_hint` after a complete `def`) is
+  refused by its word, never by its place. The keywords come from the
+  command parsers of the toolchains of `CD15_LEAN_TOOLCHAINS` (4.35.0, the
+  Lean SDK's, and 4.37.1), and for indented text the rule is a deny list
+  complete only for those: a format-2 model whose `lean-toolchain` names
+  another fails C-D15. To accept a new toolchain, read its command parsers
+  (the leading tokens of the `command` category once `Init` is imported:
+  `importModules … (loadExts := true)`, else only the builtin ones), add
+  the new keywords to `CD15_LEAN_REFUSED` and the toolchain to
+  `CD15_LEAN_TOOLCHAINS`, in one commit. When `sdks/lean` moves to a new
+  toolchain (a renovate bump), that toolchain must join the tuple first:
+  `test_cd15_lists_the_toolchain_of_the_sdk` fails until it does. A
+  prefix (`register_…`) is not refused: a model names a helper
+  `register_unregister` (dqlite). `namespace <Root>.<name>` opens the root
+  and a root file of imports only passes. Rocq: a proof is entered by a
+  `Theorem`/`Lemma` or a statement without `:=`, and left by `Qed` or
+  `Defined` only (`Admitted` is an uppercase sentence inside a proof). A
+  file C-D15 refuses is not named again by the C-D1 line of `ROCQ_UNREAD`.
+  Measured: the fixture `depth2`, the Appendix files C to F,
+  `examples/cc/apparmor/lean/` and `dqlite-analysis-formal/` pass.
+- **A function of `cc-lint.sh` is checked directly** by
+  `lint_namespace()` of `tests/test_depth.py` (the heredoc run without its
+  main), when the rule needs a typed file or a measured report the test
+  cannot make without a prover (the ratchet, C-V9, `readme_grades`).
+
 ## The once-per-key exception to MODEL-INPUT
 
-Taken with `design/more-proofs-4.md` §3.8 (the default of its §8, question
-3): a proof that fails is never by itself a reason for `MODEL-INPUT`,
-except once per outline key in the life of a campaign, on a gap document
-that names only member rows and frame lines of one system and carries a
-`**Keys:**` line. The bound is checked before the transaction runs (C-B11
-on the candidate) and again in the evaluation mode (C-C14); the systems
-and the properties cannot move in such a transaction (C-D0, C-D6). Never
-widen it to a second ruling on a key, nor to a document without the line.
+A proof that fails is never by itself a reason for `MODEL-INPUT`. This is
+a **recorded exception** to that rule, and it was widened once, by a
+decision of the user:
+
+- Taken with `design/more-proofs-4.md` §3.8 (the default of its §8,
+  question 3): once per outline key in the life of a campaign, on a gap
+  document that names only member rows and frame lines of one system and
+  carries a `**Keys:**` line.
+- **Widened by the user on 2026-12-21** (question Q9 of
+  `design/better-formal-model-for-cc-6.md`, §5.5 item 6) to a *carrier
+  gap*: the proof of a row of step 3 needs more of a callee than its model
+  contract says, and the document names the callee keys only, on its
+  `**Keys:**` line. Ruled `MODEL-INPUT`, Author A gets `redescribe.txt`
+  and Author B `changes.txt` with those keys and nothing else (no `P<n>`,
+  no caller, no word of the document).
+
+One bound for both kinds: each key at most once, whichever kind named it;
+a second gap on a key is not ruled `MODEL-INPUT` (a gap of members is ruled
+as before the exception, a carrier gap waits for a person). The bound is
+checked before the transaction runs (C-B11 on the candidate) and again in
+the evaluation mode (C-C14); the systems and the properties cannot move in
+such a transaction (C-D0, C-D6). Its use is printed: `model-input-keys:` of
+`--state`, the `O#` row of the promotion, and in depth format 2 a part of
+`R-DEPTH` (`keys ruled MODEL-INPUT once: <n>`). The code does not tell the
+two kinds apart (both are a document with a `**Keys:**` line); the
+coordinator does, from the document. Never widen it further without a new
+decision of the user: not to a second ruling on a key, not to a document
+without the line, not to a document that names a property or a caller.
 
 ## A new edition
 

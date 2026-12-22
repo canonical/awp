@@ -31,6 +31,10 @@ FAIL, INCONCLUSIVE, Plane. The verdict is recorded in the format of
   | Rocq | `bin/cc-model-check.sh PREFIX-formal` (the build from the sources, `Print Assumptions` on every `[thm]`, `rocqchk`), under the identity of `repro/model-identity.txt` | none but the idealizations of `IDEALIZATIONS.md`, a logical axiom of the standard library only as one, with its own `H3.<n>` |
 
   "Re-run `lake build` and `#print axioms`" below means this re-run.
+- **Depth format 2** (a model with the forms `relates` and `performs`,
+  `ABSTRACTIONS.tsv` and `RELIES.tsv`; `cc7-sl/references/report-format.md`)
+  adds evidence to read in the methods of ADV_FSP.6.2C, 6.5C, 6.6C and
+  ADV_TDS.6.8C, 6.10C below; **no element gets a new FAIL condition**.
   A WP re-run uses a recipe of the `wp` oracles of `toe.json`, under the tool
   identity of `repro/tool-identity.txt`.
 
@@ -75,6 +79,10 @@ Procedure:
      contract in the overlay cited by a catalogue row; while some TSFI line has no
      `keys:` cell, any such `opaque` contract in the boundary fails it. A `codes`
      contract describes the results only, and the record says so.
+  4. In depth format 2, a `relates` or `performs` contract **of a function that
+     is a TSFI** is a formal description of it (an `opaque` one is treated as in
+     step 3); a contract of an internal function is evidence about the design
+     (ADV_TDS), not a description of a TSFI.
 PASS: every TSFI has a formal description that builds (or is proved) with only
   the allowed axioms.
 FAIL: a TSFI is described only in prose or semiformally, or only by an `opaque`
@@ -122,6 +130,8 @@ Procedure:
      behaviour first.
   2. Check them against the design of the modules the TSFI reaches and against
      the C, looking for an action the specification omits.
+  3. In depth format 2, a `relates` or `performs` contract of the TSFI lists its
+     results with their conditions: compare them with the actions found.
 PASS: every action the TSF performs through the TSFI is described.
 FAIL: an action is missing or described wrongly.
 INCONCLUSIVE: the functional specification or the design is absent.
@@ -136,6 +146,9 @@ Procedure:
   1. For each TSFI, list the error results the specification gives (return
      codes, error replies, logged errors) and their meaning.
   2. Search the C paths of the interface for every error result it can return.
+  3. In depth format 2, a `relates` or `performs` contract of the TSFI lists its
+     results with their conditions: compare them with the error results found in
+     the C.
 PASS: every error result reachable from the TSFI is described, with its meaning.
 FAIL: an error result of the C is missing from the specification, or described
   wrongly.
@@ -347,6 +360,9 @@ Procedure:
      the `C<n>` lines it corresponds to; read the depth report (`bin/cc-lint.sh
      --depth PREFIX`). The floor is necessary, not sufficient: still read what the
      members say, with the `shape` lines.
+  5. In depth format 2, read the `unbounded` count of the `shape` lines (members
+     whose result is unbounded) and the `carriers` lines of the properties of
+     each subsystem's components.
 PASS: every subsystem is specified formally, builds with only the allowed axioms,
   and the text agrees.
 FAIL: a subsystem has no formal specification, or it does not build, or rests on
@@ -389,6 +405,9 @@ Procedure:
      `init_reachable`, `steps_reachable`) and a member contract are not refinement
      theorems: `call_preserves` is conditional on `[def]` contracts and gives one
      sense only.
+  4. In depth format 2, the `implies` rows of `RELIES.tsv` and the `performs`
+     members are evidence on plane `MODEL` that a function-level relation agrees
+     with the design; they are no refinement proof of the C.
 PASS: every TSFI has a refinement theorem that builds with only the allowed
   axioms and states both senses.
 FAIL: a theorem is missing, does not build, rests on an axiom that is not

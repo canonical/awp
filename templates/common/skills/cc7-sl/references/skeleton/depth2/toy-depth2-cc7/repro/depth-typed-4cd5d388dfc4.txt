@@ -1,0 +1,32 @@
+depth-typed 2
+model-sha256: 4cd5d388dfc45e3d8d91243055d2271469f138b043527603dba73fc3cea390ee
+prelude-sha256: ad47ea25ff2105eb0d7c8d04f031926171f8c275483e4acd275bc1c70e1dc14a
+systems-sha256: 6a600a13c8b3a27ec22d10c6481ca0998d401a7abb462f3686f76a313752b4e5
+tool: Rocq 9.2 (OCaml 4.14.2) rocq-stdlib 9.2.0
+typed toy_check_lax relates 2 -
+typed toy_flush codes 1 -
+typed toy_gate relates 3 -
+typed toy_len functional 2 -
+typed toy_log opaque 1 -
+typed toy_new establishes 1 Toy.System.Session.Session
+typed toy_open performs 1 Toy.System.Session.Session
+typed toy_poke writes 1 Toy.System.Session.Session
+typed toy_reopen relates 1 -
+pair P1 ok
+pair P4 ok
+law P2 says
+result toy_check_lax typed Corelib.Init.Datatypes.prod (Corelib.Init.Datatypes.list Corelib.Init.Datatypes.nat) Corelib.Init.Datatypes.nat | Corelib.Numbers.BinNums.Z
+result toy_gate typed Corelib.Init.Datatypes.prod Corelib.Init.Datatypes.nat Corelib.Init.Datatypes.nat | Corelib.Numbers.BinNums.Z
+result toy_new void
+result toy_open typed Corelib.Init.Datatypes.unit | Corelib.Init.Datatypes.option Corelib.Numbers.BinNums.Z
+result toy_poke unbounded
+result toy_reopen typed Corelib.Init.Datatypes.prod Corelib.Init.Datatypes.unit Toy.System.Session.St | Corelib.Init.Datatypes.prod Toy.System.Session.St Corelib.Numbers.BinNums.Z
+action Toy.System.Gate.Gate Toy.System.Gate.Pass 4
+action Toy.System.Session.Session Toy.System.Session.OpenS 0
+action Toy.System.Session.Session Toy.System.Session.CloseS 0
+action Toy.System.Session.Session Toy.System.Session.Poke 0
+abstraction I1 ok rests P4
+relies P1 toy_reopen differs ok 6e3178c70267
+relies P2 toy_check_lax differs ok a71fae2a7920
+relies P4 toy_gate implies ok 96a9e1524474
+DEPTH-CHECK PASS

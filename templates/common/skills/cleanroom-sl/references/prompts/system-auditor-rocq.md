@@ -9,9 +9,12 @@ and no other document.
 ## The files in `{{STAGE}}`
 
 - `architecture.md`: the intent, with its identified lines `C<n>` (a
-  component and its `state` line) and `P<n>` (a property).
+  component and its `state` line), `P<n>` (a property) and, in depth
+  format 2, `A<n>` (section 4: an assumption on the environment).
 - `model/`: the system layer to audit: the prelude `Cleanroom`, the
-  systems, the specification functions, `PROPERTIES.tsv` and the proofs.
+  systems, the specification functions, `PROPERTIES.tsv` and the proofs;
+  in depth format 2 (the prelude defines `relates` and `performs`) also
+  `ABSTRACTIONS.tsv` and `IDEALIZATIONS.md`.
 - `.refs/model-authoring-rocq.md`: the rules of the layer and the form of your
   report. Read it first, *The two layers* above all.
 - the `rocq` skill: `.claude/skills/rocq/SKILL.md` and its references under
@@ -39,6 +42,30 @@ says what the line says, or more), `weaker` (it says less: a narrower
 case, a weaker conclusion, a hypothesis the line does not have) or
 `unrelated` (it says something else).
 
+In depth format 2, four more judgements:
+
+- `nature`, one per row of grade `thm` or `assumed`: `definitional` when
+  the statement follows by unfolding one definition or reading one
+  hypothesis; `input-keyed` when it holds because a function has a branch
+  on a free input that decides the case; `independent` otherwise. It never
+  fails the body: it says what the proof is.
+- `input`, one per action constructor that takes arguments, of every
+  system of an `invariant` row (one line `input <system> - …` when the
+  system's `Action` is not an inductive type of the model): `declared` when
+  every parameter that stands for the outcome of a mechanism the intent
+  describes has a row of `ABSTRACTIONS.tsv`; `undeclared` when one has
+  none; `plain` when none stands for a mechanism. `undeclared` fails the
+  body, and so does a row of source `A<m>` whose mechanism that line does
+  not put outside the system.
+- `assumption`, one per `assumption` row of `ABSTRACTIONS.tsv`: the
+  predicate beside its `A<m>` line or its home line, the place it guards
+  and its `moves` theorem. `faithful`: it says what the line says, or
+  less, and constrains the step it guards. `stronger`: it excludes a
+  behaviour the line allows. `unrelated`: it is about something else, or
+  constrains no step. `stronger` and `unrelated` fail the body.
+- `data`, for a type the intent describes with parts the type does not
+  have: `collapsed`. It never fails the body.
+
 ## Your product
 
 Write `audit-body.md` in `{{STAGE}}`. Its first line is exactly
@@ -50,12 +77,26 @@ statement P<n> faithful|weaker|unrelated — <one sentence>
 system <name> C<n> faithful|weaker|unrelated — <one sentence>
 ```
 
+and, in depth format 2, also:
+
+```
+nature P<n> independent|definitional|input-keyed — <one sentence>
+input <system> <constructor or field> plain|declared|undeclared — <one sentence>
+assumption I<n> faithful|stronger|unrelated — <one sentence>
+data <type> faithful|collapsed — <one sentence>
+```
+
 where `<name>` is the system as the `system` column of `PROPERTIES.tsv`
 writes it, in full, and `C<n>` the component of its rows; at the start of a
 line, with nothing before it. Then one line per check you re-ran and every
 defect found. Any `weaker` or
-`unrelated` line, or a failed check, makes the body `Auditor: FAIL`. Do not
-modify `model/`.
+`unrelated` line, or a failed check, makes the body `Auditor: FAIL`; in
+depth format 2 so does an `undeclared`, `stronger` or `unrelated` line of
+the four above. A missing line is a FAIL of the gate (C-D0): in depth format
+2 the gate asks, beside the `faithful` lines, one `nature` line per row of
+grade `thm` or `assumed`, one `assumption` line per `assumption` row and
+one `input` line per action constructor that takes arguments, of every
+system of an `invariant` row. Do not modify `model/`.
 
 ## The shell
 

@@ -134,7 +134,12 @@ Follow `references/dependencies-eal7.tsv`. What distinguishes EAL7:
   (`repro/properties-<12 hex>.md`), with the system auditor's line and the state of `H8`. Not
   acceptable as the model's support of an SFR: a count, a non-vacuity or `excludes` theorem, a
   `[def]`, a prelude theorem, a row marked `trivial` or `foreign`, a theorem of another component
-  (C-C21 checks the matrix).
+  (C-C21 checks the matrix). With depth format 2, read for each SFR the `nature` of its property,
+  the rows of `ABSTRACTIONS.tsv` it rests on and its `carriers` line (evidence for ADV_SPM.1-9, the
+  abstraction level). A property of nature `definitional` or `input-keyed` with a C-D10 line is
+  not, alone, the model's support of an SFR. A `differs` row of `RELIES.tsv` on its property is
+  examined before any PASS: on a property an SFR cites, it caps ADV_SPM.1 (`R-DEPTH`) whatever its
+  `H9.<n>` says, until the row has left the model and a person has written `row-gone`.
 - **ADV_FSP.6**: every TSFI in a formal style with explanatory text, all error
   messages accounted for, the SFRs traced to TSFIs (derived methods).
 - **ADV_TDS.6**: subsystems and modules described semiformally, the subsystems

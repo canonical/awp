@@ -1,0 +1,2 @@
+id	kind	statement	where_used	reducibility
+S1	stub	the contract of may_trace on its prototype	hook.c:may_trace	LOOP-DISCHARGEABLE

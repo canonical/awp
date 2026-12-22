@@ -74,7 +74,18 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
   is a stub with a contract, hence a row of `tcb.tsv`.
 - The build runs out of tree or on a copy of `DIR/`; an in-tree build that touches a tracked file
   fails `bin/cc-baseline-verify.sh PREFIX` and holds the campaign.
-- The formats of the three ledgers, the rules C-V0 to C-V8 and DONE are in
+- **A row waits for its callees.** A row is `PROVEN` or `CONFORMS` only once the contract row of
+  every outline key its text names (its functions, their contracts, the macros they use) is
+  `CONFORMS`, or `TOOL-LIMIT` and named by its id in the row's `tcb` cell; `OPEN` and `VIOLATION`
+  never do. Every assumption of an annotation that is not a clause WP proves cites a row of
+  `tcb.tsv`. Rules C-V10 and C-V11 (`references/overlay-ledgers.md`, *Callees*): WARN, FAIL with
+  `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal --callees`, which the coordinator runs
+  to see what each row waits for. **When a proof needs more of a callee than its model contract
+  says**, step 3 writes a gap document addressed to `cleanroom-sl` with a `**Keys:**` line naming
+  the callee (`config/skills/cc7-sl/references/report-format.md`, *The gap register and the gap documents*). It never writes
+  a stub that says more than the callee's model contract: a stub is the contract the caller
+  assumes, and the callee's own unit is never proved against it.
+- The formats of the three ledgers, the rules C-V0 to C-V11 and DONE are in
   `references/overlay-ledgers.md`.
 
 ## Lever 2 — Gate Φ, the fifth per-unit gate
@@ -110,10 +121,15 @@ the canary's placeholder cases with the TOE's own; both are run before a unit cl
      `GAPS.tsv` to `CLOSED`, after its own re-run.
 4. **Work** the `OPEN` rows, `[thm]` first, leaf first, each unit through `model-acsl-sl`. A
    delivered verdict is recorded in `verdicts.tsv` **and** in the catalogue rows it concerns before
-   the cycle ends.
+   the cycle ends. With a model of depth format 2, the keys of the `differs` rows of `RELIES.tsv`
+   come first, then the keys of its other rows, then the `performs` members
+   (`references/overlay-ledgers.md`, *A model of depth format 2*).
 5. **Model changes.** A finding that needs a change of the model, the outline or the architecture is
    a gap document addressed to `cleanroom-sl` (with its `GAPS.tsv` row, class `FID` or `LOOP`).
    This loop never edits them; a proof that fails is never by itself a reason to change the model.
+   A `differs` row of a format-2 model is no finding by itself: what the C does about its key is
+   recorded as for any row, and its exit is the table of `cleanroom-sl/references/barrier.md`, *A
+   `differs` row in step 3*; no agent rules on the row.
 
 ## Under the cc driver
 
@@ -134,8 +150,8 @@ campaign: the evaluation follows, and stage 3 may send work back.
 ## Reference files
 
 - `references/overlay-ledgers.md` — the formats of `catalogue.tsv`, `tcb.tsv` and `verdicts.tsv`
-  (columns, status words, *What must have a row*), the rules C-V0 to C-V8 of
-  `bin/cc-lint.sh --overlay`, DONE, what `bin/cc-baseline-verify.sh` takes for a patch, and what
+  (columns, status words, *What must have a row*), the rules C-V0 to C-V11 of
+  `bin/cc-lint.sh --overlay` (*Callees*: what a row waits for), DONE, what `bin/cc-baseline-verify.sh` takes for a patch, and what
   the two per-TOE scripts must do. Consult it when writing or updating a ledger row, reading a
   `FAIL` line of the overlay lint, or adapting the scripts in the Phase-0 audit.
 - `references/scripts/phi-canary.py` — template of the Gate Φ mechanical half (`check`, rules P1 to

@@ -40,7 +40,8 @@ These headings, in this order; more sections may follow:
 
 Four kinds of line give the components and the properties an identity, so
 that a later step can check that each was formalised
-(`design/more-proofs-4.md` §3.2). They follow the convention of `- I<n> —`
+(`design/more-proofs-4.md` §3.2); a campaign of depth format 2
+(`barrier.md`, *The depth format*) has a fifth, the `A<n>` line. They follow the convention of `- I<n> —`
 and `- SFR <id> —`: a list item, the id, an em dash (`—`) with a space on
 each side. Prose may surround them, and every line still comes from a
 staged source.
@@ -49,6 +50,7 @@ staged source.
 |---|---|---|
 | 3 | `- C<n> — <name>: <what it does>` | a component, as the documentation describes it, never a file |
 | 3 | `- X<n> — C<m> — <name>: <use the sources make of it>; reference: <path under sources/> \| not supplied` | a protocol, standard, format or algorithm the sources say the component follows |
+| 4 | `- A<n> — C<m> — <name>: <what the sources say the environment, the host or another mechanism does or guarantees>` | depth format 2 only: an assumption on the environment of component `C<m>`; zero lines is allowed |
 | 5 | `- C<n> — state: <its states and the events that move it>` \| `none` \| `Not stated in the documentation.` | exactly one per component |
 | 6 | `- P<n> — C<m> — safety \| liveness — <name>: <statement>` | one intended property |
 
@@ -60,6 +62,10 @@ For example:
 - C2 — the session layer: opens, uses and closes sessions with a peer.
 - X1 — C2 — the session protocol: sessions follow it; reference: sources/doc/protocol.md
 
+## 4. Identity and trust model
+- A1 — C1 — the transport: the transport delivers no frame longer than 1500 bytes.
+- A2 — C2 — the host file permissions: the host refuses an access its own permission bits refuse, before and whatever this system decides.
+
 ## 5. Lifecycle and state
 - C1 — state: none
 - C2 — state: a session is idle, open or closed; open moves idle to open, close moves open to closed.
@@ -70,9 +76,9 @@ For example:
 - P3 — C2 — liveness — progress: an open session eventually closes.
 ```
 
-- **An id is never renumbered or reused.** `C<n>`, `X<n>` and `P<n>` are
-  numbered from 1, each kind on its own; a later text keeps the ids of the
-  text it replaces.
+- **An id is never renumbered or reused.** `C<n>`, `X<n>`, `A<n>` and
+  `P<n>` are numbered from 1, each kind on its own; a later text keeps the
+  ids of the text it replaces.
 - **The class of a component** is computed from its `state` line:
   `stateful` (a lifecycle), `stateless` (`none`) or `unspecified` (`Not
   stated in the documentation.`). It is not chosen by the model author.
@@ -91,6 +97,32 @@ For example:
   properties it gives, for the use the project's documentation makes of
   it, each `P<n>` naming the reference as its source; never state a
   property of a reference that is not staged. No agent fetches a reference.
+- **An assumption** (depth format 2). When the sources say what the
+  environment, the host or another mechanism does or guarantees, and a
+  component relies on it, an `A<n>` line of section 4 states it, from a
+  source, saying no more than the source says. The model turns each `A<n>`
+  line into a declared assumption and compares the two (`ABSTRACTIONS.tsv`,
+  `model-authoring.md`); an `A<n>` line is approved with the text, and a
+  changed `A<n>` line is a rebuild of the model, like a `C<n>`, `X<n>`,
+  `P<n>` or `state` line. A format-1 campaign has no `A<n>` line.
+
+## A guarantee is a `P<n>` line
+
+A sentence of sections 1 to 5 that bounds what the system grants or does
+("only the owner may …", "a request is refused unless …", "at most …") is
+restated as a `P<n>` line of section 6, when the sources state it: the model
+proves the `P<n>` lines, and nothing else of the prose. A guarantee relative
+to another mechanism ("this system refuses whatever the host's permissions
+refuse, and more") names that mechanism's `A<n>` line in its statement, in a
+format-2 campaign.
+
+## Parts of the data
+
+When the sources describe a datum by its parts (a permission set with its
+bits, a request with its fields, a decision with its outcome and its
+qualifiers), section 2 lists the parts and what each means, in the words of
+the sources. The model keeps the parts the text lists; a datum the text
+gives as one thing may be modelled as one thing.
 
 ## `lint-findings.txt`
 
@@ -107,7 +139,7 @@ are the hold `intent-rejected`.
 | C-B1 | The architecture has the six sections in order, and section 6 is not the line `Not stated in the documentation.` | FAIL |
 | C-B2 | The architecture names no function of the outline. FAIL: a key of `fun` that contains an underscore and occurs as a whole word, case-sensitively; or any key immediately followed by `(`. WARN: any other key that occurs as a whole word, whatever the case. An algorithm named after what it computes (`crc32`, `AES`) and an English word (`open`) therefore only warn. The message quotes the matched word and its line number, nothing else of the outline | FAIL / WARN |
 
-| C-B8 | The identified lines: the four kinds are well formed, each in its section; ids are unique; every `C<m>` a line names is a component of section 3; every component has exactly one `state` line; section 6 has at least one `P<n>`. **FAIL** exactly when the campaign has a depth format (`barrier.md`, *The depth format*), the text checked is the candidate `PREFIX-architecture.next.md` and its current text row names an intent author; otherwise **WARN** (`legacy text`): a text a person wrote, the architecture of record, or a legacy campaign. A WARN is written to no `lint-findings.txt` and counts toward no `rejected:<n>` | FAIL / WARN |
+| C-B8 | The identified lines: the four kinds (the five kinds in depth format 2, with the `A<n>` lines of section 4, checked as the `X<n>` lines are) are well formed, each in its section; ids are unique; every `C<m>` a line names is a component of section 3; every component has exactly one `state` line; section 6 has at least one `P<n>`. **FAIL** exactly when the campaign has a depth format (`barrier.md`, *The depth format*), the text checked is the candidate `PREFIX-architecture.next.md` and its current text row names an intent author; otherwise **WARN** (`legacy text`): a text a person wrote, the architecture of record, or a legacy campaign. A WARN is written to no `lint-findings.txt` and counts toward no `rejected:<n>` | FAIL / WARN |
 | C-B9 | A component whose state is `Not stated in the documentation.`; every component whose state is `none`; a `stateful` component that no `safety` property names | WARN |
 | C-B10 | An `X<n>` line with `reference: not supplied`, or whose path is not in the current source list (`bin/cc-lint.sh --sources`) | WARN |
 

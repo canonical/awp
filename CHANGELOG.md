@@ -12,6 +12,60 @@ under that version.
 
 ### Added
 
+- `--driver cc`, depth format 2 for new projects (marker 2 at the skill
+  pin; `design/better-formal-model-for-cc-6.md` §5, Part C): the intent's
+  `A<n>` lines; the system layer's `ABSTRACTIONS.tsv` (assumptions and
+  inputs, `abstraction I<n> ok rests …` computed by the typed reader) and
+  `IDEALIZATIONS.md`; the contract forms `relates` and `performs`;
+  `RELIES.tsv` (`implies` and `differs` rows, each with a digest of every
+  definition its closure walks through, a `where` or `let rec` helper, an
+  anonymous instance and a matcher included; a closure lists the
+  declarations the lexer reads, in both languages: `bin/cc-lint.sh
+  --model-decls`); rules C-D10 to C-D15 of the depth report (C-D15 of a
+  Lean model asks a toolchain its list was read from: 4.35.0, the Lean
+  SDK's, or 4.37.1); the model auditor's `carrier` lines, one auditor per
+  component with `bin/cc-actor.sh start model-auditor PREFIX --component
+  C<n>`; the `H9.<n>` decision rows of a `differs` row and its cap. The
+  reader's walks of a term visit a shared subterm once (Lean) or stop
+  after 200,000 nodes (Rocq), so a `let` chain cannot blow them up; the
+  Rocq printer also stops past 1 MB a print and quotes a string in linear
+  time. A campaign of depth format 1 keeps its pin, its prompts and its
+  typed files.
+- `--driver cc`, the typed reader of `bin/cc-model-check.sh --depth`
+  (`design/better-formal-model-for-cc-6.md` §3, Part A) is a program that
+  does not import the model and asks the kernel again. Lean: `CcReader.lean`
+  run by the model's own `lean --run`, with the toolchain's search path
+  only, replays every constant of the model in an environment of the
+  toolchain alone (a refusal is `FAIL C-D9 replay: …`); every name of the
+  model must be one word, and each answer is read with its question. Rocq:
+  `rocqchk -norec` first (`FAIL C-D9 rocqchk: …`), then a probe whose
+  answers are terms the kernel checks and `Redirect` files. Rule A4: the
+  project files have an exact shape (`lakefile.toml` holds `name`,
+  `defaultTargets` and `[[lean_lib]]` names only; `_RocqProject` is
+  `-Q theories <Root>`), checked before anything is built. The build gate
+  of a Lean model replays too. A scratch build or reader dies with
+  `cc-model-check.sh`, and runs under a memory cap and a timeout
+  (`CC_SCRATCH_MEMORY`, default `6G`, a systemd scope when the user
+  manager answers and applies the cap, else a best-effort poll;
+  `CC_SCRATCH_TIMEOUT`, default 3600 s). The reader keeps at most 64 MiB
+  of what a scratch process writes (`FAIL C-D9 a scratch process wrote
+  more than …`). The Lean reader's printer stops past 1 MB a line
+  (`FAIL C-D9 a term too large to print`). The typed files of depth
+  format 1 are unchanged.
+- `--driver cc`, step 3: `bin/cc-lint.sh --overlay` rules C-V10 (an
+  assumption in an annotation cites a row of `tcb.tsv` or a model name) and
+  C-V11 (a `PROVEN` or `CONFORMS` row waits for the contract rows of the
+  functions its text names: the function, or the unit and every header
+  read, pristine headers that hold a `#define` included, `unit+headers`).
+  A `TOOL-LIMIT` callee satisfies the wait only when the waiting row's
+  `tcb` cell names its catalogue id (`proved under T<n>`); C-V3 accepts no
+  other catalogue id, and an `ASSUMED` or `K3` row still names a row of
+  `tcb.tsv`. WARN by default, FAIL with `--callees`
+  (`design/better-formal-model-for-cc-6.md` §4, Part B). The old K3 example
+  (`/* model: … */` before the annotation, `// frame: tcb S1` on a clause
+  line) is not read by C-V10: a campaign that followed it gets C-V10 WARNs
+  (FAILs with `--callees`); run `--callees` once and move each citation
+  into its annotation (`// tcb: <id>` above the clause).
 - `frama-c-sdk` now ships CVC5 1.2.0 (the upstream `static-gpl` release
   binary, GPL-3.0), and the C `--provers no-alt-ergo` list becomes
   `z3,cvc5,coq`: two SMT solvers, then Coq. `--provers all` stays

@@ -36,6 +36,25 @@ it, and for a comment whose name does not resolve in the model.
 The tag was `lean:` before 2026-12-15. An overlay written with it keeps it:
 `phi-canary.py` reads both, and a new clause uses `model:`.
 
+## The contract of a callee
+
+The contract of a callee is read **as the unit sees it**: `frama-c -print`
+of the unit, kept beside the recipe log, shows each contract after
+preprocessing and merging. Each assumed clause is the transcription of the
+call term of that callee's model contract and says nothing more. For an
+`opaque` contract: no `ensures` and no `exits`. For `codes`: results only.
+For a member whose result is `void` or `unbounded`: nothing about
+`\result`.
+
+A clause that cites a `tcb` row states nothing about the result or the
+effect of a function of the scope.
+
+A row that rests on a callee of the scope waits for it: it is `PROVEN` or
+`CONFORMS` only once the contract row of every outline key its text names
+is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
+`bin/cc-lint.sh --overlay`; `model-acsl-monitoring/references/overlay-ledgers.md`,
+*Callees*).
+
 ## Worked fragments
 
 The names are those of an imaginary toy TOE. Each fragment shows the shape
@@ -115,6 +134,24 @@ link and frame predicates, the frame row and its files are in
 `model-acsl-monitoring/references/overlay-ledgers.md`, *Members and the
 frame*. A theorem named in `PROPERTIES.tsv` is never K6.
 
+**A model of depth format 2** (the prelude also defines `relates` and
+`performs`; `cleanroom-sl/references/model-authoring.md`, *Depth format 2*)
+has two more call terms, transcribed like the five: a `relates` contract
+transcribes `RelatesCall` (for an input that satisfies `pre`, the result
+satisfies `post input output`), and a `performs` contract, a member,
+transcribes `PerformsCall`: **the ghost run always** (the ghost state moves
+by steps whose actions satisfy its action set, as for `RefinesCall`), **and
+the relation under `pre`** (when the input and the state before satisfy
+`pre`, the state after and the result satisfy the relation). The relation
+of a `performs` is proved under the link and the invariants of its system:
+its witnesses hold from reachable states, and the call term asks it from
+every state that satisfies `pre`, which the C reaches only through the
+link. The ACSL logic function that maps the C parameters and result to the
+`input` and the result of a `relates` or a `performs` is part of the
+transcription, and Gate Φ reads it. `Implies`, `Differs`, `Assumes` and
+`Moves` theorems are out of plane (K6): they relate two definitions of the
+model, never the C.
+
 ### K3 — an abstract field the model assumes
 
 Lean: `opaque Toy.crcOracle`, an idealization `I1` of `IDEALIZATIONS.md`. The
@@ -123,13 +160,20 @@ clause is a row of `tcb.tsv` (here `S1`), and the catalogue row is `ASSUMED`
 with `tcb` `S1`:
 
 ```c
-/* model: Toy.crcOracle */
-/*@ requires \valid_read(key + (0 .. 15));
-  @ assigns \result \from key[0 .. 15];   // frame: tcb S1
-  @ ensures \result == crc_oracle(key);   // assumed: tcb S1
+/*@ // model: Toy.crcOracle
+  @ requires \valid_read(key + (0 .. 15));
+  @ // tcb: S1
+  @ assigns \result \from key[0 .. 15];
+  @ // tcb: S1
+  @ ensures \result == crc_oracle(key);
   @*/
 uint32_t hw_crc(const uint8_t *key);
 ```
+
+The `// tcb: S1` comment directly above a clause is what `tcb-check.py`,
+`phi-canary.py` and rule C-V10 read; a contract on a prototype cites its
+row so (C-V10: a contract that is not on the definition of an outline key
+cites a row).
 
 ### K4 — a rejection or non-flow fact
 

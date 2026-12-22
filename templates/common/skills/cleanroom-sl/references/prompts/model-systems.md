@@ -11,9 +11,12 @@ what the intent states; do not guess at code.
 
 - `architecture.md`: the intent, in six sections, with its identified
   lines: `- C<n> — …` (a component, its class and its `state` line), and
-  `- P<n> — C<n> — safety|liveness — …` (a property of a component).
-- `model/Cleanroom.lean`: the prelude (`Cleanroom`): the six forms of a contract
-  and the `System` structure. **Do not edit it**: a changed prelude fails
+  `- P<n> — C<n> — safety|liveness — …` (a property of a component); in
+  depth format 2 also `- A<n> — C<m> — …` (section 4: what the sources say
+  the environment, the host or another mechanism does or guarantees).
+- `model/Cleanroom.lean`: the prelude (`Cleanroom`): the forms of a contract
+  (six; eight in depth format 2, where the prelude also defines `relates`
+  and `performs`) and the `System` structure. **Do not edit it**: a changed prelude fails
   the gate.
 - `model/`, when present beyond the prelude: the system layer to continue
   (your own work in progress), never a contract.
@@ -38,20 +41,74 @@ The system layer of `model/`, as `.refs/model-authoring.md` describes it:
    component `C<n>` of class `stateful`, modelling its `state` line, and
    the specification functions of the data model. A component whose state
    is `Not stated` gets no invented system.
+   - *Model the data of section 2 with its parts.* A decision with several
+     outcomes or qualifiers is a structure or an inductive type, not a
+     truth value. Collapse a datum only when no `P<n>`, `state` or `A<n>`
+     line distinguishes its parts.
+   - *A decision is a named function.* What an action decides is a function
+     or a predicate of the data model with a name, and `step` calls it: a
+     statement about the decision can then be read, and proved, without the
+     state machine.
 2. `model/PROPERTIES.tsv`: one row per `P<n>` line, with the predicate, the
    theorem that proves it and its grade. A property tagged `liveness` gets
    a `liveness` row and no theorem.
 3. The proofs. A property you cannot prove is graded `def`, with the step
    that failed as its reason: **never weaken** a statement so that it can be
-   proved. A weaker statement is a defect the auditor reports.
-4. The project files the build needs. The grades are those of
+   proved. A weaker statement is a defect the auditor reports. A property
+   that holds because one branch of a function was written for it is still
+   proved, and the audit will say so (its `nature` line): do not add a
+   branch to make a property true.
+4. In depth format 2, *the abstractions*: `model/ABSTRACTIONS.tsv`, as
+   `.refs/model-authoring.md` (*Depth format 2*, `ABSTRACTIONS.tsv`) describes it. Two kinds,
+   never merged:
+   - **An assumption** constrains the environment. For each `A<n>` line,
+     and for each condition on the environment you need that no `A<n>`
+     line states (source `model`): an input of the system of some type
+     `E`; a predicate `I<k> : E → Prop` over it that says **no more than
+     its line says**, **used as a guard** of `init` or `step`; a theorem
+     `I<k>_assumes : Cleanroom.Assumes I<k>`; and a theorem `I<k>_moves :
+     Cleanroom.Moves S acts`, `acts` being exactly the actions the predicate
+     guards (`Cleanroom.Live S` for a guard of `init`). One of source `model`
+     also has a home line `- I<k> — …` in `IDEALIZATIONS.md`; one of source
+     `A<m>` has none: its sentence is the `A<m>` line, approved with the
+     architecture. An axiom named in `IDEALIZATIONS.md` stays admitted for
+     an abstract primitive: its row has `axiom` as witness, a home line,
+     and its properties are graded `assumed`.
+   - **An input** constrains nothing. A parameter of an action, or a field
+     that `init` or `step` leaves free, that stands for the outcome of a
+     mechanism the model does not hold (a check passed, an allocation
+     succeeded): one row, with one sentence "stands for …". A row of source
+     `model` is debt (C-D13). A plain input (who asks, what is asked) has
+     no row.
+
+   Every `A<n>` line is the source of at least one row (C-D12). In depth
+   format 2 `IDEALIZATIONS.md` is part of the system layer: you write its
+   home lines, and the contract session can neither change nor add one.
+5. The project files the build needs. The grades are those of
    `model/PROPERTIES.tsv`: do not write `README.md` (the contract session
-   writes it, with every grade), `AUDIT.md`, a contract, the contract
-   layer, the oddities or the count theorem: the next session does, and
+   writes it, with every grade), `AUDIT.md`, `RELIES.tsv`, a contract, the
+   contract layer, the oddities or the count theorem: the next session does, and
    none of them is laid.
 
 `lake -d model build <Module>` must be green for every module you write (there
 is no root file yet: build each module by name, such as `Toy.System.Session`), with no `sorry` and no axiom but the allowed ones.
+
+**What a file of the model holds** (rule C-D15, depth format 2: a positive
+list, and anything else fails the gate). A file is `import` lines of the
+prelude and of files of the model, then `namespace <Root>` … `end <Root>`
+(`namespace <Root>.<name>` opens it too; a root file of `import` lines
+only is a file). A command starts a line, in column 0, after a doc
+comment, attributes and the modifiers
+`private`, `protected`, `noncomputable`, with one of `def`, `theorem`,
+`abbrev`, `inductive`, `structure`, `class`, `instance`, `axiom`, `opaque`,
+`example`, `namespace`, `section`, `end`, `open`, `variable`, `universe`,
+`mutual`, `deriving`, `set_option`. An attribute `@[…]` holds only `simp`,
+`reducible`, `inline` or `ext`. The word `set_option`, anywhere in a file,
+is followed by `maxHeartbeats`, `maxRecDepth`, `autoImplicit` or a
+`linter.` option. So a model holds no `macro`, `syntax`, `notation`,
+`elab`, `initialize` or `#eval`, and no declared name starts with
+`_root_.`. `lean-toolchain` names `leanprover/lean4:v4.35.0` or
+`leanprover/lean4:v4.37.1`; another fails the gate.
 
 The systems and their files stand for the sections of `architecture.md`:
 no other module per section is asked, of you or of the next session.

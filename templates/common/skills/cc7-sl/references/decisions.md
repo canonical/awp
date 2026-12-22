@@ -14,6 +14,7 @@
 | `H6` | pushing the campaign's repository to a remote: `push` or `no-push` | `no-push` (`time-loop/references/cc-cycle.md`) | — |
 | `H7` | other outward acts: disclosing a finding, landing a fix, merging a pull request | nothing is sent, published or landed; each prepared act is an `O#` row | — |
 | `H8` | the statements of the model are faithful: each `thm` row of `PROPERTIES.tsv` says what its `P<n>` line says, and each system models its component's `state` line | not accepted: cap `H8`, residual `R-STATEMENT` | the system layer and the identified lines of the architecture, by their digests: the outcome is `accepted <systems-sha256> <identified-sha256>` (`bin/cc-lint.sh --state` prints it as `h8-accept:`; a change of either makes the row stale), or `rejected P<n> …` |
+| `H9.<n>` | depth format 2: a `differs` row of `RELIES.tsv`: what the outline says a function does and a property disagree. `intent-stands`: the property is what is wanted, and the behaviour is a defect if the C has it. `code-stands`: the behaviour is accepted, and the property is to be corrected by a new architecture a person approves. `row-gone`, only for a row whose `differs` row has left the model: the person has read why and accepts it | neither side is taken: no `VIOLATION` is recorded from the row, the key is scheduled first in step 3, and the `differs` cap of `R-DEPTH` applies | the row and its theorem, by the digest of the row in the `Decision` cell: `differs P<n> <key> [<12 hex digits>]`, which `bin/cc-lint.sh --state` prints as `differs:` from the `relies` line of the typed file |
 
 There is one row `H3.<n>` per home line of `IDEALIZATIONS.md`, and no plain
 `H3` row.
@@ -36,10 +37,26 @@ properties in the residual; the remedy is a rebuild a person asks for
 code-blind session. As for `H5`, the loop does not wait. It is never asked
 of a legacy model.
 
+**`H9.<n>`, one row per `differs` row** of the model of record (depth
+format 2). The promotion adds it, `<n>` given by the promotion and never
+reused (`cleanroom-sl/references/barrier.md`, *Promoting a model*). **A row
+is `PENDING` until a person decides**: the loop never sets it `ASSUMED`,
+unlike the other rows. `DECIDED` by a person only (C-C17: a date, a `By`
+that is no word an agent signs with, an `Outcome` that starts with
+`intent-stands`, `code-stands` or `row-gone`); stale when the digest of the
+row differs from the one in its `Decision` cell; named in `SOFT-RESIDUAL.md`
+§C while not `DECIDED`. **A decision does not lift the cap**: it says what
+is done next (`barrier.md`, *A `differs` row in step 3*). "Decide later" is
+a `PENDING` row; "the code is right" is `code-stands`, and the cap stays
+until the corrected architecture is of record and the person has written
+`row-gone` for the row that left the model. **No agent rules on a `differs`
+row, and no agent act lifts its cap.**
+
 ## Defaults and staleness
 
 **The loop does not wait.** When a decision is not `DECIDED`, the loop
-applies the default, marks the row `ASSUMED`, lists it in `SOFT-RESIDUAL.md`
+applies the default, marks the row `ASSUMED` (an `H9.<n>` row stays
+`PENDING`), lists it in `SOFT-RESIDUAL.md`
 §C, and continues. A human edits the row to `DECIDED`; the next cycle
 re-evaluates what the decision touches. The default is always the side of
 rigor: the larger boundary, the assumption not counted as a proof, the
@@ -69,7 +86,20 @@ the commit the outcome names (`git diff --quiet <commit> -- <patch>` fails).
 stale row keeps its text, its cap applies again, and the linter warns. A
 `DECIDED` `H3.<n>` with outcome `rejected` keeps its cap and makes the
 coordinator raise a gap addressed to `cleanroom-sl`: the model must do
-without the idealization.
+without the idealization. In depth format 2 only an assumption of source
+`model` and an axiom have a home line, hence an `H3.<n>` row and its cap;
+an assumption of source `A<m>` is the `A<m>` line of the architecture,
+approved with it.
+
+**C-C17 in depth format 2, two more tests.** A catalogue row `VIOLATION`
+whose theorem is the property or the contract of a `differs` row fails
+while its `H9.<n>` is not `DECIDED` `intent-stands`, or is stale. An
+`H9.<n>` whose `differs` row is gone and that is not `DECIDED` `row-gone` is
+a warning.
+
+**`H8` in depth format 2.** A property the system auditor calls
+`definitional` or `input-keyed` is accepted as what it is, not as an
+independent guarantee; an input is not an assumption of the environment.
 
 ## Caps
 
@@ -106,6 +136,8 @@ question 1) it ships as a WARN.
 | | (a measured model) a `safety` `P<n>` of a component inside the boundary is not proved (C-D3) | ADV_SPM.1 | the ids, in two sets: cited by an SFR of the matrix, cited by none. A `liveness` property is listed and never activates the cap |
 | | (a measured model) C-D4 or C-D5 on a component inside the boundary | ADV_TDS.6 | the lines. For a project whose intent states no safety property this is lifted only by a source that states one, or by the boundary |
 | | (a measured model) an `opaque` contract of a component inside the boundary, or an outline key in scope with no single contract (a key no `C<n>` line places is inside), unless its function has a `VERIFIED` verdict row whose `SA#` cell names a catalogue row (C-D2) | ADV_FSP.6 | three numbers: `opaque` in the boundary; of those under a `keys:` cell; TSFI lines without a `keys:` cell |
+| | (a measured model of depth format 2) a `P<n>` cited by an SFR of the matrix has a `differs` row in the model of record, **whatever its `H9.<n>` says**; or has an `H9.<n>` row whose `differs` row is gone and that is not `DECIDED` `row-gone` | ADV_SPM.1 | `differs: …`. **No agent act lifts it**: the model holds a proved counterexample between a property an SFR cites and the formal description of a function, and ADV_SPM.1.6C and 1.8C (work units ADV_SPM.1-9 and 1-11) ask that the properties proved for the model hold for the functional specification |
+| | (a measured model of depth format 2) a `safety` `P<n>` cited by an SFR has a C-D10 line | none: residual text only | `carriers: …` |
 
 The text of the `R-DEPTH` line is computed (`report-format.md`, *The
 residuals*): `bin/cc-lint.sh --state` prints it as `r-depth:`, and C-C16
