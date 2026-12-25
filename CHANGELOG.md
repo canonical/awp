@@ -414,8 +414,11 @@ under that version.
   stages (`layer-sha256:`), and `collect` refuses a product whose system
   layer is not that one: `PREFIX-formal.next/` is unchanged, the product
   is kept in `PREFIX-formal.next.refused-<actor>/` and is no product, and
-  the record gains `refused: system-layer-changed <paths>`. The contract
-  prompt says that `<Root>/Contracts.lean` is of the system layer.
+  the record gains `refused: system-layer-changed <paths>`; the coordinator
+  starts the contract session again (`cc.md` step 4), and after two
+  refusals in a row on one layer `start` exits 1 `contract-refused` (a
+  person decides). The contract prompt says that `<Root>/Contracts.lean`
+  is of the system layer.
   `tests/test_depth.py` (`test_contract_session_layer_change_is_refused`).
 - `cc` driver, `bin/cc-actor.sh` and `bin/cc-model-check.sh`
   (`design/2026-12-17-2-fix.md` §5, §5b–§5e, §5i–§5j): the metadata defects

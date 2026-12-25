@@ -3665,11 +3665,11 @@ esac
         """C-D0 before the fact (dqlite pilot 4): a contract session given an
         audited system layer that changes it, here by adding the aggregator
         `Toy/Contracts.lean` (a file of the system layer: only the directory
-        `Toy/Contracts/` is of the contract layer), then by editing a system,
+        `Toy/Contracts/` is of the contract layer), or by editing a system,
         is refused at collect: .next keeps the audited layer, the product is
-        kept aside, the record says which files, and the next contract
-        session starts on the same layer instead of a FAIL C-D0 that only a
-        new system session or a rebuild clears."""
+        kept aside and is no product, the record says which files, and the
+        next contract session starts on the same layer. Two refusals in a row
+        are a stall, and a third start is refused (`contract-refused`)."""
         D = self.D
         proj, fbin = self.depth_project("g5r")
         a = self.layer(proj, "a", {})
@@ -3680,33 +3680,32 @@ esac
         nxt = proj / f"{D}-formal.next"
         before = digests(nxt)
         session = (nxt / "Toy/System/Session.lean").read_text()
-        for name, extra, files in (
-                ("agg", {"Toy/Contracts.lean": "import Toy.Contracts.Session\nimport Toy.Contracts.Frame\n"},
-                 "Toy/Contracts.lean"),
-                ("edit", {"Toy/System/Session.lean": session + "-- the outline says toy_close decrements\n"},
-                 "Toy/System/Session.lean")):
-            with self.subTest(name):
-                full = self.contract_product(proj, name, extra)
-                author, _ = self.start(proj, fbin, "model-author", D, mode=f"copy-tree {full}")
-                rec = (proj / f"{D}-cc7/repro/launch-{author}.txt").read_text()
-                self.assertRegex(rec, r"(?m)^layer-sha256: " + before[1] + "$")
-                self.assertIn(f"refused: system-layer-changed {files}\n", rec)
-                self.assertIn("changed the system layer it was given", self.collect_err)
-                self.assertEqual(digests(nxt), before, "the audited .next is unchanged")
-                self.assertFalse((nxt / "Toy/Contracts.lean").exists())
-                aside = proj / f"{D}-formal.next.refused-{author}"
-                self.assertTrue(all((aside / f).is_file() for f in extra))
-                # The refused product is no product, even copied back by hand.
-                shutil.rmtree(nxt.with_name(nxt.name + ".hand"), ignore_errors=True)
-                shutil.copytree(aside, nxt.with_name(nxt.name + ".hand"))
-                os.replace(nxt, nxt.with_name(nxt.name + ".kept"))
-                os.replace(nxt.with_name(nxt.name + ".hand"), nxt)
-                r, _ = self.start(proj, fbin, "model-auditor", D, expect=1)
-                self.assertIn("is not the product of a collected model author", r.stderr)
-                shutil.rmtree(nxt)
-                os.replace(nxt.with_name(nxt.name + ".kept"), nxt)
-        # The contract session goes on on the audited layer, and its product
-        # is laid.
+        stall = proj / f"{D}-cc7/repro/stall-model-author.txt"
+
+        def refused(name, extra, files):
+            full = self.contract_product(proj, name, extra)
+            author, _ = self.start(proj, fbin, "model-author", D, mode=f"copy-tree {full}")
+            rec = (proj / f"{D}-cc7/repro/launch-{author}.txt").read_text()
+            self.assertRegex(rec, r"(?m)^layer-sha256: " + before[1] + "$")
+            self.assertIn(f"refused: system-layer-changed {files}\n", rec)
+            self.assertIn("changed the system layer it was given", self.collect_err)
+            self.assertEqual(digests(nxt)[1], before[1], "the audited layer of .next is unchanged")
+            self.assertFalse((nxt / "Toy/Contracts.lean").exists())
+            aside = proj / f"{D}-formal.next.refused-{author}"
+            self.assertTrue(all((aside / f).is_file() for f in extra))
+            return author, aside
+
+        _, aside = refused("agg", {"Toy/Contracts.lean": "import Toy.Contracts.Session\nimport Toy.Contracts.Frame\n"},
+                           "Toy/Contracts.lean")
+        # The refused product is no product, even copied back by hand.
+        kept = nxt.with_name(nxt.name + ".kept")
+        os.replace(nxt, kept)
+        shutil.copytree(aside, nxt)
+        r, _ = self.start(proj, fbin, "model-auditor", D, expect=1)
+        self.assertIn("is not the product of a collected model author", r.stderr)
+        shutil.rmtree(nxt)
+        os.replace(kept, nxt)
+        # The contract session goes on on the audited layer, and its product is laid.
         author, seen = self.start(proj, fbin, "model-author", D,
                                   mode=f"copy-tree {self.contract_product(proj, 'ok')}")
         self.assertIn("model/Toy/System/Session.lean", seen["files"])
@@ -3715,6 +3714,15 @@ esac
         self.assertTrue((nxt / "Toy/Contracts/Session.lean").is_file())
         self.type_full(proj)
         self.assertNotIn("C-D0", " ".join(l.split()[1] for l in self.fails(self.lexer(proj))))
+        # Two refusals in a row: a stall (count 2), then the cap.
+        refused("edit", {"Toy/System/Session.lean": session + "-- the outline says toy_close decrements\n"},
+                "Toy/System/Session.lean")
+        refused("edit2", {"Toy/System/Session.lean": session + "-- toy_close, again\n"},
+                "Toy/System/Session.lean")
+        self.assertIn("count: 2", stall.read_text())
+        r, _ = self.start(proj, fbin, "model-author", D, mode=f"copy-tree {self.contract_product(proj, 'x')}",
+                          expect=1)
+        self.assertIn("contract-refused: the last 2 contract sessions", r.stderr)
 
     def test_contract_session_changes_the_layer(self):
         """A contract session that changes the system layer (it read the

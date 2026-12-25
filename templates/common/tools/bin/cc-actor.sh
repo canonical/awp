@@ -1587,6 +1587,25 @@ def laid_bytes_path(p, sha):
     finding 12): a contract session may change the file in .next."""
     return os.path.join(p.repro, "laid-files", sha)
 
+def layer_refused(p, rec, src):
+    """True when the product src of a contract session whose record names the
+    audited layer it was staged with (`layer-sha256:`) changed that layer."""
+    staged = rec.get("layer-sha256", "")
+    return rec.get("systems") != "yes" and os.path.isdir(src) and \
+        re.fullmatch(r"[0-9a-f]{64}", staged) is not None and dl_systems_digest(src, p.fmt) != staged
+
+REFUSED_CAP = 2
+
+def refused_in_a_row(p, sdig):
+    """The number of the last collected contract sessions, in a row, that were
+    given the layer sdig and refused for changing it."""
+    n = 0
+    for _, r_ in reversed(system_sessions(p)):
+        if r_.get("systems") == "yes" or r_.get("layer-sha256") != sdig or not r_.get("refused"):
+            break
+        n += 1
+    return n
+
 def layer_changes(p, actor, model, fmt):
     """The files of the system layer of model that are not as they were
     staged under model/ (the `staged-file:` lines of the launch record of
@@ -2424,8 +2443,9 @@ def start(args):
                                 f"printed why): start model-auditor {prefix} again, or continue the contract "
                                 f"session (start model-author {prefix}) when the finding is about a contract")
                         # A system session that laid nothing wrote nothing.
+                        # A refused contract session wrote nothing.
                         writers = [r_ for _, r_ in system_sessions(p)
-                                   if r_.get("systems") != "yes" or r_.get("laid-sha256")]
+                                   if (r_.get("systems") != "yes" and not r_.get("refused")) or r_.get("laid-sha256")]
                         if writers and writers[-1].get("systems") != "yes":
                             raise SystemExit(f"depth-loop-ended: a contract session wrote {p.next}/ since the last "
                                              "system session: the loop is over (cc.md step 2); the audit route of "
@@ -2563,6 +2583,14 @@ def start(args):
                     if not os.path.isfile(os.path.join(stage, "model", pre_dst)):
                         stage_file(os.path.join("model", pre_dst), show(commit, f"{SKILL}/references/{pre_src}"))
                         staged_model = sha_dir(os.path.join(stage, "model"))
+                if layered and not candidate and role == "model-author" and \
+                        refused_in_a_row(p, sdig_) >= REFUSED_CAP:
+                    # The cap of refusals (C-D0 before the fact): the same layer
+                    # was changed by REFUSED_CAP contract sessions in a row.
+                    raise SystemExit(f"contract-refused: the last {REFUSED_CAP} contract sessions given the "
+                                     f"system layer {sdig_[:12]} changed it and were refused (their "
+                                     f"`refused:` lines name the files): a person decides; a rebuild "
+                                     f"(/cc DIR {prefix} --fresh --from=model) lays a new layer")
                 if layered and not candidate and role == "model-author" and \
                         os.path.isdir(os.path.join(stage, "model")) and \
                         dl_systems_digest(os.path.join(stage, "model"), p.fmt) == sdig_:
@@ -3254,7 +3282,12 @@ def collect(args):
     extra_laid = []
     if role in MODEL_ROLES:
         # §5g: advance the per-role stall counter (the same outcome in a row).
-        update_stall(p, role, stall_key(role, result, made, dead, stage, inside))
+        key_ = stall_key(role, result, made, dead, stage, inside)
+        if role == "model-author" and result not in ("NOT-HELD", "DEAD") and made and \
+                layer_refused(p, rec, os.path.join(stage, inside)):
+            # Two refusals in a row are a stall whatever each product held.
+            key_ = "refused:system-layer-changed"
+        update_stall(p, role, key_)
     if role in ADVISORY_ROLES:
         # An intent review is advice for the person who approves the
         # architecture. It appends no row of the barrier file: it approves
@@ -3380,9 +3413,7 @@ def collect(args):
                           f"({', '.join(skipped[:5])}): not laid over {p.next}/", file=sys.stderr)
                 extra_laid += [f"systems-sha256: {dl_systems_digest(p.next, p.fmt)}", f"laid-sha256: {sha_dir(p.next)}"]
         elif role == "model-author":
-            staged_layer = rec.get("layer-sha256", "")
-            if os.path.isdir(src) and made and re.fullmatch(r"[0-9a-f]{64}", staged_layer) and \
-                    dl_systems_digest(src, p.fmt) != staged_layer:
+            if made and layer_refused(p, rec, src):
                 # A contract session was given an audited system layer and
                 # changed it (edited, removed or added a file of it, such as a
                 # <Root>/Contracts.lean beside <Root>/Contracts/): its product
