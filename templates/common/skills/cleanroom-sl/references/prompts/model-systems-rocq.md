@@ -84,7 +84,12 @@ The system layer of `model/`, as `.refs/model-authoring-rocq.md` describes it:
    Every `A<n>` line is the source of at least one row (C-D12). In depth
    format 2 `IDEALIZATIONS.md` is part of the system layer: you write its
    home lines, and the contract session can neither change nor add one.
-5. The project files the build needs. The grades are those of
+5. The project files the build needs: `model/_RocqProject`, of the exact
+   shape of `.refs/model-authoring-rocq.md` (*Layout*): the one option line
+   `-Q theories <Root>`, then one `theories/….v` path per line, the prelude
+   first, in dependency order, and nothing else (no blank line, no `-arg`,
+   no `-R`, no second `-Q`): any other line fails the gate (`FAIL C-D9`).
+   The grades are those of
    `model/PROPERTIES.tsv`: do not write `README.md` (the contract session
    writes it, with every grade), `AUDIT.md`, `RELIES.tsv`, a contract, the
    contract layer, the oddities or the count theorem: the next session does, and

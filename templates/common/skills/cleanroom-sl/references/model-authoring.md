@@ -24,6 +24,30 @@ PREFIX-formal/
 └── AUDIT.md             written at promotion, never by Author B
 ```
 
+- **`lakefile.toml`** in the depth format has an exact shape (rule A4 of
+  `bin/cc-model-check.sh`, checked before anything is built: anything else
+  is a `FAIL C-D9 lakefile.toml: …` and costs a whole session). It holds
+  the keys `name` and `defaultTargets` and `[[lean_lib]]` tables, **and
+  nothing else**, and a `[[lean_lib]]` table holds `name` only. The exact
+  text, for a model whose root is `Toy`:
+
+  ```toml
+  name = "toy"
+  defaultTargets = ["Toy"]
+
+  [[lean_lib]]
+  name = "Cleanroom"
+
+  [[lean_lib]]
+  name = "Toy"
+  ```
+
+  So no `roots`, `globs`, `srcDir` or `moreLeanArgs` line in a
+  `[[lean_lib]]` table, no `[leanOptions]` table, no `[[require]]` or other
+  dependency, no `[[lean_exe]]`, no script. None is needed: with the file
+  above, `lake -d model build <Root>.System.Session` builds a module under
+  `<Root>/` by name. No library is named `Lean`, `Init`, `Std` or `Lake`,
+  and `lean-toolchain` is the one line `leanprover/lean4:v<version>`.
 - **One module per section** of the architecture: typed models of its data
   and state, and the invariants it states, proved where possible. In the
   depth format the system layer stands for the sections (*The two layers*):

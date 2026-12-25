@@ -84,7 +84,27 @@ The system layer of `model/`, as `.refs/model-authoring.md` describes it:
    Every `A<n>` line is the source of at least one row (C-D12). In depth
    format 2 `IDEALIZATIONS.md` is part of the system layer: you write its
    home lines, and the contract session can neither change nor add one.
-5. The project files the build needs. The grades are those of
+5. The project files the build needs: `model/lakefile.toml` and
+   `model/lean-toolchain`. `model/lakefile.toml` has the exact shape of
+   `.refs/model-authoring.md` (*Layout*): the keys `name` and
+   `defaultTargets` and `[[lean_lib]]` tables, and nothing else; a
+   `[[lean_lib]]` table holds `name` only. For a model whose root is `Toy`:
+
+   ```toml
+   name = "toy"
+   defaultTargets = ["Toy"]
+
+   [[lean_lib]]
+   name = "Cleanroom"
+
+   [[lean_lib]]
+   name = "Toy"
+   ```
+
+   No `roots`, `globs`, `srcDir` or `moreLeanArgs` line, no `[leanOptions]`,
+   no dependency, no script: any of them fails the gate (`FAIL C-D9
+   lakefile.toml: …`), and none is needed to build a module by name.
+   The grades are those of
    `model/PROPERTIES.tsv`: do not write `README.md` (the contract session
    writes it, with every grade), `AUDIT.md`, `RELIES.tsv`, a contract, the
    contract layer, the oddities or the count theorem: the next session does, and
