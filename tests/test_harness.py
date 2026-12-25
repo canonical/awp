@@ -392,6 +392,31 @@ class WatchdogContinue(unittest.TestCase):
             self.assertEqual(m.state_deadline(str(st), 1), T + 11600)
             self.assertEqual(m.continue_budget(str(st), 1, "a b", now=T)[0], 2)       # not a token
 
+    def test_two_leftover_prompts_do_not_alternate(self):
+        """Review round 4: a cron prompt with `first` and a ScheduleWakeup
+        prompt with `b` firing in turn: each token gives one budget, once, not
+        one per firing."""
+        m = self.module()
+        T = 1_800_000_000
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "s"
+            st.write_text(f"start={T - 1000}\ndeadline={T}\n")
+            got = [m.continue_budget(str(st), 1, tok, now=T + 600 * k)[1]
+                   for k, tok in enumerate(("first", "b") * 3)]
+            self.assertEqual(st.read_text().count("deadline="), 3, got)       # the first one, then one per token
+            self.assertTrue(all(g.startswith("continue: no-op") for g in got[2:]), got)
+            self.assertEqual(m.state_deadline(str(st), 1), T + 600 + 3600)
+
+    def test_legacy_state_file_is_refused(self):
+        m = self.module()
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "s"
+            st.write_text("START_EPOCH=1800000000\nDEADLINE_EPOCH=1800003600\n")
+            code, msg = m.continue_budget(str(st), 2, now=1_800_000_100)
+            self.assertEqual(code, 1)
+            self.assertIn("legacy START_EPOCH=/DEADLINE_EPOCH=", msg)
+            self.assertEqual(st.read_text(), "START_EPOCH=1800000000\nDEADLINE_EPOCH=1800003600\n")
+
     def test_continue_after_a_rust_fresh(self):
         """Review round 3, B: the Rust --fresh appends fresh=, start= and
         deadline= to the same file; the tokens of the old campaign do not

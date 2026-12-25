@@ -173,6 +173,7 @@ START_LINE = re.compile(r"^start=(\d{9,11})\n", re.M)
 TOKEN_LINE = re.compile(r"^continue-token=(\S+)\n", re.M)
 TOKEN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
 DEFAULT_TOKEN = "first"
+LEGACY_LINE = re.compile(r"^\s*(?:START|DEADLINE)_(?:EPOCH|UTC)\s*[=:]", re.M | re.I)
 
 
 def campaign(text):
@@ -203,8 +204,9 @@ def continue_budget(state, hours, token=DEFAULT_TOKEN, now=None):
     `continue-token=<T>` and `deadline=<now + HOURS*3600>`.
 
     A budget is given **once per token**, whether or not it has expired: when
-    the last `continue-token=` line of the current campaign (after its last
-    `start=`) holds T, nothing is appended. The heartbeat re-fires the same
+    any `continue-token=` line of the current campaign (after its last
+    `start=`) holds T, nothing is appended. A state file with only the legacy
+    START_EPOCH=/DEADLINE_EPOCH= lines is refused (exit 1), not converted. The heartbeat re-fires the same
     prompt at every wake, so a wake that still carries `--continue` (or
     `--continue=T`) can never extend the budget again; a person who wants
     another budget types a new token (`--continue=<new word>`). Returns
@@ -218,9 +220,15 @@ def continue_budget(state, hours, token=DEFAULT_TOKEN, now=None):
         return 1, f"continue: {state}: no state file, so no campaign to continue"
     text, _ = campaign(whole)
     if not DEADLINE_LINE.search(text):
+        if LEGACY_LINE.search(whole):
+            # Not converted: the worker and state_json read the pinned lines.
+            return 1, (f"continue: {state} holds the legacy START_EPOCH=/DEADLINE_EPOCH= lines and no "
+                       f"pinned deadline= line: --continue needs the pinned start=/deadline= lines "
+                       f"(time-loop SKILL.md §4); start a new campaign with --fresh")
         return 1, f"continue: {state} has no deadline= line: no campaign to continue"
-    tokens = TOKEN_LINE.findall(text)
-    if tokens and tokens[-1] == token:
+    # Every token the campaign used, not only the last: two leftover wake
+    # prompts with different tokens must not alternate new budgets.
+    if token in TOKEN_LINE.findall(text):
         return 0, (f"continue: no-op: the token {token} already gave this campaign a budget "
                    f"(deadline={state_deadline(state, '-')}); another budget needs a new token "
                    f"(--continue=<new word>)")

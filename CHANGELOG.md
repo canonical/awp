@@ -21,10 +21,13 @@ under that version.
   every phase. Under `cc` it is not forwarded to `/cc`. The lines are
   written by `bin/time-loop-watchdog.py continue STATE N --token T`, which
   gives one budget per token (a bare `--continue` is the token `first`),
-  running or spent, within the current campaign (after its last `start=`);
+  running or spent: a token that any `continue-token=` line of the current
+  campaign (after its last `start=`) holds appends nothing, and a state
+  file with only the legacy `START_EPOCH=`/`DEADLINE_EPOCH=` lines is
+  refused;
   a person gives another budget with `--continue=<new word>`. The
-  heartbeat's prompt never carries `--continue`, and a wake that still did
-  could not extend the budget. The deadline is read from complete lines at
+  heartbeat's prompt never carries `--continue`; a leftover prompt that
+  still does adds at most one budget per distinct token it carries. The deadline is read from complete lines at
   or after `start=` only. A live watchdog worker reads the last
   `deadline=` line of the state file on every turn, so it follows a new
   budget without a restart. `state_json` of `tests/lib/harness.sh` reads

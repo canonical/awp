@@ -40,13 +40,13 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   (the stored `start`, the log and every artifact are kept, and nothing is re-run), then the loop runs
   as usual. The deadline is the **last** `deadline=` line; a live watchdog reads it from the state
   file, so it needs no restart. **One budget per token**, whether that budget is running or spent:
-  when the campaign's last `continue-token=` line holds the same token the command appends nothing
+  when any `continue-token=` line of the campaign (since its `start=`) holds the same token the command appends nothing
   (`continue: no-op …`), so a wake whose prompt still carries `--continue` can never extend the budget.
   **To give another budget**, before or after the current one ends, a person types a new token:
   `/time-loop XXX N --continue=<new word>` (a date will do: `--continue=2026-12-27`). **The
   heartbeat's prompt drops `--continue`:** every `ScheduleWakeup`, cron or watchdog prompt this
   campaign arms is `/time-loop XXX N` with the other flags, never with `--continue`. Without a state
-  file there is no campaign to continue (the command exits 1): stop and report. It cannot be combined
+  file, or with only the legacy `START_EPOCH=`/`DEADLINE_EPOCH=` lines, there is no campaign to continue (the command exits 1): stop and report. It cannot be combined
   with `--fresh` (a new campaign): stop and report.
 - **`--machdep=<name>`** (value-bearing, e.g. `--machdep=gcc_x86_32`) **pins Frama-C's `-machdep`** for
   the whole campaign, overriding the value `frama-c-launch`'s prober would otherwise derive from the real

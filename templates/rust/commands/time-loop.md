@@ -41,11 +41,12 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
   <token>` first, on every harness (`first` for a bare `--continue`). It appends `continue=<now>`,
   `continue-token=<token>` and `deadline=<now + N·3600>` (the stored `start`, the log and every
   artifact are kept), then the loop runs. The deadline is the **last** `deadline=` line; a live
-  watchdog reads it from the state file. **One budget per token**, running or spent: the same token
-  again appends nothing, so a wake can never extend the budget; another budget needs a new token,
+  watchdog reads it from the state file. **One budget per token**, running or spent: a token the
+  campaign already used (any `continue-token=` line since its `start=`) appends nothing, so a wake can never extend the budget; another budget needs a new token,
   typed by a person (`--continue=<new word>`, e.g. a date). **The heartbeat's prompt drops
   `--continue`:** every `ScheduleWakeup`, cron or watchdog prompt is `/time-loop XXX N` without it.
-  Without a state file (exit 1), or with `--fresh`, stop and report.
+  Without a state file, or with only legacy `START_EPOCH=`/`DEADLINE_EPOCH=` lines (exit 1), or with
+  `--fresh`, stop and report.
 
 **Examples:**
 - `/time-loop sudo-rs 96` ⇒ `XXX=sudo-rs`, `N=96`: the risk study, then 96 hours of Creusot
