@@ -444,6 +444,16 @@ under that version.
   the exact `_RocqProject`, a distinct contract per key, the input contract
   (a whole-tree model must be split, not stubbed, §5d) and the two parseable
   formats (§5i).
+- `cc` driver, two verdicts the judges of the dqlite bench read as
+  contradictions (four to six times a run):
+  `bin/cc-baseline-verify.sh PREFIX` passed with an empty output, which a
+  reader shows as `absent` beside exit 0; it now prints one line saying
+  what it verified (`baseline: PASS <kind> <anchor> files <n>; overlay:
+  …`). And an idle hold rewrote the handoff note `XXX.md` only when the
+  hold's reasons changed, so after a person edited the architecture under
+  `intent-unreviewed` the note kept the old sha256; `cc-cycle.md` now has
+  it rewritten when a digest or row it names changes. `tests/test_templates.py`
+  (`TestCcBaseline`, `test_T14_handoff_note_follows_the_digests`).
 - `bin/time-loop-watchdog.py`: after repeated restarts the pidfile could hold
   a **dead** pid while a worker kept running, so `status` reported `stopped`
   and `stop` was a silent no-op (observed 2026-12-17 in a container: pidfile

@@ -318,10 +318,13 @@ the loop runs **idle cycles**:
   gates and checks. If a product arrived or a hold lifted, the loop resumes
   normal cycles at once.
 - Otherwise it appends `cycle <n>: hold=<state>:<reason>` or `cycle <n>:
-  wait=<actor>` to the state file. On the first idle cycle of a hold, and
-  when its reasons change, it writes `XXX.md` as a handoff note that names
-  the hold and what a human must supply, and commits. Other idle cycles
-  commit nothing.
+  wait=<actor>` to the state file. On the first idle cycle of a hold, when
+  its reasons change, and when a digest or a row the note names is no
+  longer the one on disk (a person edited the architecture, which changes
+  its sha256, or appended a row of `XXX-analysis-barrier.tsv`), it writes
+  `XXX.md` as a handoff note that names the hold, the current digests and
+  what a human must supply, and commits; that cycle's line is not `no
+  change`. Other idle cycles commit nothing.
 - **Cadence.** Idle cycles are paced as the skill paces a regression watch.
   Under OpenCode the external watchdog adapts its wake cadence to the last
   session's lifetime (`design/2026-12-17-2-fix.md` §5h): it re-arms
