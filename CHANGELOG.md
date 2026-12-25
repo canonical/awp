@@ -260,8 +260,10 @@ under that version.
 - `design/intent-approval-gate.md` (a design note, nothing implemented;
   R-006 and R-007 of the dqlite bench): how `bin/cc-lint.sh --barrier`
   could tell a `human:` row that a person wrote from one an agent wrote
-  (a provenance log of `cc-approve.sh`, checked by a new rule C-B11, and
-  why no file in the workshop can prove it), and a `cc-approve.sh
+  (a provenance log of `cc-approve.sh`, checked by a new rule C-B12, which
+  stops the campaign agent but not an agent typing into a terminal, as in
+  pilot 4; only a host-side signature with a touch-and-PIN key stops that),
+  and a `cc-approve.sh
   --reject` that records a person's reasons and starts a new intent
   author from them.
 

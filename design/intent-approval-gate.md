@@ -26,7 +26,7 @@ This note proposes both and states what each does not solve.
 
 | when | what | source |
 |---|---|---|
-| pilot 4, 2026-12-23 | an agent playing the AO ran `cc-approve.sh` and wrote `human:claude-ao-agent`; `bin/cc-lint.sh --barrier` **PASS** | the bench's `ao-by-agent.md`, the `barrier` record |
+| pilot 4, 2026-12-23 | the bench's supervising agent (Claude, on the Mac), on the person's instruction, ran `cc-approve.sh` in the workshop over the `person` ssh shell (a login shell into the VM, then the workshop, in a tmux pane) and answered its prompts; it wrote `human:claude-ao-agent`; `bin/cc-lint.sh --barrier` **PASS** | the bench's `ao-by-agent.md`, the `barrier` record |
 | cycle 9 on | the campaign kept `BARRIER-HOLD:intent-unreviewed` ("approval row provenance still unconfirmed by the user") and asked for a confirmation typed into the harness conversation | the campaign's handoff note |
 | 4 audits | the bench's judge flagged that the gate PASSes while the campaign holds | the run's `awp-audits/` |
 | before the approval | the stand-in declined the first text; nothing recorded why; the text was then edited by hand (A1, C2, P1: origin `human`) and the new digest approved | `ao-by-agent.md` |
@@ -41,8 +41,16 @@ PASSes.
 The campaign agent, the code-blind launcher and `cc-approve.sh` all run as the
 same user, in the same workshop. **No file written there can prove that a person
 wrote it.** An agent with a shell can run `script -qc 'bin/cc-approve.sh …'` to
-get a tty, and it can write any record that `cc-approve.sh` writes. A design
-that claims more than this is wrong. There are two levels.
+get a tty, and it can write any record that `cc-approve.sh` writes. And an agent
+**outside** the workshop that drives a terminal into it, as in pilot 4, is
+indistinguishable there from a person: same login, a real tty, keystrokes. A
+design that claims more than this is wrong. There are two agents to tell from a
+person, and two levels:
+
+- the **campaign agent**, inside the workshop, which runs commands through its
+  harness's tool;
+- an **agent outside it** (a supervisor, an operator's assistant) that types
+  into a terminal of the workshop, or of the host.
 
 **Level A: provenance that is recorded and checked (in the workshop).**
 `cc-approve.sh` writes, next to the row, one line of
@@ -55,49 +63,73 @@ that claims more than this is wrong. There are two levels.
 - `confirm typed`: the script asks the person to retype the first and last 8
   hex of the digest, never on stdin of a pipe (`[ -t 0 ]`, else it refuses).
 - `ppid-comm` names the process chain. `cc-approve.sh` run from a harness's
-  Bash tool has `claude`, `opencode`, `copilot` or `agy` in it. Run from the
-  person's terminal (`workshop shell`) it has not.
+  Bash tool has `claude`, `opencode`, `copilot` or `agy` in it. Run from a
+  terminal (`workshop shell`, an ssh login, a tmux pane) it has not, whoever
+  types into that terminal.
 
-`bin/cc-lint.sh --barrier` reads the log. Under a new rule C-B11, a
+`bin/cc-lint.sh --barrier` reads the log. Under a new rule C-B12 (C-B11 is
+taken: a gap-document candidate with a **Keys:** line), a
 `human:<name>` row of a gated key (`architecture`, `outline`) counts only when:
 
 1. a log line has the row's `row-sha256`;
 2. that line says `confirm typed`;
 3. its `ppid-comm` holds no harness program name.
 
-Otherwise the gate FAILs C-B11, naming the row and the reason, and offers the
+Otherwise the gate FAILs C-B12, naming the row and the reason, and offers the
 command that a person runs. Rows written before the rule existed are accepted
-with a `WARN C-B11 legacy row` while the campaign's depth format marker is below
+with a `WARN C-B12 legacy row` while the campaign's depth format marker is below
 the one that introduces the rule (the pin decides, as for every rule change).
 
-What level A buys: the case of pilot 4 fails the gate instead of passing it. An
-agent that ran the scribe in its own Bash tool, as the stand-in did, leaves a
-harness name in `ppid-comm`. Only a deliberate forgery (writing the log line by
-hand, or launching through `setsid` with a fake tty) passes, and that forgery
-is a tool call in the campaign's own transcript and in the git history of
+What level A buys: the **campaign agent** cannot approve its own intent by
+running the scribe through its harness's tool; that leaves a harness name in
+`ppid-comm`. Only a deliberate forgery (writing the log line by hand, or
+launching through `setsid` with a fake tty) passes, and that forgery is a tool
+call in the campaign's own transcript and in the git history of
 `approvals.log`. That is the same strength as every other "the agent must not"
 of the barrier: the code-blind logs make a breach visible, not impossible.
 
-What level A does not buy: proof. The bench, which deliberately plays the AO
-with an agent, keeps marking its rows (`human:agent-simulated`, its own
-convention). It would run `cc-approve.sh` from its operator's terminal, or
-accept the C-B11 FAIL as the honest state.
+What level A does **not** buy: **it would not have caught pilot 4.** There the
+scribe ran in a terminal of the workshop (the `person` ssh shell, in a tmux
+pane), typed into by an agent on the Mac. The process chain in the workshop
+holds the login and the workshop's shell (and tmux), no harness; the tty is real; the retyped
+digest is keystrokes the agent sends like any other. Every field of the log
+line is what a person at that terminal would leave. Nothing inside the
+workshop can tell the two apart, and neither can a check on the host that the
+same agent can also drive: in pilot 4 the agent also ran the bench's own
+`ack` on the Mac, on the person's instruction.
 
-**Level B: an approval the workshop cannot write (optional, later).** The
-person signs the row outside the workshop:
+So the pilot-4 case is caught only by something the agent outside does not
+hold: level B, with a key whose use needs the person.
+
+**Level B: an approval no agent can write.** The person signs the row
+outside the workshop, with a key whose every use needs the person:
 
 ```
-ssh-keygen -Y sign -f ~/.ssh/id_ed25519 -n autowp-approval row.txt
+ssh-keygen -Y sign -f ~/.ssh/id_ed25519_sk -n autowp-approval row.txt
 ```
+
+The key is a FIDO security key (`ed25519-sk`, created with
+`ssh-keygen -t ed25519-sk -O verify-required`): each signature needs a touch
+and a PIN on the device. A plain key file on the host is not enough, because an
+agent with a shell on the host (the bench's supervisor) can use it as well as
+the person can. An operator `ack` on the host has the same weakness unless it
+too asks for the device.
 
 The project holds `config/approvers` (an `allowed_signers` file that the person
 commits from the host). `cc-lint.sh` verifies `row.txt.sig` with
 `ssh-keygen -Y verify`. The key never enters the container, so an agent cannot
-sign. This is real provenance. It costs a host-side step and a key per approver,
-and `allowed_signers` itself must be out of the agent's reach (read-only in the
-workshop's mount, or pinned by digest in `config/auto-wp.json` at generation
-time). Level B is a separate design when someone needs it. Level A is the
-proposal.
+sign. With a touch-and-PIN key it is real provenance, against the campaign
+agent and against an agent on the host. It costs a host-side step, a security
+key per approver, and `allowed_signers` itself must be out of the agent's reach
+(read-only in the workshop's mount, or pinned by digest in
+`config/auto-wp.json` at generation time).
+
+**The conclusion.** Level A is cheap and closes the campaign agent's own path;
+it is worth doing first. It does not close R-007 as pilot 4 showed it: only
+level B does, and only with a key that needs the person. A deployment that
+wants the intent gate to mean "a person read this" needs level B; one that
+accepts an operator's assistant as the reader (the bench, which says so with
+its `agent-simulated` marker) knows that level A does not tell them apart.
 
 **Rejected alternatives.**
 - *Trust the name* (today): the case of pilot 4.
@@ -153,7 +185,8 @@ The two parts are independent; §3 needs the log of §2 only for its own line.
 | stage | change | tests (level 1) |
 |---|---|---|
 | 1 | `cc-approve.sh` writes `approvals.log` and refuses stdin that is not a tty | the scribe under a pty (`script`) and under a pipe; the log line's fields |
-| 2 | C-B11 in `cc-lint.sh --barrier`, behind the next depth-format marker | a row without a log line, with `ppid-comm` holding `claude`, with `confirm -`; a legacy row under the old marker |
+| 2 | C-B12 in `cc-lint.sh --barrier`, behind the next depth-format marker | a row without a log line, with `ppid-comm` holding `claude`, with `confirm -`; a legacy row under the old marker |
+| 5 | level B: `config/approvers`, the `.sig` beside the row, `ssh-keygen -Y verify` in the gate (its own design note first: key enrolment, the pinning of `allowed_signers`, a lost key) | a signed row, a row signed by a key not in `approvers`, an `approvers` changed after generation |
 | 3 | `--reject`, the `rejected-by:` row, `INFO C-B5 rejected by` | the files written, the enum, the gate's line |
 | 4 | the coordinator rule, the staging of `rejection.md`, the cap | `cc-actor.sh start intent-author` stages the file; three rejections hold `intent-rejected` |
 
