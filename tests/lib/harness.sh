@@ -87,6 +87,14 @@ if [ ! -s /run/autowp/token ]; then
 fi
 CLAUDE_CODE_OAUTH_TOKEN=$(cat /run/autowp/token)
 export CLAUDE_CODE_OAUTH_TOKEN
+# Claude Code 2.1.353 removes CLAUDE_CODE_OAUTH_TOKEN from the commands its
+# Bash tool runs, so bin/cc-actor.sh, started by /cc through that tool, found
+# no login and every code-blind session ended `dead: api_error no_credential`
+# (then the hold no-fresh-context). Claude sources CLAUDE_ENV_FILE before
+# each Bash command: the file gives the token back to them. It stays on the
+# tmpfs of /run/autowp, mode 600, and harness_stop deletes it.
+(umask 077; printf 'export CLAUDE_CODE_OAUTH_TOKEN=%q\n' "$CLAUDE_CODE_OAUTH_TOKEN" > /run/autowp/claude-env)
+export CLAUDE_ENV_FILE=/run/autowp/claude-env
 rm -f /run/autowp/token
 export DISABLE_AUTOUPDATER=1
 exec claude --dangerously-skip-permissions
@@ -293,7 +301,7 @@ harness_stop() {
     fi
     autowp_exec_user "$c" "tmux send-keys -t $HARNESS_SESSION C-c 2>/dev/null; sleep 1; \
         tmux send-keys -t $HARNESS_SESSION C-c 2>/dev/null; sleep 2; \
-        tmux kill-session -t $HARNESS_SESSION 2>/dev/null; true"
+        tmux kill-session -t $HARNESS_SESSION 2>/dev/null; rm -f /run/autowp/claude-env; true"
 }
 
 # --- common campaign steps and checks (tests.md 3.4, 4) ---------------------

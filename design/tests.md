@@ -820,9 +820,17 @@ into `GEMINI_API_KEY` (with `"modelProvider": "gemini"` written by
 
    ```bash
    CLAUDE_CODE_OAUTH_TOKEN=$(cat /run/autowp/token); export CLAUDE_CODE_OAUTH_TOKEN
+   (umask 077; printf 'export CLAUDE_CODE_OAUTH_TOKEN=%q\n' "$CLAUDE_CODE_OAUTH_TOKEN" > /run/autowp/claude-env)
+   export CLAUDE_ENV_FILE=/run/autowp/claude-env
    rm -f /run/autowp/token
    exec claude --dangerously-skip-permissions
    ```
+
+   Claude Code 2.1.353 and later remove `CLAUDE_CODE_OAUTH_TOKEN` from the
+   commands its Bash tool runs, so `bin/cc-actor.sh`, started by `/cc`
+   through that tool, would have no login. Claude sources the file
+   `CLAUDE_ENV_FILE` names before each such command; it stays on the tmpfs,
+   mode 600, until `harness_stop` deletes it.
 
    Check K2 runs before the launcher deletes the file, or re-streams it for
    the check and deletes it again.

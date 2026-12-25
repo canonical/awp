@@ -1102,7 +1102,11 @@ only a person can supply a login or wait for a quota. What differs is
 what the person does before the acknowledgement row: for `no_credential`,
 give the workshop user a login (`CLAUDE_CODE_OAUTH_TOKEN` in the
 environment `/cc` runs in, or the login file) and check `credential:` in
-the next launch record; for `usage_limit_reached`, wait for the limit to
+the next launch record. Claude Code 2.1.353 and later remove
+`CLAUDE_CODE_OAUTH_TOKEN` from the commands its Bash tool runs, so a
+harness started with the variable alone gives `bin/cc-actor.sh` no login:
+start it with `CLAUDE_ENV_FILE` naming a file, mode 600, that holds
+`export CLAUDE_CODE_OAUTH_TOKEN=…`; for `usage_limit_reached`, wait for the limit to
 reset. There are no logs of a breach to inspect.
 
 **An intent review opens no incident.** The session of an intent reviewer
