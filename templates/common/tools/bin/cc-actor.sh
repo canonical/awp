@@ -868,7 +868,9 @@ def logged_product(p, roles, dig):
         return None
     for n in sorted(os.listdir(p.repro)):
         m = re.match(r"^barrier-log-((?:%s)-\d+)\.txt$" % "|".join(roles), n)
-        if m and collected_ok(p, m.group(1)):
+        if m and collected_ok(p, m.group(1)) and not read_launch(p, m.group(1)).get("refused"):
+            # A product collect refused (a contract session that changed its
+            # system layer) is no product, even copied back by hand.
             log = parse_log(os.path.join(p.repro, n))
             if log.get("product-sha256") == dig and log.get("result") in ("HELD", "UNVERIFIED"):
                 return m.group(1)
@@ -1584,6 +1586,28 @@ def laid_bytes_path(p, sha):
     """Where collect keeps the bytes of a laid project file (review 2,
     finding 12): a contract session may change the file in .next."""
     return os.path.join(p.repro, "laid-files", sha)
+
+def layer_changes(p, actor, model, fmt):
+    """The files of the system layer of model that are not as they were
+    staged under model/ (the `staged-file:` lines of the launch record of
+    actor): changed or added, then those staged and gone."""
+    staged = {}
+    try:
+        for l in open(launch_path(p, actor), encoding="utf-8", errors="replace"):
+            m = re.match(r"^staged-file: ([0-9a-f]{64})  model/(.+)$", l.rstrip("\n"))
+            if m:
+                staged[m.group(2)] = m.group(1)
+    except OSError:
+        pass
+    layer = dl_system_layer(model, fmt)
+    out = [r for r in layer if staged.get(r) != sha_file(os.path.join(model, r))]
+    files = set(dl_files(model))
+    src = ".v" if dl_language(model) == "rocq" else ".lean"
+    top = ("PROPERTIES.tsv", "ABSTRACTIONS.tsv", "IDEALIZATIONS.md") if isinstance(fmt, int) and fmt >= 2 \
+        else ("PROPERTIES.tsv",)
+    out += [r for r in sorted(staged) if r not in files and (r in top or r.endswith(src))
+            and not dl_contract_file(model, r)]
+    return out
 
 def stage_layer(p, src, dst, why):
     """Copy the system layer of a model into the stage (§3.4), by
@@ -2539,6 +2563,13 @@ def start(args):
                     if not os.path.isfile(os.path.join(stage, "model", pre_dst)):
                         stage_file(os.path.join("model", pre_dst), show(commit, f"{SKILL}/references/{pre_src}"))
                         staged_model = sha_dir(os.path.join(stage, "model"))
+                if layered and not candidate and role == "model-author" and \
+                        os.path.isdir(os.path.join(stage, "model")) and \
+                        dl_systems_digest(os.path.join(stage, "model"), p.fmt) == sdig_:
+                    # The audited layer the contract session is given: collect
+                    # refuses a product whose system layer is not this one
+                    # (C-D0 before the fact: the session cannot change it).
+                    layer_sha = sdig_
             if role == "model-author" and not no_model:
                 # §5e: a continue must address the auditor's findings, so the
                 # auditor's own FAIL body is staged as an input.
@@ -3349,7 +3380,24 @@ def collect(args):
                           f"({', '.join(skipped[:5])}): not laid over {p.next}/", file=sys.stderr)
                 extra_laid += [f"systems-sha256: {dl_systems_digest(p.next, p.fmt)}", f"laid-sha256: {sha_dir(p.next)}"]
         elif role == "model-author":
-            if os.path.isdir(src) and made:
+            staged_layer = rec.get("layer-sha256", "")
+            if os.path.isdir(src) and made and re.fullmatch(r"[0-9a-f]{64}", staged_layer) and \
+                    dl_systems_digest(src, p.fmt) != staged_layer:
+                # A contract session was given an audited system layer and
+                # changed it (edited, removed or added a file of it, such as a
+                # <Root>/Contracts.lean beside <Root>/Contracts/): its product
+                # would fail C-D0 and leave only a new system session or a
+                # rebuild. It is not laid; .next keeps the audited layer.
+                changed_ = layer_changes(p, actor, src, p.fmt)
+                aside = f"{p.next}.refused-{actor}"
+                shutil.rmtree(aside, ignore_errors=True)
+                copy_tree(src, aside)
+                extra_laid.append(f"refused: system-layer-changed {' '.join(changed_) or '-'}")
+                print(f"cc-actor: {actor} changed the system layer it was given "
+                      f"({', '.join(changed_[:5]) or 'its digest'}): a contract session writes the contract "
+                      f"layer only, so its product is not laid over {p.next}/ (kept in {aside}/ for reading); "
+                      f"{p.next}/ is unchanged. Start model-author {p.prefix} again", file=sys.stderr)
+            elif os.path.isdir(src) and made:
                 if os.path.isdir(p.next):
                     shutil.rmtree(p.next)
                 copy_tree(src, p.next)

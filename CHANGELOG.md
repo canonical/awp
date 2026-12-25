@@ -404,6 +404,19 @@ under that version.
   a `globs` or `roots` line that fails C-D9 on a file no later session may
   repair (the dqlite pilot stalled 46 h on it). `tests/test_depth.py`
   (`TestLakefileShapeTexts`) checks the texts against the reader.
+- `cc` driver, a layered campaign: a contract session could change the
+  audited system layer it was given, and `collect` laid its product all
+  the same; the depth check then failed `FAIL C-D0 the system layer … is
+  not one a collected system session laid`, which only a new system
+  session or a rebuild clears (the dqlite pilot: the contract session
+  added `Dqlite/Contracts.lean`, a file of the system layer, beside
+  `Dqlite/Contracts/`). `start` now records the digest of the layer it
+  stages (`layer-sha256:`), and `collect` refuses a product whose system
+  layer is not that one: `PREFIX-formal.next/` is unchanged, the product
+  is kept in `PREFIX-formal.next.refused-<actor>/` and is no product, and
+  the record gains `refused: system-layer-changed <paths>`. The contract
+  prompt says that `<Root>/Contracts.lean` is of the system layer.
+  `tests/test_depth.py` (`test_contract_session_layer_change_is_refused`).
 - `cc` driver, `bin/cc-actor.sh` and `bin/cc-model-check.sh`
   (`design/2026-12-17-2-fix.md` §5, §5b–§5e, §5i–§5j): the metadata defects
   that stalled the 2026-12-17 campaign, each now fail-closed.
