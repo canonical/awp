@@ -362,43 +362,81 @@ class WatchdogContinue(unittest.TestCase):
         loader.exec_module(m)
         return m
 
-    def test_continue_is_idempotent_within_a_budget(self):
+    def test_continue_gives_one_budget_per_token(self):
         m = self.module()
+        T = 1_800_000_000
         with tempfile.TemporaryDirectory() as d:
             st = Path(d) / "time-loop.state"
-            self.assertEqual(m.continue_budget(str(st), 2, now=1_800_000_000)[0], 1)   # no campaign
-            st.write_text("start=1799990000\nwake=1799990001\n")
-            self.assertEqual(m.continue_budget(str(st), 2, now=1_800_000_000)[0], 1)   # no deadline
-            # Before the first deadline: a person extends it (no continue= yet).
-            st.write_text("start=1799990000\ndeadline=1800003600\nwake=1799990001\ncycle 1: x\n")
-            code, msg = m.continue_budget(str(st), 2, now=1_800_000_000)
-            self.assertEqual((code, msg), (0, "deadline=1800007200"))
-            text = st.read_text()
-            self.assertTrue(text.endswith("cycle 1: x\ncontinue=1800000000\ndeadline=1800007200\n"), text)
-            # The wakes that follow (their prompt may still carry --continue): no-ops.
+            self.assertEqual(m.continue_budget(str(st), 2, now=T)[0], 1)              # no campaign
+            st.write_text(f"start={T - 10000}\nwake={T - 9999}\n")
+            self.assertEqual(m.continue_budget(str(st), 2, now=T)[0], 1)              # no deadline
+            # Before the first deadline: a person extends it.
+            st.write_text(f"start={T - 10000}\ndeadline={T + 3600}\nwake={T - 9999}\ncycle 1: x\n")
+            self.assertEqual(m.continue_budget(str(st), 2, now=T), (0, f"deadline={T + 7200}"))
+            self.assertTrue(st.read_text().endswith(
+                f"cycle 1: x\ncontinue={T}\ncontinue-token=first\ndeadline={T + 7200}\n"))
             with open(st, "a") as fh:
-                fh.write("wake=1800000120\ncycle 2: y\n")
-            for now in (1_800_000_120, 1_800_007_199):
+                fh.write(f"wake={T + 120}\ncycle 2: y\n")
+            # The wakes that re-fire the same prompt: no-ops, while the budget
+            # runs AND after it is spent (review round 3, A: the reproduction
+            # continue=T+100, deadline=T+86500, now=T+86620 gave a new budget).
+            for now in (T + 120, T + 7199, T + 7200 + 120, T + 10 ** 6):
                 code, msg = m.continue_budget(str(st), 2, now=now)
                 self.assertEqual(code, 0)
                 self.assertTrue(msg.startswith("continue: no-op"), msg)
             self.assertEqual(st.read_text().count("continue="), 1)
-            self.assertEqual(m.state_deadline(str(st), 1), 1_800_007_200)
-            # Once that budget is spent, a new --continue gives a new one.
-            self.assertEqual(m.continue_budget(str(st), 1, now=1_800_008_000), (0, "deadline=1800011600"))
-            self.assertEqual(m.state_deadline(str(st), 1), 1_800_011_600)
+            self.assertEqual(m.state_deadline(str(st), 1), T + 7200)
+            # A person gives another budget with a new token; that token is then spent too.
+            self.assertEqual(m.continue_budget(str(st), 1, "2026-12-27", now=T + 8000), (0, f"deadline={T + 11600}"))
+            self.assertTrue(m.continue_budget(str(st), 1, "2026-12-27", now=T + 20000)[1].startswith("continue: no-op"))
+            self.assertEqual(m.state_deadline(str(st), 1), T + 11600)
+            self.assertEqual(m.continue_budget(str(st), 1, "a b", now=T)[0], 2)       # not a token
+
+    def test_continue_after_a_rust_fresh(self):
+        """Review round 3, B: the Rust --fresh appends fresh=, start= and
+        deadline= to the same file; the tokens of the old campaign do not
+        spend the new one's."""
+        m = self.module()
+        T = 1_800_000_000
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "s"
+            st.write_text(f"start={T - 90000}\ndeadline={T - 80000}\ncontinue={T - 79000}\n"
+                          f"continue-token=first\ndeadline={T - 70000}\nfresh={T - 1000}\n"
+                          f"start={T - 1000}\ndeadline={T + 3600}\nwake={T - 999}\n")
+            self.assertEqual(m.state_deadline(str(st), 1), T + 3600)
+            self.assertEqual(m.continue_budget(str(st), 2, now=T), (0, f"deadline={T + 7200}"))
+            self.assertTrue(m.continue_budget(str(st), 2, now=T + 60)[1].startswith("continue: no-op"))
+
+    def test_state_deadline_reads_complete_lines_of_this_campaign(self):
+        """Review round 3, C: a line read while it is appended is cut, and a
+        cut epoch would read as 1975 and stop a live worker."""
+        m = self.module()
+        T = 1_800_000_000
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "s"
+            st.write_text(f"start={T}\ndeadline={T + 3600}\ncontinue={T + 10}\ncontinue-token=first\n"
+                          f"deadline={str(T + 90000)[:9]}")
+            self.assertEqual(m.state_deadline(str(st), 1), T + 3600)
+            st.write_text(f"start={T}\ndeadline={T + 3600}\ndeadline={str(T)[:9]}\n")   # complete, but before start=
+            self.assertEqual(m.state_deadline(str(st), 1), T + 3600)
 
     def test_continue_command_line(self):
         with tempfile.TemporaryDirectory() as d:
             st = Path(d) / "s"
-            st.write_text(f"start=1\ndeadline={int(time.time()) - 10}\n")
+            st.write_text(f"start=1700000000\ndeadline={int(time.time()) - 10}\n")
             run = lambda *a: subprocess.run(["python3", str(self.WATCHDOG), *a], cwd=d,
                                             capture_output=True, text=True, timeout=15)
             r = run("continue", "s", "1.5")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertRegex(r.stdout, r"^deadline=\d+\n$")
             self.assertIn("continue: no-op", run("continue", "s", "1.5").stdout)
-            self.assertEqual(run("continue", "s", "0").returncode, 2)
+            self.assertRegex(run("continue", "s", "1", "--token", "again").stdout, r"^deadline=\d+\n$")
+            # Review round 3, D: usage errors, never a traceback.
+            for bad in ("0", "-1", "inf", "nan", "x", "1e9"):
+                r = run("continue", "s", bad)
+                self.assertEqual(r.returncode, 2, (bad, r.stderr))
+                self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(run("continue", "s", "1", "--token", "a/b").returncode, 2)
             self.assertEqual(run("continue", "missing", "2").returncode, 1)
 
     def test_a_live_worker_follows_the_state_deadline(self):

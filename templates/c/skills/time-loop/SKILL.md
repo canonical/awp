@@ -311,10 +311,10 @@ unit/residue work-list with status + class, the next-wake time, cumulative cover
 per-cycle self-justification log). **Pinned lines** (`key=value`, one per line, epoch seconds from
 `date +%s`; tests and resumes parse them, so never reword them): `start=<epoch>` and
 `deadline=<epoch>` once, written on the first invocation and never changed, except that
-`/time-loop XXX N --continue` appends `continue=<epoch>` and then a new `deadline=<epoch + N·3600>`
-through `bin/time-loop-watchdog.py continue`, which appends nothing while the budget of the last
-`continue=` is still running (the **last** `deadline=` line is the deadline, for the loop and for the
-watchdog, which reads it from this file); then **`wake=<epoch>`
+`/time-loop XXX N --continue[=<token>]` appends `continue=<epoch>`, `continue-token=<token>` and then
+a new `deadline=<epoch + N·3600>` through `bin/time-loop-watchdog.py continue`, which gives one budget
+per token and appends nothing for a token the campaign already used (the **last** `deadline=` line is
+the deadline, for the loop and for the watchdog, which reads it from this file); then **`wake=<epoch>`
 appended as the first action of every wake** (heartbeat or report-driven), never rewritten or
 removed; and each cycle's log entry starts `cycle <n>: ` (a space before the number). Free text goes
 on other lines. Each wake:

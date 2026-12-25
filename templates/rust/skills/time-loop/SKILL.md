@@ -95,9 +95,9 @@ When `XXX` is a path, the artifacts use a root-safe slug (`crates/foo` → `crat
 them, so never reword them):
 
 - `start=<epoch>` and `deadline=<epoch>` once, written on the first invocation and never changed,
-  except that `--continue` appends `continue=<epoch>` and then a new `deadline=<epoch>`
-  (`bin/time-loop-watchdog.py continue`, a no-op while the budget of the last `continue=` runs), and
-  the **last** `deadline=` line is the deadline;
+  except that `--continue[=<token>]` appends `continue=<epoch>`, `continue-token=<token>` and then
+  a new `deadline=<epoch>` (`bin/time-loop-watchdog.py continue`: one budget per token, a no-op
+  for a token the campaign already used), and the **last** `deadline=` line is the deadline;
 - then **`wake=<epoch>` appended as the first action of every wake**, never rewritten or removed;
 - `scope=<subdir>` when `--dir` is given;
 - and each cycle's log entry starts `cycle <n>: ` (a space before the number).

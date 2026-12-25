@@ -4,6 +4,7 @@
 import argparse
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -165,44 +166,68 @@ def next_idle(elapsed, idle, short_idle):
     return short_idle if elapsed < idle else idle
 
 
-DEADLINE_LINE = re.compile(r"^deadline=(\d{9,11})$", re.M)
-CONTINUE_LINE = re.compile(r"^continue=(\d{9,11})$", re.M)
+# Complete lines only (they end in a newline): a line read while it is being
+# appended is cut, and a cut epoch would read as a year of the 1970s.
+DEADLINE_LINE = re.compile(r"^deadline=(\d{9,11})\n", re.M)
+START_LINE = re.compile(r"^start=(\d{9,11})\n", re.M)
+TOKEN_LINE = re.compile(r"^continue-token=(\S+)\n", re.M)
+TOKEN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
+DEFAULT_TOKEN = "first"
+
+
+def campaign(text):
+    """The part of a state file that belongs to its current campaign: from its
+    last `start=` line on (the Rust `--fresh` appends `fresh=`, `start=` and
+    `deadline=` to the same file), or all of it when there is none."""
+    starts = list(START_LINE.finditer(text))
+    return (text[starts[-1].start():], int(starts[-1].group(1))) if starts else (text, None)
 
 
 def state_deadline(state, fallback):
-    """The deadline of the campaign: the last `deadline=<epoch>` line of the
-    state file (`/time-loop XXX N --continue` appends one), else `fallback`
-    (the deadline given on the command line). Read on every turn of the
-    worker, so a live watchdog follows a new budget (R-008)."""
+    """The deadline of the campaign: the last complete `deadline=<epoch>` line
+    of the state file at or after its `start=` (`/time-loop XXX N --continue`
+    appends one), else `fallback` (the deadline given on the command line).
+    Read on every turn of the worker, so a live watchdog follows a new budget
+    (R-008)."""
     try:
-        found = DEADLINE_LINE.findall(Path(state).read_text(encoding="utf-8", errors="replace"))
+        text, start = campaign(Path(state).read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return fallback
-    return int(found[-1]) if found else fallback
+    found = [int(d) for d in DEADLINE_LINE.findall(text) if start is None or int(d) >= start]
+    return found[-1] if found else fallback
 
 
-def continue_budget(state, hours, now=None):
-    """`continue STATE HOURS`: give the campaign of STATE a new budget of HOURS
-    from now, by appending `continue=<now>` then `deadline=<now + HOURS*3600>`.
-    Idempotent within a budget: when the last `deadline=` line was written by
-    a `continue=` and is still ahead, nothing is appended, so a wake whose
-    prompt still carries `--continue` cannot extend the budget a second time.
-    Returns (code, message)."""
+def continue_budget(state, hours, token=DEFAULT_TOKEN, now=None):
+    """`continue STATE HOURS [--token T]`: give the campaign of STATE a new
+    budget of HOURS from now, by appending `continue=<now>`,
+    `continue-token=<T>` and `deadline=<now + HOURS*3600>`.
+
+    A budget is given **once per token**, whether or not it has expired: when
+    the last `continue-token=` line of the current campaign (after its last
+    `start=`) holds T, nothing is appended. The heartbeat re-fires the same
+    prompt at every wake, so a wake that still carries `--continue` (or
+    `--continue=T`) can never extend the budget again; a person who wants
+    another budget types a new token (`--continue=<new word>`). Returns
+    (code, message)."""
     now = int(time.time() if now is None else now)
+    if not TOKEN.fullmatch(token):
+        return 2, f"continue: the token {token!r} is not 1-64 of [A-Za-z0-9._:-]"
     try:
-        text = Path(state).read_text(encoding="utf-8", errors="replace")
+        whole = Path(state).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return 1, f"continue: {state}: no state file, so no campaign to continue"
-    dls = list(DEADLINE_LINE.finditer(text))
-    conts = list(CONTINUE_LINE.finditer(text))
-    if not dls:
+    text, _ = campaign(whole)
+    if not DEADLINE_LINE.search(text):
         return 1, f"continue: {state} has no deadline= line: no campaign to continue"
-    if conts and dls[-1].start() > conts[-1].start() and int(dls[-1].group(1)) > now:
-        return 0, (f"continue: no-op: the budget of continue={conts[-1].group(1)} runs until "
-                   f"deadline={dls[-1].group(1)}")
+    tokens = TOKEN_LINE.findall(text)
+    if tokens and tokens[-1] == token:
+        return 0, (f"continue: no-op: the token {token} already gave this campaign a budget "
+                   f"(deadline={state_deadline(state, '-')}); another budget needs a new token "
+                   f"(--continue=<new word>)")
     deadline = now + int(round(hours * 3600))
     with open(state, "a", encoding="utf-8") as fh:
-        fh.write(("" if text.endswith("\n") or not text else "\n") + f"continue={now}\ndeadline={deadline}\n")
+        fh.write(("" if whole.endswith("\n") or not whole else "\n")
+                 + f"continue={now}\ncontinue-token={token}\ndeadline={deadline}\n")
     return 0, f"deadline={deadline}"
 
 
@@ -437,6 +462,8 @@ def main():
     parser.add_argument("--no-fail-fast", dest="fail_fast", action="store_false",
                         help="warn instead of stopping when a run looks broken")
     parser.add_argument("--lock-fd", type=int)
+    parser.add_argument("--token", default=DEFAULT_TOKEN,
+                        help="continue: the invocation's token; one budget per token")
     args = parser.parse_args()
     if args.action == "stop":
         stop()
@@ -452,9 +479,10 @@ def main():
             hours = float(args.deadline or "")
         except ValueError:
             hours = 0
-        if not args.state or hours <= 0:
-            parser.error("continue needs the state file and a positive number of hours")
-        code, msg = continue_budget(args.state, hours)
+        # inf, nan and an absurd budget are usage errors, never a traceback.
+        if not args.state or not math.isfinite(hours) or not 0 < hours <= 100000:
+            parser.error("continue needs the state file and a number of hours, 0 < N <= 100000")
+        code, msg = continue_budget(args.state, hours, args.token)
         print(msg, file=sys.stderr if code else sys.stdout)
         return code
     try:

@@ -19,10 +19,13 @@ under that version.
   kept); the deadline is the last `deadline=` line. Before, after the
   deadline a re-typed `/time-loop` only handed off, and `--fresh` re-ran
   every phase. Under `cc` it is not forwarded to `/cc`. The lines are
-  written by `bin/time-loop-watchdog.py continue STATE N`, which appends
-  nothing while the budget of the last `continue=` is still running, and
-  the heartbeat's prompt never carries `--continue`, so a wake cannot
-  extend the budget again. A live watchdog worker reads the last
+  written by `bin/time-loop-watchdog.py continue STATE N --token T`, which
+  gives one budget per token (a bare `--continue` is the token `first`),
+  running or spent, within the current campaign (after its last `start=`);
+  a person gives another budget with `--continue=<new word>`. The
+  heartbeat's prompt never carries `--continue`, and a wake that still did
+  could not extend the budget. The deadline is read from complete lines at
+  or after `start=` only. A live watchdog worker reads the last
   `deadline=` line of the state file on every turn, so it follows a new
   budget without a restart. `state_json` of `tests/lib/harness.sh` reads
   the last `deadline=` line (which the Rust `--fresh` also appends) before
