@@ -2446,6 +2446,78 @@ class TestReaderStrict(unittest.TestCase):
             self.assertFalse(ok(l), repr(l))
 
 
+
+class TestLakefileShapeTexts(unittest.TestCase):
+    """Rule A4 (C-D9) and what the Lean author reads: the system session
+    lays `lakefile.toml` and no later session may repair it, so the texts
+    it is given state the one shape `lean_project_shape` accepts (pilot 4 of
+    the dqlite campaign: a `globs`, then a `roots` line, each a FAIL C-D9
+    and a stalled campaign). The texts name every key the reader accepts,
+    their example passes the reader and is the depth fixture's lakefile, and
+    the `globs` and `roots` variants the authors wrote fail."""
+
+    DOCS = ("references/model-authoring.md", "references/prompts/model-systems.md")
+
+    def setUp(self):
+        try:
+            import tomllib  # noqa: F401  (the reader's own import, Python 3.11+)
+        except ImportError:
+            self.skipTest("tomllib (Python 3.11+) is not available")
+        self.shape = reader_namespace("lean_project_shape", consts=("LEAN_RESERVED_LIBS", "LEAN_TOOLCHAIN"))["lean_project_shape"]
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def model(self, name, toml):
+        m = self.tmp / name
+        m.mkdir()
+        (m / "lakefile.toml").write_text(toml)
+        (m / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n")
+        return self.shape(str(m))
+
+    def example(self, doc):
+        blocks = re.findall(r"(?ms)^( *)```toml\n(.*?)^\1```$", (CLEANROOM / doc).read_text())
+        self.assertEqual(len(blocks), 1, doc)
+        ind, body = blocks[0]
+        return "".join(l[len(ind):] if l.strip() else "\n" for l in body.splitlines(True))
+
+    def test_the_texts_name_every_accepted_key(self):
+        src = CC_CHECK.read_text()
+        m = re.search(r"set\(conf\) - \{([^}]*)\}", src)
+        self.assertIsNotNone(m, "the top-level keys of rule A4 in cc-model-check.sh")
+        top = set(re.findall(r'"([^"]+)"', m.group(1)))
+        self.assertEqual(top, {"name", "defaultTargets", "lean_lib"})
+        self.assertIn('set(lib) != {"name"}', src)
+        for doc in self.DOCS:
+            text = re.sub(r"\s+", " ", (CLEANROOM / doc).read_text())
+            with self.subTest(doc):
+                self.assertIn("the keys `name` and `defaultTargets` and `[[lean_lib]]` tables", text)
+                self.assertIn("`[[lean_lib]]` table holds `name` only", text)
+                for refused in ("roots", "globs", "moreLeanArgs", "[leanOptions]"):
+                    self.assertIn(f"`{refused}`", text)
+
+    def test_the_example_passes_and_is_the_fixture(self):
+        fixture = (DEPTH2 / "formal-lean/lakefile.toml").read_text()
+        for doc in self.DOCS:
+            with self.subTest(doc):
+                toml = self.example(doc)
+                self.assertEqual(toml, fixture)
+                self.assertEqual(self.model(doc.replace("/", "_"), toml), (["Cleanroom", "Toy"], None))
+
+    def test_what_the_pilot_authors_wrote_fails(self):
+        toml = self.example(self.DOCS[1])
+        for key, line in (("globs", 'globs = ["Toy.+"]'), ("roots", 'roots = ["Toy"]'), ("srcDir", 'srcDir = "."')):
+            with self.subTest(key):
+                bad = toml.replace('name = "Toy"\n', f'name = "Toy"\n{line}\n')
+                self.assertNotEqual(bad, toml)
+                self.assertEqual(self.model(key, bad),
+                                 (None, f"lakefile.toml: a [[lean_lib]] table that holds more than a name: {' '.join(sorted([key, 'name']))}"))
+
+    def test_the_rocq_prompt_states_its_project_file(self):
+        text = re.sub(r"\s+", " ", (CLEANROOM / "references/prompts/model-systems-rocq.md").read_text())
+        self.assertIn("`model/_RocqProject`, of the exact shape of `.refs/model-authoring-rocq.md`", text)
+        self.assertIn("`-Q theories <Root>`", text)
+
+
 class TestScratchProcesses(DepthBase):
     """Review 1 of the implementation, nit 14: a scratch process of the typed
     reader (a build, `lean --run`, a probe) dies whole, the jobs it started

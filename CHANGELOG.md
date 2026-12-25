@@ -394,6 +394,16 @@ under that version.
   `model/` or `previous/` was accepted before. The docs no longer name
   `.psatz.cache`, which no Rocq 9.2 solver writes.
 
+- `cc` driver, depth format 2, a Lean model: the system-session prompt
+  (`prompts/model-systems.md`) and `model-authoring.md` (*Layout*) state the
+  exact `lakefile.toml` that rule A4 accepts (the keys `name` and
+  `defaultTargets` and `[[lean_lib]]` tables that hold `name` only, with
+  the depth fixture's file as the example, and no `roots`, `globs`,
+  `srcDir`, `moreLeanArgs` or `[leanOptions]`); `prompts/model-systems-rocq.md`
+  points at the exact `_RocqProject`. A code-blind author no longer guesses
+  a `globs` or `roots` line that fails C-D9 on a file no later session may
+  repair (the dqlite pilot stalled 46 h on it). `tests/test_depth.py`
+  (`TestLakefileShapeTexts`) checks the texts against the reader.
 - `cc` driver, `bin/cc-actor.sh` and `bin/cc-model-check.sh`
   (`design/2026-12-17-2-fix.md` §5, §5b–§5e, §5i–§5j): the metadata defects
   that stalled the 2026-12-17 campaign, each now fail-closed.
