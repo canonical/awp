@@ -658,6 +658,14 @@ class StateFile(unittest.TestCase):
         self.assertEqual(s["wakes"], [1793967700, 1793968900])
         self.assertEqual(s["cycles"], [1, 2])
 
+    def test_continue_appends_the_deadline(self):
+        """`/time-loop XXX N --continue` (R-008 of the dqlite bench) appends
+        `continue=` and a new `deadline=`: the last one is the deadline, the
+        first `start=` stays the start."""
+        s = self.parse("start=1793967699\ndeadline=1793971299\nwake=1793967700\ncycle 1: x\n"
+                       "continue=1793980000\ndeadline=1794066400\nwake=1793980001\ncycle 2: y\n")
+        self.assertEqual((s["start"], s["deadline"]), (1793967699, 1794066400))
+
     def test_deadline_on_cycle_line_is_not_a_wake(self):
         s = self.parse("start=1793967699\ndeadline=1793971299\n"
                        "cycle2 plan: inflate; ~18min budget (deadline 1793971299).\n")

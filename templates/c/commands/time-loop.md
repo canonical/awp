@@ -1,6 +1,6 @@
 ---
 description: Run the time-loop META squeeze — drive /rmf XXX XXX-analysis to maximize high-value verified coverage within an N-hour budget
-argument-hint: <source-dir> <hours> [--dir=<subdir>] [--machdep=<name>] [--linux] [--full-tu] [--fresh] [--no-coq]
+argument-hint: <source-dir> <hours> [--dir=<subdir>] [--machdep=<name>] [--linux] [--full-tu] [--fresh] [--continue] [--no-coq]
 ---
 
 Run the **`time-loop`** meta squeeze loop: an `N`-hour, budget-disciplined campaign that drives the
@@ -31,8 +31,14 @@ below is read through this table. Without a `driver` key, assume `rmf`.
 - Treat any `--`-prefixed token as a non-positional **flag**; strip them out BEFORE computing the
   positionals. Recognized flags are **forwarded verbatim to the underlying `/rmf`**: `--machdep=<name>`,
   `--linux`, `--full-tu`, `--fresh`/`--force`, `--no-coq`. (`--linux`/`--full-tu` select the Linux-kernel
-  onboarding profile of `/rmf`; `--fresh` and `--no-coq` are `/rmf` run-modes.) **`--dir=<subdir>` is the
-  one exception — it is a time-loop-level SCOPE FILTER, NOT forwarded to `/rmf`** (see its bullet below).
+  onboarding profile of `/rmf`; `--fresh` and `--no-coq` are `/rmf` run-modes.) **`--dir=<subdir>` and
+  `--continue` are the exceptions — they are time-loop-level, NOT forwarded to `/rmf`** (see their bullets below).
+- **`--continue`** gives the **existing** campaign a new budget of `N` hours on its own state: it
+  appends `continue=<now>` and then `deadline=<now + N·3600>` to `time-loop.state` (the stored `start`,
+  the log and every artifact are kept, and nothing is re-run), then runs the loop. The deadline is the
+  **last** `deadline=` line. Without a state file there is no campaign to continue: stop and report.
+  It cannot be combined with `--fresh` (a new campaign): stop and report. Apply it once per invocation,
+  before the first wake, so a resumed wake never appends a second budget.
 - **`--machdep=<name>`** (value-bearing, e.g. `--machdep=gcc_x86_32`) **pins Frama-C's `-machdep`** for
   the whole campaign, overriding the value `frama-c-launch`'s prober would otherwise derive from the real
   build. Use it when the target's architecture differs from the x86_64 default — most often a **cross /
@@ -72,6 +78,8 @@ below is read through this table. Without a `driver` key, assume `rmf`.
 - `/time-loop openssl-3.5.5 6` ⇒ `time-loop` with `XXX=openssl-3.5.5`, `N=6` → drives
   `/rmf openssl-3.5.5 openssl-analysis` continue-converge cycles for 6 hours.
 - `/time-loop BearSSL 2 --fresh` ⇒ `XXX=BearSSL`, `N=2`, forwarding `--fresh` to `/rmf`.
+- `/time-loop BearSSL 24 --continue` ⇒ the **existing** `BearSSL` campaign, past or before its deadline,
+  gets 24 more hours from now on its own state; nothing is forwarded to `/rmf`.
 - `/time-loop linux/linux-7.1.1/kernel/bpf 6 --linux --full-tu` ⇒ the Linux profile (cf. `meta-penguin`).
 - `/time-loop zephyr 8 --machdep=gcc_x86_32` ⇒ `XXX=zephyr`, `N=8`, pinning the 32-bit-ARM ABI proxy for
   a Cortex-M Zephyr build (forwarded to `/rmf` → `frama-c-launch`).
@@ -85,7 +93,7 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   original deadline:** the first invocation fixes start and deadline; a later `/time-loop XXX N` on the
   same campaign (after a stop, a crash or a reboot) reuses the stored start and deadline and ignores its
   `N`; if the stored deadline has already passed, it emits the report straight away and stops. A new
-  budget needs `--fresh`, which starts a new campaign. Resumable, idempotent, deadline-aware; scheduled via the harness heartbeat (Claude Code: `/loop` / `ScheduleWakeup`; OpenCode: the external `opencode run` watchdog — the time-loop skill, "The heartbeat on each harness") (per-cycle checkpoint + ~20-min watchdog),
+  budget needs `--continue` (the same campaign, on its own state) or `--fresh` (a new campaign). Resumable, idempotent, deadline-aware; scheduled via the harness heartbeat (Claude Code: `/loop` / `ScheduleWakeup`; OpenCode: the external `opencode run` watchdog — the time-loop skill, "The heartbeat on each harness") (per-cycle checkpoint + ~20-min watchdog),
   reserving the last ~15–20 min for the terminus report.
 - **Each cycle:** TRIAGE the residue ledger into class **A** (tool / `U`-ceiling — SKIP, retry only if
   the toolchain was enriched), class **B** (BLOCKED crypto/entropy — SKIP), class **C**

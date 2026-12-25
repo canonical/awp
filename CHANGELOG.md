@@ -12,6 +12,15 @@ under that version.
 
 ### Added
 
+- `/time-loop XXX N --continue` (C and Rust templates; R-008 of the
+  dqlite bench): a new budget of `N` hours for the **same** campaign on its
+  own state. It appends `continue=<epoch>` and a new `deadline=<epoch>` to
+  `time-loop.state` (the stored `start`, the log and the artifacts are
+  kept); the deadline is the last `deadline=` line. Before, after the
+  deadline a re-typed `/time-loop` only handed off, and `--fresh` re-ran
+  every phase. Under `cc` it is not forwarded to `/cc`. `state_json` of
+  `tests/lib/harness.sh` reads the last `deadline=` line (which the Rust
+  `--fresh` also appends).
 - `--driver cc`, depth format 2 for new projects (marker 2 at the skill
   pin; `design/better-formal-model-for-cc-6.md` §5, Part C): the intent's
   `A<n>` lines; the system layer's `ABSTRACTIONS.tsv` (assumptions and

@@ -1,6 +1,6 @@
 ---
 description: Run the Rust time-loop — an N-hour Creusot campaign on a crate, driving creusot-monitoring to maximize high-value proved coverage
-argument-hint: <crate-dir> <hours> [--dir=<subdir>] [--fresh]
+argument-hint: <crate-dir> <hours> [--dir=<subdir>] [--fresh] [--continue]
 ---
 
 Run the **`time-loop`** campaign for Rust: an `N`-hour, deadline-driven campaign that drives
@@ -23,7 +23,7 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
 
 **Parse `$ARGUMENTS` (strip flags first):**
 - Treat any `--`-prefixed token as a **flag** and strip it before computing the positionals.
-  Recognized flags: `--dir=<subdir>` and `--fresh` (alias `--force`).
+  Recognized flags: `--dir=<subdir>`, `--fresh` (alias `--force`) and `--continue`.
 - `XXX` = the **first** positional token — **the exact name of an existing crate directory at the
   project root** (a directory with a `Cargo.toml`). **Verify it exists** (`ls -d XXX`,
   `test -f XXX/Cargo.toml`); if not, **stop and report** rather than proceeding on a mis-parsed path.
@@ -36,6 +36,11 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
   `ls -d XXX/<subdir>` first; stop if absent. The scope is persisted in `time-loop.state`.
 - **`--fresh`** starts a new campaign with a new budget: new start and deadline in
   `time-loop.state`. Committed artifacts are kept (git history), never deleted.
+- **`--continue`** gives the **existing** campaign a new budget of `N` hours on its own state: it
+  appends `continue=<now>` and then `deadline=<now + N·3600>` to `time-loop.state` (the stored
+  `start`, the log and every artifact are kept), then runs the loop. The deadline is the **last**
+  `deadline=` line. Without a state file, or with `--fresh`, stop and report. Apply it once per
+  invocation, before the first wake.
 
 **Examples:**
 - `/time-loop sudo-rs 96` ⇒ `XXX=sudo-rs`, `N=96`: the risk study, then 96 hours of Creusot
@@ -43,13 +48,14 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
 - `/time-loop sudo-rs 6 --dir=src/sudoers` ⇒ the existing `sudo-rs` campaign, focused on the
   sudoers parser for 6 hours.
 - `/time-loop mycrate 72 --fresh` ⇒ a new 72-hour campaign on `mycrate`.
+- `/time-loop mycrate 24 --continue` ⇒ the existing `mycrate` campaign gets 24 more hours from now.
 
 **What the run does (per the `time-loop` skill — do not re-derive it here):**
 - `deadline = start + N hours`, state in `XXX-creusot/time-loop.state`. **A re-run keeps the
   original deadline:** the first invocation fixes start and deadline; a later `/time-loop XXX N` on
   the same campaign (after a stop, a crash or a reboot) reuses the stored start and deadline and
   ignores its `N`; if the stored deadline has already passed, it emits the report straight away and
-  stops. A new budget needs `--fresh`. Scheduled via the harness heartbeat (Claude Code:
+  stops. A new budget needs `--continue` (the same campaign) or `--fresh` (a new one). Scheduled via the harness heartbeat (Claude Code:
   `ScheduleWakeup` + a `CronCreate` watchdog; OpenCode: the external `opencode run` watchdog — the
   time-loop skill, "The heartbeat on each harness").
 - **First cycle:** a fresh sub-agent that never reads `XXX/` writes the code-blind risk study with

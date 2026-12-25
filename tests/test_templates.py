@@ -369,8 +369,10 @@ class TestTemplates(unittest.TestCase):
         self.assertIn("There is no diminishing-returns stop", desc)
         n = norm(skill)
         # The pinned state lines and ledger header are those of the C skill (tests/test_harness.py).
-        for pinned in ("`start=<epoch>`", "`deadline=<epoch>`", "`wake=<epoch>`", "`cycle <n>: `"):
+        for pinned in ("`start=<epoch>`", "`deadline=<epoch>`", "`wake=<epoch>`", "`cycle <n>: `",
+                       "`continue=<epoch>`"):
             self.assertIn(pinned, skill, pinned)
+        self.assertIn("the **last** `deadline=` line is the deadline", skill)
         self.assertIn("`unit\tSA#\tfunction\tverdict\tgoals\tnotes`", skill)
         for rule in ("TIME BOX — 45 minutes", "min(nproc / 2, floor(RAM_GiB / 3))", "No no-op cycle",
                      "never verifies inline", "commit and push"):
@@ -388,6 +390,8 @@ class TestTemplates(unittest.TestCase):
         self.assertRegex(n, r"reuses the stored start and deadline",
                          f"{name}: does not say the stored deadline is reused")
         self.assertIn("--fresh", text, f"{name}: no --fresh for a new budget")
+        # R-008 of the dqlite bench: a new budget on the campaign's own state, without --fresh.
+        self.assertIn("--continue", text, f"{name}: no --continue for a new budget on the same campaign")
 
     # T7 (auto-wp.md 4.1, 4.2.1): the root scripts live in bin/ and are called there.
     def test_T7_scripts_in_bin(self):
