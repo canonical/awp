@@ -1,0 +1,24 @@
+kind	id	component	source	object	witness	moves	stands-for
+input	-	C1	A1	AppArmor.PermissionCheck.AStart	-	-	dac: stands for the answer of the standard Linux discretionary permissions to the same access.
+assumption	I2	C1	A2	AppArmor.PermissionCheck.I2	AppArmor.PermissionCheck.I2_assumes	AppArmor.PermissionCheck.I2_moves	-
+assumption	I3	C1	A3	AppArmor.PermissionCheck.I3	AppArmor.PermissionCheck.I3_assumes	AppArmor.PermissionCheck.I3_moves	-
+input	-	C1	model	AppArmor.PermissionCheck.ACheckPath	-	-	found: stands for the outcome of the path lookup, which finds the object connected to the name space of the task or disconnected from it.
+assumption	I4	C6	A4	AppArmor.Confinement.I4	AppArmor.Confinement.I4_assumes	AppArmor.Confinement.I4_moves	-
+input	-	C6	model	AppArmor.Confinement.CAccess	-	-	k: stands for the outcome of the path lookup, which finds the object connected to the name space of the task or disconnected from it, or for the lookup of the explicit label of the object.
+assumption	I5	C5	A5	AppArmor.DataModel.I5	AppArmor.DataModel.I5_assumes	AppArmor.LabelStore.I5_moves	-
+assumption	I6	C2	A6	AppArmor.MatchEngine.I6	AppArmor.MatchEngine.I6_assumes	AppArmor.MatchEngine.I6_moves	-
+input	-	C2	A6	AppArmor.MatchEngine.MBegin	-	-	ok: stands for the success of the dynamic memory allocation that a match needs before it starts.
+input	-	C3	A6	AppArmor.PolicyLoader.LCommit	-	-	mem_ok: stands for the success of the dynamic memory allocations made before a set of profiles is installed.
+input	-	C3	model	AppArmor.PolicyLoader.ls_admin	-	-	ls_admin: stands for the answer of the kernel on whether a task has the privilege to manage policy.
+assumption	I7	C8	A7	AppArmor.Delegation.I7	AppArmor.Delegation.I7_assumes	AppArmor.Delegation.I7_moves	-
+input	-	C9	A8	AppArmor.TrustedHelper.hr_app_context	-	-	hr_app_context: stands for the security context of the application, as the kernel provides it.
+input	-	C9	A8	AppArmor.TrustedHelper.rl_sender_context	-	-	rl_sender_context: stands for the security context that the kernel provides of the sending end, application or trusted backend.
+input	-	C9	A8	AppArmor.TrustedHelper.rl_receiver_context	-	-	rl_receiver_context: stands for the security context that the kernel provides of the receiving end, application or trusted backend.
+input	-	C9	A9	AppArmor.TrustedHelper.rl_kernel_legs	-	-	rl_kernel_legs: stands for the mediation by the kernel of the direct communication of the intermediary with the application and with the backend.
+assumption	I10	C7	A10	AppArmor.CrossCheck.I10	AppArmor.CrossCheck.I10_assumes	AppArmor.CrossCheck.I10_moves	-
+assumption	I11	C2	A11	AppArmor.MatchEngine.I11	AppArmor.MatchEngine.I11_assumes	AppArmor.MatchEngine.I11_moves	-
+assumption	I12	C2	model	AppArmor.MatchEngine.I12	AppArmor.MatchEngine.I12_assumes	AppArmor.MatchEngine.I12_moves	-
+input	-	C10	model	AppArmor.PolicyCompiler.CConstruct	-	-	states: stands for the list of states that the direct construction of the automaton finds.
+input	-	C10	model	AppArmor.PolicyCompiler.CMinimize	-	-	rep: stands for the partition of the states that the minimization algorithm finds, with the list of the states that stay reachable.
+input	-	C10	model	AppArmor.PolicyCompiler.CCompress	-	-	d: stands for the compressed tables that the table packing produces, with the number it gives each state.
+input	-	C11	model	AppArmor.SecidTable.ICreate	-	-	id: stands for the identifier that the allocator of identifiers returns for the new label, one that maps to nothing and that no existing label has.
