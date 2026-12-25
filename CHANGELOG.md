@@ -257,6 +257,14 @@ under that version.
 
 ### Changed
 
+- `design/intent-approval-gate.md` (a design note, nothing implemented;
+  R-006 and R-007 of the dqlite bench): how `bin/cc-lint.sh --barrier`
+  could tell a `human:` row that a person wrote from one an agent wrote
+  (a provenance log of `cc-approve.sh`, checked by a new rule C-B11, and
+  why no file in the workshop can prove it), and a `cc-approve.sh
+  --reject` that records a person's reasons and starts a new intent
+  author from them.
+
 - The default Workshop base of a generated project is `ubuntu@26.04`
   (`.workshop/autowp.yaml`, C and Rust; `ubuntu@24.04` still works, the
   SDKs are built for both), and so is `preflight.sh`'s hint for a

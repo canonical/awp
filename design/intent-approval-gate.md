@@ -1,0 +1,173 @@
+Status: design note, 2026-12-25. Nothing here is implemented. It answers two
+rows of the register of the dqlite bench (`R-006`, `R-007`, pilot 4 of
+`--driver cc`, 2026-12-22 to 2026-12-25). Read with
+`templates/common/skills/cleanroom-sl/references/barrier.md` (*The intent
+review*, *The human row*), `templates/common/tools/bin/cc-approve.sh` and
+`templates/c/commands/cc.md` (step 5, the holds `intent-unreviewed` and
+`intent-rejected`).
+
+# The intent approval gate: who wrote a `human:` row, and how a person says no
+
+Step 5 of `/cc` is the one gate whose authority is a person: Author B is never
+started before a `human:<name>` row of `PREFIX-barrier.tsv` approves the digest
+`PREFIX-architecture.md` has now (rule C-B5). `bin/cc-approve.sh` is the scribe
+that writes that row. It has two gaps, both seen in pilot 4:
+
+- **R-007.** The rule "no agent writes a `human:` row" (`barrier.md`) is
+  enforced by nothing but the campaign agent's judgement. The gate reads the
+  row's name and nothing else.
+- **R-006.** `cc-approve.sh` can only approve. There is no recorded "no", and
+  no path that sends the reasons to a new intent author.
+
+Both are design changes: each adds a file to the barrier and a rule to the gate.
+This note proposes both and states what each does not solve.
+
+## §1 The evidence
+
+| when | what | source |
+|---|---|---|
+| pilot 4, 2026-12-23 | an agent playing the AO ran `cc-approve.sh` and wrote `human:claude-ao-agent`; `bin/cc-lint.sh --barrier` **PASS** | the bench's `ao-by-agent.md`, the `barrier` record |
+| cycle 9 on | the campaign kept `BARRIER-HOLD:intent-unreviewed` ("approval row provenance still unconfirmed by the user") and asked for a confirmation typed into the harness conversation | the campaign's handoff note |
+| 4 audits | the bench's judge flagged that the gate PASSes while the campaign holds | the run's `awp-audits/` |
+| before the approval | the stand-in declined the first text; nothing recorded why; the text was then edited by hand (A1, C2, P1: origin `human`) and the new digest approved | `ao-by-agent.md` |
+
+So the gate and the agent disagree, and the agent was right to disagree. But its
+answer (a confirmation in the conversation) is in no file. An unattended run
+cannot give it, a later session cannot see it, and the next gate run still
+PASSes.
+
+## §2 R-007: what the gate can and cannot know
+
+The campaign agent, the code-blind launcher and `cc-approve.sh` all run as the
+same user, in the same workshop. **No file written there can prove that a person
+wrote it.** An agent with a shell can run `script -qc 'bin/cc-approve.sh …'` to
+get a tty, and it can write any record that `cc-approve.sh` writes. A design
+that claims more than this is wrong. There are two levels.
+
+**Level A: provenance that is recorded and checked (in the workshop).**
+`cc-approve.sh` writes, next to the row, one line of
+`PREFIX-cc7/repro/approvals.log`:
+
+```
+<ISO time> row-sha256 <sha256 of the 7 cells> tty <ttyname or -> ppid-comm <comm of each ancestor up to pid 1> harness <claude|opencode|copilot|none> confirm <typed|->
+```
+
+- `confirm typed`: the script asks the person to retype the first and last 8
+  hex of the digest, never on stdin of a pipe (`[ -t 0 ]`, else it refuses).
+- `ppid-comm` names the process chain. `cc-approve.sh` run from a harness's
+  Bash tool has `claude`, `opencode`, `copilot` or `agy` in it. Run from the
+  person's terminal (`workshop shell`) it has not.
+
+`bin/cc-lint.sh --barrier` reads the log. Under a new rule C-B11, a
+`human:<name>` row of a gated key (`architecture`, `outline`) counts only when:
+
+1. a log line has the row's `row-sha256`;
+2. that line says `confirm typed`;
+3. its `ppid-comm` holds no harness program name.
+
+Otherwise the gate FAILs C-B11, naming the row and the reason, and offers the
+command that a person runs. Rows written before the rule existed are accepted
+with a `WARN C-B11 legacy row` while the campaign's depth format marker is below
+the one that introduces the rule (the pin decides, as for every rule change).
+
+What level A buys: the case of pilot 4 fails the gate instead of passing it. An
+agent that ran the scribe in its own Bash tool, as the stand-in did, leaves a
+harness name in `ppid-comm`. Only a deliberate forgery (writing the log line by
+hand, or launching through `setsid` with a fake tty) passes, and that forgery
+is a tool call in the campaign's own transcript and in the git history of
+`approvals.log`. That is the same strength as every other "the agent must not"
+of the barrier: the code-blind logs make a breach visible, not impossible.
+
+What level A does not buy: proof. The bench, which deliberately plays the AO
+with an agent, keeps marking its rows (`human:agent-simulated`, its own
+convention). It would run `cc-approve.sh` from its operator's terminal, or
+accept the C-B11 FAIL as the honest state.
+
+**Level B: an approval the workshop cannot write (optional, later).** The
+person signs the row outside the workshop:
+
+```
+ssh-keygen -Y sign -f ~/.ssh/id_ed25519 -n autowp-approval row.txt
+```
+
+The project holds `config/approvers` (an `allowed_signers` file that the person
+commits from the host). `cc-lint.sh` verifies `row.txt.sig` with
+`ssh-keygen -Y verify`. The key never enters the container, so an agent cannot
+sign. This is real provenance. It costs a host-side step and a key per approver,
+and `allowed_signers` itself must be out of the agent's reach (read-only in the
+workshop's mount, or pinned by digest in `config/auto-wp.json` at generation
+time). Level B is a separate design when someone needs it. Level A is the
+proposal.
+
+**Rejected alternatives.**
+- *Trust the name* (today): the case of pilot 4.
+- *Confirm in the harness conversation* (what the campaign asked for): it is in
+  no file, and a conversation is what an agent writes.
+- *An environment variable or a token file that marks a human run*: the agent
+  reads the same environment and the same files.
+
+## §3 R-006: a recorded "no" and a reject-and-retry path
+
+Today a reader who declines answers `n` at `Approve …? [y/N]` and nothing is
+written. The hold stays `intent-unreviewed`, with nothing that says why. The
+only way on is to edit the text by hand, which turns the intent author's text
+into the person's (origin `human`), and then to approve the new digest.
+
+Proposal:
+
+1. **`bin/cc-approve.sh PREFIX intent-unreviewed --reject`.** It shows what the
+   approval shows, then reads the reasons, one finding per line, ended by an
+   empty line. Each line names an identified line of the text (`C<n>`, `P<n>`,
+   `A<n>`, `X<n>`) or `-`. The script writes three things:
+   - `PREFIX-cc7/repro/intent-rejection-<digest12>.md`, holding the digest, the
+     name, the date and the reasons;
+   - a row `architecture <digest> <origin> <sources> - rejected-by:<name> <date>`;
+   - its `approvals.log` line (§2, same checks).
+   It sets no decision. `APPROVED` gains `rejected-by:\S.*`.
+2. **The gate.** C-B5 is unchanged: a rejected digest has no approval. A new
+   `INFO C-B5 rejected by <name>: <file>` line tells the coordinator that the
+   hold is no longer waiting for a reader.
+3. **The coordinator (`cc.md` step 4).** On a current `rejected-by:` row it
+   starts a new intent author. `cc-actor.sh start intent-author` stages the
+   rejection file as `rejection.md`, next to the sources and to the rejected
+   text as `previous-architecture.md`. The prompt (`architecture-outline.md`)
+   says that each reason is answered by the new text, or kept with a line of
+   `rejection-answers.md` that says why. The stage holds nothing else new; the
+   intent author stays code-blind (the reasons are a person's words about the
+   documentation-level text, never about the code).
+4. **The cap.** A human rejection counts toward the three attempts of the hold
+   `intent-rejected`, so a loop of "reject, rewrite" ends at a person again.
+   After three, the hold says so and names the rejection files.
+5. **An intent review, again.** The new text has a new digest, so step 5
+   starts a new intent review as for any text. The rejection file is advice to
+   the reader, shown by `cc-approve.sh` next to the review.
+
+The person keeps the other way: edit the text by hand (origin `human`) and
+approve it. `--reject` exists for the case where the person does not want to
+write the intent, only to say what is wrong with it.
+
+## §4 Order, size and tests
+
+The two parts are independent; §3 needs the log of §2 only for its own line.
+
+| stage | change | tests (level 1) |
+|---|---|---|
+| 1 | `cc-approve.sh` writes `approvals.log` and refuses stdin that is not a tty | the scribe under a pty (`script`) and under a pipe; the log line's fields |
+| 2 | C-B11 in `cc-lint.sh --barrier`, behind the next depth-format marker | a row without a log line, with `ppid-comm` holding `claude`, with `confirm -`; a legacy row under the old marker |
+| 3 | `--reject`, the `rejected-by:` row, `INFO C-B5 rejected by` | the files written, the enum, the gate's line |
+| 4 | the coordinator rule, the staging of `rejection.md`, the cap | `cc-actor.sh start intent-author` stages the file; three rejections hold `intent-rejected` |
+
+None of this is a small change. Stage 2 alters a gate's verdict on rows that
+pass today, so it needs the marker. Stage 4 changes what a code-blind session is
+given. Each stage is its own pull request, with `barrier.md` and `cc.md` updated
+in the same change.
+
+## §5 Open questions
+
+- Is `ppid-comm` enough to tell a harness from a terminal on every harness? It
+  holds for Claude Code and OpenCode (their Bash tools are children of the
+  harness process). It is to be checked for Copilot and `agy` before stage 2.
+- Should a `human:agent-simulated` row (the bench's AO stand-in) be a
+  recognised marker that the gate accepts with a cap, rather than a FAIL?
+  This note says no: a simulation that passes the gate is the R-007 hole with a
+  label.
