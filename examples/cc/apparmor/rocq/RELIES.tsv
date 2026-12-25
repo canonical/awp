@@ -1,0 +1,493 @@
+property	key	relation	theorem	note
+P1	__aa_path_perm	differs	AppArmor.Contracts.Perms.path_perm_differs_p1	under the socket condition a profile that does not mediate the unix sockets lets through what its file rules leave unspecified, in enforce mode too; without that condition an unspecified access gives an error in every mode that denies
+P1	aa_apply_modes_to_perms	differs	AppArmor.Contracts.Perms.apply_modes_differs_p1	the complain mode of the module sets the complain bit of what is left open for a profile in enforce mode too, so that an unspecified access is let through
+P1	aa_do_perms	differs	AppArmor.Contracts.Perms.do_perms_differs_p1	a complain bit of the policy itself lets an unspecified access through in enforce mode
+P1	aa_check_perms	differs	AppArmor.Contracts.Perms.check_perms_differs_p1	a complain bit of the permissions lets an unspecified access through, whatever the mode of the profile
+P1	profile_capable	differs	AppArmor.Contracts.Perms.capable_differs_p1	where the class is mediated a complain bit of the policy itself lets an unspecified capability through in enforce mode; the older sets, for a class that is not, refuse what they do not name, as the property has it
+P1	profile_transition	differs	AppArmor.Contracts.Tasks.transition_differs_p1	where the name of the executable can not be made, a profile with the flag for it goes on in its own label, in enforce mode too, and no rule is asked; where the name is there, an exec that the rules do not allow gives an error
+P1	profile_onexec	differs	AppArmor.Contracts.Tasks.profile_onexec_differs_p1	where the name of the executable can not be made, a profile with the flag for it lets the change through, in enforce mode too, and the permission for the next exec is not asked
+P1	profile_setrlimit	differs	AppArmor.Contracts.Hooks.setrlimit_differs_p1	a limit on a resource that no rule of the profile names is let through, in enforce mode too; only a limit above that of a rule is refused
+P2	aa_do_perms	differs	AppArmor.Contracts.Perms.do_perms_differs_p2	a quiet audit mode of the profile silences a denial that the entry does not silence
+P2	aa_check_perms	differs	AppArmor.Contracts.Perms.check_perms_differs_p2	without an audit event the denial is not logged
+P2	__aa_path_perm	differs	AppArmor.Contracts.Perms.path_perm_differs_p2	a quiet audit mode of the profile silences a denial that the entry does not silence
+P2	aa_audit_file	differs	AppArmor.Contracts.Perms.audit_file_differs_p2	a quiet audit mode of the profile silences a denial that the entry does not silence
+P2	aa_audit	differs	AppArmor.Contracts.Perms.audit_differs_p2	a quiet audit mode returns the error without a record
+P2	audit_caps	differs	AppArmor.Contracts.Perms.audit_caps_differs_p2	a cached subject and capability give the error without a record
+P2	aa_apply_modes_to_perms	differs	AppArmor.Contracts.Perms.apply_modes_differs_p2	a quiet audit mode, of the profile or of the module, adds what is not allowed to the quiet mask, so that a denial that the entry does not silence is silenced
+P2	profile_capable	differs	AppArmor.Contracts.Perms.capable_differs_p2	with the option that asks for no audit, the denial of a capability leaves no record
+P3	profile_capable	differs	AppArmor.Contracts.Perms.capable_differs_p3	a quieted capability is refused in complain mode and not logged
+P2	change_hat	differs	AppArmor.Contracts.Tasks.hat_label_differs_p2	a hat that an enforce profile does not have, asked by one name, is refused without a record; the failure is audited only when more than one name was given or in complain mode
+P3	change_hat	differs	AppArmor.Contracts.Tasks.hat_label_differs_p3	a profile in complain mode without the hat gets a learning one, and the change is refused when that one can not be made
+P3	build_change_hat	differs	AppArmor.Contracts.Tasks.build_hat_differs_p3	a profile in complain mode without the hat gets a learning one, and the change is refused when that one can not be made
+P3	__aa_path_perm	differs	AppArmor.Contracts.Perms.path_perm_differs_p3	a quieted access is refused in complain mode and not logged
+P3	aa_apply_modes_to_perms	differs	AppArmor.Contracts.Perms.apply_modes_differs_p3	complain mode sets the complain bit of what is left open, as the property has it, and a quiet audit mode puts the same bits in the quiet mask, so that nothing is logged; the kill mode of the module comes before the complain mode of the profile, and no complain bit is set then
+P3	aa_do_perms	differs	AppArmor.Contracts.Perms.do_perms_differs_p3	a quieted access is refused in complain mode and not logged
+P3	aa_audit_file	differs	AppArmor.Contracts.Perms.audit_file_differs_p3	a quieted access is refused in complain mode and not logged
+P3	aa_audit	differs	AppArmor.Contracts.Perms.audit_differs_p3	in complain mode a quiet audit mode returns the error without a record
+P3	aa_check_perms	differs	AppArmor.Contracts.Perms.check_perms_differs_p3	a quieted access is refused in complain mode and not logged
+P3	audit_caps	differs	AppArmor.Contracts.Perms.audit_caps_differs_p3	a cached subject and capability are let through in complain mode without a record
+P3	profile_transition	differs	AppArmor.Contracts.Tasks.transition_differs_p3	in complain mode an exec that the rules do not allow gets a learning profile, and is refused when that profile can not be made
+P4	__aa_path_perm	differs	AppArmor.Contracts.Perms.path_perm_differs_p4	under the socket condition a profile that does not mediate the unix sockets is let through before the audit, with every access audited too; without that condition each check of a name is logged
+P4	aa_apply_modes_to_perms	differs	AppArmor.Contracts.Perms.apply_modes_differs_p4	an audit mode of the module that is not the normal one takes the place of that of the profile, and a quiet one clears the audit bits of a profile in audit mode; with the normal one every audit bit of such a profile is set and no quiet bit is left
+P4	aa_do_perms	implies	AppArmor.Contracts.Perms.do_perms_implies_p4	with every access audited, each request is logged
+P4	aa_audit	implies	AppArmor.Contracts.Perms.audit_implies_p4	with every access audited, each event is logged
+P4	aa_audit_file	implies	AppArmor.Contracts.Perms.audit_file_implies_p4	with every access audited, each file access is logged
+P4	audit_caps	differs	AppArmor.Contracts.Perms.audit_caps_differs_p4	a cached subject and capability leave no record, with every access audited too
+P4	aa_file_perm	differs	AppArmor.Contracts.Files.file_perm_differs_p4	an access that the file was validated for is let through without a check, and leaves no record, with every access audited too
+P4	aa_check_perms	differs	AppArmor.Contracts.Perms.check_perms_differs_p4	without an audit event an access is not logged, with every audit bit set too
+P4	__file_path_perm	differs	AppArmor.Contracts.Files.file_path_differs_p4	an access that the file was validated for is let through without a check when the label of the file is a subset of that of the task, and leaves no record, with every access audited too; nor is any profile asked when all those of the task are in the label of the file and the two labels differ, new bits being asked for too
+P4	__file_sock_perm	differs	AppArmor.Contracts.Files.file_sock_differs_p4	an access that the file was validated for is let through without a check when the label of the file is a subset of that of the task, and leaves no record, with every access audited too; a file without a socket is let through without a check as well
+P4	profile_capable	differs	AppArmor.Contracts.Perms.capable_differs_p4	with the option that asks for no audit, a capability leaves no record, with every access audited too
+P4	aa_profile_ns_perm	differs	AppArmor.Contracts.Perms.ns_perm_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too; for a mediated class each request is logged
+P4	profile_signal_perm	differs	AppArmor.Contracts.Perms.signal_perm_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too; for a mediated class each request is logged
+P4	aa_profile_af_perm	differs	AppArmor.Contracts.Perms.af_perm_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too; for a mediated class each request is logged
+P4	aa_profile_af_sk_perm	differs	AppArmor.Contracts.Perms.af_sk_perm_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too; for a mediated class each request is logged
+P4	profile_remote_perm	differs	AppArmor.Contracts.Perms.remote_perm_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too; for a mediated class each request is logged
+P4	profile_uring	differs	AppArmor.Contracts.Perms.uring_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too; for a mediated class each request is logged
+P4	match_mnt	differs	AppArmor.Contracts.Perms.match_mnt_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too
+P4	match_mnt_path_str	differs	AppArmor.Contracts.Perms.mnt_path_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too
+P4	profile_umount	differs	AppArmor.Contracts.Perms.umount_differs_p4	a class that the rules do not mediate is let through before any audit, with every access audited too
+P4	build_pivotroot	differs	AppArmor.Contracts.Tasks.build_pivotroot_differs_p4	a class that the rules do not mediate gives the label back before any audit, with every access audited too
+P4	profile_sk_perm	differs	AppArmor.Contracts.Perms.sk_perm_differs_p4	when the rules mediate neither the unix class nor the older network class the check ends before any audit, with every access audited too
+P4	profile_accept_perm	differs	AppArmor.Contracts.Perms.accept_perm_differs_p4	when the rules mediate neither the unix class nor the older network class the check ends before any audit, with every access audited too
+P4	profile_listen_perm	differs	AppArmor.Contracts.Perms.listen_perm_differs_p4	when the rules mediate neither the unix class nor the older network class the check ends before any audit, with every access audited too
+P4	profile_opt_perm	differs	AppArmor.Contracts.Perms.opt_perm_differs_p4	when the rules mediate neither the unix class nor the older network class the check ends before any audit, with every access audited too
+P4	profile_create_perm	differs	AppArmor.Contracts.Perms.create_perm_differs_p4	when the rules mediate neither the unix class nor the older network class the check ends before any audit, with every access audited too
+P4	profile_bind_perm	differs	AppArmor.Contracts.Perms.bind_perm_differs_p4	a bind to an address of a file system is let through before any audit, the unix class being mediated and every access audited; so is one when neither class is mediated
+P4	profile_peer_perm	differs	AppArmor.Contracts.Files.peer_perm_differs_p4	when the rules mediate neither the unix class nor the older network class the check ends before any audit, with every access audited too
+P4	profile_tracee_perm	differs	AppArmor.Contracts.Files.tracee_differs_p4	an unconfined tracer, or a class that the rules of the tracee do not mediate, is let through before any audit, with every access audited too
+P4	profile_tracer_perm	differs	AppArmor.Contracts.Files.tracer_differs_p4	for a class that the rules do not mediate, a tracee with the label of the tracer is let through before any audit, with every access audited too
+P4	aa_secmark_perm	differs	AppArmor.Contracts.Hooks.secmark_perm_differs_p4	without a mark in the rules the check ends before any audit, with every access audited too
+P4	match_label	implies	AppArmor.Contracts.Hooks.match_label_implies_p4	with every access audited, each request is logged
+P4	profile_ptrace_perm	implies	AppArmor.Contracts.Files.ptrace_perm_implies_p4	with every access audited, each request is logged
+P4	profile_setrlimit	implies	AppArmor.Contracts.Hooks.setrlimit_implies_p4	with every access audited, each check of a limit is logged, whether a rule is for the resource or not
+P4	audit_resource	implies	AppArmor.Contracts.Hooks.audit_resource_implies_p4	with every access audited, each check of a limit is logged
+P4	profile_path_link	implies	AppArmor.Contracts.Perms.path_link_implies_p4	every way through the check ends in the audit of files, so that with every access audited each check of a link is logged
+P4	profile_onexec	implies	AppArmor.Contracts.Tasks.profile_onexec_implies_p4	the check of a confined profile ends in the audit of files, so that with every access audited each request for the next exec is logged
+P4	profile_transition	implies	AppArmor.Contracts.Tasks.transition_implies_p4	the entry always ends in the audit of files, so that with every access audited each exec is logged
+P4	change_profile_perms_wrapper	differs	AppArmor.Contracts.Tasks.wrapper_differs_p4	only an error is audited: a change that the rules allow leaves no record, with every access audited too
+P4	change_hat	differs	AppArmor.Contracts.Tasks.hat_label_differs_p4	a missing hat asked by one name, with no profile in complain mode, is refused without a record, with every access audited too; a label that is made is audited for each profile in scope
+P4	build_change_hat	implies	AppArmor.Contracts.Tasks.build_hat_implies_p4	the entry always audits the attempt, so that with every access audited each one is logged
+P4	apparmor_file_open	differs	AppArmor.Contracts.Files.file_open_differs_p4	an opening with the exec marker is let through before any check and leaves no record, with every access audited too
+P4	aa_change_profile	differs	AppArmor.Contracts.Tasks.change_profile_differs_p4	a test of a change that the rules allow leaves no record, with every access audited too: the check of each profile audits an error only, and the entry stops there in a test; a change that is done is audited at the end
+P4	aa_change_hat	differs	AppArmor.Contracts.Tasks.change_hat_differs_p4	only a failure is audited: the return from a hat with the token leaves no record, with every access audited too; a change to a hat is audited by the choice of the hat
+P6	-	none	-	no entry names a mode that denies execute and transitions and leaves the rest unconfined
+P7	common_perm	implies	AppArmor.Contracts.Hooks.common_perm_implies_p7	an unconfined label is refused nothing
+P7	aa_label_sk_perm	implies	AppArmor.Contracts.Hooks.label_sk_perm_implies_p7	an unconfined label is refused nothing
+P7	apparmor_capable	implies	AppArmor.Contracts.Hooks.capable_implies_p7	an unconfined label is refused nothing
+P7	apparmor_sb_mount	implies	AppArmor.Contracts.Hooks.sb_mount_implies_p7	an unconfined label is refused nothing
+P7	apparmor_path_link	implies	AppArmor.Contracts.Hooks.path_link_hook_implies_p7	an unconfined label is refused nothing
+P7	apparmor_userns_create	implies	AppArmor.Contracts.Hooks.userns_implies_p7	an unconfined label is refused nothing
+P7	apparmor_socket_create	implies	AppArmor.Contracts.Hooks.socket_create_implies_p7	an unconfined label is refused nothing
+P7	apparmor_sb_umount	implies	AppArmor.Contracts.Hooks.sb_umount_implies_p7	an unconfined label is refused nothing
+P7	apparmor_move_mount	implies	AppArmor.Contracts.Hooks.move_mount_hook_implies_p7	an unconfined label is refused nothing
+P7	apparmor_task_setrlimit	implies	AppArmor.Contracts.Hooks.task_setrlimit_implies_p7	an unconfined label is refused nothing
+P7	apparmor_sb_pivotroot	implies	AppArmor.Contracts.Tasks.sb_pivotroot_implies_p7	an unconfined label is refused nothing
+P7	apparmor_path_rename	implies	AppArmor.Contracts.Hooks.path_rename_implies_p7	an unconfined label is refused nothing
+P7	profile_uring	differs	AppArmor.Contracts.Perms.uring_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	apparmor_uring_override_creds	differs	AppArmor.Contracts.Hooks.uring_override_differs_p7	the check runs for each profile of the label, and an unconfined one has no way out of it
+P7	apparmor_uring_sqpoll	differs	AppArmor.Contracts.Hooks.uring_sqpoll_differs_p7	the check runs for each profile of the label, and an unconfined one has no way out of it
+P7	aa_inet_create_perm	differs	AppArmor.Contracts.Hooks.inet_create_differs_p7	the check runs for every profile, not only the confined ones
+P7	aa_unix_bind_perm	differs	AppArmor.Contracts.Hooks.unix_bind_differs_p7	the length of the address is refused before the label is looked at
+P7	aa_file_perm	differs	AppArmor.Contracts.Files.file_perm_differs_p7	a file on the null dentry is refused before the label is looked at
+P7	__aa_path_perm	implies	AppArmor.Contracts.Perms.path_perm_implies_p7	an unconfined profile is refused nothing
+P7	aa_profile_ns_perm	implies	AppArmor.Contracts.Perms.ns_perm_implies_p7	an unconfined profile is refused nothing
+P7	profile_signal_perm	implies	AppArmor.Contracts.Perms.signal_perm_implies_p7	an unconfined profile is refused nothing
+P7	profile_tracer_perm	implies	AppArmor.Contracts.Files.tracer_implies_p7	an unconfined profile is refused nothing
+P7	profile_path_perm	implies	AppArmor.Contracts.Hooks.profile_path_implies_p7	an unconfined profile is refused nothing
+P7	aa_af_perm	implies	AppArmor.Contracts.Hooks.af_perm_implies_p7	only the confined profiles are asked
+P7	aa_sk_perm	implies	AppArmor.Contracts.Hooks.sk_perm_implies_p7	an unconfined label is refused nothing
+P7	aa_unix_label_sk_perm	implies	AppArmor.Contracts.Hooks.unix_label_sk_implies_p7	an unconfined label is refused nothing
+P7	aa_unix_sock_perm	implies	AppArmor.Contracts.Hooks.unix_sock_implies_p7	an unconfined label is refused nothing
+P7	aa_unix_opt_perm	implies	AppArmor.Contracts.Hooks.unix_opt_implies_p7	an unconfined label is refused nothing
+P7	aa_unix_accept_perm	implies	AppArmor.Contracts.Hooks.unix_accept_implies_p7	an unconfined label is refused nothing
+P7	aa_unix_listen_perm	implies	AppArmor.Contracts.Hooks.unix_listen_implies_p7	an unconfined label is refused nothing
+P7	aa_unix_create_perm	implies	AppArmor.Contracts.Hooks.unix_create_implies_p7	an unconfined label is refused nothing
+P7	unix_fs_perm	implies	AppArmor.Contracts.Hooks.unix_fs_implies_p7	an unconfined label is refused nothing
+P7	apparmor_file_open	implies	AppArmor.Contracts.Files.file_open_implies_p7	an unconfined label is refused nothing
+P7	inet_label_sock_perm	implies	AppArmor.Contracts.Hooks.inet_label_sock_implies_p7	an unconfined label does not mediate the network class, so no address is resolved for it and nothing is asked
+P7	aa_inet_sock_perm	implies	AppArmor.Contracts.Hooks.inet_sock_implies_p7	an unconfined label does not mediate the network class, so no address is resolved for it and nothing is asked
+P7	aa_inet_msg_perm	implies	AppArmor.Contracts.Hooks.inet_msg_implies_p7	an unconfined label does not mediate the network class, so no address is resolved for it and nothing is asked
+P7	aa_inet_opt_perm	implies	AppArmor.Contracts.Hooks.inet_opt_implies_p7	an unconfined label does not mediate the network class, so no address is resolved for it and nothing is asked
+P7	aa_inet_accept_perm	differs	AppArmor.Contracts.Hooks.inet_accept_differs_p7	the address of the listening socket is mapped before it is looked whether the label mediates the network class, and an unconfined label gets the error when that fails
+P7	aa_inet_bind_perm	implies	AppArmor.Contracts.Hooks.inet_bind_implies_p7	an unconfined label does not mediate the network class, so no address is resolved for it and nothing is asked
+P7	aa_inet_connect_perm	differs	AppArmor.Contracts.Hooks.inet_connect_differs_p7	an address shorter than the field of its family is refused before any label is read
+P7	aa_inet_listen_perm	implies	AppArmor.Contracts.Hooks.inet_listen_implies_p7	an unconfined label does not mediate the network class, so no address is resolved for it and nothing is asked
+P7	aa_inet_file_perm	implies	AppArmor.Contracts.Hooks.inet_file_implies_p7	an unconfined label does not mediate the network class, so no address is resolved for it and nothing is asked
+P7	aa_task_setrlimit	differs	AppArmor.Contracts.Hooks.task_limits_differs_p7	a target with another label is refused to a subject without the capability, for each profile of its label, an unconfined one too
+P7	profile_tracee_perm	implies	AppArmor.Contracts.Files.tracee_implies_p7	an unconfined profile is refused nothing
+P7	profile_onexec	implies	AppArmor.Contracts.Tasks.profile_onexec_implies_p7	an unconfined profile is refused nothing
+P7	change_profile_perms	implies	AppArmor.Contracts.Tasks.change_perms_implies_p7	an unconfined profile is refused nothing
+P7	change_profile_perms_wrapper	implies	AppArmor.Contracts.Tasks.wrapper_implies_p7	an unconfined profile is refused nothing
+P7	build_pivotroot	implies	AppArmor.Contracts.Tasks.build_pivotroot_implies_p7	an unconfined profile gives its label back
+P7	aa_capable	implies	AppArmor.Contracts.Hooks.aa_capable_implies_p7	only the confined profiles are asked
+P7	aa_path_perm	differs	AppArmor.Contracts.Hooks.aa_path_perm_differs_p7	only the confined profiles are asked, but the buffer for the names is taken first, and an unconfined label gets the error when there is none
+P7	aa_path_link	differs	AppArmor.Contracts.Hooks.aa_path_link_differs_p7	only the confined profiles are asked, but the buffers for the names are taken first, and an unconfined label gets the error when one is missing
+P7	profile_transition	implies	AppArmor.Contracts.Tasks.transition_implies_p7	an unconfined profile gives a label for every exec, the attached one or its own
+P7	aa_may_signal	differs	AppArmor.Contracts.Files.may_signal_differs_p7	the profiles of the target are asked too, and can refuse an unconfined sender
+P7	apparmor_task_kill	differs	AppArmor.Contracts.Files.task_kill_differs_p7	the profiles of the target are asked too, and can refuse an unconfined sender
+P7	apparmor_unix_may_send	differs	AppArmor.Contracts.Files.may_send_differs_p7	the label of the peer is asked too, and can refuse an unconfined sender
+P7	unix_connect_perm	differs	AppArmor.Contracts.Files.connect_differs_p7	the label of the peer is asked too, and can refuse an unconfined caller
+P7	apparmor_unix_stream_connect	differs	AppArmor.Contracts.Files.stream_connect_differs_p7	the label of the peer is asked too, and can refuse an unconfined caller
+P7	aa_unix_file_perm	differs	AppArmor.Contracts.Files.unix_file_differs_p7	the label of the peer is asked too, and can refuse an unconfined task the use of the socket
+P7	unix_peer_perm	implies	AppArmor.Contracts.Files.peer_perm_implies_p7	only the confined profiles are asked
+P7	apparmor_secmark_check	implies	AppArmor.Contracts.Hooks.secmark_implies_p7	only the confined profiles are asked
+P7	aa_may_ptrace	implies	AppArmor.Contracts.Files.may_ptrace_implies_p7	an unconfined tracer is let through by its own profiles and by those of the tracee
+P7	apparmor_capget	implies	AppArmor.Contracts.Hooks.capget_hook_implies_p7	only the confined profiles take capabilities away
+P7	profile_query_cb	implies	AppArmor.Contracts.Spaces.query_cb_implies_p7	an unconfined profile leaves the answer as it was
+P7	match_mnt	differs	AppArmor.Contracts.Perms.match_mnt_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	match_mnt_path_str	differs	AppArmor.Contracts.Perms.mnt_path_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	profile_umount	differs	AppArmor.Contracts.Perms.umount_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	profile_path_link	differs	AppArmor.Contracts.Perms.path_link_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	aa_profile_af_perm	differs	AppArmor.Contracts.Perms.af_perm_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	aa_profile_af_sk_perm	differs	AppArmor.Contracts.Perms.af_sk_perm_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	profile_remote_perm	differs	AppArmor.Contracts.Perms.remote_perm_differs_p7	the entry has no way out for an unconfined profile, whose rules are asked
+P7	aa_do_perms	differs	AppArmor.Contracts.Perms.do_perms_differs_p7	the entry has no way out for an unconfined profile, whose permissions are checked like those of another one
+P7	aa_profile_capget	differs	AppArmor.Contracts.Perms.capget_differs_p7	the entry has no way out for an unconfined profile, which leaves what its rules allow
+P7	profile_setrlimit	differs	AppArmor.Contracts.Hooks.setrlimit_differs_p7	the entry has no way out for an unconfined profile, whose limits are asked
+P7	aa_secmark_perm	differs	AppArmor.Contracts.Hooks.secmark_perm_differs_p7	the entry has no way out for an unconfined profile, whose marks are asked
+P7	aa_new_mount	differs	AppArmor.Contracts.Hooks.new_mount_differs_p7	the buffers are taken and the names are looked up before a profile is looked at, and an unconfined label gets the error; every profile is asked
+P7	aa_bind_mount	differs	AppArmor.Contracts.Hooks.bind_mount_differs_p7	the buffers are taken before a profile is looked at, and an unconfined label gets the error when one is missing; every profile is asked
+P7	aa_mount_change_type	differs	AppArmor.Contracts.Hooks.change_type_differs_p7	the buffer is taken before a profile is looked at, and an unconfined label gets the error when there is none; every profile is asked
+P7	aa_move_mount	differs	AppArmor.Contracts.Hooks.move_mount_differs_p7	the buffers are taken before a profile is looked at, and an unconfined label gets the error when one is missing; every profile is asked
+P7	aa_move_mount_old	differs	AppArmor.Contracts.Hooks.move_mount_old_differs_p7	an empty source name and the error of its lookup come before a profile is looked at, and an unconfined label gets them; every profile is then asked
+P7	aa_remount	differs	AppArmor.Contracts.Hooks.remount_differs_p7	the buffer is taken before a profile is looked at, and an unconfined label gets the error when there is none; every profile is asked
+P7	aa_umount	differs	AppArmor.Contracts.Hooks.aa_umount_differs_p7	the buffer is taken before a profile is looked at, and an unconfined label gets the error when there is none; every profile is asked
+P7	aa_pivotroot	differs	AppArmor.Contracts.Tasks.pivotroot_differs_p7	the buffers are taken before a profile is looked at, and an unconfined label gets the error when one is missing
+P7	__file_path_perm	differs	AppArmor.Contracts.Files.file_path_differs_p7	the buffer is taken before a profile is looked at, and an unconfined label gets the error when there is none
+P7	__file_sock_perm	differs	AppArmor.Contracts.Files.file_sock_differs_p7	when bits were denied the label of the file is asked too, and can refuse an unconfined task
+P7	may_change_ptraced_domain	implies	AppArmor.Contracts.Tasks.ptraced_implies_p7	an unconfined tracer is refused nothing
+P7	aa_change_hat	differs	AppArmor.Contracts.Tasks.change_hat_differs_p7	an unconfined label none of whose profiles in scope has children is refused the change of hat
+P7	apparmor_bprm_creds_for_exec	differs	AppArmor.Contracts.Tasks.creds_for_exec_differs_p7	the buffer for the name is taken before a profile is looked at, and an unconfined label gets the error when there is none
+P7	profile_ptrace_perm	differs	AppArmor.Contracts.Files.ptrace_perm_differs_p7	the entry has no way out for an unconfined profile, whose permissions are checked like those of another one
+P7	match_label	differs	AppArmor.Contracts.Hooks.match_label_differs_p7	the entry has no way out for an unconfined profile, whose permissions are checked like those of another one
+P8	aa_may_ptrace	differs	AppArmor.Contracts.Files.may_ptrace_differs_p8	every profile of the tracer is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_may_signal	differs	AppArmor.Contracts.Files.may_signal_differs_p8	every profile of the sender is asked, for each profile of the target, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	apparmor_task_kill	differs	AppArmor.Contracts.Files.task_kill_differs_p8	every profile of the sender is asked, for each profile of the target, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	handle_onexec	differs	AppArmor.Contracts.Tasks.handle_onexec_differs_p8	a profile that is out of scope is not asked for the request, and goes through its own transition
+P8	aa_change_profile	differs	AppArmor.Contracts.Tasks.change_profile_differs_p8	a profile that is out of scope is not asked for the change
+P8	change_hat	differs	AppArmor.Contracts.Tasks.hat_label_differs_p8	a profile that is out of scope is not asked for the hat, and stays in the label
+P8	aa_capable	differs	AppArmor.Contracts.Hooks.capable_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_af_perm	differs	AppArmor.Contracts.Hooks.af_perm_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_label_sk_perm	differs	AppArmor.Contracts.Hooks.label_sk_perm_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_new_mount	differs	AppArmor.Contracts.Hooks.new_mount_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_bind_mount	differs	AppArmor.Contracts.Hooks.bind_mount_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_mount_change_type	differs	AppArmor.Contracts.Hooks.change_type_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_move_mount	differs	AppArmor.Contracts.Hooks.move_mount_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_move_mount_old	differs	AppArmor.Contracts.Hooks.move_mount_old_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_remount	differs	AppArmor.Contracts.Hooks.remount_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_umount	differs	AppArmor.Contracts.Hooks.umount_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_path_perm	differs	AppArmor.Contracts.Hooks.path_perm_differs_p8	the audit of files turns the refusal of a complain profile into a success, an explicit denial too; the check reads the allow mask only, so that what the rules both allow and deny is let through in enforce mode too; under the socket condition a profile that does not mediate the unix sockets is not asked for its file rules
+P8	aa_path_link	differs	AppArmor.Contracts.Hooks.path_link_differs_p8	the audit of files turns the refusal of a complain profile into a success, an explicit denial too; the check reads the allow mask only, so that a link that the rules both allow and deny is let through in enforce mode too
+P8	aa_task_setrlimit	differs	AppArmor.Contracts.Hooks.task_limits_differs_p8	every confined profile is asked, and one whose rules do not name the resource lets the limit through, in enforce mode too; for a resource that its rules name success needs each profile
+P8	apparmor_secmark_check	implies	AppArmor.Contracts.Hooks.secmark_implies_p8	success needs every profile of the label
+P8	apparmor_userns_create	differs	AppArmor.Contracts.Hooks.userns_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_unix_label_sk_perm	differs	AppArmor.Contracts.Hooks.unix_label_sk_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified, for a socket that is not bound to a path
+P8	aa_unix_opt_perm	differs	AppArmor.Contracts.Hooks.unix_opt_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified, for a socket that is not bound to a path
+P8	aa_unix_accept_perm	differs	AppArmor.Contracts.Hooks.unix_accept_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified, for a socket that is not bound to a path
+P8	aa_unix_listen_perm	differs	AppArmor.Contracts.Hooks.unix_listen_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified, for a socket that is not bound to a path
+P8	aa_unix_bind_perm	differs	AppArmor.Contracts.Hooks.unix_bind_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified; the check of a profile also lets an address of a file system through without its rules
+P8	aa_unix_create_perm	differs	AppArmor.Contracts.Hooks.unix_create_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	inet_label_sock_perm	differs	AppArmor.Contracts.Hooks.inet_label_sock_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_inet_msg_perm	differs	AppArmor.Contracts.Hooks.inet_msg_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_inet_opt_perm	differs	AppArmor.Contracts.Hooks.inet_opt_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_inet_accept_perm	differs	AppArmor.Contracts.Hooks.inet_accept_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_inet_bind_perm	differs	AppArmor.Contracts.Hooks.inet_bind_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_inet_connect_perm	differs	AppArmor.Contracts.Hooks.inet_connect_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_inet_listen_perm	differs	AppArmor.Contracts.Hooks.inet_listen_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_inet_create_perm	differs	AppArmor.Contracts.Hooks.inet_create_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	apparmor_uring_override_creds	differs	AppArmor.Contracts.Hooks.uring_override_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	apparmor_uring_sqpoll	differs	AppArmor.Contracts.Hooks.uring_sqpoll_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	__file_path_perm	differs	AppArmor.Contracts.Files.file_path_differs_p8	when bits were denied and the two labels differ, a profile of the task that is in the label of the file is not asked for the new bits; one that is asked is checked by its allow mask only
+P8	aa_inet_file_perm	differs	AppArmor.Contracts.Hooks.inet_file_differs_p8	the bits that are asked of a peer are asked of no profile when the socket has no peer address; every other bit is asked of every profile
+P8	aa_pivotroot	differs	AppArmor.Contracts.Tasks.pivotroot_differs_p8	every profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	aa_file_perm	differs	AppArmor.Contracts.Files.file_perm_differs_p8	a file whose label is unconfined is let through, and no profile of the task is asked
+P8	__file_sock_perm	differs	AppArmor.Contracts.Files.file_sock_differs_p8	when nothing was denied and the label of the file is a subset of that of the task, a profile of the task that is not in the label of the file is not asked
+P8	unix_peer_perm	differs	AppArmor.Contracts.Files.peer_perm_differs_p8	every confined profile is asked, and a complain bit of the policy itself lets through what an enforce profile leaves unspecified
+P8	apparmor_capget	differs	AppArmor.Contracts.Hooks.capget_hook_differs_p8	every confined profile cuts the two sets, and a complain bit of the policy itself leaves a capability that an enforce profile leaves unspecified
+P8	query_label	differs	AppArmor.Contracts.Spaces.query_label_differs_p8	in view-only mode a profile out of the scope of the label's namespace is not asked, and what it denies can be in the answer; what a profile that is asked denies is not
+P8	apparmor_bprm_creds_for_exec	differs	AppArmor.Contracts.Tasks.creds_for_exec_differs_p8	every profile must give a transition, and where the executable has no name an enforce profile with the flag for it gives its own label for an exec that its rules leave unspecified
+P8	apparmor_file_open	differs	AppArmor.Contracts.Files.file_open_differs_p8	an opening with the exec marker succeeds and stores the exec, read and mmap permissions, and no profile of the task is asked for them
+P8	aa_sock_msg_perm	differs	AppArmor.Contracts.Hooks.sock_msg_differs_p8	a message of a unix socket is let through, and no profile of the task is asked
+P8	apparmor_socket_connect	differs	AppArmor.Contracts.Hooks.socket_connect_differs_p8	a connection of a unix socket is let through, and no profile of the task is asked
+P8	apparmor_socket_recvmsg	differs	AppArmor.Contracts.Hooks.socket_recvmsg_differs_p8	a message of a unix socket is let through, and no profile of the task is asked
+P8	apparmor_socket_sendmsg	differs	AppArmor.Contracts.Hooks.socket_sendmsg_differs_p8	a message of a unix socket is let through, and no profile of the task is asked
+P9	__aa_subj_label_is_cached	implies	AppArmor.Contracts.Files.subj_cached_implies_p9	the subject's label is a subset of that of the object
+P9	__file_path_perm	differs	AppArmor.Contracts.Files.file_path_differs_p9	the entry asks that the label of the file be a subset of that of the task, not the reverse
+P9	__file_sock_perm	differs	AppArmor.Contracts.Files.file_sock_differs_p9	the entry asks that the label of the file be a subset of that of the task, not the reverse
+P9	aa_file_perm	differs	AppArmor.Contracts.Files.file_perm_differs_p9	the label and the permissions of the file context grow apart, so a profile passes for a permission that no check gave it
+P9	apparmor_file_open	differs	AppArmor.Contracts.Files.file_open_differs_p9	the permissions are stored with the file when the check refused them too
+P9	update_file_ctx	differs	AppArmor.Contracts.Files.update_file_differs_p9	the label and the permissions are merged apart, so the context stands for pairs that no check allowed
+P9	__unix_needs_revalidation	implies	AppArmor.Contracts.Files.revalidation_implies_p9	the check of a unix socket is skipped only when the label of the subject is a subset of that of the socket
+P10	aa_lookup_condperms	implies	AppArmor.Contracts.Perms.condperms_implies_p10	the owner entry exactly when the two identities are equal
+P10	aa_str_perms	implies	AppArmor.Contracts.Perms.str_perms_implies_p10	the owner entry of the state reached exactly when the two identities are equal
+P11	profile_path_link	implies	AppArmor.Contracts.Perms.path_link_implies_p11	the link name and the pair must both give the link permission
+P12	aa_profile_af_perm	implies	AppArmor.Contracts.Perms.af_perm_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	aa_profile_ns_perm	implies	AppArmor.Contracts.Perms.ns_perm_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	profile_uring	implies	AppArmor.Contracts.Perms.uring_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	profile_signal_perm	implies	AppArmor.Contracts.Perms.signal_perm_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	profile_umount	implies	AppArmor.Contracts.Perms.umount_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	match_mnt	implies	AppArmor.Contracts.Perms.match_mnt_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	match_mnt_path_str	implies	AppArmor.Contracts.Perms.mnt_path_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	build_pivotroot	implies	AppArmor.Contracts.Tasks.pivotroot_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	profile_capable	differs	AppArmor.Contracts.Perms.capable_differs_p12	a class that is not mediated is checked against the older capability sets
+P12	profile_tracer_perm	differs	AppArmor.Contracts.Files.tracer_differs_p12	a class that is not mediated is checked by the capability to trace
+P12	profile_tracee_perm	differs	AppArmor.Contracts.Files.tracee_differs_p12	an unconfined tracer is let through by a tracee whose class is mediated without rules
+P12	unix_fs_perm	differs	AppArmor.Contracts.Hooks.unix_fs_differs_p12	under the socket condition, which this check always sets, a profile that mediates files without rules and does not mediate the unix sockets lets the access through; a path without a dentry is let through too
+P12	aa_profile_af_sk_perm	implies	AppArmor.Contracts.Perms.af_sk_perm_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	profile_remote_perm	implies	AppArmor.Contracts.Perms.remote_perm_implies_p12	not mediated is ignored, mediated without rules is refused
+P12	profile_create_perm	differs	AppArmor.Contracts.Perms.create_perm_differs_p12	a unix class that is not mediated is checked by the older network class
+P12	aa_profile_capget	differs	AppArmor.Contracts.Perms.capget_differs_p12	for a class that is not mediated the capabilities are those of the older set of the rules
+P12	profile_query_cb	implies	AppArmor.Contracts.Spaces.query_cb_implies_p12	a class that is not mediated leaves the answer as it was, and a mediated one without rules takes the permission out of it
+P12	profile_bind_perm	differs	AppArmor.Contracts.Perms.bind_perm_differs_p12	a bind to an address of a file system is let through, the unix class being mediated without rules
+P12	profile_sk_perm	differs	AppArmor.Contracts.Perms.sk_perm_differs_p12	a unix class that is not mediated is checked by the older network class
+P12	profile_accept_perm	differs	AppArmor.Contracts.Perms.accept_perm_differs_p12	a unix class that is not mediated is checked by the older network class
+P12	profile_listen_perm	differs	AppArmor.Contracts.Perms.listen_perm_differs_p12	a unix class that is not mediated is checked by the older network class
+P12	profile_opt_perm	differs	AppArmor.Contracts.Perms.opt_perm_differs_p12	a unix class that is not mediated is checked by the older network class
+P12	profile_peer_perm	differs	AppArmor.Contracts.Files.peer_perm_differs_p12	a unix class that is not mediated is checked by the older network class
+P12	inet_label_sock_perm	implies	AppArmor.Contracts.Hooks.inet_label_sock_implies_p12	a class that no profile mediates is let through, and a profile without rules refuses
+P12	aa_inet_sock_perm	implies	AppArmor.Contracts.Hooks.inet_sock_implies_p12	a class that no profile mediates is let through, and a profile without rules refuses
+P12	aa_inet_msg_perm	implies	AppArmor.Contracts.Hooks.inet_msg_implies_p12	a class that no profile mediates is let through, and a profile without rules refuses
+P12	aa_inet_opt_perm	implies	AppArmor.Contracts.Hooks.inet_opt_implies_p12	a class that no profile mediates is let through, and a profile without rules refuses
+P12	aa_inet_accept_perm	differs	AppArmor.Contracts.Hooks.inet_accept_differs_p12	the address of the listening socket is mapped before it is looked whether the class is mediated, and the error of the mapping comes back for a class that no profile mediates
+P12	aa_inet_bind_perm	implies	AppArmor.Contracts.Hooks.inet_bind_implies_p12	a class that no profile mediates is let through, and a profile without rules refuses
+P12	aa_inet_listen_perm	implies	AppArmor.Contracts.Hooks.inet_listen_implies_p12	a class that no profile mediates is let through, and a profile without rules refuses
+P12	aa_inet_connect_perm	differs	AppArmor.Contracts.Hooks.inet_connect_differs_p12	an address shorter than the field of its family is refused before it is looked whether the class is mediated
+P12	aa_inet_file_perm	differs	AppArmor.Contracts.Hooks.inet_file_differs_p12	the bits that are asked of a peer are let through when the socket has no peer address, the class being mediated without rules
+P13	apparmor_init	implies	AppArmor.Contracts.Hooks.init_implies_p13	hooks are only added
+P14	verify_dfa	differs	AppArmor.Contracts.Match.verify_dfa_differs_p14	the entry has no condition that the trap state leads to itself only
+P14	aa_dfa_match	implies	AppArmor.Contracts.Match.dfa_match_implies_p14	on the machines that the system verified, no byte leads out of the trap state
+P14	aa_dfa_next	implies	AppArmor.Contracts.Match.dfa_next_implies_p14	on the machines that the system verified, no byte leads out of the trap state; the entry itself makes no test for it
+P14	compute_fperms	differs	AppArmor.Contracts.Match.compute_fperms_differs_p14	the records of the trap state are filled like the others, and get the permission to read attributes
+P14	aa_dfa_match_len	implies	AppArmor.Contracts.Match.dfa_match_len_implies_p14	on the machines that the system verified, no byte leads out of the trap state
+P14	compute_perms	implies	AppArmor.Contracts.Match.compute_perms_implies_p14	the entry of the trap state is left null
+P14	compute_xmatch_perms	implies	AppArmor.Contracts.Match.compute_xmatch_implies_p14	the entry of the trap state is left null
+P14	aa_dfa_match_until	implies	AppArmor.Contracts.Match.match_until_implies_p14	a start in the trap state gives the trap state; on a machine that the system verified, no byte leads out of it
+P14	aa_dfa_matchn_until	implies	AppArmor.Contracts.Match.matchn_until_implies_p14	a start in the trap state gives the trap state; on a machine that the system verified, no byte leads out of it
+P14	leftmatch_fb	implies	AppArmor.Contracts.Match.leftmatch_fb_implies_p14	a start in the trap state gives the trap state; on a machine that the system verified, no byte leads out of it
+P14	aa_dfa_leftmatch	implies	AppArmor.Contracts.Match.dfa_leftmatch_implies_p14	a start in the trap state gives the trap state; on a machine that the system verified, no byte leads out of it
+P14	aa_dfa_match_be16	implies	AppArmor.Contracts.Match.dfa_be16_implies_p14	on the machines that the system verified, no byte leads out of the trap state
+P14	aa_dfa_null_transition	implies	AppArmor.Contracts.Match.dfa_null_implies_p14	on the machines that the system verified, the null byte does not lead out of the trap state
+P14	aa_dfa_outofband_transition	implies	AppArmor.Contracts.Match.dfa_outofband_implies_p14	on the machines that the system verified, the code outside the bytes does not lead out of the trap state
+P15	verify_dfa	implies	AppArmor.Contracts.Match.verify_dfa_implies_p15	every state and byte of a verified machine has a next state
+P15	unpack_pdb	implies	AppArmor.Contracts.Unpack.unpack_pdb_implies_p15	the start states that are read are states of the machine, so that a match on a verified machine does not begin with a bad reference
+P15	aa_dfa_unpack	differs	AppArmor.Contracts.Match.dfa_unpack_differs_p15	the states are verified only when a flag asks for it
+P15	verify_table_headers	implies	AppArmor.Contracts.Match.table_headers_implies_p15	a machine whose headers and states both passed has a next state for every state and byte
+P15	verify_dfa_accept_index	implies	AppArmor.Contracts.Unpack.accept_index_implies_p15	no state of a machine that passed refers to a record outside the permission table
+P18	build_pivotroot	implies	AppArmor.Contracts.Tasks.build_pivotroot_implies_p18	neither name holds the null byte that separates the two
+P18	profile_path_link	implies	AppArmor.Contracts.Perms.path_link_implies_p18	neither name holds the null byte that separates the two
+P18	profile_onexec	implies	AppArmor.Contracts.Tasks.profile_onexec_implies_p18	the name of the executable does not hold the null byte that separates it from the label
+P18	match_addr	differs	AppArmor.Contracts.Match.match_addr_differs_p18	the bytes of an abstract address hold the null byte that separates them from what follows
+P18	do_match_mnt	implies	AppArmor.Contracts.Match.match_mount_implies_p18	no part of a mount request holds the null byte that separates it from the next one
+P18	match_component	differs	AppArmor.Contracts.Match.match_component_differs_p18	the entry does not say that the name of a namespace holds no colon, which separates it from the name of the profile
+P18	aa_xattrs_match	implies	AppArmor.Contracts.Match.xattrs_implies_p18	the value of an attribute holds any byte, and never the out-of-band code that separates it from the next one
+P18	label_compound_match	differs	AppArmor.Contracts.Match.compound_match_differs_p18	the entry does not say that the name of a member does not hold the separator //& that is matched after it
+P19	unpack_dfa	differs	AppArmor.Contracts.Unpack.unpack_dfa_differs_p19	the states are verified only when a global setting asks for it
+P19	aa_unpack	differs	AppArmor.Contracts.Unpack.unpack_differs_p19	a profile is given whose machines did not pass the verification of the system
+P19	verify_profile	differs	AppArmor.Contracts.Unpack.verify_profile_differs_p19	the accept entries and the permissions are checked, not the transitions of the machines
+P19	aa_replace_profiles	differs	AppArmor.Contracts.Loader.replace_differs_p19	the set is unpacked before anything is installed, and the unpacking can give a machine that did not pass the verification of the system
+P20	aa_replace_profiles	implies	AppArmor.Contracts.Loader.replace_implies_p20	all profiles of the set are live, or none is changed
+P21	aa_may_manage_policy	implies	AppArmor.Contracts.Loader.may_manage_implies_p21	no leave without the privilege
+P21	aa_policy_admin_capable	implies	AppArmor.Contracts.Spaces.admin_capable_implies_p21	no leave without the capability
+P21	aa_current_policy_admin_capable	implies	AppArmor.Contracts.Spaces.current_admin_implies_p21	no leave without the capability
+P21	policy_update	implies	AppArmor.Contracts.Loader.policy_update_implies_p21	no load without the privilege
+P21	profile_load	implies	AppArmor.Contracts.Loader.profile_load_implies_p21	no load without the privilege
+P21	profile_replace	implies	AppArmor.Contracts.Loader.profile_replace_implies_p21	no replacement without the privilege
+P21	profile_remove	implies	AppArmor.Contracts.Loader.profile_remove_implies_p21	no removal without the privilege
+P21	ns_mkdir_op	implies	AppArmor.Contracts.Spaces.ns_mkdir_implies_p21	no namespace is made without the privilege
+P21	ns_rmdir_op	implies	AppArmor.Contracts.Spaces.ns_rmdir_implies_p21	no namespace is removed without the privilege
+P22	__lookup_parent	implies	AppArmor.Contracts.Loader.lookup_parent_implies_p22	a parent that is given exists
+P22	__list_lookup_parent	implies	AppArmor.Contracts.Loader.list_parent_implies_p22	a parent that is given is in the set
+P22	__create_missing_ancestors	differs	AppArmor.Contracts.Loader.missing_ancestors_differs_p22	placeholders are made for the ancestors that are missing
+P22	aa_replace_profiles	differs	AppArmor.Contracts.Loader.replace_differs_p22	a load succeeds for a parent that is neither installed nor in the set
+P23	replacement_allowed	implies	AppArmor.Contracts.Loader.replacement_allowed_implies_p23	the unconfined profile of a namespace is never replaced
+P23	__lookup_replace	implies	AppArmor.Contracts.Loader.lookup_replace_implies_p23	the unconfined profile of a namespace is never replaced
+P23	aa_replace_profiles	implies	AppArmor.Contracts.Loader.replace_implies_p23	the unconfined profile of a namespace is never replaced
+P24	__replace_profile	unlinked	-	the entry lists what the replacement changes, and no granted access is in the list
+P24	aa_file_perm	implies	AppArmor.Contracts.Files.file_perm_implies_p24	what the file was validated for is let through, whatever the rules of the profile that took the place of the old one
+P25	aa_get_newest_label	differs	AppArmor.Contracts.Labels.newest_label_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	aa_get_newest_profile	differs	AppArmor.Contracts.Labels.newest_profile_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	aa_get_newest_label_condref	differs	AppArmor.Contracts.Labels.newest_condref_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	aa_get_newest_cred_label	differs	AppArmor.Contracts.Tasks.cred_label_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	aa_get_newest_cred_label_condref	differs	AppArmor.Contracts.Tasks.cred_condref_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	aa_get_current_label	differs	AppArmor.Contracts.Tasks.current_label_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	aa_get_task_label	differs	AppArmor.Contracts.Tasks.task_label_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	__begin_cred_crit_section	differs	AppArmor.Contracts.Tasks.begin_section_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	__begin_current_label_crit_section	differs	AppArmor.Contracts.Tasks.begin_raw_section_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	begin_current_label_crit_section	differs	AppArmor.Contracts.Tasks.begin_current_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	aa_replace_stale_label_tw_func	differs	AppArmor.Contracts.Tasks.replace_stale_differs_p25	a task of a removed profile is given the unconfined one of its namespace, which did not replace it
+P25	apparmor_cred_prepare	differs	AppArmor.Contracts.Tasks.cred_prepare_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	apparmor_cred_transfer	differs	AppArmor.Contracts.Tasks.cred_transfer_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	apparmor_current_getlsmprop_subj	differs	AppArmor.Contracts.Tasks.current_prop_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	apparmor_task_getlsmprop_obj	differs	AppArmor.Contracts.Tasks.task_prop_differs_p25	a removed profile leads to the unconfined one of its namespace, which did not replace it
+P25	__aa_proxy_redirect	implies	AppArmor.Contracts.Labels.proxy_redirect_implies_p25	the outdated label leads to the one that takes its place
+P25	aa_label_replace	implies	AppArmor.Contracts.Labels.aa_label_replace_implies_p25	the outdated label leads to the one that takes its place
+P25	__proxy_share	implies	AppArmor.Contracts.Labels.proxy_share_implies_p25	the newest version of the outdated label is the new one
+P25	__label_remove	implies	AppArmor.Contracts.Labels.label_remove_implies_p25	where another label is given, the outdated one leads to it; without one the entry leads it nowhere
+P25	aa_label_remove	differs	AppArmor.Contracts.Labels.aa_label_remove_differs_p25	the label that is removed is made to lead to the unconfined one of its namespace, which did not replace it
+P26	aa_get_profile_not0	implies	AppArmor.Contracts.Loader.get_profile_not0_implies_p26	what is given had a reference left
+P26	aa_get_profile_rcu	implies	AppArmor.Contracts.Loader.get_profile_rcu_implies_p26	what is given had a reference left
+P26	aa_find_child	implies	AppArmor.Contracts.Loader.find_child_implies_p26	what is given had a reference left
+P26	aa_lookupn_profile	implies	AppArmor.Contracts.Loader.lookupn_profile_implies_p26	what is given had a reference left
+P26	__aa_get_label	implies	AppArmor.Contracts.Labels.try_label_implies_p26	what is given had a reference left
+P26	aa_get_label_rcu	implies	AppArmor.Contracts.Labels.get_label_rcu_implies_p26	what is given had a reference left
+P26	__vec_find	implies	AppArmor.Contracts.Labels.vec_find_implies_p26	what is given had a reference left
+P26	vec_find	implies	AppArmor.Contracts.Labels.locked_find_implies_p26	what is given had a reference left
+P26	__label_find	implies	AppArmor.Contracts.Labels.label_find_implies_p26	what is given had a reference left
+P26	__label_find_merge	implies	AppArmor.Contracts.Labels.find_merge_implies_p26	what is given had a reference left
+P26	labelset_next_stale	implies	AppArmor.Contracts.Labels.next_stale_implies_p26	what is given had a reference left
+P26	aa_label_find_merge	implies	AppArmor.Contracts.Labels.locked_merge_implies_p26	what is given had a reference left
+P26	aa_label_kref	implies	AppArmor.Contracts.Labels.label_kref_implies_p26	the memory of a label that a reader can point to is freed only after a grace period
+P26	aa_secid_to_label	differs	AppArmor.Contracts.Labels.secid_to_label_differs_p26	the entry of the table is given whatever the count of the label
+P26	__lookupn_profile	differs	AppArmor.Contracts.Loader.lookupn_name_differs_p26	the profile found under the read lock is given without a reference, whatever its count
+P26	__lookup_profile	differs	AppArmor.Contracts.Loader.lookup_name_differs_p26	the profile found under the read lock is given without a reference, whatever its count
+P26	__find_child	differs	AppArmor.Contracts.Loader.find_unreferenced_differs_p26	the child found under the read lock is given without a reference, whatever its count; its caller aa_find_child looks at the count
+P26	__strn_find_child	differs	AppArmor.Contracts.Loader.strn_find_child_differs_p26	the child found under the read lock is given without a reference, whatever its count
+P26	__policy_find	differs	AppArmor.Contracts.Loader.policy_find_differs_p26	the object found under the read lock is given without a reference, whatever its count
+P26	__policy_strn_find	differs	AppArmor.Contracts.Loader.policy_strn_find_differs_p26	the object found under the read lock is given without a reference, whatever its count
+P27	__aa_create_ns	differs	AppArmor.Contracts.Spaces.create_ns_differs_p27	a second namespace of one name is made when the first is off the list of the parent and still there
+P27	__aa_find_or_create_ns	differs	AppArmor.Contracts.Spaces.find_or_create_differs_p27	a second namespace of one name is made when the first is off the list of the parent and still there
+P27	aa_prepare_ns	differs	AppArmor.Contracts.Spaces.prepare_ns_differs_p27	a second namespace of one name is made when the first is off the list of the parent and still there
+P27	__label_insert	implies	AppArmor.Contracts.Labels.label_insert_implies_p27	an equal label is given or replaced, never added a second time
+P27	aa_label_insert	implies	AppArmor.Contracts.Labels.insert_label_implies_p27	an equal label is given or its place is taken, so that no two valid labels of a namespace have the same members
+P27	vec_create_and_insert_label	implies	AppArmor.Contracts.Labels.create_label_implies_p27	an equal label is given or its place is taken, and the label of one profile is given as it is, so that no two valid labels of a namespace have the same members
+P27	aa_vec_find_or_create_label	implies	AppArmor.Contracts.Labels.find_or_create_label_implies_p27	an equal label is given or its place is taken, so that no two valid labels of a namespace have the same members
+P27	aa_replace_profiles	implies	AppArmor.Contracts.Loader.replace_implies_p27	the old profile that shares the name is replaced, so that no two live profiles have one name in one namespace
+P27	__aa_new_learning_profile	implies	AppArmor.Contracts.Loader.learning_implies_p27	a child that has the name already is given, and no second one is added
+P27	aa_new_learning_profile	implies	AppArmor.Contracts.Loader.locked_learning_implies_p27	a child that has the name already is given, and no second one is added
+P27	profile_cmp	differs	AppArmor.Contracts.Labels.profile_cmp_differs_p27	two profiles that share the pointer to their name are said to be equal before their namespaces are compared
+P28	aa_ns_visible	implies	AppArmor.Contracts.Spaces.ns_visible_implies_p28	only the namespace of the viewer and those below it
+P28	aa_policy_view_capable	implies	AppArmor.Contracts.Spaces.view_capable_implies_p28	only the namespace of the viewer and those below it
+P28	aa_current_policy_view_capable	implies	AppArmor.Contracts.Spaces.current_view_implies_p28	only the namespace of the viewer and those below it
+P28	profiles_open	implies	AppArmor.Contracts.Spaces.profiles_open_implies_p28	the list of the profiles is opened only for the namespace of the viewer and those below it
+P28	p_start	implies	AppArmor.Contracts.Spaces.p_start_implies_p28	the walk over the profiles begins at the namespace of the task, and gives only the profiles of that one and of those below it
+P28	aa_label_acntsxprint	differs	AppArmor.Contracts.Labels.counted_print_differs_p28	a debug option and a flag make the view that of the root, whoever the viewer is
+P28	rawdata_open	differs	AppArmor.Contracts.Spaces.rawdata_open_differs_p28	the task must be allowed to view policy, and the entry does not relate the namespace of the data to that of the task
+P28	policy_get_link	implies	AppArmor.Contracts.Spaces.policy_link_implies_p28	the link leads to the namespace of the task
+P28	aa_label_asxprint	differs	AppArmor.Contracts.Labels.alloc_print_differs_p28	a debug option and a flag make the view that of the root, whoever the viewer is
+P28	aa_lookupn_ns	implies	AppArmor.Contracts.Spaces.lookup_ns_implies_p28	a name leads only below the view
+P28	aa_getprocattr	implies	AppArmor.Contracts.Tasks.getprocattr_implies_p28	no text of a label of a namespace above
+P28	aa_label_snxprint	differs	AppArmor.Contracts.Labels.label_print_differs_p28	a debug option and a flag make the view that of the root, whoever the viewer is
+P29	aa_remove_profiles	implies	AppArmor.Contracts.Loader.remove_implies_p29	what is removed is in the base namespace or below it
+P29	aa_replace_profiles	implies	AppArmor.Contracts.Loader.replace_implies_p29	what a load changes is in the namespace it is relative to or below it
+P29	__aa_lookupn_ns	implies	AppArmor.Contracts.Spaces.lookupn_ns_implies_p29	a name leads only below the view
+P29	aa_policy_admin_capable	implies	AppArmor.Contracts.Spaces.admin_capable_implies_p29	leave is given only for the namespace of the label or one below it
+P29	aa_current_policy_admin_capable	implies	AppArmor.Contracts.Spaces.current_admin_implies_p29	leave is given only for the namespace of the label or one below it
+P29	aa_may_manage_policy	implies	AppArmor.Contracts.Loader.may_manage_implies_p29	leave is given only for the namespace of the label or one below it
+P29	ns_mkdir_op	differs	AppArmor.Contracts.Spaces.ns_mkdir_differs_p29	the namespace that is changed is that of the directory, and the entry does not say that the leave to manage policy is asked for that one
+P29	ns_rmdir_op	differs	AppArmor.Contracts.Spaces.ns_rmdir_differs_p29	the namespace that is changed is that of the directory, and the entry does not say that the leave to manage policy is asked for that one
+P29	policy_update	differs	AppArmor.Contracts.Loader.policy_update_differs_p29	the policy that is changed is that of the namespace the call is given, and the entry does not say that the leave to manage policy is asked for that one
+P29	profile_load	differs	AppArmor.Contracts.Loader.profile_load_differs_p29	the policy that is changed is that of the namespace of the inode, and the entry does not say that the leave to manage policy is asked for that one
+P29	profile_replace	differs	AppArmor.Contracts.Loader.profile_replace_differs_p29	the policy that is changed is that of the namespace of the inode, and the entry does not say that the leave to manage policy is asked for that one
+P29	profile_remove	differs	AppArmor.Contracts.Loader.profile_remove_differs_p29	the policy that is changed is that of the namespace of the inode, and the entry does not say that the leave to manage policy is asked for that one
+P30	__aa_remove_ns	differs	AppArmor.Contracts.Spaces.remove_ns_differs_p30	the namespaces below the one removed lose their policy with it
+P30	destroy_ns	differs	AppArmor.Contracts.Spaces.destroy_ns_differs_p30	the namespaces below the one destroyed lose their policy with it
+P30	aa_remove_profiles	differs	AppArmor.Contracts.Loader.remove_differs_p30	the namespaces below the one removed lose their policy with it
+P30	aa_replace_profiles	implies	AppArmor.Contracts.Loader.replace_implies_p30	the set names one namespace, and all that a load changes is in that one
+P30	__aa_labelset_update_subtree	differs	AppArmor.Contracts.Labels.update_subtree_differs_p30	the stale labels of the namespaces below are replaced with those of the namespace
+P31	__aa_create_ns	implies	AppArmor.Contracts.Spaces.create_ns_implies_p31	a namespace is made with its unconfined profile
+P31	__aa_find_or_create_ns	implies	AppArmor.Contracts.Spaces.find_or_create_implies_p31	a namespace is made with its unconfined profile
+P31	aa_prepare_ns	implies	AppArmor.Contracts.Spaces.prepare_ns_implies_p31	a namespace is made with its unconfined profile
+P31	alloc_ns	implies	AppArmor.Contracts.Spaces.alloc_ns_implies_p31	a namespace is made with its unconfined profile
+P31	__aa_remove_ns	implies	AppArmor.Contracts.Spaces.remove_ns_implies_p31	the namespaces that are left keep theirs, one that was removed and is still referenced too
+P32	aa_ns_name	implies	AppArmor.Contracts.Spaces.ns_name_implies_p32	a name is shown only of a namespace below the viewer
+P32	aa_profile_snxprint	implies	AppArmor.Contracts.Labels.profile_print_implies_p32	a name is shown only of a namespace below the viewer
+P32	aa_label_snxprint	differs	AppArmor.Contracts.Labels.label_print_differs_p32	a debug option and a flag make the view that of the root, whoever the viewer is
+P32	aa_label_asxprint	differs	AppArmor.Contracts.Labels.alloc_print_differs_p32	a debug option and a flag make the view that of the root, whoever the viewer is
+P32	aa_label_acntsxprint	differs	AppArmor.Contracts.Labels.counted_print_differs_p32	a debug option and a flag make the view that of the root, whoever the viewer is
+P32	aa_label_seq_xprint	differs	AppArmor.Contracts.Labels.seq_xprint_differs_p32	where the text is made, the option and the flag of the print that is called make the view that of the root, whoever the viewer is
+P32	aa_label_xaudit	differs	AppArmor.Contracts.Labels.xaudit_differs_p32	the label is written to an audit record as the namespace that is given sees it, whoever reads the log
+P32	aa_label_xprintk	differs	AppArmor.Contracts.Labels.xprintk_differs_p32	the label is written to the kernel log as the namespace that is given sees it, whoever reads the log
+P32	aa_label_printk	differs	AppArmor.Contracts.Labels.printk_differs_p32	the label is written to the kernel log as the namespace of the current task sees it, with the namespaces below, whoever reads the log
+P32	seq_show_profile	implies	AppArmor.Contracts.Labels.show_profile_implies_p32	the label is printed as the root of the walk sees it, which is the namespace of the task
+P32	aa_getprocattr	implies	AppArmor.Contracts.Tasks.getprocattr_implies_p32	a name is shown only of a namespace below the current one
+P32	audit_pre	differs	AppArmor.Contracts.Hooks.audit_pre_differs_p32	a record names the namespace of its subject whoever reads the log
+P32	audit_cb	differs	AppArmor.Contracts.Hooks.audit_cb_differs_p32	the callbacks of the unpacking and of the management of policy write the name of a namespace whoever reads the log
+P32	audit_policy	differs	AppArmor.Contracts.Loader.audit_policy_differs_p32	the record of an operation on policy names the namespace whoever reads the log
+P32	audit_iface	differs	AppArmor.Contracts.Loader.audit_iface_differs_p32	the record of the unpacking of policy names the namespace whoever reads the log
+P32	seq_ns_name_show	differs	AppArmor.Contracts.Spaces.ns_name_show_differs_p32	a task is shown the base name of its own namespace
+P32	apparmor_label_to_secctx	differs	AppArmor.Contracts.Labels.label_to_secctx_differs_p32	the label is printed as the root namespace sees it, whoever the viewer is
+P32	apparmor_lsmprop_to_secctx	differs	AppArmor.Contracts.Labels.lsmprop_to_secctx_differs_p32	the label is printed as the root namespace sees it, whoever the viewer is
+P32	apparmor_secid_to_secctx	differs	AppArmor.Contracts.Labels.secid_to_secctx_differs_p32	the label is printed as the root namespace sees it, whoever the viewer is
+P32	apparmor_socket_getpeersec_stream	implies	AppArmor.Contracts.Files.getpeersec_implies_p32	a name is shown only of a namespace below that of the current label
+P32	audit_ptrace_cb	differs	AppArmor.Contracts.Files.ptrace_cb_differs_p32	the label of the peer is written as the namespace of the subject sees it, whoever reads the log; the entry does not name the flags of the print, so that the names of the namespaces below can be shown
+P32	audit_net_cb	differs	AppArmor.Contracts.Files.net_cb_differs_p32	the label of the peer is written as the namespace of the subject sees it, whoever reads the log; the entry does not name the flags of the print, so that the names of the namespaces below can be shown
+P32	file_audit_cb	differs	AppArmor.Contracts.Files.file_cb_differs_p32	the label of the peer is written as the namespace of the subject sees it, whoever reads the log; the entry does not name the flags of the print, so that the names of the namespaces below can be shown
+P32	audit_uring_cb	differs	AppArmor.Contracts.Files.uring_cb_differs_p32	the label of the target is written as the namespace of the subject sees it, whoever reads the log; the entry does not name the flags of the print, so that the names of the namespaces below can be shown
+P32	audit_signal_cb	unlinked	-	the entry appends the label of the peer to the audit record and does not say for which namespace it is printed, so that whose names are shown can not be told from it
+P33	aa_vec_unique	implies	AppArmor.Contracts.Labels.vec_unique_implies_p33	repeated entries merge
+P33	unique	implies	AppArmor.Contracts.Labels.unique_implies_p33	repeated entries of a sorted vector merge
+P33	label_merge_insert	implies	AppArmor.Contracts.Labels.merge_insert_implies_p33	no profile is twice in the merge of two labels
+P33	aa_label_next_in_merge	implies	AppArmor.Contracts.Labels.next_in_merge_implies_p33	the profile that is given does not come again in what is left of the merge
+P33	__label_update	implies	AppArmor.Contracts.Labels.label_update_implies_p33	no profile is twice in the updated label, two versions of one profile having one newest version
+P33	aa_label_strn_parse	implies	AppArmor.Contracts.Labels.strn_parse_implies_p33	a profile that the text names twice is once in the label
+P34	aa_update_label_name	differs	AppArmor.Contracts.Labels.update_name_differs_p34	the members stay, and the name that is kept in the label is written while the label is in the tree
+P34	__label_remove	implies	AppArmor.Contracts.Labels.label_remove_implies_p34	the members stay, the label becomes stale
+P34	aa_label_remove	implies	AppArmor.Contracts.Labels.aa_label_remove_implies_p34	the members stay, the label becomes stale
+P34	__aa_proxy_redirect	implies	AppArmor.Contracts.Labels.proxy_redirect_implies_p34	the members stay, the label becomes stale
+P34	__label_replace	implies	AppArmor.Contracts.Labels.label_replace_implies_p34	the members of both labels stay, the old one becomes stale, and the flags that the new one gets from its profiles are those it had
+P34	__proxy_share	implies	AppArmor.Contracts.Labels.proxy_share_implies_p34	the members of every label stay, the old label becomes stale
+P34	aa_label_replace	implies	AppArmor.Contracts.Labels.aa_label_replace_implies_p34	the members of every label that is still there stay, the old one and a third one whose place is taken become stale
+P35	accum_label_info	implies	AppArmor.Contracts.Labels.accum_info_implies_p35	flagged unconfined only when every member is
+P36	profile_cmp	differs	AppArmor.Contracts.Labels.profile_cmp_differs_p36	names are compared as strings, so that a//b is after a-b, not component by component
+P36	ns_cmp	differs	AppArmor.Contracts.Labels.ns_cmp_differs_p36	names are compared as strings, not component by component
+P36	aa_vec_unique	differs	AppArmor.Contracts.Labels.vec_unique_differs_p36	the vector is in the order of the strings, not of the components
+P36	label_merge_insert	differs	AppArmor.Contracts.Labels.merge_insert_differs_p36	the vector of the merge is in the order of the strings, not of the components
+P38	aa_current_raw_label	unlinked	-	the entry reads the credentials only, and names neither the saved label nor the one for the next exec
+P39	aa_change_profile	differs	AppArmor.Contracts.Tasks.change_profile_differs_p39	a stacking request keeps every profile of the label; in a change that is not one, a profile out of scope is not asked, and can be gone from the label though its rules do not let the task change
+P39	handle_onexec	differs	AppArmor.Contracts.Tasks.handle_onexec_differs_p39	in a stacking request a profile out of scope goes through its own transition, and can leave
+P40	aa_replace_current_label	implies	AppArmor.Contracts.Tasks.replace_label_implies_p40	only the current task gets a label
+P40	destroy_ns	differs	AppArmor.Contracts.Tasks.destroy_ns_differs_p40	the unconfined label of the namespace is made to lead to that of its parent, so that a task that has that label goes on in the parent namespace because another task destroyed its own
+P40	__aa_remove_ns	differs	AppArmor.Contracts.Tasks.remove_ns_differs_p40	the namespace is destroyed as destroy_ns does it: a task that has its unconfined label goes on in the parent namespace because another task removed its own
+P40	aa_labelset_destroy	differs	AppArmor.Contracts.Tasks.labelset_destroy_differs_p40	each label of a set that is not the root's is made to lead to the unconfined one of the parent namespace, so that a task that has such a label goes on there because another task destroyed the set
+P41	aa_change_profile	differs	AppArmor.Contracts.Tasks.change_profile_differs_p41	in complain mode the label is switched to another namespace without the permission
+P41	change_profile_perms_wrapper	differs	AppArmor.Contracts.Tasks.wrapper_differs_p41	in complain mode the audit turns the refusal into a success
+P41	profile_onexec	differs	AppArmor.Contracts.Tasks.profile_onexec_differs_p41	in complain mode, or for a name that could not be made, the change is let through without the permission
+P42	aa_change_profile	unlinked	-	no entry keeps a record of the namespaces that a task has left; that names lead only downwards is the row of P29
+P42	destroy_ns	differs	AppArmor.Contracts.Tasks.destroy_ns_differs_p42	the unconfined label of the namespace is made to lead to that of its parent, so that a task that moved into the namespace from the parent and has that label goes back to the parent
+P42	__aa_remove_ns	differs	AppArmor.Contracts.Tasks.remove_ns_differs_p42	the namespace is destroyed as destroy_ns does it: its unconfined label leads to that of the parent, and a task that came from there goes back
+P42	aa_labelset_destroy	differs	AppArmor.Contracts.Tasks.labelset_destroy_differs_p42	each label of a set that is not the root's is made to lead to the unconfined one of the parent namespace, so that a task that moved into the namespace from the parent goes back to it
+P43	aa_restore_previous_label	implies	AppArmor.Contracts.Tasks.restore_implies_p43	the return needs the token that was stored
+P43	aa_set_current_hat	implies	AppArmor.Contracts.Tasks.set_hat_implies_p43	a change from hat to hat needs the token that was stored
+P43	aa_change_hat	implies	AppArmor.Contracts.Tasks.change_hat_implies_p43	in a hat the label changes only with the token that was stored
+P43	aa_set_current_onexec	differs	AppArmor.Contracts.Tasks.set_onexec_differs_p43	the stacking flag takes the place of the token of a hat
+P44	apparmor_bprm_creds_for_exec	implies	AppArmor.Contracts.Tasks.creds_for_exec_implies_p44	each profile has its transition, the label is made of the results
+P44	handle_onexec	implies	AppArmor.Contracts.Tasks.handle_onexec_implies_p44	each profile has its transition, in scope or not, the label is made of the results
+P44	change_hat	implies	AppArmor.Contracts.Tasks.hat_label_implies_p44	for one of the names each profile in scope gives its hat, one out of scope stays, and the label is made of the results
+P44	aa_pivotroot	implies	AppArmor.Contracts.Tasks.pivotroot_implies_p44	each profile gives the newest version of its label or an error, and the label that the task is given is made of the results
+P44	apparmor_sb_pivotroot	implies	AppArmor.Contracts.Tasks.sb_pivotroot_implies_p44	where the task is given a label, it is made of what each profile gives
+P44	aa_change_profile	unlinked	-	the entry makes the new label of a change that is not a stacking one through the restricted transition, and does not say what a profile out of scope gives to it, nor for which profiles the target is stacked, so that the transition of each profile, of which the property speaks, can not be told; what such a profile loses is the row of P39
+P45	aa_get_current_ns	unlinked	-	the entry takes the namespace of the label and does not say which member of a stack gives it
+P46	apparmor_bprm_committed_creds	implies	AppArmor.Contracts.Tasks.committed_implies_p46	an exec clears what was stored
+P46	aa_clear_task_ctx_trans	implies	AppArmor.Contracts.Tasks.clear_ctx_implies_p46	what was stored is cleared
+P46	aa_replace_current_label	differs	AppArmor.Contracts.Tasks.replace_label_differs_p46	what was stored is cleared only for an unconfined label or another namespace
+P46	aa_change_profile	differs	AppArmor.Contracts.Tasks.change_profile_differs_p46	a change within a namespace leaves the saved label, the token and the label for the next exec
+P47	aa_may_signal	implies	AppArmor.Contracts.Files.may_signal_implies_p47	the profiles of both ends must allow the signal
+P47	apparmor_unix_may_send	differs	AppArmor.Contracts.Files.may_send_differs_p47	for a socket bound to a path the file rules decide, not the labels of both ends
+P47	unix_connect_perm	differs	AppArmor.Contracts.Files.connect_differs_p47	when one of the two sockets is bound to a path the file rules decide, not the labels of both ends
+P47	apparmor_unix_stream_connect	differs	AppArmor.Contracts.Files.stream_connect_differs_p47	when one of the two sockets is bound to a path the file rules decide, not the labels of both ends
+P47	aa_unix_file_perm	differs	AppArmor.Contracts.Files.unix_file_differs_p47	for a socket bound to a path the peer is not asked
+P48	apparmor_file_receive	unlinked	-	the entry checks the receiver for the file, and says nothing of the other subjects of a channel
+P49	-	none	-	no entry describes an explicit label of an object, which the intent marks as not implemented
+P50	-	none	-	no entry sets an explicit label of an object, which the intent marks as not implemented
+P51	__file_is_delegated	unlinked	-	the entry says that the label of the file is unconfined, and nothing of who opened it or may pass it
+P52	-	none	-	no entry records that a handle came by delegation
+P53	-	none	-	no entry passes on a handle that came by delegation
+P54	aa_inherit_files	differs	AppArmor.Contracts.Files.inherit_differs_p54	a handle that an unconfined task opened is kept, the new label being allowed the file or not
+P54	revalidate_tty	differs	AppArmor.Contracts.Files.revalidate_tty_differs_p54	a terminal that an unconfined task opened is kept, the new label being allowed the file or not
+P54	apparmor_bprm_committing_creds	differs	AppArmor.Contracts.Files.committing_differs_p54	no handle is checked when the new label is a version of the old one, or is unconfined
+P54	apparmor_file_receive	differs	AppArmor.Contracts.Files.file_receive_differs_p54	a file that an unconfined task opened is received, the receiver being allowed it or not; one that is refused gives an error, and the entry names no null device in its place
+P55	apparmor_path_rename	unlinked	-	the entry checks the two names, and says nothing of the handles that are open
+P56	-	none	-	the helper is a user space service, of which the outline has no entry
+P57	-	none	-	the helper is a user space service, of which the outline has no entry
+P58	-	none	-	the helper is a user space service, of which the outline has no entry
+P59	-	none	-	no entry distinguishes a trusted helper from another task
+P60	-	none	-	the intermediary is a user space service, of which the outline has no entry
+P61	-	none	-	the compiler is a user space tool, of which the outline has no entry
+P62	-	none	-	the compiler is a user space tool, of which the outline has no entry
+P63	-	none	-	the compiler is a user space tool, of which the outline has no entry
+P65	__label_remove	unlinked	-	the entry marks the label stale and says nothing of its identifier, nor of the table, so that whether a stale label stays in the table can not be told from it
+P65	aa_label_destroy	differs	AppArmor.Contracts.Labels.destroy_differs_p65	the identifier of the label that is destroyed is freed, and no other one: in the states of the system the identifier of an outdated label leads to the label that took its place, and is left leading to that one when it is gone; where only its own identifier leads to the label, every identifier maps to a valid label or to nothing afterwards
+P65	aa_free_secid	implies	AppArmor.Contracts.Labels.free_secid_implies_p65	the index maps to nothing afterwards, and every other one to what it did; no label is touched
+P65	aa_secid_to_label	implies	AppArmor.Contracts.Labels.secid_to_label_implies_p65	what is stored is given without a test; in the states that the system reaches it is a valid label or nothing, as the system takes a label out of the table in the step that makes it stale, which no entry says
+P67	apparmor_secmark_init	differs	AppArmor.Contracts.Labels.secmark_init_differs_p67	the identifier is stored in the mark and the reference to the label is dropped, so that the mark does not keep the label
