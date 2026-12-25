@@ -382,6 +382,19 @@ class TestTemplates(unittest.TestCase):
             self.assertIn(norm(guard), n, f"rust time-loop missing {guard}")
         self.assertIn("/time-loop sudo-rs 96", cmd)
 
+    def test_T6_continue_is_not_re_armed(self):
+        """R-008: the heartbeat re-fires its prompt every wake, so `--continue`
+        never goes into it, and the budget goes through the idempotent
+        `time-loop-watchdog.py continue`."""
+        for rel in ("c/commands/time-loop.md", "rust/commands/time-loop.md"):
+            with self.subTest(rel=rel):
+                n = norm((TEMPLATES / rel).read_text())
+                self.assertIn(norm("The heartbeat's prompt drops `--continue`"), n)
+                self.assertIn("bin/time-loop-watchdog.py continue", n)
+        for rel in ("c/skills/time-loop/SKILL.md", "rust/skills/time-loop/SKILL.md"):
+            with self.subTest(rel=rel):
+                self.assertIn("minus `--continue`", (TEMPLATES / rel).read_text())
+
     def _report_and_deadline(self, text, name):
         n = norm(text)
         self.assertIn("`XXX.md`", text, f"{name}: report file XXX.md not named")

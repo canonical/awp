@@ -33,12 +33,18 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   `--linux`, `--full-tu`, `--fresh`/`--force`, `--no-coq`. (`--linux`/`--full-tu` select the Linux-kernel
   onboarding profile of `/rmf`; `--fresh` and `--no-coq` are `/rmf` run-modes.) **`--dir=<subdir>` and
   `--continue` are the exceptions — they are time-loop-level, NOT forwarded to `/rmf`** (see their bullets below).
-- **`--continue`** gives the **existing** campaign a new budget of `N` hours on its own state: it
-  appends `continue=<now>` and then `deadline=<now + N·3600>` to `time-loop.state` (the stored `start`,
-  the log and every artifact are kept, and nothing is re-run), then runs the loop. The deadline is the
-  **last** `deadline=` line. Without a state file there is no campaign to continue: stop and report.
-  It cannot be combined with `--fresh` (a new campaign): stop and report. Apply it once per invocation,
-  before the first wake, so a resumed wake never appends a second budget.
+- **`--continue`** gives the **existing** campaign a new budget of `N` hours on its own state: run
+  `python3 bin/time-loop-watchdog.py continue XXX-analysis-acsl/time-loop.state N` first, on every
+  harness. It appends `continue=<now>` and then `deadline=<now + N·3600>` (the stored `start`, the log
+  and every artifact are kept, and nothing is re-run), then the loop runs as usual. The deadline is
+  the **last** `deadline=` line; a live watchdog reads it from the state file, so it needs no restart.
+  The command is **idempotent within a budget**: while the last `deadline=` line was written by a
+  `continue=` and is still ahead, it appends nothing (`continue: no-op …`), so a wake whose prompt
+  still carries `--continue` cannot extend the budget twice. **The heartbeat's prompt drops
+  `--continue`:** every `ScheduleWakeup`, cron or watchdog prompt this campaign arms is
+  `/time-loop XXX N` with the other flags, never with `--continue`. Without a state file there is no
+  campaign to continue (the command exits 1): stop and report. It cannot be combined with `--fresh`
+  (a new campaign): stop and report.
 - **`--machdep=<name>`** (value-bearing, e.g. `--machdep=gcc_x86_32`) **pins Frama-C's `-machdep`** for
   the whole campaign, overriding the value `frama-c-launch`'s prober would otherwise derive from the real
   build. Use it when the target's architecture differs from the x86_64 default — most often a **cross /

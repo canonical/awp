@@ -165,6 +165,47 @@ def next_idle(elapsed, idle, short_idle):
     return short_idle if elapsed < idle else idle
 
 
+DEADLINE_LINE = re.compile(r"^deadline=(\d{9,11})$", re.M)
+CONTINUE_LINE = re.compile(r"^continue=(\d{9,11})$", re.M)
+
+
+def state_deadline(state, fallback):
+    """The deadline of the campaign: the last `deadline=<epoch>` line of the
+    state file (`/time-loop XXX N --continue` appends one), else `fallback`
+    (the deadline given on the command line). Read on every turn of the
+    worker, so a live watchdog follows a new budget (R-008)."""
+    try:
+        found = DEADLINE_LINE.findall(Path(state).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return fallback
+    return int(found[-1]) if found else fallback
+
+
+def continue_budget(state, hours, now=None):
+    """`continue STATE HOURS`: give the campaign of STATE a new budget of HOURS
+    from now, by appending `continue=<now>` then `deadline=<now + HOURS*3600>`.
+    Idempotent within a budget: when the last `deadline=` line was written by
+    a `continue=` and is still ahead, nothing is appended, so a wake whose
+    prompt still carries `--continue` cannot extend the budget a second time.
+    Returns (code, message)."""
+    now = int(time.time() if now is None else now)
+    try:
+        text = Path(state).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return 1, f"continue: {state}: no state file, so no campaign to continue"
+    dls = list(DEADLINE_LINE.finditer(text))
+    conts = list(CONTINUE_LINE.finditer(text))
+    if not dls:
+        return 1, f"continue: {state} has no deadline= line: no campaign to continue"
+    if conts and dls[-1].start() > conts[-1].start() and int(dls[-1].group(1)) > now:
+        return 0, (f"continue: no-op: the budget of continue={conts[-1].group(1)} runs until "
+                   f"deadline={dls[-1].group(1)}")
+    deadline = now + int(round(hours * 3600))
+    with open(state, "a", encoding="utf-8") as fh:
+        fh.write(("" if text.endswith("\n") or not text else "\n") + f"continue={now}\ndeadline={deadline}\n")
+    return 0, f"deadline={deadline}"
+
+
 def record_cadence(state, interval, idle, pid):
     """Record the cadence the worker is running at, as the campaign did by hand
     on 2026-12-17 (`--interval 150 --idle 300, pid 639816`), so a reader sees
@@ -270,10 +311,24 @@ def work(args):
         child = None
         current_idle = args.idle
         record_cadence(args.state, args.interval, current_idle, os.getpid())
+        seen = [None]
+
+        def ahead():
+            # The state file's last deadline= line wins (R-008: --continue);
+            # read again only when the file changed.
+            try:
+                m = Path(args.state).stat().st_mtime_ns
+            except OSError:
+                m = None
+            if m != seen[0]:
+                seen[0] = m
+                args.deadline = state_deadline(args.state, args.deadline)
+            return time.time() < args.deadline
+
         try:
-            while not STOPFILE.exists() and time.time() < args.deadline:
+            while not STOPFILE.exists() and ahead():
                 time.sleep(min(args.interval, max(0, args.deadline - time.time())))
-                if STOPFILE.exists() or time.time() >= args.deadline:
+                if STOPFILE.exists() or not ahead():
                     break
                 try:
                     state_mtime = Path(args.state).stat().st_mtime
@@ -290,7 +345,7 @@ def work(args):
                 pipe = child.stdout
                 eof = False
                 while child.poll() is None:
-                    if STOPFILE.exists() or time.time() >= args.deadline:
+                    if STOPFILE.exists() or not ahead():
                         # TERM reaches both the agent and its tool processes.
                         os.killpg(os.getpgrp(), signal.SIGTERM)
                         try:
@@ -366,9 +421,10 @@ def work(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["start", "run", "stop", "status"])
+    parser.add_argument("action", choices=["start", "run", "stop", "status", "continue"])
     parser.add_argument("state", nargs="?")
-    parser.add_argument("deadline", type=int, nargs="?")
+    parser.add_argument("deadline", nargs="?",
+                        help="the deadline epoch (start, run), or the hours of the new budget (continue)")
     parser.add_argument("prompt", nargs="?")
     parser.add_argument("--interval", type=float, default=480)
     parser.add_argument("--idle", type=float, default=600)
@@ -391,6 +447,20 @@ def main():
         if ALERTFILE.exists():
             print(f"ALERT PENDING -- read {ALERTFILE}")
         return 0 if pid else 1
+    if args.action == "continue":
+        try:
+            hours = float(args.deadline or "")
+        except ValueError:
+            hours = 0
+        if not args.state or hours <= 0:
+            parser.error("continue needs the state file and a positive number of hours")
+        code, msg = continue_budget(args.state, hours)
+        print(msg, file=sys.stderr if code else sys.stdout)
+        return code
+    try:
+        args.deadline = int(args.deadline) if args.deadline else None
+    except ValueError:
+        parser.error("the deadline is an epoch in seconds")
     if not args.state or not args.deadline or not args.prompt:
         parser.error("start/run needs state, deadline epoch and resume prompt")
     if args.interval <= 0 or args.idle < 0:
@@ -406,8 +476,11 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("watchdog already running")
+            # The live worker reads the last deadline= line of the state file
+            # on every turn, so a new budget (--continue) reaches it as is.
+            print(f"watchdog already running (its deadline is the last deadline= line of {args.state})")
             return 0
+        args.deadline = state_deadline(args.state, args.deadline)
         if args.deadline <= time.time():
             STOPFILE.touch()
             parser.error("deadline already passed; not re-arming")

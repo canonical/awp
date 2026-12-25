@@ -312,8 +312,9 @@ per-cycle self-justification log). **Pinned lines** (`key=value`, one per line, 
 `date +%s`; tests and resumes parse them, so never reword them): `start=<epoch>` and
 `deadline=<epoch>` once, written on the first invocation and never changed, except that
 `/time-loop XXX N --continue` appends `continue=<epoch>` and then a new `deadline=<epoch + N·3600>`
-(the **last** `deadline=` line is the deadline, for the loop and for `DEADLINE_EPOCH` of the
-watchdog); then **`wake=<epoch>`
+through `bin/time-loop-watchdog.py continue`, which appends nothing while the budget of the last
+`continue=` is still running (the **last** `deadline=` line is the deadline, for the loop and for the
+watchdog, which reads it from this file); then **`wake=<epoch>`
 appended as the first action of every wake** (heartbeat or report-driven), never rewritten or
 removed; and each cycle's log entry starts `cycle <n>: ` (a space before the number). Free text goes
 on other lines. Each wake:
@@ -716,7 +717,7 @@ per-wake sequence is: (1) reconcile → (2) drive the cycle's work (the WP/macsl
 ```js
 ScheduleWakeup({
   delaySeconds: 120,                 // the 2-min heartbeat (clamped to [60,3600]); until `now > deadline`
-  prompt: "/time-loop XXX N",        // the SAME invocation verbatim, so the wake re-enters this skill
+  prompt: "/time-loop XXX N",        // the SAME invocation verbatim (minus `--continue`), so the wake re-enters this skill
   reason: "time-loop heartbeat: re-fire the XXX campaign to drive/monitor the next cycle"
 })
 ```

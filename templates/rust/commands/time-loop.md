@@ -36,11 +36,15 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
   `ls -d XXX/<subdir>` first; stop if absent. The scope is persisted in `time-loop.state`.
 - **`--fresh`** starts a new campaign with a new budget: new start and deadline in
   `time-loop.state`. Committed artifacts are kept (git history), never deleted.
-- **`--continue`** gives the **existing** campaign a new budget of `N` hours on its own state: it
-  appends `continue=<now>` and then `deadline=<now + N·3600>` to `time-loop.state` (the stored
-  `start`, the log and every artifact are kept), then runs the loop. The deadline is the **last**
-  `deadline=` line. Without a state file, or with `--fresh`, stop and report. Apply it once per
-  invocation, before the first wake.
+- **`--continue`** gives the **existing** campaign a new budget of `N` hours on its own state: run
+  `python3 bin/time-loop-watchdog.py continue XXX-creusot/time-loop.state N` first, on every
+  harness. It appends `continue=<now>` and then `deadline=<now + N·3600>` (the stored `start`, the
+  log and every artifact are kept), then the loop runs. The deadline is the **last** `deadline=`
+  line; a live watchdog reads it from the state file. The command is idempotent within a budget:
+  while the last `deadline=` line was written by a `continue=` and is still ahead, it appends
+  nothing. **The heartbeat's prompt drops `--continue`:** every `ScheduleWakeup`, cron or watchdog
+  prompt is `/time-loop XXX N` without it. Without a state file (exit 1), or with `--fresh`, stop
+  and report.
 
 **Examples:**
 - `/time-loop sudo-rs 96` ⇒ `XXX=sudo-rs`, `N=96`: the risk study, then 96 hours of Creusot

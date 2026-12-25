@@ -18,9 +18,15 @@ under that version.
   `time-loop.state` (the stored `start`, the log and the artifacts are
   kept); the deadline is the last `deadline=` line. Before, after the
   deadline a re-typed `/time-loop` only handed off, and `--fresh` re-ran
-  every phase. Under `cc` it is not forwarded to `/cc`. `state_json` of
-  `tests/lib/harness.sh` reads the last `deadline=` line (which the Rust
-  `--fresh` also appends).
+  every phase. Under `cc` it is not forwarded to `/cc`. The lines are
+  written by `bin/time-loop-watchdog.py continue STATE N`, which appends
+  nothing while the budget of the last `continue=` is still running, and
+  the heartbeat's prompt never carries `--continue`, so a wake cannot
+  extend the budget again. A live watchdog worker reads the last
+  `deadline=` line of the state file on every turn, so it follows a new
+  budget without a restart. `state_json` of `tests/lib/harness.sh` reads
+  the last `deadline=` line (which the Rust `--fresh` also appends) before
+  a legacy `DEADLINE_EPOCH=`.
 - `--driver cc`, depth format 2 for new projects (marker 2 at the skill
   pin; `design/better-formal-model-for-cc-6.md` §5, Part C): the intent's
   `A<n>` lines; the system layer's `ABSTRACTIONS.tsv` (assumptions and

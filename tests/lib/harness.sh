@@ -471,8 +471,9 @@ def field(*names, last=False):
             return ts(m[-1] if last else m[0])
     return None
 start = field("START_EPOCH", "START_UTC", "start", "campaign start")
-# The last one: `--continue` (and the Rust `--fresh`) append a new deadline=.
-deadline = field("DEADLINE_EPOCH", "DEADLINE_UTC", "deadline", last=True)
+# The pinned deadline= first, and its last line: `--continue` (and the Rust
+# `--fresh`) append one. The legacy names only when there is none.
+deadline = field("deadline", "DEADLINE_EPOCH", "DEADLINE_UTC", last=True)
 wakes, cycles, changes = [], set(), set()
 for line in text.splitlines():
     # time-loop/SKILL.md §4 pins `wake=<epoch>`; older runs wrote "cycle 2 …"

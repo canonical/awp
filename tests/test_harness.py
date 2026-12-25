@@ -346,6 +346,96 @@ class HarnessSelection(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, result.stderr)
 
 
+class WatchdogContinue(unittest.TestCase):
+    """R-008: `time-loop-watchdog.py continue STATE N` and the deadline a worker
+    follows. The heartbeat re-invokes the same prompt every wake, so the command
+    must not extend a budget twice; a live worker must follow a new budget."""
+
+    WATCHDOG = Path(REPO) / "templates/common/tools/bin/time-loop-watchdog.py"
+
+    def module(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("tlw", str(self.WATCHDOG))
+        spec = importlib.util.spec_from_loader("tlw", loader)
+        m = importlib.util.module_from_spec(spec)
+        loader.exec_module(m)
+        return m
+
+    def test_continue_is_idempotent_within_a_budget(self):
+        m = self.module()
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "time-loop.state"
+            self.assertEqual(m.continue_budget(str(st), 2, now=1_800_000_000)[0], 1)   # no campaign
+            st.write_text("start=1799990000\nwake=1799990001\n")
+            self.assertEqual(m.continue_budget(str(st), 2, now=1_800_000_000)[0], 1)   # no deadline
+            # Before the first deadline: a person extends it (no continue= yet).
+            st.write_text("start=1799990000\ndeadline=1800003600\nwake=1799990001\ncycle 1: x\n")
+            code, msg = m.continue_budget(str(st), 2, now=1_800_000_000)
+            self.assertEqual((code, msg), (0, "deadline=1800007200"))
+            text = st.read_text()
+            self.assertTrue(text.endswith("cycle 1: x\ncontinue=1800000000\ndeadline=1800007200\n"), text)
+            # The wakes that follow (their prompt may still carry --continue): no-ops.
+            with open(st, "a") as fh:
+                fh.write("wake=1800000120\ncycle 2: y\n")
+            for now in (1_800_000_120, 1_800_007_199):
+                code, msg = m.continue_budget(str(st), 2, now=now)
+                self.assertEqual(code, 0)
+                self.assertTrue(msg.startswith("continue: no-op"), msg)
+            self.assertEqual(st.read_text().count("continue="), 1)
+            self.assertEqual(m.state_deadline(str(st), 1), 1_800_007_200)
+            # Once that budget is spent, a new --continue gives a new one.
+            self.assertEqual(m.continue_budget(str(st), 1, now=1_800_008_000), (0, "deadline=1800011600"))
+            self.assertEqual(m.state_deadline(str(st), 1), 1_800_011_600)
+
+    def test_continue_command_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "s"
+            st.write_text(f"start=1\ndeadline={int(time.time()) - 10}\n")
+            run = lambda *a: subprocess.run(["python3", str(self.WATCHDOG), *a], cwd=d,
+                                            capture_output=True, text=True, timeout=15)
+            r = run("continue", "s", "1.5")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertRegex(r.stdout, r"^deadline=\d+\n$")
+            self.assertIn("continue: no-op", run("continue", "s", "1.5").stdout)
+            self.assertEqual(run("continue", "s", "0").returncode, 2)
+            self.assertEqual(run("continue", "missing", "2").returncode, 1)
+
+    def test_a_live_worker_follows_the_state_deadline(self):
+        """`start` on a live watchdog keeps the worker, so the worker reads the
+        last deadline= line of the state file: a shorter one stops it, a new
+        budget appended by `continue` keeps it running."""
+        if not os.path.isdir("/proc"):
+            self.skipTest("needs /proc")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "opencode").write_text("#!/bin/sh\nexit 0\n")
+            (root / "opencode").chmod(0o755)
+            st = root / "state"
+            now = int(time.time())
+            st.write_text(f"start={now}\ndeadline={now + 4}\n")
+            env = dict(os.environ, PATH=d + ":" + os.environ["PATH"])
+            run = lambda *a: subprocess.run(["python3", str(self.WATCHDOG), *map(str, a)], cwd=d, env=env,
+                                            capture_output=True, text=True, timeout=15)
+            try:
+                # The command line says an hour; the state file's deadline wins.
+                r = run("start", "state", now + 3600, "resume", "--interval", .1, "--idle", 100000)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(run("status").returncode, 0)
+                self.assertEqual(run("continue", "state", 1).returncode, 0)
+                self.assertIn("already running", run("start", "state", now + 4, "resume").stdout)
+                time.sleep(6)
+                self.assertEqual(run("status").returncode, 0, "the worker follows the new budget")
+                with open(st, "a") as fh:
+                    fh.write(f"deadline={int(time.time()) + 1}\n")
+                end = time.time() + 8
+                while run("status").returncode == 0 and time.time() < end:
+                    time.sleep(.2)
+                self.assertEqual(run("status").returncode, 1, "the worker stops at the state's deadline")
+            finally:
+                run("stop")
+
+
 class Watchdog(unittest.TestCase):
     def test_deadline_stops_an_active_wake(self):
         watchdog = Path(REPO) / "templates/common/tools/bin/time-loop-watchdog.py"
@@ -665,6 +755,10 @@ class StateFile(unittest.TestCase):
         s = self.parse("start=1793967699\ndeadline=1793971299\nwake=1793967700\ncycle 1: x\n"
                        "continue=1793980000\ndeadline=1794066400\nwake=1793980001\ncycle 2: y\n")
         self.assertEqual((s["start"], s["deadline"]), (1793967699, 1794066400))
+        # A legacy DEADLINE_EPOCH= line never wins over the pinned deadline= lines.
+        s = self.parse("DEADLINE_EPOCH=1793971299\nstart=1793967699\ndeadline=1793971299\n"
+                       "continue=1793980000\ndeadline=1794066400\n")
+        self.assertEqual(s["deadline"], 1794066400)
 
     def test_deadline_on_cycle_line_is_not_a_wake(self):
         s = self.parse("start=1793967699\ndeadline=1793971299\n"

@@ -95,7 +95,8 @@ When `XXX` is a path, the artifacts use a root-safe slug (`crates/foo` → `crat
 them, so never reword them):
 
 - `start=<epoch>` and `deadline=<epoch>` once, written on the first invocation and never changed,
-  except that `--continue` appends `continue=<epoch>` and then a new `deadline=<epoch>`, and
+  except that `--continue` appends `continue=<epoch>` and then a new `deadline=<epoch>`
+  (`bin/time-loop-watchdog.py continue`, a no-op while the budget of the last `continue=` runs), and
   the **last** `deadline=` line is the deadline;
 - then **`wake=<epoch>` appended as the first action of every wake**, never rewritten or removed;
 - `scope=<subdir>` when `--dir` is given;
@@ -329,7 +330,7 @@ stop by not re-arming.
 ```javascript
 ScheduleWakeup({
   delaySeconds: 120,
-  prompt: "/time-loop XXX N",          // the same invocation verbatim
+  prompt: "/time-loop XXX N",          // the same invocation verbatim, minus `--continue`
   reason: "time-loop heartbeat: next cycle of the XXX Creusot campaign"
 })
 ```
