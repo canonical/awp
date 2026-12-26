@@ -1,0 +1,724 @@
+From: auto-wp (design/frama-c-builtin-add-overflow.md)
+Subject: [PATCH] cabs2cil, libc: GCC's type-generic __builtin_{add,sub,mul}_overflow
+ typed by their three arguments, with GCC's semantics as a generated contract
+
+Frama-C 34.0 (Selenium) -- written for 34.0 on 2026-12-25, on top of 0015
+(same function of cabs2cil.ml). It has no 32.1 record.
+src/kernel/internals/typing/cabs2cil.ml, share/libc/__fc_gcc_builtins.h.
+Specification: design/frama-c-builtin-add-overflow.md of auto-wp (§5 the
+patch, §8 the tests, §10 the acceptance); draft for upstream:
+design/frama-c-upstream/0016.md.
+
+PROBLEM
+-------
+GCC's __builtin_add_overflow(a, b, res), and sub and mul, take operands of
+any integer types and a pointer to any integer type but _Bool and enums:
+the operation is done in infinite precision, the result reduced modulo
+2^N is stored in *res, and the flag is 0 exactly when the exact result is
+in the range of *res's type. Stock 34.0:
+(1) With Frama-C's libc, __fc_gcc_builtins.h defines the three names as
+    _Generic macros on the type of `a` alone ("we assume that this is not
+    the case", lines 84-95, 151-162, 218-229). With mixed types the call
+    goes to the typed builtin of `a` with `(int *)r` (incompatible-types-
+    call), and WP proves a flag GCC does not compute. Soundness:
+      int a = INT_MAX, b = 1; long r; __builtin_add_overflow(a, b, &r)
+    GCC: flag 0, r == 2147483648. Stock proves `\result == 1`, under Typed
+    and Typed+cast. Likewise __builtin_sub_overflow(0u, 1u, &int_r): GCC
+    flag 0 (-1 fits), stock proves 1. A narrow operand (_Bool, char,
+    short) matches no branch: the unit is refused.
+(2) Without the libc (the kernel case), the name is undeclared: an
+    implicit prototype from the first call, a default `assigns *x_2`, so
+    the flag and *res are unknown. A second call with another type
+    combination in the same unit is converted to the first one's
+    prototype ((int)5LL, (int *)q): WP proves that `*q` (a long long) is
+    unchanged, where GCC stores 11. Soundness.
+
+FIX
+---
+cabs2cil.ml, under a GCC machdep (Machine.gccMode ()) only:
+- A call of __builtin_{add,sub,mul}_overflow (also in parentheses): the
+  arity is checked on the Cabs arguments (3), the call gets a placeholder
+  callee `_Bool name()` (never put in the environment) and loopArgs
+  elaborates the three arguments once, in its usual order. A new case of
+  loopArgs then types the call from the elaborated arguments: KA, KB the
+  kinds of the operands after integer promotion (enum: its ekind promoted;
+  bit-field: from its width), KR the kind of the unrolled pointee of the
+  third argument. GCC's refusals are User Errors with GCC's words
+  (non-integer operand, third argument not a pointer to integer, pointer
+  to _Bool, to an enum, to const), plus a volatile pointee ("not supported
+  by Frama-C"), a ghost call, and a call in a constant ("Call to
+  __builtin_add_overflow in constant.").
+- The callee becomes __fc_OP_overflow_KA_KB_KR(KA a, KB b, KR *res),
+  declared once per unit (extern, at the first call's location) with the
+  contract
+      requires valid_res: \valid(res);
+      terminates \true;
+      exits \false;
+      assigns \result, *res \from a, b;
+      ensures initialization: \initialized(res);
+      ensures res_wrapped: *res == (KR)(a OP b);
+      ensures result_overflow:
+        (KR_MIN <= a OP b && a OP b <= KR_MAX) ? \result == 0 : \result == 1;
+  over mathematical integers. A comparison that holds for every value of
+  KA and KB is left out; with none left the flag clause is \result == 0
+  and res_wrapped is *res == a OP b. The contract is built as a logic
+  parse tree and typed by Ltyping.funspec (the ACSL lexer has no
+  __int128 keyword, so it cannot be written as text). KA, KB in int,
+  unsigned, long, unsigned long, long long, unsigned long long, __int128,
+  unsigned __int128; KR also char, signed char, unsigned char, short,
+  unsigned short. No typedef, qualifier or attribute in the formals: two
+  calls with the same kinds call the same function, whatever the
+  spelling of their types (size_t, const unsigned long).
+- Any binding of a generic name other than the GCC-compatible `_Bool
+  name()` (extern or no storage class, no body) is a User Error: a
+  prototype (GCC would convert the arguments to it), a definition, a
+  function pointer (GCC would call it), a local, a parameter, an object, a
+  typedef name, an enumeration constant (checked in addLocalToEnv,
+  addGlobalToEnv, createGlobal and for definitions, and again at the
+  call). `_Bool name()` is accepted with no effect (GCC's C17 behaviour);
+  a contract on it is not used (warning).
+- A declaration of a generated name __fc_*_overflow_* must be the
+  generated one: a name that decodes to a valid combination, the
+  canonical type, formals a, b, res, and a contract equal
+  (Logic_utils.is_same_spec) to the one generated over its formals;
+  otherwise a User Error, as is a definition. So the -print/-ocode output
+  parses again, and nothing else can stand for the builtin.
+__fc_gcc_builtins.h: the three _Generic macros are deleted; the 18 typed
+builtins (__builtin_sadd_overflow, ...) stay.
+The contract is trusted: it is GCC's definition written in ACSL, not
+proved from C (as stock cabs2cil does for __fc_vla_alloc). It is checked
+against GCC by the differential grid below. No axiom; no change to WP.
+
+SOUNDNESS
+---------
+What WP may assume of a call is the contract above: the stored value and
+the flag are GCC's for every operand value (the grid), the call
+terminates and does not exit, and it writes \result and *res only. A
+const or volatile pointee is refused, not modelled. The operands are
+evaluated once (the side effects of the call's arguments stay in the
+chunk loopArgs builds). Nothing changes under a non-GCC machdep.
+
+VERIFIED (34.0)
+--------
+Build: the 34.0 archive (sha256 173af10e...0617) with 0001-0016 applied by
+apply.sh (--check and --verify pass on a fresh tree), built with dune
+build @install and installed with opam in the framac/frama-c:34.0 image
+(OCaml 5.5.2, Why3 1.8.2), with Alt-Ergo 2.6.4 (opam) and Z3 4.13.3
+(Debian). The SDK pins OCaml 5.4 and installs Z3 with opam: those
+versions were not used here. -wp-timeout 10, -wp-par 1, one prover per
+run (Alt-Ergo unless said), -wp-rte, gcc_x86_64 unless said. The checks
+are those of sdks/frama-c-sdk/tests/run.sh, cases/patches/p0016*.
+
+Stock 34.0 (the image as published, plus Z3), the reproducers of the draft:
+  p0016a.c (no libc, 1UL + 2UL into size_t): `sum` unproved (4/5).
+  p0016b.c (int + int into long): FALSE wrong_flag proved, right_flag
+    unproved; Typed (9/14) and Typed+cast (13/14).
+  p0016c.c (0u - 1u into int): FALSE wrong_flag proved; Typed (10/16) and
+    Typed+cast (14/16).
+  p0016d.c (no libc, two combinations): FALSE kept proved; Typed (11/15)
+    and Typed+cast (13/15).
+  GCC 15.2.0 (-O0 and -O2): a: 3; b: flag 0, *r 2147483648; c: flag 0;
+    d: *p 3, *q 11.
+Patched:
+  reproducers: p0016a.c 6/6; p0016b.c 13/14, p0016c.c 15/16, p0016d.c
+    18/19, in each the false claim alone unproved and its twin proved.
+  p0016pos.c + p0016eval.c + p0016neg.c, per configuration (proved /
+    total; the unproved are the false claims n_* and, last line,
+    s_b0_mod):
+      gcc_x86_64 Typed      515/528    gcc_x86_32       515/528
+      Typed+cast            515/528    -wp-model bytes  515/528
+      all four -warn-*      518/531    -no-warn-signed-overflow 507/520
+    Every c_* goal, every valid_res of a positive, every constant twin t_*
+    proved in each; every n_* unproved in each; in the default
+    configuration every s_* goal but s_b0_mod, the symbolic twins and
+    t_term proved.
+  s_b0_mod (`*r == (a * b) % 18446744073709551616`, the % form of B0):
+    unproved at 10 s and again alone at -wp-timeout 60, by Alt-Ergo 2.6.4
+    and by Z3 4.13.3 (each Timeout). A record (spec §10.4): the contract
+    form s_b0_form and s_table_bytes are proved at 10 s.
+  no overflow or downcast RTE goal from a builtin call with the four
+    -warn-* options (the one such goal in a c_* function is Frama-C's
+    promotion of the bit-field operand `unsigned x:3` to int, `s.x <=
+    2147483647`, which plain C `s.x * 256` also gets; proved).
+  t_term 11/11; no default clause generated for a __fc_*_overflow_*.
+  p0016ts.c: s_table_bytes (table_size() without ALIGN) proved, its false
+    twin n_table_bytes unproved (43/44). table_size() with ALIGN (record):
+    21/22, `aligned` unproved (the bitwise ALIGN, outside 0016).
+  -wp-smoke-tests on p0016pos.c, p0016ts.c: no Doomed goal.
+  -print: no `missing proto`, no declaration of a generic name; one
+    function for size_t, unsigned long, const unsigned long operands; two
+    units (p0016tu1.c p0016tu2.c) link with one declaration (16/16); the
+    -ocode output of p0016pos.c parses again and proves the same goals.
+  refusals (p0016err.c, 15 cases), bindings (p0016redecl.c, 16 refused,
+    `_Bool name()` accepted with and without a contract: 8/8 each),
+    generated names (p0016fcname*.c, 6 refused, the printed declaration
+    accepted 7/7, a unit without a call refused): each a User Error with
+    the expected message, none an internal error.
+  the installed __fc_gcc_builtins.h: __builtin_sadd_overflow kept, no
+    #define of the three generic names; macsl (-macsl) parses p0016ts.c.
+  The const pointee is refused by GCC 13.4.0, 15.2.0 and 16.2.0 ("has
+  pointer to 'const' type"); no older GCC was at hand to check.
+
+GRID (differential, against GCC; sdks/frama-c-sdk/tests/grid/p0016_grid.py)
+----
+For each case (OP, A, B, R, a, b) GCC computes the flag and the stored
+value (an oracle program compiled with GCC 15.2.0 and run; -m32 for
+x86_32), and a function c_grid_<n> asserts them for WP (no -wp-rte; five
+goals per case: valid_res, the two assertions, and the terminates and
+exits goals of a function without a contract). OP in add, sub, mul; A, B
+in _Bool, char, signed/unsigned char, short, int, long, long long and
+their unsigned types; R the same but _Bool; values at the corners of each
+type and of R; part X: enum, bit-fields unsigned:3 and long long:40,
+__int128 and unsigned __int128 (x86_64 only). The oracle agrees with the
+formula of the spec's §2.1 for every case. Run one file at a time, each in
+a container capped at 1536 MiB and 1 CPU, timeout 900 s, -wp-par 1,
+Alt-Ergo 2.6.4, -wp-timeout 10:
+  gcc_x86_64: 29781 cases, 148905 / 148905 goals proved, 36 files,
+    max 262 s and 216 MiB per file.
+  gcc_x86_32: 29709 cases, 148545 / 148545 goals proved, 36 files,
+    max 285 s and 210 MiB per file (two files were killed, three times, by the host's
+    memory-pressure watchdog, under pressure from other jobs, and run
+    again).
+  The generator's case count equals WP's goal count / 5 in each file.
+  Fixed sample (cases/patches/p0016grid.c, 66 cases): 330 / 330; with one
+  stored value off by one (p0016grid_planted.c, c_grid_471): 329 / 330,
+  exactly that assertion unproved.
+  WP warns "Accessing bitfields with Hoare model might be unsound" on the
+  bit-field rows (the local struct of the test, not the builtin).
+---
+diff --git a/share/libc/__fc_gcc_builtins.h b/share/libc/__fc_gcc_builtins.h
+index 1711875..2cf44e7 100644
+--- a/share/libc/__fc_gcc_builtins.h
++++ b/share/libc/__fc_gcc_builtins.h
+@@ -81,19 +81,6 @@ __FC_BOOL __builtin_uaddl_overflow(unsigned long a, unsigned long b, unsigned lo
+  */
+ __FC_BOOL __builtin_uaddll_overflow(unsigned long long a, unsigned long long b, unsigned long long* res);
+ 
+-// NB: technically, the types of a, b and *res could differ, but we assume that
+-// this is not the case
+-
+-#define __builtin_add_overflow(a,b,res) \
+-  _Generic((a), \
+-    int: __builtin_sadd_overflow, \
+-    unsigned int: __builtin_uadd_overflow, \
+-    long: __builtin_saddl_overflow, \
+-    unsigned long: __builtin_uaddl_overflow, \
+-    long long: __builtin_saddll_overflow, \
+-    unsigned long long: __builtin_uaddll_overflow \
+-  )(a,b,res)
+-
+ /*@
+   requires valid_res: \valid(res);
+   assigns \result, *res \from a, b;
+@@ -148,19 +135,6 @@ __FC_BOOL __builtin_usubl_overflow(unsigned long a, unsigned long b, unsigned lo
+  */
+ __FC_BOOL __builtin_usubll_overflow(unsigned long long a, unsigned long long b, unsigned long long* res);
+ 
+-// NB: technically, the types of a, b and *res could differ, but we assume that
+-// this is not the case
+-
+-#define __builtin_sub_overflow(a,b,res) \
+-  _Generic((a), \
+-    int: __builtin_ssub_overflow, \
+-    unsigned int: __builtin_usub_overflow, \
+-    long: __builtin_ssubl_overflow, \
+-    unsigned long: __builtin_usubl_overflow, \
+-    long long: __builtin_ssubll_overflow, \
+-    unsigned long long: __builtin_usubll_overflow \
+-  )(a,b,res)
+-
+ /*@
+   requires valid_res: \valid(res);
+   assigns \result, *res \from a, b;
+@@ -215,19 +189,6 @@ __FC_BOOL __builtin_umull_overflow(unsigned long a, unsigned long b, unsigned lo
+  */
+ __FC_BOOL __builtin_umulll_overflow(unsigned long long a, unsigned long long b, unsigned long long* res);
+ 
+-// NB: technically, the types of a, b and *res could differ, but we assume that
+-// this is not the case
+-
+-#define __builtin_mul_overflow(a,b,res) \
+-  _Generic((a), \
+-    int: __builtin_smul_overflow, \
+-    unsigned int: __builtin_umul_overflow, \
+-    long: __builtin_smull_overflow, \
+-    unsigned long: __builtin_umull_overflow, \
+-    long long: __builtin_smulll_overflow, \
+-    unsigned long long: __builtin_umulll_overflow \
+-  )(a,b,res)
+-
+ /*@
+   requires x_nonzero: x != 0;
+   assigns \result \from indirect:x;
+diff --git a/src/kernel/internals/typing/cabs2cil.ml b/src/kernel/internals/typing/cabs2cil.ml
+index 021db42..7058b49 100644
+--- a/src/kernel/internals/typing/cabs2cil.ml
++++ b/src/kernel/internals/typing/cabs2cil.ml
+@@ -890,8 +890,136 @@ let declared_in_current_scope ~ghost s =
+     in
+     List.mem s names_declared_in_current_scope
+ 
++(* GCC's type-generic __builtin_{add,sub,mul}_overflow (GCC machdeps only).
++   A call is typed by its three arguments, as GCC does, and becomes a call
++   to __fc_OP_overflow_KA_KB_KR, declared once per unit with a contract (see
++   [gcc_overflow_call] and [gcc_overflow_fun] below). The names themselves
++   may only be bound to `_Bool name()` (no parameter list, extern or no
++   storage class, no body): GCC converts the arguments to a prototype of the
++   name, and calls an object of that name, so any other binding is refused
++   where it is made ([check_gcc_overflow_binding], called on every addition
++   to the environments, and the FUNDEF case) and, as a backstop, at the
++   call. The generated names are reserved: a source declaration of one is
++   refused unless it is the generated one ([check_gcc_overflow_reserved]). *)
++let gcc_overflow_op = function
++  | "__builtin_add_overflow" -> Some `Add
++  | "__builtin_sub_overflow" -> Some `Sub
++  | "__builtin_mul_overflow" -> Some `Mul
++  | _ -> None
++
++let is_gcc_overflow_builtin name =
++  Machine.gccMode () && gcc_overflow_op name <> None
++
++let gcc_overflow_kind_names =
++  [ IInt, "int"; IUInt, "uint"; ILong, "long"; IULong, "ulong";
++    ILongLong, "llong"; IULongLong, "ullong"; IInt128, "int128";
++    IUInt128, "uint128"; IChar, "char"; ISChar, "schar"; IUChar, "uchar";
++    IShort, "short"; IUShort, "ushort" ]
++
++(* The kinds an operand has after integer promotion. *)
++let gcc_overflow_promoted k =
++  match k with
++  | IInt | IUInt | ILong | IULong | ILongLong | IULongLong
++  | IInt128 | IUInt128 -> true
++  | IBool | IChar | ISChar | IUChar | IShort | IUShort -> false
++
++let gcc_overflow_op_name = function
++  | `Add -> "add" | `Sub -> "sub" | `Mul -> "mul"
++
++let gcc_overflow_fun_name op ka kb kr =
++  let k x = List.assoc x gcc_overflow_kind_names in
++  Printf.sprintf "__fc_%s_overflow_%s_%s_%s"
++    (gcc_overflow_op_name op) (k ka) (k kb) (k kr)
++
++let gcc_overflow_reserved_prefixes =
++  [ "__fc_add_overflow_", `Add; "__fc_sub_overflow_", `Sub;
++    "__fc_mul_overflow_", `Mul ]
++
++let is_gcc_overflow_reserved name =
++  Machine.gccMode () &&
++  List.exists (fun (p, _) -> String.starts_with ~prefix:p name)
++    gcc_overflow_reserved_prefixes
++
++(* The combination (OP, KA, KB, KR) a reserved name stands for, if any. *)
++let gcc_overflow_decode name =
++  let kind s =
++    List.find_map (fun (k, n) -> if n = s then Some k else None)
++      gcc_overflow_kind_names
++  in
++  List.find_map
++    (fun (p, op) ->
++       if not (String.starts_with ~prefix:p name) then None
++       else
++         let rest =
++           String.sub name (String.length p)
++             (String.length name - String.length p)
++         in
++         match String.split_on_char '_' rest with
++         | [ sa; sb; sr ] ->
++           begin match kind sa, kind sb, kind sr with
++             | Some ka, Some kb, Some kr
++               when gcc_overflow_promoted ka && gcc_overflow_promoted kb ->
++               Some (op, ka, kb, kr)
++             | _ -> None
++           end
++         | _ -> None)
++    gcc_overflow_reserved_prefixes
++
++(* The one accepted declaration of a generic name. *)
++let gcc_overflow_accepted_decl vi =
++  not vi.vformal && not vi.vdefined
++  && (vi.vstorage = NoStorage || vi.vstorage = Extern)
++  && match (Ast_types.C.unroll vi.vtype).tnode with
++  | TFun (rt, None, false) ->
++    (match (Ast_types.C.unroll rt).tnode with TInt IBool -> true | _ -> false)
++  | _ -> false
++
++let gcc_overflow_binding_error name data loc =
++  match data with
++  | EnvVar { vtype; vformal = false } when
++      (match (Ast_types.C.unroll vtype).tnode with
++       | TFun (_, Some _, _) -> true
++       | _ -> false) ->
++    Errorloc.abort_context
++      "%s is declared with a prototype at %a; GCC would convert the \
++       arguments to it; remove the declaration" name Fileloc.pretty loc
++  | _ ->
++    Errorloc.abort_context
++      "%s is declared at %a as something other than the builtin; remove \
++       the declaration" name Fileloc.pretty loc
++
++let gcc_overflow_reserved_error name loc =
++  if gcc_overflow_decode name = None then
++    Errorloc.abort_context
++      "%s is reserved by Frama-C and is not a valid combination" name
++  else
++    Errorloc.abort_context
++      "%s is declared at %a with another type, formals or contract than \
++       Frama-C's" name Fileloc.pretty loc
++
++(* Called on every binding of a name in the ordinary name space (variables,
++   functions, formals, typedefs, enumeration constants, ghost or not). A
++   global function of a reserved name is checked by createGlobal (its type,
++   formals and contract) or made by [gcc_overflow_fun]. *)
++let check_gcc_overflow_binding name data =
++  if is_gcc_overflow_builtin name then begin
++    match data with
++    | EnvVar vi when gcc_overflow_accepted_decl vi -> ()
++    | EnvVar _ | EnvEnum _ | EnvTyp _ ->
++      gcc_overflow_binding_error name data (Current_loc.get ())
++    | EnvLabel _ -> ()
++  end
++  else if is_gcc_overflow_reserved name then begin
++    match data with
++    | EnvVar vi when vi.vglob && Ast_types.C.is_fun vi.vtype -> ()
++    | EnvLabel _ -> ()
++    | EnvVar _ | EnvEnum _ | EnvTyp _ ->
++      gcc_overflow_reserved_error name (Current_loc.get ())
++  end
++
+ (* When you add to env, you also add it to the current scope *)
+ let addLocalToEnv ghost name data =
++  check_gcc_overflow_binding name data;
+   let v = data, Current_loc.get() in
+   Datatype.String.Hashtbl.add ghost_env name v;
+   if not ghost then Datatype.String.Hashtbl.add env name v;
+@@ -911,6 +1039,7 @@ let addLocalToEnv ghost name data =
+   | s :: _ -> s := UndoRemoveFromEnv (ghost, name) :: !s
+ 
+ let addGlobalToEnv ghost name data =
++  check_gcc_overflow_binding name data;
+   let open Datatype.String.Hashtbl in
+   let v = data, Current_loc.get () in
+   add ghost_env name v;
+@@ -4139,6 +4268,220 @@ let fold_bit_scan name args =
+     end
+   | _ -> None
+ 
++(* GCC's __builtin_{add,sub,mul}_overflow (see [gcc_overflow_op]). *)
++
++let gcc_overflow_bounds k =
++  let w = Cil.bitsSizeOfInt k in
++  if Cil.isSigned k then Cil.min_signed_number w, Cil.max_signed_number w
++  else Z.zero, Cil.max_unsigned_number w
++
++(* The canonical type of __fc_OP_overflow_KA_KB_KR:
++   _Bool (KA a, KB b, KR *res), with no typedef, qualifier or attribute. *)
++let gcc_overflow_fun_type ka kb kr =
++  mk_tfun boolType
++    (Some [ "a", mk_tint ka, []; "b", mk_tint kb, [];
++            "res", mk_tptr (mk_tint kr), [] ])
++    false
++
++(* The contract, as the ACSL parser would give it for:
++     requires valid_res: \valid(res);
++     terminates \true;
++     exits \false;
++     assigns \result, *res \from a, b;
++     ensures initialization: \initialized(res);
++     ensures res_wrapped: *res == (R)(a OP b);
++     ensures result_overflow:
++       (R_MIN <= a OP b && a OP b <= R_MAX) ? \result == 0 : \result == 1;
++   over mathematical integers (GCC's definition: the exact result, reduced
++   modulo 2^width(R) into R, and a flag that is 0 exactly when the exact
++   result is in R). A comparison that holds for every value of the formal
++   types KA and KB is left out; with none left, the flag clause is
++   `\result == 0` and the stored value is `a OP b`. Built as a parse tree
++   (ACSL has no syntax for the 128-bit types) and typed by Ltyping, as a
++   written contract is. *)
++let gcc_overflow_ptree op ka kb kr loc =
++  let open Logic_ptree in
++  let e n = { lexpr_node = n; lexpr_loc = loc } in
++  let v s = e (PLvar s) in
++  let num z =
++    let c z = e (PLconstant (IntConstant (Z.to_string z))) in
++    if Z.sign z < 0 then e (PLunop (Uminus, c (Z.neg z))) else c z
++  in
++  let named n p = e (PLnamed (n, p)) in
++  let pred p = { tp_kind = Assert; tp_statement = p } in
++  let x =
++    e (PLbinop (v "a", (match op with `Add -> Badd | `Sub -> Bsub
++                                    | `Mul -> Bmul), v "b"))
++  in
++  let amin, amax = gcc_overflow_bounds ka in
++  let bmin, bmax = gcc_overflow_bounds kb in
++  let rmin, rmax = gcc_overflow_bounds kr in
++  let lo, hi =
++    match op with
++    | `Add -> Z.add amin bmin, Z.add amax bmax
++    | `Sub -> Z.sub amin bmax, Z.sub amax bmin
++    | `Mul ->
++      let c = [ Z.mul amin bmin; Z.mul amin bmax;
++                Z.mul amax bmin; Z.mul amax bmax ] in
++      List.fold_left Z.min (List.hd c) c, List.fold_left Z.max (List.hd c) c
++  in
++  let tests =
++    (if Z.leq rmin lo then [] else [ e (PLrel (num rmin, Le, x)) ])
++    @ (if Z.leq hi rmax then [] else [ e (PLrel (x, Le, num rmax)) ])
++  in
++  let result n = e (PLrel (e PLresult, Eq, num (Z.of_int n))) in
++  let wrapped =
++    if tests = [] then x else e (PLcast (LTint kr, x))
++  in
++  let flag =
++    match tests with
++    | [] -> result 0
++    | [ t ] -> e (PLif (t, result 0, result 1))
++    | t :: ts ->
++      let c = List.fold_left (fun acc t -> e (PLand (acc, t))) t ts in
++      e (PLif (c, result 0, result 1))
++  in
++  let star_res = e (PLunop (Ustar, v "res")) in
++  let deps = From [ v "a"; v "b" ] in
++  let bhv =
++    Cabshelper.mk_behavior
++      ~requires:[ pred (named "valid_res" (e (PLvalid (None, v "res")))) ]
++      ~post_cond:[
++        Exits, pred (e PLfalse);
++        Normal,
++        pred (named "initialization" (e (PLinitialized (None, v "res"))));
++        Normal,
++        pred (named "res_wrapped" (e (PLrel (star_res, Eq, wrapped))));
++        Normal, pred (named "result_overflow" flag) ]
++      ~assigns:(Writes [ e PLresult, deps; star_res, deps ])
++      ()
++  in
++  { spec_behavior = [ bhv ]; spec_variant = None;
++    spec_terminates = Some (e PLtrue);
++    spec_complete_behaviors = []; spec_disjoint_behaviors = [] }
++
++(* The contract of the combination, typed over the formals of [vi]. *)
++let gcc_overflow_spec (op, ka, kb, kr) vi loc =
++  Ltyping.funspec [] vi None vi.vtype (gcc_overflow_ptree op ka kb kr loc)
++
++(* The function for a combination, declared (with its contract, at the
++   location of the first call that needs it) the first time a unit needs
++   it, as memoBuiltin does. A source declaration of the name that is found
++   instead has passed [check_gcc_overflow_reserved]. Never ghost. *)
++let gcc_overflow_fun op ka kb kr loc =
++  let name = gcc_overflow_fun_name op ka kb kr in
++  try fst (lookupGlobalVar false name)
++  with Not_found ->
++    let open Current_loc.Operators in
++    let<> UpdatedCurrentLoc = loc in
++    let v = Cil.makeGlobalVar ~loc name (gcc_overflow_fun_type ka kb kr) in
++    v.vstorage <- Extern;
++    ignore (alphaConvertVarAndAddToEnv true v);
++    Cil.setFormalsDecl v v.vtype;
++    List.iter (fun f -> f.vdecl <- loc) (Cil.getFormalsDecl v);
++    let spec = gcc_overflow_spec (op, ka, kb, kr) v loc in
++    cabsPushGlobal (GFunDecl (spec, v, loc));
++    v
++
++(* A source declaration of a reserved name [vi.vname] (file or block
++   scope), with its own type [vi.vtype] and its contract [spec] (None:
++   none written): accepted only if it is exactly the generated one. *)
++let check_gcc_overflow_reserved vi spec loc =
++  let fail () = gcc_overflow_reserved_error vi.vname loc in
++  match gcc_overflow_decode vi.vname with
++  | None -> fail ()
++  | Some ((_, ka, kb, kr) as combo) ->
++    let ok_type =
++      match (Ast_types.C.unroll vi.vtype).tnode,
++            (gcc_overflow_fun_type ka kb kr).tnode with
++      | TFun (rt, Some args, false), TFun (rt', Some args', false) ->
++        Cil_datatype.Typ.equal (Ast_types.C.unroll rt) rt'
++        && List.length args = 3
++        && List.for_all2
++          (fun (n, t, _) (n', t', _) ->
++             n = n' && Cil_datatype.Typ.equal (Ast_types.C.unroll t) t')
++          args args'
++      | _ -> false
++    in
++    if not ok_type then fail ();
++    match spec with
++    | None -> fail ()
++    | Some spec ->
++      (* The formals of the declaration being checked: [vi] is the
++         declaration's own varinfo, before any merge. *)
++      Cil.setFormalsDecl vi vi.vtype;
++      let typed =
++        try Some (Ltyping.funspec [] vi None vi.vtype spec)
++        with LogicTypeError _ -> None
++      in
++      match typed with
++      | Some typed
++        when Logic_utils.is_same_spec typed (gcc_overflow_spec combo vi loc) ->
++        ()
++      | _ -> fail ()
++
++(* The call __builtin_OP_overflow(a, b, res), its arguments [args]
++   elaborated once (by loopArgs) and not converted: checks them as GCC does,
++   and returns the function of their combination and the arguments
++   converted to its formals (integer promotions, and the identity up to
++   qualifiers and attributes for the pointer). *)
++let gcc_overflow_call name args loc =
++  let op = Option.get (gcc_overflow_op name) in
++  let operand i e =
++    let t = Cil.typeOf e in
++    match (Ast_types.C.unroll t).tnode with
++    | TInt _ | TEnum _ ->
++      begin match (Ast_types.C.unroll (Cil.integralPromotion t)).tnode with
++        | TInt k -> k
++        | _ -> assert false
++      end
++    | _ ->
++      Errorloc.abort_context
++        "argument %d in call to function '%s' does not have integral type \
++         (%a)" i name Cil_printer.pp_typ t
++  in
++  match args with
++  | [ a; b; r ] ->
++    let ka = operand 1 a in
++    let kb = operand 2 b in
++    let tr = Cil.typeOf r in
++    let not_int_ptr () =
++      Errorloc.abort_context
++        "argument 3 in call to function '%s' does not have pointer to \
++         integral type (%a)" name Cil_printer.pp_typ tr
++    in
++    let kr =
++      match (Ast_types.C.unroll tr).tnode with
++      | TPtr pt ->
++        begin match (Ast_types.C.unroll pt).tnode with
++          | TInt IBool ->
++            Errorloc.abort_context
++              "argument 3 in call to function '%s' has pointer to boolean \
++               type" name
++          | TEnum _ ->
++            Errorloc.abort_context
++              "argument 3 in call to function '%s' has pointer to \
++               enumerated type (%a)" name Cil_printer.pp_typ tr
++          | TInt _ when Ast_types.C.is_const pt ->
++            Errorloc.abort_context
++              "argument 3 in call to function '%s' has pointer to 'const' \
++               type ('%a')" name Cil_printer.pp_typ tr
++          | TInt _ when Ast_types.C.is_volatile pt ->
++            Errorloc.abort_context
++              "argument 3 in call to function '%s' has pointer to a \
++               volatile type (%a): not supported by Frama-C"
++              name Cil_printer.pp_typ tr
++          | TInt k -> k
++          | _ -> not_int_ptr ()
++        end
++      | _ -> not_int_ptr ()
++    in
++    let f = gcc_overflow_fun op ka kb kr loc in
++    f,
++    [ Cil.mkCast ~newt:(mk_tint ka) a; Cil.mkCast ~newt:(mk_tint kb) b;
++      Cil.mkCast ~newt:(mk_tptr (mk_tint kr)) r ]
++  | _ -> assert false (* the arity is checked at the call *)
++
+ let rec doSpecList loc ghost
+     (* This string will be part of the names for anonymous structs and enums *)
+     (suggestedAnonName: string)
+@@ -6599,7 +6942,40 @@ and doExp local_env
+           Errorloc.abort_context "ill-formed call to __builtin_choose_expr"
+       end
+     | Cabs.CALL(f, args, ghost_args) ->
++      (* GCC's __builtin_{add,sub,mul}_overflow, possibly parenthesised: the
++         callee is a placeholder `_Bool name()` (never in the environment
++         nor in the file), so that loopArgs elaborates the arguments once,
++         as for a function without a prototype; it then types the call by
++         them ([gcc_overflow_call]) and the callee becomes the function of
++         the combination, once the builtin special cases below are past (a
++         call in a constant names the builtin). *)
++      let gcc_overflow =
++        match (stripParen f).expr_node with
++        | Cabs.VARIABLE n when is_gcc_overflow_builtin n ->
++          let nargs = List.length args in
++          if nargs < 3 then
++            Errorloc.abort_context
++              "too few arguments to function '%s'" n;
++          if nargs > 3 then
++            Errorloc.abort_context
++              "too many arguments to function '%s'" n;
++          if ghost || ghost_args <> [] then
++            Errorloc.abort_context "%s cannot be called in ghost code" n;
++          (match Datatype.String.Hashtbl.find_opt env n with
++           | None -> ()
++           | Some (EnvVar vi, _) when gcc_overflow_accepted_decl vi -> ()
++           | Some (data, loc) -> gcc_overflow_binding_error n data loc);
++          Some (Cil.makeGlobalVar ~temp:false ~loc:f.expr_loc n
++                  (mk_tfun boolType None false))
++        | _ -> None
++      in
++      let gcc_overflow_chosen = ref None in
+       let (rf,sf, f', ft') =
++        match gcc_overflow with
++        | Some ph ->
++          ([], unspecified_chunk empty,
++           Cil.new_exp ~loc:f.expr_loc (Lval (Cil.var ph)), ph.vtype)
++        | None ->
+         match (stripParen f).expr_node with
+         (* Treat the VARIABLE case separate because we might be calling a
+          * function that does not have a prototype. In that case assume it
+@@ -6901,6 +7277,12 @@ and doExp local_env
+                promote_variadic_arguments res
+              end else
+                res
++           | None, Var f
++             when (match gcc_overflow with
++                   | Some ph -> ph == f | None -> false) ->
++             let fn, args = gcc_overflow_call f.vname args loc in
++             gcc_overflow_chosen := Some fn;
++             (chunk, args)
+            | None, Var f
+              when not isSpecialBuiltin ->
+              begin
+@@ -7325,6 +7707,8 @@ and doExp local_env
+         | _ -> ()
+       end;
+ 
++      (* GCC's overflow builtins: the function of the combination. *)
++      Option.iter (fun fn -> pf := Var fn) !gcc_overflow_chosen;
+       (* Now we must finish the call *)
+       if !piscall then begin
+         let addCall ?(is_real_var=true) calldest res t =
+@@ -8760,6 +9144,19 @@ and createGlobal loc ghost logic_spec
+       ~ghost ~kind:`GlobalDecl ~referenced:islibc ~isgenerated
+       vi_loc (t,s,al,b,attr_list) (n,ndt,a)
+   in
++  (* GCC's overflow builtins: this declaration's own type and storage (a
++     redeclaration is merged below, without a new binding), and its
++     contract. *)
++  if is_gcc_overflow_builtin n then begin
++    if not (gcc_overflow_accepted_decl vi) then
++      gcc_overflow_binding_error n (EnvVar vi) vi_loc;
++    if Option.is_some logic_spec then
++      Kernel.warning ~current:true ~once:true
++        "the contract of %s at %a is not used: Frama-C gives calls GCC's \
++         semantics" n Fileloc.pretty vi_loc
++  end
++  else if is_gcc_overflow_reserved n then
++    check_gcc_overflow_reserved vi (Option.map fst logic_spec) vi_loc;
+   (* Add the variable to the environment before doing the initializer
+    * because it might refer to the variable itself *)
+   if Ast_types.C.is_fun vi.vtype then begin
+@@ -9506,6 +9903,18 @@ and doDecl local_env (isglobal: bool) (def: Cabs.definition) : chunk =
+       Kernel.debug ~dkey:Kernel.dkey_typing_global
+         "Definition of %s at %a\n" n Fileloc.pretty idloc;
+       FuncLocs.add_loc ?spec loc1 endloc n;
++      (* GCC's overflow builtins: neither the generic names nor the
++         reserved ones can be defined. *)
++      if is_gcc_overflow_builtin n then
++        Errorloc.abort_context
++          "%s is declared at %a as something other than the builtin; \
++           remove the declaration" n Fileloc.pretty idloc;
++      if is_gcc_overflow_reserved n then begin
++        if gcc_overflow_decode n = None then
++          gcc_overflow_reserved_error n idloc;
++        Errorloc.abort_context
++          "%s is reserved by Frama-C and cannot be defined" n
++      end;
+       IH.clear callTempVars;
+ 
+       (* Make the fundec right away, and we'll populate it later. We

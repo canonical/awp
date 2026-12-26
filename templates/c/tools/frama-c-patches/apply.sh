@@ -5,7 +5,7 @@
 # Usage: [FRAMAC_SRC=../framac-src] ./apply.sh [--check | --verify [PATCH...]]
 #   --check  : apply them in order to a scratch copy of the files they touch,
 #              and leave the tree as it is. A patch that builds on an earlier
-#              one (0013 on 0008, 0015 on 0013) is checked on top of it, as
+#              one (0013 on 0008, 0015 on 0013, 0016 on 0015) is checked on top of it, as
 #              the real run applies it. Exit 1 if one would conflict.
 #   --verify : check that the tree holds every numbered patch: in a scratch
 #              copy, the PATCH arguments (patches applied after the numbered

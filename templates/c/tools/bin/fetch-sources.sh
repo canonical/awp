@@ -63,7 +63,7 @@ COQ=plugins/wp/share/coqwp/Cbits.v
 patch_tree() {
     local tree=$1 out
     rm -f "$tree/.awp-patches.sha256"
-    # 0001, 0002, 0008-0015; apply.sh exits 1 unless each is in the tree.
+    # 0001, 0002, 0008-0016; apply.sh exits 1 unless each is in the tree.
     out=$(FRAMAC_SRC=$tree "$P"/apply.sh) || { printf '%s\n' "$out"; return 1; }
     printf '%s\n' "$out" | grep -e "^==" -e applied
     git_apply "$tree" "$(pwd -P)/$C23"
