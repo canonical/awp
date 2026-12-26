@@ -3407,7 +3407,7 @@ esac
                                                 "theories/Contracts", "theories/Contracts.v", "theories/Oddities.v"))
         return proj / f"{self.D}-cc7/repro/depth-typed-{digests(nxt)[0][:12]}{'-systems' if con else ''}.txt"
 
-    def start(self, proj, fbin, *args, mode="", env=None, expect=0, typed=True):
+    def start(self, proj, fbin, *args, mode="", env=None, expect=0, typed=True, before_collect=None):
         if typed and args[:1] == ("model-auditor",) and "--systems" in args and \
                 (proj / f"{self.D}-formal.next").is_dir() and not self.typed_next_path(proj).exists():
             # The system auditor starts on a layer the typed reader passed
@@ -3426,6 +3426,8 @@ esac
         actor = r.stdout.strip()
         self.run_script(proj / "bin/cc-actor.sh", "status", actor, self.D, "--wait", "30", cwd=proj, env=e)
         seen = json.loads(last.read_text())
+        if before_collect:
+            before_collect(actor)
         c = self.run_script(proj / "bin/cc-actor.sh", "collect", actor, self.D, cwd=proj, env=e)
         self.collect_err = c.stderr
         self.assertEqual(c.returncode, 0, c.stderr)
@@ -3650,11 +3652,84 @@ esac
         r = self.lexer(proj)
         self.assertEqual((r.returncode, self.fails(r)), (0, []), r.stdout)
 
+    def legacy_record(self, proj):
+        """The launch record of a contract session started before start
+        recorded the layer it staged (no `layer-sha256:`): collect lays its
+        product whatever it did to the layer."""
+        def strip(actor):
+            rec = proj / f"{self.D}-cc7/repro/launch-{actor}.txt"
+            rec.write_text(re.sub(r"(?m)^layer-sha256: .*\n", "", rec.read_text()))
+        return strip
+
+    def test_contract_session_layer_change_is_refused(self):
+        """C-D0 before the fact (dqlite pilot 4): a contract session given an
+        audited system layer that changes it, here by adding the aggregator
+        `Toy/Contracts.lean` (a file of the system layer: only the directory
+        `Toy/Contracts/` is of the contract layer), or by editing a system,
+        is refused at collect: .next keeps the audited layer, the product is
+        kept aside and is no product, the record says which files, and the
+        next contract session starts on the same layer. Two refusals in a row
+        are a stall, and a third start is refused (`contract-refused`)."""
+        D = self.D
+        proj, fbin = self.depth_project("g5r")
+        a = self.layer(proj, "a", {})
+        with open(a / "Toy/System/Session.lean", "a") as f:
+            f.write("-- new layer\n")
+        self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {a}")
+        self.start(proj, fbin, "model-auditor", D, "--systems", mode="audit-pass")
+        nxt = proj / f"{D}-formal.next"
+        before = digests(nxt)
+        session = (nxt / "Toy/System/Session.lean").read_text()
+        stall = proj / f"{D}-cc7/repro/stall-model-author.txt"
+
+        def refused(name, extra, files):
+            full = self.contract_product(proj, name, extra)
+            author, _ = self.start(proj, fbin, "model-author", D, mode=f"copy-tree {full}")
+            rec = (proj / f"{D}-cc7/repro/launch-{author}.txt").read_text()
+            self.assertRegex(rec, r"(?m)^layer-sha256: " + before[1] + "$")
+            self.assertIn(f"refused: system-layer-changed {files}\n", rec)
+            self.assertIn("changed the system layer it was given", self.collect_err)
+            self.assertEqual(digests(nxt)[1], before[1], "the audited layer of .next is unchanged")
+            self.assertFalse((nxt / "Toy/Contracts.lean").exists())
+            aside = proj / f"{D}-formal.next.refused-{author}"
+            self.assertTrue(all((aside / f).is_file() for f in extra))
+            return author, aside
+
+        _, aside = refused("agg", {"Toy/Contracts.lean": "import Toy.Contracts.Session\nimport Toy.Contracts.Frame\n"},
+                           "Toy/Contracts.lean")
+        # The refused product is no product, even copied back by hand.
+        kept = nxt.with_name(nxt.name + ".kept")
+        os.replace(nxt, kept)
+        shutil.copytree(aside, nxt)
+        r, _ = self.start(proj, fbin, "model-auditor", D, expect=1)
+        self.assertIn("is not the product of a collected model author", r.stderr)
+        shutil.rmtree(nxt)
+        os.replace(kept, nxt)
+        # The contract session goes on on the audited layer, and its product is laid.
+        author, seen = self.start(proj, fbin, "model-author", D,
+                                  mode=f"copy-tree {self.contract_product(proj, 'ok')}")
+        self.assertIn("model/Toy/System/Session.lean", seen["files"])
+        self.assertNotIn("refused:", (proj / f"{D}-cc7/repro/launch-{author}.txt").read_text())
+        self.assertEqual(digests(nxt)[1], before[1])
+        self.assertTrue((nxt / "Toy/Contracts/Session.lean").is_file())
+        self.type_full(proj)
+        self.assertNotIn("C-D0", " ".join(l.split()[1] for l in self.fails(self.lexer(proj))))
+        # Two refusals in a row: a stall (count 2), then the cap.
+        refused("edit", {"Toy/System/Session.lean": session + "-- the outline says toy_close decrements\n"},
+                "Toy/System/Session.lean")
+        refused("edit2", {"Toy/System/Session.lean": session + "-- toy_close, again\n"},
+                "Toy/System/Session.lean")
+        self.assertIn("count: 2", stall.read_text())
+        r, _ = self.start(proj, fbin, "model-author", D, mode=f"copy-tree {self.contract_product(proj, 'x')}",
+                          expect=1)
+        self.assertIn("contract-refused: the last 2 contract sessions", r.stderr)
+
     def test_contract_session_changes_the_layer(self):
         """A contract session that changes the system layer (it read the
-        outline): no system auditor reads that layer, no contract session
-        continues on it, the lexer fails C-D0 alone; a system session lays
-        the layer again (review 2, finding 2)."""
+        outline) and that collect does not refuse (a record of a launcher
+        that kept no `layer-sha256:`): no system auditor reads that layer, no
+        contract session continues on it, the lexer fails C-D0 alone; a
+        system session lays the layer again (review 2, finding 2)."""
         D = self.D
         proj, fbin = self.depth_project("g5")
         a = self.layer(proj, "a", {})
@@ -3667,7 +3742,8 @@ esac
         full = self.contract_product(proj, "g5", {
             "Toy/System/Leak.lean": "import Cleanroom\n-- from the outline: toy_open writes n->opened\n",
             "Toy/System/Session.lean": session + "-- the outline says toy_close decrements opened\n"})
-        author, _ = self.start(proj, fbin, "model-author", D, mode=f"copy-tree {full}")
+        author, _ = self.start(proj, fbin, "model-author", D, mode=f"copy-tree {full}",
+                               before_collect=self.legacy_record(proj))
         self.type_full(proj)
         r = self.lexer(proj)
         self.assertEqual(sorted({l.split()[1] for l in self.fails(r)}), ["C-D0"], r.stdout)

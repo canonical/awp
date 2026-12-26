@@ -358,6 +358,14 @@ architecture of record has identified lines (`- C<n> — …`) builds the model 
 4. **Contract session**, once: `bin/cc-actor.sh start model-author PREFIX` (refused with
    `no-system-audit` before a system audit `PASS`), with the gates above and `bin/cc-lint.sh --depth
    PREFIX --model PREFIX-formal.next` (C-D0, C-D1, C-D9 are FAIL gates); a continue only for a FAIL.
+   A session whose launch record ends with `refused: system-layer-changed <paths>` changed the
+   audited system layer it was given: `collect` did not lay its product (`PREFIX-formal.next/` is
+   unchanged, the product is in `PREFIX-formal.next.refused-<actor>/` for reading). It is not a
+   product, so do not go on to step 5: start the contract session again (`start model-author
+   PREFIX`), on the same layer. Two refused sessions in a row are a stall of the role (the counter of
+   *A stalled model role*, same outcome `refused:system-layer-changed`), and the start after them
+   exits 1 `contract-refused`: raise the fork to the human (`cc-cycle.md`, *Holds and waits*), as
+   for `model-fallbacks-exhausted`; a rebuild (`--fresh --from=model`) lays a new layer.
 5. **Model auditor** (refused with `no-system-audit` on a layer no system auditor passed). When its
    body is `Auditor: FAIL` with a valid `layer <path> <id> <class>` line, `start model-author PREFIX
    --systems` is accepted once more, outside the progress test (`audit-route:` in its record), with
@@ -423,7 +431,9 @@ step 3 staying `OPEN`. Report the `model-input-keys:` line of `bin/cc-lint.sh --
 A system session whose product fails a gate (a FAIL line of the depth report or of its typed file)
 is continued with those lines within `CC_DEPTH_SESSIONS`; `start` refuses with `typed-file-missing`
 until `bin/cc-model-check.sh --depth PREFIX-formal.next --systems` has run. A contract session that
-changed the system layer is not continued (`no-system-audit`): a system session lays it again.
+changed the system layer is refused at `collect` (step 4) when its record names the layer it was
+given (`layer-sha256:`); one started by an older launcher, without that line, is laid, and is then not
+continued (`no-system-audit`): a system session lays it again.
 
 Worst case for one build: 1 + `CC_DEPTH_SESSIONS` system sessions, the system audit, one contract
 session, the auditor, plus the audit-failure continues. A system session that changes nothing leaves

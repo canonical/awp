@@ -72,7 +72,11 @@ and the `System` structure), it is a model of the depth format
 - the sections of `architecture.md` are modelled by the system layer:
   write no module per section, and add no module outside the contract
   layer (`Contracts/`, the oddities, the root file); a "one module per
-  section" or a "section whose module is absent" above does not apply;
+  section" or a "section whose module is absent" above does not apply.
+  A `<Root>/Contracts.lean` beside `<Root>/Contracts/` is a file of the
+  system layer: import the modules of `Contracts/` from the root file.
+  A product that changes, removes or adds a file of the system layer is
+  not used at all;
 - a finding of `audit-findings.txt` that names the system layer (a grade,
   a system, a proof of `PROPERTIES.tsv`) is not yours to fix: leave the
   layer as it is; the coordinator gives that finding to a system session;
