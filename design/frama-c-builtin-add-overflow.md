@@ -954,9 +954,7 @@ and with `-no-warn-signed-overflow`, and requires the same results (§8.6).
 
 ### 7.3 The kernel's dialect: `-fno-strict-overflow` (L38), `-funsigned-char`
 
-`design/learnings-from-apparmor.md` L38 (branch
-`design/learnings-from-apparmor` of `/home/fabrice/git/awp`, commit
-`8845acb`) notes that the kernel is built with `-fno-strict-overflow`,
+The AppArmor campaign's learnings (L38, not published) note that the kernel is built with `-fno-strict-overflow`,
 which makes signed overflow wrap, while WP checks ISO C. The overflow
 builtins are outside that question: GCC defines them for all values
 whatever the flags. The kernel uses them, through `check_*_overflow`,
