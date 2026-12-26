@@ -59,7 +59,7 @@ CC_COMMON_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl"]
 CC_C_SKILLS = ["model-acsl-monitoring", "model-acsl-sl"]
 # The scripts of the cc driver (10.3): common, then C layer.
 CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh", "cc-approve.sh", "rocq-guard.sh"]
-CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-pre-push.sh", "framac-identity.sh"]
+CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-insert.sh", "cc-pre-push.sh", "framac-identity.sh"]
 RUST_COMMANDS = ["time-loop"]
 RUST_LAYER_SKILLS = [
     "creusot", "creusot-launch", "creusot-monitoring", "creusot-sl",
@@ -6241,6 +6241,33 @@ class TestCcOverlayScripts(unittest.TestCase):
         (self.ov / "tcb.tsv").unlink()
         self.assertEqual(self.run_py("tcb-check.py").returncode, 2)
 
+    def test_insertion_files(self):
+        """Both scripts read the text of each block of an insertion file
+        (design/preprocessed-overlay.md §3.5), with the line numbers of the
+        file; a unit may have an insertion file and no overlay copy."""
+        ins = self.ov / "insertions/src/fill.c.ins"
+        ins.parent.mkdir(parents=True)
+        block = ("@@ insert function=fill anchor=1/1 macro=FILL\nfor (unsigned __i = 0; __i < (n)\n@@ text\n"
+                 "/*@ // model: Toy.clamp_le\n    loop invariant __i <= n;\n    // tcb: S-EXT\n"
+                 "    loop assigns __i; */\n@@ end\n")
+        ins.write_text(block)
+        with open(self.ov / "catalogue.tsv", "a") as f:
+            f.write("T2\tToy.clamp_le\tToy/Contracts.lean\tthm\tK1\tsrc/fill.c\tOPEN\t-\t-\t-\n")
+        r = self.run_py("tcb-check.py")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(", 2 files", r.stdout)
+        r = self.run_py("phi-canary.py", "check", "src/fill.c")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("PASS src/fill.c (1 model:, 1 tcb: comments)", r.stdout)
+        ins.write_text(block.replace("// tcb: S-EXT", "// tcb: S-GONE")
+                       + block.replace("/*@ // model: Toy.clamp_le\n", "/*@ ").replace("FILL", "FILL2"))
+        r = self.run_py("tcb-check.py")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertRegex(r.stdout, r"T3 toy-analysis-acsl/insertions/src/fill\.c\.ins:6: tcb: S-GONE")
+        r = self.run_py("phi-canary.py", "check", "src/fill.c")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("P3 toy-analysis-acsl/insertions/src/fill.c.ins:6", r.stdout)
+
     def test_phi_check_and_score(self):
         r = self.run_py("phi-canary.py", "check", "src/clamp.c")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -6531,6 +6558,714 @@ class TestCcBaseline(CcScripts):
         r = self.run_script(self.SCRIPT, "sub", cwd=root)
         self.assertEqual(r.returncode, 1)
         self.assertIn("the baseline records", r.stderr)
+
+
+class TestCcInsert(CcScripts):
+    """T20 (design/preprocessed-overlay.md §6): the insertion file, bin/cc-insert.sh,
+    the gate's insertion check and C-V18, on a project laid in a temporary
+    directory with a stand-in frama-c (tests/fixtures/cc-insert/frama-c), so
+    no compiler is needed."""
+
+    BIN = ["c/tools/bin/cc-insert.sh", "c/tools/bin/cc-run-options.txt", "c/tools/bin/framac-provers.sh",
+           "c/tools/bin/cc-baseline-verify.sh", "common/tools/bin/cc-lint.sh"]
+    STANDIN = REPO / "tests/fixtures/cc-insert/frama-c"
+    LOAD = ("#define FILL(dst, n, expr) do {                  \\\n"
+            "\tfor (unsigned __i = 0; __i < (n); __i++) \\\n"
+            "\t\t(dst)[__i] = (expr);             \\\n"
+            "} while (0)\n\n"
+            "int load(struct tab *t, const struct hdr *h)\n{\n"
+            "\tFILL(t->lo, h->n_lo, decode16(h, __i));\n"
+            "\tFILL(t->hi, h->n_hi, decode32(h, __i));\n"
+            "\treturn 0;\n}\n")
+    LO = ("@@ insert function=load anchor=1/1 macro=FILL\n"
+          "for (unsigned __i = 0; __i < (h->n_lo)\n@@ text\n"
+          "/*@ loop invariant 0 <= __i <= h->n_lo;\n"
+          "    loop assigns __i, t->lo[0 .. h->n_lo - 1];\n"
+          "    loop variant h->n_lo - __i; */\n@@ end\n")
+    HI = ("@@ insert function=load anchor=1/1 macro=FILL\n"
+          "for (unsigned __i = 0; __i < (h->n_hi)\n@@ text\n"
+          "/*@ loop invariant 0 <= __i <= h->n_hi; */\n@@ end\n")
+    CAT = "id\ttheorem\tmodule\tgrade\tkind\tunit\tstatus\ttcb\tphi\tevidence\n"
+    VER = "unit\tSA#\tfunction\tverdict\tgoals\tnotes\n"
+
+    def project(self, name="p", src=None, ins=None, args='["-machdep=gcc_x86_64"]', unit="load.c"):
+        root = self.tmp / name
+        for d in ("bin", "fc", "src/include", "p-cc7/repro", "p-acsl/logs"):
+            (root / d).mkdir(parents=True, exist_ok=True)
+        for b in self.BIN:
+            shutil.copy2(TEMPLATES / b, root / "bin")
+        shutil.copy2(self.STANDIN, root / "fc/frama-c")
+        (root / "fc/gcc").write_text("#!/bin/sh\nexit 0\n")
+        (root / "fc/gcc").chmod(0o755)
+        (root / f"src/{unit}").write_text(self.LOAD if src is None else src)
+        (root / "src/include/config.h").write_text("#define CONFIG_X 1\n")
+        self.pin(root)
+        (root / "p-cc7/toe.json").write_text(json.dumps({
+            "source_dir": "src", "overlay_dir": "p-acsl",
+            "baseline": {"kind": "sha256", "anchor": "p-cc7/repro/baseline.sha256", "files": 2}}))
+        if args is not None:
+            (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\n{unit}\t{args}\n")
+        if ins is not False:
+            (root / "p-acsl/insertions").mkdir(exist_ok=True)
+            (root / f"p-acsl/insertions/{unit}.ins").write_text(self.LO + "\n" + self.HI if ins is None else ins)
+        (root / "p-acsl/catalogue.tsv").write_text(
+            self.CAT + f"T1\tToy.t\tToy.lean\tthm\tK1\t{unit}\tPROVEN\t-\tCHECKED\tp-acsl/logs/T1.log\n")
+        (root / "p-acsl/tcb.tsv").write_text("id\tkind\tstatement\twhere_used\treducibility\n"
+                                             "S1\tother\ta stated fact\t-\tHARD\n")
+        (root / "p-acsl/verdicts.tsv").write_text(self.VER + f"{unit}\tT1\tload\tVERIFIED\t1/1\t-\n")
+        return root
+
+    def pin(self, root):
+        lines = []
+        for p in sorted((root / "src").rglob("*")):
+            if p.is_file() and not p.is_symlink() and ".git" not in p.relative_to(root / "src").parts:
+                lines.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root / 'src')}\n")
+        (root / "p-cc7/repro/baseline.sha256").write_text("".join(lines))
+
+    def env(self, root, **kw):
+        e = {"FRAMA_C": str(root / "fc/frama-c")}
+        e.update(kw)
+        return e
+
+    def ins(self, root, *args, **kw):
+        return self.run_script(root / "bin/cc-insert.sh", *args, cwd=root, env=self.env(root, **kw))
+
+    def gate(self, root, *args, **kw):
+        return self.run_script(root / "bin/cc-baseline-verify.sh", *args, cwd=root, env=self.env(root, **kw))
+
+    def lint(self, root, *args):
+        r = self.run_script(root / "bin/cc-lint.sh", "--overlay", "p-acsl", *args, cwd=root, env=self.env(root))
+        return r, [l for l in r.stdout.splitlines() if re.match(r"(FAIL|WARN) C-V18 ", l)]
+
+    def run_unit(self, root, *opts, log="p-acsl/logs/T1.log", unit="load.c", keep=False, **kw):
+        extra = ["--keep"] if keep else []
+        return self.ins(root, "run", "p", unit, "--log", log, *extra, "--", *opts, **kw)
+
+    def calls(self, root):
+        p = root / "fc/calls.jsonl"
+        return [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
+
+    def kept(self, r):
+        m = re.search(r"kept (\S+)", r.stderr)
+        self.assertTrue(m, r.stderr)
+        self.addCleanup(shutil.rmtree, m.group(1), True)
+        return Path(m.group(1))
+
+    # --- 1, 11: the example of §1.1 and the pass lines
+
+    def test_1_the_example(self):
+        root = self.project()
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "baseline: PASS sha256 p-cc7/repro/baseline.sha256 files 2; overlay: no patches; "
+                                   "2 insertions add ACSL only\n")
+        r = self.run_unit(root, "-wp", "-wp-rte", "-wp-fct=load")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        log = (root / "p-acsl/logs/T1.log").read_text()
+        cu, io, run = log.splitlines()[:3]
+        self.assertRegex(cu, r"^cc-unit: unit=load\.c root=\S+ view=\S+/view src-sha256=[0-9a-f]{64} "
+                             r"frama-c=\S+/fc/frama-c:[0-9a-f]{64} gcc=\S+/fc/gcc:[0-9a-f]{64}$")
+        self.assertRegex(io, r"^i-overlay: unit=load\.c ins-sha256=[0-9a-f]{64} insertions=2 q-canon=[0-9a-f]{64} "
+                             r"r-canon=([0-9a-f]{64}) r=\S+/r/load\.i$")
+        self.assertEqual(re.search(r"src-sha256=(\S+)", cu).group(1), re.search(r"r-canon=(\S+)", io).group(1))
+        argv = json.loads(run[len("frama-c-run: "):])
+        rt = str(root.resolve())
+        self.assertEqual(argv[1:], ["-machdep=gcc_x86_64", "-wp", "-wp-rte", "-wp-fct=load", "-wp-cache=none",
+                                    f"-wp-report-json={rt}/p-acsl/logs/T1.wp.json", "-print",
+                                    f"-ocode={rt}/p-acsl/logs/T1.log.print.c", re.search(r"r=(\S+)", io).group(1)])
+        self.assertIn("[wp] Proved goals:", log)
+        for f in ("T1.log.print.c", "T1.log.ins.c", "T1.wp.json"):
+            self.assertTrue((root / "p-acsl/logs" / f).is_file(), f)
+        insc = (root / "p-acsl/logs/T1.log.ins.c").read_text()
+        self.assertTrue(insc.startswith("// function load\nint load("), insc)
+        self.assertIn("/*@ loop invariant 0 <= __i <= h->n_hi; */ for (unsigned __i", insc)
+        self.assertNotRegex(insc, r"(?m)^\s*#")
+        # The view and R are gone; C-V18 has no line.
+        self.assertFalse(Path(re.search(r"view=(\S+)", cu).group(1)).exists())
+        self.assertEqual(self.lint(root)[1], [])
+        # A `*` block: one macro expanded twice with the same bound.
+        src = self.LOAD.replace("h->n_hi", "h->n_lo")
+        star = ("@@ insert function=load anchor=*/2 macro=FILL\nfor (unsigned __i = 0; __i < (h->n_lo)\n@@ text\n"
+                "/*@ loop invariant 0 <= __i <= h->n_lo; */\n@@ end\n")
+        root = self.project("star", src=src, ins=star)
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.endswith("; overlay: no patches; 2 insertions add ACSL only\n"), r.stdout)
+
+    def test_11_pass_lines(self):
+        root = self.project(ins=self.HI)
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.endswith("; overlay: no patches; 1 insertion add ACSL only\n"), r.stdout)
+        pdir = root / "p-acsl/patches"
+        pdir.mkdir()
+        (pdir / "0001.patch").write_text("--- a/load.c\n+++ b/load.c\n@@ -10,2 +10,3 @@\n"
+                                         " \tFILL(t->hi, h->n_hi, decode32(h, __i));\n+\t//@ assert \\true;\n"
+                                         " \treturn 0;\n")
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.endswith("; overlay: 1 patch add ACSL only; 1 insertion add ACSL only\n"), r.stdout)
+        # Without insertions/ and without pp-args.tsv: the lines of before.
+        shutil.rmtree(root / "p-acsl/insertions")
+        (root / "p-acsl/pp-args.tsv").unlink()
+        r = self.gate(root, "p")
+        self.assertRegex(r.stdout, r"\Abaseline: PASS sha256 \S+ files 2; overlay: 1 patch add ACSL only\n\Z")
+
+    # --- 2 to 5: the rules of an insertion
+
+    def refused(self, root, needle):
+        r = self.ins(root, "digest", "p", "load.c")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(needle, r.stderr)
+        return r
+
+    def block(self, anchor, text="/*@ assert \\true; */", head="function=load anchor=1/1 macro=FILL"):
+        return f"@@ insert {head}\n{anchor}\n@@ text\n{text}\n@@ end\n"
+
+    def test_2_I1(self):
+        for text in ("/*@ assert x; */ y = 0; /*@ assert z; */", "/* assert x; */", "//@ assert x;",
+                     "/*@ lemma l: \\true; */"):
+            with self.subTest(text=text):
+                root = self.project(f"i1-{abs(hash(text))}", ins=self.block("h->n_lo", text))
+                self.refused(root, "load.c.ins:")
+
+    def test_3_I3_strings(self):
+        src = ('void f(int x)\n{\n\tputs("x = 1;");\n\tx = 1;\n}\n')
+        for n, ok in ((2, False), (1, True)):
+            with self.subTest(n=n):
+                ins = self.block("x = 1;", head=f"function=f anchor=1/{n} macro=M")
+                root = self.project(f"i3-{n}", src="#define M 1\n" + src, ins=ins)
+                r = self.ins(root, "digest", "p", "load.c")
+                self.assertEqual(r.returncode, 0 if ok else 1, r.stderr)
+                if ok:
+                    r = self.run_unit(root, keep=True)
+                    rtext = (self.kept(r) / "r/load.i").read_text()
+                    self.assertIn('puts("x = 1;");\n\t/*@ assert \\true; */ x = 1;', rtext)
+
+    def test_4_I3_tokens(self):
+        src = ("#define M 1\nvoid f(int i, int n, int mini, int nn, int a, int b)\n{\n"
+               "\tif (mini < n) a = 0;\n\tif (i < nn) a = 1;\n#pragma i < n\n\ta = a+++b;\n"
+               "\tif (__i < (h->n_lo)) a = 2;\n}\n")
+        cases = [("i < n", 0), ("++b", 0), ("__i<(h->n_lo)", 1), ("a+++b", 1), ("a ++ + b", 1)]
+        for anchor, count in cases:
+            with self.subTest(anchor=anchor):
+                ins = self.block(anchor, head=f"function=f anchor=1/{count or 1} macro=M")
+                root = self.project(f"i4-{abs(hash(anchor))}", src=src, ins=ins)
+                r = self.ins(root, "digest", "p", "load.c")
+                if count:
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                else:
+                    self.assertEqual(r.returncode, 1, r.stdout)
+                    self.assertIn("occurs 0 times", r.stderr)
+
+    def test_5_I4(self):
+        root = self.project(ins=self.LO.replace("anchor=1/1", "anchor=1/2"))
+        self.refused(root, "occurs 1 times")
+        other = self.LOAD + "int load2(struct tab *t, const struct hdr *h)\n{\n\tFILL(t->lo, h->n_lo, 0);\n\treturn 0;\n}\n"
+        root = self.project("other", src=other, ins=self.LO)
+        self.assertEqual(self.ins(root, "digest", "p", "load.c").returncode, 0)
+        twice = self.LOAD + "#if 0\n#endif\nint load(struct tab *t, const struct hdr *h)\n{\n\treturn 1;\n}\n"
+        root = self.project("twice", src=twice, ins=self.LO)
+        self.refused(root, "definitions of load, not one")
+        attr = self.LOAD.replace("int load(struct tab *t, const struct hdr *h)\n{",
+                                 "int load(struct tab *t, const struct hdr *h) __attribute__((noinline))\n{")
+        root = self.project("attr", src=attr, ins=self.LO)
+        self.assertEqual(self.ins(root, "digest", "p", "load.c").returncode, 0)
+
+    # --- 6, 13: the checker
+
+    def test_6_and_13_checker(self):
+        root = self.project()
+        r = self.run_unit(root, keep=True)
+        work = self.kept(r)
+        rpath = work / "r/load.i"
+        good = rpath.read_text()
+        # R holds the marker of the multi-line annotation: the anchor's line
+        # and file, no flag 1 or 2.
+        self.assertRegex(good, r'loop variant h->n_lo - __i; \*/\n# 8 "\S+/view/load\.c"\nfor \(unsigned')
+        r = self.ins(root, "check", "p", "load.c", rpath)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("check: PASS load.c", r.stdout)
+        bad = root / "bad.i"
+        for name, text in (
+                ("one byte", good.replace("return 0;", "return 1;")),
+                ("two spaces", good.replace("h->n_hi; */ ", "h->n_hi; */  ")),
+                ("marker line", re.sub(r'\n# 8 "', '\n# 9 "', good)),
+                ("swapped", good.replace("/*@ loop invariant 0 <= __i <= h->n_hi; */ ", "")
+                 .replace("do { /*@ loop invariant 0 <= __i <= h->n_lo;",
+                          "do { /*@ loop invariant 0 <= __i <= h->n_hi; */ /*@ loop invariant 0 <= __i <= h->n_lo;"))):
+            with self.subTest(name):
+                bad.write_text(text)
+                r = self.ins(root, "check", "p", "load.c", bad)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("I5:", r.stderr)
+                if name == "one byte":
+                    self.assertRegex(r.stderr, r"at byte \d+ of Q, byte \d+ of R")
+
+    # --- 7, 8: the gate
+
+    def test_7_files_under_insertions(self):
+        root = self.project()
+        (root / "p-acsl/insertions/README").write_text("notes\n")
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("insertions/README", r.stderr)
+        (root / "p-acsl/insertions/README").unlink()
+        (root / "p-acsl/insertions/x.c.ins").symlink_to(root / "p-acsl/insertions/load.c.ins")
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("a symbolic link", r.stderr)
+
+    def test_8_no_context(self):
+        root = self.project()
+        r = self.gate(root, "p", FRAMA_C="/nonexistent/frama-c")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("overlay: 1 insertion file NOT REBUILT (no preprocessing context)", r.stderr)
+        r = self.gate(root, "--no-rebuild", "p", FRAMA_C="/nonexistent/frama-c")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [
+            "overlay: 1 insertion file NOT REBUILT (no preprocessing context)",
+            "baseline: PASS sha256 p-cc7/repro/baseline.sha256 files 2; overlay: no patches; 2 insertions unchecked"])
+        for args in (["--no-rebuild"], ["--no-rebuild", "p", "q"]):
+            self.assertEqual(self.gate(root, *args).returncode, 2)
+
+    # --- 9: the record and the options
+
+    def test_9_records_of_an_insertion_unit(self):
+        root = self.project()
+        log = root / "p-acsl/logs/T1.log"
+        log.write_text("frama-c: 1/1 goals proved\n")
+        r, lines = self.lint(root)
+        self.assertEqual(lines, ["FAIL C-V18 catalogue T1: p-acsl/logs/T1.log: no run record (no frama-c-run: line; "
+                                 "the run did not go through bin/cc-insert.sh run)"])
+        log.unlink()
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        good = log.read_text()
+        self.assertEqual(self.lint(root)[1], [])
+        # No i-overlay: line.
+        log.write_text("\n".join(l for l in good.splitlines() if not l.startswith("i-overlay:")) + "\n")
+        self.assertIn("no i-overlay: line", " ".join(self.lint(root)[1]))
+        # One character of an annotation changed, same count.
+        log.write_text(good)
+        ins = root / "p-acsl/insertions/load.c.ins"
+        itext = ins.read_text()
+        ins.write_text(itext.replace("<= h->n_hi;", "<  h->n_hi;"))
+        self.assertIn("insertion file changed after the proof", " ".join(self.lint(root)[1]))
+        ins.write_text(itext)
+        # A frama-c-run: line that is not a JSON array of strings; a second .c element.
+        for bad, needle in (("frama-c-run: [1, 2]", "not one JSON array of strings"),
+                            ("frama-c-run: not json", "not one JSON array of strings")):
+            log.write_text(good.replace(good.splitlines()[2], bad))
+            self.assertIn(needle, " ".join(self.lint(root)[1]))
+        run = good.splitlines()[2]
+        argv = json.loads(run[13:])
+        log.write_text(good.replace(run, "frama-c-run: " + json.dumps(argv[:-1] + ["/x/other.c", argv[-1]])))
+        self.assertIn("is not an option", " ".join(self.lint(root)[1]))
+        # A record whose elements after the program do not begin with the row.
+        log.write_text(good.replace(run, "frama-c-run: " + json.dumps([argv[0]] + argv[2:])))
+        self.assertIn("do not begin with the row", " ".join(self.lint(root)[1]))
+        # -wp without -wp-rte.
+        log.write_text(good.replace('"-wp-rte", ', ""))
+        self.assertIn("-wp without -wp-rte", " ".join(self.lint(root)[1]))
+        # `run` with -wp on a log that already holds a record with -wp.
+        log.write_text(good)
+        r = self.run_unit(root, "-wp", "-wp-rte")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("already holds a record that runs WP", r.stderr)
+        # Two records, one without WP: accepted.
+        self.assertEqual(self.run_unit(root, "-verbose=1").returncode, 0)
+        self.assertEqual(log.read_text().count("frama-c-run: "), 2)
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_9_records_of_a_plain_unit(self):
+        root = self.project(ins=False)
+        log = root / "p-acsl/logs/T1.log"
+        log.write_text("frama-c: 1/1 goals proved\n")
+        r, lines = self.lint(root)
+        self.assertEqual([l.split(" ")[0] for l in lines], ["WARN"])
+        r2 = self.run_script(root / "bin/cc-lint.sh", "--overlay", "p-acsl", "--model", "nowhere", "--callees",
+                             cwd=root, env=self.env(root))
+        self.assertRegex(r2.stdout, r"(?m)^FAIL C-V18 catalogue T1: \S+: no run record")
+        log.unlink()
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0, )
+        good = log.read_text()
+        self.assertNotIn("i-overlay:", good)
+        self.assertEqual(self.lint(root)[1], [])
+        run = good.splitlines()[1]
+        argv = json.loads(run[13:])
+        self.assertTrue(argv[-1].endswith("/view/load.c"), argv)
+        for src, needle in ((argv[-1][:-2] + ".i", "neither"), ("/elsewhere/x.c", "neither")):
+            log.write_text(good.replace(run, "frama-c-run: " + json.dumps(argv[:-1] + [src])))
+            self.assertIn(needle, " ".join(self.lint(root)[1]))
+        log.write_text(good.replace(run, "i-overlay: unit=load.c r=x\n" + run))
+        self.assertIn("names load.c, which has no insertion file", " ".join(self.lint(root)[1]))
+
+    OPTS_REFUSED = ["stubs.txt", "-cpp-extra-args-per-file=a.c:-DX", "-load-script=x.ml", "-wp-driver=/tmp/d.driver",
+                    "-wp-model=Typed+cast", "-wp-unalias-vars=x", "-rte-no-mem", "-rte-select=f",
+                    "-no-warn-left-shift-negative", "-wp-no-rte", "-kernel-warn-key=annot-error=active",
+                    "-wp-warn-key=pedantic=inactive", "-wp-cache=offline", "-wp-why3-detect", "-wp-timeoutx=1",
+                    "-main=f", "-wp-session=/elsewhere", "-wp-prover=coq", "-wp-prover=alt-ergo,script",
+                    "-wp-check-memory-model", "-wp-prover=nosuch", "-cpp-extra-args=-DX", "-wp-model", "-print",
+                    "-ocode=x.c"]
+    OPTS_ACCEPTED = ["-wp-fct=f", "-no-asm-contracts", "-wp-model=bytes", "-no-warn-signed-overflow",
+                     "-kernel-warn-key=typing:implicit-function-declaration=error", "-wp-timeout=10", "-lib-entry",
+                     "-wp-no-init-const", "-wp-memlimit=4000", "-wp-session=p-acsl/sessions", "-wp-prover=alt-ergo,z3"]
+
+    def test_9_analysis_options(self):
+        root = self.project(ins=False)
+        for opt in self.OPTS_REFUSED:
+            with self.subTest(refused=opt):
+                r = self.run_unit(root, "-wp", "-wp-rte", opt, log=f"p-acsl/logs/r{abs(hash(opt))}.log")
+                self.assertEqual(r.returncode, 1, opt + r.stderr)
+                self.assertFalse((root / f"p-acsl/logs/r{abs(hash(opt))}.log").exists(), opt)
+        self.assertEqual(self.calls(root), [], "no refused run started frama-c")
+        for opt in self.OPTS_ACCEPTED:
+            with self.subTest(accepted=opt):
+                log = f"p-acsl/logs/a{abs(hash(opt))}.log"
+                r = self.run_unit(root, "-wp", "-wp-rte", opt, log=log)
+                self.assertEqual(r.returncode, 0, opt + r.stderr)
+                (root / "p-acsl/catalogue.tsv").write_text(
+                    self.CAT + f"T1\tToy.t\tToy.lean\tthm\tK1\tload.c\tPROVEN\t-\tCHECKED\t{log}\n")
+                self.assertEqual(self.lint(root)[1], [], opt)
+        # The session is written absolute; the record is refused by C-V18
+        # with each refused element put back in place of an accepted one.
+        session = (root / f"p-acsl/logs/a{abs(hash('-wp-session=p-acsl/sessions'))}.log").read_text()
+        self.assertIn(f'"-wp-session={root.resolve()}/p-acsl/sessions"', session)
+        text = (root / log).read_text()
+        for opt in self.OPTS_REFUSED[:22]:
+            with self.subTest(lint=opt):
+                (root / log).write_text(text.replace('"-wp-prover=alt-ergo,z3"', json.dumps(opt)))
+                self.assertTrue(self.lint(root)[1], opt)
+        (root / log).write_text(text.replace('"-wp-prover=alt-ergo,z3"', f'"-wp-session={root.resolve()}/elsewhere"'))
+        self.assertTrue(self.lint(root)[1])
+
+    def test_9_environment(self):
+        root = self.project(ins=False)
+        hostile = {"FRAMAC_WP_CACHE": "offline", "FRAMAC_DEVONLY_OPTIONS_PRE": "-wp-no-rte", "WHY3CONFIG": "/tmp/w",
+                   "CPP": "/tmp/cpp", "CPATH": "/tmp/inc", "GCC_EXEC_PREFIX": "/tmp/g", "HEAVY_SLOT": "3"}
+        r = self.run_unit(root, "-wp", "-wp-rte", **hostile)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = self.calls(root)
+        self.assertEqual(len(calls), 1)
+        for c in calls:
+            self.assertEqual(sorted(c["env"]), ["HEAVY_SLOT", "HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "TMPDIR",
+                                                "USER"])
+            self.assertEqual(c["env"]["PATH"], f"{root.resolve()}/fc:/usr/local/bin:/usr/bin:/bin")
+            self.assertIn("-wp-cache=none", c["argv"])
+            # A fresh, empty working directory, gone after the call.
+            self.assertEqual(c["cwd_list"], [])
+            self.assertFalse(os.path.exists(c["cwd"]))
+        cu = (root / "p-acsl/logs/T1.log").read_text().splitlines()[0]
+        self.assertIn(f"frama-c={root.resolve()}/fc/frama-c:{hashlib.sha256((root / 'fc/frama-c').read_bytes()).hexdigest()}", cu)
+        self.assertIn(f"gcc={root.resolve()}/fc/gcc:", cu)
+
+    def test_9_working_directory_header(self):
+        # A stdlib.h in the project root is not seen: the call starts in an
+        # empty directory, so the built-in -I. names nothing.
+        root = self.project()
+        (root / "stdlib.h").write_text("/*@ ensures \\false; */ int abs(int);\n")
+        self.assertEqual(self.run_unit(root).returncode, 0)
+        for c in self.calls(root):
+            self.assertNotEqual(c["cwd"], str(root.resolve()))
+            self.assertEqual(c["cwd_list"], [])
+
+    CPP_REFUSED = ["@flags.rsp", "-Wp,-include,x.h", "-wrapper ./w.sh,--", "-B/tmp/b", "-fplugin=/tmp/p.so",
+                   "-Xclang -include -Xclang /tmp/x.h", "--sysroot=/tmp/r", "-iprefix /tmp/", "-I=/inc", "-I-", "-m64",
+                   "-std=c11x", "-Iinc", "-I.", "-include x.h", "-DX $(cat ${SRC}/o)", "-DX `id`", "-DX $EXTRA",
+                   "-DX ; true", "-DX | sed s/a/b/", '-DX="a"', "-DX=\"'$(id)'\"", "-DX='a", '-DX="a', "-DX=\u00e9",
+                   "-include /tmp/x.h", "-include ${SRC}/../x.h", "-DX=1,-include,/tmp/x.h"]
+    CPP_ACCEPTED = ["-DX=1 -UY -I${SRC}/include -isystem /usr/include -std=gnu11 -nostdinc",
+                    "-DNAME='\"a b\"'", "-D'F(x)=x'", "-include ${SRC}/include/config.h",
+                    "-include ${ROOT}/p-acsl/frame/x.h"]
+
+    def test_9_cpp_extra_args(self):
+        root = self.project(ins=False)
+        (root / "p-acsl/frame").mkdir()
+        (root / "p-acsl/frame/x.h").write_text("/*@ predicate ok = \\true; */\n")
+        for value in self.CPP_REFUSED + ["CMD"] + self.CPP_ACCEPTED:
+            args = (json.dumps(["-cpp-command=gcc -E"]) if value == "CMD"
+                    else json.dumps([f"-cpp-extra-args={value}"]))
+            with self.subTest(value=value):
+                (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{args}\n")
+                ok = value in self.CPP_ACCEPTED
+                g = self.gate(root, "p")
+                self.assertEqual(g.returncode, 0 if ok else 1, value + g.stdout + g.stderr)
+                r = self.run_unit(root, log=f"p-acsl/logs/c{abs(hash(value))}.log")
+                self.assertEqual(r.returncode, 0 if ok else 1, value + r.stderr)
+        # C-V18 reads the row of today against the record.
+        good = json.dumps(["-cpp-extra-args=-I${SRC}/include"])
+        (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{good}\n")
+        self.assertEqual(self.run_unit(root).returncode, 0)
+        self.assertEqual(self.lint(root)[1], [])
+        text = (root / "p-acsl/logs/T1.log").read_text()
+        self.assertRegex(text, r'"-cpp-extra-args=-I\S+/view/include"')
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-I${SRC}/other"]) + "\n")
+        self.assertIn("do not begin with the row", " ".join(self.lint(root)[1]))
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-I${SRC}/include -DX $(id)"]) + "\n")
+        self.assertTrue(self.lint(root)[1])
+
+    def test_9_rows_and_infos(self):
+        root = self.project(ins=False)
+        for args, ok in ((["-no-frama-c-stdlib", "-cpp-extra-args=-DX"], False),
+                         (["-no-frama-c-stdlib", "-cpp-extra-args=-undef -DX -D__x86_64__"], True),
+                         (["-machdep=gcc_x86_64"], True), (["-machdep=${ROOT}/p-acsl/machdep/m.yaml"], True),
+                         (["-machdep=m.yaml"], False), (["-json-compilation-database=/x"], False),
+                         (["-cpp-extra-args=-I/opt/build/include"], True)):
+            with self.subTest(args=args):
+                (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{json.dumps(args)}\n")
+                g = self.gate(root, "--no-rebuild", "p")
+                self.assertEqual(g.returncode, 0 if ok else 1, g.stdout + g.stderr)
+                if ok and args[0] == "-no-frama-c-stdlib":
+                    self.assertIn("INFO pp-args: -no-frama-c-stdlib load.c (2 -D, nostdinc no)", g.stdout)
+                if ok and "/opt/build" in args[0]:
+                    self.assertIn("INFO pp-args: include path /opt/build/include (1 unit)", g.stdout)
+
+    def test_9_portable_record(self):
+        root = self.project(ins=False, args=json.dumps(["-machdep=${ROOT}/p-acsl/machdep/m.yaml"]))
+        (root / "p-acsl/machdep").mkdir()
+        (root / "p-acsl/machdep/m.yaml").write_text("machdep: x\n")
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte", "-wp-session=p-acsl/sessions").returncode, 0)
+        self.assertEqual(self.lint(root)[1], [])
+        other = self.tmp / "copied"
+        shutil.copytree(root, other, symlinks=True)
+        r = self.run_script(other / "bin/cc-lint.sh", "--overlay", "p-acsl", cwd=other, env=self.env(other))
+        self.assertEqual([l for l in r.stdout.splitlines() if "C-V18" in l], [])
+        # A root whose name holds a space: refused, named.
+        spaced = self.tmp / "with space"
+        shutil.copytree(root, spaced, symlinks=True)
+        r = self.run_script(spaced / "bin/cc-insert.sh", "lint", "p", cwd=spaced, env=self.env(spaced))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("with space", r.stderr)
+
+    def test_9_loads_and_pins(self):
+        root = self.project(ins=False)
+        optin = TEMPLATES / "c/tools/frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin"
+        dest = root / "frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin"
+        shutil.copytree(optin, dest)
+        lib = f"-wp-library={dest}/wp-library"
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte", lib).returncode, 0)
+        text = (root / "p-acsl/logs/T1.log").read_text()
+        self.assertRegex(text, r"(?m)^cc-load: frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin/wp-library "
+                               r"sha256=[0-9a-f]{64}$")
+        self.assertEqual(self.lint(root)[1], [])
+        (root / "p-acsl/logs/T1.log").write_text(re.sub(r"(?m)^cc-load: .*\n", "", text))
+        self.assertIn("no cc-load:", " ".join(self.lint(root)[1]))
+        # An edited copy cannot bank.
+        mlw = dest / "wp-library/frama_c_wp/cbits_shift.mlw"
+        mlw.write_text(mlw.read_text() + "(* edited *)\n")
+        r = self.run_unit(root, "-wp", "-wp-rte", lib, log="p-acsl/logs/T2.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("an edited copy cannot bank", r.stderr)
+        # The opt-in header force-included; edited, refused.
+        args = json.dumps([f"-cpp-extra-args=-include ${{ROOT}}/{dest.relative_to(root)}/shift_optin.h"])
+        (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{args}\n")
+        self.assertEqual(self.run_unit(root, log="p-acsl/logs/T3.log").returncode, 0)
+        h = dest / "shift_optin.h"
+        h.write_text(h.read_text() + "//@ lemma evil: \\false;\n")
+        r = self.run_unit(root, log="p-acsl/logs/T4.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("shift_optin.h has the sha256", r.stderr)
+        # A generated header of source_dir that the baseline does not list:
+        # refused; accepted once pinned with its sha256; refused with another.
+        gen = root / "src/gen/config.h"
+        gen.parent.mkdir()
+        gen.write_text("#define CONFIG_Y 1\n")
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-include ${SRC}/gen/config.h"]) + "\n")
+        r = self.run_unit(root, log="p-acsl/logs/T5.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("does not list", r.stderr)
+        digest = hashlib.sha256(gen.read_bytes()).hexdigest()
+        (root / "p-acsl/pp-pins.tsv").write_text(f"path\tsha256\twhy\n{gen.resolve()}\t{digest}\tgenerated\n")
+        self.assertEqual(self.run_unit(root, log="p-acsl/logs/T5.log").returncode, 0)
+        g = self.gate(root, "p")
+        self.assertIn(f"INFO pp-args: pinned force-include {gen.resolve()} sha256 {digest}", g.stdout)
+        (root / "p-acsl/pp-pins.tsv").write_text(f"path\tsha256\twhy\n{gen.resolve()}\t{'0' * 64}\tgenerated\n")
+        r = self.run_unit(root, log="p-acsl/logs/T6.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("re-pin", r.stderr)
+
+    def test_9_links_and_build(self):
+        root = self.project(ins=False)
+        # An absolute link of the tree to an unpatched file listed by the
+        # baseline, force-included: accepted by run and by C-V18.
+        (root / "src/cfg.h").symlink_to(root / "src/include/config.h")
+        self.pin(root)
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-include ${SRC}/cfg.h"]) + "\n")
+        self.assertEqual(self.run_unit(root).returncode, 0)
+        self.assertEqual(self.lint(root)[1], [])
+        # A link under the overlay to a file outside: refused.
+        (root / "outside.h").write_text("int x;\n")
+        (root / "p-acsl/o.h").symlink_to(root / "outside.h")
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-include ${ROOT}/p-acsl/o.h"]) + "\n")
+        self.assertEqual(self.run_unit(root, log="p-acsl/logs/T2.log").returncode, 1)
+        # build: only under probes/, and no record.
+        root = self.project("probe")
+        (root / "p-acsl/probes").mkdir()
+        shutil.copy2(root / "p-acsl/insertions/load.c.ins", root / "p-acsl/probes/x.ins")
+        r = self.ins(root, "build", "p", "load.c", "--insertions", "p-acsl/insertions/load.c.ins",
+                     "--out", "p-acsl/probes/out")
+        self.assertEqual(r.returncode, 1)
+        r = self.ins(root, "build", "p", "load.c", "--insertions", "p-acsl/probes/x.ins", "--out", "p-acsl/probes/out")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((root / "p-acsl/probes/out/load.i").is_file())
+        self.assertFalse(list((root / "p-acsl/logs").iterdir()))
+
+    def test_9_asm_anchor(self):
+        src = ("#define BARRIER() __asm__ volatile(\"\" ::: \"memory\")\nvoid f(void)\n{\n\tBARRIER();\n\treturn;\n}\n")
+        for anchor, after, ok in (('__asm__ volatile("" ::: "memory");', True, True),
+                                  ('__asm__ volatile("" ::: "memory")', True, False),
+                                  ('__asm__ volatile("" ::: "memory")', False, False)):
+            with self.subTest(anchor=anchor, after=after):
+                head = "function=f anchor=1/1 macro=BARRIER" + (" at=after" if after else "")
+                text = "/*@ admit \\true; // tcb: S1\n*/"
+                root = self.project(f"asm-{after}-{ok}", src=src, ins=self.block(anchor, text, head))
+                r = self.run_unit(root, keep=ok)
+                self.assertEqual(r.returncode, 0 if ok else 1, r.stderr)
+                if ok:
+                    rtext = (self.kept(r) / "r/load.i").read_text()
+                    self.assertIn('__asm__ volatile("" ::: "memory");/*@ admit', rtext)
+                    self.assertIn("// tcb: S1", (root / "p-acsl/logs/T1.log.ins.c").read_text())
+        # A `/` right after the `;` in Q: refused.
+        root = self.project("asm-slash", src=src.replace("BARRIER();", "BARRIER();/**/"),
+                            ins=self.block('__asm__ volatile("" ::: "memory");', "/*@ admit \\true; */",
+                                           "function=f anchor=1/1 macro=BARRIER at=after"))
+        r = self.ins(root, "digest", "p", "load.c")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("is `/`", r.stderr)
+
+    # --- 12, 14, 20, 22
+
+    def test_12_binding(self):
+        root = self.project()
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        self.assertEqual(self.gate(root, "p").returncode, 0)
+        good = (root / "p-acsl/insertions/load.c.ins").read_text()
+        (root / "p-acsl/insertions/load.c.ins").write_text(good.replace("<= h->n_hi;", "<= h->n_hi + 0;"))
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("catalogue T1: p-acsl/logs/T1.log: the record's q-canon", r.stderr.replace("r-canon", "q-canon"))
+        # The same in a wrap log of the row, the evidence log being right.
+        (root / "p-acsl/insertions/load.c.ins").write_text(good)
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte", "-wp-fct=load", log="p-acsl/logs/T1.wrap.load.log")
+                         .returncode, 0)
+        self.assertEqual(self.gate(root, "p").returncode, 0)
+        w = root / "p-acsl/logs/T1.wrap.load.log"
+        wtext = w.read_text()
+        w.write_text(re.sub(r"r-canon=[0-9a-f]+", "r-canon=" + "0" * 64, wtext))
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("T1.wrap.load.log", r.stderr)
+        # A wrap log whose source is not R: FAIL C-V18.
+        run = wtext.splitlines()[2]
+        argv = json.loads(run[13:])
+        w.write_text(wtext.replace(run, "frama-c-run: " + json.dumps(argv[:-1] + [argv[-1][:-2] + "x.i"])))
+        self.assertIn("is not the R", " ".join(self.lint(root)[1]))
+        # A wrap log that a verdict row asks for and that is missing.
+        w.unlink()
+        (root / "p-acsl/verdicts.tsv").write_text(self.VER + "load.c\tT1\tload\tVERIFIED\t1/1\tdialect: wrap\n")
+        self.assertIn("the wrap log a row of verdicts.tsv asks for", " ".join(self.lint(root)[1]))
+        # Two calls on two views of the same overlay read the same text.
+        a, b = self.tmp / "a.log", self.tmp / "b.log"
+        for log in ("p-acsl/logs/A.log", "p-acsl/logs/B.log"):
+            self.assertEqual(self.run_unit(root, log=log).returncode, 0)
+        a, b = ((root / f"p-acsl/logs/{n}.log").read_text().splitlines()[0] for n in "AB")
+        self.assertNotEqual(re.search(r"view=(\S+)", a).group(1), re.search(r"view=(\S+)", b).group(1))
+        self.assertEqual(re.search(r"src-sha256=(\S+)", a).group(1), re.search(r"src-sha256=(\S+)", b).group(1))
+
+    def test_14_annotation_in_a_directive(self):
+        for gap in (0, 5):
+            with self.subTest(gap=gap):
+                src = ("#define M(x) \\\n" + "\t(x) + \\\n" * gap + "\t(x)\nint f(int x)\n{\n\treturn M(x);\n}\n")
+                root = self.project(f"def-{gap}", src=src, ins=False)
+                pdir = root / "p-acsl/patches"
+                pdir.mkdir()
+                n = 2 + gap
+                (pdir / "0001.patch").write_text(
+                    f"--- a/load.c\n+++ b/load.c\n@@ -{n},1 +{n},2 @@\n+\t/*@ assert x > 0; */ \\\n \t(x)\n")
+                pristine = (root / "src/load.c").read_text()
+                r = self.gate(root, "p")
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("inside a preprocessor directive", r.stderr)
+                self.assertEqual((root / "src/load.c").read_text(), pristine)
+        root = self.project("cpp-in-analysis", ins=False)
+        r = self.run_unit(root, "-cpp-extra-args=-DX")
+        self.assertEqual(r.returncode, 1)
+
+    def test_20_the_view(self):
+        root = self.project(ins=False)
+        (root / "src/.git").mkdir()
+        (root / "src/.git/HEAD").write_text("ref: x\n")
+        (root / "src/sub/.git").mkdir(parents=True)
+        (root / "src/plain.h").symlink_to("include/config.h")
+        self.assertEqual(self.run_unit(root, keep=True).returncode, 0)
+        r = self.run_unit(root, keep=True, log="p-acsl/logs/T2.log")
+        view = self.kept(r) / "view"
+        self.assertFalse((view / ".git").exists())
+        self.assertFalse((view / "sub/.git").exists())
+        self.assertTrue((view / "plain.h").is_symlink())
+        self.assertEqual(os.readlink(view / "plain.h"), "include/config.h")
+        self.assertEqual((view / "load.c").stat().st_ino, (root / "src/load.c").stat().st_ino)
+        # A patched file is a real copy; a link that reaches it stops the run.
+        pdir = root / "p-acsl/patches"
+        pdir.mkdir()
+        (pdir / "0001.patch").write_text("--- a/include/config.h\n+++ b/include/config.h\n@@ -1 +1,2 @@\n"
+                                         " #define CONFIG_X 1\n+//@ logic integer cx = 1;\n")
+        r = self.run_unit(root, log="p-acsl/logs/T3.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("reaches the patched file include/config.h", r.stderr)
+        (root / "src/plain.h").unlink()
+        r = self.run_unit(root, keep=True, log="p-acsl/logs/T4.log")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        view = self.kept(r) / "view"
+        self.assertNotEqual((view / "include/config.h").stat().st_ino, (root / "src/include/config.h").stat().st_ino)
+        self.assertIn("logic integer cx", (view / "include/config.h").read_text())
+        self.assertEqual((root / "src/include/config.h").read_text(), "#define CONFIG_X 1\n")
+
+    def test_22_cached_result(self):
+        root = self.project(ins=False)
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        self.assertEqual(self.gate(root, "p").returncode, 0)
+        (root / "p-acsl/logs/T1.wp.json").write_text(json.dumps([{"goal": "g", "passed": True, "cached": 1}]))
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("catalogue T1: p-acsl/logs/T1.wp.json counts 1 cached result", r.stderr)
+
+    # --- the shipped files
+
+    def test_run_rules_one_text(self):
+        """The rules of a banked run are one text in cc-insert.sh and in
+        cc-lint.sh (C-V18), so that the two cannot disagree."""
+        def block(p):
+            s = (TEMPLATES / p).read_text()
+            return s[s.index("# --- run_rules: the same text"):s.index("# --- end of run_rules")]
+        self.assertEqual(block("c/tools/bin/cc-insert.sh"), block("common/tools/bin/cc-lint.sh"))
+
+    def test_run_options_pin_the_shipped_opt_in(self):
+        """Each `load` line of cc-run-options.txt holds the sha256 of the
+        shipped file or directory (Q8): a library that changes needs its
+        digest updated in the same change."""
+        lines = [l.split("\t") for l in (TEMPLATES / "c/tools/bin/cc-run-options.txt").read_text().splitlines()
+                 if l.strip() and not l.startswith("#")]
+        self.assertTrue(all(len(c) == 4 for c in lines))
+        loads = [c for c in lines if c[0] == "load"]
+        self.assertEqual(len(loads), 2)
+        for _, rel, hexd, _ in loads:
+            p = TEMPLATES / "c/tools" / rel
+            if p.is_dir():
+                listing = sorted(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(p)}\n"
+                                 for f in p.rglob("*") if f.is_file())
+                got = hashlib.sha256("".join(listing).encode()).hexdigest()
+            else:
+                got = hashlib.sha256(p.read_bytes()).hexdigest()
+            self.assertEqual(got, hexd, rel)
+        names = {c[1] for c in lines if c[0] == "option"}
+        for refused in ("-wp-cache", "-wp-check-memory-model", "-main", "-wp-no-rte", "-load", "-then", "-ocode"):
+            self.assertNotIn(refused, names)
 
 
 class TestCcPushGuard(CcScripts):

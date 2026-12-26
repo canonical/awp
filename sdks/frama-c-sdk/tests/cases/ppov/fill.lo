@@ -1,0 +1,4 @@
+/*@ loop invariant 0 <= __i <= h->n_lo;
+    loop invariant \forall integer k; 0 <= k < __i ==> t->lo[k] == h->lo[k];
+    loop assigns __i, t->lo[0 .. 7];
+    loop variant h->n_lo - __i; */

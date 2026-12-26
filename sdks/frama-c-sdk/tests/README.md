@@ -100,6 +100,13 @@ goals than goals, **and** lists the expected goal as unproved.
 | `patch-c23-auto`, `patch-return-void-expr`, `patch-c23-runtime-offsetof` | `cases/patches/c23a.c` (C23 `auto`; the printed type is `unsigned long * const`), `return_void.c`, `c23c.c` parse (`cabs2cil-c23-auto`; stock rejects each) |
 | `patch-cbits-bound-lemmas` | `cases/patches/cbits.c`: `a & b <= a` and `a <= (a \| b)` (unsigned), `a & ~a == 0` (int) proved (`wp-cbits-bound-lemmas`; stock times out) |
 | `shift-optin-lean`, `shift-optin` | `cases/patches/shift_optin.c`, the two-function unit of `lsl-mul-pow2-regression/mitigation-1-optin/README.md` (decision D6): lean, `typed_shl_ensures` and `typed_ov_assert_rte_signed_overflow` stay unproved (5/7); with `-wp-library` and `-include shift_optin.h` (copied by `run.sh` from `templates/c/tools/frama-c-patches/`), every goal is proved, the lemma `shift_optin` among them (8/8) |
+| `ppov-q-definition` | `cases/ppov/fill.c` (design/preprocessed-overlay.md §6, test 15): a parse-only run with `-keep-temp-files` in a fresh `TMPDIR` leaves exactly one `.pp` file (Q), and the `-print` of Q copied to a `.i` is the `-print` of the unit, file names aside |
+| `ppov-k5-lemma` | `cases/ppov/k5.c` (test 16): with `-DTOY_MAX_FRAME=64`, R (Q with `k5.loop` inserted by `cases/ppov/insert.py`) holds `lemma toy_max_frame: 64 == 64`, and WP proves every goal of R |
+| `ppov-libc-eof` | `cases/ppov/eof.c` (test 17): R holds the libc contract of `getchar` with `EOF` expanded, and every goal is proved on the unit and on R |
+| `ppov-fill-bare`, `ppov-fill`, `ppov-fill-twin` | `cases/ppov/fill.c`, the example of §1.1 (test 18): without the insertions the loop goals are unproved; with `fill.lo` and `fill.hi` inserted before the two expansions, every goal of R is proved; the twin (`-DTWIN=1`) leaves an `ensures` unproved |
+| `ppov-define-drops` | `cases/ppov/define.c` (test 19): an annotation inside a `#define` does not appear in the print |
+| `ppov-ghost` | `cases/ppov/ghost.c` (test 21): the unit fails typing (it uses a ghost that an insertion declares), Q is still written, and the run on R types and proves |
+| `ppov-coq-admitted` | `cases/ppov/admitted.c` and `admitted.v` (test 22): a Coq script that ends in `Admitted.` is reported proved by Coq; the reason `bin/cc-insert.sh run` refuses `-wp-prover=coq`. The check fails the day this stops, and the refusal is then reviewed |
 
 The reproducers are those of `design/frama-c-upstream/`, one per patch
 (the "stock" behaviour is the one the drafts record). They do not replace the

@@ -589,6 +589,61 @@ else
     fail shift-optin "$(grep -E "^\[wp\] \[|Proved goals|shift_optin|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
 fi
 
+# --- the preprocessed overlay (design/preprocessed-overlay.md §6, tests 15-19,
+# 21, 22). Q is the one .pp a parse-only run with -keep-temp-files leaves in
+# a fresh TMPDIR; ppov/insert.py builds R from it as bin/cc-insert.sh does.
+PPQ='q() { local T; T=$(mktemp -d); TMPDIR=$T frama-c -keep-temp-files "$@" > "$T.log" 2>&1; ls "$T"/*.pp; }'
+LO='"for (unsigned __i = 0; __i < (h->n_lo)" ppov/fill.lo'
+HI='"for (unsigned __i = 0; __i < (h->n_hi)" ppov/fill.hi'
+# 15: Q is the text Frama-C parses: one .pp, and the print of Q as a .i is
+# the print of the unit.
+out=$(run ppov-q-definition "$PPQ"'; Q=$(q -cpp-extra-args=-DTWIN=0 ppov/fill.c) && echo "PP=$(ls "$(dirname "$Q")"/*.pp | wc -l)" && cp "$Q" q.i && frama-c -cpp-extra-args=-DTWIN=0 ppov/fill.c -print -ocode a.c > /dev/null && frama-c q.i -print -ocode b.c > /dev/null && diff <(grep -v -e fill -e "q\.i" a.c) <(grep -v -e fill -e "q\.i" b.c) && echo SAME')
+grep -qx "EXIT=0" <<<"$out" && grep -qx "PP=1" <<<"$out" && grep -qx SAME <<<"$out" \
+    && pass ppov-q-definition || fail ppov-q-definition "$(last "$out" 6)"
+# 16: a K5 lemma that names a macro of the build is expanded in R and proved.
+out=$(run ppov-k5-lemma "$PPQ"'; Q=$(q -cpp-extra-args=-DTOY_MAX_FRAME=64 ppov/k5.c) && python3 ppov/insert.py "$Q" r.i "for (int i = 0" ppov/k5.loop && grep -E "lemma toy_max_frame: *64 == 64" r.i && '"$WP"' -wp-prover alt-ergo,z3 r.i')
+all_proved "$out" && grep -qE "lemma toy_max_frame: *64 == 64" <<<"$out" \
+    && pass "ppov-k5-lemma: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail ppov-k5-lemma "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT|lemma" <<<"$out" | head -6 | tr '\n' ' ')"
+# 17: the libc's contracts in R keep their expanded macros (EOF): the goals
+# of the unit are proved with and without the insertion.
+out=$(run ppov-libc-eof "$PPQ"'; Q=$(q ppov/eof.c) && python3 ppov/insert.py "$Q" r.i "if (c ==" ppov/eof.mark && grep -cE "result == \(-1\)" r.i && '"$WP"' -wp-prover alt-ergo,z3 ppov/eof.c && '"$WP"' -wp-prover alt-ergo,z3 r.i')
+n=$(grep -cE "Proved goals: +([1-9][0-9]*) / \1$" <<<"$out")
+grep -qx "EXIT=0" <<<"$out" && [ "$n" = 2 ] \
+    && pass "ppov-libc-eof: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out" | tr '\n' ' ')" \
+    || fail ppov-libc-eof "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+# 18: the example of §1.1: without the insertions the loop goals are
+# unproved; with them every goal is proved; the twin (TWIN=1) is unproved.
+out=$(run ppov-fill-bare "$WP -wp-prover alt-ergo,z3 -cpp-extra-args=-DTWIN=0 ppov/fill.c")
+unproved "$out" 'typed_load_(assigns|terminates)' && pass ppov-fill-bare \
+    || fail ppov-fill-bare "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+out=$(run ppov-fill "$PPQ"'; Q=$(q -cpp-extra-args=-DTWIN=0 ppov/fill.c) && python3 ppov/insert.py "$Q" r.i '"$LO $HI"' && '"$WP"' -wp-prover alt-ergo,z3 r.i')
+all_proved "$out" && pass "ppov-fill: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail ppov-fill "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+out=$(run ppov-fill-twin "$PPQ"'; Q=$(q -cpp-extra-args=-DTWIN=1 ppov/fill.c) && python3 ppov/insert.py "$Q" r.i '"$LO $HI"' && '"$WP"' -wp-prover alt-ergo,z3 r.i')
+unproved "$out" 'ensures' && pass ppov-fill-twin \
+    || fail ppov-fill-twin "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+# 19: an annotation inside a #define does not reach Frama-C (GCC drops the
+# comment), the fact behind the gate's refusal of such a patch.
+out=$(run ppov-define-drops 'frama-c ppov/define.c -print')
+grep -qx "EXIT=0" <<<"$out" && ! grep -q "x >= 0" <<<"$out" \
+    && pass ppov-define-drops || fail ppov-define-drops "$(last "$out" 6)"
+# 21: the parse that yields Q fails typing (a ghost the insertion declares);
+# Q is still written, and the run on R types and proves.
+out=$(run ppov-ghost "$PPQ"'; Q=$(q ppov/ghost.c) && ! frama-c ppov/ghost.c > /dev/null 2>&1 && echo TYPING-FAILED && python3 ppov/insert.py "$Q" r.i "int v = 1" ppov/ghost.decl && '"$WP"' -wp-prover alt-ergo,z3 r.i')
+all_proved "$out" && grep -qx TYPING-FAILED <<<"$out" \
+    && pass "ppov-ghost: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail ppov-ghost "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT|TYPING" <<<"$out" | head -6 | tr '\n' ' ')"
+# 22: the reason run refuses -wp-prover=coq: a script that ends in
+# `Admitted.` is reported proved by Coq. This check fails the day WP or Why3
+# stops accepting it; the refusal is then reviewed.
+out=$(run ppov-coq-admitted 'mkdir -p sess/interactive && cp ppov/admitted.v sess/interactive/lemma_not_obvious.v && '"$WP"' -wp-prover coq -wp-session sess -wp-report-json r.json ppov/admitted.c; grep -c "\"passed\": *true" r.json')
+if all_proved "$out" && [ "$(proved_by "$out" Coq)" = 1 ]; then
+    pass "ppov-coq-admitted: an Admitted script counts as proved (the refusal of coq stands)"
+else
+    fail ppov-coq-admitted "Admitted is no longer reported proved: review the refusal of -wp-prover=coq in cc-run-options.txt: $(grep -E "^\[wp\] \[|Proved goals|rror|Coq" <<<"$out" | head -6 | tr '\n' ' ')"
+fi
+
 echo "INFO: total $(( $(date +%s) - t0 ))s"
 echo "SUMMARY: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

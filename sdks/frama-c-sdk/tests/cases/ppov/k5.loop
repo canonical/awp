@@ -1,0 +1,1 @@
+/*@ loop invariant 0 <= i <= 64; loop assigns i, s; loop variant 64 - i; */
