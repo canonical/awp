@@ -391,7 +391,7 @@ p0016_config() {   # p0016_config <name> <extra WP arguments>; gates of §10 3 a
     done
     for p in $P16_PAIRS_CONST; do lists_unproved "$out" "_t_${p}_" && bad+="t_$p "; done
     if [ "$1" = default ]; then
-        # s_b0_mod (the % form of B0) has the way out of the spec's §10.4.
+        # s_b0_mod (the % form of B0, spec §1.1) has the way out of the spec's §10.4.
         grep -E "^\[wp\] \[(Timeout|Unknown|Failed|Stepout)[^]]*\] " <<<"$out" \
             | grep -E "_s_[a-z0-9_]+_" | grep -qv "_s_b0_mod_" && bad+="s_* "
         lists_unproved "$out" "_s_b0_mod_" && P16_B0_MOD=unproved

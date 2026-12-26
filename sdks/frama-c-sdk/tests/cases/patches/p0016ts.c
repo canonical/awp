@@ -1,6 +1,6 @@
-/* frama-c-patches 0016 (design/frama-c-builtin-add-overflow.md §8.5): the
-   AppArmor table_size() (security/apparmor/include/match.h:122), without
-   Frama-C's libc, with the kernel's own definitions copied. */
+/* frama-c-patches 0016 (design/frama-c-builtin-add-overflow.md §8.5): a
+   size helper of a kind common in kernel code (table_size(), spec §1.1),
+   without Frama-C's libc, with the kernel's overflow helpers copied. */
 typedef unsigned short u16;
 typedef unsigned int u32;
 typedef __SIZE_TYPE__ size_t;
@@ -11,11 +11,11 @@ typedef __SIZE_TYPE__ size_t;
 #endif
 
 struct table_header {
-	u16 td_id;
-	u16 td_flags;
-	u32 td_hilen;
-	u32 td_lolen;
-	char td_data[];
+	u16 id;
+	u16 flags;
+	u32 hilen;
+	u32 lolen;
+	char data[];
 };
 
 #define unlikely(x) __builtin_expect(!!(x), 0)
@@ -55,7 +55,7 @@ size_t s_table_bytes(size_t len, size_t el_size)
 {
 	size_t size;
 
-	/* Need check_*_overflow for 32 bit machines */
+	/* the checks matter where size_t is 32 bits wide */
 	if (check_mul_overflow(len, el_size, &size) ||
 	    check_add_overflow(size, sizeof(struct table_header), &size) ||
 	    size > SIZE_MAX - 7)
@@ -84,7 +84,7 @@ size_t table_size(size_t len, size_t el_size)
 {
 	size_t size;
 
-	/* Need check_*_overflow for 32 bit machines */
+	/* the checks matter where size_t is 32 bits wide */
 	if (check_mul_overflow(len, el_size, &size) ||
 	    check_add_overflow(size, sizeof(struct table_header), &size) ||
 	    size > SIZE_MAX - 7)

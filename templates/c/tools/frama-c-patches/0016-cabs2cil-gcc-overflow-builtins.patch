@@ -166,7 +166,8 @@ Patched:
     proved in each; every n_* unproved in each; in the default
     configuration every s_* goal but s_b0_mod, the symbolic twins and
     t_term proved.
-  s_b0_mod (`*r == (a * b) % 18446744073709551616`, the % form of B0):
+  s_b0_mod (`*r == (a * b) % 18446744073709551616`, the % form of the
+    spec's B0, a prototype with an assumed contract):
     unproved at 10 s and again alone at -wp-timeout 60, by Alt-Ergo 2.6.4
     and by Z3 4.13.3 (each Timeout). A record (spec §10.4): the contract
     form s_b0_form and s_table_bytes are proved at 10 s.

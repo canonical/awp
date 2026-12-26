@@ -1,7 +1,7 @@
 /* frama-c-patches 0016 (design/frama-c-builtin-add-overflow.md §5.5,
    §8.6): a binding of a generic name other than `_Bool name()` is refused;
    that one is accepted and has no effect. One case per -DCASE=n. */
-#if CASE == 1   /* the campaign's B0: a prototype with a contract */
+#if CASE == 1   /* B0 (spec §1.1): a prototype with a contract */
 /*@ assigns *res; */
 extern _Bool __builtin_mul_overflow(unsigned long a, unsigned long b, unsigned long *res);
 _Bool f(unsigned long x, unsigned long *r) { return __builtin_mul_overflow(x, x, r); }

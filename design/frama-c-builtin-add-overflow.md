@@ -36,8 +36,8 @@ draft).
 
 - **One patch for the three builtins.** add, sub and mul share GCC's
   definition, the typing rule and the refusals. Only the operator differs.
-  `table_size()` calls both mul and add, so add alone would leave the
-  campaign's assumed B0 (mul) in place (§3).
+  The size helper `table_size()` of §1.1 calls both mul and add, so add
+  alone would leave an assumed contract for mul (B0, §1.1) in place (§3).
 - **Where: in the frontend, as a specified call.** cabs2cil elaborates the
   three arguments once, types the call by them as GCC does, and calls a
   function that it declares for that type combination, with a short ACSL
@@ -49,8 +49,8 @@ draft).
   `*res == (R)(a OP b)`, and the flag is 0 exactly when `a OP b` is in the
   range of `R`. Plus `\valid(res)`, the frame, `\initialized(res)`,
   `terminates` and `exits` (§5.3, §6).
-- **What WP sees** is the shape of the campaign's B0 clause, which already
-  proved `size_mul` 23/23. There is no intermediate C type, no
+- **What WP sees** is the shape of the assumed clause B0 (§1.1), which is
+  known to prove. There is no intermediate C type, no
   signed-overflow or downcast RTE goal, and the same result under every
   `-warn-*` option.
 - **Refused, with a User Error:** non-integer operands; a third argument
@@ -82,20 +82,18 @@ draft).
 
 ## 1. The problem
 
-### 1.1 The campaign's need (decision "B1")
+### 1.1 The need
 
-The Linux AppArmor campaign (`2026-12-22-linux`, cycle c72, `REPORT.md`)
-leaves 9 goals of `aa_dfa_unpack` open. Its lever probes show that an exact
-contract of `table_size()` closes 5 of them directly, and a sixth goal
-(`terminates_part2`) needs it too. `table_size()`
-(`security/apparmor/include/match.h:122`) is:
+The Linux kernel uses these builtins through `check_add_overflow`,
+`check_sub_overflow`, `check_mul_overflow`, `size_mul` and `size_add`
+(`include/linux/overflow.h`), and it is built without Frama-C's libc. A size
+helper of a kind common in kernel code is:
 
 ```c
 static inline size_t table_size(size_t len, size_t el_size)
 {
 	size_t size;
 
-	/* Need check_*_overflow for 32 bit machines */
 	if (check_mul_overflow(len, el_size, &size) ||
 	    check_add_overflow(size, sizeof(struct table_header), &size) ||
 	    size > SIZE_MAX - 7)
@@ -108,29 +106,32 @@ static inline size_t table_size(size_t len, size_t el_size)
 `check_mul_overflow` and `check_add_overflow` (`include/linux/overflow.h:153`
 and `:61`) expand to `__builtin_mul_overflow` and `__builtin_add_overflow`.
 Frama-C 34.0 gives them no prototype: `-print` shows `/* missing proto */`.
-So the body of `table_size` cannot be proved against the contract the
-campaign needs (`\result == c72d_ts(len, el_size)`).
+So the body of `table_size` cannot be proved against an exact contract
+(`\result == ts_spec(len, el_size)`, where the logic function `ts_spec`
+gives the aligned size, or 0 when a check fails).
 
-The campaign works around it with assumed clauses:
+Without this patch, a proof of code that uses these builtins needs assumed
+clauses:
 
-- **B0** (cycle c68, `logs/c68/c68-tcb.h`): a prototype
+- **B0**, the name this text and the tests use for it: a prototype of the
+  builtin with an assumed contract. For mul,
   `extern bool __builtin_mul_overflow(size_t a, size_t b, size_t *res);`
   with the contract `*res == (a * b) % 2^64` and
-  `\result != 0 <==> a * b > SIZE_MAX`. The campaign classes it ASSUMED, as
-  an "irreducible compiler builtin". It is exact for that unit: every call
-  there passes `(size_t, size_t, size_t *)`, and with the prototype in
-  scope GCC itself converts the arguments to `size_t` (§2.3).
-- **B1**: the same clause for `__builtin_add_overflow`. The brief of c72
-  forbids new assumed clauses, so B1 was not added and the counted contract
-  of `unpack_table` uses the unaligned size.
-- Earlier cycles (c45, c52) only add frame contracts (`assigns \nothing`,
-  `exits \false`) to the kernel functions that call the builtins
-  (`logs/c45/annotated/overflow.h:330`).
+  `\result != 0 <==> a * b > SIZE_MAX`. It is an assumption about the
+  compiler, in the trusted base of the proof. It is exact only in a unit
+  where every call passes `(size_t, size_t, size_t *)`: with the prototype
+  in scope, GCC itself converts the arguments to `size_t` (§2.3).
+- The same clause for `__builtin_add_overflow`, and one more for each other
+  type combination the code uses.
+- Frame contracts (`assigns \nothing`, `exits \false`) on the kernel
+  helpers that call the builtins are not enough: they give neither the
+  stored value nor the flag.
 
-This patch gives Frama-C GCC's semantics for the three builtins. B0 and B1
-then leave the campaign's trusted base. Their content moves into the tool,
+This patch gives Frama-C GCC's semantics for the three builtins. The assumed
+clauses then leave the trusted base. Their content moves into the tool,
 where it is written once, for every type combination, and tested against
-GCC. The campaign must delete B0's prototype: the patch refuses it (§5.5).
+GCC. A project that has a B0 prototype must delete it: the patch refuses it
+(§5.5).
 
 ### 1.2 What stock Frama-C 34.0 does
 
@@ -333,9 +334,9 @@ as `__builtin_add_overflow`. Reasons:
    the same, with `+`, `-` or `*`. One code path takes the operator as a
    parameter. Three patches would repeat the typing and refusal code, and
    review it three times.
-2. **The campaign needs mul as much as add.** `table_size()` calls
+2. **Kernel code needs mul as much as add.** `table_size()` calls
    `check_mul_overflow` first. With add alone, B0 (mul) would stay an
-   assumed clause. In the kernel headers this campaign includes, the macro
+   assumed clause. In the kernel headers, the macro
    bodies that call the builtins are, by builtin: add at
    `include/linux/overflow.h:62` and `:76` and
    `include/vdso/math64.h:72`; sub at `overflow.h:108` and `:122`; mul at
@@ -346,8 +347,7 @@ as `__builtin_add_overflow`. Reasons:
    the three macros wrong.
 4. **Cost.** mul adds nothing to the frontend code. Its only extra cost is
    in WP: the product `a * b` is nonlinear. That is the nature of the
-   operation, and B0 already shows that SMT handles this shape (c68:
-   `size_mul` 23/23).
+   operation, and the symbolic tests of §8.3 check that SMT handles this shape.
 
 
 ## 4. Where the semantics lives
@@ -372,8 +372,8 @@ of 0015 for the atomics.
   The solver must prove `0 <= a * b < 2^128`, a nonlinear bound, before any
   fact about `*res` follows. The reduction modulo 2^width(R) then adds a `%`
   or a conditional, and a downcast. Each `+`, `-`, `*` and `%` in `E` also
-  gets its own RTE goal under `-wp-rte`. The goals are larger than the
-  campaign's B0 for every call.
+  gets its own RTE goal under `-wp-rte`. The goals are larger than
+  B0's for every call.
 - *Options:* every arithmetic step must be safe under each combination of
   `-warn-signed-overflow`, `-warn-unsigned-overflow`, `-warn-signed-downcast`
   and `-warn-unsigned-downcast`. That is possible (value-preserving casts
@@ -432,7 +432,7 @@ contract, for that combination (§5). The contract is the semantics, and
 
 The reasons, in order:
 
-1. The goals WP produces are as small as the campaign's B0, which is known
+1. The goals WP produces are as small as B0's, which are known
    to prove. Under (a), the `table_size` multiplication carries a nonlinear
    range obligation through `to_uint128`.
 2. The result does not depend on the `-warn-*` options, and adds no RTE goal
@@ -635,8 +635,8 @@ extern _Bool __fc_OPNAME_overflow_KA_KB_KR(A a, B b, R *res);
   type and to prove. Its condition is a conjunction of two comparisons, not
   a chained relation.
 - `terminates \true` and `exits \false` are explicit. Otherwise the kernel
-  generates default clauses for a prototype, and c68 found that this changes
-  the goals (`logs/c68/REPORT.md`, `wp-c68-sizemul-body-smoke.log`).
+  generates default clauses for a prototype, and that changes the goals of
+  the callers.
 - **Simplification by type bounds (must).** Let `[lo, hi]` be the interval
   of `a OP b` computed from the bounds of the formal types `A` and `B` (the
   promoted types): for add `[A_MIN + B_MIN, A_MAX + B_MAX]`, for sub
@@ -754,10 +754,10 @@ after that declaration ("too many arguments ... expected 0, have 3"). The
 patch does not follow the language standard here. That is harmless:
 code that GCC does not build does not run (§6 point 9).
 
-**The campaign's B0** is a prototype of `__builtin_mul_overflow`
+**B0** (§1.1) is a prototype of `__builtin_mul_overflow`
 (`(size_t, size_t, size_t *)`) with a contract. With 0016 it is refused,
-and the campaign must delete it. In that unit, every call passes
-`(size_t, size_t, size_t *)` (the comment of `c68-tcb.h` lists them), so
+and the project that has it must delete it. In a unit where every call
+passes `(size_t, size_t, size_t *)`,
 GCC's semantics is the same with or without the prototype, and deleting it
 changes nothing in what GCC computes.
 
@@ -838,7 +838,7 @@ size_1 = to_uint64(len * el_size)
 ```
 
 The add call gives the same with `size_1 + 12`. This is the shape of B0,
-plus the B1 clause the campaign could not add. The `ALIGN(size, 8)` that
+for add as well as for mul. The `ALIGN(size, 8)` that
 follows (`((size) + 7) & ~7`) is bitwise arithmetic that this patch does
 not touch (§8.5).
 
@@ -933,7 +933,7 @@ The differential grid (§8.7) tests all three against GCC itself.
 - **`wp-cbits-bound-lemmas`**: none for the builtins. It may help with the
   `ALIGN` that follows in `table_size` (§8.5).
 - **macsl**: the new calls are calls to a declared function with an
-  `assigns` clause, as libc calls are. The macsl runs of the campaign must
+  `assigns` clause, as libc calls are. A macsl run must
   still parse and instrument a unit with these calls (§8.6).
 - **`framac-identity.sh`**: the patch-set digest covers `0*.patch`, so the
   identity of every build changes. Projects and SDKs built before 0016 show
@@ -952,24 +952,24 @@ call. Neither the RTE plugin nor `-wp-rte` adds an overflow or downcast
 goal for it. A test runs the positives with the four `-warn-*` options set,
 and with `-no-warn-signed-overflow`, and requires the same results (§8.6).
 
-### 7.3 The kernel's dialect: `-fno-strict-overflow` (L38), `-funsigned-char`
+### 7.3 The kernel's dialect: `-fno-strict-overflow`, `-funsigned-char`
 
-The AppArmor campaign's learnings (L38, not published) note that the kernel is built with `-fno-strict-overflow`,
+The kernel is built with `-fno-strict-overflow`,
 which makes signed overflow wrap, while WP checks ISO C. The overflow
 builtins are outside that question: GCC defines them for all values
 whatever the flags. The kernel uses them, through `check_*_overflow`,
 `wrapping_*`, `size_mul` and `size_add`, precisely to get defined wrapping
 without depending on the dialect. With this patch, code that wraps through
-these helpers proves under the default `-warn-signed-overflow`. L38's
-dialect mapping then concerns only plain `+`, `-` and `*` on signed types
-(such as `__refcount_add`'s), which this patch does not change.
+these helpers proves under the default `-warn-signed-overflow`. The
+question of the dialect then concerns only plain `+`, `-` and `*` on signed
+types, which this patch does not change.
 
 The kernel is also built with `-funsigned-char`, while `gcc_x86_64` has a
 signed plain `char`. A builtin call with a plain `char *` result in kernel
 code then gets the bounds `-128..127` from the machdep, and GCC uses
 `0..255`. This is a machdep question, not this patch's, and it concerns
-every use of plain `char` in WP, not only this one. It belongs with L38's
-mapping of the build flags to Frama-C options.
+every use of plain `char` in WP, not only this one. It belongs with a
+mapping of the kernel's build flags to Frama-C options.
 
 ### 7.4 Memory models: `Typed`, `Typed+cast`, `Bytes`
 
@@ -1063,7 +1063,7 @@ reproducers.
 | `p0016b.c` | the `mixed.c` of §1.2 (`#include <limits.h>`, `int` + `int` into `long`), with `ensures wrong_flag: \result == 1;` and its twin `ensures right_flag: \result == 0;` in a second function | expected: `wrong_flag` proved, `right_flag` unproved, under `Typed` and `Typed+cast` (both recorded); `incompatible-types-call` warning | `wrong_flag` unproved, `right_flag` proved (soundness) |
 | `p0016c.c` | `#include <limits.h>`, `int r; return __builtin_sub_overflow(0u, 1u, &r);`, with `wrong_flag: \result == 1` and the twin `right_flag: \result == 0 && r == -1` | expected: `wrong_flag` proved (dispatch to `__builtin_usub_overflow`) | `wrong_flag` unproved, `right_flag` proved |
 
-`p0016a.c` is also the kernel case of the campaign: no Frama-C header is
+`p0016a.c` is also the kernel case: no Frama-C header is
 included.
 
 ### 8.3 Positives
@@ -1105,8 +1105,8 @@ Symbolic (`s_*`):
   *r == a * b`, and `\result == 1 <==> a * b > 18446744073709551615`.
   These are the forms the contract gives, and the form `table_size` needs.
 - **the `%` form of B0** (`s_b0_mod`): for all `unsigned long a, b`:
-  `*r == (a * b) % 18446744073709551616`. B0 gave this form as a
-  hypothesis, so c68's 23/23 does not show that the provers link it to
+  `*r == (a * b) % 18446744073709551616`. B0 gives this form as a
+  hypothesis, so a proof that uses B0 does not show that the provers link it to
   `to_uint64(a * b)` on a nonlinear term. Its gate has a stated way out
   (§10 criterion 4).
 - **sub, symbolic:** `unsigned` − `unsigned` into `long`: flag 0 and
@@ -1174,11 +1174,11 @@ Non-vacuity:
 - `-wp-smoke-tests` on `p0016pos.c` and `p0016ts.c`: no goal is `Doomed`,
   and every smoke goal is "passed" (unproved `\false`).
 
-### 8.5 The reduced `table_size` (the campaign's need)
+### 8.5 The reduced `table_size` (the need of §1.1)
 
 `p0016ts.c`, without libc, with the kernel's own definitions copied:
 `struct table_header` (12 bytes: two `u16`, two `u32`, a flexible
-`char td_data[]`), `check_mul_overflow` and `check_add_overflow` as macros
+`char data[]`), `check_mul_overflow` and `check_add_overflow` as macros
 over the builtins, `__must_check_overflow`, and `SIZE_MAX`.
 
 ```c
@@ -1197,9 +1197,9 @@ over the builtins, `__must_check_overflow`, and `SIZE_MAX`.
   the `SIZE_MAX - 7` test and the exact value.
 - **`table_size`**: the kernel body, with `ALIGN(size, 8)` expanded as
   `(((size) + (7)) & ~(size_t)(7))`, and `ensures \result == ts(len,
-  el_size);` (the campaign's `c72d_ts`). Informative: the bitwise `& ~7` is
+  el_size);` (the `ts_spec` of §1.1). Informative: the bitwise `& ~7` is
   outside this patch, and stock WP may not link it to `/ 8 * 8`. If it is
-  not proved, the campaign's next lever is a lemma on `ALIGN`, not this
+  not proved, the next step is a lemma on `ALIGN`, not this
   patch.
 - **`n_table_bytes`**: `ensures \result == len * el_size + 12;` (no overflow
   case), with `s_table_bytes` as its twin.
@@ -1225,7 +1225,7 @@ over the builtins, `__must_check_overflow`, and `SIZE_MAX`.
   parse with `-kernel-warn-key typing:implicit-function-declaration=error`,
   as 0015 was verified.
 - **A prototype of the name** (`p0016redecl.c`, cases by `-DCASE`): the
-  campaign's B0 prototype `extern _Bool __builtin_mul_overflow(unsigned
+  B0 prototype `extern _Bool __builtin_mul_overflow(unsigned
   long a, unsigned long b, unsigned long *res);` with its contract, then a
   call: refused, with the message of §5.2; the same for add and sub; the
   same prototype at block scope, inside a function body: refused; the
@@ -1275,7 +1275,7 @@ over the builtins, `__must_check_overflow`, and `SIZE_MAX`.
 - **`patched-sources`**: the installed `__fc_gcc_builtins.h` contains
   `__builtin_sadd_overflow` and no `#define __builtin_add_overflow`.
 - **macsl**: `p0016ts.c` with `-load-module "$FRAMA_C_SDK_MACSL" -macsl
-  -macsl-print` (the form of the campaign's runs) parses and prints the unit
+  -macsl-print` parses and prints the unit
   with no error.
 
 ### 8.7 Differential grid against GCC
@@ -1361,7 +1361,7 @@ computed.
 
 | # | file | component | what it fixes | upstream status | upstream reference | drop when |
 |---|---|---|---|---|---|---|
-| 0016 | `0016-cabs2cil-gcc-overflow-builtins.patch` | `src/kernel/internals/typing/cabs2cil.ml`, `share/libc/__fc_gcc_builtins.h` (on top of 0015) | **Soundness, and a missing feature.** GCC's type-generic `__builtin_{add,sub,mul}_overflow` (AppArmor campaign, decision B1: `table_size`). Stock, with Frama-C's libc: a `_Generic` macro dispatches on the first operand's type alone, so mixed types prove a flag GCC does not compute (`int`+`int` into `long`: overflow), and narrow operands are refused. Stock, without the libc (kernel units): the name gets an implicit prototype and a default `assigns` that havocs `*res`, so the flag and the stored value are unknown. **Fix:** cabs2cil elaborates the arguments once, types the call by them as GCC does, and calls `__fc_OP_overflow_KA_KB_KR(A a, B b, R *res)` (A, B the promoted operand kinds, R the pointee kind), declared once per unit (`memoBuiltin`) with the contract `requires \valid(res); terminates \true; exits \false; assigns \result, *res \from a, b; ensures *res == (R)(a OP b); ensures (R_MIN <= a OP b && a OP b <= R_MAX) ? \result == 0 : \result == 1` (mathematical integers). Refused (User Error): non-integer operands; a result pointer to a non-integer, `_Bool`, enum, const or volatile type; wrong arity; ghost calls; any binding of the generic name other than `_Bool name()` (a prototype: GCC converts the arguments to it; a function pointer: GCC calls it); a source declaration of a generated name that differs from Frama-C's. The three generic macros leave `__fc_gcc_builtins.h`; the 18 typed builtins stay. No WP change, no RTE or overflow goal for the call, one `valid_res` goal per call site, the same result under every `-warn-*` option. [figures of §10: positives, negatives with twins, grid size and result, `table_size` with `ALIGN`: proved or not] | not submitted | - | upstream types the generic `__builtin_{add,sub,mul}_overflow` by their three arguments, with and without its libc: the three reproducers of the draft give GCC's results |
+| 0016 | `0016-cabs2cil-gcc-overflow-builtins.patch` | `src/kernel/internals/typing/cabs2cil.ml`, `share/libc/__fc_gcc_builtins.h` (on top of 0015) | **Soundness, and a missing feature.** GCC's type-generic `__builtin_{add,sub,mul}_overflow` (kernel size helpers such as the `table_size` of §1.1). Stock, with Frama-C's libc: a `_Generic` macro dispatches on the first operand's type alone, so mixed types prove a flag GCC does not compute (`int`+`int` into `long`: overflow), and narrow operands are refused. Stock, without the libc (kernel units): the name gets an implicit prototype and a default `assigns` that havocs `*res`, so the flag and the stored value are unknown. **Fix:** cabs2cil elaborates the arguments once, types the call by them as GCC does, and calls `__fc_OP_overflow_KA_KB_KR(A a, B b, R *res)` (A, B the promoted operand kinds, R the pointee kind), declared once per unit (`memoBuiltin`) with the contract `requires \valid(res); terminates \true; exits \false; assigns \result, *res \from a, b; ensures *res == (R)(a OP b); ensures (R_MIN <= a OP b && a OP b <= R_MAX) ? \result == 0 : \result == 1` (mathematical integers). Refused (User Error): non-integer operands; a result pointer to a non-integer, `_Bool`, enum, const or volatile type; wrong arity; ghost calls; any binding of the generic name other than `_Bool name()` (a prototype: GCC converts the arguments to it; a function pointer: GCC calls it); a source declaration of a generated name that differs from Frama-C's. The three generic macros leave `__fc_gcc_builtins.h`; the 18 typed builtins stay. No WP change, no RTE or overflow goal for the call, one `valid_res` goal per call site, the same result under every `-warn-*` option. [figures of §10: positives, negatives with twins, grid size and result, `table_size` with `ALIGN`: proved or not] | not submitted | - | upstream types the generic `__builtin_{add,sub,mul}_overflow` by their three arguments, with and without its libc: the three reproducers of the draft give GCC's results |
 
 Other text to update in the same change:
 
@@ -1386,7 +1386,7 @@ Other text to update in the same change:
 
 In the form of 0015's header, with the 34.0 paragraph only:
 
-- `From:` the AppArmor campaign (cycle c72, decision B1). `Subject:`
+- `From:` auto-wp, with the path of this specification. `Subject:`
   `[PATCH] cabs2cil, libc: GCC type-generic __builtin_{add,sub,mul}_overflow`.
 - PROBLEM: §1.2, both cases, with the reproducers' outputs.
 - FIX: §5, with the contract template verbatim and the list of refusals.
@@ -1427,7 +1427,7 @@ In the form of `0015.md`:
 - **Not verified here:** as in `0015.md`, what was run on the patched build
   and what was not.
 
-The draft does not need the campaign. The reproducers stand alone.
+The draft needs no project's code. The reproducers stand alone.
 
 
 ## 10. Acceptance criteria for the implementation
@@ -1496,16 +1496,16 @@ whatever its value.
 12. **Text** (gate). The README row, the header, the draft and the files of
     §9.1 are written.
 
-After that, and outside this patch: the campaign deletes B0's prototype
-(refused otherwise, §5.5), proves `table_size`'s body, and counts the goals
-of `aa_dfa_unpack` again, adding one `valid_res` goal per call site (§7.5).
+After that, and outside this patch: a project that has a B0 prototype
+deletes it (refused otherwise, §5.5), proves the bodies of its helpers, and
+counts its goals again, adding one `valid_res` goal per call site (§7.5).
 
 
 ## 11. Out of scope
 
 - `__builtin_add_overflow_p`, `__builtin_sub_overflow_p`,
   `__builtin_mul_overflow_p` (the constant forms, where the third argument
-  only gives a type). The kernel headers of this campaign do not use them.
+  only gives a type). The kernel helpers named in §1.1 do not use them.
   They are a later, small extension of the same typing.
 - The typed builtins (`__builtin_sadd_overflow`, ...): unchanged, still
   declared by the libc header only.
@@ -1543,9 +1543,9 @@ of `aa_dfa_unpack` again, adding one `valid_res` goal per call site (§7.5).
    __builtin_add_overflow();`): the patch accepts it with no effect, as GCC
    does under C17. Should it also warn, since under C23 GCC refuses the call
    after it?
-5. **The campaign.** Should the campaign wait for an SDK with 0016, or
-   continue with B0 and B1 as assumed clauses until then? That is the
-   campaign coordinator's decision B1, now with a third option. With 0016,
+5. **Projects with assumed clauses.** Should a project that verifies such
+   code wait for an SDK with 0016, or continue with B0 and its like as
+   assumed clauses until then? That is each project's decision. With 0016,
    B0's prototype must go (§5.5).
 
 
@@ -1634,7 +1634,7 @@ differ from the text above, and why.
 - **2026-12-25, round 1** (review `overflow-spec-review-1.md`: 1 blocking,
   5 major, 13 minor):
   - A prototype of the generic name changes GCC's result (checked on GCC
-    15.2.0). It is now refused (§2.3, §5.5), the campaign's B0 case is
+    15.2.0). It is now refused (§2.3, §5.5), the B0 case is
     explicit, and §6 points 1 and 11 name it.
   - The stock case without the libc is a missing feature, not unsound: the
     implicit prototype gets formals from the call, and the default
