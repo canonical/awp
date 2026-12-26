@@ -4837,7 +4837,11 @@ class TestCallees(DepthFixture):
 
     @staticmethod
     def fails(r):
-        return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", r.stdout)))
+        # C-V18 (design/preprocessed-overlay.md §3.4) reads the logs of the
+        # banked rows, which the fixture does not write through
+        # bin/cc-insert.sh run: its `no run record` lines are FAIL with
+        # --callees once a profile exists, and TestCcInsert tests them.
+        return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", r.stdout)) - {"C-V18"})
 
     def unit(self, root):
         return root / self.A / "toy.c"
@@ -5039,6 +5043,32 @@ class TestCallees(DepthFixture):
         self.assertEqual(got, [f"FAIL C-V11 catalogue T3: PROVEN while its text (unit+headers) names toy_extra: {why}",
                                f"FAIL C-V11 catalogue T7: CONFORMS while its text (unit+headers) names toy_extra: {why}"],
                          got)
+
+    def test_insertion_file(self):
+        """design/preprocessed-overlay.md §3.5 and test 10: C-V10 reads the
+        annotation of each block of an insertion file, and names the file
+        and the block; an anchor that occurs in the body in the source text
+        gives the WARN `source-reachable`; a macro an inserted annotation
+        names gives a WARN."""
+        root = self.lay("ins")
+        ins = root / self.A / "insertions/toy.c.ins"
+        ins.parent.mkdir()
+        ins.write_text("@@ insert function=toy_len anchor=1/1 macro=FILL\nreturn n + 4;\n@@ text\n"
+                       "/*@ admit n <= 64; */\n@@ end\n")
+        got = self.lines(self.overlay(root, "--callees"), rules=("C-V10",))
+        self.assertEqual(got, ["FAIL C-V10 insertions/toy.c.ins:1 (block 1): the clause `admit` is not one that is "
+                               "proved, and cites no row: admit n <= 64"])
+        warns = self.lines(self.overlay(root), rules=("C-V10",), kind="WARN")
+        self.assertIn("WARN C-V10 insertions/toy.c.ins:1 (block 1): source-reachable: the anchor occurs in the body "
+                      "of toy_len in the source text of toy.c; a patch can carry the annotation", warns)
+        ins.write_text("@@ insert function=toy_len anchor=1/1 macro=FILL\nn + 5\n@@ text\n"
+                       "/*@ assert n <= 64 // tcb: F1\n*/\n@@ end\n")
+        # The cited id belongs to the text of toy_len, the function of T3,
+        # whose tcb cell does not name it.
+        r = self.overlay(root, "--callees")
+        self.assertEqual(self.lines(r, rules=("C-V10",)), [
+            "FAIL C-V10 catalogue T3: PROVEN while its text (function) cites F1, which its tcb cell does not name"])
+        self.assertEqual(self.lines(r, rules=("C-V10",), kind="WARN"), [], r.stdout)
 
     def test_several_definitions_of_a_callee(self):
         """A key defined twice (two units, one key): the wait also asks a
