@@ -94,7 +94,10 @@ When `XXX` is a path, the artifacts use a root-safe slug (`crates/foo` → `crat
 **Pinned lines** (`key=value`, one per line, epoch seconds from `date +%s`; tests and resumes parse
 them, so never reword them):
 
-- `start=<epoch>` and `deadline=<epoch>` once, written on the first invocation and never changed;
+- `start=<epoch>` and `deadline=<epoch>` once, written on the first invocation and never changed,
+  except that `--continue[=<token>]` appends `continue=<epoch>`, `continue-token=<token>` and then
+  a new `deadline=<epoch>` (`bin/time-loop-watchdog.py continue`: one budget per token, a no-op
+  for a token the campaign already used), and the **last** `deadline=` line is the deadline;
 - then **`wake=<epoch>` appended as the first action of every wake**, never rewritten or removed;
 - `scope=<subdir>` when `--dir` is given;
 - and each cycle's log entry starts `cycle <n>: ` (a space before the number).
@@ -104,8 +107,9 @@ other lines.
 
 **A re-run keeps the original deadline:** if the state file exists, the invocation reuses the
 stored start and deadline and ignores its own `N`; if the stored deadline has passed, it writes the
-report (§6) and stops. Only `--fresh` writes a new `start` and `deadline` (append a `fresh=<epoch>`
-line first; never delete the old log).
+report (§6) and stops. `--continue` gives the same campaign a new budget (append `continue=<epoch>`,
+then `deadline=<epoch + N·3600>`); only `--fresh` writes a new `start` and `deadline` (append a
+`fresh=<epoch>` line first; never delete the old log).
 
 ## 3. First cycle — the risk study and the overlay
 
@@ -326,7 +330,7 @@ stop by not re-arming.
 ```javascript
 ScheduleWakeup({
   delaySeconds: 120,
-  prompt: "/time-loop XXX N",          // the same invocation verbatim
+  prompt: "/time-loop XXX N",          // the same invocation verbatim, minus `--continue`
   reason: "time-loop heartbeat: next cycle of the XXX Creusot campaign"
 })
 ```

@@ -464,14 +464,16 @@ def ts(s):
             pass
     return None
 TS = r"(\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d)?Z?|\b\d{10}\b)"
-def field(*names):
+def field(*names, last=False):
     for n in names:
-        m = re.search(r"(?im)^\s*%s\s*[=:]\s*%s" % (n, TS), text)
+        m = re.findall(r"(?im)^\s*%s\s*[=:]\s*%s" % (n, TS), text)
         if m:
-            return ts(m.group(1))
+            return ts(m[-1] if last else m[0])
     return None
 start = field("START_EPOCH", "START_UTC", "start", "campaign start")
-deadline = field("DEADLINE_EPOCH", "DEADLINE_UTC", "deadline")
+# The pinned deadline= first, and its last line: `--continue` (and the Rust
+# `--fresh`) append one. The legacy names only when there is none.
+deadline = field("deadline", "DEADLINE_EPOCH", "DEADLINE_UTC", last=True)
 wakes, cycles, changes = [], set(), set()
 for line in text.splitlines():
     # time-loop/SKILL.md §4 pins `wake=<epoch>`; older runs wrote "cycle 2 …"

@@ -369,8 +369,10 @@ class TestTemplates(unittest.TestCase):
         self.assertIn("There is no diminishing-returns stop", desc)
         n = norm(skill)
         # The pinned state lines and ledger header are those of the C skill (tests/test_harness.py).
-        for pinned in ("`start=<epoch>`", "`deadline=<epoch>`", "`wake=<epoch>`", "`cycle <n>: `"):
+        for pinned in ("`start=<epoch>`", "`deadline=<epoch>`", "`wake=<epoch>`", "`cycle <n>: `",
+                       "`continue=<epoch>`"):
             self.assertIn(pinned, skill, pinned)
+        self.assertIn("the **last** `deadline=` line is the deadline", skill)
         self.assertIn("`unit\tSA#\tfunction\tverdict\tgoals\tnotes`", skill)
         for rule in ("TIME BOX — 45 minutes", "min(nproc / 2, floor(RAM_GiB / 3))", "No no-op cycle",
                      "never verifies inline", "commit and push"):
@@ -380,6 +382,19 @@ class TestTemplates(unittest.TestCase):
             self.assertIn(norm(guard), n, f"rust time-loop missing {guard}")
         self.assertIn("/time-loop sudo-rs 96", cmd)
 
+    def test_T6_continue_is_not_re_armed(self):
+        """R-008: the heartbeat re-fires its prompt every wake, so `--continue`
+        never goes into it, and the budget goes through the idempotent
+        `time-loop-watchdog.py continue`."""
+        for rel in ("c/commands/time-loop.md", "rust/commands/time-loop.md"):
+            with self.subTest(rel=rel):
+                n = norm((TEMPLATES / rel).read_text())
+                self.assertIn(norm("The heartbeat's prompt drops `--continue`"), n)
+                self.assertIn("bin/time-loop-watchdog.py continue", n)
+        for rel in ("c/skills/time-loop/SKILL.md", "rust/skills/time-loop/SKILL.md"):
+            with self.subTest(rel=rel):
+                self.assertIn("minus `--continue`", (TEMPLATES / rel).read_text())
+
     def _report_and_deadline(self, text, name):
         n = norm(text)
         self.assertIn("`XXX.md`", text, f"{name}: report file XXX.md not named")
@@ -388,6 +403,8 @@ class TestTemplates(unittest.TestCase):
         self.assertRegex(n, r"reuses the stored start and deadline",
                          f"{name}: does not say the stored deadline is reused")
         self.assertIn("--fresh", text, f"{name}: no --fresh for a new budget")
+        # R-008 of the dqlite bench: a new budget on the campaign's own state, without --fresh.
+        self.assertIn("--continue", text, f"{name}: no --continue for a new budget on the same campaign")
 
     # T7 (auto-wp.md 4.1, 4.2.1): the root scripts live in bin/ and are called there.
     def test_T7_scripts_in_bin(self):

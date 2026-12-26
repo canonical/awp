@@ -12,6 +12,27 @@ under that version.
 
 ### Added
 
+- `/time-loop XXX N --continue` (C and Rust templates; R-008 of the
+  dqlite bench): a new budget of `N` hours for the **same** campaign on its
+  own state. It appends `continue=<epoch>` and a new `deadline=<epoch>` to
+  `time-loop.state` (the stored `start`, the log and the artifacts are
+  kept); the deadline is the last `deadline=` line. Before, after the
+  deadline a re-typed `/time-loop` only handed off, and `--fresh` re-ran
+  every phase. Under `cc` it is not forwarded to `/cc`. The lines are
+  written by `bin/time-loop-watchdog.py continue STATE N --token T`, which
+  gives one budget per token (a bare `--continue` is the token `first`),
+  running or spent: a token that any `continue-token=` line of the current
+  campaign (after its last `start=`) holds appends nothing, and a state
+  file with only the legacy `START_EPOCH=`/`DEADLINE_EPOCH=` lines is
+  refused;
+  a person gives another budget with `--continue=<new word>`. The
+  heartbeat's prompt never carries `--continue`; a leftover prompt that
+  still does adds at most one budget per distinct token it carries. The deadline is read from complete lines at
+  or after `start=` only. A live watchdog worker reads the last
+  `deadline=` line of the state file on every turn, so it follows a new
+  budget without a restart. `state_json` of `tests/lib/harness.sh` reads
+  the last `deadline=` line (which the Rust `--fresh` also appends) before
+  a legacy `DEADLINE_EPOCH=`.
 - `--driver cc`, depth format 2 for new projects (marker 2 at the skill
   pin; `design/better-formal-model-for-cc-6.md` §5, Part C): the intent's
   `A<n>` lines; the system layer's `ABSTRACTIONS.tsv` (assumptions and

@@ -66,7 +66,9 @@ feedback packet. Only the names, the ranking scale and the terminus change.
   `/time-loop XXX N` on the same campaign, after a stop, a crash or a reboot, **reuses the stored start and
   deadline** and does not compute new ones — the `N` it is given is ignored when a state file exists. If
   the stored deadline has already passed, the run does the terminus step (§4 step 6: final or interim
-  report) straight away and stops. A new budget needs `--fresh`, which starts a new campaign. Within that
+  report) straight away and stops. A new budget needs `--continue` (the same campaign on its own state:
+  a `continue=<epoch>` line, then a new `deadline=<epoch>` line, §4) or `--fresh`, which starts a new
+  campaign. Within that
   budget, `N` does not bound the *ambition*: when `/time-loop
   XXX N` fires you **continue driving** the highest-value un-PROVEN goal — you never report "converged"
   and then propose next targets (if a next target is nameable, that is the trigger to drive it now).
@@ -308,13 +310,18 @@ State lives in `XXX-analysis-acsl/time-loop.state` (campaign start, `deadline = 
 unit/residue work-list with status + class, the next-wake time, cumulative coverage counts, the
 per-cycle self-justification log). **Pinned lines** (`key=value`, one per line, epoch seconds from
 `date +%s`; tests and resumes parse them, so never reword them): `start=<epoch>` and
-`deadline=<epoch>` once, written on the first invocation and never changed; then **`wake=<epoch>`
+`deadline=<epoch>` once, written on the first invocation and never changed, except that
+`/time-loop XXX N --continue[=<token>]` appends `continue=<epoch>`, `continue-token=<token>` and then
+a new `deadline=<epoch + N·3600>` through `bin/time-loop-watchdog.py continue`, which gives one budget
+per token and appends nothing for a token the campaign already used (the **last** `deadline=` line is
+the deadline, for the loop and for the watchdog, which reads it from this file); then **`wake=<epoch>`
 appended as the first action of every wake** (heartbeat or report-driven), never rewritten or
 removed; and each cycle's log entry starts `cycle <n>: ` (a space before the number). Free text goes
 on other lines. Each wake:
 
 0. **Reconcile (Phase-0, idempotent).** Load state; if a state file exists, keep its stored start and
-   deadline (never recompute them from this invocation's `N`, §0). If `now > deadline` → terminus (step 6). Else
+   deadline (never recompute them from this invocation's `N`, §0; the deadline is the last `deadline=`
+   line). If `now > deadline` → terminus (step 6). Else
    reconcile the existing `/rmf` artifacts (report lint, overlay verdicts, gaps) exactly as the `/rmf`
    Phase-0 does, and load the current residue ledger from `XXX-analysis-rmf-gaps.md` /
    `XXX-analysis-found-issues.md`.
@@ -710,7 +717,7 @@ per-wake sequence is: (1) reconcile → (2) drive the cycle's work (the WP/macsl
 ```js
 ScheduleWakeup({
   delaySeconds: 120,                 // the 2-min heartbeat (clamped to [60,3600]); until `now > deadline`
-  prompt: "/time-loop XXX N",        // the SAME invocation verbatim, so the wake re-enters this skill
+  prompt: "/time-loop XXX N",        // the SAME invocation verbatim (minus `--continue`), so the wake re-enters this skill
   reason: "time-loop heartbeat: re-fire the XXX campaign to drive/monitor the next cycle"
 })
 ```
