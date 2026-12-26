@@ -52,6 +52,18 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
      guessed config are NOT a substitute: a unit whose generated dependencies were never produced is
      *not* onboarded, it is **un-built**, and the loop **fails** rather than recording it BLOCKED and
      falling back to a lifted leaf driver (see the build oracle in §1 and Gate B_launch in §4).
+     - **Under `--driver cc`, the prober also writes `PREFIX-acsl/pp-args.tsv`**, in the same step
+       that records the flags in the onboarding package, from the compilation database or the
+       hand-built flags: header `unit<TAB>args`, one row per unit, `args` a JSON array on one line of
+       the parsing options only (`-cpp-extra-args`, `-[no-]cpp-frama-c-compliant`,
+       `-[no-]frama-c-stdlib`, `-machdep`, `-enums`, `-[no-]pp-annot`, `-c11`, `-std`), each one
+       element `-opt` or `-opt=value`. A path under the source tree is written `${SRC}/…`, a file of
+       the project (a machdep, a frame header) `${ROOT}/…`, any other path absolute; never a relative
+       path. No `-cpp-command`, no `-json-compilation-database`. A row with `-no-frama-c-stdlib`
+       holds `-undef` in its `-cpp-extra-args` and a `-D` for each predefined macro the build relies
+       on. A generated force-included header of the build tree (a configuration header) is pinned in
+       `PREFIX-acsl/pp-pins.tsv` (`path<TAB>sha256<TAB>why`). `bin/cc-insert.sh` and
+       `bin/cc-baseline-verify.sh` refuse any other form (`model-acsl-monitoring/references/overlay-ledgers.md`).
      - **`-machdep` override — the one preprocess value the caller may PIN (`--machdep=<name>` via `/rmf`, `/fips` or `/cc`).**
        When `/rmf`, `/fips` or `/cc` forwards `--machdep=<name>`, pin `-machdep` to it for the campaign (record it in the
        onboarding package and the generated `verify.sh`; do **not** re-derive it from the build). This is
@@ -331,7 +343,13 @@ artifact before the next step builds on it.
 2. **Gate A_launch** → APPROVED (coordinator judges profile + scope + baseline plan).
 3. **Scaffold** (scaffolder). Create `<target>-acsl/` from the mbedtls-acsl template; pin the
    faithfulness baseline (clone HEAD + each submodule HEAD); write `setup.sh` (init submodules +
-   apply-patches idempotent) and a `verify.sh` skeleton.
+   apply-patches idempotent) and a `verify.sh` skeleton. Under `--driver cc` the skeleton runs every
+   banked unit, with or without an insertion file, through
+   `bin/heavy bin/cc-insert.sh run PREFIX <unit> --log <log> -- <analysis options>`: it chooses the
+   analysis options only (`-wp`, `-wp-rte`, `-wp-fct`, `-wp-prop`, the dialect options), each one
+   element of the exact-name allow-list `bin/cc-run-options.txt`, and never the source, the parsing
+   options (`pp-args.tsv`) or the log lines. `run` sets `-wp-cache=none`, `-wp-report-json=<L>.wp.json`,
+   `-print` and `-ocode=<log>.print.c` itself.
 4. **Smoke proof** (a single `framac-sl` instance on the highest-value leaf unit) → WP all-`Valid`,
    captured into `<target>-acsl/` (patch + session). This is the feasibility gate.
 5. **Onboarding monitor** runs Gate B_launch + Gate C_launch on the package; emits verdicts +
@@ -390,7 +408,8 @@ The mbedtls campaign's setup, recast as a `frama-c-launch` run, shows each role 
     stub aborts whole-file WP on any unit including `<sys/socket.h>` → `-wp-fct <fn>` recorded in the
     queue as a scoping flag, not a unit failure.
   - **`void*`-callback model.** The BIO `void *ctx` cast trips the Typed model → `-wp-model +cast`
-    recorded for the callback-style units.
+    recorded for the callback-style units. That is a working run: `+cast` is refused in a banked run
+    (`bin/cc-run-options.txt`), as are the `--model +cast` runs of `bin/framac-smoke.sh`, which bank nothing.
   These became seed entries in `references/learned-prober.md` / `learned-onboard-monitor.md`.
 
 ## 7. Executable oracle setup (the L tooling — built & tested)

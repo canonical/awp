@@ -72,7 +72,10 @@ criteria → §8–§10 stabilizers, ordering, compliance → §11 knowledge cap
   emits the runtime-error obligations as `U`.
 - **Lower bound `L`** = `frama-c -wp` → **every goal `Valid`** (Why3 → SMT, + audited admit-free Coq
   escalation), **plus** test execution of the compiled C, **plus** the **mutation probe** (perturb the
-  C; the proof must break). A mechanical verdict no actor can alter.
+  C; the proof must break). A mechanical verdict no actor can alter. For the catalogue rows of
+  `--driver cc`, the escalation to Coq stays a working run: its result is not banked in version 1
+  (`bin/cc-insert.sh run` refuses `coq`, `rocq`, `script` and `tip`), and the row stays `OPEN` or
+  `TOOL-LIMIT`.
     - **EVA is deliberately NOT an oracle here** — a TCB-minimization rule: letting EVA discharge a goal
       adds the whole abstract-interpretation engine (no per-goal checkable certificate) to the TCB. Keep
       the TCB to {WP VC-gen + SMT/Coq}; in the age of AI the contracts are AI-authored, so converge by
@@ -257,6 +260,19 @@ DRAFT → APPROVED → DONE; the only backward motion is a numbered **gap docume
   pulled via a now-stripped include also needs a force-include there (e.g.
   `-cpp-extra-args="-Iframac -include typedefs.h"` for StandardAlgorithms), which restores
   them without editing the source so the faithfulness gate still passes.
+- **Under `--driver cc`, an insertion, not a patch**, for an annotation where a macro builds the code (a loop that a macro expands, an `asm` statement a
+  macro builds, a call inside a macro), which no patch can reach: a comment before the macro attaches
+  to the wrong statement, and one inside the `#define` is dropped by the preprocessor. Never for what
+  a patch reaches. Statement annotations only (`assert`, `check`, `admit`, a statement contract,
+  loop annotations, ghost statements); no function contract and no global annotation. The
+  faithfulness baseline then has two forms, both checked by `bin/cc-baseline-verify.sh PREFIX`: the
+  patches under `PREFIX-acsl/patches/` and the insertion files `PREFIX-acsl/insertions/<unit>.ins`.
+  An insertion file is a sequence of blocks `@@ insert function=<name> anchor=<k>/<N> macro=<NAME>
+  [at=after]`, one anchor line, `@@ text`, one ACSL block comment `/*@ … */`, `@@ end`; the format
+  and its rules are in `config/skills/model-acsl-monitoring/references/overlay-ledgers.md` (*The
+  insertion file*). `bin/cc-insert.sh` builds what Frama-C reads from it; a probe uses
+  `bin/cc-insert.sh build PREFIX <unit> --insertions <file under PREFIX-acsl/probes/> --out <dir
+  under PREFIX-acsl/probes/>`, which banks nothing.
 - Pilot on the smallest function end-to-end before any sweep (§12).
 
 ## 7. Done criteria

@@ -6,7 +6,8 @@ written by the Pouch cc campaign (2026-12); the Phase-0 audit copies it to
 PREFIX-acsl/scripts/tcb-check.py.
 
 Reads <overlay-dir>/tcb.tsv (default: the parent of scripts/) and every ACSL annotation of the overlay
-sources <overlay-dir>/src/**/*.{c,h}. Fails (exit 1) on:
+sources <overlay-dir>/src/**/*.{c,h} and of the insertion files <overlay-dir>/insertions/**/*.ins
+(the text of each block, read as an annotation of a body). Fails (exit 1) on:
   T0 a tcb.tsv row with a bad header, a wrong cell count, an empty/duplicate/spaced id, a `kind`
      outside idealization|stub|frame|concurrency|other, or a `reducibility` outside
      LOOP-DISCHARGEABLE|HARD|IRREDUCIBLE;
@@ -34,8 +35,9 @@ def die(m):
 
 
 tp = os.path.join(OV, "tcb.tsv")
-if not os.path.isfile(tp) or not os.path.isdir(os.path.join(OV, "src")):
-    die("missing %s or %s/src" % (tp, OV))
+if not os.path.isfile(tp) or not (os.path.isdir(os.path.join(OV, "src"))
+                                  or os.path.isdir(os.path.join(OV, "insertions"))):
+    die("missing %s or %s/src (or %s/insertions)" % (tp, OV, OV))
 find = []
 lines = open(tp).read().split("\n")
 if lines and lines[-1] == "":
@@ -58,13 +60,36 @@ for n, l in enumerate(lines[1:], 2):
 cited = {}
 files = sorted(os.path.join(d, f) for d, _, fs in os.walk(os.path.join(OV, "src")) for f in fs
                if f.endswith((".c", ".h")))
+files += sorted(os.path.join(d, f) for d, _, fs in os.walk(os.path.join(OV, "insertions")) for f in fs
+                if f.endswith(".ins"))
+
+
+def ins_text(text):
+    """The text of an insertion file with every line outside a block's text
+    blanked: the annotations keep their line numbers, and none is a stub
+    (an insertion is inside a body)."""
+    out, inside = [], False
+    for ln in text.split("\n"):
+        if ln == "@@ text":
+            inside = True
+            out.append("")
+        elif ln == "@@ end":
+            inside = False
+            out.append("")
+        else:
+            out.append(ln if inside else "")
+    return "\n".join(out)
+
+
 for f in files:
     rel = os.path.relpath(f, ROOT)
     text = open(f).read()
+    if f.endswith(".ins"):
+        text = ins_text(text)
     for m in re.finditer(r"/\*@(.*?)\*/", text, re.S):
         start = text.count("\n", 0, m.start()) + 1
         after = text[m.end():]
-        stub = bool(re.match(r"\s*[A-Za-z_][^;{}]*\([^;{}]*\)\s*;", after))
+        stub = not f.endswith(".ins") and bool(re.match(r"\s*[A-Za-z_][^;{}]*\([^;{}]*\)\s*;", after))
         body = [re.sub(r"^\s*@", "", x) for x in m.group(1).split("\n")]
         head_ids = []
         pending = []
