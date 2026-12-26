@@ -79,10 +79,19 @@ cabs2cil.ml, under a GCC machdep (Machine.gccMode ()) only:
   a contract on it is not used (warning).
 - A declaration of a generated name __fc_*_overflow_* must be the
   generated one: a name that decodes to a valid combination, the
-  canonical type, formals a, b, res, and a contract equal
+  canonical type compared whole (Cil_datatype.Typ.equal, attributes
+  included: `noreturn` is an attribute of the function type), no
+  attribute on the declaration, formals a, b, res, and a contract equal
   (Logic_utils.is_same_spec) to the one generated over its formals;
-  otherwise a User Error, as is a definition. So the -print/-ocode output
-  parses again, and nothing else can stand for the builtin.
+  otherwise a User Error, as is a definition. So nothing else can stand
+  for the builtin, and the -print/-ocode output parses again, except one
+  case: a contract that keeps a cast to __int128 or unsigned __int128
+  (the result type is one of them and the flag clause has a comparison)
+  is printed `(__int128)(\old(a) + \old(b))`, which the ACSL lexer does
+  not read (annot-error at the parenthesis). Such a unit cannot be
+  printed and parsed again; a declaration with that contract cannot be
+  written in the source either, so a call of that combination always
+  gets the generated declaration.
 __fc_gcc_builtins.h: the three _Generic macros are deleted; the 18 typed
 builtins (__builtin_sadd_overflow, ...) stay.
 The contract is trusted: it is GCC's definition written in ACSL, not
@@ -97,17 +106,42 @@ terminates and does not exit, and it writes \result and *res only. A
 const or volatile pointee is refused, not modelled. The operands are
 evaluated once (the side effects of the call's arguments stay in the
 chunk loopArgs builds). Nothing changes under a non-GCC machdep.
+No other path (spec §6 point 11): under a GCC machdep a generic name
+reaches cabs2cil only as a call handled here; the libc macros are gone,
+and every binding of the name but `_Bool name()` (prototype, definition,
+object, function pointer, local, parameter, typedef name, enumeration
+constant, ghost) is refused where it is declared and again at the call.
+No other contract (§6 point 12): every source declaration of a
+generated name, in every unit and scope, call or no call, is refused
+unless it is the generated declaration (valid combination, no body, the
+canonical type with no attribute, no attribute on the declaration,
+formals a, b, res, the generated contract). An attribute is refused
+because it can change what WP assumes: `noreturn` would make the code
+after the call dead (`ensures \false` proved).
 
 VERIFIED (34.0)
 --------
 Build: the 34.0 archive (sha256 173af10e...0617) with 0001-0016 applied by
 apply.sh (--check and --verify pass on a fresh tree), built with dune
-build @install and installed with opam in the framac/frama-c:34.0 image
-(OCaml 5.5.2, Why3 1.8.2), with Alt-Ergo 2.6.4 (opam) and Z3 4.13.3
-(Debian). The SDK pins OCaml 5.4 and installs Z3 with opam: those
-versions were not used here. -wp-timeout 10, -wp-par 1, one prover per
-run (Alt-Ergo unless said), -wp-rte, gcc_x86_64 unless said. The checks
+build --release @install and installed (dune install) in the
+framac/frama-c:34.0 image (OCaml 5.5.2, Why3 1.8.2), with Alt-Ergo
+2.6.4 (opam) and Z3 4.13.3 (Debian), in one container capped at 2 GiB
+and 2 CPUs. Rebuilt and rerun on 2026-12-26, after an independent check
+(the reserved-name check now compares the whole type and refuses
+attributes; the 0016 section of run.sh, 75 checks: all pass). The SDK
+pins OCaml 5.4 and installs Z3 with opam: those versions were not used
+here. -wp-timeout 10, -wp-par 1, one prover per run (Alt-Ergo unless
+said), -wp-rte, gcc_x86_64 unless said. The checks
 are those of sdks/frama-c-sdk/tests/run.sh, cases/patches/p0016*.
+NOT RUN: the SDK's whole run.sh in a workshop on both bases (spec §10
+criterion 11). Only its 0016 section was run, through a stand-in for
+`workshop exec` into the container; an independent check ran the
+sections of 0001-0015 on the same build with Z3 (18/18).
+Alt-Ergo: the -wp-model bytes results need Alt-Ergo 2.6.4 (the SDK's).
+With the framac/frama-c:34.0 image's own Alt-Ergo 2.4.3, which Why3
+1.8.2 does not know, and with Z3 4.13.3, Why3 reports Failure on goals
+under bytes, also for a contract written by hand with no builtin (the
+independent check): an environment limit, not 0016's.
 
 Stock 34.0 (the image as published, plus Z3), the reproducers of the draft:
   p0016a.c (no libc, 1UL + 2UL into size_t): `sum` unproved (4/5).
@@ -136,6 +170,10 @@ Patched:
     unproved at 10 s and again alone at -wp-timeout 60, by Alt-Ergo 2.6.4
     and by Z3 4.13.3 (each Timeout). A record (spec §10.4): the contract
     form s_b0_form and s_table_bytes are proved at 10 s.
+  p0016ts.c (s_table_bytes, n_table_bytes) in each other configuration
+    (gcc_x86_32, Typed+cast, bytes, all four -warn-*,
+    -no-warn-signed-overflow): 43/44 in each, s_table_bytes proved,
+    n_table_bytes unproved.
   no overflow or downcast RTE goal from a builtin call with the four
     -warn-* options (the one such goal in a c_* function is Frama-C's
     promotion of the bit-field operand `unsigned x:3` to int, `s.x <=
@@ -145,15 +183,25 @@ Patched:
     twin n_table_bytes unproved (43/44). table_size() with ALIGN (record):
     21/22, `aligned` unproved (the bitwise ALIGN, outside 0016).
   -wp-smoke-tests on p0016pos.c, p0016ts.c: no Doomed goal.
-  -print: no `missing proto`, no declaration of a generic name; one
-    function for size_t, unsigned long, const unsigned long operands; two
-    units (p0016tu1.c p0016tu2.c) link with one declaration (16/16); the
-    -ocode output of p0016pos.c parses again and proves the same goals.
+  -print: no `missing proto`, no declaration of a generic name, each
+    argument expression of p0016eval.c printed exactly as often as in
+    the source and the sizeof operand not evaluated; one function for
+    size_t, unsigned long, const unsigned long operands; two units
+    (p0016tu1.c p0016tu2.c) link with one declaration (16/16); the
+    -ocode output of p0016pos.c parses again and proves the same goals
+    (236/237, s_b0_mod unproved). Not that of p0016i128.c (a 128-bit
+    result whose contract keeps the cast): annot-error, "unexpected
+    token '('" (see FIX).
   refusals (p0016err.c, 15 cases), bindings (p0016redecl.c, 16 refused,
     `_Bool name()` accepted with and without a contract: 8/8 each),
-    generated names (p0016fcname*.c, 6 refused, the printed declaration
-    accepted 7/7, a unit without a call refused): each a User Error with
-    the expected message, none an internal error.
+    generated names (p0016fcname*.c: 10 refused, namely another contract
+    before, after and at block scope, the generated contract text with
+    formals swapped, an invalid combination, a definition, the generated
+    declaration with __attribute__((noreturn)), with _Noreturn, with
+    __attribute__((warn_unused_result)), with an attribute on a formal;
+    accepted: the printed declaration 7/7 and the unswapped twin of the
+    swapped case 7/7; a unit without a call refused): each a User Error
+    with the expected message, none an internal error.
   the installed __fc_gcc_builtins.h: __builtin_sadd_overflow kept, no
     #define of the three generic names; macsl (-macsl) parses p0016ts.c.
   The const pointee is refused by GCC 13.4.0, 15.2.0 and 16.2.0 ("has
@@ -161,6 +209,11 @@ Patched:
 
 GRID (differential, against GCC; sdks/frama-c-sdk/tests/grid/p0016_grid.py)
 ----
+Generator: p0016_grid.py, git blob f7b641f42c9c (as committed with the
+tests). The runs used the working copy before that commit; on
+2026-12-26 the committed blob regenerated, on both machdeps, an
+oracle.out and a manifest.json (files and case counts) byte-identical
+to those of the runs.
 For each case (OP, A, B, R, a, b) GCC computes the flag and the stored
 value (an oracle program compiled with GCC 15.2.0 and run; -m32 for
 x86_32), and a function c_grid_<n> asserts them for WP (no -wp-rte; five
@@ -251,7 +304,7 @@ index 1711875..2cf44e7 100644
    requires x_nonzero: x != 0;
    assigns \result \from indirect:x;
 diff --git a/src/kernel/internals/typing/cabs2cil.ml b/src/kernel/internals/typing/cabs2cil.ml
-index 021db42..7058b49 100644
+index 021db42..fdb0f37 100644
 --- a/src/kernel/internals/typing/cabs2cil.ml
 +++ b/src/kernel/internals/typing/cabs2cil.ml
 @@ -890,8 +890,136 @@ let declared_in_current_scope ~ghost s =
@@ -399,7 +452,7 @@ index 021db42..7058b49 100644
    let open Datatype.String.Hashtbl in
    let v = data, Current_loc.get () in
    add ghost_env name v;
-@@ -4139,6 +4268,220 @@ let fold_bit_scan name args =
+@@ -4139,6 +4268,221 @@ let fold_bit_scan name args =
      end
    | _ -> None
  
@@ -520,22 +573,23 @@ index 021db42..7058b49 100644
 +
 +(* A source declaration of a reserved name [vi.vname] (file or block
 +   scope), with its own type [vi.vtype] and its contract [spec] (None:
-+   none written): accepted only if it is exactly the generated one. *)
++   none written): accepted only if it is exactly the generated one. The
++   whole unrolled type is compared, attributes included (Typ.equal unrolls
++   at every level and compares every attribute list: `noreturn` and the
++   other function-type attributes are in the TFun's own attributes), and
++   the declaration itself carries no attribute: an attribute could change
++   what WP assumes of a call (`noreturn` makes the code after it dead). *)
 +let check_gcc_overflow_reserved vi spec loc =
 +  let fail () = gcc_overflow_reserved_error vi.vname loc in
 +  match gcc_overflow_decode vi.vname with
 +  | None -> fail ()
 +  | Some ((_, ka, kb, kr) as combo) ->
 +    let ok_type =
-+      match (Ast_types.C.unroll vi.vtype).tnode,
-+            (gcc_overflow_fun_type ka kb kr).tnode with
-+      | TFun (rt, Some args, false), TFun (rt', Some args', false) ->
-+        Cil_datatype.Typ.equal (Ast_types.C.unroll rt) rt'
-+        && List.length args = 3
-+        && List.for_all2
-+          (fun (n, t, _) (n', t', _) ->
-+             n = n' && Cil_datatype.Typ.equal (Ast_types.C.unroll t) t')
-+          args args'
++      vi.vattr = []
++      && Cil_datatype.Typ.equal vi.vtype (gcc_overflow_fun_type ka kb kr)
++      && match (Ast_types.C.unroll vi.vtype).tnode with
++      | TFun (_, Some args, false) ->
++        List.map (fun (n, _, _) -> n) args = [ "a"; "b"; "res" ]
 +      | _ -> false
 +    in
 +    if not ok_type then fail ();
@@ -620,7 +674,7 @@ index 021db42..7058b49 100644
  let rec doSpecList loc ghost
      (* This string will be part of the names for anonymous structs and enums *)
      (suggestedAnonName: string)
-@@ -6599,7 +6942,40 @@ and doExp local_env
+@@ -6599,7 +6943,40 @@ and doExp local_env
            Errorloc.abort_context "ill-formed call to __builtin_choose_expr"
        end
      | Cabs.CALL(f, args, ghost_args) ->
@@ -661,7 +715,7 @@ index 021db42..7058b49 100644
          match (stripParen f).expr_node with
          (* Treat the VARIABLE case separate because we might be calling a
           * function that does not have a prototype. In that case assume it
-@@ -6901,6 +7277,12 @@ and doExp local_env
+@@ -6901,6 +7278,12 @@ and doExp local_env
                 promote_variadic_arguments res
               end else
                 res
@@ -674,7 +728,7 @@ index 021db42..7058b49 100644
             | None, Var f
               when not isSpecialBuiltin ->
               begin
-@@ -7325,6 +7707,8 @@ and doExp local_env
+@@ -7325,6 +7708,8 @@ and doExp local_env
          | _ -> ()
        end;
  
@@ -683,7 +737,7 @@ index 021db42..7058b49 100644
        (* Now we must finish the call *)
        if !piscall then begin
          let addCall ?(is_real_var=true) calldest res t =
-@@ -8760,6 +9144,19 @@ and createGlobal loc ghost logic_spec
+@@ -8760,6 +9145,19 @@ and createGlobal loc ghost logic_spec
        ~ghost ~kind:`GlobalDecl ~referenced:islibc ~isgenerated
        vi_loc (t,s,al,b,attr_list) (n,ndt,a)
    in
@@ -703,7 +757,7 @@ index 021db42..7058b49 100644
    (* Add the variable to the environment before doing the initializer
     * because it might refer to the variable itself *)
    if Ast_types.C.is_fun vi.vtype then begin
-@@ -9506,6 +9903,18 @@ and doDecl local_env (isglobal: bool) (def: Cabs.definition) : chunk =
+@@ -9506,6 +9904,18 @@ and doDecl local_env (isglobal: bool) (def: Cabs.definition) : chunk =
        Kernel.debug ~dkey:Kernel.dkey_typing_global
          "Definition of %s at %a\n" n Fileloc.pretty idloc;
        FuncLocs.add_loc ?spec loc1 endloc n;
