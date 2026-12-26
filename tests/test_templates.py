@@ -940,6 +940,15 @@ class TestCcSkills(unittest.TestCase):
             self.assertIn(want, heads)
         self.assertGreater(len(text.split()), 1500, "cc-cycle.md is a stub")
 
+    def test_T14_handoff_note_follows_the_digests(self):
+        """An idle hold rewrites the handoff note when a digest or row it
+        names changed, not only when the hold's reasons did: in the dqlite
+        bench the architecture was edited under `intent-unreviewed`, and
+        the note kept the old sha256 for the rest of the run."""
+        text = " ".join((TEMPLATES / "c/skills/time-loop/references/cc-cycle.md").read_text().split())
+        self.assertIn("when a digest or a row the note names is no longer the one on disk", text)
+        self.assertIn("that cycle's line is not `no change`", text)
+
     def test_T14_scope_statement_verbatim(self):
         for rel in ("common/skills/cc7-sl/SKILL.md", "common/skills/cc7-sl/references/report-format.md",
                     "common/skills/cc-eal7/SKILL.md", "c/commands/cc.md"):
@@ -6298,6 +6307,10 @@ class TestCcBaseline(CcScripts):
         root = self.root()
         r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
         self.assertEqual(r.returncode, 0, r.stderr)
+        # A pass says what it verified: an empty output read as `absent`
+        # beside exit 0 (the judges of the dqlite bench, four times).
+        self.assertRegex(r.stdout, r"\Abaseline: PASS (git|sha256) \S+ files \S+; overlay: no patches\n\Z")
+        self.assertEqual(r.stderr, "")
         (root / "toy/README").write_text((root / "toy/README").read_text() + "!")
         r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
         self.assertEqual(r.returncode, 1)
@@ -6316,6 +6329,7 @@ class TestCcBaseline(CcScripts):
         (pdir / "0001-annotate.patch").write_text(good)
         r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.endswith("; overlay: 1 patch add ACSL only\n"), r.stdout)
         bad = good.replace("+/*@ requires len <= 64; */\n", "+int sneaky;\n")
         (pdir / "0001-annotate.patch").write_text(bad)
         r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)

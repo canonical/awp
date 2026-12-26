@@ -34,7 +34,10 @@
 # backslash or the trigraph `??/` (in C the comment would continue over the
 # next line, which is code).
 #
-# Exit: 0 both hold; 1 the first difference on stderr (or, for --pin, an
+# Exit: 0 both hold, and the check prints one line on stdout that says what
+# it verified (`baseline: PASS <kind> <anchor> files <n>; overlay: <n>
+# patches add ACSL only` or `overlay: no patches`), so a pass is never an
+# empty output; 1 the first difference on stderr (or, for --pin, an
 # existing baseline); 2 usage error or unreadable toe.json.
 set -uo pipefail
 PY="${ROCQ_PYTHON_BIN:-python3}"
@@ -196,8 +199,10 @@ def check(prefix):
                 err(f"{p}: differs from the baseline")
     else:
         err(f"{prefix}-cc7/toe.json: baseline.kind is {kind!r}, not git or sha256", 2)
+    what = f"baseline: PASS {kind} {anchor} files {base.get('files', '-')}"
     ov = toe.get("overlay_dir")
     if not ov or not os.path.isdir(os.path.join(ov, "patches")):
+        print(f"{what}; overlay: no patches")
         return
     pdir = os.path.join(ov, "patches")
     # Every regular file of patches/ is a patch, whatever its name: a file
@@ -216,6 +221,7 @@ def check(prefix):
                 err(f"{os.path.join(r_, n)}: a symbolic link; patches/ holds patches only")
     for path in sorted(patches, key=lambda s: s.encode()):
         check_patch(d, path)
+    print(f"{what}; overlay: {len(patches)} patch{'' if len(patches) == 1 else 'es'} add ACSL only")
 
 def check_patch(d, patch):
     text = open(patch, encoding="utf-8", errors="replace").read()
