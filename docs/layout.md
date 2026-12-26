@@ -41,6 +41,7 @@ Three directories have similar names and unrelated contents:
 - [`design/gzip-test.md`](../design/gzip-test.md), [`design/sudo-rs-test.md`](../design/sudo-rs-test.md): the GNU gzip 1.9 (C) and sudo-rs (Rust) campaign tests
 - [`design/fips-skill-spec.md`](../design/fips-skill-spec.md): the `fips-sl` skill (FIPS 140-3), draft
 - [`design/cc-driver-impl.md`](../design/cc-driver-impl.md): the `cc` driver (cleanroom, Lean model, WP enforcement, a simulated CC:2022 EAL7-ready evaluation, no certificate), version 1
+- [`design/intent-approval-gate.md`](../design/intent-approval-gate.md): the `cc` driver's intent approval gate: the provenance of a `human:` row and a reject-and-retry path (design note, not implemented)
 - [`design/proove-with-rocq.md`](../design/proove-with-rocq.md): the `cc` driver with the code-blind model in Rocq (`--model-language rocq`), the neutral names of step 3, and the decisions of 2026-12-15
 - [`design/copilot-code-blind.md`](../design/copilot-code-blind.md): code-blind `cc` driver sessions under GitHub Copilot CLI (`bwrap`, per-role tool flags, `--barrier-log --format copilot`), with its captures in `tests/fixtures/cc-actor/copilot/`
 - [`design/fips-corpus-spec.md`](../design/fips-corpus-spec.md): the FIPS 140-3 corpus `specs/` and the `src:<DOC>:<LOC>` citations;
