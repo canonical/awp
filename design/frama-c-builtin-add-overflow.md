@@ -1604,6 +1604,30 @@ differ from the text above, and why.
     Under the host's resource rules each WP run used `-wp-par 1` and one
     prover (Alt-Ergo, with Z3 run alone where a goal stayed unproved), not
     `-wp-prover alt-ergo,z3`; run.sh keeps `alt-ergo,z3`.
+12. **A declaration of a generated name carries no attribute** (§5.6,
+    beyond point 3). Point 3 compares the whole unrolled type with
+    `Typ.equal`, which also compares the attributes of the function type,
+    of its return type and of its formals: `__attribute__((noreturn))` and
+    `_Noreturn` are attributes of the function type in CIL. The
+    declaration's own attributes (`vattr`, for example
+    `warn_unused_result`) are not part of the type, so the patch also
+    refuses a declaration that has any. The first implementation compared
+    only the return type and the formals' types, so a `noreturn`
+    declaration with the generated contract was accepted and WP proved
+    `ensures \false` after a call (found by the independent check of
+    2026-12-26). Fixed, with the cases `p0016fcname.c` 9 to 12.
+13. **The round trip has one exception** (§5.6, "the case of a file printed
+    by `frama-c -print -ocode`"). When the result type is `__int128` or
+    `unsigned __int128` and the flag clause keeps a comparison, the
+    contract keeps the cast `(KR)(a OP b)`, and Frama-C prints it
+    `(__int128)(\old(a) + \old(b))`, which the ACSL lexer does not read
+    (Deviation 1): the printed unit does not parse again (`annot-error`,
+    "unexpected token '('"). No other
+    combination prints a 128-bit cast. The same limit means that a source
+    declaration of such a combination cannot be written, so a call of it
+    always gets the generated declaration; soundness is not affected.
+    `patch-0016-round-trip` uses `p0016pos.c`, which has no such
+    combination, and `patch-0016-round-trip-int128` records the limit.
 
 
 ## Revision history
