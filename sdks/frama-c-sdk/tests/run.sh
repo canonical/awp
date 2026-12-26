@@ -383,8 +383,9 @@ p0016_config() {   # p0016_config <name> <extra WP arguments>; gates of §10 3 a
     out=$(run "patch-0016-$1" "$WP -wp-prover alt-ergo,z3 $2 patches/p0016pos.c patches/p0016eval.c patches/p0016neg.c")
     clean_run "$out" || bad="run "
     lists_unproved "$out" "_c_[a-z0-9_]+_" && bad+="c_* "
-    lists_unproved "$out" "_call___fc_[a-z0-9_]+_requires_valid_res" \
-        && ! lists_unproved "$out" "_n_ptr_(any|null)_call___fc_" && bad+="valid_res "
+    # valid_res of a call: unproved only in the invalid-pointer claims n_ptr_*.
+    grep -E "^\[wp\] \[(Timeout|Unknown|Failed|Stepout|Valid\?|Unsuccess)[^]]*\] .*_call___fc_[a-z0-9_]+_requires_valid_res" <<<"$out" \
+        | grep -qvE "_n_ptr_(any|null)_call___fc_" && bad+="valid_res "
     for p in $P16_PAIRS_CONST $P16_PAIRS_SYM; do
         lists_unproved "$out" "_n_${p}_" || bad+="n_$p "
     done
@@ -403,6 +404,17 @@ p0016_config() {   # p0016_config <name> <extra WP arguments>; gates of §10 3 a
         [ "$1" = default ] || echo "INFO: patch-0016-$1 records: unproved $(grep -E "^\[wp\] \[(Timeout|Unknown|Failed|Stepout)" <<<"$out" | grep -oE "(typed|typed_cast|bytes)_[st]_[a-zA-Z0-9_]+" | tr '\n' ' ')"
     else
         fail "patch-0016-$1" "$bad; $(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
+    fi
+    # p0016ts.c in the other configurations (the default one is
+    # patch-0016-table-size): the false claim n_table_bytes stays unproved
+    # (gate); the result of its twin s_table_bytes is recorded.
+    [ "$1" = default ] && return
+    out=$(run "patch-0016-$1-ts" "$WP -wp-prover alt-ergo,z3 $2 -wp-fct s_table_bytes,n_table_bytes patches/p0016ts.c")
+    if clean_run "$out" && lists_unproved "$out" "_n_table_bytes_ensures_claim"; then
+        pass "patch-0016-$1-ts: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), n_table_bytes unproved"
+        echo "INFO: patch-0016-$1-ts records: unproved $(grep -E "^\[wp\] \[(Timeout|Unknown|Failed|Stepout)" <<<"$out" | grep -oE "(typed|typed_cast|bytes)_[a-zA-Z0-9_]+" | tr '\n' ' ')"
+    else
+        fail "patch-0016-$1-ts" "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
     fi
 }
 P16_B0_MOD=proved
@@ -433,7 +445,9 @@ clean_run "$out" && grep -q RTE-DONE <<<"$out" && ! grep -q '"typed_c_' <<<"$out
     && pass patch-0016-no-rte-goal || fail patch-0016-no-rte-goal "$(grep -E '"typed_c_|Proved goals|rror' <<<"$out" | head -4 | tr '\n' ' ')"
 # The termination clauses of the generated contracts: no default clause.
 out=$(run patch-0016-term "$WP -wp-prover alt-ergo,z3 $G64 -wp-fct t_term patches/p0016pos.c")
-all_proved "$out" && ! grep -iE "generat[a-z]* default.*__fc_[a-z]+_overflow_" <<<"$out" \
+# (The kernel's warning, key missing-spec, reads "Neither code nor ...
+# for function NAME, generating default ..." and may wrap: lines joined.)
+all_proved "$out" && ! tr '\n' ' ' <<<"$out" | grep -qE "missing-spec|Neither +code +nor[^.]*__fc_[a-z]+_overflow_" \
     && pass "patch-0016-term: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
     || fail patch-0016-term "$(grep -E "^\[wp\] \[|Proved goals|default|rror" <<<"$out" | head -6 | tr '\n' ' ')"
 # table_size: the bytes the builtins decide (gate), its false twin, and
@@ -448,11 +462,18 @@ grep -qx "EXIT=0" <<<"$out" && grep -qE "Proved goals" <<<"$out" && ! grep -qiE 
 # No implicit declaration; -print shows each argument once, no missing
 # proto, no declaration of the generic name.
 patch_parses patch-0016-no-implicit "$G64 -kernel-warn-key typing:implicit-function-declaration=error patches/p0016pos.c patches/p0016eval.c patches/p0016ts.c"
+# Each argument expression of p0016eval.c is in the printed code exactly
+# as many times as it is in the source (two functions per kind: c_ and
+# s_), and the sizeof operand is not evaluated (one __fc_..._int_int_ulong:
+# its declaration).
 out=$(run patch-0016-print-eval "frama-c $G64 patches/p0016eval.c -print")
+p16_count() { [ "$(grep -cE -- "$1" <<<"$out")" = "$2" ] || echo "$2x'$1' "; }
+bad="$(p16_count '^ +\(\*i\) \+\+;$' 2)$(p16_count '^ +tmp = \*i;$' 2)$(p16_count '= mul_u32_u32\(' 2)"
+bad+="$(p16_count '^ +tmp = t \+ 1;$' 2)$(p16_count '= __fc_mul_overflow_ulong_ulong_ulong\(' 2)"
+bad+="$(p16_count '= __fc_add_overflow_' 8)$(p16_count '__fc_add_overflow_int_int_ulong\(' 1)$(p16_count '\<i \+\+|\<i\+\+' 0)"
 grep -qx "EXIT=0" <<<"$out" && ! grep -q "missing proto" <<<"$out" \
-    && ! grep -qE "__builtin_(add|sub|mul)_overflow" <<<"$out" \
-    && [ "$(grep -c "(\*i)++\|tmp = \*i" <<<"$out")" -ge 1 ] \
-    && pass patch-0016-print-eval || fail patch-0016-print-eval "$(grep -E "missing proto|__builtin_|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+    && ! grep -qE "__builtin_(add|sub|mul)_overflow" <<<"$out" && [ -z "$bad" ] \
+    && pass patch-0016-print-eval || fail patch-0016-print-eval "$bad$(grep -E "missing proto|__builtin_|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
 out=$(run patch-0016-print-ts "frama-c $G64 patches/p0016ts.c -print")
 grep -qx "EXIT=0" <<<"$out" && ! grep -q "missing proto" <<<"$out" \
     && grep -qE "^extern _Bool __fc_mul_overflow_ulong_ulong_ulong\(unsigned long a,$" <<<"$out" \
@@ -477,6 +498,15 @@ out=$(run patch-0016-round-trip "frama-c $G64 patches/p0016pos.c -print -ocode o
 clean_run "$out" && ! { grep -E "^\[wp\] \[(Timeout|Unknown|Failed|Stepout)[^]]*\] " <<<"$out" | grep -qv "_s_b0_mod_"; } \
     && pass "patch-0016-round-trip: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
     || fail patch-0016-round-trip "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
+# The one exception to the round trip (spec Deviation 13), recorded: a
+# contract that keeps a cast to __int128 is printed with the type name,
+# which the ACSL lexer does not read. No internal error either way.
+out=$(run patch-0016-round-trip-int128 "frama-c $G64 patches/p0016i128.c -print -ocode out.c >/dev/null && grep -cF '(__int128)(' out.c && frama-c $G64 out.c")
+if grep -qiE "internal error|Unexpected error|Raised at" <<<"$out"; then
+    fail patch-0016-round-trip-int128 "$(grep -iE "error" <<<"$out" | head -3 | tr '\n' ' ')"
+else
+    echo "INFO: patch-0016-round-trip-int128 record: $(grep -qx EXIT=0 <<<"$out" && echo "the printed unit parses again" || echo "the printed unit does not parse again: $(grep -oE "annot-error.*|unexpected token[^.]*" <<<"$out" | head -1)")"
+fi
 # Refusals: what GCC refuses is a User Error, with GCC's words.
 B="argument [0-9] in call to function '__builtin_add_overflow'"
 for c in "1:$B does not have integral type \(double\)" "2:$B does not have integral type \(int \*\)" \
@@ -504,11 +534,16 @@ all_proved "$out" && grep -q "the contract of __builtin_add_overflow at .* is no
 patch_proved patch-0016-redecl-18-accepted-c17 "$G64 -cpp-extra-args=-DCASE=18 patches/p0016redecl.c"
 # Declarations of a generated name: refused unless equal to the generated one.
 FC="__fc_[a-z]+_overflow_[a-z0-9_]+ is declared at .* with another type, formals or contract than Frama-C's"
+# Cases 9 to 12: the generated declaration with an attribute (noreturn,
+# _Noreturn, one of the declaration, one of a formal).
 for c in "1:$FC" "2:$FC" "3:$FC" "4:$FC" "5:__fc_add_overflow_int_float_int is reserved by Frama-C and is not a valid combination" \
-         "6:__fc_add_overflow_int_int_int is reserved by Frama-C and cannot be defined"; do
+         "6:__fc_add_overflow_int_int_int is reserved by Frama-C and cannot be defined" \
+         "9:$FC" "10:$FC" "11:$FC" "12:$FC"; do
     patch_refused "patch-0016-fcname-${c%%:*}" "${c#*:}" "$G64 -cpp-extra-args=-DCASE=${c%%:*} patches/p0016fcname.c"
 done
 patch_proved patch-0016-fcname-7-accepted "$G64 -cpp-extra-args=-DCASE=7 patches/p0016fcname.c"
+# Case 4 unswapped: accepted, so case 4 is refused for its formal names.
+patch_proved patch-0016-fcname-8-accepted "$G64 -cpp-extra-args=-DCASE=8 patches/p0016fcname.c"
 patch_refused patch-0016-fcname-unit-without-call "$FC" "$G64 patches/p0016fcname_tu1.c patches/p0016fcname_tu2.c"
 # The installed libc header lost the three generic macros, kept the typed builtins.
 out=$(run patch-0016-libc-header 'h="$(frama-c -print-share-path)/libc/__fc_gcc_builtins.h"; grep -c __builtin_sadd_overflow "$h"; grep -c "define __builtin_\(add\|sub\|mul\)_overflow" "$h"')
