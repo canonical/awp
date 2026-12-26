@@ -1729,7 +1729,7 @@ public, so `bin/fetch-sources.sh` downloads them into the project root instead;
   `design/frama-c-34-plan.md`; opam has no `frama-c.34.0` package
   yet; `opam source` is not used anyway: it needs an opam switch, and a
   fresh `opam init --bare` has none), then the patches: `frama-c-patches/apply.sh`
-  (`0001-*`, `0002-*` and, added since, `0008-*` to `0015-*`), `cabs2cil-c23-auto.patch` (with `git apply`, the tree as
+  (`0001-*`, `0002-*` and, added since, `0008-*` to `0016-*`), `cabs2cil-c23-auto.patch` (with `git apply`, the tree as
   `GIT_CEILING_DIRECTORIES`), the
   `wp-cbits-bound-lemmas` axioms (with `patch -F0`) into
   `plugins/wp/share/why3/frama_c_wp/cbits.mlw`, and its

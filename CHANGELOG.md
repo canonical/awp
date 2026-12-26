@@ -33,6 +33,9 @@ under that version.
   budget without a restart. `state_json` of `tests/lib/harness.sh` reads
   the last `deadline=` line (which the Rust `--fresh` also appends) before
   a legacy `DEADLINE_EPOCH=`.
+- Frama-C patch 0016: GCC's type-generic `__builtin_{add,sub,mul}_overflow`,
+  typed by their three arguments and given GCC's semantics by a generated
+  contract (a soundness fix for mixed types with the libc).
 - `--driver cc`, depth format 2 for new projects (marker 2 at the skill
   pin; `design/better-formal-model-for-cc-6.md` §5, Part C): the intent's
   `A<n>` lines; the system layer's `ABSTRACTIONS.tsv` (assumptions and

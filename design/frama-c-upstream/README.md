@@ -22,11 +22,12 @@ and into the `frama-c-sdk`.
 | [0013](0013.md) | `calls` with several indirect calls in one statement: WP aborts with "has no result" | crash, and wrong bindings |
 | [0014](0014.md) | libc: `strndup` requires a C string, although it reads at most `n` bytes | libc contract too strong |
 | [0015](0015.md) | Frontend: GCC `__atomic_*_n` builtins, `__builtin_clz*` in constant expressions, and `__alignof` | frontend (valid GNU C rejected) |
+| [0016](0016.md) | Frontend and libc: GCC's type-generic `__builtin_{add,sub,mul}_overflow` get a wrong flag for mixed types with the libc, no semantics without it | **soundness** |
 | [cabs2cil-c23-auto](cabs2cil-c23-auto.md) | Frontend: C23 `auto`, `return` of a void expression, `offsetof` with a runtime index | frontend (C23 and GNU C rejected) |
 | [wp-cbits-bound-lemmas](wp-cbits-bound-lemmas.md) | WP: the `cbits` theory gives SMT solvers no bound for bitwise and, or, not, and no link between `<<` and `*` | prover incompleteness |
 
-0009, 0010 and 0011 are the soundness defects: stock Frama-C 32.1 reports a
-false property as `Valid`. The others are crashes, valid code refused by
+0009, 0010, 0011 and 0016 are the soundness defects: stock Frama-C 32.1
+(34.0 for 0016) reports a false property as `Valid`. The others are crashes, valid code refused by
 the frontend, missing features or lost precision.
 
 `lsl-mul-pow2-regression/` has no draft: it records a regression of a

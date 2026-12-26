@@ -172,7 +172,8 @@ class TestTemplates(unittest.TestCase):
                 with self.subTest(draft=d.name):
                     text = d.read_text()
                     self.assertIn("**Status:** draft. Not filed", text)
-                    self.assertIn("## Observed on stock 32.1", text)
+                    # 0001-0015 were observed on 32.1; 0016 was written for 34.0.
+                    self.assertRegex(text, r"\n## Observed on stock (32\.1|34\.0)\n")
         # The pinned version is the SDK's.
         sdk = (REPO / "sdks/frama-c-sdk/sdkcraft.yaml").read_text()
         pinned = re.search(r"alt-ergo\.(\d+\.\d+\.\d+)", sdk).group(1)
