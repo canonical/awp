@@ -559,7 +559,7 @@ uploaded then; they are on `latest/edge` since, untested (open point 6).
 - **arm64.** Each `sdkcraft.yaml` also declares `noble-arm64` and
   `resolute-arm64`, and CI packs them (§8, open point 6).
 - **Patch set and stamp.** `frama-c-patches/` holds the numbered patches
-  0001, 0002 and 0008 to 0015. `bin/fetch-sources.sh` writes the digest of
+  0001, 0002 and 0008 to 0016. `bin/fetch-sources.sh` writes the digest of
   the patch set it applied to `framac-src/.awp-patches.sha256`. The SDK
   build copies it to `$(frama-c -print-share-path)/awp-patches.sha256`, the
   stamp that `bin/framac-identity.sh` reads (2026-12-09). The SDK must be
