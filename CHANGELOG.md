@@ -439,6 +439,18 @@ under that version.
   container worker seen from the host); `start` keeps the pidfile's
   process-start identity and its lock. `tests/test_harness.py` and the two
   `time-loop` skills say so.
+- `cc` driver under `claude` with a token login (R-005 of the dqlite bench):
+  Claude Code 2.1.353 removes `CLAUDE_CODE_OAUTH_TOKEN` from the commands
+  its Bash tool runs, so `bin/cc-actor.sh`, started by `/cc` through that
+  tool, gave every code-blind session no login (`dead: api_error
+  no_credential`, then the hold `no-fresh-context`).
+  The launcher of `tests/lib/harness.sh` now writes `export
+  CLAUDE_CODE_OAUTH_TOKEN=…` to `/run/autowp/claude-env` (tmpfs, mode 600)
+  and sets `CLAUDE_ENV_FILE` to it, which Claude sources before each Bash
+  command; `harness_stop` deletes it. `cc.md`, `barrier.md`,
+  `docs/usage.md` and `design/tests.md` tell anyone who starts `claude`
+  with a token to do the same. `tests/test_harness.py` runs the launcher
+  with a `claude` that drops the variable as 2.1.353 does.
 - `cc` driver: a code-blind `opencode` session could die at the V2 server's
   auto-compaction step and produce no product. The compaction request is
   refused by some providers — `provider.invalid-request` (a "toolcall model"

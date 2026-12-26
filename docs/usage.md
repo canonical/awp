@@ -276,7 +276,9 @@ command outside the few their prompt lists; the harness still runs some
 read-only commands (`ls -la`), and the log accepts an exact set of those
 over files of the stage, for a session in the sandbox only. In a workshop
 the sessions log in with `CLAUDE_CODE_OAUTH_TOKEN`, which the launcher
-passes to them and never records; a session the account refuses is
+passes to them and never records (Claude Code 2.1.353 and later remove it
+from the commands of its Bash tool: start `claude` with `CLAUDE_ENV_FILE`
+naming a file, mode 600, that exports it, as `tests/lib/harness.sh` does); a session the account refuses is
 recorded `DEAD` with its reason. The network is not confined: a
 harness must reach its provider
 (`config/skills/cleanroom-sl/references/barrier.md` in a generated project,

@@ -205,7 +205,10 @@ account, not incidents of the barrier: nothing was produced and there is no brea
 like any dead session, since a campaign must not keep starting sessions an account refuses: after
 `dead:1` the step is tried once more, after `dead:2` the run holds (`no-fresh-context`). Under
 `claude` in a workshop the login is `CLAUDE_CODE_OAUTH_TOKEN` in the environment `/cc` runs in:
-`bin/cc-actor.sh` passes it to the session and records only `credential: env-token`.
+`bin/cc-actor.sh` passes it to the session and records only `credential: env-token`. Claude Code
+2.1.353 and later remove that variable from the commands its Bash tool runs, `bin/cc-actor.sh`
+included: the harness must be started with `CLAUDE_ENV_FILE` naming a file, mode 600, that holds
+`export CLAUDE_CODE_OAUTH_TOKEN=…`, which Claude sources before each of those commands.
 
 **The sandbox.** `start` runs every code-blind session inside `bwrap` (`barrier.md`, *The sandbox*):
 the session's file system holds its stage, the system, the harness and, for a model role, the Lean

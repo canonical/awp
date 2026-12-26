@@ -227,6 +227,60 @@ class HarnessSelection(unittest.TestCase):
             self.assertIn("exec agy --dangerously-skip-permissions", launcher)
             subprocess.run(["bash", "-n"], input=launcher, text=True, check=True)
 
+    def test_claude_launcher_gives_the_token_back_to_bash_commands(self):
+        """R-005: Claude Code 2.1.353 removes CLAUDE_CODE_OAUTH_TOKEN from the
+        commands its Bash tool runs, so bin/cc-actor.sh (run by /cc through
+        that tool) had no login and every code-blind session was DEAD
+        no_credential. The launcher writes an env file (mode 600, on the
+        tmpfs of /run/autowp) that exports the token and names it in
+        CLAUDE_ENV_FILE, which Claude sources before each Bash command; the
+        token file is still deleted, and harness_stop deletes the env file."""
+        token = "sk-ant-oat01-a'b c$d\\e"
+        with tempfile.TemporaryDirectory() as d:
+            run = Path(d) / "run"
+            run.mkdir(mode=0o700)
+            fbin = Path(d) / "bin"
+            fbin.mkdir()
+            # A claude that runs one "Bash tool command" the way 2.1.353 does:
+            # without the token, after sourcing CLAUDE_ENV_FILE.
+            (fbin / "claude").write_text(
+                "#!/usr/bin/env bash\n"
+                "printf %s \"$CLAUDE_ENV_FILE\" > \"$OUT.envfile\"\n"
+                "env -u CLAUDE_CODE_OAUTH_TOKEN bash -c '. \"$CLAUDE_ENV_FILE\"; "
+                "printf %s \"$CLAUDE_CODE_OAUTH_TOKEN\"' > \"$OUT\"\n")
+            (fbin / "claude").chmod(0o755)
+            script = """
+                . tests/lib/lxc.sh
+                . tests/lib/harness.sh
+                autowp_exec_user() { shift; bash -c "$*"; }
+                harness_write_launcher local
+            """
+            result = subprocess.run(["bash", "-c", script], cwd=REPO,
+                                    env=dict(os.environ, HOME=d, HARNESS="claude"),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            launcher = (Path(d) / ".local/bin/autowp-launch").read_text()
+            self.assertIn("export CLAUDE_ENV_FILE=/run/autowp/claude-env", launcher)
+            subprocess.run(["bash", "-n"], input=launcher, text=True, check=True)
+            local = Path(d) / "launch"
+            local.write_text(launcher.replace("/run/autowp", str(run)))
+            local.chmod(0o755)
+            (run / "token").write_text(token + "\n")
+            out = Path(d) / "out"
+            env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_ENV_FILE", "CLAUDE_CODE_OAUTH_TOKEN")}
+            result = subprocess.run([str(local)], env=env | {"HOME": d, "OUT": str(out),
+                                                             "PATH": f"{fbin}:{os.environ['PATH']}"},
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(out.read_text(), token, "a Bash command of the harness has the token")
+            self.assertEqual(Path(str(out) + ".envfile").read_text(), str(run / "claude-env"))
+            self.assertFalse((run / "token").exists(), "the token file is deleted")
+            self.assertEqual((run / "claude-env").stat().st_mode & 0o777, 0o600)
+        stop = subprocess.run(["bash", "-c", ". tests/lib/lxc.sh; . tests/lib/harness.sh; declare -f harness_stop"],
+                              cwd=REPO, env=dict(os.environ, HARNESS="claude"),
+                              capture_output=True, text=True, check=True).stdout
+        self.assertIn("rm -f /run/autowp/claude-env", stop)
+
     def test_agy_trust_writes_onboarding_and_settings(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d) / ".gemini/antigravity-cli"

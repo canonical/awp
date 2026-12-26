@@ -46,9 +46,15 @@
 # harness does not offer the session a memory directory outside its stage,
 # and CLAUDE_CODE_OAUTH_TOKEN when it is set: a workshop logs claude in by
 # that variable alone, and a session without it ends at once with "Not logged
-# in" (captured). The token passes in the environment of the session, in the
-# sandbox or not, and nowhere else: it is on no command line and in no file,
-# record or log; the launch record says only which kinds of credential the
+# in" (captured). Claude Code 2.1.353 removes it from the commands its Bash
+# tool runs, this script included, so the harness is started with
+# CLAUDE_ENV_FILE naming a file that exports it again (R-005,
+# tests/lib/harness.sh). This script passes the token in the environment of
+# the session, in the sandbox or not, and nowhere else: it puts it on no
+# command line and in no file, record or log of its own. (The only file that
+# holds it is the launcher's CLAUDE_ENV_FILE, /run/autowp/claude-env under
+# tests/lib/harness.sh: tmpfs, mode 600, outside the project and never staged,
+# deleted by harness_stop.) The launch record says only which kinds of credential the
 # session was given (`credential:`). With the token the login file
 # ~/.claude/.credentials.json is not copied into the sandbox.
 # Under copilot (GitHub Copilot CLI, design/copilot-code-blind.md) no COPILOT_*,
