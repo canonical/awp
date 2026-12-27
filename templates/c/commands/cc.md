@@ -81,7 +81,7 @@ a function outside the scope that the scope calls is a stub with a contract, hen
 | `PREFIX-acsl/insertions/` | phase 3 | the insertion files, `<unit>.ins` at the unit's path: annotations where a macro builds the code, which `bin/cc-insert.sh` places in the preprocessed unit and `bin/cc-baseline-verify.sh` rebuilds and checks |
 | `PREFIX-acsl/pp-args.tsv` | phase 3 (onboarding) | the parsing options of each unit, one JSON array per row, the only parsing context of `bin/cc-insert.sh` |
 | `PREFIX-acsl/pp-pins.tsv` | phase 3 (onboarding) | the generated force-included headers of the build tree, pinned by sha256 |
-| `PREFIX-found-issues.md` | phase 3 and phase 4 | consolidated |
+| `PREFIX-found-issues.md` | phase 3 and phase 4 | consolidated, format `config/skills/sl-monitoring-sl/references/found-issues-format.md`: a legend, an Index, one `FI-<n>` section per finding |
 | `PREFIX-cc7/` | phases 0, 4, 5 | the evaluation's write target (`toe.json`, `DECISIONS.md`, `GAPS.tsv`, `gaps/`, `repro/`, the reports) |
 
 **The state of the model** is one word, printed by `bin/cc-lint.sh --state PREFIX` (`model:`):
@@ -422,7 +422,7 @@ of a `differs` row) is ruled neither `CODE-DIFFERS` nor `MODEL-INPUT` from the r
 | The contract row of the key | `H9.<n>` not `DECIDED`, or stale | `DECIDED intent-stands` | `DECIDED code-stands` |
 |---|---|---|---|
 | `OPEN`: not yet checked on the C | no ruling; the key is scheduled first | the same | the same |
-| `CONFORMS`: the C does what the entry says | no ruling; the gap stays open (C-C14 prints it as not yet ruled) | `CODE-DIFFERS`: `VIOLATION`, `PREFIX-found-issues.md` | no ruling, until a corrected architecture with its `human:` row is of record: a rebuild (`layers-changed`) |
+| `CONFORMS`: the C does what the entry says | no ruling; the gap stays open (C-C14 prints it as not yet ruled) | `CODE-DIFFERS`: `VIOLATION`, whose `evidence` is `PREFIX-found-issues.md#FI-<n>` | no ruling, until a corrected architecture with its `human:` row is of record: a rebuild (`layers-changed`) |
 | fails on the C: the entry was wrong | `MODEL-INPUT`: the new entry removes the row or keeps it | the same | the same |
 
 No agent decides an `H9.<n>` row and no agent act lifts the cap of a `differs` row
@@ -480,7 +480,9 @@ repaired before other work. The build runs **out of tree or on a copy of `DIR/`*
 file would fail the baseline check and hold the campaign. The phase runs unsupervised as the two
 loaded skills say (pure WP, no EVA; a Timeout is unfinished work; parallel units each in their own
 worktree). There is no crosswalk and no feedback packet: the return path is the gap documents. Real
-defects and the residue that survives the refutation probe go to `PREFIX-found-issues.md`. Gate: the
+defects and the residue that survives the refutation probe go to `PREFIX-found-issues.md` (`config/skills/sl-monitoring-sl/references/found-issues-format.md`):
+a defect is a new `FI-<n>`, or a History line on its `FI-<n>`, never a section of its own; the
+`evidence` of its catalogue row is `PREFIX-found-issues.md#FI-<n>`. Gate: the
 DONE of `model-acsl-monitoring` — `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0
 (no catalogue row `OPEN`), `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits
 0 and no open gap document is addressed to it. A phase 3 that is not DONE does not stop phase 4: the
@@ -517,7 +519,7 @@ the sign-off state. `bin/cc-lint.sh --delta PREFIX` lists trust that entered and
 | `BARRIER-HOLD`, `PREFLIGHT-HOLD` | hold | a row of the hold table below applies; for a preflight hold, the phases before the blocked one have run | what the row names |
 | `PHASE-INCOMPLETE:<phase>` | end | phase 1 or 2 ended without passing its gate for a reason that is not a hold (a session still running, a model that does not build yet), or the run was `--to=enforce` and step 3 is not DONE | the next run continues the phase; nothing waits for a human |
 | `READINESS-DONE` | end | `--readiness-only`, or the show-stopper in phase R, and `bin/cc-lint.sh --phase R PREFIX-cc7` exits 0 | `PENDING` rows; the show-stopper, if any, is a `Blocker` row of `GAPS.tsv` |
-| `LOOP-DONE` | end | phase 5 ends: the ledger is complete; every finding is recorded in `PREFIX-found-issues.md`, routed by a gap document or named as a residual; `SOFT-RESIDUAL.md` lists what is left; `hold` is empty; and `bin/cc-lint.sh PREFIX-cc7` exits 0 | the list for the human |
+| `LOOP-DONE` | end | phase 5 ends: the ledger is complete; every finding is recorded in `PREFIX-found-issues.md`, routed by a gap document or named as a residual (an `FI-<n>` still `CANDIDATE` there is routed or named too); `SOFT-RESIDUAL.md` lists what is left; `hold` is empty; and `bin/cc-lint.sh PREFIX-cc7` exits 0 | the list for the human |
 | `SIGNED` | end | a human ticked the sign-off line of `SOFT-RESIDUAL.md` | nothing the loop can do |
 
 `PHASE-INCOMPLETE:extract` and `:model` end the command, since the next phase has no input. An

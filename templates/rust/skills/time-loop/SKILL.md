@@ -64,7 +64,7 @@ The `driver` key of `config/auto-wp.json` selects the code-blind risk study. Wit
 | `XXX-creusot/time-loop.state` | the campaign state (§2) |
 | `XXX-creusot/verdicts.tsv` | the verdict ledger, the single source of truth (§5) |
 | `XXX-creusot/trusted-base.md` | every `#[trusted]` item, every transcription assumption, every abstraction, each REDUCIBLE or IRREDUCIBLE-with-reason |
-| `XXX-analysis-found-issues.md` | the finding ledger `FI-1`, `FI-2`, … (append-only) |
+| `XXX-analysis-found-issues.md` | the finding ledger, in the format of `config/skills/sl-monitoring-sl/references/found-issues-format.md` |
 | `XXX-analysis-monitor-feedback-NN.md` | the scenario-keyed feedback to the risk study, on a verdict delta only |
 | `XXX.md` | the report of the run (§6) |
 
@@ -197,7 +197,8 @@ Each wake, in this order:
    that does not match the source, a class-A label without its evidence, a build inside `XXX/`) →
    discard and re-plan.
 4. **Record.** Append to `verdicts.tsv` and, for a new finding, to `XXX-analysis-found-issues.md`
-   (`## FI-<n>: <title>` — the trigger, the effect, the witnesses, the fix). Emit the next feedback
+   a new `FI-<n>` section, a later verdict on it a History line of that section, and its Index row
+   (`config/skills/sl-monitoring-sl/references/found-issues-format.md`: the trigger, the effect, the witnesses, the fix). Emit the next feedback
    file on a verdict delta only (scenario-keyed, no proof internals, so a re-run of the risk study
    stays code-blind).
 5. **Checkpoint.** Rewrite `XXX.md` from the ledger (§6). **Gate ND:** the cumulative artifacts

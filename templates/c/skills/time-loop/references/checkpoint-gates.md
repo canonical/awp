@@ -55,7 +55,9 @@ reference `§0.1` now reads `§0 correctness gate 1`).
      FI-count or ledger row-count / any prior finding vanished = a CLOBBER ⇒ do NOT push. Restore the
      artifact from git first** (`git show HEAD:<path> > <path>` or `git checkout HEAD -- <path>`), then
      **re-apply your intended change by APPEND** and re-run the check. (Mechanical count invariants:
-     `grep -c '^## FI-' found-issues.md` never decreases across cycles; `grep -c … verdicts.tsv` monotone —
+     `grep -c '^## FI-' found-issues.md` never decreases across cycles, counting the defining headings
+     `## FI-<n> — ` of `config/skills/sl-monitoring-sl/references/found-issues-format.md`, the source of
+     the FI count; `grep -c … verdicts.tsv` monotone —
      this is the finding-ledger analog of the monotone-coverage invariant, §0 correctness gate 1.) A cycle that shrank a
      cumulative artifact and pushed anyway is the **cumulative-artifact-clobber loop-behaviour bug** — the
      same severity class as skipping the heartbeat or recording from a mid-run artifact.

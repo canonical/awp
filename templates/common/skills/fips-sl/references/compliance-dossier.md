@@ -60,7 +60,7 @@ reproducers. So:
 |---|---|
 | `PREFIX-fips-report.md` | F1 (module), F2 (requirements), F3 (failure modes), F4 (obligations), F5 (residuals, sign-off) |
 | `PREFIX-fips-gaps.md` | requirements without a code mechanism |
-| `PREFIX-found-issues.md` | every finding, by cycle |
+| `PREFIX-found-issues.md` | every finding, by `FI-<n>` (`config/skills/sl-monitoring-sl/references/found-issues-format.md`) |
 | `PREFIX-acsl/verdicts.tsv` | the verdicts per obligation and function |
 | `PREFIX-acsl/trusted-base.md` | the trusted base |
 | `PREFIX-acsl/formal-tests.tsv` | differential (Oracle-B) tests |

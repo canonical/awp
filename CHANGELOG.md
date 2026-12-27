@@ -12,6 +12,25 @@ under that version.
 
 ### Added
 
+- A stated format for the findings ledger, `PREFIX-found-issues.md`
+  (register key `templates/c/commands/cc.md found-issues-format` of the
+  dqlite bench: run 5 wrote free-form per-cycle sections with no legend,
+  so Gate ND's `grep -c '^## FI-'` count was always 0):
+  `sl-monitoring-sl/references/found-issues-format.md`, also in the Rust
+  layer, which replaces that skill whole. It extends the status legend of
+  `campaign-close.md`: the legend, then an Index (`FI`, status, where,
+  first and last cycle), then one `## FI-<n> — <title>` (or `## FI-<n>:
+  <title>`) section per finding, numbered once in first-found order and
+  never renumbered, with a `Status:` word (CANDIDATE, CONFIRMED, REFUTED)
+  and a History a later cycle extends by a targeted `Edit`; an addendum
+  section is the legacy form, and the positive results keep their sections
+  under their legend status. `cc.md` (the files table, phase 3, the
+  `evidence` of a catalogue row, `PREFIX-found-issues.md#FI-<n>`, and
+  `LOOP-DONE`: an `FI-<n>` still `CANDIDATE` is routed or named as a
+  residual), `rmf.md`, `fips.md`, `ebios.md`, `campaign-close.md`,
+  `overlay-ledgers.md`, `compliance-dossier.md`, the glossary, Gate ND
+  (the source of the FI count) and the Rust time-loop cite it.
+
 - `--driver cc`, the hold `model-blocked` (register key
   `templates/c/commands/cc.md model-blocked-hold` of the dqlite bench, run
   5: the campaign waited 4.4 hours on C-D12 with `"hold": []`).

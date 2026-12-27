@@ -316,3 +316,6 @@ rubber-stamping or crying wolf.
   `M.bound_sources ∩ B.internal_sources = ∅`, shared-id conflicts), or when you must say why
   the loop is nested and where the regress terminates (the external reviewer of the top
   coordinator).
+- `references/found-issues-format.md` — consult when writing, updating or reading a
+  findings ledger (`PREFIX-found-issues.md`): its legend, its Index, one `FI-<n>` section
+  per finding with a number that never changes, a Status word, and a History.

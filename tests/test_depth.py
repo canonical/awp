@@ -2544,6 +2544,59 @@ class TestLakefileShapeTexts(unittest.TestCase):
         self.assertIn("`-Q theories <Root>`", text)
 
 
+class TestFoundIssuesFormatTexts(unittest.TestCase):
+    """The found-issues ledger has one stated format
+    (sl-monitoring-sl/references/found-issues-format.md; register key
+    `templates/c/commands/cc.md found-issues-format` of the dqlite bench):
+    every C driver command, the C and Rust time-loops and the legend rule of
+    campaign-close.md name it, and the Rust layer, which replaces
+    sl-monitoring-sl whole, ships the same file."""
+
+    FORMAT = TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md"
+    RUST = TEMPLATES / "rust/skills/sl-monitoring-sl/references/found-issues-format.md"
+    NAME = "config/skills/sl-monitoring-sl/references/found-issues-format.md"
+    CITERS = ("c/commands/cc.md", "c/commands/rmf.md", "c/commands/fips.md", "c/commands/ebios.md",
+              "c/skills/time-loop/SKILL.md", "c/skills/time-loop/references/checkpoint-gates.md",
+              "rust/skills/time-loop/SKILL.md", "c/skills/frama-c-monitoring/references/campaign-close.md",
+              "c/skills/model-acsl-monitoring/references/overlay-ledgers.md",
+              "common/skills/fips-sl/references/compliance-dossier.md")
+
+    def example(self):
+        blocks = re.findall(r"(?ms)^```markdown\n(.*?)^```$", self.FORMAT.read_text())
+        self.assertEqual(len(blocks), 1)
+        return blocks[0]
+
+    def test_the_two_copies_are_identical(self):
+        self.assertEqual(self.FORMAT.read_bytes(), self.RUST.read_bytes())
+
+    def test_every_driver_and_time_loop_names_it(self):
+        for rel in self.CITERS:
+            with self.subTest(rel):
+                self.assertIn(self.NAME, re.sub(r"\s+", "", (TEMPLATES / rel).read_text()))
+        self.assertIn("found-issues-format.md", (REPO / "docs/glossary.md").read_text())
+        # The legend rule keeps its sentence on the positive results, and gains the pointer.
+        close = (TEMPLATES / "c/skills/frama-c-monitoring/references/campaign-close.md").read_text()
+        self.assertIn("it records *both* the bugs **and** the positive-assurance results", close)
+
+    def test_the_example_is_of_the_format(self):
+        """The format's own example: the legend that framac-gen-report.sh
+        --lint reads (the WITNESSED and FINDING lines), an Index whose rows
+        are the sections' numbers and status words, the heading of a finding,
+        and the positive result under its legend status."""
+        ex = self.example()
+        head = "\n".join(ex.splitlines()[:45]).lower()
+        self.assertIn("legend", head)
+        self.assertRegex(head, r"witnessed[^.\n]*(proven safe|not a bug|discharged proof)")
+        self.assertRegex(head, r"(finding|fi-\*|fi-)[^.\n]*(bug|defect)")
+        secs = {int(m.group(1)): m.group(2) for m in re.finditer(
+            r"(?ms)^## FI-(\d+) \u2014 [^\n]*\n\n- \*\*Status:\*\* (\w+)", ex)}
+        rows = {int(m.group(1)): m.group(2) for m in re.finditer(r"(?m)^\| FI-(\d+) \| (\w+) \|", ex)}
+        self.assertEqual(secs, rows)
+        self.assertEqual(sorted(secs), list(range(1, len(secs) + 1)))
+        self.assertTrue(set(secs.values()) <= {"CANDIDATE", "CONFIRMED", "REFUTED"})
+        self.assertRegex(ex, r"(?m)^## WITNESSED \u2014 ")
+
+
 class TestScratchProcesses(DepthBase):
     """Review 1 of the implementation, nit 14: a scratch process of the typed
     reader (a build, `lean --run`, a probe) dies whole, the jobs it started
