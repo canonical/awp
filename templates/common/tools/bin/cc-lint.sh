@@ -4085,7 +4085,7 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
         if i in tids:
             rep.fail("C-V1", f"tcb: {i} is not unique")
         tids.add(i)
-        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler"):
+        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator"):
             rep.fail("C-V1", f"tcb {i}: kind {r['kind']!r}")
         if r["reducibility"] not in ("LOOP-DISCHARGEABLE", "HARD", "IRREDUCIBLE"):
             rep.fail("C-V1", f"tcb {i}: reducibility {r['reducibility']!r}")
@@ -4260,6 +4260,28 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
             rep.warn("C-V14", msg)
         for msg in i14:
             rep.info("C-V14", msg)
+    # C-V13 (design/wp-allocation-freshness.md §3.4): with --model, on the
+    # text C-V10 reads; FAIL, part 3 outside the contradictory pair WARN,
+    # FAIL with --callees.
+    if read_c and model is not None and cat and d.endswith("-acsl"):
+        if cv is None:
+            rep.fail("C-V13", f"the files of {d} cannot be read for the rule (see C-V11)")
+        else:
+            try:
+                at = AllocTrust(d, cat, tcb, ver, cv, callees).run()
+                f13, w13, i13 = at.fail, at.warn, at.info
+            except Exception as e:  # fail closed: a finding, never a silent pass
+                f13, w13, i13 = [f"the files of {d} cannot be read for the rule: {type(e).__name__}: {e}"], [], []
+            for msg in dict.fromkeys(f13):
+                rep.fail("C-V13", msg)
+            for msg in dict.fromkeys(w13):
+                rep.warn("C-V13", msg)
+            for msg in i13:
+                rep.info("C-V13", msg)
+    # C-V12, the part the kind allocator needs (its reserve): read with or
+    # without --model, under --state too.
+    for msg in cv12_allocator(d, tcb):
+        rep.fail("C-V12", msg)
     return rep
 
 FRAME_HEADER = ["function", "how", "callers", "evidence"]
@@ -7059,6 +7081,874 @@ class CompilerTrust:
         self.check_files()
         self.check_reach()
         return self
+
+
+# --------------------------------------------------------------------------
+# C-V13: an allocation is trusted only through an allocator row
+# (design/wp-allocation-freshness.md §3.4; overlay-ledgers.md, *Fresh
+# allocations*). Read with --model, on the text C-V10 reads (Callees): the
+# overlay's files, the text the patches leave, the pristine files read, the
+# verified `<log>.ins.c` of a banked row for a function an insertion file
+# names; never probes/. Parts 1 to 5 read that text, part 6 the WP report
+# beside the recipe log (`<L>.wp.json`). Every part is FAIL, except part 3
+# outside the contradictory pair: WARN, FAIL with --callees (the migration
+# of design/step3-decisions.md Q6). This block, and the C-V12 block after
+# it, are this specification's only code.
+
+# The fixed `Statement` of an allocator row (§3.2), white space normalised.
+AL_TAIL = ("The call returns: it terminates and does not exit the program. At each use, the caller shows WP that "
+           "one named pointer is valid just before the call; WP 34.0 cannot tell a released heap block from a live "
+           "one, so the caller also assumes that this pointer does not point into a block released before the call.")
+AL_STATEMENT = re.compile(
+    r"(?P<fn>[A-Za-z_]\w*)\((?P<params>[^()]*)\) returns either a null pointer or a pointer to a new block of at "
+    r"least (?P<size>\S(?:.*?\S)?) bytes(?:, or, when (?P<zsize>\S(?:.*?\S)?) is 0, a non-null pointer that must "
+    r"not be dereferenced)?, which is another block than every block that is live when the call is made\."
+    r"(?P<zeroed> The block is zeroed\.)? " + re.escape(AL_TAIL))
+AL_ID = re.compile(r"AL([1-9]\d*)")
+AL_GHOST = re.compile(r"o_AL([1-9]\d*)_([1-9]\d*)")
+AL_FRESH_WORDS = ("\\separated", "\\fresh", "\\allocable", "\\freeable", "\\dangling")
+AL_QUALS = frozenset("const volatile restrict __restrict __restrict__ extern static inline __inline __inline__ "
+                     "register".split())
+
+
+def al_ws(s):
+    return " ".join(s.split())
+
+
+def al_nospace(s):
+    return re.sub(r"\s+", "", s)
+
+
+def al_uncomment(body):
+    """An annotation's text without its `//` comments and its `@` margins."""
+    body = "\n".join(re.sub(r"^\s*@", " ", l) for l in body.split("\n"))
+    return re.sub(r"//[^\n]*", " ", body)
+
+
+def al_group(t, i):
+    """The offset after the parenthesis group that opens at t[i] == '(', or None."""
+    d = 0
+    for j in range(i, len(t)):
+        d += t[j] == "("
+        d -= t[j] == ")"
+        if d == 0:
+            return j + 1
+    return None
+
+
+def al_labelled(t):
+    """[(start, end)] of the `\\old(…)` and `\\at(…)` groups of a clause, and
+    of the argument of a `\\valid{L}` or `\\valid_read{L}` (a state label
+    names another state: read as \\at)."""
+    out = []
+    for m in re.finditer(r"\\(?:old|at)\s*\(|\\valid(?:_read)?\s*\{[^}]*\}\s*\(", t):
+        e = al_group(t, m.end() - 1)
+        out.append((m.start(), e if e is not None else len(t)))
+    return out
+
+
+def al_under_label(t):
+    """A `\\valid` or `\\valid_read` under `\\old` or `\\at`, or with a label."""
+    for a, b in al_labelled(t):
+        if re.search(r"\\valid(?:_read)?\b", t[a:b]):
+            return True
+    return False
+
+
+def al_valid_result(t):
+    """A `\\valid` or `\\valid_read`, outside `\\old` and `\\at` and without a
+    label, whose argument holds `\\result`."""
+    spans = al_labelled(t)
+    for m in re.finditer(r"\\valid(?:_read)?\s*\(", t):
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        e = al_group(t, m.end() - 1)
+        if "\\result" in t[m.end():e if e is not None else len(t)]:
+            return True
+    return False
+
+
+def al_base_ne(t, both):
+    """A `!=` with a `\\base_addr` before it and (`both`) or (else) or after
+    it in the clause: read wide, a clause is caught rather than missed."""
+    for m in re.finditer(r"!=", t):
+        before, after = "\\base_addr" in t[:m.start()], "\\base_addr" in t[m.end():]
+        if (before and after) if both else (before or after):
+            return True
+    return False
+
+
+def al_freshness(t, both=True):
+    """The freshness construct a clause holds (§3.4 part 3, the spellings the
+    rule knows), or None."""
+    for w in AL_FRESH_WORDS:
+        if re.search(re.escape(w) + r"(?![A-Za-z0-9_])", t):
+            return w
+    if al_base_ne(t, both):
+        return "\\base_addr " + ("on each side of" if both else "on a side of") + " !="
+    if al_under_label(t):
+        return "\\valid or \\valid_read under \\old or \\at"
+    return None
+
+
+def al_decl(f, off):
+    """(name, the text before the name, the parameter text, the character
+    after the parameter list: `;` `,` or `{`) of the declaration that starts
+    after offset `off` of the CvFile `f`, or None."""
+    c, i = f.code, off
+    while True:
+        m = re.compile(r"[^;{}()]*?\b([A-Za-z_]\w*)\s*\(").match(c, i)
+        if not m:
+            return None
+        k = f.close(m.end(), "(", ")")
+        if k is None:
+            return None
+        if m.group(1) in CV_ATTR:
+            i = k
+            continue
+        j = f.skip_attrs(k)
+        if j < len(c) and c[j] in ";,{":
+            return m.group(1), ct_strip_attrs(c[off:m.start(1)]), c[m.end():k - 1], c[j]
+        return None
+
+
+def al_type_words(head):
+    """(the words of a declaration's type without qualifiers and storage
+    classes, the number of `*`)."""
+    return [w for w in CV_WORD.findall(head) if w not in AL_QUALS], head.count("*")
+
+
+def al_params(text):
+    """The names of the parameters of a parameter list ([] for `void`), or
+    None when one cannot be read."""
+    t = ct_strip_attrs(text).strip()
+    if t in ("", "void"):
+        return []
+    out, depth, cur = [], 0, ""
+    for ch in t + ",":
+        if ch == "," and depth == 0:
+            words = CV_WORD.findall(re.sub(r"\[[^\]]*\]", " ", cur))
+            if not words or "..." in cur:
+                return None
+            out.append(words[-1])
+            cur = ""
+            continue
+        depth += ch in "(["
+        depth -= ch in ")]"
+        cur += ch
+    return out
+
+
+def al_functions(f):
+    """[(name, start, body start `{`, end)] of the function definitions of a
+    CvFile at brace depth 0 (a K&R definition is not read)."""
+    out, c = [], f.code
+    for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", c):
+        if m.group(1) in CT_KEYWORDS or m.group(1) in CV_ATTR or f.depth_at(m.start()) != 0:
+            continue
+        k = f.close(m.end(), "(", ")")
+        if k is None:
+            continue
+        j = f.skip_attrs(k)
+        if j < len(c) and c[j] == "{":
+            e = f.close(j + 1, "{", "}")
+            if e is not None:
+                out.append((m.group(1), m.start(), j, e))
+    return out
+
+
+def al_address_taken(text, x):
+    """`&x` as a unary operator in `text` (comments and strings blanked)."""
+    for m in re.finditer(r"&\s*%s(?![A-Za-z0-9_])" % re.escape(x), text):
+        i = m.start()
+        if i and text[i - 1] == "&":
+            continue
+        j = i - 1
+        while j >= 0 and text[j].isspace():
+            j -= 1
+        if j >= 0 and (text[j].isalnum() or text[j] in "_)]"):
+            w = re.search(r"[A-Za-z_]\w*$", text[:j + 1])
+            if not (w and w.group(0) in ("return", "sizeof", "case")):
+                continue
+        return True
+    return False
+
+
+def al_declares(text, x):
+    """A declaration of `x` in a function's text (a parameter or a local),
+    read wide: a type word or a `*` before `x`, then `=`, `;`, `,`, `[` or
+    `)`."""
+    for m in re.finditer(r"([A-Za-z_]\w*|\*)\s*\b%s\s*(?=[=;,\[)])" % re.escape(x), text):
+        if m.group(1) == "*" or m.group(1) not in CT_KEYWORDS | {"return", "case", "goto", "else"}:
+            return True
+    return False
+
+
+def al_call_stmt(stmt):
+    """(L, the called name, None) of a call statement `L = f(args);`,
+    `T *L = f(args);` or `L = (T *)f(args);`, or (None, None, why)."""
+    s = al_ws(stmt)
+    if not s.endswith(";") or s.count(";") != 1 or re.search(r"[{}#]", s):
+        return None, None, "is not one statement"
+    s = s[:-1].strip()
+    m = re.search(r"(?<![=!<>+\-*/%&|^])=(?!=)", s)
+    if not m:
+        return None, None, "is not an assignment of the call's result (`L = f(args);`)"
+    lhs, rhs = s[:m.start()].strip(), s[m.end():].strip()
+    if ":" in lhs:
+        return None, None, "holds a label"
+    c = re.match(r"\(\s*[A-Za-z_][\w\s]*\*[\s\*]*\)\s*", rhs)
+    if c:
+        rhs = rhs[c.end():]
+    n = re.match(r"([A-Za-z_]\w*)\s*\(", rhs)
+    if not n or al_group(rhs, n.end() - 1) != len(rhs):
+        return None, None, "does not have the call as its whole right-hand side"
+    d = re.fullmatch(r"(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\*[\s\*]*(?:(?:const|volatile|restrict)\s+)*([A-Za-z_]\w*)", lhs)
+    if d and not re.match(r"\*", lhs):
+        return d.group(1), n.group(1), None
+    if re.search(r"\w\s+\w", lhs):
+        return None, None, "declares a variable that is not a pointer"
+    return al_nospace(lhs), n.group(1), None
+
+
+class AllocTrust:
+    """C-V13 of an overlay; `cv` is the Callees reading of it (with --model)."""
+
+    def __init__(self, d, cat, tcb, ver, cv, callees):
+        self.d, self.cat, self.ver, self.cv, self.callees = d, cat, ver, cv, callees
+        self.kind = {r["id"]: r["kind"] for r in tcb}
+        self.alloc = {r["id"]: r for r in tcb if r["kind"] == "allocator"}
+        self.fail, self.warn, self.info = [], [], []
+        self.fns = {}           # allocator function -> row id
+        self.rowfn = {}         # row id -> (fn, params, size, zeroed)
+        self.instances = {}     # function -> {(k, i)}
+        self.where = {}         # function -> place of its first instance
+        self._globals = None
+
+    def globals(self):
+        if self._globals is None:
+            self._globals = ct_globals(self.cv.files)
+        return self._globals
+
+    def files(self):
+        """[(rel, CvFile)] of the files read, without probes/."""
+        return [(rel, f) for rel, f in sorted(self.cv.files.items())
+                if not (f.origin == "overlay" and rel.split(os.sep)[0] == "probes")]
+
+    # --- the rows (part 1)
+    def check_rows(self):
+        keys = self.cv.keys
+        for i, r in sorted(self.alloc.items()):
+            if not AL_ID.fullmatch(i):
+                self.fail.append(f"tcb {i}: a row of kind allocator has the id AL<k>")
+                continue
+            m = AL_STATEMENT.fullmatch(al_ws(r["statement"]))
+            if not m:
+                self.fail.append(f"tcb {i}: the statement is not the fixed form of an allocator row "
+                                 "(design/wp-allocation-freshness.md §3.2; obligation-kinds.md, *A fresh allocation*)")
+                continue
+            if m.group("zsize") is not None and al_nospace(m.group("zsize")) != al_nospace(m.group("size")):
+                self.fail.append(f"tcb {i}: the zero-size form names {m.group('zsize')}, not the size expression "
+                                 f"{m.group('size')}")
+            params = [p.strip() for p in m.group("params").split(",")] if m.group("params").strip() else []
+            if not all(re.fullmatch(r"[A-Za-z_]\w*", p) for p in params) or len(set(params)) != len(params):
+                self.fail.append(f"tcb {i}: the parameters ({m.group('params')}) are not distinct names")
+                continue
+            fn = m.group("fn")
+            if fn in self.fns:
+                self.fail.append(f"tcb {i}: {fn} is the function of {self.fns[fn]} too: one row per allocator")
+                continue
+            self.fns[fn] = i
+            self.rowfn[i] = (fn, params, m.group("size"), bool(m.group("zeroed")))
+            if keys is None:
+                self.fail.append(f"tcb {i}: the outline {self.cv.c.outline} cannot be read: whether {fn} is an "
+                                 "outline key cannot be checked")
+            elif fn in keys:
+                self.fail.append(f"tcb {i}: {fn} is an outline key: an allocator of the scope is not covered "
+                                 "(its body is proved against its model contract)")
+
+    # --- the contracts on prototypes (parts 2 and 3)
+    def contracts(self):
+        """[(where, body, name, head, params, after)] of the function
+        contracts at brace depth 0 followed by a declaration."""
+        out = []
+        for rel, f in self.files():
+            for a, b, body in f.annots:
+                if f.depth_at(a) != 0 or re.match(r"\s*ghost\b", body):
+                    continue
+                if not any(w in CV_CONTRACT for w, _, _, _ in cv_clauses(body)):
+                    continue
+                dcl = al_decl(f, b)
+                if dcl:
+                    out.append((f"{rel}:{f.line(a)}",) + (body,) + dcl)
+        return out
+
+    def check_contracts(self):
+        seen = {fn: 0 for fn in self.fns}
+        for where, body, name, head, ptext, after in self.contracts():
+            if after in ";,":
+                self.check_part3(where, body)
+            if name in self.fns:
+                if after == "{":
+                    self.fail.append(f"{where}: a contract on a definition of {name}, the allocator of "
+                                     f"{self.fns[name]}: its contract is on a prototype")
+                    continue
+                seen[name] += 1
+                self.check_part2(where, body, name, head, ptext)
+        for fn, n in sorted(seen.items()):
+            if not n:
+                self.fail.append(f"tcb {self.fns[fn]}: no file read holds a contract on a prototype of {fn}")
+
+    def check_part3(self, where, body):
+        ens = [t for w, t, _, _ in cv_clauses(body) if w == "ensures"]
+        pair = any(al_valid_result(t) for t in ens)
+        for t in ens:
+            if "\\result" not in t:
+                continue
+            what = al_freshness(t)
+            if what is None:
+                continue
+            msg = (f"{where}: an ensures of a contract on a prototype states a freshness fact for \\result "
+                   f"({what}): {al_ws(t)[:80]}")
+            if pair:
+                self.fail.append(msg + "; with a \\valid of \\result in the same contract the two are expected to "
+                                       "be contradictory (§1.3)")
+            else:
+                (self.fail if self.callees else self.warn).append(
+                    msg + "; an allocation is trusted through an allocator row and an instance at the call site")
+
+    def check_part2(self, where, body, name, head, ptext):
+        i = self.fns[name]
+        fn, params, size, zeroed = self.rowfn[i]
+        bad = self.fail.append
+        raw = al_uncomment(body)
+        if re.search(r"(?<![\\\w])(?:behavior|assumes|complete|disjoint)\b", raw) or \
+                re.search(r"(?<![\\\w])for\s+\w+(?:\s*,\s*\w+)*\s*:", raw):
+            bad(f"{where}: the contract of {name} holds a behaviour: an allocator's contract has the clauses of "
+                "its default behaviour only")
+        words, stars = al_type_words(head)
+        voidp = words[-1:] == ["void"] and stars == 1 and len(words) == 1
+        if not stars:
+            bad(f"{where}: {name} does not return a pointer")
+        have = al_params(ptext)
+        if have is None or have != params:
+            bad(f"{where}: the parameters of the prototype of {name} ({al_ws(ptext)}) are not those of "
+                f"{i} ({', '.join(params)})")
+        counts = {}
+        for w, t, ids, _ in cv_clauses(body):
+            t = al_ws(t)
+            if ids != [i]:
+                bad(f"{where}: the clause `{t[:60]}` of the contract of {name} cites "
+                    + (", ".join(ids) if ids else "no row") + f", not {i} alone")
+            form = self.clause_form(w, t, params, size, zeroed, voidp)
+            if form is None:
+                bad(f"{where}: the clause `{t[:80]}` is not one an allocator's contract may hold "
+                    "(design/wp-allocation-freshness.md §3.2)")
+                continue
+            counts[form] = counts.get(form, 0) + 1
+        for form in ("assigns", "exits", "terminates"):
+            if form not in counts:
+                bad(f"{where}: the contract of {name} has no explicit "
+                    + {"assigns": f"assigns \\result \\from {', '.join(params) or chr(92) + 'nothing'}",
+                       "exits": "exits \\false", "terminates": "terminates \\true"}[form]
+                    + ": Frama-C would generate it")
+        for form, n in sorted(counts.items()):
+            if n > 1:
+                bad(f"{where}: the contract of {name} holds {n} clauses of the form {form}")
+
+    @staticmethod
+    def clause_form(w, t, params, size, zeroed, voidp):
+        """The form of §3.2 a clause of an allocator's contract has, or None."""
+        sz = al_nospace(size)
+        if w == "assigns":
+            if re.fullmatch(r"assigns \\nothing", t):
+                return "assigns"
+            m = re.fullmatch(r"assigns \\result \\from (.+)", t)
+            if m:
+                frm = [x.strip() for x in m.group(1).split(",")]
+                if (frm == ["\\nothing"] and not params) or (sorted(frm) == sorted(params) and params
+                                                            and len(set(frm)) == len(frm)):
+                    return "assigns"
+            return None
+        if w == "exits":
+            return "exits" if re.fullmatch(r"exits \\false", t) else None
+        if w == "terminates":
+            return "terminates" if re.fullmatch(r"terminates \\true", t) else None
+        if w != "ensures":
+            return None
+        guard = r"\\result\s*==\s*\\null\s*\|\|\s*"
+        m = re.fullmatch(r"ensures " + guard + r"\\valid\(\s*\\result\s*\+\s*\(\s*0\s*\.\.\s*(.+?)\s*-\s*1\s*\)\s*\)", t)
+        if m and not voidp and "\\" not in m.group(1) and al_group("(" + m.group(1) + ")", 0) == len(m.group(1)) + 2:
+            return "valid"
+        m = re.fullmatch(r"ensures " + guard + r"\\valid\(\s*\(\s*char\s*\*\s*\)\s*\\result\s*\+\s*\(\s*0\s*\.\.\s*"
+                         r"(.+?)\s*-\s*1\s*\)\s*\)", t)
+        if m and voidp and al_nospace(m.group(1)) in (sz, f"({sz})"):
+            return "valid"
+        m = re.fullmatch(r"ensures (?:" + guard + r")?\\forall integer ([A-Za-z_]\w*)\s*;\s*0\s*<=\s*\1\s*<\s*(.+?)\s*"
+                         r"==>\s*(\(\s*\(\s*char\s*\*\s*\)\s*\\result\s*\)|\\result)\s*\[\s*\1\s*\]\s*==\s*0", t)
+        if m and zeroed:
+            char = m.group(3) != "\\result"
+            if char and al_nospace(m.group(2)) in (sz, f"({sz})"):
+                return "zeroed"
+            if not char and not voidp and "\\" not in m.group(2):
+                return "zeroed"
+        return None
+
+    # --- the function texts (parts 4 and 5)
+    def texts(self):
+        """[(label, CvFile, name, start, body, end)] of the function
+        definitions of the files read, a function an insertion file names
+        replaced by its text in the verified `<log>.ins.c` of a banked row;
+        and the insertion blocks no verified `<log>.ins.c` holds."""
+        cv, secs = self.cv, {}
+        for r in self.cat:
+            if r["unit"] == "-" or r["status"] not in ("PROVEN", "CONFORMS"):
+                continue
+            unit = os.path.normpath(r["unit"])
+            if unit not in cv.ins:
+                continue
+            for log in row_logs(r, self.ver)[0]:
+                p = cv.insc.get(os.path.normpath(log))
+                if p:
+                    for fn, t in ct_ins_sections(read(p)).items():
+                        secs.setdefault((unit, fn), {}).setdefault(t, p)
+        out = []
+        for rel, f in self.files():
+            unit = next((u for u in cv.ins if rel == u or rel.endswith("/" + u)), None)
+            for name, s, j, e in al_functions(f):
+                if unit is not None and (unit, name) in secs:
+                    continue
+                out.append((rel, f, name, s, j, e))
+        for (unit, fn), texts in sorted(secs.items()):
+            for t, p in sorted(texts.items(), key=lambda x: x[1]):
+                f = CvFile(f"{p} ({fn})", t, "insertion")
+                for name, s, j, e in al_functions(f):
+                    out.append((f.rel, f, name, s, j, e))
+        unread = []
+        for u, (shown, blocks) in sorted(cv.ins.items()):
+            for n, (line, fn, _, ann) in enumerate(blocks, start=1):
+                if (u, fn) not in secs:
+                    unread.append((f"{shown}:{line} (block {n})", ann[3:-2] if ann.startswith("/*@") else ann))
+        return out, unread
+
+    def admits(self, body):
+        """[(text, cited ids)] of the admit clauses of an annotation."""
+        if re.match(r"\s*ghost\b", body):
+            return []
+        return [(al_ws(t), ids) for w, t, ids, _ in cv_clauses(body) if w == "admit"]
+
+    def check_functions(self):
+        texts, unread = self.text_list
+        for where, body in unread:
+            for t, ids in self.admits(body):
+                if any(self.kind.get(x) == "allocator" for x in ids) or al_freshness(t, both=False):
+                    self.fail.append(f"{where}: an inserted admit that states a freshness fact or cites an allocator "
+                                     "row, and no verified <log>.ins.c of a banked row holds its function: the "
+                                     f"window cannot be read: {t[:60]}")
+        done = set()
+        for rel, f, name, s, j, e in texts:
+            ann = [(a, b, body) for a, b, body in f.annots if j < a < e]
+            calls = []
+            for fn in self.fns:
+                for m in re.finditer(r"\b%s\s*\(" % re.escape(fn), f.code[j:e]):
+                    pre = f.code[j:j + m.start()]
+                    k = max(pre.rfind(";"), pre.rfind("{"), pre.rfind("}")) + 1
+                    lv = re.search(r"([A-Za-z_]\w*)(?:\s*(?:->|\.)\s*[A-Za-z_]\w*|\s*\[[^\]]*\])*\s*"
+                                   r"(?<![=!<>])=(?!=)\s*(?:\(\s*[^()]*\)\s*)?$", pre[k:])
+                    calls.append((j + m.start(), lv.group(1) if lv else None))
+            for n, (a, b, body) in enumerate(ann):
+                for t, ids in self.admits(body):
+                    where = f"{rel}:{f.line(a)}"
+                    al = [x for x in ids if self.kind.get(x) == "allocator"]
+                    if al:
+                        key = (rel, name, s, self.run_start(f, ann, n, j))
+                        if key not in done:
+                            done.add(key)
+                            self.check_window(f, rel, name, s, j, e, ann, n)
+                        continue
+                    what = al_freshness(t, both=False)
+                    named = [x for o, x in calls if o < a and x and x in cv_words(t)]
+                    if what or named:
+                        self.fail.append(
+                            f"{where}: an admit in {name} that "
+                            + (f"states a freshness fact ({what})" if what else
+                               f"names {named[0]}, the result of a call to an allocator before it")
+                            + " is an instance, and it cites "
+                            + (", ".join(f"{x} (kind {self.kind.get(x, 'none')})" for x in ids) if ids else "no row")
+                            + f", not a row of kind allocator: {t[:60]}")
+        # An admit citing an allocator row outside any function body.
+        for rel, f in self.files():
+            spans = [(j, e) for _, _, j, e in al_functions(f)]
+            for a, b, body in f.annots:
+                if any(j < a < e for j, e in spans):
+                    continue
+                for t, ids in self.admits(body):
+                    where = f"{rel}:{f.line(a)}"
+                    if any(self.kind.get(x) == "allocator" for x in ids):
+                        self.fail.append(f"{where}: an admit that cites an allocator row outside a function body: "
+                                         f"it is in no window: {t[:60]}")
+                    elif al_freshness(t, both=False):
+                        self.fail.append(f"{where}: an admit outside a function body states a freshness fact "
+                                         f"({al_freshness(t, both=False)}) and cites no row of kind allocator: {t[:60]}")
+
+    @staticmethod
+    def run_start(f, ann, n, j):
+        """The index of the first annotation of the cluster of annotation n
+        (annotations with only white space between, in `lex`)."""
+        s = n
+        while s > 0 and not f.lex[ann[s - 1][1]:ann[s][0]].strip():
+            s -= 1
+        return s
+
+    def check_window(self, f, rel, name, s0, j, e, ann, n):
+        """Rules 1 to 7 of §3.3 for the window whose admit run holds the
+        annotation n of the function `name`."""
+        c0 = self.run_start(f, ann, n, j)
+        at = f"{rel}:{f.line(ann[n][0])}"
+        bad = lambda why: self.fail.append(f"{at}: the instance in {name} {why}")
+        # The admit run: the leading annotations of the cluster that hold
+        # admit clauses only.
+        admits, k = [], c0
+        while k < len(ann) and (k == c0 or not f.lex[ann[k - 1][1]:ann[k][0]].strip()):
+            cl = cv_clauses(ann[k][2]) if not re.match(r"\s*ghost\b", ann[k][2]) else []
+            if not cl or any(w != "admit" for w, _, _, _ in cl):
+                break
+            if re.search(r"(?<![\\\w])(?:for|behavior)\b", al_uncomment(ann[k][2])):
+                bad("has an admit with a `for` or `behavior` prefix")
+                return
+            admits += [(al_ws(t), ids) for _, t, ids, _ in cl]
+            k += 1
+        if n >= k:
+            bad("has an admit that does not directly follow the call statement (another annotation is before it)")
+            return
+        # The call statement: the text before the admit run.
+        prev = ann[c0 - 1][1] if c0 else j + 1
+        gap = f.lex[prev:ann[c0][0]]
+        L, called, why = al_call_stmt(gap)
+        if why:
+            bad(f"follows `{al_ws(gap)[-60:]}`, which {why}: no call statement `L = f(args);` directly before the "
+                "admits")
+            return
+        if called not in self.fns:
+            bad(f"follows a call to {called}, which is the function of no allocator row")
+            return
+        rid = self.fns[called]
+        kk = AL_ID.fullmatch(rid).group(1)
+        if called in self.cv.macros:
+            bad(f"calls {called}, which a file read defines as a macro: the reader does not see the call")
+            return
+        # The check run and the ghost run before the call: annotations with
+        # only white space between, the last one directly before the call.
+        checks, ghosts, p = [], [], c0 - 1
+        while p >= 0:
+            body = ann[p][2]
+            cl = [] if re.match(r"\s*ghost\b", body) else cv_clauses(body)
+            if not cl or any(w != "check" for w, _, _, _ in cl):
+                break
+            raw = al_ws(al_uncomment(body)) + ";"
+            one = r"check (live_AL\d+_\d+)\s*:\s*\\valid_read\(\s*([A-Za-z_]\w*)\s*\)\s*;"
+            if re.sub(one, "", raw).strip(" ;"):
+                bad(f"has a check that is not `check live_AL<k>_<i>: \\valid_read(o_AL<k>_<i>);`: {raw[:60]}")
+                return
+            checks = re.findall(one, raw) + checks
+            p -= 1
+            if p >= 0 and f.lex[ann[p][1]:ann[p + 1][0]].strip():
+                p = -1
+        while p >= 0 and checks:
+            body = ann[p][2]
+            if not re.match(r"\s*ghost\b", body):
+                break
+            g = re.fullmatch(r"(?P<type>[^=;,]+?)\b(?P<name>o_AL\d+_\d+)\s*=\s*(?P<obj>[^;]+);",
+                             al_ws(al_uncomment(body).split("ghost", 1)[1]))
+            if not g:
+                if AL_GHOST.search(body):
+                    bad(f"has a ghost that is not one declaration `T *o_AL<k>_<i> = obj;`: "
+                        f"{al_ws(al_uncomment(body))[:60]}")
+                    return
+                break
+            ghosts.insert(0, (g.group("type"), g.group("name"), g.group("obj").strip()))
+            p -= 1
+            if p >= 0 and f.lex[ann[p][1]:ann[p + 1][0]].strip():
+                break
+        if not checks:
+            bad(f"has no check `live_AL{kk}_<i>` directly before the call statement")
+            return
+        if not ghosts:
+            bad(f"has no ghost `o_AL{kk}_<i>` directly before its checks")
+            return
+        if not (len(ghosts) == len(checks) == len(admits)):
+            bad(f"has {len(ghosts)} ghosts, {len(checks)} checks and {len(admits)} admits: one of each per caller "
+                "pointer")
+            return
+        fbody = f.code[j:e]
+        abodies = " ".join(body for a, b, body in ann)
+        for (gt, gname, obj), (label, carg), (t, ids) in zip(ghosts, checks, admits):
+            gm = AL_GHOST.fullmatch(gname)
+            if gm.group(1) != kk:
+                bad(f"declares the ghost {gname} for a call to {called}, the function of {rid}")
+                return
+            gi = gm.group(2)
+            if label != f"live_AL{kk}_{gi}" or carg != gname:
+                bad(f"has the check {label} on {carg} where the ghost {gname} is (rule 3: the checks follow the "
+                    "ghosts, in the same order, each on its ghost)")
+                return
+            if ids != [rid]:
+                bad(f"has an admit that cites {', '.join(ids)}, not {rid} alone: {t[:60]}")
+                return
+            am = re.fullmatch(r"admit (fresh_AL\d+_\d+)\s*:\s*([^()]+?)\s*!=\s*\\null\s*==>\s*\\base_addr\(\s*([^()]+?)\s*\)"
+                              r"\s*!=\s*\\base_addr\(\s*([^()]+?)\s*\)", t)
+            if not am or am.group(1) != f"fresh_AL{kk}_{gi}":
+                if am and AL_GHOST.fullmatch(am.group(4)) and am.group(4) != gname:
+                    bad(f"has the admit {am.group(1)} on {am.group(4)} where {gname} is: the admits follow the checks, "
+                        "in the same order")
+                else:
+                    bad(f"has an admit that is not `admit fresh_AL{kk}_{gi}: L != \\null ==> \\base_addr(L) != "
+                        f"\\base_addr({gname});`: {t[:80]}")
+                return
+            if am.group(4) != gname:
+                bad(f"has the admit {am.group(1)} on {am.group(4)}, not on the ghost {gname} (rule 3: the admit names "
+                    "the ghost, never the caller pointer)")
+                return
+            if not (al_nospace(am.group(2)) == L == al_nospace(am.group(3))):
+                bad(f"has the admit {am.group(1)} on {am.group(2)}, not on {L}, the left-hand side of the call")
+                return
+            tw, stars = al_type_words(gt)
+            if not stars or (tw == ["void"] and stars == 1):
+                bad(f"declares {gname} of type {gt.strip()}: a caller pointer is a pointer to an object, not void *")
+                return
+            if re.search(r"[A-Za-z_]\w*\s*\(|\+\+|--|(?<![=!<>])=(?!=)|,", obj):
+                bad(f"initialises {gname} with {obj}, which is not an expression without a call, an assignment "
+                    "or a comma")
+                return
+            amp = re.fullmatch(r"\(*\s*&\s*([A-Za-z_]\w*)\s*\)*", obj)
+            if amp and self.is_local(amp.group(1), f, s0, e) and not al_address_taken(fbody, amp.group(1)):
+                bad(f"initialises {gname} with &{amp.group(1)}, a local whose address the C does not take: the ghost "
+                    "would move it into memory (rule 7)")
+                return
+        mx = re.fullmatch(r"([A-Za-z_]\w*)(?:->[A-Za-z_]\w*)?", L)
+        if not mx:
+            bad(f"stores the result in {L}: L is a variable x or x->m (rule 5)")
+            return
+        x = mx.group(1)
+        if not self.is_local(x, f, s0, e):
+            bad(f"stores the result in {L}, and {x} is not a local or a formal of {name} (rule 5)")
+            return
+        if al_address_taken(fbody, x) or al_address_taken(abodies, x):
+            bad(f"stores the result in {L}, and {name} takes the address of {x} (rule 5)")
+            return
+        mine = self.instances.setdefault(name, set())
+        for _, gname, _ in ghosts:
+            gm = AL_GHOST.fullmatch(gname)
+            key = (gm.group(1), gm.group(2))
+            if key in mine:
+                bad(f"uses {gname} a second time in {name}: each instance has its own index")
+                return
+            mine.add(key)
+        self.where.setdefault(name, at)
+
+    def is_local(self, x, f, s, e):
+        text = f.code[s:e]
+        return x not in self.globals() or al_declares(text, x)
+
+    # --- part 6, the WP report
+    def check_reports(self):
+        """Part 6: for each banked or TOOL-LIMIT catalogue row and each
+        function a verdict row naming it gives that holds an instance, the
+        report beside the row's evidence shows every check passed."""
+        seen = set()
+        for r in self.cat:
+            if r["status"] not in ("PROVEN", "CONFORMS", "TOOL-LIMIT"):
+                continue
+            base = os.path.splitext(r["evidence"].split("#")[0])[0]
+            for v in self.ver:
+                g = v["function"]
+                if r["id"] not in v["SA#"].split("/") or not self.all_instances.get(g):
+                    continue
+                rep = f"{base}.wrap.{g}.wp.json" if "dialect: wrap" in v["notes"] else f"{base}.wp.json"
+                if (r["id"], g, rep) not in seen:
+                    seen.add((r["id"], g, rep))
+                    self.check_report(r, g, self.all_instances[g], rep)
+        for n, v in enumerate(self.ver, start=2):
+            if v["verdict"] == "VERIFIED" and v["SA#"] == "-" and self.all_instances.get(v["function"]):
+                self.warn.append(f"verdicts.tsv:{n}: {v['function']} holds instances and its VERIFIED row names no "
+                                 "catalogue row: no WP report shows its checks proved")
+
+    def check_report(self, r, g, inst, rep):
+        at = f"catalogue {r['id']}: {g}"
+        probes = os.path.realpath(os.path.join(self.d, "probes"))
+        if not os.path.isfile(rep) or os.path.islink(rep):
+            self.fail.append(f"{at}: the WP report {rep} is missing (or not a regular file): the checks of its "
+                             "instances are not on record as proved")
+            return
+        if os.path.realpath(rep).startswith(probes + os.sep):
+            self.fail.append(f"{at}: the WP report {rep} is under probes/: a probe is never a result")
+            return
+        try:
+            with open(rep, encoding="utf-8") as fh:
+                recs = json.load(fh)
+        except (OSError, ValueError) as ex:
+            self.fail.append(f"{at}: the WP report {rep} cannot be read: {type(ex).__name__}")
+            return
+        if not isinstance(recs, list) or not all(isinstance(x, dict) for x in recs):
+            self.fail.append(f"{at}: the WP report {rep} is not a JSON list of records")
+            return
+        for k, i in sorted(inst, key=lambda x: (int(x[0]), int(x[1]))):
+            label = f"live_AL{k}_{i}"
+            pat = re.compile(r"(?:^|_)%s(?![0-9])" % label)
+            mine = [x for x in recs if x.get("function") == g and x.get("smoke") is False
+                    and isinstance(x.get("property"), str) and pat.search(x["property"])]
+            if not mine:
+                self.fail.append(f"{at}: the WP report {rep} holds no record of the check {label} (function {g}, "
+                                 "smoke false)")
+            elif not all(x.get("passed") is True for x in mine):
+                self.fail.append(f"{at}: the WP report {rep} holds the check {label} not passed")
+
+    def collect_all(self):
+        """{function: {(k, i)}} of every admit that cites an allocator row
+        and has a label fresh_AL<k>_<i>, whether its window passed or not."""
+        out = {}
+        texts, _ = self.text_list
+        for rel, f, name, s, j, e in texts:
+            for a, b, body in f.annots:
+                if not j < a < e:
+                    continue
+                for t, ids in self.admits(body):
+                    if any(self.kind.get(x) == "allocator" for x in ids):
+                        m = re.match(r"admit fresh_AL(\d+)_(\d+)\b", t)
+                        if m:
+                            out.setdefault(name, set()).add((m.group(1), m.group(2)))
+        return out
+
+    def run(self):
+        self.text_list = self.texts()
+        self.check_rows()
+        self.check_contracts()
+        self.check_functions()
+        self.all_instances = self.collect_all()
+        self.check_reports()
+        for i in sorted(self.alloc, key=lambda x: (len(x), x)):
+            m = AL_ID.fullmatch(i)
+            k = m.group(1) if m else None
+            fns = {fn for fn, inst in self.all_instances.items() if any(x[0] == k for x in inst)}
+            n = sum(1 for fn in fns for x in self.all_instances[fn] if x[0] == k)
+            self.info.append(f"allocator {i}: {n} instances in {len(fns)} functions")
+        return self
+# --- end of C-V13
+
+
+# --------------------------------------------------------------------------
+# C-V12, only the part the kind `allocator` needs (design/wp-allocation-freshness.md
+# Q7; design/step3-decisions.md §3.2, test (a) for this kind, and test 20).
+# The rest of C-V12 (the other person-only kinds, tests (b) to (f), C-C17,
+# --proposals) is step3-decisions.md's and not implemented here.
+#
+# The kind is reserved until SDK test 18 of wp-allocation-freshness.md (the
+# reproducer of its §3.1, the four answers pinned) is in the SDK: until then
+# every row of kind allocator fails, whatever DECISIONS.md says. The change
+# that adds that test sets ALLOCATOR_RESERVED to False and states its result
+# in the sheet's `Choices`; nothing else lifts the reserve (no option, no
+# variable).
+ALLOCATOR_RESERVED = True
+H10_SHEET_HEAD = re.compile(r"# H10\.([1-9][0-9]*) \u2014 step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*)"
+                            r"( \u2014 .+)?")
+H10_SECTIONS = ("## Statement", "## Blocks", "## Why step 3 cannot close it", "## Evidence", "## Choices",
+                "## What would remove the need", "## Recommendation (advisory)")
+
+
+def h10_statement(text):
+    """The `Statement` of a sheet (step3-decisions.md §3.3): the lines after
+    `## Statement` up to the next heading of the seven, raw, a `## ` line in
+    a fenced block not counted; None when the sheet is not of the form."""
+    lines, fence, out, cur = text.split("\n"), None, {}, None
+    for l in lines[1:]:
+        m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
+        if fence is None and l in H10_SECTIONS:
+            if l in out:
+                return None
+            cur = l
+            out[cur] = []
+            continue
+        if fence is None and m:
+            fence = m.group(1)[0] * len(m.group(1))
+        elif fence is not None and l.strip().startswith(fence) and set(l.strip()) <= {fence[0]}:
+            fence = None
+        if cur is not None:
+            out[cur].append(l)
+    if list(out) != list(H10_SECTIONS) or any(not "".join(v).strip() for v in out.values()):
+        return None
+    return "\n".join(out["## Statement"])
+
+
+def cv12_allocator(d, tcb):
+    """The FAIL lines of C-V12 for the rows of kind allocator of the overlay `d`."""
+    rows = [r for r in tcb if r["kind"] == "allocator"]
+    if not rows:
+        return []
+    out = []
+    if ALLOCATOR_RESERVED:
+        return [f"tcb {r['id']}: kind allocator is reserved until SDK test 18 of "
+                "design/wp-allocation-freshness.md (the reproducer of its §3.1) is in the SDK: no row of this kind "
+                "is accepted, whatever DECISIONS.md says" for r in rows]
+    dpath = f"{d[:-5]}-cc7/DECISIONS.md" if d.endswith("-acsl") else None
+    _, allrows = decisions(dpath) if dpath and os.path.isfile(dpath) else ({}, None)
+    for r in rows:
+        i = r["id"]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", i):
+            out.append(f"tcb {i}: the id is not one a proposal can name")
+            continue
+        if r["reducibility"] != "HARD":
+            out.append(f"tcb {i}: an allocator row is HARD, not {r['reducibility']}")
+        if allrows is None:
+            out.append(f"tcb {i}: no decision file accepts it ("
+                       + ("the overlay is not named PREFIX-acsl" if dpath is None else f"{dpath} is missing") + ")")
+            continue
+        why, ok = [], False
+        for h in allrows:
+            m = re.fullmatch(r"H10\.([1-9][0-9]*)", h.get("ID", ""))
+            dm = re.fullmatch(r"step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*) \[([0-9a-f]{12})\]",
+                              h.get("Decision", ""))
+            if not m or not dm or dm.group(2) != i:
+                continue
+            n = m.group(1)
+            if dm.group(1) != "trust":
+                why.append(f"H10.{n} is of class {dm.group(1)}, not trust")
+                continue
+            if h.get("Status") != "DECIDED" or (h.get("Outcome", "").split() or [""])[0] != "accepted":
+                why.append(f"H10.{n} is not DECIDED accepted")
+                continue
+            if h.get("By", "").casefold() in NOT_A_PERSON or not DATE.match(h.get("Date", "")):
+                why.append(f"H10.{n} has no person in By or no date")
+                continue
+            sp = os.path.join(d, "decisions", f"H10.{n}.md")
+            if not os.path.isfile(sp) or os.path.islink(sp):
+                why.append(f"H10.{n}: the sheet {sp} is missing")
+                continue
+            text = read(sp)
+            head = H10_SHEET_HEAD.fullmatch(text.split("\n", 1)[0])
+            if not head or head.group(1) != n or head.group(2) != "trust" or head.group(3) != i:
+                why.append(f"H10.{n}: the first line of {sp} is not `# H10.{n} \u2014 step-3 trust {i} \u2014 …`")
+                continue
+            if "<!--" in text or re.search(r"<[A-Za-z/!?]", text):
+                why.append(f"H10.{n}: {sp} holds an HTML comment or tag")
+                continue
+            st = h10_statement(text)
+            if st is None:
+                why.append(f"H10.{n}: {sp} does not have the seven sections of a sheet, in order, each not empty")
+                continue
+            norm = " ".join(st.split())
+            if hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12] != dm.group(3):
+                why.append(f"H10.{n} is stale (the digest of the sheet's Statement is not {dm.group(3)})")
+                continue
+            if norm != " ".join(r["statement"].split()):
+                why.append(f"H10.{n}: the sheet's Statement is not the row's statement")
+                continue
+            ok = True
+        if not ok:
+            out.append(f"tcb {i}: a row of the person-only kind allocator needs a current H10.<n> of class trust "
+                       f"whose sheet's Statement is the row's statement"
+                       + (f" ({'; '.join(why)})" if why else f" (no H10.<n> of {dpath} names {i})"))
+    return out
+# --- end of C-V12 (allocator)
 
 
 def overlay_profile(d):

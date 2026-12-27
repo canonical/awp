@@ -1,0 +1,2 @@
+id	kind	statement	where_used	reducibility
+AL1	allocator	alloc_tab(n) returns either a null pointer or a pointer to a new block of at least n * sizeof(struct tab) bytes, which is another block than every block that is live when the call is made. The call returns: it terminates and does not exit the program. At each use, the caller shows WP that one named pointer is valid just before the call; WP 34.0 cannot tell a released heap block from a live one, so the caller also assumes that this pointer does not point into a block released before the call.	p-acsl/load.c	HARD

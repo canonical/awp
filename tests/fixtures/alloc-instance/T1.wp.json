@@ -1,0 +1,74 @@
+[
+ {
+  "goal": "typed_tab_new_check_live_AL1_1",
+  "property": "tab_new_check_live_AL1_1",
+  "file": "load.c",
+  "line": 0,
+  "function": "tab_new",
+  "smoke": false,
+  "passed": true,
+  "verdict": "valid",
+  "provers": [
+   {
+    "prover": "qed",
+    "time": 0,
+    "success": 1
+   }
+  ],
+  "proved": 1
+ },
+ {
+  "goal": "typed_tab_new_check_live_AL1_2",
+  "property": "tab_new_check_live_AL1_2",
+  "file": "load.c",
+  "line": 0,
+  "function": "tab_new",
+  "smoke": false,
+  "passed": true,
+  "verdict": "valid",
+  "provers": [
+   {
+    "prover": "qed",
+    "time": 0,
+    "success": 1
+   }
+  ],
+  "proved": 1
+ },
+ {
+  "goal": "typed_tab_new_assigns",
+  "property": "tab_new_assigns",
+  "file": "load.c",
+  "line": 0,
+  "function": "tab_new",
+  "smoke": false,
+  "passed": true,
+  "verdict": "valid",
+  "provers": [
+   {
+    "prover": "qed",
+    "time": 0,
+    "success": 1
+   }
+  ],
+  "proved": 1
+ },
+ {
+  "goal": "typed_tab_new_wp_smoke_dead_code_s3",
+  "property": "tab_new_wp_smoke_dead_code_s3",
+  "file": "load.c",
+  "line": 0,
+  "function": "tab_new",
+  "smoke": true,
+  "passed": true,
+  "verdict": "timeout",
+  "provers": [
+   {
+    "prover": "qed",
+    "time": 0,
+    "success": 1
+   }
+  ],
+  "proved": 1
+ }
+]

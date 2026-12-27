@@ -8636,5 +8636,303 @@ class TestCompilerTrust(tt.CcScripts):
         self.assertNotRegex(r.stdout, r"(?m)^FAIL C-V1[45] ")
 
 
+class TestAllocFreshness(tt.CcScripts):
+    """design/wp-allocation-freshness.md §6, tests 1 to 14: C-V13 (an
+    allocation is trusted only through an allocator row) and the reserve of
+    the kind allocator in C-V12, on a project of tests/test_templates.py
+    TestCcInsert (its stand-in frama-c writes the run record) laid from
+    tests/fixtures/alloc-instance/: the unit load.c (the allocator's
+    contract on its prototype, a caller with two instances), an accepted
+    H10.1 for AL1, a catalogue with one PROVEN row, a model, and the WP
+    report of the banked run, hand-written in the record format of WP (its
+    `file` relative). The property of a check, `<function>_check_<label>`,
+    is the spelling Frama-C 32.1 writes (measured); SDK test 15 pins the
+    34.0 one."""
+
+    FX = Path(__file__).resolve().parent / "fixtures/alloc-instance"
+    project, pin, env, ins, run_unit = (tt.TestCcInsert.project, tt.TestCcInsert.pin, tt.TestCcInsert.env,
+                                        tt.TestCcInsert.ins, tt.TestCcInsert.run_unit)
+    BIN, STANDIN, CAT, VER = tt.TestCcInsert.BIN, tt.TestCcInsert.STANDIN, tt.TestCcInsert.CAT, tt.TestCcInsert.VER
+    patch_set, PATCH_FILES = tt.TestCcInsert.patch_set, tt.TestCcInsert.PATCH_FILES
+    LO, HI = tt.TestCcInsert.LO, tt.TestCcInsert.HI
+    SRC = (FX / "load.c").read_text()
+    STATEMENT = (FX / "tcb.tsv").read_text().split("\n")[1].split("\t")[2]
+    RESERVE = "ALLOCATOR_RESERVED = True"
+
+    def lay(self, name, src=None, lift=True, run=True, report=True):
+        """The fixture as a project; `lift` sets the reserve of the kind as
+        after SDK test 18 (the constant of bin/cc-lint.sh)."""
+        root = self.project(name, src=self.SRC if src is None else src, ins=False)
+        toe = json.loads((root / "p-cc7/toe.json").read_text())
+        toe["tool_identity"] = "frama-c 34.0+awp-patches-" + self.patch_set(root)[:12]
+        (root / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        for f in ("tcb.tsv", "catalogue.tsv", "verdicts.tsv"):
+            shutil.copy2(self.FX / f, root / "p-acsl" / f)
+        (root / "p-acsl/decisions").mkdir()
+        shutil.copy2(self.FX / "H10.1.md", root / "p-acsl/decisions/H10.1.md")
+        shutil.copy2(self.FX / "DECISIONS.md", root / "p-cc7/DECISIONS.md")
+        shutil.copy2(self.FX / "p-fun.json", root / "p-fun.json")
+        (root / "p-formal").mkdir()
+        for f in ("README.md", "Toy.lean"):
+            shutil.copy2(self.FX / f, root / "p-formal" / f)
+        if lift:
+            lint = root / "bin/cc-lint.sh"
+            text = lint.read_text()
+            self.assertEqual(text.count(self.RESERVE), 1)
+            lint.write_text(text.replace(self.RESERVE, "ALLOCATOR_RESERVED = False"))
+        if run:
+            r = self.run_unit(root, "-wp", "-wp-rte", "-no-asm-contracts",
+                              "-kernel-warn-key=typing:implicit-function-declaration=error")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        if report:
+            shutil.copy2(self.FX / "T1.wp.json", root / "p-acsl/logs/T1.wp.json")
+        return root
+
+    def lint(self, root, *extra, model=True):
+        args = ["--overlay", "p-acsl"] + (["--model", "p-formal"] if model else []) + list(extra)
+        r = self.run_script(root / "bin/cc-lint.sh", *args, cwd=root, env=self.env(root))
+        self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
+        return r
+
+    @staticmethod
+    def lines(r, rules=("C-V13",), kinds=("FAIL", "WARN")):
+        return [l for l in r.stdout.splitlines() if any(l.startswith(f"{k} {x} ") for k in kinds for x in rules)]
+
+    def sub(self, old, new, src=None):
+        src = self.SRC if src is None else src
+        self.assertIn(old, src)
+        return src.replace(old, new, 1)
+
+    def variant(self, name, *pairs, **kw):
+        src = self.SRC
+        for old, new in zip(pairs[::2], pairs[1::2]):
+            src = self.sub(old, new, src)
+        return self.lay(name, src=src, **kw)
+
+    def tcb(self, root, *rows):
+        """Rows added to tcb.tsv (or replacing the row of the same id)."""
+        p = root / "p-acsl/tcb.tsv"
+        lines = p.read_text().rstrip("\n").split("\n")
+        for row in rows:
+            lines = [l for l in lines if l.split("\t")[0] != row[0]] + ["\t".join(row)]
+        p.write_text("\n".join(lines) + "\n")
+
+    def accept(self, root, rid, n, statement):
+        """An allocator row `rid` accepted by H10.<n>: the row, the sheet and
+        the DECISIONS.md row with the digest of the sheet's Statement."""
+        self.tcb(root, (rid, "allocator", statement, "p-acsl/load.c", "HARD"))
+        sheet = (self.FX / "H10.1.md").read_text()
+        st = sheet.split("## Statement\n", 1)[1].split("\n\n## Blocks", 1)[0]
+        sheet = sheet.replace(st, statement).replace("# H10.1 \u2014 step-3 trust AL1", f"# H10.{n} \u2014 step-3 trust {rid}")
+        (root / f"p-acsl/decisions/H10.{n}.md").write_text(sheet)
+        dig = hashlib.sha256(" ".join(statement.split()).encode()).hexdigest()[:12]
+        p = root / "p-cc7/DECISIONS.md"
+        p.write_text(p.read_text() + f"| H10.{n} | step-3 trust {rid} [{dig}] | accepted | DECIDED | A. Person | 2026-12-27 |\n")
+
+    def cat(self, root, row):
+        (root / "p-acsl/catalogue.tsv").write_text(self.CAT + "\t".join(row) + "\n")
+
+    def report(self, root, edit, rel="p-acsl/logs/T1.wp.json"):
+        recs = json.loads((self.FX / "T1.wp.json").read_text())
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(edit(recs)))
+
+    def assertC13(self, r, kind="FAIL", count=None, pattern=None, code=None):
+        got = self.lines(r)
+        self.assertTrue(got, r.stdout)
+        self.assertTrue(all(l.startswith(f"{kind} C-V13 ") for l in got), r.stdout)
+        if count is not None:
+            self.assertEqual(len(got), count, r.stdout)
+        if pattern is not None:
+            self.assertTrue(any(re.search(pattern, l) for l in got), (pattern, r.stdout))
+        self.assertEqual(r.returncode, (1 if kind == "FAIL" else 0) if code is None else code, r.stdout)
+
+    # --- 1, 14: the fixture
+    def test_1_fixture_passes(self):
+        """The well-formed instance of §3.3 (two ghosts, two checks, the
+        declaration, two admits) under the accepted AL1, the report holding
+        both checks passed: only the INFO line of C-V13, exit 0, with and
+        without --callees."""
+        root = self.lay("ok")
+        for extra in ((), ("--callees",)):
+            r = self.lint(root, *extra)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertEqual(self.lines(r, ("C-V12", "C-V13")), [], r.stdout)
+            self.assertIn("INFO C-V13 allocator AL1: 2 instances in 1 functions", r.stdout)
+        self.assertIn("exits \\false;", self.SRC)
+        self.assertIn("terminates \\true;", self.SRC)
+        # The fixture's sheet and DECISIONS.md agree with the row.
+        st = (self.FX / "H10.1.md").read_text().split("## Statement\n", 1)[1].split("\n\n## Blocks", 1)[0]
+        self.assertEqual(" ".join(st.split()), self.STATEMENT)
+        dig = hashlib.sha256(self.STATEMENT.encode()).hexdigest()[:12]
+        self.assertIn(f"step-3 trust AL1 [{dig}]", (self.FX / "DECISIONS.md").read_text())
+
+    def test_1_reserve(self):
+        """With the reserve in place (the shipped constant), the same fixture
+        gives the reserve's FAIL C-V12 and nothing else changes."""
+        lifted = self.lint(self.lay("lifted")).stdout.splitlines()
+        root = self.lay("reserved", lift=False)
+        r = self.lint(root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        c12 = [l for l in r.stdout.splitlines() if l.startswith("FAIL C-V12 ")]
+        self.assertEqual(c12, ["FAIL C-V12 tcb AL1: kind allocator is reserved until SDK test 18 of "
+                               "design/wp-allocation-freshness.md (the reproducer of its §3.1) is in the SDK: no "
+                               "row of this kind is accepted, whatever DECISIONS.md says"], r.stdout)
+        rest = [l for l in r.stdout.splitlines() if not l.startswith("FAIL C-V12 ")]
+        self.assertEqual(rest[:-1], lifted[:-1])
+        self.assertEqual(rest[-1], "CC-LINT FAIL")
+        # The reserve is read without --model too, and by --state.
+        r = self.lint(root, model=False)
+        self.assertIn(c12[0], r.stdout)
+        # The shipped script holds the reserve.
+        self.assertEqual(CC_LINT.read_text().count(self.RESERVE), 1)
+
+    def test_14_needs_model(self):
+        root = self.lay("nomodel")
+        r = self.lint(root, model=False)
+        self.assertEqual(self.lines(r, ("C-V13",), ("FAIL", "WARN", "INFO")), [], r.stdout)
+        root = self.variant("nomodel-bad", "\\base_addr(o_AL1_1)", "\\base_addr(h)")
+        r = self.lint(root, model=False)
+        self.assertEqual(self.lines(r, ("C-V13",), ("FAIL", "WARN", "INFO")), [], r.stdout)
+
+    # --- 2 to 7: the window (part 5)
+    G1 = "\t/*@ ghost const struct hdr *o_AL1_1 = h; */\n"
+    G2 = "\t/*@ ghost size_t *o_AL1_2 = count; */\n"
+    C1 = "\t/*@ check live_AL1_1: \\valid_read(o_AL1_1); */\n"
+    C2 = "\t/*@ check live_AL1_2: \\valid_read(o_AL1_2); */\n"
+    CALL = "\tstruct tab *t = alloc_tab(1);\n"
+    A1 = "\t/*@ // tcb: AL1\n\t    admit fresh_AL1_1: t != \\null ==> \\base_addr(t) != \\base_addr(o_AL1_1); */\n"
+    A2 = "\t/*@ // tcb: AL1\n\t    admit fresh_AL1_2: t != \\null ==> \\base_addr(t) != \\base_addr(o_AL1_2); */\n"
+
+    def window(self, *parts):
+        """The fixture with the window replaced by `parts`, in order."""
+        return self.sub(self.G1 + self.G2 + self.C1 + self.C2 + self.CALL + self.A1 + self.A2, "".join(parts))
+
+    def fails_window(self, cases):
+        for name, src, pattern in cases:
+            with self.subTest(name):
+                root = self.lay("w-" + name, src=src)
+                r = self.lint(root)
+                self.assertC13(r, pattern=pattern)
+
+    def test_2_window_broken(self):
+        G1, G2, C1, C2, CALL, A1, A2 = self.G1, self.G2, self.C1, self.C2, self.CALL, self.A1, self.A2
+        self.fails_window([
+            ("noghost", self.window(C1, C2, CALL, A1, A2), r"has no ghost `o_AL1_<i>` directly before its checks"),
+            ("nocheck", self.window(G1, G2, CALL, A1, A2), r"has no check `live_AL1_<i>` directly before the call"),
+            ("check-other", self.window(G1, G2, C1.replace("(o_AL1_1)", "(o_AL1_2)"), C2, CALL, A1, A2),
+             r"has the check live_AL1_1 on o_AL1_2 where the ghost o_AL1_1 is"),
+            ("admit-obj", self.window(G1, G2, C1, C2, CALL, A1.replace("\\base_addr(o_AL1_1)", "\\base_addr(h)"), A2),
+             r"on h, not on the ghost o_AL1_1 \(rule 3"),
+            ("stmt-before-call", self.window(G1, G2, C1, C2, "\tsize_t z = 0;\n", CALL, A1, A2),
+             r"which is not one statement"),
+            ("assert-after-call", self.window(G1, G2, C1, C2, CALL, "\t/*@ assert \\true; */\n", A1, A2),
+             r"does not directly follow the call statement"),
+            ("admit-before-call", self.window(G1, G2, C1, C2, A1, A2, CALL),
+             r"does not directly follow the call statement"),
+            ("admit-order", self.window(G1, G2, C1, C2, CALL, A2, A1),
+             r"has the admit fresh_AL1_2 on o_AL1_2 where o_AL1_1 is"),
+            ("check-order", self.window(G1, G2, C2, C1, CALL, A1, A2),
+             r"has the check live_AL1_2 on o_AL1_2 where the ghost o_AL1_1 is"),
+            ("two-in-one", self.window(G1, G2, C1, C2, CALL, A1, "\t/*@ assert \\true; */\n", A2),
+             r"has 2 ghosts, 2 checks and 1 admits"),
+            ("label", self.window(G1, G2, C1.replace("live_AL1_1", "alive_1"), C2, CALL, A1, A2),
+             r"has a check that is not `check live_AL<k>_<i>"),
+            ("ghost-two", self.window(G1.replace("= h;", "= h, *o_x = h;"), G2, C1, C2, CALL, A1, A2),
+             r"initialises o_AL1_1 with h, \*o_x = h, which is not an expression without a call, an assignment "
+             r"or a comma"),
+            ("ghost-void", self.window(G1.replace("const struct hdr *", "const void *"), G2, C1, C2, CALL, A1, A2),
+             r"declares o_AL1_1 of type const void \*"),
+            ("ghost-call", self.window(G1.replace("= h;", "= pick(h);"), G2, C1, C2, CALL, A1, A2),
+             r"which is not an expression without a call"),
+            ("label-statement", self.window(G1, G2, C1, C2, "\tagain:\n", CALL, A1, A2), r"which holds a label"),
+            ("pp-line", self.window(G1, G2, C1, C2, "#if 1\n", CALL, "#endif\n", A1, A2),
+             r"which is not one statement"),
+            ("wrong-row", self.window(G1, G2, C1, C2, CALL, A1.replace("tcb: AL1", "tcb: AL1\n\t    // tcb: AL9"), A2),
+             r"cites AL1, AL9, not AL1 alone|cites AL9"),
+        ])
+        # One annotation holding the two checks, the other form rule 1 allows.
+        root = self.lay("w-checks-in-one", src=self.window(
+            G1, G2, "\t/*@ check live_AL1_1: \\valid_read(o_AL1_1);\n\t    check live_AL1_2: \\valid_read(o_AL1_2); */\n",
+            CALL, A1, A2))
+        r = self.lint(root)
+        self.assertEqual(self.lines(r), [], r.stdout)
+
+    def test_3_admit_shape(self):
+        A1 = self.A1
+        self.fails_window([
+            ("conjunct", self.sub(A1, A1.replace("(o_AL1_1);", "(o_AL1_1) && \\valid(t);")),
+             r"has an admit that is not `admit fresh_AL1_1: L != \\null"),
+            ("noguard", self.sub(A1, A1.replace("t != \\null ==> ", "")), r"has an admit that is not"),
+            ("separated", self.sub(A1, A1.replace("\\base_addr(t) != \\base_addr(o_AL1_1)", "\\separated(t, o_AL1_1)")),
+             r"has an admit that is not"),
+            ("left-side", self.sub(A1, A1.replace("\\base_addr(t)", "\\base_addr(u)")),
+             r"not on t, the left-hand side of the call"),
+            ("guard-side", self.sub(A1, A1.replace("t != \\null", "h != \\null")),
+             r"not on t, the left-hand side of the call"),
+        ])
+
+    def test_4_call_in_expression(self):
+        win = self.G1 + self.G2 + self.C1 + self.C2
+        self.fails_window([
+            ("if", self.sub(win + self.CALL + self.A1 + self.A2 + "\tif (!t)\n\t\treturn 0;\n",
+                            "\tstruct tab *t;\n" + win + "\tif (!(t = alloc_tab(1)))\n" + self.A1 + self.A2
+                            + "\t\treturn 0;\n"), r"which is not one statement|is not an assignment"),
+            ("use", self.sub(win + self.CALL + self.A1 + self.A2,
+                             "\tstruct tab *t = 0;\n" + win + "\tuse(alloc_tab(1));\n" + self.A1 + self.A2),
+             r"is not an assignment of the call's result"),
+            ("sum", self.sub(self.CALL, "\tstruct tab *t = alloc_tab(1) + 0;\n"),
+             r"does not have the call as its whole right-hand side"),
+        ])
+        # A cast of the call is allowed.
+        root = self.lay("w-cast", src=self.sub(self.CALL, "\tstruct tab *t = (struct tab *)alloc_tab(1);\n"))
+        self.assertEqual(self.lines(self.lint(root)), [])
+
+    def test_5_other_function(self):
+        src = self.sub(self.CALL, "\tstruct tab *t = alloc_other(1);\n")
+        src = src.replace("struct tab *tab_new(", "struct tab *alloc_other(size_t n);\n\nstruct tab *tab_new(", 1)
+        self.fails_window([("other", src, r"follows a call to alloc_other, which is the function of no allocator row")])
+
+    def test_6_result_lvalue(self):
+        win = self.G1 + self.G2 + self.C1 + self.C2
+        old = win + self.CALL + self.A1 + self.A2
+
+        def admits(lv):
+            return (self.A1 + self.A2).replace("(t)", f"({lv})").replace("t !=", f"{lv} !=")
+        self.fails_window([
+            ("deref", self.sub(old, "\tstruct tab *t = 0;\n\tstruct tab **pp = &t;\n" + win
+                               + "\t*pp = alloc_tab(1);\n" + admits("*pp")),
+             r"stores the result in \*pp: L is a variable x or x->m"),
+            ("index", self.sub(old, "\tstruct tab *t = 0;\n\tstruct box { struct tab *m; } *a[2];\n\tsize_t i = 0;\n"
+                               + win + "\ta[i]->m = alloc_tab(1);\n" + admits("a[i]->m")),
+             r"stores the result in a\[i\]->m: L is a variable x or x->m"),
+            ("chain", self.sub(old, "\tstruct tab *t = 0;\n\tstruct box { struct box *n; struct tab *m; } *x = 0;\n"
+                               + win + "\tx->n->m = alloc_tab(1);\n" + admits("x->n->m")),
+             r"stores the result in x->n->m: L is a variable x or x->m"),
+            ("addr-taken", self.sub("\tt->n = h->n;\n", "\tt->n = h->n;\n\tstruct tab **q = &t;\n\t(void)q;\n"),
+             r"and tab_new takes the address of t \(rule 5\)"),
+            ("global", self.sub(old, win + "\tg_tab = alloc_tab(1);\n" + admits("g_tab") + "\tstruct tab *t = g_tab;\n")
+             .replace("struct tab *tab_new(", "struct tab *g_tab;\n\nstruct tab *tab_new(", 1),
+             r"stores the result in g_tab, and g_tab is not a local or a formal of tab_new \(rule 5\)"),
+        ])
+        # x->m with x a formal whose address is not taken: allowed.
+        src = self.sub(old, "\tstruct tab *t = 0;\n" + win + "\tbox->m = alloc_tab(1);\n" + admits("box->m"))
+        src = src.replace("struct tab *tab_new(const struct hdr *h, size_t *count)",
+                          "struct box { struct tab *m; };\n\nstruct tab *tab_new(const struct hdr *h, size_t *count, "
+                          "struct box *box)").replace("\\valid(count) &&", "\\valid(count) && \\valid(box) &&")
+        root = self.lay("w-field", src=src)
+        self.assertEqual(self.lines(self.lint(root)), [])
+
+    def test_7_ghost_of_local(self):
+        src = self.sub(self.G1, "\tstruct hdr loc;\n\tloc.n = 0;\n" + self.G1.replace("= h;", "= &loc;"))
+        self.fails_window([("local", src, r"initialises o_AL1_1 with &loc, a local whose address the C does not take")])
+        # The address of the local taken by the C: allowed.
+        root = self.lay("w-local-taken", src=self.sub(
+            self.G1, "\tstruct hdr loc;\n\tconst struct hdr *lp = &loc;\n\t(void)lp;\n"
+            + self.G1.replace("= h;", "= &loc;")))
+        self.assertEqual(self.lines(self.lint(root)), [])
+
+
 if __name__ == "__main__":
     unittest.main()
