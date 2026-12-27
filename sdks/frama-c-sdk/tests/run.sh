@@ -648,6 +648,24 @@ for c in nospec noassigns assigns_only full noreturn_full long_name known_builti
 done
 p17_msg patch-0017-9-undeclared-error undeclared_error "$NA $K17 patches/p0017msg/undeclared.c"
 p17_msg patch-0017-9-undeclared-warning undeclared_warning "$NA patches/p0017msg/undeclared.c"
+# C-V15 rule 5 reads the print (design/compiler-level-trust.md §3.3): what
+# the print of 34.0 shows of a builtin, pinned on cases/print/.
+out=$(run print-sync-instance "frama-c $G64 print/sync.c -print")
+grep -qx "EXIT=0" <<<"$out" && grep -qF "tmp = __sync_fetch_and_add_int32_t(" <<<"$out" \
+    && grep -qF "/* compiler builtin: " <<<"$out" \
+    && pass print-sync-instance || fail print-sync-instance "$(grep -E "__sync|builtin|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+out=$(run print-instance-refused "frama-c $G64 print/instance.c")
+grep -q "different vararg specifiers" <<<"$out" && ! grep -qx "EXIT=0" <<<"$out" \
+    && pass print-instance-refused || fail print-instance-refused "$(last "$out" 4)"
+out=$(run print-fc-builtin "frama-c $G64 -wp -wp-prover none print/fcb.c -print")
+[ "$(grep -cF "__attribute__((__FC_BUILTIN__))" <<<"$out")" = 3 ] && ! grep -q "missing-spec" <<<"$out" \
+    && pass print-fc-builtin || fail print-fc-builtin "$(grep -E "FC_BUILTIN|missing|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+out=$(run print-va-translated "frama-c $G64 print/va.c -print")
+grep -qx "EXIT=0" <<<"$out" && ! grep -q "__builtin_va_" <<<"$out" \
+    && pass print-va-translated || fail print-va-translated "$(grep -E "va_|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+out=$(run print-builtin-no-spec "frama-c $G64 print/declared.c -print")
+grep -qx "EXIT=0" <<<"$out" && grep -qF "/* compiler builtin: " <<<"$out" && ! grep -qF "(0 .. n" <<<"$out" \
+    && pass print-builtin-no-spec || fail print-builtin-no-spec "$(grep -E "builtin|\.\.|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
 
 # cabs2cil-c23-auto: C23 auto, return of a void expression, runtime offsetof.
 out=$(run patch-c23-auto 'frama-c -machdep gcc_x86_64 patches/c23a.c -print')

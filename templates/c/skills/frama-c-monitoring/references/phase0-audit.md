@@ -34,7 +34,10 @@ three things the rest of the loop runs on:
    them; the rewritten ones carry the feedback `empty assembly template: rewritten`), and the
    functions with no body or an incomplete contract (every `annot:missing-spec` warning of
    the log, attributed to a catalogue row or not: rule C-V15 sees only a function named in
-   the text of a row, so this list is where a callee reached through a header macro is seen).
+   the text of a row, so this list is where a callee reached through a header macro is seen),
+   and the names of `bin/cc-builtins.txt` that occur in the print (a builtin Frama-C
+   declares itself gets generated clauses and no warning; the print shows the names after
+   macros and token pasting, a generic `__sync_*` call as its typed instance).
    Each is a `compiler` or `stub` row to propose at the start of step 3
    (`model-acsl-sl/references/obligation-kinds.md`, *Inline assembly and builtins*), not when
    a proof stops on it. That print and that log are working files of the audit, not evidence.

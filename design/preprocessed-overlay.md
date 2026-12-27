@@ -431,9 +431,10 @@ insertion file), checks R, then writes to `<log>`, in this order:
    `build-dialect.md`) read the same text when their `src-sha256` are
    equal;
 2. for a unit with an insertion file, one line
-   `i-overlay: unit=<unit> ins-sha256=<hex> insertions=<n> q-canon=<hex> r-canon=<hex> r=<path of R>`,
+   `i-overlay: unit=<unit> ins-sha256=<hex> insertions=<n> q-canon=<hex> r-canon=<hex> ins-c=<hex> r=<path of R>`,
    where `ins-sha256` is the sha256 of the insertion file, `q-canon` and
-   `r-canon` those of the canonical forms of Q and R;
+   `r-canon` those of the canonical forms of Q and R, `ins-c` that of the
+   canonical form of the text run writes to `<log>.ins.c`;
 3. one line `frama-c-run: <JSON array>`: the argument vector it then
    executes, program name first, as one JSON array of strings on one
    line. This is the one record of a Frama-C call in a recipe log, for
@@ -445,7 +446,12 @@ insertion file), checks R, then writes to `<log>`, in this order:
 
 It then runs exactly that vector, `frama-c <parsing options> <analysis
 options> -print -ocode=<log>.print.c <source>`, and appends Frama-C's
-output to `<log>`. The print is `<log>.print.c` beside the recipe log, the
+output to `<log>`. When Frama-C exits 0 it then appends one line
+`cc-out: print-sha256=<hex>`, the sha256 of `<log>.print.c` (`-` if it
+was not written): the last `cc-out:` line after a record binds the print
+to it, and C-V14 and C-V15 read a print, or skip it as a file of the
+overlay, only when its bytes have that digest
+(`compiler-level-trust.md` §3.3, *The outputs of a run, verified*). The print is `<log>.print.c` beside the recipe log, the
 one name every spec uses (`gate-phi-object-bindings.md`, its `evidence`
 column). It comes from the banked run itself, not from a second run. For
 R, the parsing options are passed again: `-machdep` and `-enums` matter to
@@ -819,7 +825,9 @@ Check 2 no longer stops when `patches/` is absent: it then checks
   for each catalogue row `PROVEN` or `CONFORMS` of that unit, every
   `i-overlay:` line of every recipe log of the row (the evidence log and
   its wrap logs, §3.2) has `q-canon`, `r-canon` and `insertions` equal to
-  the rebuilt ones. A difference fails and names the
+  the rebuilt ones, and `ins-c` when the line has one (a record written
+  before `ins-c` existed has none; its `<log>.ins.c` is then read as a
+  file of the overlay). A difference fails and names the
   row: the proof read another text than the overlay and the build give
   today;
 - when it is not available: the gate prints
@@ -1406,3 +1414,9 @@ per function) and C-V16; `compiler-level-trust.md` §3.1, §3.2;
   category that covers `typing:implicit-function-declaration` or
   `annot:missing-spec`: `error-once` prints the first warning only, and
   C-V15 reads every one.
+- **Compiler-level-trust review 2 (2026-12-27).** The record binds the
+  outputs of the run: the `i-overlay:` line holds `ins-c`, the digest of
+  the canonical form of `<log>.ins.c`, which `cc-insert.sh digest` prints
+  and the gate compares; after Frama-C exits 0, run appends
+  `cc-out: print-sha256=<hex>`. A rule skips or reads these files as run
+  outputs only when the digests hold.

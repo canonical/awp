@@ -1547,7 +1547,8 @@ def cmd_run(P, args):
             source = rp
             q_canon, r_canon = canon_digest(Q, view), canon_digest(R, view)
             src_sha = r_canon
-            write_latin1(logabs + ".ins.c", ins_c(R, blocks))
+            insc = ins_c(R, blocks)
+            write_latin1(logabs + ".ins.c", insc)
         else:
             row = P.row(unit)
             fc = resolve_framac()
@@ -1561,7 +1562,7 @@ def cmd_run(P, args):
                  f"frama-c={fc}:{sha256_file(fc)} gcc={gcc + ':' + sha256_file(gcc) if gcc else '-:-'}"]
         if ins_path:
             lines.append(f"i-overlay: unit={unit} ins-sha256={ins_sha} insertions={len(ins)} q-canon={q_canon} "
-                         f"r-canon={r_canon} r={source}")
+                         f"r-canon={r_canon} ins-c={canon_digest(insc, view)} r={source}")
         for path, hexd in loads:
             lines.append(f"cc-load: {path} sha256={hexd}")
         setby = ["-wp-cache=none"]
@@ -1584,6 +1585,13 @@ def cmd_run(P, args):
             say(f"frama-c exited {rc}; the record and the output are in {log}, and no print, insertion text or "
                 "report is left beside it")
             return rc
+        # The print is bound to the record by its digest: C-V14 and C-V15
+        # read it as the run's output only when the last record of the log
+        # is followed by this line and the file has these bytes.
+        pr = logabs + ".print.c"
+        got = sha256_file(pr) if os.path.isfile(pr) and not os.path.islink(pr) else "-"
+        with open(logabs, "a", encoding="utf-8") as f:
+            f.write(f"cc-out: print-sha256={got}\n")
         say(f"frama-c exited {rc}; the record and the output are in {log}")
         return rc
     except BaseException:
@@ -1667,9 +1675,10 @@ def cmd_digest(P, args):
         raise Refused(f"the unit {unit} has no insertion file")
     work = make_work(P, o.get("--work"))
     try:
-        view, Q, R, _, ins, ins_sha, _, _ = build_all(P, unit, ins_path, f"{P.ov_rel}/insertions/{unit}.ins", work)
+        view, Q, R, blocks, ins, ins_sha, _, _ = build_all(P, unit, ins_path, f"{P.ov_rel}/insertions/{unit}.ins",
+                                                           work)
         print(f"i-overlay: unit={unit} ins-sha256={ins_sha} insertions={len(ins)} q-canon={canon_digest(Q, view)} "
-              f"r-canon={canon_digest(R, view)}")
+              f"r-canon={canon_digest(R, view)} ins-c={canon_digest(ins_c(R, blocks), view)}")
         return 0
     finally:
         cleanup(work, False)

@@ -53,7 +53,8 @@
 # the gate's own, the applier's rules and I5 hold, and every `i-overlay:` line
 # of every recipe log of each PROVEN or CONFORMS row of the unit (its
 # evidence log and its wrap logs <L>.wrap.<f>.log) has the rebuilt q-canon,
-# r-canon and insertions. Without the context: `overlay: <n> insertion files
+# r-canon and insertions, and the rebuilt ins-c (the digest of the text
+# <log>.ins.c holds) when the line has one. Without the context: `overlay: <n> insertion files
 # NOT REBUILT (no preprocessing context)` and exit 1, unless --no-rebuild
 # (exit 0, the pass line says `<i> insertions unchecked`). The gate builds
 # nothing that Frama-C reads: bin/cc-insert.sh does.
@@ -371,7 +372,11 @@ def check_insertions(prefix, ov, rebuild):
                         rec = record_fields(line)
                         if rec.get("unit") != unit:
                             continue
-                        for k in ("q-canon", "r-canon", "insertions"):
+                        # ins-c: the digest of <log>.ins.c, which C-V14 and
+                        # C-V15 read as the text of R; a record written before
+                        # it existed has none, and the linter then reads that
+                        # file as a file of the overlay.
+                        for k in ("q-canon", "r-canon", "insertions") + (("ins-c",) if "ins-c" in rec else ()):
                             if rec.get(k) != got.get(k):
                                 err(f"catalogue {row['id']}: {log}: the record's {k} {rec.get(k)} is not the rebuilt "
                                     f"{got.get(k)}: the proof read another text than the overlay and the build give today")

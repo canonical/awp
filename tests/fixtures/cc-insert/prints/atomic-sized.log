@@ -1,0 +1,4 @@
+[kernel:annot:missing-spec] FRAMAC_SHARE/libc/__fc_gcc_builtins.h:637: Warning: 
+  Neither code nor explicit exits and terminates for function
+  __atomic_fetch_add_4, generating default clauses.
+  See -generated-spec-* options for more info.

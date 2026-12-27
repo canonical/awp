@@ -6714,8 +6714,11 @@ class TestCcInsert(CcScripts):
         self.assertRegex(cu, r"^cc-unit: unit=load\.c root=\S+ view=\S+/view src-sha256=[0-9a-f]{64} "
                              r"frama-c=\S+/fc/frama-c:[0-9a-f]{64} gcc=\S+/fc/gcc:[0-9a-f]{64}$")
         self.assertRegex(io, r"^i-overlay: unit=load\.c ins-sha256=[0-9a-f]{64} insertions=2 q-canon=[0-9a-f]{64} "
-                             r"r-canon=([0-9a-f]{64}) r=\S+/r/load\.i$")
+                             r"r-canon=([0-9a-f]{64}) ins-c=[0-9a-f]{64} r=\S+/r/load\.i$")
         self.assertEqual(re.search(r"src-sha256=(\S+)", cu).group(1), re.search(r"r-canon=(\S+)", io).group(1))
+        # The print is bound by its sha256, on the last line run writes.
+        self.assertEqual(log.splitlines()[-1], "cc-out: print-sha256=" + hashlib.sha256(
+            (root / "p-acsl/logs/T1.log.print.c").read_bytes()).hexdigest())
         argv = json.loads(run[len("frama-c-run: "):])
         rt = str(root.resolve())
         self.assertEqual(argv[1:], ["-machdep=gcc_x86_64", "-wp", "-wp-rte", "-wp-fct=load", "-wp-cache=none",
@@ -7208,6 +7211,12 @@ class TestCcInsert(CcScripts):
         r = self.gate(root, "p")
         self.assertEqual(r.returncode, 1)
         self.assertIn("T1.wrap.load.log", r.stderr)
+        # The digest of <log>.ins.c is rebuilt too.
+        w.write_text(re.sub(r"ins-c=[0-9a-f]+", "ins-c=" + "0" * 64, wtext))
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("the record's ins-c", r.stderr)
+        w.write_text(wtext)
         # A wrap log whose source is not R: FAIL C-V18.
         run = wtext.splitlines()[2]
         argv = json.loads(run[13:])

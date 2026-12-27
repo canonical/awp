@@ -137,14 +137,19 @@ under that version.
   and `terminates`). `tcb.tsv` accepts the kind `compiler` (C-V1,
   `tcb-check.py`); its acceptance by a person (C-V12) belongs to
   `design/step3-decisions.md`. C-V15 also fails a builtin Frama-C declares
-  itself (no `missing-spec` warning) named in the text of a row without a
-  contract citing a `compiler` row, from the new data file
-  `bin/cc-builtins.txt` derived from the 34.0 sources, and reads warning
-  keys as Frama-C normalises them; C-V18 refuses a `-once` status for a key
-  that covers `typing:implicit-function-declaration` or
-  `annot:missing-spec`. C-V10 and C-V11 no longer read the `<log>.print.c`
-  and `<log>.ins.c` of a recipe log that holds a run record as overlay
-  files.
+  itself (no `missing-spec` warning) named in the print of the run
+  (`<log>.print.c`: after macros and token pasting, ghost code included, a
+  generic `__sync_*` call as its typed instance) without a contract citing
+  a `compiler` row in the unit or a header it includes, from the new data
+  file `bin/cc-builtins.txt` derived from the 34.0 sources, refuses
+  `FC_BUILTIN` under any underscores, and reads warning keys as Frama-C
+  normalises them; C-V18 refuses a `-once` status for a key that covers
+  `typing:implicit-function-declaration` or `annot:missing-spec`. The run
+  record binds its outputs: `cc-insert.sh run` appends `cc-out:
+  print-sha256=<hex>` and the `i-overlay:` line holds `ins-c`, the digest
+  of `<log>.ins.c` that the gate rebuilds; C-V10, C-V11, C-V14 and C-V15
+  read those files as run outputs, not overlay files, only when C-V18
+  accepts the log and the digests hold.
   SDK checks `patch-0017-*` and the message fixtures of
   `sdks/frama-c-sdk/tests/cases/patches/p0017msg/`.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the
