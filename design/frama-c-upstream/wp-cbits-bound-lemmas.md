@@ -19,7 +19,8 @@
   checked by `coqchk`); what this would propose upstream is the axioms with a realisation in
   `Cbits.v`, which those proofs do not provide (the link from coqwp's operators to `Z` is not
   machine-checked here). The reproducer is `sdks/frama-c-sdk/tests/cases/patches/partition.c`;
-  its result on stock 34.0 was not measured.
+  it was not run, on stock 34.0 or on the patched SDK, and no person has signed the statement
+  and translation rows yet (`PENDING-PERSON`).
 
 ## Reproducer
 

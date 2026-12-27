@@ -46,8 +46,11 @@ WP's `cbits` theory at all, and neither SMT nor Coq proves them through WP.
   `cbits.mlw` (with the SDK's patch) as `Axiom`s; WP 34.0 does not use `coqwp/` (the SDK test
   `coq-cbits-abstract` checks the `Parameter`s). A script proves what follows from those axioms
   and arithmetic, never a fact that needs distributivity of `land` over `lor` or bit
-  extensionality: no axiom gives either. The partition `((y & -8) | (y & 7)) == y` was such a
-  fact until the SDK carried `land_lor_partition{,_u32,_u64}`.
+  extensionality: no axiom gives either. The partition `((y & -8) | (y & 7)) == y` is such a
+  fact. The axioms `land_lor_partition{,_u32,_u64}` state it; their Coq proofs over `Z` are
+  checked, but they do not ship until the WP checks, the comparison on the corpus and a person's
+  signatures are done (the README of `wp-cbits-bound-lemmas/`, *Not yet done*). Until an SDK
+  carries them, the partition is a missing theory fact.
 - **Classify it.** A goal true over the integers but not entailed by the `cbits` axioms is a
   **missing theory fact**: not case (a) of the classification (which reads "entailed by the
   prover's theory"), not a specification defect (case (b)); the refutation probe does not detect

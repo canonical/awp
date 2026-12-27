@@ -51,7 +51,8 @@ in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare ax
 ## Trusted base (decision D5 of `design/frama-c-34-plan.md`, revised by design/wp-cbits-mask-partition.md)
 Of the ten axioms the patch adds, six are *realised* (`Cbits.v.realization`, one `apply` of an
 admit-free `Zbits` theorem each; no tool compiles that proof: tier 2 is not possible on the switch,
-and a person compared each statement, column `compared` of the axiom table). The four others are
+and each statement is to be compared by a person, column `compared` of the axiom table: no person
+has signed one yet, see *Not yet done* below). The four others are
 *proved over `Z`*: `land_to_uint32_mask` (D5's axiom, until now an unproved axiom of the trusted
 base; its exception ends with the compiled `land_to_uint32_mask_Z.v`), `land_lor_partition`,
 `land_lor_partition_u32` and `land_lor_partition_u64`. For each, the SDK test `cbits-z-proofs`
@@ -60,8 +61,30 @@ global context, that its type is convertible to the statement `zcheck-gen.py` ge
 axiom, and runs `coqchk -o` on it. **What is not checked:** that coqwp's `Cint.land`, `Cint.lor`,
 `Cint.lnot`, `Cint.to_uint 64` and the `cint` predicates are the operators of `Z` the proof uses,
 and that each entry of the translation table below is the `cint`/`cbits` definition it cites (each
-row is signed in its `reviewed` cell). A proof that WP reports with one of these axioms among its
-hypotheses depends on that. See also `docs/limitations.md` of the auto-wp repository.
+row is to be signed in its `reviewed` cell by a person). A proof that WP reports with one of these
+axioms among its hypotheses depends on that. See also `docs/limitations.md` of the auto-wp
+repository.
+
+**Not yet done (the lemmas do not ship until each is).**
+
+- *Checked:* the four `_Z.v` proofs compile with Coq 8.20.1; the assumption check, the statement
+  check and `coqchk -o` (recursive) pass on each; the fixtures of `cases/zcheck/` give their
+  expected results; the patch applies to the `cbits.mlw` of the 34.0 release archive and the tier 1
+  of `coqwp-gate.sh` is green on its `coqwp/` once the rows are signed.
+- *Not run:* the WP checks of design/wp-cbits-mask-partition.md: the reproducer (§6.2), the
+  negatives (§6.3) and the campaign form (§6.8), on the SDK's patched 34.0; the run of the same
+  units on stock 34.0; the before/after comparison of §6.5 (Admission rule 5). They need a built
+  34.0 SDK.
+- *Not signed:* every `compared` cell of a realised row and every `reviewed` cell of the
+  translation table reads `PENDING-PERSON`. The release path refuses that value and any signer
+  that starts with `agent:`, naming the rows: `coqwp-gate.sh --tier1` (so `bin/fetch-sources.sh`
+  writes no stamp), and the SDK test `cbits-z-proofs`. The maintainer checks each row and replaces
+  the cell with their name and the date.
+- *The §6.5 load to measure:* the trigger `lor (land a x) (land b x)` has three free variables under
+  two associative-commutative symbols, and it is added three times (unbounded, `_u32`, `_u64`). An
+  SMT solver matches it modulo AC against every `lor` of two `land`s of a goal: that is the kind of
+  instantiation load that sent `lsl_mul_pow2` to opt-in (below). The §6.5 comparison measures it;
+  if it costs goals or time outside the reproducer, the three axioms go opt-in the same way.
 
 **Coq in banked runs.** These Coq checks run when the SDK is built and tested, never in a
 campaign. A banked run (`bin/cc-insert.sh run`) refuses `-wp-prover` `coq`, `rocq`, `script` and
@@ -153,9 +176,11 @@ file the test writes) runs for every *proved over `Z`* row. Fixtures that each l
 | `land_lor_partition_u32` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 4294967295 -> is_uint32 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 4294967295 -> (0 <= x < 2^32) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 | `land_lor_partition_u64` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> is_uint64 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> (0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 
-The rows signed `agent:` were compared by the implementing agent, not by a person; the maintainer
-compares them and signs with their name before a release (the level-1 test requires a signature
-in every `compared` cell that is not `mechanical`, and every `reviewed` cell below).
+A `compared` cell that is not `mechanical`, and every `reviewed` cell below, is a person's
+signature, `<name> <date>`. `PENDING-PERSON` (the state shipped) and a signer starting with
+`agent:` are refused by `coqwp-gate.sh --tier1`, by `bin/fetch-sources.sh` through it, and by the
+SDK test `cbits-z-proofs` (`zcheck-gen.py --signatures` names each such row). The maintainer
+compares each statement, checks each translation against the line it cites, and signs.
 
 ### Translation table
 `z-translation.tsv` is the file the generator reads; the level-1 test checks that this table is
@@ -195,7 +220,9 @@ the same. Line numbers are those of the 34.0 release archive (`plugins/wp/share/
     widths 8, 16, 32 and 64 (`land_uint8_mask` … `land_uint64_maskbis`, literal masks) and for a mask
     written `(lsl 1 n) - 1` (`land_mask`); a literal mask of another width (7, 4095) is not covered
     (out of scope of design/wp-cbits-mask-partition.md). The partition of an integer by a mask and
-    its complement is now covered by `land_lor_partition{,_u32,_u64}` (proved over `Z`).
+    its complement is the object of `land_lor_partition{,_u32,_u64}`: proved over `Z`, the Coq
+    checks done; it is covered once the WP checks, the §6.5 comparison and the signatures above
+    are done (*Not yet done*).
   - **(iii) `>>`-sign-bit extensionality** (`(q|−q)>>31==0 iff q==0` — the OpenTitan ECDSA sigverify
     2's-complement saturation `diff|=~diff+1; diff|=~(diff>>31)+1`): **ROOT-CAUSED (2026-07-14 deep run,
     see REPORT.md §2).** The three atomic facts it needs are all SOUND and individually reachable — the

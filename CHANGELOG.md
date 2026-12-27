@@ -42,7 +42,13 @@ under that version.
   no Coq route through WP, no `toolchain` proposal, the goal stays open
   until the SDK carries the lemma. Level-1 tests of the gate, the
   generator, the README tables and the probes; with `CC_TEST_COQ` (a Coq
-  8.20.1), the Coq checks themselves.
+  8.20.1), the Coq checks themselves. The patch's axioms are read as Why3
+  reads them (any other declaration added is refused). Not yet releasable:
+  the `compared` and `reviewed` cells read `PENDING-PERSON` until the
+  maintainer signs them; the gate, `fetch-sources.sh` and `cbits-z-proofs`
+  refuse that value and any `agent:` signer. The WP checks of the
+  reproducer, the negatives and the campaign form, the run on stock 34.0
+  and the comparison on the corpus are still to do.
 
 - `bin/found-issues-lint.sh FILE [--since <rev>]` (common, so Rust
   projects get it too; register key `templates/c/commands/cc.md

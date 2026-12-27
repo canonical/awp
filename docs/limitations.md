@@ -24,12 +24,15 @@ the [README](../README.md).
   machine-checked.** The patch `wp-cbits-bound-lemmas` adds ten axioms to
   WP's `cbits` theory. Six are realised in Coq by one `apply` of a `Zbits`
   theorem each, a proof no tool compiles (WP's `coqwp/` does not build with
-  the switch's Coq) and whose statement a person compared. Four
+  the switch's Coq); a person is to compare each statement. Four
   (`land_to_uint32_mask` and the mask partition `land_lor_partition`,
   `_u32`, `_u64`) are proved over Coq's `Z` and checked by `coqchk` in the
   SDK tests; that coqwp's `land`, `lor` and `to_uint64` are those of `Z` is
-  a table a person reviewed (its README, "Trusted base"). They are part of
-  the trusted base of every C verdict.
+  a table a person is to review (its README, "Trusted base"). No person has
+  signed either yet: the cells read `PENDING-PERSON`, which the release
+  path refuses, and the WP checks of the mask partition and its comparison
+  on the corpus are not run. They are part of the trusted base of every C
+  verdict.
 - **Evidence from earlier [campaigns](glossary.md#campaign) is referenced but not shipped.** Patch
   headers and some skill notes cite `bugs-to-report/<item>/`, `spec-to-do/`,
   `23-0545-*.md` and `strongswan-analysis-acsl/` from the campaigns that

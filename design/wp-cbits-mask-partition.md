@@ -379,13 +379,15 @@ read whole, never searched for a string:
   and `Lia`; if a first run shows an entry from the standard library, the
   spec is revised, the check is not widened.)
 - **Scope and cost of `coqchk`.** It is run as
-  `frama-c-sdk-exec coqchk -o -norec -Q . AwpZ AwpZ.<axiom>_Z
-  AwpZ.Check_<axiom>`: it re-checks the two files of the fresh directory,
-  and takes the standard library they load as already checked, as the
-  installation of Coq is part of the trusted base anyway. That `-norec`
-  applies to both module names given on the command line is to be
-  confirmed at implementation (otherwise `coqchk` is run once per module). Expected cost: a
-  few seconds and well under 1 GiB per row (not measured). Each `coqc`
+  `frama-c-sdk-exec coqchk -o -silent -Q . AwpZ AwpZ.<axiom>_Z
+  AwpZ.<Assume|Check>_<axiom>`, recursively: it checks the two files of
+  the fresh directory and every module of the standard library they load.
+  It prints nothing on standard output and its summary on standard error,
+  which must be exactly the summary with every list `<none>`. Measured on
+  Coq 8.20.1: about 17 s and 177 MB a call. (`-norec` is not used: with it,
+  the standard library's admitted dependencies the proofs reach are listed
+  under *Axioms*, so the lists are never empty; see the revision history,
+  *Implementation round*.) Each `coqc`
   and `coqchk` call runs under `timeout 120`, and the check fails when
   one is stopped. No address-space limit is set: such a limit can stop
   the switch's Coq from starting (`heavy-cap-and-ceiling-gate.md` §1.2).
@@ -896,13 +898,15 @@ Each can fail.
   `ZFORM` row, the person-compared ones included; the author's own
   `Print Assumptions` line is not read. `coqchk` runs with `-norec` on
   the two files of the fresh directory, the standard library taken as
-  checked, each call under `timeout 120`. Each
+  checked, each call under `timeout 120` (superseded at implementation:
+  `coqchk` runs recursively, §2.3). Each
   row of `z-translation.tsv` has a `reviewed` signature, required at level
   1. New failing fixtures: a `Conjecture` and an unguarded fixpoint, each
   with a deprecation note that copies the expected output. The hidden-
   definition fixture is worded as a hidden local `Module Z`.
 - **Round 6 (2026-12-26).** After review r6. The `-norec` form over both
-  module names is marked to be confirmed at implementation; the
+  module names is marked to be confirmed at implementation (it was not
+  kept: see *Implementation round*); the
   unguarded-fixpoint fixture asserts its failure on the `coqchk` step.
 - **Routed item (2026-12-26).** §4.4: the exclusion of a campaign-local
   `-wp-library` theory is no longer "a rule of the skill, with no lint";
@@ -917,6 +921,13 @@ Each can fail.
   `preprocessed-overlay.md` Q10). §4.4: the opt-in's force-include is
   written as the one `pp-args.tsv` element
   `-cpp-extra-args=-include ${ROOT}/…/shift_optin.h`.
+- **Implementation round (2026-12-27).** §2.3, *Scope and cost of
+  `coqchk`*: the command is the recursive one, `coqchk -o -silent -Q . AwpZ
+  AwpZ.<axiom>_Z AwpZ.<Assume|Check>_<axiom>`, 17 s and 177 MB a call.
+  `-norec` takes one module per flag, and with it on both modules `coqchk
+  -o` lists 26 constants of the standard library (admitted dependencies of
+  `Nat` and `ssrunder`) under *Axioms*; §2.3 forbids widening the check, so
+  the standard library is re-checked instead of trusted.
 
 ## Implementation (2026-12-27)
 
@@ -977,11 +988,26 @@ text above.
   Coq checks ran, has Frama-C 32.1 with the same Coq 8.20.1; its `Zbits.v`
   is that of 34.0 but for line numbers.
 - **Signatures.** The `reviewed` cells of `z-translation.tsv` and the
-  `compared` cells of the six *realised* rows are signed
-  `agent:claude 2026-12-27`: the implementing agent checked each entry
-  against the 34.0 archive and each pair of statements, but is not the
-  person §2.3 asks for. The level-1 test accepts any `<signer> <date>`; the
-  maintainer replaces these signatures with their own after checking.
+  `compared` cells of the six *realised* rows read `PENDING-PERSON`: no
+  person has checked them. `zcheck-gen.py --signatures` refuses that value
+  and any signer starting with `agent:`, naming each row, and runs in
+  `coqwp-gate.sh --tier1` (so `fetch-sources.sh` writes no stamp) and in
+  the SDK test `cbits-z-proofs`: the patch set cannot ship until the
+  maintainer signs. Level-1 tests sign a copy with a person's name.
+- **The axioms of the patch.** `zcheck-gen.py` reads them as Why3 does:
+  comments removed (nested, `(*)` opening none), an axiom's text running to
+  the next declaration keyword, which must be in the hunk. It refuses any
+  other declaration keyword in the added text (`lemma`, `goal`, `val`,
+  `function`, `predicate`, `constant`, `type`, `use`, `clone`, `meta`, …),
+  an `axiom` that does not start its line or has not `<name>:` on it, a
+  comment or a context line inside an axiom's text, a string or an
+  attribute, a removed line and hunk counts that do not match. The gate,
+  `apply.sh` and `framac-identity.sh` use this reader; the last two look
+  for each name as an `axiom`, `lemma` or `goal` of the whole installed
+  `cbits.mlw`, comments removed. The placeholders of a table form are
+  replaced in one pass, so a variable named `u` or `v` is not captured.
+  The three `Parameter`s of 34.0's `Zbits.v` are allowed by name and type
+  only; `Hypothesis`, `Variable`, `Context`, `Declare` there are refused.
 - **The generator.** A literal with a leading `-` is one token where the
   `-` cannot be binary (`a + b = -1` is copied as `-1`, not `- 1`); an
   argument of a table symbol is a bound variable, a literal or a
