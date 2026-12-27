@@ -316,7 +316,11 @@ review 2:
   `(` after a group the rule cannot classify widens the reach to the whole
   print and names the expression in an `INFO` line; a `calls f, g;`
   annotation right before the statement is the exit, and the reach
-  follows it.
+  follows it. Checked on a Frama-C 32.1 print: a cast prints `(<type>)`
+  then its operand, parenthesised when compound; every call through a
+  pointer prints `(*e)(args)` (`(*(ops[0]))(t)`, `(*(t->f))(t)`); a
+  `calls` annotation prints before a `{ /* sequence */ … }` block holding
+  the call; an admitted loop invariant prints `admit loop invariant`.
 - In the print, while the register holds a runtime object, a contract
   whose declarator cannot be named, or a restricting annotation inside a
   definition that cannot be named, fails. A citation in a file under

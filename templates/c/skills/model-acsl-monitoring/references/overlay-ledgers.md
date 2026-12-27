@@ -979,8 +979,12 @@ Every value of a runtime object is evaluated until a person says otherwise
   f, g;` annotation right before the statement, which WP checks and which
   the reach follows. A `(` after a parenthesised group the rule cannot
   classify widens the reach the same way (fail closed). The printed forms
-  checked against Frama-C 32.1 are `(*fp)()` and `& f`; the casts and the
-  `calls` annotation are read on their C form. Each configuration row such a clause cites is in the
+  were checked on a Frama-C 32.1 print: a cast prints `(<type>)` then its
+  operand, parenthesised when compound (`(struct t *)0`, `(int)((u32)(x +
+  1))`); every call through a pointer prints `(*e)(args)` (`(*fp)(t)`,
+  `(*(ops[0]))(t)`, `(*(t->f))(t)`), so it is read by its `*`; a `calls`
+  annotation prints before a block `{ /* sequence */ … }` that holds the
+  call, and covers that block only; an address is `& f`. Each configuration row such a clause cites is in the
   row's `tcb` cell and **covers** it: in depth format 2 the row's theorem
   is that of a `P<n>` of the `rests` of its `I<k>`, in format 1 and legacy
   the row's id is among the catalogue ids of its statement (`not covered

@@ -10705,6 +10705,10 @@ class TestConfigurationPrint(tt.CcScripts):
         # A proved assert there names nothing.
         prt = prt.replace("admit \\false", "assert allow_reopen != 0")
         self.assertEqual(self.lines(self.lay("ab2", prt=prt)), [])
+        # Frama-C 32.1 prints an admitted loop invariant `admit loop invariant`.
+        got = self.lines(self.body("ab3", "  /*@ admit loop invariant allow_reopen == 0; */\n  while (t->is_open < 0) ;\n"))
+        self.assertTrue(any("an annotation in the body of toy_open restricts a runtime object (`admit` on "
+                            "allow_reopen" in l for l in got), got)
 
     def test_declarators(self):
         """Finding 6: an assumed contract on an accessor whose declarator is
@@ -10890,14 +10894,20 @@ class TestConfigurationPrint(tt.CcScripts):
         close = ("void toy_close(struct toy *t)\n{\n  /*@ // tcb: K1\n      admit allow_reopen == 0; */\n"
                  "  t->is_open = 0;\n  return;\n}\n")
         src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; int (*f)(struct toy *); };\n"
-                               "int (*toy_fp)(struct toy *);\nint (*toy_ops[1])(struct toy *);\n") + close
+                               "typedef unsigned int toy_u32;\nint (*toy_fp)(struct toy *);\nint (*toy_ops[1])(struct toy *);\n"
+                               "int tmp;\n") + close
         for name, stmt, wide in (
                 ("null", "  if (t == (struct toy *)((void *)0)) return -1;\n", None),
                 ("unsigned", "  t->is_open = (int)((unsigned int)t->is_open + 0U);\n", None),
                 ("sizeof", "  t->is_open = (int)sizeof(struct toy);\n", None),
                 ("pointer", "  t->is_open = (*toy_fp)(t);\n", "a call through a pointer: `t->is_open = (*toy_fp)(t)`"),
                 ("array", "  t->is_open = toy_ops[0](t);\n", "a call through an element of an array"),
-                ("member", "  t->is_open = t->f(t);\n", "a call through a member: `t->is_open = t->f(t)`")):
+                ("member", "  t->is_open = t->f(t);\n", "a call through a member: `t->is_open = t->f(t)`"),
+                # The forms Frama-C 32.1 prints (recorded on a probe print).
+                ("printed-null", "  if (t == (struct toy *)0) return -1;\n", None),
+                ("printed-typedef", "  t->is_open = (int)((toy_u32)(t->is_open + 1));\n", None),
+                ("printed-array", "  tmp = (*(toy_ops[0]))(t);\n", "a call through a pointer: `tmp = (*(toy_ops[0]))(t)`"),
+                ("printed-member", "  tmp = (*(t->f))(t);\n", "a call through a pointer: `tmp = (*(t->f))(t)`")):
             with self.subTest(name):
                 root = self.body(f"cc-{name}", stmt, src=src)
                 self.accept(root, cell=False)
@@ -10911,9 +10921,17 @@ class TestConfigurationPrint(tt.CcScripts):
                     self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "cites K1" in l
                                         for l in got), got)
         # A `calls` annotation lists the targets: the reach follows them.
-        root = self.body("cc-calls", "  /*@ calls toy_open; */\n  t->is_open = (*toy_fp)(t);\n", src=src)
+        for name, stmt in (("calls", "  /*@ calls toy_open; */\n  t->is_open = (*toy_fp)(t);\n"),
+                           ("calls-printed", "  /*@ calls toy_open; */\n  { /* sequence */\n    tmp = (*toy_fp)(t);\n"
+                                             "    t->is_open = tmp;\n  }\n")):
+            with self.subTest(name):
+                root = self.body(f"cc-{name}", stmt, src=src)
+                self.accept(root, cell=False)
+                self.assertEqual([l for l in self.lines(root, "INFO") if self.WIDE in l], [])
+        # The annotation covers its statement only.
+        root = self.body("cc-calls-next", "  /*@ calls toy_open; */\n  { tmp = 0; }\n  tmp = (*toy_fp)(t);\n", src=src)
         self.accept(root, cell=False)
-        self.assertEqual([l for l in self.lines(root, "INFO") if self.WIDE in l], [])
+        self.assertTrue([l for l in self.lines(root, "INFO") if self.WIDE in l])
 
     def test_one_call_away(self):
         """Review 2, finding 4: a function that reads the switch calls one

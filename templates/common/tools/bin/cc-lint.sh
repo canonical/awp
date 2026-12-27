@@ -9526,13 +9526,26 @@ class ConfPrint:
 
     def calls_annot(self, off):
         """The targets a `calls` annotation right before the statement at
-        `off` lists (no `;`, `{` or `}` between them), or None."""
+        `off` lists, or None: no `;`, `{` or `}` between them, or the
+        annotation stands before a block that holds `off` (Frama-C 32.1
+        prints `/*@ calls g; */` then `{ /* sequence */ tmp = (*fp)(t); …
+        }`)."""
         c = self.f.code
         for a, b, body in reversed(self.f.annots):
             if b > off:
                 continue
-            if re.search(r"[;{}]", c[b:off]):
-                return None
+            between = c[b:off]
+            if re.search(r"[;{}]", between):
+                if not between.lstrip().startswith("{"):
+                    return None
+                d = 0
+                for ch in between:
+                    d += ch == "{"
+                    d -= ch == "}"
+                    if d <= 0 and ch == "}":
+                        return None
+                if d <= 0:
+                    return None
             m = re.match(r"\s*calls\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*;\s*$", body)
             return set(re.findall(r"[A-Za-z_]\w*", m.group(1))) if m else None
         return None
