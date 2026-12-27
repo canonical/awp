@@ -9,8 +9,9 @@ tell a canary case from a real one). The overlay is the parent of scripts/
 (or $ACSL_OVERLAY), the model is the sibling PREFIX-formal/.
 
   phi-canary.py check <unit> [<unit>...]
-      Mechanical half of Gate Phi on the overlay copy PREFIX-acsl/<unit> and the overlay
-      headers under its directory:
+      Mechanical half of Gate Phi on the overlay copy PREFIX-acsl/<unit>, the overlay
+      headers under its directory and the insertion file PREFIX-acsl/insertions/<unit>.ins
+      (the text of each block; a unit may have an insertion file and no overlay copy):
         P1 every ensures/assumes clause, every requires, every predicate/logic/lemma/axiom carries a
            `// model: <qualified name>` or `// tcb: <id>` comment directly above it (only comment or
            blank annotation lines between); a top-level requires/assigns/allocates/frees/terminates/
@@ -18,12 +19,13 @@ tell a canary case from a real one). The overlay is the parent of scripts/
            or `/*@ // stub ...: tcb ID`); a contract with no such opening comment covers nothing;
         P2 every `model:` name is declared in PREFIX-formal/ (read-only grep, the C-V1 rule);
         P3 every `tcb:` id is a row of tcb.tsv;
-        P4 every catalogue row whose unit is <unit> has its theorem named by a `model:` comment.
+        P4 every catalogue row whose unit is <unit> has its theorem named by a `model:` comment
+           of the overlay copy or of the insertion file.
       The former tag `lean:` is read as `model:`.
       The axiom-clean check (#print axioms) is the auditor's (lean_verify on the cited theorem);
       this script does not claim it.
-      Exit 0: all units pass. Exit 1: a finding (listed). Exit 2: bad input (no overlay copy, no
-      ledger, no model) - fail closed.
+      Exit 0: all units pass. Exit 1: a finding (listed). Exit 2: bad input (no overlay copy and
+      no insertion file, no ledger, no model) - fail closed.
 
   phi-canary.py make <outdir>
       Writes the canary: the seeded contracts of CASES, green under WP and mis-transcribed from
@@ -97,8 +99,25 @@ def clause_kw(line):
     return None  # continuation line
 
 
+def ins_text(text):
+    """The text of an insertion file with every line outside a block's text
+    blanked, so that its annotations keep their line numbers."""
+    out, inside = [], False
+    for ln in text.split("\n"):
+        if ln in ("@@ text", "@@ end"):
+            inside = ln == "@@ text"
+            out.append("")
+        else:
+            out.append(ln if inside else "")
+    return "\n".join(out)
+
+
 def check_file(path, rel, findings, leans, tcbs):
-    text = open(path).read()
+    if path.endswith(".ins"):
+        # Read as bin/cc-insert.sh reads it: bytes, lines ended by a newline only.
+        text = ins_text(open(path, "rb").read().decode("latin-1"))
+    else:
+        text = open(path).read()
     for start, lines in annotation_blocks(text):
         first = lines[0] if lines else ""
         kw0 = clause_kw(first) or (clause_kw(lines[1]) if len(lines) > 1 and not first.strip() else None)
@@ -237,12 +256,17 @@ def cmd_check(units):
     bad = 0
     for unit in units:
         src = os.path.join(ACSL, unit)
-        if not os.path.isfile(src):
-            die("no overlay copy of %s (nothing to audit)" % unit)
-        files = [src]
-        d = os.path.dirname(src)
-        for dd, _, fs in os.walk(d):
-            files += [os.path.join(dd, f) for f in sorted(fs) if f.endswith(".h")]
+        ins = os.path.join(ACSL, "insertions", unit + ".ins")
+        if not os.path.isfile(src) and not os.path.isfile(ins):
+            die("no overlay copy and no insertion file of %s (nothing to audit)" % unit)
+        files = []
+        if os.path.isfile(src):
+            files = [src]
+            d = os.path.dirname(src)
+            for dd, _, fs in os.walk(d):
+                files += [os.path.join(dd, f) for f in sorted(fs) if f.endswith(".h")]
+        if os.path.isfile(ins):
+            files.append(ins)
         findings, leans, tcbs = [], [], []
         for f in files:
             check_file(f, os.path.relpath(f, ROOT), findings, leans, tcbs)
@@ -252,7 +276,7 @@ def cmd_check(units):
         for tid, rel, ln in tcbs:
             if tid not in tcb_ids:
                 findings.append("P3 %s:%d: tcb: %s is not a row of tcb.tsv" % (rel, ln, tid))
-        cited_here = {n for n, rel, _ in leans if rel == os.path.relpath(src, ROOT)}
+        cited_here = {n for n, rel, _ in leans if rel in (os.path.relpath(src, ROOT), os.path.relpath(ins, ROOT))}
         for r in cat:
             if r[ci["unit"]] == unit and r[ci["theorem"]] not in cited_here:
                 findings.append("P4 %s: catalogue %s (%s) is cited by no model: comment of the unit"

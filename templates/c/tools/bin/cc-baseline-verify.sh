@@ -2,7 +2,8 @@
 # cc-baseline-verify.sh — the one anchor of the pristine tree of a cc campaign.
 #
 #   bin/cc-baseline-verify.sh --pin PREFIX DIR   print the `baseline` object of PREFIX-cc7/toe.json
-#   bin/cc-baseline-verify.sh PREFIX             check the tree and the overlay against it
+#   bin/cc-baseline-verify.sh [--no-rebuild] PREFIX
+#                                                check the tree and the overlay against it
 #
 # Run from the project root. It pins and checks the same object, so the two
 # cannot disagree, and it never writes under DIR/.
@@ -34,22 +35,55 @@
 # backslash or the trigraph `??/` (in C the comment would continue over the
 # next line, which is code).
 #
-# Exit: 0 both hold, and the check prints one line on stdout that says what
+# The text a patch leaves is also read for an annotation inside a
+# preprocessor directive: an annotation (`/*@ … */` or `//@`) that the
+# pristine file does not have, on a logical line (backslash continuations
+# joined) that starts with `#`, fails. Frama-C's preprocessing drops it, so
+# the overlay would say what Frama-C never reads.
+#
+# 3. The insertions (design/preprocessed-overlay.md §3.4). Every regular file
+# under <overlay_dir>/insertions/ is an insertion file of the unit its path
+# names (`.ins` removed); a file that does not parse as one, or a link,
+# fails. bin/cc-insert.sh lint checks pp-args.tsv, pp-pins.tsv and, without a
+# compiler, I1, I2, the order of the blocks (I6) and I7; it prints the INFO
+# lines a person reads (an include path outside both trees, a pinned
+# force-include, a row with -no-frama-c-stdlib). When the unit has a
+# preprocessing context (a row of pp-args.tsv, its directories, a frama-c),
+# bin/cc-insert.sh digest rebuilds the view, Q and R in a work directory of
+# the gate's own, the applier's rules and I5 hold, and every `i-overlay:` line
+# of every recipe log of each PROVEN or CONFORMS row of the unit (its
+# evidence log and its wrap logs <L>.wrap.<f>.log) has the rebuilt q-canon,
+# r-canon and insertions. Without the context: `overlay: <n> insertion files
+# NOT REBUILT (no preprocessing context)` and exit 1, unless --no-rebuild
+# (exit 0, the pass line says `<i> insertions unchecked`). The gate builds
+# nothing that Frama-C reads: bin/cc-insert.sh does.
+# 4. For every PROVEN or CONFORMS row, with or without insertions, the WP
+# report <L>.wp.json of each of its recipe logs, when it exists, counts no
+# cached result for any goal.
+#
+# Exit: 0 all hold, and the check prints one line on stdout that says what
 # it verified (`baseline: PASS <kind> <anchor> files <n>; overlay: <n>
-# patches add ACSL only` or `overlay: no patches`), so a pass is never an
-# empty output; 1 the first difference on stderr (or, for --pin, an
-# existing baseline); 2 usage error or unreadable toe.json.
+# patches add ACSL only` or `overlay: no patches`, with `; <i> insertions add
+# ACSL only` when insertions/ exists, or `overlay: no patches; <i> insertions
+# add ACSL only`), so a pass is never an empty output; the INFO lines come
+# before it; 1 the first difference on stderr (or, for --pin, an existing
+# baseline); 2 usage error or unreadable toe.json.
 set -uo pipefail
 PY="${ROCQ_PYTHON_BIN:-python3}"
-usage() { echo "usage: bin/cc-baseline-verify.sh --pin PREFIX DIR | PREFIX" >&2; exit 2; }
+usage() { echo "usage: bin/cc-baseline-verify.sh --pin PREFIX DIR | [--no-rebuild] PREFIX" >&2; exit 2; }
 case "${1:-}" in
     --pin) [ $# -eq 3 ] || usage ;;
+    --no-rebuild) [ $# -eq 2 ] || usage
+                  case "$2" in ""|-*) usage ;; esac ;;
     ""|-*) usage ;;
     *) [ $# -eq 1 ] || usage ;;
 esac
+HERE=$(cd "$(dirname "$0")" && pwd)
 
-exec "$PY" - "$@" <<'PYBASE'
+exec "$PY" - "$HERE" "$@" <<'PYBASE'
 import hashlib, json, os, re, shutil, subprocess, sys, tempfile
+
+HERE = sys.argv.pop(1)
 
 def err(msg, code=1):
     print(f"cc-baseline-verify: {msg}", file=sys.stderr)
@@ -143,7 +177,28 @@ def norm(text):
             out.append(s)
     return out
 
-def check(prefix):
+ANNOT = re.compile(r"/\*@.*?\*/|//@[^\n]*", re.S)
+
+def directive_annotations(text):
+    """{annotation text: count} of the annotations that lie on a logical
+    line (backslash continuations joined) starting with `#`."""
+    starts, lines, pos = [], text.split("\n"), 0
+    logical, first = [], 0
+    for i, line in enumerate(lines):
+        starts.append(pos)
+        pos += len(line) + 1
+        logical.append(first)
+        first = first if line.endswith("\\") else i + 1
+    out = {}
+    import bisect
+    for m in ANNOT.finditer(text):
+        ln = bisect.bisect_right(starts, m.start()) - 1
+        if lines[logical[ln]].lstrip().startswith("#"):
+            key = " ".join(m.group(0).split())
+            out[key] = out.get(key, 0) + 1
+    return out
+
+def check(prefix, rebuild=True):
     toe = load_toe(prefix, True)
     base = toe.get("baseline")
     d = toe.get("source_dir")
@@ -201,10 +256,24 @@ def check(prefix):
         err(f"{prefix}-cc7/toe.json: baseline.kind is {kind!r}, not git or sha256", 2)
     what = f"baseline: PASS {kind} {anchor} files {base.get('files', '-')}"
     ov = toe.get("overlay_dir")
-    if not ov or not os.path.isdir(os.path.join(ov, "patches")):
-        print(f"{what}; overlay: no patches")
-        return
-    pdir = os.path.join(ov, "patches")
+    parts = []
+    if ov and os.path.isdir(os.path.join(ov, "patches")):
+        parts.append(check_patches(d, os.path.join(ov, "patches")))
+    else:
+        parts.append("no patches")
+    infos, inserted = [], None
+    if ov and (os.path.lexists(os.path.join(ov, "insertions")) or os.path.lexists(os.path.join(ov, "pp-args.tsv"))
+               or os.path.lexists(os.path.join(ov, "pp-pins.tsv"))):
+        infos, inserted = check_insertions(prefix, ov, rebuild)
+    if ov:
+        infos += check_reports(ov)
+    for line in infos:
+        print(line)
+    if inserted is not None:
+        parts[-1] += f"; {inserted}"
+    print(f"{what}; overlay: {parts[0]}")
+
+def check_patches(d, pdir):
     # Every regular file of patches/ is a patch, whatever its name: a file
     # named 0001.txt that changes C is still applied by whoever reads the
     # directory.
@@ -221,7 +290,156 @@ def check(prefix):
                 err(f"{os.path.join(r_, n)}: a symbolic link; patches/ holds patches only")
     for path in sorted(patches, key=lambda s: s.encode()):
         check_patch(d, path)
-    print(f"{what}; overlay: {len(patches)} patch{'' if len(patches) == 1 else 'es'} add ACSL only")
+    return f"{len(patches)} patch{'' if len(patches) == 1 else 'es'} add ACSL only"
+
+def tsv_rows(p):
+    with open(p, encoding="utf-8", errors="replace") as f:
+        lines = [l.rstrip("\n") for l in f if l.strip()]
+    if not lines:
+        return []
+    h = lines[0].split("\t")
+    return [dict(zip(h, l.split("\t"))) for l in lines[1:] if len(l.split("\t")) == len(h)]
+
+def banked_rows(ov):
+    """(PROVEN and CONFORMS rows of the catalogue, rows of verdicts.tsv)."""
+    cp, vp = os.path.join(ov, "catalogue.tsv"), os.path.join(ov, "verdicts.tsv")
+    if not os.path.isfile(cp):
+        return [], []
+    cat = [r for r in tsv_rows(cp) if r.get("status") in ("PROVEN", "CONFORMS")]
+    return cat, tsv_rows(vp) if os.path.isfile(vp) else []
+
+def row_logs(row, ver):
+    """The recipe logs of a catalogue row that exist: its evidence log and,
+    beside it, the wrap log <L>.wrap.<f>.log of each function (overlay-ledgers.md,
+    *The logs of a row*)."""
+    ev = row.get("evidence", "-").split("#")[0]
+    if ev in ("", "-") or os.path.isabs(ev) or ".." in ev.split("/"):
+        return []
+    base = os.path.splitext(ev)[0]
+    out = [ev] if os.path.isfile(ev) else []
+    d = os.path.dirname(ev) or "."
+    if os.path.isdir(d):
+        pre = os.path.basename(base) + ".wrap."
+        out += sorted(os.path.join(os.path.dirname(ev), n) for n in os.listdir(d)
+                      if n.startswith(pre) and n.endswith(".log") and os.path.isfile(os.path.join(d, n)))
+    return out
+
+def record_fields(line):
+    return dict(w.split("=", 1) for w in line.split()[1:] if "=" in w)
+
+def check_insertions(prefix, ov, rebuild):
+    """(INFO lines, the insertion part of the pass line or None)."""
+    ins = os.path.join(HERE, "cc-insert.sh")
+    r = subprocess.run([ins, "lint", prefix] + (["--read-pins"] if rebuild else []), capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.stderr.write(r.stderr or f"cc-baseline-verify: {ins} lint exited {r.returncode}\n")
+        sys.exit(1)
+    infos, units = [], []
+    for line in r.stdout.splitlines():
+        w = line.split()
+        if line.startswith("INFO "):
+            infos.append(line)
+        elif len(w) == 4 and w[0] == "insertion":
+            units.append((w[1], int(w[2]), w[3] == "context"))
+    if not os.path.isdir(os.path.join(ov, "insertions")):
+        return infos, None
+    total = sum(n for _, n, _ in units)
+    cat, ver = banked_rows(ov)
+    blind, lacking = 0, 0
+    with tempfile.TemporaryDirectory(prefix="cc-baseline-rebuild.") as work:
+        for unit, n, ctx in units:
+            if not ctx or not rebuild:
+                blind += 1
+                lacking += not ctx
+                continue
+            r = subprocess.run([ins, "digest", prefix, unit, "--work", work], capture_output=True, text=True)
+            if r.returncode == 3:
+                blind += 1
+                lacking += 1
+                continue
+            if r.returncode != 0:
+                sys.stderr.write(r.stderr or f"cc-baseline-verify: {ins} digest {unit} exited {r.returncode}\n")
+                sys.exit(1)
+            got = record_fields(r.stdout.strip().splitlines()[-1])
+            for row in cat:
+                if os.path.normpath(row.get("unit", "-")) != unit:
+                    continue
+                for log in row_logs(row, ver):
+                    for line in open(log, encoding="utf-8", errors="replace"):
+                        if not line.startswith("i-overlay: "):
+                            continue
+                        rec = record_fields(line)
+                        if rec.get("unit") != unit:
+                            continue
+                        for k in ("q-canon", "r-canon", "insertions"):
+                            if rec.get(k) != got.get(k):
+                                err(f"catalogue {row['id']}: {log}: the record's {k} {rec.get(k)} is not the rebuilt "
+                                    f"{got.get(k)}: the proof read another text than the overlay and the build give today")
+    word = "insertion" if total == 1 else "insertions"
+    if blind:
+        line = (f"overlay: {blind} insertion file{'' if blind == 1 else 's'} NOT REBUILT "
+                f"({'no preprocessing context' if lacking == blind else '--no-rebuild'})")
+        if rebuild:
+            err(line)
+        infos.append(line)
+        return infos, f"{total} {word} unchecked"
+    return infos, f"{total} {word} add ACSL only"
+
+def cached_count(goal):
+    n = 0
+    if isinstance(goal, dict):
+        for k, v in goal.items():
+            if k == "cached" and isinstance(v, (int, float)) and not isinstance(v, bool):
+                n += v
+            elif k == "cached" and v not in (None, 0, False):
+                n += 1
+            else:
+                n += cached_count(v)
+    elif isinstance(goal, list):
+        n += sum(cached_count(x) for x in goal)
+    return n
+
+def check_reports(ov):
+    """No banked report counts a cached result (Q9 of
+    design/preprocessed-overlay.md: -wp-cache=none in the record, and this);
+    a log whose record runs WP has its report. Returns the INFO lines of the
+    tools the records name: the resolved frama-c and gcc with their sha256,
+    as the cc-unit: lines hold them (none for logs without a record)."""
+    cat, ver = banked_rows(ov)
+    tools = {}
+    for row in cat:
+        for log in row_logs(row, ver):
+            wp = False
+            try:
+                lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
+            except OSError:
+                lines = []
+            for line in lines:
+                if line.startswith("cc-unit: "):
+                    f = record_fields(line)
+                    key = (f.get("frama-c", "-"), f.get("gcc", "-"))
+                    tools[key] = tools.get(key, 0) + 1
+                elif line.startswith("frama-c-run: "):
+                    try:
+                        argv = json.loads(line[len("frama-c-run: "):])
+                    except ValueError:
+                        argv = []
+                    wp |= isinstance(argv, list) and "-wp" in argv
+            rep = os.path.splitext(log)[0] + ".wp.json"
+            if not os.path.isfile(rep):
+                if wp:
+                    err(f"catalogue {row['id']}: {log} holds a record that runs WP and its report {rep} is missing")
+                continue
+            try:
+                data = json.load(open(rep, encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                err(f"catalogue {row['id']}: {rep} cannot be read: {e}")
+            n = cached_count(data)
+            if n:
+                err(f"catalogue {row['id']}: {rep} counts {n} cached result{'' if n == 1 else 's'}: a banked run "
+                    "proves every goal again")
+    return [f"INFO tools: frama-c={fc} gcc={gcc} ({n} record{'' if n == 1 else 's'})"
+            for (fc, gcc), n in sorted(tools.items())]
 
 def check_patch(d, patch):
     text = open(patch, encoding="utf-8", errors="replace").read()
@@ -256,9 +474,17 @@ def check_patch(d, patch):
                 f"{(r.stdout + r.stderr).strip().splitlines()[:1]}")
         for rel in rels:
             src = os.path.join(d, rel)
-            pristine = norm(open(src, encoding="utf-8", errors="replace").read()) \
-                if os.path.isfile(src) else []
+            raw = open(src, encoding="utf-8", errors="replace").read() if os.path.isfile(src) else ""
+            pristine = norm(raw) if os.path.isfile(src) else []
             got = os.path.join(tmp, rel)
+            if os.path.isfile(got):
+                before = directive_annotations(raw)
+                for a in directive_annotations(open(got, encoding="utf-8", errors="replace").read()):
+                    if before.get(a, 0):
+                        before[a] -= 1
+                        continue
+                    err(f"{patch}: {rel}: an annotation inside a preprocessor directive ({a[:60]}): "
+                        "Frama-C's preprocessing drops it, so the overlay says what Frama-C never reads")
             stripped = strip_acsl(open(got, encoding="utf-8", errors="replace").read()) \
                 if os.path.isfile(got) else []
             if stripped != pristine:
@@ -270,6 +496,8 @@ def check_patch(d, patch):
 args = sys.argv[1:]
 if args[0] == "--pin":
     pin(args[1], args[2].rstrip("/") or args[2])
+elif args[0] == "--no-rebuild":
+    check(args[1], rebuild=False)
 else:
     check(args[0])
 PYBASE

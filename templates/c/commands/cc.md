@@ -53,7 +53,7 @@ The phases have names: `extract` (phase 1), `model` (phase 2), `enforce` (phase 
 | `--readiness-only` | stop after phase R of phase 4, at `READINESS-DONE`. With `--from=evaluate` it needs the model only: the overlay may be absent (`overlay_dir` is then `null`) and the tool-identity check is not required |
 | `--dir=<subdir>` | the scope of the campaign: a subdirectory of `DIR/`, recorded as `scope_dir` in `toe.json` on the first run. Later runs reuse the recorded value; a different value is an error without `--fresh`. Default: `.` |
 | `--fresh` (`--force` is a synonym: `/time-loop` forwards both) | skip the reuse decisions of phase 0 and run every requested phase again; the model is rebuilt by an Author B that is not given the old one, and promoted with `changed-modules: ALL`. It does not re-pin the baseline, and it never deletes `gaps/`, a `DECIDED` row, a row of `PREFIX-barrier.tsv`, or a file whose approval is a `human:` row |
-| `--no-coq`, `--machdep=<name>` | as in the other campaign commands: no escalation of hard goals to interactive Coq in phase 3; Frama-C's machine model for phase 3 (forwarded to `frama-c-launch`, which pins it in the onboarding package; the real build is still required) |
+| `--no-coq`, `--machdep=<name>` | as in the other campaign commands: no escalation of hard goals to interactive Coq in phase 3; Frama-C's machine model for phase 3 (forwarded to `frama-c-launch`, which pins it in the onboarding package; the real build is still required). Without `--no-coq` the escalation is still a working run: a goal proved by Coq is not banked in version 1 (`bin/cc-insert.sh run` refuses `coq`, `rocq`, `script` and `tip`), and its catalogue row stays `OPEN` or `TOOL-LIMIT` |
 
 `--linux` and `--full-tu` are **refused** with a message: `/cc` has no Linux-kernel onboarding profile.
 Any other unknown flag is refused the same way.
@@ -78,6 +78,9 @@ a function outside the scope that the scope calls is a stub with a contract, hen
 | `PREFIX-formal/` | phase 2, by promotion; or a human, for an adopted model | the Lake project |
 | `PREFIX-formal.rejected/` | the coordinator | a model set aside after a breach, or a replaced adopted model: kept for a human, never staged, enforced or evaluated |
 | `PREFIX-acsl/` | phase 3 | the overlay, with `catalogue.tsv`, `tcb.tsv`, `verdicts.tsv`, `scripts/`, `patches/` (the name of the other drivers, so `bin/ledger` and `bin/check-delivery` find it) |
+| `PREFIX-acsl/insertions/` | phase 3 | the insertion files, `<unit>.ins` at the unit's path: annotations where a macro builds the code, which `bin/cc-insert.sh` places in the preprocessed unit and `bin/cc-baseline-verify.sh` rebuilds and checks |
+| `PREFIX-acsl/pp-args.tsv` | phase 3 (onboarding) | the parsing options of each unit, one JSON array per row, the only parsing context of `bin/cc-insert.sh` |
+| `PREFIX-acsl/pp-pins.tsv` | phase 3 (onboarding) | the generated force-included headers of the build tree, pinned by sha256 |
 | `PREFIX-found-issues.md` | phase 3 and phase 4 | consolidated |
 | `PREFIX-cc7/` | phases 0, 4, 5 | the evaluation's write target (`toe.json`, `DECISIONS.md`, `GAPS.tsv`, `gaps/`, `repro/`, the reports) |
 

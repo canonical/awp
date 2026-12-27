@@ -30,6 +30,19 @@ the capitalization rules. Do not re-derive them here.
 - The model is `PREFIX-formal/` (read-only for this loop).
 - The overlay is `PREFIX-acsl/`.
 - `DIR/` stays pristine (`bin/cc-baseline-verify.sh PREFIX` must exit 0).
+- **An insertion, not a patch**, for an annotation where a macro builds the code (a loop that a macro expands, an `asm` statement a
+  macro builds, a call inside a macro), which no patch can reach: a comment before the macro attaches
+  to the wrong statement, and one inside the `#define` is dropped by the preprocessor. Never for what
+  a patch reaches. Statement annotations only (`assert`, `check`, `admit`, a statement contract,
+  loop annotations, ghost statements); no function contract and no global annotation. The
+  faithfulness baseline then has two forms, both checked by `bin/cc-baseline-verify.sh PREFIX`: the
+  patches under `PREFIX-acsl/patches/` and the insertion files `PREFIX-acsl/insertions/<unit>.ins`.
+  An insertion file is a sequence of blocks `@@ insert function=<name> anchor=<k>/<N> macro=<NAME>
+  [at=after]`, one anchor line, `@@ text`, one ACSL block comment `/*@ … */`, `@@ end`; the format
+  and its rules are in `config/skills/model-acsl-monitoring/references/overlay-ledgers.md` (*The
+  insertion file*). `bin/cc-insert.sh` builds what Frama-C reads from it; a probe uses
+  `bin/cc-insert.sh build PREFIX <unit> --insertions <file under PREFIX-acsl/probes/> --out <dir
+  under PREFIX-acsl/probes/>`, which banks nothing.
 - The unit's rows are the rows of `PREFIX-acsl/catalogue.tsv` whose `unit` is this translation
   unit (`config/skills/model-acsl-monitoring/references/overlay-ledgers.md`).
 

@@ -59,7 +59,7 @@ final verdict — the coordinator must **re-instantiate the `framac-sl` sub-loop
 those contracts**, iterating (and cascading into the callee inlines each precondition surfaces)
 until WP converges. A goal that *survives* spec-convergence and is **probe-confirmed true-but-hard
 is not yet residue — it is escalated to Coq and *discharged*, not merely labelled** (§5 step 4):
-`COQ-NEEDED` names *work to do*, not a terminal verdict. Only what **even a sound Coq replay cannot
+`COQ-NEEDED` names *work to do*, not a terminal verdict. For the catalogue rows of `--driver cc`, the escalation to Coq stays a working run: its result is not banked in version 1 (`bin/cc-insert.sh run` refuses `coq`, `rocq`, `script` and `tip`), and the row stays `OPEN` or `TOOL-LIMIT`. Only what **even a sound Coq replay cannot
 close** (Coq-attempted), or an unmodelled construct (e.g. a linker-section iteration) / tooling
 defect, becomes an honest PARTIAL/`gap-N`. **This strengthening (spec-convergence *and* the Coq
 discharge) MUST complete before any report is generated (§8b):** a
