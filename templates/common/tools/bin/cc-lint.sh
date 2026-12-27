@@ -7722,15 +7722,17 @@ class AllocTrust:
                                  + (f" (the declaration names {name})" if name else
                                     " (the declaration cannot be read)"))
             same = name in defined.get(where.rsplit(":", 1)[0], ())
-            if name is not None and name in keys and (
-                    end == "{" or (same and (self.printing or not self.undecided))):
+            if name is not None and name in keys and (self.printing or not self.undecided) and (
+                    end == "{" or same):
                 # The contract of an outline key, on its definition, or on
                 # a declaration in the print that defines it (preprocessed:
                 # the definition is real; Frama-C merges the two and the
-                # body is proved against it). In the source text the same
-                # file is only an early reading (a definition under #if 0
-                # is not one), so with no verified print to decide
-                # (undecided) a declaration is read like any other.
+                # body is proved against it); in the source text, the same
+                # for the early WARN. With no verified print to decide
+                # (undecided) nothing is skipped: whether a contract is on
+                # a definition is decided by the preprocessor (a `{` under
+                # #if 0, a macro that ends the declaration with `;`), which
+                # the source text does not run.
                 continue
             self.check_part3(where, cl, name)
         return seen

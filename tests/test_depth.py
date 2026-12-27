@@ -9582,6 +9582,29 @@ class TestAllocFreshness(tt.CcScripts):
                                     and "contradictory" in l for l in self.lines(r)), r.stdout)
                 self.assertEqual(r.returncode, 1)
         (root / "p-acsl/tab.h").unlink()
+        # Whether a contract is on a definition is the preprocessor's to
+        # decide (review round 5): a pair above `#ifdef … #else prototype
+        # #endif`, a definition under `#if 0` before the prototype, a body
+        # under `#if 0` after the declarator, a macro that ends the
+        # declaration with `;`. With no print, part 3 skips nothing in the
+        # source: each FAILs, the controls too (a plain declaration, K&R,
+        # a real definition with an attribute, the pair in the active
+        # branch). legacy-decls/ holds the texts.
+        for f in sorted((self.FX / "legacy-decls").glob("*.c")):
+            for name, text, header in ((f.stem, f.read_text(), None),
+                                       (f.stem + " in tab.h", '#include "tab.h"\n', f.read_text())):
+                if header is not None and not f.stem.startswith("D-"):
+                    continue
+                with self.subTest(name):
+                    (root / "p-acsl/other.c").write_text(text)
+                    if header is not None:
+                        (root / "p-acsl/tab.h").write_text(header)
+                    r = self.lint(root)
+                    (root / "p-acsl/tab.h").unlink(missing_ok=True)
+                    where = "tab.h" if header else "other.c"
+                    self.assertTrue(any(l.startswith(f"FAIL C-V13 {where}:") and "the contract of tab_new" in l
+                                        and "contradictory" in l for l in self.lines(r)), r.stdout)
+                    self.assertEqual(r.returncode, 1)
         # An instance of a function no banked run defines: WARN (S8).
         root = self.lay("bind-open")
         self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "OPEN", "AL1", "-", "-"])

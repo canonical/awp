@@ -196,7 +196,8 @@ once the kind is open.
   `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a
   `\base_addr`, or a `\valid` under `\old`, `\at` or a label, on any
   contract but an outline key's (on its definition, or on a declaration of
-  the key in the print that defines it), is refused (C-V13
+  the key in the print that defines it; with no verified print of the run,
+  any contract of the source), is refused (C-V13
   part 3, read in the print of the run: a macro, a `__typeof__` or
   `__asm__` declaration and a static definition included): beside a `\valid` of `\result` the pair is expected to be
   contradictory, and a contradictory stub proves its callers.

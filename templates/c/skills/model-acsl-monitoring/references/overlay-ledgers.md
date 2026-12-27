@@ -746,9 +746,10 @@ reads the reserve of the kind (C-V12).
    contract of an outline key (a prototype in any spelling, or a
    definition whose body is not proved against a model contract; a
    contract on a declaration of a key in the print that defines it is the
-   key's; in the source text the same file counts only for the early
-   WARN, a definition under `#if 0` being none, so with no verified print
-   a declaration is read like any other) that
+   key's; in the source text these skips hold only for the early WARN:
+   with no verified print every contract of the source is read, a key's
+   definition included, the preprocessor alone deciding what is a
+   definition) that
    holds `\result` and one of `\separated`, `\fresh`, `\allocable`,
    `\freeable`, `\dangling`, a `\base_addr`, or a `\valid` or `\valid_read`
    under `\old`, under `\at` or with a label other than `Here` and `Post`.
