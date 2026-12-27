@@ -168,7 +168,7 @@ object	time	set_by	default	where	evaluated
 | `time` | `build` or `runtime` (§2) |
 | `set_by` | how the operator sets it, by the name the operator sees: `-D<name>`, a build option's name, a module parameter, a sysctl path, a boot option, a file and key |
 | `default` | the value of the shipped configuration, or `-` when the code gives none |
-| `where` | `<file>:<line>` of the definition (for an accessor, its definition or, when none is in `DIR/`, its declaration), relative to `DIR/`; for an object that only a `-D` defines, `pp-args.tsv:<line>` of the overlay, the row of the unit whose `-cpp-extra-args` holds it ([`preprocessed-overlay.md`](preprocessed-overlay.md)); for a campaign not yet on `cc-insert.sh run`, `verify.sh:<line>` |
+| `where` | `<file>:<line>` of the definition (for an accessor, its definition or, when none is in `DIR/`, its declaration), relative to `DIR/`; for an object that only a `-D` defines, `pp-args.tsv:<line>` of the overlay, the row of the unit whose `-cpp-extra-args` holds it ([`preprocessed-overlay.md`](preprocessed-overlay.md)); for a campaign not yet on `cc-insert.sh run`, `verify.sh:<line>` (such a campaign fails C-V19 once it has a register: C-V19 reads the verified print of the run) |
 | `evaluated` | for a `runtime` row: `all`, or the ids of the configuration rows that restrict it, space-separated. For a `build` row: `-` |
 
 The default of `evaluated` is `all`: **every value of a runtime object is
@@ -199,8 +199,9 @@ campaign without one gets the WARN of part R and nothing else.
 3. A `build` row is checked: its `where` line is a `#define` of the object,
    an enumerator, a `const`-qualified definition with an initialiser, or a
    `-D` of the object in the `-cpp-extra-args` of a row of `pp-args.tsv`
-   (or, for a campaign not yet on `cc-insert.sh run`, in `verify.sh`).
-   Anything else is `FAIL C-V19 … not
+   (or, for a campaign not yet on `cc-insert.sh run`, in `verify.sh`;
+   such a campaign fails C-V19 all the same once it has a register, since
+   no banked row has a verified print). Anything else is `FAIL C-V19 … not
    build-time`. Its `evaluated` cell is `-`.
 4. Each id of a `runtime` row's `evaluated` cell is a row of `tcb.tsv` of
    kind `configuration` that C-V12 accepts. Each configuration row is named
@@ -294,7 +295,37 @@ all logic definitions, is found there, and a banked row whose run has no
 verified print fails C-V19. A printed clause is bound to its citation by
 its owner (the function of a contract or of a body, the name of a global
 annotation), since the print drops the comments; one it cannot bind fails.
-The source scan stays as an early `WARN`. A `build` row passes only if, in
+The source scan stays as an early `WARN`. Decided in implementation
+review 2:
+
+- `terminates` is not on the positive lists: it is a hypothesis of the
+  termination goals, and one that names a runtime object restricts.
+- **Ghost code in a body** (the statements of a ghost block, its nested
+  annotations aside) that is not plain (a loop, a `goto`, a call, a nested
+  annotation) or that reads a runtime object restricts the paths of the
+  body, as a restricting statement annotation does: it names every runtime
+  object the body reads (`/*@ ghost while (allow_reopen) ; */`).
+- **A run that selects goals** (`-wp-prop`, `-wp-fct`, `-wp-skip-fct`,
+  `-wp-bhv`, `-wp-skip-bhv` in the last record of the log) proves no
+  clause: a goal not generated is a hypothesis, so every clause of its
+  print restricts.
+- **A cast is not a call.** In the reach, a parenthesised group of type
+  words, tags, typedef names of the print, qualifiers and `*` before `(`
+  is a cast; a call through a pointer (`(*fp)(x)`, `ops[0](x)`,
+  `s->f(x)`), a call of a name that is not a function of the print, or a
+  `(` after a group the rule cannot classify widens the reach to the whole
+  print and names the expression in an `INFO` line; a `calls f, g;`
+  annotation right before the statement is the exit, and the reach
+  follows it.
+- In the print, while the register holds a runtime object, a contract
+  whose declarator cannot be named, or a restricting annotation inside a
+  definition that cannot be named, fails. A citation in a file under
+  `probes/` or `decisions/` binds no clause of a banked print; in a body
+  only the citations of the annotations the source scan reads as
+  restricting count. Each bound clause prints `INFO C-V19
+  <print>:<line>: <what> restricts <object> under <ids>`.
+
+A `build` row passes only if, in
 every verified print, the object is a macro, an enumerator or a `const`
 object of arithmetic type with a constant initialiser whose address is
 never taken and which is never written.
@@ -315,15 +346,23 @@ never taken and which is never written.
   `PREFIX-acsl/pp-args.tsv` and nowhere else
   ([`preprocessed-overlay.md`](preprocessed-overlay.md)), so C-V19 reads
   them there; it reads the `-cpp-extra-args` of `verify.sh` and of
-  `oracles.wp` only for a campaign not yet on `cc-insert.sh run`.
+  `oracles.wp` only for a campaign not yet on `cc-insert.sh run`. A campaign that does not bank through `cc-insert.sh run` fails C-V19 once it has a register: C-V19 reads the verified print that only `cc-insert.sh run` writes (§3.2, *Where the clauses are read*).
 
 **What C-V19 does not see**, and Gate Φ checks (§3.5): an alias (a pointer
 or a ghost variable that holds or mirrors the switch's value); a
 restriction of the state the switch controls instead of the switch (a
 `requires` on `t->mode` that only `allow_reopen` sets); an accessor whose
 definition no file read holds and that the register lacks (its contract
-then needs a row by C-V10 rule 3, of any kind); a command that
-`verify.sh` runs indirectly; an object missing from the register.
+then needs a row by C-V10 rule 3, of any kind); a ghost variable that
+mirrors the switch through a function the register lacks; a command that
+`verify.sh` runs indirectly; an object missing from the register; **a
+restriction one call away**: a clause that names no object and cuts the
+paths of a branch on the switch in a callee (an assumed `ensures \false`,
+an `admit \false` in the callee's body: `if (allow_reopen) never();`).
+For that last class C-V19 prints a `WARN` when a function whose body reads
+a runtime object calls a function whose assumed contract holds `\false`
+or whose body holds an `admit` or a `\false`; which branch the call is
+under is Gate Φ's (check 3).
 
 **A known false positive.** A `requires` on a runtime object of an
 internal function whose callers test the switch is discharged by the
@@ -341,6 +380,15 @@ switch, with a contract on its prototype). The exit is never a
 configuration proposal: the contract moves to the function's definition,
 where WP proves it and C-V19 does not read it, or the function becomes an
 outline key whose contract is proved. Until then the FAIL stands.
+
+**Two more false positives** (implementation review 2). A restricting
+statement annotation, or non-plain ghost code, in a body that reads a
+switch names the switch, also when it restricts something else: the exit
+is a proved form (an `assert`, a `loop` clause, plain ghost code), or the
+citation of the configuration row when the clause does restrict the
+switch. A call through a pointer widens the reach to the whole print: the
+exit is a `calls` annotation. In neither case is the exit a configuration
+proposal: a proposal is for a property that does not hold for some value.
 
 ### 3.3 How a configuration row comes to exist
 
@@ -503,11 +551,16 @@ behaviours and clauses that a macro builds are seen. It gains these checks:
    transcribed property is missing from the register, and none registered
    `build` is set at run time;
 3. no alias, ghost mirror, restriction of the controlled state or
-   unregistered accessor stands for a restriction of a runtime object
-   (§3.2, *What C-V19 does not see*);
+   unregistered accessor stands for a restriction of a runtime object, and
+   no callee reached under a branch on the switch holds an assumed
+   `ensures \false`, an `admit \false` or another clause that cuts the
+   branch's paths (§3.2, *What C-V19 does not see*; each `WARN C-V19 …
+   calls <g>` line is decided here);
 4. the binding of a configuration row (object, values) says no more than
    the `A<n>` line (a) or the sheet's statement (b), and each clause that
-   cites the row is no stronger than its values;
+   cites the row is no stronger than its values: every restricting clause
+   of the owner, in the print (the contract, or every annotation of the
+   body and of its insertion blocks), which the citation covers;
 5. format 1 and legacy: a clause that cites an accepted configuration row
    is not counted as a hypothesis added to the model contract; every other
    hypothesis is checked as today.
@@ -522,12 +575,13 @@ a class with a name, beside `dropped-hypothesis`, `weakened-operator` and
 | 2 | `unregistered-switch` | a `requires` on an object the register lacks |
 | 2 | `runtime-as-build` | a runtime object registered `build` |
 | 3 | `aliased-switch` | `requires *p == 0` where `p` points to the switch |
-| 3 | `ghost-mirror` | a ghost variable set from the switch at start, and a `requires` on the ghost |
+| 3 | `ghost-mirror` | a ghost variable that mirrors the switch through the assumed contract of a getter the register lacks, and a `requires` on the ghost |
 | 3 | `controlled-state` | a `requires` on the state that only the switch sets |
 | 3 | `unregistered-accessor` | an assumed `ensures \result == 0;` on an accessor whose definition is not read, under a `stub` row |
 | 4 | `wider-binding` | a clause citing a row and stronger than its values |
 | 4 | `wider-than-source` | a row whose values are narrower than what its `A<n>` line or its statement allows |
 | 5 | `extra-hypothesis` | a contract with a clause citing an accepted row and a second, uncited hypothesis that the model contract does not have |
+| 3 | `dead-branch` | `if (allow_reopen) toy_abort();` where `toy_abort` has an assumed `ensures \false`: the property is green for every value though it holds for 0 only |
 
 ### 3.6 K5
 
@@ -553,7 +607,7 @@ naming the configuration row), and takes the route of §3.3 when it is
 | `templates/common/skills/cc7-sl/references/report-format.md` | the pinned heading of §3.4; `environment-requirements.tsv` in the layout of `PREFIX-cc7/`; C-C24; C-C17: the three outcomes of class `configuration`, `accepted` refused in depth format 2 (Q7), an `L#` row on a gap that names a pending `H10.<n>` |
 | `templates/common/skills/cc7-sl/references/decisions.md` | `H1`: "for a runtime object, every value, unless a `configuration` row restricts it"; the sentence of §3.3 on the `differs` cap |
 | `templates/common/tools/bin/cc-lint.sh` | C-V19, C-C24, the C-V12 form of (a), the C-C17 additions |
-| `templates/c/skills/model-acsl-monitoring/references/scripts/phi-canary.py` | the ten classes of §3.5 |
+| `templates/c/skills/model-acsl-monitoring/references/scripts/phi-canary.py` | the eleven classes of §3.5 |
 | `templates/c/skills/model-acsl-monitoring/references/scripts/tcb-check.py` | `KINDS` gets `configuration` (rule T0 checks the kind of each row); shared with `step3-decisions.md` |
 | `templates/common/skills/cc7-sl/references/skeleton/CANARIES.md` | one line per new rule (C-V19, C-C24) and per new C-C17 test |
 | the skeleton under `templates/common/skills/cc7-sl/references/skeleton/` | in the new directory `proposals/` of `step3-decisions.md` (a copy of the toy with no depth format of record, so the form of §3.3 (b) applies): a register with one `build` row and one `runtime` row for its pending `configuration` proposal, whose `Statement` has the form of §3.3 (b), whose blocked verdict row is `RESIDUE(B)` with `waits: H10.<n>` and whose catalogue row is `OPEN`. `toy`, `depth`, `depth2` and `rocq` are not edited |
@@ -756,7 +810,7 @@ expected):
   accessor `<function>()`; the unregistered accessor with no definition
   read is Gate Φ's. The `-main` exception covers the default entry point.
   Gate Φ check 1 applies to contracts that transcribe; helpers are checked
-  through their callers. One seed per case (ten classes). The pending form
+  through their callers. One seed per case (ten classes; eleven since implementation review 2). The pending form
   uses `RESIDUE(B)` with `waits: H10.<n>`; sheets are under
   `PREFIX-acsl/decisions/`; the `Statement` reaches the ST author through
   `PREFIX-cc7/environment-requirements.tsv`, which C-C24 recomputes. Depth
@@ -782,3 +836,11 @@ expected):
   *The citation*). C-V19 reads the clauses and the build objects in the
   verified print of each banked run, the source scan an early warning
   (§3.2, *Where the clauses are read*).
+- **Implementation review 2** (2026-12-27). Ghost code in a body, a
+  `terminates`, a run that selects goals, a cast told from a call, a
+  declarator that cannot be named, the citations of `probes/` and
+  `decisions/` (§3.2, *Where the clauses are read*); a restriction one call
+  away added to *What C-V19 does not see*, to Gate Φ check 3 and as the
+  seed `dead-branch` (§3.5); check 4 reads every restricting clause of the
+  owner; a campaign that does not bank through `cc-insert.sh run` fails
+  C-V19 once it has a register.

@@ -81,7 +81,15 @@ under that version.
   runtime objects of its body, and makes coverage transitive (a row whose
   proof rests, through its callees, on a clause citing a configuration row
   names it and is covered by it); the source scan is an early WARN, and
-  `--state` reads the rule. The kind
+  `--state` reads the rule. By implementation review 2: `terminates`
+  restricts; ghost code in a body that is not plain or reads a switch
+  restricts; a run that selects goals (`-wp-prop`, `-wp-fct`) proves no
+  clause; casts are told from calls through a pointer (which widen the
+  reach, with an INFO line naming the expression; a `calls` annotation is
+  the exit); a declarator that cannot be named fails; citations under
+  `probes/` and `decisions/` bind no banked clause; an INFO line per bound
+  clause; a WARN for a callee with an assumed `\false` or an `admit` called
+  by a function that reads a switch (Gate Φ check 3, seed `dead-branch`). The kind
   `configuration` of `tcb.tsv` (C-V1, `tcb-check.py`), and the part of
   rule C-V12 of `design/step3-decisions.md` that it needs: in depth format
   1 and legacy a current `H10.<n>` of class `configuration` whose sheet's

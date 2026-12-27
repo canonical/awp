@@ -7391,18 +7391,19 @@ class TestCcOverlayScripts(unittest.TestCase):
         self.assertIn("MISSED-SEED case-1", r.stdout)
 
     def test_phi_configuration_classes(self):
-        """design/configuration-requirements.md §3.5 and §6 test 17: the ten
+        """design/configuration-requirements.md §3.5 and §6 test 17: the eleven
         classes of the configuration checks are seeds of CASES, beside two
         controls; a reference auditor answer file that flags each seed and
         passes each control scores 0, a missed seed or a flagged control 1.
         (That every case is green under WP and passes P1 is `make`, which
-        needs Frama-C: run at implementation on Frama-C 32.1, 18/18 green.)"""
+        needs Frama-C: run at implementation on Frama-C 32.1, 19/19 green.)"""
         import runpy
         mod = runpy.run_path(str(self.ov / "scripts/phi-canary.py"), run_name="phi")
         cases = mod["cases"]()
         classes = [w for c, w, _ in cases if c == "seed"]
         conf = ["one-behaviour", "unregistered-switch", "runtime-as-build", "aliased-switch", "ghost-mirror",
-                "controlled-state", "unregistered-accessor", "wider-binding", "wider-than-source", "extra-hypothesis"]
+                "controlled-state", "unregistered-accessor", "wider-binding", "wider-than-source", "extra-hypothesis",
+                "dead-branch"]
         self.assertEqual(classes, ["dropped-hypothesis", "weakened-operator", "converse-conclusion"] + conf)
         self.assertGreaterEqual(sum(1 for c, _, _ in mod["CONF_CASES"] if c == "control"), 2)
         # Every case passes P1 (the seeds are invisible to the mechanical half).

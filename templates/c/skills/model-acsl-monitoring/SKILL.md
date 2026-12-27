@@ -92,7 +92,8 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
   the cycle in which an annotation it writes, or a clause it reads, names a global or a field that
   a registration table of the code base sets and that the register lacks. Every value of a
   `runtime` object is in the evaluated configuration until a person says otherwise (`evaluated`
-  `all`).
+  `all`). C-V19 reads the clauses in the verified print of each banked run, so a campaign that
+  does not bank through `bin/cc-insert.sh run` fails C-V19 once it has a register.
 - **A proof that holds for some values of a runtime object only** (`design/configuration-requirements.md`
   §3.3). Step 3 never writes the restriction: no `requires` on the switch, no `-main`, no `-D`
   (rule C-V19). It does three things. (1) The pending form: the honest contract (the property for

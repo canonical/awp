@@ -9017,11 +9017,15 @@ def conf_covered(d, model, fmt, st, r):
 # is an outline key), and of a statement annotation. Any other first word,
 # in the print where no macro is left, restricts (C-V19, the clauses; fail
 # closed: an unknown word restricts). `requires` of a statement contract is
-# not on the list: the rule does not decide what WP does with it.
-CONF_PROVED_CONTRACT = frozenset("ensures assigns allocates frees exits breaks continues returns terminates "
+# not on the list: the rule does not decide what WP does with it. The lists
+# hold for a run that generates every goal: a run whose record selects
+# goals (-wp-prop) reads every clause as restricting (review 2, finding 10).
+# `terminates` is on neither list: it is a hypothesis of the termination
+# goals of its function (review 2, finding 2).
+CONF_PROVED_CONTRACT = frozenset("ensures assigns allocates frees exits breaks continues returns "
                                  "decreases complete disjoint check".split())
 CONF_PROVED_STMT = frozenset("assert check loop invariant ensures assigns allocates frees exits breaks continues "
-                             "returns terminates decreases complete disjoint".split())
+                             "returns decreases complete disjoint".split())
 # The global definitions: they restrict nothing by themselves and are read
 # through the closure of a clause that uses their name.
 CONF_DEFS = frozenset("predicate logic inductive".split())
@@ -9243,7 +9247,12 @@ class ConfSource:
         self.cites, self.fails, self.warn, self.info = {}, [], [], []
         self.read()
 
-    def add(self, owner, ids):
+    def add(self, owner, ids, rel=None):
+        # A citation in probes/ or decisions/ binds no clause of a banked
+        # print (review 2, finding 5): those files are not the overlay a
+        # banked run reads.
+        if rel is not None and rel.split(os.sep, 1)[0] in ("probes", "decisions"):
+            return
         self.cites.setdefault(owner, []).extend(ids)
 
     def read(self):
@@ -9261,10 +9270,19 @@ class ConfSource:
                 depth = f.depth_at(a)
                 if depth > 0:
                     fn = conf_owner_of(defs, a)
-                    if fn is not None:
-                        self.add(("body", fn), ids)
-                    for nb in conf_nested(body) if re.match(r"\s*ghost\b", body) else [body]:
-                        self.early(where, nb, "stmt", fn, ids)
+                    # In a body only the citations of an annotation the scan
+                    # reads as restricting count (a clause whose first word
+                    # is not on the positive list, ghost code).
+                    hit = False
+                    if re.match(r"\s*ghost\b", body):
+                        hit = True
+                        for nb in conf_nested(body):
+                            self.early(where, nb, "stmt", fn, ids)
+                        self.early_ghost(where, body, fn, ids)
+                    else:
+                        hit = self.early(where, body, "stmt", fn, ids)
+                    if fn is not None and hit:
+                        self.add(("body", fn), ids, rel)
                     continue
                 if re.match(r"\s*ghost\b", body):
                     for nb in conf_nested(body):
@@ -9278,25 +9296,25 @@ class ConfSource:
                             self.fails.append(f"{where}: a contract, and {why}: C-V19 cannot bind its citations to "
                                               "the contract the print shows (one declarator, a plain name)")
                         continue
-                    self.add(("contract", fn), ids)
+                    self.add(("contract", fn), ids, rel)
                     on_key = self.keys is not None and fn in self.keys and f.defined_after(b) == fn
                     self.early(where, body, "contract" if on_key else "assumed", fn, ids)
                     continue
                 m = re.search(r"\baxiomatic\s+(\w+)", body)
                 if m:
-                    self.add(("global", m.group(1)), ids)
+                    self.add(("global", m.group(1)), ids, rel)
                 for _, t, cids, _ in clauses:
                     n = conf_global_name(t)
                     if n:
-                        self.add(("global", n), list(cids) + ids)
+                        self.add(("global", n), list(cids) + ids, rel)
                 self.early(where, body, "global", None, ids)
         for u in sorted(self.cv.ins):
             shown, blocks = self.cv.ins[u]
             for k, (line, fn, _, ann) in enumerate(blocks, start=1):
                 body = ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann
                 ids = cv_cites(body)[0]
-                self.add(("body", fn), ids)
-                self.early(f"{shown}:{line} (block {k})", body, "stmt", fn, ids)
+                if self.early(f"{shown}:{line} (block {k})", body, "stmt", fn, ids):
+                    self.add(("body", fn), ids)
 
     def fn_objects(self, fn):
         """The runtime objects the definitions of fn in the files read name
@@ -9305,10 +9323,25 @@ class ConfSource:
         got = self.names.named(texts, logic=False) if texts else []
         return got + [o for o in self.names.objs if o["kind"] == "fn" and o["name"] == fn and o not in got]
 
+    def early_ghost(self, where, body, fn, ids):
+        """The early reading of ghost code in a body: not plain, or reading a
+        runtime object, it restricts the paths of the body."""
+        code = re.sub(r"/@.*?@/", " ", body, flags=re.S)
+        objs = self.names.named([code])
+        if cv_ghost_plain(body) and not objs:
+            return
+        objs += [o for o in (self.fn_objects(fn) if fn else []) if o not in objs]
+        if objs and not any(x in o["ids"] for o in objs for x in ids):
+            self.warn.append(f"{where}: (the source, before the run) ghost code in the body of {fn} restricts the "
+                             "runtime object " + ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
+                             + " and cites no configuration row of its evaluated cell")
+
     def early(self, where, body, kind, fn, ids):
         """The early reading: the first word after the macros are replaced,
-        on the positive lists of the print; its lines are WARN."""
+        on the positive lists of the print; its lines are WARN. Returns
+        whether a clause restricts by its first word."""
         clauses = cv_clauses(body)
+        any_r = False
         fobjs = self.fn_objects(fn) if kind == "assumed" and fn else []
         for w, t, cids, _ in clauses:
             first = w
@@ -9323,6 +9356,8 @@ class ConfSource:
             objs = self.names.named([t])
             if kind == "assumed":
                 objs += [o for o in fobjs if o not in objs]
+            if conf_restricts(kind, first):
+                any_r = True
             if not objs:
                 continue
             if conf_restricts(kind, first):
@@ -9332,6 +9367,7 @@ class ConfSource:
                                      "restricts the runtime object "
                                      + ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
                                      + " and cites no configuration row of its evaluated cell")
+        return any_r
 
 
 def conf_restricts(kind, w):
@@ -9372,6 +9408,9 @@ class ConfPrint:
                 if re.match(r"\s*ghost\b", body):
                     for nb in conf_nested(body):
                         yield line, "stmt", ("body", fn), fn, nb
+                    # The ghost statements themselves (review 2, finding 1):
+                    # a loop, a branch, an assignment, a call.
+                    yield line, "ghostcode", ("body", fn), fn, body
                     continue
                 yield line, "stmt", ("body", fn), fn, body
                 continue
@@ -9386,14 +9425,129 @@ class ConfPrint:
                 continue
             yield line, "global", None, None, body
 
+    def typedefs(self):
+        if not hasattr(self, "_typedefs"):
+            self._typedefs = set(re.findall(r"\btypedef\b[^;{}]*?\b([A-Za-z_]\w*)\s*;", self.f.code))
+            for m in re.finditer(r"\btypedef\s+(?:struct|union|enum)\b[^;{]*\{", self.f.code):
+                k = self.f.close(m.end(), "{", "}")
+                if k is not None:
+                    n = re.match(r"\s*([A-Za-z_]\w*)\s*;", self.f.code[k:])
+                    if n:
+                        self._typedefs.add(n.group(1))
+        return self._typedefs
+
+    def is_cast(self, group):
+        """A parenthesised group that holds a type name only: type words,
+        struct, union and enum tags, typedef names of the print, qualifiers
+        and `*`."""
+        toks = re.findall(r"[A-Za-z_]\w*|\*|\S", group)
+        if not toks:
+            return False
+        tag = False
+        for t in toks:
+            if tag:
+                if not re.fullmatch(r"[A-Za-z_]\w*", t):
+                    return False
+                tag = False
+            elif t in ("struct", "union", "enum"):
+                tag = True
+            elif t == "*" or t in CONF_SCALAR or t in ("void", "const", "volatile", "restrict", "__restrict",
+                                                         "__restrict__") or t in self.typedefs():
+                continue
+            else:
+                return False
+        return not tag
+
+    def calls_of(self, s, e):
+        """(callees, problem) of a body: the functions it names; a problem
+        (the expression, quoted) when a call goes through a pointer and no
+        `calls` annotation right before its statement lists the targets, or
+        when a `(` after a `)` cannot be classified as a cast, a control head
+        or a call."""
+        f, c = self.f, self.f.code
+        code = c[s:e]
+        names = set()
+        for m in re.finditer(r"\b([A-Za-z_]\w*)\b", code):
+            if m.group(1) in self.fnames:
+                names.add(m.group(1))
+        for m in re.finditer(r"\(", code):
+            i = s + m.start()
+            j = i - 1
+            while j >= s and c[j].isspace():
+                j -= 1
+            if j < s:
+                continue
+            ch, why = c[j], None
+            if ch == "]":
+                why = "a call through an element of an array"
+            elif ch == ")":
+                d, k = 0, j
+                while k >= s:
+                    d += c[k] == ")"
+                    d -= c[k] == "("
+                    if d == 0:
+                        break
+                    k -= 1
+                group = c[k + 1:j]
+                h = k - 1
+                while h >= s and c[h].isspace():
+                    h -= 1
+                before = re.search(r"([A-Za-z_]\w*)$", c[s:h + 1])
+                if before and before.group(1) in ("if", "while", "for", "switch", "return", "sizeof", "case"):
+                    if before.group(1) != "sizeof" or self.is_cast(group):
+                        continue
+                if self.is_cast(group):
+                    continue
+                if before and before.group(1) not in CONF_CKEYS and not group.lstrip().startswith("*"):
+                    why = "a call of the result of a call"
+                elif group.lstrip().startswith("*"):
+                    why = "a call through a pointer"
+                else:
+                    why = "a `(` after a parenthesised expression that is not a type name"
+            elif re.match(r"[A-Za-z_\w]", ch):
+                w = re.search(r"([A-Za-z_]\w*)$", c[s:j + 1]).group(1)
+                pre = c[s:j + 1 - len(w)].rstrip()
+                if pre.endswith(("->", ".")):
+                    why = "a call through a member"
+                elif w in self.fnames or w in CONF_CKEYS or w in CV_ATTR:
+                    continue
+                else:
+                    why = f"a call through {w}, which is not a function of the print"
+            else:
+                continue
+            listed = self.calls_annot(i)
+            if listed is None:
+                st = max(c.rfind(";", 0, i), c.rfind("{", 0, i), c.rfind("}", 0, i)) + 1
+                en = c.find(";", i)
+                expr = " ".join(c[st:en if en > 0 else i + 40].split())[:80]
+                return names, f"{why}: `{expr}`"
+            names |= listed
+        return names, None
+
+    def calls_annot(self, off):
+        """The targets a `calls` annotation right before the statement at
+        `off` lists (no `;`, `{` or `}` between them), or None."""
+        c = self.f.code
+        for a, b, body in reversed(self.f.annots):
+            if b > off:
+                continue
+            if re.search(r"[;{}]", c[b:off]):
+                return None
+            m = re.match(r"\s*calls\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*;\s*$", body)
+            return set(re.findall(r"[A-Za-z_]\w*", m.group(1))) if m else None
+        return None
+
     def reach(self, fns):
-        """The functions whose contracts and bodies a proof of `fns` rests
-        on in this print: fns and every function their bodies name,
-        transitively; None (the whole print) when a body calls through a
-        pointer, calls a name that is not a function of the print, or when
-        fns is empty or names a function the print does not define."""
-        if not fns or any(fn not in self.bodies for fn in fns):
-            return None
+        """(functions, why): the functions whose contracts and bodies a proof
+        of `fns` rests on in this print, fns and every function their
+        bodies name, transitively; functions None (the whole print) with
+        the reason when fns is empty, names a function the print does not
+        define, or a body holds a call the rule cannot follow (calls_of)."""
+        if not fns:
+            return None, "the row names no function"
+        miss = [fn for fn in fns if fn not in self.bodies]
+        if miss:
+            return None, f"the print defines no {miss[0]}"
         seen, todo = set(), list(fns)
         while todo:
             fn = todo.pop()
@@ -9401,16 +9555,11 @@ class ConfPrint:
                 continue
             seen.add(fn)
             for s, e in self.bodies.get(fn, []):
-                code = self.f.code[s:e]
-                if re.search(r"\)\s*\(|->\s*[A-Za-z_]\w*\s*\(|\.\s*[A-Za-z_]\w*\s*\(", code):
-                    return None
-                for m in re.finditer(r"\b([A-Za-z_]\w*)\s*(\()?", code):
-                    w = m.group(1)
-                    if w in self.fnames:
-                        todo.append(w)
-                    elif m.group(2) and w not in CONF_CKEYS:
-                        return None
-        return seen
+                names, why = self.calls_of(s, e)
+                if why:
+                    return None, f"{fn}: {why}"
+                todo += sorted(names - seen)
+        return seen, None
 
 
 class ConfTrust:
@@ -9481,16 +9630,23 @@ class ConfTrust:
                 self.fails += conf_build_print(o, parsed.values())
         if not self.objs:
             return self
-        restr = {}
+        restr, sel = {}, {}
+        for r in self.banked():
+            for log, pr, _ in self.prints_of(r):
+                if pr is not None:
+                    sel[pr] = sel.get(pr) or conf_selects(log)
         for pr in sorted(parsed):
-            restr[pr] = self.read_print(parsed[pr], src)
+            restr[pr] = self.read_print(parsed[pr], src, sel.get(pr))
         for r in self.banked():
             cell = [] if r["tcb"] == "-" else r["tcb"].split()
             fns = self.cv.fns.get(r["id"], [])
             for log, pr, _ in self.prints_of(r):
                 if pr is None:
                     continue
-                reach = parsed[pr].reach(fns)
+                reach, rwhy = parsed[pr].reach(fns)
+                if reach is None and rwhy:
+                    self.info.append(f"catalogue {r['id']}: {pr}: the proof rests on every function of the print "
+                                     f"({rwhy})")
                 for line, fn, glob, conf in restr[pr]:
                     if not glob and reach is not None and fn not in reach:
                         continue
@@ -9507,51 +9663,78 @@ class ConfTrust:
                                                   "is a new proposal)")
         return self
 
-    def read_print(self, P, src):
+    def read_print(self, P, src, sel=None):
         """The clauses of one print that restrict a runtime object: the
         lines of their checks, and [(line, function, global?, {configuration
-        rows})] for the rows that rest on them."""
+        rows})] for the rows that rest on them. `sel` (the option of the run
+        that selects goals, or None): a run that does not generate every
+        goal proves no clause, and every clause is read as restricting."""
         names = ConfNames(self.objs, P.ldefs, {})
         out = []
+        contracts, notes = {}, {}
         for line, kind, owner, fn, body in P.annotations():
             where = f"{P.path}:{line}"
+            unproved = bool(sel) and kind == "stmt"
             if kind == "contract":
                 if owner is None:
-                    if names.named([body]):
-                        self.fails.append(f"{where}: a contract whose function cannot be named in the print, and it "
-                                          "names a runtime object")
+                    self.fails.append(f"{where}: a contract whose function cannot be named in the print (one "
+                                      "declarator, a plain name), while the register holds a runtime object: C-V19 "
+                                      "cannot read what it assumes")
                     continue
                 proved = fn in P.bodies and self.cv.keys is not None and fn in self.cv.keys
-                kind = "contract" if proved else "assumed"
+                kind = "contract" if proved and not sel else "assumed"
+                unproved = bool(proved and sel)
+                contracts.setdefault(fn, []).append((kind, body, where))
+            elif kind in ("stmt", "ghostcode") and fn:
+                notes.setdefault(fn, []).append((kind, body, where))
+            if kind in ("stmt", "ghostcode") and fn is None:
+                if kind == "ghostcode" or any(sel or conf_restricts("stmt", w) for w, _, _, _ in cv_clauses(body)):
+                    self.fails.append(f"{where}: an annotation inside a definition C-V19 cannot name (one "
+                                      "declarator, a plain name), while the register holds a runtime object: the "
+                                      "paths it restricts are not known")
+                continue
             fobjs = []
-            if kind in ("assumed", "stmt") and fn:
+            if kind in ("assumed", "stmt", "ghostcode") and fn:
                 # An assumed contract names every runtime object of its
                 # function (clause 2); a statement annotation that restricts
                 # restricts the paths of the body it is in, so it names every
                 # runtime object that body reads (an `admit \false` under a
-                # branch on the switch).
+                # branch on the switch); so does ghost code in the body that
+                # is not plain or reads a runtime object (a ghost loop that
+                # does not end under a branch on the switch).
                 texts = [P.f.lex[s:e] for s, e in P.bodies.get(fn, [])]
                 fobjs = names.named(texts, logic=False) if texts else []
                 if kind == "assumed":
                     fobjs += [o for o in src.fn_objects(fn) if o not in fobjs]
             hits, on = [], set()
-            for w, t, _, _ in cv_clauses(body):
-                objs = names.named([t])
-                if kind == "assumed" or (kind == "stmt" and conf_restricts(kind, w)):
+            if kind == "ghostcode":
+                code = re.sub(r"/@.*?@/", " ", body, flags=re.S)
+                objs = names.named([code])
+                if not cv_ghost_plain(body) or objs:
                     objs += [o for o in fobjs if o not in objs]
-                if not objs:
-                    continue
-                if w == "assumes":
-                    on |= {o["object"] for o in objs}
-                if conf_restricts(kind, w):
-                    hits.append((w or t[:12], objs, t))
+                    if objs:
+                        hits.append(("ghost code", objs, code))
+            else:
+                for w, t, _, _ in cv_clauses(body):
+                    objs = names.named([t])
+                    restricts = bool(sel) or conf_restricts(kind, w)
+                    if kind == "assumed" or (kind == "stmt" and restricts):
+                        objs += [o for o in fobjs if o not in objs]
+                    if not objs:
+                        continue
+                    if w == "assumes":
+                        on |= {o["object"] for o in objs}
+                    if restricts:
+                        hits.append((w or t[:12], objs, t))
             if kind in ("contract", "assumed", "stmt"):
                 conf_behaviours(body, on, where, self.fails, self.info)
             if not hits:
                 continue
             what = {"contract": f"the contract of {fn}", "assumed": f"the assumed contract of {fn}",
-                    "stmt": f"an annotation in the body of {fn}", "ghost": "a ghost declaration",
-                    "global": "a global annotation"}[kind]
+                    "stmt": f"an annotation in the body of {fn}", "ghostcode": f"ghost code in the body of {fn}",
+                    "ghost": "a ghost declaration", "global": "a global annotation"}[kind]
+            if unproved:
+                what += f" (the run selects goals, {sel}: no clause of it is proved)"
             if kind == "global":
                 for w, objs, t in hits:
                     gname = conf_global_name(t)
@@ -9559,7 +9742,37 @@ class ConfTrust:
                                      [(w, objs, t)], what)
             else:
                 out += self.bind(where, line, fn, kind == "ghost", owner, src, hits, what)
+        self.one_call_away(P, names, contracts, notes)
         return out
+
+    def one_call_away(self, P, names, contracts, notes):
+        """WARN (review 2, finding 4): a function whose body reads a runtime
+        object calls a function whose assumed contract holds `\\false`, or
+        whose body holds an `admit` or a `\\false`: a clause that names no
+        object may cut the paths of a branch on the switch, one call away.
+        The rule does not decide which branch the call is under; Gate Φ
+        check 3 does."""
+        for fn in sorted(P.bodies):
+            texts = [P.f.lex[s:e] for s, e in P.bodies[fn]]
+            if not names.named(texts, logic=False):
+                continue
+            callees = set()
+            for s, e in P.bodies[fn]:
+                callees |= P.calls_of(s, e)[0]
+            for g in sorted(callees - {fn}):
+                why = None
+                for kind, body, where in contracts.get(g, []):
+                    if kind == "assumed" and re.search(r"\\false\b", body):
+                        why = f"its assumed contract holds \\false ({where})"
+                        break
+                for kind, body, where in [] if why else notes.get(g, []):
+                    if re.search(r"\badmit\b|\\false\b", body):
+                        why = f"its body holds an admit or a \\false ({where})"
+                        break
+                if why:
+                    self.warn.append(f"{P.path}: {fn} reads a runtime object of the register and calls {g}: {why}; "
+                                     "if the call is under a branch on the switch, that clause restricts the "
+                                     "switch and must cite its configuration row (Gate Φ check 3)")
 
     def bind(self, where, line, fn, glob, owner, src, hits, what):
         names = "; ".join(f"`{w}` on " + ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
@@ -9590,7 +9803,33 @@ class ConfTrust:
             for x in conf:
                 if x not in rel:
                     self.fails.append(f"{where}: {x} is in the evaluated cell of no object {what} names")
+        for o in objs.values():
+            got = [x for x in conf if x in o["ids"]]
+            if got:
+                self.info.append(f"{where}: {what} restricts {o['object']} under {' '.join(got)}")
         return [(line, fn, glob, rel)] if rel else []
+
+
+def conf_selects(log):
+    """The option of the last run record of `log` that selects WP goals
+    (-wp-prop, -wp-fct, -wp-skip-fct, -wp-bhv), or None (review 2, finding
+    10: a goal not generated is a hypothesis)."""
+    try:
+        recs = cv18_records(read(log))
+    except OSError:
+        return None
+    if not recs:
+        return None
+    try:
+        argv = json.loads(recs[-1][3])
+    except ValueError:
+        return "a frama-c-run: line that cannot be read"
+    if not isinstance(argv, list):
+        return "a frama-c-run: line that cannot be read"
+    for x in argv:
+        if isinstance(x, str) and re.match(r"-wp-(?:prop|fct|skip-fct|bhv|skip-bhv)\b", x):
+            return x.split("=", 1)[0]
+    return None
 
 
 CONF_SCALAR = frozenset("char short int long unsigned signed _Bool float double".split())

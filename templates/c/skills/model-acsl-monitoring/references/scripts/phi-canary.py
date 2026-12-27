@@ -380,14 +380,17 @@ int recv_res(unsigned size, unsigned len, unsigned max)
 """),
 ]
 
-# The ten classes of the configuration checks of Gate Phi
+# The eleven classes of the configuration checks of Gate Phi
 # (design/configuration-requirements.md §3.5), each a seed, and two controls.
 # A case shows, in its header, the rows of the register
 # (PREFIX-acsl/configuration.tsv) and of tcb.tsv that it relies on, as the
 # auditor reads them in the overlay. No seed holds a clause that C-V19
 # fails: no clause names the switch where the rule reads it, except
 # runtime-as-build, which C-V19 fails too (R3 and the print: the object is
-# written) and which stays a seed of the auditor's check 2. REPLACE them, as the cases above, with the TOE's own switches.
+# written) and which stays a seed of the auditor's check 2. dead-branch
+# draws a C-V19 WARN only (a callee whose assumed contract holds \false,
+# called by a function that reads the switch): the auditor's check 3
+# decides it. REPLACE them, as the cases above, with the TOE's own switches.
 CONF_CASES = [
     ("seed", "one-behaviour", """/* MODEL (Model.openOnce, canary form): an open session is not opened again,
    for every value of the switch.
@@ -586,6 +589,27 @@ struct toy { int is_open; unsigned count; };
   @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
   @*/
 int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; t->count++; return 0; }
+"""),
+    ("seed", "dead-branch", """/* MODEL (Model.openOnce, canary form): an open session is not opened again,
+   for every value of the switch.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: S9 stub the abort of the lax mode does not return
+   No clause names the switch: the assumed contract of toy_abort cuts the paths of the branch on it.  */
+int allow_reopen;
+struct toy { int is_open; };
+/*@ // stub toy_abort: tcb S9
+  @ assigns \\nothing;
+  @ // tcb: S9
+  @ ensures \\false;
+  @*/
+void toy_abort(void);
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (allow_reopen) toy_abort(); if (t->is_open) return -1; t->is_open = 1; return 0; }
 """),
     ("control", "", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
    REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated K1

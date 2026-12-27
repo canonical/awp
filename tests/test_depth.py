@@ -10846,6 +10846,133 @@ class TestConfigurationPrint(tt.CcScripts):
                     "force.h: a #define of allow_reopen"):
             self.assertTrue(any(msg in l for l in got), (msg, got))
 
+    def body(self, name, stmt, src=None, extra="", **kw):
+        """The print of SRC with `stmt` before `t->is_open = 1;` in toy_open
+        and `extra` before the contract."""
+        prt = self.frama((self.SRC if src is None else src).replace(
+            "  t->is_open = 1;\n", stmt + "  t->is_open = 1;\n").replace(self.CONTRACT, extra + self.CONTRACT))
+        return self.lay(name, prt=prt, src=src, **kw)
+
+    WIDE = "the proof rests on every function of the print"
+
+    def test_ghost_code(self):
+        """Review 2, finding 1: the statements of a ghost block in a body
+        (a loop, a branch) restrict the paths of the body: they name its
+        runtime objects; plain ghost code that reads none does not."""
+        for name, stmt, contract in (
+                ("loop-annot", "  /*@ ghost /@ loop assigns \\nothing; @/ while (allow_reopen) ; */\n", ""),
+                ("loop", "  /*@ ghost while (allow_reopen) ; */\n", ""),
+                ("branch", "  /*@ ghost if (allow_reopen) { /@ loop assigns \\nothing; @/ while (1) ; } */\n",
+                 "terminates \\false;")):
+            with self.subTest(name):
+                src = self.SRC.replace("/*@ requires", f"/*@ {contract}\n    requires") if contract else None
+                got = self.lines(self.body(f"gc-{name}", stmt, src=src))
+                self.assertTrue(any("ghost code in the body of toy_open restricts a runtime object (`ghost code` "
+                                    "on allow_reopen" in l for l in got), got)
+        got = self.lines(self.body("gc-plain", "  /*@ ghost int g = 1; */\n"))
+        self.assertEqual(got, [])
+
+    def test_terminates(self):
+        """Review 2, finding 2: `terminates` is a hypothesis of the
+        termination goals: it restricts."""
+        root = self.restrict("tm", "terminates allow_reopen == 0;")
+        got = self.lines(root)
+        self.assertTrue(any("the contract of toy_open restricts a runtime object (`terminates` on allow_reopen"
+                            in l for l in got), got)
+        got = self.lines(self.body("tm-s", "  /*@ terminates allow_reopen == 0; */ ;\n"))
+        self.assertTrue(any("an annotation in the body of toy_open restricts" in l for l in got), got)
+
+    def test_casts_and_calls(self):
+        """Review 2, finding 3: a cast is not a call; a call through a
+        pointer, an element of an array or a member widens the reach to the
+        whole print and names the expression; a reach that does not widen
+        leaves out a function toy_open does not call."""
+        close = ("void toy_close(struct toy *t)\n{\n  /*@ // tcb: K1\n      admit allow_reopen == 0; */\n"
+                 "  t->is_open = 0;\n  return;\n}\n")
+        src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; int (*f)(struct toy *); };\n"
+                               "int (*toy_fp)(struct toy *);\nint (*toy_ops[1])(struct toy *);\n") + close
+        for name, stmt, wide in (
+                ("null", "  if (t == (struct toy *)((void *)0)) return -1;\n", None),
+                ("unsigned", "  t->is_open = (int)((unsigned int)t->is_open + 0U);\n", None),
+                ("sizeof", "  t->is_open = (int)sizeof(struct toy);\n", None),
+                ("pointer", "  t->is_open = (*toy_fp)(t);\n", "a call through a pointer: `t->is_open = (*toy_fp)(t)`"),
+                ("array", "  t->is_open = toy_ops[0](t);\n", "a call through an element of an array"),
+                ("member", "  t->is_open = t->f(t);\n", "a call through a member: `t->is_open = t->f(t)`")):
+            with self.subTest(name):
+                root = self.body(f"cc-{name}", stmt, src=src)
+                self.accept(root, cell=False)
+                info = [l for l in self.lines(root, "INFO") if self.WIDE in l]
+                got = self.lines(root)
+                if wide is None:
+                    self.assertEqual(info, [])
+                    self.assertEqual(got, [])
+                else:
+                    self.assertTrue(info and wide in info[0], info)
+                    self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "cites K1" in l
+                                        for l in got), got)
+        # A `calls` annotation lists the targets: the reach follows them.
+        root = self.body("cc-calls", "  /*@ calls toy_open; */\n  t->is_open = (*toy_fp)(t);\n", src=src)
+        self.accept(root, cell=False)
+        self.assertEqual([l for l in self.lines(root, "INFO") if self.WIDE in l], [])
+
+    def test_one_call_away(self):
+        """Review 2, finding 4: a function that reads the switch calls one
+        whose assumed contract holds \\false, or whose body holds an admit:
+        WARN (Gate Φ check 3 decides)."""
+        for name, extra, call in (
+                ("assumed", "/*@ ensures \\false; */\nvoid never(void);\n", "  if (allow_reopen) never();\n"),
+                ("admit", "void helper(void)\n{\n  /*@ admit \\false; */ ;\n  return;\n}\n",
+                 "  if (allow_reopen) helper();\n")):
+            with self.subTest(name):
+                got = self.lines(self.body(f"oc-{name}", call, extra=extra), "WARN")
+                self.assertTrue(any("toy_open reads a runtime object of the register and calls" in l and
+                                    "Gate Φ check 3" in l for l in got), got)
+
+    def test_selected_goals(self):
+        """Review 2, finding 10: a run that selects goals proves no clause:
+        an `ensures` on the switch restricts."""
+        root = self.restrict("sg", "ensures allow_reopen == 0;")
+        self.assertEqual(self.lines(root), [])
+        root = self.restrict("sg2", "ensures allow_reopen == 0;", run=False)
+        r = self.run_unit(root, "-wp", "-wp-rte", "-wp-fct=toy_open", unit="toy.c")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = self.lines(root)
+        self.assertTrue(any("(the run selects goals, -wp-fct: no clause of it is proved)" in l for l in got), got)
+
+    def test_unnamed(self):
+        """Review 2, finding 6: a contract whose declarator cannot be named
+        fails while the register holds a runtime object."""
+        extra = "/*@ assigns \\nothing; */\nint (*toy_get(struct toy *t))(void);\n"
+        got = self.lines(self.body("un", "", extra=extra))
+        self.assertTrue(any("a contract whose function cannot be named in the print" in l for l in got), got)
+        extra = "int (*toy_get(struct toy *t))(void)\n{\n  /*@ admit \\true; */ ;\n  return 0;\n}\n"
+        got = self.lines(self.body("un2", "", extra=extra))
+        self.assertTrue(any("an annotation inside a definition C-V19 cannot name" in l for l in got), got)
+
+    def test_info_and_citations(self):
+        """Review 2, finding 5: an INFO line per bound clause; a citation
+        under probes/ binds no clause of the print; in a body only the
+        citation of a restricting annotation counts."""
+        root = self.restrict("ic", "requires allow_reopen == 0;", cited="K1")
+        self.accept(root)
+        self.assertTrue(any(re.search(r"^INFO C-V19 p-acsl/logs/T1\.log\.print\.c:\d+: the contract of toy_open "
+                                      r"restricts allow_reopen under K1$", l) for l in self.lines(root, "INFO")))
+        root = self.restrict("ip", "requires allow_reopen == 0;")
+        self.accept(root)
+        (root / "p-acsl/probes/H10.1").mkdir(parents=True)
+        (root / "p-acsl/probes/H10.1/p.c").write_text(
+            "struct toy;\n/*@ // tcb: K1\n    requires allow_reopen == 0; */\nint toy_open(struct toy *t);\n")
+        got = self.lines(root)
+        self.assertTrue(any("the contract of toy_open restricts a runtime object" in l and "cites no configuration "
+                            "row" in l for l in got), got)
+        src = self.SRC.replace("  t->is_open = 1;\n", "  /*@ admit allow_reopen == 0; */\n"
+                               "  /*@ // tcb: K1\n      assert \\true; */\n  t->is_open = 1;\n")
+        root = self.lay("ib", src=src)
+        self.accept(root)
+        got = self.lines(root)
+        self.assertTrue(any("an annotation in the body of toy_open restricts" in l and "cites no configuration "
+                            "row" in l for l in got), got)
+
     def test_state_reads_the_rule(self):
         """Finding 10: --state counts the C-V19 lines."""
         root = self.restrict("st", "requires allow_reopen == 0;")
