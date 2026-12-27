@@ -634,7 +634,7 @@ fi
 # kernel, its header line and its indented lines, is the .expected file
 # (empty for full and noreturn_full). undeclared: with the warning key (an
 # error) and without.
-p17_msgs() { awk '/^\[/ {on = ($0 ~ /^\[kernel[^]]*\] .*(Warning|User Error)/)} on' <<<"$1"; }
+p17_msgs() { awk '/^\[/ {on = ($0 ~ /^\[kernel[^]]*\] .*(Warning|User Error)/)} /^[^ []/ {on = 0} on' <<<"$1"; }
 p17_msg() {   # p17_msg <check> <expected file> <frama-c arguments>
     local out
     out=$(run "$1" "frama-c $3")
