@@ -11011,7 +11011,7 @@ class TestConfigurationPrint(tt.CcScripts):
                                 ("fct-timeout", ["-wp-fct-timeout=toy_open:20"], None)):
             with self.subTest(name):
                 self.assertEqual(self.selected(f"sg-{name}", opts, src), [])
-        exit_ = "the exit is a run without that selection, or one that names the function"
+        exit_ = "never a configuration row"
         loop = self.SRC.replace("  t->is_open = 1;\n", "  if (allow_reopen) { while (1) ; }\n  t->is_open = 1;\n")
         bonly = self.SRC.replace(self.CONTRACT, "/*@ requires \\valid(t);\n    behavior b:\n      assumes \\true;\n"
                                  "      assigns t->is_open;\n      ensures \\result == 0 || \\result == -1; */\n")
@@ -11041,16 +11041,39 @@ class TestConfigurationPrint(tt.CcScripts):
             with self.subTest(name):
                 got = self.selected(f"sg-{name}", opts, src)
                 self.assertTrue(any(msg in l and exit_ in l for l in got), got)
-        # A function -wp-fct leaves out, in the reach: its termination and
-        # the preconditions of its calls (no clause shows them).
+        # A function -wp-fct leaves out, in the reach, while a function of the
+        # reach reads the switch: its termination and the preconditions of
+        # its calls are hypotheses no clause shows (reviews 5 and 6).
+        fexit = "the exit is to name the function in -wp-fct"
         helper = ("int toy_helper(void)\n{\n  if (allow_reopen) { while (1) ; }\n  return 0;\n}\n")
-        src = self.SRC.replace(self.CONTRACT, helper + self.CONTRACT).replace(
-            "  t->is_open = 1;\n", "  toy_helper();\n  t->is_open = 1;\n")
-        got = self.selected("sg-helper", ["-wp-fct=toy_open"], src)
-        self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "toy_helper, which reads "
-                            "allow_reopen" in l and "its termination and the preconditions of its calls are "
-                            "hypotheses" in l for l in got), got)
-        self.assertEqual(self.selected("sg-helper-full", ["-wp-fct=toy_open,toy_helper"], src), [])
+        mid = "void mid(void)\n{\n  while (1) ;\n}\n"
+        midp = "void midp(int x)\n{\n  if (x) { while (1) ; }\n}\n"
+        mid2 = (never + "/*@ assigns \\nothing;\n    ensures t->is_open == 8; */\n"
+                "void mid2(struct toy *t)\n{\n  never(t);\n}\n")
+        for name, fn, defs, call, opts in (
+                ("helper", "toy_helper", helper, "  toy_helper();\n", ["-wp-fct=toy_open"]),
+                ("mid", "mid", mid, "  if (allow_reopen) mid();\n", ["-wp-fct=toy_open"]),
+                ("mid-skip", "mid", mid, "  if (allow_reopen) mid();\n", ["-wp-skip-fct=mid"]),
+                ("midp", "midp", midp, "  midp(allow_reopen);\n", ["-wp-fct=toy_open"]),
+                ("mid2", "mid2", mid2, "  if (allow_reopen) mid2(t);\n", ["-wp-fct=toy_open"])):
+            with self.subTest(name):
+                src = self.SRC.replace(self.CONTRACT, defs + self.CONTRACT).replace(
+                    "  t->is_open = 1;\n", call + "  t->is_open = 1;\n")
+                got = self.selected(f"sg-{name}", opts, src)
+                self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and f", {fn}, which its "
+                                    "proof reaches (" in l and "toy_open reads allow_reopen" in l and
+                                    "its termination and the preconditions of its calls are hypotheses" in l and
+                                    fexit in l for l in got), got)
+                if name != "mid-skip":
+                    full = opts[0] + "," + fn + ("" if name != "mid2" else ",never")
+                    self.assertEqual(self.selected(f"sg-{name}-named", [full], src), [])
+        # Review 6, finding 3: a reach the rule cannot follow (a call through
+        # a pointer) falls back to every function of the print.
+        src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; };\n"
+                               "int (*toy_fp)(void);\n").replace(self.CONTRACT, mid + self.CONTRACT).replace(
+            "  t->is_open = 1;\n", "  (*toy_fp)();\n  t->is_open = 1;\n")
+        got = self.selected("sg-wide", ["-wp-fct=toy_open"], src)
+        self.assertTrue(any(", mid, which the whole print holds (" in l and fexit in l for l in got), got)
 
     def test_selection_options(self):
         """Review 4, finding 3: the options C-V19 reads as selections are
@@ -11090,6 +11113,14 @@ class TestConfigurationPrint(tt.CcScripts):
                 got = self.lines(self.body(f"la-{w}", f"  /*@ loop {w} \\nothing; */\n  while (t->is_open < 0) ;\n"))
                 self.assertTrue(any("an annotation in the body of toy_open restricts a runtime object (`loop` on "
                                     "allow_reopen" in l for l in got), got)
+        # Review 6, finding 4: also in a definition the rule cannot name.
+        extra = ("int (*toy_get(struct toy *t))(void)\n{\n  /*@ loop allocates \\nothing; */\n"
+                 "  while (t->is_open < 0) ;\n  return 0;\n}\n")
+        got = self.lines(self.body("la-unnamed", "", extra=extra))
+        self.assertTrue(any("an annotation inside a definition C-V19 cannot name" in l for l in got), got)
+        extra = extra.replace("loop allocates", "loop invariant \\true;\n      loop assigns")
+        got = self.lines(self.body("la-unnamed-ok", "", extra=extra))
+        self.assertFalse(any("an annotation inside a definition C-V19 cannot name" in l for l in got), got)
 
     def test_terminates_false(self):
         """Review 3, finding 6: `terminates` other than `\\true` in a proved

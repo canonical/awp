@@ -98,7 +98,9 @@ under that version.
   `ghost-branch`. By implementation reviews 4 and 5: under a goal
   selection the proved lists hold only for the functions `-wp-fct` or
   `-wp-skip-fct` selects by name (a function left out proves nothing, its
-  termination and the preconditions of its calls included); any
+  termination and the preconditions of its calls included: a row whose
+  reach holds one fails once any function of the reach reads a runtime
+  object); any
   `-wp-prop` or `-wp-bhv` run proves nothing for C-V19; a `no_wp` label,
   function or behaviour anywhere in the print makes it all restrict;
   `allocates`, `frees` and their `loop` forms restrict; the constant-false

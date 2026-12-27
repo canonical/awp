@@ -318,9 +318,14 @@ review 2:
   reviews 3 to 5): a goal not generated is a hypothesis. `-wp-fct` and
   `-wp-skip-fct` select by function name; a function they leave out
   proves nothing (its contract is read as assumed, the clauses of its
-  body as restricting, and a banked row whose reach holds it while it
-  reads a runtime object fails: its termination and the preconditions of
-  its calls are hypotheses). Any `-wp-prop` or `-wp-bhv` value proves
+  body as restricting, and a banked row whose reach holds it fails as
+  soon as any function of that reach reads a runtime object, whether or
+  not the left-out function reads one: its termination, its `exits` and
+  the preconditions of its calls back its callers' proof; the line names
+  it and the exit is to name it in `-wp-fct`; review 6). Under `-wp-fct`
+  or `-wp-skip-fct` WP proves no lemma: the lemmas of such a run are
+  hypotheses (one that names a runtime object restricts on every run; one
+  that names none is an axiom, which the rule does not read). Any `-wp-prop` or `-wp-bhv` value proves
   nothing for C-V19: WP then drops goals that are no clause of the print
   (termination, the preconditions of the call sites, the goals of the
   default behaviour), which the rule does not emulate (maintainer
@@ -901,6 +906,10 @@ expected):
   group that starts with `*`; a statement with more than one `calls`
   annotation widens the reach; the WARN one call away reads constant-false `ensures` and ghost
   loops; the seed `ghost-branch` (§3.5).
+- **Implementation review 6** (2026-12-27). A function `-wp-fct` or
+  `-wp-skip-fct` leaves out fails the row whose reach holds it as soon as
+  any function of the reach reads a runtime object; the lemmas of such a
+  run are hypotheses.
 - **Implementation review 5** (2026-12-27). A `-wp-prop` or `-wp-bhv` run
   proves nothing for C-V19 (maintainer decision: the rule stops emulating
   them); a function `-wp-fct` leaves out also leaves its termination and

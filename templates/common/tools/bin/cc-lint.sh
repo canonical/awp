@@ -9702,20 +9702,31 @@ class ConfTrust:
                                      f"({rwhy})")
                 S = sel.get(pr)
                 if S:
-                    # A function the run does not prove: its termination and
-                    # the preconditions of its calls are hypotheses too, which
-                    # no clause of the print shows (review 5, findings 1, 2).
+                    # A function of the reach the run does not prove: its
+                    # termination, its `exits` and the preconditions of its
+                    # calls back the proof of its callers, whether or not it
+                    # reads the switch itself (`if (allow_reopen) mid();` with
+                    # `mid` a loop that does not end). So when any function of
+                    # the reach reads a runtime object, each one the selection
+                    # leaves out fails the row (reviews 5 and 6).
                     P = parsed[pr]
                     names = ConfNames(self.objs, P.ldefs, {})
-                    for fn in sorted(reach if reach is not None else P.bodies):
-                        if S.fn_ok(fn) or fn not in P.bodies:
-                            continue
-                        objs = names.named([P.f.lex[a:b] for a, b in P.bodies[fn]], logic=False)
+                    scope = sorted(f_ for f_ in (reach if reach is not None else P.bodies) if f_ in P.bodies)
+                    readers = {}
+                    for f_ in scope:
+                        objs = names.named([P.f.lex[a:b] for a, b in P.bodies[f_]], logic=False)
                         if objs:
+                            readers[f_] = objs
+                    if readers:
+                        rd = ", ".join(f"{f_} reads " + ", ".join(f"{o['object']} ({o['set_by']})" for o in os_)
+                                       for f_, os_ in sorted(readers.items()))
+                        for fn in scope:
+                            if S.fn_ok(fn):
+                                continue
                             self.fails.append(
-                                f"catalogue {r['id']}: {r['status']} while its proof rests on {pr}, {fn}, which reads "
-                                + ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
-                                + f": {S.leaves(fn)}, so its termination and the preconditions of its calls are "
+                                f"catalogue {r['id']}: {r['status']} while its proof rests on {pr}, {fn}, which "
+                                f"{'its proof reaches' if reach is not None else 'the whole print holds'} ({rd}): "
+                                f"{S.leaves(fn)}, so its termination and the preconditions of its calls are "
                                 f"hypotheses ({S.exit()})")
                 for line, fn, glob, conf in restr[pr]:
                     if not glob and reach is not None and fn not in reach:
@@ -9767,7 +9778,7 @@ class ConfTrust:
                 if kind == "stmt" and sel and not sel.fn_ok(fn):
                     left_out = sel.leaves(fn)
             if kind in ("stmt", "ghostcode") and fn is None:
-                if kind == "ghostcode" or sel or any(conf_restricts("stmt", w) for w, _, _, _ in cv_clauses(body)):
+                if kind == "ghostcode" or sel or any(conf_restricts("stmt", w, t) for w, t, _, _ in cv_clauses(body)):
                     self.fails.append(f"{where}: an annotation inside a definition C-V19 cannot name (one "
                                       "declarator, a plain name), while the register holds a runtime object: the "
                                       "paths it restricts are not known")
@@ -10135,8 +10146,12 @@ class ConfSel:
     def exit(self):
         if self.kind == "no_wp":
             return "the exit is to remove the no_wp, never a configuration row"
-        return ("the exit is a run without that selection, or one that names the function (the reading of the "
-                "goals of the run's bound WP report, once that change is merged), never a configuration row")
+        if self.bad:
+            return ("the exit is a run without that selection (the reading of the goals of the run's bound WP "
+                    "report, once that change is merged), never a configuration row")
+        return ("the exit is to name the function in -wp-fct (and not in -wp-skip-fct), or a run without that "
+                "selection (the reading of the goals of the run's bound WP report, once that change is merged), "
+                "never a configuration row")
 
 
 def conf_no_wp(P):

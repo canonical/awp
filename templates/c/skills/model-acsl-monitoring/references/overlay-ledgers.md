@@ -958,9 +958,19 @@ Every value of a runtime object is evaluated until a person says otherwise
   resource option such as `-wp-fct-timeout` is none): `-wp-fct=<names>`
   and `-wp-skip-fct` select by function name; a function they leave out
   proves nothing: its contract is read as assumed, each clause of its
-  body as restricting, and a banked row whose reach holds it while it
-  reads a runtime object fails, since its termination and the
-  preconditions of its calls are hypotheses no clause of the print shows.
+  body as restricting, and a banked row whose reach holds it fails as
+  soon as any function of that reach reads a runtime object, whether or
+  not the left-out function reads one itself (`if (allow_reopen) mid();`
+  with `mid` a loop that does not end): its termination, its `exits` and
+  the preconditions of its calls back its callers' proof and are
+  hypotheses no clause of the print shows. The line names the function;
+  the exit is to name it in `-wp-fct`. A reach the rule cannot follow (a
+  call through a pointer) is every function of the print. Under `-wp-fct`
+  or `-wp-skip-fct` WP generates no goal for any lemma (`cfgGenerator.ml`:
+  lemmas are proved only when no function or behaviour is selected): its
+  lemmas are hypotheses. No false pass follows: a lemma that names a
+  runtime object restricts on every run, and one that names none is an
+  axiom of that run, a class the rule does not read.
   **Any `-wp-prop` or `-wp-bhv` value proves nothing for C-V19**: WP then
   drops goals that are no clause of the print (termination, the
   preconditions of the call sites, the default behaviour's goals), so
