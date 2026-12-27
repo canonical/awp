@@ -852,7 +852,8 @@ not depend on the selection.
      (§4.2.2);
    - the run can be stopped and started again with the same command. The
      loop picks up from its saved state and **keeps the original deadline**:
-     `/time-loop grub 72` restarted after 10 hours has 62 hours left, not 72
+     `/time-loop grub 72` restarted after 10 hours has 62 hours left, not 72;
+     typed after the deadline, it continues the campaign with a new budget
      (§4.2.2);
    - with C, on the first run `frama-c-launch` builds the toolchain in the
      container, which takes hours of the budget; with A and B the SDK
@@ -970,8 +971,8 @@ differences:
   by the same bullets adapted to Rust: `mycrate/` untouched and never built
   in place; the overlay `mycrate-creusot/` with `verdicts.tsv` and
   `time-loop.state`; the risk study and the finding ledger; the report
-  `mycrate.md`; a re-run keeps the original deadline (`--fresh` for a new
-  one); a crate that needs a system library gets its apt package in
+  `mycrate.md`; a re-run keeps the original deadline, and typed after it
+  continues the campaign with a new budget (`--fresh` for a new campaign); a crate that needs a system library gets its apt package in
   `.workshop/autowp-packages/hooks/setup-base` (the example is
   `libpam0g-dev`).
 - *Other commands.* The `/time-loop` options (`--dir=<subdir>`,
@@ -1771,12 +1772,20 @@ These are the only content changes in the C layer (§4.4).
    `XXX-analysis-acsl/time-loop.state`). A later `/time-loop XXX N` on the
    same campaign, after a stop, a crash or a reboot, reuses the stored start
    and deadline and does not compute new ones; the `N` it is given is
-   ignored when a state file exists. If the stored deadline has already
-   passed, the run does the terminus step straight away (final or interim
-   report) and stops. A new budget needs `--fresh`, which starts a new
-   campaign. The source files leave this open: the skill stores the deadline
-   in the state file but also says `N` bounds "the budget per invocation".
-   The template replaces that sentence with this rule.
+   ignored while that deadline has not passed. The source files leave this
+   open: the skill stores the deadline in the state file but also says `N`
+   bounds "the budget per invocation". The template replaces that sentence
+   with this rule. *After the deadline* (added later), a `/time-loop XXX N`
+   typed by a person continues the same campaign with a new budget of `N`
+   hours from then: it runs `bin/time-loop-watchdog.py continue` with the
+   token `after-<D>` (`<D>` the passed deadline), which appends
+   `continue=<epoch>` and a new `deadline=<epoch>` line (the last one is the
+   deadline), and the loop goes on from its last checkpoint, redoing
+   nothing; `--continue[=<token>]` does the same at any time. The loop's own
+   wake-ups carry `--wake` in their prompt and never give a budget: a wake
+   past the deadline does the terminus step (final or interim report) if it
+   was not done, removes the heartbeat and stops, and the deadline removes
+   every heartbeat the campaign armed. `--fresh` starts a new campaign.
 2. **The report goes to `XXX.md`.** `/time-loop toto 72` writes its report to
    `toto.md` in the project root, next to `toto/`. It is the final report at
    the terminus, or the interim report when the run pauses at the deadline;

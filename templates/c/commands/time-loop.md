@@ -1,6 +1,6 @@
 ---
 description: Run the time-loop META squeeze — drive /rmf XXX XXX-analysis to maximize high-value verified coverage within an N-hour budget
-argument-hint: <source-dir> <hours> [--dir=<subdir>] [--machdep=<name>] [--linux] [--full-tu] [--fresh] [--continue[=<token>]] [--no-coq]
+argument-hint: <source-dir> <hours> [--dir=<subdir>] [--machdep=<name>] [--linux] [--full-tu] [--fresh] [--continue[=<token>]] [--wake] [--no-coq]
 ---
 
 Run the **`time-loop`** meta squeeze loop: an `N`-hour, budget-disciplined campaign that drives the
@@ -31,8 +31,8 @@ below is read through this table. Without a `driver` key, assume `rmf`.
 - Treat any `--`-prefixed token as a non-positional **flag**; strip them out BEFORE computing the
   positionals. Recognized flags are **forwarded verbatim to the underlying `/rmf`**: `--machdep=<name>`,
   `--linux`, `--full-tu`, `--fresh`/`--force`, `--no-coq`. (`--linux`/`--full-tu` select the Linux-kernel
-  onboarding profile of `/rmf`; `--fresh` and `--no-coq` are `/rmf` run-modes.) **`--dir=<subdir>` and
-  `--continue` are the exceptions — they are time-loop-level, NOT forwarded to `/rmf`** (see their bullets below).
+  onboarding profile of `/rmf`; `--fresh` and `--no-coq` are `/rmf` run-modes.) **`--dir=<subdir>`,
+  `--continue` and `--wake` are the exceptions — they are time-loop-level, NOT forwarded to `/rmf`** (see their bullets below).
 - **`--continue[=<token>]`** gives the **existing** campaign a new budget of `N` hours on its own
   state: run `python3 bin/time-loop-watchdog.py continue XXX-analysis-acsl/time-loop.state N --token
   <token>` first, on every harness (`<token>` is the value after `--continue=`, or `first` for a bare
@@ -45,9 +45,13 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   **To give another budget**, before or after the current one ends, a person types a new token:
   `/time-loop XXX N --continue=<new word>` (a date will do: `--continue=2026-12-27`). **The
   heartbeat's prompt drops `--continue`:** every `ScheduleWakeup`, cron or watchdog prompt this
-  campaign arms is `/time-loop XXX N` with the other flags, never with `--continue`. Without a state
+  campaign arms is `/time-loop XXX N --wake` with the other flags, never with `--continue`. Without a state
   file, or with only the legacy `START_EPOCH=`/`DEADLINE_EPOCH=` lines, there is no campaign to continue (the command exits 1): stop and report. It cannot be combined
   with `--fresh` (a new campaign): stop and report.
+- **`--wake`** marks a heartbeat wake. Every prompt the campaign arms for itself carries it, and no
+  person types it. A wake never gives a budget: one that finds the deadline passed writes the report
+  if it was not written for this deadline, removes the heartbeat and stops. Without `--wake`, a
+  `/time-loop XXX N` typed after the deadline continues the campaign (below).
 - **`--machdep=<name>`** (value-bearing, e.g. `--machdep=gcc_x86_32`) **pins Frama-C's `-machdep`** for
   the whole campaign, overriding the value `frama-c-launch`'s prober would otherwise derive from the real
   build. Use it when the target's architecture differs from the x86_64 default — most often a **cross /
@@ -89,6 +93,8 @@ below is read through this table. Without a `driver` key, assume `rmf`.
 - `/time-loop BearSSL 2 --fresh` ⇒ `XXX=BearSSL`, `N=2`, forwarding `--fresh` to `/rmf`.
 - `/time-loop BearSSL 24 --continue` (then, for another budget later, `--continue=2026-12-27`) ⇒ the **existing** `BearSSL` campaign, past or before its deadline,
   gets 24 more hours from now on its own state; nothing is forwarded to `/rmf`.
+- `/time-loop BearSSL 96`, typed after the deadline of the existing `BearSSL` campaign ⇒ the same campaign
+  gets 96 more hours from now and goes on from its last checkpoint (`--continue=after-<D>`).
 - `/time-loop linux/linux-7.1.1/kernel/bpf 6 --linux --full-tu` ⇒ the Linux profile (cf. `meta-penguin`).
 - `/time-loop zephyr 8 --machdep=gcc_x86_32` ⇒ `XXX=zephyr`, `N=8`, pinning the 32-bit-ARM ABI proxy for
   a Cortex-M Zephyr build (forwarded to `/rmf` → `frama-c-launch`).
@@ -101,8 +107,13 @@ below is read through this table. Without a `driver` key, assume `rmf`.
 - `deadline = start + N hours`, state in `XXX-analysis-acsl/time-loop.state`. **A re-run keeps the
   original deadline:** the first invocation fixes start and deadline; a later `/time-loop XXX N` on the
   same campaign (after a stop, a crash or a reboot) reuses the stored start and deadline and ignores its
-  `N`; if the stored deadline has already passed, it emits the report straight away and stops. A new
-  budget needs `--continue` (the same campaign, on its own state) or `--fresh` (a new campaign). Resumable, idempotent, deadline-aware; scheduled via the harness heartbeat (Claude Code: `/loop` / `ScheduleWakeup`; OpenCode: the external `opencode run` watchdog — the time-loop skill, "The heartbeat on each harness") (per-cycle checkpoint + ~20-min watchdog),
+  `N` while that deadline (the last `deadline=` line) has not passed. **After the deadline, a re-run
+  typed by a person continues the campaign:** it runs `python3 bin/time-loop-watchdog.py continue
+  XXX-analysis-acsl/time-loop.state N --token after-<D>` (`<D>` the epoch of the passed deadline), which
+  appends `continue=<now>` and a new `deadline=<now + N·3600>`, and goes on from the last checkpoint;
+  nothing is redone. A heartbeat wake (`--wake`) past the deadline emits the report if not yet done,
+  removes the heartbeat and stops: only a person gives a new budget. `--continue` gives one at any time;
+  `--fresh` starts a new campaign. Resumable, idempotent, deadline-aware; scheduled via the harness heartbeat (Claude Code: `/loop` / `ScheduleWakeup`; OpenCode: the external `opencode run` watchdog — the time-loop skill, "The heartbeat on each harness") (per-cycle checkpoint + ~20-min watchdog),
   reserving the last ~15–20 min for the terminus report.
 - **Each cycle:** TRIAGE the residue ledger into class **A** (tool / `U`-ceiling — SKIP, retry only if
   the toolchain was enriched), class **B** (BLOCKED crypto/entropy — SKIP), class **C**

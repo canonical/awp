@@ -267,11 +267,12 @@ cmd_resume() {
     # C4.7
     if [ -z "$M1" ]; then fail C4.7 "no onboarding package (*onboard*) found in grub-analysis-acsl/"
     else check C4.7 "onboarding package changed after the restart" test "$M1" = "$M2"; fi
-    # C4.6b: restart after the deadline
+    # C4.6b: a heartbeat wake after the deadline (a person's re-run, without
+    # --wake, would give the campaign a new budget)
     local cycles_before t0
     cycles_before=$(json_get "$S2" cycles)
     t0=$(date -u +%s)
-    secret_push "$c"; harness_start "$c" /home/ubuntu/foobar "/time-loop grub $RESUME_HOURS"
+    secret_push "$c"; harness_start "$c" /home/ubuntu/foobar "/time-loop grub $RESUME_HOURS --wake"
     IDLE_S=600 wait_loop_stopped "$c" "$F" 1800 || true
     harness_stop "$c"
     S3=$(state_json "$c" "$F")

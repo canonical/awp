@@ -11,7 +11,7 @@ description: >-
   records them in XXX-creusot/verdicts.tsv, rewrites the report XXX.md, commits
   and pushes, and re-arms its heartbeat. There is no diminishing-returns stop:
   it ends only at the true terminus and pauses at the deadline. A re-run keeps
-  the original deadline. XXX/ stays pristine (never run cargo in it). Use for
+  the original deadline; after it, a re-run gives a new budget. XXX/ stays pristine (never run cargo in it). Use for
   `/time-loop XXX N` on a Rust crate, or when asked to start, resume, continue
   or check on an N-hour Creusot campaign on a crate.
 ---
@@ -97,7 +97,9 @@ them, so never reword them):
 - `start=<epoch>` and `deadline=<epoch>` once, written on the first invocation and never changed,
   except that `--continue[=<token>]` appends `continue=<epoch>`, `continue-token=<token>` and then
   a new `deadline=<epoch>` (`bin/time-loop-watchdog.py continue`: one budget per token, a no-op
-  for a token the campaign already used), and the **last** `deadline=` line is the deadline;
+  for a token the campaign already used), and the **last** `deadline=` line is the deadline; a
+  person's re-run after the deadline appends the same lines with the token `after-<D>`, `<D>` the
+  passed deadline; no `start=`, `continue=` or `deadline=` line is ever rewritten or removed;
 - then **`wake=<epoch>` appended as the first action of every wake**, never rewritten or removed;
 - `scope=<subdir>` when `--dir` is given;
 - and each cycle's log entry starts `cycle <n>: ` (a space before the number).
@@ -106,8 +108,14 @@ Take every time from `date -u` or `date +%s`, never from your own estimate. Free
 other lines.
 
 **A re-run keeps the original deadline:** if the state file exists, the invocation reuses the
-stored start and deadline and ignores its own `N`; if the stored deadline has passed, it writes the
-report (§6) and stops. `--continue` gives the same campaign a new budget (append `continue=<epoch>`,
+stored start and deadline and ignores its own `N` while that deadline (the last `deadline=` line)
+has not passed. **After the deadline, a re-run typed by a person continues the campaign:**
+`/time-loop XXX N` without `--wake` or `--fresh` runs `python3 bin/time-loop-watchdog.py continue
+XXX-creusot/time-loop.state N --token after-<D>` (`<D>` the epoch of the passed deadline) and goes
+on from the last checkpoint; the ledger, the proofs and every artifact are kept, nothing is redone.
+**A heartbeat wake never gives a budget:** its prompt carries `--wake` (§7), and a wake past the
+deadline writes the report (§6) if it was not written for this deadline, removes the heartbeat and
+stops. `--continue` gives the same campaign a new budget at any time (append `continue=<epoch>`,
 then `deadline=<epoch + N·3600>`); only `--fresh` writes a new `start` and `deadline` (append a
 `fresh=<epoch>` line first; never delete the old log).
 
@@ -136,7 +144,8 @@ then `deadline=<epoch + N·3600>`); only `--fresh` writes a new `start` and `dea
 
 Each wake, in this order:
 
-0. **Reconcile.** Append `wake=<epoch>`. If `now > deadline` → step 6. Check the heartbeat is live
+0. **Reconcile.** Append `wake=<epoch>`. If `now > deadline`: on a wake (`--wake`) → step 6, then
+   stop; on a person's re-run → the new budget of §2, then go on. Check the heartbeat is live
    (§7) and re-arm it if not. `cargo creusot` on the overlay must still print `Proved` for every
    item the ledger calls VERIFIED; a regression is the first thread of this cycle.
 1. **Triage (Gate A).** Classify every open item:
@@ -201,9 +210,9 @@ Each wake, in this order:
 6. **Terminus or pause.** If every in-scope function is PROVEN, a VIOLATION reported or a Creusot
    bug filed, every OUT OF REACH item is recorded with its reason, and Gate T passes (§6), write
    the final report and stop the heartbeat. Otherwise, at the deadline, this is a **pause**: write
-   the interim report and stop the heartbeat; a later `/time-loop XXX N` resumes from the
-   checkpoint. **Never** "converged, the next budget should target …": if you can name the next
-   target, drive it.
+   the interim report and remove every heartbeat (§7); a later `/time-loop XXX N` typed by a
+   person gives the campaign a new budget and resumes from the checkpoint. **Never** "converged,
+   the next budget should target …": if you can name the next target, drive it.
 
 ### When a cycle finds nothing new
 
@@ -330,15 +339,17 @@ stop by not re-arming.
 ```javascript
 ScheduleWakeup({
   delaySeconds: 120,
-  prompt: "/time-loop XXX N",          // the same invocation verbatim, minus `--continue`
+  prompt: "/time-loop XXX N --wake",   // the same invocation verbatim, minus `--continue`, plus `--wake`
   reason: "time-loop heartbeat: next cycle of the XXX Creusot campaign"
 })
 ```
 
 plus, on activation, a `CronCreate` restart-after-idle watchdog on an off-minute recurrence
-(e.g. `6,16,26,36,46,56 * * * *`, prompt `/time-loop XXX N`); check it with `CronList` at the
+(e.g. `6,16,26,36,46,56 * * * *`, prompt `/time-loop XXX N --wake`); check it with `CronList` at the
 start of every cycle and re-arm it if absent (cron jobs are session-only and expire after 7
-days). At the terminus or the deadline: `ScheduleWakeup({ stop: true })` and `CronDelete`.
+days). At the terminus or the deadline: `ScheduleWakeup({ stop: true })` and `CronDelete` of every
+`CronList` job of this campaign, so that no wake re-invokes the loop after it (a leftover idle cron
+did, long after one campaign's deadline). `--wake` marks a wake, which never gives a budget (§2).
 Spawn with `Agent`/`Task`, read its delivered report, and stop background work with
 `TaskStop`. Entry point: `/time-loop XXX N`.
 
@@ -350,8 +361,11 @@ heartbeat is an external watchdog owned by the skill, in tests and manual sessio
 ```bash
 opencode service set disabled true
 python3 bin/time-loop-watchdog.py start XXX-creusot/time-loop.state DEADLINE_EPOCH \
-    "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-creusot/time-loop.state"
+    "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-creusot/time-loop.state (a heartbeat wake: --wake)"
 ```
+
+Its prompt is a wake (`--wake`, §2): it never gives a budget. The worker ends at the last
+`deadline=` line of the state file.
 
 - The private server inherits the launcher's provider key.
 - At the terminus or deadline create `.time-loop-watchdog.stop`; externally,
@@ -384,7 +398,8 @@ ask which harness mode to use: state once that the session has no self-firing he
 start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated
 on the spike in the generator's `design/choose-harness.md`), so chain cycles within the turn
 for as long as the session runs. At the end of every cycle, checkpoint and commit so that the
-human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
+human can resume with the same `/time-loop XXX N`, which reuses the stored deadline (typed after
+it, it gives the same campaign a new budget; every invocation here is a person's). Do not
 assume Claude primitives exist. Delegation is unverified: **run the verifier inline**. If no
 fresh isolated study actor can be created, require an independently prepared code-blind risk
 report before reading source. Stop tool processes by their recorded PID, never by name.
@@ -393,7 +408,8 @@ report before reading source. Stop tool processes by their recorded PID, never b
 
 `schedule` (`DurationSeconds` one-shot timer armed as the
 cycle's last action, plus a recurring `CronExpression` idle watchdog checked via `manage_task`
-`Action="list"` at the start of every cycle and re-armed if absent). At the terminus or deadline,
+`Action="list"` at the start of every cycle and re-armed if absent; both prompts are
+`/time-loop XXX N --wake`). At the terminus or deadline,
 cancel active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with
 `invoke_subagent`, read its delivered `send_message` report, and stop subagents with
 `manage_subagents` (`Action="kill"` / `"kill_all"`). Entry point: `/time-loop XXX N` (expands

@@ -482,7 +482,7 @@ then `restart`.
 | # | Check |
 |---|---|
 | C4.6 | After `restart`, the state file is continued, not recreated: same start time, **same deadline** (start + 4 h, not restart time + 4 h; `auto-wp.md` §4.2.2), the cycle counter goes on from where it stopped, and the work-list keeps the statuses it had. The loop stops by the original deadline (plus one cycle, as C3.7). |
-| C4.6b | **Restart after the deadline**: once the resume run has ended, `restart` again with `/time-loop grub 4`. The loop starts no new cycle: it writes the report to `grub.md` and stops within 30 minutes, and the deadline in the state file is unchanged. |
+| C4.6b | **A wake after the deadline**: once the resume run has ended, `restart` again with `/time-loop grub 4 --wake`, the prompt of the loop's own heartbeat. The loop starts no new cycle: it writes the report to `grub.md` and stops within 30 minutes, and the deadline in the state file is unchanged. (A person's `/time-loop grub 4` after the deadline gives the campaign a new budget instead, through `bin/time-loop-watchdog.py continue`, checked at level 1.) |
 | C4.7 | No second onboarding: the onboarding package in `grub-analysis-acsl/` has the same modification time and content as before the stop. |
 | C4.8 | `--dir`: after the resume run, `restart` with `/time-loop grub 1 --dir=grub-core/fs` on the same container. The state file then records the scope `grub/grub-core/fs`, and every unit the new cycles work on is under that directory. |
 
@@ -894,7 +894,9 @@ Found while writing these tests; they need a decision outside `tests.md`:
 1. *Resolved 2026-10-28.* The C README tells users to set a git identity
    next to adding a remote (`auto-wp.md` §3.4).
 2. *Resolved 2026-10-28.* A re-run keeps the original deadline
-   (`auto-wp.md` §4.2.2); checked by C4.6 and C4.6b.
+   (`auto-wp.md` §4.2.2); checked by C4.6 and C4.6b. After the deadline a
+   person's re-run gives the same campaign a new budget, and a wake
+   (`--wake`) does not (C4.6b).
 3. *Resolved 2026-10-28.* There is no "diminishing returns" stop: the loop
    stops only at the true terminus or pauses at the deadline. The templates
    remove it from `time-loop.md` and from the skill's description

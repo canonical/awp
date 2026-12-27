@@ -396,6 +396,50 @@ class TestTemplates(unittest.TestCase):
             with self.subTest(rel=rel):
                 self.assertIn("minus `--continue`", (TEMPLATES / rel).read_text())
 
+    def test_T6_rerun_after_the_deadline_continues(self):
+        """A `/time-loop XXX N` typed by a person after the deadline continues
+        the same campaign with a new budget (the `continue` of the watchdog,
+        token `after-<D>`); the heartbeat's prompts carry `--wake`, and a wake
+        never gives a budget; the deadline removes every heartbeat (a leftover
+        idle cron kept re-invoking one campaign after its deadline)."""
+        for rel in ("c/commands/time-loop.md", "rust/commands/time-loop.md",
+                    "c/skills/time-loop/SKILL.md", "rust/skills/time-loop/SKILL.md"):
+            with self.subTest(rel=rel):
+                text = (TEMPLATES / rel).read_text()
+                n = norm(text)
+                self.assertIn(norm("After the deadline, a re-run typed by a person continues the campaign"), n)
+                self.assertIn("--token after-<D>", n)
+                self.assertIn("`--wake`", text)
+        for rel in ("c/commands/time-loop.md", "rust/commands/time-loop.md"):
+            with self.subTest(rel=rel):
+                text = (TEMPLATES / rel).read_text()
+                self.assertRegex(text, r"(?m)^argument-hint: .*\[--wake\]")
+                self.assertIn("`/time-loop XXX N --wake`", text)
+                self.assertIn(norm("A wake never gives a budget"), norm(text))
+        for rel in ("c/skills/time-loop/SKILL.md", "rust/skills/time-loop/SKILL.md"):
+            with self.subTest(rel=rel):
+                text = (TEMPLATES / rel).read_text()
+                n = norm(text)
+                self.assertIn(norm("A heartbeat wake never gives a budget"), n)
+                self.assertRegex(text, r'prompt: "/time-loop XXX N --wake"')
+                self.assertIn("CronDelete", text)
+                if rel.startswith("rust/"):    # the C watchdog prompt is in harness-primitives.md
+                    self.assertIn(norm("(a heartbeat wake: --wake)"), n)
+                self.assertNotIn(norm("if the stored deadline has passed, it writes the report"), n)
+                self.assertNotIn(norm("If `now > deadline` → terminus (step 6). Else"), n)
+        prim = norm((TEMPLATES / "c/skills/time-loop/references/harness-primitives.md").read_text())
+        self.assertIn(norm("(a heartbeat wake: --wake)"), prim)
+        self.assertIn(norm("both prompts are `/time-loop XXX N --wake`"), prim)
+        cc = norm((TEMPLATES / "c/skills/time-loop/references/cc-cycle.md").read_text())
+        # The quarter-budget trigger is measured on the current budget, once per budget.
+        self.assertIn(norm("the start of the current budget, the last `continue=` line or else `start=`"), cc)
+        self.assertIn(norm("no `stage2-fired=` line after the last `deadline=` line"), cc)
+        self.assertIn(norm("It removes every heartbeat it armed"), cc)
+        for name in ("c", "rust"):
+            with self.subTest(readme=name):
+                self.assertIn(norm("Typed after the deadline, the same command continues the campaign"),
+                              norm((TEMPLATES / name / "README.md").read_text()))
+
     def _report_and_deadline(self, text, name):
         n = norm(text)
         self.assertIn("`XXX.md`", text, f"{name}: report file XXX.md not named")
