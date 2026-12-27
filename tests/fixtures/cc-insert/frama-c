@@ -157,7 +157,7 @@ if "-keep-temp-files" in args:
         for a in args:
             if a.startswith("-cpp-extra-args="):
                 words += shlex.split(a.split("=", 1)[1].replace(",", " "))
-        r = subprocess.run(["/usr/bin/gcc", "-E", "-C"] + words + [src], capture_output=True, text=True)
+        r = subprocess.run(["/usr/bin/gcc", "-E", "-C", "-I."] + words + [src], capture_output=True, text=True)
         if r.returncode != 0:
             print("[kernel] User Error: failed to run: gcc -E: " + r.stderr.strip().replace("\n", " ")[:200])
             sys.exit(1)

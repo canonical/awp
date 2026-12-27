@@ -6664,17 +6664,21 @@ class TestCcInsert(CcScripts):
         (root / "p-acsl/verdicts.tsv").write_text(self.VER + f"{unit}\tT1\tload\tVERIFIED\t1/1\t-\n")
         return root
 
-    PATCH_FILES = ("apply.sh", "0001-a.patch", "0002-b.patch", "cabs2cil-c23-auto/cabs2cil-c23-auto.patch",
-                   "wp-cbits-bound-lemmas/cbits.mlw.patch", "wp-cbits-bound-lemmas/Cbits.v.realization")
+    PATCH_FILES = ("apply.sh", "0001-a.patch", "0002-b.patch", "0019-populate-spec-warn-builtins.patch",
+                   "cabs2cil-c23-auto/cabs2cil-c23-auto.patch", "wp-cbits-bound-lemmas/cbits.mlw.patch",
+                   "wp-cbits-bound-lemmas/Cbits.v.realization")
 
-    def patch_set(self, root, stamp="right"):
+    def patch_set(self, root, stamp="right", drop=()):
         """A patch set frama-c-patches/ and the stamp of the stand-in
         frama-c's share directory: the project's digest, as
         bin/framac-identity.sh computes it (`right`), another (`other`), or
         none (`none`). Returns the digest."""
         for n in self.PATCH_FILES:
             (root / "frama-c-patches" / n).parent.mkdir(parents=True, exist_ok=True)
-            (root / "frama-c-patches" / n).write_text(f"{n}\n")
+            if n in drop:
+                (root / "frama-c-patches" / n).unlink(missing_ok=True)
+            else:
+                (root / "frama-c-patches" / n).write_text(f"{n}\n")
         digest = subprocess.run(
             ["bash", "-c", "cd frama-c-patches && export LC_ALL=C && sha256sum apply.sh 0*.patch "
              "cabs2cil-c23-auto/cabs2cil-c23-auto.patch wp-cbits-bound-lemmas/cbits.mlw.patch "
@@ -7370,7 +7374,9 @@ class TestCcInsert(CcScripts):
         g = self.gate(root, "p")
         self.assertEqual(g.returncode, 0, g.stderr)
         fc = root.resolve() / "fc/frama-c"
-        self.assertIn(f"INFO tools: frama-c={fc}:{hashlib.sha256(fc.read_bytes()).hexdigest()} gcc=", g.stdout)
+        # The stand-in lies under the project root: the INFO line says so.
+        self.assertIn(f"INFO tools: frama-c={fc}:{hashlib.sha256(fc.read_bytes()).hexdigest()} UNDER THE PROJECT "
+                      "ROOT gcc=", g.stdout)
 
     def test_record_mutations(self):
         """C-V18 fails a record without an option run sets, a cc-unit: line of

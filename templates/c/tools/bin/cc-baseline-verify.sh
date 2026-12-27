@@ -55,7 +55,8 @@
 # evidence log and its wrap logs <L>.wrap.<f>.log) has the rebuilt q-canon,
 # r-canon and insertions, and the rebuilt ins-c (the digest of the text
 # <log>.ins.c holds) and reads (the digest of the files Q's line markers
-# name, the record's cc-read: line) when the line has them. Without the
+# name, the record's cc-read: line) when the line has them; a record with
+# fc-patches= has reads= (one without it fails). Without the
 # context: `overlay: <n> insertion files NOT REBUILT (no preprocessing context)` and exit 1, unless --no-rebuild
 # (exit 0, the pass line says `<i> insertions unchecked`). The gate builds
 # nothing that Frama-C reads: bin/cc-insert.sh does.
@@ -369,12 +370,20 @@ def check_insertions(prefix, ov, rebuild):
                 if os.path.normpath(row.get("unit", "-")) != unit:
                     continue
                 for log in row_logs(row, ver):
+                    cu = {}
                     for line in open(log, encoding="utf-8", errors="replace"):
+                        if line.startswith("cc-unit: "):
+                            cu = record_fields(line)
                         if not line.startswith("i-overlay: "):
                             continue
                         rec = record_fields(line)
                         if rec.get("unit") != unit:
                             continue
+                        # A record written with the stamp is written with
+                        # reads= too: one without it is not run's.
+                        if "fc-patches" in cu and "reads" not in rec:
+                            err(f"catalogue {row['id']}: {log}: an i-overlay: line with no reads= in a record that "
+                                "has fc-patches=: the files the run read are not bound")
                         # ins-c: the digest of <log>.ins.c, which C-V14 and
                         # C-V15 read as the text of R; a record written before
                         # it existed has none, and the linter then reads that
@@ -482,7 +491,11 @@ def check_reports(ov):
             if n:
                 err(f"catalogue {row['id']}: {rep} counts {n} cached result{'' if n == 1 else 's'}: a banked run "
                     "proves every goal again")
-    return [f"INFO tools: frama-c={fc} gcc={gcc} ({n} record{'' if n == 1 else 's'})"
+    root = os.path.realpath(".")
+    def where(fc):
+        p = os.path.realpath(fc.rsplit(":", 1)[0]) if ":" in fc else ""
+        return " UNDER THE PROJECT ROOT" if p == root or p.startswith(root + "/") else ""
+    return [f"INFO tools: frama-c={fc}{where(fc)} gcc={gcc} ({n} record{'' if n == 1 else 's'})"
             for (fc, gcc), n in sorted(tools.items())]
 
 def check_patch(d, patch):

@@ -289,7 +289,11 @@ run` and by nothing else, in this order:
    file too), and the row's `-include` and `-imacros` files, each resolved
    while the view exists (every link followed, a file of the view named as
    the file of source_dir at its path, the machdep header Frama-C writes
-   in its TMPDIR left out);
+   in its TMPDIR left out; its sha256 is the `reads` of the `i-overlay:`
+   line). Run refuses a marker name that is not absolute (other than
+   `<built-in>`, `<command-line>`), one under `/proc`, `/dev` or `/sys`,
+   one that names no file, and an `#embed` in any file read (GCC writes no
+   marker for the file it opens);
 5. `frama-c-run: <JSON array>`: the argument vector it then executes,
    program first, as one JSON array of strings on one line. This line is
    the one record of a Frama-C call for every rule that reads one.
@@ -302,6 +306,13 @@ several records, each with its `cc-unit:` line; at most one of its calls
 runs WP (`run` with `-wp` refuses a log that already holds a WP record).
 After Frama-C's output, when it exits 0, `run` appends
 `cc-out: print-sha256=<hex>`, the sha256 of `<log>.print.c`.
+
+**Logs banked before `cc-read:` and `fc-patches=`.** Such a log has a
+C-V14 and a C-V15 line and the gate fails it: run the row again **into a
+new log, or remove the old one first** (run appends, every record of a
+log is read, and run refuses a second WP record in one log). Any later
+change of `frama-c-patches/` makes the gate fail every banked log until it
+is run again with the Frama-C rebuilt from the new set.
 
 **The outputs, verified.** `<log>.print.c` and `<log>.ins.c` are outputs of
 a run, not files of the overlay, only when: the log is a recipe log of a
@@ -557,7 +568,8 @@ contract that cites a `compiler` row. The warning is evidence only from
 a Frama-C of the project's patch set: a record whose `fc-patches` stamp
 is absent or is not the project's patch-set digest is a line (the gate
 fails it too), and C-V8 fails a `tool_identity` whose `+awp-patches-`
-digits are not that digest's first 12. The names are the data
+digits are not that digest's first 12; a patch set without a
+`0019-*.patch` is a line. The names are the data
 file `bin/cc-builtins.txt` (name, kind, the `file:line` of the 34.0
 sources): kinds `table`, `prefix` (every name that starts with
 `__builtin_` or `Frama_C_`) and `variadic` (the `va_*` builtins the

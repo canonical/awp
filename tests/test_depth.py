@@ -8379,6 +8379,100 @@ class TestCompilerTrust(tt.CcScripts):
                 self.assertRegex(r.stdout, r"(?m)^FAIL C-V8 toe\.json: tool_identity .* does not end with "
                                            r"\+awp-patches-" + digest[:12])
 
+    # --- review 5: the names of Q's markers, read fail-closed
+    def r5_run(self, name, inc, mk=None, extra=lambda root: ()):
+        """A project preprocessed by gcc -E -C -I. (as Frama-C does), with
+        the print of a first run in p-acsl/logs/T0.log.print.c; the unit
+        then starts with `inc(root, print)` and the run T1 is made.
+        Returns (root, the result of the run)."""
+        if not os.path.isfile("/usr/bin/gcc"):
+            self.skipTest("no /usr/bin/gcc: the line markers of a real preprocessor are needed")
+        root = self.lay(name, opts=None, ins=False)
+        (root / "fc/STANDIN_GCC").write_text("")
+        self.assertEqual(self.run_unit(root, *self.GOOD, log="p-acsl/logs/T0.log").returncode, 0)
+        pr = str(root.resolve() / "p-acsl/logs/T0.log.print.c")
+        if mk:
+            mk(root, pr)
+        (root / "src/load.c").write_text(inc(root, pr) + self.SRC)
+        r = self.ins(root, "run", "p", "load.c", "--log", "p-acsl/logs/T1.log", *extra(root), "--", *self.GOOD)
+        return root, r
+
+    def test_r5_marker_names_refused(self):
+        """A marker name that is relative (an include through -I. that `..`
+        leaves), under /proc or /dev, or that does not resolve to a file:
+        run refuses, and writes no record."""
+        cases = (
+            ("dash-i", lambda root, pr: "#include <" + "../" * 40 + pr[1:] + ">\n", "not an absolute path", ()),
+            ("proc-cwd", lambda root, pr: '#include "/proc/self/cwd/' + "../" * 40 + pr[1:] + '"\n',
+             "under /proc, /dev or /sys", ()),
+            ("proc-root", lambda root, pr: '#include "/proc/self/root' + pr + '"\n', "under /proc, /dev or /sys",
+             ()),
+            ("proc-cwd-work", lambda root, pr: '#include "/proc/self/cwd/../../../p-acsl/logs/T0.log.print.c"\n',
+             "under /proc, /dev or /sys", lambda root: ("--work", str(root / "w"))),
+            ("forged", lambda root, pr: '# 1 "/nonexistent-dir/x.h"\n', "does not resolve to a file here", ()),
+            ("link-to-proc", lambda root, pr: f'#include "{root.resolve()}/pl/root{pr}"\n',
+             "under /proc, /dev or /sys", ()),
+        )
+        for name, inc, why, extra in cases:
+            with self.subTest(name):
+                mk = (lambda root, pr: os.symlink("/proc/self", root / "pl")) if name == "link-to-proc" else None
+                root, r = self.r5_run("r5-" + name, inc, mk=mk, **({"extra": extra} if extra else {}))
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(why, r.stderr)
+                self.assertFalse((root / "p-acsl/logs/T1.log").exists())
+
+    def test_r5_non_ascii_name(self):
+        """A name with a byte above 127 is decoded as the file system's
+        bytes: the link is followed to the print."""
+        def mk(root, pr):
+            (root / "inc").mkdir()
+            os.symlink(pr, root / "inc/\u00e9.h")
+        root, r = self.r5_run("r5-nonascii", lambda root, pr: f'#include "{root.resolve()}/inc/\u00e9.h"\n', mk=mk)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str(root.resolve() / "p-acsl/logs/T0.log.print.c"), read)
+        r, lines = self.read_lines(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"], r.stdout)
+
+    def test_r5_embed_refused(self):
+        """GCC writes no line marker for the file an #embed opens: run
+        refuses an #embed in any file the preprocessor read, a digraph or a
+        comment between `#` and the name included."""
+        for name, text in (("plain", '#embed "{pr}"'), ("digraph", '%:embed "{pr}"'),
+                           ("comment", '# /* x */ embed "{pr}"')):
+            with self.subTest(name):
+                root, r = self.r5_run("r5-embed-" + name, lambda root, pr, t=text: (
+                    "static const char em[] = {\n" + t.format(pr=pr) + "\n};\n"))
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("holds an #embed", r.stderr)
+
+    def test_r5_cc_read_bound(self):
+        """The cc-read: line is bound to the reads= digest of its i-overlay:
+        line (lint); the gate fails an i-overlay: line without reads= in a
+        record that has the stamp."""
+        root = self.lay("r5-bound")
+        p = root / "p-acsl/logs/T1.log"
+        text = p.read_text()
+        self.assertEqual(self.lint(root)[1], [])
+        p.write_text(re.sub(r"(?m)^cc-read: .*$", 'cc-read: ["/nowhere/x.h"]', text))
+        r, lines = self.lint(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines if "is not the list the run wrote" in l}),
+                         ["C-V14", "C-V15"], r.stdout)
+        p.write_text(re.sub(r" reads=[0-9a-f]+", "", text))
+        g = self.run_script(root / "bin/cc-baseline-verify.sh", "p", cwd=root, env=self.env(root))
+        self.assertEqual(g.returncode, 1)
+        self.assertIn("an i-overlay: line with no reads=", g.stderr)
+
+    def test_r5_patch_0019_in_the_set(self):
+        """Rule 5: the project's patch set holds a 0019-*.patch."""
+        root = self.lay("r5-no0019", opts=None)
+        self.patch_set(root, "right", drop=("0019-populate-spec-warn-builtins.patch",))
+        self.assertEqual(self.run_unit(root, *self.GOOD).returncode, 0)
+        r, lines = self.lint(root)
+        self.assertEqual([l.split()[1] for l in lines if "holds no 0019-*.patch" in l], ["C-V15"], r.stdout)
+        self.assertFalse(any("the record's Frama-C was built from" in l for l in lines), r.stdout)
+
     def test_r1_stub_from(self):
         """Rule 4: an assigns of a stub contract has its \\from."""
         decl = "extern int *ext_get(int);\n\n"

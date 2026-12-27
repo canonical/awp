@@ -1442,3 +1442,10 @@ per function) and C-V16; `compiler-level-trust.md` §3.1, §3.2;
   the installed Frama-C, which the gate compares with the project's
   patch-set digest. A force-included file whose name ends in `.print.c`
   or `.ins.c` is refused.
+- **Compiler-level-trust review 5 (2026-12-27).** A marker name of Q is
+  read as file-system bytes; run refuses a relative name other than
+  `<built-in>` and `<command-line>`, a name under `/proc`, `/dev` or
+  `/sys`, a name that names no file, and an `#embed` in a file read. The
+  gate fails an `i-overlay:` line without `reads=` in a record with
+  `fc-patches=`, and its INFO line marks a `frama-c` under the project
+  root. Logs banked before review 4 are run again into a new log.

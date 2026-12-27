@@ -6568,7 +6568,7 @@ class CompilerTrust:
                 self.c14.append(msg)
                 self.c15.append(msg)
                 continue
-            for n, (_, _, _, raw) in enumerate(recs, start=1):
+            for n, (_, ovl, _, raw) in enumerate(recs, start=1):
                 at = f"catalogue {r['id']}: {log}: record {n}"
                 try:
                     argv = json.loads(raw)
@@ -6587,7 +6587,7 @@ class CompilerTrust:
                            "the analysis may not read what a run printed")
                     self.c14.append(msg)
                     self.c15.append(msg)
-                self.check_read(at, extra[n - 1][1] if n - 1 < len(extra) else None)
+                self.check_read(at, extra[n - 1][1] if n - 1 < len(extra) else None, ovl)
                 self.check_stamp(at, cu)
                 for p in ct_record_problems(argv, True, False):
                     self.c14.append(f"{at}: {p}")
@@ -6635,16 +6635,25 @@ class CompilerTrust:
                 pass
         return False
 
-    def check_read(self, at, reads):
+    def check_read(self, at, reads, ovl=()):
         """The Q-marker rule: every file the preprocessor read for the
-        record (its `cc-read:` line, which the gate rebuilds for a unit with
-        an insertion file) is not an output of a run."""
+        record (its `cc-read:` line, bound to the `reads=` digest of its
+        `i-overlay:` line, which the gate rebuilds, for a unit with an
+        insertion file) is not an output of a run."""
         if reads is None:
             msg = (f"{at}: no cc-read: line (the files Q's line markers name): what the preprocessor read cannot "
-                   "be checked; run it again with bin/cc-insert.sh run")
+                   "be checked; run it again with bin/cc-insert.sh run into a new log (or remove this one first: "
+                   "run appends, and every record of a log is read)")
             self.c14.append(msg)
             self.c15.append(msg)
             return
+        bound = [o["reads"] for o in ovl if "reads" in o]
+        got = hashlib.sha256(json.dumps(reads).encode("utf-8", "surrogateescape")).hexdigest()
+        if bound and bound[-1] != got:
+            msg = (f"{at}: the cc-read: line has the digest {got[:12]}, not the reads={bound[-1][:12]} of its "
+                   "i-overlay: line: it is not the list the run wrote")
+            self.c14.append(msg)
+            self.c15.append(msg)
         for p in reads:
             real = os.path.realpath(p)
             if self.is_output(real):
@@ -6660,6 +6669,14 @@ class CompilerTrust:
         computes)."""
         if self._digest is False:
             self._digest = patch_set_digest()
+            try:
+                self._has0019 = any(n.startswith("0019-") and n.endswith(".patch")
+                                    for n in os.listdir("frama-c-patches"))
+            except OSError:
+                self._has0019 = False
+            if self._digest is not None and not self._has0019:
+                self.c15.append("frama-c-patches/ holds no 0019-*.patch: the patch set is the project's, but rule 5 "
+                                "reads the annot:missing-spec warning that patch 0019 adds")
         got = (cu or {}).get("fc-patches", "-")
         if self._digest is None:
             self.c15.append(f"{at}: the patch-set digest of frama-c-patches/ cannot be computed (a file of "

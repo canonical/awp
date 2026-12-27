@@ -163,6 +163,13 @@ under that version.
   directive scan is a warning. The record holds the installed Frama-C's
   patch stamp (`fc-patches=`), which C-V15 and the gate compare with the
   project's patch-set digest; C-V8 compares the digits of `tool_identity`.
+  Run refuses a marker name that is relative, under `/proc`, `/dev` or
+  `/sys`, or names no file, and an `#embed` in a file read. **Every log
+  banked before this change** has no `cc-read:` line and no stamp: C-V14
+  and C-V15 give it a line and the gate fails it, so run it again into a
+  new log (or remove the old one first); any later change of
+  `frama-c-patches/` makes the gate fail every banked log until it is run
+  again with the rebuilt Frama-C.
   SDK checks `patch-0017-*` and the message fixtures of
   `sdks/frama-c-sdk/tests/cases/patches/p0017msg/`.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the

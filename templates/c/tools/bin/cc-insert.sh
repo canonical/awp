@@ -930,33 +930,109 @@ def obtain_q(P, fc, row, view, unit, work, strict=True):
     return read_latin1(os.path.join(tmp, got[0]))
 
 
+Q_PSEUDO = ("/proc", "/dev", "/sys")
+
+
+def q_marker_name(raw):
+    """The file name of a line marker, as bytes decoded for the file system:
+    Q is read as Latin-1, one character a byte, and GCC writes `\\`, `\"`
+    and an octal escape for the bytes it quotes."""
+    b = raw.encode("latin-1")
+    b = re.sub(rb"\\([0-7]{1,3}|.)", lambda m: bytes([int(m.group(1), 8) & 0xFF]) if m.group(1)[:1] in b"01234567"
+               else m.group(1), b)
+    return os.fsdecode(b)
+
+
+def q_pseudo(path):
+    """Whether a name reaches /proc, /dev or /sys: as written, or once any
+    leading part of it is resolved (a link to /proc/self is followed
+    here in another process than GCC's)."""
+    def under(p):
+        return any(p == d or p.startswith(d + "/") for d in Q_PSEUDO)
+    if under(path) or under(os.path.normpath(path)):
+        return True
+    parts = path.split("/")
+    for k in range(2, len(parts) + 1):
+        if under(os.path.realpath("/".join(parts[:k]) or "/")):
+            return True
+    return False
+
+
 def q_reads(P, Q, view, forced, work):
     """The files the preprocessor read, as Q's line markers name them (gcc
     names every file it opens there, an -imacros file and the files it
-    includes too: their tokens are dropped, their markers kept), and the
-    force-included files of the row (`forced`, as the run's argument vector
-    names them): each resolved while the view exists, every link followed,
-    a file of the view given as the file of source_dir at its path. Sorted,
-    unique. `<built-in>` and `<command-line>` name no file; a relative name
-    would be one of the run's working directory, empty and removed after
-    the call. A file under the work root outside the view is one Frama-C
+    includes too: their tokens are dropped, their markers kept; `#embed`
+    writes none, and run refuses it, embed_lines), and the force-included
+    files of the row (`forced`, as the run's argument vector names them):
+    each resolved while the view exists, every link followed, a file of the
+    view given as the file of source_dir at its path. Sorted, unique.
+    Fail closed: `<built-in>` and `<command-line>` name no file, and any
+    other name that is not absolute is refused (GCC builds the name from
+    the directory it found the file in: `-I.` of Frama-C, the empty working
+    directory of the call, gives `./…`, which `..` can leave); a name under
+    /proc, /dev or /sys, before or after resolution, is refused (it means
+    another thing in GCC's process than here); a name that does not exist
+    once resolved is refused (the preprocessor opened it, so it was read
+    wrongly). A file under the work root outside the view is one Frama-C
     wrote for the call (the machdep headers `__fc_machdep*.dir/` of its
     TMPDIR, a new name each call): left out, so the gate's rebuild gives
     the same list."""
     rview = os.path.realpath(view)
     rwork = os.path.realpath(work)
     out = set()
-    for raw in [m.group(2)[1:-1] for m in CK_MARKER.finditer(Q)] + list(forced):
-        name = re.sub(r"\\(.)", r"\1", raw)
-        if not os.path.isabs(name):
+    names = [q_marker_name(m.group(2)[1:-1]) for m in CK_MARKER.finditer(Q)] + list(forced)
+    seen = set()
+    for name in names:
+        if name in seen:
             continue
+        if name in ("<built-in>", "<command-line>"):
+            continue
+        if not os.path.isabs(name):
+            raise Refused(f"a line marker of Q names {name[:200]!r}, not an absolute path: what the preprocessor "
+                          "read cannot be named (an include through -I. of the empty working directory, or a "
+                          "relative -I)")
         real = os.path.realpath(name)
+        if q_pseudo(name):
+            raise Refused(f"the preprocessor read {name[:200]}, under /proc, /dev or /sys: that name means "
+                          "another file in its process than here")
+        if not os.path.exists(real):
+            raise Refused(f"the preprocessor read {name[:200]}, which does not resolve to a file here "
+                          f"({real[:200]}): what it read cannot be named")
         if real == rview or real.startswith(rview + "/"):
             real = os.path.join(P.src, os.path.relpath(real, rview))
         elif real.startswith(rwork + "/"):
+            seen.add(name)
             continue
+        seen.add(name)
         out.add(real)
     return sorted(out)
+
+
+EMBED = re.compile(r"(?m)^[ \t\f\v]*#[ \t\f\v]*embed\b")
+
+
+def embed_lines(paths):
+    """[(path, line)] of the `#embed` directives of the files read: GCC
+    writes no line marker for the file an `#embed` opens, so a banked run
+    refuses it. Trigraphs and the digraph `%:` read as `#`, line splices
+    joined, comments removed (a rough cut that may refuse more, never
+    less)."""
+    out = []
+    for p in paths:
+        try:
+            with open(p, "rb") as f:
+                t = f.read().decode("latin-1")
+        except OSError:
+            continue
+        if "embed" not in t:
+            continue
+        t = t.replace("??=", "#").replace("??/\n", "").replace("\\\n", "").replace("%:", "#")
+        t = re.sub(r"/\*.*?\*/", " ", t, flags=re.S)
+        t = re.sub(r"//[^\n]*", "", t)
+        m = EMBED.search(t)
+        if m:
+            out.append((p, m.start()))
+    return out
 
 
 def reads_digest(reads):
@@ -1623,6 +1699,10 @@ def cmd_run(P, args):
             # markers only (the files the preprocessor read).
             Q = obtain_q(P, fc, row, view, unit, work, strict=False)
         reads = q_reads(P, Q, view, row_forced(row, view, P.root), work)
+        emb = embed_lines([os.path.join(view, os.path.relpath(x, P.src)) if inside(x, P.src) else x for x in reads])
+        if emb:
+            raise Refused(f"{emb[0][0]} holds an #embed: GCC names no file an #embed opens in its line markers, so "
+                          "what the run read could not be checked; a banked run refuses it")
         loads = row["loads"] + loads
         gcc = resolve_gcc(fc)
         lines = [f"cc-unit: unit={unit} root={P.root} view={view} src-sha256={src_sha} "

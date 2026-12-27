@@ -372,7 +372,14 @@ Any other file of those names is read as a file of the overlay, and the
 text of an insertion is then not read (a C-V14 line). A verified output is
 not read as text, so nothing may reach it, and the preprocessor says what
 it read: Q, the one `.pp` of a parse-only run (`preprocessed-overlay.md`
-§3.2), carries a line marker naming every file the preprocessor opened.
+§3.2), carries a line marker naming every file the preprocessor opened
+for its text, by the name GCC built for it (from the directory it found the
+file in: through Frama-C's `-I.`, the empty working directory of the call,
+a name `./…`). `#embed` is the exception: GCC 15 writes no marker for the
+file it opens, and what it gives is a list of integers, so no clause comes
+from it; `run` refuses an `#embed` in any file the preprocessor read
+(trigraphs, `%:` and comments read; a rough reading that may refuse more).
+`__has_include` opens nothing that reaches the text.
 `bin/cc-insert.sh run` builds Q for every banked run (for a unit without an
 insertion file too, for its markers only) and writes, before the
 `frama-c-run:` line, a `cc-read:` line: the JSON array of the files Q's
@@ -382,13 +389,30 @@ named as the file of source_dir at its path; a file Frama-C writes for the
 call under the work root, its machdep header in a new directory of TMPDIR,
 left out so the list rebuilds); for a unit with an insertion
 file the `i-overlay:` line holds its digest `reads=`, which the gate
-rebuilds with Q. GCC names an `-imacros` file and the files it includes in
+rebuilds with Q, and the linter checks that the `cc-read:` line has that
+digest (a line of both rules otherwise); the gate fails an `i-overlay:`
+line without `reads=` in a record that has the stamp. A marker name is
+read as the bytes of the file system (Q is Latin-1, a byte a character;
+GCC's escapes undone), and `run` refuses, failing closed: a name that is
+not absolute other than `<built-in>` and `<command-line>` (a real Q has
+none: the unit, the machdep header and the libc headers are named by
+absolute paths); a name under `/proc`, `/dev` or `/sys`, as written,
+lexically normalised, or once any leading part of it is resolved (such a
+name means another file in GCC's process than in `run`'s); a name that
+does not resolve to an existing file (the preprocessor opened it, so it
+was read wrongly). GCC names an `-imacros` file and the files it includes in
 the markers too (their tokens are dropped, the markers stay: checked with
 GCC 15), and the path check below covers the value itself. Each path of
 `cc-read:`, resolved again, that is a verified output (by its path, or the
 same file under another name), or any file whose name ends in `.print.c` or
 `.ins.c` under `logs/` or a directory of recipe logs, is a line of both
-rules, and a record without a `cc-read:` line is one too (run it again).
+rules, and a record without a `cc-read:` line is one too: every log
+banked before this rule has none, and no `fc-patches=` stamp, so C-V14 and
+C-V15 give it a line and the gate fails it; it is run again **into a new
+log, or after the old one is removed** (run appends, the rules read every
+record of a log, and run refuses a second WP record in one log). Any later
+change of `frama-c-patches/` makes the gate fail every banked log until it
+is run again with the rebuilt Frama-C.
 This holds however the include was spelt: a digraph `%:include`, a
 trigraph `??=include`, a form feed or vertical tab before or after the
 `#`, a computed name, a link of source_dir or of an include directory. (A
@@ -540,7 +564,10 @@ number of uses.
    patches): a record with no stamp, or another, is a line. C-V8 fails a
    `tool_identity` that does not end with `+awp-patches-` and the first 12
    digits of that digest, and the gate fails a record whose stamp is not
-   the digest. The names are a list shipped as data,
+   the digest. Rule 5 also gives a line when `frama-c-patches/` holds no
+`0019-*.patch` (the digest says the set is the project's, not that patch
+0019 is in it), and the gate's INFO line of the tools marks a `frama-c`
+under the project root. The names are a list shipped as data,
    `bin/cc-builtins.txt`, derived from the 34.0 sources with the patch
    set, each line with the `file:line` it comes from. Its kinds: `table`
    (the builtin tables and the special builtins of `cil_builtins.ml`),
@@ -992,6 +1019,15 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
     `tool_identity` with other digits: `C-V8`. `void h(void) NOTHROW;`
     before `typedef struct { int a; } o;`: `o` is not a global; before
     `unsigned long o;`: it is.
+22. The names of Q's markers (implementation review 5), with
+    `gcc -E -C -I.`: an include through `-I.` with `..`, through
+    `/proc/self/cwd`, `/proc/self/root`, a link to `/proc/self`, and a
+    forged marker naming no file: `run` refuses, no record; a name with a
+    byte above 127 through a link to the print: the print in `cc-read:`,
+    `C-V14` and `C-V15`; `#embed`, `%:embed`, `# /* */ embed`: refused. A
+    `cc-read:` line edited after the run: both rules; an `i-overlay:` line
+    without `reads=`: the gate fails. A patch set without `0019-*.patch`:
+    `C-V15`.
 
 
 ## 7. Open questions
@@ -1144,3 +1180,13 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
   attested patch 0019 are corrected. The memory floor ends a declaration
   at its `;` after a word that follows a parameter list, unless K&R
   parameter declarations run on to a `{`.
+- Implementation review 5 (2026-12-27). §3.3: a marker name is read as
+  the file system's bytes, and `run` refuses a relative name (an include
+  through `-I.` that `..` leaves), a name under `/proc`, `/dev` or `/sys`
+  (before or after resolving any part of it) and one that does not
+  resolve; `#embed` writes no marker and is refused in any file read. The
+  `cc-read:` line is bound to `reads=` (lint), and the gate fails a
+  stamped record without `reads=`. The text says that every earlier log is
+  run again into a new log, and that a later change of the patch set fails
+  every banked log at the gate. Rule 5 asks for a `0019-*.patch` in the
+  set; the gate's INFO line marks a `frama-c` under the project root.
