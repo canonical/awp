@@ -10895,7 +10895,7 @@ class TestConfigurationPrint(tt.CcScripts):
                  "  t->is_open = 0;\n  return;\n}\n")
         src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; int (*f)(struct toy *); };\n"
                                "typedef unsigned int toy_u32;\nint (*toy_fp)(struct toy *);\nint (*toy_ops[1])(struct toy *);\n"
-                               "int tmp;\n") + close
+                               "int tmp;\n") + close + "void toy_harmless(struct toy *t)\n{\n  return;\n}\n"
         for name, stmt, wide in (
                 ("null", "  if (t == (struct toy *)((void *)0)) return -1;\n", None),
                 ("unsigned", "  t->is_open = (int)((unsigned int)t->is_open + 0U);\n", None),
@@ -10907,7 +10907,9 @@ class TestConfigurationPrint(tt.CcScripts):
                 ("printed-null", "  if (t == (struct toy *)0) return -1;\n", None),
                 ("printed-typedef", "  t->is_open = (int)((toy_u32)(t->is_open + 1));\n", None),
                 ("printed-array", "  tmp = (*(toy_ops[0]))(t);\n", "a call through a pointer: `tmp = (*(toy_ops[0]))(t)`"),
-                ("printed-member", "  tmp = (*(t->f))(t);\n", "a call through a pointer: `tmp = (*(t->f))(t)`")):
+                ("printed-member", "  tmp = (*(t->f))(t);\n", "a call through a pointer: `tmp = (*(t->f))(t)`"),
+                # Review 3, finding 4: a typedef name a local shadows, after `*`, is no cast.
+                ("star-typedef", "  tmp = (*toy_u32)(t);\n", "a call through a pointer: `tmp = (*toy_u32)(t)`")):
             with self.subTest(name):
                 root = self.body(f"cc-{name}", stmt, src=src)
                 self.accept(root, cell=False)
@@ -10920,14 +10922,28 @@ class TestConfigurationPrint(tt.CcScripts):
                     self.assertTrue(info and wide in info[0], info)
                     self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "cites K1" in l
                                         for l in got), got)
-        # A `calls` annotation lists the targets: the reach follows them.
+        # A `calls` annotation lists the targets: the reach follows them, and
+        # the annotation is proved (WP's call_point goal; review 3, finding
+        # 1): no C-V19 line, in a body that reads the switch. A `calls` that
+        # names a function other than the real target (toy_harmless while
+        # toy_fp points to toy_close) passes the lint: WP leaves its
+        # call_point goal unproved, the lint does not see it.
         for name, stmt in (("calls", "  /*@ calls toy_open; */\n  t->is_open = (*toy_fp)(t);\n"),
                            ("calls-printed", "  /*@ calls toy_open; */\n  { /* sequence */\n    tmp = (*toy_fp)(t);\n"
-                                             "    t->is_open = tmp;\n  }\n")):
+                                             "    t->is_open = tmp;\n  }\n"),
+                           ("calls-wrong-target", "  /*@ calls toy_harmless; */\n  tmp = (*toy_fp)(t);\n")):
             with self.subTest(name):
                 root = self.body(f"cc-{name}", stmt, src=src)
                 self.accept(root, cell=False)
                 self.assertEqual([l for l in self.lines(root, "INFO") if self.WIDE in l], [])
+                self.assertEqual(self.lines(root), [])
+        # Review 3, finding 5: two `calls` annotations on one statement: the
+        # union of their lists (toy_close holds the cited admit).
+        root = self.body("cc-calls-two", "  /*@ calls toy_close; */\n  /*@ calls toy_harmless; */\n"
+                         "  tmp = (*toy_fp)(t);\n", src=src)
+        self.accept(root, cell=False)
+        self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "cites K1" in l
+                            for l in self.lines(root)))
         # The annotation covers its statement only.
         root = self.body("cc-calls-next", "  /*@ calls toy_open; */\n  { tmp = 0; }\n  tmp = (*toy_fp)(t);\n", src=src)
         self.accept(root, cell=False)
@@ -10940,22 +10956,67 @@ class TestConfigurationPrint(tt.CcScripts):
         for name, extra, call in (
                 ("assumed", "/*@ ensures \\false; */\nvoid never(void);\n", "  if (allow_reopen) never();\n"),
                 ("admit", "void helper(void)\n{\n  /*@ admit \\false; */ ;\n  return;\n}\n",
+                 "  if (allow_reopen) helper();\n"),
+                # Review 3, finding 3: other constant-false forms, a ghost loop.
+                ("one-eq-zero", "/*@ ensures 1 == 0; */\nvoid never(void);\n", "  if (allow_reopen) never();\n"),
+                ("zero", "/*@ ensures 0; */\nvoid never(void);\n", "  if (allow_reopen) never();\n"),
+                ("predicate", "/*@ predicate toy_no = \\false; */\n/*@ ensures toy_no; */\nvoid never(void);\n",
+                 "  if (allow_reopen) never();\n"),
+                ("ghost-loop", "void helper(void)\n{\n  /*@ ghost while (1) ; */\n  return;\n}\n",
                  "  if (allow_reopen) helper();\n")):
             with self.subTest(name):
                 got = self.lines(self.body(f"oc-{name}", call, extra=extra), "WARN")
                 self.assertTrue(any("toy_open reads a runtime object of the register and calls" in l and
                                     "Gate Φ check 3" in l for l in got), got)
+        got = self.lines(self.body("oc-not", "  if (allow_reopen) never();\n",
+                                   extra="/*@ ensures 1 == 1; */\nvoid never(void);\n"), "WARN")
+        self.assertFalse(any("calls never" in l for l in got), got)
+
+    BEH = ("/*@ requires \\valid(t);\n    assigns t->is_open;\n    behavior off:\n      assumes allow_reopen == 0;\n"
+           "      ensures \\result == 0 || \\result == -1;\n    behavior on:\n      assumes allow_reopen != 0;\n"
+           "      ensures \\result == 0 || \\result == -1;\n    complete behaviors;\n    disjoint behaviors; */\n")
+
+    def selected(self, name, opts, src=None):
+        root = self.lay(name, src=src, run=False)
+        r = self.run_unit(root, "-wp", "-wp-rte", *opts, unit="toy.c")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return self.lines(root)
 
     def test_selected_goals(self):
-        """Review 2, finding 10: a run that selects goals proves no clause:
-        an `ensures` on the switch restricts."""
-        root = self.restrict("sg", "ensures allow_reopen == 0;")
-        self.assertEqual(self.lines(root), [])
-        root = self.restrict("sg2", "ensures allow_reopen == 0;", run=False)
-        r = self.run_unit(root, "-wp", "-wp-rte", "-wp-fct=toy_open", unit="toy.c")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        got = self.lines(root)
-        self.assertTrue(any("(the run selects goals, -wp-fct: no clause of it is proved)" in l for l in got), got)
+        """Review 3, finding 2: under a goal selection the functions, the
+        behaviours and the properties it selects keep the positive lists;
+        a clause whose goal it leaves out restricts, and the line names the
+        exit (a run that generates the goal)."""
+        beh = self.SRC.replace(self.CONTRACT, self.BEH)
+        asrt = self.SRC.replace("  t->is_open = 1;\n", "  /*@ assert \\true; */\n  t->is_open = 1;\n")
+        for name, opts, src in (("fixture", ["-wp-fct=toy_open"], None),
+                                ("behaviours", ["-wp-fct=toy_open"], beh),
+                                ("assert", ["-wp-fct=toy_open"], asrt),
+                                ("bhv-all", ["-wp-bhv=default,off,on"], beh),
+                                ("prop-all", ["-wp-prop=@ensures,@assigns,@complete_behaviors,"
+                                              "@disjoint_behaviors"], beh)):
+            with self.subTest(name):
+                self.assertEqual(self.selected(f"sg-{name}", opts, src), [])
+        exit_ = "the exit is a run that generates that goal, never a configuration row"
+        for name, opts, src, msg in (
+                ("skip", ["-wp-skip-fct=toy_open"], None,
+                 "the assumed contract of toy_open (the run selects goals with -wp-skip-fct=toy_open, which leaves "
+                 "toy_open out"),
+                ("other-fct", ["-wp-fct=toy_other"], asrt, "an annotation in the body of toy_open (the run selects "
+                 "goals with -wp-fct=toy_other, which leaves toy_open out"),
+                ("bhv", ["-wp-bhv=off"], beh, "which leaves a goal of it out"),
+                ("prop", ["-wp-prop=-@ensures"], None, "which leaves a goal of it out")):
+            with self.subTest(name):
+                got = self.selected(f"sg-{name}", opts, src)
+                self.assertTrue(any(msg in l and exit_ in l for l in got), got)
+
+    def test_terminates_false(self):
+        """Review 3, finding 6: `terminates` other than `\\true` in a proved
+        contract names the runtime objects of the body."""
+        got = self.lines(self.restrict("tf", "terminates \\false;"))
+        self.assertTrue(any("the contract of toy_open restricts a runtime object (`terminates` on allow_reopen"
+                            in l for l in got), got)
+        self.assertEqual(self.lines(self.restrict("tt", "terminates \\true;")), [])
 
     def test_unnamed(self):
         """Review 2, finding 6: a contract whose declarator cannot be named

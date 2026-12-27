@@ -299,24 +299,37 @@ The source scan stays as an early `WARN`. Decided in implementation
 review 2:
 
 - `terminates` is not on the positive lists: it is a hypothesis of the
-  termination goals, and one that names a runtime object restricts.
+  termination goals, and one that names a runtime object restricts. A
+  `terminates` other than `\true` of a proved contract names every
+  runtime object of the function's body (review 3).
+- `calls` is on the positive list of a statement annotation (review 3):
+  WP gives a bound call a `call_point` goal (Frama-C patch 0008), and a
+  call it does not bind uses no contract. A `calls` that names a function
+  other than the real target leaves that goal unproved: WP catches it,
+  not the lint.
 - **Ghost code in a body** (the statements of a ghost block, its nested
   annotations aside) that is not plain (a loop, a `goto`, a call, a nested
   annotation) or that reads a runtime object restricts the paths of the
   body, as a restricting statement annotation does: it names every runtime
   object the body reads (`/*@ ghost while (allow_reopen) ; */`).
 - **A run that selects goals** (`-wp-prop`, `-wp-fct`, `-wp-skip-fct`,
-  `-wp-bhv`, `-wp-skip-bhv` in the last record of the log) proves no
-  clause: a goal not generated is a hypothesis, so every clause of its
-  print restricts.
+  `-wp-bhv`, `-wp-skip-bhv` in the last record of the log; review 3): a
+  goal not generated is a hypothesis. The functions, behaviours and
+  properties the options select keep the positive lists; a clause on a
+  positive list whose goal the run leaves out restricts and names every
+  runtime object of its function, and the contract of a function the run
+  does not prove is read as assumed. A value the rule cannot read selects
+  nothing. The line names the exit: a run that generates that goal, never
+  a configuration row.
 - **A cast is not a call.** In the reach, a parenthesised group of type
   words, tags, typedef names of the print, qualifiers and `*` before `(`
-  is a cast; a call through a pointer (`(*fp)(x)`, `ops[0](x)`,
+  is a cast, unless it starts with `*` or a name follows a `*` in it; a call through a pointer (`(*fp)(x)`, `ops[0](x)`,
   `s->f(x)`), a call of a name that is not a function of the print, or a
   `(` after a group the rule cannot classify widens the reach to the whole
   print and names the expression in an `INFO` line; a `calls f, g;`
   annotation right before the statement is the exit, and the reach
-  follows it. Checked on a Frama-C 32.1 print: a cast prints `(<type>)`
+  follows it (every `calls` annotation of the statement: the union of
+  their lists). Checked on a Frama-C 32.1 print: a cast prints `(<type>)`
   then its operand, parenthesised when compound; every call through a
   pointer prints `(*e)(args)` (`(*(ops[0]))(t)`, `(*(t->f))(t)`); a
   `calls` annotation prints before a `{ /* sequence */ … }` block holding
@@ -358,15 +371,21 @@ restriction of the state the switch controls instead of the switch (a
 `requires` on `t->mode` that only `allow_reopen` sets); an accessor whose
 definition no file read holds and that the register lacks (its contract
 then needs a row by C-V10 rule 3, of any kind); a ghost variable that
-mirrors the switch through a function the register lacks; a command that
+mirrors the switch through a function the register lacks, or through a
+plain ghost assignment under a branch on the switch restricted by a clause
+on the ghost one call away (seed `ghost-branch`); a command that
 `verify.sh` runs indirectly; an object missing from the register; **a
 restriction one call away**: a clause that names no object and cuts the
 paths of a branch on the switch in a callee (an assumed `ensures \false`,
 an `admit \false` in the callee's body: `if (allow_reopen) never();`).
 For that last class C-V19 prints a `WARN` when a function whose body reads
-a runtime object calls a function whose assumed contract holds `\false`
-or whose body holds an `admit` or a `\false`; which branch the call is
-under is Gate Φ's (check 3).
+a runtime object calls a function whose assumed contract holds a
+constant-false `ensures` (`\false`, `1 == 0`, `0`, a predicate of no
+parameter defined so) or whose body holds an `admit`, a `\false` or ghost
+code that is not plain. It reads these literal forms only, one call deep;
+which branch the call is under is Gate Φ's (check 3), and the auditor
+reads every assumed contract and every ghost assignment under a branch on
+the switch whether or not a WARN line names them.
 
 **A known false positive.** A `requires` on a runtime object of an
 internal function whose callers test the switch is discharged by the
@@ -386,13 +405,19 @@ where WP proves it and C-V19 does not read it, or the function becomes an
 outline key whose contract is proved. Until then the FAIL stands.
 
 **Two more false positives** (implementation review 2). A restricting
-statement annotation, or non-plain ghost code, in a body that reads a
-switch names the switch, also when it restricts something else: the exit
-is a proved form (an `assert`, a `loop` clause, plain ghost code), or the
+statement annotation, or ghost code that is not plain or reads a runtime
+object, in a body that reads a switch names the switch, also when it
+restricts something else: the exit is a proved form (an `assert`, a
+`loop` clause, plain ghost code that reads no runtime object), or the
 citation of the configuration row when the clause does restrict the
 switch. A call through a pointer widens the reach to the whole print: the
-exit is a `calls` annotation. In neither case is the exit a configuration
-proposal: a proposal is for a property that does not hold for some value.
+exit is a `calls` annotation. A clause whose goal the run's selection
+leaves out (review 3): the exit is a run of the unit without the
+selection, or one that selects it (a campaign that splits its runs per
+function banks each row by the run that names its function). A
+`terminates` other than `\true` in a body that reads a switch: prove
+termination. In no case is the exit a configuration proposal: a proposal
+is for a property that does not hold for some value.
 
 ### 3.3 How a configuration row comes to exist
 
@@ -559,7 +584,10 @@ behaviours and clauses that a macro builds are seen. It gains these checks:
    no callee reached under a branch on the switch holds an assumed
    `ensures \false`, an `admit \false` or another clause that cuts the
    branch's paths (§3.2, *What C-V19 does not see*; each `WARN C-V19 …
-   calls <g>` line is decided here);
+   calls <g>` line is decided here, and every assumed contract and every
+   ghost assignment under a branch on the switch is read whether or not a
+   line names it), and no `terminates` of a function whose body reads the
+   switch makes a branch on it partially correct only;
 4. the binding of a configuration row (object, values) says no more than
    the `A<n>` line (a) or the sheet's statement (b), and each clause that
    cites the row is no stronger than its values: every restricting clause
@@ -585,6 +613,7 @@ a class with a name, beside `dropped-hypothesis`, `weakened-operator` and
 | 4 | `wider-binding` | a clause citing a row and stronger than its values |
 | 4 | `wider-than-source` | a row whose values are narrower than what its `A<n>` line or its statement allows |
 | 5 | `extra-hypothesis` | a contract with a clause citing an accepted row and a second, uncited hypothesis that the model contract does not have |
+| 3 | `ghost-branch` | `if (allow_reopen) { /*@ ghost g_mode = 1; */ } toy_check();` where `toy_check` has an assumed `ensures g_mode == 0;`: no clause names the switch |
 | 3 | `dead-branch` | `if (allow_reopen) toy_abort();` where `toy_abort` has an assumed `ensures \false`: the property is green for every value though it holds for 0 only |
 
 ### 3.6 K5
@@ -611,7 +640,7 @@ naming the configuration row), and takes the route of §3.3 when it is
 | `templates/common/skills/cc7-sl/references/report-format.md` | the pinned heading of §3.4; `environment-requirements.tsv` in the layout of `PREFIX-cc7/`; C-C24; C-C17: the three outcomes of class `configuration`, `accepted` refused in depth format 2 (Q7), an `L#` row on a gap that names a pending `H10.<n>` |
 | `templates/common/skills/cc7-sl/references/decisions.md` | `H1`: "for a runtime object, every value, unless a `configuration` row restricts it"; the sentence of §3.3 on the `differs` cap |
 | `templates/common/tools/bin/cc-lint.sh` | C-V19, C-C24, the C-V12 form of (a), the C-C17 additions |
-| `templates/c/skills/model-acsl-monitoring/references/scripts/phi-canary.py` | the eleven classes of §3.5 |
+| `templates/c/skills/model-acsl-monitoring/references/scripts/phi-canary.py` | the twelve classes of §3.5 |
 | `templates/c/skills/model-acsl-monitoring/references/scripts/tcb-check.py` | `KINDS` gets `configuration` (rule T0 checks the kind of each row); shared with `step3-decisions.md` |
 | `templates/common/skills/cc7-sl/references/skeleton/CANARIES.md` | one line per new rule (C-V19, C-C24) and per new C-C17 test |
 | the skeleton under `templates/common/skills/cc7-sl/references/skeleton/` | in the new directory `proposals/` of `step3-decisions.md` (a copy of the toy with no depth format of record, so the form of §3.3 (b) applies): a register with one `build` row and one `runtime` row for its pending `configuration` proposal, whose `Statement` has the form of §3.3 (b), whose blocked verdict row is `RESIDUE(B)` with `waits: H10.<n>` and whose catalogue row is `OPEN`. `toy`, `depth`, `depth2` and `rocq` are not edited |
@@ -715,7 +744,7 @@ C-V12 fails an accepted row on an overlay where no campaign is found
     the `set_by` name and `K1`: pass. An
     `environment-requirements.tsv` without the line of `K1`, or with
     another `statement`: FAIL.
-17. `phi-canary.py`: the ten new seeds are flagged by a reference auditor
+17. `phi-canary.py`: the twelve new seeds (ten at first) are flagged by a reference auditor
     answer file and a control is not; a missed seed fails `score`.
 
 Frama-C SDK test (not run when this was written; the outcomes are
@@ -814,7 +843,7 @@ expected):
   accessor `<function>()`; the unregistered accessor with no definition
   read is Gate Φ's. The `-main` exception covers the default entry point.
   Gate Φ check 1 applies to contracts that transcribe; helpers are checked
-  through their callers. One seed per case (ten classes; eleven since implementation review 2). The pending form
+  through their callers. One seed per case (ten classes; twelve since implementation reviews 2 and 3). The pending form
   uses `RESIDUE(B)` with `waits: H10.<n>`; sheets are under
   `PREFIX-acsl/decisions/`; the `Statement` reaches the ST author through
   `PREFIX-cc7/environment-requirements.tsv`, which C-C24 recomputes. Depth
@@ -848,3 +877,9 @@ expected):
   seed `dead-branch` (§3.5); check 4 reads every restricting clause of the
   owner; a campaign that does not bank through `cc-insert.sh run` fails
   C-V19 once it has a register.
+- **Implementation review 3** (2026-12-27). `calls` is proved; a goal
+  selection keeps the positive lists for what it selects; a `terminates`
+  other than `\true` names the body's objects; the cast reading refuses a
+  group that starts with `*`; every `calls` annotation of a statement is
+  read; the WARN one call away reads constant-false `ensures` and ghost
+  loops; the seed `ghost-branch` (§3.5).

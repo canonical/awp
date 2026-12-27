@@ -89,7 +89,13 @@ under that version.
   the exit); a declarator that cannot be named fails; citations under
   `probes/` and `decisions/` bind no banked clause; an INFO line per bound
   clause; a WARN for a callee with an assumed `\false` or an `admit` called
-  by a function that reads a switch (Gate Φ check 3, seed `dead-branch`). The kind
+  by a function that reads a switch (Gate Φ check 3, seed `dead-branch`). By
+  implementation review 3: `calls` is proved; a goal selection keeps the
+  proved lists for the functions, behaviours and properties it selects (a
+  clause it leaves out restricts, and the line names the exit); a
+  `terminates` other than `\true` names the body's objects; the WARN one
+  call away reads constant-false `ensures` and ghost loops; seed
+  `ghost-branch`. The kind
   `configuration` of `tcb.tsv` (C-V1, `tcb-check.py`), and the part of
   rule C-V12 of `design/step3-decisions.md` that it needs: in depth format
   1 and legacy a current `H10.<n>` of class `configuration` whose sheet's
@@ -102,7 +108,7 @@ under that version.
   `PREFIX-cc7/environment-requirements.tsv` is what the ledgers give, and
   the ST states each line under `Security objectives for the operational
   environment` by its id and its `set_by` name. Gate Φ gains five checks and
-  `phi-canary.py` ten seed classes with two controls. The skeleton gains
+  `phi-canary.py` twelve seed classes with two controls. The skeleton gains
   `proposals/` (a pending configuration proposal). K5 is split into
   build-time and runtime.
 - `bin/found-issues-lint.sh FILE [--since <rev>]` (common, so Rust

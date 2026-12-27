@@ -9017,15 +9017,18 @@ def conf_covered(d, model, fmt, st, r):
 # is an outline key), and of a statement annotation. Any other first word,
 # in the print where no macro is left, restricts (C-V19, the clauses; fail
 # closed: an unknown word restricts). `requires` of a statement contract is
-# not on the list: the rule does not decide what WP does with it. The lists
-# hold for a run that generates every goal: a run whose record selects
-# goals (-wp-prop) reads every clause as restricting (review 2, finding 10).
+# not on the list: the rule does not decide what WP does with it. `calls`
+# is: WP proves its call_point goal (patch 0008), and a call WP does not
+# bind uses no contract. The lists hold for the goals the run generates: a
+# run whose record selects goals (-wp-fct, -wp-skip-fct, -wp-bhv,
+# -wp-skip-bhv, -wp-prop; ConfSel) reads a clause whose goal it leaves out
+# as restricting (review 3, finding 2).
 # `terminates` is on neither list: it is a hypothesis of the termination
 # goals of its function (review 2, finding 2).
 CONF_PROVED_CONTRACT = frozenset("ensures assigns allocates frees exits breaks continues returns "
                                  "decreases complete disjoint check".split())
 CONF_PROVED_STMT = frozenset("assert check loop invariant ensures assigns allocates frees exits breaks continues "
-                             "returns decreases complete disjoint".split())
+                             "returns decreases complete disjoint calls".split())
 # The global definitions: they restrict nothing by themselves and are read
 # through the closure of a clause that uses their name.
 CONF_DEFS = frozenset("predicate logic inductive".split())
@@ -9441,7 +9444,14 @@ class ConfPrint:
         struct, union and enum tags, typedef names of the print, qualifiers
         and `*`."""
         toks = re.findall(r"[A-Za-z_]\w*|\*|\S", group)
-        if not toks:
+        # A type name never starts with `*`, and no name follows a `*` in
+        # it (`(*name)` is a call through a pointer, also when `name` is a
+        # typedef name a local shadows; review 3, finding 4).
+        if not toks or toks[0] == "*":
+            return False
+        if any(a == "*" and re.fullmatch(r"[A-Za-z_]\w*", b) and b not in ("const", "volatile", "restrict",
+                                                                           "__restrict", "__restrict__")
+               for a, b in zip(toks, toks[1:])):
             return False
         tag = False
         for t in toks:
@@ -9525,30 +9535,42 @@ class ConfPrint:
         return names, None
 
     def calls_annot(self, off):
-        """The targets a `calls` annotation right before the statement at
-        `off` lists, or None: no `;`, `{` or `}` between them, or the
-        annotation stands before a block that holds `off` (Frama-C 32.1
-        prints `/*@ calls g; */` then `{ /* sequence */ tmp = (*fp)(t); …
-        }`)."""
+        """The targets the `calls` annotations of the statement at `off`
+        list, or None: the annotations right before it (no `;`, `{` or `}`
+        between the last one and `off`, or the last one stands before a
+        block that holds `off`: Frama-C 32.1 prints `/*@ calls g; */` then
+        `{ /* sequence */ tmp = (*fp)(t); … }`), and every annotation right
+        before those, with only blanks between (review 3, finding 5): the
+        union of their lists."""
         c = self.f.code
-        for a, b, body in reversed(self.f.annots):
-            if b > off:
-                continue
-            between = c[b:off]
-            if re.search(r"[;{}]", between):
-                if not between.lstrip().startswith("{"):
+        before = [(a, b, body) for a, b, body in self.f.annots if b <= off]
+        if not before:
+            return None
+        a, b, body = before[-1]
+        between = c[b:off]
+        if re.search(r"[;{}]", between):
+            if not between.lstrip().startswith("{"):
+                return None
+            d = 0
+            for ch in between:
+                d += ch == "{"
+                d -= ch == "}"
+                if d <= 0 and ch == "}":
                     return None
-                d = 0
-                for ch in between:
-                    d += ch == "{"
-                    d -= ch == "}"
-                    if d <= 0 and ch == "}":
-                        return None
-                if d <= 0:
-                    return None
-            m = re.match(r"\s*calls\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*;\s*$", body)
-            return set(re.findall(r"[A-Za-z_]\w*", m.group(1))) if m else None
-        return None
+            if d <= 0:
+                return None
+        group = [body]
+        for a2, b2, body2 in reversed(before[:-1]):
+            if c[b2:a].strip():
+                break
+            group.append(body2)
+            a = a2
+        out = set()
+        for body in group:
+            for w, t, _, _ in cv_clauses(body):
+                if w == "calls":
+                    out |= set(re.findall(r"[A-Za-z_]\w*", t[len("calls"):]))
+        return out or None
 
     def reach(self, fns):
         """(functions, why): the functions whose contracts and bodies a proof
@@ -9679,15 +9701,22 @@ class ConfTrust:
     def read_print(self, P, src, sel=None):
         """The clauses of one print that restrict a runtime object: the
         lines of their checks, and [(line, function, global?, {configuration
-        rows})] for the rows that rest on them. `sel` (the option of the run
-        that selects goals, or None): a run that does not generate every
-        goal proves no clause, and every clause is read as restricting."""
+        rows})] for the rows that rest on them. `sel` (a ConfSel, or None):
+        the goal selection of the run; a clause on a positive list whose
+        goal the run does not generate is read as restricting, a contract
+        of a function the run does not prove as assumed (review 3, finding
+        2)."""
         names = ConfNames(self.objs, P.ldefs, {})
         out = []
         contracts, notes = {}, {}
+
+        def body_objs(fn):
+            texts = [P.f.lex[s_:e_] for s_, e_ in P.bodies.get(fn, [])]
+            return names.named(texts, logic=False) if texts else []
+
         for line, kind, owner, fn, body in P.annotations():
             where = f"{P.path}:{line}"
-            unproved = bool(sel) and kind == "stmt"
+            left_out = None       # why the run proves no clause of it
             if kind == "contract":
                 if owner is None:
                     self.fails.append(f"{where}: a contract whose function cannot be named in the print (one "
@@ -9695,31 +9724,35 @@ class ConfTrust:
                                       "cannot read what it assumes")
                     continue
                 proved = fn in P.bodies and self.cv.keys is not None and fn in self.cv.keys
-                kind = "contract" if proved and not sel else "assumed"
-                unproved = bool(proved and sel)
+                if proved and sel and not sel.fn_ok(fn):
+                    left_out = f"the run selects goals with {sel.desc()}, which leaves {fn} out"
+                kind = "contract" if proved and not left_out else "assumed"
                 contracts.setdefault(fn, []).append((kind, body, where))
             elif kind in ("stmt", "ghostcode") and fn:
                 notes.setdefault(fn, []).append((kind, body, where))
+                if kind == "stmt" and sel and not sel.fn_ok(fn):
+                    left_out = f"the run selects goals with {sel.desc()}, which leaves {fn} out"
             if kind in ("stmt", "ghostcode") and fn is None:
-                if kind == "ghostcode" or any(sel or conf_restricts("stmt", w) for w, _, _, _ in cv_clauses(body)):
+                if kind == "ghostcode" or sel or any(conf_restricts("stmt", w) for w, _, _, _ in cv_clauses(body)):
                     self.fails.append(f"{where}: an annotation inside a definition C-V19 cannot name (one "
                                       "declarator, a plain name), while the register holds a runtime object: the "
                                       "paths it restricts are not known")
                 continue
             fobjs = []
-            if kind in ("assumed", "stmt", "ghostcode") and fn:
+            if kind in ("assumed", "stmt", "ghostcode", "contract") and fn:
                 # An assumed contract names every runtime object of its
                 # function (clause 2); a statement annotation that restricts
                 # restricts the paths of the body it is in, so it names every
                 # runtime object that body reads (an `admit \false` under a
                 # branch on the switch); so does ghost code in the body that
                 # is not plain or reads a runtime object (a ghost loop that
-                # does not end under a branch on the switch).
-                texts = [P.f.lex[s:e] for s, e in P.bodies.get(fn, [])]
-                fobjs = names.named(texts, logic=False) if texts else []
+                # does not end under a branch on the switch), a `terminates`
+                # other than `\true` of a proved contract, and a clause whose
+                # goal the run leaves out (its callers assume it).
+                fobjs = body_objs(fn)
                 if kind == "assumed":
                     fobjs += [o for o in src.fn_objects(fn) if o not in fobjs]
-            hits, on = [], set()
+            hits, on, cut = [], set(), False
             if kind == "ghostcode":
                 code = re.sub(r"/@.*?@/", " ", body, flags=re.S)
                 objs = names.named([code])
@@ -9728,10 +9761,21 @@ class ConfTrust:
                     if objs:
                         hits.append(("ghost code", objs, code))
             else:
-                for w, t, _, _ in cv_clauses(body):
+                stmt_bhv = None
+                if kind == "stmt" and re.match(r"\s*for\s+\w+(?:\s*,\s*\w+)*\s*:", re.sub(r"//[^\n]*", " ", body)):
+                    stmt_bhv = "for"
+                for w, t, bhv in conf_clauses_bhv(body):
                     objs = names.named([t])
-                    restricts = bool(sel) or conf_restricts(kind, w)
-                    if kind == "assumed" or (kind == "stmt" and restricts):
+                    restricts = conf_restricts(kind, w)
+                    wide = kind == "assumed" or (kind == "stmt" and restricts)
+                    proved_w = w in (CONF_PROVED_CONTRACT if kind == "contract" else CONF_PROVED_STMT)
+                    if not restricts and proved_w and kind in ("contract", "stmt") and (left_out or sel and not (
+                            sel.bhv_ok(bhv if kind == "contract" else stmt_bhv) and sel.prop_ok(w, t))):
+                        restricts = wide = cut = True
+                    if kind == "contract" and w == "terminates" and not re.fullmatch(
+                            r"terminates\s+\\true\s*;?", t.strip()):
+                        wide = True
+                    if wide:
                         objs += [o for o in fobjs if o not in objs]
                     if not objs:
                         continue
@@ -9746,8 +9790,9 @@ class ConfTrust:
             what = {"contract": f"the contract of {fn}", "assumed": f"the assumed contract of {fn}",
                     "stmt": f"an annotation in the body of {fn}", "ghostcode": f"ghost code in the body of {fn}",
                     "ghost": "a ghost declaration", "global": "a global annotation"}[kind]
-            if unproved:
-                what += f" (the run selects goals, {sel}: no clause of it is proved)"
+            if left_out or cut:
+                why = left_out or f"the run selects goals with {sel.desc()}, which leaves a goal of it out"
+                what += f" ({why}: the exit is a run that generates that goal, never a configuration row)"
             if kind == "global":
                 for w, objs, t in hits:
                     gname = conf_global_name(t)
@@ -9759,12 +9804,15 @@ class ConfTrust:
         return out
 
     def one_call_away(self, P, names, contracts, notes):
-        """WARN (review 2, finding 4): a function whose body reads a runtime
-        object calls a function whose assumed contract holds `\\false`, or
-        whose body holds an `admit` or a `\\false`: a clause that names no
+        """WARN (review 2, finding 4; review 3, finding 3): a function whose
+        body reads a runtime object calls a function whose assumed contract
+        holds an `ensures` that is constant false (`\\false`, `1 == 0`,
+        `0`, a predicate defined so), or whose body holds an `admit`, a
+        `\\false` or ghost code that is not plain: a clause that names no
         object may cut the paths of a branch on the switch, one call away.
-        The rule does not decide which branch the call is under; Gate Φ
-        check 3 does."""
+        The literal forms only, one call deep; which branch the call is
+        under is Gate Φ's (check 3), which reads every assumed contract and
+        every ghost assignment under a branch on the switch."""
         for fn in sorted(P.bodies):
             texts = [P.f.lex[s:e] for s, e in P.bodies[fn]]
             if not names.named(texts, logic=False):
@@ -9775,10 +9823,14 @@ class ConfTrust:
             for g in sorted(callees - {fn}):
                 why = None
                 for kind, body, where in contracts.get(g, []):
-                    if kind == "assumed" and re.search(r"\\false\b", body):
-                        why = f"its assumed contract holds \\false ({where})"
+                    if kind == "assumed" and (re.search(r"\\false\b", body) or any(
+                            w == "ensures" and conf_const_false(t, P.ldefs) for w, t, _, _ in cv_clauses(body))):
+                        why = f"its assumed contract holds a constant-false clause ({where})"
                         break
                 for kind, body, where in [] if why else notes.get(g, []):
+                    if kind == "ghostcode" and not cv_ghost_plain(body):
+                        why = f"its body holds ghost code that is not plain ({where})"
+                        break
                     if re.search(r"\badmit\b|\\false\b", body):
                         why = f"its body holds an admit or a \\false ({where})"
                         break
@@ -9823,10 +9875,142 @@ class ConfTrust:
         return [(line, fn, glob, rel)] if rel else []
 
 
+def conf_clauses_bhv(body):
+    """[(first word, text, behaviour or None)] of an annotation: the clauses
+    after `behavior <name>:` are of that behaviour, `complete` and
+    `disjoint` and the clauses before the first behaviour of the default
+    one."""
+    out = []
+    parts = re.split(r"\bbehavior\s+(\w+)\s*:", body)
+    for k in range(0, len(parts), 2):
+        bhv = parts[k - 1] if k else None
+        for w, t, _, _ in cv_clauses(parts[k]):
+            out.append((w, t, None if w in ("complete", "disjoint") else bhv))
+    return out
+
+
+def conf_const_false(t, ldefs):
+    """Whether the predicate of an `ensures` (text t) is constant false:
+    `\\false`, `0`, `1 == 0`, a predicate of no parameter defined so."""
+    m = re.match(r"\s*ensures\s+(?:[A-Za-z_]\w*\s*:(?!:)\s*)?(.*?);?\s*$", t, re.S)
+    e = m.group(1) if m else t
+    for _ in range(8):
+        changed = False
+        for w in set(re.findall(r"(?<![\\\w])[A-Za-z_]\w*", e)):
+            for d in ldefs.get(w, []):
+                dm = re.match(r"\s*predicate\s+" + re.escape(w) + r"\s*(?:\{[^}]*\})?\s*=\s*(.*?);?\s*$", d, re.S)
+                if dm:
+                    rep_ = "(" + dm.group(1) + ")"
+                    e = re.sub(r"(?<![\\\w])" + re.escape(w) + r"(?!\w)", lambda _m, r_=rep_: r_, e)
+                    changed = True
+                    break
+        if not changed:
+            break
+    if "==>" in e or "<==>" in e:
+        return False
+    py = e.replace("\\true", " True ").replace("\\false", " False ").replace("&&", " and ").replace("||", " or ")
+    py = re.sub(r"!(?!=)", " not ", py)
+    if not re.fullmatch(r"[\s\d()=!<>+\-*]*(?:(?:True|False|and|or|not)[\s\d()=!<>+\-*]*)*", py):
+        return False
+    try:
+        return not eval(py, {"__builtins__": {}}, {})  # noqa: S307 - constants and operators only
+    except Exception:
+        return False
+
+
+CONF_SEL_OPTS = ("prop", "fct", "skip-fct", "bhv", "skip-bhv")
+CONF_PROP_CAT = {"ensures": "ensures", "assigns": "assigns", "exits": "exits", "breaks": "breaks",
+                 "continues": "continues", "returns": "returns", "decreases": "decreases",
+                 "terminates": "terminates", "frees": "frees", "allocates": "allocates", "assert": "assert",
+                 "complete": "complete_behaviors", "disjoint": "disjoint_behaviors"}
+
+
+class ConfSel:
+    """The goal selection of a run record (review 3, finding 2): `-wp-fct`
+    and `-wp-skip-fct` select functions, `-wp-bhv` and `-wp-skip-bhv`
+    behaviours (`default` the default one), `-wp-prop` properties by name
+    or by `@<category>` (a `-` before an item leaves it out). A clause is
+    proved by the run only if every option selects it; a value the rule
+    cannot read selects nothing (fail closed)."""
+
+    def __init__(self, argv):
+        self.opts, self.words, self.bad = [], [], None
+        i = 0
+        while i < len(argv):
+            x = argv[i]
+            m = re.fullmatch(r"-wp-(" + "|".join(CONF_SEL_OPTS) + r")(?:=(.*))?", x, re.S) if isinstance(x, str) \
+                else None
+            if m is None:
+                if isinstance(x, str) and re.match(r"-wp-(?:prop|fct|skip-fct|bhv|skip-bhv)", x):
+                    self.bad = f"an option C-V19 does not read ({x})"
+                i += 1
+                continue
+            val = m.group(2)
+            if val is None:
+                if i + 1 >= len(argv) or not isinstance(argv[i + 1], str):
+                    self.bad = f"-wp-{m.group(1)} with no value"
+                    break
+                val = argv[i + 1]
+                i += 1
+            items = [v.strip() for v in val.split(",") if v.strip()]
+            pat = r"[+-]?@?[A-Za-z_]\w*" if m.group(1) == "prop" else r"[A-Za-z_]\w*!?"
+            if not items or any(not re.fullmatch(pat, v) for v in items):
+                self.bad = f"a value of -wp-{m.group(1)} C-V19 cannot read ({val})"
+            self.opts.append((m.group(1), [v.rstrip("!") for v in items]))
+            self.words.append(f"-wp-{m.group(1)}={val}")
+            i += 1
+
+    def __bool__(self):
+        return bool(self.opts or self.bad)
+
+    def desc(self):
+        return self.bad or " ".join(self.words)
+
+    def fn_ok(self, fn):
+        if self.bad:
+            return False
+        return all(fn in v for o, v in self.opts if o == "fct") and \
+            not any(fn in v for o, v in self.opts if o == "skip-fct")
+
+    def bhv_ok(self, bhv):
+        if self.bad:
+            return False
+        if bhv == "for":    # a statement annotation `for <names>:`
+            return not any(o in ("bhv", "skip-bhv") for o, _ in self.opts)
+        name = bhv or "default"
+        return all(name in v for o, v in self.opts if o == "bhv") and \
+            not any(name in v for o, v in self.opts if o == "skip-bhv")
+
+    def prop_ok(self, w, t):
+        if self.bad:
+            return False
+        if w == "calls":
+            return True     # its call_point goal is emitted outside a -wp-prop selection (patch 0008)
+        cat = CONF_PROP_CAT.get(w)
+        if w == "loop":
+            lm = re.match(r"loop\s+(\w+)", t)
+            cat = {"invariant": "invariant", "assigns": "assigns"}.get(lm.group(1)) if lm else None
+        lab = re.match(r"(?:loop\s+)?\w+\s+([A-Za-z_]\w*)\s*:(?!:)", t)
+        keys = {"@" + cat} if cat else set()
+        if lab:
+            keys.add(lab.group(1))
+        for o, v in self.opts:
+            if o != "prop":
+                continue
+            pos = [x.lstrip("+") for x in v if not x.startswith("-")]
+            neg = [x[1:] for x in v if x.startswith("-")]
+            if pos and not keys & set(pos):
+                return False
+            if keys & set(neg):
+                return False
+            if not pos and not cat:
+                return False
+        return True
+
+
 def conf_selects(log):
-    """The option of the last run record of `log` that selects WP goals
-    (-wp-prop, -wp-fct, -wp-skip-fct, -wp-bhv), or None (review 2, finding
-    10: a goal not generated is a hypothesis)."""
+    """The goal selection (ConfSel) of the last run record of `log`, or
+    None when it selects nothing out."""
     try:
         recs = cv18_records(read(log))
     except OSError:
@@ -9836,13 +10020,13 @@ def conf_selects(log):
     try:
         argv = json.loads(recs[-1][3])
     except ValueError:
-        return "a frama-c-run: line that cannot be read"
+        argv = None
     if not isinstance(argv, list):
-        return "a frama-c-run: line that cannot be read"
-    for x in argv:
-        if isinstance(x, str) and re.match(r"-wp-(?:prop|fct|skip-fct|bhv|skip-bhv)\b", x):
-            return x.split("=", 1)[0]
-    return None
+        sel = ConfSel([])
+        sel.bad = "a frama-c-run: line that cannot be read"
+        return sel
+    sel = ConfSel(argv)
+    return sel if sel else None
 
 
 CONF_SCALAR = frozenset("char short int long unsigned signed _Bool float double".split())

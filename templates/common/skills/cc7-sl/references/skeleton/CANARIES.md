@@ -416,5 +416,5 @@ clauses, the build objects and the transitive coverage read in the
 verified print of a run of `bin/cc-insert.sh run` with the stand-in
 frama-c; `TestConfiguration2`: the form `I<k> (A<n>): …` on
 `depth2/`; `TestConfigurationEval`: C-C17 and C-C24 on the skeleton), and
-the ten classes of the canary in `tests/test_templates.py`
+the twelve classes of the canary in `tests/test_templates.py`
 (`test_phi_configuration_classes`).
