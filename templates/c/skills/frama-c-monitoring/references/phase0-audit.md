@@ -27,6 +27,17 @@ three things the rest of the loop runs on:
    **never assert a negative capability claim from memory** (two were filed wrong here — the
    system-property tool wrongly called a "no-op" (an invocation-order error, since fixed by macsl
    instrumenting in place) and "main.c is out of WP's reach"; see `getting-better/`).
+   **Inline asm and calls with no semantics, listed (under `--driver cc`;
+   `design/compiler-level-trust.md` §3.5).** From one `-print` and one log per unit, both
+   with `-no-asm-contracts -kernel-warn-key=typing:implicit-function-declaration=error`,
+   list: the `asm` statements of the scope that patch 0017 does not rewrite (the print keeps
+   them; the rewritten ones carry the feedback `empty assembly template: rewritten`), and the
+   functions with no body or an incomplete contract (every `annot:missing-spec` warning of
+   the log, attributed to a catalogue row or not: rule C-V15 sees only a function named in
+   the text of a row, so this list is where a callee reached through a header macro is seen).
+   Each is a `compiler` or `stub` row to propose at the start of step 3
+   (`model-acsl-sl/references/obligation-kinds.md`, *Inline assembly and builtins*), not when
+   a proof stops on it. That print and that log are working files of the audit, not evidence.
 3. **A value/risk ranking that focuses the schedule.** Leaf-first order is *refined by
    importance*: for a security audit, rank by **input-exposure** so the parsers of
    untrusted input (the attack surface) are proven first, and coverage is reported as a

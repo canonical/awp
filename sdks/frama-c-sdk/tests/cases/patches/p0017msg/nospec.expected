@@ -1,0 +1,3 @@
+[kernel:annot:missing-spec] patches/p0017msg/nospec.c:2: Warning: 
+  Neither code nor specification for function ext_nospec, generating default
+  exits, assigns and terminates. See -generated-spec-* options for more info.

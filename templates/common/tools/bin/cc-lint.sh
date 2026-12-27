@@ -15,8 +15,9 @@
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
 #   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
-#                                                            the overlay ledgers      C-V0..C-V11, C-V18
-#     (C-V8 to C-V11 and C-V18 read the campaign of an overlay named PREFIX-acsl only)
+#                                                            the overlay ledgers      C-V0..C-V11, C-V14,
+#                                                                                     C-V15, C-V18
+#     (C-V8 to C-V11, C-V14, C-V15 and C-V18 read the campaign of an overlay named PREFIX-acsl only)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -79,6 +80,15 @@
 #         contract row of each is CONFORMS, or TOOL-LIMIT and named in its tcb cell
 #         (C-V10 and C-V11 with --model: WARN, FAIL with --callees;
 #         design/better-formal-model-for-cc-6.md §4)
+#   C-V14 asm trust is as accepted: every run record of a banked row has
+#         -no-asm-contracts; a statement contract is directly before an asm
+#         statement, assigns only, and cites a row of kind compiler whose c
+#         block is that statement (design/compiler-level-trust.md §3.3)
+#   C-V15 a call with no semantics has a row: every run record makes an
+#         implicit declaration an error; no annot:missing-spec warning for a
+#         function of a row's text; no function declared by the overlay; a stub
+#         or compiler contract with assigns, exits and terminates
+#         (C-V14 and C-V15: WARN, FAIL with --callees; read without --model too)
 #   C-V18 the run record: every recipe log of a PROVEN or CONFORMS row holds the
 #         records of bin/cc-insert.sh run, which hold what run would hold
 #         (design/preprocessed-overlay.md §3.4; FAIL for a unit with an insertion
@@ -4040,7 +4050,7 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
         if i in tids:
             rep.fail("C-V1", f"tcb: {i} is not unique")
         tids.add(i)
-        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other"):
+        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler"):
             rep.fail("C-V1", f"tcb {i}: kind {r['kind']!r}")
         if r["reducibility"] not in ("LOOP-DISCHARGEABLE", "HARD", "IRREDUCIBLE"):
             rep.fail("C-V1", f"tcb {i}: reducibility {r['reducibility']!r}")
@@ -4197,6 +4207,21 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
             rep.fail("C-V18", msg)
         for msg in w18:
             rep.warn("C-V18", msg)
+    # C-V14 and C-V15 (design/compiler-level-trust.md §3.3): read with or
+    # without --model, WARN, FAIL with --callees, for the campaign of the
+    # overlay (its toe.json, as C-V18). Not under --state (read_c), which
+    # counts FAIL lines and does not read the C files.
+    if read_c and d.endswith("-acsl") and cat and Campaign(d[:-5]).toe():
+        try:
+            ct = CompilerTrust(d, cat, tcb, ver, cv if cv is not None else Callees(d, None, cat, tcb, ver)).run()
+            c14, c15, i14 = ct.c14, ct.c15, ct.info
+        except Exception as e:  # fail closed: a finding, never a silent pass
+            c14, c15, i14 = [f"the files of {d} cannot be read for the rule: {type(e).__name__}: {e}"], [], []
+        for rule, msgs in (("C-V14", c14), ("C-V15", c15)):
+            for msg in dict.fromkeys(msgs):
+                (rep.fail if callees else rep.warn)(rule, msg)
+        for msg in i14:
+            rep.info("C-V14", msg)
     return rep
 
 FRAME_HEADER = ["function", "how", "callers", "evidence"]
@@ -5482,10 +5507,15 @@ class Callees:
             self.keys = {k for k in json.loads(read(self.c.outline)).get("fun", {}) if k not in names_x}
         except (OSError, ValueError, AttributeError):
             self.keys = None
-        fmt = depth_format(self.c.prefix)[0]
-        self.legacy = fmt == "legacy" or not os.path.isfile(os.path.join(model, dl_prelude(model)))
-        self.decls = {} if self.legacy else contract_decls(model, fmt)
-        _, self.mdecls = model_declarations(model)
+        if model is None:
+            # Without --model only the files and the text of a row are read
+            # (C-V14 and C-V15); run() is not called.
+            self.legacy, self.decls, self.mdecls = True, {}, set()
+        else:
+            fmt = depth_format(self.c.prefix)[0]
+            self.legacy = fmt == "legacy" or not os.path.isfile(os.path.join(model, dl_prelude(model)))
+            self.decls = {} if self.legacy else contract_decls(model, fmt)
+            _, self.mdecls = model_declarations(model)
         self.rows = [r for r in cat if r["unit"] != "-" and r["status"] in ("PROVEN", "CONFORMS", "OPEN")]
         self.fns = {r["id"]: sorted({v["function"] for v in ver if r["id"] in v["SA#"].split("/")})
                     for r in self.rows}
@@ -5500,6 +5530,12 @@ class Callees:
             dirs[:] = sorted(x for x in dirs if not x.startswith(".") and not os.path.islink(os.path.join(root, x)))
             for n in sorted(fs):
                 p = os.path.join(root, n)
+                # The files bin/cc-insert.sh run writes beside a recipe log
+                # (<log>.print.c, <log>.ins.c) are outputs of a run, not
+                # text of the overlay.
+                stem = p[:-8] if n.endswith(".print.c") else p[:-6] if n.endswith(".ins.c") else None
+                if stem and os.path.isfile(stem):
+                    continue
                 if n.endswith((".c", ".h")) and os.path.isfile(p) and not os.path.islink(p):
                     rel = os.path.normpath(os.path.relpath(p, self.d))
                     files[rel] = CvFile(rel, read(p), "overlay")
@@ -5576,22 +5612,28 @@ class Callees:
                         todo.append(w)
         return words
 
-    def text_of(self, r):
-        """(words, cited tcb ids, 'function' | 'unit+headers', problem)."""
+    def spans_of(self, r):
+        """('function' | 'unit+headers', [(function or None, rel, start,
+        end)], problem): the spans of the files read that are the text of
+        a row (C-V11 item 3), without the macros and the insertions."""
         fns = self.fns.get(r["id"], [])
         spans = [self.definitions(f) for f in fns]
         problem = None
         if fns and all(len(s) == 1 for s in spans):
-            how, spans = "function", [s[0] for s in spans]
-        else:
-            how = "unit+headers"
-            u = self.unit_of.get(r["id"])
-            if u is None:
-                problem = f"its unit {r['unit']} is not read (neither under {self.d}/ nor under source_dir)"
-            spans = ([(u, 0, len(self.files[u].text))] if u else []) + \
-                [(h, 0, len(self.files[h].text)) for h in sorted(self.files) if h.endswith(".h") and h != u]
+            return "function", [(f,) + s[0] for f, s in zip(fns, spans)], None
+        u = self.unit_of.get(r["id"])
+        if u is None:
+            problem = f"its unit {r['unit']} is not read (neither under {self.d}/ nor under source_dir)"
+        spans = ([(None, u, 0, len(self.files[u].text))] if u else []) + \
+            [(None, h, 0, len(self.files[h].text)) for h in sorted(self.files) if h.endswith(".h") and h != u]
+        return "unit+headers", spans, problem
+
+    def text_of(self, r):
+        """(words, cited tcb ids, 'function' | 'unit+headers', problem)."""
+        fns = self.fns.get(r["id"], [])
+        how, spans, problem = self.spans_of(r)
         words, ids = set(), set()
-        for rel, a, b in spans:
+        for _, rel, a, b in spans:
             f = self.files[rel]
             words |= cv_words(f.lex[a:b])
             for s, _, body in f.annots:
@@ -5771,6 +5813,598 @@ class Callees:
             self.c11_warn.append(f"the model {self.model} is legacy (no depth format or no prelude): no contract is "
                             "read, and the rule cannot check the functions a row waits for")
         return self
+
+# --------------------------------------------------------------------------
+# C-V14 and C-V15: trust in the compiler (design/compiler-level-trust.md §3.3;
+# overlay-ledgers.md, *Trust in the compiler*). Both read the text of a row
+# (the rule of C-V11 item 3, plus `<log>.ins.c` for an insertion) and the
+# logs of the row, never the print. C-V14: every banked call has
+# -no-asm-contracts, so that Frama-C writes no `asm` contract, and a written
+# one is `assigns` only, before its `asm` statement, citing a row of kind
+# `compiler` whose `c` block is that statement. C-V15: every banked call
+# makes an implicit declaration an error, no `annot:missing-spec` warning
+# names a function of the text of the row, the overlay declares no function
+# the sources do not, and a stub or compiler contract carries explicit
+# `assigns`, `exits` and `terminates`. Severity: WARN, FAIL with --callees,
+# as C-V10 and C-V11.
+
+CT_ASM = re.compile(r"\b(?:asm|__asm|__asm__)\b")
+CT_WS = re.compile(r"\s*")
+CT_STMT = frozenset("requires assigns ensures exits allocates frees assumes complete disjoint "
+                    "decreases terminates behavior".split())
+CT_IMPLICIT = "typing:implicit-function-declaration"
+CT_FENCE = re.compile(r"(?:^|(?<=\s))```([A-Za-z0-9_+.-]*)(?=\s|$)")
+CT_PREFIX = re.compile(r"(?<![\\\w])(?:behavior\s+\w+|for\s+\w+(?:\s*,\s*\w+)*)\s*:")
+CT_KEYWORDS = frozenset("if while for switch return sizeof do else case goto typeof __typeof__ __typeof "
+                        "_Static_assert static_assert __attribute__ __attribute __declspec __extension__ "
+                        "_Alignas alignas _Generic defined".split())
+
+
+def ct_norm(s):
+    return " ".join(s.split())
+
+
+def ct_blocks(statement):
+    """{info: [text]} of the fenced blocks of a `statement` cell, read as a
+    white-space-normalised text: a block is the text after a word ```<info>
+    up to the next word ```, trimmed."""
+    out, info, start = {}, None, 0
+    for m in CT_FENCE.finditer(statement):
+        if info is None:
+            info, start = m.group(1), m.end()
+        elif m.group(1) == "":
+            out.setdefault(info, []).append(statement[start:m.start()].strip())
+            info = None
+    if info is not None:
+        out.setdefault(info, []).append(None)    # a block left open
+    return out
+
+
+def ct_asm_end(text, i):
+    """(end, statement text) of the `asm` statement whose first word starts
+    at i: up to the `;` at parenthesis depth 0, strings kept and comments
+    blanked; (None, None) when none ends it."""
+    out, depth, n = [], 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "\"'":
+            j = i + 1
+            while j < n and text[j] != ch and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i:j + 1])
+            i = j + 1
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(" ")
+            i = j
+            continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" ")
+            i = j
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        out.append(ch)
+        i += 1
+        if ch == ";" and depth <= 0:
+            return i, "".join(out)
+    return None, None
+
+
+def ct_asm_parts(stmt):
+    """The sections of an extended `asm` statement, split at the `:` outside
+    strings and inner parentheses: [template, outputs, inputs, clobbers,
+    labels], as many as it has; [] for a basic one."""
+    k = stmt.find("(")
+    if k < 0:
+        return []
+    parts, cur, depth, i, n = [], "", 0, k + 1, len(stmt)
+    while i < n:
+        ch = stmt[i]
+        if ch in "\"'":
+            j = i + 1
+            while j < n and stmt[j] != ch:
+                j += 2 if stmt[j] == "\\" else 1
+            cur += stmt[i:j + 1]
+            i = j + 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                break
+            depth -= 1
+        if ch == ":" and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+        i += 1
+    parts.append(cur)
+    return parts if len(parts) > 1 else []
+
+
+def ct_asms(f, a, b):
+    """[(start, end, normalised statement, clobbers)] of the `asm`
+    statements of the file `f` between a and b: an `asm`, `__asm` or
+    `__asm__` word of the code, inside a function body, that starts a
+    statement (the code before it ends with `;`, `{`, `}`, `:` or `)`)."""
+    out = []
+    for m in CT_ASM.finditer(f.code, a, b):
+        s = m.start()
+        if f.depth_at(s) <= 0:
+            continue
+        k = s - 1
+        while k >= 0 and f.code[k].isspace():
+            k -= 1
+        if k >= 0 and f.code[k] not in ";{}:)":
+            continue
+        e, stmt = ct_asm_end(f.text, s)
+        if e is None or e > len(f.text):
+            continue
+        parts = ct_asm_parts(stmt)
+        clob = re.findall(r'"((?:[^"\\]|\\.)*)"', parts[3]) if len(parts) > 3 else []
+        out.append((s, e, ct_norm(stmt), clob))
+    return out
+
+
+def ct_first_word(body):
+    cl = cv_clauses(body)
+    return cl[0][0] if cl else ""
+
+
+def ct_is_stmt_contract(body):
+    return not re.match(r"\s*ghost\b", body) and ct_first_word(body) in CT_STMT
+
+
+def ct_default_words(body):
+    """The first words of the clauses of a function contract's default
+    behaviour: the clauses before the first `behavior <name>:`, a clause
+    with a `for <names>:` prefix left out (it belongs to those behaviours)."""
+    raw = re.sub(r"//[^\n]*", " ", body)
+    k = re.search(r"(?<![\\\w])behavior\s+\w+\s*:", raw)
+    head = re.sub(r"(?<![\\\w])for\s+\w+(?:\s*,\s*\w+)*\s*:", " __for__ ", raw[:k.start()] if k else raw)
+    return {w for w, _, _, _ in cv_clauses(head)} - {"__for__", ""}
+
+
+def ct_record_problems(argv, asm, key):
+    """The problems of one run record (an argument vector) for C-V14 (`asm`)
+    and C-V15 (`key`), §3.3 *What the rules read in a run record*."""
+    probs, words = [], argv[1:]
+    then = [w for w in words if w.startswith("-then")]
+    if then:
+        probs.append(f"the word {then[0]}: after it other options apply, and the rule cannot say to which analysis "
+                     "an option belongs")
+    if asm:
+        if "-no-asm-contracts" not in words:
+            probs.append("no -no-asm-contracts: Frama-C writes a contract for every asm statement that has none, "
+                         "and WP assumes it")
+        if any(w.partition("=")[0] == "-asm-contracts" for w in words):
+            probs.append("-asm-contracts: Frama-C writes a contract for every asm statement that has none")
+    if key:
+        last, two = None, False
+        for w in words:
+            if w == "-kernel-warn-key":
+                two = True
+            if not w.startswith("-kernel-warn-key="):
+                continue
+            for item in w.split("=", 1)[1].split(","):
+                k = item.split("=", 1)[0]
+                if k in (CT_IMPLICIT, "typing") or "*" in k:
+                    last = item
+        if two:
+            probs.append("the two-word form -kernel-warn-key <value>, which the rule does not read")
+        if last != f"{CT_IMPLICIT}=error":
+            probs.append(f"the status of {CT_IMPLICIT} is not error"
+                         + (f" (the last item that names it is {last})" if last else
+                            f" (no -kernel-warn-key={CT_IMPLICIT}=error)")
+                         + ": a call to an undeclared function gets an implicit prototype")
+    return probs
+
+
+CT_MISSING = re.compile(r"Neither code nor specification for function (\S+?), generating default (.+?)\. See "
+                        r"|Neither code nor explicit (.+?) for function (\S+?), generating default clauses")
+
+
+def ct_warnings(text, key):
+    """[(line, joined message)] of the warnings of `key` in a log: the line
+    that starts with `[kernel:<key>]` and its continuation lines (the lines
+    up to the next one that starts with `[`), white space normalised."""
+    out, lines = [], text.split("\n")
+    i = 0
+    while i < len(lines):
+        if lines[i].startswith(f"[kernel:{key}]"):
+            j = i + 1
+            while j < len(lines) and lines[j] and not lines[j].startswith("["):
+                j += 1
+            out.append((i + 1, ct_norm(" ".join(lines[i:j]))))
+            i = j
+            continue
+        i += 1
+    return out
+
+
+def ct_missing_spec(text):
+    """[(line, function, [clauses])] of the `annot:missing-spec` warnings of
+    a log, either form of §1.2."""
+    out = []
+    for n, msg in ct_warnings(text, "annot:missing-spec"):
+        m = CT_MISSING.search(msg)
+        if not m:
+            out.append((n, None, msg))
+            continue
+        fn, cl = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+        out.append((n, fn, [c for c in re.split(r", | and ", cl) if c]))
+    return out
+
+
+def ct_ins_sections(text):
+    """{function: text} of a `<log>.ins.c`: each section after its line
+    `// function <name>`."""
+    out, name, buf = {}, None, []
+    for line in text.split("\n"):
+        m = re.fullmatch(r"// function ([A-Za-z_]\w*)", line)
+        if m:
+            if name:
+                out[name] = "\n".join(buf)
+            name, buf = m.group(1), []
+        elif name:
+            buf.append(line)
+    if name:
+        out[name] = "\n".join(buf)
+    return out
+
+
+def ct_decl_name(f, off):
+    """The name of the function a declaration or a definition starts with
+    after offset `off`: a name, one parenthesis group (attributes after it
+    skipped), then `;`, `{` or `,`; or None."""
+    c, i = f.code, off
+    while True:
+        m = re.compile(r"[^;{}()]*?\b([A-Za-z_]\w*)\s*\(").match(c, i)
+        if not m:
+            return None
+        k = f.close(m.end(), "(", ")")
+        if k is None:
+            return None
+        if m.group(1) in CV_ATTR:
+            i = k
+            continue
+        j = f.skip_attrs(k)
+        if j < len(c) and c[j] in ";{,":
+            return m.group(1)
+        if c.startswith(("__asm", "asm"), j):
+            return m.group(1)
+        return None
+
+
+def ct_declared(f, defs=True):
+    """{name} of the functions `f` declares (or, with `defs`, defines) at
+    brace depth 0: a name, one parenthesis group (attributes after it
+    skipped), then `;`, `,` or an `asm` label (or `{`)."""
+    out, c = set(), f.code
+    for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", c):
+        name = m.group(1)
+        if name in CT_KEYWORDS or name in CV_ATTR or f.depth_at(m.start()) != 0:
+            continue
+        k = f.close(m.end(), "(", ")")
+        if k is None:
+            continue
+        j = f.skip_attrs(k)
+        if j < len(c) and (c[j] in (";{," if defs else ";,") or c.startswith(("__asm", "asm"), j)):
+            out.add(name)
+    return out
+
+
+def ct_source_declares(sdir, names):
+    """The subset of `names` that a `.c` or `.h` file of source_dir declares
+    or defines (ct_declared), read only in the files where the name is
+    followed by `(`."""
+    found = set()
+    if not sdir or not names:
+        return found
+    pat = re.compile(rb"\b(" + b"|".join(re.escape(n.encode()) for n in sorted(names)) + rb")\s*\(")
+    for root, dirs, files in os.walk(sdir):
+        dirs[:] = sorted(x for x in dirs if x != ".git" and not os.path.islink(os.path.join(root, x)))
+        for n in sorted(files):
+            if not n.endswith((".c", ".h")):
+                continue
+            p = os.path.join(root, n)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            try:
+                with open(p, "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                continue
+            hits = {m.group(1).decode() for m in pat.finditer(data)} - found
+            if hits:
+                found |= hits & ct_declared(CvFile(n, data.decode("utf-8", "replace"), "pristine"))
+    return found
+
+
+def ct_globals(files):
+    """{name} of the objects the files read declare at brace depth 0 (a
+    word followed by `;`, `=`, `[` or `,` there): the global variables of
+    the linter's floor for a `"memory"` clobber."""
+    out = set()
+    for f in files.values():
+        for m in re.finditer(r"\b([A-Za-z_]\w*)\s*(?=[;=\[,])", f.code):
+            if f.depth_at(m.start()) == 0:
+                out.add(m.group(1))
+    return out
+
+
+class CompilerTrust:
+    """C-V14 and C-V15 of an overlay; `cv` is the Callees reading of it."""
+
+    def __init__(self, d, cat, tcb, ver, cv):
+        self.d, self.cat, self.ver, self.cv = d, cat, ver, cv
+        self.kind = {r["id"]: r["kind"] for r in tcb}
+        self.blocks = {r["id"]: ct_blocks(ct_norm(r["statement"])) for r in tcb}
+        self.c14, self.c15, self.info = [], [], []
+        self._globals = None
+        self.used = set()
+
+    def cites(self, body):
+        return cv_cites(body)[0]
+
+    def compiler_ids(self, body):
+        return [x for x in self.cites(body) if self.kind.get(x) == "compiler"]
+
+    def globals(self):
+        if self._globals is None:
+            self._globals = ct_globals(self.cv.files)
+        return self._globals
+
+    # --- the run records
+    def logs(self, r):
+        """[(log, text)] of the logs of the row; the lines of a missing wrap
+        log and of a log with no record, for both rules."""
+        logs, asked = row_logs(r, self.ver)
+        out = []
+        for log in logs:
+            if not os.path.isfile(log):
+                if log in asked:
+                    msg = f"catalogue {r['id']}: {log}: the wrap log a row of verdicts.tsv asks for (dialect: wrap) is missing"
+                    self.c14.append(msg)
+                    self.c15.append(msg)
+                continue
+            out.append((log, read(log)))
+        return out
+
+    def records(self, r, logs):
+        for log, text in logs:
+            recs = cv18_records(text)
+            if not recs:
+                msg = f"catalogue {r['id']}: {log}: no run record (no frama-c-run: line): the options of the run cannot be read"
+                self.c14.append(msg)
+                self.c15.append(msg)
+                continue
+            for n, (_, _, _, raw) in enumerate(recs, start=1):
+                at = f"catalogue {r['id']}: {log}: record {n}"
+                try:
+                    argv = json.loads(raw)
+                except ValueError:
+                    argv = None
+                if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv):
+                    self.c14.append(f"{at}: frama-c-run: is not one JSON array of strings")
+                    self.c15.append(f"{at}: frama-c-run: is not one JSON array of strings")
+                    continue
+                for p in ct_record_problems(argv, True, False):
+                    self.c14.append(f"{at}: {p}")
+                for p in ct_record_problems(argv, False, True):
+                    self.c15.append(f"{at}: {p}")
+            for n, line in enumerate(text.split("\n"), start=1):
+                if "Calling undeclared function" in line or "is a compiler builtin" in line:
+                    self.c15.append(f"catalogue {r['id']}: {log}:{n}: {ct_norm(line)[:100]}")
+
+    # --- the text of a row, as C-V14 reads it
+    def texts(self, r, logs):
+        """[(label, CvFile, start, end)]: the spans of the text of the row in
+        the files read, the functions an insertion file names replaced by
+        their text in `<log>.ins.c`."""
+        cv = self.cv
+        how, spans, problem = cv.spans_of(r)
+        fns = set(cv.fns.get(r["id"], []))
+        unit = os.path.normpath(r["unit"])
+        shown, blocks = cv.ins.get(unit, (None, []))
+        mine = [b for b in blocks if how == "unit+headers" or b[1] in fns]
+        ins = {}
+        if mine:
+            seen = set()
+            for log, _ in logs:
+                p = log + ".ins.c"
+                if os.path.isfile(p):
+                    t = read(p)
+                    if t not in seen:
+                        seen.add(t)
+                        ins[p] = ct_ins_sections(t)
+            if not ins and any(cv18_records(t) for _, t in logs):
+                self.c14.append(f"catalogue {r['id']}: {shown} holds blocks of its functions and no log of the row "
+                                "has its <log>.ins.c: the inserted annotations cannot be read")
+        covered = {fn for secs in ins.values() for fn in secs}
+        out = []
+        for fn, rel, a, b in spans:
+            if fn is not None and fn in covered:
+                continue
+            out.append((f"{rel}", cv.files[rel], a, b))
+        for p, secs in sorted(ins.items()):
+            for fn, t in sorted(secs.items()):
+                if how == "unit+headers" or fn in fns:
+                    f = CvFile(f"{p} ({fn})", t, "insertion")
+                    out.append((f.rel, f, 0, len(t)))
+        return how, out, mine, shown
+
+    # --- C-V14
+    def check_asm(self, r, logs):
+        how, texts, mine, shown = self.texts(r, logs)
+        total, under = 0, {}
+        for label, f, a, b in texts:
+            asms = ct_asms(f, a, b)
+            total += len(asms)
+            starts = {x[0]: x for x in asms}
+            ends = {x[1]: x for x in asms}
+            for s, e, body in f.annots:
+                if not a <= s < b:
+                    continue
+                where = f"catalogue {r['id']}: {label}:{f.line(s)}"
+                contract = f.depth_at(s) > 0 and ct_is_stmt_contract(body)
+                before = starts.get(CT_WS.match(f.text, e).end())
+                prev = s
+                while prev > 0 and f.text[prev - 1].isspace():
+                    prev -= 1
+                after = ends.get(prev)
+                comp = self.compiler_ids(body)
+                self.used |= set(comp)
+                if contract:
+                    if before is None:
+                        self.c14.append(f"{where}: a statement contract that is not directly before an asm "
+                                        "statement: WP 34.0 skips it")
+                    else:
+                        self.check_contract(r, where, body, before)
+                attached = before if contract else after
+                for x in comp:
+                    under[x] = under.get(x, 0) + 1
+                    bl = self.blocks.get(x, {})
+                    cs = [c for c in bl.get("c", []) if c is not None]
+                    if attached is not None:
+                        if len(cs) != 1 or ct_norm(cs[0]) != attached[2]:
+                            self.c14.append(f"{where}: the asm statement the annotation is attached to is not the "
+                                            f"c block of {x}" + ("" if cs else f" ({x} has no c block)")
+                                            + f": {attached[2][:60]}")
+                    elif cs:
+                        self.c14.append(f"{where}: cites {x}, whose statement has a c block, and is attached to no "
+                                        "asm statement")
+        # Rule 6: an inserted contract, or an inserted fact after an asm
+        # statement, has an anchor that holds the whole statement.
+        if shown:
+            try:
+                lines = read(os.path.join(self.d, shown)).split("\n")
+            except OSError:
+                lines = []
+            for line, fn, anchor, ann in mine:
+                body = ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann
+                after = line - 1 < len(lines) and lines[line - 1].endswith(" at=after")
+                if not (ct_is_stmt_contract(body) or (after and self.compiler_ids(body))):
+                    continue
+                m = CT_ASM.match(anchor.strip())
+                e, _ = ct_asm_end(anchor.strip(), 0) if m else (None, None)
+                if e is None or e != len(anchor.strip()):
+                    self.c14.append(f"catalogue {r['id']}: {shown}:{line}: the anchor of an inserted "
+                                    f"{'fact' if after else 'contract'} does not hold the whole asm statement, from "
+                                    f"its first word to its `;`: {anchor.strip()[:60]}")
+        rewritten = sum(t.count("empty assembly template: rewritten") for _, t in logs)
+        if total or rewritten:
+            rows = ", ".join(f"{x} x{n}" for x, n in sorted(under.items()))
+            self.info.append(f"catalogue {r['id']}: {total} asm statements, {sum(under.values())} under rows"
+                             + (f" ({rows})" if rows else "")
+                             + (f"; {rewritten} rewritten by patch 0017 (empty template)" if rewritten else ""))
+
+    def check_contract(self, r, where, body, asm):
+        raw = re.sub(r"//[^\n]*", " ", body)
+        clauses = cv_clauses(body)
+        if CT_PREFIX.search(raw):
+            self.c14.append(f"{where}: a statement contract on an asm statement with a behavior or a for prefix: "
+                            "only the default behaviour's assigns is read")
+        bad = [t for w, t, _, _ in clauses if w != "assigns" or "\\from" not in t]
+        if bad:
+            self.c14.append(f"{where}: a statement contract on an asm statement holds a clause other than "
+                            f"`assigns … \\from …`, which WP does not read or never checks: {bad[0][:60]}")
+        ids = self.cites(body)
+        if not ids:
+            self.c14.append(f"{where}: a statement contract on an asm statement cites no row (of kind compiler)")
+        for x in ids:
+            if self.kind.get(x) != "compiler":
+                self.c14.append(f"{where}: a statement contract on an asm statement cites {x}, which is "
+                                + (f"of kind {self.kind[x]}" if x in self.kind else "no row of tcb.tsv")
+                                + ", not of kind compiler")
+        if "memory" in asm[3]:
+            locs = " ".join(t[len("assigns"):].split("\\from")[0] for w, t, _, _ in clauses if w == "assigns")
+            if not (re.search(r"\*|->|\[", locs) or cv_words(locs) & self.globals()):
+                self.c14.append(f"{where}: the asm statement clobbers \"memory\" and its contract names no memory "
+                                f"location (a term with *, -> or [, or a global variable): {ct_norm(locs)[:60]}")
+
+    def check_rows(self, rows):
+        for r in rows:
+            logs = self.logs(r)
+            self.records(r, logs)
+            self.check_asm(r, logs)
+            words = self.cv.text_of(r)[0]
+            for log, text in logs:
+                for n, fn, cl in ct_missing_spec(text):
+                    if fn is None:
+                        self.c15.append(f"catalogue {r['id']}: {log}:{n}: an annot:missing-spec warning the rule "
+                                        f"cannot read: {cl[:80]}")
+                    elif fn in words:
+                        self.c15.append(f"catalogue {r['id']}: {log}:{n}: Frama-C generated {', '.join(cl)} for "
+                                        f"{fn}, which the text of the row names: give its declaration a complete "
+                                        "contract (assigns, exits, terminates) that cites a stub or compiler row")
+        # Rule 7: the statement of a compiler row of an asm statement or a
+        # contract: one acsl block, at most one c block.
+        for x, bl in sorted(self.blocks.items()):
+            if self.kind.get(x) != "compiler" or not (bl or x in self.used):
+                continue
+            a, c = bl.get("acsl", []), bl.get("c", [])
+            if None in a or None in c:
+                self.c14.append(f"tcb {x}: its statement holds a fenced block that is not closed")
+            if len(a) != 1:
+                self.c14.append(f"tcb {x}: its statement holds {len(a)} acsl blocks, not one")
+            if len(c) > 1:
+                self.c14.append(f"tcb {x}: its statement holds {len(c)} c blocks, not at most one")
+
+    # --- C-V15, items 3 and 4: the files of the overlay
+    def check_files(self):
+        cv = self.cv
+        decl = {}
+        for rel, f in sorted(cv.files.items()):
+            if f.origin == "overlay":
+                for name in ct_declared(f, defs=False):
+                    decl.setdefault(name, rel)
+        names = set(decl) - set(cv.macros)
+        sd = cv.c.toe().get("source_dir")
+        if names and isinstance(sd, str) and sd and cv.sdir is None:
+            self.c15.append(f"source_dir {sd} is not a directory: the functions the overlay declares cannot be "
+                            "checked against the sources")
+        have = ct_source_declares(cv.sdir, names) if cv.sdir else names
+        for name in sorted(names - have):
+            self.c15.append(f"{decl[name]}: declares the function {name}, which no file of source_dir declares or "
+                            "defines: a prototype the overlay invents gives a callee a type the build never checked")
+        for rel, f in sorted(cv.files.items()):
+            for a, b, body in f.annots:
+                if f.depth_at(a) != 0 or re.match(r"\s*ghost\b", body):
+                    continue
+                clauses = cv_clauses(body)
+                if not any(w in CV_CONTRACT for w, _, _, _ in clauses):
+                    continue
+                ids = self.cites(body)
+                where = f"{rel}:{f.line(a)}"
+                kinds = {self.kind.get(x) for x in ids}
+                if kinds & {"compiler", "stub"}:
+                    miss = [w for w in ("assigns", "exits", "terminates") if w not in ct_default_words(body)]
+                    if miss:
+                        self.c15.append(f"{where}: a function contract that cites a stub or compiler row and has no "
+                                        f"explicit {', '.join(miss)} in its default behaviour: Frama-C generates it")
+                name = ct_decl_name(f, b)
+                if name and name.startswith("__builtin_"):
+                    for x in ids:
+                        if self.kind.get(x) != "compiler":
+                            self.c15.append(f"{where}: the contract of {name} cites {x}, which is "
+                                            + (f"of kind {self.kind[x]}" if x in self.kind else "no row of tcb.tsv")
+                                            + ", not of kind compiler")
+
+    def run(self):
+        rows = [r for r in self.cat if r["unit"] != "-" and r["status"] in ("PROVEN", "CONFORMS")]
+        self.check_rows(rows)
+        self.check_files()
+        return self
+
 
 def overlay_profile(d):
     """The profile problems of the campaign an overlay PREFIX-acsl belongs to;

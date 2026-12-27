@@ -139,8 +139,12 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        Its frama-c line is `exec <repo>/bin/heavy frama-c … "$@" -wp-par 2`: through `bin/heavy`
        (slot pool shared by all agents, per-process memory cap, `oom_score_adj=1000`, process-group
        cleanup, recursion guard), with `-wp-par 2` AFTER `"$@"` so a caller cannot raise it, and with
-       `-kernel-warn-key typing:implicit-function-declaration=error` (an undeclared builtin otherwise gets
-       an invented `int` prototype and WP proves false facts about its result). The patched-frama-c
+       `-kernel-warn-key=typing:implicit-function-declaration=error` (an undeclared builtin otherwise gets
+       an invented `int` prototype and WP proves false facts about its result) and `-no-asm-contracts`
+       (Frama-C otherwise writes an `assigns` for every `asm` statement and WP assumes it), both AFTER
+       `"$@"` too, each one element, and no `-then*` word anywhere: rules C-V14 and C-V15 of
+       `bin/cc-lint.sh --overlay` read them in every `frama-c-run:` record of a banked log (the record of
+       `model-acsl-monitoring/references/overlay-ledgers.md`, *The run record*). The patched-frama-c
        wrapper ends in `exec <repo>/bin/heavy "<built binary>" "$@"` — it execs the BUILT BINARY by
        absolute path, never its own name or a PATH lookup that can resolve back to itself; a wrapper
        that calls itself is a fork bomb (the 2026-11-15 OOM crash). Any parse sweep uses
@@ -348,7 +352,9 @@ artifact before the next step builds on it.
    `bin/heavy bin/cc-insert.sh run PREFIX <unit> --log <log> -- <analysis options>`: it chooses the
    analysis options only (`-wp`, `-wp-rte`, `-wp-fct`, `-wp-prop`, the dialect options), each one
    element of the exact-name allow-list `bin/cc-run-options.txt`, and never the source, the parsing
-   options (`pp-args.tsv`) or the log lines. `run` sets `-wp-cache=none`, `-wp-report-json=<L>.wp.json`,
+   options (`pp-args.tsv`) or the log lines; it ends them with `"$@"
+   -no-asm-contracts -kernel-warn-key=typing:implicit-function-declaration=error`, so a caller's
+   arguments cannot take the two back (C-V14, C-V15). `run` sets `-wp-cache=none`, `-wp-report-json=<L>.wp.json`,
    `-print` and `-ocode=<log>.print.c` itself.
 4. **Smoke proof** (a single `framac-sl` instance on the highest-value leaf unit) → WP all-`Valid`,
    captured into `<target>-acsl/` (patch + session). This is the feasibility gate.

@@ -218,6 +218,9 @@ is aimed, not blind.** It produces the three things the rest of the loop runs on
    **GROUNDING RULE (load-bearing): "BLOCKED / out of scope / out of WP's reach" is a
    *verifiable* claim, not an assumption.** Confirm before marking it —
    **never assert a negative capability claim from memory** (how: `references/phase0-audit.md`).
+   Under `--driver cc` the audit lists the `asm` statements patch 0017 does not rewrite and every
+   `annot:missing-spec` warning, from one `-print` and one log per unit
+   (`references/phase0-audit.md`; rules C-V14 and C-V15).
 3. **A value/risk ranking that focuses the schedule.** Leaf-first order is *refined by
    importance*: for a security audit, rank by **input-exposure** so the parsers of
    untrusted input (the attack surface) are proven first, and coverage is reported as a

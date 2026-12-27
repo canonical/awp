@@ -5283,8 +5283,10 @@ class TestCallees(DepthFixture):
         # bin/cc-insert.sh run: its `no run record` lines are FAIL with
         # --callees once a profile exists, and TestCcInsert tests them. Only
         # those lines are left out; any other C-V18 line counts.
+        # The same for the `no run record` lines of C-V14 and C-V15
+        # (design/compiler-level-trust.md §3.3), tested in TestCompilerTrust.
         kept = "\n".join(l for l in r.stdout.splitlines()
-                         if not (l.startswith("FAIL C-V18 ") and ": no run record " in l))
+                         if not (re.match(r"FAIL C-V1[458] ", l) and ": no run record " in l))
         return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", kept)))
 
     def unit(self, root):
@@ -7508,6 +7510,344 @@ def _flatten(suite):
             yield from _flatten(t)
         else:
             yield t
+
+
+
+class TestCompilerTrust(tt.CcScripts):
+    """design/compiler-level-trust.md §6, tests 10 to 18: C-V14 (`asm`
+    trust is as accepted) and C-V15 (a call with no semantics has a row) on
+    a project of tests/test_templates.py TestCcInsert, whose stand-in
+    frama-c writes the run record, `<log>.ins.c` and the print, so no
+    compiler is needed. The `annot:missing-spec` messages are the fixtures of
+    SDK test 9 (sdks/frama-c-sdk/tests/cases/patches/p0017msg/), so the
+    patterns are tested against the tool's output."""
+
+    project, pin, env, ins, run_unit = (tt.TestCcInsert.project, tt.TestCcInsert.pin, tt.TestCcInsert.env,
+                                       tt.TestCcInsert.ins, tt.TestCcInsert.run_unit)
+    BIN, STANDIN, CAT, VER = tt.TestCcInsert.BIN, tt.TestCcInsert.STANDIN, tt.TestCcInsert.CAT, tt.TestCcInsert.VER
+    MSG = REPO / "sdks/frama-c-sdk/tests/cases/patches/p0017msg"
+    XCHG = '__asm__ volatile("xchgq %0, %1" : "+r"(o), "+m"(*p) : : "memory");'
+    FLAGS = '__asm__ volatile("pushf; pop %0" : "=r"(__f));'
+    CONTRACT = "\t/*@ // tcb: C1\n\t    assigns o, *p \\from o, *p; */\n"
+    SRC = ("#define rdflags() ({ unsigned long __f; " + FLAGS + " __f; })\n\n"
+           "int f(unsigned long *p, unsigned long v)\n{\n\tunsigned long o = v;\n" + CONTRACT +
+           "\t" + XCHG + "\n\treturn (int)o;\n}\n\n"
+           "unsigned long g(void)\n{\n\tunsigned long r = rdflags();\n\treturn r;\n}\n")
+    INS = ("@@ insert function=g anchor=1/1 macro=rdflags\n" + FLAGS + "\n@@ text\n"
+           "/*@ // tcb: C2\n    assigns __f \\from \\nothing; */\n@@ end\n")
+    GOOD = ("-wp", "-wp-rte", "-no-asm-contracts", "-kernel-warn-key=typing:implicit-function-declaration=error")
+
+    @staticmethod
+    def sheet(c, acsl):
+        return ("The asm statement below, as it occurs in f, has the effect of the contract below and no other. "
+                f"Its clobbers are part of it. ```c {c} ``` ```acsl {acsl} ``` Source: the processor's manual.")
+
+    def tcb(self, root, *rows):
+        base = [("C1", "compiler", self.sheet(self.XCHG, "assigns o, *p \\from o, *p;")),
+                ("C2", "compiler", self.sheet(self.FLAGS, "assigns __f \\from \\nothing;")),
+                ("S1", "stub", "ext_log logs and writes nothing")]
+        have = {r[0]: r for r in base}
+        for r in rows:
+            have[r[0]] = r
+        (root / "p-acsl/tcb.tsv").write_text("id\tkind\tstatement\twhere_used\treducibility\n" + "".join(
+            f"{i}\t{k}\t{s}\t-\t{'HARD' if k == 'stub' else 'IRREDUCIBLE'}\n" for i, k, s in have.values()))
+
+    def lay(self, name, src=None, ins=None, opts=GOOD, tcb_cell="C1 C2 S1", notes="-"):
+        root = self.project(name, src=self.SRC if src is None else src, ins=self.INS if ins is None else ins)
+        self.tcb(root)
+        (root / "p-acsl/catalogue.tsv").write_text(
+            self.CAT + f"T1\tToy.t\tToy.lean\tthm\tK1\tload.c\tPROVEN\t{tcb_cell}\tCHECKED\tp-acsl/logs/T1.log\n")
+        (root / "p-acsl/verdicts.tsv").write_text(
+            self.VER + f"load.c\tT1\tf\tVERIFIED\t1/1\t{notes}\nload.c\tT1\tg\tVERIFIED\t1/1\t-\n")
+        if opts is not None:
+            r = self.run_unit(root, *opts)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        return root
+
+    def lint(self, root, *extra):
+        r = self.run_script(root / "bin/cc-lint.sh", "--overlay", "p-acsl", *extra, cwd=root, env=self.env(root))
+        self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
+        return r, [l for l in r.stdout.splitlines() if re.match(r"(FAIL|WARN) C-V1[45] ", l)]
+
+    def rules(self, root, *extra):
+        return sorted({l.split()[1] for l in self.lint(root, *extra)[1]})
+
+    def edit_record(self, root, fn, n=1, log="p-acsl/logs/T1.log"):
+        """The argument vector of record n of the log, rewritten by fn."""
+        p = root / log
+        out, k = [], 0
+        for line in p.read_text().split("\n"):
+            if line.startswith("frama-c-run: "):
+                k += 1
+                if k == n:
+                    argv = json.loads(line[len("frama-c-run: "):])
+                    line = "frama-c-run: " + json.dumps(fn(argv))
+            out.append(line)
+        p.write_text("\n".join(out))
+
+    @staticmethod
+    def before_source(*words):
+        return lambda a: a[:-1] + list(words) + a[-1:]
+
+    def message(self, case):
+        return (self.MSG / f"{case}.expected").read_text()
+
+    def append(self, root, text, log="p-acsl/logs/T1.log"):
+        p = root / log
+        p.write_text(p.read_text() + text)
+
+    # --- the fixture
+    def test_fixture_passes(self):
+        """The accepted case: an asm statement of the source and an inserted
+        one, each under its compiler row (read in `<log>.ins.c`): no C-V14 or
+        C-V15 line, and the INFO line counts them."""
+        root = self.lay("ok")
+        r, lines = self.lint(root)
+        self.assertEqual(lines, [], r.stdout)
+        self.assertIn("INFO C-V14 catalogue T1: 2 asm statements, 2 under rows (C1 x1, C2 x1)", r.stdout)
+        insc = (root / "p-acsl/logs/T1.log.ins.c").read_text()
+        self.assertIn("// tcb: C2", insc)
+
+    # --- 10, 10b: the run records
+    def test_10_records(self):
+        root = self.lay("two")
+        self.assertEqual(self.run_unit(root, "-kernel-warn-key=typing:implicit-function-declaration=error",
+                                       "-wp-fct=f").returncode, 0)
+        r, lines = self.lint(root)
+        self.assertEqual(self.rules(root), ["C-V14"], r.stdout)
+        self.assertTrue(any("record 2: no -no-asm-contracts" in l for l in lines), lines)
+        root = self.lay("none", opts=None)
+        (root / "p-acsl/logs/T1.log").write_text("a log written by hand\n")
+        self.assertEqual(self.rules(root), ["C-V14", "C-V15"])
+        root = self.lay("back")
+        self.edit_record(root, self.before_source("-asm-contracts"))
+        self.assertEqual(self.rules(root), ["C-V14"])
+        for then in ("-then", "-then-on=x", "-then-last", "-then-replace"):
+            root = self.lay("then" + then.replace("=", ""))
+            self.edit_record(root, self.before_source(then, "-wp-print"))
+            self.assertEqual(self.rules(root), ["C-V14", "C-V15"], then)
+
+    def test_10b_wrap_logs(self):
+        root = self.lay("wrap", notes="dialect: wrap")
+        wrap = "p-acsl/logs/T1.wrap.f.log"
+        shutil.copy(root / "p-acsl/logs/T1.log", root / wrap)
+        self.assertEqual(self.rules(root), [])
+        self.edit_record(root, self.before_source("-asm-contracts"), log=wrap)
+        self.assertEqual(self.rules(root), ["C-V14"])
+        shutil.copy(root / "p-acsl/logs/T1.log", root / wrap)
+        self.edit_record(root, lambda a: [x for x in a if not x.startswith("-kernel-warn-key")], log=wrap)
+        self.assertEqual(self.rules(root), ["C-V15"])
+        (root / wrap).unlink()
+        r, lines = self.lint(root)
+        self.assertEqual(self.rules(root), ["C-V14", "C-V15"])
+        self.assertTrue(all("the wrap log a row of verdicts.tsv asks for" in l for l in lines), lines)
+
+    # --- 11 to 14, 17, 17b: C-V14 on the text
+    def variant(self, name, old, new, ins=None, tcb=()):
+        src = self.SRC.replace(old, new)
+        self.assertNotEqual(src, self.SRC)
+        root = self.lay(name, src=src, ins=ins)
+        if tcb:
+            self.tcb(root, *tcb)
+        return root
+
+    def test_11_contract_before_asm(self):
+        C = self.CONTRACT
+        cases = [
+            ("nocite", C, "\t/*@ assigns o, *p \\from o, *p; */\n", ["C-V14"]),
+            ("extra", C, C.replace("*p; */", "*p;\n\t    exits \\false; */"), ["C-V14"]),
+            ("ensures", C, C.replace("*p; */", "*p;\n\t    ensures o == v; */"), ["C-V14"]),
+            ("behavior", C, C.replace("assigns", "behavior b: assigns"), ["C-V14"]),
+            ("clobber", '"memory");', '"memory", "cc");', ["C-V14"]),
+            ("comments", C, "\t/*@ assigns o, *p \\from o, *p; // tcb: C1\n\t */\n", []),
+            ("asm-comment", '"+m"(*p) :', '"+m"(*p) /* the old value */ :', []),
+            ("from", C, C.replace(" \\from o, *p", ""), ["C-V14"]),
+        ]
+        for name, old, new, want in cases:
+            with self.subTest(name):
+                root = self.variant("c11-" + name, old, new)
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+                if want:
+                    self.assertTrue(all(l.startswith("WARN ") for l in lines), lines)
+
+    def test_11_fail_with_callees(self):
+        """WARN without --callees (exit 0), FAIL with it (exit 1)."""
+        root = self.variant("c11-callees", self.CONTRACT, "\t/*@ assigns o, *p \\from o, *p; */\n")
+        (root / "p-formal").mkdir()
+        r, lines = self.lint(root, "--model", "p-formal", "--callees")
+        self.assertTrue(lines and all(l.startswith("FAIL C-V14 ") for l in lines), r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^FAIL C-V14 catalogue T1: load\.c:\d+: a statement contract on an asm "
+                                   r"statement cites no row \(of kind compiler\)$")
+
+    def test_12_contract_not_before_asm(self):
+        root = self.variant("c12", "\tunsigned long o = v;\n",
+                            "\tunsigned long o;\n\t/*@ assigns o \\from v; */\n\to = v;\n")
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertRegex(lines[0], r"^WARN C-V14 catalogue T1: load\.c:\d+: a statement contract that is not directly "
+                                   r"before an asm statement: WP 34\.0 skips it$")
+
+    def test_13_memory_clobber(self):
+        c = "\t/*@ // tcb: C1\n\t    assigns o \\from o; */\n"
+        root = self.variant("c13", self.CONTRACT, c, tcb=[("C1", "compiler", self.sheet(self.XCHG, "assigns o \\from o;"))])
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertIn('clobbers "memory" and its contract names no memory location', lines[0])
+        # A global variable is a memory location.
+        root = self.variant("c13-global", "int f(", "unsigned long g_word;\nint f(")
+        src = (root / "src/load.c").read_text().replace(self.CONTRACT, c.replace("assigns o", "assigns o, g_word"))
+        (root / "src/load.c").write_text(src)
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_14_anchor_stops_early(self):
+        """bin/cc-insert.sh refuses such an anchor, so the insertion file is
+        edited after the run (C-V18 then fails its digest too)."""
+        root = self.lay("c14")
+        ins = self.INS.replace(self.FLAGS + "\n@@ text", self.FLAGS[:-1] + "\n@@ text")
+        (root / "p-acsl/insertions/load.c.ins").write_text(ins)
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertRegex(lines[0], r"^WARN C-V14 catalogue T1: insertions/load\.c\.ins:1: the anchor of an inserted "
+                                   r"contract does not hold the whole asm statement")
+
+    def test_17_rows_and_blocks(self):
+        two = self.sheet(self.XCHG, "assigns o, *p \\from o, *p;") + " ```acsl assigns o; ```"
+        none = self.sheet(self.XCHG, "x").replace("```acsl x ```", "")
+        for name, stmt in (("two-acsl", two), ("no-acsl", none)):
+            with self.subTest(name):
+                root = self.lay("c17-" + name)
+                self.tcb(root, ("C1", "compiler", stmt))
+                r, lines = self.lint(root)
+                self.assertEqual(len(lines), 1, r.stdout)
+                self.assertRegex(lines[0], r"^WARN C-V14 tcb C1: its statement holds [02] acsl blocks, not one$")
+        # A statement contract before an asm statement that cites a stub row.
+        root = self.variant("c17-stub", "tcb: C1", "tcb: S1")
+        r, lines = self.lint(root)
+        self.assertTrue(any("cites S1, which is of kind stub, not of kind compiler" in l for l in lines), lines)
+        self.assertEqual(self.rules(root), ["C-V14"])
+        # Two consecutive spaces in the template, in the source and in the c block.
+        x2 = self.XCHG.replace("%0, %1", "%0,  %1")
+        root = self.variant("c17-spaces", self.XCHG, x2, tcb=[("C1", "compiler", self.sheet(x2, "assigns o, *p \\from o, *p;"))])
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_17b_insertion_text(self):
+        root = self.lay("c17b")
+        p = root / "p-acsl/logs/T1.log.ins.c"
+        p.write_text(p.read_text().replace("pushf; pop", "pushf; pip"))
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertRegex(lines[0], r"^WARN C-V14 catalogue T1: p-acsl/logs/T1\.log\.ins\.c \(g\):\d+: the asm "
+                                   r"statement the annotation is attached to is not the c block of C2")
+        # A value fact right after the statement, under its own row.
+        fact = ("@@ insert function=g anchor=1/1 macro=rdflags at=after\n" + self.FLAGS + "\n@@ text\n"
+                "/*@ // tcb: C3\n    admit __f == 0; */\n@@ end\n")
+        for name, c, want in (("same", self.FLAGS, []), ("other", self.XCHG, ["C-V14"])):
+            with self.subTest(name):
+                root = self.lay("c17b-" + name, ins=self.INS + fact, tcb_cell="C1 C2 C3 S1")
+                self.tcb(root, ("C3", "compiler", self.sheet(c, "admit __f == 0;")))
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+
+    # --- 15, 16, 16b, 16c: C-V15
+    def call(self, fn):
+        return self.SRC.replace("\treturn (int)o;\n", f"\t(void){fn}(0);\n\treturn (int)o;\n")
+
+    def test_9_fixtures_exist(self):
+        """The message fixtures of SDK test 9, recorded from 34.0."""
+        for case in ("nospec", "noassigns", "assigns_only", "long_name", "full", "noreturn_full",
+                     "undeclared_error", "undeclared_warning"):
+            self.assertTrue((self.MSG / f"{case}.expected").is_file(), case)
+        self.assertEqual(self.message("full"), "")
+        self.assertEqual(self.message("noreturn_full"), "")
+        self.assertIn("\n ", self.message("long_name").rstrip("\n"))
+
+    def test_15_missing_spec(self):
+        for case, fn in (("nospec", "ext_nospec"), ("noassigns", "ext_noassigns"),
+                         ("assigns_only", "ext_assigns_only"),
+                         ("long_name", "ext_a_function_name_long_enough_that_the_message_of_frama_c_wraps_over_lines")):
+            with self.subTest(case):
+                msg = self.message(case)
+                self.assertIn("[kernel:annot:missing-spec]", msg)
+                root = self.lay("c15-" + case, src=self.call(fn))
+                self.append(root, msg)
+                r, lines = self.lint(root)
+                self.assertEqual(len(lines), 1, r.stdout)
+                self.assertRegex(lines[0], r"^WARN C-V15 catalogue T1: p-acsl/logs/T1\.log:\d+: Frama-C generated "
+                                           rf"\S.* for {fn}, which the text of the row names")
+                root = self.lay("c15-none-" + case)
+                self.append(root, msg)
+                self.assertEqual(self.lint(root)[1], [], case)
+        for case in ("full", "noreturn_full"):
+            root = self.lay("c15-" + case, src=self.call("ext_" + case))
+            self.append(root, self.message(case))
+            self.assertEqual(self.lint(root)[1], [], case)
+        # The backstop: an implicit declaration in the log.
+        for case in ("undeclared_error", "undeclared_warning"):
+            root = self.lay("c15-" + case)
+            self.append(root, self.message(case))
+            self.assertEqual(self.rules(root), ["C-V15"], case)
+
+    def test_16_warning_key(self):
+        K = "-kernel-warn-key=typing:implicit-function-declaration=error"
+        cases = [
+            ("without", lambda a: [x for x in a if x != K], ["C-V15"]),
+            ("typing", self.before_source("-kernel-warn-key=typing=active"), ["C-V15"]),
+            ("star", self.before_source("-kernel-warn-key=*=feedback"), ["C-V15"]),
+            ("other", self.before_source("-kernel-warn-key=annot:missing-spec=error"), []),
+            ("items", lambda a: [x if x != K else "-kernel-warn-key=annot:missing-spec=error,"
+                                 "typing:implicit-function-declaration=error" for x in a], []),
+            ("items-back", lambda a: [x if x != K else "-kernel-warn-key=typing:implicit-function-declaration=error,"
+                                      "typing=active" for x in a], ["C-V15"]),
+        ]
+        for name, fn, want in cases:
+            with self.subTest(name):
+                root = self.lay("c16-" + name)
+                self.edit_record(root, fn)
+                self.assertEqual(self.rules(root), want)
+
+    def test_16b_stub_contracts(self):
+        decl = "extern void ext_log(int);\n\n"
+        for name, contract, want in (
+                ("two", "/*@ // tcb: S1\n    assigns \\nothing;\n    exits \\false; */\n", ["C-V15"]),
+                ("three", "/*@ // tcb: S1\n    terminates \\true;\n    exits \\false;\n    assigns \\nothing; */\n", []),
+                ("behavior", "/*@ // tcb: S1\n    terminates \\true;\n    assigns \\nothing;\n"
+                             "    behavior b: exits \\false; */\n", ["C-V15"])):
+            with self.subTest(name):
+                root = self.lay("c16b-" + name, src=contract + decl + self.SRC)
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+                if want:
+                    self.assertRegex(lines[0], r"^WARN C-V15 load\.c:1: a function contract that cites a stub or "
+                                               r"compiler row and has no explicit (terminates|exits)")
+
+    def test_16c_declarations(self):
+        root = self.lay("c16c-header")
+        (root / "p-acsl/compat.h").write_text("/* invented */\nint __builtin_foo(int);\n")
+        r, lines = self.lint(root)
+        self.assertEqual(lines, ["WARN C-V15 compat.h: declares the function __builtin_foo, which no file of "
+                                 "source_dir declares or defines: a prototype the overlay invents gives a callee a "
+                                 "type the build never checked"], r.stdout)
+        # The same declaration in the sources: no line.
+        root = self.lay("c16c-src", src="int __builtin_foo(int);\n" + self.SRC)
+        (root / "p-acsl/compat.h").write_text("int __builtin_foo(int);\n")
+        self.assertEqual(self.lint(root)[1], [])
+        # A builtin's contract that cites a stub row.
+        three = "/*@ // tcb: S1\n    terminates \\true;\n    exits \\false;\n    assigns \\result \\from x; */\n"
+        root = self.lay("c16c-stub", src=three + "int __builtin_bar(int x);\n" + self.SRC)
+        r, lines = self.lint(root)
+        self.assertEqual(lines, ["WARN C-V15 load.c:1: the contract of __builtin_bar cites S1, which is of kind "
+                                 "stub, not of kind compiler"], r.stdout)
+
+    # --- 18
+    def test_18_no_new_fail(self):
+        """A row with no record and no asm: WARN lines only, no FAIL of
+        C-V14 or C-V15 without --callees."""
+        root = self.lay("c18", src=tt.TestCcInsert.LOAD, ins=False, opts=None)
+        (root / "p-acsl/logs/T1.log").write_text("[wp] Proved goals: 1 / 1\n")
+        r, lines = self.lint(root)
+        self.assertTrue(lines and all(l.startswith("WARN ") for l in lines), r.stdout)
+        self.assertNotRegex(r.stdout, r"(?m)^FAIL C-V1[45] ")
 
 
 if __name__ == "__main__":

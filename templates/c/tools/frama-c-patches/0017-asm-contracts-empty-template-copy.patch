@@ -1,0 +1,235 @@
+From: auto-wp (design/compiler-level-trust.md)
+Subject: [PATCH] asm_contracts: an extended asm with empty templates and a
+ tied copy is rewritten as the assignment, for the type pairs that keep the bits
+
+Frama-C 34.0 (Selenium) -- written for 34.0 on 2026-12-27. It has no 32.1
+record. It touches src/kernel/internals/typing/asm_contracts.ml only, which
+no other patch of the set touches. Specification: design/compiler-level-trust.md
+of auto-wp (§3.4 the patch, §6 tests 1 to 8); draft for upstream:
+design/frama-c-upstream/0017.md.
+
+PROBLEM
+-------
+A common kernel idiom hides a value from the optimiser with an extended asm
+statement whose template is empty:
+    #define launder(p) ({ unsigned long __v; \
+            __asm__("" : "=r"(__v) : "0"((void *)(p))); (typeof(p))__v; })
+The compiler emits no instruction: the output register holds the input's
+bits. Stock 34.0:
+(1) By default (-asm-contracts) the kernel generates the statement contract
+    `assigns __v \from *((void *)p + (..));` (asm_contracts.ml: a pointer
+    input stands for the memory it points to, an unbounded range), and WP
+    stops on it: "Invalid infinite range". A proof of the caller cannot be
+    run at all.
+(2) With -no-asm-contracts the statement has no contract and writes
+    everything: the run goes through, and a frame fact after it (`*q == 1`
+    after `*q = 1; r = launder(p);`) is not proved.
+No option says what the statement does, which is: the copy.
+
+THE PATCH
+---------
+A second code transformation in asm_contracts.ml, in its own category
+("empty asm templates"), registered before the asm contracts category and
+run whatever -asm-contracts says. It rewrites an Asm instruction when all of
+these hold, and leaves it otherwise:
+  - extended (Some ext), no asm_gotos;
+  - every template string is "" (a space or a comment is not empty);
+  - clobbers [] or ["cc"] (a "memory" clobber makes a compiler barrier);
+  - the statement has no statement contract (a written one is kept);
+  - copy: one output "=r", one input "0"; or keep: one output "+r", no input;
+  - no operand is volatile or a bit-field (last offset a field with a width,
+    for the input under its casts);
+  - copy: the output type To and the input type Ti (as written, after its
+    casts) are two integer types of the same ikind, two pointer types, or a
+    pointer and an unsigned integer kind other than _Bool of the size of a
+    pointer; never an enum, a float or an aggregate; To at most the size of
+    a pointer. Keep: an integer or pointer type of at most a pointer's size.
+The copy becomes `out = (To)in;` (Cil.mkCast, no implicit-conversion
+warning since the cast is the operand's), the keep becomes Skip, each with
+the feedback message
+    empty assembly template: rewritten as an assignment
+    empty assembly template: rewritten as no operation
+Nothing is generated, assumed or marked valid: the statement is ordinary C
+afterwards, and WP keeps the frame.
+
+WHY THIS IS SOUND
+-----------------
+With an empty template nothing runs between placing the input in the tied
+register and reading the output from it. The assignment says the same only
+when the C conversion keeps the bits: within one integer kind the conversion
+is the identity; between pointers, and between a pointer and an integer of
+the same size, GCC documents that the bits are unchanged (GCC manual, "C
+Implementation-Defined Behavior", "Arrays and pointers"). Every other pair is
+refused because GCC's copy and the conversion differ, or may (GCC 15.2.0,
+x86_64, -O0 and -O2): int -1 into unsigned long gives 0xffffffff (no sign
+extension), unsigned char 2 into _Bool leaves 2, a 3-bit field fed 13 reads
+13 at -O2; an enum is refused to keep the rule free of -enums.
+`launder(p) == p` is still not proved: WP gives addr_of_int (int_of_addr p)
+= p only for a statically allocated base.
+
+VERIFICATION
+------------
+Run on a reduced local build of the 34.0 archive with 0001-0017 (the
+kernel and the plug-ins, `dune build @install`, -j 1, at most 0.93 GB),
+under OCaml 4.14.2, which 34.0 does not support: a few missing stdlib
+functions (List.is_empty, List.find_index, Fun.compose, String.hash, a
+temp_dir argument) were given local definitions for that build only; none
+is in this patch, and asm_contracts.ml type-checks unchanged against the
+34.0 interfaces. Why3 1.8.2, Alt-Ergo 2.6.3, Z3 4.13.3, -wp-timeout 10,
+-wp-rte, machdep gcc_x86_64. The SDK (OCaml 5.4.1) was not built.
+  p0017a.c (the idiom), -no-asm-contracts: the print holds
+    `__v = (unsigned long)((void *)p);` three times and no asm, three
+    feedback messages; 19 / 21: `frame` proved, `frame_false` and `same`
+    unproved; smoke tests on `frame`: 9 / 9, nothing doomed. With the
+    default options: the same 19 / 21 (no generated contract is left to
+    stop WP).
+  p0017s.c (the same with a template of one space, left as is): default
+    options, "Invalid infinite range p_1+(..)", WP aborted;
+    -no-asm-contracts: 6 / 8, `frame` and its assigns unproved.
+  p0017b.c, -no-asm-contracts: rewritten as an assignment: copy,
+    copy_false, b2b, p2p, p2u, u2p (`v = (unsigned long)x;` for p2u); as no
+    operation: keep, keep_false; every other function keeps its asm
+    (widen, narrow, sign, to_bool, schar, nonempty, space, memory, go,
+    untied, vol, bf_out, bf_in, en, contract). WP on the integer and
+    refused cases: 20 / 27, `copy` and `keep` proved, their false twins
+    and the five conversion goals (widen, narrow, sign, to_bool, schar)
+    unproved.
+  p0017c.c (a written contract on a non-empty asm, unchanged by the
+    patch): 7 / 9, keep_q proved, only_ens and keep_q_false unproved, no
+    goal for the statement's requires.
+Stock (the same build with 0001-0016 only): p0017a.c, default options:
+"Invalid infinite range p_1+(..)", WP aborted; -no-asm-contracts: 15 / 21,
+`frame` and its assigns unproved; p0017b.c: all 23 asm statements printed
+as asm; p0017c.c: 7 / 9, as patched.
+---
+diff --git a/src/kernel/internals/typing/asm_contracts.ml b/src/kernel/internals/typing/asm_contracts.ml
+index d3f7277..7cd9ce8 100644
+--- a/src/kernel/internals/typing/asm_contracts.ml
++++ b/src/kernel/internals/typing/asm_contracts.ml
+@@ -240,6 +240,126 @@ let transform file =
+   if Kernel.AsmContractsGenerate.get() then
+     Visitor.visitFramacFileFunctions (new visit_assembly) file
+ 
++(* An extended asm statement whose templates are all empty emits no
++   instruction. When its operands are one output "=r" tied to one input "0"
++   (copy), or one output "+r" and no input (keep), the bits of the output
++   afterwards are the bits of its input. The statement is rewritten as the
++   assignment, or as nothing, only for the type pairs whose C conversion
++   keeps the bits: two integer types of the same kind, two pointer types, a
++   pointer and an unsigned integer kind (not _Bool) of the size of a
++   pointer, the output at most the size of a pointer. Never for asm goto, a
++   clobber other than "cc", a statement contract, a volatile or bit-field
++   operand, an enumerated, floating or aggregate type. This runs whatever
++   -asm-contracts says, before the asm contracts are generated. *)
++
++let empty_template_category =
++  File.register_code_transformation_category "empty asm templates"
++
++let ptr_bits () = Cil.bitsSizeOf Cil_const.voidPtrType
++
++let rec last_field = function
++  | NoOffset -> None
++  | Field (fi, NoOffset) -> Some fi
++  | Field (_, o) | Index (_, o) -> last_field o
++
++let is_bitfield_lval (_, off) =
++  match last_field off with
++  | Some { fbitfield = Some _ } -> true
++  | _ -> false
++
++let rec strip_casts e =
++  match e.enode with
++  | CastE (_, e) -> strip_casts e
++  | _ -> e
++
++(* The input expression, under its casts, is neither a bit-field nor a
++   volatile lvalue. *)
++let plain_input e =
++  match (strip_casts e).enode with
++  | Lval lv ->
++    not (is_bitfield_lval lv) && not (Ast_types.C.is_volatile (Cil.typeOfLval lv))
++  | _ -> true
++
++let plain_output lv =
++  not (is_bitfield_lval lv) && not (Ast_types.C.is_volatile (Cil.typeOfLval lv))
++
++let fits typ = Cil.bitsSizeOf typ <= ptr_bits ()
++
++let uintptr_kind k =
++  k <> IBool && not (Cil.isSigned k) && Cil.bitsSizeOfInt k = ptr_bits ()
++
++(* keep: one lvalue read and written in one type. *)
++let keep_type t =
++  match (Ast_types.C.unroll t).tnode with
++  | TInt _ | TPtr _ -> fits t
++  | _ -> false
++
++(* copy: the C conversion from ti to t_o keeps the bits. *)
++let copy_types t_o ti =
++  fits t_o &&
++  match (Ast_types.C.unroll t_o).tnode, (Ast_types.C.unroll ti).tnode with
++  | TInt ko, TInt ki -> ko = ki
++  | TPtr _, TPtr _ -> true
++  | TPtr _, TInt k | TInt k, TPtr _ -> uintptr_kind k
++  | _ -> false
++
++class visit_empty_template =
++  object(self)
++    inherit Visitor.frama_c_inplace
++
++    val mutable changed = false
++    method changed = changed
++
++    method! vinst i =
++      match i with
++      | Asm (_, tmpls, Some { asm_outputs; asm_inputs; asm_clobbers; asm_gotos }, loc)
++        when List.for_all (fun s -> s = "") tmpls
++          && asm_gotos = []
++          && (asm_clobbers = [] || asm_clobbers = ["cc"]) ->
++        let stmt = Option.get self#current_stmt in
++        let filter ca =
++          match ca.annot_content with AStmtSpec _ -> true | _ -> false
++        in
++        if Annotations.code_annot ~filter stmt <> [] then Cil.SkipChildren
++        else begin
++          match asm_outputs, asm_inputs with
++          | [ (_, "=r", lv) ], [ (_, "0", e) ]
++            when plain_output lv && plain_input e
++                 && not (Ast_types.C.is_volatile (Cil.typeOf e))
++                 && copy_types (Cil.typeOfLval lv) (Cil.typeOf e) ->
++            changed <- true;
++            Kernel.feedback ~loc
++              "empty assembly template: rewritten as an assignment";
++            let e = Cil.mkCast ~check:false ~newt:(Cil.typeOfLval lv) e in
++            Cil.ChangeTo [ Set (lv, e, loc) ]
++          | [ (_, "+r", lv) ], []
++            when plain_output lv && keep_type (Cil.typeOfLval lv) ->
++            changed <- true;
++            Kernel.feedback ~loc
++              "empty assembly template: rewritten as no operation";
++            Cil.ChangeTo [ Skip loc ]
++          | _ -> Cil.SkipChildren
++        end
++      | _ -> Cil.SkipChildren
++
++    method! vexpr _ = Cil.SkipChildren
++    method! vlval _ = Cil.SkipChildren
++    method! vtype _ = Cil.SkipChildren
++    method! vspec _ = Cil.SkipChildren
++    method! vcode_annot _ = Cil.SkipChildren
++  end
++
++let rewrite_empty_templates file =
++  let vis = new visit_empty_template in
++  Visitor.visitFramacFileFunctions (vis :> Visitor.frama_c_visitor) file;
++  if vis#changed then Ast.mark_as_changed ()
++
++let () =
++  File.add_code_transformation_after_cleanup
++    ~before:[category]
++    empty_template_category
++    rewrite_empty_templates
++
+ let () =
+   File.add_code_transformation_after_cleanup
+     ~deps:[(module Kernel.AsmContractsGenerate);

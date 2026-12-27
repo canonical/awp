@@ -117,6 +117,29 @@ under that version.
   `bin/cc-insert.sh` and the gate against Frama-C. They were run against a
   Frama-C 32.1 outside the SDK (eleven pass; the Coq check could not run
   there), not yet on the SDK's 34.0.
+- `--driver cc`, trust in the compiler (`design/compiler-level-trust.md`):
+  Frama-C patch **0017** rewrites an extended `asm` statement whose
+  templates are all empty and whose operands are one `"=r"` output tied to
+  one `"0"` input (or one `"+r"` output, no input) into the assignment
+  (or into nothing), only for the type pairs whose C conversion keeps the
+  bits (two integers of the same kind, two pointers, a pointer and an
+  unsigned integer of a pointer's size), never for `asm goto`, a clobber
+  other than `"cc"`, a written contract, a `volatile` or bit-field operand.
+  Every banked run passes `-no-asm-contracts` and
+  `-kernel-warn-key=typing:implicit-function-declaration=error` after
+  `"$@"` (`frama-c-launch`). Two rules of `bin/cc-lint.sh --overlay`, WARN,
+  FAIL with `--callees`: C-V14 (every record has `-no-asm-contracts`; a
+  statement contract is before an `asm` statement, `assigns` only, and
+  cites a row of the new kind `compiler` whose `c` block is the statement)
+  and C-V15 (the warning key in every record; no `annot:missing-spec`
+  warning for a function of a row's text; no function declared by the
+  overlay; a stub or compiler contract with explicit `assigns`, `exits`
+  and `terminates`). `tcb.tsv` accepts the kind `compiler` (C-V1,
+  `tcb-check.py`); its acceptance by a person (C-V12) belongs to
+  `design/step3-decisions.md`. C-V10 and C-V11 no longer read the
+  `<log>.print.c` and `<log>.ins.c` beside a recipe log as overlay files.
+  SDK checks `patch-0017-*` and the message fixtures of
+  `sdks/frama-c-sdk/tests/cases/patches/p0017msg/`.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the
   dqlite bench): a new budget of `N` hours for the **same** campaign on its
   own state. It appends `continue=<epoch>` and a new `deadline=<epoch>` to

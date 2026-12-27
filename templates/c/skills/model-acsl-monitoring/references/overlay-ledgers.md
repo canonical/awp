@@ -74,7 +74,10 @@ id	kind	statement	where_used	reducibility
 ```
 
 `id` is unique and has no space. `kind` is `idealization`, `stub`, `frame`,
-`concurrency` or `other`. `reducibility` is `LOOP-DISCHARGEABLE` (the loop
+`concurrency`, `other` or `compiler` (what the compiler does for a construct
+Frama-C gives no meaning: an `asm` statement, a function with no C body in
+the analysis; *Trust in the compiler* below; a person-only kind, accepted
+through a proposal of `design/step3-decisions.md`). `reducibility` is `LOOP-DISCHARGEABLE` (the loop
 can prove or remove it: unfinished work), `HARD` (reducible with bounded
 engineering) or `IRREDUCIBLE` (an idealization of the model, or a property
 of the environment).
@@ -366,7 +369,10 @@ three ledgers, with `--model` the files of the model (the `.lean` files of a
 Lean model, the `.v` files under `theories/` of a Rocq model) and the `README.md` of the
 model, and `PREFIX-cc7/toe.json` when it exists; for C-V10 and C-V11 also
 the C files of *Callees* and the insertion files; for C-V18 the recipe logs
-of the banked rows, `pp-args.tsv`, `pp-pins.tsv` and `bin/cc-run-options.txt`.
+of the banked rows, `pp-args.tsv`, `pp-pins.tsv` and `bin/cc-run-options.txt`;
+for C-V14 and C-V15 the C files of *Callees*, the insertion files, the
+recipe logs of the banked rows and their `<log>.ins.c`, and the `.c` and
+`.h` files of `source_dir` (*Trust in the compiler*).
 
 | Rule | Checks | Severity |
 |---|---|---|
@@ -382,7 +388,104 @@ of the banked rows, `pp-args.tsv`, `pp-pins.tsv` and `bin/cc-run-options.txt`.
 | C-V9 | members and the frame, with `--model` on a model the depth report measures (*Members and the frame*): (1) a K2 row of grade `thm` whose theorem is an `invariant` row of `PROPERTIES.tsv` is `PROVEN` only when every member row of its system and its frame row are `CONFORMS`; (2) the functions of `frame/<system>.tsv` are exactly the outline keys minus the excluded names, its `member` lines exactly the members; every `link` function is `VERIFIED` in a row of `verdicts.tsv` that names the frame row; an `assumed` line needs a `tcb` id of kind `frame` on the frame row, an `entry` member one of kind `other`; (3) the footprint has a `ghost` and a `field` line, one `link` and one `frame` line, both predicates declared in `frame/<system>.h`, and each `evidence` cell names a file (`-` on an `assumed` line only); (4) the row of the theorem of an `invariant` row is K2, of a `law` row K1 or K4; a member row is K2 and `def`. C-V9 reads the overlay named `PREFIX-acsl`, as C-V8 does; when the depth report of the model fails, it prints one FAIL, that it cannot check | WARN; FAIL with `--frame` (advisory on campaigns until the measurement of `design/more-proofs-4.md` §7, stage 3b) |
 | C-V10 | an assumption has a row, with `--model` (*Callees*): the first word of each clause of an annotation is one of the positive list, or the clause cites a row; a ghost annotation holds declarations, assignments and `if` only, or cites a row; a function contract is on the definition of an outline key, or cites a row or the model contract it transcribes; a macro named in an annotation has a replacement text without `;`, or the annotation cites a row; every id cited in the text of a `PROVEN` or `CONFORMS` row is in its `tcb` cell; every cited id is a row of `tcb.tsv`, every `// model:` name one the model declares | WARN; FAIL with `--callees` |
 | C-V11 | a row waits for the functions its text names, with `--model` (*Callees*): a `PROVEN` or `CONFORMS` row whose `unit` is not `-` names no outline key, other than its own functions and the key whose contract it is, whose contract row is not `CONFORMS` (or `TOOL-LIMIT` and named in its `tcb` cell). On a `legacy` model no contract is read: one WARN that the rule cannot check | WARN; FAIL with `--callees` |
+| C-V14 | `asm` trust is as accepted (*Trust in the compiler*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every run record of every log of the row has `-no-asm-contracts`, no `-asm-contracts` and no `-then*` word; every statement contract in the text of the row is directly before an `asm` statement, has only `assigns … \from …` clauses in the default behaviour, and cites a row of kind `compiler`; an annotation that cites a compiler row and is attached to an `asm` statement has that statement equal to the row's `c` block, and one attached to none cites no row with a `c` block; a `"memory"` clobber's contract names a memory location; an inserted contract's anchor holds the whole statement; a compiler row's `statement` has one `acsl` block and at most one `c` block. INFO: the `asm` statements of the row, those under rows, and the rewrites of patch 0017. Read independently of `--model`, for the campaign of an overlay named `PREFIX-acsl` (its `toe.json`), as C-V18 | WARN; FAIL with `--callees` |
+| C-V15 | a call with no semantics has a row (*Trust in the compiler*): every run record of every log of the row makes `typing:implicit-function-declaration` an error and has no `-then*` word, and the log has no line "Calling undeclared function" or "is a compiler builtin"; no `annot:missing-spec` warning of the log names a function that occurs as a word in the text of the row; no `.c` or `.h` file of the overlay declares a function that no file of `source_dir` declares or defines; a function contract that cites a `stub` or `compiler` row has explicit `assigns`, `exits` and `terminates` in its default behaviour, and the contract of a `__builtin_*` function cites a row of kind `compiler` only. Read as C-V14 | WARN; FAIL with `--callees` |
 | C-V18 | the run record (*The run record*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every recipe log of the row (*The logs of a row*) holds a `frama-c-run:` line and, before each, a `cc-unit:` line of the row's unit; each record is one JSON array of strings whose elements between the program and the source start with `-`, begin with the unit's row of `pp-args.tsv` as `run` passes it, and are otherwise accepted by the allow-list of `bin/cc-run-options.txt` or set by `run`; `-wp` comes with `-wp-rte`; every load and pinned force-include has its `cc-load:` line; for a unit with an insertion file an `i-overlay:` line names R as the source and the insertion file's sha256 now; for one without, the source is `<view>/<unit>` or `<source_dir>/<unit>`. A wrap log that a verdict row asks for and that is missing fails. Read independently of `--model` | FAIL for a unit with an insertion file; for one without, `no run record` is a WARN, FAIL with `--callees`; the other items FAIL whenever a record exists |
+
+## Trust in the compiler (C-V14, C-V15)
+
+(`design/compiler-level-trust.md`.) Frama-C writes a contract for every
+extended `asm` statement that has none, and WP proves a function under
+its `assigns`; it gives a function with no body default clauses for what
+its contract lacks, with an `annot:missing-spec` warning. Neither is named
+by a row unless these rules ask for one.
+
+**The mode.** Every banked call passes `-no-asm-contracts` and
+`-kernel-warn-key=typing:implicit-function-declaration=error`, each one
+element; the generated `verify.sh` gives both after `"$@"`
+(`frama-c-launch`). Under `-no-asm-contracts` an `asm` statement with no
+written contract writes everything, which assumes nothing; the only `asm`
+trust left is a written contract that cites a row. A probe may leave the
+option out to see the stock contract; it banks nothing.
+
+**What the rules read in a run record.** Every `frama-c-run:` record of
+every log of the row (*The logs of a row*; a wrap log a verdict row asks
+for and that is missing fails both rules, and so does a log with no
+record). No word starts with `-then`. `-no-asm-contracts` is a word and
+`-asm-contracts` is not. The value of each `-kernel-warn-key=<value>` is
+split at `,` into items `<key>=<status>` (an item with no `=` is a key
+alone); the **last** item, over the record in order, whose key is
+`typing:implicit-function-declaration`, `typing` or holds a `*`, is
+`typing:implicit-function-declaration=error`.
+
+**The text of a row** is the text of C-V11 item 3, plus the blocks of the
+unit's insertion file whose `function` is a function of the row. A
+function an insertion file names is read in `<log>.ins.c` (the text in R,
+with the inserted annotations, before Frama-C renames anything); the
+others in the overlay's text (the patched source). A **statement
+contract** is an annotation inside a function body (every block of an
+insertion file is inside) whose first clause word, after `behavior
+<name>:` and `for <names>:` are removed, is one of `requires`, `assigns`,
+`ensures`, `exits`, `allocates`, `frees`, `assumes`, `complete`,
+`disjoint`, `decreases`, `terminates`, `behavior`. An **`asm` statement**
+is a statement whose first word is `asm`, `__asm` or `__asm__`, up to the
+`;` that ends it at parenthesis depth 0, its text read with strings kept
+and comments blanked.
+
+**A compiler row** is about an `asm` statement or about a function the
+sources declare and that has no C body in the analysis (a function written
+in assembly, a builtin a file of the sources declares). Its `statement`
+cell holds fenced blocks, read as words of the cell: a block is the text
+after a word `` ```<info> `` up to the next word `` ``` ``, trimmed. An
+`asm` row has one `c` block (the statement, verbatim, from its first word
+to its `;`) and one `acsl` block (`assigns <locations> \from
+<locations>;`); a function row one `acsl` block (the whole function
+contract). The `acsl` block is the whole annotation block that cites the
+row (`design/step3-decisions.md`, C-V12 test (f)); a clause that is proved
+goes in another block.
+
+- **Which statement.** A statement contract is attached to the `asm`
+  statement that follows it, white space only between; any other
+  annotation (a value fact, `//@ admit …;`, its own row) to the `asm`
+  statement that ends directly before it.
+- **A statement contract on an `asm` statement is `assigns` only**, in the
+  default behaviour: WP 34.0 reads only the `assigns` of a statement
+  contract on an `asm` statement, so an `ensures` there is never a
+  hypothesis and a `requires` never a goal. A statement contract anywhere
+  else is skipped by WP and fails C-V14.
+- **The statement compared** with the row's `c` block is the overlay's,
+  with one normalisation for both sides: every run of white space, inside
+  strings too, becomes one space, and the ends are trimmed. The clobbers
+  are part of it. A `"memory"` clobber asks the contract to name at least
+  one memory location (a term with `*`, `->` or `[`, or a global variable).
+- **Placement.** A contract is directly before its statement: a patch line,
+  or, when a macro builds the statement, an insertion whose anchor holds
+  the whole statement (a value fact: `at=after`, the same anchor).
+- **One construct per row**: the key of a row is its `c` and `acsl` blocks.
+
+**C-V15 and the callees.** Each `annot:missing-spec` warning of a log
+(either "Neither code nor specification for function `<f>`, generating
+default `<clauses>`" or "Neither code nor explicit `<clauses>` for function
+`<f>`, generating default clauses…", read with its continuation lines up to
+the next line that starts with `[`, white space normalised) whose `<f>`
+occurs as a word in the text of the row fails, whatever its clause list.
+The repair is a complete contract on the declaration of `<f>` (a source
+patch: the declaration must already be in the sources) that cites a row:
+`stub` for an ordinary function outside the scope, `compiler` for a builtin
+or a function written in assembly. **A function contract under a stub or
+compiler row has explicit `assigns` (with its `\from`), `exits` and
+`terminates` clauses in its default behaviour**: otherwise Frama-C
+generates `exits \false` and `terminates \true` for a body-less callee and
+WP uses them for the caller. An overlay file never declares a function
+(the overlay invents no prototype); a builtin that no file of the sources
+declares has no row: its route is a Frama-C patch that declares and types
+it. A function called through a macro whose definition is in no file read
+is no word of the text: the Phase-0 audit lists every `missing-spec`
+warning of each unit, so a person sees it once.
+
+**Migration.** Both rules are WARN, FAIL with `--callees`, as C-V10 and
+C-V11. An existing stub contract with an `assigns` only gets the WARN of
+C-V15 and must gain `exits` and `terminates` before `--callees` is on.
 
 **Unfinished or inconsistent.** A `FAIL C-V5 catalogue T<n>: OPEN` line is
 unfinished work: it stands until step 3 is DONE. Every other `FAIL` line is
@@ -585,7 +688,9 @@ others.
    transcribes (`// model: <name>`), unless the code after it is, by the
    rule of C-V11, the definition of an outline key. So a contract on a
    prototype, and a contract on a function a macro builds, are "proved
-   under `<id>`", whatever builds the function.
+   under `<id>`", whatever builds the function. The statement of a stub
+   row, and its contract, hold the three clauses `assigns` (with its
+   `\from`), `exits` and `terminates` (C-V15, *Trust in the compiler*).
 4. A macro named in an annotation, that a file read defines, has a
    replacement text without `;`; otherwise the annotation cites a row.
 5. Every id cited in the text of a `PROVEN` or `CONFORMS` row is in its
@@ -623,7 +728,7 @@ its rows wait for.
 `bin/cc-baseline-verify.sh PREFIX` exits 0 (without `--no-rebuild`), `bin/framac-identity.sh` exits 0
 and no open gap document is addressed to it. DONE is unchanged by C-V9,
 which is not required on a campaign before the measurement of stage 3b,
-and by C-V10 and C-V11, WARN until the pilot of
+and by C-V10, C-V11, C-V14 and C-V15, WARN until the pilot of
 `design/better-formal-model-for-cc-6.md` (run `--callees` once to see what
 a row waits for). The state is computed, not
 declared. Rows of `tcb.tsv` tagged `LOOP-DISCHARGEABLE` do not block DONE,

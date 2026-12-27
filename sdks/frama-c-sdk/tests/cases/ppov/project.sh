@@ -41,6 +41,7 @@ cat > p-acsl/verify.sh <<'V'
 set -euo pipefail
 u=$1 log=$2
 shift 2
-exec bin/cc-insert.sh run p "$u" --log "$log" -- -wp -wp-rte -wp-prover=alt-ergo,z3 -wp-timeout=10 "$@"
+exec bin/cc-insert.sh run p "$u" --log "$log" -- -wp -wp-rte -wp-prover=alt-ergo,z3 -wp-timeout=10 "$@" \
+    -no-asm-contracts -kernel-warn-key=typing:implicit-function-declaration=error
 V
 chmod +x p-acsl/verify.sh

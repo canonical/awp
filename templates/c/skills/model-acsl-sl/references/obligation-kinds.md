@@ -55,6 +55,56 @@ is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
 `bin/cc-lint.sh --overlay`; `model-acsl-monitoring/references/overlay-ledgers.md`,
 *Callees*).
 
+## Inline assembly and builtins
+
+(`design/compiler-level-trust.md`; the rules C-V14 and C-V15 of
+`overlay-ledgers.md`, *Trust in the compiler*.)
+
+- **The mode.** Every banked run passes `-no-asm-contracts` and
+  `-kernel-warn-key=typing:implicit-function-declaration=error`. By default
+  Frama-C writes a contract for every extended `asm` statement that has
+  none, and WP proves the function under its `assigns`, which nobody
+  reviewed (for a pointer input the range is unbounded and WP aborts:
+  "Invalid infinite range"). Under `-no-asm-contracts` an `asm` statement
+  with no written contract writes everything: WP assumes nothing, and a
+  proof past it fails unless the statement is the one patch 0017 rewrites
+  or has a written contract.
+- **WP reads only the `assigns` of a statement contract on an `asm`
+  statement.** An `ensures` there is dead text, a `requires` is never
+  checked, and a statement contract before anything else is skipped. So a
+  contract on an `asm` statement is `assigns <locations> \from
+  <locations>;` only, in the default behaviour, directly before the
+  statement (a patch line, or an insertion whose anchor holds the whole
+  statement when a macro builds it), and cites a row of kind `compiler`
+  whose `c` block is the statement and whose `acsl` block is the contract.
+  A `"memory"` clobber asks the contract to name memory. A value fact is a
+  separate `//@ admit …;` right after the statement, under its own row.
+- **A function with no body.** Its contract, under a `stub` or `compiler`
+  row, has explicit `assigns` (with its `\from`), `exits` and `terminates`
+  clauses: otherwise Frama-C generates the missing ones (an
+  `annot:missing-spec` warning, which fails C-V15 when the function is
+  named in the text of a row) and WP uses them. The contract is a source
+  patch on a declaration the sources already hold; the overlay declares no
+  function. A builtin that no file of the sources declares has no row.
+- **Patch 0017.** An extended `asm` with every template empty, no `asm
+  goto`, no clobber but `"cc"`, no statement contract, no `volatile` or
+  bit-field operand, and either one output `"=r"` tied to one input `"0"`
+  (copy) or one output `"+r"` and no input (keep), becomes the assignment
+  `<output> = (To)<input>;`, or nothing, with the feedback message `empty
+  assembly template: rewritten as an assignment` (or `as no operation`).
+  Only for types whose C conversion keeps the bits: two integer types of
+  the same kind, two pointers, a pointer and an unsigned integer of the
+  size of a pointer (not `_Bool`); the output at most the size of a
+  pointer. It needs no row. `launder(p) == p` is still not proved (WP
+  gives `addr_of_int (int_of_addr p) = p` only for a statically allocated
+  base); the frame is.
+- **The rest: reproduce, propose, wait.** For any other `asm` statement or
+  builtin a proof needs: reproduce what the proof needs on a minimal file,
+  write the proposal of a `compiler` row (the statement form of
+  `overlay-ledgers.md`, its source the compiler's or the processor's
+  documentation), and leave the row waiting until a person accepts it. The
+  loop never writes the row itself.
+
 ## Worked fragments
 
 The names are those of an imaginary toy TOE. Each fragment shows the shape

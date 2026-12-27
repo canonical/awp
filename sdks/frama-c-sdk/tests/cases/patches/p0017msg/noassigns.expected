@@ -1,0 +1,4 @@
+[kernel:annot:missing-spec] patches/p0017msg/noassigns.c:3: Warning: 
+  Neither code nor explicit exits, assigns and terminates for function
+  ext_noassigns, generating default clauses.
+  See -generated-spec-* options for more info.
