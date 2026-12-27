@@ -113,9 +113,11 @@ def ins_text(text):
 
 
 def check_file(path, rel, findings, leans, tcbs):
-    text = open(path).read()
     if path.endswith(".ins"):
-        text = ins_text(text)
+        # Read as bin/cc-insert.sh reads it: bytes, lines ended by a newline only.
+        text = ins_text(open(path, "rb").read().decode("latin-1"))
+    else:
+        text = open(path).read()
     for start, lines in annotation_blocks(text):
         first = lines[0] if lines else ""
         kw0 = clause_kw(first) or (clause_kw(lines[1]) if len(lines) > 1 and not first.strip() else None)

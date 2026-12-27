@@ -7235,6 +7235,135 @@ class TestCcInsert(CcScripts):
         self.assertEqual(r.returncode, 1)
         self.assertIn("catalogue T1: p-acsl/logs/T1.wp.json counts 1 cached result", r.stderr)
 
+    # --- review round 1
+
+    def test_failed_run_leaves_no_output(self):
+        """A run whose Frama-C fails leaves no print, insertion text or report
+        beside its log, also when an earlier run left them; and a log whose
+        record runs WP without its report fails the gate."""
+        root = self.project()
+        logs = root / "p-acsl/logs"
+        for n in ("T1.wp.json", "T1.log.print.c", "T1.log.ins.c"):
+            (logs / n).write_text("[]\n" if n.endswith(".json") else "stale\n")
+        (root / "fc/STANDIN_RUN_FAIL").write_text("")
+        r = self.run_unit(root, "-wp", "-wp-rte")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        for n in ("T1.wp.json", "T1.log.print.c", "T1.log.ins.c"):
+            self.assertFalse((logs / n).exists(), n)
+        self.assertIn("frama-c-run: ", (logs / "T1.log").read_text())
+        g = self.gate(root, "p")
+        self.assertEqual(g.returncode, 1, g.stdout)
+        self.assertIn("holds a record that runs WP and its report", g.stderr)
+        # A successful run replaces stale files with its own.
+        (root / "fc/STANDIN_RUN_FAIL").unlink()
+        (logs / "T1.log").unlink()
+        (logs / "T1.log.print.c").write_text("stale\n")
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        self.assertNotEqual((logs / "T1.log.print.c").read_text(), "stale\n")
+        g = self.gate(root, "p")
+        self.assertEqual(g.returncode, 0, g.stderr)
+        fc = root.resolve() / "fc/frama-c"
+        self.assertIn(f"INFO tools: frama-c={fc}:{hashlib.sha256(fc.read_bytes()).hexdigest()} gcc=", g.stdout)
+
+    def test_record_mutations(self):
+        """C-V18 fails a record without an option run sets, a cc-unit: line of
+        another unit, and a force-included file that is in none of the three
+        places today; run refuses -wp without -wp-rte."""
+        root = self.project(ins=False)
+        r = self.run_unit(root, "-wp", log="p-acsl/logs/X.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("-wp without -wp-rte", r.stderr)
+        self.assertFalse((root / "p-acsl/logs/X.log").exists())
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        log = root / "p-acsl/logs/T1.log"
+        good = log.read_text()
+        for el in ('"-wp-cache=none", ', '"-print", '):
+            with self.subTest(dropped=el):
+                log.write_text(good.replace(el, ""))
+                self.assertIn("which run sets", " ".join(self.lint(root)[1]))
+        log.write_text(good.replace(",\n", "\n").replace(
+            f'"-ocode={root.resolve()}/p-acsl/logs/T1.log.print.c", ', f'"-ocode={root.resolve()}/elsewhere.c", '))
+        self.assertIn("which run sets", " ".join(self.lint(root)[1]))
+        log.write_text(good.replace("cc-unit: unit=load.c ", "cc-unit: unit=other.c "))
+        self.assertIn("no cc-unit: line of the unit load.c", " ".join(self.lint(root)[1]))
+        # A pinned generated header, then the pin removed: C-V18 fails.
+        gen = root / "src/gen/config.h"
+        gen.parent.mkdir()
+        gen.write_text("#define CONFIG_Y 1\n")
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-include ${SRC}/gen/config.h"]) + "\n")
+        digest = hashlib.sha256(gen.read_bytes()).hexdigest()
+        (root / "p-acsl/pp-pins.tsv").write_text(f"path\tsha256\twhy\n{gen.resolve()}\t{digest}\tgenerated\n")
+        log.unlink()
+        self.assertEqual(self.run_unit(root).returncode, 0)
+        self.assertEqual(self.lint(root)[1], [])
+        (root / "p-acsl/pp-pins.tsv").write_text("path\tsha256\twhy\n")
+        self.assertIn("does not list", " ".join(self.lint(root)[1]))
+
+    def test_line_marker_flags(self):
+        """Spec test 13: the marker after a multi-line annotation keeps
+        flags 3 and 4 of the marker before it, not 1 and 2."""
+        root = self.project()
+        (root / "fc/STANDIN_FLAGS").write_text("")
+        r = self.run_unit(root, keep=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rtext = (self.kept(r) / "r/load.i").read_text()
+        self.assertRegex(rtext, r'loop variant h->n_lo - __i; \*/\n# 8 "\S+/view/load\.c" 3 4\nfor \(unsigned')
+
+    def test_run_refusals(self):
+        """A unit path or an insertion file name with a space, a log under
+        source_dir, a repeated or negated parsing option, a load path given
+        to the option it is not for, a control character in an insertion
+        file."""
+        root = self.project(ins=False)
+        (root / "src/a b.c").write_text("int f(void) { return 0; }\n")
+        self.pin(root)
+        r = self.run_unit(root, unit="a b.c")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("'a b.c'", r.stderr)
+        (root / "p-acsl/insertions").mkdir()
+        (root / "p-acsl/insertions/a b.c.ins").write_text(self.HI)
+        g = self.gate(root, "p")
+        self.assertEqual(g.returncode, 1, g.stdout)
+        shutil.rmtree(root / "p-acsl/insertions")
+        r = self.run_unit(root, log="src/out.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("under source_dir", r.stderr)
+        self.assertFalse((root / "src/out.log").exists())
+        for args in (["-no-frama-c-stdlib", "-cpp-extra-args=-undef", "-cpp-extra-args=-DX"],
+                     ["-pp-annot", "-no-pp-annot"], ["-machdep=gcc_x86_64", "-machdep=x86_32"]):
+            with self.subTest(args=args):
+                (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{json.dumps(args)}\n")
+                r = self.run_unit(root, log="p-acsl/logs/R.log")
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn("an option is given once", r.stderr)
+        (root / "p-acsl/pp-args.tsv").write_text('unit\targs\nload.c\t["-machdep=gcc_x86_64"]\n')
+        optin = TEMPLATES / "c/tools/frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin"
+        dest = root / "frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin"
+        shutil.copytree(optin, dest)
+        for opt in (f"-wp-driver={dest}/shift_optin.h", f"-wp-library={dest}/shift_optin.h",
+                    f"-wp-driver={dest}/wp-library"):
+            with self.subTest(opt=opt):
+                r = self.run_unit(root, "-wp", "-wp-rte", opt, log="p-acsl/logs/R.log")
+                self.assertEqual(r.returncode, 1, r.stderr)
+        root = self.project("cr")
+        (root / "p-acsl/insertions/load.c.ins").write_bytes(
+            self.HI.replace("/*@ loop", "/*@ //\r@@ end\r\n loop").encode())
+        r = self.ins(root, "digest", "p", "load.c")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("control character", r.stderr)
+
+    def test_no_rebuild_with_an_absent_pinned_header(self):
+        """`--no-rebuild` on a machine that holds the records only: a pinned
+        header of the build tree that is absent here does not fail it."""
+        root = self.project()
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-include /opt/build/gen/config.h"]) + "\n")
+        (root / "p-acsl/pp-pins.tsv").write_text(f"path\tsha256\twhy\n/opt/build/gen/config.h\t{'a' * 64}\tgenerated\n")
+        g = self.gate(root, "--no-rebuild", "p")
+        self.assertEqual(g.returncode, 0, g.stdout + g.stderr)
+        self.assertIn("2 insertions unchecked", g.stdout)
+
     # --- the shipped files
 
     def test_run_rules_one_text(self):

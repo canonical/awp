@@ -49,9 +49,10 @@
 #         (`env -i`); nothing else reaches Frama-C, its preprocessor or a
 #         prover. <value>: path, home, user, C, tmpdir, inherit (copied
 #         when set).
-# load    a path, relative to the project root, that -wp-library,
-#         -wp-driver, -include or -imacros may name, with the sha256 of its
-#         content: for a directory, the sha256 of the lines
+# load    a path, relative to the project root, with the sha256 of its
+#         content. Its form says which option may name it: a `.driver`
+#         file -wp-driver, a `.h` file -include or -imacros, a directory
+#         -wp-library. The digest: for a directory, the sha256 of the lines
 #         `<sha256>  <path relative to the directory>` of its regular files,
 #         sorted under LC_ALL=C, each ended by a newline. A symbolic link
 #         inside is refused. A library that changes gets its digest here in

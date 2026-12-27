@@ -4146,6 +4146,8 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
             (rep.fail if callees else rep.warn)("C-V10", msg)
         for msg in cv.c10_warn:
             rep.warn("C-V10", msg)
+        for msg in cv.ins_bad:
+            rep.fail("C-V10", f"{msg}: the insertion file is not read as bin/cc-insert.sh reads it")
         for msg in cv.c11:
             (rep.fail if callees else rep.warn)("C-V11", msg)
         for msg in cv.c11_warn:
@@ -4546,11 +4548,19 @@ def rr_pp_row(args, opts, src, root):
     flags = {"no_stdlib": False, "undef": False, "nostdinc": False, "defines": 0, "no_pp_annot": False}
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         return ["args is not a JSON array of strings"], [], flags
+    seen = {}
     for a in args:
         name, eq, val = a.partition("=")
         if not a.startswith("-"):
             probs.append(f"{a!r} is not an option")
             continue
+        # One element per option: a repeated option, or an option with its
+        # negation, leaves the value Frama-C keeps to its own reading.
+        base = "-" + name[4:] if name.startswith("-no-") else name
+        if base in seen:
+            probs.append(f"{name} after {seen[base]}: an option is given once, without its negation")
+            continue
+        seen[base] = name
         if name.startswith("-cpp-command") or name.startswith("-json-compilation-database"):
             probs.append(f"{name} is refused (version 1: Frama-C's built-in preprocessor only; no compilation database)")
             continue
@@ -4725,7 +4735,7 @@ def rr_force_include(raw, ctx):
     if ov and (real == ov or real.startswith(ov + "/")):
         return None, None
     for rel, (hexd, _) in sorted(ctx["loads"].items()):
-        if real == os.path.realpath(os.path.join(ctx["root"], rel)):
+        if rr_load_kind(rel) == "-include" and real == os.path.realpath(os.path.join(ctx["root"], rel)):
             if ctx["read"]:
                 try:
                     got = rr_sha256_path(real)
@@ -4751,6 +4761,17 @@ def rr_force_include(raw, ctx):
                 "does not list (pin it in pp-pins.tsv)"), None
     return (f"the force-included file {raw!r} resolves to {real}: neither a file of source_dir listed by the "
             "baseline, nor a file under the overlay, nor a file pinned by its sha256"), None
+
+
+def rr_load_kind(rel):
+    """The one use of a `load` path, by its form: a `.driver` file for
+    -wp-driver, a `.h` file for a force-include, a directory (any other
+    name) for -wp-library."""
+    if rel.endswith(".driver"):
+        return "-wp-driver"
+    if rel.endswith(".h"):
+        return "-include"
+    return "-wp-library"
 
 
 def rr_option(el, opts, ctx):
@@ -4811,6 +4832,8 @@ def rr_option(el, opts, ctx):
             f"{name}={want}"
     if kind == "load":
         for rel in sorted(ctx["loads"]):
+            if rr_load_kind(rel) != name:
+                continue
             want = os.path.join(root, rel)
             if ctx.get("exact"):
                 if val == want:
@@ -4841,25 +4864,38 @@ CV18_INS = re.compile(r"@@ insert function=([A-Za-z_][A-Za-z0-9_]*) anchor=(\*|[
 
 
 def ins_blocks(path):
-    """[(header line, function, anchor, annotation)] of an insertion file as
-    the linter reads it (bin/cc-insert.sh holds the full rules); a block it
-    cannot read is left out, and the gate fails the file."""
+    """([(header line, function, anchor, annotation)], problems) of an
+    insertion file, read as bin/cc-insert.sh reads it: bytes, lines ended
+    by a newline only. A line outside a block, a block without its
+    `@@ end` and a control character are problems: what the linter cannot
+    read as cc-insert.sh does is not left out."""
     try:
-        lines = read(path).split("\n")
-    except OSError:
-        return []
-    out, i = [], 0
+        with open(path, "rb") as f:
+            text = f.read().decode("latin-1")
+    except OSError as e:
+        return [], [f"cannot be read: {e}"]
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    out, probs, i = [], [], 0
+    for n, line in enumerate(lines, start=1):
+        if any(ord(ch) < 32 and ch != "\t" or ord(ch) == 127 for ch in line):
+            probs.append(f"line {n} holds a control character")
     while i < len(lines):
         m = CV18_INS.fullmatch(lines[i])
         if not m or i + 2 >= len(lines) or lines[i + 2] != "@@ text":
+            if lines[i] != "":
+                probs.append(f"line {i + 1} is outside a block")
             i += 1
             continue
         j = i + 3
         while j < len(lines) and lines[j] != "@@ end":
             j += 1
+        if j >= len(lines):
+            probs.append(f"the block of line {i + 1} has no `@@ end`")
         out.append((i + 1, m.group(1), lines[i + 1], "\n".join(lines[i + 3:j])))
         i = j + 1
-    return out
+    return out, probs
 
 
 def row_logs(row, ver):
@@ -5473,7 +5509,7 @@ class Callees:
         # The insertion files (design/preprocessed-overlay.md §3.5): their
         # annotations belong to the text of their `function`, and the unit
         # of each is read for the `source-reachable` warning.
-        self.ins = {}
+        self.ins, self.ins_bad = {}, []
         idir = os.path.join(self.d, "insertions")
         if os.path.isdir(idir) and not os.path.islink(idir):
             for root, dirs, fs in os.walk(idir):
@@ -5482,7 +5518,10 @@ class Callees:
                     p = os.path.join(root, n)
                     if n.endswith(".ins") and os.path.isfile(p) and not os.path.islink(p):
                         u = os.path.normpath(os.path.relpath(p, idir))[:-4]
-                        self.ins[u] = (os.path.normpath(os.path.relpath(p, self.d)), ins_blocks(p))
+                        shown = os.path.normpath(os.path.relpath(p, self.d))
+                        blocks, probs = ins_blocks(p)
+                        self.ins[u] = (shown, blocks)
+                        self.ins_bad += [f"{shown}: {x}" for x in probs]
         for u in sorted(self.ins):
             if u not in files and self.sdir and os.path.isfile(os.path.join(self.sdir, u)):
                 files[u] = CvFile(u, read(os.path.join(self.sdir, u)), "pristine")

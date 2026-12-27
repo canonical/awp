@@ -83,9 +83,11 @@ def ins_text(text):
 
 for f in files:
     rel = os.path.relpath(f, ROOT)
-    text = open(f).read()
     if f.endswith(".ins"):
-        text = ins_text(text)
+        # Read as bin/cc-insert.sh reads it: bytes, lines ended by a newline only.
+        text = ins_text(open(f, "rb").read().decode("latin-1"))
+    else:
+        text = open(f).read()
     for m in re.finditer(r"/\*@(.*?)\*/", text, re.S):
         start = text.count("\n", 0, m.start()) + 1
         after = text[m.end():]

@@ -4840,8 +4840,11 @@ class TestCallees(DepthFixture):
         # C-V18 (design/preprocessed-overlay.md §3.4) reads the logs of the
         # banked rows, which the fixture does not write through
         # bin/cc-insert.sh run: its `no run record` lines are FAIL with
-        # --callees once a profile exists, and TestCcInsert tests them.
-        return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", r.stdout)) - {"C-V18"})
+        # --callees once a profile exists, and TestCcInsert tests them. Only
+        # those lines are left out; any other C-V18 line counts.
+        kept = "\n".join(l for l in r.stdout.splitlines()
+                         if not (l.startswith("FAIL C-V18 ") and ": no run record " in l))
+        return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", kept)))
 
     def unit(self, root):
         return root / self.A / "toy.c"
@@ -5069,6 +5072,16 @@ class TestCallees(DepthFixture):
         self.assertEqual(self.lines(r, rules=("C-V10",)), [
             "FAIL C-V10 catalogue T3: PROVEN while its text (function) cites F1, which its tcb cell does not name"])
         self.assertEqual(self.lines(r, rules=("C-V10",), kind="WARN"), [], r.stdout)
+        # Read as bin/cc-insert.sh reads it: a carriage return does not end a
+        # line, so the `admit` after it is in the block; the linter fails the
+        # file instead of cutting the block there.
+        ins.write_bytes(b"@@ insert function=toy_len anchor=1/1 macro=FILL\nn + 5\n@@ text\n"
+                        b"/*@ //\r@@ end\r\n admit \\false; */\n@@ end\nstray\n")
+        got = self.lines(self.overlay(root), rules=("C-V10",))
+        self.assertIn("FAIL C-V10 insertions/toy.c.ins: line 4 holds a control character: the insertion file is not "
+                      "read as bin/cc-insert.sh reads it", got)
+        self.assertIn("FAIL C-V10 insertions/toy.c.ins: line 7 is outside a block: the insertion file is not read as "
+                      "bin/cc-insert.sh reads it", got)
 
     def test_several_definitions_of_a_callee(self):
         """A key defined twice (two units, one key): the wait also asks a

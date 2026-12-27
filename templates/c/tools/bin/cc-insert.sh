@@ -252,11 +252,19 @@ def rr_pp_row(args, opts, src, root):
     flags = {"no_stdlib": False, "undef": False, "nostdinc": False, "defines": 0, "no_pp_annot": False}
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         return ["args is not a JSON array of strings"], [], flags
+    seen = {}
     for a in args:
         name, eq, val = a.partition("=")
         if not a.startswith("-"):
             probs.append(f"{a!r} is not an option")
             continue
+        # One element per option: a repeated option, or an option with its
+        # negation, leaves the value Frama-C keeps to its own reading.
+        base = "-" + name[4:] if name.startswith("-no-") else name
+        if base in seen:
+            probs.append(f"{name} after {seen[base]}: an option is given once, without its negation")
+            continue
+        seen[base] = name
         if name.startswith("-cpp-command") or name.startswith("-json-compilation-database"):
             probs.append(f"{name} is refused (version 1: Frama-C's built-in preprocessor only; no compilation database)")
             continue
@@ -431,7 +439,7 @@ def rr_force_include(raw, ctx):
     if ov and (real == ov or real.startswith(ov + "/")):
         return None, None
     for rel, (hexd, _) in sorted(ctx["loads"].items()):
-        if real == os.path.realpath(os.path.join(ctx["root"], rel)):
+        if rr_load_kind(rel) == "-include" and real == os.path.realpath(os.path.join(ctx["root"], rel)):
             if ctx["read"]:
                 try:
                     got = rr_sha256_path(real)
@@ -457,6 +465,17 @@ def rr_force_include(raw, ctx):
                 "does not list (pin it in pp-pins.tsv)"), None
     return (f"the force-included file {raw!r} resolves to {real}: neither a file of source_dir listed by the "
             "baseline, nor a file under the overlay, nor a file pinned by its sha256"), None
+
+
+def rr_load_kind(rel):
+    """The one use of a `load` path, by its form: a `.driver` file for
+    -wp-driver, a `.h` file for a force-include, a directory (any other
+    name) for -wp-library."""
+    if rel.endswith(".driver"):
+        return "-wp-driver"
+    if rel.endswith(".h"):
+        return "-include"
+    return "-wp-library"
 
 
 def rr_option(el, opts, ctx):
@@ -517,6 +536,8 @@ def rr_option(el, opts, ctx):
             f"{name}={want}"
     if kind == "load":
         for rel in sorted(ctx["loads"]):
+            if rr_load_kind(rel) != name:
+                continue
             want = os.path.join(root, rel)
             if ctx.get("exact"):
                 if val == want:
@@ -650,6 +671,7 @@ class Project:
         of it; refused before anything is written."""
         if not unit or os.path.isabs(unit) or ".." in unit.split("/") or os.path.normpath(unit) != unit:
             raise Refused(f"the unit {unit!r} is not a plain path relative to source_dir")
+        unquoted_path("unit", unit)
         p = os.path.join(self.src, unit)
         if os.path.islink(p) or not os.path.isfile(p):
             raise Refused(f"the unit {unit} is not a regular file of source_dir")
@@ -923,6 +945,14 @@ def parse_ins(path, shown):
 
     def bad(n, why):
         raise Refused(f"{shown}:{n}: {why}")
+
+    # Lines end at a newline only, for every reader of the file (C-V10,
+    # tcb-check.py, phi-canary.py): no carriage return, no other control
+    # character, which a reader could take as a line end.
+    for n, line in enumerate(lines, start=1):
+        c = next((ch for ch in line if ord(ch) < 32 and ch != "\t" or ord(ch) == 127), None)
+        if c is not None:
+            bad(n, f"the control character {c!r}: an insertion file holds text lines ended by a newline only")
 
     while i < len(lines):
         if lines[i] == "":
@@ -1449,6 +1479,8 @@ def cmd_run(P, args):
         raise Refused(f"the log {log} is not under the project root")
     logabs = os.path.join(os.path.realpath(os.path.dirname(logabs)), os.path.basename(logabs))
     unquoted_path("log", logabs)
+    if inside(logabs, P.src):
+        raise Refused(f"the log {log} is under source_dir: run writes nothing into the tree under evaluation")
     # The analysis options are closed: exact names, values of their kind.
     ctx = {"root": P.root, "ov_rel": P.ov_rel, "provers": P.provers() if any(
         a.startswith("-wp-prover") for a in analysis) else [], "loads": P.loads}
@@ -1480,6 +1512,15 @@ def cmd_run(P, args):
                               "cannot bank")
             loads.append((rel, want))
     ins_path = P.ins_file(unit)
+    # The files beside the log come from this run only: the print, the
+    # text of the insertions, and the report when this call runs WP, are
+    # removed before anything else is written, and again if Frama-C fails.
+    outputs = [logabs + ".print.c", logabs + ".ins.c"]
+    if wp:
+        outputs.append(os.path.splitext(logabs)[0] + ".wp.json")
+    for out_path in outputs:
+        if os.path.lexists(out_path):
+            os.unlink(out_path)
     work = make_work(P, o.get("--work"))
     try:
         if ins_path:
@@ -1520,8 +1561,20 @@ def cmd_run(P, args):
         rc, out = run_framac(P, fc, argv, work, tmp)
         with open(logabs, "ab") as f:
             f.write(out)
+        if rc != 0:
+            for out_path in outputs:
+                if os.path.lexists(out_path):
+                    os.unlink(out_path)
+            say(f"frama-c exited {rc}; the record and the output are in {log}, and no print, insertion text or "
+                "report is left beside it")
+            return rc
         say(f"frama-c exited {rc}; the record and the output are in {log}")
         return rc
+    except BaseException:
+        for out_path in outputs:
+            if os.path.lexists(out_path):
+                os.unlink(out_path)
+        raise
     finally:
         cleanup(work, o.get("--keep"))
 
@@ -1619,7 +1672,10 @@ def cmd_lint(P, args):
     outside = {}
     for unit in sorted(rows):
         try:
-            row = P.row(unit, read=True)
+            # The digests of pinned files are read by digest and run, not
+            # here: `--no-rebuild` runs on a machine that holds the records
+            # only, where a pinned header of the build tree is absent.
+            row = P.row(unit, read=False)
         except Refused as e:
             fails.append(str(e))
             continue
@@ -1661,7 +1717,7 @@ def cmd_lint(P, args):
                     unit = P.unit(rel[:-4])
                     blocks, _ = parse_ins(p, shown)
                     try:
-                        row = P.row(unit, read=True)
+                        row = P.row(unit, read=False)
                         dirs, ctxok = row["dirs"], all(os.path.isdir(d) for d in row["dirs"])
                     except NoContext:
                         dirs, ctxok = [], False

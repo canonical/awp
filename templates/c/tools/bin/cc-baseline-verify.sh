@@ -266,7 +266,7 @@ def check(prefix, rebuild=True):
                or os.path.lexists(os.path.join(ov, "pp-pins.tsv"))):
         infos, inserted = check_insertions(prefix, ov, rebuild)
     if ov:
-        check_reports(ov)
+        infos += check_reports(ov)
     for line in infos:
         print(line)
     if inserted is not None:
@@ -401,12 +401,34 @@ def cached_count(goal):
 
 def check_reports(ov):
     """No banked report counts a cached result (Q9 of
-    design/preprocessed-overlay.md: -wp-cache=none in the record, and this)."""
+    design/preprocessed-overlay.md: -wp-cache=none in the record, and this);
+    a log whose record runs WP has its report. Returns the INFO lines of the
+    tools the records name: the resolved frama-c and gcc with their sha256,
+    as the cc-unit: lines hold them (none for logs without a record)."""
     cat, ver = banked_rows(ov)
+    tools = {}
     for row in cat:
         for log in row_logs(row, ver):
+            wp = False
+            try:
+                lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
+            except OSError:
+                lines = []
+            for line in lines:
+                if line.startswith("cc-unit: "):
+                    f = record_fields(line)
+                    key = (f.get("frama-c", "-"), f.get("gcc", "-"))
+                    tools[key] = tools.get(key, 0) + 1
+                elif line.startswith("frama-c-run: "):
+                    try:
+                        argv = json.loads(line[len("frama-c-run: "):])
+                    except ValueError:
+                        argv = []
+                    wp |= isinstance(argv, list) and "-wp" in argv
             rep = os.path.splitext(log)[0] + ".wp.json"
             if not os.path.isfile(rep):
+                if wp:
+                    err(f"catalogue {row['id']}: {log} holds a record that runs WP and its report {rep} is missing")
                 continue
             try:
                 data = json.load(open(rep, encoding="utf-8"))
@@ -416,6 +438,8 @@ def check_reports(ov):
             if n:
                 err(f"catalogue {row['id']}: {rep} counts {n} cached result{'' if n == 1 else 's'}: a banked run "
                     "proves every goal again")
+    return [f"INFO tools: frama-c={fc} gcc={gcc} ({n} record{'' if n == 1 else 's'})"
+            for (fc, gcc), n in sorted(tools.items())]
 
 def check_patch(d, patch):
     text = open(patch, encoding="utf-8", errors="replace").read()

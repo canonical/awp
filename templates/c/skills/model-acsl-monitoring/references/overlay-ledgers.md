@@ -123,8 +123,9 @@ strings). `${SRC}` stands for the source tree (at a run, the view of that
 run) and `${ROOT}` for the project root. A row holds parsing options only,
 from the `pp` set of `bin/cc-run-options.txt`: `-cpp-extra-args`,
 `-[no-]cpp-frama-c-compliant`, `-[no-]frama-c-stdlib`, `-machdep`, `-enums`,
-`-[no-]pp-annot`, `-c11`, `-std`. No `-cpp-command`: the preprocessor is the
-one Frama-C names. The value of `-cpp-extra-args` passes a character scan
+`-[no-]pp-annot`, `-c11`, `-std`, each once (an option with its negation
+counts as twice). No `-cpp-command`: the preprocessor is the one Frama-C
+names. The value of `-cpp-extra-args` passes a character scan
 (no quote left open, no `$`, backquote, `;`, `|`, `&`, `<`, `>`, `\,`, no
 non-ASCII character), is split as Frama-C splits it (each `,` is a word
 break, then the shell's words), and each word is one of the `cpp` forms of
@@ -198,14 +199,22 @@ The rules, checked by the applier and the checker of `bin/cc-insert.sh`:
 | I7 | `macro` is the name of a macro defined in a file of `source_dir`, of the overlay, or of the include path of the parsing options |
 
 The gate reads every regular file under `insertions/` as an insertion
-file: keep nothing else there.
+file: keep nothing else there. Its lines end at a newline only: a carriage
+return or another control character is refused, so that every reader
+(`bin/cc-insert.sh`, C-V10, `tcb-check.py`, `phi-canary.py`) reads the
+same blocks. A unit path, like the project root, holds no white space and
+no shell character.
 
 ### `bin/cc-insert.sh`
 
 - `bin/cc-insert.sh run PREFIX <unit> --log <log> [--keep] -- <analysis options>`:
   the one way a run is banked. It builds the view, Q and R (the view only
   for a unit without an insertion file), checks R, writes the records of
-  *The run record* to `<log>`, runs Frama-C and appends its output.
+  *The run record* to `<log>`, runs Frama-C and appends its output. The
+  log is not under `source_dir`. The print, the insertion text and (for a
+  call with `-wp`) the report beside the log are removed before anything
+  is written, and again when Frama-C fails: a failed run leaves no output
+  that a check could read.
 - `bin/cc-insert.sh check PREFIX <unit> <R>`: rebuilds Q and checks a
   given R against it (I5).
 - `bin/cc-insert.sh build PREFIX <unit> --insertions <file> --out <dir>`:
@@ -239,7 +248,9 @@ space and no shell character, or `bin/cc-insert.sh` refuses them.
 `PREFIX-acsl/sessions` (written absolute); `-wp-prover` names the provers
 of `bin/framac-provers.sh` (no `script`, no interactive prover);
 `-wp-library` and `-wp-driver` name a shipped opt-in whose sha256 the
-`load` lines pin, so an edited copy cannot bank. Nothing that preprocesses,
+`load` lines pin, so an edited copy cannot bank; the form of a `load` path
+says which option may name it (a directory `-wp-library`, a `.driver` file
+`-wp-driver`, a `.h` file a force-include). Nothing that preprocesses,
 loads code, turns a check off, changes the memory model's soundness or uses
 a cache is listed (`-cpp-extra-args` among the analysis options,
 `-load-script`, `-wp-no-rte`, `-rte-no-mem`, `-wp-cache`,
@@ -655,7 +666,12 @@ exits 1; with `--no-rebuild` it prints `overlay: <n> insertion files NOT
 REBUILT (--no-rebuild)` and its pass line says `<i> insertions unchecked`.
 DONE runs it without `--no-rebuild`. For every `PROVEN` or `CONFORMS` row,
 with or without an insertion file, a WP report `<L>.wp.json` of a log of
-the row with a nonzero `cached` count fails. The pass line:
+the row with a nonzero `cached` count fails (the key WP writes on a goal
+replayed from a cache), and so does a missing report for a log whose
+record runs WP. The gate prints one line
+`INFO tools: frama-c=<path>:<sha256> gcc=<path>:<sha256> (<n> records)`
+for each pair of tools the `cc-unit:` lines of those logs name. The pass
+line:
 
 | `patches/` | `insertions/` | Pass line, after `baseline: PASS …;` |
 |---|---|---|
