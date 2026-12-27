@@ -20,7 +20,8 @@ GUIDANCE:         <verification target the downstream loop pursues, e.g. RTE-rob
   - PARSER (leaf): `<-I … -D…>`
   - FULL (cascade units): `<PARSER + …>`
   - force-includes: `<-include …>`              (if a stripped type chain needs them)
-  - per-unit scoping: `-wp-fct <fn>` / `-wp-model +cast`  where the queue records them
+  - per-unit scoping: `-wp-fct <fn>`  where the queue records them (never `-wp-model +cast`)
+- `PREFIX-acsl/pp-args.tsv` (`--driver cc`): the row of each unit, as the prober wrote it
 - Parse-oracle result: <N/M sample units parse clean; "ignoring"/`unbound` warnings: none | …>
 
 ## 2. Toolchain  (prober — Gate B_launch: toolchain oracle)

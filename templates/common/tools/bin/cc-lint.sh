@@ -15,8 +15,8 @@
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
 #   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
-#                                                            the overlay ledgers      C-V0..C-V11
-#     (C-V8 to C-V11 read the campaign of an overlay named PREFIX-acsl only)
+#                                                            the overlay ledgers      C-V0..C-V11, C-V18
+#     (C-V8 to C-V11 and C-V18 read the campaign of an overlay named PREFIX-acsl only)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -77,6 +77,10 @@
 #         contract row of each is CONFORMS, or TOOL-LIMIT and named in its tcb cell
 #         (C-V10 and C-V11 with --model: WARN, FAIL with --callees;
 #         design/better-formal-model-for-cc-6.md §4)
+#   C-V18 the run record: every recipe log of a PROVEN or CONFORMS row holds the
+#         records of bin/cc-insert.sh run, which hold what run would hold
+#         (design/preprocessed-overlay.md §3.4; FAIL for a unit with an insertion
+#         file; `no run record` otherwise WARN, FAIL with --callees)
 #
 # --barrier-log fails closed (barrier.md, *The record*): a shell command is
 # accepted only in one of a few exact shapes (any other is a breach), the code
@@ -4140,12 +4144,25 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
     if cv is not None:
         for msg in cv.c10:
             (rep.fail if callees else rep.warn)("C-V10", msg)
+        for msg in cv.c10_warn:
+            rep.warn("C-V10", msg)
+        for msg in cv.ins_bad:
+            rep.fail("C-V10", f"{msg}: the insertion file is not read as bin/cc-insert.sh reads it")
         for msg in cv.c11:
             (rep.fail if callees else rep.warn)("C-V11", msg)
         for msg in cv.c11_warn:
             rep.warn("C-V11", msg)
         for msg in cv.info:
             rep.info("C-V11", msg)
+    # C-V18: the run record of every recipe log of a banked row (FAIL for a
+    # unit with an insertion file; `no run record` is a WARN otherwise, FAIL
+    # with --callees).
+    if d.endswith("-acsl") and cat:
+        f18, w18 = cv18(d, cat, ver, callees)
+        for msg in f18:
+            rep.fail("C-V18", msg)
+        for msg in w18:
+            rep.warn("C-V18", msg)
     return rep
 
 FRAME_HEADER = ["function", "how", "callers", "evidence"]
@@ -4338,6 +4355,731 @@ def frame_problems(d, model, cat, tcb, ver):
     return out
 
 # --------------------------------------------------------------------------
+# --- run_rules: the same text in cc-insert.sh and cc-lint.sh (a test compares them)
+# The rules of a banked Frama-C run (design/preprocessed-overlay.md §3.2):
+# the file bin/cc-run-options.txt, the rows of <overlay_dir>/pp-args.tsv,
+# the value of -cpp-extra-args (its characters, then its words), the
+# force-included files, the analysis options, and the baseline listing they
+# read. cc-insert.sh applies them to what it runs, C-V18 to the record.
+RR_UNQUOTED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 \t-_=.,/:+%")
+RR_STD = frozenset(p + v for p in ("c", "gnu") for v in ("89", "90", "99", "11", "17", "18", "23", "2x"))
+RR_ENUMS = frozenset(("gcc-enums", "gcc-short-enums", "int"))
+RR_NO_BANK_PROVERS = frozenset(("coq", "rocq", "script", "tip"))
+RR_PATH_FORMS = ("dir", "file")
+RR_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+RR_DEFINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\((?:\s*(?:[A-Za-z_][A-Za-z0-9_]*|\.\.\.)\s*"
+                       r"(?:,\s*(?:[A-Za-z_][A-Za-z0-9_]*|\.\.\.)\s*)*)?\))?(=.*)?", re.S)
+RR_HEX64 = re.compile(r"[0-9a-f]{64}")
+RR_SECTIONS = ("option", "pp", "cpp", "env", "load")
+
+
+def rr_options(path):
+    """{section: {name: (value, reason)}} of cc-run-options.txt, and the
+    `load` entries in file order. A line that is not a comment and has not
+    four cells, or names an unknown section, raises ValueError."""
+    out = {s: {} for s in RR_SECTIONS}
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, start=1):
+            line = line.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            cells = line.split("\t")
+            if len(cells) != 4 or cells[0] not in out or not cells[1] or cells[1] in out[cells[0]]:
+                raise ValueError(f"{path}:{n}: not a line of the list (four cells, a known section, a new name)")
+            if cells[0] == "load" and (not RR_HEX64.fullmatch(cells[2]) or os.path.isabs(cells[1])
+                                       or ".." in cells[1].split("/")):
+                raise ValueError(f"{path}:{n}: a load line holds a relative path and a sha256")
+            out[cells[0]][cells[1]] = (cells[2], cells[3])
+    return out
+
+
+def rr_sha256_path(p):
+    """The sha256 of a file, or of a directory: of the lines `<sha256>  <path
+    relative to it>` of its regular files, sorted under LC_ALL=C, each ended
+    by a newline. A symbolic link inside a directory, or anything that is
+    neither, raises ValueError."""
+    def one(f):
+        h = hashlib.sha256()
+        with open(f, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    if os.path.isfile(p):
+        return one(p)
+    if not os.path.isdir(p):
+        raise ValueError(f"{p} is not a file or a directory")
+    lines = []
+    for r, dirs, files in os.walk(p):
+        for n in dirs + files:
+            q = os.path.join(r, n)
+            if os.path.islink(q):
+                raise ValueError(f"{q}: a symbolic link in a loaded directory")
+        for n in files:
+            q = os.path.join(r, n)
+            if not os.path.isfile(q):
+                raise ValueError(f"{q}: not a regular file")
+            lines.append(f"{one(q)}  {os.path.relpath(q, p)}\n")
+    return hashlib.sha256("".join(sorted(lines, key=lambda s: s.encode("utf-8", "surrogateescape")))
+                          .encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def rr_scan(value):
+    """None, or why the raw value of -cpp-extra-args is refused: rule 1 of
+    §3.2, two states (unquoted, in single quotes), `${SRC}` and `${ROOT}`
+    set aside. Frama-C splits the value at its commas before the shell reads
+    it (a list option), so `\\,` is refused too: its reading would depend on
+    an escape of the list parser."""
+    if "\\," in value:
+        return "a backslash before a comma"
+    v = value.replace("${SRC}", "").replace("${ROOT}", "")
+    quoted = False
+    for ch in v:
+        if quoted:
+            if ch == "\n":
+                return "a newline in single quotes"
+            if ch == "'":
+                quoted = False
+            continue
+        if ch == "'":
+            quoted = True
+        elif ch not in RR_UNQUOTED:
+            return f"the character {ch!r} outside single quotes"
+    if quoted:
+        return "an unclosed single quote"
+    return None
+
+
+def rr_words(value):
+    """The words the shell gets from a value that passed rr_scan: Frama-C
+    joins the comma-separated items of -cpp-extra-args with spaces, and the
+    shell splits that by the POSIX rules, which for this character set
+    expand nothing."""
+    import shlex
+    return shlex.split(value.replace(",", " "), posix=True)
+
+
+def rr_subst(s, src, root):
+    return s.replace("${SRC}", src).replace("${ROOT}", root)
+
+
+def rr_path_arg(raw, src, root):
+    """(problem, substituted path): a path of a row is absolute, or starts
+    with ${SRC} or ${ROOT}; never `-`, never sysroot-relative (`=`)."""
+    if raw == "-" or raw.startswith("="):
+        return f"the path {raw!r} (`-` and a sysroot-relative path are refused)", None
+    if not (raw.startswith("/") or raw.startswith("${SRC}") or raw.startswith("${ROOT}")):
+        return f"the relative path {raw!r} (a path is absolute, or starts with ${{SRC}} or ${{ROOT}})", None
+    p = rr_subst(raw, src, root)
+    if not p.startswith("/"):
+        return f"the path {raw!r} is not absolute once substituted", None
+    return None, p
+
+
+def rr_cpp_words(value, opts, src, root):
+    """(problems, [(form, kind, raw argument, substituted argument)]) of the
+    value of -cpp-extra-args: each word, or pair of words, has a form of the
+    `cpp` lines of cc-run-options.txt (rule 2)."""
+    why = rr_scan(value)
+    if why:
+        return [f"-cpp-extra-args: {why}"], []
+    try:
+        words = rr_words(value)
+    except ValueError as e:
+        return [f"-cpp-extra-args: {e}"], []
+    forms = opts["cpp"]
+    joined = sorted((n for n in forms if not n.endswith("=") and forms[n][0] != "none"), key=len, reverse=True)
+    probs, out, i = [], [], 0
+    while i < len(words):
+        w = words[i]
+        i += 1
+        if w in forms and forms[w][0] == "none":
+            out.append((w, "none", None, None))
+            continue
+        eq = next((n for n in forms if n.endswith("=") and w.startswith(n)), None)
+        if eq:
+            arg = w[len(eq):]
+            if forms[eq][0] == "std" and arg not in RR_STD:
+                probs.append(f"-cpp-extra-args: {w!r} (not a listed standard)")
+            out.append((eq, forms[eq][0], arg, arg))
+            continue
+        form = next((n for n in joined if w == n or w.startswith(n)), None)
+        if form is None:
+            probs.append(f"-cpp-extra-args: the word {w!r} is not one of the forms of cc-run-options.txt")
+            continue
+        if w == form:
+            if i >= len(words):
+                probs.append(f"-cpp-extra-args: {w} takes an argument")
+                continue
+            arg = words[i]
+            i += 1
+        else:
+            arg = w[len(form):]
+        kind = forms[form][0]
+        if kind == "define":
+            m = RR_DEFINE.fullmatch(arg)
+            if not m:
+                probs.append(f"-cpp-extra-args: {form}{arg!r} (not an identifier, a parameter list and a value)")
+            out.append((form, kind, arg, rr_subst(arg, src, root)))
+        elif kind == "ident":
+            if not RR_IDENT.fullmatch(arg):
+                probs.append(f"-cpp-extra-args: {form}{arg!r} (not an identifier)")
+            out.append((form, kind, arg, arg))
+        elif kind in RR_PATH_FORMS:
+            why, p = rr_path_arg(arg, src, root)
+            if why:
+                probs.append(f"-cpp-extra-args: {form} {why}")
+            out.append((form, kind, arg, p))
+        elif kind == "std":
+            if arg not in RR_STD:
+                probs.append(f"-cpp-extra-args: {form}{arg!r} (not a listed standard)")
+            out.append((form, kind, arg, arg))
+        else:
+            probs.append(f"-cpp-extra-args: {form} has the unknown kind {kind!r} in cc-run-options.txt")
+    return probs, out
+
+
+def rr_pp_row(args, opts, src, root):
+    """(problems, cpp words, flags) of the elements of a row of pp-args.tsv:
+    each a parsing option of the `pp` lines, `-opt` or `-opt=value`; no
+    -cpp-command, no -json-compilation-database. `flags`: no_stdlib (the
+    row has -no-frama-c-stdlib), undef, nostdinc, defines (the number of
+    -D words), no_pp_annot."""
+    probs, words = [], []
+    flags = {"no_stdlib": False, "undef": False, "nostdinc": False, "defines": 0, "no_pp_annot": False}
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        return ["args is not a JSON array of strings"], [], flags
+    seen = {}
+    for a in args:
+        name, eq, val = a.partition("=")
+        if not a.startswith("-"):
+            probs.append(f"{a!r} is not an option")
+            continue
+        # One element per option: a repeated option, or an option with its
+        # negation, leaves the value Frama-C keeps to its own reading.
+        base = "-" + name[4:] if name.startswith("-no-") else name
+        if base in seen:
+            probs.append(f"{name} after {seen[base]}: an option is given once, without its negation")
+            continue
+        seen[base] = name
+        if name.startswith("-cpp-command") or name.startswith("-json-compilation-database"):
+            probs.append(f"{name} is refused (version 1: Frama-C's built-in preprocessor only; no compilation database)")
+            continue
+        ent = opts["pp"].get(name)
+        if ent is None:
+            probs.append(f"{name} is not a parsing option of cc-run-options.txt")
+            continue
+        kind = ent[0]
+        if kind == "none":
+            if eq:
+                probs.append(f"{name} takes no value")
+            flags["no_stdlib"] |= name == "-no-frama-c-stdlib"
+            flags["no_pp_annot"] |= name == "-no-pp-annot"
+        elif not eq:
+            probs.append(f"{name} needs a value, as {name}=<value>")
+        elif kind == "cpp-extra":
+            p, w = rr_cpp_words(val, opts, src, root)
+            probs += p
+            words += w
+        elif kind == "machdep":
+            if "/" in val:
+                why, _ = rr_path_arg(val, src, root)
+                if why:
+                    probs.append(f"-machdep {why}")
+            elif not RR_IDENT.fullmatch(val):
+                probs.append(f"-machdep={val!r} (a stock name or a file)")
+        elif kind == "enums":
+            if val not in RR_ENUMS:
+                probs.append(f"-enums={val!r} (not one of {', '.join(sorted(RR_ENUMS))})")
+        elif kind == "std":
+            if val not in RR_STD:
+                probs.append(f"-std={val!r} (not a listed standard)")
+        else:
+            probs.append(f"{name} has the unknown kind {kind!r} in cc-run-options.txt")
+    for form, kind, raw, sub in words:
+        flags["undef"] |= form == "-undef"
+        flags["nostdinc"] |= form == "-nostdinc"
+        flags["defines"] += form == "-D"
+    if flags["no_stdlib"] and not flags["undef"]:
+        probs.append("-no-frama-c-stdlib without -undef in -cpp-extra-args: the host compiler's predefined macros "
+                     "would be defined")
+    return probs, words, flags
+
+
+def rr_read_tsv(path, header):
+    """(problems, rows as dicts with their line number under `#`)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        return [f"{path}: {e}"], []
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not lines or lines[0].split("\t") != header:
+        return [f"{path}: the header is not {chr(9).join(header)!r}"], []
+    rows, probs = [], []
+    for n, line in enumerate(lines[1:], start=2):
+        cells = line.split("\t")
+        if len(cells) != len(header):
+            probs.append(f"{path}:{n}: not {len(header)} cells")
+            continue
+        r = dict(zip(header, cells))
+        r["#"] = n
+        rows.append(r)
+    return probs, rows
+
+
+def rr_pp_args(path):
+    """(problems, {unit: [elements]}) of pp-args.tsv."""
+    probs, rows = rr_read_tsv(path, ["unit", "args"])
+    out = {}
+    for r in rows:
+        u = r["unit"]
+        if not u or os.path.isabs(u) or ".." in u.split("/") or os.path.normpath(u) != u:
+            probs.append(f"{path}:{r['#']}: the unit {u!r} is not a plain path relative to source_dir")
+            continue
+        if u in out:
+            probs.append(f"{path}:{r['#']}: a second row for {u}")
+            continue
+        try:
+            args = json.loads(r["args"])
+        except ValueError:
+            probs.append(f"{path}:{r['#']}: args is not JSON")
+            continue
+        if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+            probs.append(f"{path}:{r['#']}: args is not a JSON array of strings")
+            continue
+        out[u] = args
+    return probs, out
+
+
+def rr_pins(path):
+    """(problems, [(path, sha256, why)]) of pp-pins.tsv; absent: none."""
+    if not os.path.lexists(path):
+        return [], []
+    probs, rows = rr_read_tsv(path, ["path", "sha256", "why"])
+    out = []
+    for r in rows:
+        if not os.path.isabs(r["path"]) or not RR_HEX64.fullmatch(r["sha256"]):
+            probs.append(f"{path}:{r['#']}: a row holds an absolute path and a sha256")
+            continue
+        out.append((r["path"], r["sha256"], r["why"]))
+    return probs, out
+
+
+def rr_patch_targets(pdir):
+    """The paths, relative to source_dir, that the patches under pdir name,
+    by the strip rule of bin/cc-baseline-verify.sh."""
+    out = set()
+    if not os.path.isdir(pdir):
+        return out
+    for r, _, files in os.walk(pdir):
+        for n in files:
+            try:
+                with open(os.path.join(r, n), encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            targets = re.findall(r"(?m)^\+\+\+ (\S+)", text)
+            strip = all(t.startswith("b/") or t == "/dev/null" for t in targets)
+            for t in targets:
+                if t != "/dev/null":
+                    out.add(os.path.normpath(t[2:] if strip else t))
+    return out
+
+
+def rr_baseline_files(toe, src):
+    """The paths, relative to source_dir, that the baseline lists (kind git:
+    `git ls-tree` at the anchor; kind sha256: the lines of the manifest), or
+    None when they cannot be read."""
+    base = toe.get("baseline") if isinstance(toe, dict) else None
+    if not isinstance(base, dict):
+        return None
+    if base.get("kind") == "git":
+        r = subprocess.run(["git", "--no-optional-locks", "-C", src, "ls-tree", "-r", "--name-only",
+                            str(base.get("anchor"))], capture_output=True, text=True)
+        return set(r.stdout.splitlines()) if r.returncode == 0 else None
+    if base.get("kind") == "sha256":
+        try:
+            with open(str(base.get("anchor")), encoding="utf-8") as f:
+                return {l.rstrip("\n")[66:] for l in f if len(l) > 66}
+        except OSError:
+            return None
+    return None
+
+
+def rr_force_include(raw, ctx):
+    """(problem, load) of a force-included file (-include, -imacros): the
+    path with ${SRC} replaced by source_dir (never the view) and ${ROOT} by
+    the project root, resolved (`..` and every link followed), must be a
+    file of source_dir that the baseline lists (reached through a link only
+    when no patch names it), a file under the overlay, or a file listed with
+    its sha256: a `load` line of cc-run-options.txt (relative to the project
+    root) or a row of pp-pins.tsv. `load` is (listed path, sha256) for a
+    listed file, else None. ctx: src, root, ov (absolute, resolved),
+    baseline (a set or None), patched (a set), loads, pins, read (whether
+    the digest of a listed file is read and compared)."""
+    p = rr_subst(raw, ctx["src"], ctx["root"])
+    if not os.path.isabs(p):
+        return f"the force-included file {raw!r} is not an absolute path", None
+    real = os.path.realpath(p)
+    src = ctx["src"]
+    unlisted = None
+    if real == src or real.startswith(src + "/"):
+        rel = os.path.relpath(real, src)
+        if ctx["baseline"] is not None and rel in ctx["baseline"]:
+            if os.path.normpath(p) != real and rel in ctx["patched"]:
+                return f"the force-included file {raw!r} reaches the patched file {rel} through a link", None
+            return None, None
+        unlisted = rel
+    ov = ctx["ov"]
+    if ov and (real == ov or real.startswith(ov + "/")):
+        return None, None
+    for rel, (hexd, _) in sorted(ctx["loads"].items()):
+        if rr_load_kind(rel) == "-include" and real == os.path.realpath(os.path.join(ctx["root"], rel)):
+            if ctx["read"]:
+                try:
+                    got = rr_sha256_path(real)
+                except (OSError, ValueError) as e:
+                    return f"the force-included file {raw!r}: {e}", None
+                if got != hexd:
+                    return (f"the force-included file {rel} has the sha256 {got}, not the {hexd} of "
+                            "cc-run-options.txt"), None
+            return None, (rel, hexd)
+    for path, hexd, _ in ctx["pins"]:
+        if real == os.path.realpath(path):
+            if ctx["read"]:
+                try:
+                    got = rr_sha256_path(real)
+                except (OSError, ValueError) as e:
+                    return f"the pinned force-included file {path}: {e}", None
+                if got != hexd:
+                    return (f"the pinned force-included file {path} has the sha256 {got} on this host, not the "
+                            f"{hexd} of pp-pins.tsv (re-pin it)"), None
+            return None, (path, hexd)
+    if unlisted is not None:
+        return (f"the force-included file {raw!r} resolves to {unlisted}, a file of source_dir that the baseline "
+                "does not list (pin it in pp-pins.tsv)"), None
+    return (f"the force-included file {raw!r} resolves to {real}: neither a file of source_dir listed by the "
+            "baseline, nor a file under the overlay, nor a file pinned by its sha256"), None
+
+
+def rr_load_kind(rel):
+    """The one use of a `load` path, by its form: a `.driver` file for
+    -wp-driver, a `.h` file for a force-include, a directory (any other
+    name) for -wp-library."""
+    if rel.endswith(".driver"):
+        return "-wp-driver"
+    if rel.endswith(".h"):
+        return "-include"
+    return "-wp-library"
+
+
+def rr_option(el, opts, ctx):
+    """(problem, element as run writes it) of an analysis element: one
+    element `-opt` or `-opt=value`, whose name is exactly a name of the
+    `option` lines and whose value is of its kind. ctx: root, ov_rel,
+    provers (the list framac-provers.sh prints, or None), loads."""
+    if not el.startswith("-"):
+        return f"{el!r} is not an option (Frama-C reads an argument that is not an option as a source file)", el
+    name, eq, val = el.partition("=")
+    ent = opts["option"].get(name)
+    if ent is None:
+        return f"{name} is not in the allow-list of cc-run-options.txt", el
+    kind = ent[0]
+    if kind == "none":
+        return (f"{name} takes no value" if eq else None), el
+    if not eq:
+        return f"{name} needs a value, as {name}=<value>", el
+    items = val.split(",")
+    if kind == "any":
+        return None, el
+    if kind == "posint":
+        return (None if re.fullmatch(r"[1-9][0-9]*", val) else f"{el}: not a positive integer"), el
+    if kind == "names":
+        return (None if all(RR_IDENT.fullmatch(x) for x in items) else f"{el}: not a list of names"), el
+    if kind == "props":
+        ok = all(re.fullmatch(r"[+-]?@?[A-Za-z_][A-Za-z0-9_:.]*", x) for x in items)
+        return (None if ok else f"{el}: not a list of property names or categories"), el
+    if kind == "model":
+        return (None if val.lower() in ("typed", "bytes") else f"{el}: the model is Typed or bytes, nothing else"), el
+    if kind == "provers":
+        bad = [x for x in items if x.lower() in RR_NO_BANK_PROVERS]
+        if bad:
+            return f"{el}: {bad[0]} does not bank in version 1 (interactive proofs are refused)", el
+        known = ctx.get("provers")
+        if known is None:
+            return f"{el}: the project's prover list (bin/framac-provers.sh) cannot be read", el
+        miss = [x for x in items if x not in known]
+        return (f"{el}: {miss[0]} is not a prover that bin/framac-provers.sh prints" if miss else None), el
+    if kind == "fct-timeout":
+        ok = all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*:[1-9][0-9]*", x) for x in items)
+        return (None if ok else f"{el}: not a list of <function>:<positive integer>"), el
+    if kind == "word":
+        return (None if re.fullmatch(r"[A-Za-z0-9_.+-]+", val) else f"{el}: not one word"), el
+    if kind.startswith("exact:"):
+        return (None if val == kind[6:] else f"{el}: the value is {kind[6:]}"), el
+    if kind == "warn-key":
+        ok = all(re.fullmatch(r"[A-Za-z0-9_:*-]+=(error|err|error-once|err-once|abort)", x) for x in items)
+        return (None if ok else f"{el}: a warn key may only be made stricter (error, err, error-once, "
+                                "err-once, abort)"), el
+    root = ctx["root"]
+    if kind == "session":
+        want = os.path.join(root, ctx["ov_rel"], "sessions")
+        p = val if os.path.isabs(val) else os.path.join(root, val)
+        if ctx.get("exact"):
+            return (None if val == want else f"{el}: the session is {want}"), el
+        return (None if os.path.normpath(p) == os.path.normpath(want) else f"{el}: the session is {want}"), \
+            f"{name}={want}"
+    if kind == "load":
+        for rel in sorted(ctx["loads"]):
+            if rr_load_kind(rel) != name:
+                continue
+            want = os.path.join(root, rel)
+            if ctx.get("exact"):
+                if val == want:
+                    return None, el
+                continue
+            p = val if os.path.isabs(val) else os.path.join(root, val)
+            if os.path.realpath(p) == os.path.realpath(want):
+                return None, f"{name}={want}"
+        return f"{el}: not a path that cc-run-options.txt lists with its sha256", el
+    return f"{name} has the unknown kind {kind!r} in cc-run-options.txt", el
+# --- end of run_rules
+
+# --------------------------------------------------------------------------
+# C-V18, the run record (design/preprocessed-overlay.md §3.4): every recipe
+# log of a PROVEN or CONFORMS row with a unit holds the records that
+# bin/cc-insert.sh run writes (`cc-unit:`, `i-overlay:`, `cc-load:`,
+# `frama-c-run:`), and each record holds what run would hold: the unit's
+# row of pp-args.tsv, analysis options of the allow-list of
+# bin/cc-run-options.txt (the rules of run_rules, the text cc-insert.sh
+# holds too), the options run sets, the source run names. Every path run
+# sets is read under the `root` of the record's `cc-unit:` line, so the
+# records still check when the overlay is copied elsewhere. A log edited by
+# hand is not detected here: the gate rebuilds Q and R and compares.
+
+CV18_RUN_OPTIONS = "bin/cc-run-options.txt"
+CV18_INS = re.compile(r"@@ insert function=([A-Za-z_][A-Za-z0-9_]*) anchor=(\*|[1-9][0-9]*)/([1-9][0-9]*) "
+                      r"macro=([A-Za-z_][A-Za-z0-9_]*)( at=after)?")
+
+
+def ins_blocks(path):
+    """([(header line, function, anchor, annotation)], problems) of an
+    insertion file, read as bin/cc-insert.sh reads it: bytes, lines ended
+    by a newline only. A line outside a block, a block without its
+    `@@ end` and a control character are problems: what the linter cannot
+    read as cc-insert.sh does is not left out."""
+    try:
+        with open(path, "rb") as f:
+            text = f.read().decode("latin-1")
+    except OSError as e:
+        return [], [f"cannot be read: {e}"]
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    out, probs, i = [], [], 0
+    for n, line in enumerate(lines, start=1):
+        if any(ord(ch) < 32 and ch != "\t" or ord(ch) == 127 for ch in line):
+            probs.append(f"line {n} holds a control character")
+    while i < len(lines):
+        m = CV18_INS.fullmatch(lines[i])
+        if not m or i + 2 >= len(lines) or lines[i + 2] != "@@ text":
+            if lines[i] != "":
+                probs.append(f"line {i + 1} is outside a block")
+            i += 1
+            continue
+        j = i + 3
+        while j < len(lines) and lines[j] != "@@ end":
+            j += 1
+        if j >= len(lines):
+            probs.append(f"the block of line {i + 1} has no `@@ end`")
+        out.append((i + 1, m.group(1), lines[i + 1], "\n".join(lines[i + 3:j])))
+        i = j + 1
+    return out, probs
+
+
+def row_logs(row, ver):
+    """(the recipe logs of a catalogue row, the wrap logs a verdict row asks
+    for): its evidence log `<L>.log` and the wrap log `<L>.wrap.<f>.log` of
+    each function banked in wrap mode (overlay-ledgers.md, *The logs of a
+    row*): asked for by a verdict row whose notes say `dialect: wrap`, and
+    every such file beside the evidence."""
+    ev = row["evidence"].split("#")[0]
+    base = os.path.splitext(ev)[0]
+    logs = [ev]
+    asked = [f"{base}.wrap.{v['function']}.log" for v in ver
+             if row["id"] in v["SA#"].split("/") and "dialect: wrap" in v["notes"]]
+    d = os.path.dirname(ev) or "."
+    have = []
+    if os.path.isdir(d):
+        pre = os.path.basename(base) + ".wrap."
+        have = [os.path.join(os.path.dirname(ev), n) for n in os.listdir(d)
+                if n.startswith(pre) and n.endswith(".log")]
+    return logs + lc_sorted(set(asked) | set(have)), asked
+
+
+def cv18_records(text):
+    """[(cc-unit fields or None, [i-overlay fields], [(cc-load path, sha)],
+    frama-c-run line)] of a log: each record with the lines written since the
+    previous record."""
+    out, unit, ovl, loads = [], None, [], []
+    for line in text.split("\n"):
+        if line.startswith("cc-unit: "):
+            unit, ovl, loads = dict(w.split("=", 1) for w in line.split()[1:] if "=" in w), [], []
+        elif line.startswith("i-overlay: "):
+            ovl.append(dict(w.split("=", 1) for w in line.split()[1:] if "=" in w))
+        elif line.startswith("cc-load: "):
+            w = line.split()
+            loads.append((w[1] if len(w) > 1 else "", w[2][7:] if len(w) > 2 and w[2].startswith("sha256=") else ""))
+        elif line.startswith("frama-c-run: "):
+            out.append((unit, ovl, loads, line[len("frama-c-run: "):]))
+            unit, ovl, loads = None, [], []
+    return out
+
+
+def cv18_provers():
+    if not os.path.isfile("bin/framac-provers.sh"):
+        return None
+    env = {k: v for k, v in os.environ.items() if k != "AUTOWP_PROVERS"}
+    try:
+        r = subprocess.run(["bin/framac-provers.sh"], capture_output=True, text=True, env=env)
+    except OSError:
+        return None
+    return [x for x in r.stdout.strip().split(",") if x] if r.returncode == 0 else None
+
+
+def cv18(d, cat, ver, callees):
+    """(FAIL lines, WARN lines) of C-V18 for the overlay `d` of a campaign."""
+    fails, warns = [], []
+    c = Campaign(d[:-5])
+    toe = c.toe()
+    rows = [r for r in cat if r["unit"] != "-" and r["status"] in ("PROVEN", "CONFORMS")]
+    if not toe or not rows:
+        return fails, warns
+    sd, ov_rel = toe.get("source_dir"), toe.get("overlay_dir") or d
+    here = os.path.realpath(".")
+    src = os.path.realpath(sd) if isinstance(sd, str) and sd else None
+    opts, oerr = None, None
+    try:
+        opts = rr_options(CV18_RUN_OPTIONS)
+    except (OSError, ValueError) as e:
+        oerr = f"{CV18_RUN_OPTIONS} cannot be read: {e}"
+    pp_path = os.path.join(d, "pp-args.tsv")
+    pprobs, pp = rr_pp_args(pp_path) if os.path.isfile(pp_path) else ([], {})
+    pinprobs, pins = rr_pins(os.path.join(d, "pp-pins.tsv"))
+    provers = None
+    baseline = None
+    for r in rows:
+        unit = os.path.normpath(r["unit"])
+        ins = os.path.join(d, "insertions", unit + ".ins")
+        has_ins = os.path.isfile(ins)
+        logs, asked = row_logs(r, ver)
+        for log in logs:
+            where = f"catalogue {r['id']}: {log}"
+            if not os.path.isfile(log):
+                if log in asked:
+                    fails.append(f"{where}: the wrap log a row of verdicts.tsv asks for (dialect: wrap) is missing")
+                continue
+            recs = cv18_records(read(log))
+            if not recs:
+                msg = f"{where}: no run record (no frama-c-run: line; the run did not go through bin/cc-insert.sh run)"
+                (fails if has_ins or callees else warns).append(msg)
+                continue
+            if oerr:
+                fails.append(f"{where}: {oerr}")
+                continue
+            for n, (cu, ovl, loads, raw) in enumerate(recs, start=1):
+                at = f"{where}: record {n}"
+                if cu is None or os.path.normpath(cu.get("unit", "")) != unit:
+                    fails.append(f"{at}: no cc-unit: line of the unit {unit} before it")
+                    continue
+                root, view = cu.get("root", ""), cu.get("view", "")
+                try:
+                    argv = json.loads(raw)
+                except ValueError:
+                    argv = None
+                if not isinstance(argv, list) or len(argv) < 2 or not all(isinstance(a, str) for a in argv):
+                    fails.append(f"{at}: frama-c-run: is not one JSON array of strings, the program and the source")
+                    continue
+                source, mid = argv[-1], argv[1:-1]
+                bad = [a for a in mid if not a.startswith("-")]
+                if bad:
+                    fails.append(f"{at}: the element {bad[0]!r} is not an option (Frama-C reads it as a source file)")
+                if pprobs or unit not in pp:
+                    fails.append(f"{at}: {'; '.join(pprobs) if pprobs else f'the unit {unit} has no row in {pp_path}'}")
+                    continue
+                row = [rr_subst(a, view, root) for a in pp[unit]]
+                if mid[:len(row)] != row:
+                    fails.append(f"{at}: the elements after the program do not begin with the row of {unit} in "
+                                 f"{pp_path} as run passes it")
+                    continue
+                probs, words, _ = rr_pp_row(pp[unit], opts, src or "", here)
+                for p in pinprobs + probs:
+                    fails.append(f"{at}: the row of {unit}: {p}")
+                need = []
+                if src is not None and not probs:
+                    if baseline is None:
+                        baseline = rr_baseline_files(toe, src) or set()
+                    ctx = {"src": src, "root": here, "ov": os.path.realpath(d), "baseline": baseline,
+                           "patched": rr_patch_targets(os.path.join(d, "patches")), "loads": opts["load"],
+                           "pins": pins, "read": False}
+                    for form, kind, a, _ in words:
+                        if kind == "file":
+                            why, load = rr_force_include(a, ctx)
+                            if why:
+                                fails.append(f"{at}: {why}")
+                            elif load:
+                                need.append(load)
+                rest = mid[len(row):]
+                L = os.path.splitext(log)[0]
+                setby = {"-wp-cache=none", "-print", f"-ocode={root}/{log}.print.c"}
+                names = [a.partition("=")[0] for a in rest]
+                if "-wp" in names:
+                    setby.add(f"-wp-report-json={root}/{L}.wp.json")
+                    if "-wp-rte" not in names:
+                        fails.append(f"{at}: -wp without -wp-rte")
+                for s in sorted(setby):
+                    if s not in rest:
+                        fails.append(f"{at}: the record does not hold {s}, which run sets")
+                if any(a.startswith("-wp-prover") for a in rest) and provers is None:
+                    provers = cv18_provers()
+                octx = {"root": root, "ov_rel": os.path.normpath(ov_rel), "provers": provers,
+                        "loads": opts["load"], "exact": True}
+                for a in rest:
+                    if a in setby:
+                        continue
+                    why, _ = rr_option(a, opts, octx)
+                    if why:
+                        fails.append(f"{at}: {why}")
+                    name, _, val = a.partition("=")
+                    if not why and opts["option"][name][0] == "load":
+                        need.append((os.path.relpath(val, root), opts["load"][os.path.relpath(val, root)][0]))
+                for path, hexd in need:
+                    if (path, hexd) not in loads:
+                        fails.append(f"{at}: no cc-load: {path} sha256={hexd} line before the record (the content "
+                                     "a banked run loads is bound by its digest)")
+                if has_ins:
+                    mine = [o for o in ovl if os.path.normpath(o.get("unit", "")) == unit]
+                    if not mine:
+                        fails.append(f"{at}: the unit has an insertion file and no i-overlay: line of it lies between "
+                                     "the cc-unit: and the frama-c-run: lines")
+                        continue
+                    o = mine[-1]
+                    if o.get("r") != source or not source.endswith(".i"):
+                        fails.append(f"{at}: the source {source} is not the R of the i-overlay: line, a .i file")
+                    if o.get("ins-sha256") != sha256_file(ins):
+                        fails.append(f"{at}: the ins-sha256 of the record is not the sha256 of {ins} now: the "
+                                     "insertion file changed after the proof")
+                else:
+                    plain = (f"{view}/{unit}", os.path.join(root, sd, unit) if isinstance(sd, str) else None)
+                    if source not in plain or source.endswith(".i"):
+                        fails.append(f"{at}: the source {source} is neither <view>/{unit} nor <source_dir>/{unit}")
+                    if any(os.path.normpath(o.get("unit", "")) == unit for o in ovl) or \
+                            re.search(r"(?m)^i-overlay: unit=" + re.escape(unit) + r" ", read(log)):
+                        fails.append(f"{at}: an i-overlay: line names {unit}, which has no insertion file")
+    return fails, warns
+
+# --------------------------------------------------------------------------
 # C-V10 and C-V11: a row of step 3 waits for the functions its text names
 # (design/better-formal-model-for-cc-6.md §4). No rule recognises a stub:
 # Frama-C proves a caller over a ghost lemma function, an `admit`, a callee
@@ -4368,6 +5110,10 @@ CV_DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)]*\))?(.*
 CV_RAW_DEFINE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)\n]*\))?((?:[^\n]*\\\n)*[^\n]*)")
 CV_WORD = re.compile(r"[A-Za-z_]\w*")
 CV_ATTR = ("__attribute__", "__attribute", "__declspec")
+# The preprocessing tokens of a text whose comments and strings are blanked:
+# identifiers, pp-numbers, punctuators by longest match, any other character.
+CV_TOKEN = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*|\.?[0-9](?:[eEpP][+-]|[0-9A-Za-z_.])*|"
+                      r"\.\.\.|<<=|>>=|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||[*/%+&^|-]=|##|[^\s]")
 
 def cv_blank(s):
     return re.sub(r"[^\n]", " ", s)
@@ -4691,7 +5437,7 @@ class Callees:
         self.d, self.model, self.cat, self.ver = d, model, cat, ver
         self.tcb = {r["id"] for r in tcb}
         self.c = Campaign(d[:-5])
-        self.c10, self.c11, self.c11_warn, self.info = [], [], [], []
+        self.c10, self.c11, self.c11_warn, self.info, self.c10_warn = [], [], [], [], []
         self.waits = {}             # row id -> [(key, reason)]
         self._defs = {}
         toe = self.c.toe()
@@ -4760,6 +5506,25 @@ class Callees:
         for f in files.values():
             for name, rep in f.defines:
                 self.macros.setdefault(name, []).append(rep)
+        # The insertion files (design/preprocessed-overlay.md §3.5): their
+        # annotations belong to the text of their `function`, and the unit
+        # of each is read for the `source-reachable` warning.
+        self.ins, self.ins_bad = {}, []
+        idir = os.path.join(self.d, "insertions")
+        if os.path.isdir(idir) and not os.path.islink(idir):
+            for root, dirs, fs in os.walk(idir):
+                dirs[:] = sorted(x for x in dirs if not os.path.islink(os.path.join(root, x)))
+                for n in sorted(fs):
+                    p = os.path.join(root, n)
+                    if n.endswith(".ins") and os.path.isfile(p) and not os.path.islink(p):
+                        u = os.path.normpath(os.path.relpath(p, idir))[:-4]
+                        shown = os.path.normpath(os.path.relpath(p, self.d))
+                        blocks, probs = ins_blocks(p)
+                        self.ins[u] = (shown, blocks)
+                        self.ins_bad += [f"{shown}: {x}" for x in probs]
+        for u in sorted(self.ins):
+            if u not in files and self.sdir and os.path.isfile(os.path.join(self.sdir, u)):
+                files[u] = CvFile(u, read(os.path.join(self.sdir, u)), "pristine")
 
     def definitions(self, fn):
         if fn not in self._defs:
@@ -4799,6 +5564,14 @@ class Callees:
                 if a <= s < b:
                     words |= cv_annot_words(body)
                     ids |= set(cv_cites(body)[0])
+        # The annotations of the unit's insertion file belong to the text of
+        # their function (to the whole text, `unit+headers`).
+        _, blocks = self.ins.get(os.path.normpath(r["unit"]), (None, []))
+        for _, fn, _, ann in blocks:
+            if how == "unit+headers" or fn in fns:
+                body = ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann
+                words |= cv_annot_words(body)
+                ids |= set(cv_cites(body)[0])
         return self.with_macros(words), ids, how, problem
 
     # --- C-V10
@@ -4846,6 +5619,53 @@ class Callees:
                 after = " ".join(f.code[b:b + 60].split())[:40]
                 self.c10.append(f"{where}: a function contract that is not on the definition of an outline key "
                                 f"and cites no row (before `{after}`)")
+
+    def check_insertions(self):
+        """C-V10 on the annotations of the insertion files: the clause and
+        ghost rules and the cited ids as for a patch; not rule 3 (an
+        insertion is inside a body) nor rule 4 (an inserted annotation is not
+        preprocessed). Instead, a WARN for a word that names a macro a file
+        read defines (it is not expanded), and the WARN `source-reachable`
+        when the anchor's tokens occur in the body of the function in the
+        unit's source text (a patch can then carry the annotation)."""
+        for u in sorted(self.ins):
+            shown, blocks = self.ins[u]
+            for n, (line, fn, anchor, ann) in enumerate(blocks, start=1):
+                where = f"{shown}:{line} (block {n})"
+                body = ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann
+                ids, names = cv_cites(body)
+                for x in ids:
+                    if x not in self.tcb:
+                        self.c10.append(f"{where}: cites {x}, which is not a row of tcb.tsv")
+                for x in names:
+                    if x.split(".")[-1] not in self.mdecls:
+                        self.c10.append(f"{where}: cites the model name {x}, which the model does not declare")
+                tcb_ids = [x for x in ids if x in self.tcb]
+                if re.match(r"\s*ghost\b", body):
+                    if not cv_ghost_plain(body) and not tcb_ids:
+                        self.c10.append(f"{where}: a ghost annotation holds more than declarations, assignments "
+                                        f"and `if`, and cites no row: {' '.join(body.split())[:60]}")
+                else:
+                    for w, t, cids, cnames in cv_clauses(body):
+                        if w in CV_PROVED or [x for x in cids if x in self.tcb] or (w == "lemma" and cnames):
+                            continue
+                        self.c10.append(f"{where}: the clause `{w or t[:12]}` is not one that is proved, "
+                                        f"and cites no row: {t[:60]}")
+                macros = sorted(w for w in cv_annot_words(body) if w in self.macros)
+                if macros:
+                    self.c10_warn.append(f"{where}: the annotation names the macro {macros[0]}, which a file read "
+                                         "defines: an inserted annotation is not preprocessed, so it is not expanded")
+                f = self.files.get(u)
+                want = CV_TOKEN.findall(anchor)
+                if f is None or not want:
+                    continue
+                for a, b in f.definitions(fn):
+                    have = CV_TOKEN.findall(f.code[a:b])
+                    m = len(want)
+                    if any(have[k:k + m] == want for k in range(len(have) - m + 1)):
+                        self.c10_warn.append(f"{where}: source-reachable: the anchor occurs in the body of {fn} in "
+                                             f"the source text of {u}; a patch can carry the annotation")
+                        break
 
     # --- C-V11
     def contract_rows(self, key):
@@ -4911,6 +5731,7 @@ class Callees:
             self.c10.append(f"the outline {self.c.outline} cannot be read: no outline key is known, and no "
                             "contract can be on the definition of one")
         self.check_annotations()
+        self.check_insertions()
         self.check_rows()
         if self.legacy and any(r["status"] in ("PROVEN", "CONFORMS") for r in self.rows):
             self.c11_warn.append(f"the model {self.model} is legacy (no depth format or no prelude): no contract is "

@@ -424,6 +424,8 @@ without a container. The agent then acts with all your rights.
   gates of `rmf-sl`, `fips-sl`, `ebios-sl` and `cc7-sl`), the `bin/framac-*.sh` campaign scripts,
   the scripts of the `cc` driver (`bin/cc-actor.sh`, which starts the code-blind sessions,
   `bin/cc-model-check.sh`, the gate of a Rocq model, `bin/cc-baseline-verify.sh`,
+  `bin/cc-insert.sh`, which builds the preprocessed unit and banks a Frama-C run under the
+  allow-list `bin/cc-run-options.txt`,
   `bin/cc-pre-push.sh`, the push guard, `bin/cc-approve.sh`, the interactive
   human approval of a barrier row, and `bin/rocq-guard.sh`, the Rocq build
   guard),

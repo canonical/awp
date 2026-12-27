@@ -350,7 +350,9 @@ on other lines. Each wake:
      times-out-in-context ⇒ class-C); **and a DISJOINT attestation** (cross-provider judge
      `$(cat ~/.local-llm-machine-ip.txt)`, or the AO). Bundle-complete-but-unattested ⇒ `CEILING-CLAIM (PENDING)` — an open
      class-C row that **BLOCKS the terminus** (Gate S). "lever-attested" by the producer alone is
-     exactly the say-so this gate refuses.
+     exactly the say-so this gate refuses. For the catalogue rows of `--driver cc`, the Coq escalation stays a
+     working run: its result is not banked in version 1 (`bin/cc-insert.sh run` refuses `coq`, `rocq`,
+     `script` and `tip`), and the row stays `OPEN` or `TOOL-LIMIT`.
    - **Class B — BLOCKED:** crypto/entropy/side-channel/supply-chain. Residual-by-design, never WP.
      **SKIP** (it is a residual-risk RR#, the AO's terrain).
    - **OUT-OF-PLANE — neither plane can EXPRESS it:** a flagged property that is **safety-inexpressible**
@@ -497,7 +499,7 @@ on other lines. Each wake:
    build step.
    The sub-agent runs the base `/rmf` Phase-2: author the missing
    contract, WP, **refutation-probe every non-discharged goal**, escalate probe-confirmed true-but-
-   hard goals to **audited admit-free Coq** (NO EVA) before tagging residue. **For a Plane-H thread:**
+   hard goals to **audited admit-free Coq** (NO EVA) before tagging residue. For the catalogue rows of `--driver cc`, the escalation to Coq stays a working run: its result is not banked in version 1 (`bin/cc-insert.sh run` refuses `coq`, `rocq`, `script` and `tip`), and the row stays `OPEN` or `TOOL-LIMIT`. **For a Plane-H thread:**
    author/extend the HAPPY `\prop` and drive it **in-situ** with `macsl` — `frama-c -no-autoload-plugins
    -load-module <macsl>/macsl.cmxs -macsl -wp -wp-rte ...` (`-no-autoload-plugins` because stock MetAcsl
    clashes with macsl on `\prop`); the policy reads a **request-scoped GLOBAL** (params are unnameable

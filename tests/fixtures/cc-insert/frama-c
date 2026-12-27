@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""A stand-in frama-c for the level-1 tests of bin/cc-insert.sh: no compiler.
+
+A parse-only call (`-keep-temp-files <unit>`) writes into $TMPDIR the file
+<basename>XXXXXX.pp, the unit with its macros expanded by text substitution
+(object-like and function-like `#define` lines of the unit and of the files
+given by `-include` in -cpp-extra-args), every other directive line blank,
+and a line marker first; and <basename>XXXXXX.i beside it. Another call
+copies its source to the -ocode file, writes `[]` to the -wp-report-json
+file and prints a WP summary. Every call appends one JSON line to
+calls.jsonl beside this script: its arguments, its working directory and
+what it held, and its environment. STANDIN_NO_PP (a file beside the script)
+makes the parse run write no .pp; STANDIN_TWO_PP two; STANDIN_FLAGS gives
+the first line marker the flags 1 3 4; STANDIN_RUN_FAIL makes a call that is
+not a parse run exit 2 and write nothing."""
+import json, os, re, shlex, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+args = sys.argv[1:]
+with open(os.path.join(HERE, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"argv": args, "cwd": os.getcwd(), "cwd_list": sorted(os.listdir(".")),
+                        "env": dict(os.environ)}) + "\n")
+src = args[-1]
+DEF = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\(([^)]*)\))?[ \t]*(.*)$")
+
+
+def logical(text):
+    out, buf, n0 = [], "", None
+    for n, line in enumerate(text.split("\n"), 1):
+        if n0 is None:
+            n0 = n
+        if line.endswith("\\"):
+            buf += line[:-1] + " "
+            continue
+        out.append((n0, buf + line, n - n0 + 1))
+        buf, n0 = "", None
+    return out
+
+
+def macros_of(text, macros):
+    for _, l, _ in logical(text):
+        m = DEF.match(l)
+        if m:
+            macros[m.group(1)] = ([p.strip() for p in m.group(3).split(",")] if m.group(2) else None,
+                                  " ".join(m.group(4).split()))
+
+
+def split_args(s):
+    out, depth, cur = [], 0, ""
+    for ch in s:
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+            continue
+        depth += ch in "(["
+        depth -= ch in ")]"
+        cur += ch
+    out.append(cur.strip())
+    return out
+
+
+def expand(line, macros, depth=0):
+    if depth > 8:
+        return line
+    out, i = "", 0
+    while i < len(line):
+        if line[i] in "\"'":
+            q = line[i]
+            j = i + 1
+            while j < len(line) and line[j] != q:
+                j += 2 if line[j] == "\\" else 1
+            out += line[i:j + 1]
+            i = j + 1
+            continue
+        if line.startswith("/*", i):
+            j = line.find("*/", i + 2)
+            j = len(line) if j < 0 else j + 2
+            out += line[i:j]
+            i = j
+            continue
+        m = re.compile(r"[A-Za-z_]\w*").match(line, i)
+        if not m:
+            out += line[i]
+            i += 1
+            continue
+        name, i = m.group(0), m.end()
+        if name not in macros:
+            out += name
+            continue
+        params, body = macros[name]
+        if params is None:
+            out += expand(body, macros, depth + 1)
+            continue
+        k = i
+        while k < len(line) and line[k] == " ":
+            k += 1
+        if k >= len(line) or line[k] != "(":
+            out += name
+            continue
+        d, j = 0, k
+        while j < len(line):
+            d += line[j] == "("
+            d -= line[j] == ")"
+            if d == 0:
+                break
+            j += 1
+        vals = split_args(line[k + 1:j])
+        rep = body
+        for p, v in zip(params, vals):
+            rep = re.sub(r"\b%s\b" % re.escape(p), lambda _m, v=v: v, rep)
+        out += expand(rep, macros, depth + 1)
+        i = j + 1
+    return out
+
+
+if "-keep-temp-files" in args:
+    if os.path.exists(os.path.join(HERE, "STANDIN_FAIL")):
+        print("[kernel] User Error: failed to run: gcc -E")
+        sys.exit(1)
+    text = open(src).read()
+    macros = {}
+    for a in args:
+        if a.startswith("-cpp-extra-args="):
+            words = shlex.split(a.split("=", 1)[1].replace(",", " "))
+            for w, nxt in zip(words, words[1:] + [""]):
+                if w == "-include":
+                    macros_of(open(nxt).read(), macros)
+                if w.startswith("-D") and len(w) > 2:
+                    k, _, v = w[2:].partition("=")
+                    macros[k] = (None, v or "1")
+    macros_of(text, macros)
+    lines = [f'# 1 "{src}"' + (" 1 3 4" if os.path.exists(os.path.join(HERE, "STANDIN_FLAGS")) else "")]
+    for n0, l, count in logical(text):
+        if l.lstrip().startswith("#"):
+            if l.lstrip().startswith("#pragma"):
+                lines.append(l)
+                lines += [""] * (count - 1)
+            else:
+                lines += [""] * count
+            continue
+        lines.append(expand(l, macros))
+        if count > 1:
+            lines.append(f'# {n0 + count} "{src}"')
+    out = "\n".join(lines)
+    tmp = os.environ["TMPDIR"]
+    base = os.path.basename(src)
+    open(os.path.join(tmp, base + "a1b2c3.i"), "w").write(out)
+    if not os.path.exists(os.path.join(HERE, "STANDIN_NO_PP")):
+        open(os.path.join(tmp, base + "a1b2c3.id4e5f6.pp"), "w").write(out)
+    if os.path.exists(os.path.join(HERE, "STANDIN_TWO_PP")):
+        open(os.path.join(tmp, base + "x.pp"), "w").write(out)
+    print(f"[kernel] Parsing {src} (with preprocessing)")
+    sys.exit(0)
+
+if os.path.exists(os.path.join(HERE, "STANDIN_RUN_FAIL")):
+    print("[kernel] User Error: stopping")
+    sys.exit(2)
+for a in args:
+    if a.startswith("-ocode="):
+        open(a[7:], "w").write(open(src).read())
+    if a.startswith("-wp-report-json="):
+        open(a[16:], "w").write("[]\n")
+print(f"[kernel] Parsing {src}")
+if "-wp" in args:
+    print("[wp] Proved goals:    1 / 1")

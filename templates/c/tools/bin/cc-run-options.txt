@@ -1,0 +1,159 @@
+# cc-run-options.txt — what a banked Frama-C run of `--driver cc` may hold.
+#
+# Read by bin/cc-insert.sh (`run`, `lint`, `build`, `check`, `digest`) and by
+# rule C-V18 of bin/cc-lint.sh, so the two cannot disagree
+# (design/preprocessed-overlay.md §3.2; the normative text is
+# config/skills/model-acsl-monitoring/references/overlay-ledgers.md).
+# One line per entry, four tab-separated cells:
+#
+#   <section>  <name>  <value>  <reason>
+#
+# A line that starts with `#` and the empty lines are comments. Positive
+# lists: what is not named is refused. A name is compared exactly, never as a
+# prefix. A new entry that a specification needs is added here in the same
+# change, with its values and its reason.
+#
+# option  an analysis option of `cc-insert.sh run ... -- <options>`; one
+#         element, `-opt` or `-opt=value`. <value> is the kind of the value:
+#           none          no `=value`
+#           posint        a positive integer
+#           names         a comma list of C identifiers
+#           props         a comma list of property names or categories
+#                         ([+-]?@?name)
+#           model         `Typed` or `bytes`, compared without case
+#           provers       a comma list of names that bin/framac-provers.sh
+#                         prints (AUTOWP_PROVERS removed), never coq, rocq,
+#                         script or tip
+#           fct-timeout   a comma list of <function>:<positive integer>
+#           word          one word of [A-Za-z0-9_.+-]
+#           session       <root>/<overlay_dir>/sessions (written absolute)
+#           load          a path of a `load` line below, whose content has
+#                         its sha256 (written absolute)
+#           warn-key      a comma list of <category>=<status>, the status
+#                         error, err, error-once, err-once or abort
+#           exact:<v>     exactly <v>
+#           any           any value
+# pp      a parsing option of a row of <overlay_dir>/pp-args.tsv; the same
+#         element forms. Kinds: none, cpp-extra (the rules of the `cpp`
+#         lines), machdep (a stock name without `/`, or a file under the
+#         path rule), enums (gcc-enums, gcc-short-enums, int), std (the
+#         values of the `cpp` line -std=).
+# cpp     a word form of the value of -cpp-extra-args. <name> is the option
+#         as GCC spells it; a name that does not end in `=` takes its
+#         argument attached or as the next word. Kinds: define (an
+#         identifier, optionally a parameter list, optionally =<any value>),
+#         ident, dir (absolute after ${SRC} and ${ROOT} are substituted; not
+#         `-`, not starting with `=`), file (the same, and the rule of the
+#         force-included files), std, none.
+# env     a variable of the fixed environment the run starts Frama-C in
+#         (`env -i`); nothing else reaches Frama-C, its preprocessor or a
+#         prover. <value>: path, home, user, C, tmpdir, inherit (copied
+#         when set).
+# load    a path, relative to the project root, with the sha256 of its
+#         content. Its form says which option may name it: a `.driver`
+#         file -wp-driver, a `.h` file -include or -imacros, a directory
+#         -wp-library. The digest: for a directory, the sha256 of the lines
+#         `<sha256>  <path relative to the directory>` of its regular files,
+#         sorted under LC_ALL=C, each ended by a newline. A symbolic link
+#         inside is refused. A library that changes gets its digest here in
+#         the same change; a campaign that edits its copy cannot bank with it.
+
+option	-wp	none	runs WP
+option	-wp-rte	none	adds the run-time-error goals; required in every record that holds -wp (C-V18)
+option	-wp-fct	names	selects functions; a goal that was not generated is not in the report
+option	-wp-prop	props	selects properties; the rules that read the report decide what a row may claim
+option	-wp-model	model	the models of frama-c-launch: Typed by default, bytes as a separate pass; never +cast, +raw, +nat, +ref or any other selector
+option	-wp-prover	provers	which automatic prover runs; what a prover is belongs to the tool's identity; Coq, script and tip do not bank (Q10)
+option	-wp-timeout	posint	a resource; a goal that runs out is not proved
+option	-wp-steps	posint	a resource
+option	-wp-par	posint	a resource
+option	-wp-max-split	posint	a resource
+option	-wp-memlimit	posint	a resource
+option	-wp-smoke-timeout	posint	a resource
+option	-wp-time-extra	posint	a resource
+option	-wp-time-margin	posint	a resource
+option	-wp-fct-timeout	fct-timeout	a resource per function
+option	-wp-split	none	more goals
+option	-wp-smoke-tests	none	more goals
+option	-wp-smoke-dead-assumes	none	more goals
+option	-wp-smoke-dead-code	none	more goals
+option	-wp-smoke-dead-call	none	more goals
+option	-wp-smoke-dead-local-init	none	more goals
+option	-wp-smoke-dead-loop	none	more goals
+option	-wp-dynamic	none	a goal for a calls clause
+option	-wp-skip-fct	names	selection, as -wp-fct
+option	-wp-bhv	names	selection, as -wp-fct
+option	-wp-auto	word	WP's own tactics; each leaf goal a tactic leaves is proved by a listed prover
+option	-wp-session	session	where WP writes its session; nothing in it is read back (-wp-cache=none, no script prover)
+option	-wp-init-const	none	the default: WP uses the initializers of const globals, a fact C gives
+option	-wp-no-init-const	none	removes that fact, which can only make a goal harder
+option	-lib-entry	none	the initial values of the globals are not assumed; -main, which assumes them, is refused
+option	-wp-library	load	loads a shipped opt-in of frama-c-patches/, pinned by its sha256 below
+option	-wp-driver	load	loads a shipped opt-in of frama-c-patches/, pinned by its sha256 below
+option	-rte	none	positive form: adds or keeps goals
+option	-rte-div	none	positive form: adds or keeps goals
+option	-rte-shift	none	positive form: adds or keeps goals
+option	-rte-mem	none	positive form: adds or keeps goals
+option	-rte-float-to-int	none	positive form: adds or keeps goals
+option	-rte-pointer-call	none	positive form: adds or keeps goals
+option	-rte-trivial-annotations	none	positive form: adds or keeps goals
+option	-rte-warn	none	positive form: adds or keeps goals
+option	-rte-initialized	names	adds goals
+option	-warn-signed-overflow	none	positive form: adds or keeps guards
+option	-warn-unsigned-overflow	none	positive form: adds or keeps guards
+option	-warn-left-shift-negative	none	positive form: adds or keeps guards
+option	-warn-right-shift-negative	none	positive form: adds or keeps guards
+option	-warn-signed-downcast	none	positive form: adds or keeps guards
+option	-warn-unsigned-downcast	none	positive form: adds or keeps guards
+option	-warn-pointer-downcast	none	positive form: adds or keeps guards
+option	-warn-invalid-bool	none	positive form: adds or keeps guards
+option	-warn-invalid-pointer	none	positive form: adds or keeps guards
+option	-warn-unaligned-pointer	none	positive form: adds or keeps guards
+option	-warn-special-float	exact:non-finite	the strictest value
+option	-no-warn-signed-overflow	none	the one negative form allowed: build-dialect.md (C-V16) admits it only in a licensed wrap log
+option	-kernel-warn-key	warn-key	only to make a category stricter
+option	-wp-warn-key	warn-key	only to make a category stricter
+option	-kernel-msg-key	any	output only
+option	-wp-msg-key	any	output only
+option	-verbose	any	output only
+option	-kernel-verbose	any	output only
+option	-wp-verbose	any	output only
+option	-asm-contracts	none	compiler-level-trust.md (C-V14) decides which a banked run holds
+option	-no-asm-contracts	none	compiler-level-trust.md (C-V14) decides which a banked run holds
+
+pp	-cpp-extra-args	cpp-extra	the preprocessing words of the build, checked by the cpp lines below
+pp	-cpp-frama-c-compliant	none	how Frama-C calls the preprocessor
+pp	-no-cpp-frama-c-compliant	none	how Frama-C calls the preprocessor
+pp	-frama-c-stdlib	none	Frama-C's libc (the default)
+pp	-no-frama-c-stdlib	none	a kernel-style target; the row must hold -undef in its -cpp-extra-args
+pp	-machdep	machdep	the sizes of the types
+pp	-enums	enums	how the parsed enumerations are typed
+pp	-pp-annot	none	the second pass that expands macros in annotations (the default)
+pp	-no-pp-annot	none	no second pass: Q is the .i of the first
+pp	-c11	none	the dialect
+pp	-std	std	the dialect
+
+cpp	-D	define	a macro of the build
+cpp	-U	ident	a macro of the build undefined
+cpp	-I	dir	an include directory
+cpp	-iquote	dir	an include directory
+cpp	-isystem	dir	an include directory
+cpp	-idirafter	dir	an include directory
+cpp	-include	file	a force-included file (source tree, overlay, or pinned)
+cpp	-imacros	file	a force-included file (source tree, overlay, or pinned)
+cpp	-std=	std	c89 c90 c99 c11 c17 c18 c23 c2x and their gnu forms
+cpp	-nostdinc	none	no system directory
+cpp	-undef	none	no predefined macro; required with -no-frama-c-stdlib
+
+env	PATH	path	<dir of frama-c>:/usr/local/bin:/usr/bin:/bin
+env	HOME	home	the home directory of the user in the password database, not the caller's HOME
+env	USER	user	the name of the user (id -un)
+env	LOGNAME	user	the name of the user (id -un)
+env	LANG	C	a fixed locale
+env	LC_ALL	C	a fixed locale
+env	TMPDIR	tmpdir	a fresh directory that the run sets
+env	HEAVY_SLOT	inherit	when the run was started under bin/heavy
+env	HEAVY_DEPTH	inherit	when the run was started under bin/heavy
+
+load	frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin/wp-library	5e529b6113d59f1110b4ed1fc92a3f3a19d054947b7897596a331708e3b99529	the Why3 theory CbitsShift of the shift opt-in (-wp-library)
+load	frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin/shift_optin.h	56b381776d8ce73c3d4f6c2f9022b32ab858f765329311824e2f819d2ca3b981	the import and the lemma of the shift opt-in (-include)

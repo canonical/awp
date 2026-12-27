@@ -100,6 +100,27 @@ goals than goals, **and** lists the expected goal as unproved.
 | `patch-c23-auto`, `patch-return-void-expr`, `patch-c23-runtime-offsetof` | `cases/patches/c23a.c` (C23 `auto`; the printed type is `unsigned long * const`), `return_void.c`, `c23c.c` parse (`cabs2cil-c23-auto`; stock rejects each) |
 | `patch-cbits-bound-lemmas` | `cases/patches/cbits.c`: `a & b <= a` and `a <= (a \| b)` (unsigned), `a & ~a == 0` (int) proved (`wp-cbits-bound-lemmas`; stock times out) |
 | `shift-optin-lean`, `shift-optin` | `cases/patches/shift_optin.c`, the two-function unit of `lsl-mul-pow2-regression/mitigation-1-optin/README.md` (decision D6): lean, `typed_shl_ensures` and `typed_ov_assert_rte_signed_overflow` stay unproved (5/7); with `-wp-library` and `-include shift_optin.h` (copied by `run.sh` from `templates/c/tools/frama-c-patches/`), every goal is proved, the lemma `shift_optin` among them (8/8) |
+| `ppov-q-definition` | `cases/ppov/fill.c` (design/preprocessed-overlay.md §6, test 15): a parse-only run with `-keep-temp-files` in a fresh `TMPDIR` leaves exactly one `.pp` file (Q), and the `-print` of Q copied to a `.i` is the `-print` of the unit, file names aside |
+| `ppov-run` | `cases/ppov/project.sh` lays a small cc project (the shipped `bin/cc-insert.sh`, `cc-run-options.txt`, `cc-baseline-verify.sh`, `cc-lint.sh`, copied by `run.sh` from `templates/`), whose `verify.sh` runs `bin/cc-insert.sh run` (tests 15 and 18): under `FRAMAC_WP_CACHE=offline`, `FRAMAC_DEVONLY_OPTIONS_PRE=-wp-no-rte` and `WHY3CONFIG=/nonexistent`, Frama-C starts under the fixed set and proves every goal of `fill.c` with its insertion file; the record holds `-wp-cache=none` and `insertions=2`; the gate rebuilds Q and R and passes (`2 insertions add ACSL only`, an `INFO tools:` line); C-V18 prints no line |
+| `ppov-cwd` | `cases/ppov/cwd.c` (test 15): a `stdlib.h` with an `#error` in the project root stops a plain `frama-c` started there (its `-I.`), and not the banked run, which starts in an empty directory |
+| `ppov-comma` | `cases/ppov/comma.c`: `-print-cpp-commands` shows `-cpp-extra-args=-DTOY_A=1,-DTOY_B=2` passed as two words, and the banked run of a row that holds it parses and proves (the comma rule of `cc-run-options.txt` relies on it) |
+| `ppov-k5-lemma` | `cases/ppov/k5.c` (test 16): with `-DTOY_MAX_FRAME=64` in its row and an insertion, the banked run's print holds `lemma toy_max_frame: 64 == 64`, and every goal is proved |
+| `ppov-libc-eof` | `cases/ppov/eof.c` (test 17): every goal is proved on the unit and on its banked run with an insertion (the libc contract of `getchar`, `\result == EOF`, expanded in Q) |
+| `ppov-fill-bare`, `ppov-fill-twin` | test 18: the banked run of `fill.c` without its insertion file leaves the loop goals unproved; `twin.c` (`-DTWIN=1` in its row), with the insertions, leaves an `ensures` unproved |
+| `ppov-define-drops` | `cases/ppov/define.c` (test 19): an annotation inside a `#define` does not appear in the print |
+| `ppov-ghost` | `cases/ppov/ghost.c` (test 21): the unit fails typing (it uses a ghost that its insertion declares); the banked run takes Q all the same, and R types and proves |
+| `ppov-cached` | a report of a WP run replayed from a cache (`-wp-cache update`, then `replay`) holds `"cached": <n>` on its goals, the key the gate reads, and the gate fails a banked row whose report holds it |
+| `ppov-coq-admitted` | `cases/ppov/admitted.c` and `admitted.v` (test 22): a Coq script that ends in `Admitted.` is reported proved by Coq; the reason `bin/cc-insert.sh run` refuses `-wp-prover=coq`. The check fails the day this stops (or if the script is not read), and the refusal is then reviewed |
+
+**The `ppov-*` checks have not run on the SDK's Frama-C 34.0.** They were
+run against a Frama-C 32.1 outside the SDK (all but `ppov-coq-admitted`,
+which could not run there). Run `run.sh` on the SDK before a release relies
+on `bin/cc-insert.sh`. Two of the facts they pin would not fail closed if
+34.0 behaved otherwise: the comma split of `-cpp-extra-args` (`ppov-comma`;
+without it a word could be checked as one file and read as another) and
+the `cached` key of a WP report (`ppov-cached`; without it the gate's
+second cache check reads nothing, and only `-wp-cache=none` in the record
+remains).
 
 The reproducers are those of `design/frama-c-upstream/`, one per patch
 (the "stock" behaviour is the one the drafts record). They do not replace the

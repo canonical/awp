@@ -12,6 +12,31 @@ under that version.
 
 ### Added
 
+- `--driver cc`, the preprocessed overlay (`design/preprocessed-overlay.md`):
+  an annotation where a macro builds the code (a loop of a macro's
+  expansion, an `asm` statement) is written in an insertion file
+  `<overlay_dir>/insertions/<unit>.ins` and inserted into Q, the `.pp`
+  text Frama-C parses, giving R (a `.i`). The new `bin/cc-insert.sh`
+  builds the view, Q and R, checks the rules I1 to I7, and is the one way a
+  run is banked: `cc-insert.sh run PREFIX <unit> --log <log> -- <options>`
+  writes the `cc-unit:`, `i-overlay:`, `cc-load:` and `frama-c-run:` lines,
+  runs Frama-C under a fixed environment in an empty working directory, and
+  writes `<log>.print.c`, `<log>.ins.c` and the WP report `<L>.wp.json`.
+  The analysis options are an exact allow-list, `bin/cc-run-options.txt`,
+  which also pins the shipped opt-in by sha256; the parsing options of each
+  unit are a row of `<overlay_dir>/pp-args.tsv` (and pinned headers of
+  `pp-pins.tsv`). `bin/cc-baseline-verify.sh [--no-rebuild]` rebuilds Q and
+  R and compares the digests of the banked logs, fails on a cached WP
+  result and on an annotation that a patch adds to a directive line. The
+  new rule C-V18 of `bin/cc-lint.sh --overlay` checks the run record of
+  every recipe log of a banked row (WARN `no run record` for a unit without
+  insertions, FAIL with `--callees`); C-V10 and C-V11 read insertion files,
+  and so do `tcb-check.py` and `phi-canary.py`. Twelve Frama-C SDK checks
+  (`ppov-*`, for spec tests 15 to 19, 21 and 22, the comma split of
+  `-cpp-extra-args` and the `cached` key of a WP report) run the shipped
+  `bin/cc-insert.sh` and the gate against Frama-C. They were run against a
+  Frama-C 32.1 outside the SDK (eleven pass; the Coq check could not run
+  there), not yet on the SDK's 34.0.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the
   dqlite bench): a new budget of `N` hours for the **same** campaign on its
   own state. It appends `continue=<epoch>` and a new `deadline=<epoch>` to

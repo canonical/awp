@@ -103,13 +103,270 @@ No ledger of the overlay has comment lines: a line that starts with `#` is a
 row, and fails the cell count or the vocabulary. A row is removed by the
 procedure that removes it, never commented out.
 
+## The preprocessing context and the insertion file
+
+An overlay has two forms of annotation: a patch of the source text, under
+`PREFIX-acsl/patches/`, and an insertion into the preprocessed text, under
+`PREFIX-acsl/insertions/`. A patch is the form wherever the annotation's
+place exists in the source. An insertion is for a place that a macro builds:
+a loop inside a macro's expansion, the statement an `asm` macro expands to.
+Q is the preprocessed unit that Frama-C parses (the `.pp` file a
+parse-only run writes, after both passes: annotations macro-expanded); R
+is Q with the insertions, written as a `.i` file, which Frama-C does not
+preprocess again. `bin/cc-insert.sh` builds both; nothing else does.
+
+### `PREFIX-acsl/pp-args.tsv` and `pp-pins.tsv`
+
+`pp-args.tsv` holds the parsing options of each unit, written by the
+prober of `frama-c-launch` (header `unit	args`; `args` is one JSON array of
+strings). `${SRC}` stands for the source tree (at a run, the view of that
+run) and `${ROOT}` for the project root. A row holds parsing options only,
+from the `pp` set of `bin/cc-run-options.txt`: `-cpp-extra-args`,
+`-[no-]cpp-frama-c-compliant`, `-[no-]frama-c-stdlib`, `-machdep`, `-enums`,
+`-[no-]pp-annot`, `-c11`, `-std`, each once (an option with its negation
+counts as twice). No `-cpp-command`: the preprocessor is the one Frama-C
+names. The value of `-cpp-extra-args` passes a character scan
+(no quote left open, no `$`, backquote, `;`, `|`, `&`, `<`, `>`, `\,`, no
+non-ASCII character), is split as Frama-C splits it (each `,` is a word
+break, then the shell's words), and each word is one of the `cpp` forms of
+`bin/cc-run-options.txt`: `-D`, `-U`, `-I`, `-iquote`, `-isystem`,
+`-idirafter`, `-include`, `-imacros`, `-std=`, `-nostdinc`, `-undef`. A
+directory or a file is absolute, `${SRC}/…` or `${ROOT}/…`. A force-included
+file (`-include`, `-imacros`) is a file of the source tree that the
+baseline lists (through a symbolic link of the tree only when it does not
+reach a patched file), a file under the overlay, a shipped opt-in that a
+`load` line of `bin/cc-run-options.txt` pins, or a file that `pp-pins.tsv`
+pins.
+
+`pp-pins.tsv` (header `path	sha256	why`) pins a force-included file
+outside those places, a generated header of the build for example, by the
+absolute path of the file and its sha256. A pinned file whose content
+changed is refused until it is re-pinned. The gate prints an `INFO
+pp-args:` line for every pinned file, for every include directory outside
+the tree, and for every row with `-no-frama-c-stdlib` (with its count of
+`-D` and whether it has `-nostdinc`).
+
+### The insertion file
+
+One per unit, at `PREFIX-acsl/insertions/<unit>.ins`, a sequence of blocks:
+
+```
+@@ insert function=<name> anchor=<k>/<N> macro=<NAME> [at=after]
+<the anchor: one line of text>
+@@ text
+/*@ loop invariant 0 <= __i <= h->n_lo;
+    loop assigns __i, t->lo[0 .. h->n_lo - 1];
+    loop variant h->n_lo - __i; */
+@@ end
+```
+
+- `function`: the function whose body holds the anchor.
+- The anchor is a sequence of C preprocessing tokens; white space between
+  its tokens does not matter.
+- `anchor=<k>/<N>`: within the body of `function` in Q, the anchor occurs
+  exactly `N` times in code, and the annotation goes immediately before
+  occurrence `k`; `k` may be `*`, before each occurrence.
+- `at=after`: the annotation goes right after the last token of the
+  occurrence. The character of Q after it is not `/`.
+- `macro`: the macro whose expansion produces the anchor, the reason the
+  insertion is not a patch.
+
+The inserted text is, for an annotation of one line, the annotation and
+one space; for an annotation of several lines, the annotation, a newline,
+a line marker `# <L> "<F>"` (the line and the file of the insertion point,
+flags 3 and 4 of the marker before it copied, flags 1 and 2 not) and a
+newline. A `// tcb:` or `// model:` comment of an insertion is on its own
+line inside the block, as in a multi-clause annotation of a patch;
+`tcb-check.py`, `phi-canary.py`, C-V10 and C-V11 read it there.
+
+An insertion holds a statement annotation only (`assert`, `check`, `admit`,
+a statement contract, loop annotations, ghost statements). A function
+contract on a function of the source is a patch. A statement contract
+before an `asm` statement, and an `admit` after one (`at=after`), have an
+anchor that holds the whole statement, from `asm`, `__asm` or `__asm__` to
+the `;` that ends it at parenthesis depth 0.
+
+The rules, checked by the applier and the checker of `bin/cc-insert.sh`:
+
+| Rule | What holds |
+|---|---|
+| I1 | The annotation is one ACSL block comment: it starts with `/*@`, ends with `*/`, and holds no other `*/`; `bin/cc-insert.sh` also refuses a line of it that starts with `#` (a line marker to the reader of R) and a global annotation (`lemma`, `axiomatic`, `predicate`, `logic`, a global `ghost` declaration) |
+| I2 | The anchor is one non-empty line. Its first token does not start with `/` |
+| I3 | Occurrences are counted in the code of Q, as preprocessing tokens (identifiers, pp-numbers, string and character literals with their prefixes, punctuators by longest match): comments are not code, and a line whose first non-blank character is `#` (a line marker, a `#pragma`) is not code. An occurrence is a run of consecutive code tokens equal to the anchor's tokens (`i < n` does not match `mini < n`; `++b` does not match `a+++b`, read `a ++ + b`) |
+| I4 | Inside the body of `function` in Q, found by the one rule C-V11 uses for a definition (*Callees*, C-V11 item 2), the number of occurrences is `N`. A function with no or several such definitions in Q fails |
+| I5 | R is Q with, before (or, with `at=after`, after) each occurrence chosen by a block, exactly the inserted text, and nothing else, byte for byte. The checker walks Q and R together and names the first offset where they differ otherwise |
+| I6 | No two insertions share an offset. Taken in the order of their offsets in Q, the insertions come from the blocks in the order of the file. Without Q (the gate without a context) the order of the blocks is checked only |
+| I7 | `macro` is the name of a macro defined in a file of `source_dir`, of the overlay, or of the include path of the parsing options |
+
+The gate reads every regular file under `insertions/` as an insertion
+file: keep nothing else there. Its lines end at a newline only: a carriage
+return or another control character is refused, so that every reader
+(`bin/cc-insert.sh`, C-V10, `tcb-check.py`, `phi-canary.py`) reads the
+same blocks. A unit path, like the project root, holds no white space and
+no shell character.
+
+### `bin/cc-insert.sh`
+
+- `bin/cc-insert.sh run PREFIX <unit> --log <log> [--keep] -- <analysis options>`:
+  the one way a run is banked. It builds the view, Q and R (the view only
+  for a unit without an insertion file), checks R, writes the records of
+  *The run record* to `<log>`, runs Frama-C and appends its output. The
+  log is not under `source_dir`. The print, the insertion text and (for a
+  call with `-wp`) the report beside the log are removed before anything
+  is written, and again when Frama-C fails: a failed run leaves no output
+  that a check could read.
+- `bin/cc-insert.sh check PREFIX <unit> <R>`: rebuilds Q and checks a
+  given R against it (I5).
+- `bin/cc-insert.sh build PREFIX <unit> --insertions <file> --out <dir>`:
+  a probe. `<file>` and `<dir>` are under `PREFIX-acsl/probes/`; it writes
+  R and no record, and a probe is no evidence.
+- `bin/cc-insert.sh digest PREFIX <unit>` and `lint PREFIX`: the readers of
+  the gate (the `i-overlay:` line without `r=`; the checks that need no
+  compiler).
+
+**The view.** Each call builds `<work>/view`, a copy of `source_dir` by hard
+links (`.git` left out at any depth, a symbolic link copied as a link),
+with every file a patch names replaced by a real copy and the patches
+applied to it. A symbolic link of the tree that reaches a patched file
+stops the run. Q comes from a parse-only run with `-keep-temp-files` in a
+fresh `TMPDIR`; exactly one `.pp` (or, with `-no-pp-annot`, one `.i`) is
+taken, any other count stops the run.
+
+**The environment.** Every Frama-C call runs under `env -i` with a fixed
+environment, the `env` set of `bin/cc-run-options.txt`: `PATH` (the
+directory of `frama-c`, then `/usr/local/bin:/usr/bin:/bin`), `HOME` from
+the password database, `USER`, `LOGNAME`, `LANG=C`, `LC_ALL=C`, `TMPDIR`,
+and `HEAVY_SLOT` and `HEAVY_DEPTH` when they are set; no `FRAMAC_*`,
+`WHY3*`, `CPP` or `CPATH` reaches it. It starts in a fresh empty working
+directory, removed after the call, so that the `-I.` of the preprocessor
+names nothing. The project root, the work root and the view hold no white
+space and no shell character, or `bin/cc-insert.sh` refuses them.
+
+**The analysis options are closed.** Every analysis option is one element,
+`-opt` or `-opt=value`, whose name is on the `option` list of
+`bin/cc-run-options.txt`, with the value the list allows: `-wp-session` is
+`PREFIX-acsl/sessions` (written absolute); `-wp-prover` names the provers
+of `bin/framac-provers.sh` (no `script`, no interactive prover);
+`-wp-library` and `-wp-driver` name a shipped opt-in whose sha256 the
+`load` lines pin, so an edited copy cannot bank; the form of a `load` path
+says which option may name it (a directory `-wp-library`, a `.driver` file
+`-wp-driver`, a `.h` file a force-include). Nothing that preprocesses,
+loads code, turns a check off, changes the memory model's soundness or uses
+a cache is listed (`-cpp-extra-args` among the analysis options,
+`-load-script`, `-wp-no-rte`, `-rte-no-mem`, `-wp-cache`,
+`-wp-check-memory-model`, `-main` …). `-wp` without `-wp-rte` is refused,
+and `run` sets `-wp-cache=none`, `-print`, `-ocode=<log>.print.c` and, with
+`-wp`, `-wp-report-json=<L>.wp.json`.
+
+### The run record
+
+The record of a Frama-C call, in a recipe log, written by `bin/cc-insert.sh
+run` and by nothing else, in this order:
+
+1. `cc-unit: unit=<unit> root=<project root> view=<view> src-sha256=<hex> frama-c=<path>:<sha256> gcc=<path>:<sha256>`;
+   `src-sha256` is the sha256 of the canonical form of the text Frama-C
+   reads (R, or Q for a unit without an insertion file): every line whose
+   first non-blank character is `#` dropped and the view's path replaced
+   by `$VIEW`. Two calls of one function read the same text when their
+   `src-sha256` are equal;
+2. for a unit with an insertion file,
+   `i-overlay: unit=<unit> ins-sha256=<hex> insertions=<n> q-canon=<hex> r-canon=<hex> r=<path of R>`;
+3. one `cc-load: <path> sha256=<hex>` line for each shipped opt-in that
+   the call loads (`-wp-library`, `-wp-driver`, a force-included opt-in
+   header) and for each pinned force-included file;
+4. `frama-c-run: <JSON array>`: the argument vector it then executes,
+   program first, as one JSON array of strings on one line. This line is
+   the one record of a Frama-C call for every rule that reads one.
+
+The vector is `frama-c <the row of pp-args.tsv, ${SRC} and ${ROOT}
+replaced> <analysis options> -wp-cache=none [-wp-report-json=<L>.wp.json]
+-print -ocode=<log>.print.c <source>`. Its last element is the **source**:
+R, or `<view>/<unit>` for a unit without an insertion file. A log may hold
+several records, each with its `cc-unit:` line; at most one of its calls
+runs WP (`run` with `-wp` refuses a log that already holds a WP record).
+
+**The files beside a recipe log `<log>`**, all written by the banked run
+itself:
+
+- `<log>.print.c`: Frama-C's `-print` of the run, the text Gate Φ reads;
+- `<log>.ins.c`, for a unit with an insertion file: for each function that
+  a block names, its text in R by the rule of I4, line markers removed,
+  preceded by `// function <name>`; each inserted annotation verbatim, its
+  `// tcb:` and `// model:` comments included;
+- `<L>.wp.json`, where `<L>` is the log's path with its last extension
+  removed: the WP report of the call that runs WP. A missing report fails
+  the rule that needs it; nothing under `probes/` counts.
+
+### The logs of a row
+
+The recipe logs of a catalogue row are its evidence log `<L>.log` and,
+beside it, the wrap log `<L>.wrap.<f>.log` of each function `<f>` of the
+row banked in wrap mode (`<L>` is the evidence path without its last
+extension). A verdict row whose `notes` say `dialect: wrap` asks for the
+wrap log of its function. C-V18 and the gate read every one of these logs;
+each is written by `bin/cc-insert.sh run`.
+
+### The run record, checked (C-V18)
+
+C-V18 reads, for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`,
+every log of *The logs of a row*. In each log:
+
+1. at least one `frama-c-run:` line and, before each, a `cc-unit:` line
+   whose `unit` is the row's;
+2. each `frama-c-run:` line holds one JSON array of strings; every element
+   but the program and the source starts with `-`; the elements after the
+   program begin with the unit's row of `pp-args.tsv` as `run` passes it
+   (`${SRC}` replaced by the `view` of the `cc-unit:` line, `${ROOT}` by its
+   `root`, nothing else changed); every other element is accepted by the
+   allow-list, by the rule `run` applies, or is one of the options `run`
+   sets. Every path that `run` sets or checks is read under the `root` of
+   that `cc-unit:` line, never under the linter's own directory, so the
+   records still check when the overlay and its logs are copied elsewhere.
+   A record that holds `-wp` holds `-wp-rte`. Each load and each pinned
+   force-included file has its `cc-load:` line with the sha256 that
+   `bin/cc-run-options.txt` or `pp-pins.tsv` lists. The row of today passes
+   the rules of *`pp-args.tsv`*, its force-included files resolved with
+   `${SRC}` as `source_dir` and `${ROOT}` as the current root;
+3. for a unit with an insertion file: an `i-overlay:` line of the unit lies
+   between the `cc-unit:` and the `frama-c-run:` lines, its `r` is the
+   source, the source ends in `.i`, and its `ins-sha256` is the sha256 of
+   the insertion file now (an annotation edited after the proof fails
+   here);
+4. for a unit without one: the source is `<view>/<unit>` or
+   `<source_dir>/<unit>`, does not end in `.i`, and no `i-overlay:` line
+   names the unit.
+
+Severity: FAIL for a unit with an insertion file. For a unit without one,
+item 1 is a WARN (`no run record`), FAIL with `--callees`: a campaign whose
+`verify.sh` does not yet go through `bin/cc-insert.sh run` gets WARN lines
+and no new FAIL. Items 2 to 4 FAIL whenever a record exists.
+
+**The limit.** C-V18 reads a log, and a log edited by hand is not detected
+by a linter. The defence is that the proof recipe of `toe.json`
+`oracles.wp` is `verify.sh` on the unit, which re-runs through
+`bin/cc-insert.sh run`, and that the gate rebuilds Q and R from the overlay
+and compares their digests with the records.
+
+**Insertions in C-V10 and C-V11.** With `--model`, C-V10 reads the
+annotation of each block as it reads a patched annotation (the clause and
+ghost rules, the cited ids), with the place
+`insertions/<unit>.ins:<line> (block <n>)`; not the rule of a function
+contract nor the rule of a macro with `;` (an insertion is inside a body,
+and it is not preprocessed). Two lines are always WARN: an annotation that
+names a macro a file read defines (it is not expanded), and
+`source-reachable`, when the anchor's tokens occur in the body of the
+function in the source text (a patch can then carry the annotation).
+C-V11 counts the words and cited ids of a block in the text of its
+function.
+
 ## Rules of `bin/cc-lint.sh --overlay`
 
 `bin/cc-lint.sh --overlay PREFIX-acsl [--model PREFIX-formal [--frame] [--callees]]` reads the
 three ledgers, with `--model` the files of the model (the `.lean` files of a
 Lean model, the `.v` files under `theories/` of a Rocq model) and the `README.md` of the
 model, and `PREFIX-cc7/toe.json` when it exists; for C-V10 and C-V11 also
-the C files of *Callees*.
+the C files of *Callees* and the insertion files; for C-V18 the recipe logs
+of the banked rows, `pp-args.tsv`, `pp-pins.tsv` and `bin/cc-run-options.txt`.
 
 | Rule | Checks | Severity |
 |---|---|---|
@@ -125,6 +382,7 @@ the C files of *Callees*.
 | C-V9 | members and the frame, with `--model` on a model the depth report measures (*Members and the frame*): (1) a K2 row of grade `thm` whose theorem is an `invariant` row of `PROPERTIES.tsv` is `PROVEN` only when every member row of its system and its frame row are `CONFORMS`; (2) the functions of `frame/<system>.tsv` are exactly the outline keys minus the excluded names, its `member` lines exactly the members; every `link` function is `VERIFIED` in a row of `verdicts.tsv` that names the frame row; an `assumed` line needs a `tcb` id of kind `frame` on the frame row, an `entry` member one of kind `other`; (3) the footprint has a `ghost` and a `field` line, one `link` and one `frame` line, both predicates declared in `frame/<system>.h`, and each `evidence` cell names a file (`-` on an `assumed` line only); (4) the row of the theorem of an `invariant` row is K2, of a `law` row K1 or K4; a member row is K2 and `def`. C-V9 reads the overlay named `PREFIX-acsl`, as C-V8 does; when the depth report of the model fails, it prints one FAIL, that it cannot check | WARN; FAIL with `--frame` (advisory on campaigns until the measurement of `design/more-proofs-4.md` §7, stage 3b) |
 | C-V10 | an assumption has a row, with `--model` (*Callees*): the first word of each clause of an annotation is one of the positive list, or the clause cites a row; a ghost annotation holds declarations, assignments and `if` only, or cites a row; a function contract is on the definition of an outline key, or cites a row or the model contract it transcribes; a macro named in an annotation has a replacement text without `;`, or the annotation cites a row; every id cited in the text of a `PROVEN` or `CONFORMS` row is in its `tcb` cell; every cited id is a row of `tcb.tsv`, every `// model:` name one the model declares | WARN; FAIL with `--callees` |
 | C-V11 | a row waits for the functions its text names, with `--model` (*Callees*): a `PROVEN` or `CONFORMS` row whose `unit` is not `-` names no outline key, other than its own functions and the key whose contract it is, whose contract row is not `CONFORMS` (or `TOOL-LIMIT` and named in its `tcb` cell). On a `legacy` model no contract is read: one WARN that the rule cannot check | WARN; FAIL with `--callees` |
+| C-V18 | the run record (*The run record*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every recipe log of the row (*The logs of a row*) holds a `frama-c-run:` line and, before each, a `cc-unit:` line of the row's unit; each record is one JSON array of strings whose elements between the program and the source start with `-`, begin with the unit's row of `pp-args.tsv` as `run` passes it, and are otherwise accepted by the allow-list of `bin/cc-run-options.txt` or set by `run`; `-wp` comes with `-wp-rte`; every load and pinned force-include has its `cc-load:` line; for a unit with an insertion file an `i-overlay:` line names R as the source and the insertion file's sha256 now; for one without, the source is `<view>/<unit>` or `<source_dir>/<unit>`. A wrap log that a verdict row asks for and that is missing fails. Read independently of `--model` | FAIL for a unit with an insertion file; for one without, `no run record` is a WARN, FAIL with `--callees`; the other items FAIL whenever a record exists |
 
 **Unfinished or inconsistent.** A `FAIL C-V5 catalogue T<n>: OPEN` line is
 unfinished work: it stands until step 3 is DONE. Every other `FAIL` line is
@@ -362,7 +620,7 @@ its rows wait for.
 
 `model-acsl-monitoring` is DONE when `bin/cc-lint.sh --overlay PREFIX-acsl
 --model PREFIX-formal` exits 0 (in particular no catalogue row is `OPEN`),
-`bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits 0
+`bin/cc-baseline-verify.sh PREFIX` exits 0 (without `--no-rebuild`), `bin/framac-identity.sh` exits 0
 and no open gap document is addressed to it. DONE is unchanged by C-V9,
 which is not required on a campaign before the measurement of stage 3b,
 and by C-V10 and C-V11, WARN until the pilot of
@@ -383,6 +641,47 @@ under `patches/` fails it. `--pin` is refused once a baseline is recorded in
 `toe.json` or `repro/baseline.sha256` or `repro/baseline-submodules.txt`
 exists.
 
+A patch that adds an annotation on a preprocessor directive line (a
+`#define` and its continued lines) that the pristine file does not have
+fails: the annotation would be part of the macro's text. An insertion is
+the form for such a place.
+
+**What `bin/cc-baseline-verify.sh` takes for an insertion.**
+`bin/cc-baseline-verify.sh [--no-rebuild] PREFIX` checks `insertions/`
+when it exists, with or without `patches/`. Every regular file under
+`insertions/`, at any depth and whatever its name, is an insertion file;
+one that does not parse (a README) fails, and so does a symbolic link. The
+unit it names (its path, `.ins` removed) is a regular file of
+`source_dir`; a path that is absolute or holds `..` is refused. I1, I2, the
+order of blocks of I6 and I7 are checked without a compiler. When the
+preprocessing context is available (the unit has a row of `pp-args.tsv`,
+every directory its options name exists, and `frama-c` resolves), the gate
+has `bin/cc-insert.sh` rebuild Q and R in a work directory of its own,
+checks the applier's rules and I5, and, for each `PROVEN` or `CONFORMS` row
+of the unit, compares `q-canon`, `r-canon` and `insertions` of every
+`i-overlay:` line of every log of the row with the rebuilt ones: a
+difference fails and names the row. Without the context it prints
+`overlay: <n> insertion files NOT REBUILT (no preprocessing context)` and
+exits 1; with `--no-rebuild` it prints `overlay: <n> insertion files NOT
+REBUILT (--no-rebuild)` and its pass line says `<i> insertions unchecked`.
+DONE runs it without `--no-rebuild`. For every `PROVEN` or `CONFORMS` row,
+with or without an insertion file, a WP report `<L>.wp.json` of a log of
+the row with a nonzero `cached` count fails (the key WP writes on a goal
+replayed from a cache), and so does a missing report for a log whose
+record runs WP. The gate prints one line
+`INFO tools: frama-c=<path>:<sha256> gcc=<path>:<sha256> (<n> records)`
+for each pair of tools the `cc-unit:` lines of those logs name. The pass
+line:
+
+| `patches/` | `insertions/` | Pass line, after `baseline: PASS …;` |
+|---|---|---|
+| absent | absent | `overlay: no patches` |
+| present | absent | `overlay: <p> patches add ACSL only` |
+| absent | present | `overlay: no patches; <i> insertions add ACSL only` |
+| present | present | `overlay: <p> patches add ACSL only; <i> insertions add ACSL only` |
+
+`<i>` counts insertions (a `*` block each occurrence), not files.
+
 ## The two per-TOE scripts of `PREFIX-acsl/scripts/`
 
 Both are shipped as templates in `references/scripts/` of this skill, first
@@ -396,6 +695,12 @@ shipped cases are placeholders, which an auditor who has seen this file would
 recognize. `phi-canary.py make` runs `$FRAMA_C` (default `frama-c`; use the
 overlay's `verify.sh` wrapper when the patched build is not first on
 `PATH`).
+
+Both read the insertion files (`PREFIX-acsl/insertions/**/*.ins`, the
+text of each block with the line numbers of the file) as they read the
+overlay copies; `phi-canary.py check <unit>` reads the unit's insertion
+file with its overlay copy, and a unit may have an insertion file and no
+overlay copy.
 
 - `tcb-check.py [PREFIX-acsl]` — rules T0 (the ledger's format and
   vocabulary), T1 (an axiom without `// tcb: <id>`), T2 (an assumed clause
