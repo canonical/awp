@@ -390,25 +390,31 @@ sheet `toy-analysis-acsl/decisions/H10.1.md`, whose `Statement` has the form
 of §3.3 (b), and its line in `SOFT-RESIDUAL.md` §C); the blocked row `T1`
 `OPEN`, its verdict row `RESIDUE(B)` with `waits: H10.1`; the baseline of
 the new `main.c`. `--overlay` with `--model` gives one FAIL, `FAIL C-V5
-catalogue T1: OPEN` (unfinished work, not an inconsistency), and no C-V12
-or C-V19 line; the evaluation mode passes with the one C-C17 warning of the
+catalogue T1: OPEN` (unfinished work, not an inconsistency) and `FAIL
+C-V19 catalogue T2: CONFORMS while toy-analysis-acsl/logs/T2.log: no
+verified print of the run …` (C-V19 reads the clauses in the print of each
+banked run, and the skeleton has no Frama-C run record), and no C-V12
+line; the evaluation mode passes with the one C-C17 warning of the
 skeleton. `toy`, `depth`, `depth2` and `rocq` are not edited; every
 campaign without a register gets `WARN C-V19 no configuration register`
 under `--overlay --model` and nothing else (the skeleton prints it).
 
 Edits of the copy (`TestConfigurationSkeleton`), each tripping its rule
-(beside `C-V5`):
+(beside `C-V5` and the `C-V19` line of `T2`):
 
 | Rule | Edit |
 |---|---|
 | C-V19 | `toy_allow_long` registered `build` (`not build-time`); its `where` moved to a line that does not hold it; `-main toy_parse` in the `cmd` of `oracles.wp` |
-| C-V12 | a row `K1` of kind `configuration` with the sheet's statement, named in the register, while `H10.1` is `PENDING` (and `C-V19`: the `evaluated` cell names a row C-V12 does not accept) |
+| C-V12 | a row `K1` of kind `configuration` with the sheet's statement, named in the register, while `H10.1` is `PENDING` (`C-V19` also says the `evaluated` cell names a row C-V12 does not accept) |
 | C-C17 | `H10.1` `DECIDED` with the outcome `rejected` alone; the sheet's `Statement` changed under the `PENDING` digest |
 | C-C24 | an `environment-requirements.tsv` with a line no ledger gives |
 
 The tests of §6 of the specification are in `tests/test_depth.py`
-(`TestConfiguration`: the clauses, the register and C-V12 in depth format
-1 on the depth fixture; `TestConfiguration2`: the form `I<k> (A<n>): …` on
+(`TestConfiguration`: the early reading of the source, the register and
+C-V12 in depth format 1 on the depth fixture; `TestConfigurationPrint`: the
+clauses, the build objects and the transitive coverage read in the
+verified print of a run of `bin/cc-insert.sh run` with the stand-in
+frama-c; `TestConfiguration2`: the form `I<k> (A<n>): …` on
 `depth2/`; `TestConfigurationEval`: C-C17 and C-C24 on the skeleton), and
 the ten classes of the canary in `tests/test_templates.py`
 (`test_phi_configuration_classes`).

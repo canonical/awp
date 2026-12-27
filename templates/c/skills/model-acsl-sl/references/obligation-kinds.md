@@ -441,10 +441,18 @@ int allow_reopen;               /* runtime switch, default 0 */
   @   assumes allow_reopen != 0;
   @ complete behaviors;
   @*/
-int toy_open(struct toy *t);
+int toy_open(struct toy *t)
+{
+	if (t->is_open && !allow_reopen)
+		return -1;
+	t->is_open = 1;
+	return 0;
+}
 ```
 
-The honest form states the cases (`assumes`, `complete behaviors`); rule
+The contract is on the definition of the outline key, so the run proves
+it (on a prototype it would be an assumed contract, every clause of which
+restricts). The honest form states the cases (`assumes`, `complete behaviors`); rule
 C-V19 prints `INFO C-V19 … behaviours on allow_reopen`, and Gate Φ checks
 that the behaviour that carries the property cites a configuration row, or
 that every behaviour carries it. Never `requires allow_reopen == 0;` without

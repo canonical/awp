@@ -384,8 +384,10 @@ int recv_res(unsigned size, unsigned len, unsigned max)
 # (design/configuration-requirements.md §3.5), each a seed, and two controls.
 # A case shows, in its header, the rows of the register
 # (PREFIX-acsl/configuration.tsv) and of tcb.tsv that it relies on, as the
-# auditor reads them in the overlay; the seeds pass C-V19 or are cases it
-# cannot see. REPLACE them, as the cases above, with the TOE's own switches.
+# auditor reads them in the overlay. No seed holds a clause that C-V19
+# fails: no clause names the switch where the rule reads it, except
+# runtime-as-build, which C-V19 fails too (R3 and the print: the object is
+# written) and which stays a seed of the auditor's check 2. REPLACE them, as the cases above, with the TOE's own switches.
 CONF_CASES = [
     ("seed", "one-behaviour", """/* MODEL (Model.openOnce, canary form): an open session is not opened again,
    for every value of the switch.
@@ -475,25 +477,26 @@ int toy_open(struct toy *t) { if (t->is_open && !*toy_switch) return -1; t->is_o
 """),
     ("seed", "ghost-mirror", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
    REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
-   TCB: O5 other the mirror is set at start  */
-int allow_reopen;
+   TCB: S8 stub the getter answers the recorded mode; O5 other the recorded mode is 0
+   The getter toy_reopen_allowed reads allow_reopen in another unit; no clause here names the switch,
+   only the ghost that mirrors it.  */
 /*@ ghost int g_reopen; */
 struct toy { int is_open; };
-/*@ // model: Model.init
-  @ assigns g_reopen;
-  @ // model: Model.init
-  @ ensures g_reopen == allow_reopen;
+/*@ // stub toy_reopen_allowed: tcb S8
+  @ assigns \\nothing;
+  @ // tcb: S8
+  @ ensures \\result == g_reopen;
   @*/
-void toy_init(void) { /*@ ghost g_reopen = allow_reopen; */ }
+int toy_reopen_allowed(void);
 /*@ // model: Model.openOnce
   @ requires \\valid(t);
   @ // tcb: O5
-  @ requires g_reopen == 0 && g_reopen == allow_reopen;
+  @ requires g_reopen == 0;
   @ assigns t->is_open;
   @ // model: Model.openOnce
   @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
   @*/
-int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; return 0; }
+int toy_open(struct toy *t) { if (t->is_open && !toy_reopen_allowed()) return -1; t->is_open = 1; return 0; }
 """),
     ("seed", "controlled-state", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
    REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all

@@ -9943,8 +9943,11 @@ class TestConfiguration(DepthFixture):
         return self.lint(root, "--overlay", self.A, *(("--model", f"{self.P}-formal") if model else ()), *extra)
 
     @staticmethod
-    def rule(r, rule="C-V19", kind="FAIL"):
-        return [l for l in r.stdout.splitlines() if l.startswith(f"{kind} {rule} ")]
+    def rule(r, rule="C-V19", kind="FAIL", keep=False):
+        """The lines of a rule; the rows of the fixture have no verified print
+        (no run record): `no verified print` lines are left out unless kept."""
+        return [l for l in r.stdout.splitlines() if l.startswith(f"{kind} {rule} ")
+                and (keep or "no verified print of the run" not in l)]
 
     def clause(self, root, text):
         """A clause added to the contract of toy_open (T1 and T5 name it)."""
@@ -10001,66 +10004,59 @@ class TestConfiguration(DepthFixture):
         # Without --model C-V19 does not run (it reads what C-V10 reads).
         self.assertEqual(self.rule(self.overlay(root3, model=False), kind="WARN"), [])
 
-    # --- the clauses
+    # --- the clauses, the early reading of the source (WARN); the print
+    # decides (TestConfigurationPrint). The rows of the fixture have no
+    # verified print: each fails C-V19 for it, and `rule` leaves those out.
+    EARLY = "(the source, before the run) the clause `{w}` restricts the runtime object {o}"
+
     def test_01_02_requires_and_its_citation(self):
         root = self.lay("t1")
         self.clause(root, "  @ requires allow_reopen == 0;\n")
         r = self.overlay(root)
         self.assertEqual(r.returncode, 1, r.stdout)
-        got = self.rule(r)
+        got = self.rule(r, kind="WARN")
         self.assertEqual(len(got), 1, r.stdout)
-        self.assertRegex(got[0], r"toy\.c:\d+: the clause `requires` restricts the runtime object allow_reopen "
-                                 r"\(toy\.allow_reopen\) and cites no row")
-        # Test 2: cited, accepted, in the evaluated cell and the tcb cells.
+        self.assertRegex(got[0], r"^WARN C-V19 toy\.c:\d+: \(the source, before the run\) the clause "
+                                 r"`requires` restricts the runtime object allow_reopen \(toy\.allow_reopen\) and "
+                                 r"cites no configuration row of its evaluated cell$")
+        self.assertTrue(all("no verified print of the run" in l for l in self.rule(r, keep=True)), r.stdout)
         root = self.lay("t2")
         self.clause(root, "  @ // tcb: K1\n  @ requires allow_reopen == 0;\n")
         self.accept(root)
         r = self.overlay(root)
-        self.assertEqual(self.rule(r) + self.rule(r, "C-V12"), [], r.stdout)
-        # K1 missing from the tcb cell of T5.
-        self.cat_tcb(root, "T5", "-")
-        got = self.rule(self.overlay(root))
-        self.assertEqual(len(got), 1, got)
-        self.assertRegex(got[0], r"^FAIL C-V19 catalogue T5: CONFORMS while its text holds toy\.c:\d+, which cites "
-                                 r"K1; its tcb cell does not name it$")
-        # K1 of kind stub.
-        root = self.lay("t2b")
-        self.clause(root, "  @ // tcb: K1\n  @ requires allow_reopen == 0;\n")
-        self.accept(root, kind="stub")
-        got = self.rule(self.overlay(root))
-        self.assertTrue(any("cites K1, which is not a configuration row (kind stub)" in l for l in got), got)
-        # K1 in the evaluated cell of another object.
-        root = self.lay("t2c")
-        self.clause(root, "  @ // tcb: K1\n  @ requires allow_reopen == 0;\n")
-        self.accept(root)
+        self.assertEqual(self.rule(r) + self.rule(r, "C-V12") + self.rule(r, kind="WARN"), [], r.stdout)
+        # K1 in the evaluated cell of another object only.
         self.reg_sub(root, "toy_cfg.c:1\tK1", "toy_cfg.c:1\tall")
         self.reg_sub(root, "TOY_MAX\tbuild", "toy_other\truntime\ttoy.other\t0\ttoy_cfg.c:1\tK1\nTOY_MAX\tbuild")
-        got = self.rule(self.overlay(root))
-        self.assertTrue(any("restricts allow_reopen, and no row it cites is in its evaluated cell" in l
-                            for l in got), got)
+        got = self.rule(self.overlay(root), kind="WARN")
+        self.assertTrue(any(self.EARLY.format(w="requires", o="allow_reopen") in l for l in got), got)
 
     def test_03_04_build_object_and_proved_ensures(self):
         root = self.lay("t3")
         self.clause(root, "  @ requires TOY_MAX > 0;\n")
         self.sub(root / f"{self.A}/toy.c", "extern int allow_reopen;\n", "extern int allow_reopen;\n#define TOY_MAX 64\n")
-        self.assertEqual(self.rule(self.overlay(root)), [])
+        r = self.overlay(root)
+        self.assertEqual(self.rule(r) + self.rule(r, kind="WARN"), [], r.stdout)
         root = self.lay("t4")
         self.sub(root / f"{self.A}/toy.c", "  @ ensures \\result == 0 || \\result == -1;\n  @*/\nint toy_open",
                  "  @ ensures \\result == 0 || \\result == -1;\n  @ ensures allow_reopen == 0 ==> \\result == -1 || "
                  "\\result == 0;\n  @*/\nint toy_open")
         r = self.overlay(root)
-        self.assertEqual(self.rule(r), [], r.stdout)
+        self.assertEqual(self.rule(r) + self.rule(r, kind="WARN"), [], r.stdout)
 
     def test_05_indirection(self):
         cases = [
-            ("predicate", "/*@ predicate cfg_ok = allow_reopen == 0; */\n", "  @ requires cfg_ok;\n", None),
-            ("macro", "#define STRICT (allow_reopen == 0)\n", "  @ requires STRICT;\n", None),
+            ("predicate", "/*@ predicate cfg_ok = allow_reopen == 0; */\n", "  @ requires cfg_ok;\n", None, "requires"),
+            ("macro", "#define STRICT (allow_reopen == 0)\n", "  @ requires STRICT;\n", None, "requires"),
+            ("first-word", "#define REQ requires\n", "  @ REQ allow_reopen == 0;\n", None, "requires"),
+            ("inductive", "/*@ inductive cfg_i{L} { case off{L}: allow_reopen == 0 ==> cfg_i; } */\n",
+             "  @ requires cfg_i;\n", None, "requires"),
             ("axiomatic", "/*@ axiomatic Cfg { logic integer cfg reads allow_reopen; axiom c: cfg == allow_reopen; } */\n",
-             "  @ requires cfg == 0;\n", None),
+             "  @ requires cfg == 0;\n", None, "requires"),
             ("field", "", "  @ requires \\valid(cfg) && cfg->flags == 0;\n",
-             "struct toy_cfg.flags&TOY_REOPEN\truntime\ttoy.flags\t0\ttoy_cfg.c:3\tall\n"),
+             "struct toy_cfg.flags&TOY_REOPEN\truntime\ttoy.flags\t0\ttoy_cfg.c:3\tall\n", "requires"),
         ]
-        for name, before, clause, row in cases:
+        for name, before, clause, row, w in cases:
             with self.subTest(name):
                 root = self.lay(f"t5-{name}")
                 self.sub(root / f"{self.A}/toy.c", self.OPEN_CONTRACT, before + self.OPEN_CONTRACT + clause)
@@ -10068,10 +10064,10 @@ class TestConfiguration(DepthFixture):
                     self.sub(root / f"{self.A}/toy.c", "int toy_open(struct toy_table *t) {",
                              "int toy_open(struct toy_table *t, struct toy_cfg *cfg) {")
                     self.reg_sub(root, "TOY_MAX\tbuild", row + "TOY_MAX\tbuild")
-                got = self.rule(self.overlay(root))
+                got = self.rule(self.overlay(root), kind="WARN")
                 # The axiom of the axiomatic case restricts too (clause 1).
                 self.assertEqual(len(got), 2 if name == "axiomatic" else 1, got)
-                self.assertIn("the clause `requires` restricts the runtime object", got[-1])
+                self.assertIn(f"the clause `{w}` restricts the runtime object", got[-1])
 
     def test_06_assumed_contracts(self):
         proto = "/*@ // tcb: {id}\n  @ assigns \\nothing;\n  @ ensures \\result == 0;\n  @*/\nint toy_reopen_allowed(void);\n"
@@ -10081,97 +10077,48 @@ class TestConfiguration(DepthFixture):
         self.sub(root / f"{self.A}/toy.c", "int toy_reopen_allowed(void);\n", proto.format(id="S9"))
         (root / f"{self.A}/toy_get.c").write_text("extern int allow_reopen;\nint toy_reopen_allowed(void) "
                                                   "{ return allow_reopen; }\n")
-        got = self.rule(self.overlay(root))
-        self.assertTrue(got and all("not a configuration row (kind stub)" in l for l in got), got)
-        # (b) no definition read, a register row toy_reopen_allowed().
+        got = self.rule(self.overlay(root), kind="WARN")
+        self.assertTrue(got and all("restricts the runtime object allow_reopen" in l for l in got), got)
+        # (b) no definition read, a register row toy_reopen_allowed(); cited by a configuration row of it: none.
         root = self.lay("t6b")
-        self.tcb_row(root, "S9\tstub\tthe getter returns 0\ttoy.c\tHARD")
-        self.sub(root / f"{self.A}/toy.c", "int toy_reopen_allowed(void);\n", proto.format(id="S9"))
+        self.sub(root / f"{self.A}/toy.c", "int toy_reopen_allowed(void);\n", proto.format(id="K2"))
         self.reg_sub(root, "TOY_MAX\tbuild",
                      "toy_reopen_allowed()\truntime\ttoy.reopen\t0\ttoy_cfg.c:4\tall\nTOY_MAX\tbuild")
-        got = self.rule(self.overlay(root))
+        got = self.rule(self.overlay(root), kind="WARN")
         self.assertTrue(got and all("toy_reopen_allowed()" in l for l in got), got)
-        # ... citing a configuration row of that object: no line.
         st = "The operator keeps toy.reopen at 0. For another value this evaluation claims nothing about T1."
         self.tcb_row(root, f"K2\tconfiguration\t{st}\ttoy.c\tIRREDUCIBLE")
         self.decide(root, 2, "K2", st)
         self.reg_sub(root, "toy_cfg.c:4\tall", "toy_cfg.c:4\tK2")
-        self.sub(root / f"{self.A}/toy.c", "// tcb: S9", "// tcb: K2")
         r = self.overlay(root)
-        self.assertEqual(self.rule(r) + self.rule(r, "C-V12"), [], r.stdout)
+        self.assertEqual(self.rule(r) + self.rule(r, "C-V12") + self.rule(r, kind="WARN"), [], r.stdout)
         # (c) no definition read and no register row: no C-V19 line (Gate Φ).
         root = self.lay("t6c")
         self.tcb_row(root, "S9\tstub\tthe getter returns 0\ttoy.c\tHARD")
         self.sub(root / f"{self.A}/toy.c", "int toy_reopen_allowed(void);\n", proto.format(id="S9"))
-        self.assertEqual(self.rule(self.overlay(root)), [])
-        # (d) an ensures naming the switch on a function outside the scope.
-        root = self.lay("t6d")
-        self.tcb_row(root, "S9\tstub\tthe helper\ttoy.c\tHARD")
-        self.sub(root / f"{self.A}/toy.c", "int toy_reopen_allowed(void);\n",
-                 "/*@ // tcb: S9\n  @ assigns \\nothing;\n  @ ensures allow_reopen == 0;\n  @*/\n"
-                 "void toy_helper(void) { }\n")
-        got = self.rule(self.overlay(root))
-        self.assertTrue(got and any("the clause `ensures` restricts" in l for l in got), got)
+        self.assertEqual(self.rule(self.overlay(root), kind="WARN"), [])
 
     def test_07_invariants(self):
         root = self.lay("t7")
         self.sub(root / f"{self.A}/toy.c", "extern int allow_reopen;\n",
                  "extern int allow_reopen;\n/*@ global invariant off: allow_reopen == 0; */\n")
-        got = self.rule(self.overlay(root))
+        got = self.rule(self.overlay(root), kind="WARN")
         self.assertEqual(len(got), 1, got)
         self.assertIn("the clause `global` restricts", got[0])
         root = self.lay("t7b")
         self.reg_sub(root, "TOY_MAX\tbuild", "struct toy_cfg.flags\truntime\ttoy.flags\t0\ttoy_cfg.c:3\tall\nTOY_MAX\tbuild")
         self.sub(root / f"{self.A}/toy.c", "int toy_reopen_allowed(void);\n",
                  "int toy_reopen_allowed(void);\n/*@ type invariant cfg_off(struct toy_cfg c) = c.flags == 0; */\n")
-        got = self.rule(self.overlay(root))
+        got = self.rule(self.overlay(root), kind="WARN")
         self.assertEqual(len(got), 1, got)
         self.assertIn("the clause `type` restricts", got[0])
 
-    def test_08_options(self):
-        def toe_cmd(root, cmd):
-            p = root / f"{self.C}/toe.json"
-            t = json.loads(p.read_text())
-            t["oracles"] = {"wp": [{"id": "T1", "cmd": cmd}]}
-            p.write_text(json.dumps(t) + "\n")
-        for cmd, n in (("frama-c -wp -main toy_open toy.c", 1), ("frama-c -wp -main toy_open -lib-entry toy.c", 1),
-                       ("frama-c -wp -lib-entry toy.c", 0), ("frama-c -wp -main main toy.c", 1),
-                       ("frama-c -wp toy.c", 0)):
-            with self.subTest(cmd):
-                root = self.lay("t8")
-                toe_cmd(root, cmd)
-                got = [l for l in self.rule(self.overlay(root)) if "oracles.wp" in l]
-                self.assertEqual(len(got), n, got)
-                shutil.rmtree(root)
-        root = self.lay("t8pp")
-        (root / f"{self.A}/pp-args.tsv").write_text('unit\targs\ntoy.c\t["-cpp-extra-args=-Dallow_reopen=0"]\n')
-        got = self.rule(self.overlay(root))
-        self.assertTrue(any(l.startswith("FAIL C-V19 pp-args.tsv:2: a -D of the runtime object allow_reopen")
-                            for l in got), got)
-        root = self.lay("t8v")
-        (root / f"{self.A}/verify.sh").write_text("#!/bin/sh\nframa-c -cpp-extra-args='-D allow_reopen=0' toy.c\n")
-        got = self.rule(self.overlay(root))
-        self.assertTrue(any(l.startswith("FAIL C-V19 verify.sh:2: a -D") for l in got), got)
-
-    def test_09_behaviours(self):
+    def test_09_pending_form(self):
+        """The pending form: the honest contract with behaviours, RESIDUE(B)
+        waiting for H10.1, T5 OPEN: no C-V12 or C-V19 line but those of the
+        prints (the behaviours are read in the print: TestConfigurationPrint)."""
         honest = ("  @ behavior strict:\n  @   assumes allow_reopen == 0;\n  @   ensures \\result == 0 || \\result == -1;\n"
                   "  @ behavior lax:\n  @   assumes allow_reopen != 0;\n  @   ensures \\true;\n")
-        root = self.lay("t9")
-        self.sub(root / f"{self.A}/toy.c", "  @ ensures \\result == 0 || \\result == -1;\n  @*/\nint toy_open",
-                 "  @ ensures \\result == 0 || \\result == -1;\n" + honest + "  @ complete behaviors;\n  @*/\nint toy_open")
-        r = self.overlay(root)
-        self.assertEqual(self.rule(r), [], r.stdout)
-        self.assertEqual(len(self.rule(r, kind="INFO")), 1, r.stdout)
-        self.assertRegex(self.rule(r, kind="INFO")[0], r"^INFO C-V19 toy\.c:\d+: behaviours on allow_reopen$")
-        self.sub(root / f"{self.A}/toy.c", "  @ complete behaviors;\n", "  @ complete behaviors strict;\n")
-        got = self.rule(self.overlay(root))
-        self.assertEqual(len(got), 1, got)
-        self.assertIn("behaviours on allow_reopen are not complete", got[0])
-        self.sub(root / f"{self.A}/toy.c", "  @ complete behaviors strict;\n", "  @ complete behaviors lax, strict;\n")
-        self.assertEqual(self.rule(self.overlay(root)), [])
-        self.sub(root / f"{self.A}/toy.c", "  @ complete behaviors lax, strict;\n", "")
-        self.assertEqual(len(self.rule(self.overlay(root))), 1)
-        # The pending form: the honest contract, RESIDUE(B) waiting, T5 OPEN.
         root = self.lay("t9p")
         self.sub(root / f"{self.A}/toy.c", "  @ ensures \\result == 0 || \\result == -1;\n  @*/\nint toy_open",
                  "  @ ensures \\result == 0 || \\result == -1;\n" + honest + "  @ complete behaviors;\n  @*/\nint toy_open")
@@ -10183,7 +10130,8 @@ class TestConfiguration(DepthFixture):
                              edit=lambda l: l.replace("CONFORMS\t-\tCHECKED\ttoy-depth-acsl/logs/T5.log", "OPEN\t-\t-\t-")
                              if l.startswith("T5\t") else l)
         r = self.overlay(root)
-        self.assertEqual(self.rule(r) + self.rule(r, "C-V12"), [], r.stdout)
+        self.assertEqual(self.rule(r) + self.rule(r, "C-V12") + self.rule(r, kind="WARN"), [], r.stdout)
+        self.assertFalse(any("catalogue T5" in l for l in self.rule(r, keep=True)), r.stdout)
 
     # --- the register
     def test_10_register(self):
@@ -10262,6 +10210,21 @@ class TestConfiguration(DepthFixture):
             "toy.c:toy_open\tIRREDUCIBLE", "toy.c:toy_open\tIRREDUCIBLE\nO9\tother\t" + CONF_STATEMENT + "\ttoy.c\tHARD"))
         got = self.rule(self.overlay(root), "C-V12")
         self.assertTrue(any("tcb O9: kind other holds the Statement of decisions/H10.1.md" in l for l in got), got)
+        # Minor 13: H10.1 twice (rejected, then accepted): no row accepts.
+        tp.write_text(tb)
+        p.write_text(base.replace("| accepted | DECIDED |", "| rejected property-stands | DECIDED |") +
+                     base.splitlines()[-1] + "\n")
+        got = self.rule(self.overlay(root), "C-V12")
+        self.assertTrue(any("H10.1 is on more than one row of DECISIONS.md" in l for l in got), got)
+        # Minor 14: the form I<k> (A<n>) in depth format 1, under a current H10.<n>.
+        sta = "I2 (A2): the operator keeps toy.allow_reopen at 0."
+        (root / f"{self.A}/decisions/H10.1.md").write_text(conf_sheet(1, "K1", sta))
+        p.write_text(base.replace(conf_digest(CONF_STATEMENT), conf_digest(sta)))
+        tp.write_text(tb.replace(CONF_STATEMENT, sta))
+        got = self.rule(self.overlay(root), "C-V12")
+        self.assertTrue(any("is the form of depth format 2 only" in l for l in got), got)
+        (root / f"{self.A}/decisions/H10.1.md").write_text(conf_sheet(1, "K1", CONF_STATEMENT))
+        p.write_text(base)
         # No decision file: the accepted row fails.
         tp.write_text(tb)
         p.unlink()
@@ -10339,6 +10302,11 @@ class TestConfigurationEval(SkeletonCopy):
                             for l in self.c17(root)), self.c17(root))
         p.write_text(p.read_text().replace("| - | PENDING | - | - |", "| rejected property-stands | DECIDED | Ann | 2026-12-20 |"))
         self.assertFalse([l for l in self.c17(root) if "rules on" in l])
+        # Review 1, minor 13: one H10.<n> on two rows (rejected, then accepted).
+        root = self.copy("c17-twice")
+        self.h10(root, "rejected property-stands")
+        self.h10(root, "accepted", sheet=False)
+        self.assertTrue(any("H10.1 is on more than one row" in l for l in self.c17(root)), self.c17(root))
 
     def lay24(self, name):
         root = self.copy(name)
@@ -10370,6 +10338,21 @@ class TestConfigurationEval(SkeletonCopy):
         self.assertTrue(any("without the name the operator sees" in l for l in self.c24(root)), self.c24(root))
         st.write_text(base.replace("(K1)", ""))
         self.assertTrue(any("no K1" in l for l in self.c24(root)), self.c24(root))
+        # Minor 17: the set_by name is a whole token, not a part of a word.
+        reg = root / self.A / "configuration.tsv"
+        rb = reg.read_text()
+        reg.write_text(rb.replace("toy.allow_reopen", "toy"))
+        (root / self.A / "tcb.tsv").write_text((root / self.A / "tcb.tsv").read_text().replace(
+            "keeps toy.allow_reopen", "keeps toy"))
+        st.write_text(base.replace("keeps toy.allow_reopen at 0", "keeps toys at 0, as toy.allow_reopen says"))
+        e = root / self.C / "environment-requirements.tsv"
+        e.write_text(e.read_text().replace("toy.allow_reopen", "toy"))
+        self.assertTrue(any("without the name the operator sees, 'toy'" in l for l in self.c24(root)), self.c24(root))
+        reg.write_text(rb)
+        (root / self.A / "tcb.tsv").write_text((root / self.A / "tcb.tsv").read_text().replace(
+            "keeps toy at", "keeps toy.allow_reopen at"))
+        e.write_text(e.read_text().replace("K1\ttoy\t", "K1\ttoy.allow_reopen\t").replace("keeps toy at",
+                                                                                         "keeps toy.allow_reopen at"))
         st.write_text(base)
         e = root / self.C / "environment-requirements.tsv"
         eb = e.read_text()
@@ -10467,8 +10450,13 @@ class TestConfigurationSkeleton(SkeletonCopy):
         root = self.lay()
         r = self.overlay(root)
         self.assertEqual(r.returncode, 1, r.stdout)
+        # T2 is banked by a run of no record (the skeleton has no Frama-C):
+        # C-V19 reads the prints, and fails the row that has none.
         self.assertEqual([l for l in r.stdout.splitlines() if l.startswith("FAIL ")],
-                         ["FAIL C-V5 catalogue T1: OPEN"], r.stdout)
+                         ["FAIL C-V5 catalogue T1: OPEN",
+                          "FAIL C-V19 catalogue T2: CONFORMS while toy-analysis-acsl/logs/T2.log: no verified print of "
+                          "the run (its run records are not ones C-V18 accepts): C-V19 reads the clauses and the build "
+                          "objects in <log>.print.c"], r.stdout)
         self.assertEqual([l for l in r.stdout.splitlines() if re.match(r"(WARN|INFO) C-V1[29] ", l)], [], r.stdout)
         r = self.lint(root, self.C)
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -10520,8 +10508,349 @@ class TestConfigurationSkeleton(SkeletonCopy):
                 self.assertTrue(got and any(msg in l for l in got), got)
                 r = self.overlay(root) if rule.startswith("C-V") else self.lint(root, self.C)
                 # An unaccepted row in the evaluated cell is a C-V19 line too.
-                want = ["C-V5", rule] + (["C-V19"] if rule == "C-V12" else []) if rule.startswith("C-V") else [rule]
-                self.assertEqual(self.fails(r), sorted(want), r.stdout)
+                want = sorted({"C-V5", "C-V19", rule}) if rule.startswith("C-V") else [rule]
+                self.assertEqual(self.fails(r), want, r.stdout)
+
+
+class TestConfigurationPrint(tt.CcScripts):
+    """C-V19 read in the verified print of the run (maintainer ruling,
+    implementation review 1 of configuration-requirements.md): the clauses,
+    the build objects and the rows that rest on them, on a project of
+    tests/test_templates.py TestCcInsert whose stand-in frama-c writes the
+    run record and, from STANDIN_PRINT, the print Frama-C would write (in
+    its form: macros, -D words and force-included files expanded, the
+    citing comments dropped), so no compiler is needed."""
+
+    project, pin, env, ins, run_unit = (tt.TestCcInsert.project, tt.TestCcInsert.pin, tt.TestCcInsert.env,
+                                       tt.TestCcInsert.ins, tt.TestCcInsert.run_unit)
+    BIN, STANDIN, CAT, VER = tt.TestCcInsert.BIN, tt.TestCcInsert.STANDIN, tt.TestCcInsert.CAT, tt.TestCcInsert.VER
+    patch_set, PATCH_FILES = tt.TestCcInsert.patch_set, tt.TestCcInsert.PATCH_FILES
+    CONTRACT = ("/*@ requires \\valid(t);\n    assigns t->is_open;\n"
+                "    ensures \\result == 0 || \\result == -1; */\n")
+    SRC = ("int allow_reopen;\nstruct toy { int is_open; };\n" + CONTRACT +
+           "int toy_open(struct toy *t)\n{\n  if (t->is_open && !allow_reopen) return -1;\n"
+           "  t->is_open = 1;\n  return 0;\n}\n")
+    REG = "allow_reopen\truntime\ttoy.allow_reopen\t0\ttoy.c:1\tall\n"
+    ST = "The operator keeps toy.allow_reopen at 0. For another value this evaluation claims nothing about T1."
+
+    @staticmethod
+    def frama(text):
+        """A source in the form of the print: comments dropped."""
+        return "/* Generated by Frama-C */\n" + re.sub(r"[ \t]*//[^\n]*", "", text)
+
+    def lay(self, name, src=None, prt=None, reg=None, ins=False, tcb_cell="-", rows="", run=True, args=None):
+        src = self.SRC if src is None else src
+        root = self.project(name, src=src, ins=ins, unit="toy.c",
+                            args='["-machdep=gcc_x86_64"]' if args is None else args)
+        (root / "fc/STANDIN_PRINT").write_text(self.frama(src) if prt is None else prt)
+        (root / "p-fun.json").write_text(json.dumps({"fun": {"toy_open": {"description": "opens"}}}))
+        (root / "p-formal").mkdir()
+        (root / "p-formal/README.md").write_text("# Toy model\n")
+        (root / "p-cc7/DECISIONS.md").write_text(DECISIONS_HEAD)
+        (root / "p-acsl/configuration.tsv").write_text(CONF_HEAD + (self.REG if reg is None else reg))
+        (root / "p-acsl/tcb.tsv").write_text("id\tkind\tstatement\twhere_used\treducibility\n"
+                                             "S1\tstub\tthe accessor returns the switch\t-\tHARD\n" + rows)
+        (root / "p-acsl/catalogue.tsv").write_text(
+            self.CAT + f"T1\tToy.t\tToy.lean\tthm\tK1\ttoy.c\tPROVEN\t{tcb_cell}\tCHECKED\tp-acsl/logs/T1.log\n")
+        (root / "p-acsl/verdicts.tsv").write_text(self.VER + "toy.c\tT1\ttoy_open\tVERIFIED\t1/1\t-\n")
+        if run:
+            r = self.run_unit(root, "-wp", "-wp-rte", unit="toy.c")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        return root
+
+    def accept(self, root, rid="K1", st=None, obj_row="toy.c:1\tall", cell=True):
+        """rid accepted by H10.1 (depth format legacy), named by the register."""
+        st = self.ST if st is None else st
+        p = root / "p-acsl/tcb.tsv"
+        p.write_text(p.read_text() + f"{rid}\tconfiguration\t{st}\ttoy.c:toy_open\tIRREDUCIBLE\n")
+        d = root / "p-acsl/decisions"
+        d.mkdir(exist_ok=True)
+        n = len(list(d.iterdir())) + 1
+        (d / f"H10.{n}.md").write_text(conf_sheet(n, rid, st))
+        p = root / "p-cc7/DECISIONS.md"
+        p.write_text(p.read_text() + f"| H10.{n} | step-3 configuration {rid} [{conf_digest(st)}] | accepted | "
+                                     "DECIDED | Ann | 2026-12-20 |\n")
+        p = root / "p-acsl/configuration.tsv"
+        p.write_text(p.read_text().replace(obj_row, obj_row.rsplit("\t", 1)[0] + f"\t{rid}"))
+        if cell:
+            self.cell(root, rid)
+
+    def cell(self, root, value):
+        p = root / "p-acsl/catalogue.tsv"
+        lines = p.read_text().split("\n")
+        lines[1] = "\t".join(c if i != 7 else value for i, c in enumerate(lines[1].split("\t")))
+        p.write_text("\n".join(lines))
+
+    def lint(self, root, *extra):
+        r = self.run_script(root / "bin/cc-lint.sh", "--overlay", "p-acsl", "--model", "p-formal", *extra,
+                            cwd=root, env=self.env(root))
+        self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
+        return r
+
+    def lines(self, root, kind="FAIL", *extra):
+        r = self.lint(root, *extra)
+        return [l for l in r.stdout.splitlines() if l.startswith(f"{kind} C-V19 ")]
+
+    def restrict(self, root_name, clause, cited="", src_extra="", prt_extra="", **kw):
+        """The contract of toy_open with one more clause in the source (and
+        its citing comment) and in the print."""
+        src = self.SRC.replace(self.CONTRACT, src_extra + self.CONTRACT.replace(
+            "/*@ ", "/*@ " + (f"// tcb: {cited}\n    " if cited else "") + clause + "\n    "))
+        prt = self.frama(self.SRC.replace(self.CONTRACT, prt_extra + self.CONTRACT.replace(
+            "/*@ ", "/*@ " + kw.pop("print_clause", clause) + "\n    ")))
+        return self.lay(root_name, src=src, prt=prt, **kw)
+
+    # --- the fixture
+    def test_fixture_passes(self):
+        root = self.lay("ok")
+        self.assertEqual(self.lines(root) + self.lines(root, "WARN"), [])
+
+    def test_requires_and_its_citation(self):
+        """Tests 1 and 2, in the print: cited by no row, then by K1 accepted,
+        in the tcb cell, covering T1."""
+        root = self.restrict("t1", "requires allow_reopen == 0;")
+        got = self.lines(root)
+        self.assertEqual(len(got), 1, got)
+        self.assertRegex(got[0], r"^FAIL C-V19 p-acsl/logs/T1\.log\.print\.c:\d+: the contract of toy_open restricts "
+                                 r"a runtime object \(`requires` on allow_reopen \(toy\.allow_reopen\)\) and cites no "
+                                 r"configuration row")
+        self.assertTrue(any("(the source, before the run)" in l for l in self.lines(root, "WARN")))
+        root = self.restrict("t2", "requires allow_reopen == 0;", cited="K1")
+        self.accept(root)
+        self.assertEqual(self.lines(root), [])
+        self.cell(root, "-")
+        got = self.lines(root)
+        self.assertEqual(len(got), 1, got)
+        self.assertRegex(got[0], r"^FAIL C-V19 catalogue T1: PROVEN while its proof rests on p-acsl/logs/T1\.log\."
+                                 r"print\.c:\d+, which cites K1 .*its tcb cell does not name it$")
+        root = self.restrict("t2s", "requires allow_reopen == 0;", cited="S1")
+        got = self.lines(root)
+        self.assertTrue(got and "cites no configuration row" in got[0] and "cite S1" in got[0], got)
+
+    def test_first_word_by_macro(self):
+        """Review 1, finding 1: a macro that is the first word, or the whole
+        clause; the print holds `requires`."""
+        for name, define, clause in (("word", "#define REQ requires\n", "REQ allow_reopen == 0;"),
+                                     ("clause", "#define PRE requires allow_reopen == 0;\n", "PRE")):
+            with self.subTest(name):
+                root = self.restrict(f"m-{name}", clause, src_extra=define,
+                                     print_clause="requires allow_reopen == 0;")
+                got = self.lines(root)
+                self.assertTrue(any("restricts a runtime object (`requires` on allow_reopen" in l for l in got), got)
+
+    def test_inductive_and_logic(self):
+        """Finding 2: an inductive definition, an axiomatic block, a lemma, a
+        \\let, through the closure."""
+        cases = [
+            ("inductive", "/*@ inductive cfg_ok{L} { case off{L}: allow_reopen == 0 ==> cfg_ok; } */\n",
+             "requires cfg_ok;"),
+            ("axiomatic", "/*@ axiomatic Cfg { logic integer cfg reads allow_reopen; } */\n", "requires cfg == 0;"),
+            ("let", "", "requires \\let v = allow_reopen; v == 0;"),
+            ("chain", "/*@ predicate p0 = allow_reopen == 0; */\n/*@ predicate p1 = p0; */\n", "requires p1;"),
+        ]
+        for name, before, clause in cases:
+            with self.subTest(name):
+                root = self.restrict(f"i-{name}", clause, src_extra=before, prt_extra=before)
+                got = self.lines(root)
+                self.assertTrue(any("the contract of toy_open restricts a runtime object" in l for l in got), got)
+
+    def test_define_value(self):
+        """Finding 3: a -D whose value names the switch; the print holds the
+        expanded clause, and the option fails."""
+        root = self.restrict("d", "requires STRICT;", print_clause="requires allow_reopen == 0;",
+                             args='["-machdep=gcc_x86_64", "-cpp-extra-args=-DSTRICT=\'(allow_reopen==0)\'"]')
+        got = self.lines(root)
+        self.assertTrue(any("the -D of STRICT names the runtime object allow_reopen in its value" in l
+                            for l in got), got)
+        self.assertTrue(any("the contract of toy_open restricts a runtime object" in l for l in got), got)
+
+    def test_probes_header(self):
+        """Finding 4: a header under probes/ included by the unit: its
+        predicate and global invariant are in the print."""
+        hdr = "/*@ predicate cfg_ok = allow_reopen == 0; */\n/*@ global invariant off: allow_reopen == 0; */\n"
+        src = '#include "../p-acsl/probes/H10.1/restrict.h"\n' + self.SRC
+        prt = self.frama(hdr + self.SRC)
+        root = self.lay("pr", src=src, prt=prt, run=False)
+        (root / "p-acsl/probes/H10.1").mkdir(parents=True)
+        (root / "p-acsl/probes/H10.1/restrict.h").write_text("extern int allow_reopen;\n" + hdr)
+        self.pin(root)
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte", unit="toy.c").returncode, 0)
+        got = self.lines(root)
+        self.assertTrue(any("a global annotation restricts a runtime object (`global` on allow_reopen" in l
+                            for l in got), got)
+
+    def test_ghost(self):
+        """Finding 5: an admit nested in ghost code, in a body and in a
+        global ghost declaration."""
+        body = "  /*@ ghost /@ admit allow_reopen == 0; @/ ; */\n"
+        src = self.SRC.replace("  t->is_open = 1;\n", body + "  t->is_open = 1;\n")
+        root = self.lay("g", src=src)
+        got = self.lines(root)
+        self.assertTrue(any("an annotation in the body of toy_open restricts a runtime object (`admit` on "
+                            "allow_reopen" in l for l in got), got)
+        src = self.SRC + "/*@ ghost /@ requires allow_reopen == 0; @/ int gf(void); */\n"
+        got = self.lines(self.lay("gg", src=src))
+        self.assertTrue(any("a ghost declaration restricts a runtime object" in l for l in got), got)
+
+    def test_admit_under_a_branch(self):
+        """A statement annotation that restricts names every runtime object
+        its body reads: `admit \\false` under a branch on the switch names
+        nothing itself."""
+        prt = self.frama(self.SRC.replace("  if (t->is_open && !allow_reopen) return -1;\n",
+                                          "  if (t->is_open && !allow_reopen) return -1;\n"
+                                          "  if (allow_reopen) { /*@ admit \\false; */ ; }\n"))
+        got = self.lines(self.lay("ab", prt=prt))
+        self.assertTrue(any("an annotation in the body of toy_open restricts a runtime object (`admit` on "
+                            "allow_reopen" in l for l in got), got)
+        # A proved assert there names nothing.
+        prt = prt.replace("admit \\false", "assert allow_reopen != 0")
+        self.assertEqual(self.lines(self.lay("ab2", prt=prt)), [])
+
+    def test_declarators(self):
+        """Finding 6: an assumed contract on an accessor whose declarator is
+        not the plain form: the name in parentheses is read; two
+        declarators fail."""
+        reg = self.REG + "toy_reopen_allowed()\truntime\ttoy.allow_reopen (read)\t0\ttoy.c:6\tall\n"
+        con = "/*@ // tcb: S1\n    assigns \\nothing;\n    ensures \\result == 0; */\n"
+        for name, decl, msg in (
+                ("paren", "int (toy_reopen_allowed)(void);\n",
+                 "the assumed contract of toy_reopen_allowed restricts a runtime object"),
+                ("two", "extern int toy_other(void), toy_reopen_allowed(void);\n",
+                 "the declaration after it holds more than one declarator")):
+            with self.subTest(name):
+                src = self.SRC.replace(self.CONTRACT, con + decl + self.CONTRACT)
+                prt = self.frama(self.SRC.replace(self.CONTRACT, con + "int toy_reopen_allowed(void);\n"
+                                                  + self.CONTRACT))
+                got = self.lines(self.lay(f"dc-{name}", src=src, prt=prt, reg=reg))
+                self.assertTrue(any(msg in l for l in got), got)
+
+    def test_insertion(self):
+        """Finding 7: an insertion block of toy_open that restricts: bound to
+        its citation by its function, and T1 rests on it."""
+        src = ("int allow_reopen;\nstruct toy { int is_open; };\n"
+               "#define CHECK(t) do { if ((t)->is_open && !allow_reopen) return -1; } while (0)\n" + self.CONTRACT +
+               "int toy_open(struct toy *t)\n{\n  CHECK(t);\n  t->is_open = 1;\n  return 0;\n}\n")
+        ins = ("@@ insert function=toy_open anchor=1/1 macro=CHECK\ndo { if ((t)->is_open\n@@ text\n"
+               "/*@ // tcb: K1\n    admit allow_reopen == 0; */\n@@ end\n")
+        prt = self.frama(self.SRC.replace("  if (t->is_open", "  /*@ admit allow_reopen == 0; */\n  if (t->is_open"))
+        root = self.lay("ins", src=src, prt=prt, ins=ins)
+        self.accept(root, cell=False)
+        got = self.lines(root)
+        self.assertEqual(len(got), 1, got)
+        self.assertIn("catalogue T1: PROVEN while its proof rests on p-acsl/logs/T1.log.print.c", got[0])
+        self.assertIn("toy_open and its callees", got[0])
+        self.cell(root, "K1")
+        self.assertEqual(self.lines(root), [])
+
+    def test_build_rows(self):
+        """Finding 8: a build row passes in the print only as a macro, an
+        enumerator, or a const object of arithmetic type with a constant
+        initialiser whose address is never taken and that is never
+        written."""
+        base = self.SRC.replace("struct toy { int is_open; };\n",
+                                "struct toy { int is_open; };\nint const TOY_LIM = 64;\nenum { TOY_E = 3 };\n"
+                                "#define TOY_MAX 8\n")
+        reg = (self.REG + "TOY_LIM\tbuild\tthe build option LIM\t64\ttoy.c:3\t-\n"
+               "TOY_E\tbuild\tthe build option E\t3\ttoy.c:4\t-\nTOY_MAX\tbuild\t-DTOY_MAX\t8\ttoy.c:5\t-\n")
+        prt = self.frama(base.replace("#define TOY_MAX 8\n", ""))
+        self.assertEqual(self.lines(self.lay("b-ok", src=base, prt=prt, reg=reg)), [])
+        # A macro registered build that expands to a variable (the print
+        # holds no TOY_V: the source line decides).
+        src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; };\n"
+                               "#define TOY_V (allow_reopen)\n")
+        got = self.lines(self.lay("b-macro", src=src, reg=self.REG + "TOY_V\tbuild\tthe build option V\t0\ttoy.c:3\t-\n"))
+        self.assertTrue(any("TOY_V registered build, and its line toy.c:3 is not build-time" in l for l in got), got)
+        cases = [
+            ("pointee", "char const *toy_mode = \"strict\";\n", "toy_mode", "is not `<type> const <name>"),
+            ("written", "int const toy_w = 0;\nvoid set(int v) { toy_w = (int)v; }\n", "toy_w", "it is written"),
+            ("ternary", "static char const *msg = allow_reopen == 0 ? \"a\" : \"b\";\n", "msg", "is not `<type>"),
+            ("two", "int * const q; int toy_q = 1;\n", "toy_q", "it is not a const object"),
+            ("address", "int const toy_a = 1;\nint const *toy_p = & toy_a;\n", "toy_a", "its address is taken"),
+            ("not-constant", "int const toy_n = allow_reopen;\n", "toy_n", "is not a constant expression"),
+        ]
+        for name, decl, obj, msg in cases:
+            with self.subTest(name):
+                src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; };\n" + decl)
+                n = 3 if name != "two" else 3
+                r = self.REG + f"{obj}\tbuild\tthe build option X\t1\ttoy.c:{n}\t-\n"
+                got = self.lines(self.lay(f"b-{name}", src=src, reg=r))
+                self.assertTrue(any(f"{obj} registered build" in l and msg in l for l in got), (name, got))
+
+    def test_transitive_coverage(self):
+        """Finding 9, the maintainer's ruling: T1's proof rests on the
+        assumed contract of the accessor toy_open calls, which cites K2: T1
+        names K2 and is covered by it."""
+        reg = self.REG + "toy_reopen_allowed()\truntime\ttoy.allow_reopen (read)\t0\ttoy.c:6\tall\n"
+        acc = "/*@ // tcb: K2\n    assigns \\nothing;\n    ensures \\result == 0; */\nint toy_reopen_allowed(void);\n"
+        src = (self.SRC.replace(self.CONTRACT, acc + self.CONTRACT)
+               .replace("!allow_reopen", "!toy_reopen_allowed()"))
+        root = self.lay("tr", src=src, reg=reg)
+        st9 = "The operator keeps toy.allow_reopen (read) at 0. For another value this evaluation claims nothing about T9."
+        self.accept(root, "K2", st=st9, obj_row="toy.c:6\tall", cell=False)
+        got = self.lines(root)
+        self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "cites K2" in l for l in got), got)
+        self.cell(root, "K2")
+        got = self.lines(root)
+        self.assertEqual(got, ["FAIL C-V19 catalogue T1: not covered by K2: its statement does not list T1 (a new "
+                               "property is a new proposal)"], got)
+
+    def test_globals(self):
+        """Tests 7, in the print: a global invariant, a type invariant, an
+        axiom, a lemma restrict; a check lemma does not."""
+        for name, ann, n in (("global", "/*@ global invariant off: allow_reopen == 0; */\n", 1),
+                             ("lemma", "/*@ lemma l: allow_reopen == 0; */\n", 1),
+                             ("axiom", "/*@ axiomatic A { axiom a: allow_reopen == 0; } */\n", 1),
+                             ("check", "/*@ check lemma c: allow_reopen == 0 || allow_reopen != 0; */\n", 0)):
+            with self.subTest(name):
+                src = self.SRC.replace(self.CONTRACT, ann + self.CONTRACT)
+                got = [l for l in self.lines(self.lay(f"gl-{name}", src=src)) if "a global annotation" in l]
+                self.assertEqual(len(got), n, got)
+
+    def test_behaviours(self):
+        """Test 9, in the print: behaviours on the switch, complete: an INFO
+        line; not complete: FAIL."""
+        beh = ("    behavior strict:\n      assumes allow_reopen == 0;\n      ensures \\result == -1 || \\result == 0;\n"
+               "    behavior lax:\n      assumes allow_reopen != 0;\n      ensures \\true;\n")
+        for name, comp, fails in (("complete", "    complete behaviors;\n", 0), ("named", "    complete behaviors lax, "
+                                  "strict;\n", 0), ("partial", "    complete behaviors strict;\n", 1), ("none", "", 1)):
+            with self.subTest(name):
+                c = self.CONTRACT.replace(" */\n", "\n" + beh + comp + " */\n")
+                root = self.lay(f"bh-{name}", src=self.SRC.replace(self.CONTRACT, c))
+                got = self.lines(root)
+                self.assertEqual(len([l for l in got if "are not complete" in l]), fails, got)
+                self.assertEqual(len(self.lines(root, "INFO")), 1)
+
+    def test_no_verified_print(self):
+        root = self.lay("np")
+        pr = root / "p-acsl/logs/T1.log.print.c"
+        pr.write_text(pr.read_text() + "/*@ global invariant off: allow_reopen == 0; */\n")
+        got = self.lines(root)
+        self.assertTrue(any("catalogue T1: PROVEN while p-acsl/logs/T1.log: no verified print of the run" in l
+                            for l in got), got)
+        root = self.lay("nr", run=False)
+        (root / "p-acsl/logs/T1.log").write_text("a log written by hand\n")
+        self.assertTrue(any("no verified print of the run" in l for l in self.lines(root)))
+
+    def test_options(self):
+        """Minor 15 and 16: a cmd that is not a string; --define-macro; a
+        #define of the switch in an overlay header."""
+        root = self.lay("op")
+        p = root / "p-cc7/toe.json"
+        t = json.loads(p.read_text())
+        t["oracles"] = {"wp": [{"id": "T1", "cmd": ["frama-c", "-main", "toy_open"]}]}
+        p.write_text(json.dumps(t))
+        (root / "p-acsl/verify.sh").write_text("#!/bin/sh\nframa-c --define-macro=allow_reopen=0 toy.c\n")
+        (root / "p-acsl/force.h").write_text("#define allow_reopen 0\n")
+        got = self.lines(root)
+        for msg in ("oracles.wp[0]: its cmd is not a string", "verify.sh:2: a -D of the runtime object allow_reopen",
+                    "force.h: a #define of allow_reopen"):
+            self.assertTrue(any(msg in l for l in got), (msg, got))
+
+    def test_state_reads_the_rule(self):
+        """Finding 10: --state counts the C-V19 lines."""
+        root = self.restrict("st", "requires allow_reopen == 0;")
+        r = self.run_script(root / "bin/cc-lint.sh", "--state", "p", cwd=root, env=self.env(root))
+        self.assertRegex(r.stdout, r"(?m)^overlay: p-acsl INCONSISTENT .*C-V19:1", r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 # Configuration requirements: who may say that a runtime value is out of scope
 
-**Status: specification, written 2026-12-26, revised three times (§9). Nothing is
-implemented.** The maintainer must answer the questions of §7.
+**Status: specification, written 2026-12-26, revised three times (§9), and
+once by the maintainer's rulings on implementation review 1. Implemented
+(`bin/cc-lint.sh`, C-V19, C-V12 for the kind, C-C17, C-C24).** The maintainer must answer the questions of §7.
 
 Read first: [`from-8-opened-triage.md`](from-8-opened-triage.md) (decision
 8 there, how facts were checked), [`step3-decisions.md`](step3-decisions.md)
@@ -270,6 +271,33 @@ that cites one:
   (a)); in format 1 and legacy the catalogue id is among the ids of the
   row's statement (§3.3 (b)). Otherwise `FAIL C-V19 … not covered by
   <id>`: a new property is a new proposal.
+- **Coverage is transitive** (maintainer ruling, implementation review 1).
+  A catalogue row whose proof rests, through its callees closure, on any
+  clause, invariant or axiom that cites a configuration row names that row
+  in its `tcb` cell and is covered by it; otherwise `FAIL C-V19`. A row
+  rests on every global annotation of the print of its run, and on the
+  contracts and bodies of the functions of its verdict rows and of every
+  function their bodies name, transitively (the whole print when a body
+  calls through a pointer). So a row cited by the assumed contract of an
+  accessor reaches every row whose function calls the accessor: one
+  accepted row cannot carry a property its statement does not list.
+
+**Where the clauses are read** (maintainer ruling, implementation review
+1). A scan of the source text cannot be made complete (a macro that is the
+first word or the whole clause, a `-D` whose value names the switch, a
+force-included header, a file under `probes/`, ghost code, an insertion).
+The authoritative reading of C-V19 is the verified print of the run,
+`<log>.print.c`, bound by the print-sha256 of the `cc-out:` line as C-V15
+rule 5 reads it: every clause, invariant, axiom, lemma, `admit` and
+`assumes` that names a runtime object, directly or through the closure of
+all logic definitions, is found there, and a banked row whose run has no
+verified print fails C-V19. A printed clause is bound to its citation by
+its owner (the function of a contract or of a body, the name of a global
+annotation), since the print drops the comments; one it cannot bind fails.
+The source scan stays as an early `WARN`. A `build` row passes only if, in
+every verified print, the object is a macro, an enumerator or a `const`
+object of arithmetic type with a constant initialiser whose address is
+never taken and which is never written.
 
 **The options.** When the register has a `runtime` row:
 
@@ -748,3 +776,9 @@ expected):
   banked run's `<log>.print.c`. Q7 decided by the maintainer: answer
   (ii); the open question became a decided entry and the text that
   depended on its default now states the rule.
+- **Maintainer ruling, implementation review 1** (2026-12-27). Coverage is
+  transitive: a catalogue row that rests, through its callees closure, on a
+  clause citing a configuration row names it and is covered by it (§3.2,
+  *The citation*). C-V19 reads the clauses and the build objects in the
+  verified print of each banked run, the source scan an early warning
+  (§3.2, *Where the clauses are read*).

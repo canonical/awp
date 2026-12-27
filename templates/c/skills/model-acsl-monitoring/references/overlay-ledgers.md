@@ -505,7 +505,7 @@ compiler*).
 | C-V15 | a call with no semantics has a row (*Trust in the compiler*): every run record of every log of the row makes `typing:implicit-function-declaration` an error and has no `-then*` word, and the log has no line "Calling undeclared function" or "is a compiler builtin"; no `annot:missing-spec` warning of the log names a function that occurs as a word in the text of the row; no `.c` or `.h` file of the overlay declares a function that no file of `source_dir` declares or defines; a function contract that cites a `stub` or `compiler` row has explicit `assigns` (with its `\from`), `exits` and `terminates` in its default behaviour, and the contract of a `__builtin_*` function cites a row of kind `compiler` only; a builtin Frama-C knows (`bin/cc-builtins.txt`) named in the verified print of each log of the row has no `missing-spec` warning in the log (Frama-C patch 0019) and a declaration in a file read under a contract that cites a `compiler` row, and no `FC_BUILTIN` attribute (any underscores) in the print, a file read or an insertion block; no key covering `annot:missing-spec` is silenced or `-once`; every record's `fc-patches` stamp is the project's patch-set digest. Read as C-V14 | WARN; FAIL with `--callees` |
 | C-V12 (kind `configuration` only) | a row of kind `configuration` is accepted (*Configuration requirements*): its id is of the grammar `[A-Za-z0-9][A-Za-z0-9_.-]*`, its `reducibility` `IRREDUCIBLE`; in depth format 1 and legacy a current `H10.<n>` of class `configuration` whose object is the id and whose sheet's `Statement` equals the `statement` cell (white space normalised); in depth format 2 only the form `I<k> (A<n>): …` with its checks (with `--model`; without it `needs --model`); no decision file (an overlay not named `PREFIX-acsl`, no `DECISIONS.md`) accepts nothing. The object of an `H10.<n>` of class `configuration` is a row of kind `configuration` when it is a row; no row of a loop-writable kind holds the `Statement` of a sheet of class `configuration`. The rest of C-V12 (`design/step3-decisions.md` §3.2) is not implemented yet | FAIL |
 | C-V18 | the run record (*The run record*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every recipe log of the row (*The logs of a row*) holds a `frama-c-run:` line and, before each, a `cc-unit:` line of the row's unit; each record is one JSON array of strings whose elements between the program and the source start with `-`, begin with the unit's row of `pp-args.tsv` as `run` passes it, and are otherwise accepted by the allow-list of `bin/cc-run-options.txt` or set by `run`; `-wp` comes with `-wp-rte`; every load and pinned force-include has its `cc-load:` line; for a unit with an insertion file an `i-overlay:` line names R as the source and the insertion file's sha256 now; for one without, the source is `<view>/<unit>` or `<source_dir>/<unit>`. A wrap log that a verdict row asks for and that is missing fails. Read independently of `--model` | FAIL for a unit with an insertion file; for one without, `no run record` is a WARN, FAIL with `--callees`; the other items FAIL whenever a record exists |
-| C-V19 | configuration requirements, with `--model` (*Configuration requirements*): the register (part R); every clause that names a `runtime` object and restricts it cites a row of kind `configuration` of that object's `evaluated` cell, in the `tcb` cell of each banked row whose text holds it, and covering that row; an `assumes` on it sits in a contract with `complete behaviors` (and gives an `INFO` line); no `-main`, no `-D` of a runtime object | FAIL; WARN `no configuration register` for a campaign without one (FAIL once a configuration row or an `H10.<n>` of class `configuration` exists); INFO for each contract with behaviours on a runtime object |
+| C-V19 | configuration requirements, with `--model` (*Configuration requirements*): the register (part R), its build objects in every verified print; the clauses read in the verified print of each banked run (`<log>.print.c`; a banked row without one fails): every clause that restricts a runtime object, directly or through the closure of the logic definitions, cites a row of kind `configuration` of that object's `evaluated` cell (bound by owner to the citations of the files read), and each banked row that rests on it, through its callees, names it in its `tcb` cell and is covered by it; an `assumes` on it sits in a contract with `complete behaviors` (and gives an `INFO` line); no `-main`, no `-D` of a runtime object or naming one, no `#define` of one; the source scan gives early `WARN` lines | FAIL; WARN `no configuration register` for a campaign without one (FAIL once a configuration row or an `H10.<n>` of class `configuration` exists), WARN for the early reading of the source; INFO for each contract with behaviours on a runtime object |
 
 ## Trust in the compiler (C-V14, C-V15)
 
@@ -867,63 +867,121 @@ Every value of a runtime object is evaluated until a person says otherwise
 - **R, the register.** The header and the cell counts; `time` `build` or
   `runtime`; `object` of a form above and unique; `set_by` not `-`. The
   line `where` names exists and holds the identifier (a field: the member
-  inside the definition of `struct <tag>`). A `build` row's line is a
-  `#define` of it, an enumerator, a `const` definition with an initialiser
-  or a `-D` of it, else `not build-time`; its `evaluated` is `-`. Each id of
+  inside the definition of `struct <tag>`). A `build` row's line is an
+  object-like `#define` of it whose replacement is a constant (numbers,
+  operators, casts to arithmetic types, other build objects), an
+  enumerator, a `const` definition with an initialiser at file scope (or
+  `static`; `const` qualifying the object, not a pointee; `=` not `==`;
+  one declaration) or a `-D` of it, else `not build-time`; its `evaluated`
+  is `-`. **In every verified print** of the campaign a `build` object is
+  absent (a macro), an enumerator never assigned, or a `const` object of
+  arithmetic or enum type defined in the unit with a constant initialiser,
+  whose address is never taken (in the code or in an annotation) and which
+  is never written; anything else fails. Each id of
   a `runtime` row's `evaluated` cell is a configuration row C-V12 accepts;
   each configuration row is named by exactly one `evaluated` cell; its
   statement says `the operator keeps <set_by> at …` and does not name the C
   identifier (unless `set_by` holds it). No register: `WARN C-V19 no
   configuration register`, FAIL once `tcb.tsv` holds a configuration row or
   `DECISIONS.md` an `H10.<n>` of class `configuration`.
-- **N, names.** A clause names an object when its text, with each
-  `predicate` and `logic` name replaced by its definition (a name declared
-  in an `axiomatic` block by the whole block) and each macro by its
-  replacement text, transitively, holds the identifier as a word; a field
-  when it holds `.<member>` or `-><member>` (an over-approximation); an
-  accessor when it holds the function's name.
-- **The clauses.** For a `runtime` object, a citation (`// tcb: <id>`) is
-  needed by (1) a clause whose first word (after the prefixes C-V10
-  removes) is `requires`, `invariant`, `global`, `type`, `axiom`, `lemma` or
-  `admit` and that names it; (2) any clause of a function contract that is
-  not on the definition of an outline key (C-V10 rule 3), whatever its
-  first word, which **names every runtime object of its function**: those
-  the function's definition names, when a file read holds it (C-V11 rule
-  2, with its macros), and the object of a register row `<function>()`. A
-  citation of such a contract may stand anywhere in the contract. An
-  `ensures` or `assigns` on the definition of an outline key is proved and
-  restricts nothing. An `assumes` that names a runtime object is no FAIL by
-  itself, but its contract holds `complete behaviors` (no names, or every
-  behaviour's name), and the line `INFO C-V19 <file>:<line>: behaviours on
-  <object>` is printed for Gate Φ.
+- **Where the clauses are read: the print of the run** (maintainer ruling,
+  implementation review 1). A source scan cannot be made complete (a macro
+  that is a clause's first word or the whole clause, a `-D` whose value
+  names the switch, a force-included header, a file under `probes/`, ghost
+  code, an insertion). So C-V19 reads the clauses in `<log>.print.c` of the
+  run of each `PROVEN` or `CONFORMS` row, verified as C-V15 rule 5 reads it
+  (the print-sha256 of the `cc-out:` line of the last record of a log
+  C-V18 accepts): what Frama-C elaborated after the preprocessing. **A
+  banked row one of whose recipe logs has no verified print fails C-V19**
+  once the register has a row (a campaign whose runs do not go through
+  `bin/cc-insert.sh run` cannot bank under a register). The source scan of
+  the files read stays, as early `WARN` lines (`(the source, before the
+  run)`), and gives the citations.
+- **The citation of a printed clause.** The print drops the comments, so a
+  clause of the print is bound to the citations (`// tcb: <id>`) of the
+  annotations of the files read (C-V10's files, `probes/` and `decisions/`
+  included, and the insertion files) **with the same owner**: the contract
+  of a function by the function's name (a source contract whose
+  declaration holds more than one declarator, or no plain name, fails:
+  `int (f)(void)` is read as `f`); an annotation in a body, an insertion
+  block, by the function; a global annotation by the name it declares (an
+  axiom also by its axiomatic block). A printed clause that restricts with
+  no source annotation of its owner (a name a macro made, a nested ghost
+  declaration) fails: its citation cannot be read. The binding is per
+  owner: one citation in a contract covers every clause of it (Gate Φ
+  check 4 reads every clause of that contract).
+- **N, names.** A clause names an object when its text, with each logic
+  name replaced by its definition (`predicate`, `logic`, `inductive`,
+  `lemma`, `axiom`, logic `type`; a name declared in an `axiomatic` block
+  by the whole block), transitively, holds the identifier as a word (in the
+  source scan each macro and each `-D` word is replaced too; in the print
+  nothing is left to replace; a `\let` is part of the clause); a field when
+  it holds `.<member>` or `-><member>` (an over-approximation); an accessor
+  when it holds the function's name.
+- **The clauses** (read on the print, first word as printed). A clause
+  restricts unless its first word is on a positive list: of a contract on
+  the definition of an outline key that the print defines, `ensures`,
+  `assigns`, `allocates`, `frees`, `exits`, `breaks`, `continues`,
+  `returns`, `terminates`, `decreases`, `complete`, `disjoint`, `check`;
+  of a statement annotation, `assert`, `check`, `loop`, `invariant` and the
+  same; of a global annotation, the definitions `predicate`, `logic`,
+  `inductive` (read through the closure) and `check`. Any other word
+  restricts (`requires`, `admit`, a `requires` of a statement contract,
+  `global`, `type`, `axiom`, `lemma`, an unknown word). Every clause of a
+  contract that is not on the definition of an outline key restricts, and
+  **names every runtime object of its function**: those its definition
+  names in the print and in the files read (with the macros), and the
+  object of a register row `<function>()`. A statement annotation that
+  restricts names every runtime object its function's body reads (an
+  `admit \false` under a branch on the switch names nothing itself). A
+  clause nested in a ghost declaration at file scope restricts. An
+  `assumes` that names a runtime object is no FAIL by itself, but its
+  contract holds `complete behaviors` (no names, or every behaviour's
+  name), and the line `INFO C-V19 <print>:<line>: behaviours on <object>`
+  is printed for Gate Φ. A restricting clause that names a runtime object
+  cites a row.
 - **The citation.** The cited row is of kind `configuration` (`not a
-  configuration row` otherwise), in the `evaluated` cell of the object the
-  clause names (and every cited row in that of an object it names), in the
-  `tcb` cell of every `PROVEN` or `CONFORMS` row whose text holds the
-  clause, and it **covers** each catalogue row whose `tcb` cell names it:
-  in depth format 2 the row's theorem is that of a `P<n>` of the `rests` of
-  its `I<k>`, in format 1 and legacy the row's id is among the catalogue
-  ids of its statement (`not covered by <id>`: a new property is a new
-  proposal).
+  configuration row` otherwise; for an annotation of a body, which binds
+  to every citation of the body, a row of another kind is not counted), in
+  the `evaluated` cell of each object the clause names (and every cited
+  row in that of an object it names).
+- **Coverage is transitive** (maintainer ruling, implementation review 1).
+  A banked row rests on the restricting clauses of the print of its run
+  that it can reach: every global annotation, and the contracts and
+  bodies of the functions of its verdict rows and of every function their
+  bodies name, transitively (the whole print when a body calls through a
+  pointer or calls a name the print does not declare, or when the row
+  names no function). Each configuration row such a clause cites is in the
+  row's `tcb` cell and **covers** it: in depth format 2 the row's theorem
+  is that of a `P<n>` of the `rests` of its `I<k>`, in format 1 and legacy
+  the row's id is among the catalogue ids of its statement (`not covered
+  by <id>`: a new property is a new proposal). The same cover holds for
+  every catalogue row whose `tcb` cell names a configuration row.
 - **The options**, when the register has a `runtime` row: no `-main` in
-  `verify.sh` or in a `cmd` of `oracles.wp` (`-main` never banks; `-lib-entry`
-  is the only entry option), and no `-D<object>` or `-D <object>` of a
-  runtime object (its identifier, member or accessor name) in `pp-args.tsv`,
-  `verify.sh` or `oracles.wp`. All three are read in every campaign (the
-  stricter reading of the specification, which reads `verify.sh` and
-  `oracles.wp` before `bin/cc-insert.sh run` only).
+  `verify.sh` or in a `cmd` of `oracles.wp` (`-main` never banks;
+  `-lib-entry` is the only entry option), no `-D` (or `--define-macro`) of
+  a runtime object, and no `-D` whose value names one, in `pp-args.tsv`,
+  `verify.sh` or `oracles.wp`; a `cmd` that is not a string fails (it
+  cannot be read). A `#define` of a runtime object's name in a file read
+  fails. All are read in every campaign (the stricter reading of the
+  specification, which reads `verify.sh` and `oracles.wp` before
+  `bin/cc-insert.sh run` only).
 
-What C-V19 reads is what C-V10 reads (*Callees*), the overlay's `probes/`
-and `decisions/` left out. **What it does not see**, and Gate Φ checks: an
-alias (`*p` where `p` points to the switch), a ghost variable that mirrors
-it, a restriction of the state the switch controls instead of the switch,
-an accessor whose definition no file read holds and that the register
-lacks, a command `verify.sh` runs indirectly, an object missing from the
-register. **Two known false positives**: a `requires` on a runtime object
-of an internal function whose callers test the switch (state the cases as
-behaviours instead), and an unrelated clause of an assumed contract of a
-function that reads a switch (move the contract to the definition, or make
-the function an outline key). The FAIL stands until then.
+**What it does not see**, and Gate Φ checks: an alias (`*p` where `p`
+points to the switch), a ghost variable that mirrors it through a function
+the register lacks, a restriction of the state the switch controls instead
+of the switch, an accessor whose definition no file read holds and that
+the register lacks, a command `verify.sh` runs indirectly, an object
+missing from the register. `bin/cc-lint.sh --state` reads the rule too (the
+prints, not the early warnings), so the state counts its FAIL lines.
+**Known false positives**: a `requires` on a runtime object of an internal
+function whose callers test the switch (state the cases as behaviours
+instead); an unrelated clause of an assumed contract of a function that
+reads a switch (move the contract to the definition, or make the function
+an outline key); a statement `requires`, or any restricting statement
+annotation, in a body that reads a switch; a cast in a body (`(int)(x)`)
+read as a call through a pointer, which widens the reach to the whole
+print. The FAIL stands until then.
 
 **The pending form.** When a row cannot be proved for some value, step 3
 keeps the honest contract, the verdict row `RESIDUE(B)` with `waits:
@@ -936,15 +994,16 @@ an undecided `H10.<n>`).
 
 **Gate Φ** (the fidelity auditor, on `<log>.print.c` of the banked run)
 checks: (1) each `INFO C-V19` contract that transcribes a property: every
-behaviour carries it, or the `assumes` of those that carry it cites a
-configuration row (for a helper that transcribes nothing, its callers'
+behaviour carries it, or the contract that holds the `assumes` of those
+that carry it cites a configuration row (for a helper that transcribes nothing, its callers'
 contracts); (2) no configuration object the code reads on the path of a
 transcribed property is missing from the register, and none registered
 `build` is set at run time; (3) no alias, ghost mirror, restriction of the
 controlled state or unregistered accessor stands for a restriction; (4)
 the binding of a configuration row says no more than its `A<n>` line or
 its sheet's statement, and each citing clause is no stronger than its
-values; (5) format 1 and legacy: a clause citing an accepted configuration
+values (for a citation in a contract, every clause of that contract, which
+the citation covers); (5) format 1 and legacy: a clause citing an accepted configuration
 row is not a hypothesis added to the model contract, every other is
 checked as before. `phi-canary.py` seeds each case (`one-behaviour`,
 `unregistered-switch`, `runtime-as-build`, `aliased-switch`,

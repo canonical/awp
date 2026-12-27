@@ -71,7 +71,17 @@ under that version.
   `assumes` on a switch needs `complete behaviors` and prints `INFO C-V19
   … behaviours on <object>`; no `-main` and no `-D` of a runtime object. A
   campaign without a register gets `WARN C-V19 no configuration register`,
-  a FAIL once a configuration row or proposal exists. The kind
+  a FAIL once a configuration row or proposal exists. By the maintainer's
+  rulings on implementation review 1, C-V19 reads the clauses and the build
+  objects in the verified print of each banked run (`<log>.print.c`, bound
+  by its `cc-out:` digest; a banked row without one fails), binds a printed
+  clause to the citations of the files read by its owner (a function, a
+  body, a global name), decides on the printed first word with positive
+  lists of proved words, makes a restricting statement annotation name the
+  runtime objects of its body, and makes coverage transitive (a row whose
+  proof rests, through its callees, on a clause citing a configuration row
+  names it and is covered by it); the source scan is an early WARN, and
+  `--state` reads the rule. The kind
   `configuration` of `tcb.tsv` (C-V1, `tcb-check.py`), and the part of
   rule C-V12 of `design/step3-decisions.md` that it needs: in depth format
   1 and legacy a current `H10.<n>` of class `configuration` whose sheet's
