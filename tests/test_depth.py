@@ -9009,6 +9009,16 @@ class TestAllocFreshness(tt.CcScripts):
                 root = self.mk(f"pair{n}", self.QUANT[0], v)
                 r = self.lint(root)
                 self.assertC13(r, count=1, pattern=r"expected to be contradictory")
+        # The qualified `admit ensures`: part 3 reads it (and part 4 fails
+        # the admit, which cites no allocator row).
+        root = self.mk("admit-ensures", "\\result == \\null || \\valid(\\result + (0 .. n-1))")
+        p = root / "src/load.c"
+        p.write_text(p.read_text().replace("    ensures \\result == \\null ||",
+                                           "    admit ensures \\fresh(\\result, n);\n    // tcb: S1\n"
+                                           "    ensures \\result == \\null ||"))
+        r = self.lint(root)
+        self.assertTrue(any("an ensures of a contract on a prototype states a freshness fact for \\result (\\fresh)"
+                            in l and "contradictory" in l for l in self.lines(r)), r.stdout)
         # The valid under \old is not the pair; one without \result neither.
         root = self.mk("nopair", self.QUANT[0], "\\valid(g_obj)", extra="struct hdr *g_obj;\n\n")
         self.assertC13(self.lint(root), kind="WARN", count=1)

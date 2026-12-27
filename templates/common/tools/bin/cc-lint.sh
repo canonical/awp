@@ -7409,7 +7409,9 @@ class AllocTrust:
                 self.fail.append(f"tcb {self.fns[fn]}: no file read holds a contract on a prototype of {fn}")
 
     def check_part3(self, where, body):
-        ens = [t for w, t, _, _ in cv_clauses(body) if w == "ensures"]
+        # `ensures`, and the qualified `admit ensures` and `check ensures`.
+        ens = [t for w, t, _, _ in cv_clauses(body)
+               if w == "ensures" or (w in ("admit", "check") and re.match(r"(?:admit|check)\s+ensures\b", t))]
         pair = any(al_valid_result(t) for t in ens)
         for t in ens:
             if "\\result" not in t:
