@@ -7140,10 +7140,20 @@ AL_QUALS = frozenset("const volatile restrict __restrict __restrict__ extern sta
 AL_NOTNAME = frozenset(CV_ATTR) | frozenset("__typeof__ __typeof typeof __asm__ __asm asm _Alignas alignas "
                                             "__extension__ _Atomic".split())
 # The logic symbols Frama-C prints (-unicode, its default) and their ASCII
-# spelling: the print is read in the spelling of the source.
-AL_UNICODE = {"\u2261": "==", "\u2262": "!=", "\u2260": "!=", "\u21d2": "==>", "\u21d4": "<==>", "\u2228": "||",
-              "\u2227": "&&", "\u00ac": "!", "\u2264": "<=", "\u2265": ">=", "\u2200": "\\forall ",
-              "\u2203": "\\exists ", "\u2124": "integer", "\u211d": "real", "\U0001d539": "boolean", "\u2295": "^^"}
+# spelling: the print is read in the spelling of the source. The table is
+# the whole of what the printer of Frama-C 32.1 emits: every `Unicode.pp_*`
+# that kernel_services/ast_printing/cil_printer.ml and logic_print.ml call
+# (pp_le, pp_ge, pp_eq, pp_neq, pp_and, pp_or, pp_xor, pp_implies, pp_iff,
+# pp_not, pp_in_acsl, pp_forall, pp_exists, pp_boolean, pp_integer,
+# pp_real, pp_pi), with the code points of libraries/utils/utf8_logic.ml
+# and the ASCII of libraries/utils/unicode.ml. A word is padded with
+# spaces, so that it never joins a neighbour. Any other character left in
+# an annotation of a print fails C-V13 in an overlay with an allocator row
+# or a freshness fact (read_print).
+AL_UNICODE = {"\u2264": "<=", "\u2265": ">=", "\u2261": "==", "\u2262": "!=", "\u2227": "&&", "\u2228": "||",
+              "\u22bb": "^^", "\u21d2": "==>", "\u21d4": "<==>", "\u00ac": "!", "\u2208": " \\in ",
+              "\u2200": " \\forall ", "\u2203": " \\exists ", "\U0001d539": " boolean ", "\u2124": " integer ",
+              "\u211d": " real ", "\u03c0": " \\pi "}
 # The property of a check in the WP report: the spelling of Frama-C 32.1,
 # `<function>_check_<label>` (measured); SDK test 15 pins the one of 34.0,
 # and the change that lifts the reserve of the kind (C-V12) sets it here.
@@ -7324,23 +7334,125 @@ def al_params(text):
     return out
 
 
+AL_TOKEN = re.compile(r"\s*(?:(?P<num>0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*(?![\w.])|(?P<id>[A-Za-z_]\w*)"
+                      r"|(?P<op><<|>>|[-+*/%?:()]))")
+
+
+def al_expr(text):
+    """The normal form of an expression of the size of an allocator row or of
+    a bound of its contract, read with the precedence of C: `?:`, then
+    `<<` `>>`, then `+` `-`, then `*` `/` `%`, then unary `-` `+`, over
+    parenthesised expressions, `sizeof(T)` (T words and `*`), identifiers and
+    integer constants; None when the text is not such an expression (the
+    caller fails). The normal form is a tree: the parentheses, the white
+    space, a unary `+` and the suffix of a constant are dropped, a constant
+    is its value, `sizeof(T)` is T's words without qualifiers and its `*`;
+    nothing else is rewritten (no reordering, no arithmetic)."""
+    toks, i = [], 0
+    while True:
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i == len(text):
+            break
+        m = AL_TOKEN.match(text, i)
+        if not m:
+            return None
+        if m.group("id") == "sizeof":
+            j = m.end()
+            while j < len(text) and text[j].isspace():
+                j += 1
+            e = al_group(text, j) if text[j:j + 1] == "(" else None
+            inner = text[j + 1:e - 1] if e else ""
+            if not e or not re.fullmatch(r"\s*[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*(?:\s*\*)*\s*", inner):
+                return None
+            words, stars = al_type_words(inner)
+            if not words:
+                return None
+            toks.append(("sizeof", " ".join(words) + "*" * stars))
+            i = e
+            continue
+        if m.group("num"):
+            toks.append(("int", int(m.group("num"), 0)))
+        elif m.group("id"):
+            toks.append(("id", m.group("id")))
+        else:
+            toks.append(("op", m.group("op")))
+        i = m.end()
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else ("end", None)
+
+    def take(*ops):
+        t = peek()
+        if t[0] == "op" and t[1] in ops:
+            pos[0] += 1
+            return t[1]
+        return None
+
+    def cond():
+        c = binary(0)
+        if c is None or not take("?"):
+            return c
+        a = cond()
+        if a is None or not take(":"):
+            return None
+        b = cond()
+        return None if b is None else ("?:", c, a, b)
+
+    levels = (("<<", ">>"), ("+", "-"), ("*", "/", "%"))
+
+    def binary(n):
+        if n == len(levels):
+            return unary()
+        left = binary(n + 1)
+        while left is not None:
+            op = take(*levels[n])
+            if not op:
+                break
+            right = binary(n + 1)
+            left = None if right is None else (op, left, right)
+        return left
+
+    def unary():
+        op = take("-", "+")
+        if op:
+            x = unary()
+            return None if x is None else (x if op == "+" else ("neg", x))
+        t = peek()
+        if t[0] in ("int", "id", "sizeof"):
+            pos[0] += 1
+            return t
+        if take("("):
+            x = cond()
+            return x if x is not None and take(")") else None
+        return None
+
+    tree = cond()
+    return tree if tree is not None and pos[0] == len(toks) else None
+
+
 def al_cells(size, pointee):
-    """The cell count of a size expression in cells of the type `pointee`:
-    `<cells> * sizeof(<pointee>)`, `sizeof(<pointee>) * <cells>` or
-    `sizeof(<pointee>)` (one cell), white space removed; None otherwise."""
-    s, p = al_nospace(size), al_nospace(pointee)
-    m = re.fullmatch(r"sizeof\((.+)\)", s)
-    if m and al_group(s, 6) == len(s) and m.group(1) == p:
-        return "1"
-    m = re.fullmatch(r"(.+)\*sizeof\((.+)\)", s)
-    if m and al_strip(m.group(2)) == p and al_group(s, m.start(2) - 1) == len(s):
-        return al_strip(m.group(1))
-    m = re.match(r"sizeof\(", s)
-    if m:
-        e = al_group(s, 6)
-        if e is not None and s[e:e + 1] == "*" and al_strip(s[7:e - 1]) == p:
-            return al_strip(s[e + 1:])
+    """The cell count, in cells of the type `pointee`, of the size expression
+    of a row (al_expr trees): `sizeof(<pointee>)` is one cell,
+    `<cells> * sizeof(<pointee>)` and `sizeof(<pointee>) * <cells>` are
+    <cells>, the product at the top of the expression; None otherwise."""
+    e, p = al_expr(size), ("sizeof", pointee)
+    if e is None:
+        return None
+    if e == p:
+        return ("int", 1)
+    if e[0] == "*" and e[2] == p:
+        return e[1]
+    if e[0] == "*" and e[1] == p:
+        return e[2]
     return None
+
+
+def al_less_one(bound):
+    """X of a range bound `X - 1` (al_expr trees), or None."""
+    e = al_expr(bound)
+    return e[1] if e is not None and e[0] == "-" and e[2] == ("int", 1) else None
 
 
 def al_merge_assigns(cl):
@@ -7468,10 +7580,22 @@ class AllocTrust:
         self.pr_all = {}        # (function, k, i) -> where: an admit fresh_AL<k>_<i> of a print
         self.pr_ok = {}         # (function, k, i) -> where: its window passed
         self.pr_defs = set()    # the functions a print defines
+        self.undecided = False  # a recipe log of a banked row has no verified print
 
     def bad(self, msg):
         """A finding of parts 2 to 5: FAIL in a print, WARN in the source."""
         if self.printing:
+            self.fail.append(msg)
+        else:
+            self.warn.append(self.EARLY + msg)
+
+    def strict(self, msg):
+        """A finding of the source text that a verified print may decide (a
+        contradictory pair of part 3, an admit of part 4 that states a
+        freshness fact): FAIL in a print, and in the source when a recipe log
+        of a banked row has no verified print (self.undecided: the source
+        text is then the only reading of that run); else WARN, early."""
+        if self.printing or self.undecided:
             self.fail.append(msg)
         else:
             self.warn.append(self.EARLY + msg)
@@ -7498,7 +7622,12 @@ class AllocTrust:
                 self.fail.append(f"tcb {i}: the statement is not the fixed form of an allocator row "
                                  "(design/wp-allocation-freshness.md §3.2; obligation-kinds.md, *A fresh allocation*)")
                 continue
-            if m.group("zsize") is not None and al_nospace(m.group("zsize")) != al_nospace(m.group("size")):
+            if al_expr(m.group("size")) is None:
+                self.fail.append(f"tcb {i}: the size expression {m.group('size')} is not one the rule reads (an "
+                                 "expression of C over +, -, *, /, %, <<, >>, ?:, parentheses, sizeof(T), names and "
+                                 "integer constants)")
+                continue
+            if m.group("zsize") is not None and al_expr(m.group("zsize")) != al_expr(m.group("size")):
                 self.fail.append(f"tcb {i}: the zero-size form names {m.group('zsize')}, not the size expression "
                                  f"{m.group('size')}")
             params = [p.strip() for p in m.group("params").split(",")] if m.group("params").strip() else []
@@ -7542,6 +7671,7 @@ class AllocTrust:
         of contracts read on a prototype of it}."""
         keys = self.cv.keys or set()
         seen = {fn: 0 for fn in self.fns}
+        defined = {name for _, f in files for name, _, _, _ in al_functions(f)}
         for where, body, cl, name, head, ptext, end, seg in self.contracts(files):
             if name in self.fns:
                 if end == "{":
@@ -7562,12 +7692,15 @@ class AllocTrust:
                                  f"as a contract on a prototype of {self.rowfn.get(cited[0], ('its function',))[0]}"
                                  + (f" (the declaration names {name})" if name else
                                     " (the declaration cannot be read)"))
-            if end == "{" and name is not None and name in keys:
-                continue  # the contract of an outline key: its body is proved against it
-            self.check_part3(where, cl)
+            if name is not None and name in keys and (end == "{" or name in defined):
+                # The contract of an outline key, on its definition or on a
+                # declaration of a key the same files define (Frama-C
+                # merges the two): its body is proved against it.
+                continue
+            self.check_part3(where, cl, name)
         return seen
 
-    def check_part3(self, where, cl):
+    def check_part3(self, where, cl, name):
         # `ensures`, and the qualified `admit ensures` and `check ensures`.
         ens = [t for w, t, _, _ in cl
                if w == "ensures" or (w in ("admit", "check") and re.match(r"(?:admit|check)\s+ensures\b", t))]
@@ -7578,12 +7711,13 @@ class AllocTrust:
             what = al_freshness(t)
             if what is None:
                 continue
-            msg = (f"{where}: an ensures of a contract that is not on the definition of an outline key states a "
-                   f"freshness fact for \\result ({what}): {al_ws(t)[:80]}")
+            of = f"of {name}" if name else "on a declaration that cannot be read"
+            msg = (f"{where}: an ensures of the contract {of}, which is not the contract of an outline key the "
+                   f"files read define, states a freshness fact for \\result ({what}): {al_ws(t)[:80]}")
             if pair:
                 msg += ("; with a \\valid of \\result in the same contract the two are expected to be "
                         "contradictory (§1.3)")
-                (self.fail.append if self.printing else self.bad)(msg)
+                self.strict(msg)
             else:
                 msg += "; an allocation is trusted through an allocator row and an instance at the call site"
                 if self.printing and self.callees:
@@ -7618,10 +7752,10 @@ class AllocTrust:
                 # The citation is read in the source only: FAIL here.
                 self.fail.append(f"{where}: the clause `{t[:60]}` of the contract of {name} cites "
                                  + (", ".join(ids) if ids else "no row") + f", not {i} alone")
-            if self.printing:
-                # Frama-C prints a formal of an ensures as \old(p).
-                for p in params:
-                    t = re.sub(r"\\old\s*\(\s*%s\s*\)" % re.escape(p), p, t)
+            # Frama-C prints a formal of an ensures as \old(p); a formal
+            # in a postcondition is its value at the call, so \old(p) is p.
+            for p in params:
+                t = re.sub(r"\\old\s*\(\s*%s\s*\)" % re.escape(p), p, t)
             form = self.clause_form(w, t, params, size, zeroed, voidp, pointee)
             if form is None:
                 bad(f"{where}: the clause `{t[:80]}` is not one an allocator's contract may hold "
@@ -7643,8 +7777,11 @@ class AllocTrust:
     def clause_form(w, t, params, size, zeroed, voidp, pointee):
         """The form of §3.2 a clause of an allocator's contract has, or None.
         A typed clause counts exactly the cells of the row's size in the
-        pointed type (al_cells); the `char` view counts its bytes."""
-        sz = al_strip(al_nospace(size))
+        pointed type (al_cells); the `char` view counts its bytes. The size,
+        the cell count and each bound are read by al_expr (the precedence of
+        C) and compared as its trees; a text al_expr does not read is no
+        form."""
+        sz = al_expr(size)
         if w == "assigns":
             if re.fullmatch(r"assigns \\nothing", t):
                 return "assigns"
@@ -7659,20 +7796,21 @@ class AllocTrust:
             return "exits" if re.fullmatch(r"exits \\false", t) else None
         if w == "terminates":
             return "terminates" if re.fullmatch(r"terminates \\true", t) else None
-        if w != "ensures":
+        if w != "ensures" or sz is None:
             return None
-        c = al_nospace(t)
         cells = None if voidp else al_cells(size, pointee)
-        g = r"\\result==\\null\|\|"
-        m = re.fullmatch(r"ensures" + g + r"\\valid\(\\result\+\(0\.\.(.+)-1\)\)", c)
-        if m and cells is not None and al_strip(m.group(1)) == cells:
+        g = r"\s*\\result\s*==\s*\\null\s*\|\|\s*"
+        m = re.fullmatch(r"ensures" + g + r"\\valid\s*\(\s*\\result\s*\+\s*\(\s*0\s*\.\.(.+)\)\s*\)", t)
+        if m and cells is not None and al_less_one(m.group(1)) == cells:
             return "valid"
-        m = re.fullmatch(r"ensures" + g + r"\\valid\(\(char\*\)\\result\+\(0\.\.(.+)-1\)\)", c)
-        if m and voidp and al_strip(m.group(1)) == sz:
+        m = re.fullmatch(r"ensures" + g + r"\\valid\s*\(\s*\(\s*char\s*\*\s*\)\s*\\result\s*\+\s*\(\s*0\s*\.\.(.+)\)"
+                         r"\s*\)", t)
+        if m and voidp and al_less_one(m.group(1)) == sz:
             return "valid"
-        m = re.fullmatch(r"ensures(?:" + g + r")?(\(?)\\forallinteger([A-Za-z_]\w*);0<=\2<(.+?)==>(.+)==0(\)?)", c)
+        m = re.fullmatch(r"ensures(?:" + g + r")?\s*(\(?)\s*\\forall\s+integer\s+([A-Za-z_]\w*)\s*;\s*0\s*<=\s*\2\s*<"
+                         r"(.+?)==>(.+)==\s*0\s*(\)?)", t)
         if m and zeroed and bool(m.group(1)) == bool(m.group(5)):
-            v, n, cell = m.group(2), al_strip(m.group(3)), m.group(4)
+            v, n, cell = m.group(2), al_expr(m.group(3)), al_nospace(m.group(4))
             if cell in (f"((char*)\\result)[{v}]", f"*((char*)\\result+{v})") and n == sz:
                 return "zeroed"
             if cell in (f"\\result[{v}]", f"*(\\result+{v})") and cells is not None and n == cells:
@@ -7753,7 +7891,7 @@ class AllocTrust:
             for t, ids in self.admits(body):
                 self.source_admit(where, fn, t, ids)
                 if any(self.kind.get(x) == "allocator" for x in ids) or al_freshness(t):
-                    self.bad(f"{where}: an inserted admit that states a freshness fact or cites an allocator "
+                    self.strict(f"{where}: an inserted admit that states a freshness fact or cites an allocator "
                              "row, and no verified <log>.ins.c of a banked row holds its function: the window "
                              f"cannot be read: {t[:60]}")
         done = set()
@@ -7781,7 +7919,7 @@ class AllocTrust:
                             self.source_admit(where, name, t2, ids2)
                         what = al_freshness(t2)
                         if what or AL_LABEL.match(t2) or any(self.kind.get(x) == "allocator" for x in ids2):
-                            self.bad(f"{where}: an admit nested in a ghost annotation of {name} "
+                            self.strict(f"{where}: an admit nested in a ghost annotation of {name} "
                                      + (f"states a freshness fact ({what})" if what else "is labelled or cited as "
                                         "an instance")
                                      + f": an instance is a plain annotation in a window of §3.3: {t2[:60]}")
@@ -7801,7 +7939,9 @@ class AllocTrust:
                     what = al_freshness(t)
                     named = [x for o, x in calls if o < a and x and x in cv_words(t)]
                     if what or named:
-                        self.bad(
+                        # In the source text the finding rests on the
+                        # citation, which only the source holds: FAIL.
+                        (self.bad if self.printing else self.fail.append)(
                             f"{where}: an admit in {name} that "
                             + (f"states a freshness fact ({what})" if what else
                                f"names {named[0]}, the result of a call to an allocator before it")
@@ -7833,7 +7973,7 @@ class AllocTrust:
                         self.fail.append(f"{where}: an admit that cites an allocator row or is labelled as an "
                                          f"instance, outside a function body: it is in no window: {t[:60]}")
                     elif al_freshness(t):
-                        self.bad(f"{where}: an admit outside a function body states a freshness fact "
+                        self.strict(f"{where}: an admit outside a function body states a freshness fact "
                                  f"({al_freshness(t)}) and is not an instance: {t[:60]}")
 
     def run_start(self, f, ann, n):
@@ -8037,6 +8177,7 @@ class AllocTrust:
                 done.add(log)
                 pr = cv.prints.get(log)
                 if pr is None:
+                    self.undecided = True
                     msg = f"catalogue {r['id']}: {log}: no verified print of the run ("
                     tail = "): parts 2 to 5 read what Frama-C elaborated, in <log>.print.c"
                     if cv18_records(read(log)) or self.alloc:
@@ -8060,13 +8201,31 @@ class AllocTrust:
         return bool(Campaign(self.d[:-5]).toe())
 
     def read_print(self, pr):
+        """The print, its logic symbols in ASCII (AL_UNICODE). A character
+        the table does not map, left in an annotation, fails in an overlay
+        that has an allocator row or a freshness fact (in an annotation of
+        the source text or of the print): the rule reads such an overlay's
+        annotations for a decision. In any other overlay C-V13 decides
+        nothing and the character is not a finding."""
         f = CvFile(pr, al_ascii(read(pr)), "print")
-        for a, b, body in f.annots:
-            if any(ord(ch) > 127 for ch in body):
-                self.fail.append(f"{pr}:{f.line(a)}: an annotation of the print holds a character the rule does not "
-                                 "read (a logic symbol other than those of AL_UNICODE)")
-                break
+        left = [(a, body) for a, b, body in f.annots if any(ord(ch) > 127 for ch in body)]
+        if left and (self.alloc or self.fresh_fact([f])):
+            a, body = left[0]
+            ch = next(ch for ch in body if ord(ch) > 127)
+            self.fail.append(f"{pr}:{f.line(a)}: an annotation of the print holds U+{ord(ch):04X}, a character the "
+                             "rule does not read (not a logic symbol of AL_UNICODE, the table of the printer of "
+                             "Frama-C)")
         return f
+
+    def fresh_fact(self, more=()):
+        """An annotation of the files read or of `more` states a freshness
+        fact (al_freshness) or names a label of an instance."""
+        for _, f in list(self.files()) + [(None, g) for g in more]:
+            for _, _, body in f.annots:
+                t = al_uncomment(body)
+                if AL_NAMES.search(t) or al_freshness(t):
+                    return True
+        return False
 
     def check_print(self, pr):
         f = self.read_print(pr)
@@ -8200,6 +8359,9 @@ class AllocTrust:
 
     def run(self):
         self.check_rows()
+        # The verified prints of the banked runs, first: a banked log that
+        # has none leaves the source text as the only reading (strict).
+        prints = self.prints()
         # The source text: the citations (FAIL), and parts 2 to 5 early (WARN).
         self.printing = False
         seen = self.check_contracts(self.files())
@@ -8211,7 +8373,7 @@ class AllocTrust:
         self.check_functions(texts, unread, self.files())
         # The prints of the banked runs: parts 2 to 5.
         self.printing = True
-        for pr in self.prints():
+        for pr in prints:
             self.check_print(pr)
         self.bind()
         inst = {}
