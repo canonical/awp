@@ -56,9 +56,20 @@ esac
 echo "== TIER 1 - the axioms of the patch and their proofs =="
 back=""; for k in "${!BACK[@]}"; do back+="$k=${BACK[$k]}"$'\n'; done
 zform=""; for k in "${!ZFORM[@]}"; do zform+="$k=${ZFORM[$k]}"$'\n'; done
-python3 - "$CW" "$PD" "$back" "$zform" <<'PY'
+# The axioms the patch adds, read as Why3 reads the patched text (zcheck-gen.py --axioms:
+# added text that is not complete `axiom <name>:` declarations, a removed line, an axiom whose
+# end is not in its hunk, are refused), and the signatures of the README and of the
+# translation table (no `agent:` signer, no PENDING-PERSON: a person checked each row).
+if ! names=$(python3 "$PD/zcheck-gen.py" --patch "$PD/cbits.mlw.patch" --axioms 2>&1); then
+    printf 'FAIL: cbits.mlw.patch: %s\n' "$names"; echo "TIER 1 FAILED: the axioms of the patch cannot be read."; exit 1
+fi
+if ! sig=$(python3 "$PD/zcheck-gen.py" --readme "$PD/README.md" --table "$PD/z-translation.tsv" --signatures 2>&1); then
+    printf '%s\n' "$sig" | sed 's/^zcheck-gen: /FAIL: /'; echo "TIER 1 FAILED: a row is not signed by a person."; exit 1
+fi
+echo "  signatures of the README and z-translation.tsv: OK"
+python3 - "$CW" "$PD" "$back" "$zform" "$names" <<'PY'
 import os, re, sys
-cw, pd, back_s, zform_s = sys.argv[1:5]
+cw, pd, back_s, zform_s, names_s = sys.argv[1:6]
 def table(s):
     return dict(line.split("=", 1) for line in s.split("\n") if line)
 back, zform = table(back_s), table(zform_s)
@@ -112,7 +123,7 @@ real = read(os.path.join(pd, "Cbits.v.realization"), "the realisation")
 if None in (patch, zbits, cbits, real):
     sys.exit(1)
 
-axioms = re.findall(r"^\+\s+axiom\s+([A-Za-z_][A-Za-z0-9_']*)\s*:", patch, re.M)
+axioms = names_s.split()
 if not axioms:
     fail("cbits.mlw.patch adds no axiom")
 for a in sorted(set(axioms)):
@@ -132,13 +143,25 @@ rl = strip_comments(real)
 if zb is None or cb is None or rl is None:
     fail("Zbits.v, Cbits.v or Cbits.v.realization has an unbalanced comment")
     sys.exit(1)
-# Zbits.v of 34.0 declares three Parameters (lsl_undef, lsr_undef, zbit_test_undef: the
-# values of undefined shifts, inhabited types); they assume no fact and are allowed here.
-bad = re.findall(r"\b(Admitted|admit|Axiom|Conjecture|Abort)\b", zb)
+# Zbits.v of 34.0 declares three Parameters, the values of undefined shifts, of inhabited
+# types (Zbits.v:1213, 1235, 2140); they assume no fact and are allowed, by name and type.
+# Any other Parameter, and every other way to assume a fact, is refused.
+ALLOWED_PARAMS = {"lsl_undef": "Z -> Z -> Z", "lsr_undef": "Z -> Z -> Z", "zbit_test_undef": "Z -> Z -> bool"}
+seen = []
+bad_n = 0
+for m in re.finditer(r"\bParameters?\b([^.]*)\.", zb):
+    pm = re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_']*)\s*:\s*(.*?)\s*", m.group(1), re.S)
+    if m.group(0).startswith("Parameters") or not pm or ALLOWED_PARAMS.get(pm.group(1)) != " ".join(pm.group(2).split()) \
+            or pm.group(1) in seen:
+        fail(f"Zbits.v: a Parameter other than {', '.join(ALLOWED_PARAMS)} (by name and type): {' '.join(m.group(0).split())[:80]}")
+        bad_n += 1
+    else:
+        seen.append(pm.group(1))
+bad = re.findall(r"\b(Admitted|admit|Axiom|Axioms|Conjecture|Abort|Hypothesis|Hypotheses|Variable|Variables|Context|Declare|Unset)\b", zb)
 if bad:
-    fail(f"Zbits.v holds {len(bad)} Admitted/admit/Axiom/Conjecture/Abort")
-else:
-    print("  Zbits.v admit-free: OK")
+    fail(f"Zbits.v holds {', '.join(sorted(set(bad)))}")
+elif not bad_n:
+    print(f"  Zbits.v admit-free ({len(seen)} allowed Parameters): OK")
 
 IDS = r"[A-Za-z_][A-Za-z0-9_']*"
 SHAPE = re.compile(

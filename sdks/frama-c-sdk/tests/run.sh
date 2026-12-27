@@ -58,6 +58,8 @@ for a in land_lor_partition land_lor_partition_u64; do      # the axioms of the 
     [ -f "$P/cases/zcheck/gen/Check_$a.v" ] || python3 "$ZC/zcheck-gen.py" --check-file "$a" > "$P/cases/zcheck/gen/Check_$a.v"
 done
 sed 's/^Qed\.$/Admitted./' "$ZC/land_lor_partition_Z.v" > "$P/cases/zcheck/gen/admitted_Z.v"
+# The signatures (README, Admission): no row signed `agent:` or PENDING-PERSON ships.
+ZSIG=$(python3 "$ZC/zcheck-gen.py" --signatures 2>&1) && ZSIG=
 # The scripts of the cc driver that the ppov-* checks run (one source).
 TB=$HERE/../../../templates
 mkdir -p "$P/cases/ppov/bin"
@@ -744,21 +746,29 @@ ZROWS
     ls gen/*.refused 2>/dev/null && ok=1
     [ "$ok" = 0 ] && echo SHIPPED-ALL-PASS
     ./zcheck-run.sh assume land_lor_partition gen/admitted_Z.v; echo "ADMITTED-EXIT=$?"
-    tail -n +2 cases.tsv | while IFS=$(printf "\t") read -r f a c e st; do
+    tail -n +2 cases.tsv | while IFS=$(printf "\t") read -r f a c e st why; do
         flag=; [ "$st" = coqchk ] && flag=--coqchk-only
         if [ "$c" = statement ]; then r=$(./zcheck-run.sh $flag statement "$a" "$f" "gen/Check_$a.v")
         else r=$(./zcheck-run.sh $flag assume "$a" "$f"); fi
         top=Assume; [ "$c" = statement ] && top=Check
-        case "$e:$st" in
-            pass:-) want="PASS $c $a" ;;
-            fail:coqchk) want="FAIL $c $a: coqchk: " ;;
-            *) want="FAIL $c $a: coqc ${top}_$a.v: " ;;
+        # The layer that refuses: the exit status, standard error, standard output, the summary.
+        case "$why" in
+            exit) w="exit " ;; stderr) w="standard error not empty" ;;
+            stdout) w="standard output is not exactly" ;; summary) w="the summary is not the expected one" ;; *) w="?" ;;
+        esac
+        case "$e:$st:$why" in
+            pass:-:-) want="PASS $c $a" ;;
+            fail:coqchk:*) want="FAIL $c $a: coqchk: $w" ;;
+            fail:top:*) want="FAIL $c $a: coqc ${top}_$a.v: $w" ;;
+            *) want="a malformed row of cases.tsv" ;;
         esac
         case "$r" in "$want"*) echo "CASE-OK $f $c" ;; *) echo "CASE-BAD $f $c: $r" ;; esac
     done'
 out=$(run cbits-z-proofs "$zcmd")
 nrows=$(grep -c . <<<"$ZROWS"); ncases=$(( $(wc -l < "$HERE/cases/zcheck/cases.tsv") - 1 ))
-if grep -qx SHIPPED-ALL-PASS <<<"$out" && grep -qx "ADMITTED-EXIT=1" <<<"$out" \
+if [ -n "$ZSIG" ]; then
+    fail cbits-z-proofs "rows not signed by a person: $(grep -v ' signature(s) ' <<<"$ZSIG" | sed 's/^zcheck-gen: //' | tr '\n' ';')"
+elif grep -qx SHIPPED-ALL-PASS <<<"$out" && grep -qx "ADMITTED-EXIT=1" <<<"$out" \
     && grep -q "^FAIL assume land_lor_partition: coqc Assume_land_lor_partition.v: standard output is not exactly 'Closed under the global context': Axioms:" <<<"$out" \
     && [ "$(grep -c "^CASE-OK " <<<"$out")" = "$ncases" ] && ! grep -q "^CASE-BAD" <<<"$out" \
     && [ "$(grep -c "^PASS assume " <<<"$out")" -ge "$nrows" ]; then

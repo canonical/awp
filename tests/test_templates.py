@@ -5887,7 +5887,7 @@ class TestCcIdentity(CcScripts):
     @staticmethod
     def axioms():
         patch = (TEMPLATES / "c/tools/frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch").read_text()
-        return re.findall(r"^\+\s+axiom\s+(\w+)\s*:", patch, re.M)
+        return list(patch_axioms(patch))
 
     def project(self, stamp=True, lemma=True, digest=None, cbits=None, version="34.0 (Selenium)"):
         proj = self.tmp / "proj"
@@ -6028,6 +6028,15 @@ class TestCcIdentity(CcScripts):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertNotIn("another patch set", r.stderr)
         self.assertIn("absent from", r.stderr)
+        # A project patch that hides a declaration the old line reader missed (an axiom
+        # whose name is on the next line): refused, though the share declares every name.
+        proj, listing, fbin = self.project()
+        pp = proj / "frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch"
+        pp.write_text(pp.read_text().replace("+  axiom lor_ge_l:", "+  axiom\n+  lor_ge_l:", 1))
+        (self.tmp / "share/wp/why3/frama_c_wp/cbits.mlw").write_text("".join(f"  axiom {n}: true\n" for n in names))
+        r = self.gate(proj, fbin)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.strip().endswith("+DIRTY"), r.stdout)
 
     def test_T18_stamp_is_written_and_copied(self):
         fetch = (TEMPLATES / "c/tools/bin/fetch-sources.sh").read_text()
@@ -6061,20 +6070,40 @@ def gate_tables(gate_text):
 
 
 def patch_axioms(patch_text):
-    """axiom -> its text in the patch, whitespace normalised (the `axiom statement` cell)."""
-    out, lines, i = {}, patch_text.split("\n"), 0
+    """axiom -> its text in the patch, whitespace normalised (the `axiom statement` cell),
+    read as Why3 reads it by zcheck-gen.py (an ambiguous extent is refused: gen.Refused)."""
+    return load_zcheck_gen().patch_axioms("cbits.mlw.patch", patch_text)
+
+
+SIGNER = "A. Person 2026-12-27"
+
+
+def sign(pd):
+    """The maintainer's signature on every PENDING-PERSON cell of a copy of the patch directory."""
+    for rel in ("README.md", "z-translation.tsv"):
+        p = Path(pd) / rel
+        p.write_text(p.read_text().replace("PENDING-PERSON", SIGNER))
+
+
+def recount(patch_text):
+    """The hunk headers of a patch that only adds lines, recounted after an edit."""
+    out, lines = [], patch_text.split("\n")
+    i = 0
     while i < len(lines):
-        m = re.match(r"\+\s+axiom\s+(\w+)\s*:(.*)", lines[i])
-        if m:
-            text, i = [m.group(2)], i + 1
-            while i < len(lines) and lines[i].startswith("+") and lines[i][1:].strip() \
-                    and not re.match(r"\s*(axiom|lemma|goal|\(\*)", lines[i][1:]):
-                text.append(lines[i][1:])
-                i += 1
-            out[m.group(1)] = " ".join(" ".join(text).split())
+        m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)", lines[i])
+        if not m:
+            out.append(lines[i])
+            i += 1
             continue
-        i += 1
-    return out
+        j, old, new = i + 1, 0, 0
+        while j < len(lines) and not lines[j].startswith("@@") and lines[j] != "":
+            old += lines[j][0] in " -"
+            new += lines[j][0] in " +"
+            j += 1
+        out.append(f"@@ -{m.group(1)},{old} +{m.group(2)},{new} @@{m.group(3)}")
+        out += lines[i + 1:j]
+        i = j
+    return "\n".join(out)
 
 
 def cbits_readme_findings(pd, gen):
@@ -6118,8 +6147,8 @@ def cbits_readme_findings(pd, gen):
             else:
                 if stmt != r[3]:
                     f.append(f"{a}: the proof statement cell is not the generated statement {stmt!r}")
-        elif not re.fullmatch(r"\S+( \S+)* \d{4}-\d{2}-\d{2}", r[4]):
-            f.append(f"{a}: compared is neither mechanical nor `<person> <date>`: {r[4]!r}")
+        elif gen.signer_refusal(r[4]):
+            f.append(f"{a}: compared is neither mechanical nor a person's signature: {gen.signer_refusal(r[4])}")
     for a in by:
         if a not in axioms:
             f.append(f"{a}: a row of the axiom table names no axiom of the patch")
@@ -6128,6 +6157,8 @@ def cbits_readme_findings(pd, gen):
     for r in tsv:
         if len(r) != 6 or not r[5].strip():
             f.append(f"z-translation.tsv: the row {r[0]!r} has no reviewed signature")
+        elif gen.signer_refusal(r[5]):
+            f.append(f"z-translation.tsv: the row {r[0]!r}: {gen.signer_refusal(r[5])}")
     lines = readme.split("\n")
     try:
         i = lines.index("| Why3 | Z | Defined at | Reviewed |") + 2
@@ -6153,6 +6184,7 @@ class TestCbitsMaskPartition(CcScripts):
         self.gen = load_zcheck_gen()
         self.pd = self.tmp / "patch"
         shutil.copytree(CBITS_DIR, self.pd)
+        sign(self.pd)
         self.cw = self.tmp / "coqwp"
         self.cw.mkdir()
         shutil.copy2(REPO / "tests/fixtures/coqwp-gate/coqwp/Zbits.v", self.cw)
@@ -6170,7 +6202,8 @@ class TestCbitsMaskPartition(CcScripts):
         p = self.pd / rel
         text = p.read_text()
         self.assertIn(old, text, rel)
-        p.write_text(text.replace(old, new, 1))
+        text = text.replace(old, new, 1)
+        p.write_text(recount(text) if rel == "cbits.mlw.patch" else text)
         if rel == "Cbits.v.realization":
             self.merge()
 
@@ -6216,7 +6249,7 @@ class TestCbitsMaskPartition(CcScripts):
         self.assert_refused("axiom lor_extra has 0 entries")
 
     def test_gate_entry_without_axiom(self):
-        self.edit("cbits.mlw.patch", "+  axiom land_lor_partition_u32:", "+  (* removed *) lemma land_lor_partition_u32:")
+        self.edit("cbits.mlw.patch", "+  axiom land_lor_partition_u32:", "+  axiom land_lor_partition_w32:")
         self.assert_refused("the entry land_lor_partition_u32 names no axiom")
 
     def test_gate_zform_file_missing_or_admitted(self):
@@ -6283,14 +6316,140 @@ class TestCbitsMaskPartition(CcScripts):
     def test_gate_zbits_admitted_or_theorem_absent(self):
         z = self.cw / "Zbits.v"
         z.write_text(z.read_text() + "Lemma other : False.\nAdmitted.\n")
-        self.assert_refused("Zbits.v holds 1 Admitted")
+        self.assert_refused("Zbits.v holds Admitted")
         shutil.copy2(REPO / "tests/fixtures/coqwp-gate/coqwp/Zbits.v", self.cw)
         z.write_text(z.read_text().replace("Theorem uint_lor_inf", "(* Theorem uint_lor_inf *) Theorem other"))
         self.assert_refused("lor_ge_l: the backing theorem Zbits.uint_lor_inf is absent")
 
+    def test_gate_zbits_parameters(self):
+        # The three Parameters of Zbits.v of 34.0, by name and type, are allowed (the fixture
+        # has them); any other Parameter, another type, or any other way to assume is refused.
+        r = self.gate()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("Zbits.v admit-free (3 allowed Parameters): OK", r.stdout)
+        z = self.cw / "Zbits.v"
+        base = z.read_text()
+        for bad, want in (
+                ("Parameter evil: False.", "a Parameter other than"),
+                ("Parameter lsl_undef: Z -> Z -> bool.", "a Parameter other than"),
+                ("Parameters p q: Z.", "a Parameter other than"),
+                ("Axiom evil: False.", "Zbits.v holds Axiom"),
+                ("Conjecture evil: False.", "Zbits.v holds Conjecture"),
+                ("Hypothesis evil: False.", "Zbits.v holds Hypothesis"),
+                ("Variable evil: False.", "Zbits.v holds Variable"),
+                ("Declare Module M : T.", "Zbits.v holds Declare"),
+                ("Lemma other : False.\nAdmitted.", "Zbits.v holds Admitted")):
+            with self.subTest(bad=bad):
+                z.write_text(base + bad + "\n")
+                self.assert_refused(want)
+        z.write_text(base.replace("Parameter lsr_undef: Z -> Z -> Z.\n", "Parameter lsl_undef: Z -> Z -> Z.\n"))
+        self.assert_refused("a Parameter other than")
+
+    def test_gate_zform_parameter(self):
+        self.edit("land_lor_partition_Z.v", "Open Scope Z_scope.", "Open Scope Z_scope.\nParameter p : Z.")
+        self.assert_refused("land_lor_partition_Z.v holds Parameter")
+
+    # --- the axioms of the patch, read as Why3 reads them (review: declarations) ----
+    def test_gate_hidden_declarations(self):
+        # Each added a declaration the old line reader did not see.
+        line = "  axiom lor_ge_r: forall x y:int [lor x y]. 0 <= x -> 0 <= y -> y <= lor x y"
+        cases = (
+            ("+  axiom lor_ge_l:", "+axiom evil0: forall x:int. x = 0\n+  axiom lor_ge_l:", "axiom evil0 has 0 entries"),
+            ("+  axiom lor_ge_l:", "+  lemma evil1: forall x:int. x = 0\n+  axiom lor_ge_l:", "'lemma' in the added text"),
+            ("+  axiom lor_ge_l:", "+  axiom\n+    evil2: forall x:int. x = 0\n+  axiom lor_ge_l:",
+             "an `axiom` without `<name>:` on its line"),
+            ("+" + line + "\n", "+" + line + " axiom evil3: forall x:int. x = 0\n", "an `axiom` that does not start its line"),
+            ("+  axiom lor_ge_l:", "+  val evil4 (x: int) : int\n+  axiom lor_ge_l:", "'val' in the added text"),
+            ("+  axiom lor_ge_l:", "+  function evil5 int : int\n+  axiom lor_ge_l:", "'function' in the added text"),
+            ("+  axiom lor_ge_l:", "+  predicate evil6 int\n+  axiom lor_ge_l:", "'predicate' in the added text"),
+            ("+  axiom lor_ge_l:", "+  constant evil7 : int\n+  axiom lor_ge_l:", "'constant' in the added text"),
+            ("+  axiom lor_ge_l:", "+  goal evil8: false\n+  axiom lor_ge_l:", "'goal' in the added text"),
+            ("+  axiom lor_ge_l:", "+  meta \"remove_logic\" axiom lor_ge_r\n+  axiom lor_ge_l:", "in the added text"),
+            ("+  axiom lor_ge_l:", "+  use int.Int\n+  axiom lor_ge_l:", "'use' in the added text"),
+            ("+  axiom lor_ge_l:", "+  type evil9\n+  axiom lor_ge_l:", "'type' in the added text"),
+            ("+  axiom lor_ge_l:", "+  (* note *) axiom evil10: forall x:int. x = 0\n+  axiom lor_ge_l:",
+             "an `axiom` that does not start its line"),
+            ("+  axiom lor_ge_l:", "+  axiom evil11 [@attr]: forall x:int. x = 0\n+  axiom lor_ge_l:", "attribute"))
+        for old, new, want in cases:
+            with self.subTest(new=new):
+                shutil.copy2(CBITS_DIR / "cbits.mlw.patch", self.pd)
+                self.edit("cbits.mlw.patch", old, new)
+                r = self.gate()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(want, r.stdout)
+                self.assertNotIn("TIER 1 GREEN", r.stdout)
+
+    def test_gate_patch_removes_a_line_or_bad_counts(self):
+        self.edit("cbits.mlw.patch", "\n   axiom land_uint64_maskbis:", "\n-  axiom land_uint64_maskbis:")
+        self.assert_refused("the patch removes a line")
+        shutil.copy2(CBITS_DIR / "cbits.mlw.patch", self.pd)
+        p = self.pd / "cbits.mlw.patch"
+        p.write_text(p.read_text().replace("+  axiom lor_ge_l:", "+  axiom lor_extra: forall x:int. x = x\n+  axiom lor_ge_l:"))
+        self.assert_refused("cannot be read")
+
+    def test_axiom_extent(self):
+        # The text runs to the next declaration, as Why3 reads it: across a blank line;
+        # a comment or a context line inside it is refused.
+        head = "--- a\n+++ b\n"
+        ok = head + "@@ -1,2 +1,5 @@\n theory T\n+  axiom f: forall x:int. land x x = x\n+\n+    /\\ x = 0\n end\n"
+        self.assertEqual(patch_axioms(ok), {"f": "forall x:int. land x x = x /\\ x = 0"})
+        for text, want in (
+                ("@@ -1,2 +1,4 @@\n theory T\n+  axiom f: forall x:int. land x x = x\n+  (* note *) /\\ x = 0\n end\n",
+                 "a comment inside its text"),
+                ("@@ -1,3 +1,4 @@\n theory T\n+  axiom f: forall x:int. land x x = x\n     /\\ x = 0\n end\n",
+                 "a context line continues its text"),
+                ("@@ -1,1 +1,2 @@\n theory T\n+  axiom f: forall x:int. land x x = x\n",
+                 "is not in the hunk"),
+                ("@@ -1,2 +1,3 @@\n theory T\n+  axiom f: forall x:int. (* x *) land x x = x\n end\n",
+                 "a comment inside its text"),
+                ("@@ -1,2 +1,3 @@\n theory T\n+  axiom f: forall x:int. land x x = x (* open\n end\n",
+                 "a comment is not closed")):
+            with self.subTest(want=want):
+                with self.assertRaises(self.gen.Refused) as cm:
+                    self.gen.patch_axioms("p.patch", head + text)
+                self.assertIn(want, str(cm.exception))
+        # The generator reads the same extent: the statement keeps `/\ x = 0`.
+        p = self.tmp / "p.patch"
+        p.write_text(ok)
+        r = self.zgen("--patch", p, "f")
+        self.assertEqual((r.returncode, r.stdout), (0, "forall x : Z, Z.land x x = x /\\ x = 0\n"), r.stderr)
+        # `(*)` opens no comment, outside one or inside.
+        self.assertEqual(self.gen.comment_spans("a (*) b (* c (*) d *) e"), [(8, 21)])
+
+    # --- the signatures (review: no agent, no PENDING-PERSON ships) ---------
+    def test_signatures_shipped_pending(self):
+        # The shipped cells are PENDING-PERSON: the gate refuses them, naming each row.
+        shutil.rmtree(self.pd)
+        shutil.copytree(CBITS_DIR, self.pd)
+        r = self.gate()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("TIER 1 FAILED: a row is not signed by a person.", r.stdout)
+        self.assertIn("FAIL: z-translation.tsv, row land: reviewed is PENDING-PERSON", r.stdout)
+        self.assertIn("FAIL: README axiom table, row lor_ge_r: compared is PENDING-PERSON", r.stdout)
+        self.assertTrue(any("is PENDING-PERSON" in x for x in cbits_readme_findings(self.pd, self.gen)))
+
+    def test_signatures_agent_refused(self):
+        for rel, old, row in (("z-translation.tsv", SIGNER, "z-translation.tsv, row forall"),
+                              ("README.md", f"x <= lor x y` | {SIGNER} |", "README axiom table, row lor_ge_l")):
+            with self.subTest(rel=rel):
+                sign(self.pd)
+                shutil.copy2(CBITS_DIR / rel, self.pd)
+                sign(self.pd)
+                self.edit(rel, old, old.replace(SIGNER, "agent:some-model 2026-12-27"))
+                r = self.gate()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(f"FAIL: {row}", r.stdout)
+                self.assertIn("is not signed by a person", r.stdout)
+                self.assertTrue(any("is not signed by a person" in x for x in cbits_readme_findings(self.pd, self.gen)))
+        for cell, ok in ((SIGNER, True), ("agent:x 2026-12-27", False), ("PENDING-PERSON", False),
+                         ("A. Person", False), ("pending 2026-12-27", False), ("mechanical", False)):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gen.signer_refusal(cell) is None, ok)
+
     # --- §6.7: the README -------------------------------------------------
     def test_readme_tables_agree(self):
-        self.assertEqual(cbits_readme_findings(CBITS_DIR, self.gen), [])
+        # The shipped directory, once signed by a person (its PENDING-PERSON cells: below).
+        self.assertEqual(cbits_readme_findings(self.pd, self.gen), [])
         rows = {r[0]: r for r in self.gen.readme_rows(str(CBITS_DIR / "README.md"))}
         for a in ("land_lor_partition", "land_lor_partition_u32", "land_lor_partition_u64", "land_to_uint32_mask"):
             self.assertEqual((rows[a][1], rows[a][4]), ("proved over `Z`", "mechanical"))
@@ -6314,6 +6473,7 @@ class TestCbitsMaskPartition(CcScripts):
         self.assertIn("the README's translation table differs from z-translation.tsv",
                       cbits_readme_findings(self.pd, self.gen))
         shutil.copy2(CBITS_DIR / "README.md", self.pd)
+        sign(self.pd)
         tsv = self.pd / "z-translation.tsv"
         lines = tsv.read_text().split("\n")
         lines[2] = "\t".join(lines[2].split("\t")[:5] + [""])
@@ -6325,21 +6485,25 @@ class TestCbitsMaskPartition(CcScripts):
         self.edit("README.md", "| `land_le_r` | realised |", "| `land_le_r` | proved over `Z` |")
         self.assertIn("land_le_r: form 'proved over `Z`', the gate says 'realised'", cbits_readme_findings(self.pd, self.gen))
         shutil.copy2(CBITS_DIR / "README.md", self.pd)
+        sign(self.pd)
         self.edit("README.md", "0 <= y -> land x y <= y` |", "0 <= y -> land y x <= y` |")
         self.assertIn("land_le_r: the axiom statement cell is not the text of the patch",
                       cbits_readme_findings(self.pd, self.gen))
         shutil.copy2(CBITS_DIR / "README.md", self.pd)
-        self.edit("README.md", "after `rewrite Zbits.lor_commut` | agent:claude 2026-12-27 |",
+        sign(self.pd)
+        self.edit("README.md", f"after `rewrite Zbits.lor_commut` | {SIGNER} |",
                   "after `rewrite Zbits.lor_commut` |  |")
         f = cbits_readme_findings(self.pd, self.gen)
         self.assertIn("lor_ge_r: an empty cell", f)
         shutil.copy2(CBITS_DIR / "README.md", self.pd)
+        sign(self.pd)
         self.edit("README.md", "(0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |",
                   "(0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land x b) = x` | mechanical |")
         f = cbits_readme_findings(self.pd, self.gen)
         self.assertTrue(any(x.startswith("land_lor_partition_u64: the proof statement cell") for x in f), f)
         shutil.copy2(CBITS_DIR / "README.md", self.pd)
-        self.edit("README.md", "`Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y` | agent:claude 2026-12-27 |",
+        sign(self.pd)
+        self.edit("README.md", f"`Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y` | {SIGNER} |",
                   "`Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y` | mechanical |")
         self.assertIn("lor_ge_l: only a row proved over Z may be mechanical", cbits_readme_findings(self.pd, self.gen))
 
@@ -6367,6 +6531,41 @@ class TestCbitsMaskPartition(CcScripts):
             "Proof. exact AwpZ.land_lor_partition_Z.land_lor_partition_Z. Qed.\n"
             "Print Assumptions check_land_lor_partition.\n"))
 
+    def test_generator_no_capture(self):
+        # The placeholders u, v are replaced in one pass: a bound variable named u or v is
+        # never substituted again. Each statement below is the axiom's own, never another.
+        p = self.tmp / "p.patch"
+        for axiom, want in (
+                ("forall v w:int [land v w]. land v w = w", "forall v w : Z, Z.land v w = w"),
+                ("forall u v:int. land v u = v", "forall u v : Z, Z.land v u = v"),
+                ("forall u v:int. land u v = v", "forall u v : Z, Z.land u v = v"),
+                ("forall u v:int. lor v u = u", "forall u v : Z, Z.lor v u = u"),
+                ("forall v u:int. lxor u v = v", "forall v u : Z, Z.lxor u v = v"),
+                ("forall u:int. is_uint32 u -> lnot u = u", "forall u : Z, (0 <= u < 2^32) -> Z.lnot u = u"),
+                ("forall v:int. to_uint64 v = v", "forall v : Z, (v mod 2^64) = v"),
+                ("forall u v:int. land (to_uint64 v) u = u", "forall u v : Z, Z.land (v mod 2^64) u = u")):
+            with self.subTest(axiom=axiom):
+                p.write_text(f"--- a\n+++ b\n@@ -1,2 +1,3 @@\n x\n+  axiom t_ax: {axiom}\n end\n")
+                r = self.zgen("--patch", p, "t_ax")
+                self.assertEqual((r.returncode, r.stdout), (0, want + "\n"), r.stderr)
+
+    def test_generator_parentheses(self):
+        # A table form is `wrapped` only when its first `(` closes at its last character:
+        # `(u) + (v)` starts and ends with a parenthesis, yet is not one.
+        self.assertTrue(self.gen.outer_parens("(0 <= u < 2^32)"))
+        self.assertTrue(self.gen.outer_parens("((u) + (v))"))
+        for t in ("(u) + (v)", "(u) (v)", "u", "(u", "u)", "()()"):
+            with self.subTest(t=t):
+                self.assertFalse(self.gen.outer_parens(t))
+        t = self.tmp / "t.tsv"
+        rows = (CBITS_DIR / "z-translation.tsv").read_text().split("\n")
+        rows = [r.replace("\tZ.lxor u v\t", "\t(u) + (v)\t") for r in rows]
+        t.write_text("\n".join(rows))
+        p = self.tmp / "p.patch"
+        p.write_text("--- a\n+++ b\n@@ -1,2 +1,3 @@\n x\n+  axiom t_ax: forall a b:int. 2 * (lxor a b) = a\n end\n")
+        r = self.zgen("--patch", p, "--table", t, "t_ax")
+        self.assertEqual((r.returncode, r.stdout), (0, "forall a b : Z, 2 * ((a) + (b)) = a\n"), r.stderr)
+
     def test_generator_refuses(self):
         # §6.4: an axiom whose text uses Why3's mod: exit 1 naming mod.
         r = self.zgen("--patch", ZCHECK_CASES / "mod_axiom.patch", "mod_axiom")
@@ -6386,12 +6585,12 @@ class TestCbitsMaskPartition(CcScripts):
                 ("comment", "forall x:int. (* c *) x = x", "comment"),
                 ("arity", "forall x:int. lnot = x", "argument")):
             with self.subTest(name):
-                p.write_text(f"--- a\n+++ b\n@@ -1 +1,2 @@\n x\n+  axiom t_ax: {axiom}\n")
+                p.write_text(f"--- a\n+++ b\n@@ -1,2 +1,3 @@\n x\n+  axiom t_ax: {axiom}\n end\n")
                 r = self.zgen("--patch", p, "t_ax")
                 self.assertEqual(r.returncode, 1, r.stdout)
                 self.assertIn(want, r.stderr)
-        p.write_text("--- a\n+++ b\n+  axiom t_ax: forall x:int. x = x\n+  axiom t_ax: forall x:int. x = x\n")
-        self.assertIn("added 2 times", self.zgen("--patch", p, "t_ax").stderr)
+        p.write_text("--- a\n+++ b\n@@ -1 +1,3 @@\n+  axiom t_ax: forall x:int. x = x\n+  axiom t_ax: forall x:int. x = x\n end\n")
+        self.assertIn("axiom t_ax is added twice", self.zgen("--patch", p, "t_ax").stderr)
         # A table with an empty cell, or an extra placeholder, is refused whole.
         t = self.tmp / "t.tsv"
         rows = (CBITS_DIR / "z-translation.tsv").read_text().split("\n")
@@ -6409,10 +6608,17 @@ class TestCbitsMaskPartition(CcScripts):
         rows = [ln.split("\t") for ln in (ZCHECK_CASES / "cases.tsv").read_text().split("\n")[1:] if ln]
         files = {r[0] for r in rows}
         self.assertEqual(files, {p.name for p in ZCHECK_CASES.glob("*_Z.v")})
+        self.assertEqual((ZCHECK_CASES / "cases.tsv").read_text().split("\n")[0].split("\t"),
+                         ["file", "axiom", "check", "expect", "step", "reason"])
         for r in rows:
-            self.assertEqual(len(r), 5, r)
+            self.assertEqual(len(r), 6, r)
             self.assertIn(r[2], ("statement", "assume"))
-            self.assertIn((r[3], r[4]), {("fail", "top"), ("fail", "coqchk"), ("pass", "-")})
+            self.assertIn((r[3], r[4], r[5]), {("fail", "top", "exit"), ("fail", "top", "stderr"), ("fail", "top", "stdout"),
+                                               ("fail", "coqchk", "summary"), ("pass", "-", "-")})
+        # The fixtures whose refusal is the exact type of the statement (§6.4): exit 1 of coqc.
+        exact = {"extra_hyp_Z.v", "weaker_u64_Z.v", "aborted_module_Z.v", "notation_Z.v", "section_hyp_Z.v",
+                 "comment_strings_Z.v"}
+        self.assertEqual({r[0] for r in rows if r[5] == "exit"}, exact)
         self.assertTrue((ZCHECK_CASES / "zcheck-run.sh").stat().st_mode & 0o111)
 
     # --- apply.sh (§3.3) ----------------------------------------------------
@@ -6435,7 +6641,7 @@ class TestCbitsMaskPartition(CcScripts):
         full = "".join(f"  axiom {n}: true\n" for n in names)
         r, _ = self.apply_sh(full)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn(f"already applied ({len(names)} axioms)", r.stdout)
+        self.assertIn(f"already applied (declared {len(names)} of {len(names)})", r.stdout)
         older = "".join(f"  axiom {n}: true\n" for n in names if not n.startswith("land_lor_partition"))
         r, text = self.apply_sh(older)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -6445,6 +6651,12 @@ class TestCbitsMaskPartition(CcScripts):
         r, text = self.apply_sh("theory Cbits\nend\n")
         self.assertNotEqual(r.returncode, 0, r.stdout)
         self.assertNotIn("bound axioms: applied", r.stdout)
+        # A patch that adds a declaration other than an axiom: nothing is applied.
+        self.edit("cbits.mlw.patch", "+  axiom lor_ge_l:", "+  lemma evil1: forall x:int. x = 0\n+  axiom lor_ge_l:")
+        r, text = self.apply_sh(older)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("the axioms of cbits.mlw.patch cannot be read", r.stdout)
+        self.assertEqual(text, older)
 
 
 class TestCbitsZProofsCoq(CcScripts):
@@ -6498,7 +6710,9 @@ class TestCbitsZProofsCoq(CcScripts):
 
     def test_fixtures(self):
         rows = [ln.split("\t") for ln in (ZCHECK_CASES / "cases.tsv").read_text().split("\n")[1:] if ln]
-        for f, a, check, expect, step in rows:
+        layer = {"exit": "exit ", "stderr": "standard error not empty", "stdout": "standard output is not exactly",
+                 "summary": "the summary is not the expected one"}
+        for f, a, check, expect, step, why in rows:
             with self.subTest(file=f, check=check):
                 flag = ["--coqchk-only"] if step == "coqchk" else []
                 extra = [self.check_file(a)] if check == "statement" else []
@@ -6508,7 +6722,7 @@ class TestCbitsZProofsCoq(CcScripts):
                     continue
                 self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
                 top = "Check" if check == "statement" else "Assume"
-                want = f"FAIL {check} {a}: " + ("coqchk: " if step == "coqchk" else f"coqc {top}_{a}.v: ")
+                want = f"FAIL {check} {a}: " + ("coqchk: " if step == "coqchk" else f"coqc {top}_{a}.v: ") + layer[why]
                 self.assertTrue(out.stdout.startswith(want), out.stdout)
 
 
@@ -6568,6 +6782,7 @@ class TestFramacPatchApply(CcScripts):
             if f.is_file():          # not a cache directory a tool left
                 shutil.copy2(f, pd / "wp-cbits-bound-lemmas")
         (pd / "wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(self.fake_patch())
+        sign(pd / "wp-cbits-bound-lemmas")   # the shipped cells are PENDING-PERSON: below
         for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "project"]):
             subprocess.run(["git", *cmd], cwd=proj, check=True, capture_output=True,
                            env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]))
@@ -6622,6 +6837,22 @@ class TestFramacPatchApply(CcScripts):
                 t = self.tree()
                 r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
                 self.assertNotEqual(r.returncode, 0, r.stdout)
+                self.assertIn("coqwp-gate.sh --tier1 refused the patched tree", r.stdout)
+                self.assertFalse((t / ".awp-patches.sha256").exists())
+
+    def test_unsigned_rows_write_no_stamp(self):
+        # The release path refuses a row signed by an agent or PENDING-PERSON (the shipped
+        # state): fetch-sources.sh writes no stamp and the refusal names the rows.
+        d = self.proj / "frama-c-patches/wp-cbits-bound-lemmas"
+        for name, cell in (("shipped", "PENDING-PERSON"), ("agent", "agent:some-model 2026-12-27")):
+            with self.subTest(name):
+                tsv = d / "z-translation.tsv"
+                tsv.write_text((self.CBITS / "z-translation.tsv").read_text().replace("PENDING-PERSON", cell))
+                shutil.rmtree(self.proj / "framac-src.tmp", ignore_errors=True)
+                t = self.tree()
+                r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
+                self.assertNotEqual(r.returncode, 0, r.stdout)
+                self.assertIn("FAIL: z-translation.tsv, row lor: reviewed", r.stdout)
                 self.assertIn("coqwp-gate.sh --tier1 refused the patched tree", r.stdout)
                 self.assertFalse((t / ".awp-patches.sha256").exists())
 

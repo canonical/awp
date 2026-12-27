@@ -150,8 +150,9 @@ in the `framac-coq8` switch. How to load and smoke it is in
 ```sh
 frama-c -version          # 34.0 (Selenium)
 frama-c -wp-list-provers  # lists Alt-Ergo, Z3 and Coq ([wp] Prover … lines)
-grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw" \
-    && echo patched       # the wp-cbits-bound-lemmas patch is in the installed share
+c="$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"
+grep -q land_le_l "$c" && grep -q land_lor_partition_u64 "$c" \
+    && echo patched       # the wp-cbits-bound-lemmas patch, its first and last axiom, is installed
 ```
 
 All three must hold before any verdict is trusted. Record the outputs in the

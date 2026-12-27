@@ -38,17 +38,17 @@ case "${1:-apply}" in
     grep -q 'lsl_mul_pow2' "$MLW" && echo "shift-mul: PRESENT globally — WOULD strip (M1: opt-in only)" || echo "shift-mul: already lean (global); opt-in via ../lsl-mul-pow2-regression/mitigation-1-optin/"
     ;;
   apply)
-    # Every axiom the patch adds: all in the share, already applied; none, apply; some, an older
-    # cbits.mlw.patch is installed (a new axiom would never be added).
-    mapfile -t names < <(sed -nE 's/^\+[[:space:]]+axiom[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*:.*/\1/p' cbits.mlw.patch)
-    [ "${#names[@]}" -gt 0 ] || { echo "ERROR: cbits.mlw.patch adds no axiom"; exit 1; }
-    have=0
-    for n in "${names[@]}"; do
-        grep -qE "^[[:space:]]*axiom[[:space:]]+${n}[[:space:]]*:" "$MLW" && have=$((have + 1))
-    done
-    if [ "$have" -eq "${#names[@]}" ]; then echo "bound axioms: already applied (${#names[@]} axioms)";
-    elif [ "$have" -eq 0 ]; then patch -F0 "$MLW" < cbits.mlw.patch || exit 1; echo "bound axioms: applied to $MLW";
-    else echo "ERROR: $have of the ${#names[@]} axioms of cbits.mlw.patch are in $MLW: an older cbits.mlw.patch is installed: rebuild Frama-C"; exit 1; fi
+    # Every axiom the patch adds (zcheck-gen.py reads them as Why3 does, and refuses a patch
+    # that adds anything else): all declared in the share, already applied; none, apply; some,
+    # an older cbits.mlw.patch is installed (a new axiom would never be added).
+    rc=0; out=$(python3 zcheck-gen.py --patch cbits.mlw.patch --declared "$MLW") || rc=$?
+    case "$rc:$out" in
+        "0:declared "*) echo "bound axioms: already applied (${out%%$'\n'*})" ;;
+        "3:declared "*) patch -F0 "$MLW" < cbits.mlw.patch || exit 1; echo "bound axioms: applied to $MLW" ;;
+        "1:declared "*) echo "ERROR: ${out%%$'\n'*} axioms of cbits.mlw.patch are in $MLW: an older cbits.mlw.patch is installed: rebuild Frama-C"
+                        echo "missing: $(printf '%s\n' "$out" | tail -n +2 | tr '\n' ' ')"; exit 1 ;;
+        *) echo "ERROR: the axioms of cbits.mlw.patch cannot be read (zcheck-gen.py exit $rc)"; exit 1 ;;
+    esac
     strip_shift "$MLW"
     echo "Done. SHIFT axiom is OPT-IN (M1): on 34.0, -wp-library + -include shift_optin.h on shift-heavy units."
     echo "     (Cbits.v realization for the bound axioms still to merge + recompile — see README.)"

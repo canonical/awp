@@ -142,13 +142,13 @@ file the test writes) runs for every *proved over `Z`* row. Fixtures that each l
 ### Axiom table
 | axiom | form | axiom statement | proof statement | compared |
 |---|---|---|---|---|
-| `land_le_l` | realised | `forall x y:int [land x y]. 0 <= x -> land x y <= x` | `Zbits.uint_land_range: forall (x y: Z), 0 <= x -> 0 <= land x y <= x` | agent:claude 2026-12-27 |
-| `land_le_r` | realised | `forall x y:int [land x y]. 0 <= y -> land x y <= y` | `Zbits.uint_land_range: forall (x y: Z), 0 <= x -> 0 <= land x y <= x`, after `rewrite Zbits.land_commut` | agent:claude 2026-12-27 |
-| `land_lnot_zero` | realised | `forall x:int [land x (lnot x)]. (land x (lnot x)) = 0` | `Zbits.land_lnot_nilpotent: forall x: Z, land (lnot x) x = 0`, after `rewrite Zbits.land_commut` | agent:claude 2026-12-27 |
-| `land_lnot_zero_bis` | realised | `forall x:int [land (lnot x) x]. (land (lnot x) x) = 0` | `Zbits.land_lnot_nilpotent: forall x: Z, land (lnot x) x = 0` | agent:claude 2026-12-27 |
+| `land_le_l` | realised | `forall x y:int [land x y]. 0 <= x -> land x y <= x` | `Zbits.uint_land_range: forall (x y: Z), 0 <= x -> 0 <= land x y <= x` | PENDING-PERSON |
+| `land_le_r` | realised | `forall x y:int [land x y]. 0 <= y -> land x y <= y` | `Zbits.uint_land_range: forall (x y: Z), 0 <= x -> 0 <= land x y <= x`, after `rewrite Zbits.land_commut` | PENDING-PERSON |
+| `land_lnot_zero` | realised | `forall x:int [land x (lnot x)]. (land x (lnot x)) = 0` | `Zbits.land_lnot_nilpotent: forall x: Z, land (lnot x) x = 0`, after `rewrite Zbits.land_commut` | PENDING-PERSON |
+| `land_lnot_zero_bis` | realised | `forall x:int [land (lnot x) x]. (land (lnot x) x) = 0` | `Zbits.land_lnot_nilpotent: forall x: Z, land (lnot x) x = 0` | PENDING-PERSON |
 | `land_to_uint32_mask` | proved over `Z` | `forall z m:int [land (to_uint64 z) m]. is_uint32 m -> (land (to_uint64 z) m = land z m)` | `forall z m : Z, (0 <= m < 2^32) -> (Z.land (z mod 2^64) m = Z.land z m)` | mechanical |
-| `lor_ge_l` | realised | `forall x y:int [lor x y]. 0 <= x -> 0 <= y -> x <= lor x y` | `Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y` | agent:claude 2026-12-27 |
-| `lor_ge_r` | realised | `forall x y:int [lor x y]. 0 <= x -> 0 <= y -> y <= lor x y` | `Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y`, after `rewrite Zbits.lor_commut` | agent:claude 2026-12-27 |
+| `lor_ge_l` | realised | `forall x y:int [lor x y]. 0 <= x -> 0 <= y -> x <= lor x y` | `Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y` | PENDING-PERSON |
+| `lor_ge_r` | realised | `forall x y:int [lor x y]. 0 <= x -> 0 <= y -> y <= lor x y` | `Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y`, after `rewrite Zbits.lor_commut` | PENDING-PERSON |
 | `land_lor_partition` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. a + b = -1 -> lor (land a x) (land b x) = x` | `forall x a b : Z, a + b = -1 -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 | `land_lor_partition_u32` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 4294967295 -> is_uint32 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 4294967295 -> (0 <= x < 2^32) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 | `land_lor_partition_u64` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> is_uint64 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> (0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
@@ -163,14 +163,14 @@ the same. Line numbers are those of the 34.0 release archive (`plugins/wp/share/
 
 | Why3 | Z | Defined at | Reviewed |
 |---|---|---|---|
-| `forall v… :int [trigger].` | `forall … : Z,` | binder; the trigger is dropped | agent:claude 2026-12-27 |
-| `land u v` | `Z.land u v` | cbits.mlw:25-26 (abstract; the operator of Zbits) | agent:claude 2026-12-27 |
-| `lor u v` | `Z.lor u v` | cbits.mlw:31-32 (abstract; the operator of Zbits) | agent:claude 2026-12-27 |
-| `lxor u v` | `Z.lxor u v` | cbits.mlw:28-29 (abstract; the operator of Zbits) | agent:claude 2026-12-27 |
-| `lnot u` | `Z.lnot u` | cbits.mlw:23 (-x-1, which is Z.lnot) | agent:claude 2026-12-27 |
-| `is_uint32 u` | `(0 <= u < 2^32)` | cint.mlw:40 (0 <= x < max_uint32, cint.mlw:26 = 0x100000000) | agent:claude 2026-12-27 |
-| `is_uint64 u` | `(0 <= u < 2^64)` | cint.mlw:42 (0 <= x < max_uint64, cint.mlw:28 = 0x10000000000000000) | agent:claude 2026-12-27 |
-| `to_uint64 u` | `(u mod 2^64)` | cint.mlw:102-108 (a recursive function; equal to Z.modulo, a fact the person checks once) | agent:claude 2026-12-27 |
+| `forall v… :int [trigger].` | `forall … : Z,` | binder; the trigger is dropped | PENDING-PERSON |
+| `land u v` | `Z.land u v` | cbits.mlw:25-26 (abstract; the operator of Zbits) | PENDING-PERSON |
+| `lor u v` | `Z.lor u v` | cbits.mlw:31-32 (abstract; the operator of Zbits) | PENDING-PERSON |
+| `lxor u v` | `Z.lxor u v` | cbits.mlw:28-29 (abstract; the operator of Zbits) | PENDING-PERSON |
+| `lnot u` | `Z.lnot u` | cbits.mlw:23 (-x-1, which is Z.lnot) | PENDING-PERSON |
+| `is_uint32 u` | `(0 <= u < 2^32)` | cint.mlw:40 (0 <= x < max_uint32, cint.mlw:26 = 0x100000000) | PENDING-PERSON |
+| `is_uint64 u` | `(0 <= u < 2^64)` | cint.mlw:42 (0 <= x < max_uint64, cint.mlw:28 = 0x10000000000000000) | PENDING-PERSON |
+| `to_uint64 u` | `(u mod 2^64)` | cint.mlw:102-108 (a recursive function; equal to Z.modulo, a fact the person checks once) | PENDING-PERSON |
 
 ## Soundness status
 - **Established by correspondence:** each axiom is a literal restatement of a named,

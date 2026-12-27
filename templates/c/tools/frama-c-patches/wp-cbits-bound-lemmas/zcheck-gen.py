@@ -4,8 +4,13 @@
     zcheck-gen.py [--patch FILE] [--table FILE] <axiom>               print the statement
     zcheck-gen.py [--patch FILE] [--table FILE] --check-file <axiom>  print Check_<axiom>.v
     zcheck-gen.py [--readme FILE] --rows      the README's axiom table: axiom, form, compared
+    zcheck-gen.py [--patch FILE] --axioms     the axioms the patch adds, one per line
+    zcheck-gen.py [--patch FILE] --declared F the axioms of the patch that the Why3 file F
+                                              does not declare (exit 0 all declared, 3 none, 1 some)
+    zcheck-gen.py [--readme FILE] [--table FILE] --signatures
+                                              exit 1, naming each, when a signature is not a person's
 
-The axiom's text is read from the `+  axiom <name>:` lines of cbits.mlw.patch
+The axiom's text is read from cbits.mlw.patch as Why3 reads it (patch_axioms)
 and translated token by token: the identity tokens are copied, every other
 token must be the head of a row of z-translation.tsv. The first token that is
 neither is named on standard error and the exit status is 1. No tool is run:
@@ -69,34 +74,220 @@ def read_table(path):
     return table
 
 
-def axiom_text(patch, name):
-    """The text of `axiom <name>:` among the added lines of the patch."""
-    try:
-        with open(patch, encoding="utf-8") as f:
-            lines = f.read().split("\n")
-    except OSError as e:
-        raise Refused(f"cannot read {patch}: {e.strerror}")
-    found = []
-    i = 0
-    while i < len(lines):
-        m = re.match(r"\+\s+axiom\s+([A-Za-z_][A-Za-z0-9_']*)\s*:(.*)\Z", lines[i])
-        if m and m.group(1) == name:
-            text = [m.group(2)]
+# Why3 keywords that start (or end) a top-level declaration: an axiom's text runs
+# from its `:` to the first of them, as Why3 reads it.
+KEYWORDS = {"axiom", "lemma", "goal", "function", "predicate", "constant", "use", "clone", "type",
+            "let", "val", "meta", "theory", "module", "end", "import", "export", "scope",
+            "namespace", "inductive", "coinductive", "exception"}
+LEX = re.compile(r"[A-Za-z_][A-Za-z0-9_']*|[0-9][0-9A-Za-z_]*|\S")
+
+
+def comment_spans(text):
+    """The spans of the Why3 comments (* ... *) of text, nested ones merged. `(*)` opens
+    nothing, outside a comment (the operator) or inside. An unbalanced comment is refused."""
+    spans, depth, i, start = [], 0, 0, 0
+    while i < len(text):
+        if text.startswith("(*)", i):   # the operator outside a comment, nothing inside (Why3's lexer)
+            i += 3
+        elif text.startswith("(*", i):
+            if not depth:
+                start = i
+            depth += 1
+            i += 2
+        elif text.startswith("*)", i):
+            if not depth:
+                raise Refused("a `*)` closes no comment")
+            depth -= 1
+            i += 2
+            if not depth:
+                spans.append((start, i))
+        else:
             i += 1
-            # Continuation lines: added lines that start no other declaration.
-            while i < len(lines) and lines[i].startswith("+") and lines[i][1:].strip() \
-                    and not re.match(r"\s*(axiom|lemma|goal|function|predicate|\(\*)\b", lines[i][1:]) \
-                    and not lines[i][1:].lstrip().startswith("(*"):
-                text.append(lines[i][1:])
-                i += 1
-            found.append(" ".join(text))
-            continue
+    if depth:
+        raise Refused("a comment is not closed")
+    return spans
+
+
+def read_hunks(patch, text=None):
+    """The hunks of a patch of one file that only adds lines: [[(kind, line)]], kind
+    `add` or `ctx`. A removed line, a second file or a count that does not match is refused.
+    text: the patch's text, else it is read from the file patch."""
+    if text is None:
+        try:
+            with open(patch, encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError) as e:
+            raise Refused(f"cannot read {patch}: {e.__class__.__name__}")
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    i = 0
+    while i < len(lines) and not lines[i].startswith("--- "):
         i += 1
-    if len(found) != 1:
-        raise Refused(f"{patch}: axiom {name} is added {len(found)} times, not once")
-    if "(*" in found[0] or "*)" in found[0]:
-        raise Refused(f"axiom {name}: a comment inside the statement")
-    return found[0]
+    if i + 1 >= len(lines) or not lines[i + 1].startswith("+++ "):
+        raise Refused(f"{patch}: no `--- `/`+++ ` header")
+    i += 2
+    hunks = []
+    while i < len(lines):
+        m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", lines[i])
+        if not m:
+            raise Refused(f"{patch}:{i + 1}: not a hunk header: {lines[i][:40]!r}")
+        old = int(m.group(2) if m.group(2) is not None else 1)
+        new = int(m.group(4) if m.group(4) is not None else 1)
+        i += 1
+        hunk = []
+        while old or new:
+            if i >= len(lines):
+                raise Refused(f"{patch}: a hunk is cut short")
+            ln = lines[i]
+            if ln.startswith(" ") or ln == "":
+                hunk.append(("ctx", ln[1:]))
+                old, new = old - 1, new - 1
+            elif ln.startswith("+"):
+                hunk.append(("add", ln[1:]))
+                new -= 1
+            elif ln.startswith("-"):
+                raise Refused(f"{patch}:{i + 1}: the patch removes a line; it may only add axioms")
+            elif ln.startswith("\\"):
+                pass
+            else:
+                raise Refused(f"{patch}:{i + 1}: not a line of the hunk: {ln[:40]!r}")
+            if old < 0 or new < 0:
+                raise Refused(f"{patch}:{i + 1}: the hunk counts do not match")
+            i += 1
+        while i < len(lines) and lines[i].startswith("\\"):
+            i += 1
+        hunks.append(hunk)
+    if not hunks:
+        raise Refused(f"{patch}: no hunk")
+    return hunks
+
+
+def patch_axioms(patch, patch_text=None):
+    """The axioms the patch adds, {name: text}, read as Why3 reads them. Fail closed: the
+    added text of a hunk is complete `axiom <name>: <text>` declarations only (no other
+    declaration keyword, at any column, several per line or the name on the next line
+    included); an axiom's text runs to the next declaration keyword, which must be in the
+    hunk; a context line inside it, a comment inside it or a string is refused."""
+    out = {}
+    for hunk in read_hunks(patch, patch_text):
+        text, kinds = "", []
+        for kind, ln in hunk:
+            text += ln + "\n"
+            kinds += [kind] * (len(ln) + 1)
+        spans = comment_spans(text)
+        blank = list(text)
+        for a, b in spans:
+            for k in range(a, b):
+                if blank[k] != "\n":
+                    blank[k] = " "
+        toks = [(m.group(0), m.start(), m.end(), kinds[m.start()]) for m in LEX.finditer("".join(blank))]
+        for t in toks:
+            if t[3] == "add" and (t[0] == '"' or t[0] == "@"):
+                raise Refused("a string or an attribute in the added text")
+        j = 0
+        while j < len(toks):
+            tok, _s, _e, kind = toks[j]
+            if kind != "add":
+                j += 1
+                continue
+            if tok != "axiom":
+                raise Refused(f"{tok!r} in the added text: the added text is `axiom <name>:` "
+                              "declarations only")
+            ls = text.rfind("\n", 0, toks[j][1]) + 1
+            if text[ls:toks[j][1]].strip():
+                raise Refused("an `axiom` that does not start its line")
+            if j + 2 >= len(toks) or not NAME.match(toks[j + 1][0]) or toks[j + 2][0] != ":" \
+                    or "\n" in text[toks[j][1]:toks[j + 2][1]]:
+                raise Refused("an `axiom` without `<name>:` on its line (lower case, digits, `_`)")
+            name = toks[j + 1][0]
+            if name in out:
+                raise Refused(f"axiom {name} is added twice")
+            k = j + 3
+            while k < len(toks) and toks[k][0] not in KEYWORDS:
+                if toks[k][3] != "add":
+                    raise Refused(f"axiom {name}: a context line continues its text")
+                k += 1
+            if k >= len(toks):
+                raise Refused(f"axiom {name}: its end (the next declaration) is not in the hunk")
+            if k == j + 3:
+                raise Refused(f"axiom {name}: no text")
+            a, b = toks[j + 3][1], toks[k - 1][2]
+            if any(sa < b and a < sb for sa, sb in spans):
+                raise Refused(f"axiom {name}: a comment inside its text")
+            out[name] = " ".join(text[a:b].split())
+            j = k
+    if not out:
+        raise Refused(f"{patch}: the patch adds no axiom")
+    return out
+
+
+def axiom_text(patch, name):
+    axioms = patch_axioms(patch)
+    if name not in axioms:
+        raise Refused(f"{patch}: no axiom {name}")
+    return axioms[name]
+
+
+def declared(path, names):
+    """The names among `names` that `path` (a whole Why3 file) does not declare as an
+    `axiom`, `lemma` or `goal`, comments removed and the text read as one line."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError as e:
+        raise Refused(f"cannot read {path}: {e.strerror}")
+    try:
+        spans = comment_spans(text)
+    except Refused as e:
+        raise Refused(f"{path}: {e}")
+    parts, last = [], 0
+    for a, b in spans:
+        parts += [text[last:a], " "]
+        last = b
+    flat = " ".join(("".join(parts) + text[last:]).split())
+    return [n for n in names if not re.search(r"(?:^| )(?:axiom|lemma|goal) " + re.escape(n) + r" ?:", flat)]
+
+
+SIGNATURE = re.compile(r"(?P<who>\S+(?: \S+)*) (?P<date>\d{4}-\d{2}-\d{2})\Z")
+
+
+def signer_refusal(cell):
+    """None if cell is the signature of a person, else why not."""
+    if cell == "PENDING-PERSON":
+        return "is PENDING-PERSON: no person has checked it yet"
+    m = SIGNATURE.match(cell)
+    if not m:
+        return f"{cell!r} is not `<person> <date>`"
+    who = m.group("who")
+    if who.startswith("agent:") or "PENDING-PERSON" in who or who.lower().startswith("pending"):
+        return f"{cell!r} is not signed by a person"
+    return None
+
+
+def signature_findings(readme, table):
+    """Each `reviewed` cell of the translation table and each `compared` cell of the axiom
+    table that is not `mechanical` must be a person's signature (README, Admission)."""
+    f = []
+    try:
+        with open(table, encoding="utf-8") as fh:
+            rows = [ln.split("\t") for ln in fh.read().split("\n")[1:] if ln]
+    except OSError as e:
+        return [f"cannot read {table}: {e.strerror}"]
+    for r in rows:
+        why = signer_refusal(r[-1]) if len(r) == len(TABLE_HEADER) else "a malformed row"
+        if why:
+            f.append(f"z-translation.tsv, row {r[0]}: reviewed {why}")
+    try:
+        axrows = readme_rows(readme)
+    except Refused as e:
+        return f + [str(e)]
+    for r in axrows:
+        if r[4] != "mechanical":
+            why = signer_refusal(r[4])
+            if why:
+                f.append(f"README axiom table, row {r[0]}: compared {why}")
+    return f
 
 
 def tokens(text):
@@ -148,6 +339,18 @@ def binder(toks):
     return names, body
 
 
+def outer_parens(text):
+    """True when text is one parenthesis: its first `(` closes at its last character."""
+    if not (text.startswith("(") and text.endswith(")")):
+        return False
+    depth = 0
+    for i, c in enumerate(text):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if depth == 0:
+            return i == len(text) - 1
+    return False
+
+
 class Translator:
     def __init__(self, table, bound):
         self.table, self.bound = table, set(bound)
@@ -191,8 +394,10 @@ class Translator:
                 for _ in range(int(arity)):
                     a, i, _ = self.atom(toks, i)
                     args.append(a)
-                for ph, a in zip(PLACEHOLDERS, args):
-                    z = re.sub(rf"\b{ph}\b", lambda _m: a, z)  # the text as is, no group references
+                # One pass over the template: an argument that holds `u` or `v` is never
+                # substituted again (a bound variable named u or v is not captured).
+                amap = dict(zip(PLACEHOLDERS, args))
+                z = re.sub(r"\b(" + "|".join(PLACEHOLDERS) + r")\b", lambda m: amap[m.group(1)], z)
                 out.append(z)
                 if len(toks) == i and not out[:-1]:
                     single = z
@@ -201,7 +406,7 @@ class Translator:
         if not out:
             raise Refused("empty parentheses")
         text = " ".join(out)
-        return text, single is not None and single.startswith("(") and single.endswith(")")
+        return text, single is not None and outer_parens(single)
 
 
 def statement(patch, table_path, name):
@@ -257,15 +462,15 @@ def main(argv):
     patch = os.path.join(HERE, "cbits.mlw.patch")
     table = os.path.join(HERE, "z-translation.tsv")
     readme = os.path.join(HERE, "README.md")
-    want_file = want_rows = False
+    modes, rest, decl = [], [], None
     args = list(argv)
-    rest = []
     while args:
         a = args.pop(0)
-        if a == "--check-file":
-            want_file = True
-        elif a == "--rows":
-            want_rows = True
+        if a in ("--check-file", "--rows", "--axioms", "--signatures"):
+            modes.append(a)
+        elif a == "--declared" and args:
+            modes.append(a)
+            decl = args.pop(0)
         elif a in ("--patch", "--table", "--readme") and args:
             v = args.pop(0)
             if a == "--patch":
@@ -279,25 +484,42 @@ def main(argv):
             return 2
         else:
             rest.append(a)
-    if want_rows and not rest and not want_file:
-        try:
-            rows = readme_rows(readme)
-        except Refused as e:
-            print(f"zcheck-gen: {e}", file=sys.stderr)
-            return 1
-        for r in rows:
-            print(f"{r[0]}\t{r[1]}\t{r[4]}")
-        return 0
-    if want_rows or len(rest) != 1 or not NAME.match(rest[0]):
+    mode = modes[0] if len(modes) == 1 else None
+    usage = len(modes) > 1 or (mode in ("--rows", "--axioms", "--signatures", "--declared") and rest) \
+        or (mode in (None, "--check-file") and (len(rest) != 1 or not NAME.match(rest[0])))
+    if usage:
         print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
         return 2
-    name = rest[0]
     try:
+        if mode == "--rows":
+            for r in readme_rows(readme):
+                print(f"{r[0]}\t{r[1]}\t{r[4]}")
+            return 0
+        if mode == "--axioms":
+            for n in patch_axioms(patch):
+                print(n)
+            return 0
+        if mode == "--declared":
+            names = list(patch_axioms(patch))
+            missing = declared(decl, names)
+            print(f"declared {len(names) - len(missing)} of {len(names)}")
+            for n in missing:
+                print(n)
+            return 0 if not missing else 3 if len(missing) == len(names) else 1
+        if mode == "--signatures":
+            f = signature_findings(readme, table)
+            for x in f:
+                print(f"zcheck-gen: {x}", file=sys.stderr)
+            if f:
+                print(f"zcheck-gen: {len(f)} signature(s) are not a person's: the maintainer checks each "
+                      "row and signs it (README, Admission)", file=sys.stderr)
+            return 1 if f else 0
+        name = rest[0]
         stmt = statement(patch, table, name)
     except Refused as e:
-        print(f"zcheck-gen: {name}: {e}", file=sys.stderr)
+        print(f"zcheck-gen: {(rest[0] + ': ') if rest else ''}{e}", file=sys.stderr)
         return 1
-    sys.stdout.write(check_file(name, stmt) if want_file else stmt + "\n")
+    sys.stdout.write(check_file(name, stmt) if mode == "--check-file" else stmt + "\n")
     return 0
 
 
