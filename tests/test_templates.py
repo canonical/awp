@@ -6613,7 +6613,8 @@ class TestCcInsert(CcScripts):
     directory with a stand-in frama-c (tests/fixtures/cc-insert/frama-c), so
     no compiler is needed."""
 
-    BIN = ["c/tools/bin/cc-insert.sh", "c/tools/bin/cc-run-options.txt", "c/tools/bin/framac-provers.sh",
+    BIN = ["c/tools/bin/cc-insert.sh", "c/tools/bin/cc-run-options.txt", "c/tools/bin/cc-builtins.txt",
+           "c/tools/bin/framac-provers.sh",
            "c/tools/bin/cc-baseline-verify.sh", "common/tools/bin/cc-lint.sh"]
     STANDIN = REPO / "tests/fixtures/cc-insert/frama-c"
     LOAD = ("#define FILL(dst, n, expr) do {                  \\\n"

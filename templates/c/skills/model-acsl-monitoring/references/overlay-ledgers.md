@@ -389,7 +389,7 @@ recipe logs of the banked rows and their `<log>.ins.c`, and the `.c` and
 | C-V10 | an assumption has a row, with `--model` (*Callees*): the first word of each clause of an annotation is one of the positive list, or the clause cites a row; a ghost annotation holds declarations, assignments and `if` only, or cites a row; a function contract is on the definition of an outline key, or cites a row or the model contract it transcribes; a macro named in an annotation has a replacement text without `;`, or the annotation cites a row; every id cited in the text of a `PROVEN` or `CONFORMS` row is in its `tcb` cell; every cited id is a row of `tcb.tsv`, every `// model:` name one the model declares | WARN; FAIL with `--callees` |
 | C-V11 | a row waits for the functions its text names, with `--model` (*Callees*): a `PROVEN` or `CONFORMS` row whose `unit` is not `-` names no outline key, other than its own functions and the key whose contract it is, whose contract row is not `CONFORMS` (or `TOOL-LIMIT` and named in its `tcb` cell). On a `legacy` model no contract is read: one WARN that the rule cannot check | WARN; FAIL with `--callees` |
 | C-V14 | `asm` trust is as accepted (*Trust in the compiler*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every run record of every log of the row has `-no-asm-contracts`, no `-asm-contracts` and no `-then*` word; every statement contract in the text of the row is directly before an `asm` statement, has only `assigns … \from …` clauses in the default behaviour, and cites a row of kind `compiler`; an annotation that cites a compiler row and is attached to an `asm` statement has that statement equal to the row's `c` block, and one attached to none cites no row with a `c` block; a `"memory"` clobber's contract names a memory location; an inserted contract's anchor holds the whole statement; a compiler row's `statement` has one `acsl` block and at most one `c` block. INFO: the `asm` statements of the row, those under rows, and the rewrites of patch 0017. Read independently of `--model`, for the campaign of an overlay named `PREFIX-acsl` (its `toe.json`), as C-V18 | WARN; FAIL with `--callees` |
-| C-V15 | a call with no semantics has a row (*Trust in the compiler*): every run record of every log of the row makes `typing:implicit-function-declaration` an error and has no `-then*` word, and the log has no line "Calling undeclared function" or "is a compiler builtin"; no `annot:missing-spec` warning of the log names a function that occurs as a word in the text of the row; no `.c` or `.h` file of the overlay declares a function that no file of `source_dir` declares or defines; a function contract that cites a `stub` or `compiler` row has explicit `assigns`, `exits` and `terminates` in its default behaviour, and the contract of a `__builtin_*` function cites a row of kind `compiler` only. Read as C-V14 | WARN; FAIL with `--callees` |
+| C-V15 | a call with no semantics has a row (*Trust in the compiler*): every run record of every log of the row makes `typing:implicit-function-declaration` an error and has no `-then*` word, and the log has no line "Calling undeclared function" or "is a compiler builtin"; no `annot:missing-spec` warning of the log names a function that occurs as a word in the text of the row; no `.c` or `.h` file of the overlay declares a function that no file of `source_dir` declares or defines; a function contract that cites a `stub` or `compiler` row has explicit `assigns` (with its `\from`), `exits` and `terminates` in its default behaviour, and the contract of a `__builtin_*` function cites a row of kind `compiler` only; a builtin Frama-C knows (`bin/cc-builtins.txt`) named in the text of the row is declared under a contract that cites a `compiler` row, and no `FC_BUILTIN` attribute; no key covering `annot:missing-spec` is silenced or `-once`. Read as C-V14 | WARN; FAIL with `--callees` |
 | C-V18 | the run record (*The run record*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every recipe log of the row (*The logs of a row*) holds a `frama-c-run:` line and, before each, a `cc-unit:` line of the row's unit; each record is one JSON array of strings whose elements between the program and the source start with `-`, begin with the unit's row of `pp-args.tsv` as `run` passes it, and are otherwise accepted by the allow-list of `bin/cc-run-options.txt` or set by `run`; `-wp` comes with `-wp-rte`; every load and pinned force-include has its `cc-load:` line; for a unit with an insertion file an `i-overlay:` line names R as the source and the insertion file's sha256 now; for one without, the source is `<view>/<unit>` or `<source_dir>/<unit>`. A wrap log that a verdict row asks for and that is missing fails. Read independently of `--model` | FAIL for a unit with an insertion file; for one without, `no run record` is a WARN, FAIL with `--callees`; the other items FAIL whenever a record exists |
 
 ## Trust in the compiler (C-V14, C-V15)
@@ -414,9 +414,16 @@ for and that is missing fails both rules, and so does a log with no
 record). No word starts with `-then`. `-no-asm-contracts` is a word and
 `-asm-contracts` is not. The value of each `-kernel-warn-key=<value>` is
 split at `,` into items `<key>=<status>` (an item with no `=` is a key
-alone); the **last** item, over the record in order, whose key is
-`typing:implicit-function-declaration`, `typing` or holds a `*`, is
-`typing:implicit-function-declaration=error`.
+alone). A key is read as Frama-C reads it: split at `:`, the empty parts
+and a last `*` dropped (`typing::implicit-function-declaration` is the
+leaf). The **last** item, over the record in order, whose key covers
+`typing:implicit-function-declaration` (is a prefix of it) is that leaf
+with the status `error` (or `err`). An item whose key covers
+`annot:missing-spec` has the status `error`, `err` or `abort`: `inactive`
+removes the warnings C-V15 reads, and `error-once` prints the first only.
+C-V18 refuses a status that makes a key less strict and, for a key that
+covers either of the two, a `-once` status; C-V15 checks the statuses
+itself.
 
 **The text of a row** is the text of C-V11 item 3, plus the blocks of the
 unit's insertion file whose `function` is a function of the row. A
@@ -442,7 +449,13 @@ to its `;`) and one `acsl` block (`assigns <locations> \from
 <locations>;`); a function row one `acsl` block (the whole function
 contract). The `acsl` block is the whole annotation block that cites the
 row (`design/step3-decisions.md`, C-V12 test (f)); a clause that is proved
-goes in another block.
+goes in another block. The rule on the blocks (one `acsl` block, at most
+one `c` block) holds every compiler row whose statement has a fenced block
+and every row an annotation cites, a function contract included; a prose
+compiler row that nothing cites (a build-dialect row) is left alone. That
+the citing block **equals** the `acsl` block is test (f) of C-V12
+(`design/step3-decisions.md`), which these rules do not run: until it is
+implemented, `--callees` does not make C-V14 complete.
 
 - **Which statement.** A statement contract is attached to the `asm`
   statement that follows it, white space only between; any other
@@ -482,6 +495,29 @@ declares has no row: its route is a Frama-C patch that declares and types
 it. A function called through a macro whose definition is in no file read
 is no word of the text: the Phase-0 audit lists every `missing-spec`
 warning of each unit, so a person sees it once.
+
+**Builtins Frama-C knows.** A builtin Frama-C 34.0 declares itself (its
+builtin tables, the special builtins, the `Frama_C_*` builtins) gets
+generated clauses and **no** `missing-spec` warning. So a word of the text
+of the row (its code, the replacement texts of the macros it uses, and for a
+function an insertion file names its text in `<log>.ins.c`) that is such a
+name fails C-V15, unless a file read declares the function under a function
+contract that cites a `compiler` row. The names are the data file
+`bin/cc-builtins.txt` (name, kind, the `file:line` of the 34.0 sources):
+kinds `table` and `prefix` (every name that starts with `__builtin_` or
+`Frama_C_`) need the row; `elaborated` (the frontend leaves no call:
+`__builtin_expect`, `__builtin_constant_p`, `__builtin_offsetof`, the
+overflow builtins of patch 0016, …), `libc` (declared with a contract in
+the shipped libc; a clause it lacks gets the warning above) and `type` do
+not. The attribute `FC_BUILTIN` in the text of a row fails: it silences the
+warning for any function. A list that cannot be read is a line.
+
+**Limits of the declaration rule.** It needs `source_dir`: with none in
+`toe.json`, or a path that is not a directory, a function the overlay
+declares is a line. It reads declarations, not definitions, and does not
+see a declaration through a function typedef (`fn_t __builtin_foo;`; the
+builtin rule still sees the name). A stub or compiler contract's `assigns`
+has its `\from` (`assigns \nothing` needs none).
 
 **Migration.** Both rules are WARN, FAIL with `--callees`, as C-V10 and
 C-V11. An existing stub contract with an `assigns` only gets the WARN of

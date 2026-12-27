@@ -524,8 +524,21 @@ def rr_option(el, opts, ctx):
         return (None if val == kind[6:] else f"{el}: the value is {kind[6:]}"), el
     if kind == "warn-key":
         ok = all(re.fullmatch(r"[A-Za-z0-9_:*-]+=(error|err|error-once|err-once|abort)", x) for x in items)
-        return (None if ok else f"{el}: a warn key may only be made stricter (error, err, error-once, "
-                                "err-once, abort)"), el
+        if not ok:
+            return f"{el}: a warn key may only be made stricter (error, err, error-once, err-once, abort)", el
+        # A -once status prints the first warning only: never for a category
+        # that covers one the rules read in the log (C-V15 of cc-lint.sh;
+        # design/compiler-level-trust.md §3.3). Categories compared as
+        # Frama-C reads them (log.ml, split_joker).
+        read_by_rules = (["typing", "implicit-function-declaration"], ["annot", "missing-spec"])
+        for x in items:
+            k, _, st = x.partition("=")
+            parts = k.split(":")
+            norm = [y for n, y in enumerate(parts) if y and parts[n:] != ["*"]]
+            if st.endswith("-once") and any(leaf[:len(norm)] == norm for leaf in read_by_rules):
+                return (f"{el}: {x}: a -once status for a category that covers typing:implicit-function-"
+                        "declaration or annot:missing-spec, whose every warning the rules read"), el
+        return None, el
     root = ctx["root"]
     if kind == "session":
         want = os.path.join(root, ctx["ov_rel"], "sessions")

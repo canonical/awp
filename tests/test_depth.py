@@ -5268,6 +5268,14 @@ class TestCallees(DepthFixture):
     A = "toy-depth-acsl"
     T27 = Path(__file__).resolve().parent / "fixtures/callees-t27"
 
+    def lay(self, *a, **k):
+        # The project's bin/cc-builtins.txt, which C-V15 reads
+        # (design/compiler-level-trust.md §3.3, *Builtins Frama-C knows*).
+        root = super().lay(*a, **k)
+        (root / "bin").mkdir(exist_ok=True)
+        shutil.copy2(Path(__file__).resolve().parent.parent / "templates/c/tools/bin/cc-builtins.txt", root / "bin")
+        return root
+
     def overlay(self, root, *extra, prefix=None):
         p = prefix or self.P
         return self.lint(root, "--overlay", f"{p}-acsl", "--model", f"{p}-formal", *extra)
@@ -7838,6 +7846,120 @@ class TestCompilerTrust(tt.CcScripts):
         r, lines = self.lint(root)
         self.assertEqual(lines, ["WARN C-V15 load.c:1: the contract of __builtin_bar cites S1, which is of kind "
                                  "stub, not of kind compiler"], r.stdout)
+
+    # --- review 1 of the implementation
+    def test_r1_run_outputs_only(self):
+        """Only the `<log>.ins.c` and `<log>.print.c` of a recipe log with a
+        run record are outputs of a run: an overlay file `compat.ins.c` is
+        read even when a file `compat` lies beside it."""
+        root = self.lay("r1-outputs")
+        (root / "p-acsl/compat.ins.c").write_text("int __builtin_foo(int);\n")
+        (root / "p-acsl/compat").write_text("")
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertIn("compat.ins.c: declares the function __builtin_foo", lines[0])
+        # The outputs beside the banked log are not read: the fixture passes.
+        self.assertTrue((root / "p-acsl/logs/T1.log.ins.c").is_file())
+        self.assertEqual(self.lint(self.lay("r1-outputs-ok"))[1], [])
+
+    def test_r1_cited_prose_row(self):
+        """Rule 7: a function contract that cites a compiler row whose
+        statement has no acsl block fails, even with no fenced block."""
+        three = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
+                 "    assigns \\result \\from x; */\n")
+        root = self.lay("r1-prose", src="int __builtin_bar(int x);\n" + three + "int __builtin_bar(int x);\n" + self.SRC)
+        self.tcb(root, ("C3", "compiler", "GCC computes the result of __builtin_bar from x and writes nothing."))
+        r, lines = self.lint(root)
+        self.assertEqual(lines, ["WARN C-V14 tcb C3: its statement holds 0 acsl blocks, not one"], r.stdout)
+        # A prose compiler row that nothing cites is a build-dialect row: no line.
+        root = self.lay("r1-prose-uncited")
+        self.tcb(root, ("C3", "compiler", "The build passes -fno-strict-aliasing."))
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_r1_builtins(self):
+        """C-V15: a builtin Frama-C declares itself (bin/cc-builtins.txt) in
+        the text of a row needs a function contract citing a compiler row;
+        an elaborated one does not; a macro is followed; FC_BUILTIN fails."""
+        call = "\t(void)__builtin_memcpy(p, p, 1);\n\treturn (int)o;\n"
+        src = self.SRC.replace("\treturn (int)o;\n", call)
+        root = self.lay("r1-memcpy", src=src)
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertRegex(lines[0], r"^WARN C-V15 catalogue T1: the text of the row names __builtin_memcpy, a builtin "
+                                   r"Frama-C 34\.0 declares with no contract")
+        decl = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
+                "    assigns ((char *)d)[0 .. n - 1] \\from ((char *)s)[0 .. n - 1]; */\n"
+                "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n")
+        root = self.lay("r1-memcpy-row", src="void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n"
+                        + decl + src)
+        self.tcb(root, ("C3", "compiler", "GCC's memcpy. ```acsl terminates \\true; ``` Source: the GCC manual."))
+        self.assertEqual(self.lint(root)[1], [])
+        root = self.lay("r1-expect", src=self.SRC.replace("\treturn (int)o;\n",
+                                                          "\tif (__builtin_expect(o, 0))\n\t\to = 1;\n\treturn (int)o;\n"))
+        self.assertEqual(self.lint(root)[1], [])
+        root = self.lay("r1-macro", src="#define copy1(d, s) __builtin_memcpy(d, s, 1)\n"
+                        + self.SRC.replace("\treturn (int)o;\n", "\t(void)copy1(p, p);\n\treturn (int)o;\n"))
+        self.assertTrue(any("names __builtin_memcpy" in l for l in self.lint(root)[1]))
+        root = self.lay("r1-fcb", src=self.SRC.replace("int f(", "__attribute__((FC_BUILTIN)) int f("))
+        self.assertTrue(any("FC_BUILTIN" in l for l in self.lint(root)[1]))
+
+    def test_r1_warn_key_forms(self):
+        K = "-kernel-warn-key=typing:implicit-function-declaration=error"
+        for name, items, want in (
+                ("double-colon", "typing::implicit-function-declaration=inactive", ["C-V15"]),
+                ("star", "typing:implicit-function-declaration:*=inactive", ["C-V15"]),
+                ("missing-once", "annot:missing-spec=error-once", ["C-V15"]),
+                ("missing-inactive", "annot:missing-spec=inactive", ["C-V15"]),
+                ("annot-error", "annot=error", [])):
+            with self.subTest(name):
+                root = self.lay("r1-key-" + name)
+                self.edit_record(root, self.before_source(f"-kernel-warn-key={items}"))
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+        # C-V18 refuses a -once status for a category the rules read.
+        root = self.lay("r1-key-c18")
+        self.edit_record(root, lambda a: [x if x != K else K.replace("=error", "=error-once") for x in a])
+        r, _ = self.lint(root)
+        self.assertRegex(r.stdout, r"(?m)^(WARN|FAIL) C-V18 .*a -once status for a category that covers")
+
+    def test_r1_memory_floor(self):
+        """A prototype's parameter and a typedef name are not globals."""
+        c = "\t/*@ // tcb: C1\n\t    assigns o \\from o; */\n"
+        for name, extra in (("param", "int other(int o, int q);\n"), ("typedef", "typedef int o;\n")):
+            with self.subTest(name):
+                root = self.variant("r1-mem-" + name, self.CONTRACT, c,
+                                    tcb=[("C1", "compiler", self.sheet(self.XCHG, "assigns o \\from o;"))])
+                src = (root / "src/load.c").read_text()
+                (root / "src/load.c").write_text(extra + src)
+                r, lines = self.lint(root)
+                self.assertTrue(any('clobbers "memory"' in l for l in lines), r.stdout)
+
+    def test_r1_stub_from(self):
+        """Rule 4: an assigns of a stub contract has its \\from."""
+        decl = "extern int *ext_get(int);\n\n"
+        c = "/*@ // tcb: S1\n    terminates \\true;\n    exits \\false;\n    assigns \\result; */\n"
+        root = self.lay("r1-from", src=c + decl + self.SRC)
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertIn("has an assigns with no \\from", lines[0])
+
+    def test_r1_no_source_dir(self):
+        root = self.lay("r1-nosd")
+        (root / "p-acsl/compat.h").write_text("int __builtin_foo(int);\n")
+        toe = root / "p-cc7/toe.json"
+        t = json.loads(toe.read_text())
+        t.pop("source_dir", None)
+        toe.write_text(json.dumps(t))
+        r, lines = self.lint(root)
+        self.assertTrue(any("toe.json names no source_dir" in l for l in lines), r.stdout)
+
+    def test_r1_info_after_else(self):
+        src = self.SRC.replace(self.CONTRACT + "\t" + self.XCHG + "\n", "\tif (v)\n\t\to = 0;\n\telse\n"
+                               + self.CONTRACT.replace("\t", "\t\t") + "\t\t" + self.XCHG + "\n")
+        root = self.lay("r1-else", src=src)
+        r, lines = self.lint(root)
+        self.assertEqual(lines, [], r.stdout)
+        self.assertIn("INFO C-V14 catalogue T1: 2 asm statements, 2 under rows (C1 x1, C2 x1)", r.stdout)
 
     # --- 18
     def test_18_no_new_fail(self):

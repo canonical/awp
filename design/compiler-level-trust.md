@@ -136,6 +136,21 @@ flags save). The second is sound: it assumes nothing.
   case is the subtle one: a row whose statement says "this effect and no
   other: `<contract>`" then does not state the contract WP used.
 
+- A builtin Frama-C declares **itself** gets no warning at all. Frama-C
+  34.0 declares the GCC builtins of `share/machdeps/gcc_builtins.json` (a
+  template instantiated per type), those of
+  `share/machdeps/compiler_builtins.json` and a few special ones
+  (`src/kernel/services/ast_queries/cil_builtins.ml:47-50`, `:394-399`),
+  and the `Frama_C_*` builtins (`src/kernel/services/ast_queries/ast_info.ml:428-457`,
+  and the `FC_BUILTIN` functions of `share/libc/__fc_builtin.h`). For a
+  body-less callee that is one of these, `populate_spec.ml:246`
+  (`has_body || is_frama_c_builtin kf -> Generated g, None`) generates the
+  missing clauses and prints nothing. Checked on 34.0 with the banked options
+  and `-wp -wp-prover none`: `__builtin_memcpy(d, s, 4)` with no contract
+  gives no kernel warning, and WP proves the caller's `exits` and
+  `terminates` under the generated `exits \false; terminates \true`. Rule 2
+  of C-V15 cannot see this case; rule 5 (§3.3) is written for it.
+
 src §1 is this case for a GCC builtin. Patch 0016 removes it for three
 builtins. The class remains.
 
@@ -388,7 +403,10 @@ record:
 6. For an insertion, the anchor of a contract holds the whole `asm`
    statement.
 7. The `statement` cell of a compiler row has exactly one `acsl` block, and
-   at most one `c` block (§3.2).
+   at most one `c` block (§3.2). The rule holds a row whose statement has a
+   fenced block, and every row an annotation of a file read or of an
+   insertion file cites (a function contract included); a prose compiler
+   row nothing cites is a build-dialect row and is left alone.
 
 A basic `asm` with no contract, and an extended one with none, need no row:
 under rule 1 WP assumes nothing about them. The line `INFO C-V14 <row>:
@@ -419,10 +437,55 @@ number of uses.
    prototype the overlay invents gives a callee a type the build never
    checked, which is what the warning key of rule 1 exists to prevent.
 4. A function contract that cites a compiler or stub row has explicit
-   `assigns`, `exits` and `terminates` clauses in its default behaviour
+   `assigns` (each with its `\from`, unless it is `assigns \nothing`),
+   `exits` and `terminates` clauses in its default behaviour
    (§3.2). A function contract on a
    function whose name starts with `__builtin_` cites a row of kind
    `compiler`; a citation of a row of another kind fails.
+5. **Builtins Frama-C knows** (§1.2). A word of the text of the row (its
+   code, with the replacement texts of the macros it uses, followed as for
+   C-V11; and for a function an insertion file names, its text in R as
+   `<log>.ins.c` holds it) that names a function Frama-C 34.0 declares
+   itself fails, unless a file read declares that function under a
+   function contract that cites a row of kind `compiler` (rule 7 of C-V14
+   then asks that row's `acsl` block, and C-V12 test (f) compares the two).
+   The names are a list shipped as data, `bin/cc-builtins.txt`, derived
+   from the 34.0 sources with the patch set, each line with the
+   `file:line` it comes from. Its kinds: `table` (the builtin tables and the
+   special builtins of `cil_builtins.ml`), `prefix` (every name that starts
+   with `__builtin_`, which is the rule's own reach, and with `Frama_C_`),
+   then three exemptions: `elaborated` (the frontend leaves no call to the
+   name: `__builtin_expect`, `__builtin_constant_p`, `__builtin_offsetof`,
+   `__builtin_types_compatible_p`, `__builtin_choose_expr`,
+   `__builtin_va_arg_pack`, `cabs2cil.ml:6911-7660`, and the three
+   overflow builtins of patch 0016, which become calls with a generated
+   contract), `libc` (declared with a contract in the shipped
+   `__fc_gcc_builtins.h`; a clause that contract lacks gets the
+   `missing-spec` warning of rule 2, and without the libc the name is
+   undeclared, an error under rule 1) and `type` (`__builtin_va_list`). No
+   name of the two builtin tables has a contract in the shipped libc, so the
+   libc exemption covers only names outside the tables. A word, not a call,
+   is read: a function pointer to a builtin is held to the rule too. The
+   attribute `FC_BUILTIN` in the text of a row fails, as it removes the
+   warning of rule 2 from any function. A list that cannot be read is a
+   line. A Frama-C upgrade derives the list again.
+
+Rule 1 reads the warning keys as Frama-C does (`src/lib/utils/log.ml`,
+`split_joker`): a key is split at `:`, its empty parts dropped and a last
+`*` dropped, so `typing::implicit-function-declaration` is the leaf. An
+item whose key covers the leaf (is a prefix of it) and comes last decides;
+it must be the leaf itself with the status `error` (or `err`). An item whose
+key covers `annot:missing-spec` with a status other than `error`, `err` or
+`abort` fails C-V15: `inactive` removes the warnings rule 2 reads, and
+`error-once` prints the first only. C-V18 rule 2 refuses the statuses that
+make a key less strict and, for a key that covers either of the two, a
+`-once` status; C-V15 does not depend on it.
+
+Rule 3 needs `source_dir`: when `toe.json` names none, or a path that is
+not a directory, and the overlay declares a function, that is a line.
+Rule 3 reads declarations only (a definition in an overlay file is C-V10's
+business), and a declaration through a function typedef (`fn_t
+__builtin_foo;`) is not one it sees; rule 5 still sees the name.
 
 **What rule 2 does not see.** "Occurs as a word in the text of the row" has
 the limit C-V10 and C-V11 already have (`overlay-ledgers.md`, *What is
@@ -443,7 +506,11 @@ in an overlay file, so the declaration must already be in the sources. If it
 is not, the route is the Frama-C patch of §3.2.
 
 **Severity.** WARN at first, FAIL with the option `--callees`, as C-V10 and
-C-V11 are today, and FAIL when they become FAIL.
+C-V11 are today, and FAIL when they become FAIL. Rule 5 is new in the
+implementation's first review and follows the same schedule. C-V12 test (f)
+is not implemented with these rules (`step3-decisions.md`): until it is,
+nothing compares a citing contract with the row's `acsl` block, and
+`--callees` must not be read as making C-V14 complete.
 
 ### 3.4 Patch 0017: an `asm` that copies a value
 
@@ -597,6 +664,8 @@ contract its own plug-in refuses), and the proposal for empty templates.
 | `sdks/frama-c-sdk/tests/cases/patches/`, `sdks/frama-c-sdk/tests/README.md` | reproducers, the message fixtures, expectations (§6, tests 1-9) |
 | `design/frama-c-upstream/` | the draft |
 | `templates/common/tools/bin/cc-lint.sh` | C-V14, C-V15; the reading of `frama-c-run:` records of §3.3 |
+| `templates/c/tools/bin/cc-builtins.txt` | the builtins of C-V15 rule 5, derived from the 34.0 sources |
+| `templates/c/tools/bin/cc-insert.sh`, `cc-lint.sh` (C-V18 rule 2) | no `-once` status for a key that covers `typing:implicit-function-declaration` or `annot:missing-spec` |
 | `tests/test_depth.py` (where the C-V10 and C-V11 tests are), `tests/fixtures/` | level-1 tests 10-18 and their fixtures (overlay texts, sheets, `tcb.tsv`, logs) |
 | `templates/c/skills/model-acsl-monitoring/references/overlay-ledgers.md` | the two rules (the `frama-c-run:` record itself is added there by `preprocessed-overlay.md`); *Callees* and C-V10 rule 3: the statement of a stub row holds the three clauses `assigns`, `exits`, `terminates` (Q6) |
 | `templates/c/skills/model-acsl-sl/references/obligation-kinds.md` | §3.5 |
@@ -820,3 +889,13 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
   `overlay-ledgers.md` (*Callees*, C-V10 rule 3) is listed. Patch 0016 is
   cited as "the specification of patch 0016", with no file name and no
   pull request number.
+- Implementation review 1 (2026-12-27). C-V15 rule 5 added: a builtin
+  Frama-C 34.0 declares itself prints no `missing-spec` warning
+  (`populate_spec.ml:246`), so a call to one with no contract was proved
+  under generated clauses with no row and no line. The names are a list
+  shipped as data, `bin/cc-builtins.txt`, derived from the 34.0 sources;
+  §1.2 states the case. Rule 1 reads keys as Frama-C normalises them, and
+  a key that covers `annot:missing-spec` may not be silenced or set to a
+  `-once` status; rule 3 without `source_dir` is a line; rule 4 asks the
+  `\from` of each `assigns`. The severity paragraph says that C-V12
+  test (f) is not yet implemented.

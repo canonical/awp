@@ -46,7 +46,7 @@ cp -a "$OPTIN/shift_optin.h" "$OPTIN/wp-library" "$P/cases/shift-optin/"
 TB=$HERE/../../../templates
 mkdir -p "$P/cases/ppov/bin"
 cp -a "$TB/c/tools/bin/cc-insert.sh" "$TB/c/tools/bin/cc-run-options.txt" "$TB/c/tools/bin/cc-baseline-verify.sh" \
-    "$TB/c/tools/bin/framac-provers.sh" "$TB/common/tools/bin/cc-lint.sh" "$P/cases/ppov/bin/"
+    "$TB/c/tools/bin/framac-provers.sh" "$TB/c/tools/bin/cc-builtins.txt" "$TB/common/tools/bin/cc-lint.sh" "$P/cases/ppov/bin/"
 # The script of the SDK's health check (hooks/check-health), as the workshop
 # user runs it, to run it again with a macsl that does not load.
 sed -n "/runuser -u workshop -- bash -lc '\$/,/' 2>&1); then\$/p" "$HERE/../hooks/check-health" \
@@ -601,16 +601,16 @@ clean_run "$out" && ! grep -qiE "Doomed|\[Failed\]" <<<"$out" \
 out=$(run patch-0017-print-b "frama-c $NA patches/p0017b.c -print")
 p17_body() { awk -v f="$1" '$0 ~ "^[A-Za-z_ ]+[ *]" f "\\(" {on=1} on {print} on && /^}$/ {exit}' <<<"$out"; }
 bad=
-for f in copy copy_false b2b p2p p2u u2p keep keep_false widen narrow sign to_bool schar nonempty space memory go untied vol bf_out bf_in en contract; do
+for f in copy copy_false b2b p2p p2u u2p cc keep keep_false widen narrow sign to_bool schar nonempty space memory go untied vol bf_out bf_in en go_copy en_in flt contract; do
     b=$(p17_body "$f"); [ -n "$b" ] || bad+="$f:missing "
     case $f in
-        copy|copy_false|b2b|p2p|p2u|u2p) grep -q "__asm__" <<<"$b" && bad+="$f:asm "; grep -qE "^ +v = " <<<"$b" || bad+="$f:no-assignment " ;;
+        copy|copy_false|b2b|p2p|p2u|u2p|cc) grep -q "__asm__" <<<"$b" && bad+="$f:asm "; grep -qE "^ +v = " <<<"$b" || bad+="$f:no-assignment " ;;
         keep|keep_false) grep -q "__asm__" <<<"$b" && bad+="$f:asm " ;;
         *) grep -q "__asm__" <<<"$b" || bad+="$f:rewritten " ;;
     esac
 done
 grep -qx "EXIT=0" <<<"$out" && [ -z "$bad" ] \
-    && [ "$(grep -c "empty assembly template: rewritten as an assignment" <<<"$out")" = 6 ] \
+    && [ "$(grep -c "empty assembly template: rewritten as an assignment" <<<"$out")" = 7 ] \
     && [ "$(grep -c "empty assembly template: rewritten as no operation" <<<"$out")" = 2 ] \
     && pass patch-0017-4-7-print || fail patch-0017-4-7-print "$bad$(grep -cE "rewritten as" <<<"$out") messages"
 # 4, 7: the integer copy and the keep form keep the value; twins unproved.
@@ -632,8 +632,9 @@ fi
 # 9: the message fixtures C-V15 reads (cases/patches/p0017msg/, recorded
 # from 34.0 with their line layout): every warning or error message of the
 # kernel, its header line and its indented lines, is the .expected file
-# (empty for full and noreturn_full). undeclared: with the warning key (an
-# error) and without.
+# (empty for full, noreturn_full and known_builtin: a builtin Frama-C declares
+# itself gets no warning, which is why C-V15 reads bin/cc-builtins.txt).
+# undeclared: with the warning key (an error) and without.
 p17_msgs() { awk '/^\[/ {on = ($0 ~ /^\[kernel[^]]*\] .*(Warning|User Error)/)} /^[^ []/ {on = 0} on' <<<"$1"; }
 p17_msg() {   # p17_msg <check> <expected file> <frama-c arguments>
     local out
@@ -642,7 +643,7 @@ p17_msg() {   # p17_msg <check> <expected file> <frama-c arguments>
     else fail "$1" "$(p17_msgs "$out" | head -4 | tr '\n' ' ')"; fi
 }
 K17="-kernel-warn-key=typing:implicit-function-declaration=error"
-for c in nospec noassigns assigns_only full noreturn_full long_name; do
+for c in nospec noassigns assigns_only full noreturn_full long_name known_builtin; do
     p17_msg "patch-0017-9-$c" "$c" "$NA $K17 -wp -wp-prover none patches/p0017msg/$c.c"
 done
 p17_msg patch-0017-9-undeclared-error undeclared_error "$NA $K17 patches/p0017msg/undeclared.c"

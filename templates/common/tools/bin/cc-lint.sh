@@ -4879,8 +4879,21 @@ def rr_option(el, opts, ctx):
         return (None if val == kind[6:] else f"{el}: the value is {kind[6:]}"), el
     if kind == "warn-key":
         ok = all(re.fullmatch(r"[A-Za-z0-9_:*-]+=(error|err|error-once|err-once|abort)", x) for x in items)
-        return (None if ok else f"{el}: a warn key may only be made stricter (error, err, error-once, "
-                                "err-once, abort)"), el
+        if not ok:
+            return f"{el}: a warn key may only be made stricter (error, err, error-once, err-once, abort)", el
+        # A -once status prints the first warning only: never for a category
+        # that covers one the rules read in the log (C-V15 of cc-lint.sh;
+        # design/compiler-level-trust.md §3.3). Categories compared as
+        # Frama-C reads them (log.ml, split_joker).
+        read_by_rules = (["typing", "implicit-function-declaration"], ["annot", "missing-spec"])
+        for x in items:
+            k, _, st = x.partition("=")
+            parts = k.split(":")
+            norm = [y for n, y in enumerate(parts) if y and parts[n:] != ["*"]]
+            if st.endswith("-once") and any(leaf[:len(norm)] == norm for leaf in read_by_rules):
+                return (f"{el}: {x}: a -once status for a category that covers typing:implicit-function-"
+                        "declaration or annot:missing-spec, whose every warning the rules read"), el
+        return None, el
     root = ctx["root"]
     if kind == "session":
         want = os.path.join(root, ctx["ov_rel"], "sessions")
@@ -5522,8 +5535,27 @@ class Callees:
         self.read_files()
 
     # --- what is read
+    def run_outputs(self):
+        """{path}: the `<log>.print.c` and `<log>.ins.c` of each recipe log of
+        a catalogue row (row_logs) that holds a run record: the files
+        bin/cc-insert.sh run writes beside the log, which are not text of
+        the overlay. Only these names, never a file beside another one."""
+        out = set()
+        for r in self.cat:
+            if not r.get("evidence") or r["evidence"] == "-":
+                continue
+            for log in row_logs(r, self.ver)[0]:
+                try:
+                    if not (os.path.isfile(log) and cv18_records(read(log))):
+                        continue
+                except OSError:
+                    continue
+                out |= {os.path.normpath(log + ".print.c"), os.path.normpath(log + ".ins.c")}
+        return out
+
     def read_files(self):
         files = {}
+        outputs = self.run_outputs()
         for root, dirs, fs in os.walk(self.d):
             if root == self.d:
                 dirs[:] = [x for x in dirs if x != "patches"]
@@ -5531,10 +5563,9 @@ class Callees:
             for n in sorted(fs):
                 p = os.path.join(root, n)
                 # The files bin/cc-insert.sh run writes beside a recipe log
-                # (<log>.print.c, <log>.ins.c) are outputs of a run, not
-                # text of the overlay.
-                stem = p[:-8] if n.endswith(".print.c") else p[:-6] if n.endswith(".ins.c") else None
-                if stem and os.path.isfile(stem):
+                # that holds a run record are outputs of a run, not text of
+                # the overlay (run_outputs).
+                if os.path.normpath(p) in outputs:
                     continue
                 if n.endswith((".c", ".h")) and os.path.isfile(p) and not os.path.islink(p):
                     rel = os.path.normpath(os.path.relpath(p, self.d))
@@ -5832,6 +5863,7 @@ CT_ASM = re.compile(r"\b(?:asm|__asm|__asm__)\b")
 CT_WS = re.compile(r"\s*")
 CT_STMT = frozenset("requires assigns ensures exits allocates frees assumes complete disjoint "
                     "decreases terminates behavior".split())
+CT_MISSPEC = "annot:missing-spec"
 CT_IMPLICIT = "typing:implicit-function-declaration"
 CT_FENCE = re.compile(r"(?:^|(?<=\s))```([A-Za-z0-9_+.-]*)(?=\s|$)")
 CT_PREFIX = re.compile(r"(?<![\\\w])(?:behavior\s+\w+|for\s+\w+(?:\s*,\s*\w+)*)\s*:")
@@ -5934,7 +5966,8 @@ def ct_asms(f, a, b):
     """[(start, end, normalised statement, clobbers)] of the `asm`
     statements of the file `f` between a and b: an `asm`, `__asm` or
     `__asm__` word of the code, inside a function body, that starts a
-    statement (the code before it ends with `;`, `{`, `}`, `:` or `)`)."""
+    statement (the code before it ends with `;`, `{`, `}`, `:`, `)`, `else`
+    or `do`)."""
     out = []
     for m in CT_ASM.finditer(f.code, a, b):
         s = m.start()
@@ -5943,7 +5976,7 @@ def ct_asms(f, a, b):
         k = s - 1
         while k >= 0 and f.code[k].isspace():
             k -= 1
-        if k >= 0 and f.code[k] not in ";{}:)":
+        if k >= 0 and f.code[k] not in ";{}:)" and not re.search(r"(?<![\w])(?:else|do)$", f.code[max(0, k - 4):k + 1]):
             continue
         e, stmt = ct_asm_end(f.text, s)
         if e is None or e > len(f.text):
@@ -5988,24 +6021,52 @@ def ct_record_problems(argv, asm, key):
         if any(w.partition("=")[0] == "-asm-contracts" for w in words):
             probs.append("-asm-contracts: Frama-C writes a contract for every asm statement that has none")
     if key:
-        last, two = None, False
-        for w in words:
-            if w == "-kernel-warn-key":
-                two = True
-            if not w.startswith("-kernel-warn-key="):
-                continue
-            for item in w.split("=", 1)[1].split(","):
-                k = item.split("=", 1)[0]
-                if k in (CT_IMPLICIT, "typing") or "*" in k:
-                    last = item
+        two = any(w == "-kernel-warn-key" for w in words)
         if two:
             probs.append("the two-word form -kernel-warn-key <value>, which the rule does not read")
-        if last != f"{CT_IMPLICIT}=error":
+        items = ct_key_items(words)
+        leaf = ct_key_norm(CT_IMPLICIT)
+        last = None
+        for norm, status, item in items:
+            if leaf[:len(norm)] == norm:
+                last = (norm, status, item)
+        if last is None or last[0] != leaf or last[1] not in ("error", "err"):
             probs.append(f"the status of {CT_IMPLICIT} is not error"
-                         + (f" (the last item that names it is {last})" if last else
+                         + (f" (the last item that covers it is {last[2]})" if last else
                             f" (no -kernel-warn-key={CT_IMPLICIT}=error)")
                          + ": a call to an undeclared function gets an implicit prototype")
+        # The warnings rule 2 reads: no item may silence annot:missing-spec,
+        # nor make it print once only.
+        ms = ct_key_norm(CT_MISSPEC)
+        for norm, status, item in items:
+            if ms[:len(norm)] == norm and status not in ("error", "err", "abort"):
+                probs.append(f"the item {item} covers {CT_MISSPEC} with the status {status}: the warnings rule 2 "
+                             "reads may be silenced or printed once only")
     return probs
+
+
+def ct_key_norm(k):
+    """A warning category as Frama-C 34.0 reads it (log.ml, split_joker):
+    split at `:`, the empty parts dropped, and a last `*` dropped."""
+    parts, out = k.split(":"), []
+    for n, x in enumerate(parts):
+        if parts[n:] == ["*"]:
+            break
+        if x:
+            out.append(x)
+    return out
+
+
+def ct_key_items(words):
+    """[(normalised category, status, item)] of the -kernel-warn-key=…
+    elements of a run record, in order."""
+    out = []
+    for w in words:
+        if w.startswith("-kernel-warn-key="):
+            for item in w.split("=", 1)[1].split(","):
+                k, _, st = item.partition("=")
+                out.append((ct_key_norm(k), st, item))
+    return out
 
 
 CT_MISSING = re.compile(r"Neither code nor specification for function (\S+?), generating default (.+?)\. See "
@@ -6130,15 +6191,84 @@ def ct_source_declares(sdir, names):
 
 
 def ct_globals(files):
-    """{name} of the objects the files read declare at brace depth 0 (a
-    word followed by `;`, `=`, `[` or `,` there): the global variables of
-    the linter's floor for a `"memory"` clobber."""
+    """{name} of the objects the files read declare at file scope: in a
+    declaration at brace depth 0 that does not start with `typedef`, a word
+    at parenthesis and brace depth 0, outside an initialiser, followed by
+    `;`, `=`, `[` or `,` (so not a parameter of a prototype, a field, an
+    enumeration constant or a typedef name): the global variables of the
+    linter's floor for a `"memory"` clobber."""
     out = set()
     for f in files.values():
-        for m in re.finditer(r"\b([A-Za-z_]\w*)\s*(?=[;=\[,])", f.code):
-            if f.depth_at(m.start()) == 0:
-                out.add(m.group(1))
+        c, n = f.code, len(f.code)
+        i, brace, paren, init, start = 0, 0, 0, False, True
+        skip = False
+        while i < n:
+            ch = c[i]
+            if start and not ch.isspace():
+                skip = bool(re.match(r"typedef\b", c[i:i + 8]))
+                start = False
+            if ch == "{":
+                brace += 1
+            elif ch == "}":
+                brace -= 1
+                if brace == 0:
+                    start, init, paren = True, False, 0
+            elif ch == "(":
+                paren += 1
+            elif ch == ")":
+                paren -= 1
+            elif brace == 0 and paren == 0:
+                if ch == ";":
+                    start, init = True, False
+                elif ch == "=":
+                    init = True
+                elif ch == ",":
+                    init = False
+            if brace == 0 and paren == 0 and not init and not skip and (ch.isalpha() or ch == "_") \
+                    and (i == 0 or not (c[i - 1].isalnum() or c[i - 1] == "_")):
+                m = re.compile(r"[A-Za-z_]\w*").match(c, i)
+                k = m.end()
+                while k < n and c[k].isspace():
+                    k += 1
+                if k < n and c[k] in ";=[,":
+                    out.add(m.group(0))
+                i = m.end()
+                continue
+            i += 1
     return out
+
+
+CT_BUILTINS = "bin/cc-builtins.txt"
+CT_BUILTIN_KINDS = ("table", "prefix", "elaborated", "libc", "type")
+
+
+def ct_builtins(path=CT_BUILTINS):
+    """({name: kind}, [prefix]) of bin/cc-builtins.txt; ValueError when a
+    line is not three cells of a known kind."""
+    names, prefixes = {}, []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, start=1):
+            line = line.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            cells = line.split("\t")
+            if len(cells) != 3 or cells[1] not in CT_BUILTIN_KINDS or not re.fullmatch(r"[A-Za-z_]\w*", cells[0]):
+                raise ValueError(f"{path}:{n}: not a line of the list (name, kind, source)")
+            if cells[1] == "prefix":
+                prefixes.append(cells[0])
+            else:
+                names[cells[0]] = cells[1]
+    return names, prefixes
+
+
+def ct_no_semantics(name, table):
+    """True when `name` is a function Frama-C 34.0 gives semantics nobody
+    reviewed and no warning (kind table or prefix of cc-builtins.txt)."""
+    names, prefixes = table
+    k = names.get(name)
+    if k is not None:
+        return k == "table"
+    return any(name.startswith(p) for p in prefixes)
 
 
 class CompilerTrust:
@@ -6346,8 +6476,18 @@ class CompilerTrust:
                         self.c15.append(f"catalogue {r['id']}: {log}:{n}: Frama-C generated {', '.join(cl)} for "
                                         f"{fn}, which the text of the row names: give its declaration a complete "
                                         "contract (assigns, exits, terminates) that cites a stub or compiler row")
+            self.check_builtins(r, logs)
         # Rule 7: the statement of a compiler row of an asm statement or a
-        # contract: one acsl block, at most one c block.
+        # contract: one acsl block, at most one c block. A row is held to it
+        # when its statement has a fenced block or when an annotation of a
+        # file read or of an insertion file cites it (a function contract
+        # included); a prose row that nothing cites is a build-dialect row.
+        for f in self.cv.files.values():
+            for _, _, body in f.annots:
+                self.used |= set(self.compiler_ids(body))
+        for _, blocks in self.cv.ins.values():
+            for _, _, _, ann in blocks:
+                self.used |= set(self.compiler_ids(ann))
         for x, bl in sorted(self.blocks.items()):
             if self.kind.get(x) != "compiler" or not (bl or x in self.used):
                 continue
@@ -6359,6 +6499,65 @@ class CompilerTrust:
             if len(c) > 1:
                 self.c14.append(f"tcb {x}: its statement holds {len(c)} c blocks, not at most one")
 
+    # --- C-V15, item 5: builtins Frama-C knows
+    def builtin_table(self):
+        if not hasattr(self, "_btable"):
+            try:
+                self._btable = ct_builtins()
+            except (OSError, ValueError) as e:
+                self._btable = None
+                self.c15.append(f"{CT_BUILTINS} cannot be read ({e}): the builtins Frama-C knows cannot be checked")
+        return self._btable
+
+    def with_contract(self):
+        """{name}: the functions a file read declares under a function
+        contract that cites a row of kind compiler."""
+        if not hasattr(self, "_withc"):
+            out = set()
+            for f in self.cv.files.values():
+                for a, b, body in f.annots:
+                    if f.depth_at(a) != 0 or not self.compiler_ids(body):
+                        continue
+                    if not any(w in CV_CONTRACT for w, _, _, _ in cv_clauses(body)):
+                        continue
+                    name = ct_decl_name(f, b)
+                    if name:
+                        out.add(name)
+            self._withc = out
+        return self._withc
+
+    def check_builtins(self, r, logs):
+        """A word of the code of the row, of the macros it uses, or of its
+        functions in `<log>.ins.c` (the text of R) that names a builtin of
+        kind table or prefix needs a function contract citing a compiler
+        row; the attribute FC_BUILTIN is refused (it silences the warning)."""
+        table = self.builtin_table()
+        if table is None:
+            return
+        cv = self.cv
+        how, spans, _ = cv.spans_of(r)
+        words = set()
+        for _, rel, a, b in spans:
+            words |= cv_words(cv.files[rel].code[a:b])
+        fns = set(cv.fns.get(r["id"], []))
+        for log, _ in logs:
+            p = log + ".ins.c"
+            if os.path.isfile(p):
+                for fn, t in ct_ins_sections(read(p)).items():
+                    if how == "unit+headers" or fn in fns:
+                        words |= cv_words(CvFile(p, t, "insertion").code)
+        words = cv.with_macros(words)
+        if "FC_BUILTIN" in words:
+            self.c15.append(f"catalogue {r['id']}: the text of the row uses the attribute FC_BUILTIN: Frama-C then "
+                            "generates the missing clauses of the function without the annot:missing-spec warning")
+        have = self.with_contract()
+        for w in sorted(words):
+            if ct_no_semantics(w, table) and w not in have:
+                self.c15.append(f"catalogue {r['id']}: the text of the row names {w}, a builtin Frama-C 34.0 "
+                                "declares with no contract and generates assigns, exits and terminates for without "
+                                "a warning: give it a declaration with a function contract that cites a compiler "
+                                f"row ({CT_BUILTINS})")
+
     # --- C-V15, items 3 and 4: the files of the overlay
     def check_files(self):
         cv = self.cv
@@ -6369,9 +6568,11 @@ class CompilerTrust:
                     decl.setdefault(name, rel)
         names = set(decl) - set(cv.macros)
         sd = cv.c.toe().get("source_dir")
-        if names and isinstance(sd, str) and sd and cv.sdir is None:
-            self.c15.append(f"source_dir {sd} is not a directory: the functions the overlay declares cannot be "
-                            "checked against the sources")
+        if names and cv.sdir is None:
+            self.c15.append((f"source_dir {sd} is not a directory" if isinstance(sd, str) and sd else
+                             "toe.json names no source_dir")
+                            + f": the functions the overlay declares ({', '.join(sorted(names)[:3])}"
+                            + (", …" if len(names) > 3 else "") + ") cannot be checked against the sources")
         have = ct_source_declares(cv.sdir, names) if cv.sdir else names
         for name in sorted(names - have):
             self.c15.append(f"{decl[name]}: declares the function {name}, which no file of source_dir declares or "
@@ -6391,6 +6592,12 @@ class CompilerTrust:
                     if miss:
                         self.c15.append(f"{where}: a function contract that cites a stub or compiler row and has no "
                                         f"explicit {', '.join(miss)} in its default behaviour: Frama-C generates it")
+                    nofrom = [t for w, t, _, _ in clauses if w == "assigns" and "\\from" not in t
+                              and not re.fullmatch(r"assigns\s*\\nothing\s*;?", ct_norm(t))]
+                    if nofrom:
+                        self.c15.append(f"{where}: a function contract that cites a stub or compiler row has an "
+                                        f"assigns with no \\from (Frama-C generates the dependencies): "
+                                        f"{ct_norm(nofrom[0])[:60]}")
                 name = ct_decl_name(f, b)
                 if name and name.startswith("__builtin_"):
                     for x in ids:

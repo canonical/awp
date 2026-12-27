@@ -136,8 +136,15 @@ under that version.
   overlay; a stub or compiler contract with explicit `assigns`, `exits`
   and `terminates`). `tcb.tsv` accepts the kind `compiler` (C-V1,
   `tcb-check.py`); its acceptance by a person (C-V12) belongs to
-  `design/step3-decisions.md`. C-V10 and C-V11 no longer read the
-  `<log>.print.c` and `<log>.ins.c` beside a recipe log as overlay files.
+  `design/step3-decisions.md`. C-V15 also fails a builtin Frama-C declares
+  itself (no `missing-spec` warning) named in the text of a row without a
+  contract citing a `compiler` row, from the new data file
+  `bin/cc-builtins.txt` derived from the 34.0 sources, and reads warning
+  keys as Frama-C normalises them; C-V18 refuses a `-once` status for a key
+  that covers `typing:implicit-function-declaration` or
+  `annot:missing-spec`. C-V10 and C-V11 no longer read the `<log>.print.c`
+  and `<log>.ins.c` of a recipe log that holds a run record as overlay
+  files.
   SDK checks `patch-0017-*` and the message fixtures of
   `sdks/frama-c-sdk/tests/cases/patches/p0017msg/`.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the

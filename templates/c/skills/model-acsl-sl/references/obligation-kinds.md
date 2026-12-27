@@ -76,7 +76,9 @@ is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
   <locations>;` only, in the default behaviour, directly before the
   statement (a patch line, or an insertion whose anchor holds the whole
   statement when a macro builds it), and cites a row of kind `compiler`
-  whose `c` block is the statement and whose `acsl` block is the contract.
+  whose `c` block is the statement (C-V14 checks it) and whose `acsl` block
+  is the contract (C-V12 test (f) checks it once it is implemented; until
+  then the writer and the person who accepts the row compare the two).
   A `"memory"` clobber asks the contract to name memory. A value fact is a
   separate `//@ admit …;` right after the statement, under its own row.
 - **A function with no body.** Its contract, under a `stub` or `compiler`
@@ -86,6 +88,10 @@ is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
   named in the text of a row) and WP uses them. The contract is a source
   patch on a declaration the sources already hold; the overlay declares no
   function. A builtin that no file of the sources declares has no row.
+  A builtin Frama-C declares itself (`bin/cc-builtins.txt`, e.g.
+  `__builtin_memcpy`) prints no warning at all: C-V15 fails its name in
+  the text of a row until a declaration of it carries a contract citing a
+  `compiler` row.
 - **Patch 0017.** An extended `asm` with every template empty, no `asm
   goto`, no clobber but `"cc"`, no statement contract, no `volatile` or
   bit-field operand, and either one output `"=r"` tied to one input `"0"`

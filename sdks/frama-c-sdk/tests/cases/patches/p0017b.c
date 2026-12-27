@@ -1,7 +1,7 @@
 /* Patch 0017 (design/compiler-level-trust.md §6, tests 4 to 7), with
    -no-asm-contracts. Each function is one case; run.sh reads the print of
    each. Accepted (the print holds the assignment, or nothing for the keep
-   form): copy, keep, b2b, p2p, p2u, u2p. Refused (the print keeps the asm):
+   form): copy, keep, b2b, p2p, p2u, u2p, cc. Refused (the print keeps the asm):
    every other function. The goals of the refused ones are what the C
    conversion would give, and none is proved: the bits of the copy are not
    the conversion's (GCC 15.2.0, x86_64: a tied int -1 read as an unsigned
@@ -79,6 +79,21 @@ unsigned bf_in(struct bf *s)
 /*@ ensures en: \result == E1; */
 e_t en(void)
 { e_t v; __asm__("" : "=r"(v) : "0"(E1)); return v; }
+/* 6, more (review 1): a copy form each condition of the patch refuses on
+   its own. */
+/*@ ensures go_copy: \result == x; */
+unsigned long go_copy(unsigned long x)
+{ unsigned long v; __asm__ goto("" : "=r"(v) : "0"(x) : : out); return v; out: return 0; }
+/*@ ensures en_in: \result == 1; */
+unsigned en_in(void)
+{ e_t x = E1; unsigned v; __asm__("" : "=r"(v) : "0"(x)); return v; }
+/*@ ensures flt: \result == x; */
+float flt(float x)
+{ float v; __asm__("" : "=r"(v) : "0"(x)); return v; }
+/* Accepted with the clobber "cc" (rewritten). */
+/*@ ensures cc: \result == x; */
+unsigned long cc(unsigned long x)
+{ unsigned long v; __asm__("" : "=r"(v) : "0"(x) : "cc"); return v; }
 /*@ ensures contract: \result == x; */
 unsigned long contract(unsigned long x)
 {
