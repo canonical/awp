@@ -173,8 +173,8 @@ under that version.
   only through a row of the new person-only kind `allocator` (id `AL<k>`,
   the fixed `Statement` of a function outside the scope): its contract on
   the prototype holds only `terminates \true;`, `assigns \result \from
-  …;`, `exits \false;`, the validity `ensures` (its cells counted exactly)
-  and, for a zeroing allocator, the content `ensures`, each citing the
+  …;`, `exits \false;`, the validity `ensures` (its cells counted exactly,
+  the size and bounds read with the precedence of C) and, for a zeroing allocator, the content `ensures`, each citing the
   row, no `allocates` or `frees`; every freshness `admit` (any
   `\base_addr`, `\separated`, `\fresh`) is an instance in the window ghost,
   check, call statement, admit (`L != \null ==> \base_addr(L) !=
@@ -182,8 +182,10 @@ under that version.
   log's last record (`<L>.wp.json`, its rule now stated in
   `overlay-ledgers.md`, *The WP report of a row*) records each check
   passed, matched by its exact property. A freshness `ensures` on a
-  contract that is not on an outline key's definition is a WARN (FAIL with
+  contract that is not an outline key's is a WARN (FAIL with
   `--callees`), FAIL beside a `\valid` of `\result`. FAIL otherwise. The
+  print's logic symbols are read through the whole table of Frama-C's
+  printer (`\in`, `^^`, `\pi` included). The
   kind is **reserved** (Q7, decided): the part of C-V12 it needs fails
   every `allocator` row until SDK test 18 is in the SDK (the constant
   `ALLOCATOR_RESERVED`); the acceptance through an `H10.<n>` sheet is

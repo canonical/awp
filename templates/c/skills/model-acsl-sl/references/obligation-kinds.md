@@ -175,8 +175,12 @@ once the kind is open.
   order `terminates`, `assigns`, `exits`, `ensures`. The validity `ensures`
   is in the declared return type, its count `<cells>` exactly: the row's
   size is written `<cells> * sizeof(<pointed type>)` (either order, or
-  `sizeof(<pointed type>)` for one cell), and `n * sizeof(struct tab)`
-  bytes is `0 .. n - 1`; for a `void *` result, either none or the
+  `sizeof(<pointed type>)` for one cell), the product at the top of the
+  expression, and `n * sizeof(struct tab)` bytes is `0 .. n - 1`; the size
+  and the bounds are read with the precedence of C (`n + 1 *
+  sizeof(struct tab)` is a sum and counts no cells; write `(n + 1) *
+  sizeof(struct tab)`), and a size or bound outside `?:`, `<<` `>>`, `+`
+  `-`, `*` `/` `%`, parentheses, `sizeof(T)`, names and integers fails; for a `void *` result, either none or the
   `char` view `\result == \null || \valid((char *)\result + (0 .. <size> -
   1))`, with the row's `<size>`. For a zeroing allocator the content:
   `\forall integer i; 0 <= i < <size> ==> ((char *)\result)[i] == 0` (or
@@ -191,7 +195,8 @@ once the kind is open.
   \separated(\result, q)`, and any `ensures` that holds `\result` with
   `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a
   `\base_addr`, or a `\valid` under `\old`, `\at` or a label, on any
-  contract but the one on an outline key's definition, is refused (C-V13
+  contract but an outline key's (on its definition, or on a declaration of
+  a key the same files define), is refused (C-V13
   part 3, read in the print of the run: a macro, a `__typeof__` or
   `__asm__` declaration and a static definition included): beside a `\valid` of `\result` the pair is expected to be
   contradictory, and a contradictory stub proves its callers.

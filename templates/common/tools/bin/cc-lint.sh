@@ -89,9 +89,10 @@
 #         verified print <log>.print.c of each banked run (a banked log with a record
 #         and none fails; the source text is an early WARN, its tcb: citations bound
 #         to the print): the allocator's contract on its prototype; no freshness
-#         ensures on a contract not on an outline key's definition (WARN, FAIL with
-#         --callees, FAIL at once beside a \valid of \result); every freshness admit is
-#         an instance in the window ghost, check, call, admit; each check passed in the
+#         ensures on a contract not an outline key's (WARN, FAIL with
+#         --callees, FAIL at once beside a \valid of \result, FAIL in the source of a
+#         run with no print); every freshness admit is an instance in the window ghost,
+#         check, call, admit; cells read with C precedence; each check passed in the
 #         WP report <L>.wp.json of the log's last record, bound by wp-json-sha256 on its
 #         cc-out: line (design/wp-allocation-freshness.md §3.4)
 #   C-V14 asm trust is as accepted: every run record of a banked row has

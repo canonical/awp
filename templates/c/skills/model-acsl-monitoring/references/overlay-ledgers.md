@@ -498,7 +498,7 @@ compiler*).
 | C-V10 | an assumption has a row, with `--model` (*Callees*): the first word of each clause of an annotation is one of the positive list, or the clause cites a row; a ghost annotation holds declarations, assignments and `if` only, or cites a row; a function contract is on the definition of an outline key, or cites a row or the model contract it transcribes; a macro named in an annotation has a replacement text without `;`, or the annotation cites a row; every id cited in the text of a `PROVEN` or `CONFORMS` row is in its `tcb` cell; every cited id is a row of `tcb.tsv`, every `// model:` name one the model declares | WARN; FAIL with `--callees` |
 | C-V11 | a row waits for the functions its text names, with `--model` (*Callees*): a `PROVEN` or `CONFORMS` row whose `unit` is not `-` names no outline key, other than its own functions and the key whose contract it is, whose contract row is not `CONFORMS` (or `TOOL-LIMIT` and named in its `tcb` cell). On a `legacy` model no contract is read: one WARN that the rule cannot check | WARN; FAIL with `--callees` |
 | C-V12 | the part the kind `allocator` needs (the rest of the rule is `design/step3-decisions.md`'s): a row of kind `allocator` fails while the kind is reserved (the constant `ALLOCATOR_RESERVED` of `bin/cc-lint.sh`, until SDK test 18 of `design/wp-allocation-freshness.md` is in the SDK); once it is lifted, the row is `HARD` and needs a current `H10.<n>` of `PREFIX-cc7/DECISIONS.md` (`DECIDED`, outcome `accepted`, a person in `By`, a date, `Decision` `step-3 trust <id> [<digest>]`) whose sheet `PREFIX-acsl/decisions/H10.<n>.md` has the first line and the seven sections of a sheet, no HTML, the digest of its `Statement`, and that `Statement`, white space normalised, as the row's `statement`. Read with or without `--model`, under `--state` too; without `DECISIONS.md` the row fails | FAIL |
-| C-V13 | an allocation is trusted only through an allocator row, with `--model` (*Fresh allocations*); parts 2 to 5 read in the verified print of each banked run (a banked log with a record and no verified print fails), the source text an early WARN whose `// tcb:` citations are bound to the print: (1) the row's `statement` is the fixed form, its id `AL<k>`, its function not an outline key; (2) the printed contract of that function is on a prototype and holds only the clauses of the allocator's contract (cells counted exactly), with the explicit `assigns`, `exits \false;` and `terminates \true;`, and no `allocates` or `frees`; each of its source clauses cites that row alone; (3) no `ensures` of a contract that is not on an outline key's definition states a freshness fact for `\result`; (4) every `admit` that states a freshness fact (any `\base_addr` included), or that follows a call to an allocator and names its result, is an instance citing a row of kind `allocator`; (5) such an admit is in a window of the instance, and no other annotation names `live_AL` or `fresh_AL`; (6) the bound WP report of every `PROVEN` or `CONFORMS` row records each check of the instances of its functions as passed (a `TOOL-LIMIT` row through such a row). INFO: the instances of each row. Not read by `--state` | FAIL; part 3 WARN, FAIL with `--callees`, and FAIL at once beside a `\valid` of `\result` in the same contract; part 6 WARN for a `VERIFIED` row with `SA#` `-` whose function holds an instance, and for a function with an instance that no banked row names; a log with no run record WARN, FAIL with `--callees`, when no row is of kind `allocator` |
+| C-V13 | an allocation is trusted only through an allocator row, with `--model` (*Fresh allocations*); parts 2 to 5 read in the verified print of each banked run (a banked log with a record and no verified print fails), the source text an early WARN whose `// tcb:` citations are bound to the print: (1) the row's `statement` is the fixed form, its id `AL<k>`, its function not an outline key; (2) the printed contract of that function is on a prototype and holds only the clauses of the allocator's contract (cells counted exactly), with the explicit `assigns`, `exits \false;` and `terminates \true;`, and no `allocates` or `frees`; each of its source clauses cites that row alone; (3) no `ensures` of a contract that is not an outline key's (on its definition, or on a declaration of a key the files read define) states a freshness fact for `\result`; (4) every `admit` that states a freshness fact (any `\base_addr` included), or that follows a call to an allocator and names its result, is an instance citing a row of kind `allocator`; (5) such an admit is in a window of the instance, and no other annotation names `live_AL` or `fresh_AL`; (6) the bound WP report of every `PROVEN` or `CONFORMS` row records each check of the instances of its functions as passed (a `TOOL-LIMIT` row through such a row). INFO: the instances of each row. Not read by `--state` | FAIL; part 3 WARN, FAIL with `--callees`, and FAIL at once beside a `\valid` of `\result` in the same contract; part 6 WARN for a `VERIFIED` row with `SA#` `-` whose function holds an instance, and for a function with an instance that no banked row names; a log with no run record WARN, FAIL with `--callees`, when no row is of kind `allocator` (its source text then FAILs the pair of part 3 and the freshness admits of part 4) |
 | C-V14 | `asm` trust is as accepted (*Trust in the compiler*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every run record of every log of the row has `-no-asm-contracts`, no `-asm-contracts` and no `-then*` word; every statement contract in the text of the row is directly before an `asm` statement, has only `assigns … \from …` clauses in the default behaviour, and cites a row of kind `compiler`; an annotation that cites a compiler row and is attached to an `asm` statement has that statement equal to the row's `c` block, and one attached to none cites no row with a `c` block; a `"memory"` clobber's contract names a memory location; an inserted contract's anchor holds the whole statement; a compiler row's `statement` has one `acsl` block and at most one `c` block; no file a record's `cc-read:` line names (what the preprocessor read), no `-include` or `-imacros` value and no link of the overlay is an output of a run, and every record has `cc-read:` (with C-V15). WARN (with `--callees` too): the directive scan's early warnings. INFO: the `asm` statements of the row, those under rows, and the rewrites of patch 0017. Read independently of `--model`, for the campaign of an overlay named `PREFIX-acsl` (its `toe.json`), as C-V18 | WARN; FAIL with `--callees` |
 | C-V15 | a call with no semantics has a row (*Trust in the compiler*): every run record of every log of the row makes `typing:implicit-function-declaration` an error and has no `-then*` word, and the log has no line "Calling undeclared function" or "is a compiler builtin"; no `annot:missing-spec` warning of the log names a function that occurs as a word in the text of the row; no `.c` or `.h` file of the overlay declares a function that no file of `source_dir` declares or defines; a function contract that cites a `stub` or `compiler` row has explicit `assigns` (with its `\from`), `exits` and `terminates` in its default behaviour, and the contract of a `__builtin_*` function cites a row of kind `compiler` only; a builtin Frama-C knows (`bin/cc-builtins.txt`) named in the verified print of each log of the row has no `missing-spec` warning in the log (Frama-C patch 0019) and a declaration in a file read under a contract that cites a `compiler` row, and no `FC_BUILTIN` attribute (any underscores) in the print, a file read or an insertion block; no key covering `annot:missing-spec` is silenced or `-once`; every record's `fc-patches` stamp is the project's patch-set digest. Read as C-V14 | WARN; FAIL with `--callees` |
 | C-V18 | the run record (*The run record*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every recipe log of the row (*The logs of a row*) holds a `frama-c-run:` line and, before each, a `cc-unit:` line of the row's unit; each record is one JSON array of strings whose elements between the program and the source start with `-`, begin with the unit's row of `pp-args.tsv` as `run` passes it, and are otherwise accepted by the allow-list of `bin/cc-run-options.txt` or set by `run`; `-wp` comes with `-wp-rte`; every load and pinned force-include has its `cc-load:` line; for a unit with an insertion file an `i-overlay:` line names R as the source and the insertion file's sha256 now; for one without, the source is `<view>/<unit>` or `<source_dir>/<unit>`. A wrap log that a verdict row asks for and that is missing fails. Read independently of `--model` | FAIL for a unit with an insertion file; for one without, `no run record` is a WARN, FAIL with `--callees`; the other items FAIL whenever a record exists |
@@ -692,10 +692,16 @@ annotation expanded), with the ghost code, the insertions and every
 contract of a function merged on its one declaration. A recipe log of a
 `PROVEN` or `CONFORMS` row with a record and no verified print fails (a
 log with no run record, in an overlay with no row of kind `allocator`, is
-WARN, FAIL with `--callees`, as C-V18 reads it). The print is read in the
-spelling of the source (its Unicode logic symbols as ASCII, the `;` after
-a code annotation, `assigns X; assigns X \from Y;` as one clause, `\old(p)`
-of a formal as `p`). The print holds no comment: the `// tcb:` citations
+WARN, FAIL with `--callees`, as C-V18 reads it; such a log's run has no
+print, so the contradictory pair of part 3 and the freshness admits of
+part 4 FAIL in its source text). The print is read in the spelling of the
+source (its Unicode logic symbols as ASCII, the `;` after a code
+annotation, `assigns X; assigns X \from Y;` as one clause, `\old(p)` of a
+formal as `p`). The symbols are the whole table of the printer of Frama-C
+32.1 (`≤` `≥` `≡` `≢` `∧` `∨` `¬` `⇒` `⇔`, `⊻` for `^^`, `∈` for `\in`, `∀`
+`∃`, `𝔹` `ℤ` `ℝ`, `π` for `\pi`); another character left in an annotation
+fails in an overlay with an allocator row or a freshness fact, and is no
+finding in any other. The print holds no comment: the `// tcb:` citations
 are read in the text of *Callees* (the overlay's files, the text the
 patches leave, the pristine files read, a function that an insertion file
 names in the verified `<log>.ins.c` of a banked row, the insertion blocks;
@@ -724,7 +730,11 @@ reads the reserve of the kind (C-V12).
    once; at most the validity `ensures` (typed for a typed result, its
    cell count exactly the row's size in cells of the pointed type, the
    size written `<cells> * sizeof(<type>)`, the reverse, or
-   `sizeof(<type>)`; for `void *` the `char` view over the row's size)
+   `sizeof(<type>)`, the product at the top; for `void *` the `char` view
+   over the row's size; the size and the bounds read as expressions of C,
+   with its precedence, over `?:`, `<<` `>>`, `+` `-`, `*` `/` `%`, unary
+   `-` `+`, parentheses, `sizeof(T)`, names and integers, and compared as
+   normalised trees; what the reader does not take fails)
    and, for a zeroing row, the content `ensures` (the same count); nothing
    else (no `requires`, behaviour, `allocates`, `frees`). In the source,
    the clauses are written in the order `terminates`, `assigns`, `exits`,
@@ -732,16 +742,20 @@ reads the reserve of the kind (C-V12).
    function cites the row and no other, one such contract at least, and a
    contract on a declaration that names the function but is not read as
    its prototype fails. The prototype's parameter names are the row's.
-3. **No freshness `ensures`.** An `ensures` of a contract that is not on
-   the definition of an outline key (a prototype in any spelling, or a
-   definition whose body is not proved against a model contract) that
+3. **No freshness `ensures`.** An `ensures` of a contract that is not the
+   contract of an outline key the files read define (a prototype in any
+   spelling, or a definition whose body is not proved against a model
+   contract; a contract on a declaration of a key the same files define
+   is the key's) that
    holds `\result` and one of `\separated`, `\fresh`, `\allocable`,
    `\freeable`, `\dangling`, a `\base_addr`, or a `\valid` or `\valid_read`
    under `\old`, under `\at` or with a label other than `Here` and `Post`.
    FAIL when the same contract also ensures a clause that holds `\result`
    and a `\valid` or `\valid_read` read in the post-state (`\let r =
    \result;` and `\at(…, Post)` included: the pair is expected to be
-   contradictory); otherwise WARN, FAIL with `--callees` (the migration of
+   contradictory; in the source text, FAIL when a recipe log of a banked
+   row has no verified print, else an early WARN); otherwise WARN, FAIL
+   with `--callees` (the migration of
    `design/step3-decisions.md` Q6). The print holds the contracts of the
    Frama-C library functions the unit uses: they are read too.
 4. **An instance cites an allocator row.** An `admit` (anywhere, a global
@@ -751,7 +765,9 @@ reads the reserve of the kind (C-V12).
    \false`, either side), or that follows, in the same function, a call to
    an allocator of a row and names the variable the call's result is
    stored in, is an instance: `admit fresh_AL<k>_<i>: …`, citing the row
-   `AL<k>` alone. An admit nested in a ghost is never one.
+   `AL<k>` alone. An admit nested in a ghost is never one. In the source
+   text, a freshness admit that cites another row (or none) fails, the
+   citation being read there only.
 5. **The window.** An `admit` labelled or cited as an instance is in a run
    of admits that directly follows a call statement (`L = f(args);`, `T *L
    = f(args);`, a cast of the call allowed; one statement, no label, no

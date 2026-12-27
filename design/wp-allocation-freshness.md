@@ -274,10 +274,19 @@ the clauses below, written in the order `terminates`, `assigns`, `exits`,
   `void *`. `<cells>` is the size expression counted in cells of the
   pointed type, exactly: the row's size expression is written
   `<cells> * sizeof(<pointed type>)`, `sizeof(<pointed type>) * <cells>`
-  or `sizeof(<pointed type>)` (one cell), and the clause's count is that
-  `<cells>`, white space aside (`n * sizeof(struct tab)` bytes:
-  `0 .. n - 1`). A size the rule cannot count in cells has no typed
-  validity clause;
+  or `sizeof(<pointed type>)` (one cell), the product at the top of the
+  expression, and the clause's count is that `<cells>` (`n * sizeof(struct
+  tab)` bytes: `0 .. n - 1`). The size and every bound are read as
+  expressions of C, with its precedence: `?:`, then `<<` `>>`, then `+`
+  `-`, then `*` `/` `%`, then a unary `-` or `+`, over parentheses,
+  `sizeof(T)` (T words and `*`), names and integer constants. Each is
+  normalised (the parentheses, the white space, a unary `+` and the suffix
+  of a constant dropped, a constant read as its value, `sizeof(T)` as T's
+  words without qualifiers and its `*`; nothing reordered, no arithmetic)
+  and the trees are compared: `n + 1 * sizeof(struct tab)` is a sum, not a
+  product, and counts no cells; `0 .. n << 1 - 1` is `0 .. n << 0`. A size
+  or a bound the reader does not take fails (the row, or the clause). A
+  size the rule cannot count in cells has no typed validity clause;
 - for a `void *` result, either no validity clause, or the `char` view
   `ensures \result == \null || \valid((char *)\result + (0 .. <size
   expression> - 1));` (the choice and its cost are below);
@@ -464,7 +473,16 @@ one C-V18 accepts, and the digest matches). A recipe log of a `PROVEN` or
 `CONFORMS` row with no verified print fails C-V13. The print is read in
 the spelling of the source (its Unicode logic symbols mapped to ASCII, the
 `;` printed after a code annotation, `assigns X; assigns X \from Y;` read
-as one clause, a formal `p` of an `ensures` printed `\old(p)`).
+as one clause, a formal `p` of an `ensures` printed `\old(p)`). The
+symbols are the whole table of the printer of Frama-C 32.1: every
+`Unicode.pp_*` that `kernel_services/ast_printing/cil_printer.ml` and
+`logic_print.ml` call, with the code points of
+`libraries/utils/utf8_logic.ml` (`≤` `≥` `≡` `≢` `∧` `∨` `¬` `⇒` `⇔`,
+`⊻` U+22BB for `^^`, `∈` U+2208 for `\in`, `∀` `∃`, `𝔹` `ℤ` `ℝ`, `π`
+U+03C0 for `\pi`). Another character left in an annotation of a print
+fails in an overlay that has an allocator row or a freshness fact (in an
+annotation of the source or of the print); in any other overlay the rule
+decides nothing and it is not a finding.
 
 The print holds no comment, so a `// tcb:` citation is read in the source
 text, with the reader of C-V10 (`Callees`: the overlay's files, the text
@@ -493,8 +511,8 @@ C-V13, an allocation is trusted only through an allocator row. Parts:
 |---|---|---|
 | 1 | every `<function>` of the statement of a row of kind `allocator` is not an outline key (the outline's `fun` keys minus the excluded names, as C-V11 reads them) | FAIL |
 | 2 | the contract of a function named in an `allocator` row, as printed (every contract of every declaration, merged), is on a prototype and holds only the clauses of §3.2, the typed validity and content clauses counting exactly the row's cells, and holds the explicit `assigns`, `exits \false;` and `terminates \true;`; no `allocates`, no `frees`; in the source, each of its clauses cites that row and no other, and a contract on a declaration that names the function but is not read as a prototype of it fails | FAIL |
-| 3 | no `ensures` of a contract that is not on the definition of an outline key (a prototype, or a definition whose body WP does not prove against a model contract, in any spelling of the declaration) holds, together with `\result`, one of `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a `\base_addr`, or `\valid`/`\valid_read` under `\old`, under `\at` or with a label other than `Here` and `Post` (the quantified freshness clause in any spelling the rule knows), whatever row it cites | FAIL when the same contract also ensures a clause that holds `\result` and a `\valid` or `\valid_read` read in the post-state (`\valid(\result + …)`, `\valid((char *)\result + …)`, `\let r = \result; \valid(r + …)`, `\at(…, Post)`: the contradictory pair of §1.3); otherwise WARN, FAIL with `--callees`, as C-V10 (the migration of `step3-decisions.md` Q6); stage 6 of `better-formal-model-for-cc-6.md` makes it FAIL with C-V10 |
-| 4 | an `admit` whose text holds `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling` or a `\base_addr` (any comparison of bases: `!=`, `!(… == …)`, `… == … ==> \false`, either side), or an `admit` after a call to a function named in an `allocator` row, in the same function, whose text names that call's `L`, is an instance: it is `admit fresh_AL<k>_<i>: …`, cites the row `AL<k>` of kind `allocator` and passes part 5; an `admit` nested in a ghost annotation (`/@ … @/`) is never an instance | FAIL |
+| 3 | no `ensures` of a contract that is not the contract of an outline key the files read define (a prototype, or a definition whose body WP does not prove against a model contract, in any spelling of the declaration; a contract on a declaration of an outline key that the same files define is that key's, Frama-C merging the two) holds, together with `\result`, one of `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a `\base_addr`, or `\valid`/`\valid_read` under `\old`, under `\at` or with a label other than `Here` and `Post` (the quantified freshness clause in any spelling the rule knows), whatever row it cites | FAIL when the same contract also ensures a clause that holds `\result` and a `\valid` or `\valid_read` read in the post-state (`\valid(\result + …)`, `\valid((char *)\result + …)`, `\let r = \result; \valid(r + …)`, `\at(…, Post)`: the contradictory pair of §1.3), in the print, and in the source text when a recipe log of a banked row has no verified print; otherwise WARN, FAIL with `--callees`, as C-V10 (the migration of `step3-decisions.md` Q6); stage 6 of `better-formal-model-for-cc-6.md` makes it FAIL with C-V10 |
+| 4 | an `admit` whose text holds `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling` or a `\base_addr` (any comparison of bases: `!=`, `!(… == …)`, `… == … ==> \false`, either side), or an `admit` after a call to a function named in an `allocator` row, in the same function, whose text names that call's `L`, is an instance: it is `admit fresh_AL<k>_<i>: …`, cites the row `AL<k>` of kind `allocator` and passes part 5; an `admit` nested in a ghost annotation (`/@ … @/`) is never an instance | FAIL (in the source text, a freshness admit that cites another row, or none, fails: the citation is read there only; another finding of the source fails when a recipe log of a banked row has no verified print, and is otherwise an early WARN) |
 | 5 | an `admit` labelled or cited as an instance is in a window of §3.3 rule 1 (one annotation per `check` and per `admit`) whose call is to a function of that row (rule 2), has the shape of rule 4, names the ghost of its `check` (rule 3), and its `L` has the form of rule 5; the ghost `obj` is not `&x` of a local whose address the C does not take (rule 7); no other annotation of the function names `live_AL<k>` or `fresh_AL<k>` (rule 6: nothing else stands for a `check` in the report) | FAIL |
 | 6 | for each catalogue row whose status is `PROVEN` or `CONFORMS`, and each function that a row of `verdicts.tsv` naming it in `SA#` gives and that holds an instance: the WP report of the last record of the row's recipe log (below), bound to it, holds the `check` of every instance of that function as passed; for a `TOOL-LIMIT` row, the same shown by a `PROVEN` or `CONFORMS` row naming the function | FAIL; WARN for a `VERIFIED` row of `verdicts.tsv` with `SA#` `-` whose function holds an instance, and for a function with an instance that no such row names |
 
@@ -566,18 +584,24 @@ and warns on any other freshness clause already in a stub (FAIL with
 `--callees`). The print also holds the contracts of the functions of
 Frama-C's library that the unit uses: part 3 reads them too (a library
 `\fresh` is a freshness clause like any other). Those are the clauses that
-`step3-decisions.md` Q6 re-kinds, and part 3 is what finds them. Every
-banked log needs a verified print: a log written before `cc-insert.sh
-run` recorded one, or with no run record, fails until its unit is run
-again.
+`step3-decisions.md` Q6 re-kinds, and part 3 is what finds them. A banked
+log with a run record needs a verified print: a log written before
+`cc-insert.sh run` recorded one fails until its unit is run again. A log
+with no run record (banked before `cc-insert.sh run`) is read as C-V18
+reads it: WARN, FAIL with `--callees`, and FAIL in an overlay with an
+allocator row. Its run has no print, so the source text is its only
+reading: there the contradictory pair of part 3 and the freshness admits
+of part 4 FAIL, as they would in a print.
 
 **The limit that remains.** The rule reads the printed text. A macro, a
 ghost annotation and a merged contract are seen as Frama-C elaborated
 them; a freshness fact written in a form the rule does not know is still
 not found: a disequality `\result != p` or `r != p`, a predicate or logic
-function defined elsewhere that holds one, a fact in an `axiomatic` block
-or an `axiom` about a logic function of the allocator, a fact about a
-block returned through an out-parameter (`*out`).
+function defined elsewhere that holds one, any `axiom` (in an `axiomatic`
+block or not) holding `\base_addr`, `\separated` or `\fresh` or about a
+logic function of the allocator (part 4 reads `admit` clauses, not
+axioms), a fact about a block returned through an out-parameter
+(`*out`).
 C-V10 still asks such a clause to cite a row; it may cite one of a
 loop-writable kind. The review of a stub (step 3 review, Gate Φ) is what
 stands behind the rule for those forms.
@@ -905,3 +929,15 @@ goals are the expectations; any other result fails the test.
   and check in the source, one inserted `admit` `at=after` the call, one
   caller pointer per inserted instance). Q3 answered. C-V12: an `H10.<n>`
   id that occurs twice fails.
+- **Implementation, review round 2 (2026-12-27).** The print's logic
+  symbols are the whole table of Frama-C 32.1's printer (its sources
+  cited in §3.4), `\in`, `^^` and `\pi` included; a character out of it
+  fails only in an overlay with an allocator row or a freshness fact.
+  §3.2: the size and the bounds are read with the precedence of C and
+  compared as normalised trees; what the reader does not take fails.
+  §3.4, *What an existing campaign sees*: a log with no run record is
+  WARN, FAIL with `--callees`, FAIL with an allocator row, and the pair of
+  part 3 and the admits of part 4 fail in its source text. Part 4: in the
+  source a freshness admit citing another row fails. Part 3 names the
+  function and does not read a contract on a declaration of an outline key
+  that the files read define. The limit names any `axiom`.
