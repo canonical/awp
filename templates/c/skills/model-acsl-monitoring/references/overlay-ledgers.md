@@ -21,7 +21,7 @@ id	theorem	module	grade	kind	unit	status	tcb	phi	evidence
 | `status` | `OPEN`, or a terminal status of the table below |
 | `tcb` | the ids of `tcb.tsv` the row relies on, space-separated, or `-` |
 | `phi` | Gate Φ: `-`, `CHECKED` (the mechanical half passed) or `ACCEPTED` (a human confirmed; only when `H5` is `DECIDED`) |
-| `evidence` | a path: the recipe log of the proof, the entry of `PREFIX-found-issues.md`, the report under `PREFIX-acsl/bugs-to-report/`, or the document for `OUT-OF-PLANE`. For an `OPEN` row: `-`, or the gap document that opened it |
+| `evidence` | a path: the recipe log of the proof, the entry of `PREFIX-found-issues.md`, written `PREFIX-found-issues.md#FI-<n>` (`config/skills/sl-monitoring-sl/references/found-issues-format.md`), the report under `PREFIX-acsl/bugs-to-report/`, or the document for `OUT-OF-PLANE`. For an `OPEN` row: `-`, or the gap document that opened it |
 
 | Status | Meaning | Allowed for |
 |---|---|---|

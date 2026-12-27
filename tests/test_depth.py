@@ -445,6 +445,32 @@ class TestIntentLines(SkeletonCopy):
                 self.assertEqual(r.returncode, 0, r.stdout)
                 self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) C-B8 ")
 
+    def test_c_b9_an_a_line_on_an_unstated_state(self):
+        """The fourth message of C-B9 (model-blocked-hold), depth format 2
+        only: an A<n> line on a component whose state is not stated names
+        the row of ABSTRACTIONS.tsv the model must give (C-D12) and the
+        system the component does not get. A WARN: the gate exits 0."""
+        arch = (self.copy("u-base") / f"{self.P}-architecture.md").read_text()
+        s3, s5, s6 = self.STATEFUL
+        s5 = s5.replace("idle or open; a request opens an idle session, a close makes it idle.",
+                        "Not stated in the documentation.")
+        text = add_lines(arch, s3, s5, s6).replace("## 5. Lifecycle", self.A1 + "\n## 5. Lifecycle", 1)
+        want = ("WARN C-B9 A1 (the transport): on C1, whose state is 'Not stated in the documentation.': the "
+                "model must give A1 a row of ABSTRACTIONS.tsv (C-D12) and C1 gets no system")
+        root = self.format1("u-2", text=text, fmt=2)
+        r = self.lint(root, "--barrier", self.P, "--candidate")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn(want, r.stdout.splitlines())
+        self.assertEqual(len([l for l in r.stdout.splitlines() if l.startswith("WARN C-B9 A")]), 1, r.stdout)
+        # A stated state, or a format-1 campaign (no A<n> line is read): no such line.
+        for name, t, fmt in (("stated", add_lines(arch, *self.STATEFUL).replace(
+                "## 5. Lifecycle", self.A1 + "\n## 5. Lifecycle", 1), 2), ("format-1", text, 1)):
+            with self.subTest(name):
+                root = self.format1(f"u-{name}", text=t, fmt=fmt)
+                r = self.lint(root, "--barrier", self.P, "--candidate")
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertNotRegex(r.stdout, r"(?m)^WARN C-B9 A\d+ ")
+
     def test_c_b8_fails_on_an_intent_authors_candidate(self):
         root = self.format1("ok")
         r = self.lint(root, "--barrier", self.P, "--candidate")
@@ -2518,6 +2544,287 @@ class TestLakefileShapeTexts(unittest.TestCase):
         self.assertIn("`-Q theories <Root>`", text)
 
 
+class TestFoundIssuesFormatTexts(unittest.TestCase):
+    """The found-issues ledger has one stated format
+    (sl-monitoring-sl/references/found-issues-format.md; register key
+    `templates/c/commands/cc.md found-issues-format` of the dqlite bench):
+    every C driver command, the C and Rust time-loops and the legend rule of
+    campaign-close.md name it, and the Rust layer, which replaces
+    sl-monitoring-sl whole, ships the same file."""
+
+    FORMAT = TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md"
+    RUST = TEMPLATES / "rust/skills/sl-monitoring-sl/references/found-issues-format.md"
+    NAME = "config/skills/sl-monitoring-sl/references/found-issues-format.md"
+    CITERS = ("c/commands/cc.md", "c/commands/rmf.md", "c/commands/fips.md", "c/commands/ebios.md",
+              "c/skills/time-loop/SKILL.md", "c/skills/time-loop/references/checkpoint-gates.md",
+              "rust/skills/time-loop/SKILL.md", "c/skills/frama-c-monitoring/references/campaign-close.md",
+              "c/skills/model-acsl-monitoring/references/overlay-ledgers.md",
+              "common/skills/fips-sl/references/compliance-dossier.md")
+
+    def example(self):
+        blocks = re.findall(r"(?ms)^```markdown\n(.*?)^```$", self.FORMAT.read_text())
+        self.assertEqual(len(blocks), 1)
+        return blocks[0]
+
+    def test_the_two_copies_are_identical(self):
+        self.assertEqual(self.FORMAT.read_bytes(), self.RUST.read_bytes())
+
+    def test_every_driver_and_time_loop_names_it(self):
+        for rel in self.CITERS:
+            with self.subTest(rel):
+                self.assertIn(self.NAME, re.sub(r"\s+", "", (TEMPLATES / rel).read_text()))
+        self.assertIn("found-issues-format.md", (REPO / "docs/glossary.md").read_text())
+        # The legend rule keeps its sentence on the positive results, and gains the pointer.
+        close = (TEMPLATES / "c/skills/frama-c-monitoring/references/campaign-close.md").read_text()
+        self.assertIn("it records *both* the bugs **and** the positive-assurance results", close)
+
+    def test_the_example_is_of_the_format(self):
+        """The format's own example: the legend that framac-gen-report.sh
+        --lint reads (the WITNESSED and FINDING lines), an Index whose rows
+        are the sections' numbers and status words, the heading of a finding,
+        and the positive result under its legend status."""
+        ex = self.example()
+        head = "\n".join(ex.splitlines()[:45]).lower()
+        self.assertIn("legend", head)
+        self.assertRegex(head, r"witnessed[^.\n]*(proven safe|not a bug|discharged proof)")
+        self.assertRegex(head, r"(finding|fi-\*|fi-)[^.\n]*(bug|defect)")
+        secs = {int(m.group(1)): m.group(2) for m in re.finditer(
+            r"(?ms)^## FI-(\d+) \u2014 [^\n]*\n\n- \*\*Status:\*\* (\w+)", ex)}
+        rows = {int(m.group(1)): m.group(2) for m in re.finditer(r"(?m)^\| FI-(\d+) \| (\w+) \|", ex)}
+        self.assertEqual(secs, rows)
+        self.assertEqual(sorted(secs), list(range(1, len(secs) + 1)))
+        self.assertTrue(set(secs.values()) <= {"CANDIDATE", "CONFIRMED", "REFUTED"})
+        self.assertRegex(ex, r"(?m)^## WITNESSED \u2014 ")
+
+
+class TestFoundIssuesLint(DepthBase):
+    """bin/found-issues-lint.sh (register key `templates/c/commands/cc.md
+    found-issues-format`): the legend (block 0 of framac-gen-report.sh
+    --lint, moved), the FI sections, the Index, --since, and the WARNs that
+    are FAILs in a new cc campaign."""
+
+    LINT = BIN / "found-issues-lint.sh"
+    GEN = TEMPLATES / "c/tools/bin/framac-gen-report.sh"
+    EXAMPLE = REPO / "examples/fips/openssl/4.1.0/openssl-4.1.0-analysis-found-issues.md"
+    LEGEND = ("# toy: found issues\n\n## Status legend\n\n"
+              "- **FINDING / `FI-<n>`**: a defect (a bug).\n"
+              "- **WITNESSED**: a discharged proof, proven safe, not a bug.\n\n")
+
+    def good(self, sep=" \u2014", one="CONFIRMED", two="REFUTED", index=None):
+        idx = index if index is not None else (
+            "## Index\n\n| FI | status | where | first cycle | last cycle |\n|---|---|---|---|---|\n"
+            f"| FI-1 | {one} | a.c:f | 1 | 2 |\n| FI-2 | {two} | b.c:g | 3 | 3 |\n\n")
+        return (self.LEGEND + idx +
+                f"## FI-1{sep} a wrap (a.c:f)\n\n- **Status:** {one}, remote.\n- **History:**\n  - cycle 1: candidate.\n\n"
+                f"## FI-2{sep} a shift (b.c:g)\n\n- **Status:** {two}: the operand is unsigned.\n\n"
+                "## WITNESSED \u2014 c.c\n\nProven safe.\n")
+
+    def run_lint(self, text, *args, root=None, name="p-found-issues.md"):
+        root = root or self.tmp
+        (root / name).write_text(text)
+        r = self.run_script(self.LINT, name, *args, cwd=root)
+        return r, [l for l in r.stdout.splitlines() if l.startswith(("FAIL ", "WARN "))]
+
+    def project(self, name, with_format, driver="cc"):
+        """A project whose skill pin holds the format file, or not."""
+        root = self.tmp / name
+        (root / "config/skills/cleanroom-sl").mkdir(parents=True)
+        (root / "config/skills/cleanroom-sl/SKILL.md").write_text("---\nname: cleanroom-sl\n---\n")
+        if with_format:
+            ref = root / "config/skills/sl-monitoring-sl/references"
+            ref.mkdir(parents=True)
+            shutil.copy2(TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md", ref)
+        (root / "config/auto-wp.json").write_text(json.dumps({"driver": driver}) + "\n")
+        self.git(root, "init", "-q", "-b", "main")
+        self.commit_all(root, "generated")
+        return root
+
+    def test_a_good_file_in_both_spellings(self):
+        for sep in (" \u2014", ":"):
+            with self.subTest(sep=sep):
+                r, lines = self.run_lint(self.good(sep))
+                self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+                self.assertEqual(r.stdout.splitlines()[-1], "FOUND-ISSUES-LINT PASS")
+
+    def test_the_format_example_passes_in_a_new_campaign(self):
+        fmt = (TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md").read_text()
+        ex = re.findall(r"(?ms)^```markdown\n(.*?)^```$", fmt)[0]
+        root = self.project("ex", True)
+        r, lines = self.run_lint(ex, root=root)
+        self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+
+    def test_fails(self):
+        g = self.good()
+        cases = (
+            ("no legend", g.replace("## Status legend", "## Notes"), "FAIL no status legend in the first 45 lines"),
+            ("a missing Status", g.replace("- **Status:** REFUTED: the operand is unsigned.\n", ""),
+             "FAIL FI-2 (line 21): no Status: line"),
+            ("a Status word", g.replace("**Status:** REFUTED", "**Status:** VIOLATION"),
+             "FAIL FI-2 (line 21): the Status: line does not start with CANDIDATE, CONFIRMED or REFUTED"),
+            ("an Index status", g.replace("| FI-2 | REFUTED |", "| FI-2 | CONFIRMED |"),
+             "FAIL Index (line 13): FI-2 is CONFIRMED in the Index and REFUTED in its section"),
+            ("an Index row missing", g.replace("| FI-2 | REFUTED | b.c:g | 3 | 3 |\n", ""),
+             "FAIL Index (line 8): FI-2 has no row"),
+            ("a duplicate definition", g + "\n## FI-2 \u2014 again\n\n- **Status:** REFUTED\n",
+             "FAIL FI-2: defined twice (lines 21, 29)"),
+            ("a gap", g.replace("FI-2", "FI-3"), "FAIL FI-2: no defining heading, while FI-3 is defined"),
+            ("a follow-up of nothing", g + "\n### FI-7 addendum (cycle 9): more\n",
+             "FAIL line 29: a follow-up heading for FI-7, which no defining heading names"),
+        )
+        for name, text, want in cases:
+            with self.subTest(name):
+                r, lines = self.run_lint(text)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertTrue([l for l in lines if l.startswith(want)], lines)
+                # Messages quote ids and line numbers, never a title.
+                self.assertFalse([l for l in lines if "wrap" in l or "shift" in l], lines)
+
+    def test_since(self):
+        root = self.project("since", False)
+        (root / "p-found-issues.md").write_text(self.good())
+        self.commit_all(root, "cycle 1")
+        g = self.good()
+        dropped = g.replace("| FI-2 | REFUTED | b.c:g | 3 | 3 |\n", "")
+        dropped = dropped[:dropped.index("## FI-2")] + dropped[dropped.index("## WITNESSED"):]
+        renumbered = g.replace("FI-2", "FI-1").replace("## FI-1 \u2014 a wrap", "## FI-2 \u2014 a wrap", 1) \
+            .replace("| FI-1 | CONFIRMED", "| FI-2 | CONFIRMED", 1)
+        for name, text, want in (
+                ("dropped", dropped, "FAIL FI-2: defined at HEAD and gone (a number is never dropped or renumbered)"),
+                ("renumbered", renumbered, "FAIL FI-1 (line 21): its title differs from that at HEAD"),
+                ("retitled", g.replace("a wrap", "an overflow"), "FAIL FI-1 (line 15): its title differs from that at HEAD")):
+            with self.subTest(name):
+                r, lines = self.run_lint(text, "--since", "HEAD", root=root)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(want, lines)
+                r, lines = self.run_lint(text, root=root)
+                self.assertNotIn(want, lines, "without --since, no history is read")
+        r, lines = self.run_lint(g + "\n## FI-3 \u2014 new\n\n- **Status:** CANDIDATE\n", "--since", "HEAD", root=root)
+        self.assertNotRegex(r.stdout, r"at HEAD")
+        r, _ = self.run_lint(g, "--since", "no-such-rev", root=root)
+        self.assertEqual(r.returncode, 2, r.stdout)
+
+    def test_legacy_warns_and_a_new_campaign_fails(self):
+        """The run-5 file (free-form per-cycle sections, over 1 KB, no FI, no
+        Index) and a follow-up heading: WARN under a pin without the format
+        file, or in another driver; FAIL in a cc campaign whose pin holds it."""
+        run5 = self.LEGEND + "".join(f"## Enforcement cycle {n} (stage 1)\n\n" + "No defect found here. " * 8 + "\n\n"
+                                     for n in range(1, 12))
+        follow = self.good() + "\n## FI-1 addendum (cycle 4) \u2014 more\n\nIt hangs.\n"
+        for name, text, want in (("run5", run5, ["no ## FI- heading, and 11 sections that are no finding"]),
+                                 ("follow-up", follow, ["line 29: follow-up section of FI-1; fold into History"])):
+            for proj, word in (("old", "WARN"), ("fips", "WARN"), ("new", "FAIL")):
+                with self.subTest(name, proj=proj):
+                    root = self.project(f"{name}-{proj}", proj != "old", driver="fips" if proj == "fips" else "cc")
+                    r, lines = self.run_lint(text, root=root)
+                    self.assertEqual(r.returncode, 1 if word == "FAIL" else 0, r.stdout)
+                    for w in want:
+                        self.assertTrue([l for l in lines if l.startswith(f"{word} {w}")], (w, lines))
+
+    def test_positive_results_only(self):
+        """A ledger of positive results only (before the first finding, or a
+        defect-free campaign) is of the format, in a new campaign too: no
+        Index is needed while there is no FI."""
+        text = self.LEGEND + "## WITNESSED \u2014 a.c\n\nProven safe.\n\n## REVIEWED-CAREFUL \u2014 b.c\n\nSafe.\n" + \
+            "\n## DISCHARGED-by-delegation \u2014 c.c\n\nIt calls a.c.\n" * 30
+        root = self.project("pos", True)
+        r, lines = self.run_lint(text, root=root)
+        self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+
+    def test_no_file_and_no_history(self):
+        """Gate ND before the first finding: no file passes; --since a commit
+        that does not exist yet (no commit, no upstream) compares nothing; a
+        file the history holds and the work tree lost fails."""
+        root = self.tmp / "empty"
+        root.mkdir()
+        self.git(root, "init", "-q", "-b", "main")
+        r = self.run_script(self.LINT, "p-found-issues.md", "--since", "HEAD", cwd=root)
+        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "FOUND-ISSUES-LINT PASS"), r.stdout + r.stderr)
+        r, lines = self.run_lint(self.good(), "--since", "HEAD", root=root)
+        self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+        self.commit_all(root, "cycle 1")
+        r, lines = self.run_lint(self.good(), "--since", "@{upstream}", root=root)
+        self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+        (root / "p-found-issues.md").unlink()
+        r = self.run_script(self.LINT, "p-found-issues.md", "--since", "HEAD", cwd=root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL p-found-issues.md: removed since HEAD", r.stdout)
+
+    def test_no_upstream_reads_the_whole_history(self):
+        """Gate ND before a push with no upstream (a first push, or one
+        without -u): --since @{upstream} does not resolve, so every number of
+        the file's history must still be defined, under its first title."""
+        root = self.project("noup", False)
+        (root / "p-found-issues.md").write_text(self.good())
+        self.commit_all(root, "cycle 1: FI-1, FI-2")
+        g = self.good()
+        clobbered = g.replace("| FI-2 | REFUTED | b.c:g | 3 | 3 |\n", "")
+        clobbered = clobbered[:clobbered.index("## FI-2")] + clobbered[clobbered.index("## WITNESSED"):]
+        (root / "p-found-issues.md").write_text(clobbered)
+        self.commit_all(root, "cycle 2: a clobber")
+        r, lines = self.run_lint(clobbered, "--since", "@{upstream}", root=root)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue([l for l in lines if l.startswith("FAIL FI-2: defined at ") and "and gone" in l], lines)
+        r, lines = self.run_lint(g.replace("a wrap", "an overflow"), "--since", "@{upstream}", root=root)
+        self.assertTrue([l for l in lines if l.startswith("FAIL FI-1 (line 15): its title differs")], lines)
+        r, lines = self.run_lint(g, "--since", "@{upstream}", root=root)
+        self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+        r, lines = self.run_lint(g, "--since", "no-such-rev", root=root)
+        self.assertEqual(r.returncode, 2, r.stdout)
+
+    def test_foreign_sections_beside_a_finding(self):
+        """A run-5 style section (`## Cycle N …`) is checked whatever the FI
+        count: WARN under an old pin, FAIL in a new campaign."""
+        text = self.good() + "\n## Cycle 93 verifier: more notes\n\nText.\n"
+        for proj, word in (("old", "WARN"), ("new", "FAIL")):
+            with self.subTest(proj=proj):
+                root = self.project(f"mixed-{proj}", proj == "new")
+                r, lines = self.run_lint(text, root=root)
+                self.assertTrue([l for l in lines if l.startswith(
+                    f"{word} 1 sections that are no finding, legend, Index or positive result (line 29 first")],
+                    lines)
+
+    def test_shallow_or_no_repository_reads_the_profile(self):
+        """As depth_format: outside a repository, a cc campaign whose toe.json
+        has a depth_format and whose skill holds the format file is new."""
+        follow = self.good() + "\n## FI-1 addendum (cycle 4) \u2014 more\n\nIt hangs.\n"
+        root = self.tmp / "norepo"
+        (root / "config/skills/sl-monitoring-sl/references").mkdir(parents=True)
+        (root / "config/auto-wp.json").write_text('{"driver": "cc"}\n')
+        (root / "p-cc7").mkdir()
+        (root / "p-cc7/toe.json").write_text('{"depth_format": 2}\n')
+        r, lines = self.run_lint(follow, root=root)
+        self.assertTrue([l for l in lines if l.startswith("WARN line 29: follow-up")], lines)
+        shutil.copy2(TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md",
+                     root / "config/skills/sl-monitoring-sl/references")
+        r, lines = self.run_lint(follow, root=root)
+        self.assertTrue([l for l in lines if l.startswith("FAIL line 29: follow-up")], lines)
+
+    def test_the_migrated_example(self):
+        """examples/fips/openssl (migrated: the legend, a Status word on every
+        FI, an Index): exit 0; its addenda are WARNs under fips."""
+        r = self.run_script(self.LINT, self.EXAMPLE, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        lines = [l for l in r.stdout.splitlines() if l.startswith(("FAIL ", "WARN "))]
+        self.assertTrue(lines)
+        self.assertTrue(all(re.match(r"WARN line \d+: follow-up section of FI-\d+; fold into History$", l)
+                            for l in lines), lines)
+
+    def test_framac_gen_report_calls_it(self):
+        """framac-gen-report.sh --lint keeps failing a found-issues file without
+        the legend: block 0 is now the found-issues lint, its sibling in bin/."""
+        b = self.tmp / "bin"
+        b.mkdir()
+        for f in (self.GEN, self.LINT):
+            shutil.copy2(f, b / f.name)
+        (self.tmp / "x-found-issues.md").write_text(self.good().replace("## Status legend", "## Notes"))
+        r = self.run_script(b / self.GEN.name, "--lint", "x-found-issues.md")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("found-issues: no status legend in the first 45 lines", r.stdout)
+        (self.tmp / "x-found-issues.md").write_text(self.good())
+        r = self.run_script(b / self.GEN.name, "--lint", "x-found-issues.md")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "LINT OK"), r.stdout + r.stderr)
+
+
 class TestScratchProcesses(DepthBase):
     """Review 1 of the implementation, nit 14: a scratch process of the typed
     reader (a build, `lean --run`, a probe) dies whole, the jobs it started
@@ -4563,12 +4870,124 @@ esac
         r, _ = self.start(proj, fbin, "model-author", D, "--systems", env={"CC_DEPTH_SESSIONS": "1"}, expect=1)
         self.assertIn("depth-loop-ended", r.stderr)
         self.assertIn("budget", r.stderr)
+        # No FAIL line left: a spent budget is no hold (model-blocked-hold).
+        self.assertEqual(self.blocked(proj, {"CC_DEPTH_SESSIONS": "1"}), "-")
         # 1 1 < 2 1: a second continue; it changes nothing.
         actor, seen = self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {one}")
         self.assertIn("depth-progress: 1 1\n", (proj / f"{D}-cc7/repro/launch-{actor}.txt").read_text())
         # 1 1 is not smaller than 1 1: the loop ends.
         r, _ = self.start(proj, fbin, "model-author", D, "--systems", expect=1)
         self.assertIn("depth-loop-ended: progress 1 1 is not smaller than 1 1", r.stderr)
+
+    # --- the hold model-blocked (cc.md, the hold table; model-blocked-hold)
+    def blocked(self, proj, env=None):
+        """The `model-blocked:` line of bin/cc-lint.sh --state."""
+        r = self.run_script(proj / "bin/cc-lint.sh", "--state", self.D, cwd=proj, env=env)
+        m = re.search(r"(?m)^model-blocked: (.*)$", r.stdout)
+        self.assertIsNotNone(m, r.stdout + r.stderr)
+        return m.group(1)
+
+    def run5_project(self, name):
+        """Run 5 in small (tests/2026-12-26-dqlite-cc): a campaign of depth
+        format 2 whose architecture puts an A<n> line on a component whose
+        state is not stated; the system session gives A1 no row of
+        ABSTRACTIONS.tsv (C-D12 FAIL), and its continue changes nothing."""
+        D = self.D
+        proj, fbin = self.depth_project(name, fmt=2)
+        arch = proj / f"{D}-architecture.md"
+        DepthFixture.sub(arch, "- C2 \u2014 state: none", "- C2 \u2014 state: Not stated in the documentation.")
+        DepthFixture.sub(arch, "The peer is untrusted.\n", "The peer is untrusted.\n\n- A1 \u2014 C2 \u2014 the host: the host "
+                 "kernel completes every write it accepts.\n")
+        a = self.layer(proj, name, {})
+        (a / "ABSTRACTIONS.tsv").write_text("kind\tid\tcomponent\tsource\tobject\twitness\tmoves\tstands-for\n")
+        shutil.copy2(CLEANROOM / "references/prelude/Cleanroom.lean", a / "Cleanroom.lean")
+        nxt = proj / f"{D}-formal.next"
+        def typed():
+            mdig, sdig = digests(nxt, 2)
+            text = (DEPTH / f"{D}-cc7/repro/depth-typed-fa9e42f1839b.txt").read_text()
+            text = text.replace("depth-typed 1\n", "depth-typed 2\n")
+            text = re.sub(r"(?m)^model-sha256: .*$", f"model-sha256: {mdig}", text)
+            text = re.sub(r"(?m)^systems-sha256: .*$", f"systems-sha256: {sdig}", text)
+            text = re.sub(r"(?m)^prelude-sha256: .*$", f"prelude-sha256: {sha(nxt / 'Cleanroom.lean')}", text)
+            text = "".join(l for l in text.splitlines(True) if not l.startswith("typed "))
+            acts = "".join(f"action Toy.Session Toy.Act.{x} 0\n" for x in ("openS", "closeS", "poke"))
+            self.typed_next_path(proj).write_text(text.replace("DEPTH-CHECK PASS\n", acts + "DEPTH-CHECK PASS\n"))
+        self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {a}")
+        typed()
+        actor, seen = self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {a}")
+        self.assertIn("FAIL C-D12 A1 of the architecture is the source of no row of ABSTRACTIONS.tsv",
+                      seen["texts"]["depth-findings.txt"])
+        self.assertIn("depth-progress: fail\n", (proj / f"{D}-cc7/repro/launch-{actor}.txt").read_text())
+        return proj, fbin
+
+    def test_model_blocked_run5(self):
+        """The hold model-blocked: the budget of the build spent with C-D12
+        still FAIL, so the next system session is refused; --state says so
+        before that start is tried. Like the launcher, it does not look at
+        the architecture: a revised text keeps the hold until the rebuild
+        (--fresh --from=model removes PREFIX-formal.next). A recorded
+        model-fallbacks-exhausted holds for its architecture until a route
+        is added."""
+        D = self.D
+        proj, fbin = self.run5_project("mb5")
+        arch = proj / f"{D}-architecture.md"
+        one = {"CC_DEPTH_SESSIONS": "1"}
+        # The budget is not spent (default 3): no hold.
+        self.assertEqual(self.blocked(proj), "-")
+        want = f"depth-loop-ended C-D12 arch {sha(arch)[:12]}"
+        self.assertEqual(self.blocked(proj, one), want)
+        r, _ = self.start(proj, fbin, "model-author", D, "--systems", env=one, expect=1)
+        self.assertIn("depth-loop-ended: the budget CC_DEPTH_SESSIONS=1", r.stderr)
+        self.assertIn("with FAIL lines: FAIL C-D12 ", r.stderr)
+        self.assertEqual(self.blocked(proj, one), want, "a refusal changes nothing")
+        # The hold reason of cc.md: the rule ids of the line, joined by `,`.
+        self.assertEqual(",".join(want.split(" arch ")[0].split()[1:]), "C-D12")
+        # model-fallbacks-exhausted, as the launcher records it, for this
+        # architecture (the budget not spent); a route added lifts it.
+        rec = proj / f"{D}-cc7/repro/model-fallbacks-exhausted-model-author.txt"
+        rec.write_text(f"refused: model-fallbacks-exhausted\nrole: model-author\nstalled: 6\nroutes: 2\n"
+                       f"architecture-sha256: {sha(arch)}\ndate: 2026-12-26T10:00:00Z\n")
+        self.assertEqual(self.blocked(proj), f"model-fallbacks-exhausted C-D12 arch {sha(arch)[:12]}")
+        self.assertEqual(self.blocked(proj, {"CC_OPENCODE_MODEL_FALLBACKS": "p/a,p/b"}),
+                         f"model-fallbacks-exhausted C-D12 arch {sha(arch)[:12]}")
+        self.assertEqual(self.blocked(proj, {"CC_OPENCODE_MODEL_FALLBACKS": "p/a,p/b,p/c"}), "-")
+        # The architecture revised (2a re-approves it): the launcher still
+        # refuses, so the hold stays, with the new digest; the fallbacks
+        # record was for the old text.
+        DepthFixture.sub(arch, "The peer is untrusted.", "The peer is untrusted; the host is not.")
+        self.assertEqual(self.blocked(proj, one), f"depth-loop-ended C-D12 arch {sha(arch)[:12]}")
+        r, _ = self.start(proj, fbin, "model-author", D, "--systems", env=one, expect=1)
+        self.assertIn("depth-loop-ended: the budget CC_DEPTH_SESSIONS=1", r.stderr)
+        self.assertEqual(self.blocked(proj), "-")
+        # The rebuild removes PREFIX-formal.next: the launcher accepts, the hold is lifted.
+        shutil.rmtree(proj / f"{D}-formal.next")
+        self.assertEqual(self.blocked(proj, one), "-")
+        # /cc holds it: a row of the hold table, and step 7 of phase 0 reads the line.
+        cc = (TEMPLATES / "c/commands/cc.md").read_text()
+        row = next(l for l in cc.splitlines() if l.startswith("| `BARRIER-HOLD` | `model-blocked:<rule ids>`"))
+        self.assertIn("`bin/cc-lint.sh --state PREFIX` prints a `model-blocked:` line", row)
+        self.assertIn("`model-blocked:C-D12,C-D3`", row)
+        self.assertIn("--fresh --from=model", row)
+        self.assertIn("a route added to `CC_OPENCODE_MODEL_FALLBACKS`", row)
+        self.assertTrue(row.rstrip(" |").split(" | ")[-1].startswith("extract, model"), row)
+        self.assertRegex(cc, r"7\. Store the holds found in steps 1, 5 and 6, by the barrier gate and by the "
+                             r"`model-blocked:` line")
+
+    def test_model_blocked_no_typed_file(self):
+        """Before the budget the launcher refuses with typed-file-missing,
+        which the coordinator answers by running the typed reader: no hold."""
+        proj, _ = self.run5_project("mbt")
+        one = {"CC_DEPTH_SESSIONS": "1"}
+        self.assertNotEqual(self.blocked(proj, one), "-")
+        self.typed_next_path(proj).unlink()
+        self.assertEqual(self.blocked(proj, one), "-")
+
+    def test_launcher_predicates_one_text(self):
+        texts = []
+        for name in ("cc-lint.sh", "cc-actor.sh"):
+            s = (BIN / name).read_text()
+            texts.append(s[s.index("# --- launcher_predicates: the same text"):s.index("# --- end of launcher_predicates")])
+        self.assertEqual(texts[0], texts[1])
 
     def test_depth_findings_text(self):
         """The staged depth-findings.txt: FAIL, DEBT C-D3 and DEBT C-D4 …
@@ -4619,6 +5038,28 @@ esac
         self.assertIn("The identified lines of the intent (rules C-B8 to C-B10):\n"
                       "WARN C-B9 C1 (the frame checker): its state is none (stateless)\n", r.stdout)
         self.assertLess(r.stdout.index("WARN C-B9"), r.stdout.index("Approve "))
+
+    def test_cc_approve_shows_an_a_line_on_an_unstated_state(self):
+        """The approver sees the fourth C-B9 message (model-blocked-hold):
+        cc-approve.sh's filter of the gate's lines keeps it."""
+        P = self.P
+        proj, _ = self.project_of("approve-a", True)
+        env = {"CC_EAL7_REFS": str(CC_REFS), "CC_DENOMINATOR": str(proj / "denominator.tsv")}
+        barrier = proj / f"{P}-barrier.tsv"
+        a = proj / f"{P}-architecture.md"
+        old = sha(a)
+        a1 = "- A1 \u2014 C1 \u2014 the link: the link delivers every frame once.\n"
+        a.write_text(add_lines(a.read_text(), L3, "- C1 \u2014 state: Not stated in the documentation.\n", L6)
+                     .replace("## 5. Lifecycle", a1 + "\n## 5. Lifecycle", 1))
+        for rel in (barrier, proj / f"{P}-cc7/repro/barrier-log-intent-author-1.txt"):
+            rel.write_text(rel.read_text().replace(old, sha(a)))
+        barrier.write_text("".join(l for l in barrier.read_text().splitlines(keepends=True)
+                                   if not (l.startswith("architecture\t") and "\thuman:" in l)))
+        r = self.run_script(proj / "bin/cc-approve.sh", P, "intent-unreviewed", cwd=proj, env=env, stdin="n\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("WARN C-B9 A1 (the link): on C1, whose state is 'Not stated in the documentation.': the "
+                      "model must give A1 a row of ABSTRACTIONS.tsv (C-D12) and C1 gets no system\n", r.stdout)
+        self.assertLess(r.stdout.index("WARN C-B9 A1"), r.stdout.index("Approve "))
 
 
 class TestEnforcement(DepthFixture):

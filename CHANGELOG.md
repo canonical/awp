@@ -12,6 +12,86 @@ under that version.
 
 ### Added
 
+- `bin/found-issues-lint.sh FILE [--since <rev>]` (common, so Rust
+  projects get it too; register key `templates/c/commands/cc.md
+  found-issues-format` of the dqlite bench), the lint of
+  `found-issues-format.md`. It fails a file without the status legend
+  (block 0 of `framac-gen-report.sh --lint`, moved), a number defined
+  twice or a gap in the numbers, an `FI-<n>` with no `Status:` word
+  (CANDIDATE, CONFIRMED, REFUTED), an Index that differs from the sections,
+  a follow-up heading of no finding and, with `--since`, a number of
+  `<rev>` that is gone or retitled, or the file removed. It warns on a
+  follow-up heading, on sections that are no finding, legend, Index or
+  positive result (run 5's per-cycle sections, with or without findings
+  beside them), and on a missing Index once there is an `FI-<n>`, and fails them in a
+  `cc` campaign whose skill pin holds the format file (outside a
+  repository or in a shallow clone: whose `toe.json` has a `depth_format`
+  and whose skill holds the file); rmf, fips, ebios and Rust keep the
+  warnings. A ledger of positive results only passes; no file yet passes;
+  with no commit yet, `--since` compares nothing; a `--since` rev that does
+  not resolve while HEAD does (no upstream: a first push, or one without
+  `-u`) compares with the file's whole history, every number any commit
+  defined under its first title. Its messages quote `FI-<n>` ids and line numbers
+  only. New rule C-C23 of `bin/cc-lint.sh PREFIX-cc7` runs it on
+  `PREFIX-found-issues.md` (a canary row in `CANARIES.md`). C-C23 accepts
+  a `CANDIDATE`; `LOOP-DONE` asks that one be routed or named as a
+  residual, which the coordinator states. The example
+  `openssl-4.1.0-analysis-found-issues.md` is migrated by targeted edits
+  (the legend, a Status word on every FI, saying where it was read from,
+  and `CANDIDATE` for the policy-conditional FI-15, an Index); its addenda
+  stay, as warnings. The dossier generated from it
+  (`openssl-4.1.0-fips-compliance/`, "do not hand-edit") is not
+  regenerated: its generator is not shipped with the example, so the
+  dossier still shows the ledger as it was.
+
+- A stated format for the findings ledger, `PREFIX-found-issues.md`
+  (register key `templates/c/commands/cc.md found-issues-format` of the
+  dqlite bench: run 5 wrote free-form per-cycle sections with no legend,
+  so Gate ND's `grep -c '^## FI-'` count was always 0):
+  `sl-monitoring-sl/references/found-issues-format.md`, also in the Rust
+  layer, which replaces that skill whole. It extends the status legend of
+  `campaign-close.md`: the legend, then an Index (`FI`, status, where,
+  first and last cycle), then one `## FI-<n> — <title>` (or `## FI-<n>:
+  <title>`) section per finding, numbered once in first-found order and
+  never renumbered, with a `Status:` word (CANDIDATE, CONFIRMED, REFUTED)
+  and a History a later cycle extends by a targeted `Edit`; an addendum
+  section is the legacy form, and the positive results keep their sections
+  under their legend status. `cc.md` (the files table, phase 3, the
+  `evidence` of a catalogue row, `PREFIX-found-issues.md#FI-<n>`, and
+  `LOOP-DONE`: an `FI-<n>` still `CANDIDATE` is routed or named as a
+  residual), `rmf.md`, `fips.md`, `ebios.md`, `campaign-close.md`,
+  `overlay-ledgers.md`, `compliance-dossier.md`, the glossary, Gate ND
+  (the source of the FI count) and the Rust time-loop cite it.
+
+- `--driver cc`, the hold `model-blocked` (register key
+  `templates/c/commands/cc.md model-blocked-hold` of the dqlite bench, run
+  5: the campaign waited 4.4 hours on C-D12 with `"hold": []`).
+  `bin/cc-lint.sh --state PREFIX` prints a derived line `model-blocked:
+  <launcher reason> <FAIL rule ids> arch <digest12>`, or `model-blocked:
+  -`: the next build of the model is one `bin/cc-actor.sh` refuses, by its
+  own predicates on the launch records (`depth-loop-ended`, the budget
+  `CC_DEPTH_SESSIONS` of the build spent; `contract-refused`, the cap of
+  refused contract sessions on the layer), or one it refused with
+  `model-fallbacks-exhausted`, while `bin/cc-lint.sh --depth` on
+  `PREFIX-formal.next` still prints a FAIL line, whose rule ids are the
+  suffix. The predicates are one text in the two scripts (the block
+  `launcher_predicates`, compared by a test). Like the launcher, the first
+  two do not look at the architecture: the hold stands until
+  `PREFIX-formal.next` is rebuilt (`--fresh --from=model`). The launcher
+  now records the third, which reads an environment variable, in
+  `PREFIX-cc7/repro/model-fallbacks-exhausted-<role>.txt` (the role, the
+  count, the routes and the digest of the architecture; removed by the
+  next start of the role that is not refused); it holds for that
+  architecture until `CC_OPENCODE_MODEL_FALLBACKS` holds more routes than
+  it recorded. A missing typed file (the launcher's `typed-file-missing`)
+  is no hold. The hold table of `cc.md` gains the row `BARRIER-HOLD
+  model-blocked:<rule ids>` (a person supplies a revised architecture with
+  its `human:` row, or the missing documentation, then `/cc DIR PREFIX
+  --fresh --from=model`, or a route; it blocks extract and model only),
+  phase 0 step 7 reads the line as a hold source, and "raise the fork to
+  the human" after `contract-refused` and `model-fallbacks-exhausted`
+  becomes that hold (`cc.md`, `cc-cycle.md` *Holds and waits*).
+
 - `--driver cc`, the preprocessed overlay (`design/preprocessed-overlay.md`):
   an annotation where a macro builds the code (a loop of a macro's
   expansion, an `asm` statement) is written in an insertion file
@@ -284,6 +364,30 @@ under that version.
   the shape `rocq compile …` (grammar, prompts and T17 unchanged).
 
 ### Changed
+
+- Gate ND (`checkpoint-gates.md`, the C and Rust time-loops, `cc-cycle.md`;
+  register key `templates/c/commands/cc.md found-issues-format`) runs
+  `bin/found-issues-lint.sh <file> --since @{upstream}` before a push
+  (under `cc` and in the Rust time-loop, `--since HEAD` before every
+  commit) in place of `grep -c '^## FI-'`, which counted 0 on run 5's file
+  and counts sections, not findings, on the fips example (29 headings, 24
+  findings). The Rust time-loop's ledger now starts with the status legend.
+  `bin/framac-gen-report.sh --lint` calls it for a found-issues file, so
+  there is one legend check; it now also applies the lint's other FAIL
+  lines (a missing or unknown Status word, a duplicate or missing number,
+  an Index mismatch) to the ledgers of rmf, fips and ebios campaigns, where
+  it only checked the legend before.
+
+- `bin/cc-lint.sh --barrier`, C-B9 (register key `templates/c/commands/cc.md
+  model-blocked-hold` of the dqlite bench): a fourth message, in depth
+  format 2 only, `WARN C-B9 A<n> (<name>): on C<m>, whose state is 'Not
+  stated in the documentation.': the model must give A<n> a row of
+  ABSTRACTIONS.tsv (C-D12) and C<m> gets no system`. `bin/cc-approve.sh
+  intent-unreviewed` shows it with the other C-B8 to C-B10 lines. Run 5's
+  approver saw four C-B9 lines that did not say what they would cost; the
+  campaign then stalled on C-D12. `architecture-outline.md` (the C-B9 row
+  and *An assumption*) tells the intent author to state such an assumption
+  as prose, or the component's state.
 
 - `bin/cc-approve.sh` (R-010 of the dqlite bench) re-approves a revised
   architecture: a `DECIDED` `H2` with no `human:` row for the current

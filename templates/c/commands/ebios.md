@@ -10,7 +10,7 @@ Run the two-phase EBIOS + Frama-C campaign on the target directory.
 - `PREFIX` = the **second** token if present, else a short **root-safe slug** of `DIR` (replace `/` with `-`; e.g. `zephyr/kernel` -> `zephyr-kernel`). So `/ebios zephyr/kernel zk37` ⇒ DIR=`zephyr/kernel`, PREFIX=`zk37`.
 - **Before launching, verify `DIR/` exists** (`ls -d DIR`); if not, stop and report rather than proceeding on a mis-parsed path.
 - **ALL generated artifacts use `PREFIX` and live at the repository root** (never inside `DIR` — it is vendored source that must stay pristine for the faithfulness baseline). Two kinds:
-  - **Consolidated (single file, updated in place each run):** `PREFIX-ebios-report.md`, `PREFIX-found-issues.md`, `PREFIX-ebios-gaps.md`, and the overlay `PREFIX-acsl/`. These hold *current truth*.
+  - **Consolidated (single file, updated in place each run):** `PREFIX-ebios-report.md`, `PREFIX-found-issues.md`, `PREFIX-ebios-gaps.md`, and the overlay `PREFIX-acsl/`. These hold *current truth*. `PREFIX-found-issues.md` has the format of `config/skills/sl-monitoring-sl/references/found-issues-format.md` (a legend, an Index, one `FI-<n>` section per finding, numbers that never change).
   - **Numbered (one per cycle, never overwritten):** the W5 feedback `PREFIX-W5-ebios-feedback-NN.md` (zero-padded, e.g. `-01`, `-02`). Each run emits the **next** index so the sequence is the continuous-improvement history the risk owner reviews.
   - Substitute `DIR` for `XXX/` and `PREFIX` for the `XXX-` artifact names in the prompt below.
 

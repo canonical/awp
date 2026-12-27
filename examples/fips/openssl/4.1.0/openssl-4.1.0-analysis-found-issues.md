@@ -1,29 +1,75 @@
 # openssl-4.1.0 — found issues (append-only ledger)
 
+## Status legend
+
+- **FINDING / `FI-<n>`**: a defect (a bug); one section per finding, numbered in first-found order.
+- **latent**: a real but unreachable weakness; a CONFIRMED `FI-<n>` whose Status text says latent.
+- **WITNESSED**: a discharged proof, proven safe, not a bug.
+- **REVIEWED-CAREFUL**: safe by inspection, not a bug.
+- **DISCHARGED-by-delegation**: safe because it calls a WITNESSED primitive, not a bug.
+- **CANDIDATE**: an `FI-<n>` found, not yet confirmed or refuted.
+- **CONFIRMED**: an `FI-<n>` shown on the code (a final status).
+- **REFUTED**: an `FI-<n>` shown not to hold (a final status); its section stays.
+
+The addendum sections below are the legacy form of a History line (found-issues-format.md); they are kept as written. The Status words and the Index were added when the ledger was migrated to that format; `where` and the cycles are filled only where a section states them.
+
+## Index
+
+| FI | status | where | first cycle | last cycle |
+|---|---|---|---|---|
+| FI-1 | CONFIRMED | providers/fips/self_test.c | 3 | 3 |
+| FI-2 | CONFIRMED | providers/implementations/macs/kmac_prov.c:kmac_free | 4 | 4 |
+| FI-3 | CONFIRMED | self_test_kats.c:SELF_TEST_kats | 4 | 4 |
+| FI-4 | CONFIRMED | crypto/rsa/rsa_gen.c:rsa_keygen_pairwise_test | 4 | 17 |
+| FI-5 | CONFIRMED | providers/implementations/rands/fips_crng_test.c:crng_test | 4 | 4 |
+| FI-6 | CONFIRMED | ciphercommon.c:ossl_cipher_generic_stream_update | 6 | 29 |
+| FI-7 | CONFIRMED | - | - | - |
+| FI-8 | CONFIRMED | - | 6 | 22 |
+| FI-9 | CONFIRMED | - | 7 | 59 |
+| FI-10 | CONFIRMED | - | 6 | 13 |
+| FI-11 | CONFIRMED | - | 8 | 8 |
+| FI-12 | CONFIRMED | providers/implementations/kem/ml_kem_kem.c | - | 16 |
+| FI-13 | CONFIRMED | providers/fips/self_test.c:ossl_fips_self_testing | - | 20 |
+| FI-14 | CONFIRMED | providers/fips/self_test_kats.c | 26 | 26 |
+| FI-15 | CANDIDATE | providers/fips/fipsprov.c | - | - |
+| FI-16 | CONFIRMED | providers/implementations/ciphers/cipher_tdes_common.c:tdes_init | - | 37 |
+| FI-17 | CONFIRMED | - | - | 63 |
+| FI-18 | CONFIRMED | - | - | 61 |
+| FI-19 | CONFIRMED | - | - | - |
+| FI-20 | CONFIRMED | - | - | 97u |
+| FI-21 | CONFIRMED | - | - | 97bj |
+| FI-22 | CONFIRMED | - | - | 97bj |
+| FI-23 | CONFIRMED | - | - | 97gl |
+| FI-24 | CONFIRMED | - | - | 97gl |
+
 ## FI-1 — VO5/VO32 output-inhibit: services produce output while the module is in SELFTEST during an on-demand self-test
 - **Obligation:** VO5 (output-inhibit, P1) — no data output in pre-operational or error state by any path; VO32.
 - **Evidence (delivered, h-selftest cycle 3):** macsl in-situ on `providers/fips/self_test.c`: the literal policy "gate ⇒ RUNNING only" on `ossl_prov_is_running` is [Unknown]; the gate returns true for `RUNNING || SELFTEST` (the weaker policy proves 1/1, attack A3 discriminates).
 - **Trigger (call trace):** Thread A: `OSSL_PROVIDER_self_test` → `ossl_provider_self_test` (crypto/provider_core.c:1858) → `fips_self_test` (providers/fips/fipsprov.c:191) → `SELF_TEST_post(...,1)` sets RUNNING→SELFTEST (self_test.c:321) and runs the KATs holding `self_test_lock` + the deferred lock. Concurrent thread B on the same libctx: `EVP_Digest*` → digest newctx/init/final (providers/implementations/include/prov/digestcommon.h:60/71/78/100/136) each gated only by `ossl_prov_is_running()` (true in SELFTEST); no service path takes `self_test_lock`. B obtains digest output during A's self-test.
 - **Not reachable at POST (module load):** the dispatch table is published (fipsprov.c:1016) only after POST passes.
-- **Status:** VIOLATION of the report's VO5 as worded. Whether FIPS 140-3 permits service output during an on-demand (non-pre-operational) self-test is a policy question for the responsible authority (F5); recorded, not waived.
+- **Status:** CONFIRMED (the behaviour; whether it is a violation is the policy question below, open); VIOLATION of the report's VO5 as worded. Whether FIPS 140-3 permits service output during an on-demand (non-pre-operational) self-test is a policy question for the responsible authority (F5); recorded, not waived.
 
 ## FI-2 — VO15/VO16 zeroize: KMAC key replacement leaves old key bytes; encoded-key stack temp not cleansed
+- **Status:** CONFIRMED (status word set at the migration to found-issues-format.md, from the Evidence and Trigger lines: a WP probe Valid on the real code and a runtime residue).
 - **Evidence (delivered, w-zeroize-2 cycle 4):** WP probe "byte key[key_len] survives kmac_free" is Valid on the real `providers/implementations/macs/kmac_prov.c`; `kmac_free` clears only `key[0..key_len)` of a fixed-size buffer and `kmac_setkey` overwrites only the prefix.
 - **Trigger:** `openssl-4.1.0-analysis-acsl/probes/wz2/runtime/kmac_residue.c` — init with a 512-byte key, re-init with a 16-byte key, free: the freed 1256-byte context still holds ≥64 bytes of the first key (control without replacement: none). Runtime run against the non-FIPS libcrypto build; the same source is compiled into the FIPS module.
 - **VO16 (code reading):** stack buffer `tmp` in `kmac_bytepad_encode_key` holds the encoded key and is never cleansed.
 
 ## FI-3 — VO22/RQ34 selftest-order: with defer-tests configured, the module becomes operational before its KATs run (configuration-dependent)
+- **Status:** CONFIRMED (the behaviour, with defer-tests configured; status word set at the migration, from the Evidence line, a WP witness Valid; its acceptability is the authority's, below).
 - **Evidence (h-errstate cycle 4):** WP witness on `SELF_TEST_kats` (all tests DEFER at entry ⇒ no KAT runs, all still DEFER) Valid.
 - **Trace:** `SELF_TEST_post` marks INIT tests DEFER (self_test.c:366-374) → `SELF_TEST_kats` runs only INIT tests (self_test_kats.c:1317) → RUNNING (self_test.c:419); each KAT then runs at first use (e.g. AES-256-GCM newctx → CIPHER_PROV_CHECK → ossl_deferred_self_test → FIPS_kat_deferred → SELF_TEST_kats_execute). Each service still self-tests before its own output; the breach is operational-before-KATs, which RQ34 rev2 does not admit.
 - **Default `defer_tests=0` is compliant.** Note: `fipsinstall -pedantic -defer_tests` is accepted (apps/fipsinstall.c:778 lacks the `check_non_pedantic_fips` guard other options have).
 - Policy: deferral acceptability is for the responsible authority (F5) against the module's Security Policy.
 
 ## FI-4 — VO27/VO25 error-state: keygen pairwise-consistency-test failures never enter the module error state
+- **Status:** CONFIRMED (status word set at the migration to found-issues-format.md, from the Evidence line: a WP witness Valid on the real code).
 - **Evidence (h-errstate cycle 4):** WP witness "rsa_keygen_pairwise_test never enters error state" Valid on the real `crypto/rsa/rsa_gen.c`; on a fixed copy calling `ossl_set_error_state(PCT)`, PCT⇒error is Valid.
 - **Trace:** tree-wide, `ossl_set_error_state` is called only from self_test.c (POST), fipsprov.c (deferred KAT) and the jitter source (disabled in this build). RSA/EC/DSA/ECX/ML-DSA/ML-KEM PCT failure paths only clear/free the key and return 0/NULL. Consequence: the PCT branch of `ossl_set_error_state` is dead, and `conditional_error_check` (fipsprov.c:996) has no effect.
 - **Trigger:** any PCT failure, e.g. corrupt the RSA PCT through the `oncorrupt` self-test callback; the module stays RUNNING.
 
 ## FI-5 — VO25/VO27 error-state: CRNG continuous-test failure sets only a local, non-absorbing state
+- **Status:** CONFIRMED (status word set at the migration to found-issues-format.md, from the Evidence line: a WP witness Valid on the real code).
 - **Evidence (h-errstate cycle 4):** WP witness "crng_test never enters module error" Valid on the real `providers/implementations/rands/fips_crng_test.c`.
 - **Trace:** `crng_test` sets only the local `EVP_RAND_STATE_ERROR`; `crng_test_get_seed`/`crng_test_generate` never check it; `instantiate` resets it to READY.
 - **Trigger:** an RCT/APT failure on one call, then fresh entropy on the next call returns seed output.
@@ -32,17 +78,17 @@
 - **Evidence (h-gates cycle 6):** the in-situ macsl ghost-counter prop `g_succ' != g_succ ⇒ \old(state) ∈ {RUNNING,SELFTEST}` FAILS (z3 definite) on the real `ossl_cipher_generic_stream_update`; the coordinator checked the source at `ciphercommon.c:465-475`: only `ctx->key_set` is tested.
 - **Affected:** `ossl_cipher_generic_{block,stream}_update`, `cbc_cts_block_update/final`, `aes_ocb_block_update`, `gcm_stream_update`, `ccm_stream_update` (the GCM internal gate is reached only on the TLS path).
 - **Trigger:** init an AES-CTR ctx while RUNNING; drive the module to ERROR (a deferred self-test failure via `deferred_test_error`, or a failed on-demand `SELF_TEST_post`); `EVP_EncryptUpdate` still returns ciphertext.
-- **Status:** trace-confirmed; a machine trace-witness driver is owed.
+- **Status:** CONFIRMED; trace-confirmed; a machine trace-witness driver is owed.
 
 ## FI-7 — VO5/VO7 output-inhibit: ECDH derive yields a shared secret after ERROR
 - **Evidence:** `ecdh_derive`/`ecdh_derive_skey` (ecdh_exch.c:573ff) and `ecdh_plain_derive`/`ecdh_X9_63_kdf_derive` contain no `ossl_prov_is_running()`; the only gates are newctx/init/set_peer (lines 91/116/164/202). By contrast, `dh_derive` and `ecx_derive` re-check.
 - **Trigger:** init and set_peer while RUNNING → ERROR → derive returns the secret (an SSP).
-- **Status:** trace-confirmed; WP witness owed.
+- **Status:** CONFIRMED; trace-confirmed; WP witness owed.
 
 ## FI-8 — VO7/VO17/VO5 no-plain-ssp-out: HMAC/CMAC legacy keymgmt get_params returns the raw private key, ungated
 - **Evidence:** `mac_get_params`/`cmac_get_params` (mac_legacy_kmgmt.c:330-354) → `key_to_params` emits `OSSL_PKEY_PARAM_PRIV_KEY` = `key->priv_key` in plaintext, with no `ossl_prov_is_running()` gate (`mac_export` is gated; get_params is not).
 - **Impact:** (a) plaintext SSP output (level-4 VO17 concern, any state); (b) output in the ERROR state.
-- **Status:** trace-confirmed by coordinator source read; WP witness owed.
+- **Status:** CONFIRMED; trace-confirmed by coordinator source read; WP witness owed.
 - **FI-6 erratum (cycle 6, coordinator):** `aes_ocb_block_update` is removed from FI-6's affected list. `providers/fips/fipsprov.c` registers no OCB cipher, so OCB is outside the FIPS boundary.
 
 ## FI-9 — VO7/VO17/VO5 no-plain-ssp-out: keymgmt get_params returns plaintext private keys, ungated (DH, ML-DSA; SLH-DSA, RSA to confirm)
@@ -51,7 +97,7 @@
   - `ml_dsa_get_params` sets `p.privkey` to `ossl_ml_dsa_key_get_priv` (ml_dsa_kmgmt.c:394-398).
   - Neither function calls `ossl_prov_is_running()`.
 - **Impact:** at level 4, an SSP leaves the module in plaintext through a parameter getter, in any state including ERROR. This is the same class as FI-8. SLH-DSA and RSA/RSA-PSS (`include_private=1`) are reported by the verifier but not yet confirmed by the coordinator. EC and ECX return public data only.
-- **Status:** trace-confirmed; WP witness owed.
+- **Status:** CONFIRMED; trace-confirmed; WP witness owed.
 
 ## FI-10 — VO25 error-state absorbing: a successful on-demand POST overwrites an ERROR raised during it
 - **Evidence (h-selftest cycle 6, coordinator source check):** at `self_test.c:422-423`, `if (ok) set_fips_state(FIPS_STATE_RUNNING);` runs without checking the current state. Under faithful contracts that let in-module callees re-enter and set ERROR, the `vo25_req` property (ERROR is absorbing) is unprovable.
@@ -62,17 +108,18 @@
   
   The KATs then pass and the state returns to RUNNING without a reload.
 - **Distinct from:** the concurrent-race candidate (out-of-plane), and FI-1 (output during SELFTEST).
-- **Status:** trace-confirmed; a fault-injection reproducer is owed.
+- **Status:** CONFIRMED; trace-confirmed; a fault-injection reproducer is owed.
 
 ## FI-11 — VO15 zeroize: DSA_set0_key releases a replaced private key with BN_free (conditional)
 - **Evidence (w-zeroize-2 cycle 8):** the WP red is exactly on `BN_free(d->priv_key)` (dsa_lib.c:299), 18/19. The analogous DH and RSA set0 paths are proven to use `BN_clear_free`.
 - **Condition:** `bn_free_d` (bn_lib.c:199) cleanses only when `BN_FLG_SECURE` is set. A caller-supplied private BIGNUM that is not secure-heap is freed without cleansing.
-- **Status:** VIOLATION (conditional on non-secure private BIGNUM); hardening fix: `BN_clear_free`.
+- **Status:** CONFIRMED; VIOLATION (conditional on non-secure private BIGNUM); hardening fix: `BN_clear_free`.
 
 ## FI-9 addendum (cycle 12) — further plaintext private-key output via get_params, ungated
 Source-confirmed by the coordinator: `slh_dsa_kmgmt.c:202-207` (priv octet string), `rsa_kmgmt.c:457` → `ossl_rsa_todata_parsed(..,1)` emits d, primes, CRT exponents/coefficient (`rsa_backend.c:294-308`), `dsa_kmgmt.c:385` → `dsa_key_todata(..,1)` PRIV_KEY (`:112-114`). Same class as FI-9 (VO6 no-plain-ssp-out, AS 09.28 / ISO 19790 7.9.5): none checks `ossl_prov_is_running()`.
 
 ## FI-12 — ML-KEM encapsulate/decapsulate usable after the module enters ERROR
+- **Status:** CONFIRMED (status word set at the migration to found-issues-format.md, from the addendum of cycle 16: a definite machine witness on the real bodies; the paragraph below, written before it, still says pending).
 `providers/implementations/kem/ml_kem_kem.c`: the only `ossl_prov_is_running()` check is in `ml_kem_init` (line 103). `ml_kem_encapsulate` (line 175) and decapsulate perform the KEM and output a shared secret with no state check, so a ctx initialised while RUNNING remains usable after a transition to ERROR. Class: error-state output inhibition (VO5), same pattern as FI-6. Status: source-confirmed; machine witness pending (h-gates).
 
 ## FI-10 addendum (cycle 13) — concrete reproduction
@@ -88,6 +135,7 @@ Machine witness DEFINITE: `h-gates/witness/ml_kem_kem.FI12.c` with FIPS_state==E
 None of the PCT failure paths calls `ossl_set_error_state` (the module-wide callers are only `fipsprov.c:1399/1408/1430` and `seed_src_jitter.c:117/160`). EC: helper `crypto/ec/ec_key.c:1038,1053-1057` → caller `:312,315-326` clears key, returns 0. ECX: `ecx_kmgmt.c:660,690-693` → `:815-817`/`:847-849` free key, return NULL. ML-DSA: `ml_dsa_kmgmt.c:80,101-105` → `:538-539` goto err. ML-KEM: `ml_kem_kmgmt.c:110,144-148` → `:797-800` (also 503, 548). In each case a PCT failure fails only the call; the module stays RUNNING. Machine witness (ml_dsa_gen) not yet definite.
 
 ## FI-13 — Pairwise-consistency test skipped for every key generated while the module is in SELFTEST state
+- **Status:** CONFIRMED (status word set at the migration to found-issues-format.md, from the addendum of cycle 20: a concrete reproduction on a build copy; the paragraph below, written before it, still says pending).
 `ossl_fips_self_testing()` (`providers/fips/self_test.c:275-278`) returns true whenever the process-wide `FIPS_state == FIPS_STATE_SELFTEST`, not only for the self-test's own operations. The keygen PCT is skipped on that condition in ML-DSA (`ml_dsa_kmgmt.c:67-70`, returns 1), ML-KEM (`ml_kem_kmgmt.c:97`), SLH-DSA (`slh_dsa_kmgmt.c:312`, comment "During self test, it is a waste to do this test") and DH (`dh_kmgmt.c:845`). During an on-demand POST, other threads keep service (FI-1), so any application key generated concurrently is released without its PCT (ISO/IEC 19790 7.10.3.3 / FIPS 140-3 IG 10.3.A). Status: source-confirmed by the coordinator; concurrent reproducer pending. Severity depends on FI-1 reachability.
 
 ### FI-13 addendum (cycle 20): concrete reproduction
@@ -123,6 +171,7 @@ The ERROR-at-entry witnesses for `mac_get_params` (FI-8), `ecx_get_params` (FI-9
 - **Severity:** lower than the approved-service cases, because test data is not an SSP. It is still an output-inhibit conformance gap.
 
 ## FI-14 — Self-test can leave the deterministic TEST-RAND installed as the thread's private DRBG (latent)
+- **Status:** CONFIRMED, latent (status word set at the migration to found-issues-format.md, from the Evidence and Severity lines: source-confirmed by the coordinator; a WP witness is owed).
 - **Location:** `providers/fips/self_test_kats.c`.
   1. With `switch_rand` set, lines 1220-1232 save the current private DRBG and install the KAT `main_rand` (TEST-RAND) through `RAND_set0_private`.
   2. Line 1237: `if (!ossl_set_self_test_state(id, SELF_TEST_STATE_IN_PROGRESS)) return 0;` returns early. That skips the restore at lines 1285-1289 (`RAND_set0_private(libctx, saved_rand)`).
@@ -138,7 +187,7 @@ The ERROR-at-entry witnesses for `mac_get_params` (FI-8), `ecx_get_params` (FI-9
   - `providers/implementations/kem/mlx_kem.c:239-262` (encapsulate) and `:347-353` (decapsulate) run `EVP_PKEY_derive` with the X25519 key.
   - The indicator at `mlx_kem.c:128-134` reports approved for every hybrid except X448.
 - **Question:** VO1 and VO19 require approved-mode key establishment to reach only SP 800-140D methods. Under SP 800-227 / IG D.R hybrid rules, a composite whose security rests on an approved component (ML-KEM) may itself be approved. Whether the module's policy accepts this is a decision for the study and the responsible authority, not for the verifier.
-- **Status:** a call-graph witness (approved-cg/offending-paths.txt), source-confirmed by the coordinator. It is routed to the code-blind study via the feedback packet. The other two hybrids, SecP256r1MLKEM768 and SecP384r1MLKEM1024, use approved ECDH and are clean.
+- **Status:** CANDIDATE (policy-conditional: whether the hybrid may be approved is the responsible authority's call; the code path is source-confirmed); a call-graph witness (approved-cg/offending-paths.txt), source-confirmed by the coordinator. It is routed to the code-blind study via the feedback packet. The other two hybrids, SecP256r1MLKEM768 and SecP384r1MLKEM1024, use approved ECDH and are clean.
 
 ### FI-6 addendum (cycle 29): CRNG-TEST emits output in the ERROR state
 `providers/implementations/rands/fips_crng_test.c` has no `ossl_prov_is_running()` call (grep count 0). It is registered at `providers/fips/fipsprov.c:447` as `PROV_NAMES_CRNG_TEST, FIPS_UNAPPROVED_PROPERTIES`.
@@ -149,6 +198,7 @@ The ERROR-at-entry witnesses for `mac_get_params` (FI-8), `ecx_get_params` (FI-9
 - **Severity:** the same class as the TEST-RAND addendum. The approved DRBGs that consume CRNG-TEST are gated themselves, so the direct exposure is a CRNG-TEST context fetched explicitly. The source was confirmed by the coordinator.
 
 ## FI-16 — TDES strict-mode refusal leaves an encrypt-keyed context (approved-only / indicator bypass)
+- **Status:** CONFIRMED (status word set at the migration to found-issues-format.md, from the addendum of cycle 37: a definite dynamic reproduction).
 - **Where:** `providers/implementations/ciphers/cipher_tdes_common.c`, `tdes_init`.
   - It sets `ctx->enc = enc` (:114) and, after a successful key setup, `ctx->key_set = 1` (:134).
   - Only then does it call `tdes_encrypt_check_approved` (:139-141). In strict mode (`FIPS_CONFIG_TDES_ENCRYPT_DISABLED` with the indicator settable) that call refuses encryption, and `tdes_init` returns 0. It clears neither `key_set` nor `enc`.
@@ -194,7 +244,7 @@ The ERROR-at-entry witnesses for `mac_get_params` (FI-8), `ecx_get_params` (FI-9
 - **Clean in the same harness:** PBKDF2, HMAC and KMAC-128. TLS13-KDF is inconclusive; the harness control produced no output.
 - **Impact:** a strict-mode application that ignores the `set_params` return value, or relies on the indicator after the fact, gets output derived from a key the module rejected. This is a non-approved service delivered by the FIPS module. Same class as FI-16 (TDES).
 - **Fix shape (FI-16 pair):** clear the stored key on refusal, or check before storing. The TDES fix in `approved-cg/c37/fix.diff` (`key_set = 0` on refusal) removes the output dynamically (`fix_repro.out`, "no key set"), and the fixed overlay proves `refusal_disarmed` in WP (29/30, with only the function-pointer RTE goal open).
-- **Status:** VIOLATION (reported). The responsible-authority sign-off is PENDING.
+- **Status:** CONFIRMED; VIOLATION (reported). The responsible-authority sign-off is PENDING.
 
 ### FI-17 addendum (cycle 44): TLS13-KDF confirmed; an HKDF variant reports *approved* for a rejected key
 - **TLS13-KDF (definite):** with the harness fixed (SHA-256, 32-byte output, `tls13 ` prefix), a 64-bit key is refused in strict mode. Derive still returns 32 bytes in both EXTRACT_ONLY and EXPAND_ONLY mode, with indicator 0 and output equal to the default provider's. The 256-bit control gives indicator 1. Evidence: `approved-cg/c42/repro42.out`.
@@ -212,7 +262,7 @@ The ERROR-at-entry witnesses for `mac_get_params` (FI-8), `ecx_get_params` (FI-9
   - Result: derive_init rc=0, then set_peer rc=1 and derive succeeds. The fips provider serves it, 384 bytes, indicator 0, output equal to the default provider's.
   - Controls L=2048/N=224 and L=2048/N=256 give rc=1 and indicator 1.
 - **Contrast:** for ECDH the derive init also does not reset, but set_peer re-checks the key, so it is blocked (P-192 test). RSA, RSA-KEM, ECDSA and DSA signature inits are blocked because EVP resets on init failure.
-- **Status:** VIOLATION (reported). The responsible-authority sign-off is PENDING.
+- **Status:** CONFIRMED; VIOLATION (reported). The responsible-authority sign-off is PENDING.
 
 ### FI-17 addendum (cycle 47): WP witness on the real code; malformed-parameter variant on every HKDF caller; EVP_PKEY route
 - **WP witness** (faithful overlay, strip ACCEPT; `approved-cg/c44/wp/`): the real code proves 43/47, and the gate part reduces to `Prove: false` with z3 Unknown. The fixed overlay proves 33/33.
@@ -268,7 +318,7 @@ The fixed copy proves all four gate properties. It still has one open goal: the 
 - **Reachability:** none from the FIPS provider. All 22 FIPS-object call sites test the argument for non-NULL first (listed in h-errstate/c92/deliver_c92.tsv). The bug is reachable only when an application passes NULL directly, for example the unchecked result of `OSSL_PARAM_locate`.
 - **Impact:** a crash (denial of service) in a caller that misuses the API. No memory disclosure or code execution. Not a FIPS approved-service issue.
 - **Fix:** move `size_t data_length = p->data_size;` after `if (ret == 0) return 0;`.
-- **Status:** VIOLATION (reported), low. Suitable as a public bug report, not a security advisory. The responsible-authority sign-off is PENDING.
+- **Status:** CONFIRMED; VIOLATION (reported), low. Suitable as a public bug report, not a security advisory. The responsible-authority sign-off is PENDING.
 
 ## FI-20 — Integer OSSL_PARAM getters read one byte before the caller's buffer when data_size is 0 (CWE-125; reachable from provider set_ctx_params)
 - **Defect:** `is_negative(number, s)` returns `0x80 & n[s - 1]` on little-endian (crypto/params.c:94-100). `general_get_uint` / `general_get_int` call it through `unsigned_from_signed` / `signed_from_signed` (:181-188, :166-170) with `s = p->data_size`, and no getter rejects `data_size == 0`: the size switches in `OSSL_PARAM_get_uint64` (:874-883), `get_int64` (:718-728), `get_uint32` (:560-577) and `get_int32` (:405-422) have no case 0 and fall through to the general path; `get_size_t` (:1022-1027) dispatches to `get_uint64`. With an INTEGER param, data != NULL, data_size == 0, the read is `n[SIZE_MAX]`, one byte before the buffer.
@@ -279,7 +329,7 @@ The fixed copy proves all four gate properties. It still has one open goal: the 
 - **Reachability:** application-supplied params reach the getters in provider set_ctx_params decoders that match by key only: pbkdf2.c:387 (`get_uint64(p.iter)`), kmac_prov.c:454 (`get_size_t(p.size)`), ciphercommon.c:654/:677 (`get_size_t`), hkdf.c:324 and drbg_ctr.c:745 (`get_int`).
 - **Impact:** a one-byte out-of-bounds read of caller memory. It crashes only when the buffer starts a mapped region; otherwise the byte's top bit decides whether the call fails with "negative" or proceeds with a zero-length copy. No write, no disclosure beyond that one bit's effect on the return value. Low severity, but it is a memory-safety defect reachable through the public EVP set_params API, including in the FIPS provider.
 - **Fix:** reject `data_size == 0` in the general integer path (for example in `general_get_int` / `general_get_uint`, or in `is_negative` by returning 0 for s == 0).
-- **Status:** VIOLATION (reported), low. Dynamic confirmation against fips.so itself is owed (the e2e run used the default provider). The responsible-authority sign-off is PENDING.
+- **Status:** CONFIRMED; VIOLATION (reported), low. Dynamic confirmation against fips.so itself is owed (the e2e run used the default provider). The responsible-authority sign-off is PENDING.
 
 ### FI-20 addendum (cycle 97u): confirmed on the FIPS provider
 - With a FIPS-only library context (h-errstate/c95/dyn/fips.cnf; `OSSL_PROVIDER_available(lc,"fips")=1`, default unavailable) and every fetch made with `"provider=fips"`, each of PBKDF2 `"iter"` (get_uint64), KMAC-128 `"size"` (get_size_t) and AES-128-CBC `"padding"` (ciphercommon.c, get_uint) is served by `"fips"` and dies with SIGSEGV at `si_addr = data - 1` for a zero-size INTEGER param on a guard page. The data_size 8 control returns 1 (h-errstate/c95/dyn/run_e2e_fips_addr.log).
@@ -291,7 +341,7 @@ The fixed copy proves all four gate properties. It still has one open goal: the 
 - **Witness (WP, fixed bytes model, EVA not used):** goal `bytes_ob_get_<getter>_assert_rte_mem_access_6` at :1491 is not proved for all four pointer getters (h-errstate/c103/X1.log); refutation witnesses `ob_w_octet_ptr_null` and `ob_w_utf8_ptr_null` (h-errstate/c103/ob_w103.c) prove `!\valid_read(...)` of the dereferenced cell, requires smoke not Doomed (h-errstate/c103/W.log, 12/12). Distinct from FI-19 (`p == NULL`).
 - **Impact:** a NULL dereference (crash) for a caller passing a pointer-typed param with no data. Reachability from provider code and a dynamic reproduction are OWED.
 - **Fix:** add `p->data == NULL` to the error check in `get_ptr_internal_skip_checks` (or in its callers), as `get_double` does.
-- **Status:** VIOLATION (reported), low. The responsible-authority sign-off is PENDING.
+- **Status:** CONFIRMED; VIOLATION (reported), low. The responsible-authority sign-off is PENDING.
 
 ## FI-22 — `OSSL_PARAM_get_double` negates INT64_MIN (CWE-190, signed-overflow UB; low)
 - **Defect:** for an `OSSL_PARAM_INTEGER` param of size 8, `OSSL_PARAM_get_double` computes `u64 = i64 < 0 ? -i64 : i64;` (crypto/params.c:1217; :1228 in the annotated copy). With `i64 == INT64_MIN`, `-i64` is signed overflow, undefined behaviour in C.
@@ -299,7 +349,7 @@ The fixed copy proves all four gate properties. It still has one open goal: the 
 - **Witness (WP, fixed bytes model, EVA not used):** goal `bytes_ob_get_double_assert_rte_signed_overflow` not proved (h-errstate/c103/X2.log); refutation witness `ob_w_double_int64_min` (h-errstate/c103/ob_w103.c) proved by Qed, requires smoke not Doomed (W.log).
 - **Impact:** undefined behaviour; with the usual wrap-around the result is still rejected as inexact, so the practical effect depends on the compiler. A sanitizer reproduction is OWED.
 - **Fix:** compute the magnitude in unsigned arithmetic, e.g. `u64 = i64 < 0 ? 0 - (uint64_t)i64 : (uint64_t)i64;`.
-- **Status:** VIOLATION (reported), low. The responsible-authority sign-off is PENDING.
+- **Status:** CONFIRMED; VIOLATION (reported), low. The responsible-authority sign-off is PENDING.
 
 ### FI-21 addendum (cycle 97bj): reproduced, and reachable inside the FIPS provider
 - Dynamic, pristine source: all four pointer getters SIGSEGV with si_addr=(nil), exit 139, when `p->data == NULL`, at -O0 and on the -O3 build-copy libcrypto; the valid-data control returns 1 (h-errstate/c104/dyn/run_zt21_O0.log, run_zt21_O3lib.log).
@@ -319,13 +369,13 @@ The fixed copy proves all four gate properties. It still has one open goal: the 
   - WP (pure WP, EVA not used): the precondition of the `general_set_int` call is unproved under the honest setter contract (approved-cg/c183/r/U7a.log, set_int32 152/153; U7b.log, set_int64).
   - Dynamic: AddressSanitizer on the unmodified build-tree params.c reports a 1-byte stack-buffer-underflow READ at params.c:155 for `val` 0 and -1. The `val` 1 control returns normally (approved-cg/c183/dyn/run_0.log, run_-1.log, run_1.log).
 - **Reachability:** not yet assessed for provider get_ctx_params sites. The one site c179 needed, `cipher_generic_get_ctx_params_decoder` → `OSSL_PARAM_set_int(p, 1)`, is safe: `check_sign_bytes` fails on the first byte before the read. Next action: enumerate the provider call sites of the signed setters whose value can be 0 or -1.
-- **Status:** VIOLATION (recorded), low. The responsible-authority sign-off is PENDING. No external report: reporting is the authority's decision.
+- **Status:** CONFIRMED; VIOLATION (recorded), low. The responsible-authority sign-off is PENDING. No external report: reporting is the authority's decision.
 
 ## FI-24 — `OSSL_PARAM_set_int64` negates INT64_MIN on the REAL path (CWE-190, signed-overflow UB; low)
 - **Defect:** for an `OSSL_PARAM_REAL` param of size 8, `OSSL_PARAM_set_int64` computes `-val` at crypto/params.c:838. With `val == INT64_MIN` this is signed overflow. It is the setter twin of FI-22.
 - **Witness:** WP leaves the RTE signed_overflow goal open (approved-cg/c183/r/U7b.log, 158/160). UBSan on the build-tree params.c: `params.c:838:34: runtime error: negation of -9223372036854775808 cannot be represented in type 'long int'` (approved-cg/c183/dyn/run64.log).
 - **Reachability:** not reachable from `OSSL_PARAM_set_int`, which goes through `set_int32` on this ABI. Provider callers of `set_int64` with a REAL param are not yet assessed.
-- **Status:** VIOLATION (recorded), low. The responsible-authority sign-off is PENDING. No external report: reporting is the authority's decision.
+- **Status:** CONFIRMED; VIOLATION (recorded), low. The responsible-authority sign-off is PENDING. No external report: reporting is the authority's decision.
 
 ### FI-23 addendum (cycle 97gl): reachable inside the FIPS provider
 - Call sites: 140 signed-setter sites enumerated (approved-cg/c186/sites.tsv). 127 are compiled into the FIPS module, and 94 of those take a caller-supplied param with a value that can be 0 or -1.

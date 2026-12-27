@@ -435,7 +435,8 @@ These skills can also be asked for by name:
   `tmux` and `curl` and is where the crate's own apt packages go (then
   `workshop refresh`).
 - `bin/` — `bin/rmf-lint.sh`, the lint check of `rmf-sl`'s risk study, run
-  from the project root; `bin/cc-lint.sh`, `bin/cc-actor.sh`,
+  from the project root; `bin/found-issues-lint.sh`, the lint of the finding
+  ledger (Gate ND); `bin/cc-lint.sh`, `bin/cc-actor.sh`,
   `bin/cc-model-check.sh`, `bin/cc-approve.sh` and `bin/rocq-guard.sh`, the
   linter, the launcher, the Rocq model gate, the interactive approval and the
   Rocq build guard of the C-only `cc` driver, inert here. Two read-only queries keep the campaign's own

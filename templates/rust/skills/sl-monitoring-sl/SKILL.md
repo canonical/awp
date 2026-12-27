@@ -344,3 +344,6 @@ coherent-and-wrong (the very failure the squeeze exists to catch).
   coordinator-triage trigger test.
 - `sl-internal/scripts/sl_disjointness_check.py` (sibling skill) — in two-file mode,
   runs the cross-loop source-of-truth check on a monitor and a base `*.sl.json`.
+- `references/found-issues-format.md` — the format of the finding ledger
+  `XXX-analysis-found-issues.md` (its legend, its Index, one `## FI-<n>: <title>` section per
+  finding, a Status word and a History); the same file as the common layer's.

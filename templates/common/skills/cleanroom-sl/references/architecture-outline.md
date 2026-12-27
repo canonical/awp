@@ -105,6 +105,12 @@ For example:
   `model-authoring.md`); an `A<n>` line is approved with the text, and a
   changed `A<n>` line is a rebuild of the model, like a `C<n>`, `X<n>`,
   `P<n>` or `state` line. A format-1 campaign has no `A<n>` line.
+  An `A<n>` line on a component whose state is `Not stated in the
+  documentation.` needs a row of `ABSTRACTIONS.tsv` whose predicate or field
+  is of the system layer, and that component gets no system: the model may
+  not be able to give the row, and the build then waits for a person (the
+  hold `model-blocked`). State such an assumption as prose of section 4, or
+  state the component's state when a source gives it.
 
 ## A guarantee is a `P<n>` line
 
@@ -140,7 +146,7 @@ are the hold `intent-rejected`.
 | C-B2 | The architecture names no function of the outline. FAIL: a key of `fun` that contains an underscore and occurs as a whole word, case-sensitively; or any key immediately followed by `(`. WARN: any other key that occurs as a whole word, whatever the case. An algorithm named after what it computes (`crc32`, `AES`) and an English word (`open`) therefore only warn. The message quotes the matched word and its line number, nothing else of the outline | FAIL / WARN |
 
 | C-B8 | The identified lines: the four kinds (the five kinds in depth format 2, with the `A<n>` lines of section 4, checked as the `X<n>` lines are) are well formed, each in its section; ids are unique; every `C<m>` a line names is a component of section 3; every component has exactly one `state` line; section 6 has at least one `P<n>`. **FAIL** exactly when the campaign has a depth format (`barrier.md`, *The depth format*), the text checked is the candidate `PREFIX-architecture.next.md` and its current text row names an intent author; otherwise **WARN** (`legacy text`): a text a person wrote, the architecture of record, or a legacy campaign. A WARN is written to no `lint-findings.txt` and counts toward no `rejected:<n>` | FAIL / WARN |
-| C-B9 | A component whose state is `Not stated in the documentation.`; every component whose state is `none`; a `stateful` component that no `safety` property names | WARN |
+| C-B9 | A component whose state is `Not stated in the documentation.`; every component whose state is `none`; a `stateful` component that no `safety` property names; in depth format 2, an `A<n>` line on a component whose state is `Not stated in the documentation.` (the model must give it a row of `ABSTRACTIONS.tsv`, C-D12, and the component gets no system) | WARN |
 | C-B10 | An `X<n>` line with `reference: not supplied`, or whose path is not in the current source list (`bin/cc-lint.sh --sources`) | WARN |
 
 C-B9 and C-B10 have different remedies: a lifecycle or a property stated by

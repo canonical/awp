@@ -54,8 +54,10 @@ four: `frama-c-sdk`, `creusot`, `rocq` and `lean`
 columns `unit`, `SA#`, `function`, `verdict`, `goals` and `notes`. It is
 the campaign's single record of what is proved. `bin/ledger` queries it
 and never writes it. The skills also call other append-only records
-ledgers: the findings (`<repo>-analysis-found-issues.md`) and the trusted
-base (`trusted-base.md`). The schema is in
+ledgers: the findings (`<repo>-analysis-found-issues.md`, one `FI-<n>`
+section per finding in the format of
+`templates/common/skills/sl-monitoring-sl/references/found-issues-format.md`)
+and the trusted base (`trusted-base.md`). The schema is in
 `templates/c/skills/time-loop/SKILL.md`.
 
 ## Verdict

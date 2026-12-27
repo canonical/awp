@@ -81,7 +81,7 @@ a function outside the scope that the scope calls is a stub with a contract, hen
 | `PREFIX-acsl/insertions/` | phase 3 | the insertion files, `<unit>.ins` at the unit's path: annotations where a macro builds the code, which `bin/cc-insert.sh` places in the preprocessed unit and `bin/cc-baseline-verify.sh` rebuilds and checks |
 | `PREFIX-acsl/pp-args.tsv` | phase 3 (onboarding) | the parsing options of each unit, one JSON array per row, the only parsing context of `bin/cc-insert.sh` |
 | `PREFIX-acsl/pp-pins.tsv` | phase 3 (onboarding) | the generated force-included headers of the build tree, pinned by sha256 |
-| `PREFIX-found-issues.md` | phase 3 and phase 4 | consolidated |
+| `PREFIX-found-issues.md` | phase 3 and phase 4 | consolidated, format `config/skills/sl-monitoring-sl/references/found-issues-format.md`: a legend, an Index, one `FI-<n>` section per finding |
 | `PREFIX-cc7/` | phases 0, 4, 5 | the evaluation's write target (`toe.json`, `DECISIONS.md`, `GAPS.tsv`, `gaps/`, `repro/`, the reports) |
 
 **The state of the model** is one word, printed by `bin/cc-lint.sh --state PREFIX` (`model:`):
@@ -149,9 +149,10 @@ The campaign is resumable and idempotent. In order:
    is fixed with `cc-specs/import-cc-specs.py --download` (it asks the person first) or
    `cc-specs/import-cc-specs.py <directory holding the PDFs>` (see `cc-specs/README.md`); its ids
    go to `corpus_missing`.
-7. Store the holds found in steps 1, 5 and 6 and by the barrier gate in `toe.json` (`hold`, in the
-   order of the hold table below), replacing the previous list: a hold that is not found again is
-   lifted.
+7. Store the holds found in steps 1, 5 and 6, by the barrier gate and by the `model-blocked:` line
+   of `bin/cc-lint.sh --state PREFIX` (a line other than `model-blocked: -`) in `toe.json` (`hold`,
+   in the order of the hold table below), replacing the previous list: a hold that is not found
+   again is lifted.
 8. Decide, per phase, `reuse`, `continue` or `(re)generate`, and **say so up front**. A phase is
    reused when its output exists and passes its gate:
 
@@ -305,8 +306,9 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
    `DECIDED`**, and no agent approves on the strength of a review.
 6. **What the person needs to know of the intent.** At the end of phase 1, print the `WARN C-B9`
    and `WARN C-B10` lines of `bin/cc-lint.sh --barrier PREFIX` (a component whose lifecycle is not
-   stated, a stateless component, a stateful component with no safety property; a reference that
-   was not supplied). They hold ids and counts only. A person lifts a C-B10 line by placing the
+   stated, a stateless component, a stateful component with no safety property, in depth format 2
+   an `A<n>` line on a component whose state is not stated, which the model must give a row of
+   `ABSTRACTIONS.tsv`; a reference that was not supplied). They hold ids and counts only. A person lifts a C-B10 line by placing the
    reference document under `PREFIX-intent/` with its `human:` row; a C-B9 line, by a source that
    states the lifecycle or the property. `bin/cc-approve.sh PREFIX intent-unreviewed` prints the
    C-B8 to C-B10 lines before it asks for the approval.
@@ -353,7 +355,9 @@ architecture of record has identified lines (`- C<n> — …`) builds the model 
    (`depth-loop-ended`) once a contract session wrote `PREFIX-formal.next/` after the last system
    session that laid a layer, when the `progress:` pair is `0 0`, is not
    smaller than that of the session before, or when `CC_DEPTH_SESSIONS` (default 3) continues of this
-   build were started; it stages `depth-findings.txt` itself. No contract session is repeated to
+   build were started; it stages `depth-findings.txt` itself. A refusal with FAIL lines still in the
+   depth report of `PREFIX-formal.next/` is the hold `model-blocked`: `bin/cc-lint.sh --state PREFIX`
+   prints its `model-blocked:` line as soon as the next start would be refused, before it is tried. No contract session is repeated to
    lower a count of forms.
 3. **System audit**: `bin/cc-actor.sh start model-auditor PREFIX --systems` (refused with
    `typed-file-fail` while the typed file of the layer does not end with `DEPTH-CHECK PASS`). On
@@ -367,8 +371,9 @@ architecture of record has identified lines (`- C<n> — …`) builds the model 
    product, so do not go on to step 5: start the contract session again (`start model-author
    PREFIX`), on the same layer. Two refused sessions in a row are a stall of the role (the counter of
    *A stalled model role*, same outcome `refused:system-layer-changed`), and the start after them
-   exits 1 `contract-refused`: raise the fork to the human (`cc-cycle.md`, *Holds and waits*), as
-   for `model-fallbacks-exhausted`; a rebuild (`--fresh --from=model`) lays a new layer.
+   exits 1 `contract-refused`: while the depth report of `PREFIX-formal.next/` has a FAIL line, the
+   hold `model-blocked` stands (`cc-cycle.md`, *Holds and waits*), as for
+   `model-fallbacks-exhausted`; a rebuild (`--fresh --from=model`) lays a new layer.
 5. **Model auditor** (refused with `no-system-audit` on a layer no system auditor passed). When its
    body is `Auditor: FAIL` with a valid `layer <path> <id> <class>` line, `start model-author PREFIX
    --systems` is accepted once more, outside the progress test (`audit-route:` in its record), with
@@ -417,7 +422,7 @@ of a `differs` row) is ruled neither `CODE-DIFFERS` nor `MODEL-INPUT` from the r
 | The contract row of the key | `H9.<n>` not `DECIDED`, or stale | `DECIDED intent-stands` | `DECIDED code-stands` |
 |---|---|---|---|
 | `OPEN`: not yet checked on the C | no ruling; the key is scheduled first | the same | the same |
-| `CONFORMS`: the C does what the entry says | no ruling; the gap stays open (C-C14 prints it as not yet ruled) | `CODE-DIFFERS`: `VIOLATION`, `PREFIX-found-issues.md` | no ruling, until a corrected architecture with its `human:` row is of record: a rebuild (`layers-changed`) |
+| `CONFORMS`: the C does what the entry says | no ruling; the gap stays open (C-C14 prints it as not yet ruled) | `CODE-DIFFERS`: `VIOLATION`, whose `evidence` is `PREFIX-found-issues.md#FI-<n>` | no ruling, until a corrected architecture with its `human:` row is of record: a rebuild (`layers-changed`) |
 | fails on the C: the entry was wrong | `MODEL-INPUT`: the new entry removes the row or keeps it | the same | the same |
 
 No agent decides an `H9.<n>` row and no agent act lifts the cap of a `differs` row
@@ -454,9 +459,11 @@ per-role counter of consecutive same-outcome sessions (the auditor's failing bod
 `bin/cc-actor.sh` advances `CC_OPENCODE_MODEL_FALLBACKS`, an ordered comma-separated list of
 `provider/model` routes the operator supplies (account data; the launcher names no model of its
 own), and records the entry as `model-fallback:` and the model as `model:` in the launch record.
-When the list is exhausted, `start` exits 1 with `model-fallbacks-exhausted` and the coordinator
-raises the fork to the human (`cc-cycle.md`, *Holds and waits*): `/cc` does not start an identical
-author again. `/cc` itself reads no `CC_OPENCODE_MODEL_FALLBACKS` and advances nothing: the launcher
+When the list is exhausted, `start` exits 1 with `model-fallbacks-exhausted` and records the
+refusal, with the digest of the architecture, in `PREFIX-cc7/repro/model-fallbacks-exhausted-<role>.txt`
+(removed by the next start of the role that is not refused; `--state` ignores it once the list holds more routes than it recorded, or the architecture changed); while the depth report of
+`PREFIX-formal.next/` has a FAIL line, the hold `model-blocked` stands (`cc-cycle.md`, *Holds and
+waits*): `/cc` does not start an identical author again. `/cc` itself reads no `CC_OPENCODE_MODEL_FALLBACKS` and advances nothing: the launcher
 does.
 
 ## Phase 3 — Enforcement (code meets math)
@@ -473,7 +480,10 @@ repaired before other work. The build runs **out of tree or on a copy of `DIR/`*
 file would fail the baseline check and hold the campaign. The phase runs unsupervised as the two
 loaded skills say (pure WP, no EVA; a Timeout is unfinished work; parallel units each in their own
 worktree). There is no crosswalk and no feedback packet: the return path is the gap documents. Real
-defects and the residue that survives the refutation probe go to `PREFIX-found-issues.md`. Gate: the
+defects and the residue that survives the refutation probe go to `PREFIX-found-issues.md` (`config/skills/sl-monitoring-sl/references/found-issues-format.md`):
+a defect is a new `FI-<n>`, or a History line on its `FI-<n>`, never a section of its own; the
+`evidence` of its catalogue row is `PREFIX-found-issues.md#FI-<n>`. `bin/cc-lint.sh PREFIX-cc7` checks the file with
+`bin/found-issues-lint.sh` (C-C23). Gate: the
 DONE of `model-acsl-monitoring` — `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0
 (no catalogue row `OPEN`), `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits
 0 and no open gap document is addressed to it. A phase 3 that is not DONE does not stop phase 4: the
@@ -510,7 +520,7 @@ the sign-off state. `bin/cc-lint.sh --delta PREFIX` lists trust that entered and
 | `BARRIER-HOLD`, `PREFLIGHT-HOLD` | hold | a row of the hold table below applies; for a preflight hold, the phases before the blocked one have run | what the row names |
 | `PHASE-INCOMPLETE:<phase>` | end | phase 1 or 2 ended without passing its gate for a reason that is not a hold (a session still running, a model that does not build yet), or the run was `--to=enforce` and step 3 is not DONE | the next run continues the phase; nothing waits for a human |
 | `READINESS-DONE` | end | `--readiness-only`, or the show-stopper in phase R, and `bin/cc-lint.sh --phase R PREFIX-cc7` exits 0 | `PENDING` rows; the show-stopper, if any, is a `Blocker` row of `GAPS.tsv` |
-| `LOOP-DONE` | end | phase 5 ends: the ledger is complete; every finding is recorded in `PREFIX-found-issues.md`, routed by a gap document or named as a residual; `SOFT-RESIDUAL.md` lists what is left; `hold` is empty; and `bin/cc-lint.sh PREFIX-cc7` exits 0 | the list for the human |
+| `LOOP-DONE` | end | phase 5 ends: the ledger is complete; every finding is recorded in `PREFIX-found-issues.md`, routed by a gap document or named as a residual (an `FI-<n>` still `CANDIDATE` there is routed or named too); `SOFT-RESIDUAL.md` lists what is left; `hold` is empty; and `bin/cc-lint.sh PREFIX-cc7` exits 0 | the list for the human |
 | `SIGNED` | end | a human ticked the sign-off line of `SOFT-RESIDUAL.md` | nothing the loop can do |
 
 `PHASE-INCOMPLETE:extract` and `:model` end the command, since the next phase has no input. An
@@ -533,14 +543,18 @@ it. A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | `no-fresh-context` | the harness is `agy` or `none`, or two sessions in a row for one product ended `DEAD`, whatever the `dead:` line of their launch records says | a supported harness; for dead sessions, the cause removed, then the acknowledgement row: for `dead: api_error no_credential` a login of the harness for the workshop user (`CLAUDE_CODE_OAUTH_TOKEN`, or the login file), for `dead: api_error usage_limit_reached` the limit reset | all |
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills | a commit of the generated files | all |
 | `BARRIER-HOLD` | `record-mismatch` | an input or the model of record was edited outside the process and the last commit has no recorded version (phase 0, step 5) | the file as recorded, an approval of the new text, or `--fresh` | all |
+| `BARRIER-HOLD` | `model-blocked:<rule ids>` (the ids of the line, joined by `,`, for example `model-blocked:C-D12` or `model-blocked:C-D12,C-D3`) | `bin/cc-lint.sh --state PREFIX` prints a `model-blocked:` line other than `-`: the next build of the model is one `bin/cc-actor.sh` refuses (`depth-loop-ended`, `contract-refused` or `model-fallbacks-exhausted`, the first word of the line) while `bin/cc-lint.sh --depth PREFIX --model PREFIX-formal.next` still prints a FAIL line with those rule ids. It is computed from the files on every run; like the launcher, the first two refusals do not look at the architecture (the line ends with the digest of the architecture of record), so the hold stands until `PREFIX-formal.next/` is rebuilt | a revised architecture with its `human:` row (`bin/cc-approve.sh PREFIX intent-unreviewed`), for example without the `A<n>` lines the model cannot source, or documentation that states the missing state; then `/cc DIR PREFIX --fresh --from=model` (the layer of `PREFIX-formal.next/` was written from the old text), which lifts the hold. For `model-fallbacks-exhausted`: a route added to `CC_OPENCODE_MODEL_FALLBACKS` (the hold lifts once the list holds more routes than the refusal recorded), or a revised architecture | extract, model: the inputs passed the barrier and only the build is blocked; with a model of record the other phases go on on it, and with none they are blocked by the rule below |
 | `PREFLIGHT-HOLD` | `baseline` | `bin/cc-baseline-verify.sh PREFIX` fails | the pristine tree restored | all |
 | `PREFLIGHT-HOLD` | `missing-skill:<name>` | a skill is not installed | a project generated by a later `auto-wp.py` | `cleanroom-sl`: extract and model. `model-acsl-sl`, `model-acsl-monitoring`: enforce. `cc-eal7`, `cc7-sl`: evaluate |
 | `PREFLIGHT-HOLD` | `tool-identity:<suffix>` | `bin/framac-identity.sh` fails | the patched Frama-C | enforce, and phase E of evaluate |
 | `PREFLIGHT-HOLD` | `corpus:<ids>` | a required text is missing | the import of `cc-specs/import-cc-specs.py` | evaluate |
 
 A phase whose input is missing because an earlier phase is blocked is blocked too. Three things are
-not holds: a model change that failed, or whose candidate architecture waits for its `human:` row
-(the gap waits with its `**Waiting:**` line and the run continues on the model of record); a `PHASE-INCOMPLETE` end; a push guard that is not effective.
+not holds: a model change that failed (the gap transaction of `barrier.md`, *Changes to the model*),
+or whose candidate architecture waits for its `human:` row (the gap waits with its `**Waiting:**`
+line and the run continues on the model of record); a `PHASE-INCOMPLETE` end; a push guard that is
+not effective. A build the launcher refuses while the depth report still has a FAIL line is not a
+failed model change: it is the hold `model-blocked`.
 `hold` in `toe.json` lists every hold that stands; what `/time-loop` does with them is in
 `config/skills/time-loop/references/cc-cycle.md` (*Holds and waits*).
 

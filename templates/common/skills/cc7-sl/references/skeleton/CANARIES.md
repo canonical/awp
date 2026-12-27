@@ -94,6 +94,7 @@ for no other row.
 | C-V6 | the catalogue row of `Toy.crcOracle`, graded `[assumed]`, removed; `Toy.crcSpec` graded `[thm]` in the model's `README.md` while its row has grade `def` |
 | C-V7 | a `VERIFIED` row appended to `verdicts.tsv` whose `SA#` is `SA1` |
 | C-V8 | `overlay_dir` set to `null` in `toe.json` (the overlay mode) |
+| C-C23 | a `toy-analysis-found-issues.md` added with one section `## FI-1 — …` and no status legend (`bin/found-issues-lint.sh`, `found-issues-format.md`) |
 
 ## Edits that must stay green
 

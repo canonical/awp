@@ -35,7 +35,10 @@
 # reason; K = 2), the launcher advances CC_OPENCODE_MODEL_FALLBACKS, a
 # comma-separated ordered list of `provider/model` routes the operator
 # supplies, records the entry it used, and refuses (exit 1,
-# model-fallbacks-exhausted) when the list is exhausted, so the human decides.
+# model-fallbacks-exhausted) when the list is exhausted, so the human decides;
+# that refusal is recorded in PREFIX-cc7/repro/model-fallbacks-exhausted-<role>.txt
+# with the digest of the architecture, which bin/cc-lint.sh --state reads
+# (its model-blocked: line).
 # The launcher names no model of its own. The intent
 # reviewer alone has a model of its own, CC_REVIEW_MODEL (default
 # claude-fable-5-2): under claude it is passed as --model; under opencode a
@@ -1000,6 +1003,27 @@ def fallbacks():
             die(f"{FALLBACKS_VAR} holds {x!r}, not provider/model", 2)
     return out
 
+def exhausted_path(p, role):
+    return f"{p.repro}/model-fallbacks-exhausted-{role}.txt"
+
+def exhausted_record(p, role, stalled, routes):
+    """The refusal model-fallbacks-exhausted, written where bin/cc-lint.sh
+    --state reads it (its `model-blocked:` line; the hold model-blocked of
+    cc.md): it reads no environment variable, so the launcher records the
+    refusal and the digest of the architecture of record it was made on.
+    Written whole or not at all; removed by the next start of the role that
+    is not refused."""
+    try:
+        arch = sha_file(p.architecture) if os.path.isfile(p.architecture) else "-"
+        os.makedirs(p.repro, exist_ok=True)
+        path = exhausted_path(p, role)
+        with open(path + ".tmp", "w") as f:
+            f.write(f"refused: model-fallbacks-exhausted\nrole: {role}\nstalled: {stalled}\nroutes: {routes}\n"
+                    f"architecture-sha256: {arch}\ndate: {now()}\n")
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
 def model_limit():
     """The effective input cap the operator recorded (CC_OPENCODE_MODEL_LIMIT),
     a positive integer of tokens, or '' when unset: the upstream provider's
@@ -1257,18 +1281,84 @@ def ag_problems(body, model, fmt=1, repro=None):
 
 # --- the depth of the model (design/more-proofs-4.md §3.4, §3.7)
 PRELUDE = {"lean": ("prelude/Cleanroom.lean", "Cleanroom.lean"), "rocq": ("prelude/Cleanroom.v", "theories/Cleanroom.v")}
-DEPTH_VAR = "CC_DEPTH_SESSIONS"
+# --- launcher_predicates: the same text in bin/cc-lint.sh and bin/cc-actor.sh
+# (tests/test_depth.py test_launcher_predicates_one_text compares the two
+# copies). The predicates `start model-author` applies to the launch
+# records of the collected model-author sessions ([(actor, record)], in
+# order), which bin/cc-lint.sh --state reads for its model-blocked: line
+# (the hold model-blocked of cc.md), so the two cannot drift apart.
+LP_DEPTH_VAR = "CC_DEPTH_SESSIONS"
+LP_REFUSED_CAP = 2
 
-def depth_budget():
+def lp_budget(raw):
     """CC_DEPTH_SESSIONS: the continues of a system session per build that
-    the depth loop may start (default 3); any other value than a
-    non-negative integer is a usage error."""
-    raw = os.environ.get(DEPTH_VAR, "").strip()
+    the depth loop may start (default 3); None for a value that is not a
+    non-negative integer (a usage error of the launcher)."""
+    raw = (raw or "").strip()
     if not raw:
         return 3
-    if not re.fullmatch(r"[0-9]{1,3}", raw):
-        die(f"{DEPTH_VAR} holds {raw!r}, not a non-negative integer", 2)
-    return int(raw)
+    return int(raw) if re.fullmatch(r"[0-9]{1,3}", raw) else None
+
+def lp_contract_wrote(sess):
+    """True when a contract session wrote .next since the last system
+    session: a system session that laid nothing wrote nothing, and a
+    refused contract session wrote nothing."""
+    writers = [r_ for _, r_ in sess if (r_.get("systems") != "yes" and not r_.get("refused")) or r_.get("laid-sha256")]
+    return bool(writers) and writers[-1].get("systems") != "yes"
+
+def lp_build(sess):
+    """The build: the trailing system sessions back to the first one that
+    was not a continue of the loop (no depth-progress: line), which starts
+    it; the latest first."""
+    build = []
+    for a, r_ in reversed(sess):
+        if r_.get("systems") != "yes":
+            break
+        build.append((a, r_))
+        if not r_.get("depth-progress"):
+            break
+    return build
+
+def lp_spent(build, budget):
+    """True when the budget of continues of the build is spent."""
+    return sum(1 for _, r_ in build if r_.get("depth-progress")) >= budget
+
+def lp_refused_in_a_row(sess, sdig):
+    """The number of the last collected contract sessions, in a row, that
+    were given the layer sdig and refused for changing it."""
+    n = 0
+    for _, r_ in reversed(sess):
+        if r_.get("systems") == "yes" or r_.get("layer-sha256") != sdig or not r_.get("refused"):
+            break
+        n += 1
+    return n
+
+def lp_typed(repro, model):
+    """(path, last line or None, its FAIL C-D9 lines) of the typed file of
+    the system layer of model, as the system session's checks write it
+    (--systems)."""
+    tp = f"{repro}/{dl_typed_name(model, True)}"
+    try:
+        lines = [l.rstrip("\n") for l in open(tp, encoding="utf-8", errors="replace")]
+    except OSError:
+        return tp, None, []
+    return tp, (lines[-1] if lines else ""), [l for l in lines if l.startswith("FAIL C-D9 ")]
+
+def lp_fails(lines, c_d9):
+    """The FAIL lines of a depth report a system session is continued with:
+    the line that names the coordinator's typed file says nothing more once
+    the typed file's own C-D9 reasons are there."""
+    return [l for l in lines if l.startswith("FAIL ") and not (c_d9 and "does not end with DEPTH-CHECK PASS" in l)]
+# --- end of launcher_predicates
+DEPTH_VAR = LP_DEPTH_VAR
+
+def depth_budget():
+    """CC_DEPTH_SESSIONS (lp_budget); any other value than a non-negative
+    integer is a usage error."""
+    b = lp_budget(os.environ.get(DEPTH_VAR, ""))
+    if b is None:
+        die(f"{DEPTH_VAR} holds {os.environ.get(DEPTH_VAR, '').strip()!r}, not a non-negative integer", 2)
+    return b
 
 def identified(path):
     """True when an architecture holds a `- C<n> — ` line (§3.2)."""
@@ -1430,14 +1520,9 @@ def component_scope(p, model, comp):
         [f"key {k} {f}" for k, f in sorted(keys.items())] + rows
 
 def typed_state(p, model):
-    """(path, last line or None) of the typed file of the system layer of
-    model, as the system session's checks write it (--systems)."""
-    tp = f"{p.repro}/{dl_typed_name(model, True)}"
-    try:
-        lines = [l.rstrip("\n") for l in open(tp, encoding="utf-8", errors="replace")]
-    except OSError:
-        return tp, None, []
-    return tp, (lines[-1] if lines else ""), [l for l in lines if l.startswith("FAIL C-D9 ")]
+    """(path, last line or None, FAIL C-D9 lines) of the typed file of the
+    system layer of model (lp_typed)."""
+    return lp_typed(p.repro, model)
 
 LAYER_CLASSES = ("build", "axioms", "grade", "idealization", "non-vacuity", "digest")
 # An id has at most four digits (review 5, finding 2).
@@ -1594,17 +1679,11 @@ def layer_refused(p, rec, src):
     return rec.get("systems") != "yes" and os.path.isdir(src) and \
         re.fullmatch(r"[0-9a-f]{64}", staged) is not None and dl_systems_digest(src, p.fmt) != staged
 
-REFUSED_CAP = 2
+REFUSED_CAP = LP_REFUSED_CAP
 
 def refused_in_a_row(p, sdig):
-    """The number of the last collected contract sessions, in a row, that were
-    given the layer sdig and refused for changing it."""
-    n = 0
-    for _, r_ in reversed(system_sessions(p)):
-        if r_.get("systems") == "yes" or r_.get("layer-sha256") != sdig or not r_.get("refused"):
-            break
-        n += 1
-    return n
+    """lp_refused_in_a_row of the collected sessions."""
+    return lp_refused_in_a_row(system_sessions(p), sdig)
 
 def layer_changes(p, actor, model, fmt):
     """The files of the system layer of model that are not as they were
@@ -2257,11 +2336,19 @@ def start(args):
             if stalled >= STALL_K:
                 step = stalled // STALL_K
                 if step > len(fb):
+                    exhausted_record(p, role, stalled, len(fb))
                     die(f"model-fallbacks-exhausted: {role} ended {stalled} sessions in a row the same way "
                         f"and {FALLBACKS_VAR} holds {len(fb)} route(s): a human must add a route, or shrink "
                         "the scope with `--fresh --dir`", 1)
                 model = fb[step - 1]
                 fallback = f"{step}/{len(fb)}"
+    if role in MODEL_ROLES:
+        # A start that is not refused here lifts the record of an earlier
+        # refusal (a route was added, or the stall ended).
+        try:
+            os.remove(exhausted_path(p, role))
+        except OSError:
+            pass
     tmpdir = os.environ.get("TMPDIR") or "/tmp"
     if not os.path.isdir(tmpdir):
         die(f"TMPDIR {tmpdir} is not a directory")
@@ -2444,9 +2531,7 @@ def start(args):
                                 f"session (start model-author {prefix}) when the finding is about a contract")
                         # A system session that laid nothing wrote nothing.
                         # A refused contract session wrote nothing.
-                        writers = [r_ for _, r_ in system_sessions(p)
-                                   if (r_.get("systems") != "yes" and not r_.get("refused")) or r_.get("laid-sha256")]
-                        if writers and writers[-1].get("systems") != "yes":
+                        if lp_contract_wrote(system_sessions(p)):
                             raise SystemExit(f"depth-loop-ended: a contract session wrote {p.next}/ since the last "
                                              "system session: the loop is over (cc.md step 2); the audit route of "
                                              "step 5 or a rebuild starts a system session again")
@@ -2458,26 +2543,19 @@ def start(args):
                         # The reasons of the typed reader (review 3, finding 1);
                         # the line that names the coordinator's typed file says
                         # nothing more once they are there (nit 4).
-                        fails = [l for l in lines if l.startswith("FAIL ") and not (
-                            c_d9 and "does not end with DEPTH-CHECK PASS" in l)]
+                        fails = lp_fails(lines, c_d9)
                         pair = progress_pair(lines)
                         sess = system_sessions(p)
                         # The build: the trailing system sessions back to the
                         # first one that was not a continue of the loop (no
                         # depth-progress: line), which starts it.
-                        build = []
-                        for a, r_ in reversed(sess):
-                            if r_.get("systems") != "yes":
-                                break
-                            build.append((a, r_))
-                            if not r_.get("depth-progress"):
-                                break
+                        build = lp_build(sess)
                         before = None
                         for _, r_ in build:
                             if re.fullmatch(r"\d+ \d+", r_.get("depth-progress", "")):
                                 before = tuple(int(x) for x in r_["depth-progress"].split())
                                 break
-                        spent = sum(1 for _, r_ in build if r_.get("depth-progress")) >= depth_budget()
+                        spent = lp_spent(build, depth_budget())
                         if fails:
                             if spent:
                                 raise SystemExit(f"depth-loop-ended: the budget {DEPTH_VAR}={depth_budget()} of "

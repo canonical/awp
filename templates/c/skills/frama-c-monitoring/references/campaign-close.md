@@ -64,7 +64,11 @@ folder (`references/…`) or the repo root (`bin/…`).
   `bin/framac-gen-report.sh --lint <file>` fails (exit 1) on any file whose name contains `found-issues`
   that lacks this legend near the top (and, for such files, it correctly does **not** require the
   report-only attribution/count lines). The same vocabulary keys the `…-kit/reviewed-alarms.tsv`
-  `disposition` column, so the legend and the ledger agree by construction.
+  `disposition` column, so the legend and the ledger agree by construction. The `FINDING / FI-*`
+  sections themselves have one format, `config/skills/sl-monitoring-sl/references/found-issues-format.md`:
+  an Index after the legend, one `## FI-<n> — <title>` section per finding, numbered once and never
+  renumbered, with a `Status:` word (CANDIDATE, CONFIRMED, REFUTED) and a History that a later cycle
+  extends in place; the positive results keep their sections under their legend status.
 - **Methodology tagline — target-conditional, never "PURE WP, NO EVA".** Write the toolset
   *positively*, naming only the tools that **actually ran on this target**: **"PURE WP and MACSL"**
   **only** when a macsl/HAPPY Plane-H system property was driven **in-situ** on the target (i.e. Plane H
