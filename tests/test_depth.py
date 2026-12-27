@@ -5308,9 +5308,12 @@ class TestCallees(DepthFixture):
         # --callees once a profile exists, and TestCcInsert tests them. Only
         # those lines are left out; any other C-V18 line counts.
         # The same for the `no run record` lines of C-V14 and C-V15
-        # (design/compiler-level-trust.md §3.3), tested in TestCompilerTrust.
+        # (design/compiler-level-trust.md §3.3), tested in TestCompilerTrust,
+        # and of C-V13 (design/wp-allocation-freshness.md §3.4, no verified
+        # print), tested in TestAllocFreshness.
         kept = "\n".join(l for l in r.stdout.splitlines()
-                         if not (re.match(r"FAIL C-V1[458] ", l) and ": no run record " in l))
+                         if not (re.match(r"FAIL C-V1[458] ", l) and ": no run record " in l)
+                         and not (l.startswith("FAIL C-V13 ") and "no verified print of the run (no run record" in l))
         return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", kept)))
 
     def unit(self, root):
@@ -8659,9 +8662,11 @@ class TestAllocFreshness(tt.CcScripts):
     STATEMENT = (FX / "tcb.tsv").read_text().split("\n")[1].split("\t")[2]
     RESERVE = "ALLOCATOR_RESERVED = True"
 
-    def lay(self, name, src=None, lift=True, run=True, report=True):
+    def lay(self, name, src=None, lift=True, run=True, report=True, prt=None):
         """The fixture as a project; `lift` sets the reserve of the kind as
-        after SDK test 18 (the constant of bin/cc-lint.sh)."""
+        after SDK test 18 (the constant of bin/cc-lint.sh). The banked run
+        writes the fixture's WP report (STANDIN_WP) and, as its print, `prt`
+        (a print of Frama-C) or the source."""
         root = self.project(name, src=self.SRC if src is None else src, ins=False)
         toe = json.loads((root / "p-cc7/toe.json").read_text())
         toe["tool_identity"] = "frama-c 34.0+awp-patches-" + self.patch_set(root)[:12]
@@ -8680,13 +8685,28 @@ class TestAllocFreshness(tt.CcScripts):
             text = lint.read_text()
             self.assertEqual(text.count(self.RESERVE), 1)
             lint.write_text(text.replace(self.RESERVE, "ALLOCATOR_RESERVED = False"))
+        if report:
+            shutil.copy2(self.FX / "T1.wp.json", root / "fc/STANDIN_WP")
+        if prt is not None:
+            (root / "fc/STANDIN_PRINT").write_text(prt)
         if run:
             r = self.run_unit(root, "-wp", "-wp-rte", "-no-asm-contracts",
                               "-kernel-warn-key=typing:implicit-function-declaration=error")
             self.assertEqual(r.returncode, 0, r.stderr)
-        if report:
-            shutil.copy2(self.FX / "T1.wp.json", root / "p-acsl/logs/T1.wp.json")
         return root
+
+    @staticmethod
+    def rebind(root, log="p-acsl/logs/T1.log"):
+        """The digests of the last cc-out: line of a log set to the files
+        beside it now (a test that edits an output after the run, as a hand
+        that also edits the log would)."""
+        p = root / log
+        lines = p.read_text().split("\n")
+        n = max(i for i, l in enumerate(lines) if l.startswith("cc-out: "))
+        pr, wj = root / (log + ".print.c"), root / (log[:-4] + ".wp.json")
+        dg = lambda f: hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else "-"
+        lines[n] = f"cc-out: print-sha256={dg(pr)} wp-json-sha256={dg(wj)}"
+        p.write_text("\n".join(lines))
 
     def lint(self, root, *extra, model=True):
         args = ["--overlay", "p-acsl"] + (["--model", "p-formal"] if model else []) + list(extra)
@@ -8737,11 +8757,20 @@ class TestAllocFreshness(tt.CcScripts):
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(edit(recs)))
+        if rel.endswith(".wp.json") and (root / (rel[:-8] + ".log")).is_file():
+            self.rebind(root, rel[:-8] + ".log")
+
+    EARLY = "WARN C-V13 early, in the source text (the print of the run decides): "
 
     def assertC13(self, r, kind="FAIL", count=None, pattern=None, code=None):
-        got = self.lines(r)
+        """The C-V13 lines of kind `kind` (the early warnings of the source
+        text left out of a WARN count), and no line of a stronger kind; a
+        FAIL may come with WARN lines."""
+        lines = self.lines(r)
+        got = [l for l in lines if l.startswith(f"{kind} C-V13 ") and not l.startswith(self.EARLY)]
         self.assertTrue(got, r.stdout)
-        self.assertTrue(all(l.startswith(f"{kind} C-V13 ") for l in got), r.stdout)
+        if kind == "WARN":
+            self.assertFalse([l for l in lines if l.startswith("FAIL ")], r.stdout)
         if count is not None:
             self.assertEqual(len(got), count, r.stdout)
         if pattern is not None:
@@ -8838,7 +8867,7 @@ class TestAllocFreshness(tt.CcScripts):
             ("two-in-one", self.window(G1, G2, C1, C2, CALL, A1, "\t/*@ assert \\true; */\n", A2),
              r"has 2 ghosts, 2 checks and 1 admits"),
             ("label", self.window(G1, G2, C1.replace("live_AL1_1", "alive_1"), C2, CALL, A1, A2),
-             r"has a check that is not `check live_AL<k>_<i>"),
+             r"has a check that is not one annotation `check live_AL<k>_<i>"),
             ("ghost-two", self.window(G1.replace("= h;", "= h, *o_x = h;"), G2, C1, C2, CALL, A1, A2),
              r"initialises o_AL1_1 with h, \*o_x = h, which is not an expression without a call, an assignment "
              r"or a comma"),
@@ -8850,14 +8879,15 @@ class TestAllocFreshness(tt.CcScripts):
             ("pp-line", self.window(G1, G2, C1, C2, "#if 1\n", CALL, "#endif\n", A1, A2),
              r"which is not one statement"),
             ("wrong-row", self.window(G1, G2, C1, C2, CALL, A1.replace("tcb: AL1", "tcb: AL1\n\t    // tcb: AL9"), A2),
-             r"cites AL1, AL9, not AL1 alone|cites AL9"),
+             r"is bound to its row by `admit fresh_AL<k>_<i>:` and the citation of AL<k> alone"),
+            # One code annotation per comment (Frama-C refuses several): two
+            # checks, or two admits, in one annotation are refused.
+            ("checks-in-one", self.window(G1, G2, "\t/*@ check live_AL1_1: \\valid_read(o_AL1_1);\n\t    check "
+                                          "live_AL1_2: \\valid_read(o_AL1_2); */\n", CALL, A1, A2),
+             r"has a check that is not one annotation"),
+            ("admits-in-one", self.window(G1, G2, C1, C2, CALL, A1.replace(" */\n", "\n") + A2.replace("\t/*@", "\t   ")),
+             r"has several admits in one annotation"),
         ])
-        # One annotation holding the two checks, the other form rule 1 allows.
-        root = self.lay("w-checks-in-one", src=self.window(
-            G1, G2, "\t/*@ check live_AL1_1: \\valid_read(o_AL1_1);\n\t    check live_AL1_2: \\valid_read(o_AL1_2); */\n",
-            CALL, A1, A2))
-        r = self.lint(root)
-        self.assertEqual(self.lines(r), [], r.stdout)
 
     def test_3_admit_shape(self):
         A1 = self.A1
@@ -8914,7 +8944,11 @@ class TestAllocFreshness(tt.CcScripts):
              r"and tab_new takes the address of t \(rule 5\)"),
             ("global", self.sub(old, win + "\tg_tab = alloc_tab(1);\n" + admits("g_tab") + "\tstruct tab *t = g_tab;\n")
              .replace("struct tab *tab_new(", "struct tab *g_tab;\n\nstruct tab *tab_new(", 1),
-             r"stores the result in g_tab, and g_tab is not a local or a formal of tab_new \(rule 5\)"),
+             r"stores the result in g_tab, and g_tab is not declared in tab_new as a local or a formal \(rule 5\)"),
+            # A cast before & is read as taking the address (rule 5).
+            ("addr-cast", self.sub("\tt->n = h->n;\n", "\tt->n = h->n;\n\tuse((struct tab **)&t);\n")
+             .replace("struct tab *tab_new(", "void use(struct tab **p);\n\nstruct tab *tab_new(", 1),
+             r"and tab_new takes the address of t \(rule 5\)"),
         ])
         # x->m with x a formal whose address is not taken: allowed.
         src = self.sub(old, "\tstruct tab *t = 0;\n" + win + "\tbox->m = alloc_tab(1);\n" + admits("box->m"))
@@ -8944,23 +8978,31 @@ class TestAllocFreshness(tt.CcScripts):
              (), r"has an admit that is not `admit fresh_AL1_1"),
             ("other-row", self.sub(A1 + A2, (A1 + A2).replace("tcb: AL1", "tcb: O1")),
              [("O1", "other", "a stated fact", "-", "HARD")],
-             r"an admit in tab_new that states a freshness fact \(\\base_addr on a side of !=\) is an instance, and "
-             r"it cites O1 \(kind other\), not a row of kind allocator"),
+             r"an admit in tab_new that has the label fresh_AL1_1 of an instance is bound to its row by"),
             ("stub-names-L", self.sub(A2, A2 + "\t/*@ // tcb: S1\n\t    admit t != (struct tab *)h; */\n"),
              [("S1", "stub", "a stub fact", "-", "HARD")],
              r"an admit in tab_new that names t, the result of a call to an allocator before it is an instance, and "
-             r"it cites S1 \(kind stub\)"),
+             r"it is not `admit fresh_AL<k>_<i>: …` in a window"),
             ("separated-stub", self.sub("\tif (!t)\n", "\t/*@ // tcb: S1\n\t    admit \\separated(h, count); */\n\tif (!t)\n"),
              [("S1", "stub", "a stub fact", "-", "HARD")], r"states a freshness fact \(\\separated\)"),
             ("fresh-nocite", self.sub("\tif (!t)\n", "\t/*@ admit \\fresh(h, 1); */\n\tif (!t)\n"), (),
-             r"states a freshness fact \(\\fresh\) is an instance, and it cites no row"),
+             r"states a freshness fact \(\\fresh\) is an instance"),
+            # Every spelling of a comparison of bases (review round 1, item 4).
+            ("not-eq", self.sub("\tif (!t)\n", "\t/*@ // tcb: S1\n\t    admit !(\\base_addr(h) == \\base_addr(count)); */"
+                                "\n\tif (!t)\n"), [("S1", "stub", "a stub fact", "-", "HARD")],
+             r"states a freshness fact \(\\base_addr\)"),
+            ("eq-false", self.sub("\tif (!t)\n", "\t/*@ // tcb: S1\n\t    admit \\base_addr(count) == \\base_addr(h) ==> "
+                                  "\\false; */\n\tif (!t)\n"), [("S1", "stub", "a stub fact", "-", "HARD")],
+             r"states a freshness fact \(\\base_addr\)"),
+            ("separated-sym", self.sub("\tif (!t)\n", "\t/*@ // tcb: S1\n\t    admit \\separated(count, h); */\n\tif (!t)\n"),
+             [("S1", "stub", "a stub fact", "-", "HARD")], r"states a freshness fact \(\\separated\)"),
         ]
         for name, src, rows, pattern in cases:
             with self.subTest(name):
                 root = self.lay("p4-" + name, src=src)
                 if rows:
                     self.tcb(root, *rows)
-                    if name in ("other-row",):
+                    if name == "other-row":
                         self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "PROVEN", "AL1 O1",
                                         "CHECKED", "p-acsl/logs/T1.log"])
                     else:
@@ -8996,10 +9038,11 @@ class TestAllocFreshness(tt.CcScripts):
             with self.subTest(e):
                 root = self.mk(f"warn{n}", e, extra="struct hdr *g_obj;\n\n")
                 r = self.lint(root)
-                self.assertC13(r, kind="WARN", count=1, pattern=r"an ensures of a contract on a prototype states a "
-                                                                 r"freshness fact for \\result")
+                self.assertC13(r, kind="WARN", count=1, pattern=r"an ensures of a contract that is not on the definition "
+                                                                 r"of an outline key states a freshness fact for \\result")
                 r = self.lint(root, "--callees")
-                self.assertTrue(self.lines(r) and all(l.startswith("FAIL C-V13 ") for l in self.lines(r)), r.stdout)
+                late = [l for l in self.lines(r) if not l.startswith(self.EARLY)]
+                self.assertTrue(late and all(l.startswith("FAIL C-V13 ") for l in late), r.stdout)
                 self.assertEqual(r.returncode, 1)
         valid = ["\\result == \\null || \\valid(\\result + (0 .. n-1))",
                  "\\result == \\null || \\valid((char *)\\result + (0 .. n-1))",
@@ -9017,7 +9060,8 @@ class TestAllocFreshness(tt.CcScripts):
                                            "    admit ensures \\fresh(\\result, n);\n    // tcb: S1\n"
                                            "    ensures \\result == \\null ||"))
         r = self.lint(root)
-        self.assertTrue(any("an ensures of a contract on a prototype states a freshness fact for \\result (\\fresh)"
+        self.assertTrue(any("an ensures of a contract that is not on the definition of an outline key states a "
+                            "freshness fact for \\result (\\fresh)"
                             in l and "contradictory" in l for l in self.lines(r)), r.stdout)
         # The valid under \old is not the pair; one without \result neither.
         root = self.mk("nopair", self.QUANT[0], "\\valid(g_obj)", extra="struct hdr *g_obj;\n\n")
@@ -9153,8 +9197,18 @@ class TestAllocFreshness(tt.CcScripts):
              r"not passed"),
             ("longer-label", lambda root: self.report(root, lambda x: [dict(y, property=y["property"] + "0") for y in x]),
              r"holds no record of the check live_AL1_1"),
-            ("not-json", lambda root: (root / "p-acsl/logs/T1.wp.json").write_text("[{"), r"cannot be read"),
-            ("not-list", lambda root: (root / "p-acsl/logs/T1.wp.json").write_text("{}"), r"is not a JSON list"),
+            ("not-json", lambda root: ((root / "p-acsl/logs/T1.wp.json").write_text("[{"), self.rebind(root)),
+             r"cannot be read"),
+            ("not-list", lambda root: ((root / "p-acsl/logs/T1.wp.json").write_text("{}"), self.rebind(root)),
+             r"is not a JSON list"),
+            # Bound to the run (review round 1, item 7): an edit the cc-out:
+            # line does not bind; the property matched exactly.
+            ("unbound", lambda root: (root / "p-acsl/logs/T1.wp.json").write_text(
+                (root / "p-acsl/logs/T1.wp.json").read_text() + "\n"), r"is not the one the cc-out: line of the last record"),
+            ("other-property", lambda root: self.report(root, lambda x: [
+                dict(y, property="tab_new_assert_x_live_AL1_1") if y["property"] == "tab_new_check_live_AL1_1" else y
+                for y in x]), r"holds no record of the check live_AL1_1 \(function tab_new, smoke false, property "
+                              r"tab_new_check_live_AL1_1\)"),
         ]
         for name, edit, pattern in cases:
             with self.subTest(name):
@@ -9168,7 +9222,14 @@ class TestAllocFreshness(tt.CcScripts):
         shutil.copy2(self.FX / "T1.wp.json", root / "p-acsl/probes/H10.1/T1.wp.json")
         self.assertC13(self.lint(root), pattern=r"is missing")
         (root / "p-acsl/logs/T1.wp.json").symlink_to(root / "p-acsl/probes/H10.1/T1.wp.json")
-        self.assertC13(self.lint(root), pattern=r"is missing \(or not a regular file\)")
+        self.assertC13(self.lint(root), pattern=r"is under probes/")
+        # A later run on the same log without -wp: its last record writes no
+        # report and removes the earlier one.
+        root = self.lay("r-later")
+        self.assertEqual(self.run_unit(root, "-no-asm-contracts",
+                                       "-kernel-warn-key=typing:implicit-function-declaration=error").returncode, 0)
+        self.assertFalse((root / "p-acsl/logs/T1.wp.json").exists())
+        self.assertC13(self.lint(root), pattern=r"the last record of p-acsl/logs/T1\.log does not run -wp")
         # Evidence under probes/: the report beside it is under probes/.
         root = self.lay("r-probe-ev")
         (root / "p-acsl/probes").mkdir()
@@ -9184,30 +9245,49 @@ class TestAllocFreshness(tt.CcScripts):
         self.assertC13(self.lint(root), kind="WARN", count=1, pattern=r"verdicts\.tsv:3: tab_new holds instances")
 
     def test_12_tool_limit(self):
-        """A TOOL-LIMIT row: the report beside its evidence document, with
-        both checks passed and the assigns goal open: no C-V13 line; the
-        same row without that report: FAIL."""
+        """A TOOL-LIMIT row: the report kept beside its evidence document is
+        bound to no run record, so it is not read: the checks of the
+        function's instances are shown passed by the bound report of a
+        PROVEN or CONFORMS row naming the function (§3.4, S7 of review round
+        1), else FAIL."""
         root = self.lay("tl")
         (root / "p-acsl/bugs-to-report").mkdir()
         (root / "p-acsl/bugs-to-report/wp-fresh-assigns.md").write_text("# The assigns goal of a fresh block\n")
-        self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "TOOL-LIMIT", "AL1", "CHECKED",
+        self.cat(root, ["T2", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "TOOL-LIMIT", "AL1", "CHECKED",
                         "p-acsl/bugs-to-report/wp-fresh-assigns.md"])
-        self.report(root, lambda x: [dict(y, passed=False, verdict="unknown") if y["property"] == "tab_new_assigns"
-                                     else y for y in x], rel="p-acsl/bugs-to-report/wp-fresh-assigns.wp.json")
+        self.report(root, lambda x: x, rel="p-acsl/bugs-to-report/wp-fresh-assigns.wp.json")
+        p = root / "p-acsl/verdicts.tsv"
+        p.write_text(p.read_text().replace("\tT1\t", "\tT2\t"))
+        self.assertC13(self.lint(root), pattern=r"catalogue T2: tab_new: the row is TOOL-LIMIT and the report kept "
+                                                r"beside its evidence is bound to no run record")
+        # With the banked row T1 that names tab_new and whose bound report
+        # shows the checks passed: no line.
+        (root / "p-acsl/catalogue.tsv").write_text(
+            (self.FX / "catalogue.tsv").read_text() + "T2\tToy.t\tToy.lean\tthm\tK1\tload.c\tTOOL-LIMIT\tAL1\tCHECKED\t"
+            "p-acsl/bugs-to-report/wp-fresh-assigns.md\n")
+        p.write_text(p.read_text().replace("\tT2\t", "\tT1/T2\t"))
         r = self.lint(root)
         self.assertEqual(self.lines(r), [], r.stdout)
-        (root / "p-acsl/bugs-to-report/wp-fresh-assigns.wp.json").unlink()
-        self.assertC13(self.lint(root), pattern=r"the WP report p-acsl/bugs-to-report/wp-fresh-assigns\.wp\.json is missing")
 
     def test_12_wrap(self):
-        """dialect: wrap: the wrap report is read, not the ISO one."""
+        """dialect: wrap: the report of the wrap log's last record is read,
+        not the ISO one."""
         root = self.lay("wrap")
         p = root / "p-acsl/verdicts.tsv"
         p.write_text(p.read_text().replace("fresh: AL1 x2", "fresh: AL1 x2; dialect: wrap"))
+        self.assertC13(self.lint(root), pattern=r"the recipe log p-acsl/logs/T1\.wrap\.tab_new\.log is missing")
+        log = "p-acsl/logs/T1.wrap.tab_new.log"
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte", "-no-asm-contracts",
+                                       "-kernel-warn-key=typing:implicit-function-declaration=error",
+                                       log=log).returncode, 0)
+        r = self.lint(root)
+        self.assertEqual(self.lines(r), [], r.stdout)
         wrap = "p-acsl/logs/T1.wrap.tab_new.wp.json"
         self.report(root, lambda x: [dict(y, passed=False) if "AL1_1" in y["property"] else y for y in x], rel=wrap)
         self.assertC13(self.lint(root), pattern=r"T1\.wrap\.tab_new\.wp\.json holds the check live_AL1_1 not passed")
+        # The ISO report is not read for a wrap function.
         self.report(root, lambda x: x, rel=wrap)
+        self.report(root, lambda x: [dict(y, passed=False) for y in x])
         self.assertEqual(self.lines(self.lint(root)), [])
         (root / wrap).unlink()
         self.assertC13(self.lint(root), pattern=r"T1\.wrap\.tab_new\.wp\.json is missing")
@@ -9283,7 +9363,9 @@ class TestAllocFreshness(tt.CcScripts):
         self.assertEqual(self.run_unit(root, "-wp", "-wp-rte", "-no-asm-contracts",
                                        "-kernel-warn-key=typing:implicit-function-declaration=error").returncode, 0)
         self.report(root, lambda x: x)
-        self.assertC13(self.lint(root), pattern=r"T1\.log\.ins\.c \(tab_new\):\d+: the instance in tab_new has no check")
+        r = self.lint(root)
+        self.assertC13(r, pattern=r"T1\.log\.print\.c:\d+: the instance in tab_new has no check")
+        self.assertIn(self.EARLY.replace("WARN C-V13 ", ""), r.stdout)
         # No verified <log>.ins.c (the row is OPEN, nothing ran): the
         # inserted admit cannot be read.
         root = self.lay("ins-unread", src=src, run=False, report=False)
@@ -9292,6 +9374,228 @@ class TestAllocFreshness(tt.CcScripts):
         self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "OPEN", "AL1", "-", "-"])
         r = self.lint(root)
         self.assertTrue(any("the window cannot be read" in l for l in self.lines(r)), r.stdout)
+
+    # --- review round 1: the print of the run decides parts 2 to 5
+    # The prints under fixtures/alloc-instance/prints/ were recorded from
+    # Frama-C 32.1 (`frama-c <unit> -print -ocode=<print>`) on the sources the
+    # tests below build (VARIANTS); the stand-in frama-c writes one as the
+    # print of the banked run (STANDIN_PRINT).
+    PRINTS = FX / "prints"
+    IF = "\tif (!t)\n"
+    PROTO = "struct tab *alloc_tab(size_t n);\n"
+    PAIR = ("/*@ // tcb: S1\n    ensures \\fresh(\\result, n);\n    // tcb: S1\n"
+            "    ensures \\result == \\null || \\valid(\\result + (0 .. n - 1)); */\n")
+    DECLS = ("#define MALLOC_LIKE __attribute__((malloc))\n" + PAIR + "__typeof__(struct tab *) a1(size_t n);\n"
+             + PAIR + "struct tab *a2(size_t n) MALLOC_LIKE;\n" + PAIR + "struct tab *a3(size_t n) __asm__(\"a3x\");\n"
+             + PAIR + "struct tab *(a4)(size_t n);\n" + PAIR + "static struct tab *a5(size_t n) { (void)n; return 0; }\n\n"
+             "int use_all(void)\n{\n\treturn a1(1) == a2(1) && a3(1) == a4(1) && a5(1) == 0;\n}\n")
+    VARIANTS = {
+        "newb": lambda s, c: "#define NEWB(r, o) (\\base_addr(r) != \\base_addr(o))\n" + s.replace(
+            c.IF, "\t/*@ // tcb: S1\n\t    admit NEWB(h, count); */\n" + c.IF, 1),
+        "ghost-admit": lambda s, c: s.replace(c.IF, "\t/*@ ghost /@ admit \\separated(h, count); @/ ; */\n" + c.IF, 1),
+        "typeof2": lambda s, c: s.replace(c.PROTO, c.PROTO + "/*@ // tcb: AL1\n    ensures \\valid(\\result + (0 .. 99999)); "
+                                          "*/\n__typeof__(struct tab *) alloc_tab(size_t n);\n", 1),
+        "decls": lambda s, c: s.replace(c.PROTO, c.PROTO + "\n" + c.DECLS, 1),
+    }
+    S1 = ("S1", "stub", "a stub fact", "-", "HARD")
+
+    def printed(self, name, print_name=None, stub=False):
+        """The variant `name` of the fixture, banked with the print Frama-C
+        wrote for it (`print_name`), or with the source as its print (None)."""
+        src = self.VARIANTS[name](self.SRC, self) if name in self.VARIANTS else self.SRC
+        prt = (self.PRINTS / f"{print_name}.print.c").read_text() if print_name else None
+        root = self.lay(f"pr-{name}-{print_name or 'src'}", src=src, prt=prt)
+        if stub:
+            self.tcb(root, self.S1)
+            self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "PROVEN", "AL1 S1", "CHECKED",
+                            "p-acsl/logs/T1.log"])
+        return root
+
+    def test_print_fixture(self):
+        """The print of the fixture (logic symbols in Unicode, a `;` after each
+        code annotation, assigns and \\from printed as two clauses, \\old(n)
+        in the ensures): no line; the INFO count read in the print."""
+        root = self.printed("ok", "ok")
+        self.assertIn("\u2262", (root / "p-acsl/logs/T1.log.print.c").read_text())
+        for extra in ((), ("--callees",)):
+            r = self.lint(root, *extra)
+            self.assertEqual(self.lines(r, ("C-V12", "C-V13")), [], r.stdout)
+            self.assertIn("INFO C-V13 allocator AL1: 2 instances in 1 functions", r.stdout)
+
+    def test_print_macro(self):
+        """A macro that hides \\base_addr in an admit (review round 1, item 3):
+        the source text shows no freshness word; the print expands it."""
+        root = self.printed("newb", "newb", stub=True)
+        r = self.lint(root)
+        # Directly after the instance's admits, the run takes it too (the
+        # count of rule 1 fails as well).
+        self.assertC13(r, count=2, pattern=r"^FAIL C-V13 p-acsl/logs/T1\.log\.print\.c:35: an admit in tab_new that "
+                                           r"states a freshness fact \(\\base_addr\) is an instance")
+
+    def test_print_ghost_admit(self):
+        """An admit nested in a ghost annotation (review round 1, item 2), in
+        the print and in a print that is the source."""
+        for prt in ("ghost-admit", None):
+            with self.subTest(prt):
+                r = self.lint(self.printed("ghost-admit", prt))
+                self.assertC13(r, count=1, pattern=r"T1\.log\.print\.c:\d+: an admit nested in a ghost annotation of "
+                                                   r"tab_new states a freshness fact \(\\separated\)")
+                self.assertIn(self.EARLY + "load.c:30: an admit nested in a ghost annotation", r.stdout)
+
+    def test_print_second_prototype(self):
+        """A second prototype of the allocator whose declaration the source
+        reader does not read as one (review round 1, item 6): Frama-C merges
+        its clause into the one printed contract."""
+        root = self.printed("typeof2", "typeof2")
+        r = self.lint(root)
+        self.assertC13(r, pattern=r"T1\.log\.print\.c:\d+: the clause `ensures \\valid\(\\result \+ \(0 \.\. 99999\)\)` "
+                                  r"is not one an allocator's contract may hold")
+
+    def test_print_declarations(self):
+        """Part 3 reads every contract that is not on the definition of an
+        outline key (review round 1, item 1): __typeof__, an attribute macro
+        after the parameters, an asm label, a parenthesised name, a static
+        definition; in the print and in a print that is the source."""
+        for prt in ("decls", None):
+            with self.subTest(prt):
+                root = self.printed("decls", prt, stub=True)
+                r = self.lint(root)
+                got = [l for l in self.lines(r) if l.startswith("FAIL C-V13 ") and "contradictory" in l]
+                self.assertEqual(len(got), 5, r.stdout)
+                self.assertTrue(all("T1.log.print.c:" in l for l in got), r.stdout)
+
+    def test_print_binding(self):
+        """The print holds no citation: an instance of the print is bound to
+        an admit of the source that cites AL1 with its label, and an admit of
+        the source that cites AL1 to an instance of the print; a banked log
+        with no verified print fails."""
+        # The source without the admits, the print with them.
+        src = self.sub(self.A1 + self.A2, "")
+        root = self.lay("bind-src", src=src, prt=(self.PRINTS / "ok.print.c").read_text())
+        self.assertC13(self.lint(root), pattern=r"the instance fresh_AL1_1 of tab_new in the print: no admit of "
+                                                r"tab_new in the source text cites AL1 with this label")
+        # The print without the admits, the source with them.
+        prt = re.sub(r"(?m)^  /\*@ admit fresh_AL1_\d:.*\n  ;\n", "", (self.PRINTS / "ok.print.c").read_text())
+        self.assertNotIn("admit", prt)
+        root = self.lay("bind-print", prt=prt)
+        self.assertC13(self.lint(root), pattern=r"load\.c:26: the admit fresh_AL1_1 of tab_new cites AL1, and no print "
+                                                r"of a banked run that defines tab_new holds it")
+        # No verified print.
+        root = self.lay("bind-none")
+        (root / "p-acsl/logs/T1.log.print.c").unlink()
+        self.assertC13(self.lint(root), pattern=r"catalogue T1: p-acsl/logs/T1\.log: no verified print of the run")
+        (root / "p-acsl/logs/T1.log.print.c").write_text(self.SRC + "\n")
+        self.assertC13(self.lint(root), pattern=r"catalogue T1: p-acsl/logs/T1\.log: no verified print of the run "
+                                                r"\(p-acsl/logs/T1\.log\.print\.c is not the print the cc-out: line")
+        # A log with no run record: FAIL in an overlay with an allocator row;
+        # otherwise as C-V18 reads it, WARN, FAIL with --callees.
+        root = self.lay("bind-legacy", run=False)
+        (root / "p-acsl/logs").mkdir(parents=True, exist_ok=True)
+        (root / "p-acsl/logs/T1.log").write_text("[wp] Proved goals: 1 / 1\n")
+        self.assertC13(self.lint(root), pattern=r"catalogue T1: p-acsl/logs/T1\.log: no verified print of the run")
+        p = root / "p-acsl/tcb.tsv"
+        p.write_text(p.read_text().split("\n")[0] + "\n")
+        r = self.lint(root)
+        self.assertIn("WARN C-V13 catalogue T1: p-acsl/logs/T1.log: no verified print of the run (no run record", r.stdout)
+        r = self.lint(root, "--callees")
+        self.assertIn("FAIL C-V13 catalogue T1: p-acsl/logs/T1.log: no verified print of the run (no run record", r.stdout)
+        # An instance of a function no banked run defines: WARN (S8).
+        root = self.lay("bind-open")
+        self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "OPEN", "AL1", "-", "-"])
+        self.assertC13(self.lint(root), kind="WARN", pattern=r"no verified print of a banked run defines the "
+                                                             r"function", code=1)
+
+    def test_part6_names(self):
+        """Rule 6: no other annotation of the function names live_AL or
+        fresh_AL (review round 1, item 7); a function with instances that no
+        banked row names: WARN (S8)."""
+        root = self.variant("names", self.IF, "\t/*@ assert x_live_AL1_1: \\true; */\n" + self.IF)
+        self.assertC13(self.lint(root), count=1, pattern=r"T1\.log\.print\.c:30: an annotation of tab_new that is not part of an "
+                                                         r"instance names live_AL or fresh_AL")
+        root = self.lay("unnamed")
+        p = root / "p-acsl/verdicts.tsv"
+        p.write_text(p.read_text().split("\n")[0] + "\n")
+        self.assertC13(self.lint(root), kind="WARN", count=1, pattern=r"tab_new holds instances and no PROVEN, CONFORMS "
+                                                                      r"or TOOL-LIMIT catalogue row names it",
+                       code=1)  # C-V4 fails the PROVEN row that no verdict row names
+
+    def test_cells(self):
+        """Part 2 counts the cells of the typed validity clause exactly: the
+        row's size `<cells> * sizeof(<pointed type>)` (either order), in cells
+        of the prototype's pointed type (review round 1, item 5)."""
+        V = "\\valid(\\result + (0 .. n - 1))"
+        for name, new, ok in (("million", "\\valid(\\result + (0 .. 1000000 * n - 1))", False),
+                              ("bytes-as-cells", "\\valid(\\result + (0 .. n * sizeof(struct tab) - 1))", False),
+                              ("one-more", "\\valid(\\result + (0 .. n))", False),
+                              ("parens", "\\valid(\\result + (0 .. (n) - 1))", True)):
+            with self.subTest(name):
+                r = self.lint(self.variant("cells-" + name, V, new))
+                if ok:
+                    self.assertEqual(self.lines(r), [], r.stdout)
+                else:
+                    self.assertC13(r, pattern=r"is not one an allocator's contract may hold .*a typed clause counts "
+                                              r"the cells of the row's size n \* sizeof\(struct tab\) in struct tab")
+        # The reverse order of the row's size; a size in another type.
+        root = self.lay("cells-reverse")
+        st = self.STATEMENT.replace("n * sizeof(struct tab)", "sizeof(struct tab) * n")
+        self.assertNotEqual(st, self.STATEMENT)
+        self.accept(root, "AL1", 2, st)
+        self.assertEqual(self.lines(self.lint(root), ("C-V12", "C-V13")), [])
+        root = self.lay("cells-type")
+        self.accept(root, "AL1", 2, self.STATEMENT.replace("sizeof(struct tab)", "sizeof(struct hdr)"))
+        self.assertC13(self.lint(root), pattern=r"counts the cells of the row's size n \* sizeof\(struct hdr\)")
+        # The typed zeroed content of an int allocator.
+        ist = self.ZSTATEMENT.replace("alloc_zeroed(n)", "alloc_ints(n)").replace("at least n bytes",
+                                                                                 "at least n * sizeof(int) bytes")
+        for name, cnt, ok in (("ok", "n", True), ("twice", "2 * n", False)):
+            with self.subTest("ints-" + name):
+                contract = self.ZCONTRACT.replace("void *alloc_zeroed", "int *alloc_ints").format(
+                    ens=f"    // tcb: AL2\n    ensures \\result == \\null || \\valid(\\result + (0 .. n - 1));\n"
+                        f"    // tcb: AL2\n    ensures \\forall integer i; 0 <= i < {cnt} ==> \\result[i] == 0;\n")
+                root = self.lay("ints-" + name, src=self.sub(self.TABNEW, contract + self.TABNEW))
+                self.accept(root, "AL2", 2, ist)
+                r = self.lint(root)
+                if ok:
+                    self.assertEqual(self.lines(r, ("C-V12", "C-V13")), [], r.stdout)
+                else:
+                    self.assertC13(r, pattern=r"`ensures \\forall integer i; 0 <= i < 2 \* n ==> \\result\[i\] == 0` is not")
+
+    def test_pair_forms(self):
+        """The contradictory pair through \\let and \\at(…, Post) (review
+        round 1, item 12); \\at(…, Pre) is not the post-state."""
+        for name, v in (("let", "\\let r = \\result; \\valid(r + (0 .. n-1))"),
+                        ("at-post", "\\at(\\valid(\\result + (0 .. n-1)), Post)"),
+                        ("label-here", "\\valid{Here}(\\result + (0 .. n-1))")):
+            with self.subTest(name):
+                self.assertC13(self.lint(self.mk("pf-" + name, "\\fresh(\\result, n)", v)), count=1,
+                               pattern=r"expected to be contradictory")
+        root = self.mk("pf-pre", "\\fresh(\\result, n)", "\\at(\\valid(g_obj), Pre)", extra="struct hdr *g_obj;\n\n")
+        self.assertC13(self.lint(root), kind="WARN", count=1)
+
+    def test_13_duplicate_id(self):
+        """An H10.<n> id twice in DECISIONS.md (rejected, then accepted):
+        FAIL (review round 1, item 9)."""
+        root = self.lay("a-dup")
+        p = root / "p-cc7/DECISIONS.md"
+        t = p.read_text()
+        row = [l for l in t.split("\n") if l.startswith("| H10.1 ")][0]
+        p.write_text(t.replace(row, row.replace("| accepted |", "| rejected |") + "\n" + row))
+        r = self.lint(root)
+        got = self.lines(r, ("C-V12",))
+        self.assertTrue(any(re.search(r"H10\.1 occurs 2 times in", l) for l in got), r.stdout)
+        self.assertEqual(r.returncode, 1)
+
+    def test_1_reserve_state(self):
+        """--state reads the reserve (lint_overlay without the C reader): the
+        overlay is INCONSISTENT with one C-V12 line; C-V13 is not read there
+        (it needs the C reader and --model)."""
+        root = self.lay("state", lift=False)
+        r = self.run_script(root / "bin/cc-lint.sh", "--state", "p", cwd=root, env=self.env(root))
+        self.assertRegex(r.stdout, r"(?m)^overlay: p-acsl INCONSISTENT .*C-V12:1\b")
+        self.assertNotRegex(r.stdout, r"C-V13:")
+        root = self.lay("state-lifted")
+        r = self.run_script(root / "bin/cc-lint.sh", "--state", "p", cwd=root, env=self.env(root))
+        self.assertNotRegex(r.stdout, r"C-V1[23]:")
 
 
 if __name__ == "__main__":
