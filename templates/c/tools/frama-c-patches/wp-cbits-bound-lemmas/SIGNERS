@@ -1,0 +1,5 @@
+# The maintainers who may sign a `compared` cell of README.md (axiom table) or a
+# `reviewed` cell of z-translation.tsv: one login per line, [a-z0-9][a-z0-9-]{0,38}.
+# A cell is `<login> <YYYY-MM-DD>`. Empty: the maintainer adds their login here when
+# they first sign. coqwp-gate.sh --tier1 and the SDK test cbits-z-proofs refuse every
+# other signature (zcheck-gen.py --signatures).

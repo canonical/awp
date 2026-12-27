@@ -33,8 +33,12 @@ in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare ax
   `land_lor_partition_u64_Z.v` — the proofs over `Z` (not applied, not in the identity stamp).
 - `z-translation.tsv`, `zcheck-gen.py` — the translation table and the generator of the statement
   a `_Z` lemma must have (see *Admission*).
+- `SIGNERS` — the logins that may sign a `compared` or `reviewed` cell (empty: the maintainer
+  adds their login when they first sign).
 - `coqwp-gate.sh` — tier 1 of the gate; `fetch-sources.sh` runs `coqwp-gate.sh --tier1` on the
-  patched tree before it writes the stamp.
+  patched tree before it writes the stamp. It reads the patch whole (any text before the
+  `--- ` header, or that is not a hunk, refuses it) and checks that the patched `cbits.mlw` is
+  byte for byte what the hunks it read make of the stock file, and what GNU `patch` makes of it.
 - **The SHIFT-class axiom `lsl_mul_pow2`** (`0<=n -> lsl x n = x * power 2 n`) closes the `byte<<k`
   signed-overflow class (crc16/xmodem/packet assembly). **It is NOT applied globally** — doing so
   regressed the shift-free ecdsa `loop_invariant_xform_preserved` goal (Alt-Ergo search-space
@@ -76,8 +80,9 @@ repository.
   units on stock 34.0; the before/after comparison of §6.5 (Admission rule 5). They need a built
   34.0 SDK.
 - *Not signed:* every `compared` cell of a realised row and every `reviewed` cell of the
-  translation table reads `PENDING-PERSON`. The release path refuses that value and any signer
-  that starts with `agent:`, naming the rows: `coqwp-gate.sh --tier1` (so `bin/fetch-sources.sh`
+  translation table reads `PENDING-PERSON`. The release path accepts only a signature
+  `<login> <YYYY-MM-DD>` whose login is in `SIGNERS` (empty today) and whose date is a real one,
+  not after today; it refuses everything else, naming the rows: `coqwp-gate.sh --tier1` (so `bin/fetch-sources.sh`
   writes no stamp), and the SDK test `cbits-z-proofs`. The maintainer checks each row and replaces
   the cell with their name and the date.
 - *The §6.5 load to measure:* the trigger `lor (land a x) (land b x)` has three free variables under
@@ -177,8 +182,10 @@ file the test writes) runs for every *proved over `Z`* row. Fixtures that each l
 | `land_lor_partition_u64` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> is_uint64 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> (0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 
 A `compared` cell that is not `mechanical`, and every `reviewed` cell below, is a person's
-signature, `<name> <date>`. `PENDING-PERSON` (the state shipped) and a signer starting with
-`agent:` are refused by `coqwp-gate.sh --tier1`, by `bin/fetch-sources.sh` through it, and by the
+signature, `<login> <YYYY-MM-DD>`: the login matches `[a-z0-9][a-z0-9-]{0,38}` (ASCII, no colon)
+and is a line of `SIGNERS`, the date is a real date not after today. Anything else
+(`PENDING-PERSON`, the state shipped, an `agent:` signer, a look-alike) is refused by
+`coqwp-gate.sh --tier1`, by `bin/fetch-sources.sh` through it, and by the
 SDK test `cbits-z-proofs` (`zcheck-gen.py --signatures` names each such row). The maintainer
 compares each statement, checks each translation against the line it cites, and signs.
 

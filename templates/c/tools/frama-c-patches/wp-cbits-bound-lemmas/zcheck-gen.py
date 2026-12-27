@@ -8,7 +8,9 @@
     zcheck-gen.py [--patch FILE] --declared F the axioms of the patch that the Why3 file F
                                               does not declare (exit 0 all declared, 3 none, 1 some)
     zcheck-gen.py [--readme FILE] [--table FILE] --signatures
-                                              exit 1, naming each, when a signature is not a person's
+                                              exit 1, naming each, when a signature is not that of
+                                              a login of SIGNERS (next to the table)
+    zcheck-gen.py [--patch FILE] --rebuild S  the file the patch makes of S, from the hunks read here
 
 The axiom's text is read from cbits.mlw.patch as Why3 reads it (patch_axioms)
 and translated token by token: the identity tokens are copied, every other
@@ -19,9 +21,11 @@ the comparison with the `_Z` lemma is Coq's (the check file).
 Exit: 0 printed, 1 refused (an unknown token, a malformed axiom or table),
 2 usage error.
 """
+import datetime
 import os
 import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_']*\Z")
@@ -108,32 +112,44 @@ def comment_spans(text):
     return spans
 
 
-def read_hunks(patch, text=None):
-    """The hunks of a patch of one file that only adds lines: [[(kind, line)]], kind
-    `add` or `ctx`. A removed line, a second file or a count that does not match is refused.
-    text: the patch's text, else it is read from the file patch."""
+def odd_blank(c):
+    """A blank that is not an ASCII one (U+00A0, U+2000-U+200B, U+FEFF, ...): Why3 refuses it,
+    Python's \\s and split() would read it as a space."""
+    return ord(c) > 127 and (c.isspace() or unicodedata.category(c) in ("Zs", "Zl", "Zp", "Cf", "Cc"))
+
+
+def parse_patch(patch, text=None):
+    """The hunks of a unified patch of one file that only adds lines:
+    [(old start, old length, [(kind, line)])], kind `add` or `ctx`. Every line is consumed:
+    the first line is the `--- ` header, the second `+++ `, then hunks only, to the end.
+    Text before the header (a normal, ed or context diff, a headerless hunk: GNU patch would
+    apply it), a removed line, a `\\ No newline` line, a second file, a count that does not
+    match and a non-ASCII blank are refused. text: the patch's text, else read from patch."""
     if text is None:
         try:
-            with open(patch, encoding="utf-8") as f:
+            with open(patch, encoding="utf-8", newline="") as f:
                 text = f.read()
         except (OSError, UnicodeDecodeError) as e:
             raise Refused(f"cannot read {patch}: {e.__class__.__name__}")
+    bad = [c for c in text if odd_blank(c)]
+    if bad:
+        raise Refused(f"{patch}: a non-ASCII blank or control character (U+{ord(bad[0]):04X})")
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
-    i = 0
-    while i < len(lines) and not lines[i].startswith("--- "):
-        i += 1
-    if i + 1 >= len(lines) or not lines[i + 1].startswith("+++ "):
-        raise Refused(f"{patch}: no `--- `/`+++ ` header")
-    i += 2
+    if len(lines) < 2 or not lines[0].startswith("--- ") or not lines[1].startswith("+++ "):
+        raise Refused(f"{patch}: the first two lines are not the `--- `/`+++ ` header "
+                      "(text before the header would be applied by patch, unread)")
+    i = 2
     hunks = []
     while i < len(lines):
-        m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", lines[i])
+        m = re.fullmatch(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?", lines[i])
         if not m:
             raise Refused(f"{patch}:{i + 1}: not a hunk header: {lines[i][:40]!r}")
+        start = int(m.group(1))
         old = int(m.group(2) if m.group(2) is not None else 1)
         new = int(m.group(4) if m.group(4) is not None else 1)
+        length = old
         i += 1
         hunk = []
         while old or new:
@@ -148,19 +164,50 @@ def read_hunks(patch, text=None):
                 new -= 1
             elif ln.startswith("-"):
                 raise Refused(f"{patch}:{i + 1}: the patch removes a line; it may only add axioms")
-            elif ln.startswith("\\"):
-                pass
             else:
                 raise Refused(f"{patch}:{i + 1}: not a line of the hunk: {ln[:40]!r}")
             if old < 0 or new < 0:
                 raise Refused(f"{patch}:{i + 1}: the hunk counts do not match")
             i += 1
-        while i < len(lines) and lines[i].startswith("\\"):
-            i += 1
-        hunks.append(hunk)
+        hunks.append((start, length, hunk))
     if not hunks:
         raise Refused(f"{patch}: no hunk")
     return hunks
+
+
+def read_hunks(patch, text=None):
+    return [h for _s, _n, h in parse_patch(patch, text)]
+
+
+def rebuild(patch, stock_path):
+    """The file the patch makes of stock_path, from the hunks read here: each hunk at the
+    line its header names, its context equal to the stock's (no offset, no fuzz)."""
+    try:
+        with open(stock_path, encoding="utf-8", newline="") as f:
+            stock = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise Refused(f"cannot read {stock_path}: {e.__class__.__name__}")
+    src = stock.split("\n")
+    last_nl = bool(src) and src[-1] == ""
+    if last_nl:
+        src.pop()
+    out, pos = [], 0
+    for start, length, hunk in parse_patch(patch):
+        at = start - 1 if length else start
+        if at < pos or at > len(src):
+            raise Refused(f"a hunk at line {start} overlaps the previous one or lies past the end")
+        out += src[pos:at]
+        pos = at
+        for kind, ln in hunk:
+            if kind == "ctx":
+                if pos >= len(src) or src[pos] != ln:
+                    raise Refused(f"the context of the hunk at line {start} is not the stock's line {pos + 1}")
+                out.append(ln)
+                pos += 1
+            else:
+                out.append(ln)
+    out += src[pos:]
+    return "\n".join(out) + ("\n" if last_nl else "")
 
 
 def patch_axioms(patch, patch_text=None):
@@ -185,6 +232,8 @@ def patch_axioms(patch, patch_text=None):
         for t in toks:
             if t[3] == "add" and (t[0] == '"' or t[0] == "@"):
                 raise Refused("a string or an attribute in the added text")
+            if t[3] == "add" and not t[0].isascii():
+                raise Refused(f"a non-ASCII character in the added text, outside a comment: {t[0]!r}")
         j = 0
         while j < len(toks):
             tok, _s, _e, kind = toks[j]
@@ -249,33 +298,63 @@ def declared(path, names):
     return [n for n in names if not re.search(r"(?:^| )(?:axiom|lemma|goal) " + re.escape(n) + r" ?:", flat)]
 
 
-SIGNATURE = re.compile(r"(?P<who>\S+(?: \S+)*) (?P<date>\d{4}-\d{2}-\d{2})\Z")
+LOGIN = re.compile(r"[a-z0-9][a-z0-9-]{0,38}\Z", re.ASCII)
+SIGNATURE = re.compile(r"(?P<who>[a-z0-9][a-z0-9-]{0,38}) (?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})\Z", re.ASCII)
 
 
-def signer_refusal(cell):
-    """None if cell is the signature of a person, else why not."""
+def read_signers(path):
+    """The logins of the SIGNERS file: one per line, `#` comments and blank lines aside.
+    A line that is not a login refuses the whole file."""
+    try:
+        with open(path, encoding="ascii") as f:
+            lines = f.read().split("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        raise Refused(f"cannot read the signers file {path}: {e.__class__.__name__}")
+    out = set()
+    for n, ln in enumerate(lines, 1):
+        if not ln or ln.startswith("#"):
+            continue
+        if not LOGIN.match(ln):
+            raise Refused(f"{path}:{n}: not a login ([a-z0-9][a-z0-9-]{{0,38}}): {ln[:40]!r}")
+        out.add(ln)
+    return out
+
+
+def signer_refusal(cell, signers, today=None):
+    """None if cell is `<login> <YYYY-MM-DD>`, the login listed in SIGNERS and the date a real
+    one not after today (UTC); else why not. An allow-list: anything else is refused."""
     if cell == "PENDING-PERSON":
         return "is PENDING-PERSON: no person has checked it yet"
     m = SIGNATURE.match(cell)
     if not m:
-        return f"{cell!r} is not `<person> <date>`"
-    who = m.group("who")
-    if who.startswith("agent:") or "PENDING-PERSON" in who or who.lower().startswith("pending"):
-        return f"{cell!r} is not signed by a person"
+        return f"{cell!r} is not `<login> <YYYY-MM-DD>` (login: lower-case ASCII letters, digits, `-`)"
+    if m.group("who") not in signers:
+        return f"{cell!r}: {m.group('who')} is not a login of the SIGNERS file"
+    try:
+        d = datetime.date.fromisoformat(m.group("date"))
+    except ValueError:
+        return f"{cell!r}: {m.group('date')} is not a date"
+    if d > (today or datetime.datetime.now(datetime.timezone.utc).date()):
+        return f"{cell!r}: the date is after today"
     return None
 
 
-def signature_findings(readme, table):
+def signature_findings(readme, table, signers_path=None):
     """Each `reviewed` cell of the translation table and each `compared` cell of the axiom
-    table that is not `mechanical` must be a person's signature (README, Admission)."""
+    table that is not `mechanical` must be the signature of a login of SIGNERS (README,
+    Admission). signers_path: default, the SIGNERS file next to the table."""
     f = []
+    try:
+        signers = read_signers(signers_path or os.path.join(os.path.dirname(os.path.abspath(table)), "SIGNERS"))
+    except Refused as e:
+        return [str(e)]
     try:
         with open(table, encoding="utf-8") as fh:
             rows = [ln.split("\t") for ln in fh.read().split("\n")[1:] if ln]
     except OSError as e:
         return [f"cannot read {table}: {e.strerror}"]
     for r in rows:
-        why = signer_refusal(r[-1]) if len(r) == len(TABLE_HEADER) else "a malformed row"
+        why = signer_refusal(r[-1], signers) if len(r) == len(TABLE_HEADER) else "a malformed row"
         if why:
             f.append(f"z-translation.tsv, row {r[0]}: reviewed {why}")
     try:
@@ -284,7 +363,7 @@ def signature_findings(readme, table):
         return f + [str(e)]
     for r in axrows:
         if r[4] != "mechanical":
-            why = signer_refusal(r[4])
+            why = signer_refusal(r[4], signers)
             if why:
                 f.append(f"README axiom table, row {r[0]}: compared {why}")
     return f
@@ -468,7 +547,7 @@ def main(argv):
         a = args.pop(0)
         if a in ("--check-file", "--rows", "--axioms", "--signatures"):
             modes.append(a)
-        elif a == "--declared" and args:
+        elif a in ("--declared", "--rebuild") and args:
             modes.append(a)
             decl = args.pop(0)
         elif a in ("--patch", "--table", "--readme") and args:
@@ -485,7 +564,7 @@ def main(argv):
         else:
             rest.append(a)
     mode = modes[0] if len(modes) == 1 else None
-    usage = len(modes) > 1 or (mode in ("--rows", "--axioms", "--signatures", "--declared") and rest) \
+    usage = len(modes) > 1 or (mode in ("--rows", "--axioms", "--signatures", "--declared", "--rebuild") and rest) \
         or (mode in (None, "--check-file") and (len(rest) != 1 or not NAME.match(rest[0])))
     if usage:
         print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
@@ -506,6 +585,9 @@ def main(argv):
             for n in missing:
                 print(n)
             return 0 if not missing else 3 if len(missing) == len(names) else 1
+        if mode == "--rebuild":
+            sys.stdout.buffer.write(rebuild(patch, decl).encode("utf-8"))
+            return 0
         if mode == "--signatures":
             f = signature_findings(readme, table)
             for x in f:

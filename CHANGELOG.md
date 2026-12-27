@@ -46,7 +46,11 @@ under that version.
   reads them (any other declaration added is refused). Not yet releasable:
   the `compared` and `reviewed` cells read `PENDING-PERSON` until the
   maintainer signs them; the gate, `fetch-sources.sh` and `cbits-z-proofs`
-  refuse that value and any `agent:` signer. The WP checks of the
+  accept only `<login> <date>` with the login in
+  `wp-cbits-bound-lemmas/SIGNERS` (empty) and a real date not after
+  today. The patch is read whole (text before its header is refused) and
+  the gate checks that the patched `cbits.mlw` is what the hunks read and
+  GNU `patch` both make of the stock file. The WP checks of the
   reproducer, the negatives and the campaign form, the run on stock 34.0
   and the comparison on the corpus are still to do.
 

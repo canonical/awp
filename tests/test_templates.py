@@ -6075,14 +6075,46 @@ def patch_axioms(patch_text):
     return load_zcheck_gen().patch_axioms("cbits.mlw.patch", patch_text)
 
 
-SIGNER = "A. Person 2026-12-27"
+LOGIN = "a-person"
+SIGNER = f"{LOGIN} 2026-12-27"
 
 
-def sign(pd):
-    """The maintainer's signature on every PENDING-PERSON cell of a copy of the patch directory."""
-    for rel in ("README.md", "z-translation.tsv"):
-        p = Path(pd) / rel
-        p.write_text(p.read_text().replace("PENDING-PERSON", SIGNER))
+def sign(pd, cell=SIGNER, login=LOGIN):
+    """Every signature cell of a copy of the patch directory set to cell, whatever the shipped
+    state (PENDING-PERSON, or the maintainer's own once signed), and login made the only
+    login of its SIGNERS file. No test depends on the shipped signatures."""
+    pd = Path(pd)
+    tsv = pd / "z-translation.tsv"
+    rows = tsv.read_text().split("\n")
+    tsv.write_text("\n".join([rows[0]] + [r.rsplit("\t", 1)[0] + "\t" + cell if r else r for r in rows[1:]]))
+    readme = pd / "README.md"
+    out, section = [], None
+    for ln in readme.read_text().split("\n"):
+        if ln.startswith("#"):
+            section = ln
+        if section in ("### Axiom table", "### Translation table") and ln.startswith("| ") and not ln.startswith(
+                ("| axiom |", "| Why3 |")) and not ln.endswith("| mechanical |"):
+            ln = ln.rsplit("|", 2)[0] + f"| {cell} |"
+        out.append(ln)
+    readme.write_text("\n".join(out))
+    (pd / "SIGNERS").write_text("# logins\n" + (login + "\n" if login else ""))
+
+
+def stock_for(patch_text):
+    """A stock cbits.mlw that the patch fits: its context lines at the lines its hunk headers
+    name, a filler line elsewhere."""
+    lines = {}
+    cur = None
+    for ln in patch_text.split("\n"):
+        m = re.match(r"@@ -(\d+)(?:,(\d+))? ", ln)
+        if m:
+            cur = int(m.group(1)) - (0 if m.group(2) != "0" else -1)
+            continue
+        if cur is not None and (ln.startswith(" ") or ln == ""):
+            lines[cur] = ln[1:]
+            cur += 1
+    n = max(lines) if lines else 1
+    return "".join(lines.get(k, f"(* stock line {k} *)") + "\n" for k in range(1, n + 3))
 
 
 def recount(patch_text):
@@ -6114,6 +6146,10 @@ def cbits_readme_findings(pd, gen):
     readme = (pd / "README.md").read_text()
     back, zform = gate_tables((pd / "coqwp-gate.sh").read_text())
     axioms = patch_axioms(patch)
+    try:
+        signers = gen.read_signers(str(pd / "SIGNERS"))
+    except gen.Refused as e:
+        return [str(e)]
     try:
         rows = gen.readme_rows(str(pd / "README.md"))
     except gen.Refused as e:
@@ -6147,8 +6183,8 @@ def cbits_readme_findings(pd, gen):
             else:
                 if stmt != r[3]:
                     f.append(f"{a}: the proof statement cell is not the generated statement {stmt!r}")
-        elif gen.signer_refusal(r[4]):
-            f.append(f"{a}: compared is neither mechanical nor a person's signature: {gen.signer_refusal(r[4])}")
+        elif gen.signer_refusal(r[4], signers):
+            f.append(f"{a}: compared is neither mechanical nor a person's signature: {gen.signer_refusal(r[4], signers)}")
     for a in by:
         if a not in axioms:
             f.append(f"{a}: a row of the axiom table names no axiom of the patch")
@@ -6157,8 +6193,8 @@ def cbits_readme_findings(pd, gen):
     for r in tsv:
         if len(r) != 6 or not r[5].strip():
             f.append(f"z-translation.tsv: the row {r[0]!r} has no reviewed signature")
-        elif gen.signer_refusal(r[5]):
-            f.append(f"z-translation.tsv: the row {r[0]!r}: {gen.signer_refusal(r[5])}")
+        elif gen.signer_refusal(r[5], signers):
+            f.append(f"z-translation.tsv: the row {r[0]!r}: {gen.signer_refusal(r[5], signers)}")
     lines = readme.split("\n")
     try:
         i = lines.index("| Why3 | Z | Defined at | Reviewed |") + 2
@@ -6195,7 +6231,17 @@ class TestCbitsMaskPartition(CcScripts):
         (self.cw / "Cbits.v").write_text((REPO / "tests/fixtures/coqwp-gate/coqwp/Cbits.v.head").read_text()
                                          + (self.pd / "Cbits.v.realization").read_text())
 
-    def gate(self, *args, env=None):
+    def gate(self, *args, env=None, mlw=None):
+        # The patched cbits.mlw next to coqwp/: GNU patch on a stock file the patch fits.
+        d = self.tmp / "why3/frama_c_wp"
+        d.mkdir(parents=True, exist_ok=True)
+        if mlw is None:
+            text = (self.pd / "cbits.mlw.patch").read_text()
+            (d / "cbits.mlw").write_text(stock_for(text))
+            subprocess.run(["patch", "-s", "-f", "-F0", "--no-backup-if-mismatch", "-r", "-", str(d / "cbits.mlw")],
+                           input=text, text=True, capture_output=True)
+        else:
+            (d / "cbits.mlw").write_text(mlw)
         return self.run_script(self.pd / "coqwp-gate.sh", *(args or ("--tier1", self.cw, self.pd)), env=env)
 
     def edit(self, rel, old, new):
@@ -6416,11 +6462,114 @@ class TestCbitsMaskPartition(CcScripts):
         # `(*)` opens no comment, outside one or inside.
         self.assertEqual(self.gen.comment_spans("a (*) b (* c (*) d *) e"), [(8, 21)])
 
+    # --- the patch is read whole (review 2) ----------------------------------
+    def test_gate_text_before_the_header(self):
+        # GNU patch applies a normal diff or a headerless hunk found before the `--- ` header;
+        # the reader refuses any text it does not consume.
+        shipped = (CBITS_DIR / "cbits.mlw.patch").read_text()
+        for pre in ("70a71\n>   lemma evil: forall x:int. x = 0\n",
+                    "@@ -70,0 +71 @@\n+  lemma evil: forall x:int. x = 0\n",
+                    "\n", "Index: cbits.mlw\n", "*** cbits.mlw\n--- cbits.mlw\n***************\n"):
+            with self.subTest(pre=pre):
+                (self.pd / "cbits.mlw.patch").write_text(pre + shipped)
+                r = self.gate()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("the first two lines are not the `--- `/`+++ ` header", r.stdout)
+        for post in ("70a71\n>   lemma evil: forall x:int. x = 0\n", "\\ No newline at end of file\n", "--- b\n+++ b\n"):
+            with self.subTest(post=post):
+                (self.pd / "cbits.mlw.patch").write_text(shipped + post)
+                r = self.gate()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertNotIn("TIER 1 GREEN", r.stdout)
+
+    def test_gate_rebuild_against_gnu_patch(self):
+        # Second layer: with a reader that skips the text before the header (the old one,
+        # simulated by a wrapper), the patched file differs from the one the hunks read make.
+        real = self.pd / "zcheck-gen.real.py"
+        shutil.move(self.pd / "zcheck-gen.py", real)
+        (self.pd / "zcheck-gen.py").write_text(
+            "import subprocess, sys, tempfile\n"
+            "a = sys.argv[1:]\n"
+            "if '--patch' in a:\n"
+            "    i = a.index('--patch')\n"
+            "    t = open(a[i + 1]).read()\n"
+            "    f = tempfile.NamedTemporaryFile('w', suffix='.patch', delete=False)\n"
+            "    f.write(t[t.index('--- '):]); f.close()\n"
+            "    a[i + 1] = f.name\n"
+            f"sys.exit(subprocess.run([sys.executable, {str(real)!r}] + a).returncode)\n")
+        (self.pd / "cbits.mlw.patch").write_text("@@ -2,0 +3 @@\n+  lemma evil: forall x:int. x = 0\n"
+                                                 + (CBITS_DIR / "cbits.mlw.patch").read_text())
+        r = self.gate()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("GNU patch makes another file than the hunks zcheck-gen.py reads", r.stdout)
+        # The patched file absent, or not the patch's result (a hunk not applied): refused.
+        shutil.move(real, self.pd / "zcheck-gen.py")
+        shutil.copy2(CBITS_DIR / "cbits.mlw.patch", self.pd)
+        r = self.gate(mlw=stock_for((self.pd / "cbits.mlw.patch").read_text()))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("does not reverse", r.stdout)
+        # The rebuild itself: context checked, at the header's line, no offset.
+        p = self.tmp / "r.patch"
+        st = self.tmp / "stock"
+        p.write_text("--- a\n+++ b\n@@ -2,2 +2,3 @@\n b\n+  axiom t_ax: forall x:int. x = x\n c\n")
+        st.write_text("a\nb\nc\nd\n")
+        self.assertEqual(self.gen.rebuild(str(p), str(st)), "a\nb\n  axiom t_ax: forall x:int. x = x\nc\nd\n")
+        for stock in ("b\nc\nd\n", "a\nx\nc\n", "a\n"):
+            with self.subTest(stock=stock):
+                st.write_text(stock)
+                with self.assertRaises(self.gen.Refused):
+                    self.gen.rebuild(str(p), str(st))
+
+    def test_unicode_blanks(self):
+        # Why3 refuses a non-ASCII blank; the reader refuses one anywhere in the patch, and any
+        # non-ASCII character in the added text outside a comment.
+        for c in ("\u00a0", "\u2009", "\u200b", "\ufeff", "\u3000"):
+            with self.subTest(c=hex(ord(c))):
+                shutil.copy2(CBITS_DIR / "cbits.mlw.patch", self.pd)
+                self.edit("cbits.mlw.patch", "0 <= y -> y <= lor x y", f"0 <= y -> y <={c}lor x y")
+                r = self.gate()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(f"a non-ASCII blank or control character (U+{ord(c):04X})", r.stdout)
+        shutil.copy2(CBITS_DIR / "cbits.mlw.patch", self.pd)
+        self.edit("cbits.mlw.patch", "0 <= y -> y <= lor x y", "0 <= y -> y \u2264 lor x y")
+        r = self.gate()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("a non-ASCII character in the added text", r.stdout)
+
+    def test_gate_zbits_commands(self):
+        # Zbits.v: an allow-list of the commands of 34.0's Zbits.v, its Requires, no attribute.
+        z = self.cw / "Zbits.v"
+        base = z.read_text()
+        for bad, want in (
+                ("#[bypass_check(guard)] Fixpoint f (n:nat) : False := f n.", "#["),
+                ("Fixpoint f (n:nat) : nat := n.", "the command 'Fixpoint f'"),
+                ("Admit Obligations.", "Admit"),
+                ("Load evil.", "Load"),
+                ("Require Import Evil.", "the Require 'Require Import Evil'"),
+                ("Require Export ZArith.", "the command 'Require Export'"),
+                ("From Coq Require Import ZArith.", "the command 'From Coq'"),
+                ("Set Universe Polymorphism.", "the command 'Set Universe'"),
+                ("Proof. idtac. Qed.\nInstance i : True := I.", "the command 'Instance i'")):
+            with self.subTest(bad=bad):
+                z.write_text(base + bad + "\n")
+                self.assert_refused(want)
+        z.write_text(base + "Require Import ZArith.\nLocal Open Scope Z_scope.\nRemark r : True.\nProof.\n"
+                     "  - trivial.\nQed.\n")
+        r = self.gate()
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_gate_zform_more_words(self):
+        for word in ("#[bypass_check(guard)]", "Admit Obligations.", "Load evil."):
+            with self.subTest(word=word):
+                shutil.copy2(CBITS_DIR / "land_lor_partition_Z.v", self.pd)
+                self.edit("land_lor_partition_Z.v", "Open Scope Z_scope.", "Open Scope Z_scope.\n" + word)
+                self.assert_refused("land_lor_partition_Z.v holds")
+
     # --- the signatures (review: no agent, no PENDING-PERSON ships) ---------
     def test_signatures_shipped_pending(self):
-        # The shipped cells are PENDING-PERSON: the gate refuses them, naming each row.
-        shutil.rmtree(self.pd)
-        shutil.copytree(CBITS_DIR, self.pd)
+        # The state shipped before the maintainer signs (built on the copy, so the test holds
+        # after the signature): the gate refuses PENDING-PERSON, naming each row.
+        sign(self.pd, "PENDING-PERSON", None)
         r = self.gate()
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("TIER 1 FAILED: a row is not signed by a person.", r.stdout)
@@ -6439,12 +6588,38 @@ class TestCbitsMaskPartition(CcScripts):
                 r = self.gate()
                 self.assertEqual(r.returncode, 1, r.stdout)
                 self.assertIn(f"FAIL: {row}", r.stdout)
-                self.assertIn("is not signed by a person", r.stdout)
-                self.assertTrue(any("is not signed by a person" in x for x in cbits_readme_findings(self.pd, self.gen)))
-        for cell, ok in ((SIGNER, True), ("agent:x 2026-12-27", False), ("PENDING-PERSON", False),
-                         ("A. Person", False), ("pending 2026-12-27", False), ("mechanical", False)):
+                self.assertIn("'agent:some-model 2026-12-27' is not `<login> <YYYY-MM-DD>`", r.stdout)
+                self.assertIn("TIER 1 FAILED: a row is not signed by a person.", r.stdout)
+                self.assertTrue(any("is not `<login>" in x for x in cbits_readme_findings(self.pd, self.gen)))
+        signers = {LOGIN, "claude"}
+        today = self.gen.datetime.date(2026, 12, 27)
+        refused = ["agent:x 2026-12-27", "PENDING-PERSON", "A. Person", "pending 2026-12-27", "mechanical",
+                   "Agent:claude 2026-12-27", "AGENT:claude 2026-12-27", "agent claude 2026-12-27",
+                   "agent :claude 2026-12-27", "agent-claude 2026-12-27", "by agent:claude 2026-12-27",
+                   "(agent:claude) 2026-12-27", "`agent:claude` 2026-12-27", "Claude Opus 5.5 2026-12-27",
+                   "TBD 2026-12-27", "tbd 2026-12-27", "\u200bagent:claude 2026-12-27", "\u0430gent:claude 2026-12-27",
+                   "agent\uff1aclaude 2026-12-27", f"{LOGIN} 9999-99-99", f"{LOGIN} 2026-02-30", f"{LOGIN} 2026-12-28",
+                   f"{LOGIN}  2026-12-27", f" {LOGIN} 2026-12-27", f"{LOGIN} 2026-12-27 ", f"{LOGIN.upper()} 2026-12-27",
+                   f"{LOGIN}\u00a02026-12-27", "a-person-not-listed 2026-12-27", "-person 2026-12-27",
+                   "x" * 40 + " 2026-12-27", f"{LOGIN} 26-12-27", f"{LOGIN} \uff12026-12-27"]
+        for cell in refused:
             with self.subTest(cell=cell):
-                self.assertEqual(self.gen.signer_refusal(cell) is None, ok)
+                self.assertIsNotNone(self.gen.signer_refusal(cell, signers, today))
+        for cell in (SIGNER, f"{LOGIN} 2026-01-01", "claude 2026-12-27"):   # listed logins only
+            with self.subTest(cell=cell):
+                self.assertIsNone(self.gen.signer_refusal(cell, signers, today))
+        # The SIGNERS file: a line that is not a login refuses it whole; empty, nobody signs.
+        sf = self.tmp / "SIGNERS"
+        for text in ("agent:claude\n", "A-Person\n", " a-person\n", "a person\n", "\u0430-person\n"):
+            with self.subTest(signers=text):
+                sf.write_text(text)
+                with self.assertRaises(self.gen.Refused):
+                    self.gen.read_signers(str(sf))
+        sign(self.pd, SIGNER, None)
+        r = self.gate()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("is not a login of the SIGNERS file", r.stdout)
+        self.assertIsNone(self.gen.signer_refusal(SIGNER, self.gen.read_signers(str(CBITS_DIR / "SIGNERS")) | {LOGIN}))
 
     # --- §6.7: the README -------------------------------------------------
     def test_readme_tables_agree(self):
@@ -6841,13 +7016,14 @@ class TestFramacPatchApply(CcScripts):
                 self.assertFalse((t / ".awp-patches.sha256").exists())
 
     def test_unsigned_rows_write_no_stamp(self):
-        # The release path refuses a row signed by an agent or PENDING-PERSON (the shipped
-        # state): fetch-sources.sh writes no stamp and the refusal names the rows.
+        # The release path refuses a row signed by an agent, PENDING-PERSON (the state before
+        # the maintainer signs, built here on the copy) or a login not in SIGNERS:
+        # fetch-sources.sh writes no stamp and the refusal names the rows.
         d = self.proj / "frama-c-patches/wp-cbits-bound-lemmas"
-        for name, cell in (("shipped", "PENDING-PERSON"), ("agent", "agent:some-model 2026-12-27")):
+        for name, cell in (("pending", "PENDING-PERSON"), ("agent", "agent:some-model 2026-12-27"),
+                           ("unlisted", "someone-else 2026-12-27")):
             with self.subTest(name):
-                tsv = d / "z-translation.tsv"
-                tsv.write_text((self.CBITS / "z-translation.tsv").read_text().replace("PENDING-PERSON", cell))
+                sign(d, cell)
                 shutil.rmtree(self.proj / "framac-src.tmp", ignore_errors=True)
                 t = self.tree()
                 r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)

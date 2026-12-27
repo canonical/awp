@@ -989,11 +989,23 @@ text above.
   is that of 34.0 but for line numbers.
 - **Signatures.** The `reviewed` cells of `z-translation.tsv` and the
   `compared` cells of the six *realised* rows read `PENDING-PERSON`: no
-  person has checked them. `zcheck-gen.py --signatures` refuses that value
-  and any signer starting with `agent:`, naming each row, and runs in
+  person has checked them. `zcheck-gen.py --signatures` accepts only
+  `<login> <YYYY-MM-DD>`, the login (`[a-z0-9][a-z0-9-]{0,38}`) listed in
+  the patch directory's `SIGNERS` file (empty) and the date a real one not
+  after today, naming each other row, and runs in
   `coqwp-gate.sh --tier1` (so `fetch-sources.sh` writes no stamp) and in
   the SDK test `cbits-z-proofs`: the patch set cannot ship until the
   maintainer signs. Level-1 tests sign a copy with a person's name.
+- **The patch read whole.** Its first two lines are the `--- `/`+++ `
+  header and every later line belongs to a hunk: GNU `patch` applies a
+  normal, ed or headerless diff found before the header, so any such text
+  is refused, as are `\\ No newline` lines and non-ASCII blanks. The gate
+  then takes the stock `cbits.mlw` as the patched one with the patch
+  reversed, and requires the patched file, GNU `patch` on the stock, and
+  the hunks it read applied to the stock (`--rebuild`) to be byte-identical.
+  `Zbits.v` is checked against an allow-list of the commands of 34.0's
+  file and its five `Require`s; attributes `#[`, `Admit`, `Load` and
+  `bypass_check` are refused there and in the `_Z.v` files.
 - **The axioms of the patch.** `zcheck-gen.py` reads them as Why3 does:
   comments removed (nested, `(*)` opening none), an axiom's text running to
   the next declaration keyword, which must be in the hunk. It refuses any

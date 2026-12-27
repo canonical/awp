@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
 # The soundness gate of wp-cbits-bound-lemmas (README, Admission; design/wp-cbits-mask-partition.md §2.1).
 #
-#   coqwp-gate.sh --tier1 <coqwp dir> <patch dir>   tier 1 only, on the files given; never calls
-#                                                   opam or frama-c (fetch-sources.sh patch_tree)
+#   coqwp-gate.sh --tier1 <coqwp dir> <patch dir>   tier 1 only, on the files given (and the
+#                                                   patched <coqwp dir>/../why3/frama_c_wp/cbits.mlw);
+#                                                   never calls opam or frama-c (fetch-sources.sh)
 #   coqwp-gate.sh                                   the installed share of the opam switch, tiers 1 and 2
 #
-# Every axiom the patch adds (a `+  axiom <name>` line of cbits.mlw.patch) has exactly one entry,
-# in BACK or in ZFORM, and every entry names an axiom of the patch.
+# The axioms of cbits.mlw.patch are read by `zcheck-gen.py --axioms`, as Why3 reads them (any
+# other text, before the header or in a hunk, refuses the patch). The patched cbits.mlw next to
+# <coqwp dir> (../why3/frama_c_wp/cbits.mlw) must be exactly what those hunks make of the stock
+# file, and what GNU patch makes of it: the stock is that file with the patch reversed, and the
+# three texts are compared byte for byte. Every row of the README and of z-translation.tsv that
+# is not `mechanical` is signed by a login of SIGNERS (`zcheck-gen.py --signatures`). Every
+# axiom of the patch has exactly one entry, in BACK or in ZFORM, and every entry names an axiom
+# of the patch.
 #
 #  TIER 1 - by reading the files (compiles nothing):
-#   realised (BACK: axiom -> backing Zbits theorem): Zbits.v is admit-free; the theorem is a
+#   Zbits.v: comments removed, every sentence that starts with an upper-case word is one of
+#     the commands 34.0's Zbits.v holds (allow-list), its Requires are those of 34.0, its
+#     Parameters the three of 34.0 by name and type; no attribute `#[`, no Admitted, admit, Axiom,
+#     Conjecture, Abort, Hypothesis, Variable, Context, Declare, Unset, Admit, Load, bypass_check.
+#   realised (BACK: axiom -> backing Zbits theorem): the theorem is a
 #     `Theorem`/`Lemma` of Zbits.v; the axiom is exactly one `Lemma` of Cbits.v; its proof, with
 #     the comments (* ... *) removed, has the shape of the Admission rule 2: optional intro/intros
 #     steps, at most one `rewrite Zbits.land_commut.` or `rewrite Zbits.lor_commut.`, one
@@ -17,7 +28,8 @@
 #     The statement is compared by a person (README, axiom table).
 #   proved over Z (ZFORM: axiom -> file of the patch directory): the file exists, holds
 #     `Lemma <axiom>_Z`, and none of the words Admitted, admit, Axiom, Parameter, Abort,
-#     Conjecture, Hypothesis, Variable, Context, Unset; Cbits.v.realization names the file in a
+#     Conjecture, Hypothesis, Variable, Context, Unset, Admit, Load, bypass_check nor an
+#     attribute `#[`; Cbits.v.realization names the file in a
 #     comment and has no `Lemma <axiom>`. These are early refusals: the check of the proof and of
 #     its statement is Coq's (the SDK test cbits-z-proofs).
 #
@@ -67,6 +79,24 @@ if ! sig=$(python3 "$PD/zcheck-gen.py" --readme "$PD/README.md" --table "$PD/z-t
     printf '%s\n' "$sig" | sed 's/^zcheck-gen: /FAIL: /'; echo "TIER 1 FAILED: a row is not signed by a person."; exit 1
 fi
 echo "  signatures of the README and z-translation.tsv: OK"
+# The patched cbits.mlw is exactly what the hunks read make of the stock, and what GNU patch
+# makes of it (a text the reader skipped, that patch applies, makes them differ).
+MLW="$CW/../why3/frama_c_wp/cbits.mlw"
+RB=$(mktemp -d "${TMPDIR:-/tmp}/coqwp-gate.XXXXXX") || exit 1
+trap 'rm -rf "$RB"' EXIT
+rb_fail() { echo "FAIL: cbits.mlw: $1"; echo "TIER 1 FAILED: the patched cbits.mlw is not what the patch reads."; exit 1; }
+[ -f "$MLW" ] || rb_fail "no file $MLW"
+cp "$MLW" "$RB/patched"; cp "$MLW" "$RB/stock"
+patch -s -f -F0 -R --no-backup-if-mismatch --reject-file="$RB/rej" "$RB/stock" < "$PD/cbits.mlw.patch" >/dev/null 2>&1 \
+    || rb_fail "cbits.mlw.patch does not reverse from $MLW without fuzz"
+cp "$RB/stock" "$RB/gnu"
+patch -s -f -F0 --no-backup-if-mismatch --reject-file="$RB/rej" "$RB/gnu" < "$PD/cbits.mlw.patch" >/dev/null 2>&1 \
+    || rb_fail "cbits.mlw.patch does not apply to the stock file without fuzz"
+python3 "$PD/zcheck-gen.py" --patch "$PD/cbits.mlw.patch" --rebuild "$RB/stock" > "$RB/read" 2> "$RB/err" \
+    || rb_fail "$(cat "$RB/err")"
+cmp -s "$RB/read" "$RB/gnu" || rb_fail "GNU patch makes another file than the hunks zcheck-gen.py reads"
+cmp -s "$RB/gnu" "$RB/patched" || rb_fail "$MLW is not the stock file with cbits.mlw.patch applied"
+echo "  cbits.mlw: the stock file with exactly the hunks read: OK"
 python3 - "$CW" "$PD" "$back" "$zform" "$names" <<'PY'
 import os, re, sys
 cw, pd, back_s, zform_s, names_s = sys.argv[1:6]
@@ -157,7 +187,24 @@ for m in re.finditer(r"\bParameters?\b([^.]*)\.", zb):
         bad_n += 1
     else:
         seen.append(pm.group(1))
-bad = re.findall(r"\b(Admitted|admit|Axiom|Axioms|Conjecture|Abort|Hypothesis|Hypotheses|Variable|Variables|Context|Declare|Unset)\b", zb)
+bad = re.findall(r"\b(Admitted|admit|Axiom|Axioms|Conjecture|Abort|Hypothesis|Hypotheses|Variable|Variables|Context|Declare|Unset|Admit|Load|bypass_check)\b", zb)
+if "#[" in zb:
+    bad.append("#[")
+# The commands of 34.0's Zbits.v (comments removed, a sentence ends at `.` before a blank):
+# a sentence that starts with an upper-case word must start with one of these. Tactics start
+# lower-case, but for the two upper-case tactics of Zbits.v itself.
+HEADS = {"Qed", "Proof", "Theorem", "Lemma", "Remark", "Definition", "Ltac", "Parameter",
+         "Zbit_bitwise", "Zbit_ext", "Local Open", "Local Ltac", "Program Definition",
+         "Next Obligation", "Hint Rewrite", "Require Import"}
+REQUIRES = {"ZArith", "FunctionalExtensionality", "Qedlib", "Bits", "Psatz"}
+for sent in re.split(r"\.(?=\s|$)", zb):
+    words = re.sub(r"^(?:[-+*{}]\s*)+", "", sent.strip()).split()
+    if not words or not words[0][0].isupper():
+        continue
+    if words[0] not in HEADS and " ".join(words[:2]) not in HEADS:
+        bad.append(f"the command {' '.join(words[:2])!r}")
+    elif words[0] == "Require" and (len(words) != 3 or words[2] not in REQUIRES):
+        bad.append(f"the Require {' '.join(words)[:60]!r}")
 if bad:
     fail(f"Zbits.v holds {', '.join(sorted(set(bad)))}")
 elif not bad_n:
@@ -210,7 +257,7 @@ for a in axioms:
         if not re.search(rf"\bLemma\s+{re.escape(a)}_Z\b", text):
             fail(f"{a}: {f} holds no `Lemma {a}_Z`")
             continue
-        words = sorted(set(re.findall(r"\b(Admitted|admit|Axiom|Parameter|Abort|Conjecture|Hypothesis|Variable|Context|Unset)\b", text)))
+        words = sorted(set(re.findall(r"\b(Admitted|admit|Axiom|Parameter|Abort|Conjecture|Hypothesis|Variable|Context|Unset|Admit|Load|bypass_check)\b", text)) | ({"#["} if "#[" in text else set()))
         if words:
             fail(f"{a}: {f} holds {', '.join(words)}")
             continue
