@@ -959,7 +959,7 @@ Every value of a runtime object is evaluated until a person says otherwise
   functions it names, the contract of any other read as assumed and each
   clause of its body as restricting (`-wp-skip-fct` the mirror);
   `-wp-bhv=<names>` for the behaviours it names exactly (the default
-  behaviour, `default!`, is never selected, since `cc-insert.sh run`
+  behaviour, `default!`, is never selected, since `bin/cc-insert.sh run`
   refuses that name: its clauses, `complete`, `disjoint` and every body
   annotation restrict); `-wp-prop` only when every item is
   `@<category>` or `-@<category>` (`@ensures`, `@assigns`, `@exits`,
