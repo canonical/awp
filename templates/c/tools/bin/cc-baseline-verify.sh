@@ -330,7 +330,7 @@ def record_fields(line):
 def check_insertions(prefix, ov, rebuild):
     """(INFO lines, the insertion part of the pass line or None)."""
     ins = os.path.join(HERE, "cc-insert.sh")
-    r = subprocess.run([ins, "lint", prefix], capture_output=True, text=True)
+    r = subprocess.run([ins, "lint", prefix] + (["--read-pins"] if rebuild else []), capture_output=True, text=True)
     if r.returncode != 0:
         sys.stderr.write(r.stderr or f"cc-baseline-verify: {ins} lint exited {r.returncode}\n")
         sys.exit(1)

@@ -112,6 +112,16 @@ goals than goals, **and** lists the expected goal as unproved.
 | `ppov-cached` | a report of a WP run replayed from a cache (`-wp-cache update`, then `replay`) holds `"cached": <n>` on its goals, the key the gate reads, and the gate fails a banked row whose report holds it |
 | `ppov-coq-admitted` | `cases/ppov/admitted.c` and `admitted.v` (test 22): a Coq script that ends in `Admitted.` is reported proved by Coq; the reason `bin/cc-insert.sh run` refuses `-wp-prover=coq`. The check fails the day this stops (or if the script is not read), and the refusal is then reviewed |
 
+**The `ppov-*` checks have not run on the SDK's Frama-C 34.0.** They were
+run against a Frama-C 32.1 outside the SDK (all but `ppov-coq-admitted`,
+which could not run there). Run `run.sh` on the SDK before a release relies
+on `bin/cc-insert.sh`. Two of the facts they pin would not fail closed if
+34.0 behaved otherwise: the comma split of `-cpp-extra-args` (`ppov-comma`;
+without it a word could be checked as one file and read as another) and
+the `cached` key of a WP report (`ppov-cached`; without it the gate's
+second cache check reads nothing, and only `-wp-cache=none` in the record
+remains).
+
 The reproducers are those of `design/frama-c-upstream/`, one per patch
 (the "stock" behaviour is the one the drafts record). They do not replace the
 evidence bundles the patch headers cite.

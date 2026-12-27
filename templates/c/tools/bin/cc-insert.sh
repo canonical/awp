@@ -17,7 +17,7 @@
 #   bin/cc-insert.sh digest PREFIX UNIT [--work DIR]
 #                                     the gate's rebuild: one `i-overlay:` line of
 #                                     the overlay's insertion file, without `r=`
-#   bin/cc-insert.sh lint PREFIX      what needs no compiler: pp-args.tsv,
+#   bin/cc-insert.sh lint PREFIX [--read-pins]   what needs no compiler: pp-args.tsv,
 #                                     pp-pins.tsv, every insertion file (I1, I2, I6
 #                                     of the blocks, I7); one `insertion` line per
 #                                     file and the INFO lines on stdout
@@ -47,12 +47,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 usage() {
     echo "usage: bin/cc-insert.sh run PREFIX UNIT --log LOG [--work DIR] [--keep] -- OPTIONS... |" \
          "check PREFIX UNIT R [--work DIR] | build PREFIX UNIT --insertions FILE --out DIR [--work DIR] |" \
-         "digest PREFIX UNIT [--work DIR] | lint PREFIX" >&2
+         "digest PREFIX UNIT [--work DIR] | lint PREFIX [--read-pins]" >&2
     exit 2
 }
 case "${1:-}" in
     run|check|build|digest) [ $# -ge 3 ] || usage ;;
-    lint) [ $# -eq 2 ] || usage ;;
+    lint) [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = --read-pins ]; } || usage ;;
     *) usage ;;
 esac
 
@@ -1519,6 +1519,9 @@ def cmd_run(P, args):
     if wp:
         outputs.append(os.path.splitext(logabs)[0] + ".wp.json")
     for out_path in outputs:
+        if os.path.isdir(out_path) and not os.path.islink(out_path):
+            raise Refused(f"{os.path.relpath(out_path, P.root)} is a directory: run writes a file there")
+    for out_path in outputs:
         if os.path.lexists(out_path):
             os.unlink(out_path)
     work = make_work(P, o.get("--work"))
@@ -1662,8 +1665,13 @@ def cmd_digest(P, args):
 def cmd_lint(P, args):
     """What the gate checks without a compiler; INFO and `insertion` lines on
     stdout, every refusal on stderr."""
-    if args:
+    if args not in ([], ["--read-pins"]):
         raise SystemExit(usage())
+    # The gate that rebuilds passes --read-pins: the digest of each pinned
+    # force-included file is then read here, for every unit, with or
+    # without an insertion file. `--no-rebuild` runs where the records are
+    # and a pinned header of the build tree may be absent: it is not read.
+    read = args == ["--read-pins"]
     fails, infos = [], []
     probs, rows = P.rows()
     fails += probs
@@ -1672,10 +1680,7 @@ def cmd_lint(P, args):
     outside = {}
     for unit in sorted(rows):
         try:
-            # The digests of pinned files are read by digest and run, not
-            # here: `--no-rebuild` runs on a machine that holds the records
-            # only, where a pinned header of the build tree is absent.
-            row = P.row(unit, read=False)
+            row = P.row(unit, read=read)
         except Refused as e:
             fails.append(str(e))
             continue
@@ -1717,7 +1722,7 @@ def cmd_lint(P, args):
                     unit = P.unit(rel[:-4])
                     blocks, _ = parse_ins(p, shown)
                     try:
-                        row = P.row(unit, read=False)
+                        row = P.row(unit, read=read)
                         dirs, ctxok = row["dirs"], all(os.path.isdir(d) for d in row["dirs"])
                     except NoContext:
                         dirs, ctxok = [], False

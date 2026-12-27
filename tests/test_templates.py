@@ -7353,6 +7353,32 @@ class TestCcInsert(CcScripts):
         self.assertEqual(r.returncode, 1)
         self.assertIn("control character", r.stderr)
 
+    def test_pinned_header_edited_after_the_run(self):
+        """Round 2: the gate that rebuilds reads the digest of a pinned
+        header for a unit without an insertion file too; a directory where
+        run writes an output is refused cleanly."""
+        root = self.project(ins=False)
+        gen = root / "src/gen/config.h"
+        gen.parent.mkdir()
+        gen.write_text("#define CONFIG_Y 1\n")
+        (root / "p-acsl/pp-args.tsv").write_text(
+            "unit\targs\nload.c\t" + json.dumps(["-cpp-extra-args=-include ${SRC}/gen/config.h"]) + "\n")
+        digest = hashlib.sha256(gen.read_bytes()).hexdigest()
+        (root / "p-acsl/pp-pins.tsv").write_text(f"path\tsha256\twhy\n{gen.resolve()}\t{digest}\tgenerated\n")
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        self.assertEqual(self.gate(root, "p").returncode, 0)
+        gen.write_text("#define CONFIG_Y 2\n")
+        g = self.gate(root, "p")
+        self.assertEqual(g.returncode, 1, g.stdout)
+        self.assertIn("re-pin", g.stderr)
+        self.assertEqual(self.gate(root, "--no-rebuild", "p").returncode, 0)
+        gen.write_text("#define CONFIG_Y 1\n")
+        (root / "p-acsl/logs/D.log.print.c").mkdir()
+        r = self.run_unit(root, log="p-acsl/logs/D.log")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("is a directory", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
     def test_no_rebuild_with_an_absent_pinned_header(self):
         """`--no-rebuild` on a machine that holds the records only: a pinned
         header of the build tree that is absent here does not fail it."""
