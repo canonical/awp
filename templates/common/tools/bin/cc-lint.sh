@@ -3174,6 +3174,12 @@ def lint_eval(cc7, phase_override=None):
                                   "the row is not DECIDED row-gone (the cap of R-DEPTH stays)")
         elif st == "DECIDED" and out.startswith("row-gone"):
             rep.fail("C-C17", f"DECISIONS.md: {hid} row-gone while the differs row {p_} {k_} is in the model")
+    # C-C17: the H10.<n> rows, the part that class configuration needs
+    # (design/step3-decisions.md §3.1, §3.3; configuration-requirements.md
+    # §3.3 and Q7, decided: no `accepted` of class configuration in depth
+    # format 2), and an L# row on a gap that names an undecided H10.<n>.
+    for msg in cc17_h10(c, dall, P):
+        rep.fail("C-C17", msg)
     ov_ = c.overlay_dir()
     if dif and ov_ and os.path.isfile(os.path.join(ov_, "catalogue.tsv")):
         # A VIOLATION on the property or the contract of a differs row is
@@ -3233,6 +3239,11 @@ def lint_eval(cc7, phase_override=None):
                 continue
             for msg in pass_problems(c, rd, w["work_unit"]):
                 rep.warn("C-C22", f"{w['work_unit']}: PASS while {msg}")
+    # C-C24 (phase E): the environment requirements reach the ST
+    # (design/configuration-requirements.md §3.4).
+    if phase == "E":
+        for msg in cc24(c):
+            rep.fail("C-C24", msg)
     # C-C23: the found-issues ledger, by bin/found-issues-lint.sh: its FAIL
     # and WARN lines (ids and line numbers only), as FAIL and WARN.
     fi_ = f"{c.prefix}-found-issues.md"
@@ -4100,7 +4111,8 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
         if i in tids:
             rep.fail("C-V1", f"tcb: {i} is not unique")
         tids.add(i)
-        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator"):
+        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator",
+                             "configuration"):
             rep.fail("C-V1", f"tcb {i}: kind {r['kind']!r}")
         if r["reducibility"] not in ("LOOP-DISCHARGEABLE", "HARD", "IRREDUCIBLE"):
             rep.fail("C-V1", f"tcb {i}: reducibility {r['reducibility']!r}")
@@ -4248,6 +4260,11 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
             rep.warn("C-V11", msg)
         for msg in cv.info:
             rep.info("C-V11", msg)
+    # C-V12, the part of kind configuration, and C-V19
+    # (design/configuration-requirements.md; conf_overlay).
+    c12, f19, w19, i19 = conf_overlay(d, model, tcb, cat, cv, read_c)
+    for msg in c12:
+        rep.fail("C-V12", msg)
     # C-V18: the run record of every recipe log of a banked row (FAIL for a
     # unit with an insertion file; `no run record` is a WARN otherwise, FAIL
     # with --callees).
@@ -4297,6 +4314,12 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
     # without --model, under --state too.
     for msg in cv12_allocator(d, tcb):
         rep.fail("C-V12", msg)
+    for msg in f19:
+        rep.fail("C-V19", msg)
+    for msg in w19:
+        rep.warn("C-V19", msg)
+    for msg in i19:
+        rep.info("C-V19", msg)
     return rep
 
 FRAME_HEADER = ["function", "how", "callers", "evidence"]
@@ -8569,6 +8592,807 @@ def cv12_allocator(d, tcb):
                        + (f" ({'; '.join(why)})" if why else f" (no H10.<n> of {dpath} names {i})"))
     return out
 # --- end of C-V12 (allocator)
+# --- configuration requirements (design/configuration-requirements.md;
+# overlay-ledgers.md, *Configuration requirements (C-V19)*). One block:
+# the register PREFIX-acsl/configuration.tsv, rule C-V19, the part of rule
+# C-V12 (design/step3-decisions.md §3.2) that a row of kind `configuration`
+# needs (test (a) for that kind, with the exception of depth format 2;
+# tests (b) and (c) for the sheets of class `configuration`), the H10.<n>
+# rows and their sheets as these rules and C-C17 read them, and C-C24. The
+# rest of C-V12 (the kinds of class `trust`, tests (d) to (f)), --proposals,
+# --delta and --state of design/step3-decisions.md are not here.
+
+CONF_HEADER = ["object", "time", "set_by", "default", "where", "evaluated"]
+CONF_OBJECT = re.compile(r"(?P<id>[A-Za-z_]\w*)|struct (?P<tag>[A-Za-z_]\w*)\.(?P<member>[A-Za-z_]\w*)"
+                         r"(?:&(?P<mask>[A-Za-z_]\w*|(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*))?|(?P<fn>[A-Za-z_]\w*)\(\)")
+H10_DECISION = re.compile(r"^step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*) \[([0-9a-f]{12})\]$")
+H10_OBJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+H10_WORD = re.compile(r"(?<![A-Za-z0-9_.\-])H10\.[1-9][0-9]*(?![A-Za-z0-9_]|\.\d)")
+SHEET_HEADINGS = ("## Statement", "## Blocks", "## Why step 3 cannot close it", "## Evidence", "## Choices",
+                  "## What would remove the need", "## Recommendation (advisory)")
+SHEET_FIRST = re.compile("^# H10\\.([1-9][0-9]*) \u2014 step-3 (trust|configuration) "
+                         "([A-Za-z0-9][A-Za-z0-9_.-]*)( \u2014 .+)?$")
+# The outcomes of class configuration (configuration-requirements.md §3.3):
+# a fixed start, then free text that does not continue its last word.
+CONF_OUTCOMES = ("accepted", "rejected property-stands", "rejected intent-corrected")
+# The person-only kinds of tcb.tsv (design/step3-decisions.md §3.2).
+PERSON_ONLY = ("compiler", "allocator", "toolchain", "binding", "configuration")
+# The two forms of the statement of a configuration row (§3.3 (a), (b)).
+CONF_FORM_A = re.compile(r"^(I[1-9]\d*) \(A([1-9]\d*)\): the operator keeps (.+)\.$", re.S)
+CONF_FORM_B = re.compile(r"^The operator keeps (.+?)\. For another value this evaluation claims nothing "
+                         r"about (.+)\.$", re.S)
+# The first words of the clauses that restrict (C-V19, the clauses, 1).
+CONF_RESTRICT = frozenset("requires invariant global type axiom lemma admit".split())
+
+
+def conf_norm(s):
+    """The white-space normalisation of design/step3-decisions.md §3.3."""
+    return " ".join(s.split())
+
+
+def conf_digest(s):
+    return hashlib.sha256(conf_norm(s).encode("utf-8")).hexdigest()[:12]
+
+
+def conf_outcome_ok(out):
+    return any(re.match(re.escape(w) + r"(?![\w-])", out) for w in CONF_OUTCOMES)
+
+
+def sheet_read(path):
+    """(first line, {heading: [lines]}, problems) of a sheet: a line that
+    is one of the seven headings starts a section, unless it is inside a
+    fenced block (``` or ~~~)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        return None, {}, [f"{path}: {e}"]
+    secs, cur, fence, probs = {}, None, None, []
+    for l in lines[1:]:
+        s = l.strip()
+        m = re.match(r"(`{3,}|~{3,})", s)
+        if fence is None and m:
+            fence = m.group(1)
+        elif fence is not None and s.startswith(fence) and not s[len(fence):].strip():
+            fence = None
+        elif fence is None and l in SHEET_HEADINGS:
+            if l in secs:
+                probs.append(f"{path}: the section {l!r} twice")
+            cur = l
+            secs[l] = []
+            continue
+        if cur is not None:
+            secs[cur].append(l)
+    return lines[0] if lines else "", secs, probs
+
+
+def sheet_statement(path):
+    """The raw `Statement` text of a sheet (fence marker lines kept), or None."""
+    _, secs, _ = sheet_read(path)
+    st = secs.get("## Statement")
+    return None if st is None else "\n".join(st).strip("\n")
+
+
+def h10_rows(c, overlay):
+    """[dict] of the H10.<n> rows of DECISIONS.md: id, n, row, cls, obj, hex
+    (None when the Decision cell is not of the form), status, outcome, sheet
+    (its path), statement (the sheet's, or None), current."""
+    _, allrows = decisions(f"{c.cc7}/DECISIONS.md")
+    out = []
+    for r in allrows:
+        hid = r["_cells"][0]
+        m = re.fullmatch(r"H10\.([1-9][0-9]*)", hid)
+        if not m:
+            continue
+        dm = H10_DECISION.match(r.get("Decision", ""))
+        sheet = os.path.join(overlay or "", "decisions", f"{hid}.md")
+        st = sheet_statement(sheet) if overlay and os.path.isfile(sheet) and not os.path.islink(sheet) else None
+        h = {"id": hid, "n": m.group(1), "row": r, "cls": dm and dm.group(1), "obj": dm and dm.group(2),
+             "hex": dm and dm.group(3), "status": r.get("Status", ""), "outcome": r.get("Outcome", ""),
+             "sheet": sheet, "statement": st}
+        h["current"] = bool(dm and h["status"] == "DECIDED" and re.match(r"accepted(?![\w-])", h["outcome"])
+                            and st is not None and conf_digest(st) == h["hex"])
+        out.append(h)
+    return out
+
+
+def conf_where(where, sdir, overlay):
+    """(path, line number, problem) of a `where` cell."""
+    m = re.fullmatch(r"(.+):([1-9][0-9]*)", where)
+    if not m:
+        return None, None, f"where {where!r} is not <file>:<line>"
+    rel, n = m.group(1), int(m.group(2))
+    if os.path.isabs(rel) or ".." in rel.split("/") or os.path.normpath(rel) != rel:
+        return None, None, f"where {where!r}: the file is not a plain relative path"
+    if rel in ("pp-args.tsv", "verify.sh"):
+        base = overlay
+    else:
+        if not sdir:
+            return None, None, f"where {where!r}: toe.json names no source_dir to read it in"
+        base = sdir
+    p = os.path.join(base, rel)
+    if os.path.islink(p) or not os.path.isfile(p):
+        return None, None, f"where {where!r}: no file {p}"
+    return p, n, None
+
+
+def conf_dflag(name):
+    """A -D of `name`, in any spelling a command line or a JSON array gives."""
+    return re.compile(r"(?<![\w-])-D[\s'\"\\]*" + re.escape(name) + r"(?!\w)")
+
+
+class ConfRegister:
+    """The register PREFIX-acsl/configuration.tsv, read and checked (C-V19,
+    part R)."""
+
+    def __init__(self, d):
+        self.d, self.path = d, os.path.join(d, "configuration.tsv")
+        self.rows, self.fails = [], []
+        self.present = os.path.isfile(self.path)
+
+    def read(self):
+        if not self.present:
+            return self
+        probs, rows = rr_read_tsv(self.path, CONF_HEADER)
+        self.fails += [f"configuration.tsv: {p.split(': ', 1)[1] if p.startswith(self.path) else p}"
+                       for p in probs]
+        seen = set()
+        for r in rows:
+            where = f"configuration.tsv:{r['#']}"
+            m = CONF_OBJECT.fullmatch(r["object"])
+            if not m:
+                self.fails.append(f"{where}: object {r['object']!r} is not an identifier, "
+                                  "`struct <tag>.<member>[&<mask>]` or `<function>()`")
+                continue
+            if r["object"] in seen:
+                self.fails.append(f"{where}: object {r['object']} is not unique")
+                continue
+            seen.add(r["object"])
+            if r["time"] not in ("build", "runtime"):
+                self.fails.append(f"{where}: time {r['time']!r}, not build or runtime")
+                continue
+            if r["set_by"] in ("", "-") or r["default"] == "" or r["evaluated"] == "":
+                self.fails.append(f"{where}: set_by, default and evaluated are not empty (set_by is the "
+                                  "name the operator sees)")
+                continue
+            r["kind"] = "field" if m.group("tag") else ("fn" if m.group("fn") else "id")
+            r["name"] = m.group("member") or m.group("fn") or m.group("id")
+            r["tag"] = m.group("tag")
+            if r["time"] == "build":
+                if r["evaluated"] != "-":
+                    self.fails.append(f"{where}: a build row has evaluated -")
+                r["ids"] = []
+            elif r["evaluated"] == "all":
+                r["ids"] = []
+            else:
+                r["ids"] = r["evaluated"].split(" ")
+                if any(not H10_OBJECT.fullmatch(x) for x in r["ids"]) or len(set(r["ids"])) != len(r["ids"]):
+                    self.fails.append(f"{where}: evaluated {r['evaluated']!r} is not `all` or distinct ids "
+                                      "separated by one space")
+                    r["ids"] = [x for x in r["ids"] if H10_OBJECT.fullmatch(x)]
+            r["where_"] = where
+            self.rows.append(r)
+        return self
+
+    def runtime(self):
+        return [r for r in self.rows if r["time"] == "runtime"]
+
+    def check_where(self, sdir):
+        """R2 and R3: the line `where` names holds the object; a build row's
+        line fixes it at build time."""
+        for r in self.rows:
+            p, n, why = conf_where(r["where"], sdir, self.d)
+            if why:
+                self.fails.append(f"{r['where_']}: {why}")
+                continue
+            text = read(p)
+            lines = text.split("\n")
+            if n > len(lines):
+                self.fails.append(f"{r['where_']}: {r['where']} is past the end of the file")
+                continue
+            base = os.path.basename(p)
+            if base in ("pp-args.tsv", "verify.sh"):
+                if not conf_dflag(r["name"]).search(lines[n - 1]):
+                    self.fails.append(f"{r['where_']}: {r['where']} holds no -D of {r['name']}")
+                elif r["time"] == "runtime":
+                    self.fails.append(f"{r['where_']}: a runtime object is not defined by a -D")
+                continue
+            f = CvFile(r["where"], text, "pristine")
+            a = sum(len(x) + 1 for x in lines[:n - 1])
+            b = a + len(lines[n - 1])
+            lex = f.lex[a:b]
+            if not re.search(r"(?<!\w)" + re.escape(r["name"]) + r"(?!\w)", lex):
+                self.fails.append(f"{r['where_']}: the line {r['where']} does not hold {r['name']}")
+                continue
+            if r["kind"] == "field" and not self.in_struct(f, r["tag"], r["name"], a, b):
+                self.fails.append(f"{r['where_']}: the line {r['where']} is not the member {r['name']} inside "
+                                  f"the definition of struct {r['tag']}")
+                continue
+            if r["time"] == "build" and not self.build_time(f, r, a, b):
+                self.fails.append(f"{r['where_']}: {r['object']} registered build, and its line {r['where']} "
+                                  "is not build-time (a #define, an enumerator, a const definition with an "
+                                  "initialiser, or a -D of pp-args.tsv)")
+
+    @staticmethod
+    def in_struct(f, tag, member, a, b):
+        for m in re.finditer(r"\bstruct\s+" + re.escape(tag) + r"\s*\{", f.code):
+            k = f.close(m.end(), "{", "}")
+            if k is None:
+                continue
+            for x in re.finditer(r"(?<!\w)" + re.escape(member) + r"(?!\w)", f.code[m.end():k]):
+                if a <= m.end() + x.start() < b:
+                    return True
+        return False
+
+    @staticmethod
+    def build_time(f, r, a, b):
+        if r["kind"] != "id":
+            return False
+        name = re.escape(r["name"])
+        if re.match(r"[ \t]*#[ \t]*define[ \t]+" + name + r"(?!\w)", f.lex[a:b]):
+            return True
+        for m in re.finditer(r"\benum\b[^;{}()]*\{", f.code):
+            k = f.close(m.end(), "{", "}")
+            if k is None:
+                continue
+            for x in re.finditer(r"(?<=[{,])\s*(" + name + r")\s*(?=[=,}])", f.code[m.end() - 1:k]):
+                if a <= m.end() - 1 + x.start(1) < b:
+                    return True
+        line = f.code[a:b]
+        return bool(re.search(r"\bconst\b", line) and not re.search(r"\bextern\b", line)
+                    and re.search(r"(?<!\w)" + name + r"\s*(?:\[[^\]]*\]\s*)*=", line))
+
+
+def conf_c12(d, model, tcb, cat):
+    """C-V12, the part of a row of kind configuration (step3-decisions.md
+    §3.2 (a) for that kind, (b) and (c) for class configuration):
+    (problems, {ids of the configuration rows it accepts})."""
+    probs, ok = [], set()
+    rows = [r for r in tcb if r["kind"] == "configuration"]
+    c = Campaign(d[:-5]) if d.endswith("-acsl") else None
+    dec = f"{c.cc7}/DECISIONS.md" if c else None
+    if c is None or not os.path.isfile(dec):
+        for r in rows:
+            probs.append(f"tcb {r['id']}: kind configuration, and no decision file accepts it (the overlay is not "
+                         "named PREFIX-acsl, or PREFIX-cc7/DECISIONS.md is absent)")
+        return probs, ok
+    h10 = h10_rows(c, d)
+    fmt = depth_format(c.prefix)[0]
+    two = isinstance(fmt, int) and fmt >= 2
+    for r in rows:
+        i, bad = r["id"], []
+        if not H10_OBJECT.fullmatch(i):
+            bad.append("its id is not of the grammar [A-Za-z0-9][A-Za-z0-9_.-]*")
+        if r["reducibility"] != "IRREDUCIBLE":
+            bad.append(f"reducibility {r['reducibility']}, not IRREDUCIBLE (a property of the environment)")
+        st = conf_norm(r["statement"])
+        ma = CONF_FORM_A.match(st)
+        if two:
+            if not ma:
+                bad.append("in depth format 2 a configuration row is accepted only in the form `I<k> (A<n>): "
+                           "the operator keeps …` of an assumption of the architecture (an H10.<n> row alone never "
+                           "accepts one)")
+            elif model is None:
+                bad.append("the form I<k> (A<n>): is checked against the model and its typed file: needs --model")
+            else:
+                bad += conf_form_a(c, model, i, ma.group(1), int(ma.group(2)), cat)
+        else:
+            mine = [h for h in h10 if h["cls"] == "configuration" and h["obj"] == i]
+            cur = [h for h in mine if h["current"]]
+            if not cur:
+                why = ", ".join(f"{h['id']} " + ("stale" if h["status"] == "DECIDED" and h["outcome"].startswith(
+                    "accepted") else (h["status"] or "-") + (" " + h["outcome"].split(" ")[0]
+                                                             if h["status"] == "DECIDED" else ""))
+                                for h in mine) or "none"
+                bad.append(f"no current H10.<n> of class configuration accepts it ({why})")
+            elif not any(conf_norm(h["statement"]) == st for h in cur):
+                bad.append(f"its statement is not the Statement of the sheet of {cur[0]['id']}")
+        for x in bad:
+            probs.append(f"tcb {i}: kind configuration: {x}")
+        if not bad:
+            ok.add(i)
+    ids = {r["id"]: r for r in tcb}
+    for h in h10:
+        if h["cls"] == "configuration" and h["obj"] in ids and ids[h["obj"]]["kind"] != "configuration":
+            probs.append(f"tcb {h['obj']}: the object of {h['id']} (class configuration) is of kind "
+                         f"{ids[h['obj']]['kind']}, not configuration")
+    sheets = []
+    sd = os.path.join(d, "decisions")
+    if os.path.isdir(sd):
+        for n in lc_sorted(os.listdir(sd)):
+            p = os.path.join(sd, n)
+            if n.endswith(".md") and os.path.isfile(p) and not os.path.islink(p):
+                first, _, _ = sheet_read(p)
+                m = SHEET_FIRST.match(first or "")
+                st = sheet_statement(p)
+                if m and m.group(2) == "configuration" and st is not None:
+                    sheets.append((n, conf_norm(st)))
+    for r in tcb:
+        if r["kind"] in PERSON_ONLY:
+            continue
+        for n, st in sheets:
+            if st and conf_norm(r["statement"]) == st:
+                probs.append(f"tcb {r['id']}: kind {r['kind']} holds the Statement of decisions/{n}, a "
+                             "configuration proposal (kind configuration, under its accepted row)")
+    return probs, ok
+
+
+def conf_form_a(c, model, rid, ik, an, cat):
+    """The checks of the exception of depth format 2 (configuration-
+    requirements.md §3.3 (a)): what is wrong, [] when it holds."""
+    out = []
+    abst, _ = d2_tsv(model, "ABSTRACTIONS.tsv", ABSTRACTIONS_HEADER)
+    if not any(r["kind"] == "assumption" and r["id"] == ik and r["source"] == f"A{an}" for r in abst or []):
+        out.append(f"{ik} is no assumption row of ABSTRACTIONS.tsv of source A{an}")
+    _, _, tl = typed_file(c, model)
+    rests = d2_typed(tl)["abstractions"].get(ik)
+    if rests is None:
+        out.append(f"the typed file of the model holds no `abstraction {ik} ok` line")
+    arch = read(c.architecture) if os.path.isfile(c.architecture) else ""
+    if an not in arch_a_lines(arch):
+        out.append(f"A{an} is no line of the architecture of record {c.architecture}")
+    props, _ = properties(model)
+    thm = {p["property"]: p["theorem"] for p in props or []}
+    for r in cat:
+        if rid in ([] if r["tcb"] == "-" else r["tcb"].split()):
+            if not any(same_name(thm.get(p, "-"), r["theorem"]) for p in rests or []):
+                out.append(f"catalogue {r['id']} names it, and {r['theorem']} is the theorem of no P<n> in the "
+                           f"rests list of {ik}")
+    return out
+
+
+def conf_covered(d, model, fmt, st, r):
+    """None when a configuration row of statement `st` covers the catalogue
+    row r (C-V19, the citation: depth format 2, the row's theorem is that of
+    a P<n> of the rests list of the assumption the row binds; format 1 and
+    legacy, the row's id is among the ids of the statement), else why not."""
+    if isinstance(fmt, int) and fmt >= 2:
+        m = CONF_FORM_A.match(st)
+        if not m:
+            return "its statement is not of the form I<k> (A<n>): …"
+        _, _, tl = typed_file(Campaign(d[:-5]), model)
+        rests = d2_typed(tl)["abstractions"].get(m.group(1)) or []
+        props, _ = properties(model)
+        thm = {p["property"]: p["theorem"] for p in props or []}
+        if any(same_name(thm.get(p, "-"), r["theorem"]) for p in rests):
+            return None
+        return f"{r['theorem']} is the theorem of no P<n> in the rests list of {m.group(1)}"
+    m = CONF_FORM_B.match(st)
+    if not m:
+        return ("its statement is not of the form `The operator keeps … at …. For another value this evaluation "
+                "claims nothing about <catalogue ids>.`")
+    if r["id"] in re.findall(r"T[1-9]\d*", m.group(2)):
+        return None
+    return f"its statement does not list {r['id']}"
+
+
+class ConfTrust:
+    """C-V19 on the annotations: the clauses that name a runtime object of
+    the register (configuration-requirements.md §3.2, N and *The
+    clauses*), read on the files of Callees `cv`."""
+
+    def __init__(self, d, reg, cv, tcb, cat, accepted, fmt, model):
+        self.d, self.reg, self.cv, self.cat, self.fmt, self.model = d, reg, cv, cat, fmt, model
+        self.kinds = {r["id"]: r["kind"] for r in tcb}
+        self.stmt = {r["id"]: conf_norm(r["statement"]) for r in tcb}
+        self.accepted = accepted
+        self.objs = reg.runtime()
+        self.fails, self.info = [], []
+        self._fn = {}
+        self.ldefs = self.logic_defs()
+
+    # --- N: what names an object
+    def files(self):
+        for rel in sorted(self.cv.files):
+            f = self.cv.files[rel]
+            if f.origin == "overlay" and rel.split("/")[0] in ("probes", "decisions"):
+                continue
+            yield rel, f
+
+    @staticmethod
+    def margin(body):
+        return "\n".join(re.sub(r"^\s*@", " ", l) for l in body.split("\n"))
+
+    def logic_defs(self):
+        """{name: [definition text]} of the `predicate` and `logic`
+        definitions of the files read and the insertion blocks; a name
+        declared in an `axiomatic` block has the whole block as its text."""
+        out = {}
+        bodies = [body for _, f in self.files() for _, _, body in f.annots]
+        for _, (_, blocks) in sorted(self.cv.ins.items()):
+            bodies += [ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann for _, _, _, ann in blocks]
+        for body in bodies:
+            t = re.sub(r"//[^\n]*", " ", self.margin(body))
+            for m in re.finditer(r"\baxiomatic\s+\w+\s*\{", t):
+                depth, j = 1, m.end()
+                while j < len(t) and depth:
+                    depth += t[j] == "{"
+                    depth -= t[j] == "}"
+                    j += 1
+                block = t[m.start():j]
+                for w, x, _, _ in cv_clauses(block):
+                    if w in ("predicate", "logic"):
+                        n = self.defined(x)
+                        if n:
+                            out.setdefault(n, []).append(block)
+            for w, x, _, _ in cv_clauses(body):
+                if w in ("predicate", "logic"):
+                    n = self.defined(x)
+                    if n:
+                        out.setdefault(n, []).append(x)
+        return out
+
+    @staticmethod
+    def defined(text):
+        t = re.sub(r"^(?:predicate|logic)\b", "", text)
+        for m in re.finditer(r"[A-Za-z_]\w*", t):
+            if re.match(r"\s*(?:\{|\(|=|$|reads\b)", t[m.end():]):
+                return m.group(0)
+        return None
+
+    def closure(self, texts, logic=True):
+        """(words, texts): the texts with each predicate and logic name
+        replaced by its definition and each macro by its replacement text,
+        transitively (the definitions are added, never removed)."""
+        words, todo, seen = set(), list(texts), []
+        while todo:
+            t = todo.pop()
+            seen.append(t)
+            for w in CV_WORD.findall(t):
+                if w in words:
+                    continue
+                words.add(w)
+                if logic:
+                    todo += self.ldefs.get(w, [])
+                todo += self.cv.macros.get(w, [])
+        return words, seen
+
+    def named(self, words, texts):
+        out = []
+        for o in self.objs:
+            if o["kind"] == "field":
+                pat = re.compile(r"(?:\.|->)\s*" + re.escape(o["name"]) + r"(?!\w)")
+                if any(pat.search(t) for t in texts):
+                    out.append(o)
+            elif o["name"] in words:
+                out.append(o)
+        return out
+
+    def fn_objects(self, fn):
+        """The runtime objects a contract of `fn` names (clause 2): those its
+        definition names, when a file read holds it, and the object of a
+        register row `fn()`."""
+        if fn not in self._fn:
+            texts = [self.cv.files[rel].lex[s:e] for rel, s, e in self.cv.definitions(fn)]
+            got = self.named(*self.closure(texts, logic=False)) if texts else []
+            got += [o for o in self.objs if o["kind"] == "fn" and o["name"] == fn and o not in got]
+            self._fn[fn] = got
+        return self._fn[fn]
+
+    # --- the rows whose text holds an annotation
+    def holders(self, rel, off):
+        out = []
+        for r in self.cat:
+            if r["status"] not in ("PROVEN", "CONFORMS") or r["unit"] == "-":
+                continue
+            _, spans, _ = self.cv.spans_of(r)
+            if any(x == rel and a <= off < b for _, x, a, b in spans):
+                out.append(r)
+        return out
+
+    def covered(self, x, r):
+        return conf_covered(self.d, self.model, self.fmt, self.stmt.get(x, ""), r)
+
+    # --- the citation
+    def cite(self, where, word, objs, ids, rel, off):
+        cited = [x for x in dict.fromkeys(ids) if x in self.kinds]
+        names = ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
+        if not cited:
+            self.fails.append(f"{where}: the clause `{word}` restricts the runtime object {names} and cites no "
+                              "row (a configuration row, under the register's evaluated cell)")
+            return
+        for x in cited:
+            if self.kinds[x] != "configuration":
+                self.fails.append(f"{where}: the clause `{word}` restricts {names} and cites {x}, which is not a "
+                                  f"configuration row (kind {self.kinds[x]})")
+        conf = [x for x in cited if self.kinds[x] == "configuration"]
+        for o in objs:
+            if conf and not any(x in o["ids"] for x in conf):
+                self.fails.append(f"{where}: the clause `{word}` restricts {o['object']}, and no row it cites is "
+                                  f"in its evaluated cell ({o['where_']})")
+        for x in conf:
+            if not any(x in o["ids"] for o in objs):
+                self.fails.append(f"{where}: {x} is in the evaluated cell of no object the clause `{word}` names")
+        for r in self.holders(rel, off):
+            cell = [] if r["tcb"] == "-" else r["tcb"].split()
+            for x in conf:
+                if x not in cell:
+                    self.fails.append(f"catalogue {r['id']}: {r['status']} while its text holds {where}, which "
+                                      f"cites {x}; its tcb cell does not name it")
+                else:
+                    why = self.covered(x, r)
+                    if why:
+                        self.fails.append(f"catalogue {r['id']}: not covered by {x}: {why} (a new property is a "
+                                          "new proposal)")
+
+    # --- the clauses
+    def check_annot(self, rel, f, a, b, body, at_file):
+        where = f"{rel}:{f.line(a)}" if f is not None else rel
+        if re.match(r"\s*ghost\b", body):
+            return
+        clauses = cv_clauses(body)
+        contract = at_file and f is not None and f.depth_at(a) == 0 and \
+            any(w in CV_CONTRACT for w, _, _, _ in clauses)
+        on_key = contract and self.cv.keys is not None and f.defined_after(b) in self.cv.keys
+        assumed = contract and not on_key
+        fn = ct_decl_name(f, b) if contract else None
+        fobjs = self.fn_objects(fn) if assumed and fn else []
+        block = cv_cites(body)[0]
+        on = {}
+        for w, t, cids, _ in clauses:
+            objs = self.named(*self.closure([t]))
+            if assumed:
+                objs += [o for o in fobjs if o not in objs]
+            if not objs:
+                continue
+            if w == "assumes":
+                for o in objs:
+                    on.setdefault(o["object"], o)
+            if w in CONF_RESTRICT or assumed or (w == "assumes" and cids):
+                self.cite(where, w or t[:12], objs, list(cids) + (block if assumed else []), rel, a)
+        if on:
+            plain = re.sub(r"//[^\n]*", " ", self.margin(body))
+            behs = set(re.findall(r"\bbehavior\s+(\w+)\s*:", plain))
+            comp = [set(re.findall(r"\w+", m.group(1))) for m in
+                    re.finditer(r"\bcomplete\s+behaviors?\b([^;]*);", plain)]
+            for name, o in sorted(on.items()):
+                if not any(not s or behs <= s for s in comp):
+                    self.fails.append(f"{where}: behaviours on {name} are not complete (a `complete behaviors` "
+                                      "clause, with no names or with the name of each behaviour)")
+                self.info.append(f"{where}: behaviours on {name}")
+
+    def run(self):
+        if not self.objs:
+            return self
+        for rel, f in self.files():
+            for a, b, body in f.annots:
+                self.check_annot(rel, f, a, b, body, True)
+        for u in sorted(self.cv.ins):
+            shown, blocks = self.cv.ins[u]
+            for k, (line, _, _, ann) in enumerate(blocks, start=1):
+                body = ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann
+                self.check_annot(f"{shown}:{line} (block {k})", None, 0, 0, body, False)
+        return self
+
+
+def conf_options(d, reg):
+    """C-V19, the options: no -main in a Frama-C command of the overlay, no
+    -D of a runtime object in its parsing options (pp-args.tsv), in
+    verify.sh or in a cmd of oracles.wp (all three are read, whether or not
+    the campaign is on bin/cc-insert.sh run: the stricter reading)."""
+    out = []
+    objs = reg.runtime()
+    if not objs:
+        return out
+    texts = []
+    for n in ("verify.sh", "pp-args.tsv"):
+        p = os.path.join(d, n)
+        if os.path.isfile(p):
+            texts.append((n, read(p)))
+    toe = Campaign(d[:-5]).toe() if d.endswith("-acsl") else {}
+    wp = (toe.get("oracles") or {}).get("wp") if isinstance(toe.get("oracles"), dict) else None
+    for k, e in enumerate(wp if isinstance(wp, list) else []):
+        if isinstance(e, dict) and isinstance(e.get("cmd"), str):
+            texts.append((f"toe.json oracles.wp[{k}]", e["cmd"]))
+    main = re.compile(r"(?<![\w-])-main(?!\w)")
+    for n, text in texts:
+        for ln, l in enumerate(text.split("\n"), start=1):
+            if n != "pp-args.tsv" and main.search(l):
+                out.append(f"{n}:{ln}: -main: WP would assume the initial values of the globals, a runtime "
+                           "object's included (-main never banks; -lib-entry is the only entry option)")
+            for o in objs:
+                if conf_dflag(o["name"]).search(l):
+                    out.append(f"{n}:{ln}: a -D of the runtime object {o['object']} fixes its value")
+    return out
+
+
+def conf_overlay(d, model, tcb, cat, cv, read_c):
+    """(C-V12 lines, C-V19 fails, C-V19 warns, C-V19 infos) of an overlay."""
+    c12, accepted = conf_c12(d, model, tcb, cat)
+    f19, w19, i19 = [], [], []
+    if model is None:
+        return c12, f19, w19, i19
+    reg = ConfRegister(d).read()
+    conf_rows = [r for r in tcb if r["kind"] == "configuration"]
+    if not d.endswith("-acsl"):
+        if reg.present or conf_rows:
+            f19.append(f"{d} is not named PREFIX-acsl: the campaign of its configuration rows is not found")
+        return c12, f19, w19, i19
+    c = Campaign(d[:-5])
+    if not reg.present:
+        h10 = [h for h in h10_rows(c, d) if h["cls"] == "configuration"]
+        if conf_rows or h10:
+            f19.append("no configuration register (configuration.tsv), while "
+                       + ("tcb.tsv holds a configuration row" if conf_rows else
+                          f"DECISIONS.md holds {h10[0]['id']} of class configuration"))
+        else:
+            w19.append("no configuration register")
+        return c12, f19, w19, i19
+    sdir = c.toe().get("source_dir")
+    reg.check_where(sdir if isinstance(sdir, str) and sdir else None)
+    f19 += reg.fails
+    kinds = {r["id"]: r for r in tcb}
+    named = {}
+    for o in reg.rows:
+        for x in o["ids"]:
+            named.setdefault(x, []).append(o)
+            if x not in kinds or kinds[x]["kind"] != "configuration":
+                f19.append(f"{o['where_']}: evaluated names {x}, which is not a configuration row of tcb.tsv")
+            elif x not in accepted:
+                f19.append(f"{o['where_']}: evaluated names {x}, which C-V12 does not accept")
+    for r in conf_rows:
+        objs = named.get(r["id"], [])
+        if len(objs) != 1:
+            f19.append(f"tcb {r['id']}: a configuration row named by {len(objs)} evaluated cells of the register, "
+                       "not one")
+            continue
+        o, st = objs[0], conf_norm(r["statement"])
+        if not re.search(r"the operator keeps " + re.escape(o["set_by"]) + r" at ", st, re.I):
+            f19.append(f"tcb {r['id']}: its statement does not say `the operator keeps {o['set_by']} at …` "
+                       "(the set_by name of its object)")
+        if o["name"] not in CV_WORD.findall(o["set_by"]) and re.search(r"(?<!\w)" + re.escape(o["name"]) + r"(?!\w)", st):
+            f19.append(f"tcb {r['id']}: its statement names the C identifier {o['name']}; a statement names the "
+                       f"object by its set_by name only ({o['set_by']})")
+    f19 += conf_options(d, reg)
+    fmt = depth_format(c.prefix)[0]
+    for r in cat:
+        for x in ([] if r["tcb"] == "-" else r["tcb"].split()):
+            if x in kinds and kinds[x]["kind"] == "configuration":
+                why = conf_covered(d, model, fmt, conf_norm(kinds[x]["statement"]), r)
+                if why:
+                    f19.append(f"catalogue {r['id']}: not covered by {x}: {why} (a new property is a new proposal)")
+    if read_c and cv is not None:
+        try:
+            ct = ConfTrust(d, reg, cv, tcb, cat, accepted, fmt, model).run()
+            f19 += ct.fails
+            i19 += ct.info
+        except Exception as e:  # fail closed: a finding, never a silent pass
+            f19.append(f"the files of {d} cannot be read for the rule: {type(e).__name__}: {e}")
+    elif read_c:
+        f19.append(f"the files of {d} are not read (C-V10 did not run), so the clauses cannot be checked")
+    return c12, list(dict.fromkeys(f19)), w19, i19
+
+
+def cc24(c):
+    """C-C24: PREFIX-cc7/environment-requirements.tsv is what the ledgers
+    give, and the ST states each line under its pinned heading."""
+    out = []
+    ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+    want = []
+    tp, cp = os.path.join(ovd, "tcb.tsv"), os.path.join(ovd, "catalogue.tsv")
+    if os.path.isfile(tp) and os.path.isfile(cp):
+        th, trows = tsv(tp)
+        ch, crows = tsv(cp)
+        tcb = [dict(zip(th or [], x)) for x in trows if th and len(x) == len(th)]
+        cat = [dict(zip(ch or [], x)) for x in crows if ch and len(x) == len(ch)]
+        named = set()
+        for r in cat:
+            if r.get("status") in ("PROVEN", "CONFORMS"):
+                named |= set([] if r.get("tcb", "-") == "-" else r["tcb"].split())
+        conf = [r for r in tcb if r.get("kind") == "configuration" and r["id"] in named]
+        reg = ConfRegister(ovd).read()
+        if conf and not reg.present:
+            out.append(f"{ovd}/configuration.tsv is missing: the set_by name of a configuration row comes from it")
+        for r in conf:
+            objs = [o for o in reg.rows if r["id"] in o["ids"]]
+            if len(objs) != 1:
+                out.append(f"tcb {r['id']}: named by {len(objs)} evaluated cells of the register, not one")
+                continue
+            st = conf_norm(r["statement"])
+            m = CONF_FORM_A.match(st)
+            want.append((m.group(1) if m else r["id"], objs[0]["set_by"], st, f"A{m.group(2)}" if m else "evaluation"))
+    p = f"{c.cc7}/environment-requirements.tsv"
+    have = []
+    if os.path.isfile(p):
+        probs, rows = rr_read_tsv(p, ["id", "set_by", "statement", "origin"])
+        out += [f"environment-requirements.tsv: {x.split(': ', 1)[1] if x.startswith(p) else x}" for x in probs]
+        have = [(r["id"], r["set_by"], conf_norm(r["statement"]), r["origin"]) for r in rows]
+    elif want:
+        out.append("environment-requirements.tsv is missing: one line per configuration row that a PROVEN or "
+                   "CONFORMS catalogue row names")
+    for w in want:
+        if w not in have:
+            out.append(f"environment-requirements.tsv: no line {chr(9).join(w)!r} (the ledgers give it)")
+    for h in have:
+        if h not in want:
+            out.append(f"environment-requirements.tsv: the line of {h[0]} is not what the ledgers give")
+    st_path = f"{c.cc7}/evidence/ASE/ST.md"
+    text = md_visible(read(st_path)) if os.path.isfile(st_path) else ""
+    sec = None
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        m = re.match(r"(#{1,6}) ", l)
+        if m and "objectives for the operational environment" in l.casefold():
+            body = []
+            for x in lines[i + 1:]:
+                mm = re.match(r"(#{1,6}) ", x)
+                if mm and len(mm.group(1)) <= len(m.group(1)):
+                    break
+                body.append(x)
+            sec = "\n".join(body)
+            break
+    for w in want:
+        if sec is None:
+            out.append(f"evidence/ASE/ST.md has no section `Security objectives for the operational environment`, "
+                       f"which states {w[0]}")
+            continue
+        if not id_in(w[0], sec):
+            out.append(f"evidence/ASE/ST.md, objectives for the operational environment: no {w[0]}")
+        if w[1] not in sec:
+            out.append(f"evidence/ASE/ST.md, objectives for the operational environment: {w[0]} without the name "
+                       f"the operator sees, {w[1]!r} (the C identifier is not accepted in its place)")
+    return out
+
+
+
+def cc17_h10(c, dall, P):
+    """The C-C17 lines of the H10.<n> rows (see the call)."""
+    out = []
+    ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+    fmt = depth_format(c.prefix)[0]
+    rows = h10_rows(c, ovd if os.path.isdir(ovd) else None)
+    if any(r["_cells"][0] == "H10" for r in dall):
+        out.append("DECISIONS.md: a plain H10 row (one H10.<n> per proposal)")
+    status = {}
+    for h in rows:
+        hid, st, o = h["id"], h["status"], h["outcome"]
+        status.setdefault(hid, st)
+        if h["hex"] is None:
+            out.append(f"DECISIONS.md: {hid} Decision is not 'step-3 <trust|configuration> <object> [<12 hex>]'")
+            continue
+        if st == "ASSUMED":
+            out.append(f"DECISIONS.md: {hid} ASSUMED: an H10.<n> row is PENDING until a person decides it")
+        if st == "DECIDED" and not re.match(r"(accepted|rejected)(?![\w-])", o):
+            out.append(f"DECISIONS.md: {hid} outcome {o!r}, not accepted or rejected")
+        if h["cls"] != "configuration":
+            continue
+        if st == "DECIDED" and not conf_outcome_ok(o):
+            out.append(f"DECISIONS.md: {hid} outcome {o!r}: class configuration takes accepted, rejected "
+                       "property-stands or rejected intent-corrected")
+        if st == "DECIDED" and isinstance(fmt, int) and fmt >= 2 and re.match(r"accepted(?![\w-])", o):
+            out.append(f"DECISIONS.md: {hid} accepted, of class configuration in depth format 2: refused (a "
+                       "requirement enters from a source, by rejected intent-corrected; "
+                       "configuration-requirements.md Q7)")
+        if not os.path.isfile(h["sheet"]) or os.path.islink(h["sheet"]):
+            out.append(f"DECISIONS.md: {hid} has no sheet {h['sheet']}")
+            continue
+        first, secs, probs = sheet_read(h["sheet"])
+        out += [f"{x}" for x in probs]
+        m = SHEET_FIRST.match(first or "")
+        if not m or (m.group(1), m.group(2), m.group(3)) != (h["n"], h["cls"], h["obj"]):
+            out.append(f"{h['sheet']}: the first line is not '# {hid} \u2014 step-3 {h['cls']} {h['obj']} "
+                       "\u2014 <one line>'")
+        names = [x for x in SHEET_HEADINGS if x in secs]
+        if names != list(SHEET_HEADINGS) or any(not "".join(secs[x]).strip() for x in names):
+            out.append(f"{h['sheet']}: not the seven sections, each once, in order, each not empty")
+        if re.search(r"<!--|<[A-Za-z/][^>]*>", read(h["sheet"])):
+            out.append(f"{h['sheet']}: an HTML comment or tag")
+        if st == "PENDING" and (h["statement"] is None or conf_digest(h["statement"]) != h["hex"]):
+            out.append(f"DECISIONS.md: {hid} PENDING with the digest {h['hex']}, not that of the Statement of "
+                       f"its sheet ({conf_digest(h['statement'] or '')})")
+    for r in dall:
+        if not r["_cells"][0].startswith("L"):
+            continue
+        for gid in re.findall(r"GAP-[A-Z]+-\d+", r.get("Decision", "")):
+            doc = P("gaps", gid + ".md")
+            if not os.path.isfile(doc):
+                continue
+            for hid in sorted(set(H10_WORD.findall(read(doc)))):
+                if status.get(hid) != "DECIDED":
+                    out.append(f"DECISIONS.md: {r['_cells'][0]} rules on {gid}, whose document names {hid}, "
+                               f"{status.get(hid) or 'no row'}: no ruling while the proposal is not decided")
+    return out
+# --- end of configuration requirements
 
 
 def overlay_profile(d):
