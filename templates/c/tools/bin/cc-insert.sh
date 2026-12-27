@@ -5,10 +5,12 @@
 # config/skills/model-acsl-monitoring/references/overlay-ledgers.md).
 #
 #   bin/cc-insert.sh run PREFIX UNIT --log LOG [--work DIR] [--keep] -- OPTIONS...
-#                                     build the view (and Q, R for a unit with an
+#                                     build the view and Q (and R for a unit with an
 #                                     insertion file), check R, write the record to
-#                                     LOG, run Frama-C on R or <view>/UNIT, append
-#                                     its output; exit: Frama-C's
+#                                     LOG (with the files Q's line markers name and
+#                                     the patch stamp of the frama-c), run Frama-C on
+#                                     R or <view>/UNIT, append its output; exit:
+#                                     Frama-C's
 #   bin/cc-insert.sh check PREFIX UNIT R [--work DIR]
 #                                     rebuild Q and check a given R against it (I5)
 #   bin/cc-insert.sh build PREFIX UNIT --insertions FILE --out DIR [--work DIR]
@@ -426,6 +428,9 @@ def rr_force_include(raw, ctx):
     if not os.path.isabs(p):
         return f"the force-included file {raw!r} is not an absolute path", None
     real = os.path.realpath(p)
+    if re.search(r"\.(?:print|ins)\.c$", real) or re.search(r"\.(?:print|ins)\.c$", p):
+        return (f"the force-included file {raw!r} is an output of a run (a name ending in .print.c or .ins.c): the "
+                "analysis may not read what a run printed"), None
     src = ctx["src"]
     unlisted = None
     if real == src or real.startswith(src + "/"):
@@ -524,8 +529,21 @@ def rr_option(el, opts, ctx):
         return (None if val == kind[6:] else f"{el}: the value is {kind[6:]}"), el
     if kind == "warn-key":
         ok = all(re.fullmatch(r"[A-Za-z0-9_:*-]+=(error|err|error-once|err-once|abort)", x) for x in items)
-        return (None if ok else f"{el}: a warn key may only be made stricter (error, err, error-once, "
-                                "err-once, abort)"), el
+        if not ok:
+            return f"{el}: a warn key may only be made stricter (error, err, error-once, err-once, abort)", el
+        # A -once status prints the first warning only: never for a category
+        # that covers one the rules read in the log (C-V15 of cc-lint.sh;
+        # design/compiler-level-trust.md §3.3). Categories compared as
+        # Frama-C reads them (log.ml, split_joker).
+        read_by_rules = (["typing", "implicit-function-declaration"], ["annot", "missing-spec"])
+        for x in items:
+            k, _, st = x.partition("=")
+            parts = k.split(":")
+            norm = [y for n, y in enumerate(parts) if y and parts[n:] != ["*"]]
+            if st.endswith("-once") and any(leaf[:len(norm)] == norm for leaf in read_by_rules):
+                return (f"{el}: {x}: a -once status for a category that covers typing:implicit-function-"
+                        "declaration or annot:missing-spec, whose every warning the rules read"), el
+        return None, el
     root = ctx["root"]
     if kind == "session":
         want = os.path.join(root, ctx["ov_rel"], "sessions")
@@ -883,16 +901,17 @@ def build_view(P, work):
 # --------------------------------------------------------------------------
 # Q
 
-def obtain_q(P, fc, row, view, unit, work):
+def obtain_q(P, fc, row, view, unit, work, strict=True):
     """Q: the single `.pp` file that a parse-only run with -keep-temp-files
     leaves in a fresh TMPDIR; under -no-pp-annot the single <basename>*.i.
-    A failed preprocessor, or `Can't preprocess annotation`, stops; a
-    failure after the `.pp` is written (typing) does not."""
+    A failed preprocessor, or `Can't preprocess annotation` (when `strict`:
+    a unit with an insertion file), stops; a failure after the `.pp` is
+    written (typing) does not."""
     tmp = tempfile.mkdtemp(prefix="tmp.", dir=work)
     argv = [fc] + [rr_subst(a, view, P.root) for a in row["args"]] + ["-keep-temp-files", os.path.join(view, unit)]
     _, out = run_framac(P, fc, argv, work, tmp)
     text = out.decode("utf-8", "replace")
-    if "Can't preprocess annotation" in text:
+    if strict and "Can't preprocess annotation" in text:
         raise Refused(f"the parse run of {unit} says `Can't preprocess annotation`: its annotations would stay "
                       "unexpanded")
     if "failed to run" in text:
@@ -909,6 +928,244 @@ def obtain_q(P, fc, row, view, unit, work):
         raise Refused(f"the parse run of {unit} left {len(got)} {what} files in its TMPDIR, not one: no Q "
                       f"({text.strip().splitlines()[-1][:200] if text.strip() else 'no output'})")
     return read_latin1(os.path.join(tmp, got[0]))
+
+
+Q_PSEUDO = ("/proc", "/dev", "/sys")
+
+
+def q_marker_name(raw):
+    """The file name of a line marker, as bytes decoded for the file system:
+    Q is read as Latin-1, one character a byte, and GCC writes `\\`, `\"`
+    and an octal escape for the bytes it quotes."""
+    b = raw.encode("latin-1")
+    b = re.sub(rb"\\([0-7]{1,3}|.)", lambda m: bytes([int(m.group(1), 8) & 0xFF]) if m.group(1)[:1] in b"01234567"
+               else m.group(1), b)
+    return os.fsdecode(b)
+
+
+def q_under(path):
+    """Under /proc, /dev or /sys, where a name means another thing in GCC's
+    process than here; /dev/shm, a plain tmpfs, excepted."""
+    if path == "/dev/shm" or path.startswith("/dev/shm/"):
+        return False
+    return any(path == d or path.startswith(d + "/") for d in Q_PSEUDO)
+
+
+def q_walk(name):
+    """(the path a name resolves to, or None when it goes through /proc,
+    /dev or /sys). The name is followed one component at a time, each link
+    read with os.readlink and its target (absolute, or relative to the
+    directory reached so far) tested before it is followed, so a link to
+    /proc/self/cwd or /dev/fd is seen whatever it resolves to here. No
+    step depends on the working directory: the name is absolute, and a
+    relative target is read from its link's directory. At most 40 links,
+    as the kernel; past that, None."""
+    links = [0]
+
+    def walk(cur, rest):
+        for part in rest:
+            if part in ("", "."):
+                continue
+            if part == "..":
+                cur = os.path.dirname(cur) or "/"
+                continue
+            nxt = os.path.join(cur, part)
+            # /dev itself is a step to /dev/shm; any other name below it
+            # is tested at the next step.
+            if nxt != "/dev" and q_under(nxt):
+                return None
+            if os.path.islink(nxt):
+                links[0] += 1
+                if links[0] > 40:
+                    return None
+                target = os.readlink(nxt)
+                t = os.path.normpath(target if os.path.isabs(target) else os.path.join(cur, target))
+                if q_under(t):
+                    return None
+                cur = walk("/", target.split("/")) if os.path.isabs(target) else walk(cur, target.split("/"))
+                if cur is None:
+                    return None
+            else:
+                cur = nxt
+        return cur
+
+    if q_under(name) or q_under(os.path.normpath(name)):
+        return None
+    return walk("/", name.split("/"))
+
+
+def q_reads(P, Q, view, forced, work):
+    """The files the preprocessor read, as Q's line markers name them (gcc
+    names every file it opens there, an -imacros file and the files it
+    includes too: their tokens are dropped, their markers kept; `#embed`
+    writes none, and run refuses it, embed_lines), and the force-included
+    files of the row (`forced`, as the run's argument vector names them):
+    each resolved while the view exists, every link followed, a file of the
+    view given as the file of source_dir at its path. Sorted, unique.
+    Fail closed: `<built-in>` and `<command-line>` name no file, and any
+    other name that is not absolute is refused (GCC builds the name from
+    the directory it found the file in: `-I.` of Frama-C, the empty working
+    directory of the call, gives `./…`, which `..` can leave); a name under
+    /proc, /dev or /sys (/dev/shm excepted), as written or reached through
+    a link whose target, at any step, is there, is refused (it means
+    another thing in GCC's process than here; q_walk); a name that does not exist
+    once resolved is refused (the preprocessor opened it, so it was read
+    wrongly). A file under the work root outside the view is one Frama-C
+    wrote for the call (the machdep headers `__fc_machdep*.dir/` of its
+    TMPDIR, a new name each call): left out, so the gate's rebuild gives
+    the same list."""
+    rview = os.path.realpath(view)
+    rwork = os.path.realpath(work)
+    out = set()
+    names = [q_marker_name(m.group(2)[1:-1]) for m in CK_MARKER.finditer(Q)] + list(forced)
+    seen = set()
+    for name in names:
+        if name in seen:
+            continue
+        if name in ("<built-in>", "<command-line>"):
+            continue
+        if not os.path.isabs(name):
+            raise Refused(f"a line marker of Q names {name[:200]!r}, not an absolute path: what the preprocessor "
+                          "read cannot be named (an include through -I. of the empty working directory, or a "
+                          "relative -I)")
+        real = q_walk(name)
+        if real is None:
+            raise Refused(f"the preprocessor read {name[:200]}, a name that is, or goes through a link to, a "
+                          "path under /proc, /dev or /sys (/dev/shm excepted), or more than 40 links: such a "
+                          "name means another file in its process than here")
+        if not os.path.exists(real):
+            raise Refused(f"the preprocessor read {name[:200]}, which does not resolve to a file here "
+                          f"({real[:200]}): what it read cannot be named")
+        if real == rview or real.startswith(rview + "/"):
+            real = os.path.join(P.src, os.path.relpath(real, rview))
+        elif real.startswith(rwork + "/"):
+            seen.add(name)
+            continue
+        seen.add(name)
+        out.add(real)
+    return sorted(out)
+
+
+EMBED = re.compile(r"(?m)^[ \t\f\v]*(?:#|%:)[ \t\f\v]*embed\b")
+TRIGRAPH = {"=": "#", "/": "\\", "'": "^", "(": "[", ")": "]", "!": "|", "<": "{", ">": "}", "-": "~"}
+
+
+PP_HEADER = re.compile(r"[ \t\f\v]*(?:#|%:)(?:[ \t\f\v]|/\*[^\n]*?\*/)*(?:include_next|include|import|embed)"
+                       r"(?:[ \t\f\v]|/\*[^\n]*?\*/)*<[^>\n]*>")
+PP_TRI_ON = frozenset(("c89", "c90", "c99", "c11", "c17", "c18"))
+PP_TRI_OFF = frozenset(("c23", "c2x", "c2y"))
+
+
+def pp_trigraphs(row):
+    """Whether GCC replaces trigraphs in the run: True, False, or None when
+    the dialect is not known. Frama-C passes its own -std (its -std, c11 by
+    default; -c11) before the words of -cpp-extra-args, and GCC keeps the
+    last -std: c89 to c18 replace trigraphs, the gnu forms and c23 do not
+    (measured with GCC 15.2). cc-run-options.txt admits no -trigraphs and
+    no -ansi."""
+    def on(v):
+        return True if v in PP_TRI_ON else False if v in PP_TRI_OFF or v.startswith("gnu") else None
+    state = True
+    for a in row["args"]:
+        name, _, val = a.partition("=")
+        if name == "-std":
+            state = on(val)
+        elif name == "-c11":
+            state = True
+    for form, kind, raw, sub in row["words"]:
+        if kind == "std":
+            state = on(raw)
+    return state
+
+
+def pp_phases(t, trigraphs):
+    """A text as the preprocessor reads its directives: CR LF and a lone CR
+    read as a line end, trigraphs replaced when the dialect reads them
+    (pp_trigraphs), line splices joined (a backslash, then blanks, then a
+    line end, as GCC accepts with a warning), then each comment replaced by
+    a space, string and character literals kept as they are (a `/*` inside
+    a string opens no comment, nor inside the `<…>` of an `#include`,
+    `#include_next`, `#import` or `#embed`)."""
+    t = t.replace("\r\n", "\n").replace("\r", "\n")
+    if trigraphs:
+        t = re.sub(r"\?\?([=/'()!<>-])", lambda m: TRIGRAPH[m.group(1)], t)
+    t = re.sub(r"\\[ \t\f\v]*\n", "", t)
+    out, i, n = [], 0, len(t)
+    while i < n:
+        c = t[i]
+        if i == 0 or t[i - 1] == "\n":
+            m = PP_HEADER.match(t, i)
+            if m:
+                out.append(m.group(0))
+                i = m.end()
+                continue
+        if t.startswith("/*", i):
+            j = t.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            out.append(" ")
+        elif t.startswith("//", i):
+            j = t.find("\n", i)
+            i = n if j < 0 else j
+        elif c in "\"'":
+            j = i + 1
+            while j < n and t[j] != c and t[j] != "\n":
+                j += 2 if t[j] == "\\" else 1
+            out.append(t[i:j + 1])
+            i = j + 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def embed_lines(paths, trigraphs=None):
+    """[path] of the files read that hold an `#embed` directive: GCC writes
+    no line marker for the file an `#embed` opens, so a banked run refuses
+    it. The text is read through pp_phases (line ends, trigraphs when the
+    dialect reads them, both readings when it is not known, splices,
+    comments, literals and header names), and a directive is `#` or `%:`,
+    blanks, `embed` at the start of a line. This is not GCC's own lexer: a spelling it
+    misses adds the integers of a file to Q and R, never a clause, and the
+    digests of Q and R cover them."""
+    out = []
+    for p in paths:
+        try:
+            with open(p, "rb") as f:
+                t = f.read().decode("latin-1")
+        except OSError:
+            continue
+        if "embed" in t and any(EMBED.search(pp_phases(t, tri)) for tri in
+                                ((trigraphs,) if trigraphs is not None else (False, True))):
+            out.append(p)
+    return out
+
+
+def reads_digest(reads):
+    return hashlib.sha256(json.dumps(reads).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def row_forced(row, view, root):
+    """The force-included files of a row (-include, -imacros), as a run
+    names them (${SRC} the view)."""
+    return [rr_subst(raw, view, root) for _, kind, raw, sub in row["words"] if kind == "file" and sub is not None]
+
+
+def fc_stamp(P, fc, work):
+    """The patch set the frama-c was built from: the first word of
+    `$(frama-c -print-share-path)/awp-patches.sha256`, the stamp the install
+    step writes (bin/framac-identity.sh reads the same file); `-` when there
+    is none."""
+    tmp = tempfile.mkdtemp(prefix="tmp.", dir=work)
+    rc, out = run_framac(P, fc, [fc, "-print-share-path"], work, tmp)
+    lines = out.decode("utf-8", "replace").strip().splitlines()
+    if rc != 0 or not lines:
+        return "-"
+    try:
+        with open(os.path.join(lines[0].strip(), "awp-patches.sha256"), encoding="utf-8", errors="replace") as f:
+            w = f.read().split()
+    except OSError:
+        return "-"
+    return w[0] if w and re.fullmatch(r"[0-9a-f]{64}", w[0]) else "-"
 
 
 # --------------------------------------------------------------------------
@@ -1534,7 +1791,8 @@ def cmd_run(P, args):
             source = rp
             q_canon, r_canon = canon_digest(Q, view), canon_digest(R, view)
             src_sha = r_canon
-            write_latin1(logabs + ".ins.c", ins_c(R, blocks))
+            insc = ins_c(R, blocks)
+            write_latin1(logabs + ".ins.c", insc)
         else:
             row = P.row(unit)
             fc = resolve_framac()
@@ -1542,15 +1800,27 @@ def cmd_run(P, args):
             unquoted_path("view", view)
             source = os.path.join(view, unit)
             src_sha = canon_digest(read_latin1(source), view)
+            # Q of a unit without an insertion file: read for its line
+            # markers only (the files the preprocessor read).
+            Q = obtain_q(P, fc, row, view, unit, work, strict=False)
+        reads = q_reads(P, Q, view, row_forced(row, view, P.root), work)
+        emb = embed_lines([os.path.join(view, os.path.relpath(x, P.src)) if inside(x, P.src) else x for x in reads],
+                          pp_trigraphs(row))
+        if emb:
+            raise Refused(f"{emb[0]} holds an #embed: GCC names no file an #embed opens in its line markers, so "
+                          "what the run read could not be checked; a banked run refuses it")
         loads = row["loads"] + loads
         gcc = resolve_gcc(fc)
         lines = [f"cc-unit: unit={unit} root={P.root} view={view} src-sha256={src_sha} "
-                 f"frama-c={fc}:{sha256_file(fc)} gcc={gcc + ':' + sha256_file(gcc) if gcc else '-:-'}"]
+                 f"frama-c={fc}:{sha256_file(fc)} gcc={gcc + ':' + sha256_file(gcc) if gcc else '-:-'} "
+                 f"fc-patches={fc_stamp(P, fc, work)}"]
         if ins_path:
             lines.append(f"i-overlay: unit={unit} ins-sha256={ins_sha} insertions={len(ins)} q-canon={q_canon} "
-                         f"r-canon={r_canon} r={source}")
+                         f"r-canon={r_canon} ins-c={canon_digest(insc, view)} reads={reads_digest(reads)} "
+                         f"r={source}")
         for path, hexd in loads:
             lines.append(f"cc-load: {path} sha256={hexd}")
+        lines.append("cc-read: " + json.dumps(reads))
         setby = ["-wp-cache=none"]
         if wp:
             setby.append(f"-wp-report-json={os.path.splitext(logabs)[0]}.wp.json")
@@ -1571,6 +1841,13 @@ def cmd_run(P, args):
             say(f"frama-c exited {rc}; the record and the output are in {log}, and no print, insertion text or "
                 "report is left beside it")
             return rc
+        # The print is bound to the record by its digest: C-V14 and C-V15
+        # read it as the run's output only when the last record of the log
+        # is followed by this line and the file has these bytes.
+        pr = logabs + ".print.c"
+        got = sha256_file(pr) if os.path.isfile(pr) and not os.path.islink(pr) else "-"
+        with open(logabs, "a", encoding="utf-8") as f:
+            f.write(f"cc-out: print-sha256={got}\n")
         say(f"frama-c exited {rc}; the record and the output are in {log}")
         return rc
     except BaseException:
@@ -1654,9 +1931,12 @@ def cmd_digest(P, args):
         raise Refused(f"the unit {unit} has no insertion file")
     work = make_work(P, o.get("--work"))
     try:
-        view, Q, R, _, ins, ins_sha, _, _ = build_all(P, unit, ins_path, f"{P.ov_rel}/insertions/{unit}.ins", work)
+        view, Q, R, blocks, ins, ins_sha, row, _ = build_all(P, unit, ins_path,
+                                                             f"{P.ov_rel}/insertions/{unit}.ins", work)
+        reads = q_reads(P, Q, view, row_forced(row, view, P.root), work)
         print(f"i-overlay: unit={unit} ins-sha256={ins_sha} insertions={len(ins)} q-canon={canon_digest(Q, view)} "
-              f"r-canon={canon_digest(R, view)}")
+              f"r-canon={canon_digest(R, view)} ins-c={canon_digest(ins_c(R, blocks), view)} "
+              f"reads={reads_digest(reads)}")
         return 0
     finally:
         cleanup(work, False)

@@ -1,0 +1,5 @@
+[kernel:annot:missing-spec] patches/p0017msg/long_name.c:2: Warning: 
+  Neither code nor specification for function
+  ext_a_function_name_long_enough_that_the_message_of_frama_c_wraps_over_lines,
+  generating default exits, assigns and terminates.
+  See -generated-spec-* options for more info.

@@ -34,7 +34,9 @@ which treats three GCC builtins and is not repeated here.
   textually the row's; two linter rules check this from the overlay text and
   the recipe log; and patch 0017 rewrites the one `asm` form that executes
   nothing and copies a value between types whose C conversion keeps the
-  bits, so that it needs no trust at all.
+  bits, so that it needs no trust at all. Patch 0019 makes Frama-C warn
+  when it generates the clauses of a builtin, as for any declaration, so
+  that the run itself says whether a written contract reached it.
 
 
 ## 1. The problem
@@ -135,6 +137,25 @@ flags save). The second is sound: it assumes nothing.
   and has **no** contract, or a contract that lacks a clause. The second
   case is the subtle one: a row whose statement says "this effect and no
   other: `<contract>`" then does not state the contract WP used.
+
+- A builtin Frama-C declares **itself** gets no warning at all. Frama-C
+  34.0 declares the GCC builtins of `share/machdeps/gcc_builtins.json` (a
+  template instantiated per type), those of
+  `share/machdeps/compiler_builtins.json` and a few special ones
+  (`src/kernel/services/ast_queries/cil_builtins.ml:47-50`, `:394-399`),
+  and the `Frama_C_*` builtins (`src/kernel/services/ast_queries/ast_info.ml:428-457`,
+  and the `FC_BUILTIN` functions of `share/libc/__fc_builtin.h`). For a
+  body-less callee that is one of these, `populate_spec.ml:246`
+  (`has_body || is_frama_c_builtin kf -> Generated g, None`) generates the
+  missing clauses and prints nothing. Checked on 34.0 with the banked options
+  and `-wp -wp-prover none`: `__builtin_memcpy(d, s, 4)` with no contract
+  gives no kernel warning, and WP proves the caller's `exits` and
+  `terminates` under the generated `exits \false; terminates \true`. The
+  print shows no specification of a builtin either (`printer.ml`,
+  `vdecl`), so nothing in the output of a run says whether a written
+  contract reached it. Patch 0019 (§3.6) makes Frama-C print the warning
+  for a builtin as for any declaration; rule 2 and rule 5 of C-V15 (§3.3)
+  then read it.
 
 src §1 is this case for a GCC builtin. Patch 0016 removes it for three
 builtins. The class remains.
@@ -334,10 +355,107 @@ Rules:
 ### 3.3 The linter: compiler trust
 
 Two rules of `bin/cc-lint.sh --overlay`. Both read the overlay text,
-`<log>.ins.c` for an insertion, and the logs of the row. They do not read
-the print `<log>.print.c`: it holds no citation comment, and under §3.1
-nothing generated needs to be found in it. C-V14 may read it only to count
-the `asm` statements of its INFO line.
+`<log>.ins.c` for an insertion, and the logs of the row. C-V15 rule 5 reads
+the print `<log>.print.c` too, for the names Frama-C elaborated; for
+everything else the print is not read: it holds no citation comment, and
+under §3.1 nothing generated needs to be found in it.
+
+**The outputs of a run, verified.** `<log>.print.c` and `<log>.ins.c` are
+not read as files of the overlay only when they are what the run wrote, and
+no name the author writes decides it: the log is a recipe log of a
+row C-V18 checks (`PROVEN` or `CONFORMS`, a unit), C-V18 accepts its every
+record, and of the last record `<log>.print.c` has the `print-sha256` of the
+`cc-out:` line run appends after Frama-C's output, `<log>.ins.c` (only for a
+unit with an insertion file) the `ins-c` digest of the record's `i-overlay:`
+line, which the gate rebuilds from Q and R (`preprocessed-overlay.md` §3.4).
+Any other file of those names is read as a file of the overlay, and the
+text of an insertion is then not read (a C-V14 line). A verified output is
+not read as text, so nothing may reach it, and the preprocessor says what
+it read: Q, the one `.pp` of a parse-only run (`preprocessed-overlay.md`
+§3.2), carries a line marker naming every file the preprocessor opened
+for its text, by the name GCC built for it (from the directory it found the
+file in: through Frama-C's `-I.`, the empty working directory of the call,
+a name `./…`). `#embed` is the exception: GCC 15 writes no marker for the
+file it opens, and what it gives is a list of integers, so no clause comes
+from it; `run` refuses an `#embed` in any file the preprocessor read
+(read through the translation phases: CR LF and a lone CR as line ends,
+trigraphs only when the run's dialect replaces them (Frama-C passes its
+`-std`, `c11` by default, before the words of `-cpp-extra-args`, and GCC
+keeps the last `-std`: `c89` to `c18` replace trigraphs, the `gnu` forms
+and `c23` do not; both readings when the dialect is not known), splices
+with trailing blanks, comments, with string and character literals and the
+`<…>` header name of an `#include` kept; not GCC's own lexer, so a spelling it missed would
+add a file's integers to Q and R, never a clause, and the digests of Q and
+R cover them).
+`__has_include` opens nothing that reaches the text.
+`bin/cc-insert.sh run` builds Q for every banked run (for a unit without an
+insertion file too, for its markers only) and writes, before the
+`frama-c-run:` line, a `cc-read:` line: the JSON array of the files Q's
+markers name and of the row's `-include` and `-imacros` files, each
+resolved while the view exists (every link followed; a file of the view
+named as the file of source_dir at its path; a file Frama-C writes for the
+call under the work root, its machdep header in a new directory of TMPDIR,
+left out so the list rebuilds); for a unit with an insertion
+file the `i-overlay:` line holds its digest `reads=`, which the gate
+rebuilds with Q, and the linter checks that the `cc-read:` line has that
+digest (a line of both rules otherwise); the gate fails an `i-overlay:`
+line without `reads=` in a record that has the stamp. A marker name is
+read as the bytes of the file system (Q is Latin-1, a byte a character;
+GCC's escapes undone), and `run` refuses, failing closed: a name that is
+not absolute other than `<built-in>` and `<command-line>` (a real Q has
+none: the unit, the machdep header and the libc headers are named by
+absolute paths); a name under `/proc`, `/dev` or `/sys` (`/dev/shm`, a
+plain tmpfs, excepted), as written, lexically normalised, or reached
+through a link whose target, at any step, is there: the name is followed
+one component at a time, each link read and its target tested before it
+is followed, so a link to `/proc/self/cwd` or `/dev/fd` is refused whatever
+it resolves to in `run`'s process (such a name means another file in
+GCC's process); no step depends on a working directory (the name is
+absolute, a relative link target is read from its link's directory); more
+than 40 links is refused too; a name that
+does not resolve to an existing file (the preprocessor opened it, so it
+was read wrongly). GCC names an `-imacros` file and the files it includes in
+the markers too (their tokens are dropped, the markers stay: checked with
+GCC 15), and the path check below covers the value itself. Each path of
+`cc-read:`, resolved again, that is a verified output (by its path, or the
+same file under another name), or any file whose name ends in `.print.c` or
+`.ins.c` under `logs/` or a directory of recipe logs, is a line of both
+rules, and a record without a `cc-read:` line is one too: every log
+banked before this rule has none, and no `fc-patches=` stamp, so C-V14 and
+C-V15 give it a line and the gate fails it; it is run again **into a new
+log, or after the old one is removed** (run appends, the rules read every
+record of a log, and run refuses a second WP record in one log). Any later
+change of `frama-c-patches/` makes the gate fail every banked log until it
+is run again with the rebuilt Frama-C.
+This holds however the include was spelt: a digraph `%:include`, a
+trigraph `??=include`, a form feed or vertical tab before or after the
+`#`, a computed name, a link of source_dir or of an include directory. (A
+comment that spans lines does not start a directive on its last line under
+the `gcc -E -C` that Frama-C runs, so that spelling reads nothing.) A cell
+of `pp-args.tsv` whose `-include` or `-imacros` value, with `${SRC}` read as
+source_dir and `${ROOT}` as the project root and every link followed, is
+such a file, the same value in a record's element (its view path read as
+source_dir), an element of a record (other than the `-ocode` run sets) or a
+link of the overlay that names a file ending in `.print.c` or `.ins.c` is a
+line of both rules; `run` refuses such a force-included file before it
+starts.
+
+The scan of the preprocessor lines of the files read is an early warning
+only (WARN, with `--callees` too): trigraphs replaced, line splices
+joined, comments removed across lines, `%:` read as `#`, a line that names
+a file ending in `.print.c` or `.ins.c`. An `#include`, `#include_next`,
+`#import` or `#embed` whose operand is not a literal `"…"` or `<…>` (a name
+the preprocessor builds) is a line of both rules in a file of the overlay,
+whose author can write the name, and a warning in a patched source, which
+cannot be repaired there: what it read is in the record.
+
+The bindings rest on the log. The gate rebuilds `ins-c` from Q and R when
+it has the preprocessing context; it cannot rebuild the print, so
+`print-sha256` holds as far as the log is the output of the run, which
+every rule that reads a log assumes (one who edits the log can as well
+delete a warning; nothing in awp binds a log's bytes). A rule reads the
+**first** `cc-out:` line after a record, the one run writes after
+Frama-C's output, so a line appended later changes nothing.
 
 Scope of both: each catalogue row `PROVEN` or `CONFORMS` whose `unit` is
 not `-`. WP proves a function from its own body and the contracts of its
@@ -388,7 +506,10 @@ record:
 6. For an insertion, the anchor of a contract holds the whole `asm`
    statement.
 7. The `statement` cell of a compiler row has exactly one `acsl` block, and
-   at most one `c` block (§3.2).
+   at most one `c` block (§3.2). The rule holds a row whose statement has a
+   fenced block, and every row an annotation of a file read or of an
+   insertion file cites (a function contract included); a prose compiler
+   row nothing cites is a build-dialect row and is left alone.
 
 A basic `asm` with no contract, and an extended one with none, need no row:
 under rule 1 WP assumes nothing about them. The line `INFO C-V14 <row>:
@@ -419,18 +540,129 @@ number of uses.
    prototype the overlay invents gives a callee a type the build never
    checked, which is what the warning key of rule 1 exists to prevent.
 4. A function contract that cites a compiler or stub row has explicit
-   `assigns`, `exits` and `terminates` clauses in its default behaviour
+   `assigns` (each with its `\from`, unless it is `assigns \nothing`),
+   `exits` and `terminates` clauses in its default behaviour
    (§3.2). A function contract on a
    function whose name starts with `__builtin_` cites a row of kind
    `compiler`; a citation of a row of another kind fails.
+5. **Builtins Frama-C knows** (§1.2), read in the **print** of each
+   recipe log of the row, verified as above: Frama-C's own printed AST,
+   after the preprocessing (macros, token pasting, the `-D` words of
+   `pp-args.tsv`), ghost code and `calls` clauses included, and with each
+   call of a generic `__sync_*` builtin renamed to its typed instance
+   (`cabs2cil.ml:6989-7013`). A log of the row with a record and no
+   verified print fails the rule. In the print (string literals left out,
+   comments and annotations read: a builtin is printed as a comment
+   `/* compiler builtin: … */`, `cil_printer.ml:1839`), a word that names a
+   function Frama-C 34.0 declares itself is read as follows. **The
+   evidence that a written contract reached it is the run's**: under patch
+   0019 (§3.6) a builtin whose clauses are generated gets the
+   `annot:missing-spec` warning, so a warning of a log of the row on that
+   name fails (rule 2 already fails it when the text of the row spells the
+   name; rule 5 takes the names the text does not spell, a pasted one or a
+   typed instance). The print shows no contract of a builtin
+   (`printer.ml`, `vdecl`: "not for built-ins"), and the source text cannot
+   say whether the preprocessor kept a declaration (`#if 0`, a `#define`
+   of the name, a macro that expands to nothing, an include guard), so no
+   reading of the source accepts a contract. The name also needs a row: a
+   file read declares it under a function contract that cites a row of
+   kind `compiler` (rule 7 of C-V14 then asks that row's `acsl` block, and
+   C-V12 test (f) compares the two); otherwise a line. The warning is
+   evidence only for a run of a Frama-C that holds patch 0019: `run`
+   writes in the record's `cc-unit:` line the stamp of the installed
+   Frama-C (`fc-patches=`, the first word of
+   `$(frama-c -print-share-path)/awp-patches.sha256`, `-` when there is
+   none), and rule 5 computes the project's patch-set digest as
+   `bin/framac-identity.sh` does (the sha256 of `sha256sum` over
+   `frama-c-patches/apply.sh`, `0*.patch` and the three files of the other
+   patches): a record with no stamp, or another, is a line. C-V8 fails a
+   `tool_identity` that does not end with `+awp-patches-` and the first 12
+   digits of that digest, and the gate fails a record whose stamp is not
+   the digest. Rule 5 also gives a line when `frama-c-patches/` holds no
+`0019-*.patch` (the digest says the set is the project's, not that patch
+0019 is in it), and the gate's INFO line of the tools marks a `frama-c`
+under the project root. The names are a list shipped as data,
+   `bin/cc-builtins.txt`, derived from the 34.0 sources with the patch
+   set, each line with the `file:line` it comes from. Its kinds: `table`
+   (the builtin tables and the special builtins of `cil_builtins.ml`),
+   `prefix` (every name that starts with `__builtin_`, which is the rule's
+   own reach, and with `Frama_C_`), `generic` (the 16 generic `__sync_*`
+   names: a call never reaches them, so a contract on one is never used,
+   and the name in the print is a line), `instance` (their typed
+   instances, `__sync_fetch_and_add_int32_t` and so on: always a line. A
+   non-variadic prototype of an instance is refused, "different vararg
+   specifiers", but a variadic one, `int
+   __sync_fetch_and_add_int32_t(int volatile *, int, ...)`, is accepted and
+   its contract is used; the rule still accepts none, because the source
+   calls another name, the one a person reviewing the row reads. The
+   repair is code that calls a function with a contract, or a Frama-C
+   patch), `variadic` (`__builtin_va_start`, `_arg`, `_end`, `_copy`,
+   `__builtin_c23_va_start`: the variadic translation replaces them in
+   every variadic function before any analysis,
+   `variadic/generic.ml:111-114`, and no option of the allow-list turns it
+   off, so the print holds none; one that remains is held like `table`),
+   then three exemptions: `elaborated` (the frontend leaves no call to the
+   name: `__builtin_expect`, `__builtin_constant_p`, `__builtin_offsetof`,
+   `__builtin_types_compatible_p`, `__builtin_choose_expr`,
+   `__builtin_va_arg_pack`, `cabs2cil.ml:6911-7660`, and the three overflow
+   builtins of patch 0016, which become calls with a generated contract),
+   `libc` (declared with a contract in the shipped `__fc_gcc_builtins.h`;
+   a clause that contract lacks gets the `missing-spec` warning of rule 2,
+   and without the libc the name is undeclared, an error under rule 1) and
+   `type` (`__builtin_va_list`). No name of the two builtin tables has a
+   contract in the shipped libc, so the libc exemption covers only names
+   outside the tables. A word, not a call, is read: a function pointer to a
+   builtin, its use in a `calls` clause or in ghost code are held to the
+   rule. The attribute `FC_BUILTIN` fails, under any leading and trailing
+   underscores (Frama-C trims them, `cabs2cil.ml`, `check_attribute_name`;
+   the print spells it `__FC_BUILTIN__`), in the print and in every file
+   read and insertion block (under patch 0019 such a function also gets
+   the warning). A list that cannot be read is a line. A Frama-C upgrade
+   derives the list again.
+
+Rule 1 reads the warning keys as Frama-C does (`src/lib/utils/log.ml`,
+`split_joker`): a key is split at `:`, its empty parts dropped and a last
+`*` dropped, so `typing::implicit-function-declaration` is the leaf. An
+item whose key covers the leaf (is a prefix of it) and comes last decides;
+it must be the leaf itself with the status `error` (or `err`). An item whose
+key covers `annot:missing-spec` with a status other than `error`, `err` or
+`abort` fails C-V15: `inactive` removes the warnings rule 2 reads, and
+`error-once` prints the first only. C-V18 rule 2 refuses the statuses that
+make a key less strict and, for a key that covers either of the two, a
+`-once` status; C-V15 does not depend on it.
+
+Rule 3 needs `source_dir`: when `toe.json` names none, or a path that is
+not a directory, and the overlay declares a function, that is a line.
+Rule 3 reads declarations only (a definition in an overlay file is C-V10's
+business), and a declaration through a function typedef (`fn_t
+__builtin_foo;`) is not one it sees; rule 5 still sees the name.
 
 **What rule 2 does not see.** "Occurs as a word in the text of the row" has
 the limit C-V10 and C-V11 already have (`overlay-ledgers.md`, *What is
 read*): a function called through a macro whose definition is in no file
 read (a header outside `source_dir` and the overlay) is no word of the text,
-and its warning is not attributed to the row. The Phase-0 audit (§3.5) lists
-every `missing-spec` warning of each unit's log, so such a callee is still
-seen once, by a person.
+and its warning is not attributed to the row; nor is a name built by token
+pasting. Under a machdep that is not a GCC one, a generic `__atomic_*` call
+is renamed to its sized instance of `__fc_gcc_builtins.h`
+(`cabs2cil.ml:7036-7056`), and the warning names `__atomic_fetch_add_4`,
+which is no word of the text: rule 2 attributes a warning on
+`__atomic_<op>_<n>` (`n` of 1, 2, 4, 8, 16) to a row whose text holds
+`__atomic_<op>`. Under a GCC machdep patch 0015 elaborates these calls and
+no warning remains. The Phase-0 audit (§3.5) lists every `missing-spec`
+warning of each unit's log, and the names of `bin/cc-builtins.txt` found in
+each unit's print, so such a callee is still seen once, by a person.
+
+**What rule 5 does not see.** The print is the whole unit, so a builtin a
+function outside the row uses is a line of the row too (stricter than
+needed). The row a contract cites is found by name in the files read; that
+the contract Frama-C used is the one that cites it is the business of C-V12
+test (f), which compares the contract with the row's `acsl` block. A run
+of a Frama-C without patch 0019 prints no warning for a builtin, so its
+absence proves nothing there: the record's stamp, compared with the
+project's patch-set digest (rule 5 and the gate), is what excludes such a
+run; the stamp is the installed Frama-C's word, so a Frama-C installed by
+another recipe with a copied stamp is not excluded (as for
+`bin/framac-identity.sh`).
 
 The repair for a rule-2 line is a complete contract (§3.2) on the
 declaration of `<f>` that cites a row: `stub` for an ordinary function
@@ -443,7 +675,11 @@ in an overlay file, so the declaration must already be in the sources. If it
 is not, the route is the Frama-C patch of §3.2.
 
 **Severity.** WARN at first, FAIL with the option `--callees`, as C-V10 and
-C-V11 are today, and FAIL when they become FAIL.
+C-V11 are today, and FAIL when they become FAIL. Rule 5 is new in the
+implementation's first review and follows the same schedule. C-V12 test (f)
+is not implemented with these rules (`step3-decisions.md`): until it is,
+nothing compares a citing contract with the row's `acsl` block, and
+`--callees` must not be read as making C-V14 complete.
 
 ### 3.4 Patch 0017: an `asm` that copies a value
 
@@ -589,15 +825,45 @@ contract its own plug-in refuses), and the proposal for empty templates.
   working file of the audit, not evidence.
 
 
+### 3.6 Patch 0019: a builtin's generated clauses are announced
+
+`templates/c/tools/frama-c-patches/0019-populate-spec-warn-builtins.patch`
+(`src/kernel/internals/typing/populate_spec.ml` only; draft
+`design/frama-c-upstream/0019.md`; 0018 is reserved by
+`build-dialect.md`). In `Make.get_default` the condition
+`has_body || is_frama_c_builtin kf` withholds the `annot:missing-spec`
+warning for a builtin; the patch withholds it for a definition only
+(`has_body`). The text, the key, the generated clauses and their statuses
+are unchanged, so it is a message only. It fires exactly when a clause is
+generated: measured on 34.0 with the patch set, the warning for a builtin
+called with no contract, for a contract the preprocessor removes (`#if 0`,
+a `#define` of the name before the declaration and `#undef` after, a macro
+that expands to nothing, an include guard defined before the include), for
+a typed instance of a generic `__sync_*` call, and for each `FC_BUILTIN`
+function; none for a builtin under a complete contract, for the contract
+included normally, for the elaborated builtins (`__builtin_expect`,
+`__builtin_constant_p`, `__builtin_offsetof`, the overflow builtins of
+patch 0016) and the `va_*` builtins the variadic translation removes (no
+call remains), and for a variadic prototype of a typed instance under a
+complete contract. The libc builtins of `__fc_gcc_builtins.h` are not
+kernel builtins and had the warning already. SDK checks `patch-0019-*`
+(`sdks/frama-c-sdk/tests/README.md`). Every campaign that uses a builtin
+with no contract now sees the warning; a campaign that read it as noise
+must give the builtin a contract under a compiler row instead.
+
 ## 4. Files touched
 
 | File | Change |
 |---|---|
-| `templates/c/tools/frama-c-patches/` | patch 0017, its README row; `apply.sh` gains it in its numbered order |
+| `templates/c/tools/frama-c-patches/` | patches 0017 and 0019, their README rows; `apply.sh` gains them in their numbered order; `bin/fetch-sources.sh` names them |
 | `sdks/frama-c-sdk/tests/cases/patches/`, `sdks/frama-c-sdk/tests/README.md` | reproducers, the message fixtures, expectations (§6, tests 1-9) |
-| `design/frama-c-upstream/` | the draft |
+| `design/frama-c-upstream/` | the drafts 0017 and 0019 |
 | `templates/common/tools/bin/cc-lint.sh` | C-V14, C-V15; the reading of `frama-c-run:` records of §3.3 |
-| `tests/test_depth.py` (where the C-V10 and C-V11 tests are), `tests/fixtures/` | level-1 tests 10-18 and their fixtures (overlay texts, sheets, `tcb.tsv`, logs) |
+| `templates/c/tools/bin/cc-builtins.txt` | the builtins of C-V15 rule 5, derived from the 34.0 sources |
+| `templates/c/tools/bin/cc-insert.sh`, `cc-lint.sh` (C-V18 rule 2) | no `-once` status for a key that covers `typing:implicit-function-declaration` or `annot:missing-spec` |
+| `templates/c/tools/bin/cc-insert.sh`, `templates/c/tools/bin/cc-baseline-verify.sh`, `design/preprocessed-overlay.md` | the `cc-out:` line and the `ins-c` digest that bind the outputs of a run (§3.3, *The outputs of a run, verified*); the gate rebuilds `ins-c`; the `cc-read:` line and `reads=` digest (the files Q's markers name) and the `fc-patches=` stamp of the record, compared by the gate (§3.3) |
+| `tests/fixtures/cc-insert/frama-c`, `sdks/frama-c-sdk/tests/cases/ppov/project.sh` | the stand-in answers `-print-share-path` and, with `STANDIN_GCC`, preprocesses with `gcc -E -C`; the ppov project holds `frama-c-patches/` |
+| `tests/test_depth.py` (where the C-V10 and C-V11 tests are), `tests/fixtures/` | level-1 tests 10-18 and their fixtures (overlay texts, sheets, `tcb.tsv`, logs); prints recorded from Frama-C 34.0 with the patch set (`tests/fixtures/cc-insert/prints/`), which the stand-in frama-c writes as the print of a run |
 | `templates/c/skills/model-acsl-monitoring/references/overlay-ledgers.md` | the two rules (the `frama-c-run:` record itself is added there by `preprocessed-overlay.md`); *Callees* and C-V10 rule 3: the statement of a stub row holds the three clauses `assigns`, `exits`, `terminates` (Q6) |
 | `templates/c/skills/model-acsl-sl/references/obligation-kinds.md` | §3.5 |
 | `templates/c/skills/frama-c-monitoring/references/phase0-audit.md`, `templates/c/skills/frama-c-monitoring/SKILL.md` | the Phase-0 list |
@@ -676,7 +942,11 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
     `-no-asm-contracts`: `C-V14`. A log with no record: `C-V14` and
     `C-V15`. A record with `-no-asm-contracts` and, later,
     `-asm-contracts`: `C-V14`. A record with a `-then` word: `C-V14` and
-    `C-V15`.
+    `C-V15`. Review 6: a link to `/proc/self/cwd` placed so the name
+    exists on both sides (`--work` under the root), a link to
+    `/proc/self/cwd` and to `/dev/fd`: refused; a source under `/dev/shm`:
+    accepted; `#embed` after a `/*` in a string, split by a splice with a
+    trailing blank, with CR LF line ends, after a lone CR: refused.
 10b. A row whose evidence log is clean and whose wrap log
     `<L>.wrap.<f>.log` has a record with `-asm-contracts` after
     `-no-asm-contracts`: `C-V14`. The same wrap log without the warning
@@ -720,7 +990,62 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
     the template changed there: `C-V14`. A value fact `admit` directly
     after the `asm` statement, citing a row whose `c` block is that
     statement: no line; whose `c` block is another statement: `C-V14`.
+    A `<log>.ins.c` edited by hand is not the one the record binds: the
+    inserted text is not read, a `C-V14` line.
 18. Every existing fixture: no new FAIL without `--callees`.
+19. The outputs of a run (implementation review 2). A `<name>.ins.c`
+    beside the evidence of an `OPEN` row holding `frama-c-run: junk`, a
+    hand-written `<log>.ins.c` of a unit with no insertion file, a
+    hand-written `<log>.print.c`, a log with no `cc-out:` line: each file
+    is read as a file of the overlay, and rule 5 has no print (`C-V15`).
+    An `#include`, a row of `pp-args.tsv` or a link that names an output:
+    `C-V14` and `C-V15`. Rule 5 on prints recorded from 34.0 with the
+    patch set (`tests/fixtures/cc-insert/prints/`): a generic `__sync_*`
+    call (its typed instance and the generic declaration, `C-V15`), a
+    function pointer with a `calls` clause and a ghost call, token
+    pasting, `FC_BUILTIN` in four spellings: `C-V15`; a variadic function:
+    no line; a builtin declared under a compiler contract: no line. The sized `__atomic_fetch_add_4` warning of a machdep that is
+    not a GCC one is attributed to the row: `C-V15`. SDK checks `print-*`
+    pin what the print shows (`sdks/frama-c-sdk/tests/README.md`).
+20. The evidence from the run (implementation review 3). A builtin
+    declared under a compiler contract that the preprocessor removes
+    (`#if 0`, `#define`/`#undef` of the name, an empty macro, an include
+    guard defined before the include), with the recorded patch-0019
+    warning in the log: `C-V15`; a pasted name with that warning:
+    `C-V15` (rule 5); the contract that reaches Frama-C, no warning: no
+    line. An include cut by a line splice, a computed include, an
+    `#include_next` or `#embed` of a macro: `C-V14` and `C-V15`; a literal
+    include: no line. A `cc-out:` line appended after the record changes
+    nothing. A K&R definition before `typedef int o;`: `o` is not a
+    global. SDK checks `patch-0019-*` on the patched build.
+21. What the preprocessor read (implementation review 4), with the
+    stand-in preprocessing by `gcc -E -C` (skipped without GCC): a
+    pristine source that includes the print of another log by `%:include`,
+    `%:include` of a computed name, `??=include` under `-std=c99`, a form
+    feed before `#`, a vertical tab after it, a vertical tab and a space
+    before it: `C-V14` and `C-V15`; a comment that spans lines before
+    `#include`: GCC under `-C` reads nothing, no line; a link of
+    source_dir, and a link in an include directory outside it, to the
+    print: `C-V14` and `C-V15`; an `-imacros` file that includes the print:
+    both names in `cc-read:`, `C-V14` and `C-V15`; a record without
+    `cc-read:`: both. A cell `-include,${ROOT}/…` or `-imacros,${SRC}/…`
+    whose file is a link to the print: `run` refuses it, and the cell is a
+    line; a record element naming a file of the (gone) view that is a link
+    to the print: a line. A computed include in a patched source: WARN
+    only; in a file of the overlay: FAIL with `--callees`. The stamp: none,
+    another: `C-V15` and the gate fails; the project's: no line; a
+    `tool_identity` with other digits: `C-V8`. `void h(void) NOTHROW;`
+    before `typedef struct { int a; } o;`: `o` is not a global; before
+    `unsigned long o;`: it is.
+22. The names of Q's markers (implementation review 5), with
+    `gcc -E -C -I.`: an include through `-I.` with `..`, through
+    `/proc/self/cwd`, `/proc/self/root`, a link to `/proc/self`, and a
+    forged marker naming no file: `run` refuses, no record; a name with a
+    byte above 127 through a link to the print: the print in `cc-read:`,
+    `C-V14` and `C-V15`; `#embed`, `%:embed`, `# /* */ embed`: refused. A
+    `cc-read:` line edited after the run: both rules; an `i-overlay:` line
+    without `reads=`: the gate fails. A patch set without `0019-*.patch`:
+    `C-V15`.
 
 
 ## 7. Open questions
@@ -820,3 +1145,78 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
   `overlay-ledgers.md` (*Callees*, C-V10 rule 3) is listed. Patch 0016 is
   cited as "the specification of patch 0016", with no file name and no
   pull request number.
+- Implementation review 1 (2026-12-27). C-V15 rule 5 added: a builtin
+  Frama-C 34.0 declares itself prints no `missing-spec` warning
+  (`populate_spec.ml:246`), so a call to one with no contract was proved
+  under generated clauses with no row and no line. The names are a list
+  shipped as data, `bin/cc-builtins.txt`, derived from the 34.0 sources;
+  §1.2 states the case. Rule 1 reads keys as Frama-C normalises them, and
+  a key that covers `annot:missing-spec` may not be silenced or set to a
+  `-once` status; rule 3 without `source_dir` is a line; rule 4 asks the
+  `\from` of each `assigns`. The severity paragraph says that C-V12
+  test (f) is not yet implemented.
+- Implementation review 2 (2026-12-27). The outputs of a run are verified
+  before a rule skips them: C-V18 accepts the log's records, the print has
+  the digest of the `cc-out:` line run now writes, `<log>.ins.c` the
+  `ins-c` digest of the `i-overlay:` line, which the gate rebuilds; any
+  other file of those names is a file of the overlay, and nothing may
+  reach a verified output. Rule 5 reads the print, so token pasting, ghost
+  code, `calls` clauses and the renaming of a generic `__sync_*` call are
+  seen; the declaration with the contract is read in the unit or a header
+  it includes; the kinds `generic`, `instance` and `variadic` are added to
+  `bin/cc-builtins.txt`; `FC_BUILTIN` is refused under any underscores.
+  Rule 2 attributes the sized `__atomic_*` warning of a machdep that is not
+  a GCC one; the memory floor of C-V14 rule 5 no longer counts a struct
+  tag or the name of `typedef struct { … } name;`.
+- Implementation review 3 (2026-12-27). Rule 5 takes the evidence that a
+  contract reached a builtin from the run: patch 0019 (§3.6) makes Frama-C
+  print the `missing-spec` warning for a body-less builtin whose clauses
+  are generated, and a warning on a builtin name of the print fails; no
+  reading of the source accepts a contract any more (a contract the
+  preprocessor removes was accepted), so the limits about includes are
+  gone and the row is found by name in the files read. Line splices are
+  joined in a preprocessor line, and an include whose operand is not a
+  literal is a line. The binding of the print rests on the log (stated),
+  and the first `cc-out:` line after a record is the one read. `instance`:
+  a variadic prototype of a typed instance is accepted and its contract
+  used; the line stays, with that reason. The memory floor reads K&R
+  definitions.
+- Implementation review 4 (2026-12-27). §3.3: the reach of an output is
+  read from what the preprocessor read, not from the spelling of a
+  directive: `run` builds Q for every banked run and records the files its
+  line markers name, and the force-included files, resolved (`cc-read:`,
+  `reads=` rebuilt by the gate); a verified output, or a `.print.c` or
+  `.ins.c` under the logs, among them is a line of both rules. The
+  `-include` and `-imacros` values are compared by real path with `${SRC}`
+  and `${ROOT}` substituted and a view path read as source_dir; `run`
+  refuses a force-included output. The directive scan stays as an early
+  warning (digraphs, trigraphs, form feed and vertical tab, comments across
+  lines); a computed include is a line in a file of the overlay only.
+  Rule 5: the record holds the installed Frama-C's patch stamp, compared
+  with the project's patch-set digest by rule 5 and the gate, and C-V8
+  compares `tool_identity`'s digits; the two sentences that said C-V8
+  attested patch 0019 are corrected. The memory floor ends a declaration
+  at its `;` after a word that follows a parameter list, unless K&R
+  parameter declarations run on to a `{`.
+- Implementation review 5 (2026-12-27). §3.3: a marker name is read as
+  the file system's bytes, and `run` refuses a relative name (an include
+  through `-I.` that `..` leaves), a name under `/proc`, `/dev` or `/sys`
+  (before or after resolving any part of it) and one that does not
+  resolve; `#embed` writes no marker and is refused in any file read. The
+  `cc-read:` line is bound to `reads=` (lint), and the gate fails a
+  stamped record without `reads=`. The text says that every earlier log is
+  run again into a new log, and that a later change of the patch set fails
+  every banked log at the gate. Rule 5 asks for a `0019-*.patch` in the
+  set; the gate's INFO line marks a `frama-c` under the project root.
+- Implementation review 6 (2026-12-27). §3.3: a marker name is followed
+  one component at a time, each link's target tested before it is
+  followed, so a link to `/proc/self/cwd` or `/dev/fd` is refused
+  (realpath ended elsewhere); `/dev/shm` is allowed. The `#embed` scan
+  reads the translation phases (line ends, splices with trailing blanks,
+  comments and literals), and the text says what a missed spelling could
+  add.
+- Implementation review 7 (2026-12-27). §3.3: the `#embed` scan replaces
+  trigraphs only when the run's dialect does (Frama-C's `-std`, then the
+  row's last `-std`), and reads the `<…>` of an `#include` as a header
+  name, not as the start of a comment. Tests pin the limit of 40 links and
+  a link loop.

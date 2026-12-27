@@ -6613,7 +6613,8 @@ class TestCcInsert(CcScripts):
     directory with a stand-in frama-c (tests/fixtures/cc-insert/frama-c), so
     no compiler is needed."""
 
-    BIN = ["c/tools/bin/cc-insert.sh", "c/tools/bin/cc-run-options.txt", "c/tools/bin/framac-provers.sh",
+    BIN = ["c/tools/bin/cc-insert.sh", "c/tools/bin/cc-run-options.txt", "c/tools/bin/cc-builtins.txt",
+           "c/tools/bin/framac-provers.sh",
            "c/tools/bin/cc-baseline-verify.sh", "common/tools/bin/cc-lint.sh"]
     STANDIN = REPO / "tests/fixtures/cc-insert/frama-c"
     LOAD = ("#define FILL(dst, n, expr) do {                  \\\n"
@@ -6644,6 +6645,7 @@ class TestCcInsert(CcScripts):
         shutil.copy2(self.STANDIN, root / "fc/frama-c")
         (root / "fc/gcc").write_text("#!/bin/sh\nexit 0\n")
         (root / "fc/gcc").chmod(0o755)
+        self.patch_set(root)
         (root / f"src/{unit}").write_text(self.LOAD if src is None else src)
         (root / "src/include/config.h").write_text("#define CONFIG_X 1\n")
         self.pin(root)
@@ -6661,6 +6663,34 @@ class TestCcInsert(CcScripts):
                                              "S1\tother\ta stated fact\t-\tHARD\n")
         (root / "p-acsl/verdicts.tsv").write_text(self.VER + f"{unit}\tT1\tload\tVERIFIED\t1/1\t-\n")
         return root
+
+    PATCH_FILES = ("apply.sh", "0001-a.patch", "0002-b.patch", "0019-populate-spec-warn-builtins.patch",
+                   "cabs2cil-c23-auto/cabs2cil-c23-auto.patch", "wp-cbits-bound-lemmas/cbits.mlw.patch",
+                   "wp-cbits-bound-lemmas/Cbits.v.realization")
+
+    def patch_set(self, root, stamp="right", drop=()):
+        """A patch set frama-c-patches/ and the stamp of the stand-in
+        frama-c's share directory: the project's digest, as
+        bin/framac-identity.sh computes it (`right`), another (`other`), or
+        none (`none`). Returns the digest."""
+        for n in self.PATCH_FILES:
+            (root / "frama-c-patches" / n).parent.mkdir(parents=True, exist_ok=True)
+            if n in drop:
+                (root / "frama-c-patches" / n).unlink(missing_ok=True)
+            else:
+                (root / "frama-c-patches" / n).write_text(f"{n}\n")
+        digest = subprocess.run(
+            ["bash", "-c", "cd frama-c-patches && export LC_ALL=C && sha256sum apply.sh 0*.patch "
+             "cabs2cil-c23-auto/cabs2cil-c23-auto.patch wp-cbits-bound-lemmas/cbits.mlw.patch "
+             "wp-cbits-bound-lemmas/Cbits.v.realization | sha256sum"],
+            cwd=root, capture_output=True, text=True, check=True).stdout.split()[0]
+        st = root / "fc/share/awp-patches.sha256"
+        st.parent.mkdir(parents=True, exist_ok=True)
+        if stamp == "none":
+            st.unlink(missing_ok=True)
+        else:
+            st.write_text(f"{digest if stamp == 'right' else 'f' * 64}  frama-c-patches\n")
+        return digest
 
     def pin(self, root):
         lines = []
@@ -6709,12 +6739,20 @@ class TestCcInsert(CcScripts):
         r = self.run_unit(root, "-wp", "-wp-rte", "-wp-fct=load")
         self.assertEqual(r.returncode, 0, r.stderr)
         log = (root / "p-acsl/logs/T1.log").read_text()
-        cu, io, run = log.splitlines()[:3]
+        cu, io, rd, run = log.splitlines()[:4]
         self.assertRegex(cu, r"^cc-unit: unit=load\.c root=\S+ view=\S+/view src-sha256=[0-9a-f]{64} "
-                             r"frama-c=\S+/fc/frama-c:[0-9a-f]{64} gcc=\S+/fc/gcc:[0-9a-f]{64}$")
+                             r"frama-c=\S+/fc/frama-c:[0-9a-f]{64} gcc=\S+/fc/gcc:[0-9a-f]{64} "
+                             r"fc-patches=[0-9a-f]{64}$")
+        self.assertEqual(re.search(r"fc-patches=(\S+)", cu).group(1), self.patch_set(root))
         self.assertRegex(io, r"^i-overlay: unit=load\.c ins-sha256=[0-9a-f]{64} insertions=2 q-canon=[0-9a-f]{64} "
-                             r"r-canon=([0-9a-f]{64}) r=\S+/r/load\.i$")
+                             r"r-canon=([0-9a-f]{64}) ins-c=[0-9a-f]{64} reads=[0-9a-f]{64} r=\S+/r/load\.i$")
+        # cc-read: the files Q's line markers name, a file of the view as
+        # the file of source_dir.
+        self.assertEqual(json.loads(rd[len("cc-read: "):]), [str((root / "src/load.c").resolve())])
         self.assertEqual(re.search(r"src-sha256=(\S+)", cu).group(1), re.search(r"r-canon=(\S+)", io).group(1))
+        # The print is bound by its sha256, on the last line run writes.
+        self.assertEqual(log.splitlines()[-1], "cc-out: print-sha256=" + hashlib.sha256(
+            (root / "p-acsl/logs/T1.log.print.c").read_bytes()).hexdigest())
         argv = json.loads(run[len("frama-c-run: "):])
         rt = str(root.resolve())
         self.assertEqual(argv[1:], ["-machdep=gcc_x86_64", "-wp", "-wp-rte", "-wp-fct=load", "-wp-cache=none",
@@ -6738,6 +6776,19 @@ class TestCcInsert(CcScripts):
         r = self.gate(root, "p")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.endswith("; overlay: no patches; 2 insertions add ACSL only\n"), r.stdout)
+
+    def test_9_reads_leave_out_the_tmpdir(self):
+        """Frama-C writes its machdep header in a new directory of TMPDIR at
+        each call and names it in a line marker: cc-read: leaves it out, so
+        the gate's rebuild gives the same reads= digest."""
+        root = self.project()
+        (root / "fc/STANDIN_MACHDEP").write_text("")
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        log = (root / "p-acsl/logs/T1.log").read_text()
+        rd = next(l for l in log.splitlines() if l.startswith("cc-read: "))
+        self.assertEqual(json.loads(rd[len("cc-read: "):]), [str((root / "src/load.c").resolve())])
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_11_pass_lines(self):
         root = self.project(ins=self.HI)
@@ -6902,9 +6953,9 @@ class TestCcInsert(CcScripts):
         # A frama-c-run: line that is not a JSON array of strings; a second .c element.
         for bad, needle in (("frama-c-run: [1, 2]", "not one JSON array of strings"),
                             ("frama-c-run: not json", "not one JSON array of strings")):
-            log.write_text(good.replace(good.splitlines()[2], bad))
+            log.write_text(good.replace(good.splitlines()[3], bad))
             self.assertIn(needle, " ".join(self.lint(root)[1]))
-        run = good.splitlines()[2]
+        run = good.splitlines()[3]
         argv = json.loads(run[13:])
         log.write_text(good.replace(run, "frama-c-run: " + json.dumps(argv[:-1] + ["/x/other.c", argv[-1]])))
         self.assertIn("is not an option", " ".join(self.lint(root)[1]))
@@ -6938,7 +6989,7 @@ class TestCcInsert(CcScripts):
         good = log.read_text()
         self.assertNotIn("i-overlay:", good)
         self.assertEqual(self.lint(root)[1], [])
-        run = good.splitlines()[1]
+        run = good.splitlines()[2]
         argv = json.loads(run[13:])
         self.assertTrue(argv[-1].endswith("/view/load.c"), argv)
         for src, needle in ((argv[-1][:-2] + ".i", "neither"), ("/elsewhere/x.c", "neither")):
@@ -6993,15 +7044,17 @@ class TestCcInsert(CcScripts):
         r = self.run_unit(root, "-wp", "-wp-rte", **hostile)
         self.assertEqual(r.returncode, 0, r.stderr)
         calls = self.calls(root)
-        self.assertEqual(len(calls), 1)
+        # The parse run (Q, for its line markers) and the run.
+        self.assertEqual(len(calls), 2)
         for c in calls:
             self.assertEqual(sorted(c["env"]), ["HEAVY_SLOT", "HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "TMPDIR",
                                                 "USER"])
             self.assertEqual(c["env"]["PATH"], f"{root.resolve()}/fc:/usr/local/bin:/usr/bin:/bin")
-            self.assertIn("-wp-cache=none", c["argv"])
             # A fresh, empty working directory, gone after the call.
             self.assertEqual(c["cwd_list"], [])
             self.assertFalse(os.path.exists(c["cwd"]))
+        self.assertIn("-keep-temp-files", calls[0]["argv"])
+        self.assertIn("-wp-cache=none", calls[1]["argv"])
         cu = (root / "p-acsl/logs/T1.log").read_text().splitlines()[0]
         self.assertIn(f"frama-c={root.resolve()}/fc/frama-c:{hashlib.sha256((root / 'fc/frama-c').read_bytes()).hexdigest()}", cu)
         self.assertIn(f"gcc={root.resolve()}/fc/gcc:", cu)
@@ -7207,8 +7260,19 @@ class TestCcInsert(CcScripts):
         r = self.gate(root, "p")
         self.assertEqual(r.returncode, 1)
         self.assertIn("T1.wrap.load.log", r.stderr)
+        # The digest of <log>.ins.c is rebuilt too.
+        w.write_text(re.sub(r"ins-c=[0-9a-f]+", "ins-c=" + "0" * 64, wtext))
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("the record's ins-c", r.stderr)
+        # And the digest of the files Q's line markers name.
+        w.write_text(re.sub(r"reads=[0-9a-f]+", "reads=" + "0" * 64, wtext))
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("the record's reads", r.stderr)
+        w.write_text(wtext)
         # A wrap log whose source is not R: FAIL C-V18.
-        run = wtext.splitlines()[2]
+        run = wtext.splitlines()[3]
         argv = json.loads(run[13:])
         w.write_text(wtext.replace(run, "frama-c-run: " + json.dumps(argv[:-1] + [argv[-1][:-2] + "x.i"])))
         self.assertIn("is not the R", " ".join(self.lint(root)[1]))
@@ -7310,7 +7374,9 @@ class TestCcInsert(CcScripts):
         g = self.gate(root, "p")
         self.assertEqual(g.returncode, 0, g.stderr)
         fc = root.resolve() / "fc/frama-c"
-        self.assertIn(f"INFO tools: frama-c={fc}:{hashlib.sha256(fc.read_bytes()).hexdigest()} gcc=", g.stdout)
+        # The stand-in lies under the project root: the INFO line says so.
+        self.assertIn(f"INFO tools: frama-c={fc}:{hashlib.sha256(fc.read_bytes()).hexdigest()} UNDER THE PROJECT "
+                      "ROOT gcc=", g.stdout)
 
     def test_record_mutations(self):
         """C-V18 fails a record without an option run sets, a cc-unit: line of

@@ -53,13 +53,18 @@
 # the gate's own, the applier's rules and I5 hold, and every `i-overlay:` line
 # of every recipe log of each PROVEN or CONFORMS row of the unit (its
 # evidence log and its wrap logs <L>.wrap.<f>.log) has the rebuilt q-canon,
-# r-canon and insertions. Without the context: `overlay: <n> insertion files
-# NOT REBUILT (no preprocessing context)` and exit 1, unless --no-rebuild
+# r-canon and insertions, and the rebuilt ins-c (the digest of the text
+# <log>.ins.c holds) and reads (the digest of the files Q's line markers
+# name, the record's cc-read: line) when the line has them; a record with
+# fc-patches= has reads= (one without it fails). Without the
+# context: `overlay: <n> insertion files NOT REBUILT (no preprocessing context)` and exit 1, unless --no-rebuild
 # (exit 0, the pass line says `<i> insertions unchecked`). The gate builds
 # nothing that Frama-C reads: bin/cc-insert.sh does.
 # 4. For every PROVEN or CONFORMS row, with or without insertions, the WP
 # report <L>.wp.json of each of its recipe logs, when it exists, counts no
-# cached result for any goal.
+# cached result for any goal, and every cc-unit: line of its recipe logs
+# has the fc-patches stamp of the project's patch set (the digest
+# bin/framac-identity.sh computes over frama-c-patches/).
 #
 # Exit: 0 all hold, and the check prints one line on stdout that says what
 # it verified (`baseline: PASS <kind> <anchor> files <n>; overlay: <n>
@@ -365,13 +370,28 @@ def check_insertions(prefix, ov, rebuild):
                 if os.path.normpath(row.get("unit", "-")) != unit:
                     continue
                 for log in row_logs(row, ver):
+                    cu = {}
                     for line in open(log, encoding="utf-8", errors="replace"):
+                        if line.startswith("cc-unit: "):
+                            cu = record_fields(line)
                         if not line.startswith("i-overlay: "):
                             continue
                         rec = record_fields(line)
                         if rec.get("unit") != unit:
                             continue
-                        for k in ("q-canon", "r-canon", "insertions"):
+                        # A record written with the stamp is written with
+                        # reads= too: one without it is not run's.
+                        if "fc-patches" in cu and "reads" not in rec:
+                            err(f"catalogue {row['id']}: {log}: an i-overlay: line with no reads= in a record that "
+                                "has fc-patches=: the files the run read are not bound")
+                        # ins-c: the digest of <log>.ins.c, which C-V14 and
+                        # C-V15 read as the text of R; a record written before
+                        # it existed has none, and the linter then reads that
+                        # file as a file of the overlay.
+                        # reads: the digest of the record's cc-read: line,
+                        # the files Q's line markers name (C-V14, C-V15).
+                        for k in ("q-canon", "r-canon", "insertions") + tuple(
+                                x for x in ("ins-c", "reads") if x in rec):
                             if rec.get(k) != got.get(k):
                                 err(f"catalogue {row['id']}: {log}: the record's {k} {rec.get(k)} is not the rebuilt "
                                     f"{got.get(k)}: the proof read another text than the overlay and the build give today")
@@ -399,6 +419,27 @@ def cached_count(goal):
         n += sum(cached_count(x) for x in goal)
     return n
 
+def patch_digest():
+    """The digest of the project's patch set, as bin/framac-identity.sh
+    computes it (sha256sum of apply.sh, 0*.patch in byte order and the three
+    files of the other patches, then sha256 of that output); None when a
+    file is missing."""
+    d = "frama-c-patches"
+    try:
+        names = ["apply.sh"] + sorted((n for n in os.listdir(d) if n.startswith("0") and n.endswith(".patch")),
+                                      key=lambda n: n.encode("utf-8", "surrogateescape"))
+    except OSError:
+        return None
+    names += ["cabs2cil-c23-auto/cabs2cil-c23-auto.patch", "wp-cbits-bound-lemmas/cbits.mlw.patch",
+              "wp-cbits-bound-lemmas/Cbits.v.realization"]
+    out = []
+    for n in names:
+        try:
+            out.append(f"{sha256(os.path.join(d, n))}  {n}\n")
+        except OSError:
+            return None
+    return hashlib.sha256("".join(out).encode("utf-8", "surrogateescape")).hexdigest()
+
 def check_reports(ov):
     """No banked report counts a cached result (Q9 of
     design/preprocessed-overlay.md: -wp-cache=none in the record, and this);
@@ -407,6 +448,7 @@ def check_reports(ov):
     as the cc-unit: lines hold them (none for logs without a record)."""
     cat, ver = banked_rows(ov)
     tools = {}
+    project = patch_digest()
     for row in cat:
         for log in row_logs(row, ver):
             wp = False
@@ -419,6 +461,17 @@ def check_reports(ov):
                     f = record_fields(line)
                     key = (f.get("frama-c", "-"), f.get("gcc", "-"))
                     tools[key] = tools.get(key, 0) + 1
+                    # The run's Frama-C holds the project's patch set: the
+                    # stamp run read is this digest (C-V15 rule 5 reads the
+                    # annot:missing-spec warning of patch 0019).
+                    got = f.get("fc-patches", "-")
+                    if project is None:
+                        err(f"catalogue {row['id']}: {log}: the patch-set digest of frama-c-patches/ cannot be "
+                            "computed (a file of bin/framac-identity.sh's list is missing)")
+                    elif got != project:
+                        err(f"catalogue {row['id']}: {log}: a record's Frama-C was built from "
+                            f"{'no recorded patch set' if got == '-' else 'the patch set ' + got[:12]}, not the "
+                            f"project's {project[:12]}: run it again with the Frama-C of this project")
                 elif line.startswith("frama-c-run: "):
                     try:
                         argv = json.loads(line[len("frama-c-run: "):])
@@ -438,7 +491,11 @@ def check_reports(ov):
             if n:
                 err(f"catalogue {row['id']}: {rep} counts {n} cached result{'' if n == 1 else 's'}: a banked run "
                     "proves every goal again")
-    return [f"INFO tools: frama-c={fc} gcc={gcc} ({n} record{'' if n == 1 else 's'})"
+    root = os.path.realpath(".")
+    def where(fc):
+        p = os.path.realpath(fc.rsplit(":", 1)[0]) if ":" in fc else ""
+        return " UNDER THE PROJECT ROOT" if p == root or p.startswith(root + "/") else ""
+    return [f"INFO tools: frama-c={fc}{where(fc)} gcc={gcc} ({n} record{'' if n == 1 else 's'})"
             for (fc, gcc), n in sorted(tools.items())]
 
 def check_patch(d, patch):

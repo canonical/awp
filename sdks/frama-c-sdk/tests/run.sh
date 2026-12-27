@@ -46,7 +46,10 @@ cp -a "$OPTIN/shift_optin.h" "$OPTIN/wp-library" "$P/cases/shift-optin/"
 TB=$HERE/../../../templates
 mkdir -p "$P/cases/ppov/bin"
 cp -a "$TB/c/tools/bin/cc-insert.sh" "$TB/c/tools/bin/cc-run-options.txt" "$TB/c/tools/bin/cc-baseline-verify.sh" \
-    "$TB/c/tools/bin/framac-provers.sh" "$TB/common/tools/bin/cc-lint.sh" "$P/cases/ppov/bin/"
+    "$TB/c/tools/bin/framac-provers.sh" "$TB/c/tools/bin/cc-builtins.txt" "$TB/common/tools/bin/cc-lint.sh" "$P/cases/ppov/bin/"
+# The patch set: a record names the stamp of the installed Frama-C, which
+# the gate and C-V15 compare with the digest of frama-c-patches/.
+cp -a "$TB/c/tools/frama-c-patches" "$P/cases/ppov/frama-c-patches"
 # The script of the SDK's health check (hooks/check-health), as the workshop
 # user runs it, to run it again with a macsl that does not load.
 sed -n "/runuser -u workshop -- bash -lc '\$/,/' 2>&1); then\$/p" "$HERE/../hooks/check-health" \
@@ -570,6 +573,123 @@ if clean_run "$out" && grep -qE "Proved goals: +([0-9]+) / ([0-9]+)$" <<<"$out" 
 else
     fail patch-0016-grid-planted "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
 fi
+# 0017: an extended asm with empty templates and a tied copy is the
+# assignment (design/compiler-level-trust.md §3.4, §6 tests 1 to 9).
+NA="$G64 -no-asm-contracts"
+# 1, 2: the statement stock 34.0 sees (p0017s.c: a template of one space,
+# which 0017 leaves): default options stop on the generated contract;
+# -no-asm-contracts runs and the frame is not proved.
+out=$(run patch-0017-1-abort "$WP -wp-prover alt-ergo,z3 $G64 patches/p0017s.c")
+grep -q "Invalid infinite range" <<<"$out" \
+    && pass patch-0017-1-abort || fail patch-0017-1-abort "$(grep -E "^\[wp\] \[|Proved goals|rror|range|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+patch_unproved patch-0017-2-no-asm-contracts 'typed_frame_ensures_frame' "$NA patches/p0017s.c"
+# 3: the idiom rewritten; the frame proved, its twin and `same` not.
+out=$(run patch-0017-3-print "frama-c $NA patches/p0017a.c -print")
+grep -qx "EXIT=0" <<<"$out" && ! grep -qE "__asm__|\<asm\>" <<<"$out" \
+    && [ "$(grep -cF '__v = (unsigned long)((void *)p);' <<<"$out")" = 3 ] \
+    && [ "$(grep -c "empty assembly template: rewritten as an assignment" <<<"$out")" = 3 ] \
+    && pass patch-0017-3-print || fail patch-0017-3-print "$(grep -E "__v =|asm|rewritten|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+out=$(run patch-0017-3-wp "$WP -wp-prover alt-ergo,z3 $NA patches/p0017a.c")
+if clean_run "$out" && lists_unproved "$out" 'typed_frame_false_ensures' && lists_unproved "$out" 'typed_same_ensures' \
+    && ! lists_unproved "$out" 'typed_frame_ensures_frame '; then
+    pass "patch-0017-3-wp: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), frame proved, frame_false and same unproved"
+else
+    fail patch-0017-3-wp "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+out=$(run patch-0017-3-smoke "$WP -wp-prover alt-ergo,z3 $NA -wp-smoke-tests -wp-fct frame patches/p0017a.c")
+clean_run "$out" && ! grep -qiE "Doomed|\[Failed\]" <<<"$out" \
+    && pass patch-0017-3-smoke || fail patch-0017-3-smoke "$(grep -iE "doomed|smoke|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
+# 4 to 7: what is rewritten and what is not, read in the print of each
+# function of p0017b.c (the body between its name and the next function).
+out=$(run patch-0017-print-b "frama-c $NA patches/p0017b.c -print")
+p17_body() { awk -v f="$1" '$0 ~ "^[A-Za-z_ ]+[ *]" f "\\(" {on=1} on {print} on && /^}$/ {exit}' <<<"$out"; }
+bad=
+for f in copy copy_false b2b p2p p2u u2p cc keep keep_false widen narrow sign to_bool schar nonempty space memory go untied vol bf_out bf_in en go_copy en_in flt contract; do
+    b=$(p17_body "$f"); [ -n "$b" ] || bad+="$f:missing "
+    case $f in
+        copy|copy_false|b2b|p2p|p2u|u2p|cc) grep -q "__asm__" <<<"$b" && bad+="$f:asm "; grep -qE "^ +v = " <<<"$b" || bad+="$f:no-assignment " ;;
+        keep|keep_false) grep -q "__asm__" <<<"$b" && bad+="$f:asm " ;;
+        *) grep -q "__asm__" <<<"$b" || bad+="$f:rewritten " ;;
+    esac
+done
+grep -qx "EXIT=0" <<<"$out" && [ -z "$bad" ] \
+    && [ "$(grep -c "empty assembly template: rewritten as an assignment" <<<"$out")" = 7 ] \
+    && [ "$(grep -c "empty assembly template: rewritten as no operation" <<<"$out")" = 2 ] \
+    && pass patch-0017-4-7-print || fail patch-0017-4-7-print "$bad$(grep -cE "rewritten as" <<<"$out") messages"
+# 4, 7: the integer copy and the keep form keep the value; twins unproved.
+patch_unproved_twin patch-0017-4-copy 'copy_false_ensures' 'typed_copy_ensures_copy' "$NA -wp-fct copy,copy_false patches/p0017b.c"
+patch_unproved_twin patch-0017-7-keep 'keep_false_ensures' 'typed_keep_ensures_keep' "$NA -wp-fct keep,keep_false patches/p0017b.c"
+# 5: the refused pairs: the goal the conversion would give is not proved.
+for f in widen narrow sign to_bool schar; do
+    patch_unproved "patch-0017-5-$f" "typed_${f}_ensures_$f" "$NA -wp-fct $f patches/p0017b.c"
+done
+# 8: a written contract on a non-empty asm: assigns read, ensures not,
+# requires no goal (stock and patched alike: 0017 does not touch it).
+out=$(run patch-0017-8 "$WP -wp-prover alt-ergo,z3 $NA patches/p0017c.c")
+if clean_run "$out" && lists_unproved "$out" 'typed_t8_ensures_only_ens' && lists_unproved "$out" 'typed_t8_false_ensures_keep_q_false' \
+    && ! lists_unproved "$out" 'typed_t8_ensures_keep_q' && ! grep -qE "^\[wp\] \[[A-Z][a-z]+[^]]*\] .*_requires" <<<"$out"; then
+    pass "patch-0017-8-statement-contract: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"
+else
+    fail patch-0017-8-statement-contract "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+# 9: the message fixtures C-V15 reads (cases/patches/p0017msg/, recorded
+# from 34.0 with their line layout): every warning or error message of the
+# kernel, its header line and its indented lines, is the .expected file
+# (empty for full, noreturn_full and known_builtin: a builtin Frama-C declares
+# itself gets no warning, which is why C-V15 reads bin/cc-builtins.txt).
+# undeclared: with the warning key (an error) and without.
+p17_msgs() { awk '/^\[/ {on = ($0 ~ /^\[kernel[^]]*\] .*(Warning|User Error)/)} /^[^ []/ {on = 0} on' <<<"$1"; }
+p17_msg() {   # p17_msg <check> <expected file> <frama-c arguments>
+    local out
+    out=$(run "$1" "frama-c $3")
+    if [ "$(p17_msgs "$out")" = "$(cat "$HERE/cases/patches/p0017msg/$2.expected")" ]; then pass "$1"
+    else fail "$1" "$(p17_msgs "$out" | head -4 | tr '\n' ' ')"; fi
+}
+K17="-kernel-warn-key=typing:implicit-function-declaration=error"
+for c in nospec noassigns assigns_only full noreturn_full long_name known_builtin; do
+    p17_msg "patch-0017-9-$c" "$c" "$NA $K17 -wp -wp-prover none patches/p0017msg/$c.c"
+done
+p17_msg patch-0017-9-undeclared-error undeclared_error "$NA $K17 patches/p0017msg/undeclared.c"
+p17_msg patch-0017-9-undeclared-warning undeclared_warning "$NA patches/p0017msg/undeclared.c"
+# C-V15 rule 5 reads the print (design/compiler-level-trust.md §3.3): what
+# the print of 34.0 shows of a builtin, pinned on cases/print/.
+out=$(run print-sync-instance "frama-c $G64 print/sync.c -print")
+grep -qx "EXIT=0" <<<"$out" && grep -qF "tmp = __sync_fetch_and_add_int32_t(" <<<"$out" \
+    && grep -qF "/* compiler builtin: " <<<"$out" \
+    && pass print-sync-instance || fail print-sync-instance "$(grep -E "__sync|builtin|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+out=$(run print-instance-refused "frama-c $G64 print/instance.c")
+grep -q "different vararg specifiers" <<<"$out" && ! grep -qx "EXIT=0" <<<"$out" \
+    && pass print-instance-refused || fail print-instance-refused "$(last "$out" 4)"
+out=$(run print-fc-builtin "frama-c $G64 -wp -wp-prover none print/fcb.c -print")
+[ "$(grep -cF "__attribute__((__FC_BUILTIN__))" <<<"$out")" = 3 ] && [ "$(grep -c "missing-spec" <<<"$out")" = 3 ] \
+    && pass print-fc-builtin || fail print-fc-builtin "$(grep -E "FC_BUILTIN|missing|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+out=$(run print-va-translated "frama-c $G64 print/va.c -print")
+grep -qx "EXIT=0" <<<"$out" && ! grep -q "__builtin_va_" <<<"$out" \
+    && pass print-va-translated || fail print-va-translated "$(grep -E "va_|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+# 0019: a body-less builtin whose clauses are generated gets the
+# annot:missing-spec warning (design/compiler-level-trust.md §3.3 rule 5).
+p19_warns() { tr '\n' ' ' <<<"$1" | grep -qE "Neither +code +nor +specification +for +function +$2,"; }
+P19="$G64 -wp -wp-rte -wp-prover qed -wp-par 1"
+out=$(run patch-0019-nospec "frama-c $P19 print/builtin-nospec.c")
+p19_warns "$out" __builtin_memcpy && pass patch-0019-nospec || fail patch-0019-nospec "$(last "$out" 6)"
+for c in if0 defundef emptymacro guard; do
+    out=$(run "patch-0019-$c" "frama-c $P19 print/$c.c")
+    p19_warns "$out" __builtin_exit && pass "patch-0019-$c" || fail "patch-0019-$c" "$(last "$out" 6)"
+done
+for c in written builtin-full elab instance-variadic va; do
+    out=$(run "patch-0019-quiet-$c" "frama-c $P19 print/$c.c")
+    grep -qx "EXIT=0" <<<"$out" && ! grep -q "missing-spec" <<<"$out" \
+        && pass "patch-0019-quiet-$c" || fail "patch-0019-quiet-$c" "$(grep -E -A2 "missing-spec|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+done
+out=$(run patch-0019-instance-used "frama-c $P19 print/instance-variadic.c")
+grep -qx "EXIT=0" <<<"$out" && ! grep -qE "Proved goals: +2 / 2" <<<"$out" \
+    && pass patch-0019-instance-used || fail patch-0019-instance-used "$(grep -E "Proved|rror|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+out=$(run patch-0019-sync "frama-c $P19 print/sync.c")
+p19_warns "$out" __sync_fetch_and_add_int32_t && pass patch-0019-sync || fail patch-0019-sync "$(last "$out" 6)"
+out=$(run print-builtin-no-spec "frama-c $G64 print/declared.c -print")
+grep -qx "EXIT=0" <<<"$out" && grep -qF "/* compiler builtin: " <<<"$out" && ! grep -qF "(0 .. n" <<<"$out" \
+    && pass print-builtin-no-spec || fail print-builtin-no-spec "$(grep -E "builtin|\.\.|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+
 # cabs2cil-c23-auto: C23 auto, return of a void expression, runtime offsetof.
 out=$(run patch-c23-auto 'frama-c -machdep gcc_x86_64 patches/c23a.c -print')
 grep -qx "EXIT=0" <<<"$out" && grep -qE "unsigned long \* *const x" <<<"$out" \
@@ -604,12 +724,14 @@ HOSTILE='FRAMAC_WP_CACHE=offline FRAMAC_DEVONLY_OPTIONS_PRE=-wp-no-rte WHY3CONFI
 # print of Q as a .i is the print of the unit); Frama-C starts under the
 # fixed set of cc-run-options.txt in an empty directory; the banked run of
 # the example of §1.1 (test 18) through verify.sh proves every goal, the
-# gate rebuilds Q and R and passes, and C-V18 prints no line.
+# gate rebuilds Q and R and passes, and C-V18 prints no line (nor C-V14 and
+# C-V15: verify.sh ends its options with -no-asm-contracts and the warning
+# key, design/compiler-level-trust.md §3.1).
 PPQ='q() { local T; T=$(mktemp -d); TMPDIR=$T frama-c -keep-temp-files "$@" > "$T.log" 2>&1; ls "$T"/*.pp; }'
 out=$(run ppov-q-definition "$PPQ"'; Q=$(q -cpp-extra-args=-DTWIN=0 ppov/fill.c) && echo "PP=$(ls "$(dirname "$Q")"/*.pp | wc -l)" && cp "$Q" q.i && frama-c -cpp-extra-args=-DTWIN=0 ppov/fill.c -print -ocode a.c > /dev/null && frama-c q.i -print -ocode b.c > /dev/null && diff <(grep -v -e fill -e "q\.i" a.c) <(grep -v -e fill -e "q\.i" b.c) && echo SAME')
 grep -qx "EXIT=0" <<<"$out" && grep -qx "PP=1" <<<"$out" && grep -qx SAME <<<"$out" \
     && pass ppov-q-definition || fail ppov-q-definition "$(last "$out" 6)"
-out=$(run ppov-run "$PRJ"' && env '"$HOSTILE"' p-acsl/verify.sh fill.c p-acsl/logs/T1.log && cat p-acsl/logs/T1.log && bin/cc-baseline-verify.sh p && { bin/cc-lint.sh --overlay p-acsl | grep "C-V18" || echo NO-C-V18; }')
+out=$(run ppov-run "$PRJ"' && env '"$HOSTILE"' p-acsl/verify.sh fill.c p-acsl/logs/T1.log && cat p-acsl/logs/T1.log && bin/cc-baseline-verify.sh p && { bin/cc-lint.sh --overlay p-acsl | grep -E "^(FAIL|WARN) C-V1[458] " || echo NO-C-V18; }')
 if all_proved "$out" && grep -q '"-wp-cache=none"' <<<"$out" && grep -q "^i-overlay: unit=fill.c .* insertions=2 " <<<"$out" \
     && grep -qE "; [0-9]+ insertions add ACSL only$" <<<"$out" && grep -q "^INFO tools: frama-c=" <<<"$out" && grep -qx NO-C-V18 <<<"$out"; then
     pass "ppov-run: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"

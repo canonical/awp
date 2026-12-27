@@ -30,7 +30,11 @@
 #           load          a path of a `load` line below, whose content has
 #                         its sha256 (written absolute)
 #           warn-key      a comma list of <category>=<status>, the status
-#                         error, err, error-once, err-once or abort
+#                         error, err, error-once, err-once or abort; never
+#                         a -once status for a category that covers
+#                         typing:implicit-function-declaration or
+#                         annot:missing-spec (read as Frama-C reads it),
+#                         whose every warning C-V15 reads
 #           exact:<v>     exactly <v>
 #           any           any value
 # pp      a parsing option of a row of <overlay_dir>/pp-args.tsv; the same

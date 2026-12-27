@@ -418,23 +418,36 @@ also an entry point: `cc-insert.sh check PREFIX <unit> <R>` rebuilds Q and
 checks a given R against it.
 
 **The run.** `cc-insert.sh run PREFIX <unit> --log <log> -- <analysis
-options>` builds the view, Q and R (only the view when the unit has no
-insertion file), checks R, then writes to `<log>`, in this order:
+options>` builds the view, Q and R (the view and Q when the unit has no
+insertion file: Q then for its line markers only), checks R, then writes
+to `<log>`, in this order:
 
-1. one line `cc-unit: unit=<unit> root=<project root> view=<view root> src-sha256=<hex> frama-c=<path>:<hex> gcc=<path>:<hex>`,
+1. one line `cc-unit: unit=<unit> root=<project root> view=<view root> src-sha256=<hex> frama-c=<path>:<hex> gcc=<path>:<hex> fc-patches=<hex>`,
    where `root` is the absolute project root of the run (§3.2, *The
    working directory and the guard*)
-   (the last two: *The cache and the environment*),
+   (`frama-c` and `gcc`: *The cache and the environment*; `fc-patches`
+   the stamp of the installed Frama-C, the first word of
+   `$(frama-c -print-share-path)/awp-patches.sha256`, `-` when there is
+   none, which C-V15 and the gate compare with the project's patch-set
+   digest, `compiler-level-trust.md` §3.3),
    where `src-sha256` is the sha256 of the canonical form (§2) of the
    source the call reads: R, or `<view>/<unit>`. For R it equals
    `r-canon`. Two calls of one function (an ISO run and a wrap run,
    `build-dialect.md`) read the same text when their `src-sha256` are
    equal;
 2. for a unit with an insertion file, one line
-   `i-overlay: unit=<unit> ins-sha256=<hex> insertions=<n> q-canon=<hex> r-canon=<hex> r=<path of R>`,
+   `i-overlay: unit=<unit> ins-sha256=<hex> insertions=<n> q-canon=<hex> r-canon=<hex> ins-c=<hex> reads=<hex> r=<path of R>`,
    where `ins-sha256` is the sha256 of the insertion file, `q-canon` and
-   `r-canon` those of the canonical forms of Q and R;
-3. one line `frama-c-run: <JSON array>`: the argument vector it then
+   `r-canon` those of the canonical forms of Q and R, `ins-c` that of the
+   canonical form of the text run writes to `<log>.ins.c`, `reads` that of
+   the JSON array of the `cc-read:` line;
+3. the `cc-load:` lines, then one line `cc-read: <JSON array>`: the files
+   Q's line markers name and the row's `-include` and `-imacros` files,
+   each resolved while the view exists (every link followed, a file of the
+   view named as the file of source_dir at its path, the files Frama-C
+   writes for the call under the work root left out), sorted
+   (`compiler-level-trust.md` §3.3);
+4. one line `frama-c-run: <JSON array>`: the argument vector it then
    executes, program name first, as one JSON array of strings on one
    line. This is the one record of a Frama-C call in a recipe log, for
    C-V14, C-V15 (`compiler-level-trust.md`), C-V16 (`build-dialect.md`) and
@@ -445,7 +458,12 @@ insertion file), checks R, then writes to `<log>`, in this order:
 
 It then runs exactly that vector, `frama-c <parsing options> <analysis
 options> -print -ocode=<log>.print.c <source>`, and appends Frama-C's
-output to `<log>`. The print is `<log>.print.c` beside the recipe log, the
+output to `<log>`. When Frama-C exits 0 it then appends one line
+`cc-out: print-sha256=<hex>`, the sha256 of `<log>.print.c` (`-` if it
+was not written): the last `cc-out:` line after a record binds the print
+to it, and C-V14 and C-V15 read a print, or skip it as a file of the
+overlay, only when its bytes have that digest
+(`compiler-level-trust.md` §3.3, *The outputs of a run, verified*). The print is `<log>.print.c` beside the recipe log, the
 one name every spec uses (`gate-phi-object-bindings.md`, its `evidence`
 column). It comes from the banked run itself, not from a second run. For
 R, the parsing options are passed again: `-machdep` and `-enums` matter to
@@ -497,7 +515,7 @@ is refused. The list, for Frama-C 34.0 (names checked in
 | `-warn-signed-overflow`, `-warn-unsigned-overflow`, `-warn-left-shift-negative`, `-warn-right-shift-negative`, `-warn-signed-downcast`, `-warn-unsigned-downcast`, `-warn-pointer-downcast`, `-warn-invalid-bool`, `-warn-invalid-pointer`, `-warn-unaligned-pointer` | none | positive forms only: they add or keep guards |
 | `-warn-special-float` | `non-finite` | the strictest value |
 | `-no-warn-signed-overflow` | none | the one negative form allowed, because `build-dialect.md` (C-V16) polices it: only in a licensed wrap log |
-| `-kernel-warn-key`, `-wp-warn-key` | a comma list of `<category>=<status>`, each status `error`, `err`, `error-once`, `err-once` or `abort` | only to make a category stricter. `annot-error=active` and every other weaker status are refused |
+| `-kernel-warn-key`, `-wp-warn-key` | a comma list of `<category>=<status>`, each status `error`, `err`, `error-once`, `err-once` or `abort` | only to make a category stricter. `annot-error=active` and every other weaker status are refused. A `-once` status is refused for a category that covers `typing:implicit-function-declaration` or `annot:missing-spec` (categories read as Frama-C reads them: split at `:`, empty parts and a last `*` dropped), whose every warning C-V15 reads (`compiler-level-trust.md` §3.3) |
 | `-kernel-msg-key`, `-wp-msg-key`, `-verbose`, `-kernel-verbose`, `-wp-verbose` | any | output only |
 | `-asm-contracts`, `-no-asm-contracts` | none | `compiler-level-trust.md` (C-V14) decides which a banked run holds |
 
@@ -819,9 +837,13 @@ Check 2 no longer stops when `patches/` is absent: it then checks
   for each catalogue row `PROVEN` or `CONFORMS` of that unit, every
   `i-overlay:` line of every recipe log of the row (the evidence log and
   its wrap logs, §3.2) has `q-canon`, `r-canon` and `insertions` equal to
-  the rebuilt ones. A difference fails and names the
+  the rebuilt ones, and `ins-c` and `reads` when the line has them (a
+  record written before `ins-c` existed has none; its `<log>.ins.c` is
+  then read as a file of the overlay). A difference fails and names the
   row: the proof read another text than the overlay and the build give
-  today;
+  today. Every `cc-unit:` line of a recipe log of a banked row has the
+  `fc-patches` stamp equal to the project's patch-set digest (that of
+  `bin/framac-identity.sh`), or the gate fails;
 - when it is not available: the gate prints
   `overlay: <n> insertion files NOT REBUILT (no preprocessing context)` and
   exits 1, unless called with `--no-rebuild`, in which case it prints the
@@ -1401,3 +1423,29 @@ per function) and C-V16; `compiler-level-trust.md` §3.1, §3.2;
   read the `asm` statement from the anchor now say `<log>.ins.c`. A
   Frama-C in an opam switch is named by `$FRAMA_C`, pointing to a wrapper
   that sets the switch's environment.
+- **Compiler-level-trust review 1 (2026-12-27).** The allow-list of
+  `-kernel-warn-key` and `-wp-warn-key` refuses a `-once` status for a
+  category that covers `typing:implicit-function-declaration` or
+  `annot:missing-spec`: `error-once` prints the first warning only, and
+  C-V15 reads every one.
+- **Compiler-level-trust review 2 (2026-12-27).** The record binds the
+  outputs of the run: the `i-overlay:` line holds `ins-c`, the digest of
+  the canonical form of `<log>.ins.c`, which `cc-insert.sh digest` prints
+  and the gate compares; after Frama-C exits 0, run appends
+  `cc-out: print-sha256=<hex>`. A rule skips or reads these files as run
+  outputs only when the digests hold.
+- **Compiler-level-trust review 4 (2026-12-27).** Run builds Q for a unit
+  without an insertion file too and writes `cc-read:`, the files Q's line
+  markers name and the force-included files, resolved; the `i-overlay:`
+  line holds its digest `reads`, which `cc-insert.sh digest` prints and
+  the gate compares. The `cc-unit:` line holds `fc-patches`, the stamp of
+  the installed Frama-C, which the gate compares with the project's
+  patch-set digest. A force-included file whose name ends in `.print.c`
+  or `.ins.c` is refused.
+- **Compiler-level-trust review 5 (2026-12-27).** A marker name of Q is
+  read as file-system bytes; run refuses a relative name other than
+  `<built-in>` and `<command-line>`, a name under `/proc`, `/dev` or
+  `/sys`, a name that names no file, and an `#embed` in a file read. The
+  gate fails an `i-overlay:` line without `reads=` in a record with
+  `fc-patches=`, and its INFO line marks a `frama-c` under the project
+  root. Logs banked before review 4 are run again into a new log.

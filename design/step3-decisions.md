@@ -409,7 +409,12 @@ Target; what closes; what stays open; whether it can be undone later.>
 **The `Statement` text and its digest.** The text is the lines after
 `## Statement` up to the line before the next heading of the form above,
 taken raw: `#`, back-quotes and every other character are kept. The marker
-lines of a fenced block are dropped and the lines inside are kept. The
+lines of a fenced block are kept too, with the lines inside: after
+normalisation they are the words `` ```c ``, `` ```acsl `` and `` ``` ``,
+which say which words of the statement are the trusted contract and which
+the statement it is attached to (`compiler-level-trust.md` §3.2; rules C-V14
+and C-V15 read them in the `statement` cell). A sheet that moves a fence, or
+writes `c` for `acsl`, has another digest. The
 **normalised** text replaces every run of white space (space, tab, line
 end) by one space and strips both ends; nothing else changes (unlike
 `norm_statement`, no `_` or `*` is removed and the case is kept, because
@@ -493,7 +498,7 @@ H10.<n> rejected: <ids> stay OPEN (<class> route, §3.1)
 The last line is `proposals: <p> pending, <s> stale, <r> rejected`.
 
 `bin/cc-lint.sh --proposals PREFIX --statement H10.<n>` prints the raw
-`Statement` text (fence markers dropped) of a current row and exits 0; for
+`Statement` text (fence marker lines kept) of a current row and exits 0; for
 any other row it prints nothing and exits 1. It is the one part of a sheet
 that may leave the overlay (§3.8).
 
@@ -910,3 +915,10 @@ Level-1 tests, on the skeleton and on temporary copies (no host variable,
 - **Consistency round 3 (2026-12-26).** Q6: C-V15 fails any generated
   clause; re-kinded allocator clauses fail while the kind is reserved, and
   until a person accepts them once it is opened.
+- **Implementation review of compiler-level-trust (2026-12-27).** The
+  marker lines of a fenced block stay in the `Statement` text, and so in
+  the normalised text, the digest and the `statement` cell; `--statement`
+  prints them. With the markers dropped, two sheets that differ only in
+  where a fence stands, or in `c` against `acsl`, had one digest, and a
+  cell written by step 3 had no block for C-V14 and C-V15 to read. Spec
+  text only; step 3's implementation follows.

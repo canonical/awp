@@ -1,0 +1,2 @@
+[kernel:typing:implicit-function-declaration] patches/p0017msg/undeclared.c:4: Warning: 
+  Calling undeclared function undeclared_fn. Old style K&R code?

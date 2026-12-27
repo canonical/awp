@@ -67,7 +67,7 @@ The same rule compares the profile with the tree and with the computed state, an
 | Key | Fails when |
 |---|---|
 | `overlay_dir` | it is `null` while `PREFIX-acsl/` exists |
-| `tool_identity` | it is `null` while a ledger of the overlay (`catalogue.tsv`, `tcb.tsv`, `verdicts.tsv`) has a row, or a work unit has plane `PROOF` |
+| `tool_identity` | it is `null` while a ledger of the overlay (`catalogue.tsv`, `tcb.tsv`, `verdicts.tsv`) has a row, or a work unit has plane `PROOF`; in a C project with `frama-c-patches/`, a string that does not end with `+awp-patches-` and the first 12 digits of the patch-set digest `bin/framac-identity.sh` computes (or the digest cannot be computed) |
 | `oracles.wp` | it is empty while `verdicts.tsv` has a `VERIFIED` row |
 | `model_language` | it is not `model_language` of `config/auto-wp.json` (both absent: `lean`); or the model directory is not of that language (a Rocq model holds `_RocqProject` and no `lakefile.lean`, `lakefile.toml` or `lean-toolchain`; a Lean model holds no `_RocqProject`) |
 | `model_tool_identity` | for a Rocq model: it is `null` while a work unit has plane `MODEL`; for a Lean model: it is not `null` |

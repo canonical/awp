@@ -117,6 +117,61 @@ under that version.
   `bin/cc-insert.sh` and the gate against Frama-C. They were run against a
   Frama-C 32.1 outside the SDK (eleven pass; the Coq check could not run
   there), not yet on the SDK's 34.0.
+- `--driver cc`, trust in the compiler (`design/compiler-level-trust.md`):
+  Frama-C patch **0017** rewrites an extended `asm` statement whose
+  templates are all empty and whose operands are one `"=r"` output tied to
+  one `"0"` input (or one `"+r"` output, no input) into the assignment
+  (or into nothing), only for the type pairs whose C conversion keeps the
+  bits (two integers of the same kind, two pointers, a pointer and an
+  unsigned integer of a pointer's size), never for `asm goto`, a clobber
+  other than `"cc"`, a written contract, a `volatile` or bit-field operand.
+  Every banked run passes `-no-asm-contracts` and
+  `-kernel-warn-key=typing:implicit-function-declaration=error` after
+  `"$@"` (`frama-c-launch`). Two rules of `bin/cc-lint.sh --overlay`, WARN,
+  FAIL with `--callees`: C-V14 (every record has `-no-asm-contracts`; a
+  statement contract is before an `asm` statement, `assigns` only, and
+  cites a row of the new kind `compiler` whose `c` block is the statement)
+  and C-V15 (the warning key in every record; no `annot:missing-spec`
+  warning for a function of a row's text; no function declared by the
+  overlay; a stub or compiler contract with explicit `assigns`, `exits`
+  and `terminates`). `tcb.tsv` accepts the kind `compiler` (C-V1,
+  `tcb-check.py`); its acceptance by a person (C-V12) belongs to
+  `design/step3-decisions.md`. C-V15 also fails a builtin Frama-C declares
+  itself (no `missing-spec` warning) named in the print of the run
+  (`<log>.print.c`: after macros and token pasting, ghost code included, a
+  generic `__sync_*` call as its typed instance) without a contract citing
+  a `compiler` row, from the new data
+  file `bin/cc-builtins.txt` derived from the 34.0 sources, refuses
+  `FC_BUILTIN` under any underscores, and reads warning keys as Frama-C
+  normalises them; C-V18 refuses a `-once` status for a key that covers
+  `typing:implicit-function-declaration` or `annot:missing-spec`. The run
+  record binds its outputs: `cc-insert.sh run` appends `cc-out:
+  print-sha256=<hex>` and the `i-overlay:` line holds `ins-c`, the digest
+  of `<log>.ins.c` that the gate rebuilds; C-V10, C-V11, C-V14 and C-V15
+  read those files as run outputs, not overlay files, only when C-V18
+  accepts the log and the digests hold (the first `cc-out:` line after a
+  record), and an include whose operand is not a literal is a line. Frama-C
+  patch **0019** prints the `annot:missing-spec` warning for a body-less
+  builtin whose clauses are generated, as for any declaration (stock 34.0
+  prints none); C-V15 fails a builtin of the print that the log says got
+  generated clauses, so a contract the preprocessor removed no longer
+  passes. SDK checks `patch-0019-*` and `print-*`. What a run read is the
+  preprocessor's word: `run` builds Q for every banked run and records the
+  files its line markers name and the force-included files, resolved
+  (`cc-read:`; `reads=` rebuilt by the gate), and C-V14 and C-V15 fail a
+  record that read an output of a run, however the include was spelt; the
+  directive scan is a warning. The record holds the installed Frama-C's
+  patch stamp (`fc-patches=`), which C-V15 and the gate compare with the
+  project's patch-set digest; C-V8 compares the digits of `tool_identity`.
+  Run refuses a marker name that is relative, under `/proc`, `/dev` or
+  `/sys`, or names no file, and an `#embed` in a file read. **Every log
+  banked before this change** has no `cc-read:` line and no stamp: C-V14
+  and C-V15 give it a line and the gate fails it, so run it again into a
+  new log (or remove the old one first); any later change of
+  `frama-c-patches/` makes the gate fail every banked log until it is run
+  again with the rebuilt Frama-C.
+  SDK checks `patch-0017-*` and the message fixtures of
+  `sdks/frama-c-sdk/tests/cases/patches/p0017msg/`.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the
   dqlite bench): a new budget of `N` hours for the **same** campaign on its
   own state. It appends `continue=<epoch>` and a new `deadline=<epoch>` to

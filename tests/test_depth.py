@@ -58,6 +58,22 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+
+_GCC_EMBED = None
+
+
+def gcc_has_embed():
+    """Whether /usr/bin/gcc knows #embed (GCC 15 and later): probed once."""
+    global _GCC_EMBED
+    if _GCC_EMBED is None:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "e.bin").write_bytes(b"x")
+            (Path(d) / "e.c").write_text('static const char e[] = {\n#embed "e.bin"\n};\n')
+            r = subprocess.run(["/usr/bin/gcc", "-E", "-std=c23", "e.c"], cwd=d,
+                               capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+            _GCC_EMBED = r.returncode == 0
+    return _GCC_EMBED
+
 class DepthBase(unittest.TestCase):
     """A temporary directory per test, and the scripts run in the minimal
     environment of tests/hermetic.py."""
@@ -5268,6 +5284,14 @@ class TestCallees(DepthFixture):
     A = "toy-depth-acsl"
     T27 = Path(__file__).resolve().parent / "fixtures/callees-t27"
 
+    def lay(self, *a, **k):
+        # The project's bin/cc-builtins.txt, which C-V15 reads
+        # (design/compiler-level-trust.md §3.3, *Builtins Frama-C knows*).
+        root = super().lay(*a, **k)
+        (root / "bin").mkdir(exist_ok=True)
+        shutil.copy2(Path(__file__).resolve().parent.parent / "templates/c/tools/bin/cc-builtins.txt", root / "bin")
+        return root
+
     def overlay(self, root, *extra, prefix=None):
         p = prefix or self.P
         return self.lint(root, "--overlay", f"{p}-acsl", "--model", f"{p}-formal", *extra)
@@ -5283,8 +5307,10 @@ class TestCallees(DepthFixture):
         # bin/cc-insert.sh run: its `no run record` lines are FAIL with
         # --callees once a profile exists, and TestCcInsert tests them. Only
         # those lines are left out; any other C-V18 line counts.
+        # The same for the `no run record` lines of C-V14 and C-V15
+        # (design/compiler-level-trust.md §3.3), tested in TestCompilerTrust.
         kept = "\n".join(l for l in r.stdout.splitlines()
-                         if not (l.startswith("FAIL C-V18 ") and ": no run record " in l))
+                         if not (re.match(r"FAIL C-V1[458] ", l) and ": no run record " in l))
         return sorted(set(re.findall(r"(?m)^FAIL (C-[A-Z]\d+)", kept)))
 
     def unit(self, root):
@@ -7508,6 +7534,1106 @@ def _flatten(suite):
             yield from _flatten(t)
         else:
             yield t
+
+
+
+class TestCompilerTrust(tt.CcScripts):
+    """design/compiler-level-trust.md §6, tests 10 to 18: C-V14 (`asm`
+    trust is as accepted) and C-V15 (a call with no semantics has a row) on
+    a project of tests/test_templates.py TestCcInsert, whose stand-in
+    frama-c writes the run record, `<log>.ins.c` and the print, so no
+    compiler is needed. The `annot:missing-spec` messages are the fixtures of
+    SDK test 9 (sdks/frama-c-sdk/tests/cases/patches/p0017msg/), so the
+    patterns are tested against the tool's output."""
+
+    project, pin, env, ins, run_unit = (tt.TestCcInsert.project, tt.TestCcInsert.pin, tt.TestCcInsert.env,
+                                       tt.TestCcInsert.ins, tt.TestCcInsert.run_unit)
+    BIN, STANDIN, CAT, VER = tt.TestCcInsert.BIN, tt.TestCcInsert.STANDIN, tt.TestCcInsert.CAT, tt.TestCcInsert.VER
+    patch_set, PATCH_FILES = tt.TestCcInsert.patch_set, tt.TestCcInsert.PATCH_FILES
+    MSG = REPO / "sdks/frama-c-sdk/tests/cases/patches/p0017msg"
+    XCHG = '__asm__ volatile("xchgq %0, %1" : "+r"(o), "+m"(*p) : : "memory");'
+    FLAGS = '__asm__ volatile("pushf; pop %0" : "=r"(__f));'
+    CONTRACT = "\t/*@ // tcb: C1\n\t    assigns o, *p \\from o, *p; */\n"
+    SRC = ("#define rdflags() ({ unsigned long __f; " + FLAGS + " __f; })\n\n"
+           "int f(unsigned long *p, unsigned long v)\n{\n\tunsigned long o = v;\n" + CONTRACT +
+           "\t" + XCHG + "\n\treturn (int)o;\n}\n\n"
+           "unsigned long g(void)\n{\n\tunsigned long r = rdflags();\n\treturn r;\n}\n")
+    INS = ("@@ insert function=g anchor=1/1 macro=rdflags\n" + FLAGS + "\n@@ text\n"
+           "/*@ // tcb: C2\n    assigns __f \\from \\nothing; */\n@@ end\n")
+    GOOD = ("-wp", "-wp-rte", "-no-asm-contracts", "-kernel-warn-key=typing:implicit-function-declaration=error")
+
+    @staticmethod
+    def sheet(c, acsl):
+        return ("The asm statement below, as it occurs in f, has the effect of the contract below and no other. "
+                f"Its clobbers are part of it. ```c {c} ``` ```acsl {acsl} ``` Source: the processor's manual.")
+
+    def tcb(self, root, *rows):
+        base = [("C1", "compiler", self.sheet(self.XCHG, "assigns o, *p \\from o, *p;")),
+                ("C2", "compiler", self.sheet(self.FLAGS, "assigns __f \\from \\nothing;")),
+                ("S1", "stub", "ext_log logs and writes nothing")]
+        have = {r[0]: r for r in base}
+        for r in rows:
+            have[r[0]] = r
+        (root / "p-acsl/tcb.tsv").write_text("id\tkind\tstatement\twhere_used\treducibility\n" + "".join(
+            f"{i}\t{k}\t{s}\t-\t{'HARD' if k == 'stub' else 'IRREDUCIBLE'}\n" for i, k, s in have.values()))
+
+    PRINTS = REPO / "tests/fixtures/cc-insert/prints"
+    NEUTRAL = "/* Generated by Frama-C */\n"
+
+    def lay(self, name, src=None, ins=None, opts=GOOD, tcb_cell="C1 C2 S1", notes="-", prt=None):
+        """A banked project; `prt`, when given, is the print the stand-in
+        frama-c writes (else a copy of the source it runs on)."""
+        root = self.project(name, src=self.SRC if src is None else src, ins=self.INS if ins is None else ins)
+        if prt is not None:
+            (root / "fc/STANDIN_PRINT").write_text(prt)
+        self.tcb(root)
+        (root / "p-acsl/catalogue.tsv").write_text(
+            self.CAT + f"T1\tToy.t\tToy.lean\tthm\tK1\tload.c\tPROVEN\t{tcb_cell}\tCHECKED\tp-acsl/logs/T1.log\n")
+        (root / "p-acsl/verdicts.tsv").write_text(
+            self.VER + f"load.c\tT1\tf\tVERIFIED\t1/1\t{notes}\nload.c\tT1\tg\tVERIFIED\t1/1\t-\n")
+        if opts is not None:
+            r = self.run_unit(root, *opts)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        return root
+
+    def lint(self, root, *extra):
+        r = self.run_script(root / "bin/cc-lint.sh", "--overlay", "p-acsl", *extra, cwd=root, env=self.env(root))
+        self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
+        return r, [l for l in r.stdout.splitlines() if re.match(r"(FAIL|WARN) C-V1[45] ", l)]
+
+    def rules(self, root, *extra):
+        return sorted({l.split()[1] for l in self.lint(root, *extra)[1]})
+
+    def edit_record(self, root, fn, n=1, log="p-acsl/logs/T1.log"):
+        """The argument vector of record n of the log, rewritten by fn."""
+        p = root / log
+        out, k = [], 0
+        for line in p.read_text().split("\n"):
+            if line.startswith("frama-c-run: "):
+                k += 1
+                if k == n:
+                    argv = json.loads(line[len("frama-c-run: "):])
+                    line = "frama-c-run: " + json.dumps(fn(argv))
+            out.append(line)
+        p.write_text("\n".join(out))
+
+    @staticmethod
+    def before_source(*words):
+        return lambda a: a[:-1] + list(words) + a[-1:]
+
+    def message(self, case):
+        return (self.MSG / f"{case}.expected").read_text()
+
+    def append(self, root, text, log="p-acsl/logs/T1.log"):
+        p = root / log
+        p.write_text(p.read_text() + text)
+
+    # --- the fixture
+    def test_fixture_passes(self):
+        """The accepted case: an asm statement of the source and an inserted
+        one, each under its compiler row (read in `<log>.ins.c`): no C-V14 or
+        C-V15 line, and the INFO line counts them."""
+        root = self.lay("ok")
+        r, lines = self.lint(root)
+        self.assertEqual(lines, [], r.stdout)
+        self.assertIn("INFO C-V14 catalogue T1: 2 asm statements, 2 under rows (C1 x1, C2 x1)", r.stdout)
+        insc = (root / "p-acsl/logs/T1.log.ins.c").read_text()
+        self.assertIn("// tcb: C2", insc)
+
+    # --- 10, 10b: the run records
+    def test_10_records(self):
+        root = self.lay("two")
+        self.assertEqual(self.run_unit(root, "-kernel-warn-key=typing:implicit-function-declaration=error",
+                                       "-wp-fct=f").returncode, 0)
+        r, lines = self.lint(root)
+        self.assertEqual(self.rules(root), ["C-V14"], r.stdout)
+        self.assertTrue(any("record 2: no -no-asm-contracts" in l for l in lines), lines)
+        root = self.lay("none", opts=None)
+        (root / "p-acsl/logs/T1.log").write_text("a log written by hand\n")
+        self.assertEqual(self.rules(root), ["C-V14", "C-V15"])
+        root = self.lay("back")
+        self.edit_record(root, self.before_source("-asm-contracts"))
+        self.assertEqual(self.rules(root), ["C-V14"])
+        for then in ("-then", "-then-on=x", "-then-last", "-then-replace"):
+            root = self.lay("then" + then.replace("=", ""))
+            self.edit_record(root, self.before_source(then, "-wp-print"))
+            self.assertEqual(self.rules(root), ["C-V14", "C-V15"], then)
+
+    def test_10b_wrap_logs(self):
+        root = self.lay("wrap", notes="dialect: wrap")
+        wrap = "p-acsl/logs/T1.wrap.f.log"
+        self.assertEqual(self.run_unit(root, *self.GOOD, log=wrap).returncode, 0)
+        self.assertEqual(self.rules(root), [])
+        saved = (root / wrap).read_text()
+        self.edit_record(root, self.before_source("-asm-contracts"), log=wrap)
+        self.assertEqual(self.rules(root), ["C-V14"])
+        (root / wrap).write_text(saved)
+        self.edit_record(root, lambda a: [x for x in a if not x.startswith("-kernel-warn-key")], log=wrap)
+        self.assertEqual(self.rules(root), ["C-V15"])
+        (root / wrap).unlink()
+        r, lines = self.lint(root)
+        self.assertEqual(self.rules(root), ["C-V14", "C-V15"])
+        self.assertTrue(all("the wrap log a row of verdicts.tsv asks for" in l for l in lines), lines)
+
+    # --- 11 to 14, 17, 17b: C-V14 on the text
+    def variant(self, name, old, new, ins=None, tcb=()):
+        src = self.SRC.replace(old, new)
+        self.assertNotEqual(src, self.SRC)
+        root = self.lay(name, src=src, ins=ins)
+        if tcb:
+            self.tcb(root, *tcb)
+        return root
+
+    def test_11_contract_before_asm(self):
+        C = self.CONTRACT
+        cases = [
+            ("nocite", C, "\t/*@ assigns o, *p \\from o, *p; */\n", ["C-V14"]),
+            ("extra", C, C.replace("*p; */", "*p;\n\t    exits \\false; */"), ["C-V14"]),
+            ("ensures", C, C.replace("*p; */", "*p;\n\t    ensures o == v; */"), ["C-V14"]),
+            ("behavior", C, C.replace("assigns", "behavior b: assigns"), ["C-V14"]),
+            ("clobber", '"memory");', '"memory", "cc");', ["C-V14"]),
+            ("comments", C, "\t/*@ assigns o, *p \\from o, *p; // tcb: C1\n\t */\n", []),
+            ("asm-comment", '"+m"(*p) :', '"+m"(*p) /* the old value */ :', []),
+            ("from", C, C.replace(" \\from o, *p", ""), ["C-V14"]),
+        ]
+        for name, old, new, want in cases:
+            with self.subTest(name):
+                root = self.variant("c11-" + name, old, new)
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+                if want:
+                    self.assertTrue(all(l.startswith("WARN ") for l in lines), lines)
+
+    def test_11_fail_with_callees(self):
+        """WARN without --callees (exit 0), FAIL with it (exit 1)."""
+        root = self.variant("c11-callees", self.CONTRACT, "\t/*@ assigns o, *p \\from o, *p; */\n")
+        (root / "p-formal").mkdir()
+        r, lines = self.lint(root, "--model", "p-formal", "--callees")
+        self.assertTrue(lines and all(l.startswith("FAIL C-V14 ") for l in lines), r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^FAIL C-V14 catalogue T1: load\.c:\d+: a statement contract on an asm "
+                                   r"statement cites no row \(of kind compiler\)$")
+
+    def test_12_contract_not_before_asm(self):
+        root = self.variant("c12", "\tunsigned long o = v;\n",
+                            "\tunsigned long o;\n\t/*@ assigns o \\from v; */\n\to = v;\n")
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertRegex(lines[0], r"^WARN C-V14 catalogue T1: load\.c:\d+: a statement contract that is not directly "
+                                   r"before an asm statement: WP 34\.0 skips it$")
+
+    def test_13_memory_clobber(self):
+        c = "\t/*@ // tcb: C1\n\t    assigns o \\from o; */\n"
+        root = self.variant("c13", self.CONTRACT, c, tcb=[("C1", "compiler", self.sheet(self.XCHG, "assigns o \\from o;"))])
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertIn('clobbers "memory" and its contract names no memory location', lines[0])
+        # A global variable is a memory location.
+        root = self.variant("c13-global", "int f(", "unsigned long g_word;\nint f(")
+        src = (root / "src/load.c").read_text().replace(self.CONTRACT, c.replace("assigns o", "assigns o, g_word"))
+        (root / "src/load.c").write_text(src)
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_14_anchor_stops_early(self):
+        """bin/cc-insert.sh refuses such an anchor, so the insertion file is
+        edited after the run (C-V18 then fails its digest too)."""
+        root = self.lay("c14")
+        ins = self.INS.replace(self.FLAGS + "\n@@ text", self.FLAGS[:-1] + "\n@@ text")
+        (root / "p-acsl/insertions/load.c.ins").write_text(ins)
+        r, lines = self.lint(root)
+        anchor = [l for l in lines if "the anchor of an inserted" in l]
+        self.assertEqual(len(anchor), 1, r.stdout)
+        self.assertRegex(anchor[0], r"^WARN C-V14 catalogue T1: insertions/load\.c\.ins:1: the anchor of an inserted "
+                                    r"contract does not hold the whole asm statement")
+        # C-V18 refuses the record, so neither output of the run is read.
+        self.assertEqual(len(lines), 3, r.stdout)
+        self.assertTrue(any("no log of the row has a verified <log>.ins.c" in l for l in lines), lines)
+        self.assertTrue(any("no verified print of the run" in l for l in lines), lines)
+
+    def test_17_rows_and_blocks(self):
+        two = self.sheet(self.XCHG, "assigns o, *p \\from o, *p;") + " ```acsl assigns o; ```"
+        none = self.sheet(self.XCHG, "x").replace("```acsl x ```", "")
+        for name, stmt in (("two-acsl", two), ("no-acsl", none)):
+            with self.subTest(name):
+                root = self.lay("c17-" + name)
+                self.tcb(root, ("C1", "compiler", stmt))
+                r, lines = self.lint(root)
+                self.assertEqual(len(lines), 1, r.stdout)
+                self.assertRegex(lines[0], r"^WARN C-V14 tcb C1: its statement holds [02] acsl blocks, not one$")
+        # A statement contract before an asm statement that cites a stub row.
+        root = self.variant("c17-stub", "tcb: C1", "tcb: S1")
+        r, lines = self.lint(root)
+        self.assertTrue(any("cites S1, which is of kind stub, not of kind compiler" in l for l in lines), lines)
+        self.assertEqual(self.rules(root), ["C-V14"])
+        # Two consecutive spaces in the template, in the source and in the c block.
+        x2 = self.XCHG.replace("%0, %1", "%0,  %1")
+        root = self.variant("c17-spaces", self.XCHG, x2, tcb=[("C1", "compiler", self.sheet(x2, "assigns o, *p \\from o, *p;"))])
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_17b_insertion_text(self):
+        pip = self.FLAGS.replace("pushf; pop", "pushf; pip")
+        root = self.lay("c17b", src=self.SRC.replace(self.FLAGS, pip), ins=self.INS.replace(self.FLAGS, pip))
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertRegex(lines[0], r"^WARN C-V14 catalogue T1: p-acsl/logs/T1\.log\.ins\.c \(g\):\d+: the asm "
+                                   r"statement the annotation is attached to is not the c block of C2")
+        # The same text written into <log>.ins.c by hand: not the output the
+        # record binds, so it is not read as the text of R.
+        root = self.lay("c17b-hand")
+        p = root / "p-acsl/logs/T1.log.ins.c"
+        p.write_text(p.read_text().replace("pushf; pop", "pushf; pip"))
+        r, lines = self.lint(root)
+        self.assertTrue(any("no log of the row has a verified <log>.ins.c" in l for l in lines), r.stdout)
+        # A value fact right after the statement, under its own row.
+        fact = ("@@ insert function=g anchor=1/1 macro=rdflags at=after\n" + self.FLAGS + "\n@@ text\n"
+                "/*@ // tcb: C3\n    admit __f == 0; */\n@@ end\n")
+        for name, c, want in (("same", self.FLAGS, []), ("other", self.XCHG, ["C-V14"])):
+            with self.subTest(name):
+                root = self.lay("c17b-" + name, ins=self.INS + fact, tcb_cell="C1 C2 C3 S1")
+                self.tcb(root, ("C3", "compiler", self.sheet(c, "admit __f == 0;")))
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+
+    # --- 15, 16, 16b, 16c: C-V15
+    def call(self, fn):
+        return self.SRC.replace("\treturn (int)o;\n", f"\t(void){fn}(0);\n\treturn (int)o;\n")
+
+    def test_9_fixtures_exist(self):
+        """The message fixtures of SDK test 9, recorded from 34.0."""
+        for case in ("nospec", "noassigns", "assigns_only", "long_name", "full", "noreturn_full",
+                     "undeclared_error", "undeclared_warning"):
+            self.assertTrue((self.MSG / f"{case}.expected").is_file(), case)
+        self.assertEqual(self.message("full"), "")
+        self.assertEqual(self.message("noreturn_full"), "")
+        self.assertIn("\n ", self.message("long_name").rstrip("\n"))
+
+    def test_15_missing_spec(self):
+        for case, fn in (("nospec", "ext_nospec"), ("noassigns", "ext_noassigns"),
+                         ("assigns_only", "ext_assigns_only"),
+                         ("long_name", "ext_a_function_name_long_enough_that_the_message_of_frama_c_wraps_over_lines")):
+            with self.subTest(case):
+                msg = self.message(case)
+                self.assertIn("[kernel:annot:missing-spec]", msg)
+                root = self.lay("c15-" + case, src=self.call(fn))
+                self.append(root, msg)
+                r, lines = self.lint(root)
+                self.assertEqual(len(lines), 1, r.stdout)
+                self.assertRegex(lines[0], r"^WARN C-V15 catalogue T1: p-acsl/logs/T1\.log:\d+: Frama-C generated "
+                                           rf"\S.* for {fn}, which the text of the row names")
+                root = self.lay("c15-none-" + case)
+                self.append(root, msg)
+                self.assertEqual(self.lint(root)[1], [], case)
+        for case in ("full", "noreturn_full"):
+            root = self.lay("c15-" + case, src=self.call("ext_" + case))
+            self.append(root, self.message(case))
+            self.assertEqual(self.lint(root)[1], [], case)
+        # The backstop: an implicit declaration in the log.
+        for case in ("undeclared_error", "undeclared_warning"):
+            root = self.lay("c15-" + case)
+            self.append(root, self.message(case))
+            self.assertEqual(self.rules(root), ["C-V15"], case)
+
+    def test_16_warning_key(self):
+        K = "-kernel-warn-key=typing:implicit-function-declaration=error"
+        cases = [
+            ("without", lambda a: [x for x in a if x != K], ["C-V15"]),
+            # C-V18 refuses these records (a key made less strict), so the
+            # outputs of the run are not read either: C-V14 has its line.
+            ("typing", self.before_source("-kernel-warn-key=typing=active"), ["C-V14", "C-V15"]),
+            ("star", self.before_source("-kernel-warn-key=*=feedback"), ["C-V14", "C-V15"]),
+            ("other", self.before_source("-kernel-warn-key=annot:missing-spec=error"), []),
+            ("items", lambda a: [x if x != K else "-kernel-warn-key=annot:missing-spec=error,"
+                                 "typing:implicit-function-declaration=error" for x in a], []),
+            ("items-back", lambda a: [x if x != K else "-kernel-warn-key=typing:implicit-function-declaration=error,"
+                                      "typing=active" for x in a], ["C-V14", "C-V15"]),
+        ]
+        for name, fn, want in cases:
+            with self.subTest(name):
+                root = self.lay("c16-" + name)
+                self.edit_record(root, fn)
+                self.assertEqual(self.rules(root), want)
+
+    def test_16b_stub_contracts(self):
+        decl = "extern void ext_log(int);\n\n"
+        for name, contract, want in (
+                ("two", "/*@ // tcb: S1\n    assigns \\nothing;\n    exits \\false; */\n", ["C-V15"]),
+                ("three", "/*@ // tcb: S1\n    terminates \\true;\n    exits \\false;\n    assigns \\nothing; */\n", []),
+                ("behavior", "/*@ // tcb: S1\n    terminates \\true;\n    assigns \\nothing;\n"
+                             "    behavior b: exits \\false; */\n", ["C-V15"])):
+            with self.subTest(name):
+                root = self.lay("c16b-" + name, src=contract + decl + self.SRC)
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+                if want:
+                    self.assertRegex(lines[0], r"^WARN C-V15 load\.c:1: a function contract that cites a stub or "
+                                               r"compiler row and has no explicit (terminates|exits)")
+
+    def test_16c_declarations(self):
+        root = self.lay("c16c-header")
+        (root / "p-acsl/compat.h").write_text("/* invented */\nint __builtin_foo(int);\n")
+        r, lines = self.lint(root)
+        self.assertEqual(lines, ["WARN C-V15 compat.h: declares the function __builtin_foo, which no file of "
+                                 "source_dir declares or defines: a prototype the overlay invents gives a callee a "
+                                 "type the build never checked"], r.stdout)
+        # The same declaration in the sources: no line.
+        root = self.lay("c16c-src", src="int __builtin_foo(int);\n" + self.SRC, prt=self.NEUTRAL)
+        (root / "p-acsl/compat.h").write_text("int __builtin_foo(int);\n")
+        self.assertEqual(self.lint(root)[1], [])
+        # A builtin's contract that cites a stub row.
+        three = "/*@ // tcb: S1\n    terminates \\true;\n    exits \\false;\n    assigns \\result \\from x; */\n"
+        root = self.lay("c16c-stub", src=three + "int __builtin_bar(int x);\n" + self.SRC, prt=self.NEUTRAL)
+        r, lines = self.lint(root)
+        self.assertEqual(lines, ["WARN C-V15 load.c:1: the contract of __builtin_bar cites S1, which is of kind "
+                                 "stub, not of kind compiler"], r.stdout)
+
+    # --- review 1 of the implementation
+    def test_r1_run_outputs_only(self):
+        """Only verified outputs of a banked run are not read as files of
+        the overlay: an overlay file `compat.ins.c` is read even when a file
+        `compat` lies beside it."""
+        root = self.lay("r1-outputs")
+        (root / "p-acsl/compat.ins.c").write_text("int __builtin_foo(int);\n")
+        (root / "p-acsl/compat").write_text("")
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertIn("compat.ins.c: declares the function __builtin_foo", lines[0])
+        # The outputs beside the banked log are not read: the fixture passes.
+        self.assertTrue((root / "p-acsl/logs/T1.log.ins.c").is_file())
+        self.assertEqual(self.lint(self.lay("r1-outputs-ok"))[1], [])
+
+    def test_r1_cited_prose_row(self):
+        """Rule 7: a function contract that cites a compiler row whose
+        statement has no acsl block fails, even with no fenced block."""
+        three = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
+                 "    assigns \\result \\from x; */\n")
+        root = self.lay("r1-prose", src="int __builtin_bar(int x);\n" + three + "int __builtin_bar(int x);\n" + self.SRC)
+        self.tcb(root, ("C3", "compiler", "GCC computes the result of __builtin_bar from x and writes nothing."))
+        r, lines = self.lint(root)
+        self.assertEqual(lines, ["WARN C-V14 tcb C3: its statement holds 0 acsl blocks, not one"], r.stdout)
+        # A prose compiler row that nothing cites is a build-dialect row: no line.
+        root = self.lay("r1-prose-uncited")
+        self.tcb(root, ("C3", "compiler", "The build passes -fno-strict-aliasing."))
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_r1_builtins(self):
+        """C-V15 rule 5, read in the print: a builtin Frama-C declares
+        itself (bin/cc-builtins.txt) needs a function contract citing a
+        compiler row in the unit or a header it includes; an elaborated one
+        does not; FC_BUILTIN fails."""
+        call = "\t(void)__builtin_memcpy(p, p, 1);\n\treturn (int)o;\n"
+        src = self.SRC.replace("\treturn (int)o;\n", call)
+        root = self.lay("r1-memcpy", src=src)
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertRegex(lines[0], r"^WARN C-V15 catalogue T1: p-acsl/logs/T1\.log\.print\.c:\d+: the print names "
+                                   r"__builtin_memcpy, a builtin Frama-C 34\.0 declares itself, and no file read "
+                                   r"declares it under a function contract that cites a compiler row")
+        decl = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
+                "    assigns ((char *)d)[0 .. n - 1] \\from ((char *)s)[0 .. n - 1]; */\n"
+                "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n")
+        C3 = ("C3", "compiler", "GCC's memcpy. ```acsl terminates \\true; ``` Source: the GCC manual.")
+        root = self.lay("r1-memcpy-row", src="void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n"
+                        + decl + src)
+        self.tcb(root, C3)
+        self.assertEqual(self.lint(root)[1], [])
+        # The declaration in a header nothing includes: the run says the
+        # clauses were generated (patch 0019), which fails.
+        root = self.lay("r1-memcpy-unused", src="void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n"
+                        + src)
+        (root / "p-acsl/unused.h").write_text(decl)
+        self.tcb(root, C3)
+        self.assertEqual(self.lint(root)[1], [])
+        self.append(root, (self.PRINTS / "0019-nospec.log").read_text())
+        self.assertTrue(any(re.search(r"generated exits, assigns, terminates for (__builtin_memcpy|it)", l)
+                            and "__builtin_memcpy" in l for l in self.lint(root)[1]), self.lint(root)[0].stdout)
+        # Included by the unit (the overlay's copy of it): it counts.
+        root = self.lay("r1-memcpy-inc", src='#include "used.h"\n'
+                        "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n" + src)
+        (root / "p-acsl/used.h").write_text(decl)
+        self.tcb(root, C3)
+        self.assertEqual(self.lint(root)[1], [])
+        root = self.lay("r1-expect", src=self.SRC.replace("\treturn (int)o;\n",
+                                                          "\tif (__builtin_expect(o, 0))\n\t\to = 1;\n\treturn (int)o;\n"))
+        self.assertEqual(self.lint(root)[1], [])
+        for spelling in ("FC_BUILTIN", "__FC_BUILTIN__", "__FC_BUILTIN", "FC_BUILTIN__"):
+            with self.subTest(spelling):
+                root = self.lay("r1-fcb" + spelling, src=self.SRC.replace("int f(", f"__attribute__(({spelling})) int f("),
+                                prt=self.NEUTRAL)
+                self.assertTrue(any(f"load.c:3: the attribute {spelling} (FC_BUILTIN)" in l
+                                    for l in self.lint(root)[1]), spelling)
+
+    def test_r1_warn_key_forms(self):
+        K = "-kernel-warn-key=typing:implicit-function-declaration=error"
+        for name, items, want in (
+                # C-V18 refuses the first four records: C-V14 has its line.
+                ("double-colon", "typing::implicit-function-declaration=inactive", ["C-V14", "C-V15"]),
+                ("star", "typing:implicit-function-declaration:*=inactive", ["C-V14", "C-V15"]),
+                ("missing-once", "annot:missing-spec=error-once", ["C-V14", "C-V15"]),
+                ("missing-inactive", "annot:missing-spec=inactive", ["C-V14", "C-V15"]),
+                ("annot-error", "annot=error", [])):
+            with self.subTest(name):
+                root = self.lay("r1-key-" + name)
+                self.edit_record(root, self.before_source(f"-kernel-warn-key={items}"))
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), want, r.stdout)
+        # C-V18 refuses a -once status for a category the rules read.
+        root = self.lay("r1-key-c18")
+        self.edit_record(root, lambda a: [x if x != K else K.replace("=error", "=error-once") for x in a])
+        r, _ = self.lint(root)
+        self.assertRegex(r.stdout, r"(?m)^(WARN|FAIL) C-V18 .*a -once status for a category that covers")
+
+    def test_r1_memory_floor(self):
+        """A prototype's parameter and a typedef name are not globals."""
+        c = "\t/*@ // tcb: C1\n\t    assigns o \\from o; */\n"
+        for name, extra in (("param", "int other(int o, int q);\n"), ("typedef", "typedef int o;\n"),
+                            ("typedef-struct", "typedef struct { int a; } o;\n"), ("tag", "struct o;\n"),
+                            ("k-and-r", "int h(a) int a; { return a; }\ntypedef int o;\n")):
+            with self.subTest(name):
+                root = self.variant("r1-mem-" + name, self.CONTRACT, c,
+                                    tcb=[("C1", "compiler", self.sheet(self.XCHG, "assigns o \\from o;"))])
+                src = (root / "src/load.c").read_text()
+                (root / "src/load.c").write_text(extra + src)
+                r, lines = self.lint(root)
+                self.assertTrue(any('clobbers "memory"' in l for l in lines), r.stdout)
+        # Review 4: a word after a parameter list that is an attribute macro
+        # ends with the declaration's `;`: what follows is read as usual, a
+        # typedef name not a global, a variable a global.
+        for name, extra, line in (
+                ("nothrow-typedef", "void h(void) NOTHROW;\ntypedef struct { int a; } o;\n", True),
+                ("nothrow-global", "void h(void) NOTHROW;\nunsigned long o;\n", False),
+                ("k-and-r-two", "int h(a, b) int a; char b; { return a; }\nunsigned long o;\n", False)):
+            with self.subTest(name):
+                root = self.variant("r4-mem-" + name, self.CONTRACT, c,
+                                    tcb=[("C1", "compiler", self.sheet(self.XCHG, "assigns o \\from o;"))])
+                src = (root / "src/load.c").read_text()
+                (root / "src/load.c").write_text(extra + src)
+                r, lines = self.lint(root)
+                self.assertEqual(any('clobbers "memory"' in l for l in lines), line, r.stdout)
+
+    # --- review 2 of the implementation
+    def test_r2_fake_outputs(self):
+        """A name decides no skip: a `<log>.ins.c` or `<log>.print.c` is not
+        read as a file of the overlay only when the record of a banked row,
+        accepted by C-V18, binds its bytes."""
+        foo = "int __builtin_foo(int);\n"
+        # An OPEN row whose evidence holds a "record".
+        root = self.lay("r2-open")
+        (root / "p-acsl/compat").write_text("frama-c-run: junk\n")
+        (root / "p-acsl/compat.ins.c").write_text(foo)
+        with open(root / "p-acsl/catalogue.tsv", "a") as f:
+            f.write("T2\tToy.u\tToy.lean\tthm\tK1\t-\tOPEN\t-\tCHECKED\tp-acsl/compat\n")
+        r, lines = self.lint(root)
+        self.assertTrue(any("compat.ins.c: declares the function __builtin_foo" in l for l in lines), r.stdout)
+        # The banked row of a unit with no insertion file: run writes no
+        # <log>.ins.c, so a hand-written one is a file of the overlay.
+        root = self.lay("r2-noins", ins=False)
+        (root / "p-acsl/logs/T1.log.ins.c").write_text(foo)
+        r, lines = self.lint(root)
+        self.assertTrue(any("T1.log.ins.c: declares the function __builtin_foo" in l for l in lines), r.stdout)
+        # A print written by hand: read as a file of the overlay, and rule 5
+        # has no print to read.
+        root = self.lay("r2-print")
+        (root / "p-acsl/logs/T1.log.print.c").write_text(foo)
+        r, lines = self.lint(root)
+        self.assertTrue(any("T1.log.print.c: declares the function __builtin_foo" in l for l in lines), r.stdout)
+        self.assertTrue(any("p-acsl/logs/T1.log: no verified print of the run (p-acsl/logs/T1.log.print.c is not "
+                            "the print the cc-out: line of its last record binds)" in l for l in lines), r.stdout)
+        # A record with no cc-out: line (an older run): no print either.
+        root = self.lay("r2-noout")
+        log = root / "p-acsl/logs/T1.log"
+        log.write_text(re.sub(r"(?m)^cc-out: .*\n", "", log.read_text()))
+        r, lines = self.lint(root)
+        self.assertTrue(any("its last record has no cc-out: line" in l for l in lines), r.stdout)
+
+    def test_r2_reach(self):
+        """Nothing reaches a verified output: an include, a pp-args.tsv row
+        or a link that names one is a line of both rules."""
+        root = self.lay("r2-include")
+        (root / "p-acsl/compat.h").write_text('#include "logs/T1.log.print.c"\n')
+        r, lines = self.lint(root)
+        # The directive scan is an early warning (WARN, under C-V14): what
+        # the preprocessor read is the record's (test_r4_q_markers).
+        self.assertEqual([l.split()[:2] for l in lines if "preprocessor line names" in l], [["WARN", "C-V14"]],
+                         r.stdout)
+        root = self.lay("r2-link")
+        os.symlink("logs/T1.log.print.c", root / "p-acsl/x.h")
+        self.assertTrue(any("x.h: a link to an output of a run" in l for l in self.lint(root)[1]))
+        root = self.lay("r2-pp")
+        pp = root / "p-acsl/pp-args.tsv"
+        pp.write_text(pp.read_text() + "# -include p-acsl/logs/T1.log.ins.c\n")
+        self.assertTrue(any("pp-args.tsv:3: the row names a file" in l for l in self.lint(root)[1]))
+
+    def r2_print(self, name, case, src=None, tcb=()):
+        """A banked project whose run printed the recorded print of `case`
+        (tests/fixtures/cc-insert/prints: Frama-C 34.0 with the patch set,
+        -machdep=gcc_x86_64 (atomic-sized: x86_64), -wp -wp-rte -wp-prover
+        none -print, on `<case>.c`)."""
+        root = self.lay(name, src=self.SRC if src is None else src,
+                        prt=(self.PRINTS / f"{case}.print.c").read_text())
+        if tcb:
+            self.tcb(root, *tcb)
+        r, lines = self.lint(root)
+        return r, lines
+
+    def test_r2_print_names(self):
+        """Rule 5 reads the names Frama-C elaborated, not the source: a
+        generic __sync_* call renamed to its typed instance, a function
+        pointer, a `calls` clause and ghost code, token pasting."""
+        r, lines = self.r2_print("r2-sync", "sync-generic")
+        self.assertTrue(any("the print calls __sync_fetch_and_add_int32_t, the typed instance" in l for l in lines),
+                        r.stdout)
+        self.assertTrue(any("the print declares __sync_fetch_and_add, a generic builtin" in l for l in lines),
+                        r.stdout)
+        for case in ("pointer-ghost-calls", "paste"):
+            with self.subTest(case):
+                r, lines = self.r2_print("r2-" + case, case)
+                self.assertEqual([l for l in lines if "the print names __builtin_memcpy" in l][:1] != [], True,
+                                 r.stdout)
+        # The va_* builtins are translated away: nothing to read.
+        r, lines = self.r2_print("r2-va", "variadic")
+        self.assertEqual(lines, [], r.stdout)
+        # A declaration that cites a compiler row, in the unit: no line.
+        decl = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
+                "    assigns ((char *)d)[0 .. n - 1] \\from ((char *)s)[0 .. n - 1]; */\n"
+                "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n")
+        r, lines = self.r2_print("r2-declared", "memcpy-declared",
+                                 src="void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n" + decl
+                                 + self.SRC,
+                                 tcb=[("C3", "compiler", "GCC's memcpy. ```acsl terminates \\true; ``` Source: GCC.")])
+        self.assertEqual(lines, [], r.stdout)
+
+    def test_r2_print_fc_builtin(self):
+        """FC_BUILTIN under any underscores is printed as __FC_BUILTIN__."""
+        r, lines = self.r2_print("r2-fcb", "fc-builtin")
+        hits = [l for l in lines if "the attribute __FC_BUILTIN__ (FC_BUILTIN)" in l]
+        self.assertEqual(len(hits), 3, r.stdout)
+        self.assertTrue(all("T1.log.print.c:" in l for l in hits), hits)
+
+    def test_r2_atomic_sized(self):
+        """Rule 2 under a machdep that is not a GCC one: the warning names
+        the sized instance (__atomic_fetch_add_4) of a generic call the
+        text of the row holds."""
+        src = self.SRC.replace("\treturn (int)o;\n", "\t(void)__atomic_fetch_add(p, 1, 0);\n\treturn (int)o;\n")
+        root = self.lay("r2-atomic", src=src, prt=self.NEUTRAL)
+        self.append(root, (self.PRINTS / "atomic-sized.log").read_text())
+        r, lines = self.lint(root)
+        self.assertTrue(any("Frama-C generated exits, terminates for __atomic_fetch_add_4" in l for l in lines),
+                        r.stdout)
+
+    # --- review 3 of the implementation
+    def test_r3_contract_from_the_run(self):
+        """Rule 5 takes the evidence from the run: a declaration under a
+        compiler contract that the preprocessor removes (#if 0, a #define of
+        the name, an empty macro, an include guard) leaves the clauses
+        generated, and patch 0019 makes Frama-C say so (the recorded
+        warning, `0019-defundef.log`)."""
+        C4 = ("C4", "compiler", "GCC's exit. ```acsl assigns \\nothing; exits \\false; terminates \\true; ``` "
+                                "Source: the GCC manual.")
+        contract = "/*@ // tcb: C4\n    assigns \\nothing;\n    exits \\false;\n    terminates \\true; */\n"
+        decl = "void __builtin_exit(int);\n"
+        prt = (self.PRINTS / "0019-defundef.print.c").read_text()
+        warning = (self.PRINTS / "0019-defundef.log").read_text()
+        forms = {
+            "if0": "#if 0\n" + contract + decl + "#endif\n",
+            "defundef": "#define __builtin_exit zz\n" + contract + decl + "#undef __builtin_exit\n",
+            "emptymacro": "#define HIDE(x)\nHIDE(" + contract.replace("\n", " ") + decl.strip() + ")\n",
+            "guard": '#define H_H\n#include "used.h"\n',
+        }
+        for name, head in forms.items():
+            with self.subTest(name):
+                root = self.lay("r3-" + name, src=decl + head + self.SRC, prt=prt)
+                if name == "guard":
+                    (root / "p-acsl/used.h").write_text("#ifndef H_H\n#define H_H\n" + contract + decl + "#endif\n")
+                self.tcb(root, C4)
+                self.append(root, warning)
+                r, lines = self.lint(root)
+                # Rule 2 when the text of the row names it, else rule 5.
+                self.assertTrue(any("__builtin_exit" in l and "p-acsl/logs/T1.log:" in l and "generated" in l
+                                    for l in lines), r.stdout)
+        # The contract that reaches Frama-C: no warning in the log, no line.
+        root = self.lay("r3-written", src=decl + contract + decl + self.SRC, prt=prt)
+        self.tcb(root, C4)
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_r3_pasted_name_generated(self):
+        """A name the text never spells (token pasting): the warning is
+        attributed through the print."""
+        src = "#define J(a, b) a##b\n" + self.SRC.replace("\treturn (int)o;\n",
+                                                          "\t(void)J(__built, in_memcpy)(p, p, 1);\n\treturn (int)o;\n")
+        decl = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
+                "    assigns ((char *)d)[0 .. n - 1] \\from ((char *)s)[0 .. n - 1]; */\n"
+                "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n")
+        root = self.lay("r3-paste", src=src, prt=(self.PRINTS / "paste.print.c").read_text())
+        (root / "p-acsl/unused.h").write_text(decl)
+        self.tcb(root, ("C3", "compiler", "GCC's memcpy. ```acsl terminates \\true; ``` Source: the GCC manual."))
+        self.append(root, (self.PRINTS / "0019-nospec.log").read_text())
+        r, lines = self.lint(root)
+        self.assertTrue(any("the print names __builtin_memcpy, a builtin, and p-acsl/logs/T1.log:" in l
+                            and "generated exits, assigns, terminates for it (patch 0019)" in l for l in lines),
+                        r.stdout)
+
+    def test_r3_reach_spliced_or_computed(self):
+        """A line splice inside the name, and an include whose operand the
+        preprocessor builds: both rules have a line."""
+        for name, text, want in (
+                ("splice", '#include "logs/T1.log.pri\\\nnt.c"\n', [("WARN", "C-V14")]),
+                ("computed", "#define S_(x) #x\n#define S(x) S_(x)\n#define P logs/T1.log.print\n#include S(P.c)\n",
+                 [("WARN", "C-V14"), ("WARN", "C-V15")]),
+                ("next", "#include_next NEXT\n", [("WARN", "C-V14"), ("WARN", "C-V15")]),
+                ("embed", "#embed DATA\n", [("WARN", "C-V14"), ("WARN", "C-V15")])):
+            with self.subTest(name):
+                root = self.lay("r3-" + name)
+                (root / "p-acsl/compat.h").write_text(text)
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({tuple(l.split()[:2]) for l in lines if "compat.h:" in l}), want, r.stdout)
+        # A literal include is read as usual: no line.
+        root = self.lay("r3-literal")
+        (root / "p-acsl/compat.h").write_text('#include <stddef.h>\n#include "x.h" /* a comment */\n')
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_r3_first_cc_out(self):
+        """The first cc-out: line after a record binds the print: one
+        appended later changes nothing."""
+        root = self.lay("r3-append")
+        pr = root / "p-acsl/logs/T1.log.print.c"
+        pr.write_text("/* nothing */\n")
+        self.append(root, "cc-out: print-sha256=" + hashlib.sha256(pr.read_bytes()).hexdigest() + "\n")
+        r, lines = self.lint(root)
+        self.assertTrue(any("is not the print the cc-out: line of its last record binds" in l for l in lines),
+                        r.stdout)
+
+    # --- review 4: what the preprocessor read, which Frama-C ran, K&R
+    R4_SPELLINGS = (
+        ("digraph", '%:include "T0.log.print.c"\n'),
+        ("digraph-computed", "#define S_(x) #x\n#define S(x) S_(x)\n#define P T0.log.print\n%:include S(P.c)\n"),
+        ("trigraph", '??=include "T0.log.print.c"\n'),
+        ("form-feed", '\f#include "T0.log.print.c"\n'),
+        ("vertical-tab", "#define S_(x) #x\n#define S(x) S_(x)\n#define P T0.log.print\n#\vinclude S(P.c)\n"),
+        ("comment", "#define S_(x) #x\n#define S(x) S_(x)\n#define P T0.log.print\n/* c\n */ #include S(P.c)\n"),
+        ("vt-space", '\v #include "T0.log.print.c"\n'),
+    )
+
+    def gcc_project(self, name, args, header=None, unit_include='#include "r4.h"\n'):
+        """A project whose stand-in frama-c preprocesses with gcc -E (its
+        line markers name every file gcc read), with the print of a first
+        run in p-acsl/logs/T0.log.print.c; then the source includes
+        `header` (src/r4.h) and the banked run T1 is made."""
+        if not os.path.isfile("/usr/bin/gcc"):
+            self.skipTest("no /usr/bin/gcc: the line markers of a real preprocessor are needed")
+        root = self.lay(name, opts=None, ins=False)
+        (root / "fc/STANDIN_GCC").write_text("")
+        (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{json.dumps(args)}\n")
+        r = self.run_unit(root, *self.GOOD, log="p-acsl/logs/T0.log")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if header is not None:
+            (root / "src/r4.h").write_text(header)
+        (root / "src/load.c").write_text(unit_include + self.SRC)
+        r = self.run_unit(root, *self.GOOD)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return root
+
+    def read_lines(self, root, *extra):
+        r, lines = self.lint(root, *extra)
+        return r, [l for l in lines if "the preprocessor read" in l]
+
+    def test_r4_q_markers(self):
+        """The rule of review 4: the files Q's line markers name (cc-read:)
+        are no output of a run, however the include was spelt; each
+        spelling of the review reaches the print through a pristine source,
+        which the directive scan does not read."""
+        logs = '["-machdep=gcc_x86_64", "-cpp-extra-args=-I${ROOT}/p-acsl/logs"]'
+        for name, header in self.R4_SPELLINGS:
+            with self.subTest(name):
+                args = json.loads(logs)
+                if name == "trigraph":
+                    args[1] += ",-std=c99"
+                root = self.gcc_project("r4-" + name, args, header)
+                read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                                       if l.startswith("cc-read: "))[9:])
+                # Frama-C preprocesses with `gcc -E -C` (configurator.ml):
+                # under -C a comment that spans lines does not start a
+                # directive on its last line, so that spelling reads
+                # nothing; every other one reads the print.
+                hit = str(root.resolve() / "p-acsl/logs/T0.log.print.c") in read
+                self.assertEqual(hit, name != "comment", read)
+                r, lines = self.read_lines(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"] if hit else [], r.stdout)
+                self.assertTrue(all("T0.log.print.c" in l for l in lines), lines)
+        # The same project without the include: no line.
+        root = self.gcc_project("r4-none", json.loads(logs), None, unit_include="")
+        self.assertEqual(self.read_lines(root)[1], [])
+
+    def test_r4_links(self):
+        """A link of source_dir, and a link inside an include directory
+        outside it, reach the print: the record names the real file."""
+        for name, where, args in (
+                ("src-link", "src/p.h", ["-machdep=gcc_x86_64"]),
+                ("incdir-link", "inc/p.h", ["-machdep=gcc_x86_64", "-cpp-extra-args=-I${ROOT}/inc"])):
+            with self.subTest(name):
+                if not os.path.isfile("/usr/bin/gcc"):
+                    self.skipTest("no /usr/bin/gcc")
+                root = self.lay("r4-" + name, opts=None, ins=False)
+                (root / "fc/STANDIN_GCC").write_text("")
+                (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{json.dumps(args)}\n")
+                self.assertEqual(self.run_unit(root, *self.GOOD, log="p-acsl/logs/T0.log").returncode, 0)
+                (root / where).parent.mkdir(exist_ok=True)
+                os.symlink(root.resolve() / "p-acsl/logs/T0.log.print.c", root / where)
+                (root / "src/load.c").write_text('#include "p.h"\n' + self.SRC)
+                r = self.run_unit(root, *self.GOOD)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                                       if l.startswith("cc-read: "))[9:])
+                self.assertIn(str(root.resolve() / "p-acsl/logs/T0.log.print.c"), read)
+                r, lines = self.read_lines(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"], r.stdout)
+
+    def test_r4_forced_real_path(self):
+        """-include and -imacros: the value as the run resolves it (${SRC}
+        source_dir, ${ROOT} the project root, every link followed); run
+        refuses an output, so the row and the record are edited after it."""
+        root = self.lay("r4-forced")
+        os.symlink(root.resolve() / "p-acsl/logs/T1.log.print.c", root / "p-acsl/neutral.h")
+        os.symlink(root.resolve() / "p-acsl/logs/T1.log.print.c", root / "src/neutral.h")
+        pp = root / "p-acsl/pp-args.tsv"
+        saved = pp.read_text()
+        for cell in ('-cpp-extra-args=-include,${ROOT}/p-acsl/neutral.h',
+                     '-cpp-extra-args=-imacros,${SRC}/neutral.h'):
+            with self.subTest(cell):
+                pp.write_text(f'unit\targs\nload.c\t["-machdep=gcc_x86_64", "{cell}"]\n')
+                r = self.run_unit(root, *self.GOOD, log="p-acsl/logs/T9.log")
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("is an output of a run", r.stderr)
+                r, lines = self.lint(root)
+                self.assertTrue(any("pp-args.tsv:2: the row names a file" in l for l in lines), r.stdout)
+        pp.write_text(saved)
+        # The record names the view's path, gone after the run: it is read
+        # as the file of source_dir there.
+        root = self.lay("r4-forced-record")
+        os.symlink(root.resolve() / "p-acsl/logs/T1.log.print.c", root / "src/neutral.h")
+        view = re.search(r"view=(\S+)", (root / "p-acsl/logs/T1.log").read_text()).group(1)
+        self.edit_record(root, self.before_source(f"-cpp-extra-args=-include,{view}/neutral.h"))
+        r, lines = self.lint(root)
+        self.assertTrue(any("names an output of a run" in l for l in lines), r.stdout)
+
+    def test_r4_imacros_markers(self):
+        """gcc names an -imacros file and the files it includes in its line
+        markers (their tokens are dropped): the record holds them."""
+        if not os.path.isfile("/usr/bin/gcc"):
+            self.skipTest("no /usr/bin/gcc")
+        root = self.lay("r4-imacros", opts=None, ins=False)
+        (root / "fc/STANDIN_GCC").write_text("")
+        (root / "p-acsl/m.h").write_text('#include "logs/T0.log.print.c"\n#define M 1\n')
+        (root / "p-acsl/pp-args.tsv").write_text(
+            'unit\targs\nload.c\t["-machdep=gcc_x86_64", "-cpp-extra-args=-imacros,${ROOT}/p-acsl/m.h"]\n')
+        (root / "p-acsl/logs/T0.log.print.c").write_text("/* placeholder */\n")
+        self.assertEqual(self.run_unit(root, *self.GOOD).returncode, 0)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str(root.resolve() / "p-acsl/m.h"), read)
+        self.assertIn(str(root.resolve() / "p-acsl/logs/T0.log.print.c"), read)
+        r, lines = self.read_lines(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"], r.stdout)
+
+    def test_r4_no_cc_read(self):
+        root = self.lay("r4-nocr")
+        p = root / "p-acsl/logs/T1.log"
+        p.write_text("\n".join(l for l in p.read_text().split("\n") if not l.startswith("cc-read: ")))
+        r, lines = self.lint(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines if "no cc-read: line" in l}), ["C-V14", "C-V15"],
+                         r.stdout)
+
+    def test_r4_computed_include_outside_the_overlay(self):
+        """A computed include in a patched source is a warning (the record
+        names what it read); in a file of the overlay, a line."""
+        root = self.lay("r4-patched")
+        (root / "p-acsl/patches").mkdir()
+        (root / "p-acsl/patches/extra.patch").write_text(
+            "--- /dev/null\n+++ b/extra.h\n@@ -0,0 +1,2 @@\n+#define N <stddef.h>\n+#include N\n")
+        r, lines = self.lint(root)
+        got = [l for l in lines if "extra.h:" in l and "whose operand is not a literal" in l]
+        self.assertEqual([l.split()[:2] for l in got], [["WARN", "C-V14"]], r.stdout)
+        (root / "p-acsl/compat.h").write_text("#define N <stddef.h>\n#include N\n")
+        r, lines = self.lint(root, "--model", "p-formal", "--callees")
+        got = [l for l in lines if "compat.h:" in l]
+        self.assertEqual(sorted({tuple(l.split()[:2]) for l in got}), [("FAIL", "C-V14"), ("FAIL", "C-V15")],
+                         r.stdout)
+
+    def test_r4_patch_stamp(self):
+        """Rule 5 reads the warning of patch 0019 only from a Frama-C of the
+        project's patch set: the record's fc-patches stamp is the digest
+        bin/framac-identity.sh computes; C-V8 compares tool_identity; the
+        gate compares the stamp."""
+        for stamp, want in (("none", "no recorded patch set"), ("other", "the patch set ffffffffffff"),
+                            ("right", None)):
+            with self.subTest(stamp):
+                root = self.lay("r4-stamp-" + stamp, opts=None)
+                digest = self.patch_set(root, stamp)
+                self.assertEqual(self.run_unit(root, *self.GOOD).returncode, 0)
+                r, lines = self.lint(root)
+                got = [l for l in lines if "the record's Frama-C was built from" in l]
+                if want is None:
+                    self.assertEqual(got, [], r.stdout)
+                else:
+                    self.assertEqual([l.split()[1] for l in got], ["C-V15"], r.stdout)
+                    self.assertIn(want, got[0])
+                    self.assertIn(f"not the project's {digest[:12]}", got[0])
+                g = self.run_script(root / "bin/cc-baseline-verify.sh", "p", cwd=root, env=self.env(root))
+                if want is None:
+                    self.assertNotIn("a record's Frama-C was built from", g.stderr)
+                else:
+                    self.assertEqual(g.returncode, 1)
+                    self.assertIn("a record's Frama-C was built from", g.stderr)
+        # C-V8: the digits of tool_identity are the project's patch set.
+        toe = root / "p-cc7/toe.json"
+        data = json.loads(toe.read_text())
+        for ident, bad in (("34.0 (Selenium)+awp-patches-" + digest[:12], False),
+                           ("34.0 (Selenium)+awp-patches-0123456789ab", True)):
+            data["tool_identity"] = ident
+            toe.write_text(json.dumps(data))
+            r = self.lint(root)[0]
+            self.assertEqual("does not end with +awp-patches-" in r.stdout, bad, r.stdout)
+            if bad:
+                self.assertRegex(r.stdout, r"(?m)^FAIL C-V8 toe\.json: tool_identity .* does not end with "
+                                           r"\+awp-patches-" + digest[:12])
+
+    # --- review 5: the names of Q's markers, read fail-closed
+    def r5_run(self, name, inc, mk=None, extra=lambda root: ()):
+        """A project preprocessed by gcc -E -C -I. (as Frama-C does), with
+        the print of a first run in p-acsl/logs/T0.log.print.c; the unit
+        then starts with `inc(root, print)` and the run T1 is made.
+        Returns (root, the result of the run)."""
+        if not os.path.isfile("/usr/bin/gcc"):
+            self.skipTest("no /usr/bin/gcc: the line markers of a real preprocessor are needed")
+        root = self.lay(name, opts=None, ins=False)
+        (root / "fc/STANDIN_GCC").write_text("")
+        self.assertEqual(self.run_unit(root, *self.GOOD, log="p-acsl/logs/T0.log").returncode, 0)
+        pr = str(root.resolve() / "p-acsl/logs/T0.log.print.c")
+        if mk:
+            mk(root, pr)
+        (root / "src/load.c").write_text(inc(root, pr) + self.SRC)
+        r = self.ins(root, "run", "p", "load.c", "--log", "p-acsl/logs/T1.log", *extra(root), "--", *self.GOOD)
+        return root, r
+
+    def test_r5_marker_names_refused(self):
+        """A marker name that is relative (an include through -I. that `..`
+        leaves), under /proc or /dev, or that does not resolve to a file:
+        run refuses, and writes no record."""
+        cases = (
+            ("dash-i", lambda root, pr: "#include <" + "../" * 40 + pr[1:] + ">\n", "not an absolute path", ()),
+            ("proc-cwd", lambda root, pr: '#include "/proc/self/cwd/' + "../" * 40 + pr[1:] + '"\n',
+             "under /proc, /dev or /sys", ()),
+            ("proc-root", lambda root, pr: '#include "/proc/self/root' + pr + '"\n', "under /proc, /dev or /sys",
+             ()),
+            ("proc-cwd-work", lambda root, pr: '#include "/proc/self/cwd/../../../p-acsl/logs/T0.log.print.c"\n',
+             "under /proc, /dev or /sys", lambda root: ("--work", str(root / "w"))),
+            ("forged", lambda root, pr: '# 1 "/nonexistent-dir/x.h"\n', "does not resolve to a file here", ()),
+            ("link-to-proc", lambda root, pr: f'#include "{root.resolve()}/pl/root{pr}"\n',
+             "under /proc, /dev or /sys", ()),
+            # Review 6: links whose end point realpath puts elsewhere.
+            ("link-to-cwd", lambda root, pr: f'#include "{root.resolve()}/cw/' + "../" * 40 + pr[1:] + '"\n',
+             "under /proc, /dev or /sys", ()),
+            ("link-to-dev-fd", lambda root, pr: f'#include "{root.resolve()}/fdl/../../..{pr}"\n',
+             "under /proc, /dev or /sys", ()),
+            ("link-cwd-work", lambda root, pr: (
+                f'#include "{root.resolve()}/lnk/../../../{os.path.join(*root.resolve().parts[-3:])}/src/ok.h"\n'),
+             "under /proc, /dev or /sys", lambda root: ("--work", str(root / "w"))),
+        )
+        links = {"link-to-proc": ("pl", "/proc/self"), "link-to-cwd": ("cw", "/proc/self/cwd"),
+                 "link-to-dev-fd": ("fdl", "/dev/fd"), "link-cwd-work": ("lnk", "/proc/self/cwd")}
+
+        def plant(root, pr, name):
+            ln, target = links[name]
+            os.symlink(target, root / ln)
+            if name == "link-cwd-work":
+                # The name exists on both sides: from GCC's working directory
+                # (under --work) it reaches a link to the print, from run's
+                # (the root) a harmless file.
+                (root / "src/ok.h").write_text("/* harmless */\n")
+                d = root / os.path.join(*root.resolve().parts[-3:]) / "src"
+                d.mkdir(parents=True)
+                os.symlink(pr, d / "ok.h")
+        for name, inc, why, extra in cases:
+            with self.subTest(name):
+                mk = (lambda root, pr, n=name: plant(root, pr, n)) if name in links else None
+                root, r = self.r5_run("r5-" + name, inc, mk=mk, **({"extra": extra} if extra else {}))
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(why, r.stderr)
+                self.assertFalse((root / "p-acsl/logs/T1.log").exists())
+
+    def test_r5_non_ascii_name(self):
+        """A name with a byte above 127 is decoded as the file system's
+        bytes: the link is followed to the print."""
+        def mk(root, pr):
+            (root / "inc").mkdir()
+            os.symlink(pr, root / "inc/\u00e9.h")
+        root, r = self.r5_run("r5-nonascii", lambda root, pr: f'#include "{root.resolve()}/inc/\u00e9.h"\n', mk=mk)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str(root.resolve() / "p-acsl/logs/T0.log.print.c"), read)
+        r, lines = self.read_lines(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"], r.stdout)
+
+    def assert_embed_refused(self, r):
+        """run refuses the #embed. A GCC before 15 knows no #embed: its
+        preprocessor fails on the directive first, which refuses the run
+        as well (no record), so only the exit status is checked there."""
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        if gcc_has_embed():
+            self.assertIn("holds an #embed", r.stderr)
+        else:
+            self.assertIn("the preprocessor failed", r.stderr)
+
+    def test_r5_embed_refused(self):
+        """GCC writes no line marker for the file an #embed opens: run
+        refuses an #embed in any file the preprocessor read, a digraph or a
+        comment between `#` and the name included."""
+        for name, text in (("plain", '#embed "{pr}"'), ("digraph", '%:embed "{pr}"'),
+                           ("comment", '# /* x */ embed "{pr}"'),
+                           # Review 6: the translation phases.
+                           ("string", 'x\n}};\nstatic const char *s1 = "/*";\nstatic const char em2[] = {{\n'
+                                      '#embed "{pr}"\n}};\nstatic const char *s2 = "*/";\nstatic int z[] = {{0'),
+                           ("splice-blank", '#em\\ \nbed "{pr}"'),
+                           ("crlf", '#em\\\r\nbed "{pr}"\r'),
+                           ("lone-cr", '\r#embed "{pr}"')):
+            with self.subTest(name):
+                root, r = self.r5_run("r5-embed-" + name, lambda root, pr, t=text: (
+                    "static const char em[] = {\n" + t.format(pr=pr) + "\n};\n"))
+                self.assert_embed_refused(r)
+
+    def test_r7_embed_dialect_and_header_names(self):
+        """The #embed scan reads trigraphs as the run's dialect does
+        (Frama-C passes -std=c11 unless the row says otherwise; GCC keeps
+        the last -std), and no comment opens inside a header name."""
+        tri = 'static const char em[] = {{\n// c ??/\n#embed "{pr}"\n}};\n'
+        # -std=c11 (Frama-C's default): `??/` splices the directive into the
+        # comment, GCC embeds nothing, and run goes on.
+        root, r = self.r5_run("r7-tri-c11", lambda root, pr: tri.format(pr=pr))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # -std=gnu11 in the row: trigraphs are off, the #embed is live.
+        def gnu(root, pr):
+            (root / "p-acsl/pp-args.tsv").write_text(
+                'unit\targs\nload.c\t["-machdep=gcc_x86_64", "-cpp-extra-args=-std=gnu11"]\n')
+        root, r = self.r5_run("r7-tri-gnu", lambda root, pr: tri.format(pr=pr), mk=gnu)
+        self.assert_embed_refused(r)
+        # A header name holding `/*`, a `*/` in a later string.
+        def star(root, pr):
+            (root / "inc/a").mkdir(parents=True)
+            (root / "inc/a/*.h").write_text("/* empty */\n")
+        root, r = self.r5_run("r7-hname", lambda root, pr: (
+            f'#include <{root.resolve()}/inc/a/*.h>\nstatic const char em[] = {{\n#embed "{pr}"\n}};\n'
+            'static const char *s2 = "*/";\n'), mk=star)
+        self.assert_embed_refused(r)
+        # A character constant the dialect reads either way.
+        root, r = self.r5_run("r7-trichar", lambda root, pr: (
+            "static int q = '??/''; /* x\n*/ static const char em[] = {\n" f'#embed "{pr}"\n' "};\n"))
+        self.assert_embed_refused(r)
+
+    def q_walk(self):
+        """q_walk of the shipped bin/cc-insert.sh."""
+        text = (REPO / "templates/c/tools/bin/cc-insert.sh").read_text()
+        g = {"re": re, "os": os}
+        exec(text[text.index("Q_PSEUDO = ("):text.index("def q_marker_name(")] +
+             text[text.index("def q_under("):text.index("def q_reads(")], g)
+        return g["q_walk"]
+
+    def test_r7_link_limit_and_loop(self):
+        """At most 40 links in a name, as the kernel: 40 pass, 41 and a loop
+        are refused; a run through 40 chained links reads the file."""
+        walk = self.q_walk()
+        d = self.tmp / "r7-links"
+        d.mkdir()
+        (d / "h.h").write_text("/* h */\n")
+        prev = "h.h"
+        for k in range(41, 0, -1):
+            os.symlink(prev, d / f"l{k}")
+            prev = f"l{k}"
+        self.assertEqual(walk(str(d / "l2")), str((d / "h.h").resolve()))  # 40 links
+        self.assertIsNone(walk(str(d / "l1")))  # 41 links
+        os.symlink("loop-b", d / "loop-a")
+        os.symlink("loop-a", d / "loop-b")
+        self.assertIsNone(walk(str(d / "loop-a")))
+        root, r = self.r5_run("r7-forty", lambda root, pr: f'#include "{d.resolve()}/l2"\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str((d / "h.h").resolve()), read)
+
+    def test_r6_dev_shm(self):
+        """/dev/shm is a plain tmpfs: a header there, included by its
+        absolute name, is read as any file."""
+        if not (os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK)):
+            self.skipTest("no writable /dev/shm")
+        d = Path(tempfile.mkdtemp(prefix="cc-test-", dir="/dev/shm"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "h.h").write_text("/* a header */\n")
+        root, r = self.r5_run("r6-shm", lambda root, pr: f'#include "{d}/h.h"\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str(d / "h.h"), read)
+
+    def test_r5_cc_read_bound(self):
+        """The cc-read: line is bound to the reads= digest of its i-overlay:
+        line (lint); the gate fails an i-overlay: line without reads= in a
+        record that has the stamp."""
+        root = self.lay("r5-bound")
+        p = root / "p-acsl/logs/T1.log"
+        text = p.read_text()
+        self.assertEqual(self.lint(root)[1], [])
+        p.write_text(re.sub(r"(?m)^cc-read: .*$", 'cc-read: ["/nowhere/x.h"]', text))
+        r, lines = self.lint(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines if "is not the list the run wrote" in l}),
+                         ["C-V14", "C-V15"], r.stdout)
+        p.write_text(re.sub(r" reads=[0-9a-f]+", "", text))
+        g = self.run_script(root / "bin/cc-baseline-verify.sh", "p", cwd=root, env=self.env(root))
+        self.assertEqual(g.returncode, 1)
+        self.assertIn("an i-overlay: line with no reads=", g.stderr)
+
+    def test_r5_patch_0019_in_the_set(self):
+        """Rule 5: the project's patch set holds a 0019-*.patch."""
+        root = self.lay("r5-no0019", opts=None)
+        self.patch_set(root, "right", drop=("0019-populate-spec-warn-builtins.patch",))
+        self.assertEqual(self.run_unit(root, *self.GOOD).returncode, 0)
+        r, lines = self.lint(root)
+        self.assertEqual([l.split()[1] for l in lines if "holds no 0019-*.patch" in l], ["C-V15"], r.stdout)
+        self.assertFalse(any("the record's Frama-C was built from" in l for l in lines), r.stdout)
+
+    def test_r1_stub_from(self):
+        """Rule 4: an assigns of a stub contract has its \\from."""
+        decl = "extern int *ext_get(int);\n\n"
+        c = "/*@ // tcb: S1\n    terminates \\true;\n    exits \\false;\n    assigns \\result; */\n"
+        root = self.lay("r1-from", src=c + decl + self.SRC)
+        r, lines = self.lint(root)
+        self.assertEqual(len(lines), 1, r.stdout)
+        self.assertIn("has an assigns with no \\from", lines[0])
+
+    def test_r1_no_source_dir(self):
+        root = self.lay("r1-nosd")
+        (root / "p-acsl/compat.h").write_text("int __builtin_foo(int);\n")
+        toe = root / "p-cc7/toe.json"
+        t = json.loads(toe.read_text())
+        t.pop("source_dir", None)
+        toe.write_text(json.dumps(t))
+        r, lines = self.lint(root)
+        self.assertTrue(any("toe.json names no source_dir" in l for l in lines), r.stdout)
+
+    def test_r1_info_after_else(self):
+        src = self.SRC.replace(self.CONTRACT + "\t" + self.XCHG + "\n", "\tif (v)\n\t\to = 0;\n\telse\n"
+                               + self.CONTRACT.replace("\t", "\t\t") + "\t\t" + self.XCHG + "\n")
+        root = self.lay("r1-else", src=src)
+        r, lines = self.lint(root)
+        self.assertEqual(lines, [], r.stdout)
+        self.assertIn("INFO C-V14 catalogue T1: 2 asm statements, 2 under rows (C1 x1, C2 x1)", r.stdout)
+
+    # --- 18
+    def test_18_no_new_fail(self):
+        """A row with no record and no asm: WARN lines only, no FAIL of
+        C-V14 or C-V15 without --callees."""
+        root = self.lay("c18", src=tt.TestCcInsert.LOAD, ins=False, opts=None)
+        (root / "p-acsl/logs/T1.log").write_text("[wp] Proved goals: 1 / 1\n")
+        r, lines = self.lint(root)
+        self.assertTrue(lines and all(l.startswith("WARN ") for l in lines), r.stdout)
+        self.assertNotRegex(r.stdout, r"(?m)^FAIL C-V1[45] ")
 
 
 if __name__ == "__main__":
