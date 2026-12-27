@@ -5150,7 +5150,7 @@ class TestEnforcement(DepthFixture):
         for extra in ((), ("--frame",)):
             r = self.overlay(root, *extra)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) ")
+            self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) (?!C-V19 no configuration register$)")
 
     def test_frame_canaries(self):
         for name, edit, why in self.frame_canaries():
@@ -5406,7 +5406,7 @@ class TestCallees(DepthFixture):
             with self.subTest(extra=extra):
                 r = self.overlay(root, *extra)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-                self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) ")
+                self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) (?!C-V19 no configuration register$)")
         for bad in (("--callees", "--callees"), ("--other",)):
             self.assertEqual(self.overlay(root, *bad).returncode, 2, bad)
 
@@ -5609,7 +5609,7 @@ class TestCallees(DepthFixture):
         self.cat_row(root, "T6", "\tCONFORMS\t-\t", "\tCONFORMS\tT8\t")
         r = self.overlay(root, "--callees")
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) ")
+        self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) (?!C-V19 no configuration register$)")
         self.assertIn("INFO C-V11 catalogue T6: proved under T8 (TOOL-LIMIT, the contract row of toy_log)",
                       r.stdout.splitlines())
 

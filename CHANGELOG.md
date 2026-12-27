@@ -56,6 +56,37 @@ under that version.
   reproducer, the negatives and the campaign form, the run on stock 34.0
   and the comparison on the corpus are still to do.
 
+- Configuration requirements (`design/configuration-requirements.md`): who
+  may say that a runtime value is out of scope. The register of
+  configuration objects `PREFIX-acsl/configuration.tsv` (written in the
+  Phase-0 audit; `build` or `runtime`, the operator's `set_by` name, the
+  `where` line, the `evaluated` cell, `all` by default). Rule C-V19 of
+  `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` (FAIL): the
+  register's own checks; every clause that restricts a runtime object
+  (`requires`, `invariant`, `global`, `type`, `axiom`, `lemma`, `admit`, and
+  any clause of an assumed contract, which names every runtime object of
+  its function), through `predicate`, `logic` and macro texts, cites a row
+  of kind `configuration` of that object's `evaluated` cell, named in the
+  `tcb` cell of the banked rows whose text holds it and covering them; an
+  `assumes` on a switch needs `complete behaviors` and prints `INFO C-V19
+  … behaviours on <object>`; no `-main` and no `-D` of a runtime object. A
+  campaign without a register gets `WARN C-V19 no configuration register`,
+  a FAIL once a configuration row or proposal exists. The kind
+  `configuration` of `tcb.tsv` (C-V1, `tcb-check.py`), and the part of
+  rule C-V12 of `design/step3-decisions.md` that it needs: in depth format
+  1 and legacy a current `H10.<n>` of class `configuration` whose sheet's
+  `Statement` is the row's statement; in depth format 2 only the form `I<k>
+  (A<n>): the operator keeps …` of an assumption of the approved intent.
+  C-C17 reads the `H10.<n>` rows of class `configuration` (the outcomes
+  `accepted`, `rejected property-stands`, `rejected intent-corrected`;
+  `accepted` refused in depth format 2, Q7 decided; an `L#` row on a gap
+  that names an undecided `H10.<n>` fails). New rule C-C24 (phase E):
+  `PREFIX-cc7/environment-requirements.tsv` is what the ledgers give, and
+  the ST states each line under `Security objectives for the operational
+  environment` by its id and its `set_by` name. Gate Φ gains five checks and
+  `phi-canary.py` ten seed classes with two controls. The skeleton gains
+  `proposals/` (a pending configuration proposal). K5 is split into
+  build-time and runtime.
 - `bin/found-issues-lint.sh FILE [--since <rev>]` (common, so Rust
   projects get it too; register key `templates/c/commands/cc.md
   found-issues-format` of the dqlite bench), the lint of

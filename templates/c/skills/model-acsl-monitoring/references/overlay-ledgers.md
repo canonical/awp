@@ -841,7 +841,7 @@ object	time	set_by	default	where	evaluated
 | `time` | `build` (the compilation fixes it: a `-D`, a symbol of the build's configuration, an enumerator, a `const` object with an initialiser) or `runtime` (otherwise, even when read once at start) |
 | `set_by` | how the operator sets it, by the name the operator sees |
 | `default` | the value of the shipped configuration, or `-` |
-| `where` | `<file>:<line>` of the definition relative to `DIR/` (for an accessor, its definition or its declaration); `pp-args.tsv:<line>` (or, before `cc-insert.sh run`, `verify.sh:<line>`) of the overlay for an object only a `-D` defines |
+| `where` | `<file>:<line>` of the definition relative to `DIR/` (for an accessor, its definition or its declaration); `pp-args.tsv:<line>` (or, before `bin/cc-insert.sh run`, `verify.sh:<line>`) of the overlay for an object only a `-D` defines |
 | `evaluated` | `runtime`: `all`, or the ids of the configuration rows that restrict it, one space between; `build`: `-` |
 
 Every value of a runtime object is evaluated until a person says otherwise
@@ -911,7 +911,7 @@ Every value of a runtime object is evaluated until a person says otherwise
   runtime object (its identifier, member or accessor name) in `pp-args.tsv`,
   `verify.sh` or `oracles.wp`. All three are read in every campaign (the
   stricter reading of the specification, which reads `verify.sh` and
-  `oracles.wp` before `cc-insert.sh run` only).
+  `oracles.wp` before `bin/cc-insert.sh run` only).
 
 What C-V19 reads is what C-V10 reads (*Callees*), the overlay's `probes/`
 and `decisions/` left out. **What it does not see**, and Gate Φ checks: an

@@ -61,6 +61,8 @@ goals than goals, **and** lists the expected goal as unproved.
 | `neg-overflow` | `cases/neg/overflow.c`: unbounded `a + b`; `rte_signed_overflow` unproved |
 | `neg-not-separated` | `cases/neg/not_separated.c`: no `\separated(p, q)`; `ensures q_unchanged` unproved |
 | `neg-not-complete`, `neg-not-disjoint` | `cases/neg/behaviors.c`: behaviors missing `x == 0`, and overlapping at `x == 5` |
+| `config-one-restricted`, `neg-config-one-honest` | `cases/config/one.c` (`design/configuration-requirements.md`, test 18): with `requires allow_reopen == 0` (`-DRESTRICT`) every goal is proved, without it `ensures never_reopened` is unproved: WP alone cannot tell a restricted contract from an honest one (rule C-V19 and Gate Φ do) |
+| `config-two`, `config-two-smoke-dead-lax`, `config-two-smoke-honest` | `cases/config/two.c`: the two-behaviour form is proved; under the restricting `requires`, `-wp-smoke-tests` reports behaviour `lax` doomed; without it, no doomed goal |
 | `macsl-list-contexts` | `frama-c -load-module "$FRAMA_C_SDK_MACSL" -macsl-list-contexts` |
 | `macsl-instrumented` | `-macsl-print` on `cases/macsl.c` shows a `no_tamper: meta:` assertion at every write site (the non-vacuity gate of the `frama-c-monitoring` skill) |
 | `macsl-prove` | `cases/macsl.c`: the `\writing` meta-property "nobody but `set_secret` writes `secret_reg`" proved by WP, run as the skill runs it (`-no-autoload-plugins -load-module … -load-plugin wp -macsl -wp`) |
