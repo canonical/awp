@@ -285,6 +285,25 @@ under that version.
 
 ### Changed
 
+- `/time-loop XXX N` typed by a person after the deadline (C and Rust
+  templates) continues the same campaign with a new budget of `N` hours,
+  from its last checkpoint, instead of only writing the report and stopping:
+  it runs the `continue` of `bin/time-loop-watchdog.py` (the mechanism of
+  `--continue`) with the token `after-<D>`, `<D>` the passed deadline, so a
+  retried re-run gives one budget per deadline. Before the deadline a re-run
+  still keeps it; `--continue[=<token>]` still gives a budget at any time,
+  and `--fresh` still starts a new campaign. Every prompt the loop arms for
+  itself (`ScheduleWakeup`, the idle cron, the Antigravity schedules, the
+  OpenCode watchdog) now carries `--wake`, a time-loop-level flag that no
+  person types and that is not forwarded to `/rmf` or `/cc`: a wake never
+  gives a budget, and one past the deadline writes the report if it is
+  missing, removes the heartbeat and stops. At the deadline the loop removes
+  every heartbeat it armed (`CronDelete` of the idle cron, which the C skill
+  did not do: a leftover idle heartbeat kept re-invoking a long campaign
+  after its deadline). Under `cc`, the quarter-budget trigger of stage 2 is
+  measured on the current budget (from the last `continue=` line) and fires
+  once per budget. Acceptance check C4.6b now restarts with `--wake`.
+
 - `design/intent-approval-gate.md` (a design note, nothing implemented;
   R-006 and R-007 of the dqlite bench): how `bin/cc-lint.sh --barrier`
   could tell a `human:` row that a person wrote from one an agent wrote

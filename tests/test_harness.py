@@ -392,6 +392,30 @@ class WatchdogContinue(unittest.TestCase):
             self.assertEqual(m.state_deadline(str(st), 1), T + 11600)
             self.assertEqual(m.continue_budget(str(st), 1, "a b", now=T)[0], 2)       # not a token
 
+    def test_rerun_after_the_deadline_gives_one_budget_per_deadline(self):
+        """A person's `/time-loop XXX N` typed after the deadline `D` runs
+        `continue STATE N --token after-<D>` (time-loop SKILL.md §0): one new
+        budget, nothing redone; the same re-run typed again (or retried) under
+        that budget appends nothing; after the new deadline passes, the next
+        re-run names the new deadline and gives one more budget."""
+        m = self.module()
+        T = 1_800_000_000
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "time-loop.state"
+            log = f"start={T - 20000}\ndeadline={T - 1000}\nwake={T - 19999}\ncycle 1: x\n"
+            st.write_text(log)
+            d1 = m.state_deadline(str(st), None)
+            self.assertEqual(d1, T - 1000)
+            self.assertEqual(m.continue_budget(str(st), 96, f"after-{d1}", now=T), (0, f"deadline={T + 96 * 3600}"))
+            self.assertTrue(st.read_text().startswith(log), "a line of the campaign was rewritten")
+            self.assertTrue(m.continue_budget(str(st), 96, f"after-{d1}", now=T + 60)[1].startswith("continue: no-op"))
+            d2 = m.state_deadline(str(st), None)
+            self.assertEqual(d2, T + 96 * 3600)
+            self.assertEqual(m.continue_budget(str(st), 1, f"after-{d2}", now=d2 + 10), (0, f"deadline={d2 + 10 + 3600}"))
+            text = st.read_text()
+            self.assertEqual(text.count("continue="), 2)
+            self.assertEqual(text.count("start="), 1)
+
     def test_two_leftover_prompts_do_not_alternate(self):
         """Review round 4: a cron prompt with `first` and a ScheduleWakeup
         prompt with `b` firing in turn: each token gives one budget, once, not

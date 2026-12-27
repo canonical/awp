@@ -5,15 +5,18 @@ must be started, checked, stopped or diagnosed.
 Section numbers refer to `../SKILL.md`. The text below was moved verbatim from SKILL.md, "Primitives on each harness".
 
 - **OpenCode:** there is no in-session wakeup, but the loop is resumable from `time-loop.state` (§0 —
-  a fresh `/time-loop XXX N` reuses the stored start and deadline), so the heartbeat is an EXTERNAL
+  a fresh `/time-loop XXX N` reuses the stored start and deadline, and typed by a person after the
+  deadline gives the same campaign a new budget), so the heartbeat is an EXTERNAL
   watchdog the skill owns in tests and manual sessions alike, armed once at activation and
   re-armed if absent. It re-invokes the campaign headlessly when the state file has gone quiet.
   Disable the shared service so wakes inherit the launcher's provider key:
   ```bash
   opencode service set disabled true
   python3 bin/time-loop-watchdog.py start XXX-analysis-acsl/time-loop.state DEADLINE_EPOCH \
-      "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-analysis-acsl/time-loop.state"
+      "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-analysis-acsl/time-loop.state (a heartbeat wake: --wake)"
   ```
+  Its prompt is a wake (`--wake`, SKILL.md §0): it never gives a budget. The worker ends at the last
+  `deadline=` line of the state file, and `start` refuses a passed deadline.
   Each wake is a fresh `opencode run` session that re-enters this skill, reconciles from the last
   checkpoint and drives ONE cycle (arm-last is then implicit: the watchdog IS the armed wake). At the
   terminus or the deadline create `.time-loop-watchdog.stop`. To interrupt externally, run
@@ -49,14 +52,16 @@ Section numbers refer to `../SKILL.md`. The text below was moved verbatim from S
   start the campaign. No in-session wakeup or watchdog is verified (the unattended mode is gated on
   the spike in `design/choose-harness.md` of the generator repository), so chain cycles within the
   turn for as long as the session runs. At the end of every cycle, checkpoint and commit so that
-  the human can resume with the same `/time-loop XXX N`, which reuses the stored deadline. Do not
+  the human can resume with the same `/time-loop XXX N`, which reuses the stored deadline (typed after
+  it, it gives the same campaign a new budget; every invocation here is a person's). Do not
   assume Claude primitives exist. Delegation is unverified: **run the verifier inline**, a known
   weakening of the delegation barrier. Keep the study code-blind: if no fresh isolated study actor
   can be created, require an independently prepared report before reading source. Stop tool
   processes by their recorded PID, never by name.
 - **Google Antigravity CLI (`agy`):** `schedule` (`DurationSeconds` one-shot timer armed as the cycle's
   LAST action, plus a recurring `CronExpression` idle watchdog checked at the start of every cycle via
-  `manage_task` `Action="list"` and re-armed if absent). Stop at the terminus or deadline by cancelling
+  `manage_task` `Action="list"` and re-armed if absent; both prompts are `/time-loop XXX N --wake`).
+  Stop at the terminus or deadline by cancelling
   active schedules with `manage_task` (`Action="kill"`). Spawn the verifier with `invoke_subagent`, read
   its delivered `send_message` report, and stop subagents with `manage_subagents` (`Action="kill"` /
   `"kill_all"`). Entry point: `/time-loop XXX N` (expands `.agents/skills/time-loop/SKILL.md`;

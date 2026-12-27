@@ -207,5 +207,5 @@ required because the run uses the Claude subscription for days.
   at the true terminus, never for "diminishing returns"; one commit per
   cycle; numbered monitor feedback; the found-issues file and the report.
 - C4.6–C4.8 — a restart keeps the original deadline and the work list; a
-  restart after the deadline only writes the report; there is no second
+  heartbeat wake (`--wake`) after the deadline only writes the report; there is no second
   onboarding; `--dir=grub-core/fs` limits the new cycles to that directory.

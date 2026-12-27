@@ -41,7 +41,10 @@ rewritten when the stage changes, and, once it happened, a line
   to drive `cc7-sl` to its disposition: the roll-up, computed by
   `bin/cc-lint.sh --rollup`, never declared. It fires at that DONE, **or
   once, when a quarter of the budget is left** (`deadline - now <= (deadline
-  - start) / 4` and there is no `stage2-fired=` line): unproven properties
+  - start) / 4`, where `deadline` is the last `deadline=` line and `start`
+  the start of the current budget, the last `continue=` line or else
+  `start=`, and there is no `stage2-fired=` line after the last `deadline=`
+  line, so each budget gets its own): unproven properties
   are then absent evidence, and the run still ends with an ETR. After the
   budget-fired stage 2 the loop writes the line, returns to stage 1, and
   runs stage 2 again at DONE.
@@ -248,8 +251,12 @@ private remote, by writing the row.
 at its computed verdict (running the evaluation once more if a record
 changed since the last one), lists the items for the human, says which
 levers and sessions are in flight and whether a hold stands, writes
-`XXX.md`, and recommends the next command. It never describes the deadline
-as "converged".
+`XXX.md`, and recommends the next command (`/time-loop XXX N`, which typed
+by a person after the deadline gives the same campaign a new budget). It
+removes every heartbeat it armed (the idle cron, the external watchdog; no
+`ScheduleWakeup` is re-armed), so that only a person gives the next budget:
+a wake (`--wake`) past the deadline writes the handoff if it is missing,
+removes itself and stops. It never describes the deadline as "converged".
 
 ## Holds and waits
 
@@ -396,7 +403,7 @@ driver departs from it in thirteen places.
 | 4 | the loop may adopt a model refinement itself | a model change enters through the outline or the intent and a new Author B | otherwise the first refinement, made by a loop that has read the C and the proofs, ends the code-blindness that gives the model its value |
 | 5 | an unclear fork is ruled by a second model | it is an `O#` row for the human; the loop goes on with the next lever | a generated project may run on a harness with one model; a ruling by the same model is not disjoint |
 | 6 | exemptions go to a cross-provider attestor or the human | to the human only | the reference run had no attestor configured either, and its skill forbids falling back on the same provider |
-| 7 | each invocation has its own budget | the stored deadline is kept; after it, the loop hands off and stops; `--continue` gives the same campaign a new budget | the watchdog and the tests of the templates depend on a fixed deadline. After the deadline `/time-loop XXX N --continue` appends `continue=<epoch>` and a new `deadline=` line (the last one is the deadline) and the loop goes on on its own state; `--continue` is not forwarded to `/cc`, which is resumable and has no budget; `--fresh` starts over |
+| 7 | each invocation has its own budget | the stored deadline is kept while it has not passed; at it, the loop hands off and removes its heartbeats; after it, a `/time-loop XXX N` typed by a person (not a `--wake`) gives the same campaign a new budget, as `--continue` does at any time | the watchdog and the tests of the templates depend on a fixed deadline within a budget, and a person decides each new one. After the deadline the re-run appends `continue=<epoch>` and a new `deadline=` line (the last one is the deadline) and the loop goes on on its own state, at the stage the state records; `--continue` and `--wake` are not forwarded to `/cc`, which is resumable and has no budget; `--fresh` starts over |
 | 8 | the human commits | the loop commits locally every cycle and pushes only under `H6` | the local commit is the crash-safe checkpoint, and the project's repository holds only the campaign. Nothing leaves the machine, which is the point of the reference rule |
 | 9 | state in the skill directory, wake-ups by the harness only | the templates' state file, heartbeat and watchdog | they exist, are tested, and work on every supported harness |
 | 10 | never stop and never ask: resting while budget remains is one of its named failures | the loop may hold before the deadline, on the barrier and on a failed preflight check, and wait for a code-blind session | the reference started from an existing model and a working toolchain. A generated project can lack an intent, the corpus or the patched tool, and only a human can supply them; going on without them would break the barrier or produce verdicts with no authority |
@@ -409,7 +416,7 @@ driver departs from it in thirteen places.
 | Clause of the existing text | Reading under `cc` |
 |---|---|
 | "the loop ends only at the true terminus … and pauses at the deadline" (description, **Stop** bullet) | the true terminus is never declared: every goal in a terminal status is the stage-3 cycle point. The deadline is the only stop |
-| a re-run keeps the original deadline; after it, the terminus step and stop; a new budget needs `--fresh` | unchanged, and `--continue` gives the same campaign a new budget without `--fresh` (not forwarded to `/cc`). The terminus step is the deadline handoff. `--fresh` is forwarded to `/cc` and restarts the chain; to continue without a budget, run `/cc` |
+| a re-run keeps the original deadline; after it, a person's re-run gives the same campaign a new budget, and a wake does the terminus step and stops | unchanged, and `--continue` gives the same campaign a new budget at any time (neither is forwarded to `/cc`). The terminus step is the deadline handoff; the new budget resumes the chain at the stage the state records, with every record kept. `--fresh` is forwarded to `/cc` and restarts the chain; to continue without a budget, run `/cc` |
 | the three terminal statuses PROVEN, VIOLATION, BUG IN FRAMA-C | the three statuses of *The mission*; in the catalogue, every status but `OPEN` |
 | the value order (finding-bearing class C, rigor completion, out-of-plane) | 1. regressions of the gates; 2. open gap documents; 3. `OPEN` catalogue rows, `[thm]` first; 4. `LOOP-DISCHARGEABLE` rows of `tcb.tsv`; 5. non-PASS work units, tier 1 then tier 2; tier 3 is recorded, not worked |
 | residue classes A, B, C | A: `TOOL-LIMIT` rows, retried only when the toolchain changed. B: rows that wait for an `H#` or `O#` item, and `HARD` or `IRREDUCIBLE` trusted items. C: `OPEN` rows and `LOOP-DISCHARGEABLE` items, the only class the budget is spent on |

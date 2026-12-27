@@ -327,8 +327,12 @@ workshop shell
   history keeps the earlier versions.
 - You can stop the run and start it again with the same command. The loop
   picks up from its saved state and **keeps the original deadline**:
-  `/time-loop grub 72` restarted after 10 hours has 62 hours left, not 72. To
-  start a new campaign with a new budget, add `--fresh`.
+  `/time-loop grub 72` restarted after 10 hours has 62 hours left, not 72.
+  Typed after the deadline, the same command continues the campaign with a
+  new budget: `/time-loop grub 96` gives it 96 hours from then, keeps every
+  proof and record, and redoes nothing. The loop's own wake-ups never give a
+  budget; at the deadline it removes them. To start a new campaign with a new
+  budget, add `--fresh`.
 - With C, on the first run `frama-c-launch` builds the Frama-C toolchain in
   the container. This takes a few hours and counts against the 72. With A
   and B the SDK provides it, and no hour goes to the build.

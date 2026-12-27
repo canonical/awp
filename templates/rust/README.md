@@ -335,7 +335,11 @@ workshop shell
 - You can stop the run and start it again with the same command. The loop
   picks up from its saved state and **keeps the original deadline**:
   `/time-loop mycrate 72` restarted after 10 hours has 62 hours left, not 72.
-  To start a new campaign with a new budget, add `--fresh`.
+  Typed after the deadline, the same command continues the campaign with a
+  new budget: `/time-loop mycrate 96` gives it 96 hours from then, keeps every
+  proof and record, and redoes nothing. The loop's own wake-ups never give a
+  budget; at the deadline it removes them. To start a new campaign with a new
+  budget, add `--fresh`.
 - If the crate needs a system library to build (for example `libpam0g-dev`
   for a crate that links PAM), add its apt package to the `apt-get install`
   line of `.workshop/autowp-packages/hooks/setup-base` before `workshop
