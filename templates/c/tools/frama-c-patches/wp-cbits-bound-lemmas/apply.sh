@@ -38,8 +38,17 @@ case "${1:-apply}" in
     grep -q 'lsl_mul_pow2' "$MLW" && echo "shift-mul: PRESENT globally — WOULD strip (M1: opt-in only)" || echo "shift-mul: already lean (global); opt-in via ../lsl-mul-pow2-regression/mitigation-1-optin/"
     ;;
   apply)
-    if grep -q 'land_le_l' "$MLW"; then echo "bound axioms: already applied";
-    else patch -F0 "$MLW" < cbits.mlw.patch && echo "bound axioms: applied to $MLW"; fi
+    # Every axiom the patch adds: all in the share, already applied; none, apply; some, an older
+    # cbits.mlw.patch is installed (a new axiom would never be added).
+    mapfile -t names < <(sed -nE 's/^\+[[:space:]]+axiom[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*:.*/\1/p' cbits.mlw.patch)
+    [ "${#names[@]}" -gt 0 ] || { echo "ERROR: cbits.mlw.patch adds no axiom"; exit 1; }
+    have=0
+    for n in "${names[@]}"; do
+        grep -qE "^[[:space:]]*axiom[[:space:]]+$n[[:space:]]*:" "$MLW" && have=$((have + 1))
+    done
+    if [ "$have" -eq "${#names[@]}" ]; then echo "bound axioms: already applied (${#names[@]} axioms)";
+    elif [ "$have" -eq 0 ]; then patch -F0 "$MLW" < cbits.mlw.patch || exit 1; echo "bound axioms: applied to $MLW";
+    else echo "ERROR: $have of the ${#names[@]} axioms of cbits.mlw.patch are in $MLW: an older cbits.mlw.patch is installed: rebuild Frama-C"; exit 1; fi
     strip_shift "$MLW"
     echo "Done. SHIFT axiom is OPT-IN (M1): on 34.0, -wp-library + -include shift_optin.h on shift-heavy units."
     echo "     (Cbits.v realization for the bound axioms still to merge + recompile — see README.)"

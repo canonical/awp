@@ -48,10 +48,14 @@ Proof. intros x y hx hy. rewrite Zbits.lor_commut. apply Zbits.uint_lor_inf; ass
  *   bits, so testbit agrees. A DERIVATION (not a single-theorem apply), reducible to the
  *   already-realized to_uint64_extraction_inf + land_extraction + bit extensionality.
  *
- * STATUS: sound by the above argument and SMT-validated in use (closes RS8's rs8_no_unlock
- * via Z3, 49ms). Machine-checked Qed in the concrete coqwp context is the remaining rigor
- * step (now feasible: WP's Coq prover works in-switch — see notes; this is NOT a one-line
- * Zbits apply like the bound lemmas above, so it is recorded here as a derivation). *)
+ * STATUS: proved over Z (README, Admission, rule 2): land_to_uint32_mask_Z.v, compiled and
+ * checked with coqchk by the SDK test cbits-z-proofs. No Lemma here: no tool would check it. *)
+
+(* Why3 goals: land_lor_partition, land_lor_partition_u32, land_lor_partition_u64
+ * (wp-cbits-mask-partition). Proved over Z (README, Admission, rule 2):
+ * land_lor_partition_Z.v, land_lor_partition_u32_Z.v, land_lor_partition_u64_Z.v, compiled
+ * and checked with coqchk by the SDK test cbits-z-proofs. No Lemma here: no tool would check
+ * it. *)
 
 (* ── SHIFT class addendum (wp-cbits-bound-lemmas) ───────────────────────────────────────────────
  * Why3 goal: lsl_mul_pow2   (closes byte<<k signed-overflow: crc16/xmodem/packet assembly)
