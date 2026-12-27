@@ -288,7 +288,8 @@ run` and by nothing else, in this order:
    markers of Q name them (run builds Q for a unit without an insertion
    file too), and the row's `-include` and `-imacros` files, each resolved
    while the view exists (every link followed, a file of the view named as
-   the file of source_dir at its path);
+   the file of source_dir at its path, the machdep header Frama-C writes
+   in its TMPDIR left out);
 5. `frama-c-run: <JSON array>`: the argument vector it then executes,
    program first, as one JSON array of strings on one line. This line is
    the one record of a Frama-C call for every rule that reads one.

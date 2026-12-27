@@ -378,7 +378,9 @@ insertion file too, for its markers only) and writes, before the
 `frama-c-run:` line, a `cc-read:` line: the JSON array of the files Q's
 markers name and of the row's `-include` and `-imacros` files, each
 resolved while the view exists (every link followed; a file of the view
-named as the file of source_dir at its path); for a unit with an insertion
+named as the file of source_dir at its path; a file Frama-C writes for the
+call under the work root, its machdep header in a new directory of TMPDIR,
+left out so the list rebuilds); for a unit with an insertion
 file the `i-overlay:` line holds its digest `reads=`, which the gate
 rebuilds with Q. GCC names an `-imacros` file and the files it includes in
 the markers too (their tokens are dropped, the markers stay: checked with

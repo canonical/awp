@@ -444,7 +444,8 @@ to `<log>`, in this order:
 3. the `cc-load:` lines, then one line `cc-read: <JSON array>`: the files
    Q's line markers name and the row's `-include` and `-imacros` files,
    each resolved while the view exists (every link followed, a file of the
-   view named as the file of source_dir at its path), sorted
+   view named as the file of source_dir at its path, the files Frama-C
+   writes for the call under the work root left out), sorted
    (`compiler-level-trust.md` §3.3);
 4. one line `frama-c-run: <JSON array>`: the argument vector it then
    executes, program name first, as one JSON array of strings on one

@@ -16,7 +16,9 @@ not a parse run exit 2 and write nothing; STANDIN_PRINT, when it exists, is
 what the -ocode file gets (a print recorded from Frama-C). STANDIN_GCC
 makes the parse run write the output of `gcc -E` (the -I, -include, -imacros
 and -D words of -cpp-extra-args) as the .pp, so its line markers name the
-files a real preprocessor reads. `-print-share-path` prints share/ beside
+files a real preprocessor reads. STANDIN_MACHDEP adds a line marker naming
+a machdep header the call writes in a new directory of TMPDIR, as
+Frama-C does. `-print-share-path` prints share/ beside
 the script (where a test writes awp-patches.sha256) and is not logged."""
 import json, os, re, shlex, subprocess, sys
 
@@ -161,6 +163,15 @@ if "-keep-temp-files" in args:
             sys.exit(1)
         out = r.stdout
     tmp = os.environ["TMPDIR"]
+    if os.path.exists(os.path.join(HERE, "STANDIN_MACHDEP")):
+        # As Frama-C does, a machdep header in a new directory of TMPDIR,
+        # named by a line marker (cc-insert.sh leaves it out of cc-read:).
+        md = os.path.join(tmp, f"__fc_machdep{os.getpid()}.dir")
+        os.makedirs(md, exist_ok=True)
+        open(os.path.join(md, "__fc_machdep.h"), "w").write("/* machdep */\n")
+        first, _, rest = out.partition("\n")
+        out = f'{first}\n# 1 "{md}/__fc_machdep.h" 1\n# 1 "{src}" 2\n{rest}'
+
     base = os.path.basename(src)
     open(os.path.join(tmp, base + "a1b2c3.i"), "w").write(out)
     if not os.path.exists(os.path.join(HERE, "STANDIN_NO_PP")):

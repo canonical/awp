@@ -930,7 +930,7 @@ def obtain_q(P, fc, row, view, unit, work, strict=True):
     return read_latin1(os.path.join(tmp, got[0]))
 
 
-def q_reads(P, Q, view, forced):
+def q_reads(P, Q, view, forced, work):
     """The files the preprocessor read, as Q's line markers name them (gcc
     names every file it opens there, an -imacros file and the files it
     includes too: their tokens are dropped, their markers kept), and the
@@ -939,8 +939,12 @@ def q_reads(P, Q, view, forced):
     a file of the view given as the file of source_dir at its path. Sorted,
     unique. `<built-in>` and `<command-line>` name no file; a relative name
     would be one of the run's working directory, empty and removed after
-    the call."""
+    the call. A file under the work root outside the view is one Frama-C
+    wrote for the call (the machdep headers `__fc_machdep*.dir/` of its
+    TMPDIR, a new name each call): left out, so the gate's rebuild gives
+    the same list."""
     rview = os.path.realpath(view)
+    rwork = os.path.realpath(work)
     out = set()
     for raw in [m.group(2)[1:-1] for m in CK_MARKER.finditer(Q)] + list(forced):
         name = re.sub(r"\\(.)", r"\1", raw)
@@ -949,6 +953,8 @@ def q_reads(P, Q, view, forced):
         real = os.path.realpath(name)
         if real == rview or real.startswith(rview + "/"):
             real = os.path.join(P.src, os.path.relpath(real, rview))
+        elif real.startswith(rwork + "/"):
+            continue
         out.add(real)
     return sorted(out)
 
@@ -1616,7 +1622,7 @@ def cmd_run(P, args):
             # Q of a unit without an insertion file: read for its line
             # markers only (the files the preprocessor read).
             Q = obtain_q(P, fc, row, view, unit, work, strict=False)
-        reads = q_reads(P, Q, view, row_forced(row, view, P.root))
+        reads = q_reads(P, Q, view, row_forced(row, view, P.root), work)
         loads = row["loads"] + loads
         gcc = resolve_gcc(fc)
         lines = [f"cc-unit: unit={unit} root={P.root} view={view} src-sha256={src_sha} "
@@ -1741,7 +1747,7 @@ def cmd_digest(P, args):
     try:
         view, Q, R, blocks, ins, ins_sha, row, _ = build_all(P, unit, ins_path,
                                                              f"{P.ov_rel}/insertions/{unit}.ins", work)
-        reads = q_reads(P, Q, view, row_forced(row, view, P.root))
+        reads = q_reads(P, Q, view, row_forced(row, view, P.root), work)
         print(f"i-overlay: unit={unit} ins-sha256={ins_sha} insertions={len(ins)} q-canon={canon_digest(Q, view)} "
               f"r-canon={canon_digest(R, view)} ins-c={canon_digest(ins_c(R, blocks), view)} "
               f"reads={reads_digest(reads)}")

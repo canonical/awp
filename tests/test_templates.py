@@ -6773,6 +6773,19 @@ class TestCcInsert(CcScripts):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.endswith("; overlay: no patches; 2 insertions add ACSL only\n"), r.stdout)
 
+    def test_9_reads_leave_out_the_tmpdir(self):
+        """Frama-C writes its machdep header in a new directory of TMPDIR at
+        each call and names it in a line marker: cc-read: leaves it out, so
+        the gate's rebuild gives the same reads= digest."""
+        root = self.project()
+        (root / "fc/STANDIN_MACHDEP").write_text("")
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        log = (root / "p-acsl/logs/T1.log").read_text()
+        rd = next(l for l in log.splitlines() if l.startswith("cc-read: "))
+        self.assertEqual(json.loads(rd[len("cc-read: "):]), [str((root / "src/load.c").resolve())])
+        r = self.gate(root, "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_11_pass_lines(self):
         root = self.project(ins=self.HI)
         r = self.gate(root, "p")
