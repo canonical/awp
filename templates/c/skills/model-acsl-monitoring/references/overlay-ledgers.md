@@ -756,8 +756,9 @@ reads the reserve of the kind (C-V12).
    contradictory; in the source text, FAIL when a recipe log of a banked
    row has no verified print, else an early WARN); otherwise WARN, FAIL
    with `--callees` (the migration of
-   `design/step3-decisions.md` Q6). The print holds the contracts of the
-   Frama-C library functions the unit uses: they are read too.
+   `design/step3-decisions.md` Q6). The print does not hold the contracts of
+   Frama-C's own library (it prints `#include "stdlib.h"` in their place):
+   a library `\fresh` is not read; a copy of one in the files read is.
 4. **An instance cites an allocator row.** An `admit` (anywhere, a global
    annotation and an annotation nested in a ghost included) that holds
    `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling` or any

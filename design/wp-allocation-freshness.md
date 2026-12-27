@@ -581,9 +581,12 @@ several catalogue rows is checked in each of their reports.
 find nothing. Part 4 fails an `admit` with `\separated`, `\fresh` or
 `\base_addr` that is not an instance; part 3 fails the contradictory pair
 and warns on any other freshness clause already in a stub (FAIL with
-`--callees`). The print also holds the contracts of the functions of
-Frama-C's library that the unit uses: part 3 reads them too (a library
-`\fresh` is a freshness clause like any other). Those are the clauses that
+`--callees`). A contract on a declaration in the files read, a copy of a library
+contract included (`malloc`'s `\fresh(\result, size)`), is read like any
+other: one WARN naming the function. The print does not hold the
+contracts of Frama-C's own library: without `-print-libc`, Frama-C 32.1
+prints `#include "stdlib.h"` in place of the library's prototypes
+(measured; the limit below). Those are the clauses that
 `step3-decisions.md` Q6 re-kinds, and part 3 is what finds them. A banked
 log with a run record needs a verified print: a log written before
 `cc-insert.sh run` recorded one fails until its unit is run again. A log
@@ -601,7 +604,10 @@ function defined elsewhere that holds one, any `axiom` (in an `axiomatic`
 block or not) holding `\base_addr`, `\separated` or `\fresh` or about a
 logic function of the allocator (part 4 reads `admit` clauses, not
 axioms), a fact about a block returned through an out-parameter
-(`*out`).
+(`*out`), and a freshness `ensures` of a contract of Frama-C's library
+(the print names the header instead; `-print-libc` would print them, and
+C-V15 rule 5 reads the same print, so the option is a decision of both
+rules, not taken here).
 C-V10 still asks such a clause to cite a row; it may cite one of a
 loop-writable kind. The review of a stub (step 3 review, Gate Φ) is what
 stands behind the rule for those forms.
@@ -940,4 +946,7 @@ goals are the expectations; any other result fails the test.
   part 3 and the admits of part 4 fail in its source text. Part 4: in the
   source a freshness admit citing another row fails. Part 3 names the
   function and does not read a contract on a declaration of an outline key
-  that the files read define. The limit names any `axiom`.
+  that the files read define. The limit names any `axiom`, and the
+  contracts of Frama-C's library, which the print does not hold (measured:
+  `#include "stdlib.h"` in their place), where the text said part 3 read
+  them.

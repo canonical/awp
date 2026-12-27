@@ -9615,6 +9615,39 @@ class TestAllocFreshness(tt.CcScripts):
                 self.assertEqual(self.lines(r, ("C-V12", "C-V13")), [], r.stdout)
                 self.assertIn("INFO C-V13 allocator AL1: 2 instances in 1 functions", r.stdout)
 
+    LIBC_MALLOC = ("/*@ allocates \\result;\n  @ assigns \\result \\from indirect:size;\n  @ behavior allocation:\n"
+                   "  @   assumes can_allocate: is_allocable(size);\n  @   ensures allocation: \\fresh(\\result,size);\n"
+                   "  @ behavior no_allocation:\n  @   assumes cannot_allocate: !is_allocable(size);\n"
+                   "  @   ensures null_result: \\result==\\null;\n  @ complete behaviors;\n  @ disjoint behaviors;\n"
+                   "  @*/\nextern void *malloc(size_t size);\n")
+
+    def test_part3_names_the_function(self):
+        """A freshness ensures of a library-like contract (the form of the
+        malloc of Frama-C's libc, behaviours and \\fresh) is reported with
+        the function's name (review round 2, item 5): WARN, FAIL with
+        --callees, no pair."""
+        root = self.lay("p3-malloc", src=self.sub(self.PROTO, self.PROTO + "\n" + self.LIBC_MALLOC))
+        self.tcb(root, self.S1)
+        self.assertC13(self.lint(root), kind="WARN", count=1,
+                       pattern=r"T1\.log\.print\.c:\d+: an ensures of the contract of malloc, which is not the contract "
+                               r"of an outline key the files read define, states a freshness fact for \\result \(\\fresh\)")
+        r = self.lint(root, "--callees")
+        self.assertTrue(any(l.startswith("FAIL C-V13 ") and "the contract of malloc" in l and "contradictory" not in l
+                            for l in self.lines(r)), r.stdout)
+
+    def test_print_library(self):
+        """The print of a unit that calls the malloc of Frama-C's libc,
+        recorded from 32.1: the library's prototypes are an `#include`
+        line, their contracts are not in it (the limit of §3.4, measured);
+        the rule reads the print without a line."""
+        prt = (self.PRINTS / "malloc.print.c").read_text()
+        self.assertIn('#include "stdlib.h"', prt)
+        self.assertNotIn("\\fresh", prt)
+        src = self.SRC.replace("typedef unsigned long size_t;\n", "#include <stdlib.h>\n", 1).replace(
+            self.IF, "\tfree(malloc(4));\n" + self.IF, 1)
+        root = self.lay("pr-malloc", src=src, prt=prt)
+        self.assertEqual(self.lines(self.lint(root, "--callees")), [])
+
     def test_part6_names(self):
         """Rule 6: no other annotation of the function names live_AL or
         fresh_AL (review round 1, item 7); a function with instances that no
