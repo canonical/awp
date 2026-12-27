@@ -14,8 +14,8 @@ makes the parse run write no .pp; STANDIN_TWO_PP two; STANDIN_FLAGS gives
 the first line marker the flags 1 3 4; STANDIN_RUN_FAIL makes a call that is
 not a parse run exit 2 and write nothing; STANDIN_PRINT, when it exists, is
 what the -ocode file gets (a print recorded from Frama-C). STANDIN_GCC
-makes the parse run write the output of `gcc -E` (the -I, -include, -imacros
-and -D words of -cpp-extra-args) as the .pp, so its line markers name the
+makes the parse run write the output of `gcc -E -C -I.` with Frama-C's -std
+(c11 by default) and the words of -cpp-extra-args as the .pp, so its line markers name the
 files a real preprocessor reads. STANDIN_MACHDEP adds a line marker naming
 a machdep header the call writes in a new directory of TMPDIR, as
 Frama-C does. `-print-share-path` prints share/ beside
@@ -153,11 +153,15 @@ if "-keep-temp-files" in args:
             lines.append(f'# {n0 + count} "{src}"')
     out = "\n".join(lines)
     if os.path.exists(os.path.join(HERE, "STANDIN_GCC")):
-        words = []
+        # As Frama-C: its -std (c11 by default, c23 spelt c2x) before the
+        # words of -cpp-extra-args.
+        std, words = "-std=c11", []
         for a in args:
+            if a.startswith("-std="):
+                std = "-std=" + {"c23": "c2x"}.get(a[5:], a[5:])
             if a.startswith("-cpp-extra-args="):
                 words += shlex.split(a.split("=", 1)[1].replace(",", " "))
-        r = subprocess.run(["/usr/bin/gcc", "-E", "-C", "-I."] + words + [src], capture_output=True, text=True)
+        r = subprocess.run(["/usr/bin/gcc", "-E", "-C", "-I.", std] + words + [src], capture_output=True, text=True)
         if r.returncode != 0:
             print("[kernel] User Error: failed to run: gcc -E: " + r.stderr.strip().replace("\n", " ")[:200])
             sys.exit(1)

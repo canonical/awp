@@ -1050,18 +1050,55 @@ EMBED = re.compile(r"(?m)^[ \t\f\v]*(?:#|%:)[ \t\f\v]*embed\b")
 TRIGRAPH = {"=": "#", "/": "\\", "'": "^", "(": "[", ")": "]", "!": "|", "<": "{", ">": "}", "-": "~"}
 
 
-def pp_phases(t):
+PP_HEADER = re.compile(r"[ \t\f\v]*(?:#|%:)(?:[ \t\f\v]|/\*[^\n]*?\*/)*(?:include_next|include|import|embed)"
+                       r"(?:[ \t\f\v]|/\*[^\n]*?\*/)*<[^>\n]*>")
+PP_TRI_ON = frozenset(("c89", "c90", "c99", "c11", "c17", "c18"))
+PP_TRI_OFF = frozenset(("c23", "c2x", "c2y"))
+
+
+def pp_trigraphs(row):
+    """Whether GCC replaces trigraphs in the run: True, False, or None when
+    the dialect is not known. Frama-C passes its own -std (its -std, c11 by
+    default; -c11) before the words of -cpp-extra-args, and GCC keeps the
+    last -std: c89 to c18 replace trigraphs, the gnu forms and c23 do not
+    (measured with GCC 15.2). cc-run-options.txt admits no -trigraphs and
+    no -ansi."""
+    def on(v):
+        return True if v in PP_TRI_ON else False if v in PP_TRI_OFF or v.startswith("gnu") else None
+    state = True
+    for a in row["args"]:
+        name, _, val = a.partition("=")
+        if name == "-std":
+            state = on(val)
+        elif name == "-c11":
+            state = True
+    for form, kind, raw, sub in row["words"]:
+        if kind == "std":
+            state = on(raw)
+    return state
+
+
+def pp_phases(t, trigraphs):
     """A text as the preprocessor reads its directives: CR LF and a lone CR
-    read as a line end, trigraphs replaced, line splices joined (a
-    backslash, then blanks, then a line end, as GCC accepts with a
-    warning), then each comment replaced by a space, string and character
-    literals kept as they are (a `/*` inside a string opens no comment)."""
+    read as a line end, trigraphs replaced when the dialect reads them
+    (pp_trigraphs), line splices joined (a backslash, then blanks, then a
+    line end, as GCC accepts with a warning), then each comment replaced by
+    a space, string and character literals kept as they are (a `/*` inside
+    a string opens no comment, nor inside the `<…>` of an `#include`,
+    `#include_next`, `#import` or `#embed`)."""
     t = t.replace("\r\n", "\n").replace("\r", "\n")
-    t = re.sub(r"\?\?([=/'()!<>-])", lambda m: TRIGRAPH[m.group(1)], t)
+    if trigraphs:
+        t = re.sub(r"\?\?([=/'()!<>-])", lambda m: TRIGRAPH[m.group(1)], t)
     t = re.sub(r"\\[ \t\f\v]*\n", "", t)
     out, i, n = [], 0, len(t)
     while i < n:
         c = t[i]
+        if i == 0 or t[i - 1] == "\n":
+            m = PP_HEADER.match(t, i)
+            if m:
+                out.append(m.group(0))
+                i = m.end()
+                continue
         if t.startswith("/*", i):
             j = t.find("*/", i + 2)
             i = n if j < 0 else j + 2
@@ -1081,12 +1118,13 @@ def pp_phases(t):
     return "".join(out)
 
 
-def embed_lines(paths):
+def embed_lines(paths, trigraphs=None):
     """[path] of the files read that hold an `#embed` directive: GCC writes
     no line marker for the file an `#embed` opens, so a banked run refuses
-    it. The text is read through pp_phases (line ends, trigraphs, splices,
-    comments and literals), and a directive is `#` or `%:`, blanks, `embed`
-    at the start of a line. This is not GCC's own lexer: a spelling it
+    it. The text is read through pp_phases (line ends, trigraphs when the
+    dialect reads them, both readings when it is not known, splices,
+    comments, literals and header names), and a directive is `#` or `%:`,
+    blanks, `embed` at the start of a line. This is not GCC's own lexer: a spelling it
     misses adds the integers of a file to Q and R, never a clause, and the
     digests of Q and R cover them."""
     out = []
@@ -1096,7 +1134,8 @@ def embed_lines(paths):
                 t = f.read().decode("latin-1")
         except OSError:
             continue
-        if "embed" in t and EMBED.search(pp_phases(t)):
+        if "embed" in t and any(EMBED.search(pp_phases(t, tri)) for tri in
+                                ((trigraphs,) if trigraphs is not None else (False, True))):
             out.append(p)
     return out
 
@@ -1765,7 +1804,8 @@ def cmd_run(P, args):
             # markers only (the files the preprocessor read).
             Q = obtain_q(P, fc, row, view, unit, work, strict=False)
         reads = q_reads(P, Q, view, row_forced(row, view, P.root), work)
-        emb = embed_lines([os.path.join(view, os.path.relpath(x, P.src)) if inside(x, P.src) else x for x in reads])
+        emb = embed_lines([os.path.join(view, os.path.relpath(x, P.src)) if inside(x, P.src) else x for x in reads],
+                          pp_trigraphs(row))
         if emb:
             raise Refused(f"{emb[0]} holds an #embed: GCC names no file an #embed opens in its line markers, so "
                           "what the run read could not be checked; a banked run refuses it")

@@ -8475,6 +8475,67 @@ class TestCompilerTrust(tt.CcScripts):
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 self.assertIn("holds an #embed", r.stderr)
 
+    def test_r7_embed_dialect_and_header_names(self):
+        """The #embed scan reads trigraphs as the run's dialect does
+        (Frama-C passes -std=c11 unless the row says otherwise; GCC keeps
+        the last -std), and no comment opens inside a header name."""
+        tri = 'static const char em[] = {{\n// c ??/\n#embed "{pr}"\n}};\n'
+        # -std=c11 (Frama-C's default): `??/` splices the directive into the
+        # comment, GCC embeds nothing, and run goes on.
+        root, r = self.r5_run("r7-tri-c11", lambda root, pr: tri.format(pr=pr))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # -std=gnu11 in the row: trigraphs are off, the #embed is live.
+        def gnu(root, pr):
+            (root / "p-acsl/pp-args.tsv").write_text(
+                'unit\targs\nload.c\t["-machdep=gcc_x86_64", "-cpp-extra-args=-std=gnu11"]\n')
+        root, r = self.r5_run("r7-tri-gnu", lambda root, pr: tri.format(pr=pr), mk=gnu)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("holds an #embed", r.stderr)
+        # A header name holding `/*`, a `*/` in a later string.
+        def star(root, pr):
+            (root / "inc/a").mkdir(parents=True)
+            (root / "inc/a/*.h").write_text("/* empty */\n")
+        root, r = self.r5_run("r7-hname", lambda root, pr: (
+            f'#include <{root.resolve()}/inc/a/*.h>\nstatic const char em[] = {{\n#embed "{pr}"\n}};\n'
+            'static const char *s2 = "*/";\n'), mk=star)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("holds an #embed", r.stderr)
+        # A character constant the dialect reads either way.
+        root, r = self.r5_run("r7-trichar", lambda root, pr: (
+            "static int q = '??/''; /* x\n*/ static const char em[] = {\n" f'#embed "{pr}"\n' "};\n"))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("holds an #embed", r.stderr)
+
+    def q_walk(self):
+        """q_walk of the shipped bin/cc-insert.sh."""
+        text = (REPO / "templates/c/tools/bin/cc-insert.sh").read_text()
+        g = {"re": re, "os": os}
+        exec(text[text.index("Q_PSEUDO = ("):text.index("def q_marker_name(")] +
+             text[text.index("def q_under("):text.index("def q_reads(")], g)
+        return g["q_walk"]
+
+    def test_r7_link_limit_and_loop(self):
+        """At most 40 links in a name, as the kernel: 40 pass, 41 and a loop
+        are refused; a run through 40 chained links reads the file."""
+        walk = self.q_walk()
+        d = self.tmp / "r7-links"
+        d.mkdir()
+        (d / "h.h").write_text("/* h */\n")
+        prev = "h.h"
+        for k in range(41, 0, -1):
+            os.symlink(prev, d / f"l{k}")
+            prev = f"l{k}"
+        self.assertEqual(walk(str(d / "l2")), str((d / "h.h").resolve()))  # 40 links
+        self.assertIsNone(walk(str(d / "l1")))  # 41 links
+        os.symlink("loop-b", d / "loop-a")
+        os.symlink("loop-a", d / "loop-b")
+        self.assertIsNone(walk(str(d / "loop-a")))
+        root, r = self.r5_run("r7-forty", lambda root, pr: f'#include "{d.resolve()}/l2"\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str((d / "h.h").resolve()), read)
+
     def test_r6_dev_shm(self):
         """/dev/shm is a plain tmpfs: a header there, included by its
         absolute name, is read as any file."""

@@ -379,8 +379,12 @@ a name `./…`). `#embed` is the exception: GCC 15 writes no marker for the
 file it opens, and what it gives is a list of integers, so no clause comes
 from it; `run` refuses an `#embed` in any file the preprocessor read
 (read through the translation phases: CR LF and a lone CR as line ends,
-trigraphs, splices with trailing blanks, comments, with string and
-character literals kept; not GCC's own lexer, so a spelling it missed would
+trigraphs only when the run's dialect replaces them (Frama-C passes its
+`-std`, `c11` by default, before the words of `-cpp-extra-args`, and GCC
+keeps the last `-std`: `c89` to `c18` replace trigraphs, the `gnu` forms
+and `c23` do not; both readings when the dialect is not known), splices
+with trailing blanks, comments, with string and character literals and the
+`<…>` header name of an `#include` kept; not GCC's own lexer, so a spelling it missed would
 add a file's integers to Q and R, never a clause, and the digests of Q and
 R cover them).
 `__has_include` opens nothing that reaches the text.
@@ -1211,3 +1215,8 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
   reads the translation phases (line ends, splices with trailing blanks,
   comments and literals), and the text says what a missed spelling could
   add.
+- Implementation review 7 (2026-12-27). §3.3: the `#embed` scan replaces
+  trigraphs only when the run's dialect does (Frama-C's `-std`, then the
+  row's last `-std`), and reads the `<…>` of an `#include` as a header
+  name, not as the start of a comment. Tests pin the limit of 40 links and
+  a link loop.
