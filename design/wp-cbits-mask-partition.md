@@ -1002,7 +1002,11 @@ text above.
   is refused, as are `\\ No newline` lines and non-ASCII blanks. The gate
   then takes the stock `cbits.mlw` as the patched one with the patch
   reversed, and requires the patched file, GNU `patch` on the stock, and
-  the hunks it read applied to the stock (`--rebuild`) to be byte-identical.
+  the hunks it read applied to the stock (`--rebuild`) to be byte-identical;
+  the derived stock's sha256 must be the pinned one of 34.0's `cbits.mlw`
+  (`cbits.mlw.stock.sha256`), so text already in the tree is refused.
+  `SIGNERS` shows a listed login, not a person: the control is the review
+  of each change to it, and a level-1 test prints its logins.
   `Zbits.v` is checked against an allow-list of the commands of 34.0's
   file and its five `Require`s; attributes `#[`, `Admit`, `Load` and
   `bypass_check` are refused there and in the `_Z.v` files.

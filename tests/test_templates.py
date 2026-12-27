@@ -6231,12 +6231,15 @@ class TestCbitsMaskPartition(CcScripts):
         (self.cw / "Cbits.v").write_text((REPO / "tests/fixtures/coqwp-gate/coqwp/Cbits.v.head").read_text()
                                          + (self.pd / "Cbits.v.realization").read_text())
 
-    def gate(self, *args, env=None, mlw=None):
+    def gate(self, *args, env=None, mlw=None, pin=True):
         # The patched cbits.mlw next to coqwp/: GNU patch on a stock file the patch fits.
         d = self.tmp / "why3/frama_c_wp"
         d.mkdir(parents=True, exist_ok=True)
+        text = (self.pd / "cbits.mlw.patch").read_text()
+        if pin:   # the copy pins the stock file the test builds, not 34.0's
+            (self.pd / "cbits.mlw.stock.sha256").write_text(
+                hashlib.sha256(stock_for(text).encode()).hexdigest() + "  cbits.mlw (test stock)\n")
         if mlw is None:
-            text = (self.pd / "cbits.mlw.patch").read_text()
             (d / "cbits.mlw").write_text(stock_for(text))
             subprocess.run(["patch", "-s", "-f", "-F0", "--no-backup-if-mismatch", "-r", "-", str(d / "cbits.mlw")],
                            input=text, text=True, capture_output=True)
@@ -6519,6 +6522,52 @@ class TestCbitsMaskPartition(CcScripts):
                 st.write_text(stock)
                 with self.assertRaises(self.gen.Refused):
                     self.gen.rebuild(str(p), str(st))
+
+    def test_gate_pinned_stock(self):
+        # The stock is derived (the patched file, the patch reversed): its sha256 must be the
+        # pinned one, so a line that was in the tree before the patch is refused.
+        self.assertEqual(self.gate().returncode, 0)
+        d = self.tmp / "why3/frama_c_wp"
+        text = (self.pd / "cbits.mlw.patch").read_text()
+        stock = stock_for(text) + "  lemma evil: forall x:int. x = 0\n"
+        (d / "cbits.mlw").write_text(stock)
+        subprocess.run(["patch", "-s", "-f", "-F0", "--no-backup-if-mismatch", "-r", "-", str(d / "cbits.mlw")],
+                       input=text, text=True, capture_output=True, check=True)
+        r = self.gate(mlw=(d / "cbits.mlw").read_text())
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("is not the pinned 34.0 cbits.mlw", r.stdout)
+        for pinned in ("", "not-a-hash  x\n", "0" * 63 + "  x\n"):
+            with self.subTest(pinned=pinned):
+                (self.pd / "cbits.mlw.stock.sha256").write_text(pinned)
+                r = self.gate(pin=False)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("no sha256 in", r.stdout)
+        # The shipped pin is that of 34.0's cbits.mlw (Frama-C 34.0 release archive).
+        self.assertEqual((CBITS_DIR / "cbits.mlw.stock.sha256").read_text().split()[0],
+                         "6743e2af2015c3cd2a6568776dd6e1e64cebe6fea11057bddffeb69e3ce00b2a")
+
+    def test_control_characters(self):
+        # Every control character but TAB, LF and CR is refused anywhere in the patch.
+        for c in ("\x00", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x1f", "\x7f", "\x01"):
+            with self.subTest(c=hex(ord(c))):
+                shutil.copy2(CBITS_DIR / "cbits.mlw.patch", self.pd)
+                self.edit("cbits.mlw.patch", "forall x y:int [lor x y]. 0 <= x -> 0 <= y -> y <= lor x y",
+                          f"forall x{c}y:int [lor x y]. 0 <= x -> 0 <= y -> y <= lor x y")
+                r = self.gate()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(f"(U+{ord(c):04X})", r.stdout)
+        shutil.copy2(CBITS_DIR / "cbits.mlw.patch", self.pd)
+        self.edit("cbits.mlw.patch", "0 <= y -> y <= lor x y", "0 <= y ->\ty <= lor x y")
+        self.assertEqual(self.gate().returncode, 0)
+
+    def test_signers_listed(self):
+        # The control on SIGNERS is the review of each change to it: this test prints every
+        # login of the shipped file, so a new one shows in the test output of that change.
+        logins = sorted(self.gen.read_signers(str(CBITS_DIR / "SIGNERS")))
+        sys.stderr.write(f"\nWARN  wp-cbits-bound-lemmas/SIGNERS lists {len(logins)} login(s): "
+                         f"{', '.join(logins) or '(none)'}\n")
+        for login in logins:
+            self.assertRegex(login, r"\A[a-z0-9][a-z0-9-]{0,38}\Z")
 
     def test_unicode_blanks(self):
         # Why3 refuses a non-ASCII blank; the reader refuses one anywhere in the patch, and any
@@ -6958,6 +7007,8 @@ class TestFramacPatchApply(CcScripts):
                 shutil.copy2(f, pd / "wp-cbits-bound-lemmas")
         (pd / "wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(self.fake_patch())
         sign(pd / "wp-cbits-bound-lemmas")   # the shipped cells are PENDING-PERSON: below
+        (pd / "wp-cbits-bound-lemmas/cbits.mlw.stock.sha256").write_text(   # the fake tree's stock
+            hashlib.sha256(self.FILES["plugins/wp/share/why3/frama_c_wp/cbits.mlw"].encode()).hexdigest() + "  x\n")
         for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "project"]):
             subprocess.run(["git", *cmd], cwd=proj, check=True, capture_output=True,
                            env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]))
@@ -7104,6 +7155,8 @@ class TestFramacPatchApply(CcScripts):
         shutil.rmtree(t)
         t = self.tree()
         mlw.write_text("theory Cbits\nend\ntheory Bits\nend\n")       # the real patch, both hunks
+        (self.proj / "frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.stock.sha256").write_text(
+            hashlib.sha256(b"theory Cbits\nend\ntheory Bits\nend\n").hexdigest() + "  x\n")
         r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("land_lor_partition_u64", mlw.read_text())

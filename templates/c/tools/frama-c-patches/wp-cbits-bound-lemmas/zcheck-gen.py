@@ -113,8 +113,11 @@ def comment_spans(text):
 
 
 def odd_blank(c):
-    """A blank that is not an ASCII one (U+00A0, U+2000-U+200B, U+FEFF, ...): Why3 refuses it,
-    Python's \\s and split() would read it as a space."""
+    """A control character other than TAB, LF and CR (NUL, VT, FF, U+001C-U+001F, DEL, ...) or
+    a blank that is not an ASCII one (U+00A0, U+2000-U+200B, U+FEFF, ...): Why3 refuses each,
+    Python's \\s and split() would read some as a space."""
+    if ord(c) < 0x20 or ord(c) == 0x7F:
+        return c not in "\t\n\r"
     return ord(c) > 127 and (c.isspace() or unicodedata.category(c) in ("Zs", "Zl", "Zp", "Cf", "Cc"))
 
 

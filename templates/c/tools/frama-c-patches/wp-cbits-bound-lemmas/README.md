@@ -33,12 +33,16 @@ in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare ax
   `land_lor_partition_u64_Z.v` — the proofs over `Z` (not applied, not in the identity stamp).
 - `z-translation.tsv`, `zcheck-gen.py` — the translation table and the generator of the statement
   a `_Z` lemma must have (see *Admission*).
+- `cbits.mlw.stock.sha256` — the sha256 of 34.0's `cbits.mlw`, the stock file the gate requires.
 - `SIGNERS` — the logins that may sign a `compared` or `reviewed` cell (empty: the maintainer
   adds their login when they first sign).
 - `coqwp-gate.sh` — tier 1 of the gate; `fetch-sources.sh` runs `coqwp-gate.sh --tier1` on the
   patched tree before it writes the stamp. It reads the patch whole (any text before the
   `--- ` header, or that is not a hunk, refuses it) and checks that the patched `cbits.mlw` is
   byte for byte what the hunks it read make of the stock file, and what GNU `patch` makes of it.
+  The stock file is derived: the patched file with the patch reversed. Its sha256 must be the
+  one pinned in `cbits.mlw.stock.sha256` (34.0's `cbits.mlw`), so a line that was in the tree
+  before the patch, in a `--patch-tree` directory or an installed share, is refused too.
 - **The SHIFT-class axiom `lsl_mul_pow2`** (`0<=n -> lsl x n = x * power 2 n`) closes the `byte<<k`
   signed-overflow class (crc16/xmodem/packet assembly). **It is NOT applied globally** — doing so
   regressed the shift-free ecdsa `loop_invariant_xform_preserved` goal (Alt-Ergo search-space
@@ -83,8 +87,8 @@ repository.
   translation table reads `PENDING-PERSON`. The release path accepts only a signature
   `<login> <YYYY-MM-DD>` whose login is in `SIGNERS` (empty today) and whose date is a real one,
   not after today; it refuses everything else, naming the rows: `coqwp-gate.sh --tier1` (so `bin/fetch-sources.sh`
-  writes no stamp), and the SDK test `cbits-z-proofs`. The maintainer checks each row and replaces
-  the cell with their name and the date.
+  writes no stamp), and the SDK test `cbits-z-proofs`. The maintainer checks each row, adds their
+  login as a line of `SIGNERS` and replaces the cell with that login and the date.
 - *The §6.5 load to measure:* the trigger `lor (land a x) (land b x)` has three free variables under
   two associative-commutative symbols, and it is added three times (unbounded, `_u32`, `_u64`). An
   SMT solver matches it modulo AC against every `lor` of two `land`s of a goal: that is the kind of
@@ -181,13 +185,17 @@ file the test writes) runs for every *proved over `Z`* row. Fixtures that each l
 | `land_lor_partition_u32` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 4294967295 -> is_uint32 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 4294967295 -> (0 <= x < 2^32) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 | `land_lor_partition_u64` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> is_uint64 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> (0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 
-A `compared` cell that is not `mechanical`, and every `reviewed` cell below, is a person's
-signature, `<login> <YYYY-MM-DD>`: the login matches `[a-z0-9][a-z0-9-]{0,38}` (ASCII, no colon)
+A `compared` cell that is not `mechanical`, and every `reviewed` cell below, is a signature
+`<login> <YYYY-MM-DD>`: the login matches `[a-z0-9][a-z0-9-]{0,38}` (ASCII, no colon)
 and is a line of `SIGNERS`, the date is a real date not after today. Anything else
 (`PENDING-PERSON`, the state shipped, an `agent:` signer, a look-alike) is refused by
 `coqwp-gate.sh --tier1`, by `bin/fetch-sources.sh` through it, and by the
 SDK test `cbits-z-proofs` (`zcheck-gen.py --signatures` names each such row). The maintainer
-compares each statement, checks each translation against the line it cites, and signs.
+compares each statement, checks each translation against the line it cites, and signs. The check
+shows that a listed login signed, not who the person is: anyone who can edit this directory can
+add a login and sign in the same change (as they can edit the gate's tables). The control is the
+review of every change to `SIGNERS`; the level-1 test `test_signers_listed` prints each login of
+the file, so a new one appears in the test output of that change.
 
 ### Translation table
 `z-translation.tsv` is the file the generator reads; the level-1 test checks that this table is

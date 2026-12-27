@@ -9,8 +9,9 @@
 # The axioms of cbits.mlw.patch are read by `zcheck-gen.py --axioms`, as Why3 reads them (any
 # other text, before the header or in a hunk, refuses the patch). The patched cbits.mlw next to
 # <coqwp dir> (../why3/frama_c_wp/cbits.mlw) must be exactly what those hunks make of the stock
-# file, and what GNU patch makes of it: the stock is that file with the patch reversed, and the
-# three texts are compared byte for byte. Every row of the README and of z-translation.tsv that
+# file, and what GNU patch makes of it: the stock is that file with the patch reversed, its
+# sha256 must be the one pinned in cbits.mlw.stock.sha256 (34.0's cbits.mlw, so a line already
+# in the tree before the patch is refused), and the three texts are compared byte for byte. Every row of the README and of z-translation.tsv that
 # is not `mechanical` is signed by a login of SIGNERS (`zcheck-gen.py --signatures`). Every
 # axiom of the patch has exactly one entry, in BACK or in ZFORM, and every entry names an axiom
 # of the patch.
@@ -71,7 +72,8 @@ zform=""; for k in "${!ZFORM[@]}"; do zform+="$k=${ZFORM[$k]}"$'\n'; done
 # The axioms the patch adds, read as Why3 reads the patched text (zcheck-gen.py --axioms:
 # added text that is not complete `axiom <name>:` declarations, a removed line, an axiom whose
 # end is not in its hunk, are refused), and the signatures of the README and of the
-# translation table (no `agent:` signer, no PENDING-PERSON: a person checked each row).
+# translation table (each `<login> <YYYY-MM-DD>`, the login listed in SIGNERS, the date real and
+# not after today; PENDING-PERSON and anything else refused).
 if ! names=$(python3 "$PD/zcheck-gen.py" --patch "$PD/cbits.mlw.patch" --axioms 2>&1); then
     printf 'FAIL: cbits.mlw.patch: %s\n' "$names"; echo "TIER 1 FAILED: the axioms of the patch cannot be read."; exit 1
 fi
@@ -89,6 +91,10 @@ rb_fail() { echo "FAIL: cbits.mlw: $1"; echo "TIER 1 FAILED: the patched cbits.m
 cp "$MLW" "$RB/patched"; cp "$MLW" "$RB/stock"
 patch -s -f -F0 -R --no-backup-if-mismatch --reject-file="$RB/rej" "$RB/stock" < "$PD/cbits.mlw.patch" >/dev/null 2>&1 \
     || rb_fail "cbits.mlw.patch does not reverse from $MLW without fuzz"
+want=$(cut -d' ' -f1 "$PD/cbits.mlw.stock.sha256" 2>/dev/null)
+[[ $want =~ ^[0-9a-f]{64}$ ]] || rb_fail "no sha256 in $PD/cbits.mlw.stock.sha256"
+[ "$(sha256sum < "$RB/stock" | cut -d' ' -f1)" = "$want" ] \
+    || rb_fail "the stock file (the patched one with the patch reversed) is not the pinned 34.0 cbits.mlw (sha256 ${want:0:12}...)"
 cp "$RB/stock" "$RB/gnu"
 patch -s -f -F0 --no-backup-if-mismatch --reject-file="$RB/rej" "$RB/gnu" < "$PD/cbits.mlw.patch" >/dev/null 2>&1 \
     || rb_fail "cbits.mlw.patch does not apply to the stock file without fuzz"
@@ -96,7 +102,7 @@ python3 "$PD/zcheck-gen.py" --patch "$PD/cbits.mlw.patch" --rebuild "$RB/stock" 
     || rb_fail "$(cat "$RB/err")"
 cmp -s "$RB/read" "$RB/gnu" || rb_fail "GNU patch makes another file than the hunks zcheck-gen.py reads"
 cmp -s "$RB/gnu" "$RB/patched" || rb_fail "$MLW is not the stock file with cbits.mlw.patch applied"
-echo "  cbits.mlw: the stock file with exactly the hunks read: OK"
+echo "  cbits.mlw: the pinned stock file with exactly the hunks read: OK"
 python3 - "$CW" "$PD" "$back" "$zform" "$names" <<'PY'
 import os, re, sys
 cw, pd, back_s, zform_s, names_s = sys.argv[1:6]
