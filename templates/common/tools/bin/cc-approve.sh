@@ -22,12 +22,18 @@
 #   4. it re-runs bin/cc-lint.sh --barrier PREFIX and prints the result.
 #
 # The digest is computed here; a stale digest (the file changed since the
-# hold) is refused, and so is a decision already DECIDED. It appends one row
-# and sets one decision; it never rewrites another row or another gate's
-# file. Run from the project root.
+# hold) is refused. A decision already DECIDED is re-stamped when it is stale
+# (decisions.md, *A decision does not outlive what it decided*: H2 with no
+# human: row for the current digest of the architecture): the script prints
+# the digest of the last human: row and the decision's By and Date, then
+# appends the row and sets By and Date to the new approver. Nothing else that
+# is DECIDED is approved again: the gate refuses the rest (it passes, so there
+# is nothing to approve, or it offers no row). It appends one row and sets one
+# decision; it never rewrites another row or another gate's file. Run from
+# the project root.
 #
-# Exit: 0 done; 1 refused (a stale digest, a decision already DECIDED, a
-# missing file, nothing the gate offers to approve); 2 usage error.
+# Exit: 0 done; 1 refused (a stale digest, a missing file, nothing the gate
+# offers to approve); 2 usage error.
 set -uo pipefail
 
 usage() {
@@ -67,6 +73,31 @@ decision_is_decided() {
         END { exit(found ? 0 : 1) }' "$1"
 }
 
+# The By and Date cells of the row `id` in the canonical table, tab-separated.
+decision_by_date() {
+    [ -f "$1" ] || return 0
+    awk -v id="$2" '
+        { n=split($0, a, "|")
+          for (i=1;i<=n;i++) gsub(/^[ \t\r]+|[ \t\r]+$/, "", a[i])
+          if (a[2]==id) { by=a[6]; date=a[7] } }
+        END { if (by != "") print by "\t" date }' "$1"
+}
+
+# 0 when PREFIX-barrier.tsv has a human: row for `key` at `digest`: the
+# predicate of cc-lint.sh (current_rows, then approved_by "human").
+has_human_row() {
+    awk -F'\t' -v k="$2" -v d="$3" '
+        $1==k && $2==d && index($6, "human:")==1 { found=1 }
+        END { exit(found ? 0 : 1) }' "$1"
+}
+
+# The digest of the last human: row for `key` in PREFIX-barrier.tsv, or nothing.
+last_human_digest() {
+    awk -F'\t' -v k="$2" '
+        $1==k && length($2)==64 && $2 !~ /[^0-9a-f]/ && index($6, "human:")==1 { d=$2 }
+        END { if (d != "") print d }' "$1"
+}
+
 # Set the Status/By/Date cells of the row `id` in place, keeping the table.
 set_decision() {
     local f="$1" id="$2" name="$3" date="$4" tmp
@@ -100,11 +131,6 @@ if [ "$gate_rc" -eq 0 ]; then
     echo "cc-approve: the gate passes: nothing to approve for $gate" >&2
     exit 0
 fi
-if [ -n "$decision" ] && decision_is_decided "$decisions" "$decision"; then
-    echo "cc-approve: $decision is already DECIDED in $decisions: nothing to do" >&2
-    exit 1
-fi
-
 row=$(printf '%s\n' "$out" | awk -v k="$key" 'index($0, "ROW " k "\t")==1 { print; exit }')
 if [ -n "$row" ]; then
     IFS=$'\t' read -r _ r_sha r_origin r_src _ _ r_date <<<"$row"
@@ -122,6 +148,23 @@ if [ "$r_sha" != "$digest" ]; then
     echo "cc-approve: stale digest for $key: the gate offers $r_sha, $file now has $digest" >&2
     echo "cc-approve: the text changed since the hold; read it again" >&2
     exit 1
+fi
+
+# A decision already DECIDED is approved again only when it is stale: no
+# human: row for the digest the file has now (cc-lint.sh decision_state). A
+# gate that offers the ROW line has none; the check is repeated here so that
+# a fresh DECIDED decision is never re-stamped.
+restamp=""
+if [ -n "$decision" ] && decision_is_decided "$decisions" "$decision"; then
+    if has_human_row "$barrier" "$key" "$digest"; then
+        echo "cc-approve: $decision is DECIDED and $key has a human: row for ${digest:0:12}: nothing to do" >&2
+        exit 1
+    fi
+    old=$(last_human_digest "$barrier" "$key")
+    IFS=$'\t' read -r old_by old_date <<<"$(decision_by_date "$decisions" "$decision")"
+    restamp="$decision is DECIDED but stale (no human: row for ${digest:0:12}; last approved ${old:0:12}"
+    [ -n "$old" ] || restamp="${restamp}-"
+    restamp="$restamp by ${old_by:--} ${old_date:--}): re-approving"
 fi
 
 reviews=$(printf '%s\n' "$out" | grep '^INFO C-B5 intent review of this digest: ' || true)
@@ -142,6 +185,9 @@ if [ "$r_src" != "-" ]; then
 fi
 if [ -n "$reviews" ]; then
     printf '%s\n' "$reviews"
+fi
+if [ -n "$restamp" ]; then
+    echo "cc-approve: $restamp"
 fi
 if [ -n "$intent" ]; then
     echo

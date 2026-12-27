@@ -8878,10 +8878,11 @@ esac
         self.assertEqual(list(self.stages.iterdir()), [])
 
     def test_T22_cc_approve(self):
-        """§9: the human-run approval resolves the gate, refuses a decision
-        already DECIDED, writes the 7-cell row and the decision together and
-        re-runs the gate; a row for an older text is never written. Human
-        only: no role stages the tool and the launcher never runs it."""
+        """§9: the human-run approval resolves the gate, re-stamps a stale
+        DECIDED decision (R-010), writes the 7-cell row and the decision
+        together and re-runs the gate; a row for an older text is never
+        written. Human only: no role stages the tool and the launcher never
+        runs it."""
         P = "toy-analysis"
         proj, _ = self.full_project("approve", "claude")
         env = {"CC_EAL7_REFS": str(CC_REFS), "CC_DENOMINATOR": str(proj / "denominator.tsv")}
@@ -8940,24 +8941,53 @@ esac
         self.assertEqual(r.returncode, 0)
         self.assertIn("nothing to approve", r.stderr)
         self.assertEqual(len(barrier.read_text().splitlines()), n)
-        # A decision already DECIDED is refused while the gate still fails.
+        # A DECIDED H2 with no human: row for the current digest is stale
+        # (decisions.md): it is re-approved and re-stamped, not refused.
         drop_arch_human()
         set_h2("DECIDED", "Fabrice", "2026-12-16")
         self.assertEqual(gate().returncode, 1)
-        before = barrier.read_bytes()
         r = approve("intent-unreviewed", "y", "Ann", "H2", "y")
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("already DECIDED", r.stderr)
-        self.assertEqual(barrier.read_bytes(), before)
-        # A text that changed since the hold: the row carries the new digest.
-        set_h2("PENDING")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"cc-approve: H2 is DECIDED but stale (no human: row for {a_sha[:12]}; "
+                      "last approved - by Fabrice 2026-12-16): re-approving", r.stdout)
+        row = [l for l in barrier.read_text().splitlines() if "\thuman:Ann\t" in l]
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row[0].split("\t")[:2], ["architecture", a_sha])
+        self.assertRegex(decisions.read_text(),
+                         r"(?m)^\| H2 \|.*\| DECIDED \| Ann \| \d{4}-\d{2}-\d{2} \|$")
+        self.assertEqual(gate().returncode, 0, "the gate passes after the re-approval")
+        # Approve A, then revise it to B: H2 is DECIDED for A, so stale for B.
+        # The row carries B's digest, the notice names A's and its approver,
+        # and H2 is re-stamped with the new approver.
+        ann = re.search(r"(?m)^\| H2 \|.*\| DECIDED \| Ann \| (\d{4}-\d{2}-\d{2}) \|$",
+                        decisions.read_text()).group(1)
         (proj / f"{P}-architecture.md").write_text(
             (proj / f"{P}-architecture.md").read_text() + "\nA frame is never delivered twice.\n")
         new = self.sha(proj / f"{P}-architecture.md")
         self.assertNotEqual(new, a_sha)
-        r = approve("intent-unreviewed", "y", "Ann", "H2", "y")
+        self.assertEqual(gate().returncode, 1)
+        r = approve("intent-unreviewed", "y", "Bob", "H2", "y")
         self.assertEqual(r.returncode, 0, r.stderr)
-        row = [l for l in barrier.read_text().splitlines() if "\thuman:Ann\t" in l]
+        self.assertIn(f"cc-approve: H2 is DECIDED but stale (no human: row for {new[:12]}; "
+                      f"last approved {a_sha[:12]} by Ann {ann}): re-approving", r.stdout)
+        row = [l for l in barrier.read_text().splitlines() if "\thuman:Bob\t" in l]
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row[0].split("\t")[1], new, "the row is for the text as it is now")
+        self.assertEqual(len([l for l in barrier.read_text().splitlines() if "\thuman:Ann\t" in l]), 1,
+                         "the earlier row is kept")
+        self.assertRegex(decisions.read_text(),
+                         r"(?m)^\| H2 \|.*\| DECIDED \| Bob \| \d{4}-\d{2}-\d{2} \|$")
+        self.assertEqual(gate().returncode, 0, "the gate passes for B")
+        # A text that changed since the hold, with H2 PENDING: the row carries
+        # the new digest and no notice is printed.
+        set_h2("PENDING")
+        (proj / f"{P}-architecture.md").write_text(
+            (proj / f"{P}-architecture.md").read_text() + "\nA frame is never lost.\n")
+        new = self.sha(proj / f"{P}-architecture.md")
+        r = approve("intent-unreviewed", "y", "Cy", "H2", "y")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("stale", r.stdout)
+        row = [l for l in barrier.read_text().splitlines() if "\thuman:Cy\t" in l]
         self.assertEqual(len(row), 1)
         self.assertEqual(row[0].split("\t")[1], new, "the row is for the text as it is now")
         # The outline gate: no ROW is offered, so the script computes it. The
@@ -8970,6 +9000,15 @@ esac
                     "outline\t-\t-\t-\tscreener-7\trejected:3\t2026-12-12\n")
         o_sha = self.sha(proj / f"{P}-fun.json")
         self.assertEqual(gate().returncode, 1)
+        # H2 DECIDED and not stale, the gate failing for another reason: the
+        # gate offers no architecture row, so nothing is written or re-stamped.
+        before, dec_before = barrier.read_bytes(), decisions.read_bytes()
+        r = approve("intent-unreviewed", "y", "Dee", "H2", "y")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("the gate offers no row for architecture", r.stderr)
+        self.assertNotIn("stale", r.stdout)
+        self.assertEqual(barrier.read_bytes(), before)
+        self.assertEqual(decisions.read_bytes(), dec_before)
         r = approve("outline-rejected", "y", "Ann", "y")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual([l.split("\t")[:6] for l in barrier.read_text().splitlines()

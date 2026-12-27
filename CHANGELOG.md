@@ -285,6 +285,18 @@ under that version.
 
 ### Changed
 
+- `bin/cc-approve.sh` (R-010 of the dqlite bench) re-approves a revised
+  architecture: a `DECIDED` `H2` with no `human:` row for the current
+  digest is stale (`decisions.md`, *A decision does not outlive what it
+  decided*; the predicate of `bin/cc-lint.sh`), so it appends the row the
+  gate offers, prints `H2 is DECIDED but stale (no human: row for
+  <digest12>; last approved <old12> by <name> <date>): re-approving`, and
+  re-stamps `H2`'s By and Date with the new approver. Before, it refused
+  with "already DECIDED" and the row had to be appended by hand. Nothing
+  else that is `DECIDED` is approved again: a gate that passes has nothing
+  to approve, and one that fails for another reason offers no row
+  (`design/2026-12-16-fix.md` §9, `design/intent-approval-gate.md` §4).
+
 - `/time-loop XXX N` typed by a person after the deadline (C and Rust
   templates) continues the same campaign with a new budget of `N` hours,
   from its last checkpoint, instead of only writing the report and stopping:
