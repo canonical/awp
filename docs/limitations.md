@@ -20,12 +20,16 @@ the [README](../README.md).
   report for each, with a reproducer run on the stock Frama-C 32.1, is in
   [`design/frama-c-upstream/`](../design/frama-c-upstream/README.md). A
   proof that depends on one of them depends on an unreviewed patch.
-- **WP carries an unproved axiom of ours.** The patch
-  `wp-cbits-bound-lemmas` adds seven axioms to WP's `cbits` theory. Six are
-  realised in Coq from `Zbits` theorems; the seventh, `land_to_uint32_mask`
-  (`is_uint32 m -> land (to_uint64 z) m = land z m`), has an argument but no
-  machine-checked proof (its README, "Trusted base"). It is part of the
-  trusted base of every C verdict.
+- **WP carries axioms of ours whose link to WP's operators is not
+  machine-checked.** The patch `wp-cbits-bound-lemmas` adds ten axioms to
+  WP's `cbits` theory. Six are realised in Coq by one `apply` of a `Zbits`
+  theorem each, a proof no tool compiles (WP's `coqwp/` does not build with
+  the switch's Coq) and whose statement a person compared. Four
+  (`land_to_uint32_mask` and the mask partition `land_lor_partition`,
+  `_u32`, `_u64`) are proved over Coq's `Z` and checked by `coqchk` in the
+  SDK tests; that coqwp's `land`, `lor` and `to_uint64` are those of `Z` is
+  a table a person reviewed (its README, "Trusted base"). They are part of
+  the trusted base of every C verdict.
 - **Evidence from earlier [campaigns](glossary.md#campaign) is referenced but not shipped.** Patch
   headers and some skill notes cite `bugs-to-report/<item>/`, `spec-to-do/`,
   `23-0545-*.md` and `strongswan-analysis-acsl/` from the campaigns that

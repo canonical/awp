@@ -12,6 +12,38 @@ under that version.
 
 ### Added
 
+- The mask partition for WP's `cbits` theory, and the rule for adding a
+  toolchain lemma (`design/wp-cbits-mask-partition.md`). `cbits.mlw.patch`
+  adds `land_lor_partition` (`a + b = -1 -> lor (land a x) (land b x) = x`)
+  and `land_lor_partition_u32`, `_u64` (the C form, masks converted to 32
+  or 64 bits), each proved over Coq's `Z` in a `_Z.v` file;
+  `land_to_uint32_mask_Z.v` states its axiom's generated statement, so the
+  last unproved axiom of the patch set is proved over `Z`. The README of
+  `wp-cbits-bound-lemmas/` has the *Admission* rule (a *realised* proof is
+  one `apply` of a `Zbits` theorem, every other proof is *proved over
+  `Z`*), the axiom table and the translation table
+  (`z-translation.tsv`). `zcheck-gen.py` generates from an axiom the
+  statement its `_Z` lemma must have (Why3's `mod`, `div` and any symbol
+  without a reviewed table row are refused) and the check file in which
+  Coq compares the two. `coqwp-gate.sh --tier1 <coqwp dir> <patch dir>`
+  reads the axioms from the patch (each has one entry, `BACK` or `ZFORM`),
+  checks the shape of a realised proof with comments removed, and runs on
+  the patched tree in `fetch-sources.sh` before the stamp (no stamp when it
+  fails). `framac-identity.sh` and `apply.sh` look for every axiom of the
+  patch (`apply.sh` refuses a share with only part of them), the SDK build
+  also greps `land_lor_partition_u64`. SDK tests: `cbits-z-proofs` (the
+  switch's `coqc`, output read whole, `coqchk -o` over the standard library
+  too; an `Admitted` copy and eleven bypass fixtures under
+  `cases/zcheck/`), the reproducer `partition.c` by Alt-Ergo alone and Z3
+  alone, the negatives `partition_neg.c`, the campaign's lemma recorded,
+  and `coq-cbits-abstract` (in WP's Coq file `land` and `lor` are
+  `Parameter`s). The skills say what a campaign does with a missing bit
+  fact (`bitwise-smt-trail.md`; `frama-c-monitoring`'s classification):
+  no Coq route through WP, no `toolchain` proposal, the goal stays open
+  until the SDK carries the lemma. Level-1 tests of the gate, the
+  generator, the README tables and the probes; with `CC_TEST_COQ` (a Coq
+  8.20.1), the Coq checks themselves.
+
 - `bin/found-issues-lint.sh FILE [--since <rev>]` (common, so Rust
   projects get it too; register key `templates/c/commands/cc.md
   found-issues-format` of the dqlite bench), the lint of
