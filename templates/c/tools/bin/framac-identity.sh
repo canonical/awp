@@ -19,9 +19,10 @@
 #   +UNKNOWN  frama-c not found, the installed stamp missing, or the project's
 #             patch set unreadable
 #   +DIRTY    the stamp differs from the project's digest, the version is not
-#             34.0, or the lemma land_le_l is absent from the installed
-#             wp/why3/frama_c_wp/cbits.mlw
-# The lemma is looked for as a Why3 declaration (`axiom`, `lemma` or `goal`),
+#             34.0, or an axiom of the project's
+#             frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch is absent
+#             from the installed wp/why3/frama_c_wp/cbits.mlw
+# Each axiom is looked for as a Why3 declaration (`axiom`, `lemma` or `goal`),
 # outside every `(* … *)` comment; that check needs python3 and fails closed
 # (+DIRTY) without it.
 # The gate attests what the install step wrote: a stamp copied by hand passes.
@@ -70,11 +71,12 @@ if [ "$installed" != "$project" ]; then
         "project digest:  $project" \
         "recovery: regenerate the project with the revision of auto-wp.py that built the SDK, or rebuild Frama-C from the project's own frama-c-patches/ (bin/fetch-sources.sh, then the install step)"
 fi
-# The declaration, not the word: Why3 comments `(* … *)` are removed first
+# Every axiom of the project's cbits.mlw.patch is declared in the installed theory (the names
+# missing are printed). The declaration, not the word: Why3 comments `(* … *)` are removed first
 # (nested ones included), then the text is read as one line, so a comment
 # that names the lemma does not count and a colon on the next line does.
 has_lemma() {
-    "${ROCQ_PYTHON_BIN:-python3}" - "$1" <<'PYID'
+    "${ROCQ_PYTHON_BIN:-python3}" - "$1" "$2" <<'PYID'
 import re, sys
 try:
     text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
@@ -96,11 +98,20 @@ while i < len(text):
 if depth:
     sys.exit(1)
 flat = " ".join("".join(out).split())
-sys.exit(0 if re.search(r"(?:^| )(?:axiom|lemma|goal) land_le_l ?:", flat) else 1)
+# Every axiom the project's patch adds (its `+  axiom <name>:` lines) must be declared.
+try:
+    patch = open(sys.argv[2], encoding="utf-8", errors="replace").read()
+except OSError:
+    sys.exit(1)
+names = re.findall(r"^\+\s+axiom\s+([A-Za-z_][A-Za-z0-9_']*)\s*:", patch, re.M)
+missing = [n for n in names if not re.search(r"(?:^| )(?:axiom|lemma|goal) " + re.escape(n) + r" ?:", flat)]
+if missing:
+    print(" ".join(missing))
+sys.exit(0 if names and not missing else 1)
 PYID
 }
-if ! has_lemma "$share/wp/why3/frama_c_wp/cbits.mlw" 2>/dev/null; then
-    fail DIRTY "$version" "the lemma land_le_l is absent from $share/wp/why3/frama_c_wp/cbits.mlw: the wp-cbits-bound-lemmas patch is not installed" \
+if ! missing=$(has_lemma "$share/wp/why3/frama_c_wp/cbits.mlw" frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch 2>/dev/null); then
+    fail DIRTY "$version" "the axioms ${missing:-of the cbits.mlw.patch of the project} are absent from $share/wp/why3/frama_c_wp/cbits.mlw: the wp-cbits-bound-lemmas patch is not installed, or an older one" \
         "installed stamp: $installed" "project digest:  $project" \
         "recovery: rebuild Frama-C from the project's own frama-c-patches/"
 fi

@@ -5883,6 +5883,11 @@ class TestCcIdentity(CcScripts):
 
     SCRIPT = TEMPLATES / "c/tools/bin/framac-identity.sh"
 
+    @staticmethod
+    def axioms():
+        patch = (TEMPLATES / "c/tools/frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch").read_text()
+        return re.findall(r"^\+\s+axiom\s+(\w+)\s*:", patch, re.M)
+
     def project(self, stamp=True, lemma=True, digest=None, cbits=None, version="34.0 (Selenium)"):
         proj = self.tmp / "proj"
         shutil.rmtree(proj, ignore_errors=True)
@@ -5897,8 +5902,10 @@ class TestCcIdentity(CcScripts):
         share = self.tmp / "share"
         shutil.rmtree(share, ignore_errors=True)
         (share / "wp/why3/frama_c_wp").mkdir(parents=True)
+        # Every axiom of the project's patch but land_le_l, which each case writes or not.
+        others = "".join(f"  axiom {n}: true\n" for n in self.axioms() if n != "land_le_l")
         (share / "wp/why3/frama_c_wp/cbits.mlw").write_text(
-            cbits if cbits is not None else ("lemma land_le_l: true\n" if lemma else "x\n"))
+            others + cbits if cbits is not None else (others + "lemma land_le_l: true\n" if lemma else "x\n"))
         if stamp:
             (share / "awp-patches.sha256").write_text((digest or listing) + "\n")
         fbin = self.tmp / "fbin"
@@ -5985,6 +5992,42 @@ class TestCcIdentity(CcScripts):
                 self.assertEqual(r.returncode, 0 if ok else 1, r.stdout + r.stderr)
                 self.assertEqual(r.stdout.strip().endswith("+DIRTY"), not ok)
 
+    def test_T18_every_axiom_of_the_patch(self):
+        # design/wp-cbits-mask-partition.md §3.3: every axiom of the project's
+        # cbits.mlw.patch, not land_le_l alone; the missing ones are named.
+        names = self.axioms()
+        self.assertIn("land_lor_partition_u64", names)
+        self.assertGreaterEqual(len(names), 10)
+        proj, listing, fbin = self.project()
+        (self.tmp / "share/wp/why3/frama_c_wp/cbits.mlw").write_text(
+            "".join(f"  axiom {n}: true\n" for n in names if n != "land_lor_partition_u64"))
+        r = self.gate(proj, fbin)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.strip().endswith("+DIRTY"), r.stdout)
+        self.assertIn("land_lor_partition_u64", r.stderr)
+        # The share of an older patch (the seven axioms before the partition).
+        proj, listing, fbin = self.project()
+        old = "".join(f"  axiom {n}: true\n" for n in names if not n.startswith("land_lor_partition"))
+        (self.tmp / "share/wp/why3/frama_c_wp/cbits.mlw").write_text(old)
+        r = self.gate(proj, fbin)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        for n in ("land_lor_partition", "land_lor_partition_u32", "land_lor_partition_u64"):
+            self.assertIn(n, r.stderr)
+        # A project patch that adds no axiom proves nothing: refused, with the
+        # stamp of that patch set installed (so the stamp is not the reason).
+        proj, listing, fbin = self.project()
+        (proj / "frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch").write_text("--- a\n+++ b\n")
+        digest = subprocess.run(
+            ["bash", "-c", "cd frama-c-patches && export LC_ALL=C && sha256sum apply.sh 0*.patch "
+             "cabs2cil-c23-auto/cabs2cil-c23-auto.patch wp-cbits-bound-lemmas/cbits.mlw.patch "
+             "wp-cbits-bound-lemmas/Cbits.v.realization | sha256sum"],
+            cwd=proj, capture_output=True, text=True, check=True).stdout.split()[0]
+        (self.tmp / "share/awp-patches.sha256").write_text(digest + "\n")
+        r = self.gate(proj, fbin)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("another patch set", r.stderr)
+        self.assertIn("absent from", r.stderr)
+
     def test_T18_stamp_is_written_and_copied(self):
         fetch = (TEMPLATES / "c/tools/bin/fetch-sources.sh").read_text()
         self.assertIn('> "$tree/.awp-patches.sha256"', fetch)
@@ -6004,7 +6047,28 @@ class TestFramacPatchApply(CcScripts):
 
     FILES = {"plugins/wp/src/a.ml": "let a = 1\n", "src/b.ml": "let b = 1\n",
              "plugins/wp/share/why3/frama_c_wp/cbits.mlw": "theory Cbits\nend\n",
-             "plugins/wp/share/coqwp/Cbits.v": "(* Cbits *)\n"}
+             "plugins/wp/share/coqwp/Cbits.v": "(* Cbits *)\n",
+             "plugins/wp/share/coqwp/Zbits.v": (REPO / "tests/fixtures/coqwp-gate/coqwp/Zbits.v").read_text()}
+    CBITS = TEMPLATES / "c/tools/frama-c-patches/wp-cbits-bound-lemmas"
+
+    @classmethod
+    def axiom_lines(cls):
+        """The `+  axiom` lines of the shipped patch, one per axiom, as the gate reads them."""
+        text = (cls.CBITS / "cbits.mlw.patch").read_text()
+        return [ln[1:] for ln in text.split("\n") if re.match(r"\+\s+axiom\s", ln)]
+
+    @classmethod
+    def fake_patch(cls, theories=("Cbits",)):
+        """A cbits patch for the fake tree: every axiom of the shipped one, split between
+        the theories given (one hunk each, on `theory <T>` / `end`)."""
+        lines, n = cls.axiom_lines(), len(theories)
+        parts = [lines[i * len(lines) // n:(i + 1) * len(lines) // n] for i in range(n)]
+        out, old, new = ["--- cbits.mlw", "+++ cbits.mlw"], 1, 1
+        for t, part in zip(theories, parts):
+            out.append(f"@@ -{old},2 +{new},{2 + len(part)} @@")
+            out += [f" theory {t}", *("+" + ln for ln in part), " end"]
+            old, new = old + 2, new + 2 + len(part)
+        return "\n".join(out) + "\n"
 
     @staticmethod
     def git_patch(path, old, new):
@@ -6025,9 +6089,10 @@ class TestFramacPatchApply(CcScripts):
         # The C23 patch builds on 0001, as 0013 does on 0008.
         (pd / "cabs2cil-c23-auto/cabs2cil-c23-auto.patch").write_text(
             "C23 patch\n\n" + self.git_patch("plugins/wp/src/a.ml", "let a = 2", "let a = 3"))
-        (pd / "wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(
-            "--- cbits.mlw\n+++ cbits.mlw\n@@ -1,2 +1,3 @@\n theory Cbits\n+  lemma land_le_l: true\n end\n")
-        (pd / "wp-cbits-bound-lemmas/Cbits.v.realization").write_text("(* realization *)\n")
+        # The shipped realisation, gate and proofs over Z: patch_tree runs the gate's tier 1.
+        for f in self.CBITS.iterdir():
+            shutil.copy2(f, pd / "wp-cbits-bound-lemmas")
+        (pd / "wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(self.fake_patch())
         for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "project"]):
             subprocess.run(["git", *cmd], cwd=proj, check=True, capture_output=True,
                            env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]))
@@ -6053,8 +6118,10 @@ class TestFramacPatchApply(CcScripts):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.read(t, "plugins/wp/src/a.ml"), "let a = 3\n")
         self.assertEqual(self.read(t, "src/b.ml"), "let b = 2\n")
-        self.assertIn("lemma land_le_l", self.read(t, "plugins/wp/share/why3/frama_c_wp/cbits.mlw"))
-        self.assertTrue(self.read(t, "plugins/wp/share/coqwp/Cbits.v").endswith("(* realization *)\n"))
+        self.assertIn("axiom land_le_l", self.read(t, "plugins/wp/share/why3/frama_c_wp/cbits.mlw"))
+        self.assertTrue(self.read(t, "plugins/wp/share/coqwp/Cbits.v").endswith(
+            (self.CBITS / "Cbits.v.realization").read_text()))
+        self.assertIn("TIER 1 GREEN", r.stdout)
         self.assertEqual(self.read(t, ".awp-patches.sha256"), self.stamp + "\n")
         # apply.sh alone, from inside the repository too.
         t2 = self.tree("other")
@@ -6063,6 +6130,25 @@ class TestFramacPatchApply(CcScripts):
         self.assertEqual((self.read(t2, "plugins/wp/src/a.ml"), self.read(t2, "src/b.ml")),
                          ("let a = 2\n", "let b = 2\n"))
         self.assertIn("in the tree: 0002-b.patch", r.stdout)
+
+    def test_failing_gate_writes_no_stamp(self):
+        # design/wp-cbits-mask-partition.md §6.6: patch_tree runs coqwp-gate.sh
+        # --tier1 after its own checks; a refusal leaves no stamp.
+        gate = self.proj / "frama-c-patches/wp-cbits-bound-lemmas/coqwp-gate.sh"
+        text = gate.read_text()
+        for name, edit in (
+                ("ZFORM entry removed", lambda: gate.write_text(
+                    text.replace("  [land_lor_partition_u64]=land_lor_partition_u64_Z.v\n", ""))),
+                ("proof over Z missing", lambda: (gate.write_text(text), (
+                    self.proj / "frama-c-patches/wp-cbits-bound-lemmas/land_lor_partition_Z.v").unlink()))):
+            with self.subTest(name):
+                edit()
+                shutil.rmtree(self.proj / "framac-src.tmp", ignore_errors=True)
+                t = self.tree()
+                r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
+                self.assertNotEqual(r.returncode, 0, r.stdout)
+                self.assertIn("coqwp-gate.sh --tier1 refused the patched tree", r.stdout)
+                self.assertFalse((t / ".awp-patches.sha256").exists())
 
     def test_skipped_patch_writes_no_stamp(self):
         # A git whose plain `apply` changes nothing and exits 0: the old
@@ -6122,13 +6208,13 @@ class TestFramacPatchApply(CcScripts):
         self.assertNotEqual(r.returncode, 0, r.stdout)
         self.assertIn("does not hold cbits.mlw.patch", r.stdout)
         self.assertFalse((t / ".awp-patches.sha256").exists())
-        two = ("--- cbits.mlw\n+++ cbits.mlw\n@@ -1,2 +1,3 @@\n theory Cbits\n+  axiom land_le_l: true\n end\n"
-               "@@ -3,2 +4,3 @@\n theory Bits\n+  axiom lor_ge_l: true\n end\n")
+        two = self.fake_patch(("Cbits", "Bits"))
+        first = self.axiom_lines()[0]
         (self.proj / "frama-c-patches/wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(two)
         shutil.rmtree(t)
         t = self.tree()
         mlw = t / "plugins/wp/share/why3/frama_c_wp/cbits.mlw"
-        mlw.write_text("theory Cbits\n  axiom land_le_l: true\nend\ntheory Bits\nend\n")
+        mlw.write_text(f"theory Cbits\n{first}\nend\ntheory Bits\nend\n")
         r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp",
                             cwd=self.proj, env={"PATH": f"{fake}:{os.environ['PATH']}"})
         self.assertNotEqual(r.returncode, 0, r.stdout)
@@ -6138,7 +6224,7 @@ class TestFramacPatchApply(CcScripts):
         mlw.write_text("theory Cbits\nend\ntheory Bits\nend\n")       # the real patch, both hunks
         r = self.run_script(self.proj / "bin/fetch-sources.sh", "--patch-tree", "framac-src.tmp", cwd=self.proj)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("lor_ge_l", mlw.read_text())
+        self.assertIn("land_lor_partition_u64", mlw.read_text())
 
     def macsl_setup(self, patch_text):
         """A local stand-in for the macsl repository, reached through a git
