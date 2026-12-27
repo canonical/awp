@@ -54,10 +54,14 @@ reference `§0.1` now reads `§0 correctness gate 1`).
      existing entry (an overturn/correction you can point at). **A large deletion count / a drop in the
      FI-count or ledger row-count / any prior finding vanished = a CLOBBER ⇒ do NOT push. Restore the
      artifact from git first** (`git show HEAD:<path> > <path>` or `git checkout HEAD -- <path>`), then
-     **re-apply your intended change by APPEND** and re-run the check. (Mechanical count invariants:
-     `grep -c '^## FI-' found-issues.md` never decreases across cycles, counting the defining headings
-     `## FI-<n> — ` of `config/skills/sl-monitoring-sl/references/found-issues-format.md`, the source of
-     the FI count; `grep -c … verdicts.tsv` monotone —
+     **re-apply your intended change by APPEND** and re-run the check. (Mechanical invariants: before
+     the push, `bin/found-issues-lint.sh <found-issues file> --since @{upstream}` exits 0 — every
+     `FI-<n>` of the pushed file is still defined, under the same title, and the file keeps the format
+     of `config/skills/sl-monitoring-sl/references/found-issues-format.md` (no file yet passes; with no
+     upstream, a first push or one without `-u`, the lint compares with the file's whole history:
+     every number any commit defined, under its first title); under `cc`, where this gate runs before every commit (`cc-cycle.md`), `--since
+     HEAD`. A count of `^## FI-` headings is not enough, since an addendum heading is counted as a
+     finding; `grep -c … verdicts.tsv` monotone —
      this is the finding-ledger analog of the monotone-coverage invariant, §0 correctness gate 1.) A cycle that shrank a
      cumulative artifact and pushed anyway is the **cumulative-artifact-clobber loop-behaviour bug** — the
      same severity class as skipping the heartbeat or recording from a mid-run artifact.

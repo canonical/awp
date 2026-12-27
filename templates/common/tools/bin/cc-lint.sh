@@ -54,6 +54,7 @@
 #   C-C20 the depth report pasted in READINESS.md §5 and ETR.md §5.2
 #   C-C21 a MODEL discharge names a proved property (phase E)
 #   C-C22 a PASS the derived method calls a FAIL (ADV_TDS.6.8C, ADV_FSP.6.2C; WARN)
+#   C-C23 PREFIX-found-issues.md, by bin/found-issues-lint.sh (found-issues-format.md)
 #   C-O0  outline shape (precondition)   C-O1  four fields     C-O2  oddities
 #   C-O3  function list                  C-O4  no math         C-O5  counts (INFO)
 #   C-B0  barrier files (precondition)   C-B1  six sections    C-B2  no function named
@@ -103,6 +104,9 @@
 #                   current directory), so captured transcripts can be replayed
 set -uo pipefail
 PY="${ROCQ_PYTHON_BIN:-python3}"
+# The directory of this script: C-C23 runs bin/found-issues-lint.sh beside it.
+CC_LINT_DIR=$(cd "$(dirname "$0")" && pwd)
+export CC_LINT_DIR
 [ $# -ge 1 ] || { echo "usage: bin/cc-lint.sh [--phase R|E] DIR | --outline FILE … | --barrier PREFIX … | --overlay DIR … | --rollup DIR | --state PREFIX | --sources PREFIX | --delta PREFIX | --barrier-log … | --audit PREFIX …" >&2; exit 2; }
 exec "$PY" - "$@" <<'PYLINT'
 import bisect, hashlib, html, json, os, re, subprocess, sys, unicodedata
@@ -2700,6 +2704,21 @@ def check_ledger(cc7, den, phase, rep):
         rep.info("C-C6", f"{pend} PENDING rows")
     return ledger, True
 
+def found_issues_lines(path):
+    """[(FAIL|WARN, message)] of bin/found-issues-lint.sh on path, run from
+    the project root; a lint that is missing or cannot run is a FAIL."""
+    lint = os.path.join(os.environ.get("CC_LINT_DIR") or "bin", "found-issues-lint.sh")
+    if not os.access(lint, os.X_OK):
+        return [("FAIL", f"{lint} is not installed: the ledger cannot be checked")]
+    try:
+        r = subprocess.run([lint, path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    except OSError as e:
+        return [("FAIL", f"{lint} cannot run: {e.strerror}")]
+    out = [(m.group(1), m.group(2)) for m in re.finditer(r"(?m)^(FAIL|WARN) (.*)$", r.stdout)]
+    if r.returncode not in (0, 1):
+        out.append(("FAIL", f"{lint} exited {r.returncode}: {(r.stderr.strip().splitlines() or ['-'])[-1]}"))
+    return out
+
 def lint_eval(cc7, phase_override=None):
     rep = Report()
     cc7 = cc7.rstrip("/")
@@ -3154,6 +3173,12 @@ def lint_eval(cc7, phase_override=None):
                 continue
             for msg in pass_problems(c, rd, w["work_unit"]):
                 rep.warn("C-C22", f"{w['work_unit']}: PASS while {msg}")
+    # C-C23: the found-issues ledger, by bin/found-issues-lint.sh: its FAIL
+    # and WARN lines (ids and line numbers only), as FAIL and WARN.
+    fi_ = f"{c.prefix}-found-issues.md"
+    if os.path.isfile(fi_):
+        for kind, msg in found_issues_lines(fi_):
+            (rep.fail if kind == "FAIL" else rep.warn)("C-C23", f"{fi_}: {msg}")
     # Row H6 opens the push. The push guard (bin/cc-pre-push.sh) refuses a
     # file that is not in the one canonical form; the same reading, here.
     if os.path.isfile(P("DECISIONS.md")):

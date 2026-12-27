@@ -20,8 +20,8 @@ PY="${ROCQ_PYTHON_BIN:-python3}"
 
 if [ "${1:-}" = "--lint" ]; then
   [ -n "${2:-}" ] || { echo "usage: $0 --lint REPORT.md" >&2; exit 2; }
-  "$PY" - "$2" <<'PYLINT'
-import re, sys, os
+  "$PY" - "$2" "$(dirname "$0")" <<'PYLINT'
+import re, subprocess, sys, os
 txt = open(sys.argv[1]).read()
 low = txt.lower()
 viol = []
@@ -29,14 +29,20 @@ fname = os.path.basename(sys.argv[1]).lower()
 # 0. found-issues files MUST carry the status legend at the top, so a reader/AO does not mistake a
 #    WITNESSED heading (proven-safe) for a defect. The file records BOTH bugs and positive assurance;
 #    only FINDING / FI-* sections are bugs. Keyed on the filename (the consolidated found-issues artifact).
+#    The legend and the FI format are checked by one lint, bin/found-issues-lint.sh
+#    (sl-monitoring-sl/references/found-issues-format.md); each of its FAIL lines is a violation here.
 if 'found-issues' in fname:
-    head = "\n".join(txt.splitlines()[:45]).lower()
-    has_legend = ('legend' in head and 'witnessed' in head
-                  and re.search(r'witnessed[^.\n]*(proven safe|not a bug|discharged proof)', head)
-                  and re.search(r'(finding|fi-\*|fi-)[^.\n]*(bug|defect)', head))
-    if not has_legend:
-        viol.append("found-issues file missing the status legend at top "
-                    "(define WITNESSED=proven-safe/NOT-a-bug vs FINDING/FI-*=the bug; see frama-c-monitoring §8b)")
+    fil = os.path.join(sys.argv[2], "found-issues-lint.sh")
+    if not os.access(fil, os.X_OK):
+        viol.append("found-issues file not checked: " + fil + " is not installed (it checks the status legend; "
+                    "see frama-c-monitoring §8b)")
+    else:
+        r = subprocess.run([fil, sys.argv[1]], capture_output=True, text=True)
+        for l in r.stdout.splitlines():
+            if l.startswith("FAIL "):
+                viol.append("found-issues: " + l[5:])
+        if r.returncode not in (0, 1):
+            viol.append("found-issues-lint.sh: " + (r.stderr.strip() or f"exit {r.returncode}"))
 # 1. mandatory attribution line (report artifacts only — a found-issues ledger has no attribution line)
 if 'found-issues' not in fname and (not re.search(r'frama-?c\s*/?\s*wp\s+delivers', low) or 'squeeze adds' not in low):
     viol.append("missing attribution line ('Frama-C/WP delivers …; the squeeze adds …')")

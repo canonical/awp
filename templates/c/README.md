@@ -421,7 +421,8 @@ without a container. The agent then acts with all your rights.
 - `bin/` — the scripts the C skills run, always from the project root (for
   example `bin/{{DRIVER}}-lint.sh grub-analysis-{{DRIVER}}-report.md`): the lint checks
   `bin/rmf-lint.sh`, `bin/fips-lint.sh`, `bin/ebios-lint.sh` and `bin/cc-lint.sh` (the machine
-  gates of `rmf-sl`, `fips-sl`, `ebios-sl` and `cc7-sl`), the `bin/framac-*.sh` campaign scripts,
+  gates of `rmf-sl`, `fips-sl`, `ebios-sl` and `cc7-sl`), `bin/found-issues-lint.sh`, the lint of
+  the findings ledger `PREFIX-found-issues.md`, the `bin/framac-*.sh` campaign scripts,
   the scripts of the `cc` driver (`bin/cc-actor.sh`, which starts the code-blind sessions,
   `bin/cc-model-check.sh`, the gate of a Rocq model, `bin/cc-baseline-verify.sh`,
   `bin/cc-insert.sh`, which builds the preprocessed unit and banks a Frama-C run under the

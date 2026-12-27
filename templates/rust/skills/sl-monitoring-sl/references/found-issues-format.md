@@ -6,7 +6,8 @@ Every campaign that finds defects keeps one findings ledger,
 each finding under a name that never changes, `FI-<n>`. This file states its
 format. It extends the status legend of `frama-c-monitoring`
 (`references/campaign-close.md`, *Status legend at the top of
-`<prefix>-found-issues.md`*); it does not replace it.
+`<prefix>-found-issues.md`*); it does not replace it. `bin/found-issues-lint.sh
+FILE [--since <git rev>]` checks it.
 
 ## The file
 
@@ -62,8 +63,8 @@ The unit's RTE goals are Valid (12/12): proven safe, not a bug.
 
 - **The legend** comes first, before the first section: the five section
   statuses of `campaign-close.md`, one line each, then the three statuses of
-  an `FI-<n>`. `bin/framac-gen-report.sh --lint` fails a file without it
-  (C).
+  an `FI-<n>`. `bin/found-issues-lint.sh` fails a file without it, and so
+  does `bin/framac-gen-report.sh --lint` (C), which calls it.
 - **The heading** of a finding is `## FI-<n> — <title>` (the C spelling,
   an em dash) or `## FI-<n>: <title>` (the Rust spelling). The title may end
   with `(<file>:<function>)`. One defining heading per number.
@@ -90,3 +91,35 @@ The unit's RTE goals are Valid (12/12): proven safe, not a bug.
 - **The file is code-aware:** `barrier.md` makes it inadmissible to a
   code-blind actor. What is derived from it for one (a gap document, a
   feedback packet) cites `FI-<n>` ids, never the text.
+
+## `bin/found-issues-lint.sh`
+
+It prints one line per finding, `FAIL <message>` or `WARN <message>`, then
+`FOUND-ISSUES-LINT PASS` or `FOUND-ISSUES-LINT FAIL`, and exits 0 when no
+line is a FAIL, 1 otherwise, 2 on a usage error. A message quotes `FI-<n>`
+ids, line numbers and counts only, never a title. It fails:
+
+- a file without the legend near the top;
+- a defining heading given twice for one number, or a gap in the numbers;
+- a finding with no `Status:` line, or one whose first word is not
+  `CANDIDATE`, `CONFIRMED` or `REFUTED`;
+- an Index whose `FI-<n>` set or statuses differ from the sections;
+- a follow-up heading for a number with no defining heading;
+- with `--since <rev>`: a number defined at `<rev>` that is gone, or whose
+  title changed. A count is not enough: an addendum heading counts as a
+  section.
+
+It warns, and fails in a new campaign: a follow-up heading ("fold into
+History"); a section that is no finding, legend, Index or positive result
+(the run-5 case, with or without findings beside it); no `## Index` once
+there is an `FI-<n>`. A ledger of positive results only, or no file yet,
+passes. With no commit yet, `--since` compares nothing; a `--since` rev
+that does not resolve while HEAD does (no upstream: a first push, or one
+without `-u`) compares with the file's whole history, every number any
+commit defined under its first title. A new
+campaign is a `cc` campaign whose skill pin (the pin of `bin/cc-lint.sh
+--state`, `depth-format:`) holds this file; the other drivers and the Rust
+time-loop keep the warnings. Under `cc` it is rule C-C23 of `bin/cc-lint.sh
+PREFIX-cc7`. Gate ND runs `bin/found-issues-lint.sh <file> --since
+@{upstream}` before a push (under `cc`, `--since HEAD` before every
+commit).

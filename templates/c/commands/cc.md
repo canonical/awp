@@ -482,7 +482,8 @@ loaded skills say (pure WP, no EVA; a Timeout is unfinished work; parallel units
 worktree). There is no crosswalk and no feedback packet: the return path is the gap documents. Real
 defects and the residue that survives the refutation probe go to `PREFIX-found-issues.md` (`config/skills/sl-monitoring-sl/references/found-issues-format.md`):
 a defect is a new `FI-<n>`, or a History line on its `FI-<n>`, never a section of its own; the
-`evidence` of its catalogue row is `PREFIX-found-issues.md#FI-<n>`. Gate: the
+`evidence` of its catalogue row is `PREFIX-found-issues.md#FI-<n>`. `bin/cc-lint.sh PREFIX-cc7` checks the file with
+`bin/found-issues-lint.sh` (C-C23). Gate: the
 DONE of `model-acsl-monitoring` — `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` exits 0
 (no catalogue row `OPEN`), `bin/cc-baseline-verify.sh PREFIX` exits 0, `bin/framac-identity.sh` exits
 0 and no open gap document is addressed to it. A phase 3 that is not DONE does not stop phase 4: the

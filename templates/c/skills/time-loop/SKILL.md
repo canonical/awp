@@ -539,9 +539,12 @@ on other lines. Each wake:
      --error-unmatch <path>` or an ABSOLUTE-PATH `test -f`, NEVER a relative `ls *glob*` after a `cd` (the `cd`
      shifts the dir → false "none" → Write-clobber; that was the exact root cause). Pre-push: `git diff --stat`
      each touched cumulative artifact must be NET-ADDITIVE (deletions only for a named surgical overturn); a
-     drop in `grep -c '^## FI-'` (the FI count: the defining headings of
-     `config/skills/sl-monitoring-sl/references/found-issues-format.md`) / ledger row-count / any vanished
-     prior finding ⇒ push-blocking REJECT —
+     FAIL of `bin/found-issues-lint.sh <found-issues file> --since @{upstream}` (with no upstream it
+     compares with the file's whole history; under `cc`, before every commit, `--since HEAD`; an
+     `FI-<n>` dropped,
+     renumbered or retitled, or the format of
+     `config/skills/sl-monitoring-sl/references/found-issues-format.md` broken) / a drop in the ledger
+     row-count / any vanished prior finding ⇒ push-blocking REJECT —
      restore from git (`git checkout HEAD -- <path>`), re-apply by APPEND, re-check.
    - The full text of both gates (the checked-in generator script, its STATUS-column and `(area, function)`
      dedup rules, the two non-destruction rules and the `cd`-glob false-negative trap) is in

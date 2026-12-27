@@ -198,12 +198,17 @@ Each wake, in this order:
    discard and re-plan.
 4. **Record.** Append to `verdicts.tsv` and, for a new finding, to `XXX-analysis-found-issues.md`
    a new `FI-<n>` section, a later verdict on it a History line of that section, and its Index row
-   (`config/skills/sl-monitoring-sl/references/found-issues-format.md`: the trigger, the effect, the witnesses, the fix). Emit the next feedback
+   (`config/skills/sl-monitoring-sl/references/found-issues-format.md`: the trigger, the effect, the witnesses, the fix).
+   The file starts with the status legend of that format, written once when the first finding
+   creates the file: the one format of every driver, which `bin/found-issues-lint.sh` checks (the
+   positive results stay in `verdicts.tsv`, so the section statuses of the legend are unused here). Emit the next feedback
    file on a verdict delta only (scenario-keyed, no proof internals, so a re-run of the risk study
    stays code-blind).
 5. **Checkpoint.** Rewrite `XXX.md` from the ledger (§6). **Gate ND:** the cumulative artifacts
    (`verdicts.tsv`, the finding ledger, `time-loop.state`, `trusted-base.md`) only grow — append or
-   edit, never re-`Write` an existing one; `git diff --stat` must be net-additive. Then **commit and
+   edit, never re-`Write` an existing one; `git diff --stat` must be net-additive, and
+   `bin/found-issues-lint.sh XXX-analysis-found-issues.md --since HEAD` exits 0 before the commit
+   (no `FI-<n>` dropped, renumbered or retitled; no file yet passes). Then **commit and
    push**: invoking `/time-loop` is the user's standing request to commit and push to `origin` at
    every cycle boundary — do it without asking (rebase before push; never stage `target/` or solver
    caches; `XXX/` is a separate repository and is never staged). Append the `cycle <n>: ` line.

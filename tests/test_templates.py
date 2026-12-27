@@ -455,13 +455,13 @@ class TestTemplates(unittest.TestCase):
     def test_T7_scripts_in_bin(self):
         tools = [TEMPLATES / "common/tools", TEMPLATES / "c/tools"]
         common = sorted(p.name for p in (tools[0] / "bin").glob("*.sh"))
-        self.assertEqual(common, sorted(["rmf-lint.sh", "preflight.sh"] + CC_COMMON_SCRIPTS))
+        self.assertEqual(common, sorted(["rmf-lint.sh", "preflight.sh", "found-issues-lint.sh"] + CC_COMMON_SCRIPTS))
         c_only = sorted(p.name for p in (tools[1] / "bin").glob("*.sh"))
         self.assertEqual(len(c_only), 23 + len(CC_C_SCRIPTS))
         for s in CC_C_SCRIPTS:
             self.assertIn(s, c_only)
         names = sorted(common + c_only)
-        n = 25 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS)
+        n = 26 + len(CC_COMMON_SCRIPTS) + len(CC_C_SCRIPTS)
         self.assertEqual(len(names), n)
         self.assertEqual(len(set(names)), n, "a script in both layers")
         # No PDF in the templates: the FIPS corpus is specs/ (fips-corpus-spec.md).
@@ -1723,6 +1723,9 @@ class TestCcLint(CcScripts):
             ("C-V6", lambda r: self.sub(r, f"{P}-formal/README.md", "`Toy.crcSpec` [def]", "`Toy.crcSpec` [thm]")),
             ("C-V7", lambda r: append(r, f"{P}-acsl/verdicts.tsv", "main.c\tSA1\topen\tVERIFIED\t3/3\tno row\n")),
             ("C-V8", lambda r: self.toe_set(r, overlay_dir=None)),
+            # The found-issues ledger (found-issues-format.md; CANARIES.md, last row of the table).
+            ("C-C23", lambda r: (r / f"{P}-found-issues.md").write_text(
+                "# toy: found issues\n\n## FI-1 \u2014 a defect\n\n- **Status:** CONFIRMED\n")),
         ]
 
     def toe_set(self, root, **keys):
@@ -2312,7 +2315,7 @@ class TestCcLint(CcScripts):
                     listed |= {f"{rng.group(1)}{n}" for n in range(int(rng.group(2)), int(rng.group(3)) + 1)}
                 else:
                     listed.add(part)
-        self.assertEqual(len(listed), 42)          # every rule but the INFO-only C-O5
+        self.assertEqual(len(listed), 43)          # every rule but the INFO-only C-O5
         self.assertEqual(listed - covered, set(), "a rule of CANARIES.md without a canary")
 
     def test_T17_edits_that_stay_green(self):

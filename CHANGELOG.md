@@ -12,6 +12,38 @@ under that version.
 
 ### Added
 
+- `bin/found-issues-lint.sh FILE [--since <rev>]` (common, so Rust
+  projects get it too; register key `templates/c/commands/cc.md
+  found-issues-format` of the dqlite bench), the lint of
+  `found-issues-format.md`. It fails a file without the status legend
+  (block 0 of `framac-gen-report.sh --lint`, moved), a number defined
+  twice or a gap in the numbers, an `FI-<n>` with no `Status:` word
+  (CANDIDATE, CONFIRMED, REFUTED), an Index that differs from the sections,
+  a follow-up heading of no finding and, with `--since`, a number of
+  `<rev>` that is gone or retitled, or the file removed. It warns on a
+  follow-up heading, on sections that are no finding, legend, Index or
+  positive result (run 5's per-cycle sections, with or without findings
+  beside them), and on a missing Index once there is an `FI-<n>`, and fails them in a
+  `cc` campaign whose skill pin holds the format file (outside a
+  repository or in a shallow clone: whose `toe.json` has a `depth_format`
+  and whose skill holds the file); rmf, fips, ebios and Rust keep the
+  warnings. A ledger of positive results only passes; no file yet passes;
+  with no commit yet, `--since` compares nothing; a `--since` rev that does
+  not resolve while HEAD does (no upstream: a first push, or one without
+  `-u`) compares with the file's whole history, every number any commit
+  defined under its first title. Its messages quote `FI-<n>` ids and line numbers
+  only. New rule C-C23 of `bin/cc-lint.sh PREFIX-cc7` runs it on
+  `PREFIX-found-issues.md` (a canary row in `CANARIES.md`). C-C23 accepts
+  a `CANDIDATE`; `LOOP-DONE` asks that one be routed or named as a
+  residual, which the coordinator states. The example
+  `openssl-4.1.0-analysis-found-issues.md` is migrated by targeted edits
+  (the legend, a Status word on every FI, saying where it was read from,
+  and `CANDIDATE` for the policy-conditional FI-15, an Index); its addenda
+  stay, as warnings. The dossier generated from it
+  (`openssl-4.1.0-fips-compliance/`, "do not hand-edit") is not
+  regenerated: its generator is not shipped with the example, so the
+  dossier still shows the ledger as it was.
+
 - A stated format for the findings ledger, `PREFIX-found-issues.md`
   (register key `templates/c/commands/cc.md found-issues-format` of the
   dqlite bench: run 5 wrote free-form per-cycle sections with no legend,
@@ -332,6 +364,19 @@ under that version.
   the shape `rocq compile …` (grammar, prompts and T17 unchanged).
 
 ### Changed
+
+- Gate ND (`checkpoint-gates.md`, the C and Rust time-loops, `cc-cycle.md`;
+  register key `templates/c/commands/cc.md found-issues-format`) runs
+  `bin/found-issues-lint.sh <file> --since @{upstream}` before a push
+  (under `cc` and in the Rust time-loop, `--since HEAD` before every
+  commit) in place of `grep -c '^## FI-'`, which counted 0 on run 5's file
+  and counts sections, not findings, on the fips example (29 headings, 24
+  findings). The Rust time-loop's ledger now starts with the status legend.
+  `bin/framac-gen-report.sh --lint` calls it for a found-issues file, so
+  there is one legend check; it now also applies the lint's other FAIL
+  lines (a missing or unknown Status word, a duplicate or missing number,
+  an Index mismatch) to the ledgers of rmf, fips and ebios campaigns, where
+  it only checked the legend before.
 
 - `bin/cc-lint.sh --barrier`, C-B9 (register key `templates/c/commands/cc.md
   model-blocked-hold` of the dqlite bench): a fourth message, in depth

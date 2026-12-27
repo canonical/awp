@@ -437,7 +437,7 @@ driver departs from it in thirteen places.
 | the 120-second wake and the idle watchdog, armed every cycle | unchanged; under OpenCode an idle cycle lasts at least the watchdog's minimum run time (*Holds and waits*) |
 | the Monitor's feedback packet, emitted on a verdict delta | none. A finding returns as a gap document; no proof internals reach the code-blind actors |
 | Gate R, report and ledger reconciliation, "mandatory before every push" | before every commit, once `XXX-analysis-cc7/READINESS.md` exists: `bin/cc-lint.sh XXX-analysis-cc7`, rule C-C12 |
-| Gate ND, non-destruction, "mandatory before every push" | before every commit; "do NOT push" reads "do not commit" |
+| Gate ND, non-destruction, "mandatory before every push" | before every commit, with `bin/found-issues-lint.sh XXX-analysis-found-issues.md --since HEAD`; "do NOT push" reads "do not commit" |
 | "invoking `/time-loop` is the user's standing request to commit and push to `origin` at every cycle boundary"; a cycle without a pushed commit is "a loop-behaviour bug" | commit every cycle, idle cycles excepted; a cycle without a local commit is the bug. Push only under `H6` and an effective guard; never `--no-verify` |
 | "Keep the risk study code-blind: if no fresh isolated study actor can be created, require an independently prepared report" (OpenCode) | the code-blind actors are started as `cleanroom-sl/references/barrier.md` says, on every harness, never as sub-agents; with no such session the result is `BARRIER-HOLD`. The verifier of stage 1 may run inline, as that text allows |
 | the sign-off stays pending for the Authorizing Official | the human signs `SOFT-RESIDUAL.md`; the loop reports `LOOP-DONE` or not, and `SIGNED` or not |
