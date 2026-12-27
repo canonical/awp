@@ -1,0 +1,6 @@
+--- cbits.mlw
++++ cbits.mlw
+@@ -1,2 +1,3 @@
+ theory Cbits
++  axiom mod_axiom: forall x:int [mod x 8]. 0 <= x -> mod x 8 <= x
+ end

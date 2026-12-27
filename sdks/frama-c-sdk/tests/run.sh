@@ -42,6 +42,22 @@ cp -a "$HERE/cases" "$P/cases"
 OPTIN=$HERE/../../../templates/c/tools/frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin
 mkdir -p "$P/cases/shift-optin"
 cp -a "$OPTIN/shift_optin.h" "$OPTIN/wp-library" "$P/cases/shift-optin/"
+# wp-cbits-mask-partition (cbits-z-proofs): the proofs over Z of the patch set,
+# the check files zcheck-gen.py writes on the host from the axioms and the
+# translation table, and an Admitted copy (one source: the templates).
+ZC=$HERE/../../../templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas
+mkdir -p "$P/cases/zcheck/shipped" "$P/cases/zcheck/gen"
+cp -a "$ZC"/*_Z.v "$P/cases/zcheck/shipped/"
+ZROWS=$(python3 "$ZC/zcheck-gen.py" --rows | awk -F'\t' '$2 == "proved over `Z`" {print $1 " " $3}')
+while read -r a how; do
+    [ "$how" = mechanical ] || continue
+    python3 "$ZC/zcheck-gen.py" --check-file "$a" > "$P/cases/zcheck/gen/Check_$a.v" \
+        || echo "zcheck-gen.py refused $a" > "$P/cases/zcheck/gen/Check_$a.v.refused"
+done <<<"$ZROWS"
+for a in land_lor_partition land_lor_partition_u64; do      # the axioms of the fixtures
+    [ -f "$P/cases/zcheck/gen/Check_$a.v" ] || python3 "$ZC/zcheck-gen.py" --check-file "$a" > "$P/cases/zcheck/gen/Check_$a.v"
+done
+sed 's/^Qed\.$/Admitted./' "$ZC/land_lor_partition_Z.v" > "$P/cases/zcheck/gen/admitted_Z.v"
 # The scripts of the cc driver that the ppov-* checks run (one source).
 TB=$HERE/../../../templates
 mkdir -p "$P/cases/ppov/bin"
@@ -712,6 +728,79 @@ if all_proved "$out" && grep -q '"lemma_shift_optin"' <<<"$out"; then
     pass "shift-optin: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")"
 else
     fail shift-optin "$(grep -E "^\[wp\] \[|Proved goals|shift_optin|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+
+# --- wp-cbits-mask-partition (design/wp-cbits-mask-partition.md §6) ------
+# cbits-z-proofs (§2.3, §6.4): each proof over Z passes the assumption check and,
+# for a row compared `mechanical`, the statement check, by the switch's Coq
+# through frama-c-sdk-exec (zcheck/zcheck-run.sh); an Admitted copy fails; each
+# fixture of zcheck/cases.tsv gives its expected result at its expected step.
+zcmd='cd zcheck && ok=0 && while read -r a how; do
+        ./zcheck-run.sh assume "$a" "shipped/${a}_Z.v" || ok=1
+        if [ "$how" = mechanical ]; then ./zcheck-run.sh statement "$a" "shipped/${a}_Z.v" "gen/Check_$a.v" || ok=1; fi
+    done <<'"'ZROWS'"'
+'"$ZROWS"'
+ZROWS
+    ls gen/*.refused 2>/dev/null && ok=1
+    [ "$ok" = 0 ] && echo SHIPPED-ALL-PASS
+    ./zcheck-run.sh assume land_lor_partition gen/admitted_Z.v; echo "ADMITTED-EXIT=$?"
+    tail -n +2 cases.tsv | while IFS=$(printf "\t") read -r f a c e st; do
+        flag=; [ "$st" = coqchk ] && flag=--coqchk-only
+        if [ "$c" = statement ]; then r=$(./zcheck-run.sh $flag statement "$a" "$f" "gen/Check_$a.v")
+        else r=$(./zcheck-run.sh $flag assume "$a" "$f"); fi
+        top=Assume; [ "$c" = statement ] && top=Check
+        case "$e:$st" in
+            pass:-) want="PASS $c $a" ;;
+            fail:coqchk) want="FAIL $c $a: coqchk: " ;;
+            *) want="FAIL $c $a: coqc ${top}_$a.v: " ;;
+        esac
+        case "$r" in "$want"*) echo "CASE-OK $f $c" ;; *) echo "CASE-BAD $f $c: $r" ;; esac
+    done'
+out=$(run cbits-z-proofs "$zcmd")
+nrows=$(grep -c . <<<"$ZROWS"); ncases=$(( $(wc -l < "$HERE/cases/zcheck/cases.tsv") - 1 ))
+if grep -qx SHIPPED-ALL-PASS <<<"$out" && grep -qx "ADMITTED-EXIT=1" <<<"$out" \
+    && grep -q "^FAIL assume land_lor_partition: coqc Assume_land_lor_partition.v: standard output is not exactly 'Closed under the global context': Axioms:" <<<"$out" \
+    && [ "$(grep -c "^CASE-OK " <<<"$out")" = "$ncases" ] && ! grep -q "^CASE-BAD" <<<"$out" \
+    && [ "$(grep -c "^PASS assume " <<<"$out")" -ge "$nrows" ]; then
+    pass "cbits-z-proofs: $nrows proofs over Z, the Admitted copy refused, $ncases fixtures"
+else
+    fail cbits-z-proofs "$(grep -E "^(FAIL|CASE-BAD|ADMITTED|gen/)" <<<"$out" | head -8 | tr '\n' ' ')"
+fi
+# The reproducer (§6.2, Admission rules 4 and 6): every goal of the C form and
+# of the logic form, by Alt-Ergo alone and by Z3 alone; CVC5 recorded.
+for form in c logic; do
+    def=; [ $form = logic ] && def='-cpp-extra-args=-DLOGIC'
+    for pr in alt-ergo z3; do
+        case $pr in alt-ergo) label=Alt-Ergo other=Z3 ;; z3) label=Z3 other=Alt-Ergo ;; esac
+        out=$(run "partition-$form-$pr" "$WP -machdep gcc_x86_64 -wp-prover $pr $def patches/partition.c")
+        n=$(proved_by "$out" "$label"); m=$(proved_by "$out" "$other")
+        if all_proved "$out" && [ "${n:-0}" -gt 0 ] && [ -z "$m" ]; then
+            pass "partition-$form-$pr: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"), $label: $n"
+        else
+            fail "partition-$form-$pr" "$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -8 | tr '\n' ' ')"
+        fi
+    done
+    out=$(run "partition-$form-cvc5" "$WP -machdep gcc_x86_64 -wp-prover cvc5 $def patches/partition.c")
+    echo "INFO: partition-$form-cvc5 record: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out") $(grep -E "^\[wp\] \[(Timeout|Unknown|Failed)" <<<"$out" | grep -oE "(typed|lemma)_[a-zA-Z0-9_]+" | tr '\n' ' ')"
+done
+# The negatives (§6.3): each false variant, in a run of its own, stays unproved.
+for n in 1:neg_mask3 2:neg_plus1 3:neg_width; do
+    patch_unproved "partition-neg-${n#*:}" "lemma_${n#*:}" "-machdep gcc_x86_64 -cpp-extra-args=-DNEG=${n%%:*} patches/partition_neg.c"
+done
+# The campaign's lemma (§3.4): run and recorded, not required.
+for pr in alt-ergo z3 cvc5; do
+    out=$(run "partition-campaign-$pr" "$WP -machdep gcc_x86_64 -wp-prover $pr patches/partition_campaign.c")
+    echo "INFO: partition-campaign-$pr record: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out"); unproved: $(grep -E "^\[wp\] \[(Timeout|Unknown|Failed|Stepout)" <<<"$out" | grep -oE "lemma_[a-zA-Z0-9_]+" | tr '\n' ' ')"
+done
+# coq-cbits-abstract (§6.8): outside batch mode WP writes the Why3-generated Coq
+# file of a goal with no saved script to sess/interactive/; in it land and lor
+# are Parameters, and no realisation of frama_c_wp or Cbits is required. If it
+# fails for the second or third reason, §4.1 of the spec is wrong.
+out=$(run coq-cbits-abstract "$WP -machdep gcc_x86_64 -wp-prover coq -wp-session sess -wp-interactive update -wp-prop campaign64 patches/partition_campaign.c; f=\$(ls sess/interactive/*.v 2>/dev/null | head -1); echo \"FILE=\$f\"; [ -n \"\$f\" ] && { grep -cE '^Parameter land *:' \"\$f\" | sed 's/^/PLAND=/'; grep -cE '^Parameter lor *:' \"\$f\" | sed 's/^/PLOR=/'; grep -cE '^ *(From [^ ]+ )?Require[^.]*(frama_c_wp|Cbits)' \"\$f\" | sed 's/^/REQ=/'; }")
+if grep -qE "^FILE=.+\.v$" <<<"$out" && grep -qx "PLAND=1" <<<"$out" && grep -qx "PLOR=1" <<<"$out" && grep -qx "REQ=0" <<<"$out"; then
+    pass "coq-cbits-abstract: land and lor are Parameters of the generated Coq file"
+else
+    fail coq-cbits-abstract "$(grep -E "^(FILE|PLAND|PLOR|REQ)=|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
 fi
 
 # --- the preprocessed overlay (design/preprocessed-overlay.md §6, tests 15-19,
