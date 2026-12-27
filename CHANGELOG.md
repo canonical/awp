@@ -95,13 +95,14 @@ under that version.
   clause it leaves out restricts, and the line names the exit); a
   `terminates` other than `\true` names the body's objects; the WARN one
   call away reads constant-false `ensures` and ghost loops; seed
-  `ghost-branch`. By implementation review 4: under a goal selection the
-  proved lists hold only where the rule is certain what WP generates
-  (`-wp-fct`/`-wp-skip-fct` by name, `-wp-bhv` for named behaviours, never
-  the default one, `-wp-prop` of `@<category>` items only; any name or
-  label item makes every clause restrict); a clause labelled `no_wp`
-  restricts; `allocates` and `frees` restrict; the constant-false reading
-  is a bounded evaluator. The kind
+  `ghost-branch`. By implementation reviews 4 and 5: under a goal
+  selection the proved lists hold only for the functions `-wp-fct` or
+  `-wp-skip-fct` selects by name (a function left out proves nothing, its
+  termination and the preconditions of its calls included); any
+  `-wp-prop` or `-wp-bhv` run proves nothing for C-V19; a `no_wp` label,
+  function or behaviour anywhere in the print makes it all restrict;
+  `allocates`, `frees` and their `loop` forms restrict; the constant-false
+  reading is a bounded evaluator that chains comparisons as ACSL does. The kind
   `configuration` of `tcb.tsv` (C-V1, `tcb-check.py`), and the part of
   rule C-V12 of `design/step3-decisions.md` that it needs: in depth format
   1 and legacy a current `H10.<n>` of class `configuration` whose sheet's

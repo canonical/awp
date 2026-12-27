@@ -10966,6 +10966,8 @@ class TestConfigurationPrint(tt.CcScripts):
                 ("zero", "/*@ ensures 0; */\nvoid never(void);\n", "  if (allow_reopen) never();\n"),
                 ("predicate", "/*@ predicate toy_no = \\false; */\n/*@ ensures toy_no; */\nvoid never(void);\n",
                  "  if (allow_reopen) never();\n"),
+                # Review 5, finding 4: ACSL chains the comparisons.
+                ("chain", "/*@ ensures 1 == 0 == 0; */\nvoid never(void);\n", "  if (allow_reopen) never();\n"),
                 ("ghost-loop", "void helper(void)\n{\n  /*@ ghost while (1) ; */\n  return;\n}\n",
                  "  if (allow_reopen) helper();\n")):
             with self.subTest(name):
@@ -10974,10 +10976,15 @@ class TestConfigurationPrint(tt.CcScripts):
                                     "Gate Φ check 3" in l for l in got), got)
         # Review 4, finding 4: a bounded evaluator, no eval: a true constant,
         # a shift by 64 or more, an exponent are not constant-false.
-        for name, ens in (("true", "1 == 1"), ("shift", "(1 << 6000000000) == 0"), ("pow", "1 ** 2 == 0")):
+        # Review 5, finding 3: the expansion of the predicates stops past
+        # the 400 characters the evaluator refuses (no answer, no blow-up).
+        wide = "".join(f"/*@ predicate toy_p{i} = " + " && ".join([f"toy_p{i + 1}"] * 40) + "; */\n" for i in range(9))
+        wide += "/*@ predicate toy_p9 = \\false; */\n"
+        for name, ens, pre in (("true", "1 == 1", ""), ("shift", "(1 << 6000000000) == 0", ""),
+                               ("pow", "1 ** 2 == 0", ""), ("chain", "3 > 2 > 1", ""), ("wide", "toy_p0", wide)):
             with self.subTest(name):
                 got = self.lines(self.body(f"oc-not-{name}", "  if (allow_reopen) never();\n",
-                                           extra=f"/*@ ensures {ens}; */\nvoid never(void);\n"), "WARN")
+                                           extra=pre + f"/*@ ensures {ens}; */\nvoid never(void);\n"), "WARN")
                 self.assertFalse(any("calls never" in l for l in got), got)
 
     BEH = ("/*@ requires \\valid(t);\n    assigns t->is_open;\n    behavior off:\n      assumes allow_reopen == 0;\n"
@@ -10991,51 +10998,59 @@ class TestConfigurationPrint(tt.CcScripts):
         return self.lines(root)
 
     def test_selected_goals(self):
-        """Reviews 3 and 4, finding 1: under a goal selection only what the
-        rule is certain WP generates keeps the positive lists: functions by
-        name; named behaviours by name (the default one is never
-        selected); -wp-prop made of `@<category>` items only. A clause it
-        leaves out restricts, and the line names the exit."""
+        """Reviews 3 to 5: -wp-fct and -wp-skip-fct select by function name;
+        a function they leave out proves nothing, its termination and the
+        preconditions of its calls included. Any -wp-prop or -wp-bhv: the
+        run proves nothing for C-V19. The line names the exit."""
         beh = self.SRC.replace(self.CONTRACT, self.BEH)
         asrt = self.SRC.replace("  t->is_open = 1;\n", "  /*@ assert \\true; */\n  t->is_open = 1;\n")
-        cats = "@ensures,@assigns,@complete_behaviors,@disjoint_behaviors"
         for name, opts, src in (("fixture", ["-wp-fct=toy_open"], None),
                                 ("behaviours", ["-wp-fct=toy_open"], beh),
                                 ("assert", ["-wp-fct=toy_open"], asrt),
-                                ("prop-categories", ["-wp-prop=" + cats], beh),
-                                ("prop-exclude", ["-wp-prop=-@terminates"], None),
                                 # Review 4, finding 3: a resource option selects nothing.
                                 ("fct-timeout", ["-wp-fct-timeout=toy_open:20"], None)):
             with self.subTest(name):
                 self.assertEqual(self.selected(f"sg-{name}", opts, src), [])
-        exit_ = "the exit is a run that generates that goal, never a configuration row"
-        ens = self.SRC.replace(self.CONTRACT, self.CONTRACT.replace(" */\n", "\n    ensures A: B: \\result <= 0; */\n"))
-        callee = self.SRC.replace(self.CONTRACT, "/*@ requires \\valid(t);\n    assigns \\nothing; */\n"
-                                  "int toy_chk(struct toy *t);\n" + self.CONTRACT).replace(
-            "  t->is_open = 1;\n", "  toy_chk(t);\n  t->is_open = 1;\n")
+        exit_ = "the exit is a run without that selection, or one that names the function"
+        loop = self.SRC.replace("  t->is_open = 1;\n", "  if (allow_reopen) { while (1) ; }\n  t->is_open = 1;\n")
+        bonly = self.SRC.replace(self.CONTRACT, "/*@ requires \\valid(t);\n    behavior b:\n      assumes \\true;\n"
+                                 "      assigns t->is_open;\n      ensures \\result == 0 || \\result == -1; */\n")
+        never = ("/*@ requires \\valid(t) && t->is_open == 7;\n    assigns \\nothing;\n"
+                 "    ensures t->is_open == 8; */\nvoid never(struct toy *t);\n")
         for name, opts, src, msg in (
                 ("skip", ["-wp-skip-fct=toy_open"], None,
                  "the assumed contract of toy_open (the run selects goals with -wp-skip-fct=toy_open, which leaves "
                  "toy_open out"),
                 ("other-fct", ["-wp-fct=toy_other"], asrt, "an annotation in the body of toy_open (the run selects "
                  "goals with -wp-fct=toy_other, which leaves toy_open out"),
-                ("bhv", ["-wp-bhv=off"], beh, "which leaves a goal of it out"),
-                # The default behaviour is `default!`: `default` names none.
-                ("bhv-all", ["-wp-bhv=default,off,on"], beh, "which leaves a goal of it out"),
-                ("bhv-default", ["-wp-bhv=default"], None, "which leaves a goal of it out"),
-                ("prop", ["-wp-prop=-@ensures"], None, "which leaves a goal of it out"),
-                # Review 4, finding 1 (a), (b): a name or label item.
-                ("prop-function", ["-wp-prop=-toy_open"], None, "which holds a name or label item"),
-                ("prop-label", ["-wp-prop=-B"], ens, "which holds a name or label item"),
-                ("prop-label-assigns", ["-wp-prop=-L"], None, "which holds a name or label item"),
-                # (d): -wp-prop without @requires leaves the preconditions
-                # of the call sites out.
-                ("prop-no-requires", ["-wp-prop=@ensures,@assigns"], callee,
-                 "which leaves toy_open out (the preconditions of its call sites)")):
+                ("bhv", ["-wp-bhv=off"], beh, "the run selects goals with -wp-bhv=off, so C-V19 reads no goal"),
+                ("bhv-all", ["-wp-bhv=default,off,on"], beh, "-wp-bhv=default,off,on, so C-V19 reads no goal"),
+                ("prop", ["-wp-prop=-@ensures"], None, "-wp-prop=-@ensures, so C-V19 reads no goal"),
+                ("prop-function", ["-wp-prop=-toy_open"], None, "-wp-prop=-toy_open"),
+                # The cases that passed in round 4 (review 5): a loop under the
+                # branch with the termination goals left out, a -wp-bhv run, a
+                # call-site precondition.
+                ("prop-exclude", ["-wp-prop=-@terminates"], loop, "-wp-prop=-@terminates"),
+                ("prop-requires", ["-wp-prop=@ensures,@assigns,@requires"], loop, "-wp-prop=@ensures"),
+                ("bhv-loop", ["-wp-bhv=b"], bonly.replace("  t->is_open = 1;\n",
+                                                           "  if (allow_reopen) { while (1) ; }\n  t->is_open = 1;\n"),
+                 "-wp-bhv=b"),
+                ("bhv-callee", ["-wp-bhv=b"], bonly.replace(self.CONTRACT, never).replace(
+                    "/*@ requires \\valid(t);\n    behavior b", never + "/*@ requires \\valid(t);\n    behavior b").replace(
+                    "  t->is_open = 1;\n", "  if (allow_reopen) never(t);\n  t->is_open = 1;\n"), "-wp-bhv=b")):
             with self.subTest(name):
                 got = self.selected(f"sg-{name}", opts, src)
                 self.assertTrue(any(msg in l and exit_ in l for l in got), got)
-        self.assertEqual(self.selected("sg-prop-requires", ["-wp-prop=@ensures,@assigns,@requires"], callee), [])
+        # A function -wp-fct leaves out, in the reach: its termination and
+        # the preconditions of its calls (no clause shows them).
+        helper = ("int toy_helper(void)\n{\n  if (allow_reopen) { while (1) ; }\n  return 0;\n}\n")
+        src = self.SRC.replace(self.CONTRACT, helper + self.CONTRACT).replace(
+            "  t->is_open = 1;\n", "  toy_helper();\n  t->is_open = 1;\n")
+        got = self.selected("sg-helper", ["-wp-fct=toy_open"], src)
+        self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "toy_helper, which reads "
+                            "allow_reopen" in l and "its termination and the preconditions of its calls are "
+                            "hypotheses" in l for l in got), got)
+        self.assertEqual(self.selected("sg-helper-full", ["-wp-fct=toy_open,toy_helper"], src), [])
 
     def test_selection_options(self):
         """Review 4, finding 3: the options C-V19 reads as selections are
@@ -11048,16 +11063,33 @@ class TestConfigurationPrint(tt.CcScripts):
         self.assertEqual(sel, {"-wp-" + x for x in re.findall(r'"([^"]+)"', m.group(1))})
 
     def test_no_wp(self):
-        """Review 4, finding 2: WP generates no goal for a property labelled
-        no_wp: the clause restricts on every run."""
-        got = self.lines(self.restrict("nw", "ensures no_wp: \\result <= 0;"))
-        self.assertTrue(any("the contract of toy_open (a clause labelled no_wp" in l and "`ensures` on allow_reopen"
-                            in l for l in got), got)
-        got = self.lines(self.restrict("nw2", "ensures A: no_wp: \\result <= 0;"))
-        self.assertTrue(any("a clause labelled no_wp" in l for l in got), got)
-        got = self.lines(self.body("nw3", "  /*@ assert no_wp: t->is_open == 1; */\n"))
-        self.assertTrue(any("an annotation in the body of toy_open (a clause labelled no_wp" in l for l in got), got)
+        """Reviews 4 and 5: WP generates no goal for a property labelled
+        no_wp (a callee's `requires` included), nor for a function or a
+        behaviour named no_wp: the whole print restricts, on every run."""
+        msg = "the exit is to remove the no_wp, never a configuration row"
+        for name, root in (
+                ("ensures", lambda: self.restrict("nw", "ensures no_wp: \\result <= 0;")),
+                ("second", lambda: self.restrict("nw2", "ensures A: no_wp: \\result <= 0;")),
+                ("assert", lambda: self.body("nw3", "  /*@ assert no_wp: t->is_open == 1; */\n")),
+                ("callee-requires", lambda: self.body(
+                    "nw5", "  if (allow_reopen) never(t);\n",
+                    extra="/*@ requires no_wp: t->is_open == 7;\n    assigns \\nothing; */\nvoid never(struct toy *t);\n")),
+                ("function", lambda: self.body("nw6", "", extra="/*@ assigns \\nothing; */\nvoid no_wp(void);\n")),
+                ("behaviour", lambda: self.lay("nw7", src=self.SRC.replace(self.CONTRACT, self.BEH.replace(
+                    "behavior on:", "behavior no_wp:"))))):
+            with self.subTest(name):
+                got = self.lines(root())
+                self.assertTrue(any("for which WP generates no goal" in l and msg in l for l in got), got)
         self.assertEqual(self.lines(self.restrict("nw4", "ensures no_wp_x: \\result <= 0;")), [])
+
+    def test_loop_allocates(self):
+        """Review 5, finding 5: `loop allocates` and `loop frees` restrict,
+        as `allocates` and `frees` do (WP gives them no goal)."""
+        for w in ("allocates", "frees"):
+            with self.subTest(w):
+                got = self.lines(self.body(f"la-{w}", f"  /*@ loop {w} \\nothing; */\n  while (t->is_open < 0) ;\n"))
+                self.assertTrue(any("an annotation in the body of toy_open restricts a runtime object (`loop` on "
+                                    "allow_reopen" in l for l in got), got)
 
     def test_terminates_false(self):
         """Review 3, finding 6: `terminates` other than `\\true` in a proved

@@ -315,28 +315,28 @@ review 2:
 - **A run that selects goals** (`-wp-prop`, `-wp-fct`, `-wp-skip-fct`,
   `-wp-bhv` in the last record of the log: the options of
   `cc-run-options.txt` whose reason says they select, compared by name;
-  reviews 3 and 4): a goal not generated is a hypothesis. The rule keeps
-  the positive lists only where it is certain what WP generates (Frama-C
-  32.1 and 34.0): `-wp-fct` and `-wp-skip-fct` by function name;
-  `-wp-bhv` for the behaviours it names exactly, never for the default
-  behaviour (`default!`, a name `cc-insert.sh run` refuses); `-wp-prop`
-  only when every item is `@<category>` or `-@<category>` of WP's
-  categories, a list that does not select `@requires` leaving the
-  preconditions of the call sites out (each calling function is left
-  out). A name or label item of `-wp-prop`, or a value the rule cannot
-  read, selects nothing: every clause of the print restricts. A clause on
-  a positive list whose goal the run leaves out restricts and names every
-  runtime object of its function, and the contract of a function the run
-  does not prove is read as assumed. The line names the exit: a run that
-  generates that goal, never a configuration row. The later, authoritative
-  reading is the goals present in the run's bound WP report (the
-  `wp-json-sha256` of the run record, once that change is merged): a
-  clause with no goal in the report restricts.
-- **`no_wp`** (review 4): a clause on a positive list one of whose labels
-  is `no_wp` gets no goal on any run (WP's default selection leaves it
-  out); it restricts and names every runtime object of its function.
-- `allocates` and `frees` are on no positive list: WP generates no goal
-  for them.
+  reviews 3 to 5): a goal not generated is a hypothesis. `-wp-fct` and
+  `-wp-skip-fct` select by function name; a function they leave out
+  proves nothing (its contract is read as assumed, the clauses of its
+  body as restricting, and a banked row whose reach holds it while it
+  reads a runtime object fails: its termination and the preconditions of
+  its calls are hypotheses). Any `-wp-prop` or `-wp-bhv` value proves
+  nothing for C-V19: WP then drops goals that are no clause of the print
+  (termination, the preconditions of the call sites, the goals of the
+  default behaviour), which the rule does not emulate (maintainer
+  decision, review 5). The line names the option and the exit: a run
+  without the selection, or one that names the function, never a
+  configuration row. The later, authoritative reading is the goals present
+  in the run's bound WP report (the `wp-json-sha256` of the run record,
+  once that change is merged): a clause with no goal in the report
+  restricts.
+- **`no_wp`** (reviews 4 and 5): WP generates no goal for a property one
+  of whose labels is `no_wp` (a callee's `requires` included: no call
+  site gets its precondition goal), nor for a function or a behaviour
+  named `no_wp`, on any run: a print that holds one proves nothing for
+  C-V19, and the line names it.
+- `allocates` and `frees`, and `loop allocates`, `loop frees`, are on no
+  positive list: WP generates no goal for them.
 - **A cast is not a call.** In the reach, a parenthesised group of type
   words, tags, typedef names of the print, qualifiers and `*` before `(`
   is a cast, unless it starts with `*` or a name follows a `*` in it; a call through a pointer (`(*fp)(x)`, `ops[0](x)`,
@@ -429,8 +429,9 @@ restricts something else: the exit is a proved form (an `assert`, a
 citation of the configuration row when the clause does restrict the
 switch. A call through a pointer widens the reach to the whole print: the
 exit is a `calls` annotation. A clause whose goal the run's selection
-leaves out (review 3): the exit is a run of the unit without the
-selection, or one that selects it (a campaign that splits its runs per
+leaves out, and every clause of a `-wp-prop` or `-wp-bhv` run (reviews 3
+to 5): the exit is a run of the unit without the selection, or one that
+selects it (a campaign that splits its runs per
 function banks each row by the run that names its function). A
 `terminates` other than `\true` in a body that reads a switch: prove
 termination. In no case is the exit a configuration proposal: a proposal
@@ -900,6 +901,14 @@ expected):
   group that starts with `*`; a statement with more than one `calls`
   annotation widens the reach; the WARN one call away reads constant-false `ensures` and ghost
   loops; the seed `ghost-branch` (§3.5).
+- **Implementation review 5** (2026-12-27). A `-wp-prop` or `-wp-bhv` run
+  proves nothing for C-V19 (maintainer decision: the rule stops emulating
+  them); a function `-wp-fct` leaves out also leaves its termination and
+  the preconditions of its calls out; a `no_wp` anywhere in the print, or
+  a function or behaviour so named, makes the whole print restricting;
+  `loop allocates`, `loop frees` restrict; the constant-false reading
+  bounds the expansion of the predicates and chains comparisons as ACSL
+  does.
 - **Implementation review 4** (2026-12-27). Under a goal selection the
   rule keeps the positive lists only where it is certain (functions by
   name, named behaviours, `-wp-prop` of categories only); `no_wp`;
