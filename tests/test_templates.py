@@ -6565,7 +6565,8 @@ class TestFramacPatchApply(CcScripts):
             "C23 patch\n\n" + self.git_patch("plugins/wp/src/a.ml", "let a = 2", "let a = 3"))
         # The shipped realisation, gate and proofs over Z: patch_tree runs the gate's tier 1.
         for f in self.CBITS.iterdir():
-            shutil.copy2(f, pd / "wp-cbits-bound-lemmas")
+            if f.is_file():          # not a cache directory a tool left
+                shutil.copy2(f, pd / "wp-cbits-bound-lemmas")
         (pd / "wp-cbits-bound-lemmas/cbits.mlw.patch").write_text(self.fake_patch())
         for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "project"]):
             subprocess.run(["git", *cmd], cwd=proj, check=True, capture_output=True,
