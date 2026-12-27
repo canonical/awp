@@ -15,6 +15,7 @@ PREFIX-cc7/
 ├── SOFT-RESIDUAL.md            the sign-off sheet
 ├── traceability-matrix.tsv     ETR Annex B, machine-readable
 ├── cb-monitor-review.md        the monitor's report
+├── environment-requirements.tsv  the configuration rows a banked row rests on, for the ST author (C-C24)
 ├── evidence/<CLASS>/           the staged evidence; ASE/ST.md and ADV/ADV_FSP.md are pinned names
 ├── workunits/<COMPONENT>.md    the verdict records, one file per component
 ├── gaps/<gap_id>.md            the gap documents
@@ -669,6 +670,47 @@ every push:
   the gap id.
 - `O#` rows, items prepared for the human and not performed: `Status`
   `PREPARED` or `DONE-BY-HUMAN`.
+- `H10.<n>` rows, the proposals of step 3 (`design/step3-decisions.md`
+  §3.1; what is implemented today is the part class `configuration` needs,
+  `design/configuration-requirements.md` §3.3). The `Decision` cell reads
+  `step-3 <trust|configuration> <object> [<12 hex>]`, the digest of the
+  `Statement` of the sheet `PREFIX-acsl/decisions/H10.<n>.md` (the overlay
+  is `overlay_dir` of `toe.json`, else `PREFIX-acsl`); `Status` is `PENDING`
+  or `DECIDED`, never `ASSUMED`; a `DECIDED` outcome starts with `accepted`
+  or `rejected`. For class `configuration`: the sheet exists, its first line
+  is `# H10.<n> — step-3 configuration <object> — <one line>`, its seven
+  sections are there in order and not empty, it holds no HTML comment or
+  tag; a `PENDING` row's digest is that of the sheet's `Statement`; a
+  `DECIDED` outcome starts with `accepted`, `rejected property-stands` or
+  `rejected intent-corrected` (then free text that does not continue the
+  last word), and `accepted` is refused in depth format 2 (Q7, decided). An
+  `L#` row that rules on a gap whose document names an `H10.<n>` that is not
+  `DECIDED` fails: no ruling while the proposal is pending.
+
+## `environment-requirements.tsv` and the ST
+
+(`design/configuration-requirements.md` §3.4.) The ST author does not read
+`PREFIX-acsl/`. The coordinator writes `PREFIX-cc7/environment-requirements.tsv`,
+tab-separated, header `id	set_by	statement	origin`, one line per row of
+`tcb.tsv` of kind `configuration` that a `PROVEN` or `CONFORMS` catalogue
+row names in its `tcb` cell: `id` is `I<k>` for a row `I<k> (A<n>): …` of
+depth format 2 and the row's id otherwise; `set_by` the operator's name of
+its object, from the register `PREFIX-acsl/configuration.tsv` (the row
+whose `evaluated` cell names it); `statement` the row's `statement` cell
+(for a row of format 1 and legacy, the sheet's `Statement`, which C-V12
+makes equal to it); `origin` `A<n>` or `evaluation`. Nothing else of a
+sheet is copied. **The pinned heading**: `evidence/ASE/ST.md` has a
+heading that holds, case-folded, `objectives for the operational
+environment` (`## Security objectives for the operational environment`);
+the section under it, to the next heading of the same or a higher level,
+holds the `id` of each line of the file and its `set_by` name (the C
+identifier is neither required nor accepted in its place). For a row of
+origin `evaluation` the ST says that the requirement comes from the
+evaluation and not from the developer's documentation. The guidance
+(AGD_OPE) must state it too; when the developer's documentation does not,
+that is a gap of the guidance class, which accepting the proposal does not
+close. The ETR lists the configuration rows with the idealizations: the
+values the evaluation covers, per object.
 
 ## `READINESS.md` and the ETR
 
@@ -744,9 +786,10 @@ checks that read the ledger (C-C6 to C-C13, C-C15, C-C16) are not run.
 | C-C14 | `GAPS.tsv` and the gap documents |
 | C-C15 | every non-`PASS` component is named by an open gap or a residual (phase E) |
 | C-C16 | `SOFT-RESIDUAL.md`; §F has exactly one counts line and one `Overall verdict:` line, the computed ones (phase E) |
-| C-C17 | `DECISIONS.md`, read as a reader sees it (no row from an HTML comment or a fenced block); each `H#` id on one row; the one form of the file (above: one table from `|` to `|` with its header and delimiter row, no `|` outside it, no escaped pipe, no HTML tag, no comment left open); one line only that reads as a row `H6`, and a row `H6` with as many cells as the header |
+| C-C17 | `DECISIONS.md`, read as a reader sees it (no row from an HTML comment or a fenced block); each `H#` id on one row; the one form of the file (above: one table from `|` to `|` with its header and delimiter row, no `|` outside it, no escaped pipe, no HTML tag, no comment left open); one line only that reads as a row `H6`, and a row `H6` with as many cells as the header; the `H10.<n>` rows (*`DECISIONS.md`*) |
 | C-C18 | `traceability-matrix.tsv` (phase E) |
 | C-C19 | `cb-monitor-review.md` (phase E) |
+| C-C24 | `environment-requirements.tsv` is what the ledgers give, line for line (a missing file when a line is due, a missing line, another `statement` or an extra line fail); the section of `evidence/ASE/ST.md` under the pinned heading holds the `id` and the `set_by` name of each line (phase E; *`environment-requirements.tsv` and the ST*) |
 
 A format is changed here and in `bin/cc-lint.sh` together, and the canaries
 of `skeleton/CANARIES.md` are updated with it.

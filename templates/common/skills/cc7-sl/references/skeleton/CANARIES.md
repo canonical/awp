@@ -376,3 +376,39 @@ no FAIL and the caps `R-DEPTH` (`ADV_FSP.6`: the `opaque` contract of
 | C-C18 | (FAIL) a `keys:` cell naming a key that is not in the outline |
 | C-C21 | (FAIL) a `proof` row on plane `MODEL` whose `spm_theorem` is the count theorem `Toy.total_count`, or the `excludes` theorem `Toy.opened_counted_excludes`; the `thm` theorem `Toy.opened_counted` passes |
 | C-C22 | (WARN) as laid: `1 TSFI lines have no keys: cell and 1 opaque contracts are inside the boundary`; `keys: toy_log` on the TSFI line: `the TSFI TSFI-1 is described by the opaque contract of toy_log only`, gone with a `VERIFIED` verdict row of `toy_log` that names a catalogue row, or with `ATTESTED:human` on the row; the three members made `codes`: `'DEBT C-D4 C1 no-members'`; the typed file removed: both rows (the oracle is absent) |
+
+## Configuration requirements
+
+`design/configuration-requirements.md`. The directory `proposals/` holds
+the files that differ from the skeleton (copied over it, as `rocq/`): the
+toy with no depth format of record, whose `toy/main.c` reads a runtime
+switch `toy_allow_long` (the boot option `toy.allow_long`) and a
+`#define TOY_MAX_FRAME 64`; the register `toy-analysis-acsl/configuration.tsv`
+with one `build` row and one `runtime` row (`evaluated` `all`); the pending
+proposal `H10.1` of class `configuration` (its row in `DECISIONS.md`, its
+sheet `toy-analysis-acsl/decisions/H10.1.md`, whose `Statement` has the form
+of §3.3 (b), and its line in `SOFT-RESIDUAL.md` §C); the blocked row `T1`
+`OPEN`, its verdict row `RESIDUE(B)` with `waits: H10.1`; the baseline of
+the new `main.c`. `--overlay` with `--model` gives one FAIL, `FAIL C-V5
+catalogue T1: OPEN` (unfinished work, not an inconsistency), and no C-V12
+or C-V19 line; the evaluation mode passes with the one C-C17 warning of the
+skeleton. `toy`, `depth`, `depth2` and `rocq` are not edited; every
+campaign without a register gets `WARN C-V19 no configuration register`
+under `--overlay --model` and nothing else (the skeleton prints it).
+
+Edits of the copy (`TestConfigurationSkeleton`), each tripping its rule
+(beside `C-V5`):
+
+| Rule | Edit |
+|---|---|
+| C-V19 | `toy_allow_long` registered `build` (`not build-time`); its `where` moved to a line that does not hold it; `-main toy_parse` in the `cmd` of `oracles.wp` |
+| C-V12 | a row `K1` of kind `configuration` with the sheet's statement, named in the register, while `H10.1` is `PENDING` (and `C-V19`: the `evaluated` cell names a row C-V12 does not accept) |
+| C-C17 | `H10.1` `DECIDED` with the outcome `rejected` alone; the sheet's `Statement` changed under the `PENDING` digest |
+| C-C24 | an `environment-requirements.tsv` with a line no ledger gives |
+
+The tests of §6 of the specification are in `tests/test_depth.py`
+(`TestConfiguration`: the clauses, the register and C-V12 in depth format
+1 on the depth fixture; `TestConfiguration2`: the form `I<k> (A<n>): …` on
+`depth2/`; `TestConfigurationEval`: C-C17 and C-C24 on the skeleton), and
+the ten classes of the canary in `tests/test_templates.py`
+(`test_phi_configuration_classes`).

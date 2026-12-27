@@ -15,9 +15,10 @@
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
 #   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
-#                                                            the overlay ledgers      C-V0..C-V15, C-V18
-#     (C-V8 to C-V15 and C-V18 read the campaign of an overlay named PREFIX-acsl only;
-#      C-V12 is only the part the kind allocator needs)
+#                                                            the overlay ledgers      C-V0..C-V15, C-V18,
+#                                                                                     C-V19
+#     (C-V8 to C-V15, C-V18 and C-V19 read the campaign of an overlay named PREFIX-acsl only;
+#      C-V12 is only the parts the kinds allocator and configuration need)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -56,6 +57,8 @@
 #   C-C21 a MODEL discharge names a proved property (phase E)
 #   C-C22 a PASS the derived method calls a FAIL (ADV_TDS.6.8C, ADV_FSP.6.2C; WARN)
 #   C-C23 PREFIX-found-issues.md, by bin/found-issues-lint.sh (found-issues-format.md)
+#   C-C24 environment-requirements.tsv is what the ledgers give, and the ST states it (phase E;
+#         design/configuration-requirements.md §3.4)
 #   C-O0  outline shape (precondition)   C-O1  four fields     C-O2  oddities
 #   C-O3  function list                  C-O4  no math         C-O5  counts (INFO)
 #   C-B0  barrier files (precondition)   C-B1  six sections    C-B2  no function named
@@ -95,6 +98,9 @@
 #         check, call, admit; cells read with C precedence; each check passed in the
 #         WP report <L>.wp.json of the log's last record, bound by wp-json-sha256 on its
 #         cc-out: line (design/wp-allocation-freshness.md §3.4)
+#   C-V12 (the part of kind configuration; design/step3-decisions.md §3.2) a row of kind
+#         configuration is accepted: a current H10.<n> of class configuration in depth format 1
+#         and legacy, the form I<k> (A<n>): … of an assumption of the intent in depth format 2
 #   C-V14 asm trust is as accepted: every run record of a banked row has
 #         -no-asm-contracts; a statement contract is directly before an asm
 #         statement, assigns only, and cites a row of kind compiler whose c
@@ -111,6 +117,9 @@
 #         records of bin/cc-insert.sh run, which hold what run would hold
 #         (design/preprocessed-overlay.md §3.4; FAIL for a unit with an insertion
 #         file; `no run record` otherwise WARN, FAIL with --callees)
+#   C-V19 configuration requirements, with --model: the register configuration.tsv; a clause
+#         that restricts a runtime object cites its configuration row; no -main, no -D of it
+#         (design/configuration-requirements.md §3.2; FAIL; WARN without a register)
 #
 # --barrier-log fails closed (barrier.md, *The record*): a shell command is
 # accepted only in one of a few exact shapes (any other is a breach), the code

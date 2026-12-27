@@ -10446,5 +10446,83 @@ class TestConfiguration2(Depth2RulesFixture):
         self.assertIn("in depth format 2 a configuration row is accepted only in the form", got[0])
 
 
+class TestConfigurationSkeleton(SkeletonCopy):
+    """skeleton/proposals/ (design/configuration-requirements.md §4,
+    design/step3-decisions.md §4): the toy with a register of one build row
+    and one runtime row, and a pending configuration proposal H10.1 that
+    blocks T1 (OPEN, its verdict row RESIDUE(B) with waits: H10.1)."""
+
+    A, C = "toy-analysis-acsl", "toy-analysis-cc7"
+
+    def lay(self, name="pr"):
+        root = self.copy(name)
+        shutil.copytree(root / "proposals", root, dirs_exist_ok=True)
+        shutil.rmtree(root / "proposals")
+        return root
+
+    def overlay(self, root):
+        return self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal")
+
+    def test_expected_output(self):
+        root = self.lay()
+        r = self.overlay(root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertEqual([l for l in r.stdout.splitlines() if l.startswith("FAIL ")],
+                         ["FAIL C-V5 catalogue T1: OPEN"], r.stdout)
+        self.assertEqual([l for l in r.stdout.splitlines() if re.match(r"(WARN|INFO) C-V1[29] ", l)], [], r.stdout)
+        r = self.lint(root, self.C)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual([l for l in r.stdout.splitlines() if l.startswith("WARN ")],
+                         ["WARN C-C17 the architecture is approved by a human: row while row H2 is not DECIDED "
+                          "(cap H2 stays active)"], r.stdout)
+        st = (root / f"{self.A}/decisions/H10.1.md").read_text().split("## Statement\n")[1].split("\n\n## ")[0]
+        self.assertRegex(st, r"^The operator keeps the boot option toy\.allow_long at 0\. For another value this "
+                             r"evaluation claims nothing about T1\.$")
+        self.assertIn(f"[{conf_digest(st)}]", (root / f"{self.C}/DECISIONS.md").read_text())
+
+    def test_canaries(self):
+        """CANARIES.md, *Configuration requirements*: each edit trips its rule."""
+        def ov(rule):
+            return lambda root: [l for l in self.overlay(root).stdout.splitlines() if l.startswith(f"FAIL {rule} ")]
+        def ev(rule):
+            return lambda root: [l for l in self.lint(root, self.C).stdout.splitlines() if l.startswith(f"FAIL {rule} ")]
+        reg = f"{self.A}/configuration.tsv"
+        dec = f"{self.C}/DECISIONS.md"
+        def sub(root, rel, old, new):
+            p = root / rel
+            assert old in p.read_text(), (rel, old)
+            p.write_text(p.read_text().replace(old, new))
+        cases = [
+            ("C-V19", lambda r: sub(r, reg, "toy_allow_long\truntime", "toy_allow_long\tbuild"), ov("C-V19"),
+             "not build-time"),
+            ("C-V19", lambda r: sub(r, reg, "main.c:4", "main.c:2"), ov("C-V19"), "does not hold toy_allow_long"),
+            ("C-V19", lambda r: sub(r, f"{self.C}/toe.json", '"cmd": "frama-c -wp -wp-rte toy/main.c"',
+                                     '"cmd": "frama-c -wp -wp-rte -main toy_parse toy/main.c"'), ov("C-V19"), "-main"),
+            ("C-V12", lambda r: (sub(r, f"{self.A}/tcb.tsv", "LOOP-DISCHARGEABLE\n",
+                                     "LOOP-DISCHARGEABLE\nK1\tconfiguration\tThe operator keeps the boot option "
+                                     "toy.allow_long at 0. For another value this evaluation claims nothing about "
+                                     "T1.\tmain.c:toy_parse\tIRREDUCIBLE\n"),
+                                 sub(r, reg, "main.c:4\tall", "main.c:4\tK1")), ov("C-V12"),
+             "no current H10.<n> of class configuration accepts it (H10.1 PENDING)"),
+            ("C-C17", lambda r: sub(r, dec, "| - | PENDING | - | - |", "| rejected | DECIDED | Ann | 2026-12-20 |"),
+             ev("C-C17"), "class configuration takes accepted"),
+            ("C-C17", lambda r: sub(r, f"{self.A}/decisions/H10.1.md", "at 0.", "at 1."), ev("C-C17"),
+             "PENDING with the digest"),
+            ("C-C24", lambda r: (r / f"{self.C}/environment-requirements.tsv").write_text(
+                "id\tset_by\tstatement\torigin\nK1\tthe boot option toy.allow_long\tx\tevaluation\n"),
+             ev("C-C24"), "is not what the ledgers give"),
+        ]
+        for i, (rule, edit, lines, msg) in enumerate(cases):
+            with self.subTest(i=i, rule=rule):
+                root = self.lay(f"pc{i}")
+                edit(root)
+                got = lines(root)
+                self.assertTrue(got and any(msg in l for l in got), got)
+                r = self.overlay(root) if rule.startswith("C-V") else self.lint(root, self.C)
+                # An unaccepted row in the evaluated cell is a C-V19 line too.
+                want = ["C-V5", rule] + (["C-V19"] if rule == "C-V12" else []) if rule.startswith("C-V") else [rule]
+                self.assertEqual(self.fails(r), sorted(want), r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

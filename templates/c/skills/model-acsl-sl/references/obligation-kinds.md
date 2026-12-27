@@ -6,7 +6,7 @@
 | K2 | a state machine and its invariants | a ghost mirror of the state and step function (macsl); the invariants proved over reachable ghost states. A ghost update the C does not force proves nothing about the C (the ghost-fiat trap) |
 | K3 | an abstract field the model assumes | an opaque stub contract, with a frame, on the external primitive that assumes the field; each assumed clause is a named row of `tcb.tsv` |
 | K4 | a rejection or non-flow fact | `assigns` and frame clauses |
-| K5 | a configuration fact | only the production configuration is verified |
+| K5 | a configuration fact | build-time: only the production configuration is verified; a K5 row is never about a runtime object (*K5* below) |
 | K6 | an architectural fact, or a theorem about the model alone (a count, a non-vacuity theorem) | not a WP goal: the row is `OUT-OF-PLANE`, with a document as evidence |
 
 Only a `[thm]` property can be `PROVEN`; a `[def]` is at most `CONFORMS`; an
@@ -410,6 +410,46 @@ campaign.
 The annotation is preprocessed with the C (`-pp-annot`, the default), so the
 lemma is stated, at file scope, about the value of the shipped build, and WP
 proves it under the recorded flags.
+
+**Build-time and runtime** (`design/configuration-requirements.md` §3.6).
+The fragment above is **build-time**: the compilation fixes the value (a
+`-D`, a symbol of the build's configuration, an enumerator, a `const`
+object with an initialiser), one configuration is verified and recorded.
+**Runtime**: a module parameter, a sysctl, a boot option, a field of a
+configuration file, even one the code reads only once at start. Every value
+of a runtime object is in scope unless a row of `tcb.tsv` of kind
+`configuration` restricts it, and **a K5 row is never about a runtime
+object**. A property of the model that fixes a runtime value is K3 when the
+model grades it `[assumed]` (`ASSUMED`, its `tcb` cell naming the
+configuration row), and takes the route of *Configuration requirements* of
+`model-acsl-monitoring/references/overlay-ledgers.md` when it is `[thm]`.
+The status table and C-V2 are unchanged. The register of configuration
+objects, `PREFIX-acsl/configuration.tsv`, says which is which.
+
+Invented, the runtime case:
+
+```c
+int allow_reopen;               /* runtime switch, default 0 */
+
+/*@ // model: Toy.open_once
+  @ requires \valid(t);
+  @ assigns t->is_open;
+  @ behavior strict:
+  @   assumes allow_reopen == 0;
+  @   ensures \old(t->is_open) != 0 ==> \result == -1;
+  @ behavior lax:
+  @   assumes allow_reopen != 0;
+  @ complete behaviors;
+  @*/
+int toy_open(struct toy *t);
+```
+
+The honest form states the cases (`assumes`, `complete behaviors`); rule
+C-V19 prints `INFO C-V19 … behaviours on allow_reopen`, and Gate Φ checks
+that the behaviour that carries the property cites a configuration row, or
+that every behaviour carries it. Never `requires allow_reopen == 0;` without
+a row: it proves the property for a configuration nobody chose (C-V19 fails
+it, and the `-main` or `-D` that would fix the value too).
 
 ### K6 — an architectural fact
 
