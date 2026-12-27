@@ -7321,8 +7321,7 @@ class AllocTrust:
         self.fail, self.warn, self.info = [], [], []
         self.fns = {}           # allocator function -> row id
         self.rowfn = {}         # row id -> (fn, params, size, zeroed)
-        self.instances = {}     # function -> {(k, i)}
-        self.where = {}         # function -> place of its first instance
+        self.seen = {}          # (file, function, start) -> {(k, i)} of its windows
         self._globals = None
 
     def globals(self):
@@ -7736,7 +7735,9 @@ class AllocTrust:
         if al_address_taken(fbody, x) or al_address_taken(abodies, x):
             bad(f"stores the result in {L}, and {name} takes the address of {x} (rule 5)")
             return
-        mine = self.instances.setdefault(name, set())
+        # One index per instance in a function text, so that each check of
+        # the report is the check of one instance.
+        mine = self.seen.setdefault((rel, name, s0), set())
         for _, gname, _ in ghosts:
             gm = AL_GHOST.fullmatch(gname)
             key = (gm.group(1), gm.group(2))
@@ -7744,7 +7745,6 @@ class AllocTrust:
                 bad(f"uses {gname} a second time in {name}: each instance has its own index")
                 return
             mine.add(key)
-        self.where.setdefault(name, at)
 
     def is_local(self, x, f, s, e):
         text = f.code[s:e]
