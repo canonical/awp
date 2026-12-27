@@ -943,19 +943,55 @@ def q_marker_name(raw):
     return os.fsdecode(b)
 
 
-def q_pseudo(path):
-    """Whether a name reaches /proc, /dev or /sys: as written, or once any
-    leading part of it is resolved (a link to /proc/self is followed
-    here in another process than GCC's)."""
-    def under(p):
-        return any(p == d or p.startswith(d + "/") for d in Q_PSEUDO)
-    if under(path) or under(os.path.normpath(path)):
-        return True
-    parts = path.split("/")
-    for k in range(2, len(parts) + 1):
-        if under(os.path.realpath("/".join(parts[:k]) or "/")):
-            return True
-    return False
+def q_under(path):
+    """Under /proc, /dev or /sys, where a name means another thing in GCC's
+    process than here; /dev/shm, a plain tmpfs, excepted."""
+    if path == "/dev/shm" or path.startswith("/dev/shm/"):
+        return False
+    return any(path == d or path.startswith(d + "/") for d in Q_PSEUDO)
+
+
+def q_walk(name):
+    """(the path a name resolves to, or None when it goes through /proc,
+    /dev or /sys). The name is followed one component at a time, each link
+    read with os.readlink and its target (absolute, or relative to the
+    directory reached so far) tested before it is followed, so a link to
+    /proc/self/cwd or /dev/fd is seen whatever it resolves to here. No
+    step depends on the working directory: the name is absolute, and a
+    relative target is read from its link's directory. At most 40 links,
+    as the kernel; past that, None."""
+    links = [0]
+
+    def walk(cur, rest):
+        for part in rest:
+            if part in ("", "."):
+                continue
+            if part == "..":
+                cur = os.path.dirname(cur) or "/"
+                continue
+            nxt = os.path.join(cur, part)
+            # /dev itself is a step to /dev/shm; any other name below it
+            # is tested at the next step.
+            if nxt != "/dev" and q_under(nxt):
+                return None
+            if os.path.islink(nxt):
+                links[0] += 1
+                if links[0] > 40:
+                    return None
+                target = os.readlink(nxt)
+                t = os.path.normpath(target if os.path.isabs(target) else os.path.join(cur, target))
+                if q_under(t):
+                    return None
+                cur = walk("/", target.split("/")) if os.path.isabs(target) else walk(cur, target.split("/"))
+                if cur is None:
+                    return None
+            else:
+                cur = nxt
+        return cur
+
+    if q_under(name) or q_under(os.path.normpath(name)):
+        return None
+    return walk("/", name.split("/"))
 
 
 def q_reads(P, Q, view, forced, work):
@@ -970,8 +1006,9 @@ def q_reads(P, Q, view, forced, work):
     other name that is not absolute is refused (GCC builds the name from
     the directory it found the file in: `-I.` of Frama-C, the empty working
     directory of the call, gives `./…`, which `..` can leave); a name under
-    /proc, /dev or /sys, before or after resolution, is refused (it means
-    another thing in GCC's process than here); a name that does not exist
+    /proc, /dev or /sys (/dev/shm excepted), as written or reached through
+    a link whose target, at any step, is there, is refused (it means
+    another thing in GCC's process than here; q_walk); a name that does not exist
     once resolved is refused (the preprocessor opened it, so it was read
     wrongly). A file under the work root outside the view is one Frama-C
     wrote for the call (the machdep headers `__fc_machdep*.dir/` of its
@@ -991,10 +1028,11 @@ def q_reads(P, Q, view, forced, work):
             raise Refused(f"a line marker of Q names {name[:200]!r}, not an absolute path: what the preprocessor "
                           "read cannot be named (an include through -I. of the empty working directory, or a "
                           "relative -I)")
-        real = os.path.realpath(name)
-        if q_pseudo(name):
-            raise Refused(f"the preprocessor read {name[:200]}, under /proc, /dev or /sys: that name means "
-                          "another file in its process than here")
+        real = q_walk(name)
+        if real is None:
+            raise Refused(f"the preprocessor read {name[:200]}, a name that is, or goes through a link to, a "
+                          "path under /proc, /dev or /sys (/dev/shm excepted), or more than 40 links: such a "
+                          "name means another file in its process than here")
         if not os.path.exists(real):
             raise Refused(f"the preprocessor read {name[:200]}, which does not resolve to a file here "
                           f"({real[:200]}): what it read cannot be named")
@@ -1008,15 +1046,49 @@ def q_reads(P, Q, view, forced, work):
     return sorted(out)
 
 
-EMBED = re.compile(r"(?m)^[ \t\f\v]*#[ \t\f\v]*embed\b")
+EMBED = re.compile(r"(?m)^[ \t\f\v]*(?:#|%:)[ \t\f\v]*embed\b")
+TRIGRAPH = {"=": "#", "/": "\\", "'": "^", "(": "[", ")": "]", "!": "|", "<": "{", ">": "}", "-": "~"}
+
+
+def pp_phases(t):
+    """A text as the preprocessor reads its directives: CR LF and a lone CR
+    read as a line end, trigraphs replaced, line splices joined (a
+    backslash, then blanks, then a line end, as GCC accepts with a
+    warning), then each comment replaced by a space, string and character
+    literals kept as they are (a `/*` inside a string opens no comment)."""
+    t = t.replace("\r\n", "\n").replace("\r", "\n")
+    t = re.sub(r"\?\?([=/'()!<>-])", lambda m: TRIGRAPH[m.group(1)], t)
+    t = re.sub(r"\\[ \t\f\v]*\n", "", t)
+    out, i, n = [], 0, len(t)
+    while i < n:
+        c = t[i]
+        if t.startswith("/*", i):
+            j = t.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            out.append(" ")
+        elif t.startswith("//", i):
+            j = t.find("\n", i)
+            i = n if j < 0 else j
+        elif c in "\"'":
+            j = i + 1
+            while j < n and t[j] != c and t[j] != "\n":
+                j += 2 if t[j] == "\\" else 1
+            out.append(t[i:j + 1])
+            i = j + 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def embed_lines(paths):
-    """[(path, line)] of the `#embed` directives of the files read: GCC
-    writes no line marker for the file an `#embed` opens, so a banked run
-    refuses it. Trigraphs and the digraph `%:` read as `#`, line splices
-    joined, comments removed (a rough cut that may refuse more, never
-    less)."""
+    """[path] of the files read that hold an `#embed` directive: GCC writes
+    no line marker for the file an `#embed` opens, so a banked run refuses
+    it. The text is read through pp_phases (line ends, trigraphs, splices,
+    comments and literals), and a directive is `#` or `%:`, blanks, `embed`
+    at the start of a line. This is not GCC's own lexer: a spelling it
+    misses adds the integers of a file to Q and R, never a clause, and the
+    digests of Q and R cover them."""
     out = []
     for p in paths:
         try:
@@ -1024,14 +1096,8 @@ def embed_lines(paths):
                 t = f.read().decode("latin-1")
         except OSError:
             continue
-        if "embed" not in t:
-            continue
-        t = t.replace("??=", "#").replace("??/\n", "").replace("\\\n", "").replace("%:", "#")
-        t = re.sub(r"/\*.*?\*/", " ", t, flags=re.S)
-        t = re.sub(r"//[^\n]*", "", t)
-        m = EMBED.search(t)
-        if m:
-            out.append((p, m.start()))
+        if "embed" in t and EMBED.search(pp_phases(t)):
+            out.append(p)
     return out
 
 
@@ -1701,7 +1767,7 @@ def cmd_run(P, args):
         reads = q_reads(P, Q, view, row_forced(row, view, P.root), work)
         emb = embed_lines([os.path.join(view, os.path.relpath(x, P.src)) if inside(x, P.src) else x for x in reads])
         if emb:
-            raise Refused(f"{emb[0][0]} holds an #embed: GCC names no file an #embed opens in its line markers, so "
+            raise Refused(f"{emb[0]} holds an #embed: GCC names no file an #embed opens in its line markers, so "
                           "what the run read could not be checked; a banked run refuses it")
         loads = row["loads"] + loads
         gcc = resolve_gcc(fc)

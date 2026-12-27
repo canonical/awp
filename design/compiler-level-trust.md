@@ -378,7 +378,11 @@ file in: through Frama-C's `-I.`, the empty working directory of the call,
 a name `./…`). `#embed` is the exception: GCC 15 writes no marker for the
 file it opens, and what it gives is a list of integers, so no clause comes
 from it; `run` refuses an `#embed` in any file the preprocessor read
-(trigraphs, `%:` and comments read; a rough reading that may refuse more).
+(read through the translation phases: CR LF and a lone CR as line ends,
+trigraphs, splices with trailing blanks, comments, with string and
+character literals kept; not GCC's own lexer, so a spelling it missed would
+add a file's integers to Q and R, never a clause, and the digests of Q and
+R cover them).
 `__has_include` opens nothing that reaches the text.
 `bin/cc-insert.sh run` builds Q for every banked run (for a unit without an
 insertion file too, for its markers only) and writes, before the
@@ -396,9 +400,15 @@ read as the bytes of the file system (Q is Latin-1, a byte a character;
 GCC's escapes undone), and `run` refuses, failing closed: a name that is
 not absolute other than `<built-in>` and `<command-line>` (a real Q has
 none: the unit, the machdep header and the libc headers are named by
-absolute paths); a name under `/proc`, `/dev` or `/sys`, as written,
-lexically normalised, or once any leading part of it is resolved (such a
-name means another file in GCC's process than in `run`'s); a name that
+absolute paths); a name under `/proc`, `/dev` or `/sys` (`/dev/shm`, a
+plain tmpfs, excepted), as written, lexically normalised, or reached
+through a link whose target, at any step, is there: the name is followed
+one component at a time, each link read and its target tested before it
+is followed, so a link to `/proc/self/cwd` or `/dev/fd` is refused whatever
+it resolves to in `run`'s process (such a name means another file in
+GCC's process); no step depends on a working directory (the name is
+absolute, a relative link target is read from its link's directory); more
+than 40 links is refused too; a name that
 does not resolve to an existing file (the preprocessor opened it, so it
 was read wrongly). GCC names an `-imacros` file and the files it includes in
 the markers too (their tokens are dropped, the markers stay: checked with
@@ -928,7 +938,11 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
     `-no-asm-contracts`: `C-V14`. A log with no record: `C-V14` and
     `C-V15`. A record with `-no-asm-contracts` and, later,
     `-asm-contracts`: `C-V14`. A record with a `-then` word: `C-V14` and
-    `C-V15`.
+    `C-V15`. Review 6: a link to `/proc/self/cwd` placed so the name
+    exists on both sides (`--work` under the root), a link to
+    `/proc/self/cwd` and to `/dev/fd`: refused; a source under `/dev/shm`:
+    accepted; `#embed` after a `/*` in a string, split by a splice with a
+    trailing blank, with CR LF line ends, after a lone CR: refused.
 10b. A row whose evidence log is clean and whose wrap log
     `<L>.wrap.<f>.log` has a record with `-asm-contracts` after
     `-no-asm-contracts`: `C-V14`. The same wrap log without the warning
@@ -1190,3 +1204,10 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
   run again into a new log, and that a later change of the patch set fails
   every banked log at the gate. Rule 5 asks for a `0019-*.patch` in the
   set; the gate's INFO line marks a `frama-c` under the project root.
+- Implementation review 6 (2026-12-27). §3.3: a marker name is followed
+  one component at a time, each link's target tested before it is
+  followed, so a link to `/proc/self/cwd` or `/dev/fd` is refused
+  (realpath ended elsewhere); `/dev/shm` is allowed. The `#embed` scan
+  reads the translation phases (line ends, splices with trailing blanks,
+  comments and literals), and the text says what a missed spelling could
+  add.

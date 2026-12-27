@@ -8412,10 +8412,32 @@ class TestCompilerTrust(tt.CcScripts):
             ("forged", lambda root, pr: '# 1 "/nonexistent-dir/x.h"\n', "does not resolve to a file here", ()),
             ("link-to-proc", lambda root, pr: f'#include "{root.resolve()}/pl/root{pr}"\n',
              "under /proc, /dev or /sys", ()),
+            # Review 6: links whose end point realpath puts elsewhere.
+            ("link-to-cwd", lambda root, pr: f'#include "{root.resolve()}/cw/' + "../" * 40 + pr[1:] + '"\n',
+             "under /proc, /dev or /sys", ()),
+            ("link-to-dev-fd", lambda root, pr: f'#include "{root.resolve()}/fdl/../../..{pr}"\n',
+             "under /proc, /dev or /sys", ()),
+            ("link-cwd-work", lambda root, pr: (
+                f'#include "{root.resolve()}/lnk/../../../{os.path.join(*root.resolve().parts[-3:])}/src/ok.h"\n'),
+             "under /proc, /dev or /sys", lambda root: ("--work", str(root / "w"))),
         )
+        links = {"link-to-proc": ("pl", "/proc/self"), "link-to-cwd": ("cw", "/proc/self/cwd"),
+                 "link-to-dev-fd": ("fdl", "/dev/fd"), "link-cwd-work": ("lnk", "/proc/self/cwd")}
+
+        def plant(root, pr, name):
+            ln, target = links[name]
+            os.symlink(target, root / ln)
+            if name == "link-cwd-work":
+                # The name exists on both sides: from GCC's working directory
+                # (under --work) it reaches a link to the print, from run's
+                # (the root) a harmless file.
+                (root / "src/ok.h").write_text("/* harmless */\n")
+                d = root / os.path.join(*root.resolve().parts[-3:]) / "src"
+                d.mkdir(parents=True)
+                os.symlink(pr, d / "ok.h")
         for name, inc, why, extra in cases:
             with self.subTest(name):
-                mk = (lambda root, pr: os.symlink("/proc/self", root / "pl")) if name == "link-to-proc" else None
+                mk = (lambda root, pr, n=name: plant(root, pr, n)) if name in links else None
                 root, r = self.r5_run("r5-" + name, inc, mk=mk, **({"extra": extra} if extra else {}))
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 self.assertIn(why, r.stderr)
@@ -8440,12 +8462,32 @@ class TestCompilerTrust(tt.CcScripts):
         refuses an #embed in any file the preprocessor read, a digraph or a
         comment between `#` and the name included."""
         for name, text in (("plain", '#embed "{pr}"'), ("digraph", '%:embed "{pr}"'),
-                           ("comment", '# /* x */ embed "{pr}"')):
+                           ("comment", '# /* x */ embed "{pr}"'),
+                           # Review 6: the translation phases.
+                           ("string", 'x\n}};\nstatic const char *s1 = "/*";\nstatic const char em2[] = {{\n'
+                                      '#embed "{pr}"\n}};\nstatic const char *s2 = "*/";\nstatic int z[] = {{0'),
+                           ("splice-blank", '#em\\ \nbed "{pr}"'),
+                           ("crlf", '#em\\\r\nbed "{pr}"\r'),
+                           ("lone-cr", '\r#embed "{pr}"')):
             with self.subTest(name):
                 root, r = self.r5_run("r5-embed-" + name, lambda root, pr, t=text: (
                     "static const char em[] = {\n" + t.format(pr=pr) + "\n};\n"))
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 self.assertIn("holds an #embed", r.stderr)
+
+    def test_r6_dev_shm(self):
+        """/dev/shm is a plain tmpfs: a header there, included by its
+        absolute name, is read as any file."""
+        if not (os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK)):
+            self.skipTest("no writable /dev/shm")
+        d = Path(tempfile.mkdtemp(prefix="cc-test-", dir="/dev/shm"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "h.h").write_text("/* a header */\n")
+        root, r = self.r5_run("r6-shm", lambda root, pr: f'#include "{d}/h.h"\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str(d / "h.h"), read)
 
     def test_r5_cc_read_bound(self):
         """The cc-read: line is bound to the reads= digest of its i-overlay:

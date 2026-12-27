@@ -291,8 +291,11 @@ run` and by nothing else, in this order:
    the file of source_dir at its path, the machdep header Frama-C writes
    in its TMPDIR left out; its sha256 is the `reads` of the `i-overlay:`
    line). Run refuses a marker name that is not absolute (other than
-   `<built-in>`, `<command-line>`), one under `/proc`, `/dev` or `/sys`,
-   one that names no file, and an `#embed` in any file read (GCC writes no
+   `<built-in>`, `<command-line>`), one under `/proc`, `/dev` or `/sys`
+   (`/dev/shm` excepted) as written or through a link whose target is
+   there at any step (so a project, a `--work` root or a TMPDIR under
+   `/dev`, other than `/dev/shm`, is refused for every unit), one that
+   names no file, and an `#embed` in any file read (GCC writes no
    marker for the file it opens);
 5. `frama-c-run: <JSON array>`: the argument vector it then executes,
    program first, as one JSON array of strings on one line. This line is
