@@ -185,7 +185,12 @@ under that version.
   contract that is not an outline key's is a WARN (FAIL with
   `--callees`), FAIL beside a `\valid` of `\result`. FAIL otherwise. The
   print's logic symbols are read through the whole table of Frama-C's
-  printer (`\in`, `^^`, `\pi` included). The
+  printer (`\in`, `^^`, `\pi` included). The contracts of Frama-C's own
+  libc are not in the print (`#include "stdlib.h"` in their place), a
+  stated limit: WP 34.0 takes no fact from their `\fresh` (it translates
+  neither `\fresh` nor `allocates`), until WP gains an allocation model;
+  meanwhile each call a print shows to a libc function whose contract
+  holds `\fresh` (the table `AL_LIBC_FRESH`) is an INFO line. The
   kind is **reserved** (Q7, decided): the part of C-V12 it needs fails
   every `allocator` row until SDK test 18 is in the SDK (the constant
   `ALLOCATOR_RESERVED`); the acceptance through an `H10.<n>` sheet is

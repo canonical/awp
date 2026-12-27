@@ -9046,7 +9046,7 @@ class TestAllocFreshness(tt.CcScripts):
                 r = self.lint(root)
                 self.assertC13(r, kind="WARN", count=1, pattern=r"an ensures of the contract of mk, which is not the "
                                                                  r"contract of an outline key on its definition or in the "
-                                                                 r"file that defines it, "
+                                                                 r"print that defines it, "
                                                                  r"states a freshness fact for \\result")
                 r = self.lint(root, "--callees")
                 late = [l for l in self.lines(r) if not l.startswith(self.EARLY)]
@@ -9069,7 +9069,7 @@ class TestAllocFreshness(tt.CcScripts):
                                            "    ensures \\result == \\null ||"))
         r = self.lint(root)
         self.assertTrue(any("an ensures of the contract of mk, which is not the contract of an outline key on "
-                            "its definition or in the file that defines it, states a freshness fact for \\result (\\fresh)"
+                            "its definition or in the print that defines it, states a freshness fact for \\result (\\fresh)"
                             in l and "contradictory" in l for l in self.lines(r)), r.stdout)
         # The valid under \old is not the pair; one without \result neither.
         root = self.mk("nopair", self.QUANT[0], "\\valid(g_obj)", extra="struct hdr *g_obj;\n\n")
@@ -9554,6 +9554,34 @@ class TestAllocFreshness(tt.CcScripts):
         r = self.lint(root)
         self.assertTrue(any(l.startswith("FAIL C-V13 ") and "other.c:2: an ensures of the contract of tab_new" in l
                             and "contradictory" in l for l in self.lines(r)), r.stdout)
+        # A definition of the key the preprocessor drops makes no file a
+        # defining one in the source text (review round 4, item 1): under
+        # `#if 0`, in the other branch of `#ifdef`, and the same block in an
+        # included header. With no print, each pair is read and fails.
+        decl = ("/*@ // tcb: S1\n    ensures \\fresh(\\result, sizeof(struct tab));\n    // tcb: S1\n"
+                "    ensures \\result == \\null || \\valid(\\result); */\n"
+                "struct tab *tab_new(const struct hdr *h, size_t *count);\n")
+        body = "struct tab *tab_new(const struct hdr *h, size_t *count) { return 0; }\n"
+        use = "int use(void) { return tab_new(0, 0) != 0; }\n"
+        for name, text, header in (
+                ("if0", "struct tab;\n" + decl + "#if 0\n" + body + "#endif\n" + use, None),
+                ("ifdef", "struct tab;\n#ifdef TAB_INLINE\nstatic inline " + body + "#else\n" + decl + "#endif\n" + use,
+                 None),
+                ("header", '#include "tab.h"\n' + use,
+                 "struct tab;\n#ifdef TAB_INLINE\nstatic inline " + body + "#else\n" + decl + "#endif\n")):
+            with self.subTest(name):
+                (root / "p-acsl/other.c").write_text(text)
+                h = root / "p-acsl/tab.h"
+                if header is None:
+                    h.unlink(missing_ok=True)
+                else:
+                    h.write_text(header)
+                r = self.lint(root)
+                where = "tab.h" if header else "other.c"
+                self.assertTrue(any(l.startswith(f"FAIL C-V13 {where}:") and "the contract of tab_new" in l
+                                    and "contradictory" in l for l in self.lines(r)), r.stdout)
+                self.assertEqual(r.returncode, 1)
+        (root / "p-acsl/tab.h").unlink()
         # An instance of a function no banked run defines: WARN (S8).
         root = self.lay("bind-open")
         self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "OPEN", "AL1", "-", "-"])
@@ -9641,7 +9669,8 @@ class TestAllocFreshness(tt.CcScripts):
         self.tcb(root, self.S1)
         self.assertC13(self.lint(root), kind="WARN", count=1,
                        pattern=r"T1\.log\.print\.c:\d+: an ensures of the contract of malloc, which is not the contract "
-                               r"of an outline key on its definition or in the file that defines it, states a freshness fact for \\result \(\\fresh\)")
+                               r"of an outline key on its definition or in the print that defines it, states a freshness "
+                               r"fact for \\result \(\\fresh\)")
         r = self.lint(root, "--callees")
         self.assertTrue(any(l.startswith("FAIL C-V13 ") and "the contract of malloc" in l and "contradictory" not in l
                             for l in self.lines(r)), r.stdout)

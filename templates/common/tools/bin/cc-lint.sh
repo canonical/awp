@@ -7162,7 +7162,8 @@ AL_PROPERTY = "{function}_check_{label}"
 # The functions of Frama-C's libc whose contract holds \fresh: derived from
 # share/libc/ of Frama-C 34.0 with the patch set of tools/frama-c-patches/
 # (patch 0014 moves strndup's), at the line of the \fresh; a Frama-C
-# upgrade derives it again (`grep -n '\\fresh' share/libc/*.h`). The print
+# upgrade derives it again (`grep -rn '\\fresh' share/libc`, the
+# sub-directories included). The print
 # does not hold these contracts (it prints `#include "<header>"`), and WP
 # 34.0 translates neither \fresh nor `allocates` (a call to one assigns
 # everything; read in its source, §3.4): C-V13 lists each call a print
@@ -7720,13 +7721,16 @@ class AllocTrust:
                                  f"as a contract on a prototype of {self.rowfn.get(cited[0], ('its function',))[0]}"
                                  + (f" (the declaration names {name})" if name else
                                     " (the declaration cannot be read)"))
+            same = name in defined.get(where.rsplit(":", 1)[0], ())
             if name is not None and name in keys and (
-                    end == "{" or name in defined.get(where.rsplit(":", 1)[0], ())):
-                # The contract of an outline key, on its definition or on a
-                # declaration in the file (the print, or the source file)
-                # that defines it: Frama-C merges the two and the body is
-                # proved against it. A declaration in another file is read:
-                # its unit's run does not prove the body against it.
+                    end == "{" or (same and (self.printing or not self.undecided))):
+                # The contract of an outline key, on its definition, or on
+                # a declaration in the print that defines it (preprocessed:
+                # the definition is real; Frama-C merges the two and the
+                # body is proved against it). In the source text the same
+                # file is only an early reading (a definition under #if 0
+                # is not one), so with no verified print to decide
+                # (undecided) a declaration is read like any other.
                 continue
             self.check_part3(where, cl, name)
         return seen
@@ -7744,7 +7748,8 @@ class AllocTrust:
                 continue
             of = f"of {name}" if name else "on a declaration that cannot be read"
             msg = (f"{where}: an ensures of the contract {of}, which is not the contract of an outline key on "
-                   f"its definition or in the file that defines it, states a freshness fact for \\result ({what}): {al_ws(t)[:80]}")
+                   f"its definition or in the print that defines it, states a freshness fact for \\result "
+                   f"({what}): {al_ws(t)[:80]}")
             if pair:
                 msg += ("; with a \\valid of \\result in the same contract the two are expected to be "
                         "contradictory (§1.3)")

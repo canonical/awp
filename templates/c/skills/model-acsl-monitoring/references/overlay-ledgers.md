@@ -745,8 +745,10 @@ reads the reserve of the kind (C-V12).
 3. **No freshness `ensures`.** An `ensures` of a contract that is not the
    contract of an outline key (a prototype in any spelling, or a
    definition whose body is not proved against a model contract; a
-   contract on a declaration of a key in the file that defines it is the
-   key's, one in another file is read) that
+   contract on a declaration of a key in the print that defines it is the
+   key's; in the source text the same file counts only for the early
+   WARN, a definition under `#if 0` being none, so with no verified print
+   a declaration is read like any other) that
    holds `\result` and one of `\separated`, `\fresh`, `\allocable`,
    `\freeable`, `\dangling`, a `\base_addr`, or a `\valid` or `\valid_read`
    under `\old`, under `\at` or with a label other than `Here` and `Post`.
@@ -760,10 +762,13 @@ reads the reserve of the kind (C-V12).
    Frama-C's own library (it prints `#include "stdlib.h"` in their place):
    a library `\fresh` is not read; a copy of one in the files read is.
    The reason: WP 34.0 translates neither `\fresh` nor `allocates` (a call
-   to the libc's `malloc` assigns everything), so a library freshness
+   to the libc's `malloc` assigns everything; where the contract has no
+   `allocates`, as `realpath`'s, the `\fresh` clause alone is refused), so a library freshness
    clause reaches no proof; this rests on a reading of WP's source until
    the libc case of SDK test 18 of the spec measures it. The limit ends
-   when WP gains an allocation model that uses `\fresh`. Meanwhile each
+   when WP gains an allocation model that uses `\fresh`; that change also
+   decides about `\freeable(\result)` (`realloc`, `reallocarray`) and the
+   `allocates` clauses without `\fresh` (about 30 functions). Meanwhile each
    call a print shows to a libc function whose contract holds `\fresh`
    (the table `AL_LIBC_FRESH`, from 34.0's `share/libc/`) is an INFO line,
    no WARN or FAIL.
