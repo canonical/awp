@@ -467,8 +467,14 @@ Before the base loop escalates anything, the supervisor enforces the classificat
 Curry–Howard isomorphism a proposition is provable iff it is true, so a goal that no prover can
 close is **never** a prover limitation — it is **non-entailed**, i.e. a **specification defect**.
 Every red goal is therefore exactly one of:
-- **(a) entailed but SMT-incomplete** (needs induction / an un-triggered quantifier) → the
-  legitimate Coq-escalation case (audited below);
+- **(a) entailed by the prover's theory but SMT-incomplete** (needs induction / an un-triggered
+  quantifier) → the legitimate Coq-escalation case (audited below). A goal true over the integers
+  but **not entailed by WP's `cbits` axioms** (it needs distributivity of `land` over `lor`, or
+  bit extensionality) is a **missing theory fact**, neither (a) nor (b): Coq through WP cannot
+  prove it either (`land`/`lor` are `Parameter`s there), and the refutation probe does not detect
+  it. Route it as `frama-c-internals/references/bitwise-smt-trail.md` (*A missing theory fact*)
+  says: the goal stays open until an SDK carries the lemma; never a `toolchain` proposal, never
+  a campaign-local axiom;
 - **(b) non-entailed** (a model of the hypotheses falsifies it — exhibit the counter-model) →
   the **specification is the issue**. The coordinator must strengthen/correct the spec (the
   unit's contract, or a dependency's ACSL — a header's ACSL is editable; only *executable C* is

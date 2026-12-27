@@ -22,12 +22,23 @@
  (** ** lor identities *)
    axiom lor_idemp: forall x:int [lor x x]. (lor x x) = x
    axiom lor_idemp_bis: forall x y : int [lor x (lor x y)]. lor x (lor x y) = lor x y
-@@ -72,6 +87,8 @@ theory Cbits
+@@ -72,6 +87,19 @@ theory Cbits
    axiom lor_1bis:  forall x:int [lor x (-1)]. (lor x (-1)) = -1
    axiom lor_0:     forall x:int [lor 0 x]. (lor 0 x) = x
    axiom lor_0bis:  forall x:int [lor x 0]. (lor x 0) = x
 +  axiom lor_ge_l: forall x y:int [lor x y]. 0 <= x -> 0 <= y -> x <= lor x y
 +  axiom lor_ge_r: forall x y:int [lor x y]. 0 <= x -> 0 <= y -> y <= lor x y
++  (* wp-cbits-mask-partition: an integer is the lor of its parts under a mask and its
++     complement (logic form: a + b = -1; C form: masks of 32 or 64 bits). Proved over Z:
++     land_lor_partition{,_u32,_u64}_Z.v (README, Admission). *)
++  axiom land_lor_partition: forall x a b:int [lor (land a x) (land b x)].
++    a + b = -1 -> lor (land a x) (land b x) = x
++  axiom land_lor_partition_u32: forall x a b:int [lor (land a x) (land b x)].
++    0 <= a -> 0 <= b -> a + b = 4294967295 -> is_uint32 x ->
++    lor (land a x) (land b x) = x
++  axiom land_lor_partition_u64: forall x a b:int [lor (land a x) (land b x)].
++    0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> is_uint64 x ->
++    lor (land a x) (land b x) = x
  
  (** ** lxor identities *)
    axiom lxor_nilpotent: forall x:int [lxor x x]. (lxor x x) = 0

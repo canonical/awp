@@ -103,6 +103,7 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        frama-c -wp-list-provers 2>&1 | grep -qi alt-ergo && frama-c -wp-list-provers 2>&1 | grep -qi z3 \
          && frama-c -wp-list-provers 2>&1 | grep -qi coq
        grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"   # patch-liveness
+       grep -q land_lor_partition_u64 "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"  # not an older patch
        frama-c -no-autoload-plugins -load-module "$FRAMA_C_SDK_MACSL" -macsl-list-contexts  # Plane H
        ```
        All four pass → toolchain confirmed, skip the rest of this item. `$FRAMA_C_SDK_SRC` is the
@@ -126,8 +127,8 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        cd framac-src && eval $(opam env --switch=framac-coq8 --set-switch)
        opam install -y --deps-only ./ && dune build @install
        ```
-       **VERIFY the patches are LIVE, not just present** (the exact trap): `grep -q land_le_l
-       framac-src/plugins/wp/share/why3/frama_c_wp/cbits.mlw` and confirm the `MemBytes.ml`/
+       **VERIFY the patches are LIVE, not just present** (the exact trap): `grep -q land_le_l`
+       and `grep -q land_lor_partition_u64` on `framac-src/plugins/wp/share/why3/frama_c_wp/cbits.mlw` and confirm the `MemBytes.ml`/
        `cabs2cil.ml` hunks are in the tree; a directly-installed dev binary that crashes
        (`Failure("hd")`) means run it via `dune exec --root framac-src -- frama-c …` instead.
      - **The generated `verify.sh` (and every bare `frama-c` invocation) MUST resolve to the PATCHED

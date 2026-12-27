@@ -129,8 +129,9 @@ else
     # The patched build ships the cbits bound lemmas (frama-c-patches/wp-cbits-bound-lemmas).
     check C-prov.3-patched "installed Frama-C share lacks the wp-cbits-bound-lemmas patch" \
         autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"
-            grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw" \
-            || grep -rqs land_le_l "$(frama-c -print-share-path)"'
+            c="$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"
+            { grep -q land_le_l "$c" || grep -rqs land_le_l "$(frama-c -print-share-path)"; } \
+            && grep -q land_lor_partition_u64 "$c"'
     check C-prov.3-stamp "installed Frama-C share lacks the patch-set stamp awp-patches.sha256" \
         autowp_exec_user "$BASE" 'eval "$(opam env --switch=framac-coq8 --set-switch)"
             grep -qE "^[0-9a-f]{64}$" "$(frama-c -print-share-path)/awp-patches.sha256"'

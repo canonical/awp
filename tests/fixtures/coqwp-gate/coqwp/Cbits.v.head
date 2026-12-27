@@ -1,0 +1,2 @@
+(* Fixture of tests/test_templates.py: the head of coqwp/Cbits.v; the test appends Cbits.v.realization, as patch_tree does. *)
+Require Import ZArith.

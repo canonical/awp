@@ -82,6 +82,12 @@ patch_tree() {
     local n; n=$(wc -l < "$P/wp-cbits-bound-lemmas/Cbits.v.realization")
     tail -n "$n" "$tree/$COQ" | cmp -s - "$P/wp-cbits-bound-lemmas/Cbits.v.realization" \
         || { echo "ERROR: $COQ does not end with Cbits.v.realization"; return 1; }
+    # The soundness gate, tier 1 (wp-cbits-bound-lemmas/README.md, Admission): every axiom
+    # of the patch is realised by one apply of a Zbits theorem or proved over Z; no stamp else.
+    out=$(bash "$P/wp-cbits-bound-lemmas/coqwp-gate.sh" --tier1 "$tree/plugins/wp/share/coqwp" \
+              "$P/wp-cbits-bound-lemmas") \
+        || { printf '%s\n' "$out"; echo "ERROR: coqwp-gate.sh --tier1 refused the patched tree"; return 1; }
+    printf '%s\n' "$out" | tail -1
     # The identity of the patch set just applied (bin/framac-identity.sh):
     # exactly the files applied above, in a fixed order. Each recipe that
     # installs Frama-C from this tree copies the stamp to

@@ -90,6 +90,7 @@ parts:
       # The patched sources, exactly as a generated project gets them.
       bin/fetch-sources.sh
       grep -q land_le_l framac-src/plugins/wp/share/why3/frama_c_wp/cbits.mlw
+      grep -q land_lor_partition_u64 framac-src/plugins/wp/share/why3/frama_c_wp/cbits.mlw
       # Frama-C from the patched tree, as an opam pin (all plugins, deps).
       (cd framac-src && opam pin add --kind=path frama-c .)
       # The patch-set stamp, for bin/framac-identity.sh (the cc driver's gate).
@@ -97,6 +98,7 @@ parts:
       frama-c -version | grep -q '^34\.0'
       coqc --version | grep -q "version 8\.20\.1"   # still pinned after the Frama-C pin
       grep -q land_le_l "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"
+      grep -q land_lor_partition_u64 "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"
       frama-c -wp-list-provers 2>&1 | grep -qi 'CVC5' \
           || { echo "frama-c -wp-list-provers: no CVC5"; exit 1; }
       # macsl (Plane H), loaded with -load-module.

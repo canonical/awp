@@ -1,0 +1,15 @@
+file	axiom	check	expect	step	reason
+extra_hyp_Z.v	land_lor_partition	statement	fail	top	exit
+aborted_module_Z.v	land_lor_partition	statement	fail	top	exit
+notation_Z.v	land_lor_partition	statement	fail	top	exit
+section_hyp_Z.v	land_lor_partition	statement	fail	top	exit
+comment_strings_Z.v	land_lor_partition	statement	fail	top	exit
+weaker_u64_Z.v	land_lor_partition_u64	statement	fail	top	exit
+conjecture_Z.v	land_lor_partition	statement	fail	top	stderr
+unguarded_Z.v	land_lor_partition	statement	fail	coqchk	summary
+conjecture_Z.v	land_lor_partition	assume	fail	top	stderr
+unguarded_Z.v	land_lor_partition	assume	fail	coqchk	summary
+harmless_module_Z.v	land_lor_partition	statement	pass	-	-
+harmless_module_Z.v	land_lor_partition	assume	pass	-	-
+harmless_section_Z.v	land_lor_partition	statement	pass	-	-
+harmless_section_Z.v	land_lor_partition	assume	pass	-	-

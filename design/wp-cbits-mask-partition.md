@@ -1,9 +1,11 @@
 # A mask-partition lemma for WP's `cbits`, and the rule for adding a toolchain lemma
 
 **Status: specification, written 2026-12-26, revised after review rounds 1
-to 6, and a routed item.
-Nothing is implemented.** The lemmas ship only if the tests of §6 pass. The
-maintainer must answer the questions of §7.
+to 6, and a routed item. Implemented 2026-12-27 (see *Implementation*, at
+the end), except the checks that need an SDK build (§6.2, §6.3, §6.5, §6.6
+on the build host, §6.8).** The lemmas ship only if the tests of §6 pass. The
+maintainer must answer the questions of §7, and sign the rows of the README
+tables the implementing agent signed.
 
 Read first: [`from-8-opened-triage.md`](from-8-opened-triage.md) (the source
 **src**, how facts were checked),
@@ -377,13 +379,15 @@ read whole, never searched for a string:
   and `Lia`; if a first run shows an entry from the standard library, the
   spec is revised, the check is not widened.)
 - **Scope and cost of `coqchk`.** It is run as
-  `frama-c-sdk-exec coqchk -o -norec -Q . AwpZ AwpZ.<axiom>_Z
-  AwpZ.Check_<axiom>`: it re-checks the two files of the fresh directory,
-  and takes the standard library they load as already checked, as the
-  installation of Coq is part of the trusted base anyway. That `-norec`
-  applies to both module names given on the command line is to be
-  confirmed at implementation (otherwise `coqchk` is run once per module). Expected cost: a
-  few seconds and well under 1 GiB per row (not measured). Each `coqc`
+  `frama-c-sdk-exec coqchk -o -silent -Q . AwpZ AwpZ.<axiom>_Z
+  AwpZ.<Assume|Check>_<axiom>`, recursively: it checks the two files of
+  the fresh directory and every module of the standard library they load.
+  It prints nothing on standard output and its summary on standard error,
+  which must be exactly the summary with every list `<none>`. Measured on
+  Coq 8.20.1: about 17 s and 177 MB a call. (`-norec` is not used: with it,
+  the standard library's admitted dependencies the proofs reach are listed
+  under *Axioms*, so the lists are never empty; see the revision history,
+  *Implementation round*.) Each `coqc`
   and `coqchk` call runs under `timeout 120`, and the check fails when
   one is stopped. No address-space limit is set: such a limit can stop
   the switch's Coq from starting (`heavy-cap-and-ceiling-gate.md` §1.2).
@@ -894,13 +898,15 @@ Each can fail.
   `ZFORM` row, the person-compared ones included; the author's own
   `Print Assumptions` line is not read. `coqchk` runs with `-norec` on
   the two files of the fresh directory, the standard library taken as
-  checked, each call under `timeout 120`. Each
+  checked, each call under `timeout 120` (superseded at implementation:
+  `coqchk` runs recursively, §2.3). Each
   row of `z-translation.tsv` has a `reviewed` signature, required at level
   1. New failing fixtures: a `Conjecture` and an unguarded fixpoint, each
   with a deprecation note that copies the expected output. The hidden-
   definition fixture is worded as a hidden local `Module Z`.
 - **Round 6 (2026-12-26).** After review r6. The `-norec` form over both
-  module names is marked to be confirmed at implementation; the
+  module names is marked to be confirmed at implementation (it was not
+  kept: see *Implementation round*); the
   unguarded-fixpoint fixture asserts its failure on the `coqchk` step.
 - **Routed item (2026-12-26).** §4.4: the exclusion of a campaign-local
   `-wp-library` theory is no longer "a rule of the skill, with no lint";
@@ -915,3 +921,129 @@ Each can fail.
   `preprocessed-overlay.md` Q10). §4.4: the opt-in's force-include is
   written as the one `pp-args.tsv` element
   `-cpp-extra-args=-include ${ROOT}/…/shift_optin.h`.
+- **Implementation round (2026-12-27).** §2.3, *Scope and cost of
+  `coqchk`*: the command is the recursive one, `coqchk -o -silent -Q . AwpZ
+  AwpZ.<axiom>_Z AwpZ.<Assume|Check>_<axiom>`, 17 s and 177 MB a call.
+  `-norec` takes one module per flag, and with it on both modules `coqchk
+  -o` lists 26 constants of the standard library (admitted dependencies of
+  `Nat` and `ssrunder`) under *Axioms*; §2.3 forbids widening the check, so
+  the standard library is re-checked instead of trusted.
+
+## Implementation (2026-12-27)
+
+What was confirmed or decided at implementation, and what differs from the
+text above.
+
+- **`coqchk -norec`.** It takes one module per flag (`-norec <module>`);
+  given both names after one flag, the second is checked recursively. With
+  `-norec` on both modules, `coqchk -o` lists under *Axioms* the
+  constants of the admitted dependencies the proofs reach (26 entries of
+  the standard library: `Nat.PrivateImplementsBitwiseSpec.*`,
+  `ssrunder.Under_rel.*`), so its lists are never empty. As §2.3 says, the
+  check was not widened: `coqchk -o -silent -Q . AwpZ AwpZ.<axiom>_Z
+  AwpZ.<Assume|Check>_<axiom>` runs recursively, re-checking the standard
+  library the two files load. Measured on the host's Coq 8.20.1: about 17 s
+  and 177 MB a call, every list `<none>`. `coqchk` prints its summary on
+  standard error and nothing on standard output with `-silent`; the check
+  requires exactly that (exit 0, empty standard output, the summary block
+  verbatim, its two *Theory* lines included).
+- **Where the checks live.** `sdks/frama-c-sdk/tests/cases/zcheck/zcheck-run.sh`
+  runs one check (`assume` or `statement`) in a fresh directory, through
+  `frama-c-sdk-exec` in the workshop or the `coqc`/`coqchk` of
+  `ZCHECK_COQBIN`; `run.sh` (`cbits-z-proofs`) and the level-1 test
+  `TestCbitsZProofsCoq` (with `CC_TEST_COQ`, skipped without) both drive it.
+  `--coqchk-only` skips the output checks of the compilations for the
+  unguarded-fixpoint fixture (§6.4). `zcheck-gen.py --rows` prints the
+  README's axiom table, from which `run.sh` takes the *proved over `Z`* rows
+  and which of them are `mechanical`.
+- **The fixtures of §6.4**, run with the host's Coq 8.20.1: each must-fail
+  fixture fails at the compilation of the test's file (`exact` refuses the
+  type; for the `Conjecture`, the deprecation warning on standard error),
+  the unguarded fixpoint at `coqchk` (*unsafe (co)fixpoints*:
+  `AwpZ.land_lor_partition_Z.loop`), the two harmless variants pass, and an
+  `Admitted` copy fails the assumption check (*Axioms:*). Two fixtures
+  silence a warning of their own (`notation-overridden`,
+  `comment-terminator-in-string`) so that the layer they test is `exact`,
+  not the empty-standard-error rule; the `Notation` is declared in
+  `type_scope`, where `=` lives.
+- **Tier 1 on `Zbits.v`.** 34.0's `Zbits.v` declares three `Parameter`s
+  (`lsl_undef`, `lsr_undef`, `zbit_test_undef`: values of undefined shifts,
+  of inhabited types, assuming no fact). The admit-free check of `Zbits.v`
+  refuses `Admitted`, `admit`, `Axiom`, `Conjecture` and `Abort` outside
+  comments; `Parameter` is refused in a `_Z.v` file only. The gate passes on
+  the coqwp of the 34.0 archive and on the fixture
+  `tests/fixtures/coqwp-gate/coqwp/Zbits.v`. It also refuses a *proved over
+  `Z`* axiom that has a `Lemma` in `Cbits.v.realization`, or whose file the
+  realisation's comment does not name, and a `BACK`/`ZFORM` entry that names
+  no axiom of the patch.
+- **Read in the 34.0 release archive** (the tarball `fetch-sources.sh` pins,
+  sha256 checked): `cbits.mlw.patch` with the three axioms applies to its
+  `cbits.mlw` with `patch -F0`, at no offset, and reverses; tier 1 of the gate
+  passes on its `coqwp/` with the realisation appended. The translation table
+  cites its lines (`cint.mlw`: `is_uint32` 40, `is_uint64` 42, `max_uint32`
+  26, `max_uint64` 28, `to_uint64` 102-108; `cbits.mlw`: `use
+  int.ComputerDivision` 16, `lnot` 23, `land` 25-26, `lxor` 28-29, `lor`
+  31-32). One row per symbol, with `arity`; the README shows the `why3`,
+  `z`, `defined_at` and `reviewed` columns. The host's opam switch, where the
+  Coq checks ran, has Frama-C 32.1 with the same Coq 8.20.1; its `Zbits.v`
+  is that of 34.0 but for line numbers.
+- **Signatures.** The `reviewed` cells of `z-translation.tsv` and the
+  `compared` cells of the six *realised* rows read `PENDING-PERSON`: no
+  person has checked them. `zcheck-gen.py --signatures` accepts only
+  `<login> <YYYY-MM-DD>`, the login (`[a-z0-9][a-z0-9-]{0,38}`) listed in
+  the patch directory's `SIGNERS` file (empty) and the date a real one not
+  after today, naming each other row, and runs in
+  `coqwp-gate.sh --tier1` (so `fetch-sources.sh` writes no stamp) and in
+  the SDK test `cbits-z-proofs`: the patch set cannot ship until the
+  maintainer signs. Level-1 tests sign a copy with a person's name.
+- **The patch read whole.** Its first two lines are the `--- `/`+++ `
+  header and every later line belongs to a hunk: GNU `patch` applies a
+  normal, ed or headerless diff found before the header, so any such text
+  is refused, as are `\\ No newline` lines and non-ASCII blanks. The gate
+  then takes the stock `cbits.mlw` as the patched one with the patch
+  reversed, and requires the patched file, GNU `patch` on the stock, and
+  the hunks it read applied to the stock (`--rebuild`) to be byte-identical;
+  the derived stock's sha256 must be the pinned one of 34.0's `cbits.mlw`
+  (`cbits.mlw.stock.sha256`), so text already in the tree is refused.
+  `SIGNERS` shows a listed login, not a person: the control is the review
+  of each change to it, and a level-1 test prints its logins.
+  `Zbits.v` is checked against an allow-list of the commands of 34.0's
+  file and its five `Require`s; attributes `#[`, `Admit`, `Load` and
+  `bypass_check` are refused there and in the `_Z.v` files.
+- **The axioms of the patch.** `zcheck-gen.py` reads them as Why3 does:
+  comments removed (nested, `(*)` opening none), an axiom's text running to
+  the next declaration keyword, which must be in the hunk. It refuses any
+  other declaration keyword in the added text (`lemma`, `goal`, `val`,
+  `function`, `predicate`, `constant`, `type`, `use`, `clone`, `meta`, …),
+  an `axiom` that does not start its line or has not `<name>:` on it, a
+  comment or a context line inside an axiom's text, a string or an
+  attribute, a removed line and hunk counts that do not match. The gate,
+  `apply.sh` and `framac-identity.sh` use this reader; the last two look
+  for each name as an `axiom`, `lemma` or `goal` of the whole installed
+  `cbits.mlw`, comments removed. The placeholders of a table form are
+  replaced in one pass, so a variable named `u` or `v` is not captured.
+  The three `Parameter`s of 34.0's `Zbits.v` are allowed by name and type
+  only; `Hypothesis`, `Variable`, `Context`, `Declare` there are refused.
+- **The generator.** A literal with a leading `-` is one token where the
+  `-` cannot be binary (`a + b = -1` is copied as `-1`, not `- 1`); an
+  argument of a table symbol is a bound variable, a literal or a
+  parenthesis; a parenthesised argument that is one table form already in
+  parentheses is not wrapped twice (`(land (to_uint64 z) m)` gives
+  `Z.land (z mod 2^64) m`). Hexadecimal literals, `not`, `<->`, `>=` and
+  every symbol without a row are refused.
+- **Q10 of `preprocessed-overlay.md`.** No conflict: the Coq checks of this
+  spec run when the SDK is built and tested, on files of the patch
+  directory, never in a campaign's banked run, which still refuses `coq`,
+  `rocq`, `script` and `tip`. The axioms reach a campaign as Why3 axioms
+  that Alt-Ergo and Z3 use. The check is the form Q10 names as the sound one
+  (statement elaborated with no author byte, proof loaded by `Require`, the
+  kernel comparing the types, `coqchk` as the verdict); a later
+  specification for Coq in banked runs could reuse `zcheck-run.sh`. §4.2
+  step 4 already says a helper lemma is proved by SMT only.
+- **Not done here**, as each needs an SDK build or a workshop: the SDK
+  checks of §6.2, §6.3 and §6.8 (written in `run.sh`, not run), the
+  comparison of §6.5 (a maintainer step before a release), §6.6 on the
+  build host (its level-1 counterpart, `test_failing_gate_writes_no_stamp`,
+  passes), and the run of stock 34.0 on the reproducer. The answer to
+  `heavy-cap-and-ceiling-gate.md` §4 (§4.5) is in the skill text, not in
+  that design file.
