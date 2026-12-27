@@ -7908,7 +7908,8 @@ class TestCompilerTrust(tt.CcScripts):
         r, lines = self.lint(root)
         self.assertEqual(len(lines), 1, r.stdout)
         self.assertRegex(lines[0], r"^WARN C-V15 catalogue T1: p-acsl/logs/T1\.log\.print\.c:\d+: the print names "
-                                   r"__builtin_memcpy, a builtin Frama-C 34\.0 declares with no contract")
+                                   r"__builtin_memcpy, a builtin Frama-C 34\.0 declares itself, and no file read "
+                                   r"declares it under a function contract that cites a compiler row")
         decl = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
                 "    assigns ((char *)d)[0 .. n - 1] \\from ((char *)s)[0 .. n - 1]; */\n"
                 "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n")
@@ -7917,12 +7918,16 @@ class TestCompilerTrust(tt.CcScripts):
                         + decl + src)
         self.tcb(root, C3)
         self.assertEqual(self.lint(root)[1], [])
-        # The declaration in a header nothing includes does not count.
+        # The declaration in a header nothing includes: the run says the
+        # clauses were generated (patch 0019), which fails.
         root = self.lay("r1-memcpy-unused", src="void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n"
                         + src)
         (root / "p-acsl/unused.h").write_text(decl)
         self.tcb(root, C3)
-        self.assertTrue(any("the print names __builtin_memcpy" in l for l in self.lint(root)[1]))
+        self.assertEqual(self.lint(root)[1], [])
+        self.append(root, (self.PRINTS / "0019-nospec.log").read_text())
+        self.assertTrue(any(re.search(r"generated exits, assigns, terminates for (__builtin_memcpy|it)", l)
+                            and "__builtin_memcpy" in l for l in self.lint(root)[1]), self.lint(root)[0].stdout)
         # Included by the unit (the overlay's copy of it): it counts.
         root = self.lay("r1-memcpy-inc", src='#include "used.h"\n'
                         "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n" + src)
@@ -7963,7 +7968,8 @@ class TestCompilerTrust(tt.CcScripts):
         """A prototype's parameter and a typedef name are not globals."""
         c = "\t/*@ // tcb: C1\n\t    assigns o \\from o; */\n"
         for name, extra in (("param", "int other(int o, int q);\n"), ("typedef", "typedef int o;\n"),
-                            ("typedef-struct", "typedef struct { int a; } o;\n"), ("tag", "struct o;\n")):
+                            ("typedef-struct", "typedef struct { int a; } o;\n"), ("tag", "struct o;\n"),
+                            ("k-and-r", "int h(a) int a; { return a; }\ntypedef int o;\n")):
             with self.subTest(name):
                 root = self.variant("r1-mem-" + name, self.CONTRACT, c,
                                     tcb=[("C1", "compiler", self.sheet(self.XCHG, "assigns o \\from o;"))])
@@ -8078,6 +8084,88 @@ class TestCompilerTrust(tt.CcScripts):
         self.append(root, (self.PRINTS / "atomic-sized.log").read_text())
         r, lines = self.lint(root)
         self.assertTrue(any("Frama-C generated exits, terminates for __atomic_fetch_add_4" in l for l in lines),
+                        r.stdout)
+
+    # --- review 3 of the implementation
+    def test_r3_contract_from_the_run(self):
+        """Rule 5 takes the evidence from the run: a declaration under a
+        compiler contract that the preprocessor removes (#if 0, a #define of
+        the name, an empty macro, an include guard) leaves the clauses
+        generated, and patch 0019 makes Frama-C say so (the recorded
+        warning, `0019-defundef.log`)."""
+        C4 = ("C4", "compiler", "GCC's exit. ```acsl assigns \\nothing; exits \\false; terminates \\true; ``` "
+                                "Source: the GCC manual.")
+        contract = "/*@ // tcb: C4\n    assigns \\nothing;\n    exits \\false;\n    terminates \\true; */\n"
+        decl = "void __builtin_exit(int);\n"
+        prt = (self.PRINTS / "0019-defundef.print.c").read_text()
+        warning = (self.PRINTS / "0019-defundef.log").read_text()
+        forms = {
+            "if0": "#if 0\n" + contract + decl + "#endif\n",
+            "defundef": "#define __builtin_exit zz\n" + contract + decl + "#undef __builtin_exit\n",
+            "emptymacro": "#define HIDE(x)\nHIDE(" + contract.replace("\n", " ") + decl.strip() + ")\n",
+            "guard": '#define H_H\n#include "used.h"\n',
+        }
+        for name, head in forms.items():
+            with self.subTest(name):
+                root = self.lay("r3-" + name, src=decl + head + self.SRC, prt=prt)
+                if name == "guard":
+                    (root / "p-acsl/used.h").write_text("#ifndef H_H\n#define H_H\n" + contract + decl + "#endif\n")
+                self.tcb(root, C4)
+                self.append(root, warning)
+                r, lines = self.lint(root)
+                # Rule 2 when the text of the row names it, else rule 5.
+                self.assertTrue(any("__builtin_exit" in l and "p-acsl/logs/T1.log:" in l and "generated" in l
+                                    for l in lines), r.stdout)
+        # The contract that reaches Frama-C: no warning in the log, no line.
+        root = self.lay("r3-written", src=decl + contract + decl + self.SRC, prt=prt)
+        self.tcb(root, C4)
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_r3_pasted_name_generated(self):
+        """A name the text never spells (token pasting): the warning is
+        attributed through the print."""
+        src = "#define J(a, b) a##b\n" + self.SRC.replace("\treturn (int)o;\n",
+                                                          "\t(void)J(__built, in_memcpy)(p, p, 1);\n\treturn (int)o;\n")
+        decl = ("/*@ // tcb: C3\n    terminates \\true;\n    exits \\false;\n"
+                "    assigns ((char *)d)[0 .. n - 1] \\from ((char *)s)[0 .. n - 1]; */\n"
+                "void *__builtin_memcpy(void *d, const void *s, unsigned long n);\n")
+        root = self.lay("r3-paste", src=src, prt=(self.PRINTS / "paste.print.c").read_text())
+        (root / "p-acsl/unused.h").write_text(decl)
+        self.tcb(root, ("C3", "compiler", "GCC's memcpy. ```acsl terminates \\true; ``` Source: the GCC manual."))
+        self.append(root, (self.PRINTS / "0019-nospec.log").read_text())
+        r, lines = self.lint(root)
+        self.assertTrue(any("the print names __builtin_memcpy, a builtin, and p-acsl/logs/T1.log:" in l
+                            and "generated exits, assigns, terminates for it (patch 0019)" in l for l in lines),
+                        r.stdout)
+
+    def test_r3_reach_spliced_or_computed(self):
+        """A line splice inside the name, and an include whose operand the
+        preprocessor builds: both rules have a line."""
+        for name, text in (
+                ("splice", '#include "logs/T1.log.pri\\\nnt.c"\n'),
+                ("computed", "#define S_(x) #x\n#define S(x) S_(x)\n#define P logs/T1.log.print\n#include S(P.c)\n"),
+                ("next", "#include_next NEXT\n"),
+                ("embed", "#embed DATA\n")):
+            with self.subTest(name):
+                root = self.lay("r3-" + name)
+                (root / "p-acsl/compat.h").write_text(text)
+                r, lines = self.lint(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines if "compat.h:" in l}), ["C-V14", "C-V15"],
+                                 r.stdout)
+        # A literal include is read as usual: no line.
+        root = self.lay("r3-literal")
+        (root / "p-acsl/compat.h").write_text('#include <stddef.h>\n#include "x.h" /* a comment */\n')
+        self.assertEqual(self.lint(root)[1], [])
+
+    def test_r3_first_cc_out(self):
+        """The first cc-out: line after a record binds the print: one
+        appended later changes nothing."""
+        root = self.lay("r3-append")
+        pr = root / "p-acsl/logs/T1.log.print.c"
+        pr.write_text("/* nothing */\n")
+        self.append(root, "cc-out: print-sha256=" + hashlib.sha256(pr.read_bytes()).hexdigest() + "\n")
+        r, lines = self.lint(root)
+        self.assertTrue(any("is not the print the cc-out: line of its last record binds" in l for l in lines),
                         r.stdout)
 
     def test_r1_stub_from(self):

@@ -89,7 +89,8 @@
 #         function of a row's text; no function declared by the overlay; a stub
 #         or compiler contract with assigns, exits and terminates; a builtin
 #         Frama-C knows (bin/cc-builtins.txt) in the run's verified print has
-#         a compiler contract
+#         no generated clause (the warning of Frama-C patch 0019) and a
+#         compiler row
 #         (C-V14 and C-V15: WARN, FAIL with --callees; read without --model too)
 #   C-V18 the run record: every recipe log of a PROVEN or CONFORMS row holds the
 #         records of bin/cc-insert.sh run, which hold what run would hold
@@ -5176,9 +5177,10 @@ def cv18_clean(d, cat, ver):
 
 def cv18_outputs(text):
     """[(cc-unit fields or None, [i-overlay fields], cc-out fields or None)]
-    of a log, one per record: the `cc-out:` line is the last one after the
+    of a log, one per record: the `cc-out:` line is the first one after the
     record's `frama-c-run:` line and before the next `cc-unit:` line (run
-    writes it after Frama-C's output)."""
+    writes it after Frama-C's output; a line appended later changes
+    nothing)."""
     out, unit, ovl, cur = [], None, [], None
     for line in text.split("\n"):
         if line.startswith("cc-unit: "):
@@ -5189,7 +5191,7 @@ def cv18_outputs(text):
             cur = [unit, ovl, None]
             out.append(cur)
             unit, ovl = None, []
-        elif line.startswith("cc-out: ") and cur is not None:
+        elif line.startswith("cc-out: ") and cur is not None and cur[2] is None:
             cur[2] = dict(w.split("=", 1) for w in line.split()[1:] if "=" in w)
     return [tuple(x) for x in out]
 
@@ -6266,6 +6268,24 @@ def ct_source_declares(sdir, names):
     return found
 
 
+def ct_strip_attrs(s):
+    """`s` with each `__attribute__((…))`, `__attribute(…)` and
+    `__declspec(…)` group removed (parentheses balanced)."""
+    out, i = [], 0
+    for m in re.finditer(r"\b(?:__attribute__|__attribute|__declspec)\s*\(", s):
+        if m.start() < i:
+            continue
+        d, j = 1, m.end()
+        while j < len(s) and d:
+            d += s[j] == "("
+            d -= s[j] == ")"
+            j += 1
+        out.append(s[i:m.start()])
+        i = j
+    out.append(s[i:])
+    return "".join(out)
+
+
 def ct_globals(files):
     """{name} of the objects the files read declare at file scope: in a
     declaration at brace depth 0 that does not start with `typedef`, a word
@@ -6280,18 +6300,20 @@ def ct_globals(files):
     for f in files.values():
         c, n = f.code, len(f.code)
         i, brace, paren, init, start = 0, 0, 0, False, True
-        skip, body, prev = False, False, ""
+        skip, body, prev, dstart, kr = False, False, "", 0, False
         while i < n:
             ch = c[i]
             if start and not ch.isspace():
                 skip = bool(re.match(r"typedef\b", c[i:i + 8]))
-                start, prev = False, ""
+                start, prev, dstart = False, "", i
             if ch == "{":
                 if brace == 0:
-                    k = i - 1
-                    while k >= 0 and c[k].isspace():
-                        k -= 1
-                    body = k >= 0 and c[k] == ")"
+                    # A function body: the declaration so far, attributes
+                    # removed, ends with `)` (a prototype) or `;` (the
+                    # parameter declarations of a K&R definition).
+                    seg = ct_strip_attrs(c[dstart:i]).rstrip()
+                    body = kr or (not init and seg[-1:] == ")")
+                    kr = False
                 brace += 1
             elif ch == "}":
                 brace -= 1
@@ -6301,6 +6323,13 @@ def ct_globals(files):
                 paren += 1
             elif ch == ")":
                 paren -= 1
+                if brace == 0 and paren == 0 and not init:
+                    # `int h(a) int a; {`: a word after the parameter list
+                    # starts the parameter declarations of a K&R
+                    # definition, which are no globals.
+                    rest = ct_strip_attrs(c[i + 1:i + 400]).lstrip()
+                    if re.match(r"[A-Za-z_]", rest) and not re.match(r"(?:__asm__|__asm|asm)\b", rest):
+                        kr = True
             elif brace == 0 and paren == 0:
                 if ch == ";":
                     start, init = True, False
@@ -6311,7 +6340,8 @@ def ct_globals(files):
             if (ch.isalpha() or ch == "_") and (i == 0 or not (c[i - 1].isalnum() or c[i - 1] == "_")):
                 m = re.compile(r"[A-Za-z_]\w*").match(c, i)
                 w = m.group(0)
-                if brace == 0 and paren == 0 and not init and not skip and prev not in ("struct", "union", "enum"):
+                if brace == 0 and paren == 0 and not init and not skip and not kr \
+                        and prev not in ("struct", "union", "enum"):
                     k = m.end()
                     while k < n and c[k].isspace():
                         k += 1
@@ -6330,9 +6360,13 @@ CT_BUILTIN_KINDS = ("table", "prefix", "generic", "instance", "variadic", "elabo
 # FC_BUILTIN under any leading and trailing underscores: Frama-C trims them
 # from an attribute name (cabs2cil.ml, check_attribute_name).
 CT_FCB = re.compile(r"(?<![A-Za-z0-9_])_*FC_BUILTIN_*(?![A-Za-z0-9_])")
-CT_INCLUDE = re.compile(r"[ \t]*#[ \t]*include[ \t]*[\"<]([^\">\n]+)[\">]")
 # The name of an output of a run (`<log>.print.c`, `<log>.ins.c`).
 CT_OUTNAME = re.compile(r"\.(?:print|ins)\.c(?![A-Za-z0-9_])")
+# A directive that reads a file, its operand; the literal forms.
+CT_INCDIR = re.compile(r"[ \t]*#[ \t]*(include_next|include|embed|import)\b(.*)", re.S)
+CT_INCLIT = re.compile(r"\s*(?:\"[^\"\n]*\"|<[^>\n]*>)\s*(?:\S.*)?$", re.S)
+# The value of a force-include word (-include, -imacros) of a row.
+CT_FORCED = re.compile(r"-(?:include|imacros)[ ,=]+([^ ,\"\]\t]+)")
 
 
 def ct_builtins(path=CT_BUILTINS):
@@ -6410,7 +6444,9 @@ class CompilerTrust:
                     self.c14.append(f"{at}: frama-c-run: is not one JSON array of strings")
                     self.c15.append(f"{at}: frama-c-run: is not one JSON array of strings")
                     continue
-                named = [a for a in argv[1:-1] if CT_OUTNAME.search(a) and not a.startswith("-ocode=")]
+                outs = {os.path.realpath(x) for x in getattr(self.cv, "outputs", set())}
+                named = [a for a in argv[1:-1] if not a.startswith("-ocode=") and
+                         (CT_OUTNAME.search(a) or any(os.path.realpath(x) in outs for x in CT_FORCED.findall(a)))]
                 if named:
                     msg = (f"{at}: the element {named[0][:80]!r} names an output of a run (.print.c, .ins.c): "
                            "the analysis may not read what a run printed")
@@ -6557,8 +6593,11 @@ class CompilerTrust:
             self.records(r, logs)
             self.check_asm(r, logs)
             words = self.cv.text_of(r)[0]
+            generated = {}
             for log, text in logs:
                 for n, fn, cl in ct_missing_spec(text):
+                    if fn is not None:
+                        generated.setdefault(fn, (log, n, cl))
                     if fn is None:
                         self.c15.append(f"catalogue {r['id']}: {log}:{n}: an annot:missing-spec warning the rule "
                                         f"cannot read: {cl[:80]}")
@@ -6571,7 +6610,7 @@ class CompilerTrust:
                         self.c15.append(f"catalogue {r['id']}: {log}:{n}: Frama-C generated {', '.join(cl)} for "
                                         f"{fn}, which the text of the row names: give its declaration a complete "
                                         "contract (assigns, exits, terminates) that cites a stub or compiler row")
-            self.check_builtins(r, logs)
+            self.check_builtins(r, logs, {fn: v for fn, v in generated.items() if fn not in words})
         # Rule 7: the statement of a compiler row of an asm statement or a
         # contract: one acsl block, at most one c block. A row is held to it
         # when its statement has a fenced block or when an annotation of a
@@ -6622,52 +6661,26 @@ class CompilerTrust:
             self._withc = out
         return self._withc
 
-    def reach(self, r):
-        """{rel}: the unit of the row and the files read it reaches by
-        `#include "…"` or `#include <…>`, by name: the name relative to the
-        including file, or a file read whose path ends in it. A conditional
-        around an include is not read (overlay-ledgers.md, *What rule 5 does
-        not see*)."""
-        cv = self.cv
-        u = cv.unit_of.get(r["id"])
-        if u is None:
-            return set()
-        seen, todo = {u}, [u]
-        while todo:
-            cur = todo.pop()
-            f = cv.files.get(cur)
-            if f is None:
-                continue
-            for m in CV_PP.finditer(f.lex):
-                d = CT_INCLUDE.match(f.text[m.start():m.end()])
-                if not d:
-                    continue
-                name = os.path.normpath(d.group(1))
-                near = os.path.normpath(os.path.join(os.path.dirname(cur), name))
-                for rel in cv.files:
-                    if rel not in seen and (rel in (near, name) or rel.endswith("/" + name)):
-                        seen.add(rel)
-                        todo.append(rel)
-        return seen
-
-    def check_builtins(self, r, logs):
+    def check_builtins(self, r, logs, generated):
         """Rule 5, read in the print of each recipe log (`<log>.print.c`,
         verified by its digest): what Frama-C elaborated, after the
         preprocessing (macros, token pasting, the -D words of pp-args.tsv),
         ghost code and `calls` included, a generic call renamed to its typed
-        instance. A name of kind table, prefix or variadic needs a
+        instance. The evidence that a written contract reached a builtin is
+        the run's: under patch 0019 a body-less builtin whose clauses are
+        generated gets the annot:missing-spec warning, so a warning
+        (`generated`, {function: (log, line)}) on a name of kind table,
+        prefix or variadic of the print fails. Such a name also needs a
         declaration under a function contract that cites a compiler row in
-        the unit or a header it includes (the print shows no contract of a
-        builtin: Printer.vdecl); a typed instance or a generic name cannot
-        have one; the attribute FC_BUILTIN, under any underscores, is
-        refused (it silences the warning). A log with no verified print
-        fails the rule."""
+        a file read (the row the contract is accepted under). A typed
+        instance or a generic name is a line; the attribute FC_BUILTIN,
+        under any underscores, is refused. A log with a record and no
+        verified print fails the rule."""
         table = self.builtin_table()
         if table is None:
             return
         names, prefixes = table
         withc = self.with_contract()
-        reach = self.reach(r)
         cv = self.cv
         for log, ltext in logs:
             log = os.path.normpath(log)
@@ -6692,16 +6705,22 @@ class CompilerTrust:
                 at = f"catalogue {r['id']}: {pr}:{n}"
                 if k == "instance":
                     self.c15.append(f"{at}: the print calls {w}, the typed instance Frama-C 34.0 makes of a generic "
-                                    "__sync_* call: Frama-C refuses a prototype of it, so no contract can be given; "
-                                    "remove the call or patch Frama-C")
+                                    "__sync_* call: the source calls another name, so the rule accepts no contract "
+                                    "for it (a contract on a variadic prototype of the instance would be used); "
+                                    "call a function that has a contract, or patch Frama-C")
                 elif k == "generic":
                     self.c15.append(f"{at}: the print declares {w}, a generic builtin: Frama-C calls its typed "
                                     "instance instead, so a contract on this name is never used")
-                elif k in ("table", "prefix", "variadic") and not (withc.get(w, set()) & reach):
-                    self.c15.append(f"{at}: the print names {w}, a builtin Frama-C 34.0 declares with no contract "
-                                    "and generates assigns, exits and terminates for without a warning: give it a "
-                                    "declaration with a function contract that cites a compiler row, in the unit or "
-                                    f"a header it includes ({CT_BUILTINS})")
+                elif k in ("table", "prefix", "variadic"):
+                    if w in generated:
+                        glog, gn, cl = generated[w]
+                        self.c15.append(f"{at}: the print names {w}, a builtin, and {glog}:{gn} says Frama-C "
+                                        f"generated {', '.join(cl)} for it (patch 0019): give its declaration a "
+                                        "complete contract (assigns, exits, terminates) that cites a compiler row")
+                    elif w not in withc:
+                        self.c15.append(f"{at}: the print names {w}, a builtin Frama-C 34.0 declares itself, and no "
+                                        "file read declares it under a function contract that cites a compiler row "
+                                        f"({CT_BUILTINS})")
 
     # --- what reaches an output of a run
     def check_reach(self):
@@ -6714,17 +6733,25 @@ class CompilerTrust:
         msgs = []
         for rel, f in sorted(cv.files.items()):
             for m in CV_PP.finditer(f.lex):
-                if CT_OUTNAME.search(f.text[m.start():m.end()]):
+                # Line splices joined first: `\` newline may cut any name.
+                raw = f.text[m.start():m.end()].replace("\\\n", "")
+                if CT_OUTNAME.search(raw):
                     msgs.append(f"{rel}:{f.line(m.start())}: a preprocessor line names a file whose name ends in "
                                 ".print.c or .ins.c, the name of an output of a run: the overlay may not read what a "
                                 "run printed")
+                    continue
+                d = CT_INCDIR.match(re.sub(r"/\*.*?\*/|//.*", " ", raw, flags=re.S))
+                if d and not CT_INCLIT.match(d.group(2)):
+                    msgs.append(f"{rel}:{f.line(m.start())}: an #{d.group(1)} whose operand is not a literal "
+                                "\"…\" or <…> (a name the preprocessor builds): what it reads cannot be checked")
+        outs = {os.path.realpath(x) for x in getattr(cv, "outputs", set())}
         pp = os.path.join(self.d, "pp-args.tsv")
         if os.path.isfile(pp):
             for n, line in enumerate(read(pp).split("\n"), start=1):
-                if CT_OUTNAME.search(line):
-                    msgs.append(f"{pp}:{n}: the row names a file whose name ends in .print.c or .ins.c, the name of "
-                                "an output of a run")
-        outs = {os.path.realpath(x) for x in getattr(cv, "outputs", set())}
+                forced = [os.path.realpath(x) for x in CT_FORCED.findall(line)]
+                if CT_OUTNAME.search(line) or any(x in outs for x in forced):
+                    msgs.append(f"{pp}:{n}: the row names a file whose name ends in .print.c or .ins.c, or a "
+                                "verified output of a run (-include, -imacros)")
         for root, dirs, fs in os.walk(self.d):
             for n in sorted(dirs + fs):
                 p = os.path.join(root, n)

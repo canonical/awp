@@ -140,7 +140,7 @@ under that version.
   itself (no `missing-spec` warning) named in the print of the run
   (`<log>.print.c`: after macros and token pasting, ghost code included, a
   generic `__sync_*` call as its typed instance) without a contract citing
-  a `compiler` row in the unit or a header it includes, from the new data
+  a `compiler` row, from the new data
   file `bin/cc-builtins.txt` derived from the 34.0 sources, refuses
   `FC_BUILTIN` under any underscores, and reads warning keys as Frama-C
   normalises them; C-V18 refuses a `-once` status for a key that covers
@@ -149,7 +149,13 @@ under that version.
   print-sha256=<hex>` and the `i-overlay:` line holds `ins-c`, the digest
   of `<log>.ins.c` that the gate rebuilds; C-V10, C-V11, C-V14 and C-V15
   read those files as run outputs, not overlay files, only when C-V18
-  accepts the log and the digests hold.
+  accepts the log and the digests hold (the first `cc-out:` line after a
+  record), and an include whose operand is not a literal is a line. Frama-C
+  patch **0019** prints the `annot:missing-spec` warning for a body-less
+  builtin whose clauses are generated, as for any declaration (stock 34.0
+  prints none); C-V15 fails a builtin of the print that the log says got
+  generated clauses, so a contract the preprocessor removed no longer
+  passes. SDK checks `patch-0019-*` and `print-*`.
   SDK checks `patch-0017-*` and the message fixtures of
   `sdks/frama-c-sdk/tests/cases/patches/p0017msg/`.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the

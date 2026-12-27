@@ -658,11 +658,31 @@ out=$(run print-instance-refused "frama-c $G64 print/instance.c")
 grep -q "different vararg specifiers" <<<"$out" && ! grep -qx "EXIT=0" <<<"$out" \
     && pass print-instance-refused || fail print-instance-refused "$(last "$out" 4)"
 out=$(run print-fc-builtin "frama-c $G64 -wp -wp-prover none print/fcb.c -print")
-[ "$(grep -cF "__attribute__((__FC_BUILTIN__))" <<<"$out")" = 3 ] && ! grep -q "missing-spec" <<<"$out" \
+[ "$(grep -cF "__attribute__((__FC_BUILTIN__))" <<<"$out")" = 3 ] && [ "$(grep -c "missing-spec" <<<"$out")" = 3 ] \
     && pass print-fc-builtin || fail print-fc-builtin "$(grep -E "FC_BUILTIN|missing|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
 out=$(run print-va-translated "frama-c $G64 print/va.c -print")
 grep -qx "EXIT=0" <<<"$out" && ! grep -q "__builtin_va_" <<<"$out" \
     && pass print-va-translated || fail print-va-translated "$(grep -E "va_|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+# 0019: a body-less builtin whose clauses are generated gets the
+# annot:missing-spec warning (design/compiler-level-trust.md §3.3 rule 5).
+p19_warns() { tr '\n' ' ' <<<"$1" | grep -qE "Neither +code +nor +specification +for +function +$2,"; }
+P19="$G64 -wp -wp-rte -wp-prover qed -wp-par 1"
+out=$(run patch-0019-nospec "frama-c $P19 print/builtin-nospec.c")
+p19_warns "$out" __builtin_memcpy && pass patch-0019-nospec || fail patch-0019-nospec "$(last "$out" 6)"
+for c in if0 defundef emptymacro guard; do
+    out=$(run "patch-0019-$c" "frama-c $P19 print/$c.c")
+    p19_warns "$out" __builtin_exit && pass "patch-0019-$c" || fail "patch-0019-$c" "$(last "$out" 6)"
+done
+for c in written builtin-full elab instance-variadic va; do
+    out=$(run "patch-0019-quiet-$c" "frama-c $P19 print/$c.c")
+    grep -qx "EXIT=0" <<<"$out" && ! grep -q "missing-spec" <<<"$out" \
+        && pass "patch-0019-quiet-$c" || fail "patch-0019-quiet-$c" "$(grep -E -A2 "missing-spec|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+done
+out=$(run patch-0019-instance-used "frama-c $P19 print/instance-variadic.c")
+grep -qx "EXIT=0" <<<"$out" && ! grep -qE "Proved goals: +2 / 2" <<<"$out" \
+    && pass patch-0019-instance-used || fail patch-0019-instance-used "$(grep -E "Proved|rror|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
+out=$(run patch-0019-sync "frama-c $P19 print/sync.c")
+p19_warns "$out" __sync_fetch_and_add_int32_t && pass patch-0019-sync || fail patch-0019-sync "$(last "$out" 6)"
 out=$(run print-builtin-no-spec "frama-c $G64 print/declared.c -print")
 grep -qx "EXIT=0" <<<"$out" && grep -qF "/* compiler builtin: " <<<"$out" && ! grep -qF "(0 .. n" <<<"$out" \
     && pass print-builtin-no-spec || fail print-builtin-no-spec "$(grep -E "builtin|\.\.|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"

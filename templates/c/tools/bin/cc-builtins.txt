@@ -11,8 +11,9 @@
 # table       Frama-C declares the function itself (Cil_builtins.is_builtin:
 #             the builtin tables of share/machdeps/*.json, a template
 #             instantiated per type, and the special builtins). A body-less
-#             builtin gets generated assigns, exits and terminates, and no
-#             annot:missing-spec warning (populate_spec.ml, get_default).
+#             builtin gets generated assigns, exits and terminates, and,
+#             stock, no annot:missing-spec warning (populate_spec.ml,
+#             get_default); patch 0019 prints the warning.
 # prefix      every name that starts with <name> is one (the Frama_C_*
 #             builtins of ast_info.ml and the FC_BUILTIN functions of the
 #             libc's __fc_builtin.h; and __builtin_ itself, the rule of the
@@ -28,9 +29,11 @@
 #             (`<name>_int32_t`, ...) before it looks the function up, so a
 #             contract on the generic name is never used.
 # instance    a typed instance of a generic name. Frama-C declares it as a
-#             variadic function and refuses a prototype of it ("different
-#             vararg specifiers"): no declaration can give it a contract.
-#             The repair is a Frama-C patch, or code that does not call it.
+#             variadic function: a non-variadic prototype of it is refused
+#             ("different vararg specifiers"), a variadic one is accepted
+#             and its contract used. The source calls the generic name, so
+#             C-V15 accepts no contract for it. The repair is code that
+#             calls a function with a contract, or a Frama-C patch.
 # variadic    a va_* builtin the variadic translation replaces in the body
 #             of every variadic function before any analysis or print
 #             (generic.ml, translate_va_*); no option of the allow-list

@@ -89,13 +89,14 @@ is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
   patch on a declaration the sources already hold; the overlay declares no
   function. A builtin that no file of the sources declares has no row.
   A builtin Frama-C declares itself (`bin/cc-builtins.txt`, e.g.
-  `__builtin_memcpy`) prints no warning at all: C-V15 fails its name in
-  the print of the row's run until a declaration of it, in the unit or a
-  header the unit includes, carries a contract citing a `compiler` row. A
-  generic `__sync_*` call is printed as its typed instance
-  (`__sync_fetch_and_add_int32_t`), which Frama-C refuses to see declared:
-  no contract can be given, so the code must not call it, or a Frama-C
-  patch gives it one.
+  `__builtin_memcpy`) prints no warning on stock Frama-C; patch 0019
+  prints it, and C-V15 fails a builtin of the row's print while the log
+  says its clauses were generated, or while no file read declares it
+  under a contract citing a `compiler` row. A generic `__sync_*` call is
+  printed as its typed instance (`__sync_fetch_and_add_int32_t`): C-V15
+  accepts no contract for it (a variadic prototype of the instance would
+  be used, but the source calls another name), so the code must call a
+  function with a contract, or a Frama-C patch gives it one.
 - **Patch 0017.** An extended `asm` with every template empty, no `asm
   goto`, no clobber but `"cc"`, no statement contract, no `volatile` or
   bit-field operand, and either one output `"=r"` tied to one input `"0"`
