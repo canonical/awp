@@ -15,9 +15,9 @@
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
 #   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
-#                                                            the overlay ledgers      C-V0..C-V11, C-V14,
-#                                                                                     C-V15, C-V18
-#     (C-V8 to C-V11, C-V14, C-V15 and C-V18 read the campaign of an overlay named PREFIX-acsl only)
+#                                                            the overlay ledgers      C-V0..C-V15, C-V18
+#     (C-V8 to C-V15 and C-V18 read the campaign of an overlay named PREFIX-acsl only;
+#      C-V12 is only the part the kind allocator needs)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -80,6 +80,16 @@
 #         contract row of each is CONFORMS, or TOOL-LIMIT and named in its tcb cell
 #         (C-V10 and C-V11 with --model: WARN, FAIL with --callees;
 #         design/better-formal-model-for-cc-6.md §4)
+#   C-V12 (the kind allocator only; design/step3-decisions.md for the rest) a row of
+#         kind allocator fails while the kind is reserved (ALLOCATOR_RESERVED, until SDK
+#         test 18 of design/wp-allocation-freshness.md), and otherwise needs a current
+#         H10.<n> of PREFIX-cc7/DECISIONS.md whose sheet's Statement is the row's
+#   C-V13 an allocation is trusted only through an allocator row, with --model: the row
+#         names a function outside the scope in the fixed statement; the allocator's
+#         contract on its prototype; no freshness ensures on a prototype (WARN, FAIL with
+#         --callees, FAIL at once beside a \valid of \result); every freshness admit is an
+#         instance in the window ghost, check, call, admit; each check passed in the WP
+#         report <L>.wp.json of the row (design/wp-allocation-freshness.md §3.4)
 #   C-V14 asm trust is as accepted: every run record of a banked row has
 #         -no-asm-contracts; a statement contract is directly before an asm
 #         statement, assigns only, and cites a row of kind compiler whose c

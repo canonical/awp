@@ -1,7 +1,11 @@
 # Fresh allocations under WP: one trusted row per allocator, a checked instance per call site
 
 **Status: specification, written 2026-12-26, revised the same day (round
-1). Nothing is implemented.** §3.1 is a reproducer that a session allowed
+1). Implemented (2026-12-27): C-V13 and the reserve of the kind
+`allocator` (the part of C-V12 it needs), the level-1 tests of §6, the
+documents of §4. Not implemented: the reproducer of §3.1 and SDK tests 15
+to 18, and the upstream draft; the change that adds them opens the
+kind (Q7).** §3.1 is a reproducer that a session allowed
 to run WP must write first; every statement below about what WP does is
 read from the 34.0 source and marked *expected* where WP was not run. The
 maintainer must answer the questions of §7.
@@ -788,3 +792,18 @@ goals are the expectations; any other result fails the test.
   C-V12`.
 - **Round 3, addendum 6 (2026-12-26).** The fixed `Statement` says that
   the call returns, matching `exits \false;` and `terminates \true;`.
+- **Implementation (2026-12-27).** C-V13 parts 1 to 6, the INFO line, and
+  of C-V12 the reserve of the kind and test (a) for an `allocator` row
+  (behind the constant `ALLOCATOR_RESERVED` of `bin/cc-lint.sh`). Measured
+  on Frama-C 32.1: a code annotation comment holds one code annotation
+  ("Only one code annotation is allowed per comment"), so the two `check`s
+  and the two `admit`s of the example of §3.3 are one comment each (rule 1
+  already allows it; C-V13 reads both forms); `terminates` comes before
+  `assigns` and `ensures` in a contract; the report records a check
+  `live_AL1_1` of `g` with the property `g_check_live_AL1_1`. Since an
+  insertion block holds one annotation and two blocks may not share an
+  offset (I1, I6 of `preprocessed-overlay.md`), the inserted form of §3.4
+  ("two blocks") cannot be written: an inserted instance keeps its ghost
+  and its check in the source and inserts one `admit` (`at=after`), so it
+  covers one caller pointer. The zero-size result form is written right
+  after `bytes`. A row names one function (Q1 is not decided).

@@ -7309,6 +7309,22 @@ class TestCcOverlayScripts(unittest.TestCase):
         (self.ov / "tcb.tsv").unlink()
         self.assertEqual(self.run_py("tcb-check.py").returncode, 2)
 
+    def test_tcb_check_kinds(self):
+        """T0 knows the kinds compiler and allocator (design/wp-allocation-freshness.md
+        §3.4: only `KINDS` grows; acceptance and the reserve of allocator are
+        cc-lint.sh's C-V12); another word fails."""
+        for kind, code in (("compiler", 0), ("allocator", 0), ("allocation", 1)):
+            with self.subTest(kind):
+                (self.ov / "tcb.tsv").write_text("id\tkind\tstatement\twhere_used\treducibility\n"
+                                                 "S-EXT\tstub\text_get is total\tsrc/clamp.c\tHARD\n"
+                                                 f"AL1\t{kind}\ta new block\tsrc/clamp.c\tHARD\n")
+                (self.ov / "src/clamp.c").write_text(self.good + "/*@ // tcb: AL1\n  @ assigns \\nothing; */\n"
+                                                     "int *alloc_x(void);\n")
+                r = self.run_py("tcb-check.py")
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                if code:
+                    self.assertRegex(r.stdout, r"T0 tcb.tsv:3: AL1 has kind 'allocation'")
+
     def test_insertion_files(self):
         """Both scripts read the text of each block of an insertion file
         (design/preprocessed-overlay.md §3.5), with the line numbers of the

@@ -121,6 +121,9 @@ missing and the smallest sound next step.
   allocated at loop entry unless freed, (6) a byte-to-cell size rule for `void*` results in
   MemTyped, (7) `\fresh` as a goal stated on two tables (`A_pre[base] = 0`). The spec's negative
   tests (review notes a, b, e, g of item 2) are the acceptance gate.
+  Until it exists, auto-wp's interim rule is one person-accepted `allocator` row per allocator and
+  a checked instance per call site (`design/wp-allocation-freshness.md`, rule C-V13 of
+  `bin/cc-lint.sh --overlay`; `frama-c-internals/references/wp-allocation-notes.md`).
 - **Item 5** (`wp-smoke-vcgen-stall`): root cause not located (no profile); needs a profile of
   `twin8n.c` before any change.
 - **Items 3, 8** (`wp-typed-malloc-cast-separation`, `tbarray-r3-memcpy-pointer-copy`): Typed/+cast
