@@ -322,7 +322,10 @@ review 2:
   soon as any function of that reach reads a runtime object, whether or
   not the left-out function reads one: its termination, its `exits` and
   the preconditions of its calls back its callers' proof; the line names
-  it and the exit is to name it in `-wp-fct`; review 6). Under `-wp-fct`
+  it and the exit is to name it in `-wp-fct`; review 6; a definition the
+  rule cannot name through its declarator is, under a selection, a
+  left-out member of the whole print whose body is read, and fails the
+  row with the exit of a run without the selection; review 7). Under `-wp-fct`
   or `-wp-skip-fct` WP proves no lemma: the lemmas of such a run are
   hypotheses (one that names a runtime object restricts on every run; one
   that names none is an axiom, which the rule does not read). Any `-wp-prop` or `-wp-bhv` value proves
@@ -906,6 +909,9 @@ expected):
   group that starts with `*`; a statement with more than one `calls`
   annotation widens the reach; the WARN one call away reads constant-false `ensures` and ghost
   loops; the seed `ghost-branch` (§3.5).
+- **Implementation review 7** (2026-12-27). A function that returns a
+  pointer to function is named through its declarator; a definition the
+  rule still cannot name fails a row under a selection.
 - **Implementation review 6** (2026-12-27). A function `-wp-fct` or
   `-wp-skip-fct` leaves out fails the row whose reach holds it as soon as
   any function of the reach reads a runtime object; the lemmas of such a

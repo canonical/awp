@@ -9107,12 +9107,54 @@ def conf_decl_name(f, off):
     return names[0], None
 
 
-def conf_defs(f):
+def conf_match_open(t, close):
+    """The index of the `(` that matches the `)` at t[close], or None."""
+    d = 0
+    for p in range(close, -1, -1):
+        d += t[p] == ")"
+        d -= t[p] == "("
+        if d == 0:
+            return p
+    return None
+
+
+def conf_declarator_name(t, depth=0):
+    """The name a function declarator ending in a parameter list declares:
+    `f(…)`, `(f)(…)`, and a function that returns a pointer to function,
+    `(*f(…))(…)`, nested (review 7); None when it is another form."""
+    t = t.rstrip()
+    if depth > 8 or not t.endswith(")"):
+        return None
+    p = conf_match_open(t, len(t) - 1)
+    if p is None:
+        return None
+    before = t[:p].rstrip()
+    if before.endswith(")"):
+        q = conf_match_open(before, len(before) - 1)
+        if q is None:
+            return None
+        inner = re.sub(r"^\s*(?:\*\s*(?:const\b|volatile\b|restrict\b|__restrict\b|__restrict__\b)?\s*)*", "",
+                       before[q + 1:-1])
+        if re.fullmatch(r"\s*[A-Za-z_]\w*\s*", inner) and not before[q + 1:-1].lstrip().startswith("*"):
+            n = inner.strip()
+        else:
+            return conf_declarator_name(inner, depth + 1)
+    else:
+        m = re.search(r"([A-Za-z_]\w*)\s*$", before)
+        n = m.group(1) if m else None
+    if n is None or n in CONF_CKEYS or n in CV_ATTR:
+        return None
+    return n
+
+
+def conf_defs(f, unnamed=None):
     """[(start, end, name)] of the function definitions of a file at brace
     depth 0: a `{` whose text before it, after white space and attributes,
-    ends with a parameter list after a name (a name in parentheses read as
-    that name). Other braces at depth 0 (struct, enum, initialisers) are no
-    definition."""
+    is a function declarator (conf_declarator_name). Other braces at depth 0
+    (struct, enum, initialisers) are no definition. `unnamed`, a list:
+    gets (start, end) of each `{` at depth 0 whose head holds a parameter
+    list but no declarator the rule can name (`int (*f(void))[2] {`),
+    which a caller reads as a definition it cannot name (review 7)."""
     out, c, i = [], f.code, 0
     while i < len(c):
         j = c.find("{", i)
@@ -9126,21 +9168,12 @@ def conf_defs(f):
             break
         head = c[max(c.rfind(";", 0, j), c.rfind("}", 0, j)) + 1:j]
         head = re.sub(r"(?:__attribute__|__attribute)\s*\(\((?:[^()]|\([^()]*\))*\)\)\s*$", "", head.rstrip())
-        name = None
-        if head.rstrip().endswith(")"):
-            t = head.rstrip()
-            d, p = 0, len(t) - 1
-            while p >= 0:
-                d += t[p] == ")"
-                d -= t[p] == "("
-                if d == 0:
-                    break
-                p -= 1
-            m = re.search(r"(?:\(\s*)?([A-Za-z_]\w*)\s*\)?\s*$", t[:p])
-            if m and m.group(1) not in CONF_CKEYS and m.group(1) not in CV_ATTR:
-                name = m.group(1)
+        name = conf_declarator_name(head)
         if name:
             out.append((j, k, name))
+        elif unnamed is not None and "(" in head and "=" not in head and \
+                not re.match(r"\s*(?:typedef\s+)?(?:struct|union|enum)\b", head):
+            unnamed.append((j, k))
         i = k
     return out
 
@@ -9400,7 +9433,8 @@ class ConfPrint:
     def __init__(self, path, text):
         self.path = path
         self.f = CvFile(path, text, "print")
-        self.defs = conf_defs(self.f)
+        self.unnamed = []
+        self.defs = conf_defs(self.f, self.unnamed)
         self.bodies = {}
         for s, e, n in self.defs:
             self.bodies.setdefault(n, []).append((s, e))
@@ -9717,9 +9751,27 @@ class ConfTrust:
                         objs = names.named([P.f.lex[a:b] for a, b in P.bodies[f_]], logic=False)
                         if objs:
                             readers[f_] = objs
+                    # A definition the rule cannot name is in the whole-print
+                    # scope (a call of it by name gives an unknown reach): read
+                    # as left out, its body read for readers (review 7).
+                    unnamed = []
+                    if reach is None:
+                        for a, b in P.unnamed:
+                            ln = f"the definition at {pr}:{P.f.line(a)}"
+                            unnamed.append(ln)
+                            objs = names.named([P.f.lex[a:b]], logic=False)
+                            if objs:
+                                readers[ln] = objs
                     if readers:
                         rd = ", ".join(f"{f_} reads " + ", ".join(f"{o['object']} ({o['set_by']})" for o in os_)
                                        for f_, os_ in sorted(readers.items()))
+                        for ln in unnamed:
+                            self.fails.append(
+                                f"catalogue {r['id']}: {r['status']} while its proof rests on {ln}, a function "
+                                f"C-V19 cannot name, which the whole print holds ({rd}): the run selects goals with "
+                                f"{S.desc()}, which C-V19 cannot compare with it, so its termination and the "
+                                "preconditions of its calls are hypotheses (the exit is a run without that selection, "
+                                "never a configuration row)")
                         for fn in scope:
                             if S.fn_ok(fn):
                                 continue

@@ -965,7 +965,12 @@ Every value of a runtime object is evaluated until a person says otherwise
   the preconditions of its calls back its callers' proof and are
   hypotheses no clause of the print shows. The line names the function;
   the exit is to name it in `-wp-fct`. A reach the rule cannot follow (a
-  call through a pointer) is every function of the print. Under `-wp-fct`
+  call through a pointer) is every function of the print. A definition is
+  named through its declarator (`int (*f(void))(void)` is `f`); one the
+  rule still cannot name (`int (*f(void))[2] { … }`) is, under a
+  selection, a left-out member of the whole print whose body is read: it
+  fails the row, the line names its print line, and the exit is a run
+  without the selection. Under `-wp-fct`
   or `-wp-skip-fct` WP generates no goal for any lemma (`cfgGenerator.ml`:
   lemmas are proved only when no function or behaviour is selected): its
   lemmas are hypotheses. No false pass follows: a lemma that names a

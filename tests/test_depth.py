@@ -11067,6 +11067,25 @@ class TestConfigurationPrint(tt.CcScripts):
                 if name != "mid-skip":
                     full = opts[0] + "," + fn + ("" if name != "mid2" else ",never")
                     self.assertEqual(self.selected(f"sg-{name}-named", [full], src), [])
+        # Review 7: a function that returns a pointer to function is named
+        # (the left-out callee, the reader); a definition the rule still
+        # cannot name is, under a selection, a left-out member of the whole
+        # print, its body read. The full run is the control.
+        midg = "int (*midg(void))(void)\n{\n  while (1) ;\n}\n"
+        midr = "int (*midr(void))(void)\n{\n  if (allow_reopen) { while (1) ; }\n  return 0;\n}\n"
+        mida = "int (*mida(void))[2]\n{\n  if (allow_reopen) { while (1) ; }\n  return 0;\n}\n"
+        for name, defs, call, msg in (
+                ("midg", midg, "  if (allow_reopen) midg();\n", ", midg, which its proof reaches ("),
+                ("midr", midr, "  midr();\n", ", midr, which its proof reaches (midr reads allow_reopen"),
+                ("mida", mida, "  mida();\n", "a function C-V19 cannot name, which the whole print holds")):
+            with self.subTest(name):
+                src = self.SRC.replace(self.CONTRACT, defs + self.CONTRACT).replace(
+                    "  if (t->is_open && !allow_reopen) return -1;\n",
+                    "  if (t->is_open && !allow_reopen) return -1;\n" if name != "midr" else
+                    "  if (t->is_open) return -1;\n").replace("  t->is_open = 1;\n", call + "  t->is_open = 1;\n")
+                got = self.selected(f"sg-{name}", ["-wp-fct=toy_open"], src)
+                self.assertTrue(any(msg in l and "never a configuration row" in l for l in got), got)
+                self.assertEqual(self.lines(self.lay(f"sg-{name}-full", src=src)), [])
         # Review 6, finding 3: a reach the rule cannot follow (a call through
         # a pointer) falls back to every function of the print.
         src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; };\n"
@@ -11114,7 +11133,7 @@ class TestConfigurationPrint(tt.CcScripts):
                 self.assertTrue(any("an annotation in the body of toy_open restricts a runtime object (`loop` on "
                                     "allow_reopen" in l for l in got), got)
         # Review 6, finding 4: also in a definition the rule cannot name.
-        extra = ("int (*toy_get(struct toy *t))(void)\n{\n  /*@ loop allocates \\nothing; */\n"
+        extra = ("int (*toy_get(struct toy *t))[2]\n{\n  /*@ loop allocates \\nothing; */\n"
                  "  while (t->is_open < 0) ;\n  return 0;\n}\n")
         got = self.lines(self.body("la-unnamed", "", extra=extra))
         self.assertTrue(any("an annotation inside a definition C-V19 cannot name" in l for l in got), got)
@@ -11136,7 +11155,7 @@ class TestConfigurationPrint(tt.CcScripts):
         extra = "/*@ assigns \\nothing; */\nint (*toy_get(struct toy *t))(void);\n"
         got = self.lines(self.body("un", "", extra=extra))
         self.assertTrue(any("a contract whose function cannot be named in the print" in l for l in got), got)
-        extra = "int (*toy_get(struct toy *t))(void)\n{\n  /*@ admit \\true; */ ;\n  return 0;\n}\n"
+        extra = "int (*toy_get(struct toy *t))[2]\n{\n  /*@ admit \\true; */ ;\n  return 0;\n}\n"
         got = self.lines(self.body("un2", "", extra=extra))
         self.assertTrue(any("an annotation inside a definition C-V19 cannot name" in l for l in got), got)
 
