@@ -9045,7 +9045,8 @@ class TestAllocFreshness(tt.CcScripts):
                 root = self.mk(f"warn{n}", e, extra="struct hdr *g_obj;\n\n")
                 r = self.lint(root)
                 self.assertC13(r, kind="WARN", count=1, pattern=r"an ensures of the contract of mk, which is not the "
-                                                                 r"contract of an outline key the files read define, "
+                                                                 r"contract of an outline key on its definition or in the "
+                                                                 r"file that defines it, "
                                                                  r"states a freshness fact for \\result")
                 r = self.lint(root, "--callees")
                 late = [l for l in self.lines(r) if not l.startswith(self.EARLY)]
@@ -9067,8 +9068,8 @@ class TestAllocFreshness(tt.CcScripts):
                                            "    admit ensures \\fresh(\\result, n);\n    // tcb: S1\n"
                                            "    ensures \\result == \\null ||"))
         r = self.lint(root)
-        self.assertTrue(any("an ensures of the contract of mk, which is not the contract of an outline key the "
-                            "files read define, states a freshness fact for \\result (\\fresh)"
+        self.assertTrue(any("an ensures of the contract of mk, which is not the contract of an outline key on "
+                            "its definition or in the file that defines it, states a freshness fact for \\result (\\fresh)"
                             in l and "contradictory" in l for l in self.lines(r)), r.stdout)
         # The valid under \old is not the pair; one without \result neither.
         root = self.mk("nopair", self.QUANT[0], "\\valid(g_obj)", extra="struct hdr *g_obj;\n\n")
@@ -9543,6 +9544,16 @@ class TestAllocFreshness(tt.CcScripts):
                                       r"is an instance, and it cites S1 \(kind stub\)", l) for l in fails), r.stdout)
         self.assertTrue(any("an ensures of the contract of mk" in l and "contradictory" in l for l in fails), r.stdout)
         self.assertEqual(r.returncode, 1)
+        # A declaration of the outline key tab_new in another file, under
+        # the pair (review round 3, item 1): its unit's run does not prove
+        # the body against it, and with no print the source decides: FAIL.
+        (root / "p-acsl/other.c").write_text(
+            "struct tab;\n/*@ // tcb: S1\n    ensures \\fresh(\\result, sizeof(struct tab));\n    // tcb: S1\n"
+            "    ensures \\result == \\null || \\valid(\\result); */\nstruct tab *tab_new(const struct hdr *h, size_t *count);\n"
+            "int use(void) { return tab_new(0, 0) != 0; }\n")
+        r = self.lint(root)
+        self.assertTrue(any(l.startswith("FAIL C-V13 ") and "other.c:2: an ensures of the contract of tab_new" in l
+                            and "contradictory" in l for l in self.lines(r)), r.stdout)
         # An instance of a function no banked run defines: WARN (S8).
         root = self.lay("bind-open")
         self.cat(root, ["T1", "Toy.t", "Toy.lean", "thm", "K1", "load.c", "OPEN", "AL1", "-", "-"])
@@ -9630,7 +9641,7 @@ class TestAllocFreshness(tt.CcScripts):
         self.tcb(root, self.S1)
         self.assertC13(self.lint(root), kind="WARN", count=1,
                        pattern=r"T1\.log\.print\.c:\d+: an ensures of the contract of malloc, which is not the contract "
-                               r"of an outline key the files read define, states a freshness fact for \\result \(\\fresh\)")
+                               r"of an outline key on its definition or in the file that defines it, states a freshness fact for \\result \(\\fresh\)")
         r = self.lint(root, "--callees")
         self.assertTrue(any(l.startswith("FAIL C-V13 ") and "the contract of malloc" in l and "contradictory" not in l
                             for l in self.lines(r)), r.stdout)
@@ -9646,7 +9657,19 @@ class TestAllocFreshness(tt.CcScripts):
         src = self.SRC.replace("typedef unsigned long size_t;\n", "#include <stdlib.h>\n", 1).replace(
             self.IF, "\tfree(malloc(4));\n" + self.IF, 1)
         root = self.lay("pr-malloc", src=src, prt=prt)
-        self.assertEqual(self.lines(self.lint(root, "--callees")), [])
+        r = self.lint(root, "--callees")
+        self.assertEqual(self.lines(r), [])
+        # The data of the check an allocation model of WP will need (review
+        # round 3): one INFO per call to a libc function whose contract
+        # holds \\fresh, with the line of 34.0's header.
+        info = [l for l in r.stdout.splitlines() if "whose contract in Frama-C's libc" in l]
+        self.assertEqual(len(info), 1, r.stdout)
+        self.assertRegex(info[0], r"^INFO C-V13 p-acsl/logs/T1\.log\.print\.c:\d+: tab_new calls malloc, whose contract "
+                                  r"in Frama-C's libc \(stdlib\.h:613\) holds \\fresh")
+        # The source as the print (no `#include "stdlib.h"` printed): none.
+        root = self.lay("pr-malloc-src", src=src)
+        r = self.lint(root, "--callees")
+        self.assertFalse([l for l in r.stdout.splitlines() if "whose contract in Frama-C's libc" in l], r.stdout)
 
     def test_part6_names(self):
         """Rule 6: no other annotation of the function names live_AL or
@@ -9723,7 +9746,13 @@ class TestAllocFreshness(tt.CcScripts):
                 ("shift-ok", "(n << 1) * sizeof(struct tab)", "(n << 1) - 1", True),
                 ("cond-ok", "sizeof(struct tab) * (n ? 2 : 1)", "(n ? 2 : 1) - 1", True),
                 ("rev-ok", "sizeof (struct  tab) * n", "n - 1", True),
-                ("no-reorder", "(1 + n) * sizeof(struct tab)", "n + 1 - 1", False)):
+                ("no-reorder", "(1 + n) * sizeof(struct tab)", "n + 1 - 1", False),
+                # Constants as C reads them (review round 3, item 2): 010
+                # is 8, 01 is 1, 0x8 is 8.
+                ("octal", "010 * sizeof(struct tab)", "8 - 1", True),
+                ("octal-hex", "010 * sizeof(struct tab)", "0x8 - 01", True),
+                ("octal-not-ten", "010 * sizeof(struct tab)", "10 - 1", False),
+                ("octal-bound", "sizeof(struct tab) * n", "n - 01", True)):
             with self.subTest(name):
                 root = self.variant("prec-" + name, V, f"\\valid(\\result + (0 .. {bound}))")
                 st = self.STATEMENT.replace(SZ, size)
@@ -9737,6 +9766,7 @@ class TestAllocFreshness(tt.CcScripts):
                                               r"the cells of the row's size")
         # A size the reader does not take: the row fails.
         for name, size in (("and", "n & 3 * sizeof(struct tab)"), ("call", "f(n) * sizeof(struct tab)"),
+                           ("not-octal", "09 * sizeof(struct tab)"), ("deep", "(" * 2000 + "n" + ")" * 2000),
                            ("unbalanced", "(n * sizeof(struct tab)"), ("cast", "(size_t)n * sizeof(struct tab)")):
             with self.subTest(name):
                 root = self.lay("prec-row-" + name)

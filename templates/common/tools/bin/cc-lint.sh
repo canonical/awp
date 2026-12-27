@@ -7159,6 +7159,20 @@ AL_UNICODE = {"\u2264": "<=", "\u2265": ">=", "\u2261": "==", "\u2262": "!=", "\
 # `<function>_check_<label>` (measured); SDK test 15 pins the one of 34.0,
 # and the change that lifts the reserve of the kind (C-V12) sets it here.
 AL_PROPERTY = "{function}_check_{label}"
+# The functions of Frama-C's libc whose contract holds \fresh: derived from
+# share/libc/ of Frama-C 34.0 with the patch set of tools/frama-c-patches/
+# (patch 0014 moves strndup's), at the line of the \fresh; a Frama-C
+# upgrade derives it again (`grep -n '\\fresh' share/libc/*.h`). The print
+# does not hold these contracts (it prints `#include "<header>"`), and WP
+# 34.0 translates neither \fresh nor `allocates` (a call to one assigns
+# everything; read in its source, §3.4): C-V13 lists each call a print
+# shows (INFO), the data of the check an allocation model of WP will need.
+AL_LIBC_FRESH = {
+    "aligned_alloc": "stdlib.h:555", "calloc": "stdlib.h:589", "malloc": "stdlib.h:613",
+    "realloc": "stdlib.h:655", "reallocarray": "stdlib.h:696", "posix_memalign": "stdlib.h:1020",
+    "realpath": "stdlib.h:1110", "strdup": "string.h:588", "strndup": "string.h:614",
+    "wcsdup": "wchar.h:269", "alloca": "alloca.h:27", "getaddrinfo": "netdb.h:169",
+}
 
 
 def al_ascii(text):
@@ -7373,7 +7387,17 @@ def al_expr(text):
             i = e
             continue
         if m.group("num"):
-            toks.append(("int", int(m.group("num"), 0)))
+            # As C reads it: 0x hexadecimal, a leading 0 octal (010 is 8;
+            # 08 is no constant), else decimal.
+            n = m.group("num")
+            if re.fullmatch(r"0[xX][0-9a-fA-F]+", n):
+                toks.append(("int", int(n, 16)))
+            elif n.startswith("0") and len(n) > 1:
+                if not re.fullmatch(r"0[0-7]+", n):
+                    return None
+                toks.append(("int", int(n, 8)))
+            else:
+                toks.append(("int", int(n, 10)))
         elif m.group("id"):
             toks.append(("id", m.group("id")))
         else:
@@ -7429,7 +7453,10 @@ def al_expr(text):
             return x if x is not None and take(")") else None
         return None
 
-    tree = cond()
+    try:
+        tree = cond()
+    except RecursionError:
+        return None  # nesting too deep to read: not an expression the rule reads
     return tree if tree is not None and pos[0] == len(toks) else None
 
 
@@ -7672,7 +7699,7 @@ class AllocTrust:
         of contracts read on a prototype of it}."""
         keys = self.cv.keys or set()
         seen = {fn: 0 for fn in self.fns}
-        defined = {name for _, f in files for name, _, _, _ in al_functions(f)}
+        defined = {rel: {name for name, _, _, _ in al_functions(f)} for rel, f in files}
         for where, body, cl, name, head, ptext, end, seg in self.contracts(files):
             if name in self.fns:
                 if end == "{":
@@ -7693,10 +7720,13 @@ class AllocTrust:
                                  f"as a contract on a prototype of {self.rowfn.get(cited[0], ('its function',))[0]}"
                                  + (f" (the declaration names {name})" if name else
                                     " (the declaration cannot be read)"))
-            if name is not None and name in keys and (end == "{" or name in defined):
+            if name is not None and name in keys and (
+                    end == "{" or name in defined.get(where.rsplit(":", 1)[0], ())):
                 # The contract of an outline key, on its definition or on a
-                # declaration of a key the same files define (Frama-C
-                # merges the two): its body is proved against it.
+                # declaration in the file (the print, or the source file)
+                # that defines it: Frama-C merges the two and the body is
+                # proved against it. A declaration in another file is read:
+                # its unit's run does not prove the body against it.
                 continue
             self.check_part3(where, cl, name)
         return seen
@@ -7713,8 +7743,8 @@ class AllocTrust:
             if what is None:
                 continue
             of = f"of {name}" if name else "on a declaration that cannot be read"
-            msg = (f"{where}: an ensures of the contract {of}, which is not the contract of an outline key the "
-                   f"files read define, states a freshness fact for \\result ({what}): {al_ws(t)[:80]}")
+            msg = (f"{where}: an ensures of the contract {of}, which is not the contract of an outline key on "
+                   f"its definition or in the file that defines it, states a freshness fact for \\result ({what}): {al_ws(t)[:80]}")
             if pair:
                 msg += ("; with a \\valid of \\result in the same contract the two are expected to be "
                         "contradictory (§1.3)")
@@ -8240,6 +8270,25 @@ class AllocTrust:
                                  "contract on a prototype of it")
         texts = [(pr, f, name, s, j, e) for name, s, j, e in al_functions(f)]
         self.check_functions(texts, [], [(pr, f)])
+        self.libc_calls(pr, f)
+
+    def libc_calls(self, pr, f):
+        """INFO: each call of a print to a function of AL_LIBC_FRESH whose
+        header the print includes (the libc's declaration, not one of the
+        overlay's)."""
+        inc = set(re.findall(r'(?m)^#include "([^"]+)"', f.text))
+        names = sorted(n for n, at in AL_LIBC_FRESH.items() if at.split(":")[0] in inc)
+        if not names:
+            return
+        call = re.compile(r"(?<![\w.])(%s)\s*\(" % "|".join(map(re.escape, names)))
+        for name, _, j, e in al_functions(f):
+            for m in call.finditer(f.code, j, e):
+                if f.code[max(j, m.start() - 2):m.start()] == "->":
+                    continue
+                fn = m.group(1)
+                self.info.append(f"{pr}:{f.line(m.start())}: {name} calls {fn}, whose contract in Frama-C's libc "
+                                 f"({AL_LIBC_FRESH[fn]}) holds \\fresh: WP 34.0 does not translate it, so the call "
+                                 "gives WP no freshness fact (§3.4, the limit); listed for an allocation model of WP")
 
     def bind(self):
         """Each instance of a print is cited in the source; each admit of the

@@ -511,7 +511,7 @@ C-V13, an allocation is trusted only through an allocator row. Parts:
 |---|---|---|
 | 1 | every `<function>` of the statement of a row of kind `allocator` is not an outline key (the outline's `fun` keys minus the excluded names, as C-V11 reads them) | FAIL |
 | 2 | the contract of a function named in an `allocator` row, as printed (every contract of every declaration, merged), is on a prototype and holds only the clauses of §3.2, the typed validity and content clauses counting exactly the row's cells, and holds the explicit `assigns`, `exits \false;` and `terminates \true;`; no `allocates`, no `frees`; in the source, each of its clauses cites that row and no other, and a contract on a declaration that names the function but is not read as a prototype of it fails | FAIL |
-| 3 | no `ensures` of a contract that is not the contract of an outline key the files read define (a prototype, or a definition whose body WP does not prove against a model contract, in any spelling of the declaration; a contract on a declaration of an outline key that the same files define is that key's, Frama-C merging the two) holds, together with `\result`, one of `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a `\base_addr`, or `\valid`/`\valid_read` under `\old`, under `\at` or with a label other than `Here` and `Post` (the quantified freshness clause in any spelling the rule knows), whatever row it cites | FAIL when the same contract also ensures a clause that holds `\result` and a `\valid` or `\valid_read` read in the post-state (`\valid(\result + …)`, `\valid((char *)\result + …)`, `\let r = \result; \valid(r + …)`, `\at(…, Post)`: the contradictory pair of §1.3), in the print, and in the source text when a recipe log of a banked row has no verified print; otherwise WARN, FAIL with `--callees`, as C-V10 (the migration of `step3-decisions.md` Q6); stage 6 of `better-formal-model-for-cc-6.md` makes it FAIL with C-V10 |
+| 3 | no `ensures` of a contract that is not the contract of an outline key (a prototype, or a definition whose body WP does not prove against a model contract, in any spelling of the declaration; a contract on a declaration of an outline key in the file that defines it, the print or a source file, is that key's, Frama-C merging the two; one in another file is read, its unit's run not proving the body against it) holds, together with `\result`, one of `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a `\base_addr`, or `\valid`/`\valid_read` under `\old`, under `\at` or with a label other than `Here` and `Post` (the quantified freshness clause in any spelling the rule knows), whatever row it cites | FAIL when the same contract also ensures a clause that holds `\result` and a `\valid` or `\valid_read` read in the post-state (`\valid(\result + …)`, `\valid((char *)\result + …)`, `\let r = \result; \valid(r + …)`, `\at(…, Post)`: the contradictory pair of §1.3), in the print, and in the source text when a recipe log of a banked row has no verified print; otherwise WARN, FAIL with `--callees`, as C-V10 (the migration of `step3-decisions.md` Q6); stage 6 of `better-formal-model-for-cc-6.md` makes it FAIL with C-V10 |
 | 4 | an `admit` whose text holds `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling` or a `\base_addr` (any comparison of bases: `!=`, `!(… == …)`, `… == … ==> \false`, either side), or an `admit` after a call to a function named in an `allocator` row, in the same function, whose text names that call's `L`, is an instance: it is `admit fresh_AL<k>_<i>: …`, cites the row `AL<k>` of kind `allocator` and passes part 5; an `admit` nested in a ghost annotation (`/@ … @/`) is never an instance | FAIL (in the source text, a freshness admit that cites another row, or none, fails: the citation is read there only; another finding of the source fails when a recipe log of a banked row has no verified print, and is otherwise an early WARN) |
 | 5 | an `admit` labelled or cited as an instance is in a window of §3.3 rule 1 (one annotation per `check` and per `admit`) whose call is to a function of that row (rule 2), has the shape of rule 4, names the ghost of its `check` (rule 3), and its `L` has the form of rule 5; the ghost `obj` is not `&x` of a local whose address the C does not take (rule 7); no other annotation of the function names `live_AL<k>` or `fresh_AL<k>` (rule 6: nothing else stands for a `check` in the report) | FAIL |
 | 6 | for each catalogue row whose status is `PROVEN` or `CONFORMS`, and each function that a row of `verdicts.tsv` naming it in `SA#` gives and that holds an instance: the WP report of the last record of the row's recipe log (below), bound to it, holds the `check` of every instance of that function as passed; for a `TOOL-LIMIT` row, the same shown by a `PROVEN` or `CONFORMS` row naming the function | FAIL; WARN for a `VERIFIED` row of `verdicts.tsv` with `SA#` `-` whose function holds an instance, and for a function with an instance that no such row names |
@@ -605,9 +605,22 @@ block or not) holding `\base_addr`, `\separated` or `\fresh` or about a
 logic function of the allocator (part 4 reads `admit` clauses, not
 axioms), a fact about a block returned through an out-parameter
 (`*out`), and a freshness `ensures` of a contract of Frama-C's library
-(the print names the header instead; `-print-libc` would print them, and
-C-V15 rule 5 reads the same print, so the option is a decision of both
-rules, not taken here).
+(the print names the header instead. The reason this limit holds today:
+WP 34.0 translates neither `\fresh` nor `allocates`
+(`LogicSemantics.ml:928-930` refuses the one, and a callee with
+`allocates \result`, as the libc's `malloc` has, makes the call assign
+everything, `cfgWP.ml:1383` and `:1421-1434`, §1.2), so a library
+freshness clause reaches no proof. This rests on a reading of the
+source, not on a measurement, until the libc case of SDK test 18 is in
+the SDK. The limit ends when WP gains an allocation model that uses
+`\fresh`; the change that adds that model closes it, with the data C-V13
+already keeps: the table `AL_LIBC_FRESH` of `bin/cc-lint.sh` (the libc
+functions whose contract holds `\fresh`, derived from `share/libc/` of
+34.0 with the patch set, file and line of each) and an INFO line for each
+call to one of them a print shows (§3.5). `-print-libc` is not used: it
+would put the library's contracts in the print that C-V15 rule 5 also
+reads, with no repair in the overlay for what they hold, and it buys no
+soundness while WP takes no fact from them).
 C-V10 still asks such a clause to cite a row; it may cite one of a
 loop-writable kind. The review of a stub (step 3 review, Gate Φ) is what
 stands behind the rule for those forms.
@@ -637,6 +650,12 @@ report is at the `.wp.json` of that log, as for any unit.
 
 - `bin/cc-lint.sh --overlay` prints `INFO C-V13 allocator AL<k>: <n>
   instances in <f> functions`.
+- For each call a verified print shows to a function of Frama-C's libc
+  whose contract holds `\fresh` (`AL_LIBC_FRESH`, the print including its
+  header), `INFO C-V13 <print>:<line>: <function> calls <f>, whose contract
+  in Frama-C's libc (<header>:<line>) holds \fresh: …`. No WARN or FAIL
+  today (§3.4, the limit); the line is the data of the check an allocation
+  model of WP will need.
 - The `notes` cell of a verdict row whose function holds instances holds
   `fresh: AL<k> x<n>`. No rule reads it: it is for the reader of the
   ledger, and the INFO line is the count of record. Other specs put other
@@ -789,7 +808,17 @@ goals are the expectations; any other result fails the test.
     expectations (the twins, the open goals of the four questions) are
     those of stock 34.0, and a later Frama-C or a patch of the set that
     changes one of them fails it, so that §1.2, §1.3 and this
-    specification are read again.
+    specification are read again. It holds a libc case, on 34.0 with the
+    patch set: a caller of the libc `malloc` (`#include <stdlib.h>`,
+    `p = malloc(sizeof(struct tab));`), then `assert p == \null ||
+    \separated(p, h);` for a formal `h` and the `\false` twin after the
+    call. Expected: the log holds "Unsupported allocates/frees clause"
+    and "Call assigns everything" for the call, the separation `assert`
+    and the twin unproved. A WP that uses the libc `\fresh` proves the
+    `assert` and fails the case: then the limit of §3.4 on the library's
+    contracts ends, and `AL_LIBC_FRESH` is the data of its check. Until
+    the case is in the SDK, the statement that the libc `\fresh` reaches
+    no proof rests on a reading of WP's source.
 
 
 ## 7. Open questions
@@ -950,3 +979,13 @@ goals are the expectations; any other result fails the test.
   contracts of Frama-C's library, which the print does not hold (measured:
   `#include "stdlib.h"` in their place), where the text said part 3 read
   them.
+- **Implementation, review round 3 (2026-12-27).** Part 3 does not read a
+  contract on a declaration of an outline key only in the file that
+  defines the key (the print, or a source file); a declaration in another
+  file is read (with no verified print, its pair fails). Constants are
+  read as C reads them (`010` is 8) and a text the parser cannot read is
+  no expression. The limit on the library's contracts states its reason
+  (WP 34.0 translates neither `\fresh` nor `allocates`, read in its
+  source), the case of SDK test 18 that measures it, and what ends it; the
+  maintainer kept the print without `-print-libc`. `AL_LIBC_FRESH` and an
+  INFO line per call to one of its functions (§3.5).
