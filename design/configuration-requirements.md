@@ -313,14 +313,30 @@ review 2:
   body, as a restricting statement annotation does: it names every runtime
   object the body reads (`/*@ ghost while (allow_reopen) ; */`).
 - **A run that selects goals** (`-wp-prop`, `-wp-fct`, `-wp-skip-fct`,
-  `-wp-bhv`, `-wp-skip-bhv` in the last record of the log; review 3): a
-  goal not generated is a hypothesis. The functions, behaviours and
-  properties the options select keep the positive lists; a clause on a
-  positive list whose goal the run leaves out restricts and names every
+  `-wp-bhv` in the last record of the log: the options of
+  `cc-run-options.txt` whose reason says they select, compared by name;
+  reviews 3 and 4): a goal not generated is a hypothesis. The rule keeps
+  the positive lists only where it is certain what WP generates (Frama-C
+  32.1 and 34.0): `-wp-fct` and `-wp-skip-fct` by function name;
+  `-wp-bhv` for the behaviours it names exactly, never for the default
+  behaviour (`default!`, a name `cc-insert.sh run` refuses); `-wp-prop`
+  only when every item is `@<category>` or `-@<category>` of WP's
+  categories, a list that does not select `@requires` leaving the
+  preconditions of the call sites out (each calling function is left
+  out). A name or label item of `-wp-prop`, or a value the rule cannot
+  read, selects nothing: every clause of the print restricts. A clause on
+  a positive list whose goal the run leaves out restricts and names every
   runtime object of its function, and the contract of a function the run
-  does not prove is read as assumed. A value the rule cannot read selects
-  nothing. The line names the exit: a run that generates that goal, never
-  a configuration row.
+  does not prove is read as assumed. The line names the exit: a run that
+  generates that goal, never a configuration row. The later, authoritative
+  reading is the goals present in the run's bound WP report (the
+  `wp-json-sha256` of the run record, once that change is merged): a
+  clause with no goal in the report restricts.
+- **`no_wp`** (review 4): a clause on a positive list one of whose labels
+  is `no_wp` gets no goal on any run (WP's default selection leaves it
+  out); it restricts and names every runtime object of its function.
+- `allocates` and `frees` are on no positive list: WP generates no goal
+  for them.
 - **A cast is not a call.** In the reach, a parenthesised group of type
   words, tags, typedef names of the print, qualifiers and `*` before `(`
   is a cast, unless it starts with `*` or a name follows a `*` in it; a call through a pointer (`(*fp)(x)`, `ops[0](x)`,
@@ -884,3 +900,9 @@ expected):
   group that starts with `*`; a statement with more than one `calls`
   annotation widens the reach; the WARN one call away reads constant-false `ensures` and ghost
   loops; the seed `ghost-branch` (§3.5).
+- **Implementation review 4** (2026-12-27). Under a goal selection the
+  rule keeps the positive lists only where it is certain (functions by
+  name, named behaviours, `-wp-prop` of categories only); `no_wp`;
+  `allocates` and `frees` restrict; the constant-false reading is a
+  bounded evaluator (no shift by 64 or more, no number of 64 bits or
+  more, a depth limit).

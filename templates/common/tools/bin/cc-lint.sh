@@ -9021,13 +9021,15 @@ def conf_covered(d, model, fmt, st, r):
 # is: WP proves its call_point goal (patch 0008), and a call WP does not
 # bind uses no contract. The lists hold for the goals the run generates: a
 # run whose record selects goals (-wp-fct, -wp-skip-fct, -wp-bhv,
-# -wp-skip-bhv, -wp-prop; ConfSel) reads a clause whose goal it leaves out
+# -wp-prop; ConfSel) reads a clause whose goal it leaves out
 # as restricting (review 3, finding 2).
 # `terminates` is on neither list: it is a hypothesis of the termination
 # goals of its function (review 2, finding 2).
-CONF_PROVED_CONTRACT = frozenset("ensures assigns allocates frees exits breaks continues returns "
+# `allocates` and `frees` are on neither list: WP gives them no goal
+# (`IPAllocation`: no category in wpPropId.ml, Frama-C 32.1 and 34.0).
+CONF_PROVED_CONTRACT = frozenset("ensures assigns exits breaks continues returns "
                                  "decreases complete disjoint check".split())
-CONF_PROVED_STMT = frozenset("assert check loop invariant ensures assigns allocates frees exits breaks continues "
+CONF_PROVED_STMT = frozenset("assert check loop invariant ensures assigns exits breaks continues "
                              "returns decreases complete disjoint calls".split())
 # The global definitions: they restrict nothing by themselves and are read
 # through the closure of a clause that uses their name.
@@ -9717,6 +9719,17 @@ class ConfTrust:
         names = ConfNames(self.objs, P.ldefs, {})
         out = []
         contracts, notes = {}, {}
+        # A run whose -wp-prop does not select @requires proves no
+        # precondition of a call site: each function that calls one with a
+        # `requires` is left out (review 4, finding 1 (d)).
+        no_pre = set()
+        if sel and not sel.requires_ok():
+            req = {fn for _, k, _, fn, body in P.annotations() if k == "contract" and fn
+                   and any(w == "requires" for w, _, _, _ in cv_clauses(body))}
+            for fn in P.bodies:
+                for s_, e_ in P.bodies[fn]:
+                    if P.calls_of(s_, e_)[0] & req:
+                        no_pre.add(fn)
 
         def body_objs(fn):
             texts = [P.f.lex[s_:e_] for s_, e_ in P.bodies.get(fn, [])]
@@ -9732,13 +9745,14 @@ class ConfTrust:
                                       "cannot read what it assumes")
                     continue
                 proved = fn in P.bodies and self.cv.keys is not None and fn in self.cv.keys
-                if proved and sel and not sel.fn_ok(fn):
-                    left_out = f"the run selects goals with {sel.desc()}, which leaves {fn} out"
+                if proved and sel and (not sel.fn_ok(fn) or fn in no_pre):
+                    left_out = f"the run selects goals with {sel.desc()}, which leaves {fn} out" + (
+                        " (the preconditions of its call sites)" if fn in no_pre and sel.fn_ok(fn) else "")
                 kind = "contract" if proved and not left_out else "assumed"
                 contracts.setdefault(fn, []).append((kind, body, where))
             elif kind in ("stmt", "ghostcode") and fn:
                 notes.setdefault(fn, []).append((kind, body, where))
-                if kind == "stmt" and sel and not sel.fn_ok(fn):
+                if kind == "stmt" and sel and (not sel.fn_ok(fn) or fn in no_pre):
                     left_out = f"the run selects goals with {sel.desc()}, which leaves {fn} out"
             if kind in ("stmt", "ghostcode") and fn is None:
                 if kind == "ghostcode" or sel or any(conf_restricts("stmt", w) for w, _, _, _ in cv_clauses(body)):
@@ -9760,7 +9774,7 @@ class ConfTrust:
                 fobjs = body_objs(fn)
                 if kind == "assumed":
                     fobjs += [o for o in src.fn_objects(fn) if o not in fobjs]
-            hits, on, cut = [], set(), False
+            hits, on, cut, no_wp = [], set(), False, False
             if kind == "ghostcode":
                 code = re.sub(r"/@.*?@/", " ", body, flags=re.S)
                 objs = names.named([code])
@@ -9780,6 +9794,11 @@ class ConfTrust:
                     if not restricts and proved_w and kind in ("contract", "stmt") and (left_out or sel and not (
                             sel.bhv_ok(bhv if kind == "contract" else stmt_bhv) and sel.prop_ok(w, t))):
                         restricts = wide = cut = True
+                    # WP generates no goal for a property one of whose
+                    # labels is `no_wp`, on every run (review 4, finding 2).
+                    if not restricts and proved_w and kind in ("contract", "stmt") and \
+                            re.search(r"(?<![\w\\])no_wp\s*:(?!:)", t):
+                        restricts = wide = no_wp = True
                     if kind == "contract" and w == "terminates" and not re.fullmatch(
                             r"terminates\s+\\true\s*;?", t.strip()):
                         wide = True
@@ -9801,6 +9820,9 @@ class ConfTrust:
             if left_out or cut:
                 why = left_out or f"the run selects goals with {sel.desc()}, which leaves a goal of it out"
                 what += f" ({why}: the exit is a run that generates that goal, never a configuration row)"
+            elif no_wp:
+                what += (" (a clause labelled no_wp, for which WP generates no goal: the exit is to remove the "
+                         "label, never a configuration row)")
             if kind == "global":
                 for w, objs, t in hits:
                     gname = conf_global_name(t)
@@ -9914,32 +9936,133 @@ def conf_const_false(t, ldefs):
                     break
         if not changed:
             break
-    if "==>" in e or "<==>" in e:
-        return False
-    py = e.replace("\\true", " True ").replace("\\false", " False ").replace("&&", " and ").replace("||", " or ")
-    py = re.sub(r"!(?!=)", " not ", py)
-    if not re.fullmatch(r"[\s\d()=!<>+\-*]*(?:(?:True|False|and|or|not)[\s\d()=!<>+\-*]*)*", py):
-        return False
+    v = conf_eval(e)
+    return v is not None and not v
+
+
+CONF_EVAL_TOK = re.compile(r"\s*(0[xX][0-9a-fA-F]+|\d+|\\true|\\false|<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%<>!~()])")
+
+
+def conf_eval(e):
+    """The value of a constant ACSL expression of integers, \\true and
+    \\false with the C operators, or None (anything else, a number of 64
+    bits or more, a shift by 64 or more, a nesting deeper than 32, a text
+    longer than 400 characters, a division by zero). No eval."""
+    if len(e) > 400:
+        return None
+    toks, i = [], 0
+    while i < len(e):
+        m = CONF_EVAL_TOK.match(e, i)
+        if not m:
+            if e[i:].strip() == "":
+                break
+            return None
+        toks.append(m.group(1))
+        i = m.end()
+    lim = 1 << 64
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else None
+
+    def take():
+        pos[0] += 1
+        return toks[pos[0] - 1]
+
+    def chk(v):
+        if isinstance(v, bool):
+            return v
+        if v is None or abs(v) >= lim:
+            raise ValueError
+        return v
+
+    levels = [("||",), ("&&",), ("==", "!="), ("<", "<=", ">", ">="), ("<<", ">>"), ("+", "-"), ("*", "/", "%")]
+
+    def unary(d):
+        if d > 32:
+            raise ValueError
+        t = take() if peek() is not None else None
+        if t is None:
+            raise ValueError
+        if t == "(":
+            v = binary(0, d + 1)
+            if peek() != ")":
+                raise ValueError
+            take()
+            return v
+        if t in ("!", "-", "~", "+"):
+            v = unary(d + 1)
+            if t == "!":
+                return not v
+            if isinstance(v, bool):
+                v = int(v)
+            return chk({"-": -v, "~": ~v, "+": v}[t])
+        if t == "\\true":
+            return True
+        if t == "\\false":
+            return False
+        if re.fullmatch(r"0[xX][0-9a-fA-F]+|\d+", t):
+            return chk(int(t, 0) if not re.fullmatch(r"0\d+", t) else int(t, 8))
+        raise ValueError
+
+    def binary(k, d):
+        if k == len(levels):
+            return unary(d)
+        v = binary(k + 1, d)
+        while peek() in levels[k]:
+            op = take()
+            w = binary(k + 1, d)
+            if op == "||":
+                v = bool(v) or bool(w)
+            elif op == "&&":
+                v = bool(v) and bool(w)
+            else:
+                x, y = int(v), int(w)
+                if op in ("<<", ">>"):
+                    if y < 0 or y >= 64:
+                        raise ValueError
+                    v = chk(x << y if op == "<<" else x >> y)
+                elif op in ("/", "%"):
+                    if y == 0:
+                        raise ValueError
+                    q = abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1)
+                    v = chk(q if op == "/" else x - q * y)
+                else:
+                    v = {"==": x == y, "!=": x != y, "<": x < y, "<=": x <= y, ">": x > y, ">=": x >= y,
+                         "+": x + y, "-": x - y, "*": x * y}[op]
+                    v = chk(v)
+        return v
+
     try:
-        return not eval(py, {"__builtins__": {}}, {})  # noqa: S307 - constants and operators only
-    except Exception:
-        return False
+        v = binary(0, 0)
+    except (ValueError, IndexError, TypeError):
+        return None
+    return v if pos[0] == len(toks) else None
 
 
-CONF_SEL_OPTS = ("prop", "fct", "skip-fct", "bhv", "skip-bhv")
+# The options of cc-run-options.txt that select goals (their reason starts
+# with `select`; a test compares the two): compared by name exactly, so a
+# resource option such as -wp-fct-timeout is not one (review 4, finding 3).
+CONF_SEL_OPTS = ("prop", "fct", "skip-fct", "bhv")
+# The categories of -wp-prop (wpPropId.ml of Frama-C 32.1 and 34.0) and the
+# first words of the clauses they name; `requires` names the preconditions
+# of the call sites. `allocates` and `frees` have none.
 CONF_PROP_CAT = {"ensures": "ensures", "assigns": "assigns", "exits": "exits", "breaks": "breaks",
                  "continues": "continues", "returns": "returns", "decreases": "decreases",
-                 "terminates": "terminates", "frees": "frees", "allocates": "allocates", "assert": "assert",
+                 "terminates": "terminates", "assert": "assert",
                  "complete": "complete_behaviors", "disjoint": "disjoint_behaviors"}
+CONF_PROP_CATS = frozenset(CONF_PROP_CAT.values()) | {"invariant", "requires"}
 
 
 class ConfSel:
-    """The goal selection of a run record (review 3, finding 2): `-wp-fct`
-    and `-wp-skip-fct` select functions, `-wp-bhv` and `-wp-skip-bhv`
-    behaviours (`default` the default one), `-wp-prop` properties by name
-    or by `@<category>` (a `-` before an item leaves it out). A clause is
-    proved by the run only if every option selects it; a value the rule
-    cannot read selects nothing (fail closed)."""
+    """The goal selection of a run record, read only where the rule is
+    certain what WP generates (review 4, finding 1): `-wp-fct` and
+    `-wp-skip-fct` by function name; `-wp-bhv` by behaviour name (the
+    default behaviour, `default!`, is never selected: cc-insert refuses that
+    name); `-wp-prop` only when every item is `@<category>` or
+    `-@<category>`. Any other value, and any name or label item of
+    -wp-prop (WP matches it against the function name and every label of
+    the property), selects nothing: every clause of the print restricts."""
 
     def __init__(self, argv):
         self.opts, self.words, self.bad = [], [], None
@@ -9949,8 +10072,6 @@ class ConfSel:
             m = re.fullmatch(r"-wp-(" + "|".join(CONF_SEL_OPTS) + r")(?:=(.*))?", x, re.S) if isinstance(x, str) \
                 else None
             if m is None:
-                if isinstance(x, str) and re.match(r"-wp-(?:prop|fct|skip-fct|bhv|skip-bhv)", x):
-                    self.bad = f"an option C-V19 does not read ({x})"
                 i += 1
                 continue
             val = m.group(2)
@@ -9961,10 +10082,14 @@ class ConfSel:
                 val = argv[i + 1]
                 i += 1
             items = [v.strip() for v in val.split(",") if v.strip()]
-            pat = r"[+-]?@?[A-Za-z_]\w*" if m.group(1) == "prop" else r"[A-Za-z_]\w*!?"
-            if not items or any(not re.fullmatch(pat, v) for v in items):
+            if m.group(1) == "prop":
+                if not items or any(not re.fullmatch(r"[+-]?@(\w+)", v) or v.lstrip("+-")[1:] not in CONF_PROP_CATS
+                                    for v in items):
+                    self.bad = (f"-wp-prop={val}, which holds a name or label item (WP matches it against the "
+                                "function name and every label of a property) or an unknown category")
+            elif not items or any(not re.fullmatch(r"[A-Za-z_]\w*", v) for v in items):
                 self.bad = f"a value of -wp-{m.group(1)} C-V19 cannot read ({val})"
-            self.opts.append((m.group(1), [v.rstrip("!") for v in items]))
+            self.opts.append((m.group(1), items))
             self.words.append(f"-wp-{m.group(1)}={val}")
             i += 1
 
@@ -9981,39 +10106,42 @@ class ConfSel:
             not any(fn in v for o, v in self.opts if o == "skip-fct")
 
     def bhv_ok(self, bhv):
+        """bhv: a behaviour name, None for the default behaviour, "for" for
+        a statement annotation `for <names>:`."""
         if self.bad:
             return False
-        if bhv == "for":    # a statement annotation `for <names>:`
-            return not any(o in ("bhv", "skip-bhv") for o, _ in self.opts)
-        name = bhv or "default"
-        return all(name in v for o, v in self.opts if o == "bhv") and \
-            not any(name in v for o, v in self.opts if o == "skip-bhv")
+        lists = [v for o, v in self.opts if o == "bhv"]
+        if not lists:
+            return True
+        if bhv is None or bhv == "for":
+            return False
+        return all(bhv in v for v in lists)
 
-    def prop_ok(self, w, t):
+    def cat_ok(self, cat):
         if self.bad:
             return False
-        if w == "calls":
-            return True     # its call_point goal is emitted outside a -wp-prop selection (patch 0008)
-        cat = CONF_PROP_CAT.get(w)
-        if w == "loop":
-            lm = re.match(r"loop\s+(\w+)", t)
-            cat = {"invariant": "invariant", "assigns": "assigns"}.get(lm.group(1)) if lm else None
-        lab = re.match(r"(?:loop\s+)?\w+\s+([A-Za-z_]\w*)\s*:(?!:)", t)
-        keys = {"@" + cat} if cat else set()
-        if lab:
-            keys.add(lab.group(1))
         for o, v in self.opts:
             if o != "prop":
                 continue
-            pos = [x.lstrip("+") for x in v if not x.startswith("-")]
-            neg = [x[1:] for x in v if x.startswith("-")]
-            if pos and not keys & set(pos):
-                return False
-            if keys & set(neg):
-                return False
-            if not pos and not cat:
+            pos = [x.lstrip("+")[1:] for x in v if not x.startswith("-")]
+            neg = [x[2:] for x in v if x.startswith("-")]
+            if cat is None or (pos and cat not in pos) or cat in neg:
                 return False
         return True
+
+    def prop_ok(self, w, t):
+        if w == "calls":
+            return not self.bad     # its call_point goal is emitted outside a -wp-prop selection (patch 0008)
+        cat = CONF_PROP_CAT.get(w)
+        if w == "loop":
+            lm = re.match(r"loop\s+(\w+)", t)
+            cat = {"invariant": "invariant", "assigns": "assigns", "variant": "decreases"}.get(lm.group(1)) \
+                if lm else None
+        return self.cat_ok(cat)
+
+    def requires_ok(self):
+        """Whether the preconditions of the call sites are proved."""
+        return self.cat_ok("requires")
 
 
 def conf_selects(log):

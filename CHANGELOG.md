@@ -83,8 +83,8 @@ under that version.
   names it and is covered by it); the source scan is an early WARN, and
   `--state` reads the rule. By implementation review 2: `terminates`
   restricts; ghost code in a body that is not plain or reads a switch
-  restricts; a run that selects goals (`-wp-prop`, `-wp-fct`) proves no
-  clause; casts are told from calls through a pointer (which widen the
+  restricts; a run that selects goals is read by what it selects (below);
+  casts are told from calls through a pointer (which widen the
   reach, with an INFO line naming the expression; a `calls` annotation is
   the exit); a declarator that cannot be named fails; citations under
   `probes/` and `decisions/` bind no banked clause; an INFO line per bound
@@ -95,7 +95,13 @@ under that version.
   clause it leaves out restricts, and the line names the exit); a
   `terminates` other than `\true` names the body's objects; the WARN one
   call away reads constant-false `ensures` and ghost loops; seed
-  `ghost-branch`. The kind
+  `ghost-branch`. By implementation review 4: under a goal selection the
+  proved lists hold only where the rule is certain what WP generates
+  (`-wp-fct`/`-wp-skip-fct` by name, `-wp-bhv` for named behaviours, never
+  the default one, `-wp-prop` of `@<category>` items only; any name or
+  label item makes every clause restrict); a clause labelled `no_wp`
+  restricts; `allocates` and `frees` restrict; the constant-false reading
+  is a bounded evaluator. The kind
   `configuration` of `tcb.tsv` (C-V1, `tcb-check.py`), and the part of
   rule C-V12 of `design/step3-decisions.md` that it needs: in depth format
   1 and legacy a current `H10.<n>` of class `configuration` whose sheet's
