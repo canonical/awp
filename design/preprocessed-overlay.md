@@ -497,7 +497,7 @@ is refused. The list, for Frama-C 34.0 (names checked in
 | `-warn-signed-overflow`, `-warn-unsigned-overflow`, `-warn-left-shift-negative`, `-warn-right-shift-negative`, `-warn-signed-downcast`, `-warn-unsigned-downcast`, `-warn-pointer-downcast`, `-warn-invalid-bool`, `-warn-invalid-pointer`, `-warn-unaligned-pointer` | none | positive forms only: they add or keep guards |
 | `-warn-special-float` | `non-finite` | the strictest value |
 | `-no-warn-signed-overflow` | none | the one negative form allowed, because `build-dialect.md` (C-V16) polices it: only in a licensed wrap log |
-| `-kernel-warn-key`, `-wp-warn-key` | a comma list of `<category>=<status>`, each status `error`, `err`, `error-once`, `err-once` or `abort` | only to make a category stricter. `annot-error=active` and every other weaker status are refused |
+| `-kernel-warn-key`, `-wp-warn-key` | a comma list of `<category>=<status>`, each status `error`, `err`, `error-once`, `err-once` or `abort` | only to make a category stricter. `annot-error=active` and every other weaker status are refused. A `-once` status is refused for a category that covers `typing:implicit-function-declaration` or `annot:missing-spec` (categories read as Frama-C reads them: split at `:`, empty parts and a last `*` dropped), whose every warning C-V15 reads (`compiler-level-trust.md` §3.3) |
 | `-kernel-msg-key`, `-wp-msg-key`, `-verbose`, `-kernel-verbose`, `-wp-verbose` | any | output only |
 | `-asm-contracts`, `-no-asm-contracts` | none | `compiler-level-trust.md` (C-V14) decides which a banked run holds |
 
@@ -1401,3 +1401,8 @@ per function) and C-V16; `compiler-level-trust.md` §3.1, §3.2;
   read the `asm` statement from the anchor now say `<log>.ins.c`. A
   Frama-C in an opam switch is named by `$FRAMA_C`, pointing to a wrapper
   that sets the switch's environment.
+- **Compiler-level-trust review 1 (2026-12-27).** The allow-list of
+  `-kernel-warn-key` and `-wp-warn-key` refuses a `-once` status for a
+  category that covers `typing:implicit-function-declaration` or
+  `annot:missing-spec`: `error-once` prints the first warning only, and
+  C-V15 reads every one.
