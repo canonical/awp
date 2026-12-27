@@ -418,24 +418,35 @@ also an entry point: `cc-insert.sh check PREFIX <unit> <R>` rebuilds Q and
 checks a given R against it.
 
 **The run.** `cc-insert.sh run PREFIX <unit> --log <log> -- <analysis
-options>` builds the view, Q and R (only the view when the unit has no
-insertion file), checks R, then writes to `<log>`, in this order:
+options>` builds the view, Q and R (the view and Q when the unit has no
+insertion file: Q then for its line markers only), checks R, then writes
+to `<log>`, in this order:
 
-1. one line `cc-unit: unit=<unit> root=<project root> view=<view root> src-sha256=<hex> frama-c=<path>:<hex> gcc=<path>:<hex>`,
+1. one line `cc-unit: unit=<unit> root=<project root> view=<view root> src-sha256=<hex> frama-c=<path>:<hex> gcc=<path>:<hex> fc-patches=<hex>`,
    where `root` is the absolute project root of the run (§3.2, *The
    working directory and the guard*)
-   (the last two: *The cache and the environment*),
+   (`frama-c` and `gcc`: *The cache and the environment*; `fc-patches`
+   the stamp of the installed Frama-C, the first word of
+   `$(frama-c -print-share-path)/awp-patches.sha256`, `-` when there is
+   none, which C-V15 and the gate compare with the project's patch-set
+   digest, `compiler-level-trust.md` §3.3),
    where `src-sha256` is the sha256 of the canonical form (§2) of the
    source the call reads: R, or `<view>/<unit>`. For R it equals
    `r-canon`. Two calls of one function (an ISO run and a wrap run,
    `build-dialect.md`) read the same text when their `src-sha256` are
    equal;
 2. for a unit with an insertion file, one line
-   `i-overlay: unit=<unit> ins-sha256=<hex> insertions=<n> q-canon=<hex> r-canon=<hex> ins-c=<hex> r=<path of R>`,
+   `i-overlay: unit=<unit> ins-sha256=<hex> insertions=<n> q-canon=<hex> r-canon=<hex> ins-c=<hex> reads=<hex> r=<path of R>`,
    where `ins-sha256` is the sha256 of the insertion file, `q-canon` and
    `r-canon` those of the canonical forms of Q and R, `ins-c` that of the
-   canonical form of the text run writes to `<log>.ins.c`;
-3. one line `frama-c-run: <JSON array>`: the argument vector it then
+   canonical form of the text run writes to `<log>.ins.c`, `reads` that of
+   the JSON array of the `cc-read:` line;
+3. the `cc-load:` lines, then one line `cc-read: <JSON array>`: the files
+   Q's line markers name and the row's `-include` and `-imacros` files,
+   each resolved while the view exists (every link followed, a file of the
+   view named as the file of source_dir at its path), sorted
+   (`compiler-level-trust.md` §3.3);
+4. one line `frama-c-run: <JSON array>`: the argument vector it then
    executes, program name first, as one JSON array of strings on one
    line. This is the one record of a Frama-C call in a recipe log, for
    C-V14, C-V15 (`compiler-level-trust.md`), C-V16 (`build-dialect.md`) and
@@ -825,11 +836,13 @@ Check 2 no longer stops when `patches/` is absent: it then checks
   for each catalogue row `PROVEN` or `CONFORMS` of that unit, every
   `i-overlay:` line of every recipe log of the row (the evidence log and
   its wrap logs, §3.2) has `q-canon`, `r-canon` and `insertions` equal to
-  the rebuilt ones, and `ins-c` when the line has one (a record written
-  before `ins-c` existed has none; its `<log>.ins.c` is then read as a
-  file of the overlay). A difference fails and names the
+  the rebuilt ones, and `ins-c` and `reads` when the line has them (a
+  record written before `ins-c` existed has none; its `<log>.ins.c` is
+  then read as a file of the overlay). A difference fails and names the
   row: the proof read another text than the overlay and the build give
-  today;
+  today. Every `cc-unit:` line of a recipe log of a banked row has the
+  `fc-patches` stamp equal to the project's patch-set digest (that of
+  `bin/framac-identity.sh`), or the gate fails;
 - when it is not available: the gate prints
   `overlay: <n> insertion files NOT REBUILT (no preprocessing context)` and
   exits 1, unless called with `--no-rebuild`, in which case it prints the
@@ -1420,3 +1433,11 @@ per function) and C-V16; `compiler-level-trust.md` §3.1, §3.2;
   and the gate compares; after Frama-C exits 0, run appends
   `cc-out: print-sha256=<hex>`. A rule skips or reads these files as run
   outputs only when the digests hold.
+- **Compiler-level-trust review 4 (2026-12-27).** Run builds Q for a unit
+  without an insertion file too and writes `cc-read:`, the files Q's line
+  markers name and the force-included files, resolved; the `i-overlay:`
+  line holds its digest `reads`, which `cc-insert.sh digest` prints and
+  the gate compares. The `cc-unit:` line holds `fc-patches`, the stamp of
+  the installed Frama-C, which the gate compares with the project's
+  patch-set digest. A force-included file whose name ends in `.print.c`
+  or `.ins.c` is refused.

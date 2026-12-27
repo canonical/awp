@@ -147,6 +147,26 @@ def sha256_file(p):
             h.update(chunk)
     return h.hexdigest()
 
+def patch_set_digest(d="frama-c-patches"):
+    """The digest of the project's patch set, as bin/framac-identity.sh
+    computes it and the install step stamps it: sha256sum of apply.sh, of
+    0*.patch in byte order and of the three files of the other patches,
+    then the sha256 of that output. None when a file is missing."""
+    try:
+        names = ["apply.sh"] + sorted((n for n in os.listdir(d) if n.startswith("0") and n.endswith(".patch")),
+                                      key=lambda n: n.encode("utf-8", "surrogateescape"))
+    except OSError:
+        return None
+    names += ["cabs2cil-c23-auto/cabs2cil-c23-auto.patch", "wp-cbits-bound-lemmas/cbits.mlw.patch",
+              "wp-cbits-bound-lemmas/Cbits.v.realization"]
+    out = []
+    for n in names:
+        try:
+            out.append(f"{sha256_file(os.path.join(d, n))}  {n}\n")
+        except OSError:
+            return None
+    return hashlib.sha256("".join(out).encode("utf-8", "surrogateescape")).hexdigest()
+
 def read(p):
     with open(p, encoding="utf-8", errors="replace") as f:
         return f.read()
@@ -2534,6 +2554,18 @@ def profile_problems(c, toe):
     if work and toe.get("tool_identity") is None:
         out.append(f"toe.json: tool_identity is null while {work[0]} "
                    f"(paste the line of {PROVER_IDENT.get(project_language(), (None, 'the prover identity script'))[1]})")
+    # The digits of a Frama-C identity are the project's patch set: C-V15
+    # rule 5 reads the annot:missing-spec warning of patch 0019, which only
+    # a Frama-C built from this patch set gives (bin/framac-identity.sh).
+    ti = toe.get("tool_identity")
+    if isinstance(ti, str) and project_language() == "c" and os.path.isdir("frama-c-patches"):
+        dg = patch_set_digest()
+        if dg is None:
+            out.append("toe.json: the patch-set digest of frama-c-patches/ cannot be computed (a file of "
+                       "bin/framac-identity.sh's list is missing), so tool_identity cannot be checked")
+        elif not ti.endswith("+awp-patches-" + dg[:12]):
+            out.append(f"toe.json: tool_identity {ti[:80]!r} does not end with +awp-patches-{dg[:12]}, the "
+                       "project's patch set (frama-c-patches/): paste the line of bin/framac-identity.sh")
     oracles = toe.get("oracles")
     if verified and isinstance(oracles, dict) and oracles.get("wp") == []:
         out.append(f"toe.json: oracles.wp is empty while {ov}/verdicts.tsv has VERIFIED rows "
@@ -4217,12 +4249,15 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
     if read_c and d.endswith("-acsl") and cat and Campaign(d[:-5]).toe():
         try:
             ct = CompilerTrust(d, cat, tcb, ver, cv if cv is not None else Callees(d, None, cat, tcb, ver)).run()
-            c14, c15, i14 = ct.c14, ct.c15, ct.info
+            c14, c15, i14, w14 = ct.c14, ct.c15, ct.info, ct.warn
         except Exception as e:  # fail closed: a finding, never a silent pass
-            c14, c15, i14 = [f"the files of {d} cannot be read for the rule: {type(e).__name__}: {e}"], [], []
+            c14, c15, i14, w14 = [f"the files of {d} cannot be read for the rule: {type(e).__name__}: {e}"], [], [], []
         for rule, msgs in (("C-V14", c14), ("C-V15", c15)):
             for msg in dict.fromkeys(msgs):
                 (rep.fail if callees else rep.warn)(rule, msg)
+        # The early warnings of the directive scan: WARN, with --callees too.
+        for msg in dict.fromkeys(w14):
+            rep.warn("C-V14", msg)
         for msg in i14:
             rep.info("C-V14", msg)
     return rep
@@ -4784,6 +4819,9 @@ def rr_force_include(raw, ctx):
     if not os.path.isabs(p):
         return f"the force-included file {raw!r} is not an absolute path", None
     real = os.path.realpath(p)
+    if re.search(r"\.(?:print|ins)\.c$", real) or re.search(r"\.(?:print|ins)\.c$", p):
+        return (f"the force-included file {raw!r} is an output of a run (a name ending in .print.c or .ins.c): the "
+                "analysis may not read what a run printed"), None
     src = ctx["src"]
     unlisted = None
     if real == src or real.startswith(src + "/"):
@@ -5194,6 +5232,28 @@ def cv18_outputs(text):
         elif line.startswith("cc-out: ") and cur is not None and cur[2] is None:
             cur[2] = dict(w.split("=", 1) for w in line.split()[1:] if "=" in w)
     return [tuple(x) for x in out]
+
+
+def ct_record_reads(text):
+    """[(cc-unit fields or None, cc-read list or None)] of a log, one per
+    record (its `frama-c-run:` line): the files the record's Q named in its
+    line markers, and the force-included files, as bin/cc-insert.sh run
+    resolved them (`cc-read:`, a JSON array of paths). None when the record
+    has no such line or it is not an array of strings."""
+    out, unit, reads = [], None, None
+    for line in text.split("\n"):
+        if line.startswith("cc-unit: "):
+            unit, reads = dict(w.split("=", 1) for w in line.split()[1:] if "=" in w), None
+        elif line.startswith("cc-read: "):
+            try:
+                v = json.loads(line[len("cc-read: "):])
+            except ValueError:
+                v = None
+            reads = v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None
+        elif line.startswith("frama-c-run: "):
+            out.append((unit, reads))
+            unit, reads = None, None
+    return out
 
 
 def canon_digest(text, view):
@@ -6333,6 +6393,17 @@ def ct_globals(files):
             elif brace == 0 and paren == 0:
                 if ch == ";":
                     start, init = True, False
+                    if kr:
+                        # The parameter declarations of a K&R definition
+                        # run on to the `{` of its body, which follows a
+                        # `;` with no `(` between; else the word after the
+                        # parameter list was an attribute macro
+                        # (`void h(void) NOTHROW;`) and the declaration
+                        # ended here.
+                        j = c.find("{", i + 1)
+                        rest = c[i + 1:j] if j >= 0 else "("
+                        if "(" in rest or not (rest.strip() == "" or rest.rstrip().endswith(";")):
+                            kr = False
                 elif ch == "=":
                     init = True
                 elif ch == ",":
@@ -6363,10 +6434,71 @@ CT_FCB = re.compile(r"(?<![A-Za-z0-9_])_*FC_BUILTIN_*(?![A-Za-z0-9_])")
 # The name of an output of a run (`<log>.print.c`, `<log>.ins.c`).
 CT_OUTNAME = re.compile(r"\.(?:print|ins)\.c(?![A-Za-z0-9_])")
 # A directive that reads a file, its operand; the literal forms.
-CT_INCDIR = re.compile(r"[ \t]*#[ \t]*(include_next|include|embed|import)\b(.*)", re.S)
+CT_INCDIR = re.compile(r"#(include_next|include|embed|import)\b(.*)", re.S)
 CT_INCLIT = re.compile(r"\s*(?:\"[^\"\n]*\"|<[^>\n]*>)\s*(?:\S.*)?$", re.S)
 # The value of a force-include word (-include, -imacros) of a row.
 CT_FORCED = re.compile(r"-(?:include|imacros)[ ,=]+([^ ,\"\]\t]+)")
+
+
+CT_TRIGRAPH = {"=": "#", "/": "\\", "'": "^", "(": "[", ")": "]", "!": "|", "<": "{", ">": "}", "-": "~"}
+
+
+def ct_directives(text):
+    """[(line, text)] of the preprocessor lines of a file as the
+    preprocessor reads them: trigraphs replaced (`??=` is `#`), line splices
+    joined, comments removed across lines, the digraph `%:` read as `#`,
+    any of space, tab, form feed and vertical tab before and after it. The
+    line is where the directive starts. An early warning only: a spelling
+    this misses still reaches the record's line markers."""
+    t = re.sub(r"\?\?([=/'()!<>-])", lambda m: CT_TRIGRAPH[m.group(1)], text)
+    # Logical lines: (first physical line, text).
+    logical, buf, first = [], [], None
+    for n, line in enumerate(t.split("\n"), start=1):
+        if first is None:
+            first = n
+        if line.endswith("\\"):
+            buf.append(line[:-1])
+            continue
+        buf.append(line)
+        logical.append((first, "".join(buf)))
+        buf, first = [], None
+    if buf:
+        logical.append((first, "".join(buf)))
+    # Comments out, across lines; strings and character constants kept.
+    out, incom = [], False
+    for n, line in logical:
+        res, i, k = [], 0, len(line)
+        while i < k:
+            if incom:
+                j = line.find("*/", i)
+                if j < 0:
+                    i = k
+                    continue
+                incom, i = False, j + 2
+                res.append(" ")
+                continue
+            ch = line[i]
+            if line.startswith("/*", i):
+                incom, i = True, i + 2
+                continue
+            if line.startswith("//", i):
+                break
+            if ch in "\"'":
+                j = i + 1
+                while j < k and line[j] != ch:
+                    j += 2 if line[j] == "\\" else 1
+                res.append(line[i:j + 1])
+                i = j + 1
+                continue
+            res.append(ch)
+            i += 1
+        out.append((n, "".join(res)))
+    got = []
+    for n, line in out:
+        m = re.match(r"[ \t\f\v]*(?:#|%:)[ \t\f\v]*", line)
+        if m:
+            got.append((n, "#" + line[m.end():]))
+    return got
 
 
 def ct_builtins(path=CT_BUILTINS):
@@ -6395,8 +6527,9 @@ class CompilerTrust:
         self.d, self.cat, self.ver, self.cv = d, cat, ver, cv
         self.kind = {r["id"]: r["kind"] for r in tcb}
         self.blocks = {r["id"]: ct_blocks(ct_norm(r["statement"])) for r in tcb}
-        self.c14, self.c15, self.info = [], [], []
+        self.c14, self.c15, self.info, self.warn = [], [], [], []
         self._globals = None
+        self._digest = False
         self.used = set()
 
     def cites(self, body):
@@ -6429,6 +6562,7 @@ class CompilerTrust:
     def records(self, r, logs):
         for log, text in logs:
             recs = cv18_records(text)
+            extra = ct_record_reads(text)
             if not recs:
                 msg = f"catalogue {r['id']}: {log}: no run record (no frama-c-run: line): the options of the run cannot be read"
                 self.c14.append(msg)
@@ -6444,14 +6578,17 @@ class CompilerTrust:
                     self.c14.append(f"{at}: frama-c-run: is not one JSON array of strings")
                     self.c15.append(f"{at}: frama-c-run: is not one JSON array of strings")
                     continue
-                outs = {os.path.realpath(x) for x in getattr(self.cv, "outputs", set())}
+                cu = extra[n - 1][0] if n - 1 < len(extra) else None
+                view = (cu or {}).get("view", "")
                 named = [a for a in argv[1:-1] if not a.startswith("-ocode=") and
-                         (CT_OUTNAME.search(a) or any(os.path.realpath(x) in outs for x in CT_FORCED.findall(a)))]
+                         (CT_OUTNAME.search(a) or any(self.is_output(self.real(x, view)) for x in CT_FORCED.findall(a)))]
                 if named:
                     msg = (f"{at}: the element {named[0][:80]!r} names an output of a run (.print.c, .ins.c): "
                            "the analysis may not read what a run printed")
                     self.c14.append(msg)
                     self.c15.append(msg)
+                self.check_read(at, extra[n - 1][1] if n - 1 < len(extra) else None)
+                self.check_stamp(at, cu)
                 for p in ct_record_problems(argv, True, False):
                     self.c14.append(f"{at}: {p}")
                 for p in ct_record_problems(argv, False, True):
@@ -6459,6 +6596,80 @@ class CompilerTrust:
             for n, line in enumerate(text.split("\n"), start=1):
                 if "Calling undeclared function" in line or "is a compiler builtin" in line:
                     self.c15.append(f"catalogue {r['id']}: {log}:{n}: {ct_norm(line)[:100]}")
+
+    # --- what a run read, and which Frama-C ran
+    def real(self, path, view=""):
+        """The real path of a file a record or a row names: a path in the
+        record's view (gone after the run) read as the file of source_dir
+        at that path; ${SRC} as source_dir, ${ROOT} as the project root."""
+        sd = self.cv.sdir or ""
+        path = path.replace("${SRC}", sd).replace("${ROOT}", os.getcwd())
+        if view and sd and (path == view or path.startswith(view + "/")):
+            path = sd + path[len(view):]
+        return os.path.realpath(path)
+
+    def log_dirs(self):
+        if not hasattr(self, "_log_dirs"):
+            dirs = {os.path.realpath("logs")}
+            for r in self.cat:
+                for log in row_logs(r, self.ver)[0]:
+                    dirs.add(os.path.realpath(os.path.dirname(log) or "."))
+            self._log_dirs = dirs
+        return self._log_dirs
+
+    def is_output(self, real):
+        """A file that is a verified output of a run (by its path, or the
+        same file under another name), or any file whose name is that of an
+        output (`.print.c`, `.ins.c`) under a directory of recipe logs or
+        logs/."""
+        outs = getattr(self.cv, "outputs", set())
+        if real in {os.path.realpath(x) for x in outs}:
+            return True
+        if re.search(r"\.(?:print|ins)\.c$", real) and any(real.startswith(d + "/") for d in self.log_dirs()):
+            return True
+        for x in outs:
+            try:
+                if os.path.samefile(real, x):
+                    return True
+            except OSError:
+                pass
+        return False
+
+    def check_read(self, at, reads):
+        """The Q-marker rule: every file the preprocessor read for the
+        record (its `cc-read:` line, which the gate rebuilds for a unit with
+        an insertion file) is not an output of a run."""
+        if reads is None:
+            msg = (f"{at}: no cc-read: line (the files Q's line markers name): what the preprocessor read cannot "
+                   "be checked; run it again with bin/cc-insert.sh run")
+            self.c14.append(msg)
+            self.c15.append(msg)
+            return
+        for p in reads:
+            real = os.path.realpath(p)
+            if self.is_output(real):
+                msg = (f"{at}: the preprocessor read {p}" + ("" if real == p else f" (the file {real})") +
+                       ", an output of a run (.print.c, .ins.c): the analysis may not read what a run printed")
+                self.c14.append(msg)
+                self.c15.append(msg)
+
+    def check_stamp(self, at, cu):
+        """Rule 5 reads the annot:missing-spec warning of patch 0019: the
+        record's Frama-C was built from the project's patch set (the stamp
+        run read, `fc-patches=`, is the digest bin/framac-identity.sh
+        computes)."""
+        if self._digest is False:
+            self._digest = patch_set_digest()
+        got = (cu or {}).get("fc-patches", "-")
+        if self._digest is None:
+            self.c15.append(f"{at}: the patch-set digest of frama-c-patches/ cannot be computed (a file of "
+                            "bin/framac-identity.sh's list is missing): rule 5 cannot tell which Frama-C ran")
+        elif got != self._digest:
+            self.c15.append(f"{at}: the record's Frama-C was built from "
+                            + ("no recorded patch set (no fc-patches= stamp)" if got in ("", "-") else
+                               f"the patch set {got[:12]}") +
+                            f", not the project's {self._digest[:12]}: rule 5 reads the annot:missing-spec warning "
+                            "of patch 0019 only from a Frama-C of this patch set")
 
     # --- the text of a row, as C-V14 reads it
     def texts(self, r, logs):
@@ -6731,31 +6942,37 @@ class CompilerTrust:
         line of both rules."""
         cv = self.cv
         msgs = []
+        # The directive scan is an early warning: what the preprocessor read
+        # is the record's (check_read). A computed include in a file of the
+        # overlay is a line (its author can write the literal); in a
+        # patched source it is a warning.
         for rel, f in sorted(cv.files.items()):
-            for m in CV_PP.finditer(f.lex):
-                # Line splices joined first: `\` newline may cut any name.
-                raw = f.text[m.start():m.end()].replace("\\\n", "")
-                if CT_OUTNAME.search(raw):
-                    msgs.append(f"{rel}:{f.line(m.start())}: a preprocessor line names a file whose name ends in "
-                                ".print.c or .ins.c, the name of an output of a run: the overlay may not read what a "
-                                "run printed")
+            for n, line in ct_directives(f.text):
+                if CT_OUTNAME.search(line):
+                    self.warn.append(f"{rel}:{n}: a preprocessor line names a file whose name ends in .print.c or "
+                                     ".ins.c, the name of an output of a run: the overlay may not read what a run "
+                                     "printed")
                     continue
-                d = CT_INCDIR.match(re.sub(r"/\*.*?\*/|//.*", " ", raw, flags=re.S))
+                d = CT_INCDIR.match(line)
                 if d and not CT_INCLIT.match(d.group(2)):
-                    msgs.append(f"{rel}:{f.line(m.start())}: an #{d.group(1)} whose operand is not a literal "
-                                "\"…\" or <…> (a name the preprocessor builds): what it reads cannot be checked")
-        outs = {os.path.realpath(x) for x in getattr(cv, "outputs", set())}
+                    msg = (f"{rel}:{n}: an #{d.group(1)} whose operand is not a literal \"…\" or <…> (a name the "
+                           "preprocessor builds)")
+                    if f.origin == "overlay":
+                        msgs.append(msg + ": write the name it reads")
+                    else:
+                        self.warn.append(msg + ": the files the run read are checked in its record (cc-read:)")
         pp = os.path.join(self.d, "pp-args.tsv")
         if os.path.isfile(pp):
             for n, line in enumerate(read(pp).split("\n"), start=1):
-                forced = [os.path.realpath(x) for x in CT_FORCED.findall(line)]
-                if CT_OUTNAME.search(line) or any(x in outs for x in forced):
-                    msgs.append(f"{pp}:{n}: the row names a file whose name ends in .print.c or .ins.c, or a "
-                                "verified output of a run (-include, -imacros)")
+                # The value as the run resolves it: ${SRC} source_dir, ${ROOT}
+                # the project root, every link followed.
+                if CT_OUTNAME.search(line) or any(self.is_output(self.real(x)) for x in CT_FORCED.findall(line)):
+                    msgs.append(f"{pp}:{n}: the row names a file whose name ends in .print.c or .ins.c, or an "
+                                "output of a run (-include, -imacros)")
         for root, dirs, fs in os.walk(self.d):
             for n in sorted(dirs + fs):
                 p = os.path.join(root, n)
-                if os.path.islink(p) and (os.path.realpath(p) in outs or CT_OUTNAME.search(os.readlink(p))):
+                if os.path.islink(p) and (self.is_output(os.path.realpath(p)) or CT_OUTNAME.search(os.readlink(p))):
                     msgs.append(f"{p}: a link to an output of a run")
         for msg in msgs:
             self.c14.append(msg)

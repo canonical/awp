@@ -370,17 +370,44 @@ unit with an insertion file) the `ins-c` digest of the record's `i-overlay:`
 line, which the gate rebuilds from Q and R (`preprocessed-overlay.md` §3.4).
 Any other file of those names is read as a file of the overlay, and the
 text of an insertion is then not read (a C-V14 line). A verified output is
-not read as text, so nothing may reach it: a preprocessor line of a file
-read, a cell of `pp-args.tsv`, an element of a record (other than the
-`-ocode` run sets) or a link of the overlay that names a file ending in
-`.print.c` or `.ins.c` (or, for a link, its path) is a line of both rules.
-The text of a preprocessor line is read with its line splices (`\`
-newline) joined, and an `#include`, `#include_next`, `#import` or `#embed`
-whose operand is not a literal `"…"` or `<…>` (a name the preprocessor
-builds) is a line of both rules too, in every file read: what it reads
-cannot be checked. A `-include` or `-imacros` value of a row of
-`pp-args.tsv` or of a record is a literal path, compared by its real path
-with the verified outputs.
+not read as text, so nothing may reach it, and the preprocessor says what
+it read: Q, the one `.pp` of a parse-only run (`preprocessed-overlay.md`
+§3.2), carries a line marker naming every file the preprocessor opened.
+`bin/cc-insert.sh run` builds Q for every banked run (for a unit without an
+insertion file too, for its markers only) and writes, before the
+`frama-c-run:` line, a `cc-read:` line: the JSON array of the files Q's
+markers name and of the row's `-include` and `-imacros` files, each
+resolved while the view exists (every link followed; a file of the view
+named as the file of source_dir at its path); for a unit with an insertion
+file the `i-overlay:` line holds its digest `reads=`, which the gate
+rebuilds with Q. GCC names an `-imacros` file and the files it includes in
+the markers too (their tokens are dropped, the markers stay: checked with
+GCC 15), and the path check below covers the value itself. Each path of
+`cc-read:`, resolved again, that is a verified output (by its path, or the
+same file under another name), or any file whose name ends in `.print.c` or
+`.ins.c` under `logs/` or a directory of recipe logs, is a line of both
+rules, and a record without a `cc-read:` line is one too (run it again).
+This holds however the include was spelt: a digraph `%:include`, a
+trigraph `??=include`, a form feed or vertical tab before or after the
+`#`, a computed name, a link of source_dir or of an include directory. (A
+comment that spans lines does not start a directive on its last line under
+the `gcc -E -C` that Frama-C runs, so that spelling reads nothing.) A cell
+of `pp-args.tsv` whose `-include` or `-imacros` value, with `${SRC}` read as
+source_dir and `${ROOT}` as the project root and every link followed, is
+such a file, the same value in a record's element (its view path read as
+source_dir), an element of a record (other than the `-ocode` run sets) or a
+link of the overlay that names a file ending in `.print.c` or `.ins.c` is a
+line of both rules; `run` refuses such a force-included file before it
+starts.
+
+The scan of the preprocessor lines of the files read is an early warning
+only (WARN, with `--callees` too): trigraphs replaced, line splices
+joined, comments removed across lines, `%:` read as `#`, a line that names
+a file ending in `.print.c` or `.ins.c`. An `#include`, `#include_next`,
+`#import` or `#embed` whose operand is not a literal `"…"` or `<…>` (a name
+the preprocessor builds) is a line of both rules in a file of the overlay,
+whose author can write the name, and a warning in a patched source, which
+cannot be repaired there: what it read is in the record.
 
 The bindings rest on the log. The gate rebuilds `ins-c` from Q and R when
 it has the preprocessing context; it cannot rebuild the print, so
@@ -501,9 +528,17 @@ number of uses.
    file read declares it under a function contract that cites a row of
    kind `compiler` (rule 7 of C-V14 then asks that row's `acsl` block, and
    C-V12 test (f) compares the two); otherwise a line. The warning is
-   evidence only for a run of a Frama-C that holds patch 0019, which the
-   tool identity of the campaign attests (C-V8; `bin/framac-identity.sh`
-   digests the whole patch set). The names are a list shipped as data,
+   evidence only for a run of a Frama-C that holds patch 0019: `run`
+   writes in the record's `cc-unit:` line the stamp of the installed
+   Frama-C (`fc-patches=`, the first word of
+   `$(frama-c -print-share-path)/awp-patches.sha256`, `-` when there is
+   none), and rule 5 computes the project's patch-set digest as
+   `bin/framac-identity.sh` does (the sha256 of `sha256sum` over
+   `frama-c-patches/apply.sh`, `0*.patch` and the three files of the other
+   patches): a record with no stamp, or another, is a line. C-V8 fails a
+   `tool_identity` that does not end with `+awp-patches-` and the first 12
+   digits of that digest, and the gate fails a record whose stamp is not
+   the digest. The names are a list shipped as data,
    `bin/cc-builtins.txt`, derived from the 34.0 sources with the patch
    set, each line with the `file:line` it comes from. Its kinds: `table`
    (the builtin tables and the special builtins of `cil_builtins.ml`),
@@ -580,8 +615,11 @@ needed). The row a contract cites is found by name in the files read; that
 the contract Frama-C used is the one that cites it is the business of C-V12
 test (f), which compares the contract with the row's `acsl` block. A run
 of a Frama-C without patch 0019 prints no warning for a builtin, so its
-absence proves nothing there: the tool identity (C-V8) is what excludes
-such a run.
+absence proves nothing there: the record's stamp, compared with the
+project's patch-set digest (rule 5 and the gate), is what excludes such a
+run; the stamp is the installed Frama-C's word, so a Frama-C installed by
+another recipe with a copied stamp is not excluded (as for
+`bin/framac-identity.sh`).
 
 The repair for a rule-2 line is a complete contract (§3.2) on the
 declaration of `<f>` that cites a row: `stub` for an ordinary function
@@ -780,7 +818,8 @@ must give the builtin a contract under a compiler row instead.
 | `templates/common/tools/bin/cc-lint.sh` | C-V14, C-V15; the reading of `frama-c-run:` records of §3.3 |
 | `templates/c/tools/bin/cc-builtins.txt` | the builtins of C-V15 rule 5, derived from the 34.0 sources |
 | `templates/c/tools/bin/cc-insert.sh`, `cc-lint.sh` (C-V18 rule 2) | no `-once` status for a key that covers `typing:implicit-function-declaration` or `annot:missing-spec` |
-| `templates/c/tools/bin/cc-insert.sh`, `templates/c/tools/bin/cc-baseline-verify.sh`, `design/preprocessed-overlay.md` | the `cc-out:` line and the `ins-c` digest that bind the outputs of a run (§3.3, *The outputs of a run, verified*); the gate rebuilds `ins-c` |
+| `templates/c/tools/bin/cc-insert.sh`, `templates/c/tools/bin/cc-baseline-verify.sh`, `design/preprocessed-overlay.md` | the `cc-out:` line and the `ins-c` digest that bind the outputs of a run (§3.3, *The outputs of a run, verified*); the gate rebuilds `ins-c`; the `cc-read:` line and `reads=` digest (the files Q's markers name) and the `fc-patches=` stamp of the record, compared by the gate (§3.3) |
+| `tests/fixtures/cc-insert/frama-c`, `sdks/frama-c-sdk/tests/cases/ppov/project.sh` | the stand-in answers `-print-share-path` and, with `STANDIN_GCC`, preprocesses with `gcc -E -C`; the ppov project holds `frama-c-patches/` |
 | `tests/test_depth.py` (where the C-V10 and C-V11 tests are), `tests/fixtures/` | level-1 tests 10-18 and their fixtures (overlay texts, sheets, `tcb.tsv`, logs); prints recorded from Frama-C 34.0 with the patch set (`tests/fixtures/cc-insert/prints/`), which the stand-in frama-c writes as the print of a run |
 | `templates/c/skills/model-acsl-monitoring/references/overlay-ledgers.md` | the two rules (the `frama-c-run:` record itself is added there by `preprocessed-overlay.md`); *Callees* and C-V10 rule 3: the statement of a stub row holds the three clauses `assigns`, `exits`, `terminates` (Q6) |
 | `templates/c/skills/model-acsl-sl/references/obligation-kinds.md` | §3.5 |
@@ -932,6 +971,25 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
     include: no line. A `cc-out:` line appended after the record changes
     nothing. A K&R definition before `typedef int o;`: `o` is not a
     global. SDK checks `patch-0019-*` on the patched build.
+21. What the preprocessor read (implementation review 4), with the
+    stand-in preprocessing by `gcc -E -C` (skipped without GCC): a
+    pristine source that includes the print of another log by `%:include`,
+    `%:include` of a computed name, `??=include` under `-std=c99`, a form
+    feed before `#`, a vertical tab after it, a vertical tab and a space
+    before it: `C-V14` and `C-V15`; a comment that spans lines before
+    `#include`: GCC under `-C` reads nothing, no line; a link of
+    source_dir, and a link in an include directory outside it, to the
+    print: `C-V14` and `C-V15`; an `-imacros` file that includes the print:
+    both names in `cc-read:`, `C-V14` and `C-V15`; a record without
+    `cc-read:`: both. A cell `-include,${ROOT}/…` or `-imacros,${SRC}/…`
+    whose file is a link to the print: `run` refuses it, and the cell is a
+    line; a record element naming a file of the (gone) view that is a link
+    to the print: a line. A computed include in a patched source: WARN
+    only; in a file of the overlay: FAIL with `--callees`. The stamp: none,
+    another: `C-V15` and the gate fails; the project's: no line; a
+    `tool_identity` with other digits: `C-V8`. `void h(void) NOTHROW;`
+    before `typedef struct { int a; } o;`: `o` is not a global; before
+    `unsigned long o;`: it is.
 
 
 ## 7. Open questions
@@ -1067,3 +1125,20 @@ Level 1 (no Frama-C), on fixture overlays, sheets and logs:
   a variadic prototype of a typed instance is accepted and its contract
   used; the line stays, with that reason. The memory floor reads K&R
   definitions.
+- Implementation review 4 (2026-12-27). §3.3: the reach of an output is
+  read from what the preprocessor read, not from the spelling of a
+  directive: `run` builds Q for every banked run and records the files its
+  line markers name, and the force-included files, resolved (`cc-read:`,
+  `reads=` rebuilt by the gate); a verified output, or a `.print.c` or
+  `.ins.c` under the logs, among them is a line of both rules. The
+  `-include` and `-imacros` values are compared by real path with `${SRC}`
+  and `${ROOT}` substituted and a view path read as source_dir; `run`
+  refuses a force-included output. The directive scan stays as an early
+  warning (digraphs, trigraphs, form feed and vertical tab, comments across
+  lines); a computed include is a line in a file of the overlay only.
+  Rule 5: the record holds the installed Frama-C's patch stamp, compared
+  with the project's patch-set digest by rule 5 and the gate, and C-V8
+  compares `tool_identity`'s digits; the two sentences that said C-V8
+  attested patch 0019 are corrected. The memory floor ends a declaration
+  at its `;` after a word that follows a parameter list, unless K&R
+  parameter declarations run on to a `{`.

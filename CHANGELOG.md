@@ -155,7 +155,14 @@ under that version.
   builtin whose clauses are generated, as for any declaration (stock 34.0
   prints none); C-V15 fails a builtin of the print that the log says got
   generated clauses, so a contract the preprocessor removed no longer
-  passes. SDK checks `patch-0019-*` and `print-*`.
+  passes. SDK checks `patch-0019-*` and `print-*`. What a run read is the
+  preprocessor's word: `run` builds Q for every banked run and records the
+  files its line markers name and the force-included files, resolved
+  (`cc-read:`; `reads=` rebuilt by the gate), and C-V14 and C-V15 fail a
+  record that read an output of a run, however the include was spelt; the
+  directive scan is a warning. The record holds the installed Frama-C's
+  patch stamp (`fc-patches=`), which C-V15 and the gate compare with the
+  project's patch-set digest; C-V8 compares the digits of `tool_identity`.
   SDK checks `patch-0017-*` and the message fixtures of
   `sdks/frama-c-sdk/tests/cases/patches/p0017msg/`.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the

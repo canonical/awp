@@ -5,10 +5,12 @@
 # config/skills/model-acsl-monitoring/references/overlay-ledgers.md).
 #
 #   bin/cc-insert.sh run PREFIX UNIT --log LOG [--work DIR] [--keep] -- OPTIONS...
-#                                     build the view (and Q, R for a unit with an
+#                                     build the view and Q (and R for a unit with an
 #                                     insertion file), check R, write the record to
-#                                     LOG, run Frama-C on R or <view>/UNIT, append
-#                                     its output; exit: Frama-C's
+#                                     LOG (with the files Q's line markers name and
+#                                     the patch stamp of the frama-c), run Frama-C on
+#                                     R or <view>/UNIT, append its output; exit:
+#                                     Frama-C's
 #   bin/cc-insert.sh check PREFIX UNIT R [--work DIR]
 #                                     rebuild Q and check a given R against it (I5)
 #   bin/cc-insert.sh build PREFIX UNIT --insertions FILE --out DIR [--work DIR]
@@ -426,6 +428,9 @@ def rr_force_include(raw, ctx):
     if not os.path.isabs(p):
         return f"the force-included file {raw!r} is not an absolute path", None
     real = os.path.realpath(p)
+    if re.search(r"\.(?:print|ins)\.c$", real) or re.search(r"\.(?:print|ins)\.c$", p):
+        return (f"the force-included file {raw!r} is an output of a run (a name ending in .print.c or .ins.c): the "
+                "analysis may not read what a run printed"), None
     src = ctx["src"]
     unlisted = None
     if real == src or real.startswith(src + "/"):
@@ -896,16 +901,17 @@ def build_view(P, work):
 # --------------------------------------------------------------------------
 # Q
 
-def obtain_q(P, fc, row, view, unit, work):
+def obtain_q(P, fc, row, view, unit, work, strict=True):
     """Q: the single `.pp` file that a parse-only run with -keep-temp-files
     leaves in a fresh TMPDIR; under -no-pp-annot the single <basename>*.i.
-    A failed preprocessor, or `Can't preprocess annotation`, stops; a
-    failure after the `.pp` is written (typing) does not."""
+    A failed preprocessor, or `Can't preprocess annotation` (when `strict`:
+    a unit with an insertion file), stops; a failure after the `.pp` is
+    written (typing) does not."""
     tmp = tempfile.mkdtemp(prefix="tmp.", dir=work)
     argv = [fc] + [rr_subst(a, view, P.root) for a in row["args"]] + ["-keep-temp-files", os.path.join(view, unit)]
     _, out = run_framac(P, fc, argv, work, tmp)
     text = out.decode("utf-8", "replace")
-    if "Can't preprocess annotation" in text:
+    if strict and "Can't preprocess annotation" in text:
         raise Refused(f"the parse run of {unit} says `Can't preprocess annotation`: its annotations would stay "
                       "unexpanded")
     if "failed to run" in text:
@@ -922,6 +928,57 @@ def obtain_q(P, fc, row, view, unit, work):
         raise Refused(f"the parse run of {unit} left {len(got)} {what} files in its TMPDIR, not one: no Q "
                       f"({text.strip().splitlines()[-1][:200] if text.strip() else 'no output'})")
     return read_latin1(os.path.join(tmp, got[0]))
+
+
+def q_reads(P, Q, view, forced):
+    """The files the preprocessor read, as Q's line markers name them (gcc
+    names every file it opens there, an -imacros file and the files it
+    includes too: their tokens are dropped, their markers kept), and the
+    force-included files of the row (`forced`, as the run's argument vector
+    names them): each resolved while the view exists, every link followed,
+    a file of the view given as the file of source_dir at its path. Sorted,
+    unique. `<built-in>` and `<command-line>` name no file; a relative name
+    would be one of the run's working directory, empty and removed after
+    the call."""
+    rview = os.path.realpath(view)
+    out = set()
+    for raw in [m.group(2)[1:-1] for m in CK_MARKER.finditer(Q)] + list(forced):
+        name = re.sub(r"\\(.)", r"\1", raw)
+        if not os.path.isabs(name):
+            continue
+        real = os.path.realpath(name)
+        if real == rview or real.startswith(rview + "/"):
+            real = os.path.join(P.src, os.path.relpath(real, rview))
+        out.add(real)
+    return sorted(out)
+
+
+def reads_digest(reads):
+    return hashlib.sha256(json.dumps(reads).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def row_forced(row, view, root):
+    """The force-included files of a row (-include, -imacros), as a run
+    names them (${SRC} the view)."""
+    return [rr_subst(raw, view, root) for _, kind, raw, sub in row["words"] if kind == "file" and sub is not None]
+
+
+def fc_stamp(P, fc, work):
+    """The patch set the frama-c was built from: the first word of
+    `$(frama-c -print-share-path)/awp-patches.sha256`, the stamp the install
+    step writes (bin/framac-identity.sh reads the same file); `-` when there
+    is none."""
+    tmp = tempfile.mkdtemp(prefix="tmp.", dir=work)
+    rc, out = run_framac(P, fc, [fc, "-print-share-path"], work, tmp)
+    lines = out.decode("utf-8", "replace").strip().splitlines()
+    if rc != 0 or not lines:
+        return "-"
+    try:
+        with open(os.path.join(lines[0].strip(), "awp-patches.sha256"), encoding="utf-8", errors="replace") as f:
+            w = f.read().split()
+    except OSError:
+        return "-"
+    return w[0] if w and re.fullmatch(r"[0-9a-f]{64}", w[0]) else "-"
 
 
 # --------------------------------------------------------------------------
@@ -1556,15 +1613,22 @@ def cmd_run(P, args):
             unquoted_path("view", view)
             source = os.path.join(view, unit)
             src_sha = canon_digest(read_latin1(source), view)
+            # Q of a unit without an insertion file: read for its line
+            # markers only (the files the preprocessor read).
+            Q = obtain_q(P, fc, row, view, unit, work, strict=False)
+        reads = q_reads(P, Q, view, row_forced(row, view, P.root))
         loads = row["loads"] + loads
         gcc = resolve_gcc(fc)
         lines = [f"cc-unit: unit={unit} root={P.root} view={view} src-sha256={src_sha} "
-                 f"frama-c={fc}:{sha256_file(fc)} gcc={gcc + ':' + sha256_file(gcc) if gcc else '-:-'}"]
+                 f"frama-c={fc}:{sha256_file(fc)} gcc={gcc + ':' + sha256_file(gcc) if gcc else '-:-'} "
+                 f"fc-patches={fc_stamp(P, fc, work)}"]
         if ins_path:
             lines.append(f"i-overlay: unit={unit} ins-sha256={ins_sha} insertions={len(ins)} q-canon={q_canon} "
-                         f"r-canon={r_canon} ins-c={canon_digest(insc, view)} r={source}")
+                         f"r-canon={r_canon} ins-c={canon_digest(insc, view)} reads={reads_digest(reads)} "
+                         f"r={source}")
         for path, hexd in loads:
             lines.append(f"cc-load: {path} sha256={hexd}")
+        lines.append("cc-read: " + json.dumps(reads))
         setby = ["-wp-cache=none"]
         if wp:
             setby.append(f"-wp-report-json={os.path.splitext(logabs)[0]}.wp.json")
@@ -1675,10 +1739,12 @@ def cmd_digest(P, args):
         raise Refused(f"the unit {unit} has no insertion file")
     work = make_work(P, o.get("--work"))
     try:
-        view, Q, R, blocks, ins, ins_sha, _, _ = build_all(P, unit, ins_path, f"{P.ov_rel}/insertions/{unit}.ins",
-                                                           work)
+        view, Q, R, blocks, ins, ins_sha, row, _ = build_all(P, unit, ins_path,
+                                                             f"{P.ov_rel}/insertions/{unit}.ins", work)
+        reads = q_reads(P, Q, view, row_forced(row, view, P.root))
         print(f"i-overlay: unit={unit} ins-sha256={ins_sha} insertions={len(ins)} q-canon={canon_digest(Q, view)} "
-              f"r-canon={canon_digest(R, view)} ins-c={canon_digest(ins_c(R, blocks), view)}")
+              f"r-canon={canon_digest(R, view)} ins-c={canon_digest(ins_c(R, blocks), view)} "
+              f"reads={reads_digest(reads)}")
         return 0
     finally:
         cleanup(work, False)

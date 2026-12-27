@@ -7533,6 +7533,7 @@ class TestCompilerTrust(tt.CcScripts):
     project, pin, env, ins, run_unit = (tt.TestCcInsert.project, tt.TestCcInsert.pin, tt.TestCcInsert.env,
                                        tt.TestCcInsert.ins, tt.TestCcInsert.run_unit)
     BIN, STANDIN, CAT, VER = tt.TestCcInsert.BIN, tt.TestCcInsert.STANDIN, tt.TestCcInsert.CAT, tt.TestCcInsert.VER
+    patch_set, PATCH_FILES = tt.TestCcInsert.patch_set, tt.TestCcInsert.PATCH_FILES
     MSG = REPO / "sdks/frama-c-sdk/tests/cases/patches/p0017msg"
     XCHG = '__asm__ volatile("xchgq %0, %1" : "+r"(o), "+m"(*p) : : "memory");'
     FLAGS = '__asm__ volatile("pushf; pop %0" : "=r"(__f));'
@@ -7977,6 +7978,20 @@ class TestCompilerTrust(tt.CcScripts):
                 (root / "src/load.c").write_text(extra + src)
                 r, lines = self.lint(root)
                 self.assertTrue(any('clobbers "memory"' in l for l in lines), r.stdout)
+        # Review 4: a word after a parameter list that is an attribute macro
+        # ends with the declaration's `;`: what follows is read as usual, a
+        # typedef name not a global, a variable a global.
+        for name, extra, line in (
+                ("nothrow-typedef", "void h(void) NOTHROW;\ntypedef struct { int a; } o;\n", True),
+                ("nothrow-global", "void h(void) NOTHROW;\nunsigned long o;\n", False),
+                ("k-and-r-two", "int h(a, b) int a; char b; { return a; }\nunsigned long o;\n", False)):
+            with self.subTest(name):
+                root = self.variant("r4-mem-" + name, self.CONTRACT, c,
+                                    tcb=[("C1", "compiler", self.sheet(self.XCHG, "assigns o \\from o;"))])
+                src = (root / "src/load.c").read_text()
+                (root / "src/load.c").write_text(extra + src)
+                r, lines = self.lint(root)
+                self.assertEqual(any('clobbers "memory"' in l for l in lines), line, r.stdout)
 
     # --- review 2 of the implementation
     def test_r2_fake_outputs(self):
@@ -8019,8 +8034,10 @@ class TestCompilerTrust(tt.CcScripts):
         root = self.lay("r2-include")
         (root / "p-acsl/compat.h").write_text('#include "logs/T1.log.print.c"\n')
         r, lines = self.lint(root)
-        self.assertEqual(sorted({l.split()[1] for l in lines if "preprocessor line names" in l}),
-                         ["C-V14", "C-V15"], r.stdout)
+        # The directive scan is an early warning (WARN, under C-V14): what
+        # the preprocessor read is the record's (test_r4_q_markers).
+        self.assertEqual([l.split()[:2] for l in lines if "preprocessor line names" in l], [["WARN", "C-V14"]],
+                         r.stdout)
         root = self.lay("r2-link")
         os.symlink("logs/T1.log.print.c", root / "p-acsl/x.h")
         self.assertTrue(any("x.h: a link to an output of a run" in l for l in self.lint(root)[1]))
@@ -8141,17 +8158,17 @@ class TestCompilerTrust(tt.CcScripts):
     def test_r3_reach_spliced_or_computed(self):
         """A line splice inside the name, and an include whose operand the
         preprocessor builds: both rules have a line."""
-        for name, text in (
-                ("splice", '#include "logs/T1.log.pri\\\nnt.c"\n'),
-                ("computed", "#define S_(x) #x\n#define S(x) S_(x)\n#define P logs/T1.log.print\n#include S(P.c)\n"),
-                ("next", "#include_next NEXT\n"),
-                ("embed", "#embed DATA\n")):
+        for name, text, want in (
+                ("splice", '#include "logs/T1.log.pri\\\nnt.c"\n', [("WARN", "C-V14")]),
+                ("computed", "#define S_(x) #x\n#define S(x) S_(x)\n#define P logs/T1.log.print\n#include S(P.c)\n",
+                 [("WARN", "C-V14"), ("WARN", "C-V15")]),
+                ("next", "#include_next NEXT\n", [("WARN", "C-V14"), ("WARN", "C-V15")]),
+                ("embed", "#embed DATA\n", [("WARN", "C-V14"), ("WARN", "C-V15")])):
             with self.subTest(name):
                 root = self.lay("r3-" + name)
                 (root / "p-acsl/compat.h").write_text(text)
                 r, lines = self.lint(root)
-                self.assertEqual(sorted({l.split()[1] for l in lines if "compat.h:" in l}), ["C-V14", "C-V15"],
-                                 r.stdout)
+                self.assertEqual(sorted({tuple(l.split()[:2]) for l in lines if "compat.h:" in l}), want, r.stdout)
         # A literal include is read as usual: no line.
         root = self.lay("r3-literal")
         (root / "p-acsl/compat.h").write_text('#include <stddef.h>\n#include "x.h" /* a comment */\n')
@@ -8167,6 +8184,200 @@ class TestCompilerTrust(tt.CcScripts):
         r, lines = self.lint(root)
         self.assertTrue(any("is not the print the cc-out: line of its last record binds" in l for l in lines),
                         r.stdout)
+
+    # --- review 4: what the preprocessor read, which Frama-C ran, K&R
+    R4_SPELLINGS = (
+        ("digraph", '%:include "T0.log.print.c"\n'),
+        ("digraph-computed", "#define S_(x) #x\n#define S(x) S_(x)\n#define P T0.log.print\n%:include S(P.c)\n"),
+        ("trigraph", '??=include "T0.log.print.c"\n'),
+        ("form-feed", '\f#include "T0.log.print.c"\n'),
+        ("vertical-tab", "#define S_(x) #x\n#define S(x) S_(x)\n#define P T0.log.print\n#\vinclude S(P.c)\n"),
+        ("comment", "#define S_(x) #x\n#define S(x) S_(x)\n#define P T0.log.print\n/* c\n */ #include S(P.c)\n"),
+        ("vt-space", '\v #include "T0.log.print.c"\n'),
+    )
+
+    def gcc_project(self, name, args, header=None, unit_include='#include "r4.h"\n'):
+        """A project whose stand-in frama-c preprocesses with gcc -E (its
+        line markers name every file gcc read), with the print of a first
+        run in p-acsl/logs/T0.log.print.c; then the source includes
+        `header` (src/r4.h) and the banked run T1 is made."""
+        if not os.path.isfile("/usr/bin/gcc"):
+            self.skipTest("no /usr/bin/gcc: the line markers of a real preprocessor are needed")
+        root = self.lay(name, opts=None, ins=False)
+        (root / "fc/STANDIN_GCC").write_text("")
+        (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{json.dumps(args)}\n")
+        r = self.run_unit(root, *self.GOOD, log="p-acsl/logs/T0.log")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if header is not None:
+            (root / "src/r4.h").write_text(header)
+        (root / "src/load.c").write_text(unit_include + self.SRC)
+        r = self.run_unit(root, *self.GOOD)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return root
+
+    def read_lines(self, root, *extra):
+        r, lines = self.lint(root, *extra)
+        return r, [l for l in lines if "the preprocessor read" in l]
+
+    def test_r4_q_markers(self):
+        """The rule of review 4: the files Q's line markers name (cc-read:)
+        are no output of a run, however the include was spelt; each
+        spelling of the review reaches the print through a pristine source,
+        which the directive scan does not read."""
+        logs = '["-machdep=gcc_x86_64", "-cpp-extra-args=-I${ROOT}/p-acsl/logs"]'
+        for name, header in self.R4_SPELLINGS:
+            with self.subTest(name):
+                args = json.loads(logs)
+                if name == "trigraph":
+                    args[1] += ",-std=c99"
+                root = self.gcc_project("r4-" + name, args, header)
+                read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                                       if l.startswith("cc-read: "))[9:])
+                # Frama-C preprocesses with `gcc -E -C` (configurator.ml):
+                # under -C a comment that spans lines does not start a
+                # directive on its last line, so that spelling reads
+                # nothing; every other one reads the print.
+                hit = str(root.resolve() / "p-acsl/logs/T0.log.print.c") in read
+                self.assertEqual(hit, name != "comment", read)
+                r, lines = self.read_lines(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"] if hit else [], r.stdout)
+                self.assertTrue(all("T0.log.print.c" in l for l in lines), lines)
+        # The same project without the include: no line.
+        root = self.gcc_project("r4-none", json.loads(logs), None, unit_include="")
+        self.assertEqual(self.read_lines(root)[1], [])
+
+    def test_r4_links(self):
+        """A link of source_dir, and a link inside an include directory
+        outside it, reach the print: the record names the real file."""
+        for name, where, args in (
+                ("src-link", "src/p.h", ["-machdep=gcc_x86_64"]),
+                ("incdir-link", "inc/p.h", ["-machdep=gcc_x86_64", "-cpp-extra-args=-I${ROOT}/inc"])):
+            with self.subTest(name):
+                if not os.path.isfile("/usr/bin/gcc"):
+                    self.skipTest("no /usr/bin/gcc")
+                root = self.lay("r4-" + name, opts=None, ins=False)
+                (root / "fc/STANDIN_GCC").write_text("")
+                (root / "p-acsl/pp-args.tsv").write_text(f"unit\targs\nload.c\t{json.dumps(args)}\n")
+                self.assertEqual(self.run_unit(root, *self.GOOD, log="p-acsl/logs/T0.log").returncode, 0)
+                (root / where).parent.mkdir(exist_ok=True)
+                os.symlink(root.resolve() / "p-acsl/logs/T0.log.print.c", root / where)
+                (root / "src/load.c").write_text('#include "p.h"\n' + self.SRC)
+                r = self.run_unit(root, *self.GOOD)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                                       if l.startswith("cc-read: "))[9:])
+                self.assertIn(str(root.resolve() / "p-acsl/logs/T0.log.print.c"), read)
+                r, lines = self.read_lines(root)
+                self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"], r.stdout)
+
+    def test_r4_forced_real_path(self):
+        """-include and -imacros: the value as the run resolves it (${SRC}
+        source_dir, ${ROOT} the project root, every link followed); run
+        refuses an output, so the row and the record are edited after it."""
+        root = self.lay("r4-forced")
+        os.symlink(root.resolve() / "p-acsl/logs/T1.log.print.c", root / "p-acsl/neutral.h")
+        os.symlink(root.resolve() / "p-acsl/logs/T1.log.print.c", root / "src/neutral.h")
+        pp = root / "p-acsl/pp-args.tsv"
+        saved = pp.read_text()
+        for cell in ('-cpp-extra-args=-include,${ROOT}/p-acsl/neutral.h',
+                     '-cpp-extra-args=-imacros,${SRC}/neutral.h'):
+            with self.subTest(cell):
+                pp.write_text(f'unit\targs\nload.c\t["-machdep=gcc_x86_64", "{cell}"]\n')
+                r = self.run_unit(root, *self.GOOD, log="p-acsl/logs/T9.log")
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("is an output of a run", r.stderr)
+                r, lines = self.lint(root)
+                self.assertTrue(any("pp-args.tsv:2: the row names a file" in l for l in lines), r.stdout)
+        pp.write_text(saved)
+        # The record names the view's path, gone after the run: it is read
+        # as the file of source_dir there.
+        root = self.lay("r4-forced-record")
+        os.symlink(root.resolve() / "p-acsl/logs/T1.log.print.c", root / "src/neutral.h")
+        view = re.search(r"view=(\S+)", (root / "p-acsl/logs/T1.log").read_text()).group(1)
+        self.edit_record(root, self.before_source(f"-cpp-extra-args=-include,{view}/neutral.h"))
+        r, lines = self.lint(root)
+        self.assertTrue(any("names an output of a run" in l for l in lines), r.stdout)
+
+    def test_r4_imacros_markers(self):
+        """gcc names an -imacros file and the files it includes in its line
+        markers (their tokens are dropped): the record holds them."""
+        if not os.path.isfile("/usr/bin/gcc"):
+            self.skipTest("no /usr/bin/gcc")
+        root = self.lay("r4-imacros", opts=None, ins=False)
+        (root / "fc/STANDIN_GCC").write_text("")
+        (root / "p-acsl/m.h").write_text('#include "logs/T0.log.print.c"\n#define M 1\n')
+        (root / "p-acsl/pp-args.tsv").write_text(
+            'unit\targs\nload.c\t["-machdep=gcc_x86_64", "-cpp-extra-args=-imacros,${ROOT}/p-acsl/m.h"]\n')
+        (root / "p-acsl/logs/T0.log.print.c").write_text("/* placeholder */\n")
+        self.assertEqual(self.run_unit(root, *self.GOOD).returncode, 0)
+        read = json.loads(next(l for l in (root / "p-acsl/logs/T1.log").read_text().splitlines()
+                               if l.startswith("cc-read: "))[9:])
+        self.assertIn(str(root.resolve() / "p-acsl/m.h"), read)
+        self.assertIn(str(root.resolve() / "p-acsl/logs/T0.log.print.c"), read)
+        r, lines = self.read_lines(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"], r.stdout)
+
+    def test_r4_no_cc_read(self):
+        root = self.lay("r4-nocr")
+        p = root / "p-acsl/logs/T1.log"
+        p.write_text("\n".join(l for l in p.read_text().split("\n") if not l.startswith("cc-read: ")))
+        r, lines = self.lint(root)
+        self.assertEqual(sorted({l.split()[1] for l in lines if "no cc-read: line" in l}), ["C-V14", "C-V15"],
+                         r.stdout)
+
+    def test_r4_computed_include_outside_the_overlay(self):
+        """A computed include in a patched source is a warning (the record
+        names what it read); in a file of the overlay, a line."""
+        root = self.lay("r4-patched")
+        (root / "p-acsl/patches").mkdir()
+        (root / "p-acsl/patches/extra.patch").write_text(
+            "--- /dev/null\n+++ b/extra.h\n@@ -0,0 +1,2 @@\n+#define N <stddef.h>\n+#include N\n")
+        r, lines = self.lint(root)
+        got = [l for l in lines if "extra.h:" in l and "whose operand is not a literal" in l]
+        self.assertEqual([l.split()[:2] for l in got], [["WARN", "C-V14"]], r.stdout)
+        (root / "p-acsl/compat.h").write_text("#define N <stddef.h>\n#include N\n")
+        r, lines = self.lint(root, "--model", "p-formal", "--callees")
+        got = [l for l in lines if "compat.h:" in l]
+        self.assertEqual(sorted({tuple(l.split()[:2]) for l in got}), [("FAIL", "C-V14"), ("FAIL", "C-V15")],
+                         r.stdout)
+
+    def test_r4_patch_stamp(self):
+        """Rule 5 reads the warning of patch 0019 only from a Frama-C of the
+        project's patch set: the record's fc-patches stamp is the digest
+        bin/framac-identity.sh computes; C-V8 compares tool_identity; the
+        gate compares the stamp."""
+        for stamp, want in (("none", "no recorded patch set"), ("other", "the patch set ffffffffffff"),
+                            ("right", None)):
+            with self.subTest(stamp):
+                root = self.lay("r4-stamp-" + stamp, opts=None)
+                digest = self.patch_set(root, stamp)
+                self.assertEqual(self.run_unit(root, *self.GOOD).returncode, 0)
+                r, lines = self.lint(root)
+                got = [l for l in lines if "the record's Frama-C was built from" in l]
+                if want is None:
+                    self.assertEqual(got, [], r.stdout)
+                else:
+                    self.assertEqual([l.split()[1] for l in got], ["C-V15"], r.stdout)
+                    self.assertIn(want, got[0])
+                    self.assertIn(f"not the project's {digest[:12]}", got[0])
+                g = self.run_script(root / "bin/cc-baseline-verify.sh", "p", cwd=root, env=self.env(root))
+                if want is None:
+                    self.assertNotIn("a record's Frama-C was built from", g.stderr)
+                else:
+                    self.assertEqual(g.returncode, 1)
+                    self.assertIn("a record's Frama-C was built from", g.stderr)
+        # C-V8: the digits of tool_identity are the project's patch set.
+        toe = root / "p-cc7/toe.json"
+        data = json.loads(toe.read_text())
+        for ident, bad in (("34.0 (Selenium)+awp-patches-" + digest[:12], False),
+                           ("34.0 (Selenium)+awp-patches-0123456789ab", True)):
+            data["tool_identity"] = ident
+            toe.write_text(json.dumps(data))
+            r = self.lint(root)[0]
+            self.assertEqual("does not end with +awp-patches-" in r.stdout, bad, r.stdout)
+            if bad:
+                self.assertRegex(r.stdout, r"(?m)^FAIL C-V8 toe\.json: tool_identity .* does not end with "
+                                           r"\+awp-patches-" + digest[:12])
 
     def test_r1_stub_from(self):
         """Rule 4: an assigns of a stub contract has its \\from."""

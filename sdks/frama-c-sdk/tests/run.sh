@@ -47,6 +47,9 @@ TB=$HERE/../../../templates
 mkdir -p "$P/cases/ppov/bin"
 cp -a "$TB/c/tools/bin/cc-insert.sh" "$TB/c/tools/bin/cc-run-options.txt" "$TB/c/tools/bin/cc-baseline-verify.sh" \
     "$TB/c/tools/bin/framac-provers.sh" "$TB/c/tools/bin/cc-builtins.txt" "$TB/common/tools/bin/cc-lint.sh" "$P/cases/ppov/bin/"
+# The patch set: a record names the stamp of the installed Frama-C, which
+# the gate and C-V15 compare with the digest of frama-c-patches/.
+cp -a "$TB/c/tools/frama-c-patches" "$P/cases/ppov/frama-c-patches"
 # The script of the SDK's health check (hooks/check-health), as the workshop
 # user runs it, to run it again with a macsl that does not load.
 sed -n "/runuser -u workshop -- bash -lc '\$/,/' 2>&1); then\$/p" "$HERE/../hooks/check-health" \

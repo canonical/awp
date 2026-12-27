@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # project.sh <dir>: lay, in <dir>, a small cc project for the ppov-* checks:
 # bin/ (the shipped scripts, copied by run.sh into bin/ beside this file),
+# frama-c-patches/ (the patch set, copied by run.sh beside this file),
 # src/ (the units of this directory), p-cc7/toe.json and its baseline,
 # p-acsl/ with pp-args.tsv, the insertion files, the three ledgers, and
 # verify.sh, which runs a unit as a banked run does:
@@ -10,6 +11,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 D=$1
 mkdir -p "$D/bin" "$D/src" "$D/p-cc7/repro" "$D/p-acsl/insertions" "$D/p-acsl/logs"
 cp "$HERE"/bin/* "$D/bin/"
+cp -a "$HERE/frama-c-patches" "$D/frama-c-patches"
 cp "$HERE"/fill.c "$HERE"/k5.c "$HERE"/eof.c "$HERE"/ghost.c "$HERE"/cwd.c "$HERE"/comma.c "$D/src/"
 cp "$HERE"/fill.c "$D/src/twin.c"
 for u in fill.c k5.c eof.c ghost.c; do cp "$HERE/$u.ins" "$D/p-acsl/insertions/"; done
