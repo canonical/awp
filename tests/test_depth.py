@@ -58,6 +58,22 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+
+_GCC_EMBED = None
+
+
+def gcc_has_embed():
+    """Whether /usr/bin/gcc knows #embed (GCC 15 and later): probed once."""
+    global _GCC_EMBED
+    if _GCC_EMBED is None:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "e.bin").write_bytes(b"x")
+            (Path(d) / "e.c").write_text('static const char e[] = {\n#embed "e.bin"\n};\n')
+            r = subprocess.run(["/usr/bin/gcc", "-E", "-std=c23", "e.c"], cwd=d,
+                               capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+            _GCC_EMBED = r.returncode == 0
+    return _GCC_EMBED
+
 class DepthBase(unittest.TestCase):
     """A temporary directory per test, and the scripts run in the minimal
     environment of tests/hermetic.py."""
@@ -8457,6 +8473,16 @@ class TestCompilerTrust(tt.CcScripts):
         r, lines = self.read_lines(root)
         self.assertEqual(sorted({l.split()[1] for l in lines}), ["C-V14", "C-V15"], r.stdout)
 
+    def assert_embed_refused(self, r):
+        """run refuses the #embed. A GCC before 15 knows no #embed: its
+        preprocessor fails on the directive first, which refuses the run
+        as well (no record), so only the exit status is checked there."""
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        if gcc_has_embed():
+            self.assertIn("holds an #embed", r.stderr)
+        else:
+            self.assertIn("the preprocessor failed", r.stderr)
+
     def test_r5_embed_refused(self):
         """GCC writes no line marker for the file an #embed opens: run
         refuses an #embed in any file the preprocessor read, a digraph or a
@@ -8472,8 +8498,7 @@ class TestCompilerTrust(tt.CcScripts):
             with self.subTest(name):
                 root, r = self.r5_run("r5-embed-" + name, lambda root, pr, t=text: (
                     "static const char em[] = {\n" + t.format(pr=pr) + "\n};\n"))
-                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                self.assertIn("holds an #embed", r.stderr)
+                self.assert_embed_refused(r)
 
     def test_r7_embed_dialect_and_header_names(self):
         """The #embed scan reads trigraphs as the run's dialect does
@@ -8489,8 +8514,7 @@ class TestCompilerTrust(tt.CcScripts):
             (root / "p-acsl/pp-args.tsv").write_text(
                 'unit\targs\nload.c\t["-machdep=gcc_x86_64", "-cpp-extra-args=-std=gnu11"]\n')
         root, r = self.r5_run("r7-tri-gnu", lambda root, pr: tri.format(pr=pr), mk=gnu)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("holds an #embed", r.stderr)
+        self.assert_embed_refused(r)
         # A header name holding `/*`, a `*/` in a later string.
         def star(root, pr):
             (root / "inc/a").mkdir(parents=True)
@@ -8498,13 +8522,11 @@ class TestCompilerTrust(tt.CcScripts):
         root, r = self.r5_run("r7-hname", lambda root, pr: (
             f'#include <{root.resolve()}/inc/a/*.h>\nstatic const char em[] = {{\n#embed "{pr}"\n}};\n'
             'static const char *s2 = "*/";\n'), mk=star)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("holds an #embed", r.stderr)
+        self.assert_embed_refused(r)
         # A character constant the dialect reads either way.
         root, r = self.r5_run("r7-trichar", lambda root, pr: (
             "static int q = '??/''; /* x\n*/ static const char em[] = {\n" f'#embed "{pr}"\n' "};\n"))
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("holds an #embed", r.stderr)
+        self.assert_embed_refused(r)
 
     def q_walk(self):
         """q_walk of the shipped bin/cc-insert.sh."""
