@@ -10937,11 +10937,15 @@ class TestConfigurationPrint(tt.CcScripts):
                 self.accept(root, cell=False)
                 self.assertEqual([l for l in self.lines(root, "INFO") if self.WIDE in l], [])
                 self.assertEqual(self.lines(root), [])
-        # Review 3, finding 5: two `calls` annotations on one statement: the
-        # union of their lists (toy_close holds the cited admit).
-        root = self.body("cc-calls-two", "  /*@ calls toy_close; */\n  /*@ calls toy_harmless; */\n"
+        # Review 3, finding 5 and its addendum: two `calls` annotations on
+        # one statement (WP keeps one of the lists by visit order): the
+        # whole print, with an INFO line naming the statement.
+        root = self.body("cc-calls-two", "  /*@ calls toy_harmless; */\n  /*@ calls toy_harmless; */\n"
                          "  tmp = (*toy_fp)(t);\n", src=src)
         self.accept(root, cell=False)
+        info = [l for l in self.lines(root, "INFO") if self.WIDE in l]
+        self.assertTrue(info and "more than one `calls` annotation" in info[0] and "`tmp = (*toy_fp)(t)`" in info[0],
+                        info)
         self.assertTrue(any("catalogue T1: PROVEN while its proof rests on" in l and "cites K1" in l
                             for l in self.lines(root)))
         # The annotation covers its statement only.

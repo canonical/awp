@@ -996,8 +996,10 @@ Every value of a runtime object is evaluated until a person says otherwise
   `INFO C-V19 catalogue <id>: <print>: the proof rests on every function
   of the print (<function>: <why>: <expression>)`; the exit is a `calls
   f, g;` annotation right before the statement, which WP checks and which
-  the reach follows (every `calls` annotation of the statement: the union
-  of their lists). A `(` after a parenthesised group the rule cannot
+  the reach follows. A statement with more than one `calls` annotation
+  widens the reach to the whole print, with the same INFO line naming the
+  statement: Frama-C 32.1 (`dyncall.ml`) keeps one of their lists by visit
+  order, so the rule cannot know which one WP binds. A `(` after a parenthesised group the rule cannot
   classify widens the reach the same way (fail closed). The printed forms
   were checked on a Frama-C 32.1 print: a cast prints `(<type>)` then its
   operand, parenthesised when compound (`(struct t *)0`, `(int)((u32)(x +

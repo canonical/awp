@@ -328,8 +328,9 @@ review 2:
   `(` after a group the rule cannot classify widens the reach to the whole
   print and names the expression in an `INFO` line; a `calls f, g;`
   annotation right before the statement is the exit, and the reach
-  follows it (every `calls` annotation of the statement: the union of
-  their lists). Checked on a Frama-C 32.1 print: a cast prints `(<type>)`
+  follows it. A statement with more than one `calls` annotation widens the
+  reach to the whole print and names the statement (Frama-C 32.1 keeps
+  one of their lists by visit order). Checked on a Frama-C 32.1 print: a cast prints `(<type>)`
   then its operand, parenthesised when compound; every call through a
   pointer prints `(*e)(args)` (`(*(ops[0]))(t)`, `(*(t->f))(t)`); a
   `calls` annotation prints before a `{ /* sequence */ … }` block holding
@@ -880,6 +881,6 @@ expected):
 - **Implementation review 3** (2026-12-27). `calls` is proved; a goal
   selection keeps the positive lists for what it selects; a `terminates`
   other than `\true` names the body's objects; the cast reading refuses a
-  group that starts with `*`; every `calls` annotation of a statement is
-  read; the WARN one call away reads constant-false `ensures` and ghost
+  group that starts with `*`; a statement with more than one `calls`
+  annotation widens the reach; the WARN one call away reads constant-false `ensures` and ghost
   loops; the seed `ghost-branch` (§3.5).

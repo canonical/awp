@@ -9526,6 +9526,9 @@ class ConfPrint:
             else:
                 continue
             listed = self.calls_annot(i)
+            if listed == "several":
+                why = "a statement with more than one `calls` annotation (WP binds one of their lists)"
+                listed = None
             if listed is None:
                 st = max(c.rfind(";", 0, i), c.rfind("{", 0, i), c.rfind("}", 0, i)) + 1
                 en = c.find(";", i)
@@ -9540,8 +9543,11 @@ class ConfPrint:
         between the last one and `off`, or the last one stands before a
         block that holds `off`: Frama-C 32.1 prints `/*@ calls g; */` then
         `{ /* sequence */ tmp = (*fp)(t); … }`), and every annotation right
-        before those, with only blanks between (review 3, finding 5): the
-        union of their lists."""
+        before those, with only blanks between. More than one `calls`
+        annotation on the statement: the string "several" (Frama-C 32.1's
+        dyncall.ml keeps one of their lists by visit order, under one key:
+        the reach cannot know which; review 3, finding 5 and its
+        addendum)."""
         c = self.f.code
         before = [(a, b, body) for a, b, body in self.f.annots if b <= off]
         if not before:
@@ -9565,12 +9571,14 @@ class ConfPrint:
                 break
             group.append(body2)
             a = a2
-        out = set()
+        lists = []
         for body in group:
             for w, t, _, _ in cv_clauses(body):
                 if w == "calls":
-                    out |= set(re.findall(r"[A-Za-z_]\w*", t[len("calls"):]))
-        return out or None
+                    lists.append(set(re.findall(r"[A-Za-z_]\w*", t[len("calls"):])))
+        if len(lists) > 1:
+            return "several"
+        return lists[0] if lists else None
 
     def reach(self, fns):
         """(functions, why): the functions whose contracts and bodies a proof
