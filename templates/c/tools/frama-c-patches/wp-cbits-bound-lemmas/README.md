@@ -159,7 +159,7 @@ in every `compared` cell that is not `mechanical`, and every `reviewed` cell bel
 
 ### Translation table
 `z-translation.tsv` is the file the generator reads; the level-1 test checks that this table is
-the same. Line numbers are those of the 34.0 share (`share/wp/why3/frama_c_wp/`).
+the same. Line numbers are those of the 34.0 release archive (`plugins/wp/share/why3/frama_c_wp/`).
 
 | Why3 | Z | Defined at | Reviewed |
 |---|---|---|---|
@@ -168,9 +168,9 @@ the same. Line numbers are those of the 34.0 share (`share/wp/why3/frama_c_wp/`)
 | `lor u v` | `Z.lor u v` | cbits.mlw:31-32 (abstract; the operator of Zbits) | agent:claude 2026-12-27 |
 | `lxor u v` | `Z.lxor u v` | cbits.mlw:28-29 (abstract; the operator of Zbits) | agent:claude 2026-12-27 |
 | `lnot u` | `Z.lnot u` | cbits.mlw:23 (-x-1, which is Z.lnot) | agent:claude 2026-12-27 |
-| `is_uint32 u` | `(0 <= u < 2^32)` | cint.mlw:38 (0 <= x < max_uint32, cint.mlw:26 = 0x100000000) | agent:claude 2026-12-27 |
-| `is_uint64 u` | `(0 <= u < 2^64)` | cint.mlw:40 (0 <= x < max_uint64, cint.mlw:28 = 0x10000000000000000) | agent:claude 2026-12-27 |
-| `to_uint64 u` | `(u mod 2^64)` | cint.mlw:98-104 (a recursive function; equal to Z.modulo, a fact the person checks once) | agent:claude 2026-12-27 |
+| `is_uint32 u` | `(0 <= u < 2^32)` | cint.mlw:40 (0 <= x < max_uint32, cint.mlw:26 = 0x100000000) | agent:claude 2026-12-27 |
+| `is_uint64 u` | `(0 <= u < 2^64)` | cint.mlw:42 (0 <= x < max_uint64, cint.mlw:28 = 0x10000000000000000) | agent:claude 2026-12-27 |
+| `to_uint64 u` | `(u mod 2^64)` | cint.mlw:102-108 (a recursive function; equal to Z.modulo, a fact the person checks once) | agent:claude 2026-12-27 |
 
 ## Soundness status
 - **Established by correspondence:** each axiom is a literal restatement of a named,

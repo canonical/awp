@@ -100,7 +100,8 @@ def axiom_text(patch, name):
 
 
 def tokens(text):
-    out, pos = [], 0
+    out: list[str] = []
+    pos = 0
     text = text.rstrip()
     while pos < len(text):
         m = TOKEN.match(text, pos)
@@ -191,7 +192,7 @@ class Translator:
                     a, i, _ = self.atom(toks, i)
                     args.append(a)
                 for ph, a in zip(PLACEHOLDERS, args):
-                    z = re.sub(rf"\b{ph}\b", lambda _m, a=a: a, z)
+                    z = re.sub(rf"\b{ph}\b", lambda _m: a, z)  # the text as is, no group references
                 out.append(z)
                 if len(toks) == i and not out[:-1]:
                     single = z

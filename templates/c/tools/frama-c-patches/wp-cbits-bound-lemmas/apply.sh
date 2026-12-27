@@ -44,7 +44,7 @@ case "${1:-apply}" in
     [ "${#names[@]}" -gt 0 ] || { echo "ERROR: cbits.mlw.patch adds no axiom"; exit 1; }
     have=0
     for n in "${names[@]}"; do
-        grep -qE "^[[:space:]]*axiom[[:space:]]+$n[[:space:]]*:" "$MLW" && have=$((have + 1))
+        grep -qE "^[[:space:]]*axiom[[:space:]]+${n}[[:space:]]*:" "$MLW" && have=$((have + 1))
     done
     if [ "$have" -eq "${#names[@]}" ]; then echo "bound axioms: already applied (${#names[@]} axioms)";
     elif [ "$have" -eq 0 ]; then patch -F0 "$MLW" < cbits.mlw.patch || exit 1; echo "bound axioms: applied to $MLW";

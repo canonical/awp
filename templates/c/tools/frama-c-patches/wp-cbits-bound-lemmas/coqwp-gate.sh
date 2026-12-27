@@ -178,6 +178,9 @@ for a in axioms:
         if f != f"{a}_Z.v":
             fail(f"{a}: the ZFORM file is {f}, not {a}_Z.v")
             continue
+        if not os.path.isfile(os.path.join(pd, f)):
+            fail(f"{a}: no file {f} in the patch directory")
+            continue
         text = read(os.path.join(pd, f), "the proof over Z")
         if text is None:
             continue

@@ -21,6 +21,8 @@ MYPY       ?= mypy
 # its name is not a module name.
 MYPY_FILES := auto-wp.py tests/hermetic.py tests/parallel.py \
               sdks/frama-c-sdk/mcp/framac_mcp sdks/creusot/mcp/creusot_mcp sdks/rocq/mcp/rocq_mcp
+# The generator of the cbits proofs over Z (design/wp-cbits-mask-partition.md).
+MYPY_FILES += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/zcheck-gen.py
 # 1: check-scripts fails, instead of skipping, when shellcheck is missing (CI).
 REQUIRE_SHELLCHECK ?= 0
 STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
@@ -33,6 +35,8 @@ CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/
               templates/c/tools/bin/cc-baseline-verify.sh templates/c/tools/bin/cc-insert.sh templates/c/tools/bin/cc-pre-push.sh \
               templates/c/tools/bin/framac-identity.sh
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
+# The cbits gate and the Coq check of its proofs over Z (design/wp-cbits-mask-partition.md).
+SCRIPTS += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/coqwp-gate.sh sdks/frama-c-sdk/tests/cases/zcheck/zcheck-run.sh
 
 .PHONY: help test test-l2 test-c-l2 test-rust-l2 test-preflight test-provers check-scripts lint e2e sdk-check-tools \
         provision-c provision-rust identity-c smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
