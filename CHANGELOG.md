@@ -163,27 +163,39 @@ under that version.
   there), not yet on the SDK's 34.0.
 - `--driver cc`, fresh allocations under WP
   (`design/wp-allocation-freshness.md`): rule C-V13 of `bin/cc-lint.sh
-  --overlay`, with `--model`, on the text C-V10 reads (and `<log>.ins.c`
-  for an inserted instance). An allocation is trusted only through a row
-  of the new person-only kind `allocator` (id `AL<k>`, the fixed
-  `Statement` of a function outside the scope): its contract on the
-  prototype holds only `terminates \true;`, `assigns \result \from …;`,
-  `exits \false;`, the validity `ensures` and, for a zeroing allocator,
-  the content `ensures`, each citing the row, no `allocates` or `frees`;
-  every freshness `admit` is an instance in the window ghost, check, call
-  statement, admit (`L != \null ==> \base_addr(L) !=
-  \base_addr(o_AL<k>_<i>)`), and the WP report beside the recipe log
-  (`<L>.wp.json`, its rule now stated in `overlay-ledgers.md`, *The WP
-  report of a row*) records each check passed. A freshness `ensures` on a
-  prototype is a WARN (FAIL with `--callees`), FAIL beside a `\valid` of
-  `\result`. FAIL otherwise. The kind is **reserved** (Q7, decided): the
-  part of C-V12 it needs fails every `allocator` row until SDK test 18 is
-  in the SDK (the constant `ALLOCATOR_RESERVED`); the acceptance through
-  an `H10.<n>` sheet is implemented for when it is lifted. `tcb-check.py`
-  knows the kind. New: `obligation-kinds.md`, *A fresh allocation*;
-  `frama-c-internals/references/wp-allocation-notes.md`. Not in this
-  change: the reproducer (SDK tests 15 to 18) and the upstream draft, which
-  need WP 34.0 runs and open the kind.
+  --overlay`, with `--model`. Parts 2 to 5 read the verified print of each
+  banked run (`<log>.print.c`, bound by its `cc-out:` digest, as C-V15
+  rule 5 reads it): a macro, an annotation nested in ghost code, a
+  declaration in any spelling and the contracts Frama-C merges are read as
+  Frama-C elaborated them. A banked log with a record and no verified
+  print fails; the source text is read too, as an early WARN, and its
+  `// tcb:` citations are bound to the print. An allocation is trusted
+  only through a row of the new person-only kind `allocator` (id `AL<k>`,
+  the fixed `Statement` of a function outside the scope): its contract on
+  the prototype holds only `terminates \true;`, `assigns \result \from
+  …;`, `exits \false;`, the validity `ensures` (its cells counted exactly)
+  and, for a zeroing allocator, the content `ensures`, each citing the
+  row, no `allocates` or `frees`; every freshness `admit` (any
+  `\base_addr`, `\separated`, `\fresh`) is an instance in the window ghost,
+  check, call statement, admit (`L != \null ==> \base_addr(L) !=
+  \base_addr(o_AL<k>_<i>)`), one annotation each, and the WP report of the
+  log's last record (`<L>.wp.json`, its rule now stated in
+  `overlay-ledgers.md`, *The WP report of a row*) records each check
+  passed, matched by its exact property. A freshness `ensures` on a
+  contract that is not on an outline key's definition is a WARN (FAIL with
+  `--callees`), FAIL beside a `\valid` of `\result`. FAIL otherwise. The
+  kind is **reserved** (Q7, decided): the part of C-V12 it needs fails
+  every `allocator` row until SDK test 18 is in the SDK (the constant
+  `ALLOCATOR_RESERVED`); the acceptance through an `H10.<n>` sheet is
+  implemented for when it is lifted. `bin/cc-insert.sh run` removes
+  `<L>.wp.json` before every run and records `wp-json-sha256=` on the
+  `cc-out:` line; `bin/cc-baseline-verify.sh` fails a report of a banked
+  row that is not the last record's so bound: **a log banked before this
+  change fails the gate until its unit is run again into a new log**.
+  `tcb-check.py` knows the kind. New: `obligation-kinds.md`, *A fresh
+  allocation*; `frama-c-internals/references/wp-allocation-notes.md`. Not
+  in this change: the reproducer (SDK tests 15 to 18) and the upstream
+  draft, which need WP 34.0 runs and open the kind.
 - `--driver cc`, trust in the compiler (`design/compiler-level-trust.md`):
   Frama-C patch **0017** rewrites an extended `asm` statement whose
   templates are all empty and whose operands are one `"=r"` output tied to

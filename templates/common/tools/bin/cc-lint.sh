@@ -85,11 +85,15 @@
 #         test 18 of design/wp-allocation-freshness.md), and otherwise needs a current
 #         H10.<n> of PREFIX-cc7/DECISIONS.md whose sheet's Statement is the row's
 #   C-V13 an allocation is trusted only through an allocator row, with --model: the row
-#         names a function outside the scope in the fixed statement; the allocator's
-#         contract on its prototype; no freshness ensures on a prototype (WARN, FAIL with
-#         --callees, FAIL at once beside a \valid of \result); every freshness admit is an
-#         instance in the window ghost, check, call, admit; each check passed in the WP
-#         report <L>.wp.json of the row (design/wp-allocation-freshness.md §3.4)
+#         names a function outside the scope in the fixed statement; read in the
+#         verified print <log>.print.c of each banked run (a banked log with a record
+#         and none fails; the source text is an early WARN, its tcb: citations bound
+#         to the print): the allocator's contract on its prototype; no freshness
+#         ensures on a contract not on an outline key's definition (WARN, FAIL with
+#         --callees, FAIL at once beside a \valid of \result); every freshness admit is
+#         an instance in the window ghost, check, call, admit; each check passed in the
+#         WP report <L>.wp.json of the log's last record, bound by wp-json-sha256 on its
+#         cc-out: line (design/wp-allocation-freshness.md §3.4)
 #   C-V14 asm trust is as accepted: every run record of a banked row has
 #         -no-asm-contracts; a statement contract is directly before an asm
 #         statement, assigns only, and cites a row of kind compiler whose c
@@ -8236,7 +8240,9 @@ class AllocTrust:
 # every row of kind allocator fails, whatever DECISIONS.md says. The change
 # that adds that test sets ALLOCATOR_RESERVED to False and states its result
 # in the sheet's `Choices`; nothing else lifts the reserve (no option, no
-# variable).
+# variable). That change also sets AL_PROPERTY (C-V13 part 6) to the
+# property spelling SDK test 15 pins for Frama-C 34.0, and the level-1
+# fixture's report to it: today's spelling is the one measured on 32.1.
 ALLOCATOR_RESERVED = True
 H10_SHEET_HEAD = re.compile(r"# H10\.([1-9][0-9]*) \u2014 step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*)"
                             r"( \u2014 .+)?")

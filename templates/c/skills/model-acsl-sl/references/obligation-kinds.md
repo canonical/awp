@@ -171,24 +171,29 @@ once the kind is open.
   ```
 
   `assigns \result \from <all the parameters>;` (or `assigns \nothing;`),
-  `exits \false;` and `terminates \true;` are required. The validity
-  `ensures` is in the declared return type (`<cells>`, the size divided by
-  the size of the pointed type); for a `void *` result, either none or the
+  `exits \false;` and `terminates \true;` are required, written in the
+  order `terminates`, `assigns`, `exits`, `ensures`. The validity `ensures`
+  is in the declared return type, its count `<cells>` exactly: the row's
+  size is written `<cells> * sizeof(<pointed type>)` (either order, or
+  `sizeof(<pointed type>)` for one cell), and `n * sizeof(struct tab)`
+  bytes is `0 .. n - 1`; for a `void *` result, either none or the
   `char` view `\result == \null || \valid((char *)\result + (0 .. <size> -
   1))`, with the row's `<size>`. For a zeroing allocator the content:
   `\forall integer i; 0 <= i < <size> ==> ((char *)\result)[i] == 0` (or
-  in the typed view over the cells), optionally after `\result == \null
+  in the typed view, `\result[i] == 0` over the same `<cells>`), optionally after `\result == \null
   ||`. No `requires`, no behaviour, **no `allocates` and no `frees`**
   (either turns every call into "assigns everything"), and no freshness
   clause. Under `Typed` the `char` view does not translate and the call
   falls back to "assigns everything": the callers of a `void *` allocator
   with it are banked under `bytes`.
-- **Never a freshness `ensures` on a prototype.** The quantified clause
-  `\forall char *q; \old(\valid_read(q)) ==> \separated(\result, q)`, and
-  any `ensures` that holds `\result` with `\separated`, `\fresh`,
-  `\allocable`, `\freeable`, `\dangling`, a `\base_addr` on each side of
-  `!=`, or a `\valid` under `\old`, `\at` or a label, is refused (C-V13
-  part 3): beside a `\valid` of `\result` the pair is expected to be
+- **Never a freshness `ensures` on a contract that WP does not prove.**
+  The quantified clause `\forall char *q; \old(\valid_read(q)) ==>
+  \separated(\result, q)`, and any `ensures` that holds `\result` with
+  `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a
+  `\base_addr`, or a `\valid` under `\old`, `\at` or a label, on any
+  contract but the one on an outline key's definition, is refused (C-V13
+  part 3, read in the print of the run: a macro, a `__typeof__` or
+  `__asm__` declaration and a static definition included): beside a `\valid` of `\result` the pair is expected to be
   contradictory, and a contradictory stub proves its callers.
 - **The instance** at a call site, for each caller pointer `obj` the proof
   needs to keep apart from the new block, in this window and nothing
@@ -208,24 +213,30 @@ once the kind is open.
 
   One code annotation per comment: Frama-C refuses two (`Only one code
   annotation is allowed per comment`, measured on 32.1), so the checks and
-  the admits are one comment each; C-V13 also reads several checks in one
-  comment. The ghost copies `obj` before the call, so the check and the
+  the admits are one comment each, and C-V13 refuses several in one. The
+  ghost copies `obj` before the call, so the check and the
   admit speak of one value whatever the call writes. `obj` is a pointer to
   an object (not `void *`), without a call, an assignment or a comma, and
   not `&x` of a local whose address the C does not take. The call is the
   whole right-hand side (`L = f(args);`, `T *L = f(args);`, or with a cast
   `L = (T *)f(args);`), never inside a larger expression or through a
-  macro. `L` is a local or a formal `x` whose address the function does not
-  take, or `x->m`. The admit is exactly `L != \null ==> \base_addr(L) !=
+  macro. `L` is `x` or `x->m`, `x` declared in the function as a local or
+  a formal, whose address the function does not take (a `&x` after a cast
+  counts). The admit is exactly `L != \null ==> \base_addr(L) !=
   \base_addr(o_AL<k>_<i>)`: no extent, no cast, so it reads the same under
   `Typed` and `bytes`. Labels are unique in the function. The check is
-  proved in the banked run: its record in the WP report beside the recipe
-  log is `passed` (C-V13 part 6). The `notes` cell of the verdict row says
+  proved in the banked run: its record (property
+  `<function>_check_<label>`) in the WP report of the log's last record,
+  bound by the `wp-json-sha256` of its `cc-out:` line, is `passed` (C-V13
+  part 6). No other annotation of the function names `live_AL` or
+  `fresh_AL`; an admit nested in a ghost annotation is never an instance,
+  and any other admit that holds `\base_addr` or `\separated` is refused. The `notes` cell of the verdict row says
   `fresh: AL<k> x<n>`.
 - **An inserted instance.** When the pristine C has no such window (the
   call in a macro), the admit is an insertion block with `at=after` whose
-  anchor is the whole call statement of the expansion, and C-V13 reads the
-  window in `<log>.ins.c`. An insertion block holds one annotation and two
+  anchor is the whole call statement of the expansion; C-V13 reads the
+  window in the print of the run, the inserted admit's citation in
+  `<log>.ins.c`. An insertion block holds one annotation and two
   blocks never share an offset, so the ghost and the check stay in the
   source (before the macro's statement), and an inserted instance covers
   one caller pointer.
