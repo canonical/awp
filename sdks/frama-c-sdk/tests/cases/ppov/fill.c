@@ -1,6 +1,8 @@
 /* The case of design/preprocessed-overlay.md §1.1 (invented): two loops
-   that a macro builds, which need different loop annotations. SDK test 18
-   inserts them into Q; -DTWIN=1 gives the twin whose claim is false. */
+   that a macro builds, which need different loop annotations, written in
+   insertions/fill.c.ins. SDK test 18 runs it through verify.sh, that is
+   bin/cc-insert.sh run; twin.c (-DTWIN=1 in its row) is the twin whose
+   claim is false. */
 struct hdr { unsigned n_lo, n_hi; unsigned short lo[8]; unsigned hi[8]; };
 struct tab { unsigned short lo[8]; unsigned hi[8]; };
 

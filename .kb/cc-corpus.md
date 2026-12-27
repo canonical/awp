@@ -466,6 +466,35 @@ so nothing stood out.
   verdict rows are all `VERIFIED`, and counts the `VERIFIED` rows without
   an id.
 
+## A banked run goes through bin/cc-insert.sh run
+
+`design/preprocessed-overlay.md`. The record of a Frama-C call in a recipe
+log (`cc-unit:`, `i-overlay:`, `cc-load:`, `frama-c-run:`) is written by
+`bin/cc-insert.sh run` and by nothing else; its normative home is
+`model-acsl-monitoring/references/overlay-ledgers.md` (*The run record*),
+and the later specs read it there.
+
+- The rules of a banked run (the option values, the character scan and
+  word table of `-cpp-extra-args`, the resolution of force-included files,
+  the pins) are one text, the block `run_rules`, in `cc-insert.sh` and in
+  `cc-lint.sh` (C-V18). Edit it in one and copy it to the other: a test
+  compares the two. The data is `bin/cc-run-options.txt`; a shipped
+  library under `frama-c-patches/` that changes gets its sha256 there in
+  the same change (a test compares them).
+- A comma in `-cpp-extra-args` is a word break: Frama-C splits the value
+  at commas (seen on 32.1; SDK check `ppov-comma`). Reading it otherwise
+  would let `-DX=1,-include,/tmp/x.h` past the word table.
+- The level-1 tests run the tool with a stand-in `frama-c`
+  (`tests/fixtures/cc-insert/frama-c`), which records its argv, working
+  directory and environment and writes the `.pp` a parse run leaves; its
+  marker files (`STANDIN_*`) make it fail in the ways the tests need. What
+  only a real Frama-C shows (the env -i set suffices, the working
+  directory, the comma split, the `cached` key of a WP report) is in the
+  SDK checks `ppov-*`.
+- The gate fails on a WP report with a nonzero `cached` count (the key of
+  a goal replayed from a cache, seen on 32.1), and on a missing report
+  for a log whose record runs WP.
+
 ## Step 3 recognises no stub: a row waits for the functions its text names
 
 Found in the AppArmor campaign (its status `20236-12-20-1-better.md` §4, the proof T27): a hook was

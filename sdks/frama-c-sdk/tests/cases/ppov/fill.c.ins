@@ -1,0 +1,18 @@
+@@ insert function=load anchor=1/1 macro=FILL
+for (unsigned __i = 0; __i < (h->n_lo)
+@@ text
+/*@ loop invariant 0 <= __i <= h->n_lo;
+    loop invariant \forall integer k; 0 <= k < __i ==> t->lo[k] == h->lo[k];
+    loop assigns __i, t->lo[0 .. 7];
+    loop variant h->n_lo - __i; */
+@@ end
+
+@@ insert function=load anchor=1/1 macro=FILL
+for (unsigned __i = 0; __i < (h->n_hi)
+@@ text
+/*@ loop invariant 0 <= __i <= h->n_hi;
+    loop invariant \forall integer k; 0 <= k < h->n_lo ==> t->lo[k] == h->lo[k];
+    loop invariant \forall integer k; 0 <= k < __i ==> t->hi[k] == h->hi[k];
+    loop assigns __i, t->hi[0 .. 7];
+    loop variant h->n_hi - __i; */
+@@ end

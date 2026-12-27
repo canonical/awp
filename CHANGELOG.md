@@ -31,8 +31,12 @@ under that version.
   new rule C-V18 of `bin/cc-lint.sh --overlay` checks the run record of
   every recipe log of a banked row (WARN `no run record` for a unit without
   insertions, FAIL with `--callees`); C-V10 and C-V11 read insertion files,
-  and so do `tcb-check.py` and `phi-canary.py`. Seven Frama-C SDK checks
-  (`ppov-*`) test the facts the design relies on.
+  and so do `tcb-check.py` and `phi-canary.py`. Twelve Frama-C SDK checks
+  (`ppov-*`, for spec tests 15 to 19, 21 and 22, the comma split of
+  `-cpp-extra-args` and the `cached` key of a WP report) run the shipped
+  `bin/cc-insert.sh` and the gate against Frama-C. They were run against a
+  Frama-C 32.1 outside the SDK (eleven pass; the Coq check could not run
+  there), not yet on the SDK's 34.0.
 - `/time-loop XXX N --continue` (C and Rust templates; R-008 of the
   dqlite bench): a new budget of `N` hours for the **same** campaign on its
   own state. It appends `continue=<epoch>` and a new `deadline=<epoch>` to
