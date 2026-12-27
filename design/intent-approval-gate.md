@@ -190,6 +190,19 @@ The two parts are independent; §3 needs the log of §2 only for its own line.
 | 3 | `--reject`, the `rejected-by:` row, `INFO C-B5 rejected by` | the files written, the enum, the gate's line |
 | 4 | the coordinator rule, the staging of `rejection.md`, the cap | `cc-actor.sh start intent-author` stages the file; three rejections hold `intent-rejected` |
 
+**A re-approval** (R-010 of the dqlite bench, implemented before stage 1, which
+rewrites the same lines of `cc-approve.sh`). `cc-approve.sh` approves a revised
+architecture while `H2` is still `DECIDED` for an older text: such an `H2` is
+stale (`decisions.md`), so it appends the row, prints the old digest and its
+approver, and re-stamps `H2`. It opens no new hole: a hand-appended `human:` row
+for the new digest passed the gate before, so the refusal it replaces protected
+nothing. It does make "an agent edits the intent to clear a model FAIL, then
+re-approves" one command; that is R-007, unchanged. So:
+- stage 1 logs a re-approval in `approvals.log` like a first one;
+- stage 3's `--reject` works on a `DECIDED`-stale `H2`;
+- the notice gives the person the old digest to diff against, and the stages
+  keep it.
+
 None of this is a small change. Stage 2 alters a gate's verdict on rows that
 pass today, so it needs the marker. Stage 4 changes what a code-blind session is
 given. Each stage is its own pull request, with `barrier.md` and `cc.md` updated
