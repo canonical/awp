@@ -62,7 +62,11 @@
 # nothing that Frama-C reads: bin/cc-insert.sh does.
 # 4. For every PROVEN or CONFORMS row, with or without insertions, the WP
 # report <L>.wp.json of each of its recipe logs, when it exists, counts no
-# cached result for any goal, and every cc-unit: line of its recipe logs
+# cached result for any goal and is the report of the log's last record:
+# that record's frama-c-run: line holds -wp-report-json=<the report> and its
+# cc-out: line the report's sha256 (wp-json-sha256=, written by
+# bin/cc-insert.sh run); a last record that runs WP has its report; and
+# every cc-unit: line of its recipe logs
 # has the fc-patches stamp of the project's patch set (the digest
 # bin/framac-identity.sh computes over frama-c-patches/).
 #
@@ -452,6 +456,7 @@ def check_reports(ov):
     for row in cat:
         for log in row_logs(row, ver):
             wp = False
+            last_argv, last_out = None, None
             try:
                 lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
             except OSError:
@@ -478,8 +483,11 @@ def check_reports(ov):
                     except ValueError:
                         argv = []
                     wp |= isinstance(argv, list) and "-wp" in argv
+                    last_argv, last_out = argv if isinstance(argv, list) else [], None
+                elif line.startswith("cc-out: ") and last_argv is not None and last_out is None:
+                    last_out = record_fields(line)
             rep = os.path.splitext(log)[0] + ".wp.json"
-            if not os.path.isfile(rep):
+            if not os.path.isfile(rep) or os.path.islink(rep):
                 if wp:
                     err(f"catalogue {row['id']}: {log} holds a record that runs WP and its report {rep} is missing")
                 continue
@@ -491,6 +499,17 @@ def check_reports(ov):
             if n:
                 err(f"catalogue {row['id']}: {rep} counts {n} cached result{'' if n == 1 else 's'}: a banked run "
                     "proves every goal again")
+            # The report is the last record's: written by that run (its
+            # option names this file) and not changed since (the digest run
+            # wrote after it).
+            named = [a[len("-wp-report-json="):] for a in (last_argv or []) if a.startswith("-wp-report-json=")]
+            if "-wp" not in (last_argv or []) or not named or \
+                    os.path.realpath(named[-1]) != os.path.realpath(rep):
+                err(f"catalogue {row['id']}: {rep} is not the report of the last record of {log} (its frama-c-run: "
+                    "line does not run -wp with -wp-report-json= naming it): run the unit again")
+            if (last_out or {}).get("wp-json-sha256") != sha256(rep):
+                err(f"catalogue {row['id']}: {rep} is not the report the cc-out: line of the last record of {log} "
+                    "binds (wp-json-sha256=): run the unit again")
     root = os.path.realpath(".")
     def where(fc):
         p = os.path.realpath(fc.rsplit(":", 1)[0]) if ":" in fc else ""
