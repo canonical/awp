@@ -9404,6 +9404,15 @@ sleep 300
         write_count(6)
         r, _, _ = self.run_role(proj, fbin, "opencode", "model-author", P, "--no-model", env=env, expect=1)
         self.assertIn("model-fallbacks-exhausted", r.stderr)
+        # The refusal is recorded for bin/cc-lint.sh --state (model-blocked-hold),
+        # with the digest of the architecture; a start that is not refused removes it.
+        rec = proj / f"{P}-cc7/repro/model-fallbacks-exhausted-model-author.txt"
+        a_sha = hashlib.sha256((proj / f"{P}-architecture.md").read_bytes()).hexdigest()
+        self.assertRegex(rec.read_text(), rf"^refused: model-fallbacks-exhausted\nrole: model-author\nstalled: 6\n"
+                                          rf"routes: 2\narchitecture-sha256: {a_sha}\ndate: \S+\n$")
+        write_count(1)
+        self.run_role(proj, fbin, "opencode", "model-author", P, "--no-model", env=env)
+        self.assertFalse(rec.exists())
 
     def test_T22_dead_harness_and_missing_answer(self):
         """A.3 collect: a harness that did not start is DEAD; a screener without an answer rejects."""

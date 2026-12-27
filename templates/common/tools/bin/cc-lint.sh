@@ -62,7 +62,8 @@
 #   C-B7  no breach and no open incident
 #   C-B8  the identified lines of the intent (FAIL on an intent author's
 #         candidate of a campaign with a depth format; WARN otherwise)
-#   C-B9  a component without a lifecycle or a safety property (WARN)
+#   C-B9  a component without a lifecycle or a safety property, or an A<n>
+#         line on a component whose state is not stated (WARN)
 #   C-B10 a reference not supplied or not a source (WARN)
 #   C-B11 a candidate for a gap document with a **Keys:** line (--candidate)
 #   C-V0  ledgers present (precondition) C-V1  vocabulary and modules   C-V2  grade caps
@@ -999,6 +1000,14 @@ def intent_rules(c, arch_p, rows, dig, candidate, rep):
             rep.warn("C-B9", f"C{n} ({it.components[n][0]}): its state is none (stateless)")
         elif k == "stateful" and not it.safety(n):
             rep.warn("C-B9", f"C{n} ({it.components[n][0]}): stateful, and no safety property P<n> names it")
+    for n, (cm, name, _t) in sorted(it.assumptions.items()):
+        # Depth format 2 only (the A<n> lines are read there): an assumption
+        # on a component whose state is not stated needs a row of
+        # ABSTRACTIONS.tsv (C-D12) whose predicate or field is of the system
+        # layer, and that component gets no system (model-blocked-hold).
+        if cm in it.components and cm in it.states and it.klass(cm) == "unspecified":
+            rep.warn("C-B9", f"A{n} ({name}): on C{cm}, whose state is '{UNSOURCED}': the model must give A{n} "
+                             f"a row of ABSTRACTIONS.tsv (C-D12) and C{cm} gets no system")
     have = None
     for n, (cm, name, use, ref) in sorted(it.refs.items()):
         if ref.strip() == "not supplied":
@@ -5757,6 +5766,182 @@ def overlay_profile(d):
     return profile_problems(c, toe)
 
 # --------------------------------------------------------------------------
+# model-blocked (the hold model-blocked of cc.md; model-blocked-hold): the
+# next build of the model is one bin/cc-actor.sh refuses, by its own
+# predicates on the launch records (the block launcher_predicates, one text
+# with the launcher's), while the depth report of PREFIX-formal.next still
+# has a FAIL line. Three refusals: depth-loop-ended (the budget
+# CC_DEPTH_SESSIONS of continues of this build spent), contract-refused (the
+# cap of refused contract sessions on the layer) and model-fallbacks-exhausted
+# (read from the record the launcher writes when it refuses, since it reads
+# an environment variable). The first two look at no architecture, as the
+# launcher does not: they last until the launcher accepts again, that is
+# until PREFIX-formal.next is rebuilt (--fresh --from=model removes it). The
+# third is tied to the architecture it was refused on, and lifts once
+# CC_OPENCODE_MODEL_FALLBACKS holds more routes than it recorded.
+# --- launcher_predicates: the same text in bin/cc-lint.sh and bin/cc-actor.sh
+# (tests/test_depth.py test_launcher_predicates_one_text compares the two
+# copies). The predicates `start model-author` applies to the launch
+# records of the collected model-author sessions ([(actor, record)], in
+# order), which bin/cc-lint.sh --state reads for its model-blocked: line
+# (the hold model-blocked of cc.md), so the two cannot drift apart.
+LP_DEPTH_VAR = "CC_DEPTH_SESSIONS"
+LP_REFUSED_CAP = 2
+
+def lp_budget(raw):
+    """CC_DEPTH_SESSIONS: the continues of a system session per build that
+    the depth loop may start (default 3); None for a value that is not a
+    non-negative integer (a usage error of the launcher)."""
+    raw = (raw or "").strip()
+    if not raw:
+        return 3
+    return int(raw) if re.fullmatch(r"[0-9]{1,3}", raw) else None
+
+def lp_contract_wrote(sess):
+    """True when a contract session wrote .next since the last system
+    session: a system session that laid nothing wrote nothing, and a
+    refused contract session wrote nothing."""
+    writers = [r_ for _, r_ in sess if (r_.get("systems") != "yes" and not r_.get("refused")) or r_.get("laid-sha256")]
+    return bool(writers) and writers[-1].get("systems") != "yes"
+
+def lp_build(sess):
+    """The build: the trailing system sessions back to the first one that
+    was not a continue of the loop (no depth-progress: line), which starts
+    it; the latest first."""
+    build = []
+    for a, r_ in reversed(sess):
+        if r_.get("systems") != "yes":
+            break
+        build.append((a, r_))
+        if not r_.get("depth-progress"):
+            break
+    return build
+
+def lp_spent(build, budget):
+    """True when the budget of continues of the build is spent."""
+    return sum(1 for _, r_ in build if r_.get("depth-progress")) >= budget
+
+def lp_refused_in_a_row(sess, sdig):
+    """The number of the last collected contract sessions, in a row, that
+    were given the layer sdig and refused for changing it."""
+    n = 0
+    for _, r_ in reversed(sess):
+        if r_.get("systems") == "yes" or r_.get("layer-sha256") != sdig or not r_.get("refused"):
+            break
+        n += 1
+    return n
+
+def lp_typed(repro, model):
+    """(path, last line or None, its FAIL C-D9 lines) of the typed file of
+    the system layer of model, as the system session's checks write it
+    (--systems)."""
+    tp = f"{repro}/{dl_typed_name(model, True)}"
+    try:
+        lines = [l.rstrip("\n") for l in open(tp, encoding="utf-8", errors="replace")]
+    except OSError:
+        return tp, None, []
+    return tp, (lines[-1] if lines else ""), [l for l in lines if l.startswith("FAIL C-D9 ")]
+
+def lp_fails(lines, c_d9):
+    """The FAIL lines of a depth report a system session is continued with:
+    the line that names the coordinator's typed file says nothing more once
+    the typed file's own C-D9 reasons are there."""
+    return [l for l in lines if l.startswith("FAIL ") and not (c_d9 and "does not end with DEPTH-CHECK PASS" in l)]
+# --- end of launcher_predicates
+
+def launcher_sessions(c):
+    """[(actor, record)] of the model-author sessions that `collect` closed
+    with the result of their log, whatever it is, in order (system_sessions
+    of bin/cc-actor.sh)."""
+    out = []
+    try:
+        names = os.listdir(c.repro)
+    except OSError:
+        return out
+    for n in names:
+        m = re.match(r"^launch-(model-author-(\d+))\.txt$", n)
+        if not m:
+            continue
+        rec = launch_record(c, m.group(1))
+        log = parse_log(f"{c.repro}/barrier-log-{m.group(1)}.txt") or {}
+        col = rec.get("collected", "").split()
+        if len(col) == 2 and col[1] == log.get("result") and rec.get("actor") == m.group(1):
+            out.append((int(m.group(2)), m.group(1), rec))
+    return [(a, r) for _, a, r in sorted(out)]
+
+def mb_depth_lines(c, model, systems):
+    """The lines of bin/cc-lint.sh --depth PREFIX --model <model> [--systems]."""
+    global DIGEST_LANGUAGE
+    import contextlib, io
+    out, keep = io.StringIO(), DIGEST_LANGUAGE
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            print_depth(c.prefix, model, None, systems)
+    except SystemExit:
+        pass
+    except Exception as e:
+        return [f"FAIL C-D0 the depth report of {model} cannot be computed: {type(e).__name__}"]
+    finally:
+        DIGEST_LANGUAGE = keep
+    return out.getvalue().split("\n")
+
+def mb_ids(fails):
+    """The rule ids of FAIL lines, once each, in the order of their numbers."""
+    ids = {m.group(1) for m in (re.match(r"^FAIL (C-[A-Z]+\d+) ", l) for l in fails) if m}
+    return sorted(ids, key=lambda x: (x.rsplit("-", 1)[0], int(re.sub(r"\D", "", x))))
+
+def mb_exhausted(c, arch):
+    """True when a launcher's record of model-fallbacks-exhausted stands for
+    the architecture of digest arch: no more routes than it recorded."""
+    have = len([x for x in os.environ.get("CC_OPENCODE_MODEL_FALLBACKS", "").split(",") if x.strip()])
+    for role in MODEL_ROLES:
+        p = f"{c.repro}/model-fallbacks-exhausted-{role}.txt"
+        r = launch_record_of(p) if os.path.isfile(p) else {}
+        if r.get("refused") == "model-fallbacks-exhausted" and arch is not None and \
+                r.get("architecture-sha256") == arch and re.fullmatch(r"\d+", r.get("routes", "")) and \
+                have <= int(r["routes"]):
+            return True
+    return False
+
+def model_blocked(c):
+    """`<launcher reason> <FAIL rule ids> arch <digest12>`, or None."""
+    fmt = depth_format(c.prefix)[0]
+    arch = digest(c.architecture)
+    nxt = f"{c.formal}.next"
+    if fmt == "legacy" or not os.path.isdir(nxt):
+        return None
+    reason = None
+    if mb_exhausted(c, arch):
+        reason = "model-fallbacks-exhausted"
+    sess = launcher_sessions(c)
+    if reason is None and sess:
+        # depth-loop-ended with FAIL lines: the budget of this build is spent.
+        # Not when a contract session wrote .next since the last system
+        # session (a contract session is the way on), nor when the latest
+        # system auditor of the layer failed it (the launcher continues the
+        # system session with its findings, outside the budget).
+        build, budget = lp_build(sess), lp_budget(os.environ.get(LP_DEPTH_VAR, ""))
+        auds = system_audits(c, dl_systems_digest(nxt, fmt))
+        failed = bool(auds) and bool(ag_problems(auds[-1][1], nxt, fmt, c.repro))
+        if build and budget is not None and not failed and not lp_contract_wrote(sess) and lp_spent(build, budget):
+            reason = "depth-loop-ended"
+    if reason is None and sess and lp_refused_in_a_row(sess, dl_systems_digest(nxt, fmt)) >= LP_REFUSED_CAP:
+        return mb_line("contract-refused", lp_fails(mb_depth_lines(c, nxt, False), []), arch)
+    if reason is None:
+        return None
+    # A system session: before the budget, the launcher refuses with
+    # typed-file-missing, which the coordinator answers by running the typed
+    # reader: no hold.
+    _, last, c_d9 = lp_typed(c.repro, nxt)
+    if last is None:
+        return None
+    return mb_line(reason, lp_fails(mb_depth_lines(c, nxt, True), c_d9), arch)
+
+def mb_line(reason, fails, arch):
+    ids = mb_ids(fails)
+    return f"{reason} {' '.join(ids)} arch {arch[:12] if arch else '-'}" if ids else None
+
+# --------------------------------------------------------------------------
 # the printers
 
 def print_state(prefix):
@@ -5809,6 +5994,8 @@ def print_state(prefix):
     _, rows, _ = barrier_rows(c.barrier)
     for r in human_rows(rows):
         print(f"approval {r['file']}: {r['approved_by']}")
+    # The hold model-blocked (cc.md, the hold table), computed on every run.
+    print(f"model-blocked: {model_blocked(c) or '-'}")
     if not has_toe:
         print("profile: none")
     elif not problems:

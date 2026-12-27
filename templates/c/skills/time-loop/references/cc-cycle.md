@@ -267,8 +267,18 @@ stage the hold does not block. The hold table of the `/cc` command says
 which phases each reason blocks; stage 0 is the phases `extract` and
 `model`, the readiness pass and stage 2 are `evaluate`, stage 1 is
 `enforce`. Several holds can stand at once (`hold` in `toe.json`), and a
-stage is blocked when any of them blocks it. A failed model change, a
-`PHASE-INCOMPLETE` end and an ineffective push guard are not holds. The two
+stage is blocked when any of them blocks it. A failed model change (the
+gap transaction of `barrier.md`, *Changes to the model*), a
+`PHASE-INCOMPLETE` end and an ineffective push guard are not holds. A build
+of the model that `bin/cc-actor.sh` refuses (`depth-loop-ended`,
+`contract-refused`, `model-fallbacks-exhausted`) while the depth report of
+`XXX-analysis-formal.next/` still has a FAIL line is one: the hold
+`model-blocked`, raised when `bin/cc-lint.sh --state XXX-analysis` prints
+a `model-blocked:` line other than `-`. An author stall is that hold when
+`--state` prints the line, never a wait the loop keeps silent about: the
+handoff names the line, the FAIL rule ids and what a person supplies (a
+revised architecture with its `human:` row, then `/cc … --fresh
+--from=model`). The two
 hold states are `BARRIER-HOLD` (the barrier cannot be met or was breached)
 and `PREFLIGHT-HOLD` (a baseline, skill, tool-identity or corpus check
 failed); `/time-loop` treats both the same way.
@@ -378,7 +388,8 @@ the `DEAD` reason — and when it reaches K (2) it advances
 environment (account data; the launcher names no model of its own). The
 launch record then names the entry (`model-fallback:`) and the model
 (`model:`). The loop starts no identical author beyond that: a run whose
-`start` exits 1 with `model-fallbacks-exhausted` raises the fork to the human
+`start` exits 1 with `model-fallbacks-exhausted` raises the fork to the human,
+as the hold `model-blocked` while the depth report still fails
 (*Standing rules*, "The author is never the judge" does not apply here: the
 list is account data, and only the operator can extend it), reports the entry
 that was reached, and works the other levers. For a **coverage** stall

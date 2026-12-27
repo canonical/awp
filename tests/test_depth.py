@@ -445,6 +445,32 @@ class TestIntentLines(SkeletonCopy):
                 self.assertEqual(r.returncode, 0, r.stdout)
                 self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) C-B8 ")
 
+    def test_c_b9_an_a_line_on_an_unstated_state(self):
+        """The fourth message of C-B9 (model-blocked-hold), depth format 2
+        only: an A<n> line on a component whose state is not stated names
+        the row of ABSTRACTIONS.tsv the model must give (C-D12) and the
+        system the component does not get. A WARN: the gate exits 0."""
+        arch = (self.copy("u-base") / f"{self.P}-architecture.md").read_text()
+        s3, s5, s6 = self.STATEFUL
+        s5 = s5.replace("idle or open; a request opens an idle session, a close makes it idle.",
+                        "Not stated in the documentation.")
+        text = add_lines(arch, s3, s5, s6).replace("## 5. Lifecycle", self.A1 + "\n## 5. Lifecycle", 1)
+        want = ("WARN C-B9 A1 (the transport): on C1, whose state is 'Not stated in the documentation.': the "
+                "model must give A1 a row of ABSTRACTIONS.tsv (C-D12) and C1 gets no system")
+        root = self.format1("u-2", text=text, fmt=2)
+        r = self.lint(root, "--barrier", self.P, "--candidate")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn(want, r.stdout.splitlines())
+        self.assertEqual(len([l for l in r.stdout.splitlines() if l.startswith("WARN C-B9 A")]), 1, r.stdout)
+        # A stated state, or a format-1 campaign (no A<n> line is read): no such line.
+        for name, t, fmt in (("stated", add_lines(arch, *self.STATEFUL).replace(
+                "## 5. Lifecycle", self.A1 + "\n## 5. Lifecycle", 1), 2), ("format-1", text, 1)):
+            with self.subTest(name):
+                root = self.format1(f"u-{name}", text=t, fmt=fmt)
+                r = self.lint(root, "--barrier", self.P, "--candidate")
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertNotRegex(r.stdout, r"(?m)^WARN C-B9 A\d+ ")
+
     def test_c_b8_fails_on_an_intent_authors_candidate(self):
         root = self.format1("ok")
         r = self.lint(root, "--barrier", self.P, "--candidate")
@@ -4563,12 +4589,124 @@ esac
         r, _ = self.start(proj, fbin, "model-author", D, "--systems", env={"CC_DEPTH_SESSIONS": "1"}, expect=1)
         self.assertIn("depth-loop-ended", r.stderr)
         self.assertIn("budget", r.stderr)
+        # No FAIL line left: a spent budget is no hold (model-blocked-hold).
+        self.assertEqual(self.blocked(proj, {"CC_DEPTH_SESSIONS": "1"}), "-")
         # 1 1 < 2 1: a second continue; it changes nothing.
         actor, seen = self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {one}")
         self.assertIn("depth-progress: 1 1\n", (proj / f"{D}-cc7/repro/launch-{actor}.txt").read_text())
         # 1 1 is not smaller than 1 1: the loop ends.
         r, _ = self.start(proj, fbin, "model-author", D, "--systems", expect=1)
         self.assertIn("depth-loop-ended: progress 1 1 is not smaller than 1 1", r.stderr)
+
+    # --- the hold model-blocked (cc.md, the hold table; model-blocked-hold)
+    def blocked(self, proj, env=None):
+        """The `model-blocked:` line of bin/cc-lint.sh --state."""
+        r = self.run_script(proj / "bin/cc-lint.sh", "--state", self.D, cwd=proj, env=env)
+        m = re.search(r"(?m)^model-blocked: (.*)$", r.stdout)
+        self.assertIsNotNone(m, r.stdout + r.stderr)
+        return m.group(1)
+
+    def run5_project(self, name):
+        """Run 5 in small (tests/2026-12-26-dqlite-cc): a campaign of depth
+        format 2 whose architecture puts an A<n> line on a component whose
+        state is not stated; the system session gives A1 no row of
+        ABSTRACTIONS.tsv (C-D12 FAIL), and its continue changes nothing."""
+        D = self.D
+        proj, fbin = self.depth_project(name, fmt=2)
+        arch = proj / f"{D}-architecture.md"
+        DepthFixture.sub(arch, "- C2 \u2014 state: none", "- C2 \u2014 state: Not stated in the documentation.")
+        DepthFixture.sub(arch, "The peer is untrusted.\n", "The peer is untrusted.\n\n- A1 \u2014 C2 \u2014 the host: the host "
+                 "kernel completes every write it accepts.\n")
+        a = self.layer(proj, name, {})
+        (a / "ABSTRACTIONS.tsv").write_text("kind\tid\tcomponent\tsource\tobject\twitness\tmoves\tstands-for\n")
+        shutil.copy2(CLEANROOM / "references/prelude/Cleanroom.lean", a / "Cleanroom.lean")
+        nxt = proj / f"{D}-formal.next"
+        def typed():
+            mdig, sdig = digests(nxt, 2)
+            text = (DEPTH / f"{D}-cc7/repro/depth-typed-fa9e42f1839b.txt").read_text()
+            text = text.replace("depth-typed 1\n", "depth-typed 2\n")
+            text = re.sub(r"(?m)^model-sha256: .*$", f"model-sha256: {mdig}", text)
+            text = re.sub(r"(?m)^systems-sha256: .*$", f"systems-sha256: {sdig}", text)
+            text = re.sub(r"(?m)^prelude-sha256: .*$", f"prelude-sha256: {sha(nxt / 'Cleanroom.lean')}", text)
+            text = "".join(l for l in text.splitlines(True) if not l.startswith("typed "))
+            acts = "".join(f"action Toy.Session Toy.Act.{x} 0\n" for x in ("openS", "closeS", "poke"))
+            self.typed_next_path(proj).write_text(text.replace("DEPTH-CHECK PASS\n", acts + "DEPTH-CHECK PASS\n"))
+        self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {a}")
+        typed()
+        actor, seen = self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {a}")
+        self.assertIn("FAIL C-D12 A1 of the architecture is the source of no row of ABSTRACTIONS.tsv",
+                      seen["texts"]["depth-findings.txt"])
+        self.assertIn("depth-progress: fail\n", (proj / f"{D}-cc7/repro/launch-{actor}.txt").read_text())
+        return proj, fbin
+
+    def test_model_blocked_run5(self):
+        """The hold model-blocked: the budget of the build spent with C-D12
+        still FAIL, so the next system session is refused; --state says so
+        before that start is tried. Like the launcher, it does not look at
+        the architecture: a revised text keeps the hold until the rebuild
+        (--fresh --from=model removes PREFIX-formal.next). A recorded
+        model-fallbacks-exhausted holds for its architecture until a route
+        is added."""
+        D = self.D
+        proj, fbin = self.run5_project("mb5")
+        arch = proj / f"{D}-architecture.md"
+        one = {"CC_DEPTH_SESSIONS": "1"}
+        # The budget is not spent (default 3): no hold.
+        self.assertEqual(self.blocked(proj), "-")
+        want = f"depth-loop-ended C-D12 arch {sha(arch)[:12]}"
+        self.assertEqual(self.blocked(proj, one), want)
+        r, _ = self.start(proj, fbin, "model-author", D, "--systems", env=one, expect=1)
+        self.assertIn("depth-loop-ended: the budget CC_DEPTH_SESSIONS=1", r.stderr)
+        self.assertIn("with FAIL lines: FAIL C-D12 ", r.stderr)
+        self.assertEqual(self.blocked(proj, one), want, "a refusal changes nothing")
+        # The hold reason of cc.md: the rule ids of the line, joined by `,`.
+        self.assertEqual(",".join(want.split(" arch ")[0].split()[1:]), "C-D12")
+        # model-fallbacks-exhausted, as the launcher records it, for this
+        # architecture (the budget not spent); a route added lifts it.
+        rec = proj / f"{D}-cc7/repro/model-fallbacks-exhausted-model-author.txt"
+        rec.write_text(f"refused: model-fallbacks-exhausted\nrole: model-author\nstalled: 6\nroutes: 2\n"
+                       f"architecture-sha256: {sha(arch)}\ndate: 2026-12-26T10:00:00Z\n")
+        self.assertEqual(self.blocked(proj), f"model-fallbacks-exhausted C-D12 arch {sha(arch)[:12]}")
+        self.assertEqual(self.blocked(proj, {"CC_OPENCODE_MODEL_FALLBACKS": "p/a,p/b"}),
+                         f"model-fallbacks-exhausted C-D12 arch {sha(arch)[:12]}")
+        self.assertEqual(self.blocked(proj, {"CC_OPENCODE_MODEL_FALLBACKS": "p/a,p/b,p/c"}), "-")
+        # The architecture revised (2a re-approves it): the launcher still
+        # refuses, so the hold stays, with the new digest; the fallbacks
+        # record was for the old text.
+        DepthFixture.sub(arch, "The peer is untrusted.", "The peer is untrusted; the host is not.")
+        self.assertEqual(self.blocked(proj, one), f"depth-loop-ended C-D12 arch {sha(arch)[:12]}")
+        r, _ = self.start(proj, fbin, "model-author", D, "--systems", env=one, expect=1)
+        self.assertIn("depth-loop-ended: the budget CC_DEPTH_SESSIONS=1", r.stderr)
+        self.assertEqual(self.blocked(proj), "-")
+        # The rebuild removes PREFIX-formal.next: the launcher accepts, the hold is lifted.
+        shutil.rmtree(proj / f"{D}-formal.next")
+        self.assertEqual(self.blocked(proj, one), "-")
+        # /cc holds it: a row of the hold table, and step 7 of phase 0 reads the line.
+        cc = (TEMPLATES / "c/commands/cc.md").read_text()
+        row = next(l for l in cc.splitlines() if l.startswith("| `BARRIER-HOLD` | `model-blocked:<rule ids>`"))
+        self.assertIn("`bin/cc-lint.sh --state PREFIX` prints a `model-blocked:` line", row)
+        self.assertIn("`model-blocked:C-D12,C-D3`", row)
+        self.assertIn("--fresh --from=model", row)
+        self.assertIn("a route added to `CC_OPENCODE_MODEL_FALLBACKS`", row)
+        self.assertTrue(row.rstrip(" |").split(" | ")[-1].startswith("extract, model"), row)
+        self.assertRegex(cc, r"7\. Store the holds found in steps 1, 5 and 6, by the barrier gate and by the "
+                             r"`model-blocked:` line")
+
+    def test_model_blocked_no_typed_file(self):
+        """Before the budget the launcher refuses with typed-file-missing,
+        which the coordinator answers by running the typed reader: no hold."""
+        proj, _ = self.run5_project("mbt")
+        one = {"CC_DEPTH_SESSIONS": "1"}
+        self.assertNotEqual(self.blocked(proj, one), "-")
+        self.typed_next_path(proj).unlink()
+        self.assertEqual(self.blocked(proj, one), "-")
+
+    def test_launcher_predicates_one_text(self):
+        texts = []
+        for name in ("cc-lint.sh", "cc-actor.sh"):
+            s = (BIN / name).read_text()
+            texts.append(s[s.index("# --- launcher_predicates: the same text"):s.index("# --- end of launcher_predicates")])
+        self.assertEqual(texts[0], texts[1])
 
     def test_depth_findings_text(self):
         """The staged depth-findings.txt: FAIL, DEBT C-D3 and DEBT C-D4 …
@@ -4619,6 +4757,28 @@ esac
         self.assertIn("The identified lines of the intent (rules C-B8 to C-B10):\n"
                       "WARN C-B9 C1 (the frame checker): its state is none (stateless)\n", r.stdout)
         self.assertLess(r.stdout.index("WARN C-B9"), r.stdout.index("Approve "))
+
+    def test_cc_approve_shows_an_a_line_on_an_unstated_state(self):
+        """The approver sees the fourth C-B9 message (model-blocked-hold):
+        cc-approve.sh's filter of the gate's lines keeps it."""
+        P = self.P
+        proj, _ = self.project_of("approve-a", True)
+        env = {"CC_EAL7_REFS": str(CC_REFS), "CC_DENOMINATOR": str(proj / "denominator.tsv")}
+        barrier = proj / f"{P}-barrier.tsv"
+        a = proj / f"{P}-architecture.md"
+        old = sha(a)
+        a1 = "- A1 \u2014 C1 \u2014 the link: the link delivers every frame once.\n"
+        a.write_text(add_lines(a.read_text(), L3, "- C1 \u2014 state: Not stated in the documentation.\n", L6)
+                     .replace("## 5. Lifecycle", a1 + "\n## 5. Lifecycle", 1))
+        for rel in (barrier, proj / f"{P}-cc7/repro/barrier-log-intent-author-1.txt"):
+            rel.write_text(rel.read_text().replace(old, sha(a)))
+        barrier.write_text("".join(l for l in barrier.read_text().splitlines(keepends=True)
+                                   if not (l.startswith("architecture\t") and "\thuman:" in l)))
+        r = self.run_script(proj / "bin/cc-approve.sh", P, "intent-unreviewed", cwd=proj, env=env, stdin="n\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("WARN C-B9 A1 (the link): on C1, whose state is 'Not stated in the documentation.': the "
+                      "model must give A1 a row of ABSTRACTIONS.tsv (C-D12) and C1 gets no system\n", r.stdout)
+        self.assertLess(r.stdout.index("WARN C-B9 A1"), r.stdout.index("Approve "))
 
 
 class TestEnforcement(DepthFixture):

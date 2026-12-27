@@ -12,6 +12,35 @@ under that version.
 
 ### Added
 
+- `--driver cc`, the hold `model-blocked` (register key
+  `templates/c/commands/cc.md model-blocked-hold` of the dqlite bench, run
+  5: the campaign waited 4.4 hours on C-D12 with `"hold": []`).
+  `bin/cc-lint.sh --state PREFIX` prints a derived line `model-blocked:
+  <launcher reason> <FAIL rule ids> arch <digest12>`, or `model-blocked:
+  -`: the next build of the model is one `bin/cc-actor.sh` refuses, by its
+  own predicates on the launch records (`depth-loop-ended`, the budget
+  `CC_DEPTH_SESSIONS` of the build spent; `contract-refused`, the cap of
+  refused contract sessions on the layer), or one it refused with
+  `model-fallbacks-exhausted`, while `bin/cc-lint.sh --depth` on
+  `PREFIX-formal.next` still prints a FAIL line, whose rule ids are the
+  suffix. The predicates are one text in the two scripts (the block
+  `launcher_predicates`, compared by a test). Like the launcher, the first
+  two do not look at the architecture: the hold stands until
+  `PREFIX-formal.next` is rebuilt (`--fresh --from=model`). The launcher
+  now records the third, which reads an environment variable, in
+  `PREFIX-cc7/repro/model-fallbacks-exhausted-<role>.txt` (the role, the
+  count, the routes and the digest of the architecture; removed by the
+  next start of the role that is not refused); it holds for that
+  architecture until `CC_OPENCODE_MODEL_FALLBACKS` holds more routes than
+  it recorded. A missing typed file (the launcher's `typed-file-missing`)
+  is no hold. The hold table of `cc.md` gains the row `BARRIER-HOLD
+  model-blocked:<rule ids>` (a person supplies a revised architecture with
+  its `human:` row, or the missing documentation, then `/cc DIR PREFIX
+  --fresh --from=model`, or a route; it blocks extract and model only),
+  phase 0 step 7 reads the line as a hold source, and "raise the fork to
+  the human" after `contract-refused` and `model-fallbacks-exhausted`
+  becomes that hold (`cc.md`, `cc-cycle.md` *Holds and waits*).
+
 - `--driver cc`, the preprocessed overlay (`design/preprocessed-overlay.md`):
   an annotation where a macro builds the code (a loop of a macro's
   expansion, an `asm` statement) is written in an insertion file
@@ -284,6 +313,17 @@ under that version.
   the shape `rocq compile …` (grammar, prompts and T17 unchanged).
 
 ### Changed
+
+- `bin/cc-lint.sh --barrier`, C-B9 (register key `templates/c/commands/cc.md
+  model-blocked-hold` of the dqlite bench): a fourth message, in depth
+  format 2 only, `WARN C-B9 A<n> (<name>): on C<m>, whose state is 'Not
+  stated in the documentation.': the model must give A<n> a row of
+  ABSTRACTIONS.tsv (C-D12) and C<m> gets no system`. `bin/cc-approve.sh
+  intent-unreviewed` shows it with the other C-B8 to C-B10 lines. Run 5's
+  approver saw four C-B9 lines that did not say what they would cost; the
+  campaign then stalled on C-D12. `architecture-outline.md` (the C-B9 row
+  and *An assumption*) tells the intent author to state such an assumption
+  as prose, or the component's state.
 
 - `bin/cc-approve.sh` (R-010 of the dqlite bench) re-approves a revised
   architecture: a `DECIDED` `H2` with no `human:` row for the current
