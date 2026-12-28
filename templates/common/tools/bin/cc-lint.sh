@@ -5689,9 +5689,9 @@ def cv_patch_files(pdir, sdir):
     a target that is absolute or holds `..`, an old name that is not the new
     one, a pristine file that is not there, and a file the patch writes
     that it does not name give a problem naming the patch and the file, and
-    no text of that patch is read. The joined text of a file holds what
-    every patch of it leaves (cv_join): the text of its rows (C-V10, C-V11,
-    C-V13 to C-V15) is the union over its patches."""
+    no text of that patch is read. The third value is the text of each
+    file in the view the build compiles (cv_view): the text of its rows
+    (C-V10, C-V11, C-V12 (f), C-V13 to C-V15)."""
     import shutil
     import tempfile
     out, probs = [], []
@@ -5776,52 +5776,97 @@ def cv_patch_files(pdir, sdir):
                     probs.append(f"{prel}: {rel}: the patch leaves no file: it is not read")
                     continue
                 out.append((prel, rel, read(got)))
-    joined = {}
-    for rel in dict.fromkeys(r_ for _, r_, _ in out):
-        versions = [(pr, t) for pr, r_, t in out if r_ == rel]
-        src = os.path.join(sdir, rel) if sdir else None
-        base = read(src) if src and os.path.isfile(src) and not os.path.islink(src) else ""
-        text, clash = cv_join(base, versions)
-        if clash:
-            probs.append(f"{clash}: {rel}: the two patches change the same lines of the pristine file: what they "
-                         "leave together cannot be computed")
-            continue
-        joined[rel] = text
+    joined = cv_view(pdir, sdir, paths, out, probs)
     return out, probs, joined
 
 
-def cv_join(base, versions):
-    """(text, None) of a pristine file with the changes of every version (the
-    file one patch leaves, read from `patch`) applied, each change at the
-    lines of the pristine file the version changes; changes at the same
-    point in the order of the patches. ("", "<patch> and <patch>") when two
-    versions change overlapping lines."""
-    import difflib
-    b = base.split("\n")
-    ops = []
-    for k, (prel, text) in enumerate(versions):
-        sm = difflib.SequenceMatcher(None, b, text.split("\n"), autojunk=False)
-        for tag, i1, i2, j1, j2 in sm.get_opcodes():
-            if tag != "equal":
-                ops.append((i1, i2, k, sm.b[j1:j2], prel))
-    for x in ops:
-        for y in ops:
-            if x[2] >= y[2]:
+def cv_view(pdir, sdir, paths, texts, probs):
+    """{rel: text} of the files the patches name, read from the view the
+    build compiles (patch_view: every patch in turn on one copy of the
+    pristine files, the command of bin/cc-insert.sh). Fail closed: a patch
+    that does not apply in turn, or a view whose files are not the ones the
+    patches name, is a problem naming the patch, and no file of the view is
+    read ({})."""
+    import shutil
+    import tempfile
+    names = {}
+    for p in paths:
+        if os.path.islink(p) or not os.path.isfile(p):
+            continue
+        # The files its headers name, old and new (a removed file too), at
+        # the -p level pv_apply gives the patch.
+        text = read(p)
+        news = re.findall(r"(?m)^\+\+\+ (\S+)", text)
+        strip = bool(news) and all(t.startswith("b/") or t == "/dev/null" for t in news)
+        for t in news + re.findall(r"(?m)^--- (\S+)", text):
+            if t != "/dev/null":
+                names.setdefault(os.path.normpath(t.split("/", 1)[1] if strip and "/" in t else t), p)
+    if not names:
+        return {}
+    if any(os.path.isabs(x) or ".." in x.split("/") for x in names):
+        return {}   # refused per patch already (cv_patch_files)
+    with tempfile.TemporaryDirectory(prefix="cc-lint-view.") as tmp:
+        view = os.path.join(tmp, "view")
+        os.mkdir(view)
+        for rel in names:
+            src = os.path.join(sdir, rel) if sdir else None
+            if src and os.path.isfile(src) and not os.path.islink(src):
+                os.makedirs(os.path.dirname(os.path.join(view, rel)), exist_ok=True)
+                shutil.copyfile(src, os.path.join(view, rel))
+        for p in pv_patches(pdir):
+            if os.path.islink(p) or not os.path.isfile(p):
                 continue
-            (a1, a2), (c1, c2) = (x[0], x[1]), (y[0], y[1])
-            overlap = (a1 < c2 and c1 < a2) if (a1 < a2 and c1 < c2) else \
-                (a1 < c1 < a2) if a1 < a2 else (c1 < a1 < c2) if c1 < c2 else False
-            if overlap:
-                return "", f"{x[4]} and {y[4]}"
-    # Inserts at a point before a change that starts there; then by patch.
-    ops.sort(key=lambda o: (o[0], o[1] != o[0], o[2]))
-    out, at = [], 0
-    for i1, i2, _, new, _ in ops:
-        out += b[at:i1]
-        out += new
-        at = max(at, i2, i1)
-    out += b[at:]
-    return "\n".join(out), None
+            try:
+                rc, said = pv_apply(view, os.path.abspath(p))
+            except (OSError, subprocess.SubprocessError) as e:
+                rc, said = -1, f"patch cannot be run: {e}"
+            if rc != 0:
+                probs.append(f"{os.path.relpath(p, os.path.dirname(pdir))}: does not apply to the view (every patch "
+                             "in turn, as bin/cc-insert.sh applies them; "
+                             f"{(said.splitlines() or ['exit ' + str(rc)])[-1][:120]}): the files the build compiles "
+                             "cannot be computed")
+                return {}
+        got = {os.path.normpath(os.path.relpath(os.path.join(r_, n), view)) for r_, _, fs in os.walk(view) for n in fs}
+        if got != set(names):
+            extra = sorted(got ^ set(names))
+            # The last patch, in order, whose file headers name the file.
+            who = [q for q in pv_patches(pdir) if os.path.isfile(q) and re.search(
+                r"(?m)^(?:---|\+\+\+) (?:[ab]/)?" + re.escape(extra[0]) + r"(?:\s|$)", read(q))]
+            blame = who[-1] if who else paths[0]
+            probs.append(f"{os.path.relpath(blame, os.path.dirname(pdir))}: the view holds "
+                         f"{'no file ' if extra[0] in names else 'the file '}{extra[0]}"
+                         f"{'' if extra[0] in names else ', which no patch names'}: the files the build compiles "
+                         "are not the ones the patches name")
+            return {}
+        return {rel: read(os.path.join(view, rel)) for rel in sorted(names)}
+
+
+# --- patch_view: the same text in bin/cc-lint.sh and bin/cc-insert.sh
+# (tests/test_depth.py test_patch_view_one_text compares the two copies).
+# The view the build compiles: every patch of <overlay>/patches/ applied in
+# turn to one copy of the files, in the byte order of its path, with the
+# command bin/cc-insert.sh runs (default fuzz, offsets allowed). bin/cc-lint.sh
+# reads the files of that view (C-V10, C-V11, C-V12 (f), C-V13 to C-V15).
+def pv_patches(pdir):
+    """The paths of the patches under pdir, in the order they are applied."""
+    out = []
+    if os.path.isdir(pdir):
+        for r, _, fs in os.walk(pdir):
+            out += [os.path.join(r, n) for n in fs]
+    return sorted(out, key=lambda s: s.encode("utf-8", "surrogateescape"))
+
+
+def pv_apply(view, p):
+    """(exit status, output) of the patch p applied to the view as the build
+    applies it (p an absolute path: patch changes to the view first)."""
+    with open(p, encoding="utf-8", errors="replace") as f:
+        targets = re.findall(r"(?m)^\+\+\+ (\S+)", f.read())
+    strip = 1 if targets and all(t.startswith("b/") or t == "/dev/null" for t in targets) else 0
+    r = subprocess.run(["patch", "-s", "-f", "--no-backup-if-mismatch", f"-p{strip}", "-d", view, "-i", p],
+                       capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr).strip()
+# --- end of patch_view
+
 
 def cv_pristine(sdir, fnames, skip):
     """The pristine `.c` and `.h` files of source_dir: ({rel: text} of those
@@ -5963,10 +6008,10 @@ class Callees:
             # What a patch leaves that cannot be computed fails (C-V10 reads
             # no other text in its place).
             self.c10 += probs
-            # Each patch is read alone on the pristine files (as
+            # Each patch is checked alone on the pristine files (exact, as
             # bin/cc-baseline-verify.sh applies it); the text of a file is
-            # what all its patches leave together (cv_join), so every patch
-            # of a unit is in the text of its rows.
+            # the one of the view the build compiles (cv_view: every patch
+            # in turn, as bin/cc-insert.sh applies them).
             for rel, text in joined.items():
                 if rel not in files:
                     files[rel] = CvFile(rel, text, "patch")
@@ -11182,11 +11227,13 @@ def h10_blocks(d):
         for prel, rel, text in texts:
             add(lambda k, rel=rel, prel=prel: f"{prel}: {rel}:{k} (the file the patch leaves)",
                 CvFile(rel, text, "patch"))
-        # A file of several patches: what they leave together too (a block
-        # two patches build).
+        # The view the build compiles, where it is not the one patch's
+        # text (several patches of a file: a block two patches build, a
+        # hunk a later patch places elsewhere).
         for rel, text in sorted(joined.items()):
-            if sum(1 for _, r_, _ in texts if r_ == rel) > 1:
-                add(lambda k, rel=rel: f"patches/: {rel}:{k} (the file all its patches leave)",
+            mine = [t for _, r_, t in texts if r_ == rel]
+            if mine != [text]:
+                add(lambda k, rel=rel: f"patches/: {rel}:{k} (the view the build compiles)",
                     CvFile(rel, text, "patch"))
         # A file a patch leaves that cannot be computed: its text is not
         # read, so it is a block that cannot be compared (fail closed).

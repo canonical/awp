@@ -480,8 +480,8 @@ class TestCV12(ProposalsBase):
         (root / self.A / "patches/0002.patch").write_text(self.udiff(root, lambda t: t.replace(
             line, line + " //@ ghost int g;")))
         r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
-        self.assertIn("FAIL C-V10 patches/0001.patch and patches/0002.patch: main.c: the two patches change the same "
-                      "lines of the pristine file", r.stdout)
+        self.assertIn("FAIL C-V10 patches/0002.patch: does not apply to the view (every patch in turn, as "
+                      "bin/cc-insert.sh applies them", r.stdout)
         # Two patches that together build a citing block that is not the accepted text.
         root = self.lay("t2p-build")
         self.propose(root, 3, "trust", "B1", st, kind="compiler")
@@ -491,8 +491,31 @@ class TestCV12(ProposalsBase):
         (root / self.A / "patches/0002.patch").write_text(self.udiff(root, lambda t: t.replace(
             "\nint toy_parse", "//@ ensures \\false;\nint toy_parse")))
         got = self.c12(root)
-        self.assertTrue(any(l.startswith("FAIL C-V12 patches/: main.c:") and "the file all its patches leave" in l
+        self.assertTrue(any(l.startswith("FAIL C-V12 patches/: main.c:") and "the view the build compiles" in l
                             for l in got), got)
+        # Each exact on the pristine file, and the view the build compiles
+        # puts 0002's line elsewhere (review 4): after 0001, the `}` and blank
+        # line of crc32 stand at 0002's stated line, so `patch` adds the
+        # `ensures` line just above the citing one before toy_parse.
+        root = self.lay("t2p-view")
+        self.propose(root, 3, "trust", "B1", st, kind="compiler")
+        (root / self.A / "patches").mkdir()
+        (root / self.A / "patches/0001.patch").write_text(self.udiff(root, lambda t: t.replace(
+            "uint32_t crc32", "".join(f"//@ ghost int g{k};\n" for k in range(6)) + "uint32_t crc32").replace(
+            "int toy_parse", "//@ assigns \\nothing; // tcb: B1\nint toy_parse")))
+        (root / self.A / "patches/0002.patch").write_text(
+            "--- a/main.c\n+++ b/main.c\n@@ -20,2 +20,3 @@\n }\n+//@ ensures \\false;\n \n")
+        for k in (1, 2):
+            alone = self.lay(f"t2p-view-{k}")
+            self.propose(alone, 3, "trust", "B1", st, kind="compiler")
+            (alone / self.A / "patches").mkdir()
+            shutil.copy2(root / self.A / f"patches/000{k}.patch", alone / self.A / "patches/0001.patch")
+            self.assertEqual(self.c12(alone), [], k)
+        got = self.c12(root)
+        self.assertEqual(got, ["FAIL C-V12 patches/: main.c:21 (the view the build compiles): an annotation that "
+                               "cites B1 is not the acsl block of the sheet of H10.3 (the whole citing block is "
+                               "compared; a proved clause goes in another block): ensures \\false; assigns "
+                               "\\nothing;"], got)
 
     def test_patch_target_outside(self):
         """A patch whose target leaves the tree is not applied, and fails."""
@@ -503,6 +526,18 @@ class TestCV12(ProposalsBase):
         r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
         self.assertIn("FAIL C-V10 patches/0001.patch: the target b/../x.c is absolute or holds '..'", r.stdout)
         self.assertFalse((root.parent / "x.c").exists())
+
+    def test_view_file_set(self):
+        """A view whose files are not the ones the patches name fails, naming
+        the patch: a patch that removes the file it names."""
+        root = self.lay("t2p-rm")
+        (root / self.A / "patches").mkdir()
+        old = (root / "toy/main.c").read_text().splitlines(True)
+        (root / self.A / "patches/0002.patch").write_text(
+            f"--- a/main.c\n+++ /dev/null\n@@ -1,{len(old)} +0,0 @@\n" + "".join("-" + l for l in old))
+        r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
+        self.assertIn("FAIL C-V10 patches/0002.patch: the view holds no file main.c: the files the build compiles "
+                      "are not the ones the patches name", r.stdout)
 
     def test_two_patches_one_unit(self):
         """Each patch is read alone on the pristine file, but what every

@@ -4998,6 +4998,16 @@ esac
         self.typed_next_path(proj).unlink()
         self.assertEqual(self.blocked(proj, one), "-")
 
+    def test_patch_view_one_text(self):
+        """The view the build compiles is one text in bin/cc-insert.sh and
+        bin/cc-lint.sh (review 4 of step3-decisions)."""
+        texts = []
+        for path in (BIN / "cc-lint.sh", REPO / "templates/c/tools/bin/cc-insert.sh"):
+            s = path.read_text()
+            texts.append(s[s.index("# --- patch_view: the same text"):s.index("# --- end of patch_view")])
+        self.assertEqual(texts[0], texts[1])
+        self.assertIn("def pv_apply(view, p):", texts[0])
+
     def test_launcher_predicates_one_text(self):
         texts = []
         for name in ("cc-lint.sh", "cc-actor.sh"):
