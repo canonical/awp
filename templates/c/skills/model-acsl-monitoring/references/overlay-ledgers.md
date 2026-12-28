@@ -1489,6 +1489,19 @@ proofs of the units it names re-run (`SKILL.md`, *The record of
 enforcement*). The `baseline:` line of `--state` is the check with
 `--no-rebuild`; DONE and the cycle run the full check.
 
+How this relates to `bin/cc-lint.sh`. The linter reads the same patches
+(C-V10, *What is read*): each alone on the pristine files with `-F0`, then
+the view of `bin/cc-insert.sh`. Every patch the baseline fails for not
+applying is also a C-V10 line of the linter, naming the patch; the linter
+is stricter in one way only: a patch that `patch` places with an offset or
+fuzz passes the baseline and is a C-V10 line (`` `patch` places a hunk at
+another line than its own `` or `does not apply to the pristine files with no
+fuzz`). Both are the same repair, an overlay that is not faithful to the
+pristine tree: re-make the patch from the pristine file plus its
+annotations (`diff -u` or `git diff`). The baseline's other `overlay:`
+failures (C changed, an annotation on a directive line, an insertion, a WP
+report) are its own; the linter does not repeat them.
+
 A patch that adds an annotation on a preprocessor directive line (a
 `#define` and its continued lines) that the pristine file does not have
 fails: the annotation would be part of the macro's text. An insertion is
