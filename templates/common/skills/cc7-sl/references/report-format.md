@@ -687,10 +687,13 @@ every push:
   one, or without its sheet, is stale (a WARN; it accepts nothing, and
   `SOFT-RESIDUAL.md` §C names it). At most one row per object is not
   `DECIDED` `rejected`; no row has the digest of another row that is
-  `DECIDED` `rejected`; a later proposal of the same class whose normalised
+  `DECIDED` `rejected`; a proposal not yet decided, whatever its number, of
+  the same class whose normalised
   `Statement` contains, or is contained in, that of a rejected row, or has
   its `acsl` block, fails unless the rejected row's outcome holds the word
-  `narrower` after its fixed words; a later proposal of the same class whose
+  `narrower` after its fixed words (between two decided rows, only a rejected
+  row of a lower number counts); a proposal not yet decided of the same class
+  whose
   `Blocks` shares a row with a rejected row's names it on a line
   `Resembles: H10.<m>` of `Why step 3 cannot close it`. An `L#` row that
   rules on a gap whose document names an `H10.<n>` that is not `DECIDED`
