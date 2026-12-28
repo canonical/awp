@@ -325,7 +325,12 @@ review 2:
   it and the exit is to name it in `-wp-fct`; review 6; a definition the
   rule cannot name through its declarator is, under a selection, a
   left-out member of the whole print whose body is read, and fails the
-  row with the exit of a run without the selection; review 7). Under `-wp-fct`
+  row with the exit of a run without the selection; review 7; a brace at
+  depth 0 with no name is a definition unless its head ends with `=` or
+  with `struct`, `union`, `enum` or their tag, and a `calls` list naming
+  a function the print does not declare, or a reach meeting a function
+  with no named body beside an unnamed definition, is the whole print;
+  review 8). Under `-wp-fct`
   or `-wp-skip-fct` WP proves no lemma: the lemmas of such a run are
   hypotheses (one that names a runtime object restricts on every run; one
   that names none is an axiom, which the rule does not read). Any `-wp-prop` or `-wp-bhv` value proves
@@ -909,6 +914,12 @@ expected):
   group that starts with `*`; a statement with more than one `calls`
   annotation widens the reach; the WARN one call away reads constant-false `ensures` and ghost
   loops; the seed `ghost-branch` (§3.5).
+- **Implementation review 8** (2026-12-28). A nameless brace at depth 0
+  is classified by the end of its head (initialiser, type body, else an
+  unnamed definition); a `calls` list naming an undeclared function, or a
+  reach meeting a bodiless function beside an unnamed definition, gives
+  the whole print; a contract is named through its declarator as the
+  definitions are.
 - **Implementation review 7** (2026-12-27). A function that returns a
   pointer to function is named through its declarator; a definition the
   rule still cannot name fails a row under a selection.

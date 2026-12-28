@@ -903,8 +903,9 @@ Every value of a runtime object is evaluated until a person says otherwise
   a citation in a file under `probes/` or `decisions/` binds no clause of
   a banked print) **with the same owner**: the contract
   of a function by the function's name (a source contract whose
-  declaration holds more than one declarator, or no plain name, fails:
-  `int (f)(void)` is read as `f`); an annotation in a body, an insertion
+  declaration holds more than one declarator, or a declarator the rule
+  cannot name, fails: `int (f)(void)` is read as `f`, `int (*f(void))(void)`
+  as `f`); an annotation in a body, an insertion
   block, by the function (only the citations of the body's annotations
   the source scan reads as restricting count: a clause whose first word is
   not on the positive list, ghost code); a global annotation by the name
@@ -912,7 +913,7 @@ Every value of a runtime object is evaluated until a person says otherwise
   that restricts with no source annotation of its owner (a name a macro
   made, a nested ghost declaration) fails: its citation cannot be read. In
   the print, while the register holds a runtime object, a contract whose
-  declarator cannot be named (`int (*f(void))(void)`) fails, and so does
+  declarator cannot be named (`int (*f(void))[2]`) fails, and so does
   a restricting annotation inside a definition that cannot be named. The
   binding is per owner: one citation in a contract covers every clause of
   it, one citation in a body every restricting annotation of it (Gate Φ
@@ -970,7 +971,13 @@ Every value of a runtime object is evaluated until a person says otherwise
   rule still cannot name (`int (*f(void))[2] { … }`) is, under a
   selection, a left-out member of the whole print whose body is read: it
   fails the row, the line names its print line, and the exit is a run
-  without the selection. Under `-wp-fct`
+  without the selection. A brace at depth 0 with no name is read by the
+  end of its head: one that ends with `=` is an initialiser, one that
+  ends with `struct`, `union` or `enum` or their tag a type body, and any
+  other is a definition the rule cannot name. A `calls` annotation that
+  lists a function the print does not declare, or a reach that meets a
+  function with no named body while the print holds an unnamed
+  definition, is the whole print. Under `-wp-fct`
   or `-wp-skip-fct` WP generates no goal for any lemma (`cfgGenerator.ml`:
   lemmas are proved only when no function or behaviour is selected): its
   lemmas are hypotheses. No false pass follows: a lemma that names a

@@ -10991,11 +10991,11 @@ class TestConfigurationPrint(tt.CcScripts):
            "      ensures \\result == 0 || \\result == -1;\n    behavior on:\n      assumes allow_reopen != 0;\n"
            "      ensures \\result == 0 || \\result == -1;\n    complete behaviors;\n    disjoint behaviors; */\n")
 
-    def selected(self, name, opts, src=None):
+    def selected(self, name, opts, src=None, kind="FAIL"):
         root = self.lay(name, src=src, run=False)
         r = self.run_unit(root, "-wp", "-wp-rte", *opts, unit="toy.c")
         self.assertEqual(r.returncode, 0, r.stderr)
-        return self.lines(root)
+        return self.lines(root) if kind == "FAIL" else self.lines(root) + self.lines(root, kind)
 
     def test_selected_goals(self):
         """Reviews 3 to 5: -wp-fct and -wp-skip-fct select by function name;
@@ -11086,6 +11086,69 @@ class TestConfigurationPrint(tt.CcScripts):
                 got = self.selected(f"sg-{name}", ["-wp-fct=toy_open"], src)
                 self.assertTrue(any(msg in l and "never a configuration row" in l for l in got), got)
                 self.assertEqual(self.lines(self.lay(f"sg-{name}-full", src=src)), [])
+        # Review 8, finding 1: a nameless `{` at depth 0 is classified by the
+        # end of its head, never by a word in it: a struct, union or enum
+        # return type and an `==` in an array bound leave the definition
+        # unnamed, so the whole print holds it. Finding 2: a `calls`
+        # annotation that lists a function the print does not declare (here
+        # the unnamed definition) gives the whole print. The full run is the
+        # control.
+        loopa = "\n{\n  while (1) ;\n}\n"
+        reada = "\n{\n  if (allow_reopen) { while (1) ; }\n  return 0;\n}\n"
+        unmsg = "a function C-V19 cannot name, which the whole print holds"
+        for name, defs, call, glob in (
+                ("st-callee", "struct toy (*mida(void))[2]" + loopa, "  if (allow_reopen) mida();\n", ""),
+                ("un-callee", "union u { int x; };\nunion u (*mida(void))[2]" + loopa,
+                 "  if (allow_reopen) mida();\n", ""),
+                ("en-callee", "enum e { E0 };\nenum e (*mida(void))[2]" + loopa, "  if (allow_reopen) mida();\n", ""),
+                ("st-reader", "struct toy (*midr(void))[2]" + reada, "  midr();\n", ""),
+                ("eq-bound", "int (*mida(void))[sizeof(int) == 4 ? 2 : 1]" + loopa,
+                 "  if (allow_reopen) mida();\n", ""),
+                ("calls-alien", "int (*mida(void))[2]" + loopa,
+                 "  if (allow_reopen) {\n    /*@ calls mida; */\n    (*toy_fpa)();\n  }\n",
+                 "int (*(*toy_fpa)(void))[2];\n"),
+                # A head the rule cannot classify (a K&R definition: its head
+                # after the last `;` is empty) counts as an unnamed definition.
+                ("kr-callee", "int mida(x) int x;" + loopa, "  if (allow_reopen) mida(0);\n", "")):
+            with self.subTest(name):
+                src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; };\n" + glob)
+                src = src.replace(self.CONTRACT, defs + self.CONTRACT)
+                if name == "st-reader":
+                    src = src.replace("  if (t->is_open && !allow_reopen) return -1;\n",
+                                      "  if (t->is_open) return -1;\n")
+                src = src.replace("  t->is_open = 1;\n", call + "  t->is_open = 1;\n")
+                got = self.selected(f"sg8-{name}", ["-wp-fct=toy_open"], src, kind="INFO")
+                self.assertTrue(any(unmsg in l and "never a configuration row" in l for l in got), got)
+                if name == "calls-alien":
+                    self.assertTrue(any(l.startswith("INFO ") and "the proof rests on every function of the print"
+                                        in l and "the list names a function the print does not declare" in l
+                                        for l in got), got)
+                self.assertEqual(self.lines(self.lay(f"sg8-{name}-full", src=src)), [])
+        # The braces at depth 0 that are no definition, attributes inside the
+        # head included, add no unnamed definition: with the whole print in
+        # scope and every function selected, no line.
+        nodefs = ("typedef struct { int a; } toy_pair;\nenum __attribute__((packed)) toy_e { TA };\n"
+                  "union toy_u { int x; };\nint toy_tab[2] = { 1, 2 };\nstruct toy toy_init = { 0 };\n"
+                  "int (*toy_fp)(void);\n")
+        src = self.SRC.replace(self.CONTRACT, nodefs + mid + self.CONTRACT).replace(
+            "  t->is_open = 1;\n", "  if (allow_reopen) (*toy_fp)();\n  t->is_open = 1;\n")
+        got = self.selected("sg8-nodefs", ["-wp-fct=toy_open,mid"], src, kind="INFO")
+        self.assertTrue(any("the proof rests on every function of the print" in l for l in got), got)
+        self.assertEqual([l for l in got if l.startswith("FAIL ")], [])
+        # The reach's guard: a function it reaches with no named body (a
+        # prototype) while the print holds a definition the rule cannot name
+        # gives the whole print; without the unnamed definition the reach
+        # stays known. The full run is the control.
+        for name, defs, want in (("ext-unnamed", "int toy_ext(void);\nint (*mida(void))[2]" + loopa, True),
+                                 ("ext-only", "int toy_ext(void);\n", False)):
+            with self.subTest(name):
+                src = self.SRC.replace(self.CONTRACT, defs + self.CONTRACT).replace(
+                    "  t->is_open = 1;\n", "  if (allow_reopen) toy_ext();\n  t->is_open = 1;\n")
+                got = self.selected(f"sg8-{name}", ["-wp-fct=toy_open"], src, kind="INFO")
+                hit = [l for l in got if "it reaches toy_ext, which has no body the rule can name" in l]
+                self.assertEqual(bool(hit), want, got)
+                self.assertEqual(any(unmsg in l and l.startswith("FAIL ") for l in got), want, got)
+                self.assertEqual(self.lines(self.lay(f"sg8-{name}-full", src=src)), [])
         # Review 6, finding 3: a reach the rule cannot follow (a call through
         # a pointer) falls back to every function of the print.
         src = self.SRC.replace("struct toy { int is_open; };\n", "struct toy { int is_open; };\n"
@@ -11152,9 +11215,14 @@ class TestConfigurationPrint(tt.CcScripts):
     def test_unnamed(self):
         """Review 2, finding 6: a contract whose declarator cannot be named
         fails while the register holds a runtime object."""
-        extra = "/*@ assigns \\nothing; */\nint (*toy_get(struct toy *t))(void);\n"
+        extra = "/*@ assigns \\nothing; */\nint (*toy_get(struct toy *t))[2];\n"
         got = self.lines(self.body("un", "", extra=extra))
         self.assertTrue(any("a contract whose function cannot be named in the print" in l for l in got), got)
+        # Review 8, finding 3: the contract side names a declarator as the
+        # definitions are named, so a contract on a function that returns a
+        # pointer to function binds and passes.
+        extra = "/*@ assigns \\nothing; */\nint (*toy_get(struct toy *t))(void);\n"
+        self.assertEqual(self.lines(self.body("un3", "", extra=extra)), [])
         extra = "int (*toy_get(struct toy *t))[2]\n{\n  /*@ admit \\true; */ ;\n  return 0;\n}\n"
         got = self.lines(self.body("un2", "", extra=extra))
         self.assertTrue(any("an annotation inside a definition C-V19 cannot name" in l for l in got), got)

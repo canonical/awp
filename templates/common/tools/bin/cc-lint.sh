@@ -9078,8 +9078,10 @@ def conf_is_contract(clauses):
 def conf_decl_name(f, off):
     """(name, problem) of the function a contract that ends at `off` is on:
     the declaration up to its `;` or `{` at parenthesis depth 0 holds one
-    declarator, and one name followed by a parameter list at depth 0 (a
-    name in parentheses, `int (f)(void)`, is read as that name)."""
+    declarator, a function declarator the rule names with
+    conf_declarator_name, as the definitions are named (`f(…)`, `(f)(…)`,
+    `(*f(…))(…)`; review 8, finding 3), attributes and an asm label
+    removed."""
     c, i, d = f.code, off, 0
     while i < len(c):
         ch = c[i]
@@ -9092,19 +9094,12 @@ def conf_decl_name(f, off):
         elif d == 0 and ch == ",":
             return None, "the declaration after it holds more than one declarator"
         i += 1
-    decl = re.sub(r"\(\s*([A-Za-z_]\w*)\s*\)(?=\s*\()", r" \1 ", c[off:i])
-    names, d = [], 0
-    for m in re.finditer(r"[()]|\b([A-Za-z_]\w*)\s*(?=\()", decl):
-        if m.group(0) == "(":
-            d += 1
-        elif m.group(0) == ")":
-            d -= 1
-        elif d == 0 and m.group(1) not in CV_ATTR and m.group(1) not in CONF_CKEYS:
-            names.append(m.group(1))
-    if len(names) != 1:
-        return None, ("the function it is on cannot be named" if not names else
-                      f"the declaration after it names more than one function ({', '.join(names)})")
-    return names[0], None
+    decl = re.sub(r"(?:__attribute__|__attribute)\s*\(\((?:[^()]|\([^()]*\))*\)\)", " ", c[off:i])
+    decl = re.sub(r"\b(?:__asm__|__asm|asm)\s*\([^()]*\)\s*$", "", decl.rstrip())
+    name = conf_declarator_name(decl)
+    if name is None:
+        return None, "the function it is on cannot be named"
+    return name, None
 
 
 def conf_match_open(t, close):
@@ -9147,14 +9142,26 @@ def conf_declarator_name(t, depth=0):
     return n
 
 
+def conf_head_not_def(head):
+    """True when the head of a `{` at brace depth 0 (attributes removed)
+    ends as no function definition does: an initialiser ends with `=`, a
+    struct, union or enum body with the keyword or its tag. Decided by the
+    end of the head, never by a word inside it (review 8)."""
+    h = head.rstrip()
+    if re.search(r"(?<![=!<>])=$", h):
+        return True
+    return re.search(r"\b(?:struct|union|enum)(?:\s+[A-Za-z_]\w*)?$", h) is not None
+
+
 def conf_defs(f, unnamed=None):
     """[(start, end, name)] of the function definitions of a file at brace
     depth 0: a `{` whose text before it, after white space and attributes,
     is a function declarator (conf_declarator_name). Other braces at depth 0
-    (struct, enum, initialisers) are no definition. `unnamed`, a list:
-    gets (start, end) of each `{` at depth 0 whose head holds a parameter
-    list but no declarator the rule can name (`int (*f(void))[2] {`),
-    which a caller reads as a definition it cannot name (review 7)."""
+    (struct, union and enum bodies, initialisers: conf_head_not_def) are
+    no definition. `unnamed`, a list: gets (start, end) of every other `{`
+    at depth 0 whose head the rule cannot name (`int (*f(void))[2] {`, a
+    head that ends with `)` or `]`, or any head the rule cannot classify),
+    which a caller reads as a definition it cannot name (reviews 7, 8)."""
     out, c, i = [], f.code, 0
     while i < len(c):
         j = c.find("{", i)
@@ -9167,12 +9174,11 @@ def conf_defs(f, unnamed=None):
         if k is None:
             break
         head = c[max(c.rfind(";", 0, j), c.rfind("}", 0, j)) + 1:j]
-        head = re.sub(r"(?:__attribute__|__attribute)\s*\(\((?:[^()]|\([^()]*\))*\)\)\s*$", "", head.rstrip())
+        head = re.sub(r"(?:__attribute__|__attribute)\s*\(\((?:[^()]|\([^()]*\))*\)\)", " ", head).rstrip()
         name = conf_declarator_name(head)
         if name:
             out.append((j, k, name))
-        elif unnamed is not None and "(" in head and "=" not in head and \
-                not re.match(r"\s*(?:typedef\s+)?(?:struct|union|enum)\b", head):
+        elif unnamed is not None and not conf_head_not_def(head):
             unnamed.append((j, k))
         i = k
     return out
@@ -9575,6 +9581,13 @@ class ConfPrint:
                 en = c.find(";", i)
                 expr = " ".join(c[st:en if en > 0 else i + 40].split())[:80]
                 return names, f"{why}: `{expr}`"
+            alien = sorted(listed - self.fnames)
+            if alien:
+                # A target the print does not declare may be a definition the
+                # rule cannot name (P.unnamed): the reach cannot follow it
+                # (review 8, finding 2).
+                return names, (f"a `calls` annotation that lists {alien[0]}: the list names a function the "
+                               "print does not declare")
             names |= listed
         return names, None
 
@@ -9626,7 +9639,10 @@ class ConfPrint:
         of `fns` rests on in this print, fns and every function their
         bodies name, transitively; functions None (the whole print) with
         the reason when fns is empty, names a function the print does not
-        define, or a body holds a call the rule cannot follow (calls_of)."""
+        define, or a body holds a call the rule cannot follow (calls_of: a
+        `calls` annotation that lists a function the print does not declare
+        is one), or reaches a function with no named body while the print
+        holds a definition the rule cannot name (review 8)."""
         if not fns:
             return None, "the row names no function"
         miss = [fn for fn in fns if fn not in self.bodies]
@@ -9642,6 +9658,14 @@ class ConfPrint:
                 names, why = self.calls_of(s, e)
                 if why:
                     return None, f"{fn}: {why}"
+                if self.unnamed:
+                    nobody = sorted(n for n in names if n not in self.bodies)
+                    if nobody:
+                        # With a definition the rule cannot name in the print,
+                        # a function it reaches without a named body may be
+                        # that one (review 8, finding 2).
+                        return None, (f"{fn}: it reaches {nobody[0]}, which has no body the rule can name while "
+                                      "the print holds a definition the rule cannot name")
                 todo += sorted(names - seen)
         return seen, None
 
