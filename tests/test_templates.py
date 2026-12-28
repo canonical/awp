@@ -7256,7 +7256,7 @@ class TestCcTimeLoop(unittest.TestCase):
         f7 = text.split("## Clauses of the `time-loop` skill that read differently")[1]
         rows = [l for l in f7.splitlines() if l.startswith("| ") and not l.startswith("| Clause")
                 and not l.startswith("|---")]
-        self.assertEqual(len(rows), 19)
+        self.assertEqual(len(rows), 20)          # Gate B, baseline (baseline-hold)
 
 
 
@@ -7562,6 +7562,51 @@ class TestCcBaseline(CcScripts):
         r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
         self.assertEqual(r.returncode, 1)
         self.assertIn("names no file", r.stderr)
+
+    def test_T20_failing_step(self):
+        """A failure names its step (baseline-hold): the word after
+        `cc-baseline-verify:` is `tree:` for the tree, `overlay:` for the
+        overlay, so a tree change (a hold) and an unfaithful overlay (repaired
+        by the cycle) read apart. The patch stays in the text."""
+        root = self.root()
+        pdir = root / "toy-analysis-acsl/patches"
+        pdir.mkdir()
+        good = ("--- a/main.c\n+++ b/main.c\n@@ -13,2 +13,3 @@\n \n+/*@ requires len <= 64; */\n"
+                " int toy_parse(const uint8_t *buf, size_t len, uint32_t want) {\n")
+        (pdir / "0001-annotate.patch").write_text(good)
+        self.assertEqual(self.run_script(self.SCRIPT, "toy-analysis", cwd=root).returncode, 0)
+        # A tracked file of DIR/ edited: step 1, before any patch.
+        readme = (root / "toy/README").read_text()
+        (root / "toy/README").write_text(readme + "!")
+        r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stderr, r"\Acc-baseline-verify: tree: toy/README: differs from the baseline\n\Z")
+        (root / "toy/README").write_text(readme)
+        # A patch whose hunk no longer applies to the pristine file.
+        (pdir / "0001-annotate.patch").write_text("--- a/main.c\n+++ b/main.c\n@@ -13,1 +13,2 @@\n"
+                                                  "-int toy_parse_gone(void) {\n+/*@ requires len <= 64; */\n"
+                                                  "+int toy_parse_gone(void) {\n")
+        r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(r.stderr.startswith("cc-baseline-verify: overlay: toy-analysis-acsl/patches/"
+                                            "0001-annotate.patch does not apply to the pristine files: "), r.stderr)
+        # A patch that changes C under its ACSL.
+        (pdir / "0001-annotate.patch").write_text(
+            good.replace("+/*@ requires len <= 64; */\n", "+/*@ requires len <= 64; */ int sneaky;\n"))
+        r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stderr, r"\Acc-baseline-verify: overlay: toy-analysis-acsl/patches/0001-annotate\.patch: "
+                                   r"main\.c with its ACSL removed differs from the pristine file ")
+        # A file of patches/ that names no target is the overlay's too.
+        (pdir / "0001-annotate.patch").write_text(good)
+        (pdir / "README.md").write_text("notes\n")
+        r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
+        self.assertTrue(r.stderr.startswith("cc-baseline-verify: overlay: "), r.stderr)
+        # An unreadable profile is neither (exit 2).
+        (root / "toy-analysis-cc7/toe.json").write_text("{")
+        r = self.run_script(self.SCRIPT, "toy-analysis", cwd=root)
+        self.assertEqual(r.returncode, 2)
+        self.assertNotRegex(r.stderr, r"cc-baseline-verify: (tree|overlay): ")
 
     def test_T20_pin(self):
         root = self.root()

@@ -570,6 +570,32 @@ under that version.
 
 ### Changed
 
+- `bin/cc-baseline-verify.sh` names the failing step: the word after
+  `cc-baseline-verify:` is `tree:` (step 1, `DIR/` is not the pinned tree)
+  or `overlay:` (steps 2 to 4: a patch, an insertion or a WP report of the
+  overlay); exit codes unchanged. `bin/cc-lint.sh --state` prints a
+  `baseline:` line (`PASS (no rebuild)`, `FAIL tree <message>`, `FAIL
+  overlay <message>`, `ERROR <message>` or `-`): the no-rebuild check, run
+  once per process from the directory of `cc-lint.sh`, so `-` where
+  `bin/cc-baseline-verify.sh` is absent (it is C-only) or no baseline is
+  pinned. The profile (C-C0, C-V8, `profile: INCONSISTENT`) fails while the
+  tree is not the baseline and `hold` lacks `PREFLIGHT-HOLD baseline`, and
+  while the overlay is not faithful, with or without a hold. A tree change
+  stays `PREFLIGHT-HOLD baseline` (`cc.md`, the hold row; phase 0, step 7
+  reads the `baseline:` line); an unfaithful overlay is the fourth thing
+  that is not a hold: the cycle repairs it before other work, by re-making
+  the patch from the pristine file plus its annotations and re-running the
+  proofs of the units it names (`model-acsl-monitoring`, *The record of
+  enforcement*), or leaves a gap document when it cannot be repaired
+  without changing C. Gate B (`cc-cycle.md`): from stage 1 on, once
+  `PREFIX-acsl/patches/` exists, a cycle commits past a `tree:` failure
+  only with the hold listed and a `hold=` cycle line, and past an
+  `overlay:` failure only the gap document and its `cycle <n>:
+  repair=<patch>` line. (Register key
+  `templates/c/commands/cc.md baseline-hold`; the dqlite bench ran 74
+  snapshots in a row with `baseline=FAIL` and `"hold": []`, and committed
+  `VERIFIED` cycle lines meanwhile.)
+
 - Gate ND (`checkpoint-gates.md`, the C and Rust time-loops, `cc-cycle.md`;
   register key `templates/c/commands/cc.md found-issues-format`) runs
   `bin/found-issues-lint.sh <file> --since @{upstream}` before a push

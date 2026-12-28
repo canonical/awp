@@ -44,7 +44,7 @@ Paths are relative to the project root, except `scope_dir`, which is relative to
 | `overlay_dir` | string (path) or `null` | phase 0, and the coordinator of step 3 as soon as the scaffold exists; `null` only while `PREFIX-acsl/` does not exist | `PREFIX-acsl` |
 | `cleanroom` | string | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`cleanroom:`) | `ATTESTED` or `NOT-ATTESTED` |
 | `push_guard` | string | phase 0: the answer of `bin/cc-pre-push.sh --check` | the word `EFFECTIVE`, `INEFFECTIVE` or `NO-REPOSITORY` (the reason in parentheses that `--check` prints after `INEFFECTIVE` goes in the report, not here) |
-| `hold` | list of objects | phase 0, at every run, replacing the previous list | each `{"state": "BARRIER-HOLD" \| "PREFLIGHT-HOLD", "reason": "…", "needs": "…", "since": "<ISO date>"}`, in the order of the hold table of the `/cc` command; possibly empty. A hold not found again is lifted |
+| `hold` | list of objects | phase 0, at every run, replacing the previous list | each `{"state": "BARRIER-HOLD" \| "PREFLIGHT-HOLD", "reason": "…", "needs": "…", "since": "<ISO date>"}`, in the order of the hold table of the `/cc` command; possibly empty. A hold not found again is lifted. `{"state": "PREFLIGHT-HOLD", "reason": "baseline"}` is in it while the `baseline:` line of `bin/cc-lint.sh --state PREFIX` reads `FAIL tree …` |
 | `corpus_missing` | list of strings | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`corpus-missing:`) | the manifest ids of `cc-specs/MANIFEST.tsv` whose text is absent, possibly none |
 | `tool_identity` | string or `null` | phase 0, for the phases that need Frama-C: the line printed by `bin/framac-identity.sh`, also stored in `repro/tool-identity.txt` | `null` until a phase that needs Frama-C has run, and never once a ledger of the overlay has a row. It is the identity of the project's prover, which rule C-C10 requires as soon as a row has plane `PROOF`; in a C project the prover is Frama-C |
 | `model_language` | string, optional | phase 0: `model_language` of `config/auto-wp.json` | `lean` or `rocq`; absent means `lean` (a profile written before `--model-language`) |
@@ -72,6 +72,8 @@ The same rule compares the profile with the tree and with the computed state, an
 | `model_language` | it is not `model_language` of `config/auto-wp.json` (both absent: `lean`); or the model directory is not of that language (a Rocq model holds `_RocqProject` and no `lakefile.lean`, `lakefile.toml` or `lean-toolchain`; a Lean model holds no `_RocqProject`) |
 | `model_tool_identity` | for a Rocq model: it is `null` while a work unit has plane `MODEL`; for a Lean model: it is not `null` |
 | `oracles.model` | for a Rocq model: it is empty while a work unit has plane `MODEL` (its entry is `{"id": "check", "cmd": "bin/cc-model-check.sh PREFIX-formal"}`) |
+| `hold` | it lists no `PREFLIGHT-HOLD` with reason `baseline` while the `baseline:` line of `bin/cc-lint.sh --state PREFIX` (`bin/cc-baseline-verify.sh --no-rebuild PREFIX`, in a C project) reads `FAIL tree …`: `DIR/` is not the pinned tree |
+| `baseline` | the `baseline:` line reads `FAIL overlay …`: the overlay is not faithful to the pristine tree. No key of the profile fixes it, and no hold quiets it: the overlay is repaired (the `/cc` command, after the hold table) |
 
 With a depth format (`depth_format` 1) `oracles.model` also holds
 `{"id": "depth-typed", "cmd": "bin/cc-model-check.sh --depth PREFIX-formal"}`

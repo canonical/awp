@@ -2555,13 +2555,81 @@ def ledger_rows(path):
     h, rows = tsv(path)
     return [dict(zip(h, r)) for r in rows] if h else []
 
+_BASELINE = {}
+
+def baseline_state(c):
+    """The `baseline:` line of --state, without its key (baseline-hold):
+    `PASS (no rebuild)`, `FAIL tree <message>`, `FAIL overlay <message>`,
+    `ERROR <message>` (exit 2: an unreadable toe.json, or a baseline object
+    without source_dir or with a bad kind),
+    or `-` (no toe.json, no baseline pinned yet, or no
+    bin/cc-baseline-verify.sh beside this script: the script is C-only).
+    It is `bin/cc-baseline-verify.sh --no-rebuild PREFIX`, run from the
+    project root once per process: --state reaches profile_problems both
+    directly and through the overlay lint. The full check (insertions
+    rebuilt) stays the gate of phase 0 and of the cycle."""
+    if c.prefix in _BASELINE:
+        return _BASELINE[c.prefix]
+    st = "-"
+    gate = os.path.join(os.environ.get("CC_LINT_DIR") or "bin", "cc-baseline-verify.sh")
+    p = f"{c.cc7}/toe.json"
+    pinned = os.path.isfile(p)
+    if pinned:
+        try:
+            toe = json.loads(read(p))
+            pinned = not isinstance(toe, dict) or toe.get("baseline") is not None
+        except ValueError:
+            pass
+    if pinned and os.access(gate, os.X_OK):
+        try:
+            r = subprocess.run([gate, "--no-rebuild", c.prefix], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL)
+            lines = [l for l in r.stderr.splitlines() if l.strip()]
+            # A crash of the gate: its last line says what went wrong.
+            first = (lines[-1] if lines[0].startswith("Traceback") else lines[0]) if lines \
+                else f"exited {r.returncode}"
+            first = first[len("cc-baseline-verify: "):] if first.startswith("cc-baseline-verify: ") else first
+            if r.returncode == 0:
+                st = "PASS (no rebuild)"
+            elif r.returncode == 2:
+                st = f"ERROR {first}"
+            elif first.startswith("tree: "):
+                st = f"FAIL tree {first[len('tree: '):]}"
+            else:
+                # `overlay:`, or a failure that names no step: never read
+                # as the tree, which a hold would quiet.
+                st = f"FAIL overlay {first[len('overlay: '):] if first.startswith('overlay: ') else first}"
+        except OSError as e:
+            st = f"ERROR {gate} cannot run: {e.strerror}"
+    _BASELINE[c.prefix] = st
+    return st
+
+def baseline_held(toe):
+    """Whether hold in toe.json lists PREFLIGHT-HOLD baseline."""
+    hold = toe.get("hold") if isinstance(toe, dict) else None
+    return isinstance(hold, list) and any(
+        isinstance(h, dict) and h.get("state") == "PREFLIGHT-HOLD" and h.get("reason") == "baseline"
+        for h in hold)
+
 def profile_problems(c, toe):
     """What toe.json says against the tree and the computed state (C-C0, C-V8,
-    --state): step 3 that started without the profile following it, and a
-    computed key that is not the computed value. A list of messages."""
+    --state): step 3 that started without the profile following it, a
+    computed key that is not the computed value, and a baseline that fails
+    (the tree without its hold, or an overlay that is not faithful). A list
+    of messages."""
     out = []
     if not isinstance(toe, dict) or not toe:
         return out
+    # The baseline (baseline-hold): a tree that is not the pinned one is the
+    # hold PREFLIGHT-HOLD baseline, which toe.json must list; an overlay that
+    # is not faithful to the pristine tree is no hold, and stays an
+    # inconsistency until the overlay is repaired.
+    bl = baseline_state(c)
+    if bl.startswith("FAIL tree ") and not baseline_held(toe):
+        out.append(f"toe.json hold lacks PREFLIGHT-HOLD baseline while the tree is not the baseline "
+                   f"({bl[len('FAIL tree '):]})")
+    elif bl.startswith("FAIL overlay "):
+        out.append(f"the overlay is not faithful to the pristine tree: {bl[len('FAIL overlay '):]}")
     named = toe.get("overlay_dir")
     conv = f"{c.prefix}-acsl"
     if named is None and os.path.isdir(conv):
@@ -10934,6 +11002,10 @@ def print_state(prefix):
         print(f"approval {r['file']}: {r['approved_by']}")
     # The hold model-blocked (cc.md, the hold table), computed on every run.
     print(f"model-blocked: {model_blocked(c) or '-'}")
+    # The baseline, by bin/cc-baseline-verify.sh --no-rebuild (baseline-hold):
+    # `FAIL tree` is the hold PREFLIGHT-HOLD baseline, `FAIL overlay` an
+    # inconsistency the cycle repairs.
+    print(f"baseline: {baseline_state(c)}")
     if not has_toe:
         print("profile: none")
     elif not problems:

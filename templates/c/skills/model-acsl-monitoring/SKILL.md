@@ -55,6 +55,16 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
    before other work of the cycle**: a missing row is written, a stale one re-pointed or removed
    by the promotion procedure, a `toe.json` key set. "Only C-V5 fails" is the one acceptable
    failing state of the overlay lint, and it is read from the output, never assumed.
+   **An overlay that is not faithful to the pristine tree** is such a line (`profile: INCONSISTENT
+   the overlay is not faithful to the pristine tree: …`, C-V8; `bin/cc-baseline-verify.sh PREFIX`
+   fails with `overlay:`): a patch that does not apply to the pristine files, a patch that changes
+   C once its ACSL is removed, an insertion that does not rebuild (found only by the full check:
+   `--state` and C-V8 run it with `--no-rebuild`). It is no hold. Re-make the patch
+   from the pristine file plus its annotations and re-run the proofs of the units it names; until
+   then no verdict of those units is recorded `VERIFIED`. When it cannot be repaired without
+   changing C, it leaves as a gap document addressed to `model-acsl-monitoring`. A `tree:` failure
+   is the other case: `DIR/` is not the pinned tree, the hold `PREFLIGHT-HOLD` `baseline` of the
+   `/cc` command, which a person lifts by restoring the tree.
 
 ## Lever 1 — the mission is the model
 
@@ -73,7 +83,7 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
   covers the real build of the whole of `DIR/`. A function outside the scope that the scope calls
   is a stub with a contract, hence a row of `tcb.tsv`.
 - The build runs out of tree or on a copy of `DIR/`; an in-tree build that touches a tracked file
-  fails `bin/cc-baseline-verify.sh PREFIX` and holds the campaign.
+  fails `bin/cc-baseline-verify.sh PREFIX` with `tree:` and holds the campaign.
 - **A row waits for its callees.** A row is `PROVEN` or `CONFORMS` only once the contract row of
   every outline key its text names (its functions, their contracts, the macros they use) is
   `CONFORMS`, or `TOOL-LIMIT` and named by its id in the row's `tcb` cell; `OPEN` and `VIOLATION`
@@ -139,7 +149,8 @@ binding of a configuration row against its source); the canary seeds each of the
    Frama-C on `PATH` is not the patched one this project's records cite. Its line is the
    `tool_identity` of `toe.json`; when it changed (new patches), paste the new line there and in
    `PREFIX-cc7/repro/tool-identity.txt`.
-2. **Baseline.** `bin/cc-baseline-verify.sh PREFIX` exits 0.
+2. **Baseline.** `bin/cc-baseline-verify.sh PREFIX` exits 0. A `tree:` failure is the hold
+   `baseline`; an `overlay:` failure is repaired now (*The record of enforcement*, duty 3).
 3. **Gap intake.** List the open gap documents under `PREFIX-cc7/gaps/` whose
    `**Addressed to:**` is `model-acsl-monitoring`, and turn each into work:
    - `**Wants:** proof`: set the catalogue rows the finding concerns to `OPEN`, or add rows, with

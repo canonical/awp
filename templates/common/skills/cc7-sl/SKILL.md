@@ -55,7 +55,9 @@ Conversely, exactly three things under `PREFIX-cc7/` are written by another loop
 (`references/report-format.md`, the gap register): a gap document with its register row; the status lines of a
 gap document, by its receiver; and a file of `evidence/` that a gap of kind *document* names, by the
 developer of record. `bin/cc-baseline-verify.sh PREFIX` must exit 0 before any verdict that relies on
-faithfulness.
+faithfulness: a `tree:` failure is the hold `baseline`, an `overlay:` failure an overlay that step 3
+repairs (`bin/cc-lint.sh --state PREFIX` prints its `baseline:` line, and C-C0 fails on either until
+the hold is listed or the overlay repaired).
 
 ## 3. Bounds
 
