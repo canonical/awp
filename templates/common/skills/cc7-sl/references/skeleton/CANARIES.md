@@ -389,7 +389,14 @@ proposal `H10.1` of class `configuration` (its row in `DECISIONS.md`, its
 sheet `toy-analysis-acsl/decisions/H10.1.md`, whose `Statement` has the form
 of §3.3 (b), and its line in `SOFT-RESIDUAL.md` §C); the blocked row `T1`
 `OPEN`, its verdict row `RESIDUE(B)` with `waits: H10.1`; the baseline of
-the new `main.c`. `--overlay` with `--model` gives one FAIL, `FAIL C-V5
+the new `main.c`; and the accepted proposal `H10.2` of class `trust`
+(`design/step3-decisions.md`): its row `DECIDED` `accepted` by a person,
+its sheet, the row `C1` of kind `compiler` (`HARD`, the sheet's
+`Statement` normalised) in `toy-analysis-acsl/tcb.tsv`, and `T2`
+`CONFORMS` under `C1` (its `tcb` cell), the row its `Blocks` names.
+`bin/cc-lint.sh --proposals toy-analysis` prints the line of `H10.1` and
+`proposals: 1 pending, 0 stale, 0 rejected`; `--state` prints a
+`proposal H10.<n>:` line per sheet. `--overlay` with `--model` gives one FAIL, `FAIL C-V5
 catalogue T1: OPEN` (unfinished work, not an inconsistency) and `FAIL
 C-V19 catalogue T2: CONFORMS while toy-analysis-acsl/logs/T2.log: no
 verified print of the run …` (C-V19 reads the clauses in the print of each
@@ -408,6 +415,11 @@ Edits of the copy (`TestConfigurationSkeleton`), each tripping its rule
 | C-V12 | a row `K1` of kind `configuration` with the sheet's statement, named in the register, while `H10.1` is `PENDING` (`C-V19` also says the `evaluated` cell names a row C-V12 does not accept) |
 | C-C17 | `H10.1` `DECIDED` with the outcome `rejected` alone; the sheet's `Statement` changed under the `PENDING` digest |
 | C-C24 | an `environment-requirements.tsv` with a line no ledger gives |
+
+The tests of `design/step3-decisions.md` §6 are in `tests/test_proposals.py`,
+on copies of this layout: C-V12 for each person-only kind and tests (b) to
+(f), C-C17 for both classes, `--proposals`, `--statement`, the lines of
+`--state`, and `--delta` (new trust, rewritten rows, `changed-decision`).
 
 The tests of §6 of the specification are in `tests/test_depth.py`
 (`TestConfiguration`: the early reading of the source, the register and

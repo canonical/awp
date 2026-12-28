@@ -4998,6 +4998,26 @@ esac
         self.typed_next_path(proj).unlink()
         self.assertEqual(self.blocked(proj, one), "-")
 
+    def test_patch_view_one_text(self):
+        """The view the build compiles is one text in bin/cc-insert.sh and
+        bin/cc-lint.sh (review 4 of step3-decisions)."""
+        texts = []
+        for path in (BIN / "cc-lint.sh", REPO / "templates/c/tools/bin/cc-insert.sh"):
+            s = path.read_text()
+            texts.append(s[s.index("# --- patch_view: the same text"):s.index("# --- end of patch_view")])
+        self.assertEqual(texts[0], texts[1])
+        self.assertIn("def pv_apply(view, p):", texts[0])
+        # And the two callers use it: no loop of their own (review 5).
+        for path, fn in ((REPO / "templates/c/tools/bin/cc-insert.sh", "def build_view("),
+                         (BIN / "cc-lint.sh", "def cv_view(")):
+            s = path.read_text()
+            a = s.index(fn)
+            body = s[a:s.index("\ndef ", a + 1)]
+            self.assertIn("pv_patches(", body, path.name)
+            self.assertIn("pv_apply(", body, path.name)
+            self.assertNotIn('"patch"', body, path.name)
+            self.assertNotIn("subprocess.run(", body, path.name)
+
     def test_launcher_predicates_one_text(self):
         texts = []
         for name in ("cc-lint.sh", "cc-actor.sh"):
@@ -8557,6 +8577,32 @@ class TestCompilerTrust(tt.CcScripts):
         self.assertEqual(sorted({tuple(l.split()[:2]) for l in got}), [("FAIL", "C-V14"), ("FAIL", "C-V15")],
                          r.stdout)
 
+    def test_two_patches_one_file(self):
+        """Each patch is read alone on the pristine files, and the text of a
+        file is what all its patches leave together (review 3 of
+        step3-decisions, finding 2): a computed include in the second patch
+        of load.c is read by C-V14 as in a single patch."""
+        import difflib
+        root = self.lay("two-patches")
+        pristine = (root / "src/load.c").read_text()
+
+        def udiff(new):
+            return "".join(difflib.unified_diff(pristine.splitlines(True), new.splitlines(True), "a/load.c",
+                                                "b/load.c", n=1))
+        (root / "p-acsl/patches").mkdir()
+        second = udiff(pristine.replace("int f(", "#define N <stddef.h>\n#include N\nint f("))
+        for name, first in (("alone", False), ("second", True)):
+            with self.subTest(name):
+                for q in (root / "p-acsl/patches").iterdir():
+                    q.unlink()
+                if first:
+                    (root / "p-acsl/patches/0001.patch").write_text(udiff("//@ ghost int g1;\n" + pristine))
+                (root / "p-acsl/patches/0002.patch").write_text(second)
+                r, lines = self.lint(root)
+                got = [l for l in lines if "load.c:" in l and "whose operand is not a literal" in l]
+                self.assertEqual([l.split()[:2] for l in got], [["WARN", "C-V14"]], r.stdout)
+                self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) C-V10 patches/")
+
     def test_r4_patch_stamp(self):
         """Rule 5 reads the warning of patch 0019 only from a Frama-C of the
         project's patch set: the record's fc-patches stamp is the digest
@@ -9533,7 +9579,13 @@ class TestAllocFreshness(tt.CcScripts):
                 if pattern is None:
                     self.assertEqual(got, [], r.stdout)
                     continue
-                self.assertTrue(got and all(l.startswith("FAIL C-V12 tcb AL1: ") for l in got), r.stdout)
+                # The row's own lines (test (a)), and, while no row is current,
+                # the citations of AL1 in the overlay (test (d) of
+                # design/step3-decisions.md §3.2).
+                self.assertTrue(got and all(l.startswith("FAIL C-V12 tcb AL1: ") or
+                                            "cites AL1, the object of a proposal of which no row is current" in l
+                                            for l in got), r.stdout)
+                self.assertTrue(any(l.startswith("FAIL C-V12 tcb AL1: ") for l in got), r.stdout)
                 self.assertTrue(any(re.search(pattern, l) for l in got), (pattern, r.stdout))
                 self.assertEqual(r.returncode, 1)
 
@@ -10092,10 +10144,10 @@ CONF_STATEMENT = ("The operator keeps toy.allow_reopen at 0. For another value t
 DECISIONS_HEAD = "# Decisions\n\n| ID | Decision | Outcome | Status | By | Date |\n|---|---|---|---|---|---|\n"
 
 
-def conf_sheet(n, obj, statement, cls="configuration"):
+def conf_sheet(n, obj, statement, cls="configuration", blocks="T1\nT5", evidence="toy-depth-acsl/logs/T5.log"):
     return (f"# H10.{n} \u2014 step-3 {cls} {obj} \u2014 the switch\n\n## Statement\n{statement}\n\n"
-            "## Blocks\nT1\nT5\n\n## Why step 3 cannot close it\nthe property needs the switch off\n\n"
-            "## Evidence\ntoy-depth-acsl/logs/T5.log\n\n## Choices\naccept, or reject with one of two words\n\n"
+            f"## Blocks\n{blocks}\n\n## Why step 3 cannot close it\nthe property needs the switch off\n\n"
+            f"## Evidence\n{evidence}\n\n## Choices\naccept, or reject with one of two words\n\n"
             "## What would remove the need\nnothing: a property of the environment\n\n"
             "## Recommendation (advisory)\nreject: the documentation is silent\n")
 
@@ -10441,7 +10493,8 @@ class TestConfigurationEval(SkeletonCopy):
         if sheet:
             d = root / self.A / "decisions"
             d.mkdir(exist_ok=True)
-            (d / f"H10.{n}.md").write_text(conf_sheet(n, "K1", self.ST))
+            (d / f"H10.{n}.md").write_text(conf_sheet(n, "K1", self.ST, blocks="T1",
+                                                      evidence="toy-analysis-acsl/logs/T1.log"))
         p = root / self.C / "DECISIONS.md"
         p.write_text(p.read_text() + f"| H10.{n} | step-3 configuration K1 [{conf_digest(self.ST)}] | {outcome} | "
                                      f"{status} | {by} | {date} |\n")

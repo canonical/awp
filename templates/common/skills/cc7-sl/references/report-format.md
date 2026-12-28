@@ -671,21 +671,54 @@ every push:
 - `O#` rows, items prepared for the human and not performed: `Status`
   `PREPARED` or `DONE-BY-HUMAN`.
 - `H10.<n>` rows, the proposals of step 3 (`design/step3-decisions.md`
-  §3.1; what is implemented today is the part class `configuration` needs,
-  `design/configuration-requirements.md` §3.3). The `Decision` cell reads
-  `step-3 <trust|configuration> <object> [<12 hex>]`, the digest of the
-  `Statement` of the sheet `PREFIX-acsl/decisions/H10.<n>.md` (the overlay
-  is `overlay_dir` of `toe.json`, else `PREFIX-acsl`); `Status` is `PENDING`
-  or `DECIDED`, never `ASSUMED`; a `DECIDED` outcome starts with `accepted`
-  or `rejected`. For class `configuration`: the sheet exists, its first line
-  is `# H10.<n> — step-3 configuration <object> — <one line>`, its seven
-  sections are there in order and not empty, it holds no HTML comment or
-  tag; a `PENDING` row's digest is that of the sheet's `Statement`; a
-  `DECIDED` outcome starts with `accepted`, `rejected property-stands` or
-  `rejected intent-corrected` (then free text that does not continue the
-  last word), and `accepted` is refused in depth format 2 (Q7, decided). An
-  `L#` row that rules on a gap whose document names an `H10.<n>` that is not
-  `DECIDED` fails: no ruling while the proposal is pending.
+  §3.1, §3.3). The `Decision` cell reads
+  `step-3 <trust|configuration> <object> [<12 hex>]` (the object of the
+  grammar `[A-Za-z0-9][A-Za-z0-9_.-]*`), pasted from the `proposal H10.<n>:`
+  line of `bin/cc-lint.sh --state`; the digest is that of the `Statement` of
+  the sheet `PREFIX-acsl/decisions/H10.<n>.md` (the overlay is
+  `overlay_dir` of `toe.json`, else `PREFIX-acsl`; with none the row fails,
+  its sheet does not exist). `Status` is `PENDING` or `DECIDED`, never
+  `ASSUMED`; a `DECIDED` row has a person in `By`, a date, and an outcome
+  that starts with `accepted` or `rejected` (class `configuration`:
+  `accepted`, `rejected property-stands` or `rejected intent-corrected`,
+  then free text that does not continue the last word; `accepted` is
+  refused in depth format 2, `configuration-requirements.md` Q7). A
+  `PENDING` row's digest is that of its sheet; a `DECIDED` row with another
+  one, or without its sheet, is stale (a WARN; it accepts nothing, and
+  `SOFT-RESIDUAL.md` §C names it). At most one row per object is not
+  `DECIDED` `rejected`; no row has the digest of another row that is
+  `DECIDED` `rejected`; a proposal not yet decided, whatever its number, of
+  the same class whose normalised
+  `Statement` contains, or is contained in, that of a rejected row, or has
+  its `acsl` block, fails unless the rejected row's outcome holds the word
+  `narrower` after its fixed words (between two decided rows, only a rejected
+  row of a lower number counts); a proposal not yet decided of the same class
+  whose
+  `Blocks` shares a row with a rejected row's names it on a line
+  `Resembles: H10.<m>` of `Why step 3 cannot close it`. An `L#` row that
+  rules on a gap whose document names an `H10.<n>` that is not `DECIDED`
+  fails: no ruling while the proposal is pending.
+
+  **The sheet.** Its first line is
+  `# H10.<n> — step-3 <class> <object>[ — <one line>]` (the em dash; the
+  number, class and object those of the row); then the seven sections
+  `## Statement`, `## Blocks`, `## Why step 3 cannot close it`,
+  `## Evidence`, `## Choices`, `## What would remove the need`,
+  `## Recommendation (advisory)`, each once, in this order, each with a
+  line that is not blank (a `## ` line inside a fenced block starts no
+  section); no HTML comment or tag (`<` followed by a letter, `/`, `!` or
+  `?`: write `<` followed by a space in ACSL). The `Statement` is its lines
+  taken raw, fence marker lines kept; normalised, every run of white space
+  is one space and the ends are stripped (case, `_` and `*` kept); the
+  digest is the first 12 hex digits of the sha256 of that text. `Blocks`
+  holds catalogue ids `T<n>`, one per line: while the row is `PENDING`,
+  exactly what `bin/cc-lint.sh --proposals` computes (the `SA#` ids of the
+  verdict rows that are not `VERIFIED` and whose `notes` end with
+  `waits: … H10.<n> …`); once `DECIDED`, frozen, each a row of the
+  catalogue. Each line of `Evidence` is a relative path, with no `..`, of a
+  regular file of the project. Nothing of the sheet is copied into
+  `DECISIONS.md`; the actors of stage 2 read neither the sheets nor
+  `probes/`.
 
 ## `environment-requirements.tsv` and the ST
 

@@ -123,6 +123,26 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
   `MODEL-INPUT`). In depth format 2 a configuration row exists only from the intent: an `A<n>`
   line a source states, its assumption `I<k>`, and the row `I<k> (A<n>): the operator keeps
   <set_by> at <values>.` (*Configuration requirements* in `references/overlay-ledgers.md`).
+- **A proposal instead of a stub, an axiom or an option** (`design/step3-decisions.md`). When a
+  goal is true and closes only with something the loop may not take, a new kind of trusted
+  statement (what the compiler does for an `asm` statement, a builtin or a `defines-unmapped`
+  flag; an allocator's freshness; the link of a Gate Φ binding) or a requirement on the
+  configuration, step 3 does not write it under `stub` or `other`, nor as an axiom, nor as an
+  option of `verify.sh`. It writes a `PENDING` row `H10.<n>` (class `trust` or `configuration`,
+  the `Decision` cell pasted from the `proposal H10.<n>:` line of `bin/cc-lint.sh --state`) and its
+  sheet `PREFIX-acsl/decisions/H10.<n>.md`, with `Blocks` pasted from `bin/cc-lint.sh --proposals`,
+  keeps the verdict rows `RESIDUE(B)` with `waits: H10.<n>` and the catalogue rows `OPEN`, and works
+  on other rows. One proposal, one statement: a clause per call site is as many proposals. A row of
+  a person-only kind exists only under a current `H10.<n>` (C-V12); a `stub` row that transcribes an
+  `[assumed]` field of the model, a `frame` row of an `assumed` line and the rows the depth format
+  asks for stay with the loop.
+- **The probe and its twin.** Before the person decides, a probe may show that the statement is
+  the only missing fact: under `PREFIX-acsl/probes/H10.<n>/`, copies of the overlay files of the
+  unit with the statement and its `// tcb: <object>` citation added, each with its `<file>.diff`,
+  run under `bin/heavy` with `-wp-smoke-tests`, and a twin (the same run with the goal replaced by
+  a false goal naming the statement's symbols at a concrete point) that must stay unproved. A probe
+  without its twin is not evidence; an unproved twin shows no contradiction was found, not that
+  none exists. A probe changes no ledger and no rule reads it.
 - The formats of the three ledgers and of the register, the rules C-V0 to C-V19 and DONE are in
   `references/overlay-ledgers.md`.
 

@@ -15,6 +15,7 @@
 | `H7` | other outward acts: disclosing a finding, landing a fix, merging a pull request | nothing is sent, published or landed; each prepared act is an `O#` row | — |
 | `H8` | the statements of the model are faithful: each `thm` row of `PROPERTIES.tsv` says what its `P<n>` line says, and each system models its component's `state` line | not accepted: cap `H8`, residual `R-STATEMENT` | the system layer and the identified lines of the architecture, by their digests: the outcome is `accepted <systems-sha256> <identified-sha256>` (`bin/cc-lint.sh --state` prints it as `h8-accept:`; a change of either makes the row stale), or `rejected P<n> …` |
 | `H9.<n>` | depth format 2: a `differs` row of `RELIES.tsv`: what the outline says a function does and a property disagree. `intent-stands`: the property is what is wanted, and the behaviour is a defect if the C has it. `code-stands`: the behaviour is accepted, and the property is to be corrected by a new architecture a person approves. `row-gone`, only for a row whose `differs` row has left the model: the person has read why and accepts it | neither side is taken: no `VIOLATION` is recorded from the row, the key is scheduled first in step 3, and the `differs` cap of `R-DEPTH` applies | the row and its theorem, by the digest of the row in the `Decision` cell: `differs P<n> <key> [<12 hex digits>]`, which `bin/cc-lint.sh --state` prints as `differs:` from the `relies` line of the typed file |
+| `H10.<n>` | a proposal of step 3 (`design/step3-decisions.md`): class `trust`, one row of a person-only kind of `tcb.tsv` (`compiler`, `allocator`, `toolchain`, `binding`) with exactly the statement of the sheet; class `configuration`, one row of kind `configuration` and its objective for the environment in the ST. `accepted` or `rejected` (class `configuration`: `accepted`, `rejected property-stands` or `rejected intent-corrected`; no `accepted` in depth format 2) | **nothing is taken**: no row of `tcb.tsv`, no clause, no option; its verdict rows are `RESIDUE(B)` with `waits: H10.<n>`, its catalogue rows stay `OPEN`, and the loop works on other rows. Never `ASSUMED` | the `Statement` of the sheet `PREFIX-acsl/decisions/H10.<n>.md`, by the digest in the `Decision` cell: `step-3 <class> <object> [<12 hex digits>]`, which `bin/cc-lint.sh --state` prints as `proposal H10.<n>:` |
 
 There is one row `H3.<n>` per home line of `IDEALIZATIONS.md`, and no plain
 `H3` row.
@@ -52,11 +53,32 @@ until the corrected architecture is of record and the person has written
 `row-gone` for the row that left the model. **No agent rules on a `differs`
 row, and no agent act lifts its cap.**
 
+**`H10.<n>`, one row per proposal of step 3.** Step 3 creates it
+`PENDING`, `<n>` given at creation and never reused, with its sheet under
+the overlay (the fixed form of `report-format.md`, *`DECISIONS.md`*), when
+it needs what the loop may not take: a new kind of trusted statement, or a
+requirement on the configuration. The rigor rule's "a new trust-adding
+axiom is never taken by the loop" is this row. **Only a person decides it**,
+as every `H#` row; a reply in the conversation is not a decision (the agent
+answers with the row to edit, and changes nothing). `bin/cc-lint.sh
+--proposals PREFIX` prints what each pending or stale proposal blocks,
+computed from `verdicts.tsv`: the person reads that first. On `accepted`
+the next cycle writes the row of `tcb.tsv` and re-runs the units of
+`Blocks`; on `rejected` the route is the class's (`trust`: the rows stay
+`OPEN` until a tool limit, a ceiling, a tool change or another statement;
+`configuration`: `configuration-requirements.md` §3.3). A rejected row stays
+a row: a new proposal with its digest, or with a statement that contains or
+is contained in it, fails C-C17 unless the person wrote `narrower` in the
+outcome; one that blocks a row it blocked names it (`Resembles: H10.<m>`).
+An accepted row with no `tcb.tsv` row (the trust later removed) stays as
+history. A resource exception (the memory cap of `bin/heavy`) is never an
+`H10.<n>`: it is the person's setting of `config/heavy.conf`.
+
 ## Defaults and staleness
 
 **The loop does not wait.** When a decision is not `DECIDED`, the loop
-applies the default, marks the row `ASSUMED` (an `H9.<n>` row stays
-`PENDING`), lists it in `SOFT-RESIDUAL.md`
+applies the default, marks the row `ASSUMED` (an `H9.<n>` or `H10.<n>` row
+stays `PENDING`), lists it in `SOFT-RESIDUAL.md`
 §C, and continues. A human edits the row to `DECIDED`; the next cycle
 re-evaluates what the decision touches. The default is always the side of
 rigor: the larger boundary, the assumption not counted as a proof, the
@@ -82,7 +104,15 @@ differs from that of the current home line; `H5` when, for some catalogue
 row with `phi` `ACCEPTED`, a patch of `<overlay_dir>/patches/` that concerns
 the row's `unit` (one of its `+++` lines ends with that path) differs from
 the commit the outcome names (`git diff --quiet <commit> -- <patch>` fails).
-`phi` `ACCEPTED` is written only for a row whose patches do not differ. A
+`phi` `ACCEPTED` is written only for a row whose patches do not differ;
+`H10.<n>` when the digest of its sheet's `Statement` differs from the one in
+its `Decision` cell, or the sheet is missing (a stale `accepted` row accepts
+nothing, and its `Blocks` stays frozen). **A decided row does not change
+silently**: the loop never edits a `DECIDED` `H#` row nor the `Statement`
+or `Blocks` of a decided sheet; `bin/cc-lint.sh --delta` prints
+`changed-decision <id> UNNAMED` for any such edit since the last commit, and
+the line clears only when a person commits or reverts the edit (which is how
+a person re-decides a stale row). A
 stale row keeps its text, its cap applies again, and the linter warns. A
 `DECIDED` `H3.<n>` with outcome `rejected` keeps its cap and makes the
 coordinator raise a gap addressed to `cleanroom-sl`: the model must do

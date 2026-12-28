@@ -829,6 +829,33 @@ def make_work(P, work):
     return w
 
 
+# --- patch_view: the same text in bin/cc-lint.sh and bin/cc-insert.sh
+# (tests/test_depth.py test_patch_view_one_text compares the two copies).
+# The view the build compiles: every patch of <overlay>/patches/ applied in
+# turn to one copy of the files, in the byte order of its path, with the
+# command bin/cc-insert.sh runs (default fuzz, offsets allowed). bin/cc-lint.sh
+# reads the files of that view (C-V10, C-V11, C-V12 (f), C-V13 to C-V15).
+def pv_patches(pdir):
+    """The paths of the patches under pdir, in the order they are applied."""
+    out = []
+    if os.path.isdir(pdir):
+        for r, _, fs in os.walk(pdir):
+            out += [os.path.join(r, n) for n in fs]
+    return sorted(out, key=lambda s: s.encode("utf-8", "surrogateescape"))
+
+
+def pv_apply(view, p):
+    """(exit status, output) of the patch p applied to the view as the build
+    applies it (p an absolute path: patch changes to the view first)."""
+    with open(p, encoding="utf-8", errors="replace") as f:
+        targets = re.findall(r"(?m)^\+\+\+ (\S+)", f.read())
+    strip = 1 if targets and all(t.startswith("b/") or t == "/dev/null" for t in targets) else 0
+    r = subprocess.run(["patch", "-s", "-f", "--no-backup-if-mismatch", f"-p{strip}", "-d", view, "-i", p],
+                       capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr).strip()
+# --- end of patch_view
+
+
 def build_view(P, work):
     """<work>/view: a hard-link copy of every regular file of source_dir
     (a copy across file systems), `.git` left out at any depth, a symbolic
@@ -886,15 +913,10 @@ def build_view(P, work):
             tmp = vp + ".cc-insert-copy"
             shutil.copy2(vp, tmp)
             os.replace(tmp, vp)
-    for p in sorted(patches, key=lambda s: s.encode("utf-8", "surrogateescape")):
-        with open(p, encoding="utf-8", errors="replace") as f:
-            targets = re.findall(r"(?m)^\+\+\+ (\S+)", f.read())
-        strip = 1 if targets and all(t.startswith("b/") or t == "/dev/null" for t in targets) else 0
-        r = subprocess.run(["patch", "-s", "-f", "--no-backup-if-mismatch", f"-p{strip}", "-d", view, "-i", p],
-                           capture_output=True, text=True)
-        if r.returncode != 0:
-            raise Refused(f"{os.path.relpath(p, P.root)} does not apply to the view: "
-                          f"{(r.stdout + r.stderr).strip().splitlines()[:1]}")
+    for p in pv_patches(pdir):
+        rc, said = pv_apply(view, os.path.abspath(p))
+        if rc != 0:
+            raise Refused(f"{os.path.relpath(p, P.root)} does not apply to the view: {said.splitlines()[:1]}")
     return os.path.realpath(view)
 
 

@@ -61,6 +61,10 @@ rewritten when the stage changes, and, once it happened, a line
   3. When the pick is unclear after the rigor rule, record an `O#` row and
      take the next lever.
   4. Record the outward levers as `O#` rows. They do not block.
+     List the pending proposals from `bin/cc-lint.sh --proposals
+     XXX-analysis`, never by hand: what each blocks is computed from
+     `verdicts.tsv`. A reply typed in the conversation is not a decision:
+     answer it with the row to edit, and change nothing.
   5. Return to stage 0 if a gap addressed to `cleanroom-sl` is due,
      otherwise to stage 1.
 - **The stages do not blend.** The actors of stage 2 stay barriered from the
@@ -70,7 +74,7 @@ rewritten when the stage changes, and, once it happened, a line
 
 | Rule | Statement |
 |---|---|
-| The rigor rule | At a fork, take the more rigorous branch in place of the human: prove over postulate, the full boundary over a narrowed one, discharge over trust, perform over defer, strengthen over accept, recur over rest. A new trust-adding axiom is never taken by the loop. Each fork so decided is an `L#` row |
+| The rigor rule | At a fork, take the more rigorous branch in place of the human: prove over postulate, the full boundary over a narrowed one, discharge over trust, perform over defer, strengthen over accept, recur over rest. A new trust-adding axiom is never taken by the loop: what step 3 cannot close without a new kind of trusted statement or a requirement on the configuration is a **proposal**, a `PENDING` row `H10.<n>` of `DECISIONS.md` with its sheet `XXX-analysis-acsl/decisions/H10.<n>.md`, which only a person decides (`cc7-sl/references/decisions.md`; `model-acsl-monitoring`, *Proposals of step 3*). Each fork so decided is an `L#` row |
 | Trusted-base minimisation | Every row of `XXX-analysis-acsl/tcb.tsv` is a reduction target until shown irreducible. Before any cycle is called a no-op, a fresh sub-agent enumerates the trusted base and tags each item; every `LOOP-DISCHARGEABLE` item is unfinished work |
 | The reducing branch is pre-authorised | When a fork has a branch that shrinks the trusted base without weakening a guarantee, the loop takes it. If the branch needs an act the loop cannot perform, the loop prepares it fully, drives it to the external blocker, and reports the blocker; it does not present "accept the gap" as an equal choice. If the branch is a change of the model, it goes through stage 0 |
 | The author is never the judge | The coordinator never issues a verdict reserved to a disjoint actor, and no agent issues what is reserved to the human: an exemption, a "beyond High" rating, a tool ceiling accepted as final, a `human:` approval, a `DECIDED` status, a signature |
@@ -106,10 +110,21 @@ rewritten when the stage changes, and, once it happened, a line
 - no trust enters silently and nothing regresses silently:
   `bin/cc-lint.sh --delta XXX-analysis` exits 0. A stub or frame assumption
   of a newly enforced unit is named by an `L#` or `O#` row; an idealization
-  by its `H3.<n>` row; a row that left `PROVEN` or `CONFORMS`, or a
+  by its `H3.<n>` row; a row of a person-only kind of `tcb.tsv`
+  (`compiler`, `allocator`, `toolchain`, `binding`, `configuration`) by its
+  current `H10.<n>` row only, never by an `L#` row (a configuration row
+  `I<k> (A<n>): …` of depth format 2 by the checks of the C-V12 exception);
+  a row whose kind or statement is rewritten is new trust, and a rewritten
+  row of a loop-writable kind is named only by a line `HEAD` does not have;
+  a row that left `PROVEN` or `CONFORMS`, or a
   component that left `PASS`, by the `O#` row of a promotion, by a gap
   document, or by the row of a decision that went stale. An `UNNAMED` line
-  is a regression and is worked first.
+  is a regression and is worked first. A `changed-decision <id> UNNAMED`
+  line (a `DECIDED` `H#` row, or a decided sheet's `Statement` or `Blocks`,
+  edited since the last commit) is no work the loop can do: it waits for a
+  person, who commits or reverts the edit; the cycle commit leaves
+  `DECISIONS.md` and `decisions/` out while it stands, and the loop works
+  on other rows.
 
 **The coordinator refuses the ways the loop itself goes wrong**: reporting
 done while a nameable action remains; relabelling unfinished work as an
@@ -437,7 +452,7 @@ driver departs from it in thirteen places.
 | a re-run keeps the original deadline; after it, a person's re-run gives the same campaign a new budget, and a wake does the terminus step and stops | unchanged, and `--continue` gives the same campaign a new budget at any time (neither is forwarded to `/cc`). The terminus step is the deadline handoff; the new budget resumes the chain at the stage the state records, with every record kept. `--fresh` is forwarded to `/cc` and restarts the chain; to continue without a budget, run `/cc` |
 | the three terminal statuses PROVEN, VIOLATION, BUG IN FRAMA-C | the three statuses of *The mission*; in the catalogue, every status but `OPEN` |
 | the value order (finding-bearing class C, rigor completion, out-of-plane) | 1. regressions of the gates; 2. open gap documents; 3. `OPEN` catalogue rows, `[thm]` first; 4. `LOOP-DISCHARGEABLE` rows of `tcb.tsv`; 5. non-PASS work units, tier 1 then tier 2; tier 3 is recorded, not worked |
-| residue classes A, B, C | A: `TOOL-LIMIT` rows, retried only when the toolchain changed. B: rows that wait for an `H#` or `O#` item, and `HARD` or `IRREDUCIBLE` trusted items. C: `OPEN` rows and `LOOP-DISCHARGEABLE` items, the only class the budget is spent on |
+| residue classes A, B, C | A: `TOOL-LIMIT` rows, retried only when the toolchain changed. B: rows that wait for an `H#` or `O#` item (a verdict row `RESIDUE(B)` whose `notes` end with `waits: H10.<n>` is one), and `HARD` or `IRREDUCIBLE` trusted items. C: `OPEN` rows and `LOOP-DISCHARGEABLE` items, the only class the budget is spent on |
 | ranking by `RS#` and risk level | the "ranked item" row of the driver table |
 | Gate T, the pre-stop checklist | run at the deadline handoff only: the local commit is made, the four lint modes are run and their results recorded, the roll-up is the computed one, `SOFT-RESIDUAL.md` is current. It never justifies stopping earlier |
 | `ScheduleWakeup({ stop: true })` is reachable only three ways | way (a), the true terminus, never applies. The deadline and an explicit request of the user remain. A hold is not a stop |

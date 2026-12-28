@@ -1,7 +1,7 @@
 # Step-3 proposals: a row, a sheet and an answer path for what only a person may take
 
 **Status: specification, written 2026-12-26, revised after review round 3.
-Nothing is implemented.** The maintainer must answer the questions of §7.
+Implemented by this branch.** The maintainer must answer the questions of §7.
 
 Read first: [`from-8-opened-triage.md`](from-8-opened-triage.md) (the source,
 called **src**, and how facts were checked),
@@ -428,7 +428,8 @@ never hand-written). From the moment the row is `DECIDED`, whatever the
 outcome, `Blocks` is frozen, and it stays frozen when the row goes stale:
 it is the record of what the person was told the decision would close.
 C-C17 then checks only that each id is a row of the catalogue. After
-`accepted` those rows become `PROVEN` with the recipe log as evidence;
+`accepted` those rows become `PROVEN` or `CONFORMS` (a contract row) with
+the recipe log as evidence;
 after `rejected` they stay `OPEN`. `--delta` reports a change of the
 frozen list (§3.9).
 
@@ -661,7 +662,7 @@ The gate text of `cc-cycle.md` (*Gates re-checked every cycle*, the
 | `templates/c/skills/time-loop/references/cc-cycle.md` | the rigor rule names the proposal; stage 3 lists pending proposals from `--proposals`, not by hand; the `--delta` gate bullet (§3.9); class B names a verdict row that waits for an `H10.<n>` |
 | `templates/common/tools/bin/cc-lint.sh` | C-C17 (`H10.<n>`, the sheet), C-V12, the `kind` vocabulary of C-V1, `--proposals`, `--delta` (§3.9), `--state` |
 | `templates/c/skills/model-acsl-monitoring/references/scripts/tcb-check.py` | `KINDS` (T0) |
-| the skeleton under `templates/common/skills/cc7-sl/references/skeleton/` | a new directory `proposals/`, a copy of the toy (no depth format of record, so the format-1 and legacy form of `configuration-requirements.md` §3.3 (b) applies): one accepted `trust` proposal whose blocked row is `PROVEN`, and one pending `configuration` proposal, with its register row, that blocks one row. That row is `OPEN` and its verdict `RESIDUE(B)`, so the fixture's expected lint output holds `FAIL C-V5 catalogue T<n>: OPEN` (unfinished work, not an inconsistency). `toy`, `depth`, `depth2` and `rocq` are not edited, and their expected outputs do not change |
+| the skeleton under `templates/common/skills/cc7-sl/references/skeleton/` | a new directory `proposals/`, a copy of the toy (no depth format of record, so the format-1 and legacy form of `configuration-requirements.md` §3.3 (b) applies): one accepted `trust` proposal whose blocked row is `PROVEN` or `CONFORMS`, and one pending `configuration` proposal, with its register row, that blocks one row. That row is `OPEN` and its verdict `RESIDUE(B)`, so the fixture's expected lint output holds `FAIL C-V5 catalogue T<n>: OPEN` (unfinished work, not an inconsistency). `toy`, `depth`, `depth2` and `rocq` are not edited, and their expected outputs do not change |
 | `tests/test_templates.py`, or a new `tests/test_proposals.py` | the tests of §6 |
 | `.kb/cc-corpus.md` | a law: a row of a person-only kind of `tcb.tsv` exists only under a current `H10.<n>` a person decided; the loop never edits a decided row |
 
@@ -721,7 +722,8 @@ Level-1 tests, on the skeleton and on temporary copies (no host variable,
    those of the fixture's ledgers; a function named by two verdict rows is
    counted once; an empty `goals` cell gives `1 without a count`. Editing
    the sheet's `Blocks` to another list: `FAIL C-C17`. An accepted row
-   whose blocked rows are `PROVEN` and whose `Blocks` lists them: no C-C17
+   whose blocked rows are `PROVEN` or `CONFORMS` and whose `Blocks` lists
+   them: no C-C17
    line.
 7. A `// tcb: <id>` comment in an overlay patch whose `<id>` is the object
    of a pending proposal: `FAIL C-V12`. The same text under `probes/`: no

@@ -392,9 +392,8 @@ specifications instead of getting one each:
 
 ## 6. Where each decision stands (2026-12-28)
 
-Checked against `main` at the merge of #110. No implementation of this
-series is in an open pull request: `step3-decisions.md` and
-`build-dialect.md` are still to come, and `heavy-cap-and-ceiling-gate.md`
+Checked against `main` at the merge of #110. The implementation of
+`step3-decisions.md` is in an open pull request, not yet merged; `build-dialect.md` is still to come, and `heavy-cap-and-ceiling-gate.md`
 and `gate-phi-object-bindings.md` are not in this series. A pull request number is that of the implementation, not of the
 specification (the nine specifications and this note reached `main` in
 #102). Patch 0016 is cited by number only, as decided (revision history,
@@ -406,20 +405,21 @@ specification (the nine specifications and this note reached `main` in
 | 2 | `wp-allocation-freshness.md` | **on `main`** (#109): C-V13, the kind `allocator`, still reserved (`ALLOCATOR_RESERVED`), the `wp-json-sha256=` digest of the run record. The SDK tests that lift the reserve are still to come |
 | 2, 3 | `heavy-cap-and-ceiling-gate.md` | **to come**, not in this series of implementations: `config/heavy.conf`, `bin/framac-heavy-selfcheck.sh`, `BLOCKED`, C-V21 |
 | 3 | `wp-cbits-mask-partition.md` | **on `main`** (#108): the three partition axioms with their proofs over `Z`, the admission rule and its gate. Before the lemmas ship, every SDK build stops until a person adds a login to `SIGNERS` and signs the `PENDING-PERSON` cells, and the WP checks on 34.0 (the reproducer, the no-regression comparison) are still to be run |
-| 4 | `compiler-level-trust.md` | **on `main`** (#107): `-no-asm-contracts`, the kind `compiler`, C-V14, C-V15, patches 0017 and 0019. C-V12 test (f) is left to `step3-decisions.md`. The SDK tests still have to run on a rebuilt SDK image |
+| 4 | `compiler-level-trust.md` | **on `main`** (#107): `-no-asm-contracts`, the kind `compiler`, C-V14, C-V15, patches 0017 and 0019. C-V12 test (f) comes with `step3-decisions.md` (an open pull request). The SDK tests still have to run on a rebuilt SDK image |
 | 5 | `build-dialect.md` | **to come**: the dialect record, the flag table, wrap mode, patch 0018, C-V16, C-V17 |
 | 6 | `preprocessed-overlay.md` | **on `main`** (#103): `bin/cc-insert.sh`, the `frama-c-run:` record, `cc-run-options.txt`, C-V18 |
-| 7 | `gate-phi-object-bindings.md` | **to come**, not in this series of implementations: `bindings.tsv`, the kind `binding`, C-V20 |
+| 7 | `gate-phi-object-bindings.md` | **to come**, not in this series of implementations: `bindings.tsv`, C-V20. The word `binding` of `tcb.tsv` and its acceptance by C-V12 come with `step3-decisions.md` |
 | 8 | `configuration-requirements.md` | **on `main`** (#110): the register `configuration.tsv`, C-V19, C-C24, the kind `configuration` and the part of C-V12 that it needs |
-| all | `step3-decisions.md` | **to come**: the rows `H10.<n>`, the sheets under `PREFIX-acsl/decisions/`, `bin/cc-lint.sh --proposals`, the rest of C-V12, the kinds `toolchain` and `binding` |
+| all | `step3-decisions.md` | **implemented, not merged** (an open pull request): the rows `H10.<n>` and C-C17 for every class, the sheets under `PREFIX-acsl/decisions/`, `bin/cc-lint.sh --proposals`, the rest of C-V12 (test (a) for class `trust`, tests (b) to (f)), the kinds `toolchain` (reserved, `TOOLCHAIN_RESERVED`) and `binding`, `--delta` §3.9. Q1 to Q4, Q6 and Q7 stay open |
 
 Rule ids, as above: C-V13, C-V14, C-V15, C-V18, C-V19 and C-C24 are on
 `main`; C-V12 is in part on `main` (#109: the acceptance check of an
 `allocator` row, unused while the kind is reserved; #110: class
-`configuration`), the rest with `step3-decisions.md`; C-V16, C-V17, C-V20
-and C-V21 are to come. Of the five person-only kinds, `compiler`,
-`allocator` (still reserved) and `configuration` are on `main`,
-`toolchain` (reserved) and `binding` are to come.
+`configuration`), the rest implemented in an open pull request
+with `--proposals`; C-V16, C-V17, C-V20 and C-V21 are to come. Of the five
+person-only kinds, `compiler`, `allocator` (still reserved) and
+`configuration` are on `main`; `toolchain` (reserved) and `binding` are on
+that branch, `binding` without its finding rule C-V20.
 
 
 ## Revision history

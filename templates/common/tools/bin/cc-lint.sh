@@ -17,13 +17,15 @@
 #   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
 #                                                            the overlay ledgers      C-V0..C-V15, C-V18,
 #                                                                                     C-V19
-#     (C-V8 to C-V15, C-V18 and C-V19 read the campaign of an overlay named PREFIX-acsl only;
-#      C-V12 is only the parts the kinds allocator and configuration need)
+#     (C-V8 to C-V15, C-V18 and C-V19 read the campaign of an overlay named PREFIX-acsl only)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
 #   bin/cc-lint.sh --sources PREFIX                          the admissible sources of intent
-#   bin/cc-lint.sh --delta PREFIX                            new trust and regressions since HEAD
+#   bin/cc-lint.sh --delta PREFIX                            new trust, regressions and changed
+#                                                            decisions since HEAD
+#   bin/cc-lint.sh --proposals PREFIX [--statement H10.<n>]  what each proposal of step 3 blocks;
+#                                                            the Statement of a current one
 #   bin/cc-lint.sh --barrier-log ACTOR STAGE TRANSCRIPT PRODUCT [--format claude|opencode|copilot|calls]
 #                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]
 #                                                            the barrier log of one actor
@@ -83,10 +85,17 @@
 #         contract row of each is CONFORMS, or TOOL-LIMIT and named in its tcb cell
 #         (C-V10 and C-V11 with --model: WARN, FAIL with --callees;
 #         design/better-formal-model-for-cc-6.md §4)
-#   C-V12 (the kind allocator only; design/step3-decisions.md for the rest) a row of
-#         kind allocator fails while the kind is reserved (ALLOCATOR_RESERVED, until SDK
-#         test 18 of design/wp-allocation-freshness.md), and otherwise needs a current
-#         H10.<n> of PREFIX-cc7/DECISIONS.md whose sheet's Statement is the row's
+#   C-V12 a row of a person-only kind (compiler, allocator, toolchain, binding,
+#         configuration) needs a current H10.<n> of PREFIX-cc7/DECISIONS.md of its class
+#         whose sheet's Statement is the row's, and the reducibility of its kind; kinds
+#         allocator (ALLOCATOR_RESERVED, until SDK test 18 of
+#         design/wp-allocation-freshness.md) and toolchain (TOOLCHAIN_RESERVED) are
+#         reserved; in depth format 2 a configuration row only in the form I<k> (A<n>): …
+#         of an assumption of the intent; (b) the object of a proposal is of its class's
+#         kinds, (c) no loop-writable row holds a sheet's Statement, (d) no tcb: citation
+#         names the object of a proposal of which no row is current, (e) waits: H10.<n>
+#         in verdicts.tsv, (f) a citing annotation block is the sheet's acsl block
+#         (design/step3-decisions.md §3.2; read without --model and by --state too)
 #   C-V13 an allocation is trusted only through an allocator row, with --model: the row
 #         names a function outside the scope in the fixed statement; read in the
 #         verified print <log>.print.c of each banked run (a banked log with a record
@@ -98,9 +107,6 @@
 #         check, call, admit; cells read with C precedence; each check passed in the
 #         WP report <L>.wp.json of the log's last record, bound by wp-json-sha256 on its
 #         cc-out: line (design/wp-allocation-freshness.md §3.4)
-#   C-V12 (the part of kind configuration; design/step3-decisions.md §3.2) a row of kind
-#         configuration is accepted: a current H10.<n> of class configuration in depth format 1
-#         and legacy, the form I<k> (A<n>): … of an assumption of the intent in depth format 2
 #   C-V14 asm trust is as accepted: every run record of a banked row has
 #         -no-asm-contracts; a statement contract is directly before an asm
 #         statement, assigns only, and cites a row of kind compiler whose c
@@ -147,7 +153,7 @@ PY="${ROCQ_PYTHON_BIN:-python3}"
 # The directory of this script: C-C23 runs bin/found-issues-lint.sh beside it.
 CC_LINT_DIR=$(cd "$(dirname "$0")" && pwd)
 export CC_LINT_DIR
-[ $# -ge 1 ] || { echo "usage: bin/cc-lint.sh [--phase R|E] DIR | --outline FILE … | --barrier PREFIX … | --overlay DIR … | --rollup DIR | --state PREFIX | --sources PREFIX | --delta PREFIX | --barrier-log … | --audit PREFIX …" >&2; exit 2; }
+[ $# -ge 1 ] || { echo "usage: bin/cc-lint.sh [--phase R|E] DIR | --outline FILE … | --barrier PREFIX … | --overlay DIR … | --rollup DIR | --state PREFIX | --sources PREFIX | --delta PREFIX | --proposals PREFIX … | --barrier-log … | --audit PREFIX …" >&2; exit 2; }
 exec "$PY" - "$@" <<'PYLINT'
 import bisect, hashlib, html, json, os, re, subprocess, sys, unicodedata
 
@@ -1881,10 +1887,14 @@ def decisions(path):
     """{id: row dict} of the rows of DECISIONS.md, and the list of all rows."""
     if not os.path.isfile(path):
         return {}, []
+    return decisions_text(read(path))
+
+def decisions_text(text):
+    """decisions() of a text (--delta reads the file at HEAD)."""
     header, out, allrows = None, {}, []
     # Rows as a reader sees them: one inside an HTML comment or a fenced
     # code block is not a decision.
-    for cells in md_rows(md_visible(read(path))):
+    for cells in md_rows(md_visible(text)):
         if header is None and cells and cells[0] == "ID":
             header = cells
             continue
@@ -1970,6 +1980,14 @@ def decision_state(c, cc7=None, arch_human=None):
     for hid, r, p_, k_, hexd in h9_rows(c):
         if (p_, k_) in dif and h9_word(r, hexd, dif[(p_, k_)]) == "stale":
             stale.append(hid)
+    # H10.<n> (design/step3-decisions.md §3.1): stale when the digest of its
+    # sheet's Statement is not the cell's, or the sheet is missing; a stale
+    # accepted row accepts nothing. It has no cap.
+    if any(re.fullmatch(r"H10\.[1-9][0-9]*", k) for k in rows):
+        ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+        for h in h10_rows(c, ovd if os.path.isdir(ovd) else None):
+            if h["stale"] and not h["repeated"]:
+                stale.append(h["id"])
     if toe.get("cleanroom") != "ATTESTED":
         caps["R-CLEANROOM"] = CAP_COMPONENTS["R-CLEANROOM"]
     # R-SANDBOX: a model of record whose author or auditor ran without the
@@ -3260,6 +3278,10 @@ def lint_eval(cc7, phase_override=None):
     # format 2), and an L# row on a gap that names an undecided H10.<n>.
     for msg in cc17_h10(c, dall, P):
         rep.fail("C-C17", msg)
+    # C-C17 for every class (design/step3-decisions.md §3.1, §3.3).
+    ovd_ = c.overlay_dir() or f"{c.prefix}-acsl"
+    for msg in cc17_h10_more(c, h10_rows(c, ovd_ if os.path.isdir(ovd_) else None)):
+        rep.fail("C-C17", msg)
     ov_ = c.overlay_dir()
     if dif and ov_ and os.path.isfile(os.path.join(ov_, "catalogue.tsv")):
         # A VIOLATION on the property or the contract of a differs row is
@@ -3336,7 +3358,11 @@ def lint_eval(cc7, phase_override=None):
         for msg in decisions_form(read(P("DECISIONS.md")))[0]:
             rep.fail("C-C17", f"DECISIONS.md: {msg}")
     for s in stale:
-        rep.warn("C-C17", f"DECISIONS.md: {s} is DECIDED and stale; its cap applies again")
+        if s.startswith("H10."):
+            rep.warn("C-C17", f"DECISIONS.md: {s} is DECIDED and stale (the digest of its sheet's Statement is not "
+                              "its cell's, or the sheet is missing): it accepts nothing")
+        else:
+            rep.warn("C-C17", f"DECISIONS.md: {s} is DECIDED and stale; its cap applies again")
     _, brows, _ = barrier_rows(c.barrier) if toe.get("barrier") else (None, [], [])
     if brows and approved_by(current_rows(brows, "architecture", digest(c.architecture)), "human"):
         h2 = drows.get("H2")
@@ -4192,7 +4218,7 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
             rep.fail("C-V1", f"tcb: {i} is not unique")
         tids.add(i)
         if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator",
-                             "configuration"):
+                             "toolchain", "binding", "configuration"):
             rep.fail("C-V1", f"tcb {i}: kind {r['kind']!r}")
         if r["reducibility"] not in ("LOOP-DISCHARGEABLE", "HARD", "IRREDUCIBLE"):
             rep.fail("C-V1", f"tcb {i}: reducibility {r['reducibility']!r}")
@@ -4392,8 +4418,15 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
                 rep.info("C-V13", msg)
     # C-V12, the part the kind allocator needs (its reserve): read with or
     # without --model, under --state too.
-    for msg in cv12_allocator(d, tcb):
+    # C-V12, the rest of the rule (design/step3-decisions.md §3.2): test (a)
+    # for the kinds of class trust (the reserves of allocator and toolchain
+    # included), (b) and (c) for the sheets of class trust, (d) to (f); read
+    # with or without --model, under --state too.
+    f12, w12 = cv12_rest(d, model, tcb, cat, ver)
+    for msg in f12:
         rep.fail("C-V12", msg)
+    for msg in w12:
+        rep.warn("C-V12", msg)
     for msg in f19:
         rep.fail("C-V19", msg)
     for msg in w19:
@@ -5646,75 +5679,194 @@ def cv_ghost_plain(body):
     return True
 
 def cv_patch_files(pdir, sdir):
-    """{path relative to source_dir: text}: each file the patches under
-    `pdir` name, the pristine file with their hunks applied in turn; where
-    a hunk does not apply, or the pristine file is not there, the text the
-    hunks of that file leave, one after the other."""
-    out, bad = {}, set()
+    """([(patch, rel, text)], [problems], {rel: joined text}): each file each
+    patch under `pdir` names, as `patch` leaves it. Each patch is applied alone to a scratch
+    copy of the pristine files of source_dir it names, as
+    bin/cc-baseline-verify.sh applies it (`patch -f -p<0|1>`), with no fuzz
+    (-F0) and no backup file, and the files are read from the copy: the
+    linter does not emulate `patch`. Fail closed: a patch that does not
+    apply, or that `patch` places at another line than its own (an offset),
+    a target that is absolute or holds `..`, an old name that is not the new
+    one, a pristine file that is not there, and a file the patch writes
+    that it does not name give a problem naming the patch and the file, and
+    no text of that patch is read. The third value is the text of each
+    file in the view the build compiles (cv_view): the text of its rows
+    (C-V10, C-V11, C-V12 (f), C-V13 to C-V15)."""
+    import shutil
+    import tempfile
+    out, probs = [], []
     paths = sorted((os.path.join(r_, n) for r_, _, fs in os.walk(pdir) for n in fs),
                    key=lambda s: s.encode("utf-8", "surrogateescape"))
     for p in paths:
         if os.path.islink(p) or not os.path.isfile(p):
             continue
+        prel = os.path.relpath(p, os.path.dirname(pdir))
         lines = read(p).split("\n")
-        targets = [l[4:].split("\t")[0].strip() for l in lines if l.startswith("+++ ")]
-        strip = bool(targets) and all(t.startswith("b/") or t == "/dev/null" for t in targets)
-        files, cur, hunk = [], None, None
-        for n, l in enumerate(lines):
-            if l.startswith("+++ "):
-                t = l[4:].split("\t")[0].strip()
-                t = t[2:] if strip and t.startswith("b/") else t
-                cur = None if t == "/dev/null" or os.path.isabs(t) or ".." in t.split("/") else [t, []]
-                if cur:
-                    files.append(cur)
-                hunk = None
+        news = [l[4:].split("\t")[0].strip() for l in lines if l.startswith("+++ ")]
+        olds = [l[4:].split("\t")[0].strip() for k, l in enumerate(lines)
+                if l.startswith("--- ") and k + 1 < len(lines) and lines[k + 1].startswith("+++ ")]
+        if not news:
+            probs.append(f"{prel}: names no file (+++ line): it is not read")
+            continue
+        strip = all(t.startswith("b/") or t == "/dev/null" for t in news)
+        def name(t):
+            return t[2:] if strip and t.startswith(("a/", "b/")) else t
+        bad, rels, created = [], [], set()
+        for k, t in enumerate(news):
+            o = olds[k] if k < len(olds) else None
+            for x in (t, o):
+                if x and x != "/dev/null" and (os.path.isabs(name(x)) or ".." in name(x).split("/")):
+                    bad.append(f"{prel}: the target {x} is absolute or holds '..'")
+            if t == "/dev/null":
+                bad.append(f"{prel}: a file removed ({o}): an overlay patch adds annotations only")
                 continue
-            m = re.match(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@", l)
-            if m and cur is not None:
-                hunk = [int(m.group(1)), [], []]
-                cur[1].append(hunk)
-                continue
-            if hunk is None or l.startswith("--- ") and n + 1 < len(lines) and lines[n + 1].startswith("+++ "):
-                hunk = None
-                continue
-            if l.startswith(" ") or l == "":
-                hunk[1].append(l[1:])
-                hunk[2].append(l[1:])
-            elif l.startswith("-"):
-                hunk[1].append(l[1:])
-            elif l.startswith("+"):
-                hunk[2].append(l[1:])
-        for rel, hunks in files:
-            rel = os.path.normpath(rel)
-            if rel in out:
-                base = out[rel].split("\n")
-            else:
+            rel = os.path.normpath(name(t))
+            if o is not None and o != "/dev/null" and os.path.normpath(name(o)) != rel:
+                bad.append(f"{prel}: {rel}: the old name {o} is not the new one")
+            if o == "/dev/null":
+                created.add(rel)
+            if rel not in rels:
+                rels.append(rel)
+        if bad:
+            probs += [x + ": the files the patch leaves are not read" for x in bad]
+            continue
+        with tempfile.TemporaryDirectory(prefix="cc-lint-patch.") as tmp:
+            for rel in rels:
                 src = os.path.join(sdir, rel) if sdir else None
-                base = read(src).split("\n") if src and os.path.isfile(src) else None
-            if base is None or rel in bad:
-                bad.add(rel)
-                text = out.get(rel, "")
-                out[rel] = "\n".join([text] + ["\n".join(h[2]) for h in hunks]).lstrip("\n")
+                if rel in created:
+                    continue
+                if not src or not os.path.isfile(src) or os.path.islink(src):
+                    bad.append(f"{prel}: {rel}: " + (f"no pristine file {src}" if src else
+                                                     "toe.json names no source_dir to read the pristine file in"))
+                    continue
+                dst = os.path.join(tmp, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(src, dst)
+            if bad:
+                probs += [x + ": the file the patch leaves cannot be computed" for x in bad]
                 continue
-            res, off, ok = list(base), 0, True
-            for start, old, new in hunks:
-                # A trailing empty context line is the end of the patch file.
-                while old and new and old[-1] == "" and new[-1] == "":
-                    old, new = old[:-1], new[:-1]
-                at = max(start - 1 + off, 0) if old else min(max(start + off, 0), len(res))
-                if res[at:at + len(old)] != old:
-                    at = next((k for k in range(len(res) - len(old) + 1) if res[k:k + len(old)] == old), None)
-                if at is None:
-                    ok = False
-                    break
-                res[at:at + len(old)] = new
-                off += len(new) - len(old)
-            if ok:
-                out[rel] = "\n".join(res)
-            else:
-                bad.add(rel)
-                out[rel] = "\n".join(["\n".join(h[2]) for h in hunks])
-    return out
+            before = {os.path.relpath(os.path.join(r_, n), tmp) for r_, _, fs in os.walk(tmp) for n in fs}
+            try:
+                r = subprocess.run(["patch", "-f", "-F0", "--no-backup-if-mismatch", "-r", "-",
+                                    f"-p{1 if strip else 0}", "-d", tmp, "-i", os.path.abspath(p)],
+                                   capture_output=True, text=True, timeout=60)
+                said = (r.stdout + r.stderr).strip()
+                rc = r.returncode
+            except (OSError, subprocess.SubprocessError) as e:
+                said, rc = f"patch cannot be run: {e}", -1
+            if rc != 0:
+                first = said.splitlines()[-1] if said else f"exit {rc}"
+                probs.append(f"{prel}: does not apply to the pristine files with no fuzz ({first[:120]}): the file "
+                             "it leaves cannot be computed; write the patch against the pristine file")
+                continue
+            moved = [l for l in said.splitlines() if re.search(r"\b(offset|fuzz)\b", l)]
+            if moved:
+                probs.append(f"{prel}: `patch` places a hunk at another line than its own ({moved[0].strip()[:120]}): "
+                             "the file it leaves is not the one the patch states; write the patch against the "
+                             "pristine file")
+                continue
+            after = {os.path.relpath(os.path.join(r_, n), tmp) for r_, _, fs in os.walk(tmp) for n in fs}
+            extra = sorted(after - before - set(rels))
+            if extra:
+                probs.append(f"{prel}: writes {extra[0]}, a file it does not name: it is not read")
+                continue
+            for rel in rels:
+                got = os.path.join(tmp, rel)
+                if not os.path.isfile(got) or os.path.islink(got):
+                    probs.append(f"{prel}: {rel}: the patch leaves no file: it is not read")
+                    continue
+                out.append((prel, rel, read(got)))
+    joined = cv_view(pdir, sdir, paths, out, probs)
+    return out, probs, joined
+
+
+def cv_view(pdir, sdir, paths, texts, probs):
+    """{rel: text} of the files the patches name, read from the view the
+    build compiles (patch_view: every patch in turn on one copy of the
+    pristine files, the command of bin/cc-insert.sh). Fail closed: a patch
+    that does not apply in turn, or a view whose files are not the ones the
+    patches name, is a problem naming the patch, and no file of the view is
+    read ({})."""
+    import shutil
+    import tempfile
+    names = {}
+    for p in paths:
+        if os.path.islink(p) or not os.path.isfile(p):
+            continue
+        # The files its headers name, old and new (a removed file too), at
+        # the -p level pv_apply gives the patch.
+        text = read(p)
+        news = re.findall(r"(?m)^\+\+\+ (\S+)", text)
+        strip = bool(news) and all(t.startswith("b/") or t == "/dev/null" for t in news)
+        for t in news + re.findall(r"(?m)^--- (\S+)", text):
+            if t != "/dev/null":
+                names.setdefault(os.path.normpath(t.split("/", 1)[1] if strip and "/" in t else t), p)
+    if not names:
+        return {}
+    if any(os.path.isabs(x) or ".." in x.split("/") for x in names):
+        return {}   # refused per patch already (cv_patch_files)
+    with tempfile.TemporaryDirectory(prefix="cc-lint-view.") as tmp:
+        view = os.path.join(tmp, "view")
+        os.mkdir(view)
+        for rel in names:
+            src = os.path.join(sdir, rel) if sdir else None
+            if src and os.path.isfile(src) and not os.path.islink(src):
+                os.makedirs(os.path.dirname(os.path.join(view, rel)), exist_ok=True)
+                shutil.copyfile(src, os.path.join(view, rel))
+        for p in pv_patches(pdir):
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            try:
+                rc, said = pv_apply(view, os.path.abspath(p))
+            except (OSError, subprocess.SubprocessError) as e:
+                rc, said = -1, f"patch cannot be run: {e}"
+            if rc != 0:
+                probs.append(f"{os.path.relpath(p, os.path.dirname(pdir))}: does not apply to the view (every patch "
+                             "in turn, as bin/cc-insert.sh applies them; "
+                             f"{(said.splitlines() or ['exit ' + str(rc)])[-1][:120]}): the files the build compiles "
+                             "cannot be computed")
+                return {}
+        got = {os.path.normpath(os.path.relpath(os.path.join(r_, n), view)) for r_, _, fs in os.walk(view) for n in fs}
+        if got != set(names):
+            extra = sorted(got ^ set(names))
+            # The last patch, in order, whose file headers name the file.
+            who = [q for q in pv_patches(pdir) if os.path.isfile(q) and re.search(
+                r"(?m)^(?:---|\+\+\+) (?:[ab]/)?" + re.escape(extra[0]) + r"(?:\s|$)", read(q))]
+            blame = who[-1] if who else paths[0]
+            probs.append(f"{os.path.relpath(blame, os.path.dirname(pdir))}: the view holds "
+                         f"{'no file ' if extra[0] in names else 'the file '}{extra[0]}"
+                         f"{'' if extra[0] in names else ', which no patch names'}: the files the build compiles "
+                         "are not the ones the patches name")
+            return {}
+        return {rel: read(os.path.join(view, rel)) for rel in sorted(names)}
+
+
+# --- patch_view: the same text in bin/cc-lint.sh and bin/cc-insert.sh
+# (tests/test_depth.py test_patch_view_one_text compares the two copies).
+# The view the build compiles: every patch of <overlay>/patches/ applied in
+# turn to one copy of the files, in the byte order of its path, with the
+# command bin/cc-insert.sh runs (default fuzz, offsets allowed). bin/cc-lint.sh
+# reads the files of that view (C-V10, C-V11, C-V12 (f), C-V13 to C-V15).
+def pv_patches(pdir):
+    """The paths of the patches under pdir, in the order they are applied."""
+    out = []
+    if os.path.isdir(pdir):
+        for r, _, fs in os.walk(pdir):
+            out += [os.path.join(r, n) for n in fs]
+    return sorted(out, key=lambda s: s.encode("utf-8", "surrogateescape"))
+
+
+def pv_apply(view, p):
+    """(exit status, output) of the patch p applied to the view as the build
+    applies it (p an absolute path: patch changes to the view first)."""
+    with open(p, encoding="utf-8", errors="replace") as f:
+        targets = re.findall(r"(?m)^\+\+\+ (\S+)", f.read())
+    strip = 1 if targets and all(t.startswith("b/") or t == "/dev/null" for t in targets) else 0
+    r = subprocess.run(["patch", "-s", "-f", "--no-backup-if-mismatch", f"-p{strip}", "-d", view, "-i", p],
+                       capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr).strip()
+# --- end of patch_view
+
 
 def cv_pristine(sdir, fnames, skip):
     """The pristine `.c` and `.h` files of source_dir: ({rel: text} of those
@@ -5837,7 +5989,9 @@ class Callees:
         outputs = self.outputs = self.run_outputs()
         for root, dirs, fs in os.walk(self.d):
             if root == self.d:
-                dirs[:] = [x for x in dirs if x != "patches"]
+                # probes/ and decisions/ hold no overlay text: a probe's copy
+                # of a file is read by no rule (design/step3-decisions.md §3.5).
+                dirs[:] = [x for x in dirs if x not in ("patches", "probes", "decisions")]
             dirs[:] = sorted(x for x in dirs if not x.startswith(".") and not os.path.islink(os.path.join(root, x)))
             for n in sorted(fs):
                 p = os.path.join(root, n)
@@ -5850,7 +6004,15 @@ class Callees:
                     files[rel] = CvFile(rel, read(p), "overlay")
         pdir = os.path.join(self.d, "patches")
         if os.path.isdir(pdir):
-            for rel, text in cv_patch_files(pdir, self.sdir).items():
+            _, probs, joined = cv_patch_files(pdir, self.sdir)
+            # What a patch leaves that cannot be computed fails (C-V10 reads
+            # no other text in its place).
+            self.c10 += probs
+            # Each patch is checked alone on the pristine files (exact, as
+            # bin/cc-baseline-verify.sh applies it); the text of a file is
+            # the one of the view the build compiles (cv_view: every patch
+            # in turn, as bin/cc-insert.sh applies them).
+            for rel, text in joined.items():
                 if rel not in files:
                     files[rel] = CvFile(rel, text, "patch")
         self.files = files
@@ -8552,10 +8714,10 @@ class AllocTrust:
 
 
 # --------------------------------------------------------------------------
-# C-V12, only the part the kind `allocator` needs (design/wp-allocation-freshness.md
-# Q7; design/step3-decisions.md §3.2, test (a) for this kind, and test 20).
-# The rest of C-V12 (the other person-only kinds, tests (b) to (f), C-C17,
-# --proposals) is step3-decisions.md's and not implemented here.
+# C-V12, test (a) for the kinds of class trust (design/step3-decisions.md
+# §3.2; design/wp-allocation-freshness.md Q7 for the reserve of allocator,
+# step3-decisions.md Q8 for that of toolchain). The rest of C-V12 is
+# cv12_rest and conf_c12, below.
 #
 # The kind is reserved until SDK test 18 of wp-allocation-freshness.md (the
 # reproducer of its §3.1, the four answers pinned) is in the SDK: until then
@@ -8566,112 +8728,94 @@ class AllocTrust:
 # property spelling SDK test 15 pins for Frama-C 34.0, and the level-1
 # fixture's report to it: today's spelling is the one measured on 32.1.
 ALLOCATOR_RESERVED = True
-H10_SHEET_HEAD = re.compile(r"# H10\.([1-9][0-9]*) \u2014 step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*)"
-                            r"( \u2014 .+)?")
-H10_SECTIONS = ("## Statement", "## Blocks", "## Why step 3 cannot close it", "## Evidence", "## Choices",
-                "## What would remove the need", "## Recommendation (advisory)")
 
 
-def h10_statement(text):
-    """The `Statement` of a sheet (step3-decisions.md §3.3): the lines after
-    `## Statement` up to the next heading of the seven, raw, a `## ` line in
-    a fenced block not counted; None when the sheet is not of the form."""
-    lines, fence, out, cur = text.split("\n"), None, {}, None
-    for l in lines[1:]:
-        m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
-        if fence is None and l in H10_SECTIONS:
-            if l in out:
-                return None
-            cur = l
-            out[cur] = []
-            continue
-        if fence is None and m:
-            fence = m.group(1)[0] * len(m.group(1))
-        elif fence is not None and l.strip().startswith(fence) and set(l.strip()) <= {fence[0]}:
-            fence = None
-        if cur is not None:
-            out[cur].append(l)
-    if list(out) != list(H10_SECTIONS) or any(not "".join(v).strip() for v in out.values()):
-        return None
-    return "\n".join(out["## Statement"])
-
-
-def cv12_allocator(d, tcb):
-    """The FAIL lines of C-V12 for the rows of kind allocator of the overlay `d`."""
-    rows = [r for r in tcb if r["kind"] == "allocator"]
+def cv12_trust(d, tcb):
+    """The FAIL lines of C-V12 test (a) for the rows of the kinds of class
+    trust (compiler, allocator, toolchain, binding) of the overlay `d`."""
+    rows = [r for r in tcb if r["kind"] in ("compiler", "allocator", "toolchain", "binding")]
     if not rows:
         return []
     out = []
     if ALLOCATOR_RESERVED:
-        return [f"tcb {r['id']}: kind allocator is reserved until SDK test 18 of "
+        out += [f"tcb {r['id']}: kind allocator is reserved until SDK test 18 of "
                 "design/wp-allocation-freshness.md (the reproducer of its §3.1) is in the SDK: no row of this kind "
-                "is accepted, whatever DECISIONS.md says" for r in rows]
+                "is accepted, whatever DECISIONS.md says" for r in rows if r["kind"] == "allocator"]
+        rows = [r for r in rows if r["kind"] != "allocator"]
+    if TOOLCHAIN_RESERVED:
+        out += [f"tcb {r['id']}: kind toolchain is reserved in version 1 (design/step3-decisions.md Q8, decided): "
+                "no row of this kind is accepted, whatever DECISIONS.md says" for r in rows if r["kind"] == "toolchain"]
+        rows = [r for r in rows if r["kind"] != "toolchain"]
     dpath = f"{d[:-5]}-cc7/DECISIONS.md" if d.endswith("-acsl") else None
-    _, allrows = decisions(dpath) if dpath and os.path.isfile(dpath) else ({}, None)
+    # The one reader of the rows and the sheets (h10_rows): a row is
+    # accepted only by a current H10.<n>, the reasons below said for each
+    # row of DECISIONS.md that names it.
+    h10 = h10_rows(Campaign(d[:-5]), d) if dpath and os.path.isfile(dpath) else None
     for r in rows:
         i = r["id"]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", i):
             out.append(f"tcb {i}: the id is not one a proposal can name")
             continue
-        if r["reducibility"] != "HARD":
-            out.append(f"tcb {i}: an allocator row is HARD, not {r['reducibility']}")
-        if allrows is None:
+        allowed = PO_REDUCIBILITY[r["kind"]]
+        if r["reducibility"] not in allowed:
+            out.append(f"tcb {i}: {'an' if r['kind'][0] in 'aeiou' else 'a'} {r['kind']} row is "
+                       f"{' or '.join(allowed)}, not {r['reducibility']}")
+        if h10 is None:
             out.append(f"tcb {i}: no decision file accepts it ("
                        + ("the overlay is not named PREFIX-acsl" if dpath is None else f"{dpath} is missing") + ")")
             continue
-        why, ok = [], False
-        for h in allrows:
-            m = re.fullmatch(r"H10\.([1-9][0-9]*)", h.get("ID", ""))
-            dm = re.fullmatch(r"step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*) \[([0-9a-f]{12})\]",
-                              h.get("Decision", ""))
-            if not m or not dm or dm.group(2) != i:
+        why, ok, said = [], False, set()
+        for h in h10:
+            if h["obj"] != i:
                 continue
-            n = m.group(1)
-            twice = sum(1 for x in allrows if x.get("ID", "") == f"H10.{n}")
-            if twice > 1:
-                # decisions() keeps the first row of an id for every other
-                # reader: a second row of the id is never the decision.
-                why.append(f"H10.{n} occurs {twice} times in {dpath}: one row per id")
+            n, sp = h["n"], h["sheet"]
+            if h["repeated"]:
+                if h["id"] not in said:
+                    said.add(h["id"])
+                    why.append(f"{h['id']} occurs {sum(1 for x in h10 if x['id'] == h['id'])} times in {dpath}: "
+                               "one row per id")
                 continue
-            if dm.group(1) != "trust":
-                why.append(f"H10.{n} is of class {dm.group(1)}, not trust")
+            if h["cls"] != "trust":
+                why.append(f"H10.{n} is of class {h['cls']}, not trust")
                 continue
-            if h.get("Status") != "DECIDED" or (h.get("Outcome", "").split() or [""])[0] != "accepted":
+            if h["status"] != "DECIDED" or not re.match(r"accepted(?![\w-])", h["outcome"]):
                 why.append(f"H10.{n} is not DECIDED accepted")
                 continue
-            if h.get("By", "").casefold() in NOT_A_PERSON or not DATE.match(h.get("Date", "")):
+            if not h["person"]:
                 why.append(f"H10.{n} has no person in By or no date")
                 continue
-            sp = os.path.join(d, "decisions", f"H10.{n}.md")
-            if not os.path.isfile(sp) or os.path.islink(sp):
+            info = h["info"]
+            if info is None:
                 why.append(f"H10.{n}: the sheet {sp} is missing")
                 continue
-            text = read(sp)
-            head = H10_SHEET_HEAD.fullmatch(text.split("\n", 1)[0])
-            if not head or head.group(1) != n or head.group(2) != "trust" or head.group(3) != i:
-                why.append(f"H10.{n}: the first line of {sp} is not `# H10.{n} \u2014 step-3 trust {i} \u2014 …`")
+            if info["form"]:
+                for x in info["form"]:
+                    if x.startswith("the first line"):
+                        why.append(f"H10.{n}: the first line of {sp} is not `# H10.{n} \u2014 step-3 trust {i} "
+                                   "\u2014 …`")
+                    elif x.startswith("not the seven"):
+                        why.append(f"H10.{n}: {sp} does not have the seven sections of a sheet, in order, each "
+                                   "not empty")
+                    elif x.startswith("an HTML"):
+                        why.append(f"H10.{n}: {sp} holds an HTML comment or tag")
+                    else:
+                        why.append(f"H10.{n}: {sp}: {x}")
                 continue
-            if "<!--" in text or re.search(r"<[A-Za-z/!?]", text):
-                why.append(f"H10.{n}: {sp} holds an HTML comment or tag")
+            if h["stale"]:
+                why.append(f"H10.{n} is stale (the digest of the sheet's Statement is not {h['hex']})")
                 continue
-            st = h10_statement(text)
-            if st is None:
-                why.append(f"H10.{n}: {sp} does not have the seven sections of a sheet, in order, each not empty")
-                continue
-            norm = " ".join(st.split())
-            if hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12] != dm.group(3):
-                why.append(f"H10.{n} is stale (the digest of the sheet's Statement is not {dm.group(3)})")
-                continue
-            if norm != " ".join(r["statement"].split()):
+            if info["norm"] != conf_norm(r["statement"]):
                 why.append(f"H10.{n}: the sheet's Statement is not the row's statement")
                 continue
-            ok = True
+            ok = h["current"]
+            if not ok:
+                why.append(f"H10.{n} is not current")
         if not ok:
-            out.append(f"tcb {i}: a row of the person-only kind allocator needs a current H10.<n> of class trust "
+            out.append(f"tcb {i}: a row of the person-only kind {r['kind']} needs a current H10.<n> of class trust "
                        f"whose sheet's Statement is the row's statement"
                        + (f" ({'; '.join(why)})" if why else f" (no H10.<n> of {dpath} names {i})"))
     return out
-# --- end of C-V12 (allocator)
+# --- end of C-V12 (class trust)
 # --- configuration requirements (design/configuration-requirements.md;
 # overlay-ledgers.md, *Configuration requirements (C-V19)*). One block:
 # the register PREFIX-acsl/configuration.tsv, rule C-V19, the part of rule
@@ -8679,8 +8823,8 @@ def cv12_allocator(d, tcb):
 # needs (test (a) for that kind, with the exception of depth format 2;
 # tests (b) and (c) for the sheets of class `configuration`), the H10.<n>
 # rows and their sheets as these rules and C-C17 read them, and C-C24. The
-# rest of C-V12 (the kinds of class `trust`, tests (d) to (f)), --proposals,
-# --delta and --state of design/step3-decisions.md are not here.
+# rest of C-V12, --proposals, --delta and --state of
+# design/step3-decisions.md are the block after this one.
 
 CONF_HEADER = ["object", "time", "set_by", "default", "where", "evaluated"]
 CONF_OBJECT = re.compile(r"(?P<id>[A-Za-z_]\w*)|struct (?P<tag>[A-Za-z_]\w*)\.(?P<member>[A-Za-z_]\w*)"
@@ -8758,6 +8902,8 @@ def h10_rows(c, overlay):
     (None when the Decision cell is not of the form), status, outcome, sheet
     (its path), statement (the sheet's, or None), current."""
     _, allrows = decisions(f"{c.cc7}/DECISIONS.md")
+    fmt = depth_format(c.prefix)[0]
+    fmt2 = isinstance(fmt, int) and fmt >= 2
     out = []
     for r in allrows:
         hid = r["_cells"][0]
@@ -8770,8 +8916,18 @@ def h10_rows(c, overlay):
         h = {"id": hid, "n": m.group(1), "row": r, "cls": dm and dm.group(1), "obj": dm and dm.group(2),
              "hex": dm and dm.group(3), "status": r.get("Status", ""), "outcome": r.get("Outcome", ""),
              "sheet": sheet, "statement": st}
+        h["info"] = sheet_info(sheet, m.group(1), dm and dm.group(1), dm and dm.group(2)) if overlay else None
+        h["person"] = r.get("By", "").casefold() not in NOT_A_PERSON and bool(DATE.match(r.get("Date", "")))
+        h["rejected"] = h["status"] == "DECIDED" and bool(re.match(r"rejected(?![\w-])", h["outcome"]))
+        h["stale"] = bool(dm and h["status"] == "DECIDED" and (st is None or conf_digest(st) != h["hex"]))
+        # Current (step3-decisions.md §2, read with rigor): DECIDED by a
+        # person with a date, accepted, the sheet in its form and its digest
+        # the cell's; never class configuration in depth format 2, where
+        # `accepted` does not exist (configuration-requirements.md Q7).
         h["current"] = bool(dm and h["status"] == "DECIDED" and re.match(r"accepted(?![\w-])", h["outcome"])
-                            and st is not None and conf_digest(st) == h["hex"])
+                            and st is not None and conf_digest(st) == h["hex"] and h["person"]
+                            and h["info"] is not None and not h["info"]["form"]
+                            and not (h["cls"] == "configuration" and fmt2))
         out.append(h)
     count = {}
     for h in out:
@@ -8994,9 +9150,12 @@ def conf_c12(d, model, tcb, cat):
             if any(h["repeated"] for h in mine):
                 bad.append(f"{mine[0]['id']} is on more than one row of DECISIONS.md: no row of it accepts")
             elif not cur:
-                why = ", ".join(f"{h['id']} " + ("stale" if h["status"] == "DECIDED" and h["outcome"].startswith(
-                    "accepted") else (h["status"] or "-") + (" " + h["outcome"].split(" ")[0]
-                                                             if h["status"] == "DECIDED" else ""))
+                why = ", ".join(f"{h['id']} " + (
+                    ("stale" if h["stale"] else "out of its form (C-C17 names why)" if h["info"] is None or
+                     h["info"]["form"] else "not decided by a person with a date" if not h["person"] else
+                     "not current")
+                    if h["status"] == "DECIDED" and h["outcome"].startswith("accepted")
+                    else (h["status"] or "-") + (" " + h["outcome"].split(" ")[0] if h["status"] == "DECIDED" else ""))
                                 for h in mine) or "none"
                 bad.append(f"no current H10.<n> of class configuration accepts it ({why})")
             elif not any(conf_norm(h["statement"]) == st for h in cur):
@@ -10724,17 +10883,8 @@ def cc17_h10(c, dall, P):
         if not os.path.isfile(h["sheet"]) or os.path.islink(h["sheet"]):
             out.append(f"DECISIONS.md: {hid} has no sheet {h['sheet']}")
             continue
-        first, secs, probs = sheet_read(h["sheet"])
-        out += [f"{x}" for x in probs]
-        m = SHEET_FIRST.match(first or "")
-        if not m or (m.group(1), m.group(2), m.group(3)) != (h["n"], h["cls"], h["obj"]):
-            out.append(f"{h['sheet']}: the first line is not '# {hid} \u2014 step-3 {h['cls']} {h['obj']} "
-                       "\u2014 <one line>'")
-        names = [x for x in SHEET_HEADINGS if x in secs]
-        if names != list(SHEET_HEADINGS) or any(not "".join(secs[x]).strip() for x in names):
-            out.append(f"{h['sheet']}: not the seven sections, each once, in order, each not empty")
-        if re.search(r"<!--|<[A-Za-z/][^>]*>", read(h["sheet"])):
-            out.append(f"{h['sheet']}: an HTML comment or tag")
+        # The form of the sheet (its first line, the seven sections, one
+        # HTML rule for every class): sheet_info, printed by cc17_h10_more.
         if st == "PENDING" and (h["statement"] is None or conf_digest(h["statement"]) != h["hex"]):
             out.append(f"DECISIONS.md: {hid} PENDING with the digest {h['hex']}, not that of the Statement of "
                        f"its sheet ({conf_digest(h['statement'] or '')})")
@@ -10751,6 +10901,658 @@ def cc17_h10(c, dall, P):
                                f"{status.get(hid) or 'no row'}: no ruling while the proposal is not decided")
     return out
 # --- end of configuration requirements
+
+
+# --------------------------------------------------------------------------
+# The proposals of step 3 (design/step3-decisions.md): the reading of a
+# sheet, what a proposal blocks (§3.4), rule C-V12 in general (§3.2: the
+# kinds of class trust, tests (b) to (f); the part of kind configuration is
+# conf_c12 above, the reserve of kind allocator is ALLOCATOR_RESERVED),
+# C-C17 for every H10.<n> row (§3.1, §3.3), --proposals and the lines of
+# --state (§3.4), and what --delta reads of them (§3.9).
+
+TRUST_KINDS = ("compiler", "allocator", "toolchain", "binding")
+# The reducibility each person-only kind may take (§3.2, the table).
+PO_REDUCIBILITY = {"compiler": ("HARD", "IRREDUCIBLE"), "allocator": ("HARD",), "toolchain": ("HARD",),
+                   "binding": ("HARD",), "configuration": ("IRREDUCIBLE",)}
+# Kind toolchain is reserved in version 1 (Q8, decided): no row of it is
+# accepted, whatever its H10.<n> says. A change of this constant is a change
+# of the specification (a finding rule and an entry of cc-run-options.txt).
+TOOLCHAIN_RESERVED = True
+# The end of the notes cell of a verdict row that waits for proposals.
+H10_WAITS = re.compile(r"(?:^|(?<=\s))waits:((?: H10\.[1-9][0-9]*)+)$")
+H10_HTML = re.compile(r"<!--|<[A-Za-z/!?]")
+
+
+def sheet_info(path, n=None, cls=None, obj=None):
+    """The reading of a sheet (§3.3): {form: [what is wrong with its form],
+    statement (raw, or None), norm, digest, blocks ([ids] of `Blocks`),
+    blocks_bad ([lines that are no catalogue id]), resembles ({H10.<m>} of
+    the `Resembles:` lines of `Why step 3 cannot close it`), acsl ([the
+    normalised acsl blocks of the Statement]; None for one left open),
+    nothing (`What would remove the need` starts with `nothing:`), evidence
+    ([paths]), cls, obj, n (of its first line)}; None when no file."""
+    if os.path.islink(path) or not os.path.isfile(path):
+        return None
+    first, secs, probs = sheet_read(path)
+    info = {"form": list(probs), "cls": None, "obj": None, "n": None}
+    m = SHEET_FIRST.match(first or "")
+    if m:
+        info["n"], info["cls"], info["obj"] = m.group(1), m.group(2), m.group(3)
+    if not m or (n is not None and (m.group(1), m.group(2), m.group(3)) != (n, cls, obj)):
+        info["form"].append(f"the first line is not '# H10.{n or '<n>'} \u2014 step-3 {cls or '<class>'} "
+                            f"{obj or '<object>'} \u2014 <one line>'")
+    names = [x for x in SHEET_HEADINGS if x in secs]
+    if names != list(SHEET_HEADINGS) or list(secs) != list(SHEET_HEADINGS) or \
+            any(not "".join(secs[x]).strip() for x in names):
+        info["form"].append("not the seven sections, each once, in order, each not empty")
+    try:
+        raw = read(path)
+    except OSError:
+        raw = ""
+    if H10_HTML.search(raw):
+        info["form"].append("an HTML comment or tag (write `<` followed by a space in ACSL)")
+    st = secs.get("## Statement")
+    info["statement"] = None if st is None else "\n".join(st).strip("\n")
+    info["norm"] = None if st is None else conf_norm(info["statement"])
+    info["digest"] = None if st is None else conf_digest(info["statement"])
+    lines = [l.strip() for l in secs.get("## Blocks", []) if l.strip()]
+    info["blocks"] = [l for l in lines if re.fullmatch(r"T[1-9][0-9]*", l)]
+    info["blocks_bad"] = [l for l in lines if not re.fullmatch(r"T[1-9][0-9]*", l)]
+    info["resembles"] = set()
+    for l in secs.get("## Why step 3 cannot close it", []):
+        mm = re.fullmatch(r"\s*Resembles:((?:[ ,]+H10\.[1-9][0-9]*)+)\s*\.?\s*", l)
+        if mm:
+            info["resembles"] |= set(re.findall(r"H10\.[1-9][0-9]*", mm.group(1)))
+    acsl, fence, buf = [], None, None
+    for l in (info["statement"] or "").split("\n"):
+        s = l.strip()
+        if fence is None:
+            mm = re.match(r"(`{3,}|~{3,})\s*([^\s`~]*)", s)
+            if mm:
+                fence, buf = mm.group(1), ([] if mm.group(2) == "acsl" else None)
+            continue
+        if s.startswith(fence) and not s[len(fence):].strip():
+            if buf is not None:
+                acsl.append(conf_norm("\n".join(buf)))
+            fence, buf = None, None
+            continue
+        if buf is not None:
+            buf.append(l)
+    if fence is not None and buf is not None:
+        acsl.append(None)
+    info["acsl"] = acsl
+    rem = [l.strip() for l in secs.get("## What would remove the need", []) if l.strip()]
+    info["nothing"] = bool(rem) and rem[0].startswith("nothing:")
+    info["evidence"] = [l.strip() for l in secs.get("## Evidence", []) if l.strip()]
+    return info
+
+
+def h10_idkey(x):
+    """The order of catalogue ids: T<n> by n (ASCII digits only, the id's
+    grammar), then any other text after them (C-V12 (e) fails it)."""
+    return (0, int(x[1:]), "") if re.fullmatch(r"T[0-9]+", x, re.A) else (1, 0, x)
+
+
+def h10_waits(notes):
+    """[H10.<n>] a verdict row waits for, [] when its notes hold no `waits:`,
+    None when they hold one that is not the end of the cell in the form
+    `waits: H10.<n>[ H10.<m>…]`."""
+    if not re.search(r"(?<![\w-])waits:", notes):
+        return []
+    m = H10_WAITS.search(notes)
+    if not m or len(re.findall(r"(?<![\w-])waits:", notes)) != 1:
+        return None
+    return m.group(1).split()
+
+
+def h10_blocked(ver):
+    """{H10.<n>: (set of catalogue ids, {(unit, function): (valid, total) or
+    None})}: what each proposal blocks, from the verdict rows that are not
+    VERIFIED and whose notes wait for it (§3.4)."""
+    out = {}
+    for v in ver:
+        if v.get("verdict") == "VERIFIED":
+            continue
+        for hid in h10_waits(v.get("notes", "")) or []:
+            ids, pairs = out.setdefault(hid, (set(), {}))
+            ids |= {x for x in v.get("SA#", "-").split("/") if x and x != "-"}
+            key = (v.get("unit", ""), v.get("function", ""))
+            m = re.fullmatch(r"([0-9]+)/([0-9]+)", v.get("goals", "").strip())
+            cnt = (int(m.group(1)), int(m.group(2))) if m else None
+            old = pairs.get(key)
+            if key not in pairs or (cnt is not None and (old is None or cnt[1] > old[1])):
+                pairs[key] = cnt
+    return out
+
+
+def h10_counts(pairs):
+    """(open goals, functions, functions without a count)."""
+    goals = sum(t - v for x in pairs.values() if x for v, t in [x])
+    return goals, len(pairs), sum(1 for x in pairs.values() if x is None)
+
+
+def ov_ledgers(ovd):
+    """(tcb, catalogue, verdicts) rows of an overlay as dicts; [] for a file
+    that is missing."""
+    out = []
+    for f in ("tcb.tsv", "catalogue.tsv", "verdicts.tsv"):
+        p = os.path.join(ovd or "", f)
+        if not ovd or not os.path.isfile(p):
+            out.append([])
+            continue
+        h, rows = tsv(p)
+        out.append([dict(zip(h, r)) for r in rows if h and len(r) == len(h)])
+    return out
+
+
+def h10_outcome_rest(h):
+    """The words of a rejected outcome after its fixed words (§3.1)."""
+    o = h["outcome"]
+    if h["cls"] == "configuration":
+        for w in CONF_OUTCOMES:
+            if re.match(re.escape(w) + r"(?![\w-])", o):
+                return o[len(w):]
+    m = re.match(r"(accepted|rejected)(?![\w-])", o)
+    return o[m.end():] if m else o
+
+
+def h10_narrower(h):
+    return bool(re.search(r"(?<![\w-])narrower(?![\w-])", h10_outcome_rest(h)))
+
+
+def h10_resembled(h, rows, blocked):
+    """[(H10.<m>, shared ids)] of the rejected rows of h's class whose
+    frozen Blocks shares a row with h's Blocks (computed while h is PENDING,
+    frozen once DECIDED). A proposal not yet decided is new whatever its
+    number: every rejected row counts. Between decided rows, only a rejected
+    row of a lower number counts (a broad statement accepted earlier does not
+    fail when a narrower one is rejected later)."""
+    mine = set(blocked.get(h["id"], (set(), {}))[0]) if h["status"] != "DECIDED" else \
+        set((h["info"] or {}).get("blocks") or [])
+    out = []
+    for r in rows:
+        if r is h or not r["rejected"] or r["cls"] != h["cls"] or r["repeated"]:
+            continue
+        if h["status"] == "DECIDED" and int(r["n"]) >= int(h["n"]):
+            continue
+        shared = mine & set((r["info"] or {}).get("blocks") or [])
+        if shared:
+            out.append((r["id"], sorted(shared, key=h10_idkey)))
+    return out
+
+
+def cc17_h10_more(c, rows):
+    """The C-C17 lines of §3.1 and §3.3 that hold for every class: the sheet
+    and its form, Evidence, Blocks (computed while PENDING, frozen and of the
+    catalogue once DECIDED), one row per object not rejected, no digest of a
+    rejected row, a narrower request, a resembling one."""
+    out = []
+    ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+    _, cat, ver = ov_ledgers(ovd if os.path.isdir(ovd) else None)
+    cat_ids = {r.get("id") for r in cat}
+    blocked = h10_blocked(ver)
+    ok = [h for h in rows if not h["repeated"] and h["hex"] is not None]
+    for h in ok:
+        hid, info = h["id"], h["info"]
+        if h["cls"] != "configuration":
+            # The sheet and the PENDING digest of class configuration are
+            # read by cc17_h10 itself; here those of class trust.
+            if not os.path.isfile(h["sheet"]) or os.path.islink(h["sheet"]):
+                out.append(f"DECISIONS.md: {hid} has no sheet {h['sheet']}")
+                continue
+            if h["status"] == "PENDING" and (h["statement"] is None or conf_digest(h["statement"]) != h["hex"]):
+                out.append(f"DECISIONS.md: {hid} PENDING with the digest {h['hex']}, not that of the Statement of "
+                           f"its sheet ({conf_digest(h['statement'] or '')})")
+        if info is None:
+            continue
+        # The form, for every class: a sheet out of its form is never
+        # current, and the person is told why (C-C17).
+        out += [x if x.startswith(h["sheet"] + ":") else f"{h['sheet']}: {x}" for x in info["form"]]
+        for x in info["blocks_bad"]:
+            out.append(f"{h['sheet']}: the Blocks line {x!r} is not a catalogue id T<n>")
+        for e in info["evidence"]:
+            if os.path.isabs(e) or ".." in e.split("/") or not os.path.isfile(e) or os.path.islink(e):
+                out.append(f"{h['sheet']}: Evidence {e!r} is not a relative path, with no `..`, of a regular file "
+                           "of the project")
+        if h["status"] == "PENDING":
+            want = sorted(blocked.get(hid, (set(), {}))[0], key=h10_idkey)
+            if sorted(info["blocks"], key=h10_idkey) != want or len(set(info["blocks"])) != len(info["blocks"]):
+                out.append(f"{h['sheet']}: Blocks is {' '.join(info['blocks']) or 'empty'}, not what "
+                           f"bin/cc-lint.sh --proposals computes from verdicts.tsv ({' '.join(want) or 'none'})")
+        elif h["status"] == "DECIDED":
+            for x in info["blocks"]:
+                if x not in cat_ids:
+                    out.append(f"{h['sheet']}: Blocks names {x}, which is no row of the catalogue")
+    by_obj = {}
+    for h in ok:
+        if not h["rejected"]:
+            by_obj.setdefault(h["obj"], []).append(h["id"])
+    for obj, ids in sorted(by_obj.items()):
+        if len(ids) > 1:
+            out.append(f"DECISIONS.md: {' and '.join(ids)} name the object {obj}: at most one row per object is not "
+                       "DECIDED rejected")
+    rejected = [h for h in ok if h["rejected"]]
+    for h in ok:
+        for r in rejected:
+            if r is h:
+                continue
+            if h["hex"] == r["hex"]:
+                out.append(f"DECISIONS.md: {h['id']} has the digest {h['hex']} of {r['id']}, which is DECIDED "
+                           "rejected")
+                continue
+            # A proposal not yet decided is checked against every rejected
+            # row, whatever their numbers; a decided one against the
+            # rejected rows of lower numbers only (h10_resembled).
+            if h["rejected"] or r["cls"] != h["cls"] or \
+                    (h["status"] == "DECIDED" and int(r["n"]) >= int(h["n"])):
+                continue
+            a, b = (h["info"] or {}).get("norm"), (r["info"] or {}).get("norm")
+            same_acsl = bool(set(x for x in (h["info"] or {}).get("acsl") or [] if x) &
+                             set(x for x in (r["info"] or {}).get("acsl") or [] if x))
+            if a and b and (a in b or b in a or same_acsl) and not h10_narrower(r):
+                out.append(f"DECISIONS.md: {h['id']}: its Statement "
+                           + ("holds the acsl block of" if same_acsl and not (a in b or b in a) else
+                              "contains, or is contained in, the Statement of")
+                           + f" {r['id']}, rejected: the same request, unless the outcome of {r['id']} holds the word "
+                           "narrower (a person asked for it)")
+        for m_, shared in h10_resembled(h, ok, blocked):
+            if h["info"] is not None and m_ not in h["info"]["resembles"]:
+                out.append(f"{h['sheet']}: {h['id']} blocks {' '.join(shared)}, which the rejected {m_} blocked too: "
+                           f"its section `Why step 3 cannot close it` names it on a line `Resembles: {m_}`")
+    return out
+
+
+def h10_texts(d):
+    """[(where, text)] of the overlay text test (d) of C-V12 reads for
+    citations: every file under src/ and insertions/, every patch under
+    patches/ (its lines that are not removed), and every other .c or .h file
+    of the overlay; never probes/ nor decisions/ (§3.5)."""
+    out = []
+    for root, dirs, fs in os.walk(d):
+        if root == d:
+            dirs[:] = [x for x in dirs if x not in ("probes", "decisions")]
+        dirs[:] = sorted(x for x in dirs if not os.path.islink(os.path.join(root, x)))
+        rel_root = os.path.relpath(root, d)
+        top = rel_root.split(os.sep)[0]
+        for n in sorted(fs):
+            p = os.path.join(root, n)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            if top == "patches":
+                lines = [l for l in read(p).split("\n") if not l.startswith(("-", "+++ "))]
+                out.append((os.path.relpath(p, d), "\n".join(lines)))
+            elif top in ("src", "insertions") or n.endswith((".c", ".h")):
+                out.append((os.path.relpath(p, d), read(p)))
+    return out
+
+
+def h10_blocks(d):
+    """[(where, annotation text, left open)] of the annotation blocks test
+    (f) of C-V12 compares (C-V10's unit): the `/*@ … */` comments and runs
+    of `//@` lines of the .c and .h files of the overlay, of the file each
+    patch under patches/ leaves (cv_patch_files, as C-V10 reads it: the
+    pristine file with the hunks applied, context lines included), and of
+    the blocks of the insertion files under insertions/; never probes/ nor
+    decisions/. `left open`: a `/*@` with no `*/` before the end of what is
+    read."""
+    out = []
+
+    def add(where, f):
+        for a, b, body in f.annots:
+            tok = f.text[a:b]
+            out.append((where(f.line(a)), body, tok.startswith("/*@") and not tok.endswith("*/")))
+
+    for root, dirs, fs in os.walk(d):
+        if root == d:
+            dirs[:] = [x for x in dirs if x not in ("patches", "probes", "decisions")]
+        dirs[:] = sorted(x for x in dirs if not os.path.islink(os.path.join(root, x)))
+        top = os.path.relpath(root, d).split(os.sep)[0]
+        for n in sorted(fs):
+            p = os.path.join(root, n)
+            rel = os.path.relpath(p, d)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            if top == "insertions" and n.endswith(".ins"):
+                blocks, _ = ins_blocks(p)
+                for line, _, _, ann in blocks:
+                    add(lambda k, rel=rel, line=line: f"{rel}:{line} (block)", CvFile(rel, ann, "insertion"))
+            elif n.endswith((".c", ".h")):
+                add(lambda k, rel=rel: f"{rel}:{k}", CvFile(rel, read(p), "overlay"))
+    pdir = os.path.join(d, "patches")
+    if os.path.isdir(pdir) and not os.path.islink(pdir):
+        sdir = Campaign(d[:-5]).toe().get("source_dir") if d.endswith("-acsl") else None
+        sdir = sdir if isinstance(sdir, str) and sdir and os.path.isdir(sdir) else None
+        texts, probs, joined = cv_patch_files(pdir, sdir)
+        for prel, rel, text in texts:
+            add(lambda k, rel=rel, prel=prel: f"{prel}: {rel}:{k} (the file the patch leaves)",
+                CvFile(rel, text, "patch"))
+        # The view the build compiles, where it is not the one patch's
+        # text (several patches of a file: a block two patches build, a
+        # hunk a later patch places elsewhere).
+        for rel, text in sorted(joined.items()):
+            mine = [t for _, r_, t in texts if r_ == rel]
+            if mine != [text]:
+                add(lambda k, rel=rel: f"patches/: {rel}:{k} (the view the build compiles)",
+                    CvFile(rel, text, "patch"))
+        # A file a patch leaves that cannot be computed: its text is not
+        # read, so it is a block that cannot be compared (fail closed).
+        for x in probs:
+            out.append((x, None, False))
+    return out
+
+
+def h10_annot_norm(body):
+    """An annotation as test (f) compares it: its citation comments (`//
+    tcb:`, `// stub … tcb`, `// model:`, `// lean:`) removed, the margin `@`
+    of each line removed, white space normalised."""
+    lines = []
+    for l in body.split("\n"):
+        l = re.sub(r"//\s*(?:tcb\s*:|stub\b[^\n]*?\btcb\s|model\s*:|lean\s*:)[^\n]*", " ", l)
+        l = re.sub(r"^\s*@+", " ", l)
+        lines.append(l)
+    t = conf_norm("\n".join(lines))
+    return conf_norm(re.sub(r"@+$", "", t))
+
+
+def cv12_rest(d, model, tcb, cat, ver):
+    """(FAIL lines, WARN lines) of C-V12 beyond conf_c12: test (a) for the
+    kinds of class trust (cv12_trust), the reducibility of the sheet, tests
+    (b) and (c) for the sheets that are not of class configuration, and
+    tests (d), (e) and (f)."""
+    fails, warns = cv12_trust(d, tcb), []
+    c = Campaign(d[:-5]) if d.endswith("-acsl") else None
+    has_dec = c is not None and os.path.isfile(f"{c.cc7}/DECISIONS.md")
+    h10 = h10_rows(c, d) if has_dec else []
+    ids = {r["id"]: r for r in tcb}
+    # (a), the reducibility: IRREDUCIBLE exactly when the current sheet's
+    # `What would remove the need` starts with `nothing:`.
+    for r in tcb:
+        if r["kind"] not in PERSON_ONLY:
+            continue
+        for h in h10:
+            if h["current"] and h["obj"] == r["id"] and h["info"] is not None:
+                want = "IRREDUCIBLE" if h["info"]["nothing"] else "HARD"
+                if r["reducibility"] in ("HARD", "IRREDUCIBLE") and r["reducibility"] != want:
+                    fails.append(f"tcb {r['id']}: reducibility {r['reducibility']}, while the sheet of {h['id']} "
+                                 + ("says `nothing:` (a property of the environment): IRREDUCIBLE" if want ==
+                                    "IRREDUCIBLE" else "names a tool change or a proof: HARD"))
+    # (b), class trust (class configuration: conf_c12).
+    for h in h10:
+        if h["cls"] == "trust" and h["obj"] in ids and ids[h["obj"]]["kind"] not in TRUST_KINDS:
+            fails.append(f"tcb {h['obj']}: the object of {h['id']} (class trust) is of kind {ids[h['obj']]['kind']}, "
+                         f"not one of {', '.join(TRUST_KINDS)}")
+    # (c), the sheets that are not of class configuration (conf_c12 reads those).
+    sd = os.path.join(d, "decisions")
+    if os.path.isdir(sd):
+        for n in lc_sorted(os.listdir(sd)):
+            p = os.path.join(sd, n)
+            info = sheet_info(p) if n.endswith(".md") else None
+            if info is None or info["cls"] == "configuration" or not info["norm"]:
+                continue
+            for r in tcb:
+                if r["kind"] not in PERSON_ONLY and conf_norm(r["statement"]) == info["norm"]:
+                    fails.append(f"tcb {r['id']}: kind {r['kind']} holds the Statement of decisions/{n}, a "
+                                 f"{info['cls'] or 'step-3'} proposal (a person-only kind, under its accepted row)")
+    # (d): a citation of the object of a proposal of which no row is current.
+    objs = {}
+    for h in h10:
+        if h["obj"]:
+            objs.setdefault(h["obj"], []).append(h)
+    if objs:
+        for where, text in h10_texts(d):
+            for k, line in enumerate(text.split("\n"), start=1):
+                for a, b in CV_TCB.findall(line):
+                    x = a or b
+                    if x in objs and not any(h["current"] for h in objs[x]):
+                        st = ", ".join(f"{h['id']} " + ("stale" if h["stale"] else h["status"] or "-")
+                                       for h in objs[x])
+                        fails.append(f"{where}:{k}: cites {x}, the object of a proposal of which no row is current "
+                                     f"({st})")
+    # (e): the waits: token of verdicts.tsv.
+    known = {h["id"]: h for h in h10}
+    status = {r["id"]: r["status"] for r in cat}
+    for k, v in enumerate(ver, start=2):
+        w = h10_waits(v.get("notes", ""))
+        if w == []:
+            continue
+        where = f"verdicts.tsv:{k}"
+        if w is None:
+            fails.append(f"{where}: notes hold `waits:` that is not the end of the cell in the form "
+                         "`waits: H10.<n>[ H10.<m>…]`")
+            continue
+        for x in w:
+            if x not in known:
+                fails.append(f"{where}: waits for {x}, which is no row of "
+                             + (f"{c.cc7}/DECISIONS.md" if c else "a DECISIONS.md (the overlay is not named "
+                                                                  "PREFIX-acsl)"))
+            elif known[x]["current"]:
+                warns.append(f"{where}: waits for {x}, which is current (the next cycle re-runs the unit)")
+        if v.get("verdict") != "RESIDUE(B)":
+            fails.append(f"{where}: waits for {' '.join(w)} with verdict {v.get('verdict')}, not RESIDUE(B)")
+        for x in [y for y in v.get("SA#", "-").split("/") if y and y != "-"]:
+            if not re.fullmatch(r"T[1-9][0-9]*", x, re.A):
+                fails.append(f"{where}: waits for {' '.join(w)}, and its SA# names {x!r}, which is not a catalogue "
+                             "id T<n>")
+                continue
+            if status.get(x, "OPEN") != "OPEN":
+                fails.append(f"{where}: waits for {' '.join(w)}, and its row {x} is {status[x]}, not OPEN")
+    # (f): every annotation block that cites a row whose current sheet has
+    # an acsl block is that block.
+    want = {}
+    for h in h10:
+        if h["current"] and h["info"] is not None and h["info"]["acsl"]:
+            want[h["obj"]] = (h, h["info"]["acsl"])
+    if want:
+        for x, (h, bl) in sorted(want.items()):
+            if len(bl) != 1 or bl[0] is None:
+                fails.append(f"tcb {x}: the Statement of the sheet of {h['id']} holds "
+                             + ("an acsl block left open" if None in bl else f"{len(bl)} acsl blocks") +
+                             ", not one: no annotation can be its accepted text")
+        for where, body, left_open in h10_blocks(d):
+            if body is None:
+                # A patch whose text cannot be computed, citing a row of
+                # an acsl block on a line it does not remove.
+                prel = where.split(": ", 1)[0]
+                text = read(os.path.join(d, prel)) if os.path.isfile(os.path.join(d, prel)) else ""
+                cited = [a or b for l in text.split("\n") if not l.startswith(("-", "+++ "))
+                         for a, b in CV_TCB.findall(l)]
+                for x in dict.fromkeys(cited):
+                    if x in want:
+                        fails.append(f"{where} (it cites {x}, whose accepted text is the acsl block of the sheet "
+                                     f"of {want[x][0]['id']}: the block cannot be compared)")
+                continue
+            cited = [a or b for a, b in CV_TCB.findall(body)]
+            for x in dict.fromkeys(cited):
+                if x not in want or len(want[x][1]) != 1 or want[x][1][0] is None:
+                    continue
+                if left_open:
+                    fails.append(f"{where}: an annotation that cites {x} is left open (no `*/` before the end of "
+                                 "the text): it cannot be the acsl block of the sheet of "
+                                 f"{want[x][0]['id']}")
+                    continue
+                got = h10_annot_norm(body)
+                if got != want[x][1][0]:
+                    fails.append(f"{where}: an annotation that cites {x} is not the acsl block of the sheet of "
+                                 f"{want[x][0]['id']} (the whole citing block is compared; a proved clause goes in "
+                                 f"another block): {got[:80]}")
+    return list(dict.fromkeys(fails)), list(dict.fromkeys(warns))
+
+
+def proposals_report(c):
+    """(lines of --proposals, {H10.<n>: raw Statement of a current row},
+    (pending, stale, rejected))."""
+    ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+    have_ov = os.path.isdir(ovd)
+    rows = h10_rows(c, ovd if have_ov else None) if os.path.isfile(f"{c.cc7}/DECISIONS.md") else []
+    _, cat, ver = ov_ledgers(ovd if have_ov else None)
+    status = {r.get("id"): r.get("status") for r in cat}
+    blocked = h10_blocked(ver)
+    waiting = {}
+    for hid, (ids, _) in blocked.items():
+        for x in ids:
+            waiting.setdefault(x, set()).add(hid)
+    lines, stmts = [], {}
+    p = s = rj = 0
+    for h in rows:
+        if h["current"] and not h["repeated"]:
+            stmts[h["id"]] = h["statement"]
+    for h in rows:
+        if h["status"] == "DECIDED" and not h["stale"]:
+            continue
+        stale = h["status"] == "DECIDED"
+        if stale:
+            s += 1
+            ids = set((h["info"] or {}).get("blocks") or [])
+            pairs = {}
+            for v in ver:
+                if v.get("verdict") != "VERIFIED" and ids & set(v.get("SA#", "").split("/")):
+                    key = (v.get("unit", ""), v.get("function", ""))
+                    m = re.fullmatch(r"([0-9]+)/([0-9]+)", v.get("goals", "").strip())
+                    cnt = (int(m.group(1)), int(m.group(2))) if m else None
+                    if key not in pairs or (cnt is not None and (pairs[key] is None or cnt[1] > pairs[key][1])):
+                        pairs[key] = cnt
+        else:
+            p += 1
+            ids, pairs = blocked.get(h["id"], (set(), {}))
+        g, f, e = h10_counts(pairs)
+        order = sorted(ids, key=h10_idkey)
+        shared = sorted({y for x in ids for y in waiting.get(x, ()) if y != h["id"]},
+                        key=lambda y: int(y.split(".")[1]))
+        txt = (f"{h['id']} {h['cls'] or '?'} {h['obj'] or '?'}" + (" stale" if stale else "")
+               + f" blocks {len(ids)} catalogue rows ({' '.join(order) or '-'}) and {g} open goals of {f} functions"
+               + (f", {e} without a count" if e else "")
+               + (f"; shared with {' '.join(shared)}" if shared else ""))
+        for m_, _ in h10_resembled(h, rows, blocked):
+            txt += f"; resembles {m_} (rejected)"
+        lines.append(((-len(ids), -g, int(h["n"])), txt + f"; sheet {h['sheet']}"))
+    out = [t for _, t in sorted(lines, key=lambda x: x[0])]
+    for h in rows:
+        if not h["rejected"]:
+            continue
+        rj += 1
+        still = [x for x in (h["info"] or {}).get("blocks") or [] if status.get(x) == "OPEN"]
+        if still:
+            out.append(f"{h['id']} rejected: {' '.join(still)} stay OPEN ({h['cls']} route, §3.1)")
+    out.append(f"proposals: {p} pending, {s} stale, {rj} rejected")
+    return out, stmts, rows
+
+
+def print_proposals(prefix, statement=None):
+    c = Campaign(prefix)
+    lines, stmts, _ = proposals_report(c)
+    if statement is not None:
+        if statement in stmts:
+            print(stmts[statement])
+            sys.exit(0)
+        sys.exit(1)
+    print("\n".join(lines))
+    sys.exit(0)
+
+
+def state_proposals(c, ov):
+    """The lines of --state for the proposals: one per sheet under
+    <overlay>/decisions/, then the count; none when the overlay has no sheet
+    and DECISIONS.md no H10.<n> row (test 9)."""
+    _, allrows = decisions(f"{c.cc7}/DECISIONS.md")
+    sd = os.path.join(ov, "decisions") if ov else None
+    names = lc_sorted(n for n in os.listdir(sd) if n.endswith(".md")) if sd and os.path.isdir(sd) else []
+    if not names and not any(re.fullmatch(r"H10\.[1-9][0-9]*", r["_cells"][0]) for r in allrows):
+        return []
+    out = []
+    for n in sorted(names, key=lambda x: (0, int(x[4:-3])) if re.fullmatch(r"H10\.[1-9][0-9]*\.md", x) else (1, x)):
+        info = sheet_info(os.path.join(sd, n))
+        if info is None or info["n"] is None or n != f"H10.{info['n']}.md" or info["digest"] is None:
+            out.append(f"proposal {n}: not a sheet (its name and first line are not those of one H10.<n>, or it "
+                       "has no Statement)")
+            continue
+        out.append(f"proposal H10.{info['n']}: step-3 {info['cls']} {info['obj']} [{info['digest']}]")
+    out.append(proposals_report(c)[0][-1])
+    return out
+
+
+def delta_named_person_only(c, rid, kind_now, statement_now):
+    """--delta (§3.9, 2): a row of a person-only kind is named only by a
+    current H10.<n> whose object is its id, or, for a configuration row of
+    the form I<k> (A<n>):, by the checks of the C-V12 exception."""
+    ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+    if kind_now is None or kind_now not in PERSON_ONLY:
+        return False
+    # A reserved kind: C-V12 accepts no row of it, so nothing names it.
+    if (kind_now == "allocator" and ALLOCATOR_RESERVED) or (kind_now == "toolchain" and TOOLCHAIN_RESERVED):
+        return False
+    if kind_now == "configuration":
+        fmt = depth_format(c.prefix)[0]
+        ma = CONF_FORM_A.match(conf_norm(statement_now or ""))
+        if isinstance(fmt, int) and fmt >= 2:
+            model = c.model_dir()
+            if not ma or not os.path.isdir(model):
+                return False
+            _, cat, _ = ov_ledgers(ovd if os.path.isdir(ovd) else None)
+            try:
+                return not conf_form_a(c, model, rid, ma.group(1), int(ma.group(2)), cat)
+            except Exception:  # fail closed: what cannot be read names nothing
+                return False
+    if not os.path.isfile(f"{c.cc7}/DECISIONS.md"):
+        return False
+    want = "configuration" if kind_now == "configuration" else "trust"
+    return any(h["current"] and h["obj"] == rid and h["cls"] == want
+               and conf_norm(h["statement"] or "") == conf_norm(statement_now or "")
+               for h in h10_rows(c, ovd if os.path.isdir(ovd) else None))
+
+
+def delta_decisions(c, ov):
+    """--delta (§3.9, 3): the H# rows DECIDED at HEAD that are absent now or
+    have another cell now, and the H10.<n> rows DECIDED at HEAD whose sheet's
+    digest or Blocks differs from the sheet at HEAD, or is gone."""
+    dp = f"{c.cc7}/DECISIONS.md"
+    old, tracked = git_head(dp)
+    if old is None:
+        # Not at HEAD: no row was decided there. Tracked but unread: fail
+        # closed (a decision of HEAD that cannot be compared is changed).
+        return ["DECISIONS.md (tracked at HEAD, not readable there)"] if tracked else []
+    _, before = decisions_text(old)
+    _, now = decisions(dp) if os.path.isfile(dp) else ({}, [])
+    now_by = {}
+    for r in now:
+        now_by.setdefault(r["_cells"][0], []).append([x.strip() for x in r["_cells"]])
+    count_before = {}
+    for r in before:
+        count_before[r["_cells"][0]] = count_before.get(r["_cells"][0], 0) + 1
+    out = []
+    for r in before:
+        hid = r["_cells"][0]
+        if not hid.startswith("H") or r.get("Status", "").strip() != "DECIDED":
+            continue
+        cells = [x.strip() for x in r["_cells"]]
+        if cells not in now_by.get(hid, []) or len(now_by.get(hid, [])) > count_before[hid]:
+            # Gone, another cell, or a row of the id added (before it or
+            # after it): which row decides is no longer the one of HEAD.
+            out.append(hid)
+            continue
+        if re.fullmatch(r"H10\.[1-9][0-9]*", hid):
+            sp = os.path.join(ov or "", "decisions", f"{hid}.md")
+            was, _ = git_head(sp)
+            if was is None:
+                # A row decided at HEAD on a sheet HEAD does not hold: the
+                # person's decision binds no committed text (fail closed).
+                out.append(hid)
+                continue
+            if not os.path.isfile(sp) or os.path.islink(sp):
+                out.append(hid)
+                continue
+            import tempfile
+            with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as tf:
+                tf.write(was)
+            try:
+                a, b = sheet_info(tf.name), sheet_info(sp)
+            finally:
+                os.unlink(tf.name)
+            if a is None or b is None or a["digest"] != b["digest"] or a["blocks"] != b["blocks"] \
+                    or a["blocks_bad"] != b["blocks_bad"]:
+                out.append(hid)
+    return list(dict.fromkeys(out))
+# --- end of the proposals of step 3
 
 
 def overlay_profile(d):
@@ -10997,6 +11799,11 @@ def print_state(prefix):
     for (p, k), hexd in sorted(differs_rows(c).items(), key=lambda x: (int(x[0][0][1:]), x[0][1])):
         # The Decision cell of its H9.<n> row (depth format 2).
         print(f"differs: differs {p} {k} [{hexd}]")
+    # The proposals of step 3 (design/step3-decisions.md §3.4): the line
+    # each Decision cell is pasted from, and the count; nothing for a
+    # campaign with no sheet and no H10.<n> row.
+    for l in state_proposals(c, ov):
+        print(l)
     _, rows, _ = barrier_rows(c.barrier)
     for r in human_rows(rows):
         print(f"approval {r['file']}: {r['approved_by']}")
@@ -12760,9 +13567,41 @@ def print_rollup(cc7):
     print("\n".join(rollup_text(order, final, ann, counts, overall)))
     sys.exit(0)
 
+# The paths --delta found tracked at HEAD and could not read there: each is
+# a line `unreadable-at-HEAD <path> UNNAMED` (fail closed).
+GIT_UNREAD = []
+
+
+def git_head(path):
+    """(text at HEAD, tracked at HEAD) of a path: read from the current
+    directory (`HEAD:./<path>`; an absolute path from the top of the
+    repository), so that a project in a sub-directory of its repository is
+    read as one at its top."""
+    rel = os.path.normpath(path)
+    if os.path.isabs(rel):
+        top = git(".", "rev-parse", "--show-toplevel")
+        if top.returncode != 0:
+            return None, True
+        rel = os.path.relpath(os.path.realpath(rel), os.path.realpath(top.stdout.decode().strip()))
+        if rel == ".." or rel.startswith("../"):
+            return None, False
+        spec = f"HEAD:{rel}"
+    else:
+        spec = f"HEAD:./{rel}"
+    r = git(".", "show", spec)
+    if r.returncode == 0:
+        return r.stdout.decode("utf-8", "replace"), True
+    return None, git(".", "cat-file", "-e", spec).returncode == 0
+
+
 def git_show(path):
-    r = git(".", "show", f"HEAD:{path}")
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    """The text of a path at HEAD (git_head), or None when HEAD has none; a
+    path tracked at HEAD that cannot be read there is recorded in
+    GIT_UNREAD."""
+    text, tracked = git_head(path)
+    if text is None and tracked and path not in GIT_UNREAD:
+        GIT_UNREAD.append(path)
+    return text
 
 def print_delta(prefix):
     c = Campaign(prefix)
@@ -12774,14 +13613,31 @@ def print_delta(prefix):
         rows = [l.split("\t") for l in text.split("\n") if l and not l.startswith("#")]
         return (rows[0], rows[1:]) if rows else (None, [])
     tcb_p = os.path.join(ov, "tcb.tsv")
+    # (design/step3-decisions.md §3.9) A row of tcb.tsv is new trust when its
+    # id is new or its kind or statement differs from the row of the same
+    # id at HEAD. How it is named depends on its kinds (below).
+    rewritten = {}
     if os.path.isfile(tcb_p):
-        _, now = tsv(tcb_p)
+        nh, now = tsv(tcb_p)
         old = git_show(tcb_p)
-        _, before = tsv_text_rows(old) if old else (None, [])
-        old_ids = {r[0] for r in before if r}
+        oh, before = tsv_text_rows(old) if old else (None, [])
+        def kv(h, r):
+            d_ = dict(zip(h or [], r))
+            return d_.get("kind"), " ".join((d_.get("statement") or "").split())
+        old_rows = {}
+        for r in before:
+            if r:
+                old_rows.setdefault(r[0], kv(oh, r))
         for r in now:
-            if r and r[0] not in old_ids:
+            if not r:
+                continue
+            k_now, st_now = kv(nh, r)
+            if r[0] not in old_rows:
                 facts.append(("new-trust", r[0]))
+                rewritten[r[0]] = (None, k_now, st_now)
+            elif old_rows[r[0]] != (k_now, st_now):
+                facts.append(("new-trust", r[0]))
+                rewritten[r[0]] = (old_rows[r[0]][0], k_now, st_now)
     model = c.model_dir()
     ip = os.path.join(model, "IDEALIZATIONS.md")
     if os.path.isfile(ip):
@@ -12827,11 +13683,44 @@ def print_delta(prefix):
                 g = gap_doc(os.path.join(gdir, n))
                 if g.get("Status") != "CLOSED":
                     texts.append(read(os.path.join(gdir, n)))
+    old_texts = None
     unnamed = False
     for kind, i in facts:
-        named = any(id_in(i, t) for t in texts)
+        if kind == "new-trust" and i in rewritten:
+            k_was, k_now, st_now = rewritten[i]
+            if k_was in PERSON_ONLY or k_now in PERSON_ONLY:
+                # Named by its current H10.<n> only (or the checks of the
+                # C-V12 exception); a row that leaves a person-only kind
+                # is never named.
+                named = k_now in PERSON_ONLY and delta_named_person_only(c, i, k_now, st_now)
+            elif k_was is None:
+                named = any(id_in(i, t) for t in texts)
+            else:
+                # A rewritten row of an old kind: named only by a text HEAD
+                # does not have (the line that named it first still holds it).
+                # Line by line: an edited gap document names it only by a
+                # line HEAD does not have.
+                if old_texts is None:
+                    old_texts = set()
+                    od = git_show(dp)
+                    if od:
+                        old_texts |= {l for l in od.split("\n") if l.strip().startswith("|")}
+                    for n_ in (os.listdir(gdir) if os.path.isdir(gdir) else []):
+                        og = git_show(os.path.join(gdir, n_))
+                        if og:
+                            old_texts |= set(og.split("\n"))
+                named = any(id_in(i, l) for t in texts for l in t.split("\n") if l not in old_texts)
+        else:
+            named = any(id_in(i, t) for t in texts)
         unnamed |= not named
         print(f"{kind} {i} {'named' if named else 'UNNAMED'}")
+    # A decided row does not change silently (§3.9, 3): never named.
+    for hid in delta_decisions(c, ov):
+        unnamed = True
+        print(f"changed-decision {hid} UNNAMED")
+    for p_ in GIT_UNREAD:
+        unnamed = True
+        print(f"unreadable-at-HEAD {p_} UNNAMED")
     sys.exit(1 if unnamed else 0)
 
 ROCQ_QUALID = re.compile(ROCQ_IDENT + r"(?:\." + ROCQ_IDENT + r")*")
@@ -14748,6 +15637,11 @@ def main(argv):
         if len(argv) != 2:
             raise Usage("--delta PREFIX")
         print_delta(argv[1])
+    if a == "--proposals":
+        if len(argv) not in (2, 4) or (len(argv) == 4 and (argv[2] != "--statement"
+                                                           or not re.fullmatch(r"H10\.[1-9][0-9]*", argv[3]))):
+            raise Usage("--proposals PREFIX [--statement H10.<n>]")
+        print_proposals(argv[1], argv[3] if len(argv) == 4 else None)
     if a == "--barrier-log":
         barrier_log(argv[1:])
     if a == "--depth":
