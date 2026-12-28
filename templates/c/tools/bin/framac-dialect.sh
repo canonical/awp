@@ -928,6 +928,12 @@ def compiler_path(entry, known):
 BWRAP = []
 
 
+def SANDBOX(b):
+    """The sandbox of the probe's commands, without its scratch binding;
+    bwrap() runs `true` in it, so the probe tests the sandbox it uses."""
+    return [b, "--die-with-parent", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+
+
 def bwrap():
     """The path of a bwrap that works here (probed once), or None."""
     if not BWRAP:
@@ -935,8 +941,8 @@ def bwrap():
         ok = False
         if b:
             try:
-                ok = subprocess.run([b, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"],
-                                    capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
+                ok = subprocess.run(SANDBOX(b) + ["true"], capture_output=True,
+                                    stdin=subprocess.DEVNULL).returncode == 0
             except OSError:
                 ok = False
         BWRAP.append(b if ok else None)
@@ -1031,8 +1037,7 @@ class RealCompiler:
         env = dict(os.environ, TMPDIR=self.work)
         bw = bwrap()
         if bw:
-            cmd = [bw, "--die-with-parent", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc",
-                   "/proc", "--bind", self.work, self.work, "--chdir", self.dir, "--"] + cmd
+            cmd = SANDBOX(bw) + ["--bind", self.work, self.work, "--chdir", self.dir, "--"] + cmd
         dirs = self.watched(words)
         before = self.snapshot(dirs)
         try:

@@ -61,6 +61,26 @@ wchar_t: int
 GCC15 = {"__STDC__": "1", "__GNUC__": "15", "__GNUC_MINOR__": "2", "__BYTE_ORDER__": "__ORDER_LITTLE_ENDIAN__",
          "__STDC_VERSION__": "201710L"}
 HOST_CC = {}
+SANDBOX = []
+
+
+def host_sandbox():
+    """'' when the bwrap first on PATH runs the probe's own sandbox here
+    (framac-dialect.sh SANDBOX: --unshare-all, / read-only), else the
+    reason. Without it the probe refuses under the cc driver, so a test
+    that needs a compiler's accepted row skips (GitHub's ubuntu-24.04
+    runners restrict unprivileged user namespaces)."""
+    if not SANDBOX:
+        b = shutil.which("bwrap")
+        if not b:
+            SANDBOX.append("bwrap is not installed: the probe refuses to run without its sandbox")
+        else:
+            r = subprocess.run([b, "--die-with-parent", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev",
+                                "--proc", "/proc", "true"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            SANDBOX.append("" if r.returncode == 0 else
+                           f"bwrap cannot create the probe's sandbox here ({r.stderr.strip()[-120:]}): the probe "
+                           "refuses to run without it")
+    return SANDBOX[0]
 
 
 def host_cc(name):
@@ -166,6 +186,12 @@ class DialectBase(tt.CcScripts):
         `real` (--compiler NAME=PATH), else the fixture (--answers)."""
         if not all(a.get("real") for a in answers.values()):
             return ["--answers", "answers.json"]
+        if host_sandbox():
+            # No sandbox, so no compiler's row: the record is checked from
+            # the fixture, and the test skips where the linter would read
+            # the probe rows (lint()).
+            self.no_real = host_sandbox()
+            return ["--answers", "answers.json"]
         names = set()
         for e in entries:
             w = [x for x in (e.get("arguments") or shlex.split(e["command"])) if x not in ("ccache", "distcc", "sccache")]
@@ -200,6 +226,8 @@ class DialectBase(tt.CcScripts):
         return out
 
     def lint(self, root, *extra, reserved=True, rules=("C-V16", "C-V17")):
+        if getattr(self, "no_real", None):
+            self.skipTest(self.no_real)
         lint = root / "bin/cc-lint.sh"
         if not reserved:
             text = lint.read_text()
@@ -301,7 +329,7 @@ class TestDialectRecord(DialectBase):
         root = self.lay("xc", "-Xclang", "-fwrapv", ans=answer(real=False), runs=())
         self.assertEqual(self.rows(root)["overflow"][0][2:5], ["wrap", "defines", "-Xclang -fwrapv"])
         root = self.lay("wp", "-O2", "-Wp,-MD,e.d,-funsigned-char,-fshort-enums,-DFOO=1", "-Xpreprocessor", "-fwrapv",
-                        "-Xpreprocessor", "-DBAR", "-pthread", ans=answer(uc=True), runs=())
+                        "-Xpreprocessor", "-DBAR", "-pthread", ans=answer(uc=True, enum_ok=[1], real=True), runs=())
         rows = self.rows(root)
         self.assertEqual(rows["char"][0][2:5], ["unsigned", "machine", "-Wp,-funsigned-char"])
         self.assertEqual(rows["enums"][0][2:5], ["short", "machine", "-Wp,-fshort-enums"])
@@ -896,6 +924,8 @@ class TestDialectProbeGcc(DialectBase):
                 "arguments": [cc or self.GCC, *flags, "-c", "-o", "x.o", unit]}
 
     def probe(self, root, *flags, table=None, entry=None, args=()):
+        if host_sandbox():
+            self.skipTest(host_sandbox())
         if table is not None:
             (root / "config/skills/frama-c-launch/references/dialect-flags.tsv").write_text(table)
         (root / "cdb.json").write_text(json.dumps([entry or self.entry(root, *flags)]))
@@ -1020,15 +1050,13 @@ class TestDialectProbeGcc(DialectBase):
         root = self.setup_root("mj")
         e = {"directory": str(root / "src"), "file": "load.c",
              "arguments": [clang, "-O2", "-MJ", "side.json", "-c", "load.c"]}
-        r = self.probe(root, entry=e)
-        self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertEqual(self.prow(root)["probe"][:6], "error ")
-        self.assertFalse((root / "src/side.json").exists())
-        # The cc driver (PREFIX-cc7/toe.json): no sandbox, no probe.
-        r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root, env=self.nobwrap_env(root))
-        self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("FAIL dialect: probe refused: the probe needs a sandbox: bwrap", r.stdout)
-        # Another driver (no toe.json): a WARN, and the comparison.
+        if not host_sandbox():
+            r = self.probe(root, entry=e)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertEqual(self.prow(root)["probe"][:6], "error ")
+            self.assertFalse((root / "src/side.json").exists())
+        # Another driver (no toe.json): a WARN, and the comparison (a bwrap
+        # that fails is first on PATH, so this runs on every host).
         (root / "src/sub").mkdir()
         (root / "outside").mkdir()
         for n, (word, f) in enumerate((("sub/side.json", root / "src/sub/side.json"),
@@ -1073,10 +1101,23 @@ class TestDialectProbeGcc(DialectBase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("sub/log (no word of the command names it)", r.stdout)
 
+    def test_no_sandbox_cc_refuses(self):
+        """Without a working bwrap (one that fails is first on PATH), the cc
+        driver (PREFIX-cc7/toe.json) refuses to probe, and runs no compiler."""
+        root = self.setup_root("nosb")
+        (root / "cdb.json").write_text(json.dumps([self.entry(root, "-O2")]))
+        self.assertEqual(self.dialect(root, "--db", "cdb.json", "--base", root / "base-test.yaml", "p").returncode, 0)
+        r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root, env=self.nobwrap_env(root))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL dialect: probe refused: the probe needs a sandbox: bwrap", r.stdout)
+        self.assertFalse((root / "p-acsl/dialect-probe.tsv").exists())
+
     def test_overflow_cannot_answer(self):
         """Review round 3: a GCC that cannot answer the overflow question
         (no assembler on PATH: -Q --help=common runs it) is a probe error
         naming the reason, never `-` with the comparison skipped."""
+        if host_sandbox():
+            self.skipTest(host_sandbox())
         root = self.setup_root("noas")
         tools = root / "tools"
         tools.mkdir()
