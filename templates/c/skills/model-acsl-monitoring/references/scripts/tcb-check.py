@@ -9,7 +9,8 @@ Reads <overlay-dir>/tcb.tsv (default: the parent of scripts/) and every ACSL ann
 sources <overlay-dir>/src/**/*.{c,h} and of the insertion files <overlay-dir>/insertions/**/*.ins
 (the text of each block, read as an annotation of a body). Fails (exit 1) on:
   T0 a tcb.tsv row with a bad header, a wrong cell count, an empty/duplicate/spaced id, a `kind`
-     outside idealization|stub|frame|concurrency|other|compiler|allocator|configuration, or a
+     outside idealization|stub|frame|concurrency|other|compiler|allocator|toolchain|binding|
+     configuration (acceptance of the person-only kinds is bin/cc-lint.sh's C-V12), or a
      `reducibility` outside LOOP-DISCHARGEABLE|HARD|IRREDUCIBLE;
   T1 an ACSL `axiom` with no `// tcb: <id>` comment directly above it (comment lines only between);
   T2 an assumed clause of a stub contract (a contract on a prototype with no body: every `ensures`,
@@ -25,7 +26,8 @@ OV = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
                      os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROOT = os.path.dirname(OV)
 HEADER = ["id", "kind", "statement", "where_used", "reducibility"]
-KINDS = {"idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator", "configuration"}
+KINDS = {"idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator", "toolchain", "binding",
+         "configuration"}
 RED = {"LOOP-DISCHARGEABLE", "HARD", "IRREDUCIBLE"}
 CITE = re.compile(r"//\s*tcb\s*:\s*([^\s*]+)|//\s*stub\b[^\n]*?\btcb\s+([^\s*]+)")
 

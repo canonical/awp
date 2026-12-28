@@ -10,3 +10,4 @@
 | H6 | pushing the campaign's repository | no-push | ASSUMED | - | - |
 | H7 | other outward acts | nothing sent | ASSUMED | - | - |
 | H10.1 | step-3 configuration K1 [7ef193739e3d] | - | PENDING | - | - |
+| H10.2 | step-3 trust C1 [5cd79a567eb2] | accepted | DECIDED | A. Person | 2026-12-27 |

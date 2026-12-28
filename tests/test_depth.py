@@ -9533,7 +9533,13 @@ class TestAllocFreshness(tt.CcScripts):
                 if pattern is None:
                     self.assertEqual(got, [], r.stdout)
                     continue
-                self.assertTrue(got and all(l.startswith("FAIL C-V12 tcb AL1: ") for l in got), r.stdout)
+                # The row's own lines (test (a)), and, while no row is current,
+                # the citations of AL1 in the overlay (test (d) of
+                # design/step3-decisions.md §3.2).
+                self.assertTrue(got and all(l.startswith("FAIL C-V12 tcb AL1: ") or
+                                            "cites AL1, the object of a proposal of which no row is current" in l
+                                            for l in got), r.stdout)
+                self.assertTrue(any(l.startswith("FAIL C-V12 tcb AL1: ") for l in got), r.stdout)
                 self.assertTrue(any(re.search(pattern, l) for l in got), (pattern, r.stdout))
                 self.assertEqual(r.returncode, 1)
 
@@ -10092,10 +10098,10 @@ CONF_STATEMENT = ("The operator keeps toy.allow_reopen at 0. For another value t
 DECISIONS_HEAD = "# Decisions\n\n| ID | Decision | Outcome | Status | By | Date |\n|---|---|---|---|---|---|\n"
 
 
-def conf_sheet(n, obj, statement, cls="configuration"):
+def conf_sheet(n, obj, statement, cls="configuration", blocks="T1\nT5", evidence="toy-depth-acsl/logs/T5.log"):
     return (f"# H10.{n} \u2014 step-3 {cls} {obj} \u2014 the switch\n\n## Statement\n{statement}\n\n"
-            "## Blocks\nT1\nT5\n\n## Why step 3 cannot close it\nthe property needs the switch off\n\n"
-            "## Evidence\ntoy-depth-acsl/logs/T5.log\n\n## Choices\naccept, or reject with one of two words\n\n"
+            f"## Blocks\n{blocks}\n\n## Why step 3 cannot close it\nthe property needs the switch off\n\n"
+            f"## Evidence\n{evidence}\n\n## Choices\naccept, or reject with one of two words\n\n"
             "## What would remove the need\nnothing: a property of the environment\n\n"
             "## Recommendation (advisory)\nreject: the documentation is silent\n")
 
@@ -10441,7 +10447,8 @@ class TestConfigurationEval(SkeletonCopy):
         if sheet:
             d = root / self.A / "decisions"
             d.mkdir(exist_ok=True)
-            (d / f"H10.{n}.md").write_text(conf_sheet(n, "K1", self.ST))
+            (d / f"H10.{n}.md").write_text(conf_sheet(n, "K1", self.ST, blocks="T1",
+                                                      evidence="toy-analysis-acsl/logs/T1.log"))
         p = root / self.C / "DECISIONS.md"
         p.write_text(p.read_text() + f"| H10.{n} | step-3 configuration K1 [{conf_digest(self.ST)}] | {outcome} | "
                                      f"{status} | {by} | {date} |\n")

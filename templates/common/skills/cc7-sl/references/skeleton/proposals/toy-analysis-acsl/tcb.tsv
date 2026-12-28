@@ -1,0 +1,4 @@
+id	kind	statement	where_used	reducibility
+S1	idealization	the checksum of the model is that of crc32	main.c:crc32	IRREDUCIBLE
+F1	frame	the stub of open writes nothing	main.c:open	LOOP-DISCHARGEABLE
+C1	compiler	The compiler of the TOE builds main.c with -funsigned-char, a flag of the dialect table of class defines-unmapped (no option of Frama-C maps it): a plain char is unsigned. crc32 reads its bytes through uint8_t, and the campaign relies on the flag changing nothing that crc32 computes.	main.c:crc32	HARD
