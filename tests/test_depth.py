@@ -11129,6 +11129,8 @@ class TestConfigurationPrint(tt.CcScripts):
         # scope and every function selected, no line.
         nodefs = ("typedef struct { int a; } toy_pair;\nenum __attribute__((packed)) toy_e { TA };\n"
                   "union toy_u { int x; };\nint toy_tab[2] = { 1, 2 };\nstruct toy toy_init = { 0 };\n"
+                  # Review 9, finding 2: compound literals as initialisers.
+                  "int *toy_p = (int []){ 1, 2 };\nstruct toy toy_q = (struct toy){ 0 };\n"
                   "int (*toy_fp)(void);\n")
         src = self.SRC.replace(self.CONTRACT, nodefs + mid + self.CONTRACT).replace(
             "  t->is_open = 1;\n", "  if (allow_reopen) (*toy_fp)();\n  t->is_open = 1;\n")
@@ -11223,6 +11225,52 @@ class TestConfigurationPrint(tt.CcScripts):
         # pointer to function binds and passes.
         extra = "/*@ assigns \\nothing; */\nint (*toy_get(struct toy *t))(void);\n"
         self.assertEqual(self.lines(self.body("un3", "", extra=extra)), [])
+        # Review 9, finding 1: only attributes (any nesting) and an asm label
+        # may follow the parameter list. A restricting contract on such a
+        # declaration binds as toy_h's (it fails uncited, named); a bare word
+        # or a call after the list leaves it unnamed.
+        decl = "/*@ requires allow_reopen == 0; assigns \\nothing; */\n"
+        for name, d, named in (
+                ("attr-deep", "int toy_h(struct toy *t) __attribute__((__x__(y(1))));", True),
+                ("asm-attr", "int toy_h(struct toy *t) __asm__(\"toy_h\") __attribute__((__nothrow__));", True),
+                ("word", "int toy_h(struct toy *t) toy_cold;", False),
+                ("call", "int toy_h(struct toy *t) toy_open(struct toy *u);", False)):
+            with self.subTest(name):
+                got = self.lines(self.body(f"un9-{name}", "", extra=decl + d + "\n"))
+                self.assertEqual(any("the assumed contract of toy_h restricts" in l for l in got), named, got)
+                self.assertEqual(any("a contract whose function cannot be named in the print" in l for l in got),
+                                 not named, got)
+        # The source side (the overlay, not preprocessed), a cited contract on
+        # toy_open: a trailing macro word or call fails as unnamed, and the
+        # citation of a contract on `toy_side(void) toy_open(x)` never binds
+        # to toy_open's contract.
+        cl = "requires allow_reopen == 0;"
+        prt = self.SRC.replace(self.CONTRACT, self.CONTRACT.replace("/*@ ", "/*@ " + cl + "\n    "))
+        base = self.SRC.replace(self.CONTRACT, self.CONTRACT.replace("/*@ ", "/*@ // tcb: K1\n    " + cl + "\n    "))
+        d = "int toy_open(struct toy *t)\n{"
+        side = "/*@ // tcb: K1\n    assigns \\nothing; */\nint toy_side(void) toy_open(x);\n"
+        for name, src, ok in (
+                ("src-control", base, True),
+                ("src-word", base.replace("int allow_reopen;\n", "int allow_reopen;\n#define toy_cold\n").replace(
+                    d, "int toy_open(struct toy *t) toy_cold\n{"), False),
+                ("src-call", base.replace("int allow_reopen;\n", "int allow_reopen;\n#define toy_holds(x)\n").replace(
+                    d, "int toy_open(struct toy *t) toy_holds(t)\n{"), False),
+                ("src-side", self.SRC.replace("int allow_reopen;\n", "int allow_reopen;\n#define toy_open(x)\n").replace(
+                    self.CONTRACT, side + self.CONTRACT.replace("/*@ ", "/*@ " + cl + "\n    ")), False)):
+            with self.subTest(name):
+                root = self.lay(f"un9-{name}", src=src, prt=self.frama(prt), run=False)
+                self.accept(root)
+                r = self.run_unit(root, "-wp", "-wp-rte", unit="toy.c")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                got = self.lines(root)
+                if ok:
+                    self.assertEqual(got, [])
+                    self.assertTrue(any("the contract of toy_open restricts allow_reopen under K1" in l
+                                        for l in self.lines(root, "INFO")))
+                else:
+                    self.assertTrue(any(l.startswith("FAIL C-V19 toy.c:") and "the function it is on cannot be "
+                                        "named" in l for l in got), got)
+                    self.assertTrue(any("the contract of toy_open restricts a runtime object" in l for l in got), got)
         extra = "int (*toy_get(struct toy *t))[2]\n{\n  /*@ admit \\true; */ ;\n  return 0;\n}\n"
         got = self.lines(self.body("un2", "", extra=extra))
         self.assertTrue(any("an annotation inside a definition C-V19 cannot name" in l for l in got), got)

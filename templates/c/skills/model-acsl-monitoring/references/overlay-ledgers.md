@@ -905,7 +905,8 @@ Every value of a runtime object is evaluated until a person says otherwise
   of a function by the function's name (a source contract whose
   declaration holds more than one declarator, or a declarator the rule
   cannot name, fails: `int (f)(void)` is read as `f`, `int (*f(void))(void)`
-  as `f`); an annotation in a body, an insertion
+  as `f`; only attributes and an asm label may follow the parameter list,
+  so a macro word or call after it, `int f(void) cold;`, fails); an annotation in a body, an insertion
   block, by the function (only the citations of the body's annotations
   the source scan reads as restricting count: a clause whose first word is
   not on the positive list, ghost code); a global annotation by the name
@@ -972,7 +973,8 @@ Every value of a runtime object is evaluated until a person says otherwise
   selection, a left-out member of the whole print whose body is read: it
   fails the row, the line names its print line, and the exit is a run
   without the selection. A brace at depth 0 with no name is read by the
-  end of its head: one that ends with `=` is an initialiser, one that
+  end of its head: one that holds `=` at depth 0 is an initialiser (a
+  compound literal included), one that
   ends with `struct`, `union` or `enum` or their tag a type body, and any
   other is a definition the rule cannot name. A `calls` annotation that
   lists a function the print does not declare, or a reach that meets a
@@ -1095,7 +1097,9 @@ clause of a function, a behaviour or a property that the run's goal
 selection leaves out, or of any function under a `-wp-prop` or `-wp-bhv` run (a run of the unit without the selection, or one
 that selects it; a `-wp-fct` run per function banks each function's row
 by the run that names it); a `terminates` other than `\true` in a body
-that reads a switch (prove termination, `terminates \true`). The exit is never a configuration proposal written to
+that reads a switch (prove termination, `terminates \true`); a contract
+on a declaration with a macro word or call after its parameter list
+(write the contract on a declaration without it). The exit is never a configuration proposal written to
 silence the line: a proposal is for a property that does not hold for
 some value. The FAIL stands until then.
 

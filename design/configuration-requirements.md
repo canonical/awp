@@ -447,7 +447,10 @@ to 5): the exit is a run of the unit without the selection, or one that
 selects it (a campaign that splits its runs per
 function banks each row by the run that names its function). A
 `terminates` other than `\true` in a body that reads a switch: prove
-termination. In no case is the exit a configuration proposal: a proposal
+termination. A contract whose declaration has a word or a macro call
+after its parameter list (`int f(void) cold;`, named `f` before
+implementation review 7) cannot be named (review 9): the exit is to
+write the contract without the macro, or on a declaration without it. In no case is the exit a configuration proposal: a proposal
 is for a property that does not hold for some value.
 
 ### 3.3 How a configuration row comes to exist
@@ -914,6 +917,10 @@ expected):
   group that starts with `*`; a statement with more than one `calls`
   annotation widens the reach; the WARN one call away reads constant-false `ensures` and ghost
   loops; the seed `ghost-branch` (§3.5).
+- **Implementation review 9** (2026-12-28). A contract's function is
+  named only when nothing but attributes (any nesting) and an asm label
+  follows its parameter list; an `=` at depth 0 of a head makes an
+  initialiser, a compound literal included.
 - **Implementation review 8** (2026-12-28). A nameless brace at depth 0
   is classified by the end of its head (initialiser, type body, else an
   unnamed definition); a `calls` list naming an undeclared function, or a

@@ -9075,13 +9075,42 @@ def conf_is_contract(clauses):
     return False
 
 
+def conf_strip_attrs(t):
+    """`t` with every `__attribute__((…))` (and `__attribute`, `__declspec`)
+    group replaced by a blank, read with balanced parentheses at any
+    nesting (review 9); a group that does not close is kept."""
+    out, i = [], 0
+    for m in re.finditer(r"\b(?:__attribute__|__attribute|__declspec)\b", t):
+        if m.start() < i:
+            continue
+        j = m.end()
+        while j < len(t) and t[j].isspace():
+            j += 1
+        if j >= len(t) or t[j] != "(":
+            continue
+        d, k = 0, j
+        while k < len(t):
+            d += t[k] == "("
+            d -= t[k] == ")"
+            if d == 0:
+                break
+            k += 1
+        if k >= len(t):
+            continue
+        out.append(t[i:m.start()] + " ")
+        i = k + 1
+    out.append(t[i:])
+    return "".join(out)
+
+
 def conf_decl_name(f, off):
     """(name, problem) of the function a contract that ends at `off` is on:
     the declaration up to its `;` or `{` at parenthesis depth 0 holds one
     declarator, a function declarator the rule names with
     conf_declarator_name, as the definitions are named (`f(…)`, `(f)(…)`,
-    `(*f(…))(…)`; review 8, finding 3), attributes and an asm label
-    removed."""
+    `(*f(…))(…)`; review 8, finding 3). Only attributes (any nesting) and
+    one asm label may follow the parameter list: a word or a call after it
+    (a macro) leaves the function unnamed (review 9)."""
     c, i, d = f.code, off, 0
     while i < len(c):
         ch = c[i]
@@ -9094,8 +9123,11 @@ def conf_decl_name(f, off):
         elif d == 0 and ch == ",":
             return None, "the declaration after it holds more than one declarator"
         i += 1
-    decl = re.sub(r"(?:__attribute__|__attribute)\s*\(\((?:[^()]|\([^()]*\))*\)\)", " ", c[off:i])
-    decl = re.sub(r"\b(?:__asm__|__asm|asm)\s*\([^()]*\)\s*$", "", decl.rstrip())
+    decl = conf_strip_attrs(c[off:i]).rstrip()
+    if decl.endswith(")"):
+        p = conf_match_open(decl, len(decl) - 1)
+        if p is not None and re.search(r"\b(?:__asm__|__asm|asm)\s*(?:volatile\s*)?$", decl[:p]):
+            decl = re.sub(r"\b(?:__asm__|__asm|asm)\s*(?:volatile\s*)?$", "", decl[:p]).rstrip()
     name = conf_declarator_name(decl)
     if name is None:
         return None, "the function it is on cannot be named"
@@ -9137,6 +9169,10 @@ def conf_declarator_name(t, depth=0):
     else:
         m = re.search(r"([A-Za-z_]\w*)\s*$", before)
         n = m.group(1) if m else None
+        # A name right after a parenthesis group (`f(void) g(x)`, a macro
+        # call after the parameter list) is no declarator (review 9).
+        if m and before[:m.start()].rstrip().endswith(")"):
+            return None
     if n is None or n in CONF_CKEYS or n in CV_ATTR:
         return None
     return n
@@ -9146,10 +9182,18 @@ def conf_head_not_def(head):
     """True when the head of a `{` at brace depth 0 (attributes removed)
     ends as no function definition does: an initialiser ends with `=`, a
     struct, union or enum body with the keyword or its tag. Decided by the
-    end of the head, never by a word inside it (review 8)."""
+    end of the head, never by a word inside it (review 8), or holds an
+    `=` at depth 0 (review 9)."""
     h = head.rstrip()
-    if re.search(r"(?<![=!<>])=$", h):
-        return True
+    # An `=` at parenthesis and bracket depth 0 (not `==`, `!=`, `<=`,
+    # `>=`) makes an initialiser, whatever follows it: a compound literal
+    # `= (T[]){ … }` ends with `)` (review 9).
+    d = 0
+    for p, ch in enumerate(h):
+        d += ch in "(["
+        d -= ch in ")]"
+        if d == 0 and ch == "=" and (p == 0 or h[p - 1] not in "=!<>") and h[p + 1:p + 2] != "=":
+            return True
     return re.search(r"\b(?:struct|union|enum)(?:\s+[A-Za-z_]\w*)?$", h) is not None
 
 
@@ -9174,7 +9218,7 @@ def conf_defs(f, unnamed=None):
         if k is None:
             break
         head = c[max(c.rfind(";", 0, j), c.rfind("}", 0, j)) + 1:j]
-        head = re.sub(r"(?:__attribute__|__attribute)\s*\(\((?:[^()]|\([^()]*\))*\)\)", " ", head).rstrip()
+        head = conf_strip_attrs(head).rstrip()
         name = conf_declarator_name(head)
         if name:
             out.append((j, k, name))
@@ -9339,7 +9383,7 @@ class ConfSource:
                     if fn is None:
                         if self.names.named([body]) or ids:
                             self.fails.append(f"{where}: a contract, and {why}: C-V19 cannot bind its citations to "
-                                              "the contract the print shows (one declarator, a plain name)")
+                                              "the contract the print shows (one function declarator the rule can name)")
                         continue
                     self.add(("contract", fn), ids, rel)
                     on_key = self.keys is not None and fn in self.keys and f.defined_after(b) == fn
