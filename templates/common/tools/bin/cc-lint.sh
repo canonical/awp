@@ -5679,14 +5679,21 @@ def cv_ghost_plain(body):
     return True
 
 def cv_patch_files(pdir, sdir):
-    """([(patch, rel, text)], [problems]): each file each patch under `pdir`
-    names, read as bin/cc-baseline-verify.sh applies it: the patch alone on
-    the pristine files of source_dir (a new file, `--- /dev/null`, on an
-    empty one), its hunks placed in turn on their old side exactly, at
-    their line or elsewhere. Fail closed: a target that is absolute or holds
-    `..`, a pristine file that is not there, and a hunk that cannot be
-    placed give a problem naming the patch and the file, and no text of it
-    (what the linter cannot compute is not read as something else)."""
+    """([(patch, rel, text)], [problems], {rel: joined text}): each file each
+    patch under `pdir` names, as `patch` leaves it. Each patch is applied alone to a scratch
+    copy of the pristine files of source_dir it names, as
+    bin/cc-baseline-verify.sh applies it (`patch -f -p<0|1>`), with no fuzz
+    (-F0) and no backup file, and the files are read from the copy: the
+    linter does not emulate `patch`. Fail closed: a patch that does not
+    apply, or that `patch` places at another line than its own (an offset),
+    a target that is absolute or holds `..`, an old name that is not the new
+    one, a pristine file that is not there, and a file the patch writes
+    that it does not name give a problem naming the patch and the file, and
+    no text of that patch is read. The joined text of a file holds what
+    every patch of it leaves (cv_join): the text of its rows (C-V10, C-V11,
+    C-V13 to C-V15) is the union over its patches."""
+    import shutil
+    import tempfile
     out, probs = [], []
     paths = sorted((os.path.join(r_, n) for r_, _, fs in os.walk(pdir) for n in fs),
                    key=lambda s: s.encode("utf-8", "surrogateescape"))
@@ -5695,73 +5702,126 @@ def cv_patch_files(pdir, sdir):
             continue
         prel = os.path.relpath(p, os.path.dirname(pdir))
         lines = read(p).split("\n")
-        targets = [l[4:].split("\t")[0].strip() for l in lines if l.startswith("+++ ")]
-        strip = bool(targets) and all(t.startswith("b/") or t == "/dev/null" for t in targets)
-        files, cur, hunk, old_side = [], None, None, None
-        for n, l in enumerate(lines):
-            if l.startswith("--- ") and n + 1 < len(lines) and lines[n + 1].startswith("+++ "):
-                old_side = l[4:].split("\t")[0].strip()
-                hunk = None
+        news = [l[4:].split("\t")[0].strip() for l in lines if l.startswith("+++ ")]
+        olds = [l[4:].split("\t")[0].strip() for k, l in enumerate(lines)
+                if l.startswith("--- ") and k + 1 < len(lines) and lines[k + 1].startswith("+++ ")]
+        if not news:
+            probs.append(f"{prel}: names no file (+++ line): it is not read")
+            continue
+        strip = all(t.startswith("b/") or t == "/dev/null" for t in news)
+        def name(t):
+            return t[2:] if strip and t.startswith(("a/", "b/")) else t
+        bad, rels, created = [], [], set()
+        for k, t in enumerate(news):
+            o = olds[k] if k < len(olds) else None
+            for x in (t, o):
+                if x and x != "/dev/null" and (os.path.isabs(name(x)) or ".." in name(x).split("/")):
+                    bad.append(f"{prel}: the target {x} is absolute or holds '..'")
+            if t == "/dev/null":
+                bad.append(f"{prel}: a file removed ({o}): an overlay patch adds annotations only")
                 continue
-            if l.startswith("+++ "):
-                t = l[4:].split("\t")[0].strip()
-                t = t[2:] if strip and t.startswith("b/") else t
-                if t == "/dev/null":
-                    cur = None
-                elif os.path.isabs(t) or ".." in t.split("/"):
-                    probs.append(f"{prel}: the target {t} is absolute or holds '..': the file it leaves is not read")
-                    cur = None
-                else:
-                    cur = [t, [], old_side == "/dev/null"]
-                    files.append(cur)
-                hunk, old_side = None, None
+            rel = os.path.normpath(name(t))
+            if o is not None and o != "/dev/null" and os.path.normpath(name(o)) != rel:
+                bad.append(f"{prel}: {rel}: the old name {o} is not the new one")
+            if o == "/dev/null":
+                created.add(rel)
+            if rel not in rels:
+                rels.append(rel)
+        if bad:
+            probs += [x + ": the files the patch leaves are not read" for x in bad]
+            continue
+        with tempfile.TemporaryDirectory(prefix="cc-lint-patch.") as tmp:
+            for rel in rels:
+                src = os.path.join(sdir, rel) if sdir else None
+                if rel in created:
+                    continue
+                if not src or not os.path.isfile(src) or os.path.islink(src):
+                    bad.append(f"{prel}: {rel}: " + (f"no pristine file {src}" if src else
+                                                     "toe.json names no source_dir to read the pristine file in"))
+                    continue
+                dst = os.path.join(tmp, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(src, dst)
+            if bad:
+                probs += [x + ": the file the patch leaves cannot be computed" for x in bad]
                 continue
-            m = re.match(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@", l)
-            if m and cur is not None:
-                hunk = [int(m.group(1)), [], []]
-                cur[1].append(hunk)
+            before = {os.path.relpath(os.path.join(r_, n), tmp) for r_, _, fs in os.walk(tmp) for n in fs}
+            try:
+                r = subprocess.run(["patch", "-f", "-F0", "--no-backup-if-mismatch", "-r", "-",
+                                    f"-p{1 if strip else 0}", "-d", tmp, "-i", os.path.abspath(p)],
+                                   capture_output=True, text=True, timeout=60)
+                said = (r.stdout + r.stderr).strip()
+                rc = r.returncode
+            except (OSError, subprocess.SubprocessError) as e:
+                said, rc = f"patch cannot be run: {e}", -1
+            if rc != 0:
+                first = said.splitlines()[-1] if said else f"exit {rc}"
+                probs.append(f"{prel}: does not apply to the pristine files with no fuzz ({first[:120]}): the file "
+                             "it leaves cannot be computed; write the patch against the pristine file")
                 continue
-            if hunk is None:
+            moved = [l for l in said.splitlines() if re.search(r"\b(offset|fuzz)\b", l)]
+            if moved:
+                probs.append(f"{prel}: `patch` places a hunk at another line than its own ({moved[0].strip()[:120]}): "
+                             "the file it leaves is not the one the patch states; write the patch against the "
+                             "pristine file")
                 continue
-            if l.startswith(" ") or l == "":
-                hunk[1].append(l[1:])
-                hunk[2].append(l[1:])
-            elif l.startswith("-"):
-                hunk[1].append(l[1:])
-            elif l.startswith("+"):
-                hunk[2].append(l[1:])
-        for rel, hunks, new_file in files:
-            rel = os.path.normpath(rel)
-            src = os.path.join(sdir, rel) if sdir else None
-            if new_file:
-                base = []
-            elif src and os.path.isfile(src) and not os.path.islink(src):
-                base = read(src).split("\n")
-            else:
-                probs.append(f"{prel}: {rel}: " + ("no pristine file " + src if src else
-                                                   "toe.json names no source_dir to read the pristine file in")
-                             + ": the file the patch leaves cannot be computed")
+            after = {os.path.relpath(os.path.join(r_, n), tmp) for r_, _, fs in os.walk(tmp) for n in fs}
+            extra = sorted(after - before - set(rels))
+            if extra:
+                probs.append(f"{prel}: writes {extra[0]}, a file it does not name: it is not read")
                 continue
-            res, off, bad = list(base), 0, None
-            for k, (start, old, new) in enumerate(hunks, start=1):
-                # A trailing empty context line is the end of the patch file.
-                while old and new and old[-1] == "" and new[-1] == "":
-                    old, new = old[:-1], new[:-1]
-                at = max(start - 1 + off, 0) if old else min(max(start + off, 0), len(res))
-                if res[at:at + len(old)] != old:
-                    at = next((x for x in range(len(res) - len(old) + 1) if res[x:x + len(old)] == old), None)
-                if at is None:
-                    bad = k
-                    break
-                res[at:at + len(old)] = new
-                off += len(new) - len(old)
-            if bad is not None:
-                probs.append(f"{prel}: {rel}: hunk {bad} cannot be placed on the pristine file (its old side, "
-                             "context lines included, is not there exactly): the file the patch leaves cannot be "
-                             "computed; write the patch against the pristine file, without fuzz")
+            for rel in rels:
+                got = os.path.join(tmp, rel)
+                if not os.path.isfile(got) or os.path.islink(got):
+                    probs.append(f"{prel}: {rel}: the patch leaves no file: it is not read")
+                    continue
+                out.append((prel, rel, read(got)))
+    joined = {}
+    for rel in dict.fromkeys(r_ for _, r_, _ in out):
+        versions = [(pr, t) for pr, r_, t in out if r_ == rel]
+        src = os.path.join(sdir, rel) if sdir else None
+        base = read(src) if src and os.path.isfile(src) and not os.path.islink(src) else ""
+        text, clash = cv_join(base, versions)
+        if clash:
+            probs.append(f"{clash}: {rel}: the two patches change the same lines of the pristine file: what they "
+                         "leave together cannot be computed")
+            continue
+        joined[rel] = text
+    return out, probs, joined
+
+
+def cv_join(base, versions):
+    """(text, None) of a pristine file with the changes of every version (the
+    file one patch leaves, read from `patch`) applied, each change at the
+    lines of the pristine file the version changes; changes at the same
+    point in the order of the patches. ("", "<patch> and <patch>") when two
+    versions change overlapping lines."""
+    import difflib
+    b = base.split("\n")
+    ops = []
+    for k, (prel, text) in enumerate(versions):
+        sm = difflib.SequenceMatcher(None, b, text.split("\n"), autojunk=False)
+        for tag, i1, i2, j1, j2 in sm.get_opcodes():
+            if tag != "equal":
+                ops.append((i1, i2, k, sm.b[j1:j2], prel))
+    for x in ops:
+        for y in ops:
+            if x[2] >= y[2]:
                 continue
-            out.append((prel, rel, "\n".join(res)))
-    return out, probs
+            (a1, a2), (c1, c2) = (x[0], x[1]), (y[0], y[1])
+            overlap = (a1 < c2 and c1 < a2) if (a1 < a2 and c1 < c2) else \
+                (a1 < c1 < a2) if a1 < a2 else (c1 < a1 < c2) if c1 < c2 else False
+            if overlap:
+                return "", f"{x[4]} and {y[4]}"
+    # Inserts at a point before a change that starts there; then by patch.
+    ops.sort(key=lambda o: (o[0], o[1] != o[0], o[2]))
+    out, at = [], 0
+    for i1, i2, _, new, _ in ops:
+        out += b[at:i1]
+        out += new
+        at = max(at, i2, i1)
+    out += b[at:]
+    return "\n".join(out), None
 
 def cv_pristine(sdir, fnames, skip):
     """The pristine `.c` and `.h` files of source_dir: ({rel: text} of those
@@ -5899,17 +5959,17 @@ class Callees:
                     files[rel] = CvFile(rel, read(p), "overlay")
         pdir = os.path.join(self.d, "patches")
         if os.path.isdir(pdir):
-            texts, probs = cv_patch_files(pdir, self.sdir)
+            _, probs, joined = cv_patch_files(pdir, self.sdir)
             # What a patch leaves that cannot be computed fails (C-V10 reads
             # no other text in its place).
             self.c10 += probs
-            for prel, rel, text in texts:
-                # Each patch is read alone on the pristine files (as
-                # bin/cc-baseline-verify.sh applies it): a second patch of a
-                # file is read as a file of its own.
-                key = rel if rel not in files else f"{rel} ({prel})"
-                if key not in files:
-                    files[key] = CvFile(key, text, "patch")
+            # Each patch is read alone on the pristine files (as
+            # bin/cc-baseline-verify.sh applies it); the text of a file is
+            # what all its patches leave together (cv_join), so every patch
+            # of a unit is in the text of its rows.
+            for rel, text in joined.items():
+                if rel not in files:
+                    files[rel] = CvFile(rel, text, "patch")
         self.files = files
         self.unit_of = {}
         for r in self.rows:
@@ -11118,10 +11178,16 @@ def h10_blocks(d):
     if os.path.isdir(pdir) and not os.path.islink(pdir):
         sdir = Campaign(d[:-5]).toe().get("source_dir") if d.endswith("-acsl") else None
         sdir = sdir if isinstance(sdir, str) and sdir and os.path.isdir(sdir) else None
-        texts, probs = cv_patch_files(pdir, sdir)
+        texts, probs, joined = cv_patch_files(pdir, sdir)
         for prel, rel, text in texts:
             add(lambda k, rel=rel, prel=prel: f"{prel}: {rel}:{k} (the file the patch leaves)",
                 CvFile(rel, text, "patch"))
+        # A file of several patches: what they leave together too (a block
+        # two patches build).
+        for rel, text in sorted(joined.items()):
+            if sum(1 for _, r_, _ in texts if r_ == rel) > 1:
+                add(lambda k, rel=rel: f"patches/: {rel}:{k} (the file all its patches leave)",
+                    CvFile(rel, text, "patch"))
         # A file a patch leaves that cannot be computed: its text is not
         # read, so it is a block that cannot be compared (fail closed).
         for x in probs:

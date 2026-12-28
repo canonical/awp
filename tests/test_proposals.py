@@ -5,8 +5,10 @@ of `--state` and what `--delta` sees, on copies of skeleton/proposals/ (the
 toy with a pending configuration proposal H10.1 that blocks T1 and an
 accepted trust proposal H10.2, kind compiler, that T2 conforms under)."""
 
+import difflib
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 
@@ -366,31 +368,41 @@ class TestCV12(ProposalsBase):
         self.assertTrue(any(l.startswith("FAIL C-V12 insertions/main.c.ins:1 (block): an annotation that cites B1")
                             for l in got), got)
 
+    def udiff(self, root, edit, name="main.c"):
+        """A patch as `diff -u` writes it: the pristine file of the toy and
+        that file edited."""
+        old = (root / "toy" / name).read_text() if (root / "toy" / name).is_file() else ""
+        return "".join(difflib.unified_diff(old.splitlines(True), edit(old).splitlines(True), f"a/{name}", f"b/{name}",
+                                            n=1))
+
     def test_17_patch_as_applied(self):
-        """(f) reads the file a patch leaves (C-V10's reading), not runs of
-        added lines: a context line that cuts a citing block, and a citation
-        added to a block that already stands (review 1, finding 1)."""
+        """(f) reads the file `patch` leaves (each patch alone on the
+        pristine files, as bin/cc-baseline-verify.sh applies it), not runs of
+        added lines: a context line that cuts a citing block, a citation
+        added to a block that already stands, an annotation left open
+        (review 1, finding 1)."""
         st = ("The function ext_read, declared in main.c, has the effect of the contract below and no other.\n"
               "```acsl\nassigns \\nothing;\n```\nSource: the manual, section 1.")
         cases = [
-            ("cut", ["--- a/main.c\n+++ b/main.c\n@@ -1,2 +1,4 @@\n #include <stddef.h>\n"
-                     "+/*@ assigns \\nothing; // tcb: B1\n #include <stdint.h>\n+    ensures \\false; */\n"]),
+            ("cut", lambda t: t.replace("#include <stddef.h>\n", "#include <stddef.h>\n/*@ assigns \\nothing; "
+                                        "// tcb: B1\n").replace("#include <stdint.h>\n",
+                                                                "#include <stdint.h>\n    ensures \\false; */\n")),
             # The pristine file holds the block (set below); the patch adds the citation.
-            ("standing", ["--- a/main.c\n+++ b/main.c\n@@ -2,1 +2,2 @@\n /*@ assigns \\nothing;\n"
-                          "+    ensures \\false; // tcb: B1\n"]),
-            # A new file that ends inside the annotation.
-            ("open", ["--- /dev/null\n+++ b/new.c\n@@ -0,0 +1,2 @@\n+int f(void);\n"
-                      "+/*@ assigns \\nothing; // tcb: B1\n"]),
+            ("standing", lambda t: t.replace("/*@ assigns \\nothing;\n", "/*@ assigns \\nothing;\n    ensures \\false; "
+                                             "// tcb: B1\n")),
+            ("open", None),
         ]
-        for name, patches in cases:
+        for name, edit in cases:
             with self.subTest(name):
                 root = self.lay(f"t17p-{name}")
                 self.propose(root, 3, "trust", "B1", st, kind="compiler")
                 if name == "standing":
                     self.sub(root, "toy/main.c", "#include <stddef.h>\n", "#include <stddef.h>\n/*@ assigns \\nothing;\n */\n")
                 (root / self.A / "patches").mkdir()
-                for k, text in enumerate(patches, start=1):
-                    (root / self.A / f"patches/000{k}.patch").write_text(text)
+                # A new file that ends inside the annotation.
+                text = self.udiff(root, edit) if edit else \
+                    "--- /dev/null\n+++ b/new.c\n@@ -0,0 +1,2 @@\n+int f(void);\n+/*@ assigns \\nothing; // tcb: B1\n"
+                (root / self.A / "patches/0001.patch").write_text(text)
                 got = self.c12(root)
                 where = "new.c" if name == "open" else "main.c"
                 self.assertTrue(got and all(l.startswith(f"FAIL C-V12 patches/0001.patch: {where}:2 (the file the "
@@ -398,10 +410,9 @@ class TestCV12(ProposalsBase):
                                 got)
                 if name == "open":
                     self.assertIn("is left open", got[0])
-        # Each patch is read alone on the pristine file (as
-        # bin/cc-baseline-verify.sh applies it): a second patch whose context
-        # the file does not hold exactly (a trailing space) hides nothing,
-        # and is a C-V10 failure of its own (review 2, finding 1).
+        # Each patch is read alone on the pristine file: a second patch whose
+        # context the file does not hold (a trailing space) hides nothing, and
+        # is a C-V10 failure of its own (review 2, finding 1).
         bad = ("--- a/main.c\n+++ b/main.c\n@@ -1,1 +1,3 @@\n+/*@ assigns \\nothing; // tcb: B1\n"
                "+    ensures \\false; */\n #include <stddef.h>\n")
         fuzz = "--- a/main.c\n+++ b/main.c\n@@ -2,1 +2,2 @@\n #include <stdint.h> \n+//@ ghost int unused_g;\n"
@@ -414,20 +425,112 @@ class TestCV12(ProposalsBase):
         self.assertTrue(any(l.startswith("FAIL C-V12 patches/0001.patch: main.c:1 (the file the patch leaves): an "
                                          "annotation that cites B1 is not the acsl block") for l in got), got)
         r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
-        self.assertIn("FAIL C-V10 patches/0002.patch: main.c: hunk 1 cannot be placed on the pristine file", r.stdout)
-        # A citing patch whose hunk cannot be placed: (f) fails it.
+        self.assertIn("FAIL C-V10 patches/0002.patch: does not apply to the pristine files with no fuzz", r.stdout)
+        # A citing patch that does not apply: (f) fails it.
         (root / self.A / "patches/0001.patch").write_text(bad.replace(" #include <stddef.h>", " #include <stddef.h> "))
         got = self.c12(root)
-        self.assertTrue(any(l.startswith("FAIL C-V12 patches/0001.patch: main.c: hunk 1 cannot be placed") and
-                            "it cites B1" in l for l in got), got)
+        self.assertTrue(any(l.startswith("FAIL C-V12 patches/0001.patch: does not apply") and "it cites B1" in l
+                            for l in got), got)
+        # A hunk stated at another line than the one `patch` finds (review 3,
+        # finding 1): the second hunk's citing block would join the line the
+        # first adds where `patch` puts it. And a whole patch shifted by one
+        # line (an offset). Both fail: the linter reads only what the patch
+        # states.
+        wrong = ("--- a/main.c\n+++ b/main.c\n@@ -14,1 +14,2 @@\n \n+//@ ensures \\false;\n"
+                 "@@ -16,1 +17,2 @@\n+//@ assigns \\nothing; // tcb: B1\n"
+                 " int toy_parse(const uint8_t *buf, size_t len, uint32_t want) {\n")
+        for name, text in (("wrong-line", wrong),
+                           ("offset", None)):
+            with self.subTest(name):
+                root = self.lay(f"t17p-{name}")
+                self.propose(root, 3, "trust", "B1", st, kind="compiler")
+                (root / self.A / "patches").mkdir()
+                if text is None:
+                    text = self.udiff(root, lambda t: t.replace("int toy_parse", "//@ assigns \\nothing; // tcb: B1\n"
+                                                                "int toy_parse"))
+                    text = re.sub(r"@@ -(\d+)", lambda m: f"@@ -{int(m.group(1)) + 2}", text)
+                (root / self.A / "patches/0001.patch").write_text(text)
+                got = self.c12(root)
+                self.assertTrue(any(l.startswith("FAIL C-V12 patches/0001.patch: ") and "it cites B1" in l
+                                    for l in got), got)
+                r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
+                self.assertRegex(r.stdout, r"(?m)^FAIL C-V10 patches/0001\.patch: " +
+                                 (r"`patch` places a hunk at another line than its own \(Hunk #1 succeeded at 15 \(offset -2 lines\)"
+                                  if name == "offset" else r"does not apply"))
         # The same block, whole and closed, in a patch: no line.
         root = self.lay("t17p-ok")
         self.propose(root, 3, "trust", "B1", st, kind="compiler")
         (root / self.A / "patches").mkdir()
-        (root / self.A / "patches/0001.patch").write_text(
-            "--- a/main.c\n+++ b/main.c\n@@ -1,1 +1,2 @@\n #include <stddef.h>\n"
-            "+/*@ assigns \\nothing; // tcb: B1 */\n")
+        (root / self.A / "patches/0001.patch").write_text(self.udiff(root, lambda t: t.replace(
+            "int toy_parse", "//@ assigns \\nothing; // tcb: B1\nint toy_parse")))
         self.assertEqual(self.c12(root), [])
+
+    def test_two_patches_overlap(self):
+        """Two patches that change the same lines of a file: what they leave
+        together cannot be computed (C-V10), and a block one of them
+        builds is still compared (C-V12 (f))."""
+        st = ("The function ext_read, declared in main.c, has the effect of the contract below and no other.\n"
+              "```acsl\nassigns \\nothing;\n```\nSource: the manual, section 1.")
+        root = self.lay("t2p-overlap")
+        self.propose(root, 3, "trust", "B1", st, kind="compiler")
+        (root / self.A / "patches").mkdir()
+        line = "int toy_parse(const uint8_t *buf, size_t len, uint32_t want) {"
+        (root / self.A / "patches/0001.patch").write_text(self.udiff(root, lambda t: t.replace(
+            line, line + " /*@ assigns \\nothing; // tcb: B1 */")))
+        (root / self.A / "patches/0002.patch").write_text(self.udiff(root, lambda t: t.replace(
+            line, line + " //@ ghost int g;")))
+        r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
+        self.assertIn("FAIL C-V10 patches/0001.patch and patches/0002.patch: main.c: the two patches change the same "
+                      "lines of the pristine file", r.stdout)
+        # Two patches that together build a citing block that is not the accepted text.
+        root = self.lay("t2p-build")
+        self.propose(root, 3, "trust", "B1", st, kind="compiler")
+        (root / self.A / "patches").mkdir()
+        (root / self.A / "patches/0001.patch").write_text(self.udiff(root, lambda t: t.replace(
+            "int toy_parse", "//@ assigns \\nothing; // tcb: B1\nint toy_parse")))
+        (root / self.A / "patches/0002.patch").write_text(self.udiff(root, lambda t: t.replace(
+            "\nint toy_parse", "//@ ensures \\false;\nint toy_parse")))
+        got = self.c12(root)
+        self.assertTrue(any(l.startswith("FAIL C-V12 patches/: main.c:") and "the file all its patches leave" in l
+                            for l in got), got)
+
+    def test_patch_target_outside(self):
+        """A patch whose target leaves the tree is not applied, and fails."""
+        root = self.lay("t2p-out")
+        (root / self.A / "patches").mkdir()
+        (root / self.A / "patches/0001.patch").write_text(
+            "--- a/../x.c\n+++ b/../x.c\n@@ -0,0 +1,1 @@\n+//@ ghost int g;\n")
+        r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
+        self.assertIn("FAIL C-V10 patches/0001.patch: the target b/../x.c is absolute or holds '..'", r.stdout)
+        self.assertFalse((root.parent / "x.c").exists())
+
+    def test_two_patches_one_unit(self):
+        """Each patch is read alone on the pristine file, but what every
+        patch of a file leaves is in the text of its rows (review 3, finding
+        2): a citation of F1 in the second patch of main.c, which the tcb
+        cell of T2 does not name, fails C-V10 as with one patch."""
+        want = "FAIL C-V10 catalogue T2: CONFORMS while its text (function) cites F1, which its tcb cell does not name"
+        for name, first in (("alone", False), ("second", True)):
+            with self.subTest(name):
+                root = self.lay(f"t2p-{name}")
+                (root / self.A / "patches").mkdir()
+                k = 1
+                if first:
+                    (root / self.A / "patches/0001.patch").write_text(self.udiff(
+                        root, lambda t: "//@ ghost int g1;\n" + t))
+                    k = 2
+                (root / self.A / f"patches/000{k}.patch").write_text(self.udiff(root, lambda t: t.replace(
+                    "    uint32_t c = 0xFFFFFFFFu;\n", "    uint32_t c = 0xFFFFFFFFu;\n    /*@ assert n >= 0; // tcb: F1 */\n")))
+                r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
+                self.assertIn(want, r.stdout.splitlines(), r.stdout)
+                self.assertNotRegex(r.stdout, r"(?m)^FAIL C-V10 patches/")
+                # C-V10 per annotation reads the second patch too: an unproved clause.
+                p = root / self.A / f"patches/000{k}.patch"
+                p.write_text(p.read_text().replace("assert n >= 0; // tcb: F1", "admit n >= 0;"))
+                r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
+                # In the text all the patches leave: the line of the second patch's annotation there.
+                self.assertIn(f"FAIL C-V10 main.c:{9 if first else 8}: the clause `admit` is not one that is proved",
+                              r.stdout)
 
     def test_18_19_20_kinds(self):
         root = self.lay("t18")

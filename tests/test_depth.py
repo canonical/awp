@@ -8557,6 +8557,32 @@ class TestCompilerTrust(tt.CcScripts):
         self.assertEqual(sorted({tuple(l.split()[:2]) for l in got}), [("FAIL", "C-V14"), ("FAIL", "C-V15")],
                          r.stdout)
 
+    def test_two_patches_one_file(self):
+        """Each patch is read alone on the pristine files, and the text of a
+        file is what all its patches leave together (review 3 of
+        step3-decisions, finding 2): a computed include in the second patch
+        of load.c is read by C-V14 as in a single patch."""
+        import difflib
+        root = self.lay("two-patches")
+        pristine = (root / "src/load.c").read_text()
+
+        def udiff(new):
+            return "".join(difflib.unified_diff(pristine.splitlines(True), new.splitlines(True), "a/load.c",
+                                                "b/load.c", n=1))
+        (root / "p-acsl/patches").mkdir()
+        second = udiff(pristine.replace("int f(", "#define N <stddef.h>\n#include N\nint f("))
+        for name, first in (("alone", False), ("second", True)):
+            with self.subTest(name):
+                for q in (root / "p-acsl/patches").iterdir():
+                    q.unlink()
+                if first:
+                    (root / "p-acsl/patches/0001.patch").write_text(udiff("//@ ghost int g1;\n" + pristine))
+                (root / "p-acsl/patches/0002.patch").write_text(second)
+                r, lines = self.lint(root)
+                got = [l for l in lines if "load.c:" in l and "whose operand is not a literal" in l]
+                self.assertEqual([l.split()[:2] for l in got], [["WARN", "C-V14"]], r.stdout)
+                self.assertNotRegex(r.stdout, r"(?m)^(FAIL|WARN) C-V10 patches/")
+
     def test_r4_patch_stamp(self):
         """Rule 5 reads the warning of patch 0019 only from a Frama-C of the
         project's patch set: the record's fc-patches stamp is the digest
