@@ -5687,9 +5687,9 @@ def dialect_inputs(d):
         if r["digest"] != dl_probe_digest(r):
             probs.append(f"{pp}: the row of {u} does not match its digest {r['digest']} (the probe writes the file; "
                          "a hand edit is refused)")
-        if r["path"] == "fixture" and os.environ.get("AWP_DIALECT_FIXTURE") != "1":
-            probs.append(f"{pp}: the row of {u} was written from a fixture of answers (--answers), not by the "
-                         "compiler")
+        if not os.path.isabs(r["path"]):
+            probs.append(f"{pp}: the row of {u} was not written by a compiler (path {r['path']}; --answers is a "
+                         "fixture of the level-1 tests)")
     bp = os.path.join(d, "machdep", "base.yaml")
     try:
         base_text = read(bp)

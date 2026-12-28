@@ -23,10 +23,13 @@
 #        the digest of its --version and a digest per row), then the
 #        record. Any difference is `probe fails <field>`. The probe runs in
 #        the build's environment and refuses one that sets a variable that
-#        changes the compiler (CCC_OVERRIDE_OPTIONS, CPATH, ...). A compiler
-#        the database names without a path is given by --compiler (or the
-#        path the committed row records). --check compares with the
-#        committed file and writes nothing; --answers reads the compiler's
+#        changes the compiler (CCC_OVERRIDE_OPTIONS, CPATH, ...). Each
+#        command runs with the file system read-only but for a scratch
+#        directory (bwrap, where it works), and a write into the entry's
+#        directory fails the probe. A compiler the database names without a
+#        path is given by --compiler, never found on PATH. --check prints the
+#        compiler it runs, refuses a committed row whose path is not that
+#        one, compares with the committed file and writes nothing; --answers reads the compiler's
 #        answers from a JSON file (the level-1 tests: AWP_DIALECT_FIXTURE=1)
 #   bin/framac-dialect.sh --wraps PREFIX UNIT FUNCTION REPORT
 #        the lines of FUNCTION in PREFIX-acsl/dialect-wraps.tsv, from the WP
@@ -848,7 +851,7 @@ FIXTURE_ENV = "AWP_DIALECT_FIXTURE"
 # The output and dependency options of a command: the probe removes exactly
 # these (with their file), so it writes nothing into the build tree.
 OUT0 = ("-c", "-MD", "-MMD", "-MP", "-MG", "-M", "-MM", "-E", "-S", "-fsyntax-only", "-save-temps", "-pipe")
-OUT1 = ("-o", "-MF", "-MT", "-MQ", "-aux-info", "-dumpbase", "-dumpdir")
+OUT1 = ("-o", "--output", "-MF", "-MT", "-MQ", "-aux-info", "-dumpbase", "-dumpdir")
 
 
 def strip_outputs(args):
@@ -861,8 +864,8 @@ def strip_outputs(args):
         if a in OUT1:
             i += 2
             continue
-        if a in OUT0 or a.startswith("-save-temps=") or (a.startswith(("-MF", "-MT", "-MQ")) and len(a) > 3) \
-                or (a.startswith("-o") and len(a) > 2):
+        if a in OUT0 or a.startswith(("-save-temps=", "--output=")) \
+                or (a.startswith(("-MF", "-MT", "-MQ")) and len(a) > 3) or (a.startswith("-o") and len(a) > 2):
             i += 1
             continue
         if a.startswith("-Wp,"):
@@ -889,7 +892,7 @@ def outputs_in(args):
     """The output options of an argument list (counted, -Wp, words included)."""
     n = 0
     for a in args:
-        if a in OUT1 or a in ("-MD", "-MMD") or a.startswith(("-save-temps", "-MF")):
+        if a in OUT1 or a in ("-MD", "-MMD") or a.startswith(("-save-temps", "-MF", "--output=")):
             n += 1
         elif a.startswith("-Wp,") and any(w in DL_PP_DEP1 for w in a[4:].split(",")):
             n += 1
@@ -900,7 +903,7 @@ def compiler_path(entry, known):
     """(absolute path of the entry's compiler, problem): the first word of
     the recorded command after a wrapper, absolute, or relative to the
     entry's directory when it holds a /; a bare name is resolved only by a
-    --compiler NAME=PATH or the path the committed probe row records."""
+    --compiler NAME=PATH, never by PATH nor by a committed file."""
     raw = list(entry.get("raw") or [])
     while raw and os.path.basename(raw[0]) in DL_WRAPPERS:
         raw = raw[1:]
@@ -921,6 +924,24 @@ def compiler_path(entry, known):
     return p, None
 
 
+BWRAP = []
+
+
+def bwrap():
+    """The path of a bwrap that works here (probed once), or None."""
+    if not BWRAP:
+        b = shutil.which("bwrap")
+        ok = False
+        if b:
+            try:
+                ok = subprocess.run([b, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"],
+                                    capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
+            except OSError:
+                ok = False
+        BWRAP.append(b if ok else None)
+    return BWRAP[0]
+
+
 class RealCompiler:
     """The unit's own compiler, run in the entry's directory on the build's
     exact command (its recorded words, response files unexpanded), without
@@ -929,8 +950,9 @@ class RealCompiler:
     def __init__(self, entry, known):
         self.dir = entry["directory"] or "."
         self.file = entry["file"]
-        self.work = tempfile.mkdtemp(prefix="framac-dialect-")
+        self.work = os.path.realpath(tempfile.mkdtemp(prefix="framac-dialect-"))
         self.problem = None
+        self.writes = []
         self.path, self.problem = compiler_path(entry, known)
         raw = list(entry.get("raw") or [])
         while raw and os.path.basename(raw[0]) in DL_WRAPPERS:
@@ -949,16 +971,48 @@ class RealCompiler:
     def close(self):
         shutil.rmtree(self.work, ignore_errors=True)
 
+    def snapshot(self):
+        """The entries of the entry's directory (name, kind, size, mtime)."""
+        try:
+            with os.scandir(self.dir) as it:
+                return {e.name: (e.is_dir(follow_symlinks=False), *(lambda st: (st.st_size, st.st_mtime_ns))(
+                    e.stat(follow_symlinks=False))) for e in it}
+        except OSError:
+            return None
+
     def run(self, extra, src_text=None, name="probe.c", args=None):
-        cmd = [self.path] + (self.args if args is None else args) + extra
+        """One command of the probe. Where bwrap works, the whole file
+        system is read-only but for the probe's scratch directory, so a word
+        of the command that writes (an output option the probe does not
+        remove, -MJ, a side file) makes the compiler fail. In every case the
+        entry's directory is compared before and after: a write is noted in
+        self.writes and fails the probe."""
+        words = (self.args if args is None else args) + extra
+        cmd = [self.path] + words
         if src_text is not None:
             p = os.path.join(self.work, name)
             write_text(p, src_text)
             cmd.append(p)
+        env = dict(os.environ, TMPDIR=self.work)
+        bw = bwrap()
+        if bw:
+            cmd = [bw, "--die-with-parent", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc",
+                   "/proc", "--bind", self.work, self.work, "--chdir", self.dir, "--"] + cmd
+        before = self.snapshot()
         try:
-            r = subprocess.run(cmd, cwd=self.dir, capture_output=True, text=True, errors="replace")
+            r = subprocess.run(cmd, cwd=self.dir, capture_output=True, text=True, errors="replace", env=env,
+                               stdin=subprocess.DEVNULL)
         except OSError as e:
             return 127, "", str(e)
+        after = self.snapshot()
+        if before is not None and after != before:
+            new = sorted(n for n in set(before) | set(after or {}) if (after or {}).get(n) != before.get(n))
+            for n in new:
+                k = next((k for k, x in enumerate(words) if n in x), None)
+                w = ("no word of the command names it" if k is None else
+                     " ".join(words[k - 1:k + 1]) if k and words[k - 1].startswith("-") and words[k] == n else words[k])
+                if f"{n} ({w})" not in self.writes:
+                    self.writes.append(f"{n} ({w})")
         return r.returncode, r.stdout, r.stderr
 
     def ident(self):
@@ -1020,7 +1074,7 @@ class AnswerCompiler:
 
     def __init__(self, ans):
         self.a = ans
-        self.path, self.problem = "fixture", None
+        self.path, self.problem, self.writes = "fixture", None, []
 
     def close(self):
         pass
@@ -1039,18 +1093,18 @@ def enum_typedef(n):
 
 
 CONTROL = "__extension__ typedef char probe_ok[1];\n"
-STR_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
-OPT_RE = re.compile(r"\b(?:__)?optimize(?:__)?\b|#\s*pragma\s+(?:GCC\s+push_options|clang\s+optimize)\b")
+OPT_RE = re.compile(r"(?<![A-Za-z0-9_$])(?:optimize|__optimize__)(?![A-Za-z0-9_$])|#\s*pragma\s+GCC\s+push_options\b")
 
 
 def optimize_mark(text):
     """True when the preprocessed unit (the build's own -E) could turn the
     build's flags off for a function: any `optimize` or `__optimize__`
-    identifier outside string literals (in `__attribute__`, `__attribute`,
-    `[[gnu::...]]`, `[[__gnu__::...]]`, `#pragma GCC optimize`, whatever the
-    spacing), `#pragma GCC push_options` or `#pragma clang optimize`. It
-    fails closed: the whole unit is marked."""
-    return bool(OPT_RE.search(STR_RE.sub('""', text)))
+    identifier token anywhere in the text, literals included (no lexing: a
+    digit separator or an odd quote cannot hide one; a string that says
+    optimize marks the unit, which only keeps ISO mode), so every attribute
+    syntax and `#pragma GCC optimize` and `#pragma clang optimize`; and
+    `#pragma GCC push_options`. It fails closed: the whole unit is marked."""
+    return bool(OPT_RE.search(text))
 
 
 def stage1(comp):
@@ -1061,6 +1115,9 @@ def stage1(comp):
         return dict(v, compiler="other", version="-", byte_order="-", char="signed", std="-"), f"error {comp.problem}"
     v["id"] = comp.ident()
     m, err = comp.macros()
+    if m is not None and "__STDC__" not in m:
+        m, err = None, ("-dM -E gave no __STDC__: the command did not preprocess to standard output (an output "
+                        "word the probe does not remove?)")
     if m is None:
         return dict(v, compiler="other", version="-", byte_order="-", char="signed", std="-"), f"error {err}"
     if "__clang__" in m:
@@ -1096,6 +1153,8 @@ def stage1(comp):
     v["overflow"] = comp.overflow(name)
     text = comp.unit_text()
     v["optimize"] = "yes" if text is None or optimize_mark(text) else "no"
+    if comp.writes:
+        return v, f"error the probe wrote in {comp.dir}: {', '.join(comp.writes)}"
     return v, None
 
 
@@ -1240,9 +1299,6 @@ def probe(pj, check, answers, known):
             comp = AnswerCompiler(ans.get(u, {}))
         else:
             k2 = dict(known)
-            raw = [w for w in (e.get("raw") or []) if os.path.basename(w) not in DL_WRAPPERS]
-            if raw and "/" not in raw[0] and raw[0] not in k2 and old.get(u, {}).get("path", "-") not in ("-", "fixture"):
-                k2[raw[0]] = old[u]["path"]
             if not e.get("raw"):
                 comp = AnswerCompiler({})
                 comp.path, comp.problem = "-", "dialect-db.json has no recorded command (raw): record the database again"
@@ -1279,6 +1335,8 @@ def probe(pj, check, answers, known):
             failed.append(("enum_size", "-", f"{r['enum_size']}: an enumeration layout Frama-C cannot express"))
         exp = machdep_values(machdeps[dg], opts["enums"] is not None)
         f2, err = stage2(comps[u], exp)
+        if comps[u].writes and not err:
+            err = f"error the probe wrote in {comps[u].dir}: {', '.join(comps[u].writes)}"
         seen = {f for f, _, _ in failed}
         failed += [x for x in f2 if x[0] not in seen and not (x[0] == "char_is_unsigned" and "char" in seen)
                    and not (x[0] == "enum_size" and "enum_size" in seen)]
@@ -1299,6 +1357,13 @@ def probe(pj, check, answers, known):
     text = "\t".join(DL_PROBE_HEADER) + "\n" + "".join(
         "\t".join(rows[u][k] for k in DL_PROBE_HEADER) + "\n" for u in sorted(rows))
     if check:
+        for u in sorted(rows):
+            was, now = old.get(u, {}).get("path", "-"), rows[u]["path"]
+            print(f"dialect: {u}: ran {now}")
+            if ans is None and u in old and (not os.path.isabs(was) or was != now):
+                print(f"dialect: {u}: the committed row names the compiler {was}, the database (or --compiler) "
+                      f"gives {now}")
+                rc = 1
         try:
             committed = read_text(pj.probe_path)
         except OSError:

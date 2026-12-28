@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -57,14 +58,34 @@ sizeof_ptr: 8
 sizeof_short: 2
 wchar_t: int
 """
-GCC15 = {"__GNUC__": "15", "__GNUC_MINOR__": "2", "__BYTE_ORDER__": "__ORDER_LITTLE_ENDIAN__",
+GCC15 = {"__STDC__": "1", "__GNUC__": "15", "__GNUC_MINOR__": "2", "__BYTE_ORDER__": "__ORDER_LITTLE_ENDIAN__",
          "__STDC_VERSION__": "201710L"}
+HOST_CC = {}
 
 
-def answer(macros=None, uc=False, stdc=None, **kw):
+def host_cc(name):
+    """The absolute path of the host's `name` (gcc, clang) when it compiles
+    for x86_64 LP64, the target of the tests' base machdep; else None."""
+    if name not in HOST_CC:
+        p = shutil.which(name)
+        ok = False
+        if p:
+            r = subprocess.run([p, "-dM", "-E", "-x", "c", "-"], input="", capture_output=True, text=True,
+                               env=hermetic.minimal_env(os.environ["HOME"], os.environ["TMPDIR"]))
+            ok = r.returncode == 0 and "#define __x86_64__ 1" in r.stdout and "#define __LP64__ 1" in r.stdout
+        HOST_CC[name] = os.path.realpath(p) if ok else None
+    return HOST_CC[name]
+
+
+def answer(macros=None, uc=False, stdc=None, real=None, **kw):
     """The compiler's answers of a fixture: GCC 15.2 on x86_64 (gnu17), plain
-    char unsigned with uc, another __STDC_VERSION__ with stdc ("" for none)."""
+    char unsigned with uc, another __STDC_VERSION__ with stdc ("" for none).
+    An answer with none of macros, stdc and kw is `real`: the test runs the
+    host's compiler instead (the linter accepts no row of a fixture), and is
+    skipped when there is none."""
     a = {"macros": dict(GCC15 if macros is None else macros)}
+    a["macros"].setdefault("__STDC__", "1")
+    a["real"] = (macros is None and stdc is None and not kw) if real is None else real
     if uc:
         a["macros"]["__CHAR_UNSIGNED__"] = "1"
     if stdc is not None:
@@ -81,7 +102,8 @@ class DialectBase(tt.CcScripts):
 
     def env(self, root, **kw):
         """The environment of TestCcInsert, in the fixture mode of the probe
-        (--answers, and the linter reading a fixture's probe rows)."""
+        (--answers); the linter refuses a fixture's rows whatever the
+        environment."""
         e = tt.TestCcInsert.env(self, root, **kw)
         e.setdefault("AWP_DIALECT_FIXTURE", "1")
         return e
@@ -135,9 +157,26 @@ class DialectBase(tt.CcScripts):
         r = self.dialect(root, "--db", "cdb.json", "--base", root / "base-test.yaml", *(["--proxy"] if proxy else []),
                          "p")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        r = self.dialect(root, "--probe", "--answers", "answers.json", "p")
+        r = self.dialect(root, "--probe", *self.probe_mode(entries, answers), "p")
         self.assertEqual(r.returncode, expect, r.stdout + r.stderr)
         return r
+
+    def probe_mode(self, entries, answers):
+        """The arguments of --probe: the host's compiler when every answer is
+        `real` (--compiler NAME=PATH), else the fixture (--answers)."""
+        if not all(a.get("real") for a in answers.values()):
+            return ["--answers", "answers.json"]
+        names = set()
+        for e in entries:
+            w = [x for x in (e.get("arguments") or shlex.split(e["command"])) if x not in ("ccache", "distcc", "sccache")]
+            names.add(w[0])
+        out = []
+        for n in sorted(names):
+            p = host_cc(n)
+            if p is None:
+                self.skipTest(f"no host {n} for x86_64 LP64: the linter accepts only a compiler's probe rows")
+            out += ["--compiler", f"{n}={p}"]
+        return out
 
     def entry(self, root, *flags, cc="gcc", unit="load.c"):
         return {"directory": str(root / "src"), "file": unit, "arguments": [cc, *flags, "-c", "-o", "x.o", unit]}
@@ -246,7 +285,7 @@ class TestDialectRecord(DialectBase):
                             (("-Xclang", "-fnative-half-type"), "-Xclang -fnative-half-type"),
                             (("-Wp,-I,inc",), "-Wp,-I,inc"), (("-gnu",), "-gnu"),
                             (("-Wp,-MD,e.d,-fnew-thing",), "-Wp,-fnew-thing"))):
-            root = self.lay(f"u{n}", *flags, runs=())
+            root = self.lay(f"u{n}", *flags, ans=answer(real=False), runs=())
             unk = [r for r in self.rows(root).get("flag", []) if r[3] == "unknown"]
             self.assertEqual([r[2] for r in unk], [word])
         root = self.lay("plain", "-O2", "-Wall", "-g", runs=())
@@ -259,8 +298,10 @@ class TestDialectRecord(DialectBase):
         """The words of -Wp,, -Xpreprocessor and -Xclang are read, not
         skipped: a machine flag through -Wp, is the machine row, a macro is a
         cpp row that pp-args.tsv must carry, a dependency file is neutral."""
-        root = self.lay("wp", "-O2", "-Wp,-MD,e.d,-funsigned-char,-fshort-enums,-DFOO=1", "-Xclang", "-fwrapv",
-                        "-Xpreprocessor", "-DBAR", "-pthread", ans=answer(uc=True, enum_ok=[1]), runs=())
+        root = self.lay("xc", "-Xclang", "-fwrapv", ans=answer(real=False), runs=())
+        self.assertEqual(self.rows(root)["overflow"][0][2:5], ["wrap", "defines", "-Xclang -fwrapv"])
+        root = self.lay("wp", "-O2", "-Wp,-MD,e.d,-funsigned-char,-fshort-enums,-DFOO=1", "-Xpreprocessor", "-fwrapv",
+                        "-Xpreprocessor", "-DBAR", "-pthread", ans=answer(uc=True), runs=())
         rows = self.rows(root)
         self.assertEqual(rows["char"][0][2:5], ["unsigned", "machine", "-Wp,-funsigned-char"])
         self.assertEqual(rows["enums"][0][2:5], ["short", "machine", "-Wp,-fshort-enums"])
@@ -283,22 +324,35 @@ class TestDialectRecord(DialectBase):
         """The record must equal the compiler's answers: a -funsigned-char
         the compiler does not honour, an overflow mode it reports otherwise,
         a standard it does not give, each fail the unit with the field."""
-        for name, flags, ans, field in (("ch", ("-funsigned-char",), answer(), "char (record unsigned, compiler signed)"),
+        for name, flags, ans, field in (("ch", ("-funsigned-char",), answer(real=False),
+                                         "char (record unsigned, compiler signed)"),
                                         ("ov", ("-fwrapv",), answer(overflow="iso"), "overflow (record wrap, compiler iso)"),
-                                        ("sd", ("-std=gnu11",), answer(), "std (record gnu11, compiler gnu17)")):
+                                        ("sd", ("-std=gnu11",), answer(real=False), "std (record gnu11, compiler gnu17)")):
             with self.subTest(name):
                 root = self.lay(name, *flags, ans=ans, expect=1, runs=())
                 self.assertIn(f"dialect: load.c: probe fails {field}", self.last.stdout)
                 _, lines = self.lint(root, rules=("C-V16",))
                 self.assertTrue(any("probe" in l and "load.c" in l for l in lines), lines)
 
-    def test_04e_fixture_rows_outside_the_tests(self):
-        """A probe row written from --answers is refused by C-V16 when the
-        linter does not run in the fixture mode."""
-        root = self.lay("fx")
-        r = self.run_script(root / "bin/cc-lint.sh", "--overlay", "p-acsl", cwd=root,
-                            env=tt.TestCcInsert.env(self, root))
-        self.assertIn("was written from a fixture of answers", r.stdout)
+    def test_04f_empty_answer(self):
+        """An answer of -dM -E with no __STDC__ (empty: the command wrote
+        its output elsewhere) is a probe error, never a compiler `other`."""
+        for n, macros in enumerate(({}, {"__GNUC__": "15"})):
+            with self.subTest(macros=macros):
+                root = self.setup_root(f"em{n}")
+                self.record(root, [self.entry(root, "-O2")], {"load.c": {"macros": macros}}, expect=1)
+                row = (root / "p-acsl/dialect-probe.tsv").read_text().splitlines()[1].split("\t")
+                self.assertTrue(row[11].startswith("error -dM -E gave no __STDC__"), row)
+
+    def test_04e_fixture_rows_refused(self):
+        """A probe row written from --answers is refused by C-V16 whatever
+        the environment (AWP_DIALECT_FIXTURE only lets the script read the
+        answers); a compiler's row of the same unit is accepted."""
+        root = self.lay("fx", ans=answer(real=False))
+        for env in (tt.TestCcInsert.env(self, root), self.env(root)):
+            r = self.run_script(root / "bin/cc-lint.sh", "--overlay", "p-acsl", cwd=root, env=env)
+            self.assertIn("the row of load.c was not written by a compiler (path fixture", r.stdout)
+        root = self.lay("fxr")
         _, lines = self.lint(root, rules=("C-V16",))
         self.assertEqual(lines, [])
 
@@ -352,7 +406,7 @@ class TestDialectRecord(DialectBase):
         self.assertEqual(self.rows(root)["char"][0][2], "unsigned")
         self.assertIn("-DY=1 2", json.loads((root / "p-acsl/dialect-db.json").read_text())[0]["arguments"])
         self.record(root, [{"directory": src, "file": "load.c", "arguments": ["gcc", "@nope.rsp", "-c", "load.c"]}],
-                    {"load.c": answer()})
+                    {"load.c": answer(real=False)})
         rows = self.rows(root)
         self.assertEqual([r[2:4] for r in rows["flag"]], [["@nope.rsp", "unknown"]])
         self.assertEqual(rows["overflow"][0][2], "unknown")
@@ -395,7 +449,7 @@ class TestDialectRecord(DialectBase):
     def test_probe_check_and_wraps(self):
         """--probe --check compares with the committed file; --wraps writes
         the lines of one function from the WP report of its ISO log."""
-        root = self.lay("chk", runs=())
+        root = self.lay("chk", ans=answer(real=False), runs=())
         self.assertEqual(self.dialect(root, "--probe", "--check", "--answers", "answers.json", "p").returncode, 0)
         (root / "answers.json").write_text(json.dumps({"load.c": answer(fields={"sizeof_int": 2})}))
         r = self.dialect(root, "--probe", "--check", "--answers", "answers.json", "p")
@@ -563,7 +617,7 @@ class TestDialectRules(DialectBase):
                     self.assertEqual(bool(pat), not ok, lines)
         clang21 = {"__clang__": "1", "__clang_major__": "21", "__clang_minor__": "1", "__GNUC__": "4",
                    "__BYTE_ORDER__": "__ORDER_LITTLE_ENDIAN__", "__STDC_VERSION__": "201710L"}
-        root = self.wrapped("c21", ans=answer(clang21), cc="clang")
+        root = self.wrapped("c21", ans=answer(clang21, real=True), cc="clang")
         (root / "p-acsl/dialect-wraps.tsv").write_text("unit\tfunction\tgoal\tline\tverdict\n")
         _, lines = self.lint(root, reserved=False, rules=("C-V16",))
         self.assertEqual(lines, [])
@@ -623,7 +677,7 @@ class TestDialectRules(DialectBase):
         """C-V16 (f): a banked row of a carved-out unit fails: a
         machine-unmapped flag (-fpack-struct), and a target whose
         enumerations take 2 bytes."""
-        root = self.lay("pack", "-fpack-struct")
+        root = self.lay("pack", "-fpack-struct", ans=answer(real=False))
         _, lines = self.lint(root, rules=("C-V16",))
         self.assertTrue(any("the unit load.c is carved out (-fpack-struct:" in l for l in lines), lines)
         root = self.lay("en2", ans=answer(enum_ok=[2]), expect=1)
@@ -650,7 +704,7 @@ class TestDialectRules(DialectBase):
         self.assertTrue(any("apply.sh does not apply 0018-rte-signed-div-guard.patch" in l for l in lines), lines)
 
     def test_12_unknown_blocks(self):
-        root = self.lay("unk", "-fsome-new-flag")
+        root = self.lay("unk", "-fsome-new-flag", ans=answer(real=False))
         _, lines = self.lint(root)
         self.assertTrue(any("of class unknown" in l and "-fsome-new-flag" in l for l in lines), lines)
         root = self.lay("trap", "-fwrapv", "-ftrapv")
@@ -744,7 +798,7 @@ class TestDialectState(DialectBase):
 
     def test_state_and_profile(self):
         root = self.lay("st", "-funsigned-char", "-fwrapv", "-fno-strict-aliasing", "-fsome-new-flag",
-                        ans=answer(uc=True), runs=())
+                        ans=answer(uc=True, real=False), runs=())
         out = self.state(root)
         self.assertIn("dialect: 1 machine, 1 defines, 1 unmapped, 0 carved out, 1 unknown\n", out)
         self.assertIn("dialect-flags: -fno-strict-aliasing -funsigned-char -fwrapv\n", out)
@@ -929,6 +983,48 @@ class TestDialectProbeGcc(DialectBase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("a response file names an output option", r.stdout)
 
+    def test_output_words(self):
+        """Review round 2, MAJOR 1: --output=FILE and --output FILE are
+        removed like -o; the file of the build tree is left as it was."""
+        for n, words in enumerate((("--output=keep.o",), ("--output", "keep.o"))):
+            with self.subTest(words=words):
+                root = self.setup_root(f"out{n}")
+                (root / "src/keep.o").write_text("the build's object\n")
+                e = {"directory": str(root / "src"), "file": "load.c",
+                     "arguments": [self.GCC, "-O2", "-c", *words, "load.c"]}
+                r = self.probe(root, entry=e)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                row = self.prow(root)
+                self.assertEqual((row["compiler"], row["probe"]), ("gcc", "pass"))
+                self.assertEqual((root / "src/keep.o").read_text(), "the build's object\n")
+
+    def test_writes_fail(self):
+        """Review round 2: a word the probe does not remove and that writes
+        (Clang's -MJ FILE) fails the probe: in the sandbox (the tree is
+        read-only) and without it (the entry's directory compared before
+        and after, naming the file and the word). An empty answer of -dM -E
+        is an error, never a compiler of kind other."""
+        clang = host_cc("clang")
+        if clang is None:
+            self.skipTest("no host clang for x86_64")
+        root = self.setup_root("mj")
+        e = {"directory": str(root / "src"), "file": "load.c",
+             "arguments": [clang, "-O2", "-MJ", "side.json", "-c", "load.c"]}
+        r = self.probe(root, entry=e)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertEqual(self.prow(root)["probe"][:6], "error ")
+        self.assertFalse((root / "src/side.json").exists())
+        fake = root / "nobwrap"
+        fake.mkdir()
+        (fake / "bwrap").write_text("#!/bin/sh\nexit 1\n")
+        (fake / "bwrap").chmod(0o755)
+        env = dict(self.env(root), PATH=f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+        r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root, env=env)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("probe error the probe wrote in", r.stdout)
+        self.assertIn("side.json (-MJ side.json)", r.stdout)
+        self.assertNotIn("\tother\t", (root / "p-acsl/dialect-probe.tsv").read_text())
+
     def test_overflow_from_the_compiler(self):
         """The overflow mode is read from GCC (-Q --help=common): -fwrapv and
         -fno-strict-overflow are wrap. A record that says otherwise fails."""
@@ -952,13 +1048,19 @@ class TestDialectProbeGcc(DialectBase):
                  '[[__gnu__::__optimize__("no-wrapv")]] int f(int a) { return a + 1 > a; }\n',
                  '#pragma GCC optimize ("no-wrapv")\nint f(int a) { return a + 1 > a; }\n',
                  '#pragma GCC push_options\nint f(int a) { return a + 1 > a; }\n#pragma GCC pop_options\n',
-                 '#define O _Pragma("GCC optimize (\\"no-wrapv\\")")\nO\nint f(int a) { return a + 1 > a; }\n']
+                 '#define O _Pragma("GCC optimize (\\"no-wrapv\\")")\nO\nint f(int a) { return a + 1 > a; }\n',
+                 # Review round 2: an attribute between two C23 digit
+                 # separators, which a lexer of literals reads as a
+                 # character literal; the mark lexes nothing.
+                 "int k = 1'000; __attribute__((optimize(\"no-wrapv\"))) int h(int a) { return a + 1'000 > a; }\n",
+                 # A string that says optimize marks the unit: the closed side.
+                 'const char *s = "optimize";\nint f(int a) { return a; }\n']
         for n, text in enumerate(cases):
             with self.subTest(text=text):
                 root = self.setup_root(f"opt{n}", src=text)
-                r = self.probe(root, "-O2", "-fwrapv")
+                r = self.probe(root, "-O2", "-fwrapv", "-std=gnu2x")
                 self.assertEqual(self.prow(root)["optimize"], "yes", r.stdout + r.stderr)
-        root = self.setup_root("opt-none", src='const char *s = "optimize";\nint f(int a) { return a; }\n')
+        root = self.setup_root("opt-none", src="int optimized, optimize_x, my_optimize;\nint f(int a) { return a; }\n")
         self.probe(root, "-O2", "-fwrapv")
         self.assertEqual(self.prow(root)["optimize"], "no")
 
@@ -972,8 +1074,19 @@ class TestDialectProbeGcc(DialectBase):
         r = self.dialect(root, "--probe", "--compiler", f"gcc={self.GCC}", "p")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.prow(root)["path"], self.GCC)
-        # --check reuses the recorded path for the bare name.
-        self.assertEqual(self.dialect(root, "--probe", "--check", "p").returncode, 0)
+        # --check never takes the path from the committed row: a bare name
+        # needs --compiler, and a row that names another compiler is refused.
+        r = self.dialect(root, "--probe", "--check", "p")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("names the compiler gcc without its path", r.stdout)
+        r = self.dialect(root, "--probe", "--check", "--compiler", f"gcc={self.GCC}", "p")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn(f"dialect: load.c: ran {self.GCC}\n", r.stdout)
+        (root / "cc").symlink_to(self.GCC)
+        r = self.dialect(root, "--probe", "--check", "--compiler", f"gcc={root / 'cc'}", "p")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn(f"the committed row names the compiler {self.GCC}, the database (or --compiler) gives "
+                      f"{root / 'cc'}", r.stdout)
         for var in ("CCC_OVERRIDE_OPTIONS", "CPATH", "GCC_EXEC_PREFIX"):
             with self.subTest(var=var):
                 r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root,
