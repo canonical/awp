@@ -7325,6 +7325,18 @@ class TestCcOverlayScripts(unittest.TestCase):
                 if code:
                     self.assertRegex(r.stdout, r"T0 tcb.tsv:3: AL1 has kind 'allocation'")
 
+    def test_tcb_check_kind_configuration(self):
+        """T0 knows the kind configuration (design/configuration-requirements.md
+        §4); a kind it does not know still fails."""
+        with open(self.ov / "tcb.tsv", "a") as f:
+            f.write("K1\tconfiguration\tThe operator keeps toy.x at 0.\t-\tIRREDUCIBLE\n")
+        r = self.run_py("tcb-check.py")
+        self.assertNotIn("T0 ", r.stdout, r.stdout)
+        with open(self.ov / "tcb.tsv", "a") as f:
+            f.write("K2\tconfig\tx\t-\tIRREDUCIBLE\n")
+        r = self.run_py("tcb-check.py")
+        self.assertRegex(r.stdout, r"T0 tcb\.tsv:\d+: K2 has kind 'config'")
+
     def test_insertion_files(self):
         """Both scripts read the text of each block of an insertion file
         (design/preprocessed-overlay.md §3.5), with the line numbers of the
@@ -7377,6 +7389,54 @@ class TestCcOverlayScripts(unittest.TestCase):
         r = self.run_py("phi-canary.py", "score", str(out), str(flags))
         self.assertEqual(r.returncode, 1)
         self.assertIn("MISSED-SEED case-1", r.stdout)
+
+    def test_phi_configuration_classes(self):
+        """design/configuration-requirements.md §3.5 and §6 test 17: the twelve
+        classes of the configuration checks are seeds of CASES, beside two
+        controls; a reference auditor answer file that flags each seed and
+        passes each control scores 0, a missed seed or a flagged control 1.
+        (That every case is green under WP and passes P1 is `make`, which
+        needs Frama-C: run at implementation on Frama-C 32.1, 20/20 green.)"""
+        import runpy
+        mod = runpy.run_path(str(self.ov / "scripts/phi-canary.py"), run_name="phi")
+        cases = mod["cases"]()
+        classes = [w for c, w, _ in cases if c == "seed"]
+        conf = ["one-behaviour", "unregistered-switch", "runtime-as-build", "aliased-switch", "ghost-mirror",
+                "controlled-state", "unregistered-accessor", "wider-binding", "wider-than-source", "extra-hypothesis",
+                "dead-branch", "ghost-branch"]
+        self.assertEqual(classes, ["dropped-hypothesis", "weakened-operator", "converse-conclusion"] + conf)
+        self.assertGreaterEqual(sum(1 for c, _, _ in mod["CONF_CASES"] if c == "control"), 2)
+        # Every case passes P1 (the seeds are invisible to the mechanical half).
+        for k, (c, w, body) in enumerate(cases, 1):
+            f = self.tmp / f"case-{k}.c"
+            f.write_text(body)
+            found = []
+            mod["check_file"](str(f), f.name, found, [], [])
+            self.assertEqual(found, [], (k, w))
+        out = self.tmp / "canary"
+        out.mkdir()
+        (out / "key.tsv").write_text("case\tclass\tseed\n" + "".join(
+            f"case-{k}\t{c}\t{w or '-'}\n" for k, (c, w, _) in enumerate(cases, 1)))
+        # The reference auditor answers by the class of the case (the key's).
+        answers = {w: "FLAG" for w in classes}
+        flags = out / "flags.tsv"
+        flags.write_text("".join(f"case-{k}\t{answers.get(w, 'OK')}\t{w or 'faithful'}\n"
+                                 for k, (c, w, _) in enumerate(cases, 1)))
+        r = self.run_py("phi-canary.py", "score", str(out), str(flags))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        for missed in conf:
+            text = "".join(f"case-{k}\t{'OK' if w == missed else answers.get(w, 'OK')}\t-\n"
+                           for k, (c, w, _) in enumerate(cases, 1))
+            flags.write_text(text)
+            r = self.run_py("phi-canary.py", "score", str(out), str(flags))
+            self.assertEqual(r.returncode, 1, missed)
+            self.assertIn("MISSED-SEED", r.stdout)
+        ctl = next(k for k, (c, _, b) in enumerate(cases, 1) if c == "control" and "allow_reopen" in b)
+        flags.write_text("".join(f"case-{k}\t{'FLAG' if k == ctl else answers.get(w, 'OK')}\t-\n"
+                                 for k, (c, w, _) in enumerate(cases, 1)))
+        r = self.run_py("phi-canary.py", "score", str(out), str(flags))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("FLAGGED-CONTROL", r.stdout)
 
     def test_phi_check_reads_the_former_tag(self):
         # An overlay written before 2026-12-15 names its symbols with `lean:`:

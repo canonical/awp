@@ -246,6 +246,25 @@ neg overflow          overflow.c             'typed_add_assert_rte_signed_overfl
 neg not-separated     not_separated.c        'typed_incr_first_ensures_q_unchanged'
 neg not-complete      behaviors.c            'typed_sign_complete'
 neg not-disjoint      behaviors.c            'typed_succ_disjoint'
+# --- configuration requirements (design/configuration-requirements.md, test 18)
+# One contract: a requires on the runtime switch makes the property proved,
+# without it the property is unproved; WP alone cannot tell the two apart.
+out=$(run config-one-restricted "$WP -wp-prover alt-ergo,z3 -cpp-extra-args=-DRESTRICT config/one.c")
+all_proved "$out" && pass "config-one-restricted: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail config-one-restricted "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
+neg config-one-honest ../config/one.c 'typed_toy_open_ensures_never_reopened'
+# Two behaviours: proved, and under the restricting requires the smoke test
+# finds behaviour lax dead.
+out=$(run config-two "$WP -wp-prover alt-ergo,z3 config/two.c")
+all_proved "$out" && pass "config-two: $(grep -oE "Proved goals: +[0-9]+ / [0-9]+" <<<"$out")" \
+    || fail config-two "$(grep -E "^\[wp\] \[|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
+out=$(run config-two-smoke "$WP -wp-prover alt-ergo,z3 -wp-smoke-tests -cpp-extra-args=-DRESTRICT config/two.c")
+grep -iE "doomed|dead" <<<"$out" | grep -q lax \
+    && pass config-two-smoke-dead-lax || fail config-two-smoke-dead-lax "$(grep -iE "doomed|dead|smoke|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
+out=$(run config-two-smoke-honest "$WP -wp-prover alt-ergo,z3 -wp-smoke-tests config/two.c")
+clean_run "$out" && ! grep -qiE "Doomed|\[Failed\]" <<<"$out" \
+    && pass config-two-smoke-honest || fail config-two-smoke-honest "$(grep -iE "doomed|smoke|Proved goals|rror" <<<"$out" | head -6 | tr '\n' ' ')"
+
 # The right postcondition next to the wrong one is still proved (WP is not
 # just failing everything in that file).
 out=$(run neg-wrong-post-right "$WP -wp-prover alt-ergo,z3 -wp-prop right_post neg/wrong_post.c")

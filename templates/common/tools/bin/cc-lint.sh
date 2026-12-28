@@ -15,9 +15,10 @@
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
 #   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
-#                                                            the overlay ledgers      C-V0..C-V15, C-V18
-#     (C-V8 to C-V15 and C-V18 read the campaign of an overlay named PREFIX-acsl only;
-#      C-V12 is only the part the kind allocator needs)
+#                                                            the overlay ledgers      C-V0..C-V15, C-V18,
+#                                                                                     C-V19
+#     (C-V8 to C-V15, C-V18 and C-V19 read the campaign of an overlay named PREFIX-acsl only;
+#      C-V12 is only the parts the kinds allocator and configuration need)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -56,6 +57,8 @@
 #   C-C21 a MODEL discharge names a proved property (phase E)
 #   C-C22 a PASS the derived method calls a FAIL (ADV_TDS.6.8C, ADV_FSP.6.2C; WARN)
 #   C-C23 PREFIX-found-issues.md, by bin/found-issues-lint.sh (found-issues-format.md)
+#   C-C24 environment-requirements.tsv is what the ledgers give, and the ST states it (phase E;
+#         design/configuration-requirements.md §3.4)
 #   C-O0  outline shape (precondition)   C-O1  four fields     C-O2  oddities
 #   C-O3  function list                  C-O4  no math         C-O5  counts (INFO)
 #   C-B0  barrier files (precondition)   C-B1  six sections    C-B2  no function named
@@ -95,6 +98,9 @@
 #         check, call, admit; cells read with C precedence; each check passed in the
 #         WP report <L>.wp.json of the log's last record, bound by wp-json-sha256 on its
 #         cc-out: line (design/wp-allocation-freshness.md §3.4)
+#   C-V12 (the part of kind configuration; design/step3-decisions.md §3.2) a row of kind
+#         configuration is accepted: a current H10.<n> of class configuration in depth format 1
+#         and legacy, the form I<k> (A<n>): … of an assumption of the intent in depth format 2
 #   C-V14 asm trust is as accepted: every run record of a banked row has
 #         -no-asm-contracts; a statement contract is directly before an asm
 #         statement, assigns only, and cites a row of kind compiler whose c
@@ -111,6 +117,12 @@
 #         records of bin/cc-insert.sh run, which hold what run would hold
 #         (design/preprocessed-overlay.md §3.4; FAIL for a unit with an insertion
 #         file; `no run record` otherwise WARN, FAIL with --callees)
+#   C-V19 configuration requirements, with --model: the register configuration.tsv; read in
+#         the verified print of each banked run (<log>.print.c), a clause that restricts a
+#         runtime object cites its configuration row, which each row resting on it names and
+#         is covered by; build objects are constant; no -main, no -D of it
+#         (design/configuration-requirements.md §3.2; FAIL; WARN without a register, and the
+#         early reading of the source)
 #
 # --barrier-log fails closed (barrier.md, *The record*): a shell command is
 # accepted only in one of a few exact shapes (any other is a breach), the code
@@ -3174,6 +3186,12 @@ def lint_eval(cc7, phase_override=None):
                                   "the row is not DECIDED row-gone (the cap of R-DEPTH stays)")
         elif st == "DECIDED" and out.startswith("row-gone"):
             rep.fail("C-C17", f"DECISIONS.md: {hid} row-gone while the differs row {p_} {k_} is in the model")
+    # C-C17: the H10.<n> rows, the part that class configuration needs
+    # (design/step3-decisions.md §3.1, §3.3; configuration-requirements.md
+    # §3.3 and Q7, decided: no `accepted` of class configuration in depth
+    # format 2), and an L# row on a gap that names an undecided H10.<n>.
+    for msg in cc17_h10(c, dall, P):
+        rep.fail("C-C17", msg)
     ov_ = c.overlay_dir()
     if dif and ov_ and os.path.isfile(os.path.join(ov_, "catalogue.tsv")):
         # A VIOLATION on the property or the contract of a differs row is
@@ -3233,6 +3251,11 @@ def lint_eval(cc7, phase_override=None):
                 continue
             for msg in pass_problems(c, rd, w["work_unit"]):
                 rep.warn("C-C22", f"{w['work_unit']}: PASS while {msg}")
+    # C-C24 (phase E): the environment requirements reach the ST
+    # (design/configuration-requirements.md §3.4).
+    if phase == "E":
+        for msg in cc24(c):
+            rep.fail("C-C24", msg)
     # C-C23: the found-issues ledger, by bin/found-issues-lint.sh: its FAIL
     # and WARN lines (ids and line numbers only), as FAIL and WARN.
     fi_ = f"{c.prefix}-found-issues.md"
@@ -4100,7 +4123,8 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
         if i in tids:
             rep.fail("C-V1", f"tcb: {i} is not unique")
         tids.add(i)
-        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator"):
+        if r["kind"] not in ("idealization", "stub", "frame", "concurrency", "other", "compiler", "allocator",
+                             "configuration"):
             rep.fail("C-V1", f"tcb {i}: kind {r['kind']!r}")
         if r["reducibility"] not in ("LOOP-DISCHARGEABLE", "HARD", "IRREDUCIBLE"):
             rep.fail("C-V1", f"tcb {i}: reducibility {r['reducibility']!r}")
@@ -4248,6 +4272,11 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
             rep.warn("C-V11", msg)
         for msg in cv.info:
             rep.info("C-V11", msg)
+    # C-V12, the part of kind configuration, and C-V19
+    # (design/configuration-requirements.md; conf_overlay).
+    c12, f19, w19, i19 = conf_overlay(d, model, tcb, cat, cv, read_c, ver)
+    for msg in c12:
+        rep.fail("C-V12", msg)
     # C-V18: the run record of every recipe log of a banked row (FAIL for a
     # unit with an insertion file; `no run record` is a WARN otherwise, FAIL
     # with --callees).
@@ -4297,6 +4326,12 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
     # without --model, under --state too.
     for msg in cv12_allocator(d, tcb):
         rep.fail("C-V12", msg)
+    for msg in f19:
+        rep.fail("C-V19", msg)
+    for msg in w19:
+        rep.warn("C-V19", msg)
+    for msg in i19:
+        rep.info("C-V19", msg)
     return rep
 
 FRAME_HEADER = ["function", "how", "callers", "evidence"]
@@ -8569,6 +8604,2085 @@ def cv12_allocator(d, tcb):
                        + (f" ({'; '.join(why)})" if why else f" (no H10.<n> of {dpath} names {i})"))
     return out
 # --- end of C-V12 (allocator)
+# --- configuration requirements (design/configuration-requirements.md;
+# overlay-ledgers.md, *Configuration requirements (C-V19)*). One block:
+# the register PREFIX-acsl/configuration.tsv, rule C-V19, the part of rule
+# C-V12 (design/step3-decisions.md §3.2) that a row of kind `configuration`
+# needs (test (a) for that kind, with the exception of depth format 2;
+# tests (b) and (c) for the sheets of class `configuration`), the H10.<n>
+# rows and their sheets as these rules and C-C17 read them, and C-C24. The
+# rest of C-V12 (the kinds of class `trust`, tests (d) to (f)), --proposals,
+# --delta and --state of design/step3-decisions.md are not here.
+
+CONF_HEADER = ["object", "time", "set_by", "default", "where", "evaluated"]
+CONF_OBJECT = re.compile(r"(?P<id>[A-Za-z_]\w*)|struct (?P<tag>[A-Za-z_]\w*)\.(?P<member>[A-Za-z_]\w*)"
+                         r"(?:&(?P<mask>[A-Za-z_]\w*|(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*))?|(?P<fn>[A-Za-z_]\w*)\(\)")
+H10_DECISION = re.compile(r"^step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*) \[([0-9a-f]{12})\]$")
+H10_OBJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+H10_WORD = re.compile(r"(?<![A-Za-z0-9_.\-])H10\.[1-9][0-9]*(?![A-Za-z0-9_]|\.\d)")
+SHEET_HEADINGS = ("## Statement", "## Blocks", "## Why step 3 cannot close it", "## Evidence", "## Choices",
+                  "## What would remove the need", "## Recommendation (advisory)")
+SHEET_FIRST = re.compile("^# H10\\.([1-9][0-9]*) \u2014 step-3 (trust|configuration) "
+                         "([A-Za-z0-9][A-Za-z0-9_.-]*)( \u2014 .+)?$")
+# The outcomes of class configuration (configuration-requirements.md §3.3):
+# a fixed start, then free text that does not continue its last word.
+CONF_OUTCOMES = ("accepted", "rejected property-stands", "rejected intent-corrected")
+# The person-only kinds of tcb.tsv (design/step3-decisions.md §3.2).
+PERSON_ONLY = ("compiler", "allocator", "toolchain", "binding", "configuration")
+# The two forms of the statement of a configuration row (§3.3 (a), (b)).
+CONF_FORM_A = re.compile(r"^(I[1-9]\d*) \(A([1-9]\d*)\): the operator keeps (.+)\.$", re.S)
+CONF_FORM_B = re.compile(r"^The operator keeps (.+?)\. For another value this evaluation claims nothing "
+                         r"about (.+)\.$", re.S)
+# The first words of the clauses that restrict (C-V19, the clauses, 1).
+CONF_RESTRICT = frozenset("requires invariant global type axiom lemma admit".split())
+
+
+def conf_norm(s):
+    """The white-space normalisation of design/step3-decisions.md §3.3."""
+    return " ".join(s.split())
+
+
+def conf_digest(s):
+    return hashlib.sha256(conf_norm(s).encode("utf-8")).hexdigest()[:12]
+
+
+def conf_outcome_ok(out):
+    return any(re.match(re.escape(w) + r"(?![\w-])", out) for w in CONF_OUTCOMES)
+
+
+def sheet_read(path):
+    """(first line, {heading: [lines]}, problems) of a sheet: a line that
+    is one of the seven headings starts a section, unless it is inside a
+    fenced block (``` or ~~~)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        return None, {}, [f"{path}: {e}"]
+    secs, cur, fence, probs = {}, None, None, []
+    for l in lines[1:]:
+        s = l.strip()
+        m = re.match(r"(`{3,}|~{3,})", s)
+        if fence is None and m:
+            fence = m.group(1)
+        elif fence is not None and s.startswith(fence) and not s[len(fence):].strip():
+            fence = None
+        elif fence is None and l in SHEET_HEADINGS:
+            if l in secs:
+                probs.append(f"{path}: the section {l!r} twice")
+            cur = l
+            secs[l] = []
+            continue
+        if cur is not None:
+            secs[cur].append(l)
+    return lines[0] if lines else "", secs, probs
+
+
+def sheet_statement(path):
+    """The raw `Statement` text of a sheet (fence marker lines kept), or None."""
+    _, secs, _ = sheet_read(path)
+    st = secs.get("## Statement")
+    return None if st is None else "\n".join(st).strip("\n")
+
+
+def h10_rows(c, overlay):
+    """[dict] of the H10.<n> rows of DECISIONS.md: id, n, row, cls, obj, hex
+    (None when the Decision cell is not of the form), status, outcome, sheet
+    (its path), statement (the sheet's, or None), current."""
+    _, allrows = decisions(f"{c.cc7}/DECISIONS.md")
+    out = []
+    for r in allrows:
+        hid = r["_cells"][0]
+        m = re.fullmatch(r"H10\.([1-9][0-9]*)", hid)
+        if not m:
+            continue
+        dm = H10_DECISION.match(r.get("Decision", ""))
+        sheet = os.path.join(overlay or "", "decisions", f"{hid}.md")
+        st = sheet_statement(sheet) if overlay and os.path.isfile(sheet) and not os.path.islink(sheet) else None
+        h = {"id": hid, "n": m.group(1), "row": r, "cls": dm and dm.group(1), "obj": dm and dm.group(2),
+             "hex": dm and dm.group(3), "status": r.get("Status", ""), "outcome": r.get("Outcome", ""),
+             "sheet": sheet, "statement": st}
+        h["current"] = bool(dm and h["status"] == "DECIDED" and re.match(r"accepted(?![\w-])", h["outcome"])
+                            and st is not None and conf_digest(st) == h["hex"])
+        out.append(h)
+    count = {}
+    for h in out:
+        count[h["id"]] = count.get(h["id"], 0) + 1
+    for h in out:
+        h["repeated"] = count[h["id"]] > 1
+        if h["repeated"]:
+            h["current"] = False
+    return out
+
+
+def conf_where(where, sdir, overlay):
+    """(path, line number, problem) of a `where` cell."""
+    m = re.fullmatch(r"(.+):([1-9][0-9]*)", where)
+    if not m:
+        return None, None, f"where {where!r} is not <file>:<line>"
+    rel, n = m.group(1), int(m.group(2))
+    if os.path.isabs(rel) or ".." in rel.split("/") or os.path.normpath(rel) != rel:
+        return None, None, f"where {where!r}: the file is not a plain relative path"
+    if rel in ("pp-args.tsv", "verify.sh"):
+        base = overlay
+    else:
+        if not sdir:
+            return None, None, f"where {where!r}: toe.json names no source_dir to read it in"
+        base = sdir
+    p = os.path.join(base, rel)
+    if os.path.islink(p) or not os.path.isfile(p):
+        return None, None, f"where {where!r}: no file {p}"
+    return p, n, None
+
+
+def conf_dflag(name):
+    """A -D of `name`, in any spelling a command line or a JSON array gives."""
+    return re.compile(r"(?<![\w-])(?:-D|--define-macro=?)[\s'\"\\]*" + re.escape(name) + r"(?!\w)")
+
+
+class ConfRegister:
+    """The register PREFIX-acsl/configuration.tsv, read and checked (C-V19,
+    part R)."""
+
+    def __init__(self, d):
+        self.d, self.path = d, os.path.join(d, "configuration.tsv")
+        self.rows, self.fails = [], []
+        self.present = os.path.isfile(self.path)
+
+    def read(self):
+        if not self.present:
+            return self
+        probs, rows = rr_read_tsv(self.path, CONF_HEADER)
+        self.fails += [f"configuration.tsv: {p.split(': ', 1)[1] if p.startswith(self.path) else p}"
+                       for p in probs]
+        seen = set()
+        for r in rows:
+            where = f"configuration.tsv:{r['#']}"
+            m = CONF_OBJECT.fullmatch(r["object"])
+            if not m:
+                self.fails.append(f"{where}: object {r['object']!r} is not an identifier, "
+                                  "`struct <tag>.<member>[&<mask>]` or `<function>()`")
+                continue
+            if r["object"] in seen:
+                self.fails.append(f"{where}: object {r['object']} is not unique")
+                continue
+            seen.add(r["object"])
+            if r["time"] not in ("build", "runtime"):
+                self.fails.append(f"{where}: time {r['time']!r}, not build or runtime")
+                continue
+            if r["set_by"] in ("", "-") or r["default"] == "" or r["evaluated"] == "":
+                self.fails.append(f"{where}: set_by, default and evaluated are not empty (set_by is the "
+                                  "name the operator sees)")
+                continue
+            r["kind"] = "field" if m.group("tag") else ("fn" if m.group("fn") else "id")
+            r["name"] = m.group("member") or m.group("fn") or m.group("id")
+            r["tag"] = m.group("tag")
+            if r["time"] == "build":
+                if r["evaluated"] != "-":
+                    self.fails.append(f"{where}: a build row has evaluated -")
+                r["ids"] = []
+            elif r["evaluated"] == "all":
+                r["ids"] = []
+            else:
+                r["ids"] = r["evaluated"].split(" ")
+                if any(not H10_OBJECT.fullmatch(x) for x in r["ids"]) or len(set(r["ids"])) != len(r["ids"]):
+                    self.fails.append(f"{where}: evaluated {r['evaluated']!r} is not `all` or distinct ids "
+                                      "separated by one space")
+                    r["ids"] = [x for x in r["ids"] if H10_OBJECT.fullmatch(x)]
+            r["where_"] = where
+            self.rows.append(r)
+        return self
+
+    def runtime(self):
+        return [r for r in self.rows if r["time"] == "runtime"]
+
+    def check_where(self, sdir):
+        """R2 and R3: the line `where` names holds the object; a build row's
+        line fixes it at build time."""
+        for r in self.rows:
+            p, n, why = conf_where(r["where"], sdir, self.d)
+            if why:
+                self.fails.append(f"{r['where_']}: {why}")
+                continue
+            text = read(p)
+            lines = text.split("\n")
+            if n > len(lines):
+                self.fails.append(f"{r['where_']}: {r['where']} is past the end of the file")
+                continue
+            base = os.path.basename(p)
+            if base in ("pp-args.tsv", "verify.sh"):
+                if not conf_dflag(r["name"]).search(lines[n - 1]):
+                    self.fails.append(f"{r['where_']}: {r['where']} holds no -D of {r['name']}")
+                elif r["time"] == "runtime":
+                    self.fails.append(f"{r['where_']}: a runtime object is not defined by a -D")
+                continue
+            f = CvFile(r["where"], text, "pristine")
+            a = sum(len(x) + 1 for x in lines[:n - 1])
+            b = a + len(lines[n - 1])
+            lex = f.lex[a:b]
+            if not re.search(r"(?<!\w)" + re.escape(r["name"]) + r"(?!\w)", lex):
+                self.fails.append(f"{r['where_']}: the line {r['where']} does not hold {r['name']}")
+                continue
+            if r["kind"] == "field" and not self.in_struct(f, r["tag"], r["name"], a, b):
+                self.fails.append(f"{r['where_']}: the line {r['where']} is not the member {r['name']} inside "
+                                  f"the definition of struct {r['tag']}")
+                continue
+            if r["time"] == "build" and not self.build_time(f, r, a, b, {x["name"] for x in self.rows
+                                                                      if x["time"] == "build" and x is not r}):
+                self.fails.append(f"{r['where_']}: {r['object']} registered build, and its line {r['where']} "
+                                  "is not build-time (a #define of a constant or of other build objects, an "
+                                  "enumerator, a const definition with an initialiser, or a -D of pp-args.tsv)")
+
+    @staticmethod
+    def in_struct(f, tag, member, a, b):
+        for m in re.finditer(r"\bstruct\s+" + re.escape(tag) + r"\s*\{", f.code):
+            k = f.close(m.end(), "{", "}")
+            if k is None:
+                continue
+            for x in re.finditer(r"(?<!\w)" + re.escape(member) + r"(?!\w)", f.code[m.end():k]):
+                if a <= m.end() + x.start() < b:
+                    return True
+        return False
+
+    @staticmethod
+    def build_time(f, r, a, b, builds=frozenset()):
+        if r["kind"] != "id":
+            return False
+        name = re.escape(r["name"])
+        m = re.match(r"[ \t]*#[ \t]*define[ \t]+" + name + r"(?!\w)(\()?(.*)", f.lex[a:b], re.S)
+        if m:
+            # An object-like macro whose replacement is a constant: numbers,
+            # operators, casts to arithmetic types (review 1: a macro that
+            # expands to a variable is no build-time object).
+            rest = re.sub(r"\b0[xX][0-9a-fA-F]+[uUlL]*|\b\d+(?:\.\d*)?(?:[eE][+-]?\d+)?[uUlLfF]*|'(?:[^'\\]|\\.)*'",
+                          " ", m.group(2))
+            words = set(CV_WORD.findall(rest)) - CONF_SCALAR - set(builds)
+            return not m.group(1) and not words and not re.search(r"[^\w\s()+\-*/%<>&|^~!?:'.]", rest)
+        for m in re.finditer(r"\benum\b[^;{}()]*\{", f.code):
+            k = f.close(m.end(), "{", "}")
+            if k is None:
+                continue
+            for x in re.finditer(r"(?<=[{,])\s*(" + name + r")\s*(?=[=,}])", f.code[m.end() - 1:k]):
+                if a <= m.end() - 1 + x.start(1) < b:
+                    return True
+        # A const definition (review 1, finding 8): at file scope or
+        # static, the one declaration of its statement on the line, `const`
+        # qualifying the object itself (no `*` between the last const and
+        # the name), `=` not `==`, and not extern.
+        line = f.code[a:b]
+        for seg in line.split(";"):
+            if not re.search(r"(?<!\w)" + name + r"(?!\w)", seg):
+                continue
+            if f.depth_at(a + line.find(seg)) != 0 and not re.search(r"\bstatic\b", seg):
+                return False
+            m = re.fullmatch(r"\s*((?:[A-Za-z_]\w*\s+)*?)" + name + r"\s*(?:\[[^\]]*\]\s*)*=(?!=)(.*)", seg, re.S)
+            if not m or "extern" in m.group(1).split() or "const" not in m.group(1).split():
+                return False
+            if "," in m.group(2) or "(" in m.group(1):
+                return False
+            return True
+        return False
+
+
+def conf_c12(d, model, tcb, cat):
+    """C-V12, the part of a row of kind configuration (step3-decisions.md
+    §3.2 (a) for that kind, (b) and (c) for class configuration):
+    (problems, {ids of the configuration rows it accepts})."""
+    probs, ok = [], set()
+    rows = [r for r in tcb if r["kind"] == "configuration"]
+    c = Campaign(d[:-5]) if d.endswith("-acsl") else None
+    dec = f"{c.cc7}/DECISIONS.md" if c else None
+    if c is None or not os.path.isfile(dec):
+        for r in rows:
+            probs.append(f"tcb {r['id']}: kind configuration, and no decision file accepts it (the overlay is not "
+                         "named PREFIX-acsl, or PREFIX-cc7/DECISIONS.md is absent)")
+        return probs, ok
+    h10 = h10_rows(c, d)
+    fmt = depth_format(c.prefix)[0]
+    two = isinstance(fmt, int) and fmt >= 2
+    for r in rows:
+        i, bad = r["id"], []
+        if not H10_OBJECT.fullmatch(i):
+            bad.append("its id is not of the grammar [A-Za-z0-9][A-Za-z0-9_.-]*")
+        if r["reducibility"] != "IRREDUCIBLE":
+            bad.append(f"reducibility {r['reducibility']}, not IRREDUCIBLE (a property of the environment)")
+        st = conf_norm(r["statement"])
+        ma = CONF_FORM_A.match(st)
+        if two:
+            if not ma:
+                bad.append("in depth format 2 a configuration row is accepted only in the form `I<k> (A<n>): "
+                           "the operator keeps …` of an assumption of the architecture (an H10.<n> row alone never "
+                           "accepts one)")
+            elif model is None:
+                bad.append("the form I<k> (A<n>): is checked against the model and its typed file: needs --model")
+            else:
+                bad += conf_form_a(c, model, i, ma.group(1), int(ma.group(2)), cat)
+        else:
+            if ma:
+                bad.append("the form I<k> (A<n>): … is the form of depth format 2 only (an assumption of the intent); "
+                           "in depth format 1 and legacy the statement is that of the sheet, form (b)")
+            mine = [h for h in h10 if h["cls"] == "configuration" and h["obj"] == i]
+            cur = [h for h in mine if h["current"]]
+            if any(h["repeated"] for h in mine):
+                bad.append(f"{mine[0]['id']} is on more than one row of DECISIONS.md: no row of it accepts")
+            elif not cur:
+                why = ", ".join(f"{h['id']} " + ("stale" if h["status"] == "DECIDED" and h["outcome"].startswith(
+                    "accepted") else (h["status"] or "-") + (" " + h["outcome"].split(" ")[0]
+                                                             if h["status"] == "DECIDED" else ""))
+                                for h in mine) or "none"
+                bad.append(f"no current H10.<n> of class configuration accepts it ({why})")
+            elif not any(conf_norm(h["statement"]) == st for h in cur):
+                bad.append(f"its statement is not the Statement of the sheet of {cur[0]['id']}")
+        for x in bad:
+            probs.append(f"tcb {i}: kind configuration: {x}")
+        if not bad:
+            ok.add(i)
+    ids = {r["id"]: r for r in tcb}
+    for h in h10:
+        if h["cls"] == "configuration" and h["obj"] in ids and ids[h["obj"]]["kind"] != "configuration":
+            probs.append(f"tcb {h['obj']}: the object of {h['id']} (class configuration) is of kind "
+                         f"{ids[h['obj']]['kind']}, not configuration")
+    sheets = []
+    sd = os.path.join(d, "decisions")
+    if os.path.isdir(sd):
+        for n in lc_sorted(os.listdir(sd)):
+            p = os.path.join(sd, n)
+            if n.endswith(".md") and os.path.isfile(p) and not os.path.islink(p):
+                first, _, _ = sheet_read(p)
+                m = SHEET_FIRST.match(first or "")
+                st = sheet_statement(p)
+                if m and m.group(2) == "configuration" and st is not None:
+                    sheets.append((n, conf_norm(st)))
+    for r in tcb:
+        if r["kind"] in PERSON_ONLY:
+            continue
+        for n, st in sheets:
+            if st and conf_norm(r["statement"]) == st:
+                probs.append(f"tcb {r['id']}: kind {r['kind']} holds the Statement of decisions/{n}, a "
+                             "configuration proposal (kind configuration, under its accepted row)")
+    return probs, ok
+
+
+def conf_form_a(c, model, rid, ik, an, cat):
+    """The checks of the exception of depth format 2 (configuration-
+    requirements.md §3.3 (a)): what is wrong, [] when it holds."""
+    out = []
+    abst, _ = d2_tsv(model, "ABSTRACTIONS.tsv", ABSTRACTIONS_HEADER)
+    if not any(r["kind"] == "assumption" and r["id"] == ik and r["source"] == f"A{an}" for r in abst or []):
+        out.append(f"{ik} is no assumption row of ABSTRACTIONS.tsv of source A{an}")
+    _, _, tl = typed_file(c, model)
+    rests = d2_typed(tl)["abstractions"].get(ik)
+    if rests is None:
+        out.append(f"the typed file of the model holds no `abstraction {ik} ok` line")
+    arch = read(c.architecture) if os.path.isfile(c.architecture) else ""
+    if an not in arch_a_lines(arch):
+        out.append(f"A{an} is no line of the architecture of record {c.architecture}")
+    props, _ = properties(model)
+    thm = {p["property"]: p["theorem"] for p in props or []}
+    for r in cat:
+        if rid in ([] if r["tcb"] == "-" else r["tcb"].split()):
+            if not any(same_name(thm.get(p, "-"), r["theorem"]) for p in rests or []):
+                out.append(f"catalogue {r['id']} names it, and {r['theorem']} is the theorem of no P<n> in the "
+                           f"rests list of {ik}")
+    return out
+
+
+def conf_covered(d, model, fmt, st, r):
+    """None when a configuration row of statement `st` covers the catalogue
+    row r (C-V19, the citation: depth format 2, the row's theorem is that of
+    a P<n> of the rests list of the assumption the row binds; format 1 and
+    legacy, the row's id is among the ids of the statement), else why not."""
+    if isinstance(fmt, int) and fmt >= 2:
+        m = CONF_FORM_A.match(st)
+        if not m:
+            return "its statement is not of the form I<k> (A<n>): …"
+        _, _, tl = typed_file(Campaign(d[:-5]), model)
+        rests = d2_typed(tl)["abstractions"].get(m.group(1)) or []
+        props, _ = properties(model)
+        thm = {p["property"]: p["theorem"] for p in props or []}
+        if any(same_name(thm.get(p, "-"), r["theorem"]) for p in rests):
+            return None
+        return f"{r['theorem']} is the theorem of no P<n> in the rests list of {m.group(1)}"
+    m = CONF_FORM_B.match(st)
+    if not m:
+        return ("its statement is not of the form `The operator keeps … at …. For another value this evaluation "
+                "claims nothing about <catalogue ids>.`")
+    if r["id"] in re.findall(r"T[1-9]\d*", m.group(2)):
+        return None
+    return f"its statement does not list {r['id']}"
+
+
+# The first words of the clauses that are proved, never assumed: of the
+# contract of a function the run proves (its definition is in the print and
+# is an outline key), and of a statement annotation. Any other first word,
+# in the print where no macro is left, restricts (C-V19, the clauses; fail
+# closed: an unknown word restricts). `requires` of a statement contract is
+# not on the list: the rule does not decide what WP does with it. `calls`
+# is: WP proves its call_point goal (patch 0008), and a call WP does not
+# bind uses no contract. The lists hold for the goals the run generates: a
+# run whose record selects goals reads as restricting every clause of a
+# function -wp-fct or -wp-skip-fct leaves out, and every clause of its print
+# under any -wp-prop or -wp-bhv, or when the print holds a no_wp (ConfSel;
+# reviews 3 to 5).
+# `terminates` is on neither list: it is a hypothesis of the termination
+# goals of its function (review 2, finding 2).
+# `allocates` and `frees` are on neither list: WP gives them no goal
+# (`IPAllocation`: no category in wpPropId.ml, Frama-C 32.1 and 34.0).
+CONF_PROVED_CONTRACT = frozenset("ensures assigns exits breaks continues returns "
+                                 "decreases complete disjoint check".split())
+CONF_PROVED_STMT = frozenset("assert check loop invariant ensures assigns exits breaks continues "
+                             "returns decreases complete disjoint calls".split())
+# The global definitions: they restrict nothing by themselves and are read
+# through the closure of a clause that uses their name.
+CONF_DEFS = frozenset("predicate logic inductive".split())
+# Words followed by `(` in a body that are no call of a named function.
+CONF_CKEYS = frozenset("if while for switch return sizeof _Alignof __alignof__ __alignof alignof typeof __typeof__ "
+                       "__typeof do else case default goto int char short long unsigned signed void float double "
+                       "_Bool struct union enum const volatile static extern register auto inline restrict "
+                       "__restrict __restrict__ __inline __inline__ __extension__ __asm__ __asm asm _Static_assert "
+                       "__builtin_offsetof offsetof _Generic __attribute__ __attribute".split())
+CONF_GLOBAL_NAME = re.compile(r"(?:(?:strong|weak)\s+)?(?:global\s+invariant|type\s+invariant|(?:(?:admit|check)\s+)?"
+                              r"lemma|axiomatic|axiom|inductive|type)\s+([A-Za-z_]\w*)")
+
+
+def conf_global_name(text):
+    """The name a global annotation clause declares, or None."""
+    m = CONF_GLOBAL_NAME.match(text)
+    if m:
+        return m.group(1)
+    if re.match(r"(?:predicate|logic)\b", text):
+        return conf_defined(text)
+    return None
+
+
+def conf_defined(text):
+    """The name a `predicate` or `logic` clause defines or declares."""
+    t = re.sub(r"^(?:predicate|logic)\b", "", text)
+    for m in re.finditer(r"[A-Za-z_]\w*", t):
+        if re.match(r"\s*(?:\{|\(|=|$|reads\b)", t[m.end():]):
+            return m.group(0)
+    return None
+
+
+def conf_is_contract(clauses):
+    """An annotation at depth 0 is a function contract when a clause starts
+    with a contract word (`admit` and `check` but for a lemma)."""
+    for w, t, _, _ in clauses:
+        if w in CV_CONTRACT:
+            return True
+        if w in ("admit", "check") and not re.match(r"(?:admit|check)\s+lemma\b", t):
+            return True
+    return False
+
+
+def conf_strip_attrs(t):
+    """`t` with every `__attribute__((…))` (and `__attribute`, `__declspec`)
+    group replaced by a blank, read with balanced parentheses at any
+    nesting (review 9); a group that does not close is kept."""
+    out, i = [], 0
+    for m in re.finditer(r"\b(?:__attribute__|__attribute|__declspec)\b", t):
+        if m.start() < i:
+            continue
+        j = m.end()
+        while j < len(t) and t[j].isspace():
+            j += 1
+        if j >= len(t) or t[j] != "(":
+            continue
+        d, k = 0, j
+        while k < len(t):
+            d += t[k] == "("
+            d -= t[k] == ")"
+            if d == 0:
+                break
+            k += 1
+        if k >= len(t):
+            continue
+        out.append(t[i:m.start()] + " ")
+        i = k + 1
+    out.append(t[i:])
+    return "".join(out)
+
+
+def conf_decl_name(f, off):
+    """(name, problem) of the function a contract that ends at `off` is on:
+    the declaration up to its `;` or `{` at parenthesis depth 0 holds one
+    declarator, a function declarator the rule names with
+    conf_declarator_name, as the definitions are named (`f(…)`, `(f)(…)`,
+    `(*f(…))(…)`; review 8, finding 3). Only attributes (any nesting) and
+    one asm label may follow the parameter list: a word or a call after it
+    (a macro) leaves the function unnamed (review 9)."""
+    c, i, d = f.code, off, 0
+    while i < len(c):
+        ch = c[i]
+        if ch == "(":
+            d += 1
+        elif ch == ")":
+            d -= 1
+        elif d == 0 and ch in ";{":
+            break
+        elif d == 0 and ch == ",":
+            return None, "the declaration after it holds more than one declarator"
+        i += 1
+    decl = conf_strip_attrs(c[off:i]).rstrip()
+    if decl.endswith(")"):
+        p = conf_match_open(decl, len(decl) - 1)
+        if p is not None and re.search(r"\b(?:__asm__|__asm|asm)\s*(?:volatile\s*)?$", decl[:p]):
+            decl = re.sub(r"\b(?:__asm__|__asm|asm)\s*(?:volatile\s*)?$", "", decl[:p]).rstrip()
+    name = conf_declarator_name(decl)
+    if name is None:
+        return None, "the function it is on cannot be named"
+    return name, None
+
+
+def conf_match_open(t, close):
+    """The index of the `(` that matches the `)` at t[close], or None."""
+    d = 0
+    for p in range(close, -1, -1):
+        d += t[p] == ")"
+        d -= t[p] == "("
+        if d == 0:
+            return p
+    return None
+
+
+def conf_declarator_name(t, depth=0):
+    """The name a function declarator ending in a parameter list declares:
+    `f(…)`, `(f)(…)`, and a function that returns a pointer to function,
+    `(*f(…))(…)`, nested (review 7); None when it is another form."""
+    t = t.rstrip()
+    if depth > 8 or not t.endswith(")"):
+        return None
+    p = conf_match_open(t, len(t) - 1)
+    if p is None:
+        return None
+    before = t[:p].rstrip()
+    if before.endswith(")"):
+        q = conf_match_open(before, len(before) - 1)
+        if q is None:
+            return None
+        inner = re.sub(r"^\s*(?:\*\s*(?:const\b|volatile\b|restrict\b|__restrict\b|__restrict__\b)?\s*)*", "",
+                       before[q + 1:-1])
+        if re.fullmatch(r"\s*[A-Za-z_]\w*\s*", inner) and not before[q + 1:-1].lstrip().startswith("*"):
+            n = inner.strip()
+        else:
+            return conf_declarator_name(inner, depth + 1)
+    else:
+        m = re.search(r"([A-Za-z_]\w*)\s*$", before)
+        n = m.group(1) if m else None
+        # A name right after a parenthesis group (`f(void) g(x)`, a macro
+        # call after the parameter list) is no declarator (review 9).
+        if m and before[:m.start()].rstrip().endswith(")"):
+            return None
+    if n is None or n in CONF_CKEYS or n in CV_ATTR:
+        return None
+    return n
+
+
+def conf_head_not_def(head):
+    """True when the head of a `{` at brace depth 0 (attributes removed)
+    ends as no function definition does: an initialiser ends with `=`, a
+    struct, union or enum body with the keyword or its tag. Decided by the
+    end of the head, never by a word inside it (review 8), or holds an
+    `=` at depth 0 (review 9)."""
+    h = head.rstrip()
+    # An `=` at parenthesis and bracket depth 0 (not `==`, `!=`, `<=`,
+    # `>=`) makes an initialiser, whatever follows it: a compound literal
+    # `= (T[]){ … }` ends with `)` (review 9).
+    d = 0
+    for p, ch in enumerate(h):
+        d += ch in "(["
+        d -= ch in ")]"
+        if d == 0 and ch == "=" and (p == 0 or h[p - 1] not in "=!<>") and h[p + 1:p + 2] != "=":
+            return True
+    return re.search(r"\b(?:struct|union|enum)(?:\s+[A-Za-z_]\w*)?$", h) is not None
+
+
+def conf_defs(f, unnamed=None):
+    """[(start, end, name)] of the function definitions of a file at brace
+    depth 0: a `{` whose text before it, after white space and attributes,
+    is a function declarator (conf_declarator_name). Other braces at depth 0
+    (struct, union and enum bodies, initialisers: conf_head_not_def) are
+    no definition. `unnamed`, a list: gets (start, end) of every other `{`
+    at depth 0 whose head the rule cannot name (`int (*f(void))[2] {`, a
+    head that ends with `)` or `]`, or any head the rule cannot classify),
+    which a caller reads as a definition it cannot name (reviews 7, 8)."""
+    out, c, i = [], f.code, 0
+    while i < len(c):
+        j = c.find("{", i)
+        if j < 0:
+            break
+        if f.depth_at(j) != 0:  # the depth before the brace
+            i = j + 1
+            continue
+        k = f.close(j + 1, "{", "}")
+        if k is None:
+            break
+        head = c[max(c.rfind(";", 0, j), c.rfind("}", 0, j)) + 1:j]
+        head = conf_strip_attrs(head).rstrip()
+        name = conf_declarator_name(head)
+        if name:
+            out.append((j, k, name))
+        elif unnamed is not None and not conf_head_not_def(head):
+            unnamed.append((j, k))
+        i = k
+    return out
+
+
+def conf_owner_of(defs, off):
+    for s, e, n in defs:
+        if s <= off < e:
+            return n
+    return None
+
+
+def conf_nested(body):
+    """The bodies of the annotations nested in a ghost block (`/@ … @/`)."""
+    return [m.group(1) for m in re.finditer(r"/@(.*?)@/", body, re.S)]
+
+
+class ConfNames:
+    """What names an object of the register (C-V19, N): a word of the text
+    with each logic name replaced by its definition (`ldefs`) and each macro
+    by its replacement text (`macros`), transitively; a field by `.m` or
+    `->m` in any of these texts."""
+
+    def __init__(self, objs, ldefs, macros):
+        self.objs, self.ldefs, self.macros = objs, ldefs, macros
+
+    def closure(self, texts, logic=True):
+        words, todo, seen = set(), list(texts), []
+        while todo:
+            t = todo.pop()
+            seen.append(t)
+            for w in CV_WORD.findall(t):
+                if w in words:
+                    continue
+                words.add(w)
+                if logic:
+                    todo += self.ldefs.get(w, [])
+                todo += self.macros.get(w, [])
+        return words, seen
+
+    def named(self, texts, logic=True):
+        words, seen = self.closure(texts, logic)
+        out = []
+        for o in self.objs:
+            if o["kind"] == "field":
+                pat = re.compile(r"(?:\.|->)\s*" + re.escape(o["name"]) + r"(?!\w)")
+                if any(pat.search(t) for t in seen):
+                    out.append(o)
+            elif o["name"] in words:
+                out.append(o)
+        return out
+
+
+def conf_logic_defs(bodies):
+    """{name: [text]} of the global logic definitions and declarations of
+    annotation bodies: `predicate`, `logic`, `inductive`, `lemma`, `axiom`,
+    `type`; a name declared in an `axiomatic` block has the whole block as
+    its text."""
+    out = {}
+    for body in bodies:
+        t = re.sub(r"//[^\n]*", " ", "\n".join(re.sub(r"^\s*@", " ", l) for l in body.split("\n")))
+        for m in re.finditer(r"\baxiomatic\s+(\w+)\s*\{", t):
+            depth, j = 1, m.end()
+            while j < len(t) and depth:
+                depth += t[j] == "{"
+                depth -= t[j] == "}"
+                j += 1
+            block = t[m.start():j]
+            out.setdefault(m.group(1), []).append(block)
+            for _, x, _, _ in cv_clauses(block):
+                n = conf_global_name(x)
+                if n:
+                    out.setdefault(n, []).append(block)
+        for _, x, _, _ in cv_clauses(body):
+            if x.startswith("axiomatic"):
+                continue
+            n = conf_global_name(x)
+            if n:
+                out.setdefault(n, []).append(x)
+    return out
+
+
+def conf_behaviours(body, on, where, fails, info):
+    """The `assumes` of a contract name runtime objects (`on`): the contract
+    holds `complete behaviors` (no names, or every behaviour's name)."""
+    if not on:
+        return
+    plain = re.sub(r"//[^\n]*", " ", "\n".join(re.sub(r"^\s*@", " ", l) for l in body.split("\n")))
+    behs = set(re.findall(r"\bbehavior\s+(\w+)\s*:", plain))
+    comp = [set(re.findall(r"\w+", m.group(1))) for m in re.finditer(r"\bcomplete\s+behaviors?\b([^;]*);", plain)]
+    for name in sorted(on):
+        if not any(not s or behs <= s for s in comp):
+            fails.append(f"{where}: behaviours on {name} are not complete (a `complete behaviors` clause, with no "
+                         "names or with the name of each behaviour)")
+        info.append(f"{where}: behaviours on {name}")
+
+
+class ConfSource:
+    """The files C-V10 reads and the insertion files, as C-V19 reads them:
+    the citations of each annotation by the owner it binds to (the print
+    drops the comments: a clause of the print is bound to the citations of
+    the annotations of the files read with the same owner), and the early
+    reading of the clauses on the source text (WARN; the print decides).
+    Owners: ("contract", f) the contract on a declaration or definition of
+    f; ("body", f) an annotation inside the definition of f, an insertion
+    block of f; ("global", name) a global annotation by the name it
+    declares (an axiom by its name and that of its axiomatic block)."""
+
+    def __init__(self, cv, names, keys):
+        self.cv, self.names, self.keys = cv, names, keys
+        self.cites, self.fails, self.warn, self.info = {}, [], [], []
+        self.read()
+
+    def add(self, owner, ids, rel=None):
+        # A citation in probes/ or decisions/ binds no clause of a banked
+        # print (review 2, finding 5): those files are not the overlay a
+        # banked run reads.
+        if rel is not None and rel.split(os.sep, 1)[0] in ("probes", "decisions"):
+            return
+        self.cites.setdefault(owner, []).extend(ids)
+
+    def read(self):
+        ids_ = {o["name"] for o in self.names.objs if o["kind"] in ("id", "fn")}
+        for rel in sorted(self.cv.files):
+            f = self.cv.files[rel]
+            for name, _ in f.defines:
+                if name in ids_:
+                    self.fails.append(f"{rel}: a #define of {name}, a runtime object of the register: the macro "
+                                      "replaces the object in every text that reads it")
+            defs = conf_defs(f)
+            for a, b, body in f.annots:
+                where = f"{rel}:{f.line(a)}"
+                ids = cv_cites(body)[0]
+                depth = f.depth_at(a)
+                if depth > 0:
+                    fn = conf_owner_of(defs, a)
+                    # In a body only the citations of an annotation the scan
+                    # reads as restricting count (a clause whose first word
+                    # is not on the positive list, ghost code).
+                    hit = False
+                    if re.match(r"\s*ghost\b", body):
+                        hit = True
+                        for nb in conf_nested(body):
+                            self.early(where, nb, "stmt", fn, ids)
+                        self.early_ghost(where, body, fn, ids)
+                    else:
+                        hit = self.early(where, body, "stmt", fn, ids)
+                    if fn is not None and hit:
+                        self.add(("body", fn), ids, rel)
+                    continue
+                if re.match(r"\s*ghost\b", body):
+                    for nb in conf_nested(body):
+                        self.early(where, nb, "ghost", None, cv_cites(nb)[0])
+                    continue
+                clauses = cv_clauses(body)
+                if conf_is_contract(clauses):
+                    fn, why = conf_decl_name(f, b)
+                    if fn is None:
+                        if self.names.named([body]) or ids:
+                            self.fails.append(f"{where}: a contract, and {why}: C-V19 cannot bind its citations to "
+                                              "the contract the print shows (one function declarator the rule can name)")
+                        continue
+                    self.add(("contract", fn), ids, rel)
+                    on_key = self.keys is not None and fn in self.keys and f.defined_after(b) == fn
+                    self.early(where, body, "contract" if on_key else "assumed", fn, ids)
+                    continue
+                m = re.search(r"\baxiomatic\s+(\w+)", body)
+                if m:
+                    self.add(("global", m.group(1)), ids, rel)
+                for _, t, cids, _ in clauses:
+                    n = conf_global_name(t)
+                    if n:
+                        self.add(("global", n), list(cids) + ids, rel)
+                self.early(where, body, "global", None, ids)
+        for u in sorted(self.cv.ins):
+            shown, blocks = self.cv.ins[u]
+            for k, (line, fn, _, ann) in enumerate(blocks, start=1):
+                body = ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann
+                ids = cv_cites(body)[0]
+                if self.early(f"{shown}:{line} (block {k})", body, "stmt", fn, ids):
+                    self.add(("body", fn), ids)
+
+    def fn_objects(self, fn):
+        """The runtime objects the definitions of fn in the files read name
+        (with the macros), and the object of a register row `fn()`."""
+        texts = [self.cv.files[rel].lex[s:e] for rel, s, e in self.cv.definitions(fn)]
+        got = self.names.named(texts, logic=False) if texts else []
+        return got + [o for o in self.names.objs if o["kind"] == "fn" and o["name"] == fn and o not in got]
+
+    def early_ghost(self, where, body, fn, ids):
+        """The early reading of ghost code in a body: not plain, or reading a
+        runtime object, it restricts the paths of the body."""
+        code = re.sub(r"/@.*?@/", " ", body, flags=re.S)
+        objs = self.names.named([code])
+        if cv_ghost_plain(body) and not objs:
+            return
+        objs += [o for o in (self.fn_objects(fn) if fn else []) if o not in objs]
+        if objs and not any(x in o["ids"] for o in objs for x in ids):
+            self.warn.append(f"{where}: (the source, before the run) ghost code in the body of {fn} restricts the "
+                             "runtime object " + ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
+                             + " and cites no configuration row of its evaluated cell")
+
+    def early(self, where, body, kind, fn, ids):
+        """The early reading: the first word after the macros are replaced,
+        on the positive lists of the print; its lines are WARN. Returns
+        whether a clause restricts by its first word."""
+        clauses = cv_clauses(body)
+        any_r = False
+        fobjs = self.fn_objects(fn) if kind == "assumed" and fn else []
+        for w, t, cids, _ in clauses:
+            first = w
+            for _ in range(8):
+                rep = self.names.macros.get(first)
+                if not rep:
+                    break
+                mm = re.match(r"\s*([A-Za-z_\\]\w*)", rep[0])
+                if not mm:
+                    break
+                first = mm.group(1)
+            objs = self.names.named([t])
+            if kind == "assumed":
+                objs += [o for o in fobjs if o not in objs]
+            if conf_restricts(kind, first, t):
+                any_r = True
+            if not objs:
+                continue
+            if conf_restricts(kind, first, t):
+                cited = list(cids) + (ids if kind in ("assumed", "contract") else [])
+                if not any(x in o["ids"] for o in objs for x in cited):
+                    self.warn.append(f"{where}: (the source, before the run) the clause `{first or t[:12]}` "
+                                     "restricts the runtime object "
+                                     + ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
+                                     + " and cites no configuration row of its evaluated cell")
+        return any_r
+
+
+def conf_restricts(kind, w, t=""):
+    """Whether a clause of first word w restricts, in an annotation of kind
+    contract (on a definition the run proves), assumed (any other contract),
+    stmt (in a body), global, or ghost (nested in a ghost declaration).
+    `loop allocates` and `loop frees` restrict, as `allocates` and `frees`
+    do: WP gives them no goal (review 5, finding 5)."""
+    if w == "loop" and re.match(r"loop\s+(?:allocates|frees)\b", t):
+        return True
+    if kind == "contract":
+        return w not in CONF_PROVED_CONTRACT and w != "assumes"
+    if kind == "stmt":
+        return w not in CONF_PROVED_STMT and w != "assumes"
+    if kind == "global":
+        return w not in CONF_DEFS and w != "check"
+    return True
+
+
+class ConfPrint:
+    """One verified print `<log>.print.c`: its annotations by owner, its
+    logic definitions, its function definitions and declarations."""
+
+    def __init__(self, path, text):
+        self.path = path
+        self.f = CvFile(path, text, "print")
+        self.unnamed = []
+        self.defs = conf_defs(self.f, self.unnamed)
+        self.bodies = {}
+        for s, e, n in self.defs:
+            self.bodies.setdefault(n, []).append((s, e))
+        self.fnames = set(self.bodies) | ct_declared(self.f, defs=False)
+        self.ldefs = conf_logic_defs([body for a, _, body in self.f.annots if self.f.depth_at(a) == 0])
+
+    def annotations(self):
+        """[(line, kind, owner, fn, body)]: kind contract or assumed is
+        decided by the caller (it needs the outline)."""
+        f = self.f
+        for a, b, body in f.annots:
+            line = f.line(a)
+            if f.depth_at(a) > 0:
+                fn = conf_owner_of(self.defs, a)
+                if re.match(r"\s*ghost\b", body):
+                    for nb in conf_nested(body):
+                        yield line, "stmt", ("body", fn), fn, nb
+                    # The ghost statements themselves (review 2, finding 1):
+                    # a loop, a branch, an assignment, a call.
+                    yield line, "ghostcode", ("body", fn), fn, body
+                    continue
+                yield line, "stmt", ("body", fn), fn, body
+                continue
+            if re.match(r"\s*ghost\b", body):
+                for nb in conf_nested(body):
+                    yield line, "ghost", None, None, nb
+                continue
+            clauses = cv_clauses(body)
+            if conf_is_contract(clauses):
+                fn, why = conf_decl_name(f, b)
+                yield line, "contract", ("contract", fn) if fn else None, fn, body
+                continue
+            yield line, "global", None, None, body
+
+    def typedefs(self):
+        if not hasattr(self, "_typedefs"):
+            self._typedefs = set(re.findall(r"\btypedef\b[^;{}]*?\b([A-Za-z_]\w*)\s*;", self.f.code))
+            for m in re.finditer(r"\btypedef\s+(?:struct|union|enum)\b[^;{]*\{", self.f.code):
+                k = self.f.close(m.end(), "{", "}")
+                if k is not None:
+                    n = re.match(r"\s*([A-Za-z_]\w*)\s*;", self.f.code[k:])
+                    if n:
+                        self._typedefs.add(n.group(1))
+        return self._typedefs
+
+    def is_cast(self, group):
+        """A parenthesised group that holds a type name only: type words,
+        struct, union and enum tags, typedef names of the print, qualifiers
+        and `*`."""
+        toks = re.findall(r"[A-Za-z_]\w*|\*|\S", group)
+        # A type name never starts with `*`, and no name follows a `*` in
+        # it (`(*name)` is a call through a pointer, also when `name` is a
+        # typedef name a local shadows; review 3, finding 4).
+        if not toks or toks[0] == "*":
+            return False
+        if any(a == "*" and re.fullmatch(r"[A-Za-z_]\w*", b) and b not in ("const", "volatile", "restrict",
+                                                                           "__restrict", "__restrict__")
+               for a, b in zip(toks, toks[1:])):
+            return False
+        tag = False
+        for t in toks:
+            if tag:
+                if not re.fullmatch(r"[A-Za-z_]\w*", t):
+                    return False
+                tag = False
+            elif t in ("struct", "union", "enum"):
+                tag = True
+            elif t == "*" or t in CONF_SCALAR or t in ("void", "const", "volatile", "restrict", "__restrict",
+                                                         "__restrict__") or t in self.typedefs():
+                continue
+            else:
+                return False
+        return not tag
+
+    def calls_of(self, s, e):
+        """(callees, problem) of a body: the functions it names; a problem
+        (the expression, quoted) when a call goes through a pointer and no
+        `calls` annotation right before its statement lists the targets, or
+        when a `(` after a `)` cannot be classified as a cast, a control head
+        or a call."""
+        f, c = self.f, self.f.code
+        code = c[s:e]
+        names = set()
+        for m in re.finditer(r"\b([A-Za-z_]\w*)\b", code):
+            if m.group(1) in self.fnames:
+                names.add(m.group(1))
+        for m in re.finditer(r"\(", code):
+            i = s + m.start()
+            j = i - 1
+            while j >= s and c[j].isspace():
+                j -= 1
+            if j < s:
+                continue
+            ch, why = c[j], None
+            if ch == "]":
+                why = "a call through an element of an array"
+            elif ch == ")":
+                d, k = 0, j
+                while k >= s:
+                    d += c[k] == ")"
+                    d -= c[k] == "("
+                    if d == 0:
+                        break
+                    k -= 1
+                group = c[k + 1:j]
+                h = k - 1
+                while h >= s and c[h].isspace():
+                    h -= 1
+                before = re.search(r"([A-Za-z_]\w*)$", c[s:h + 1])
+                if before and before.group(1) in ("if", "while", "for", "switch", "return", "sizeof", "case"):
+                    if before.group(1) != "sizeof" or self.is_cast(group):
+                        continue
+                if self.is_cast(group):
+                    continue
+                if before and before.group(1) not in CONF_CKEYS and not group.lstrip().startswith("*"):
+                    why = "a call of the result of a call"
+                elif group.lstrip().startswith("*"):
+                    why = "a call through a pointer"
+                else:
+                    why = "a `(` after a parenthesised expression that is not a type name"
+            elif re.match(r"[A-Za-z_\w]", ch):
+                w = re.search(r"([A-Za-z_]\w*)$", c[s:j + 1]).group(1)
+                pre = c[s:j + 1 - len(w)].rstrip()
+                if pre.endswith(("->", ".")):
+                    why = "a call through a member"
+                elif w in self.fnames or w in CONF_CKEYS or w in CV_ATTR:
+                    continue
+                else:
+                    why = f"a call through {w}, which is not a function of the print"
+            else:
+                continue
+            listed = self.calls_annot(i)
+            if listed == "several":
+                why = "a statement with more than one `calls` annotation (WP binds one of their lists)"
+                listed = None
+            if listed is None:
+                st = max(c.rfind(";", 0, i), c.rfind("{", 0, i), c.rfind("}", 0, i)) + 1
+                en = c.find(";", i)
+                expr = " ".join(c[st:en if en > 0 else i + 40].split())[:80]
+                return names, f"{why}: `{expr}`"
+            alien = sorted(listed - self.fnames)
+            if alien:
+                # A target the print does not declare may be a definition the
+                # rule cannot name (P.unnamed): the reach cannot follow it
+                # (review 8, finding 2).
+                return names, (f"a `calls` annotation that lists {alien[0]}: the list names a function the "
+                               "print does not declare")
+            names |= listed
+        return names, None
+
+    def calls_annot(self, off):
+        """The targets the `calls` annotations of the statement at `off`
+        list, or None: the annotations right before it (no `;`, `{` or `}`
+        between the last one and `off`, or the last one stands before a
+        block that holds `off`: Frama-C 32.1 prints `/*@ calls g; */` then
+        `{ /* sequence */ tmp = (*fp)(t); … }`), and every annotation right
+        before those, with only blanks between. More than one `calls`
+        annotation on the statement: the string "several" (Frama-C 32.1's
+        dyncall.ml keeps one of their lists by visit order, under one key:
+        the reach cannot know which; review 3, finding 5 and its
+        addendum)."""
+        c = self.f.code
+        before = [(a, b, body) for a, b, body in self.f.annots if b <= off]
+        if not before:
+            return None
+        a, b, body = before[-1]
+        between = c[b:off]
+        if re.search(r"[;{}]", between):
+            if not between.lstrip().startswith("{"):
+                return None
+            d = 0
+            for ch in between:
+                d += ch == "{"
+                d -= ch == "}"
+                if d <= 0 and ch == "}":
+                    return None
+            if d <= 0:
+                return None
+        group = [body]
+        for a2, b2, body2 in reversed(before[:-1]):
+            if c[b2:a].strip():
+                break
+            group.append(body2)
+            a = a2
+        lists = []
+        for body in group:
+            for w, t, _, _ in cv_clauses(body):
+                if w == "calls":
+                    lists.append(set(re.findall(r"[A-Za-z_]\w*", t[len("calls"):])))
+        if len(lists) > 1:
+            return "several"
+        return lists[0] if lists else None
+
+    def reach(self, fns):
+        """(functions, why): the functions whose contracts and bodies a proof
+        of `fns` rests on in this print, fns and every function their
+        bodies name, transitively; functions None (the whole print) with
+        the reason when fns is empty, names a function the print does not
+        define, or a body holds a call the rule cannot follow (calls_of: a
+        `calls` annotation that lists a function the print does not declare
+        is one), or reaches a function with no named body while the print
+        holds a definition the rule cannot name (review 8)."""
+        if not fns:
+            return None, "the row names no function"
+        miss = [fn for fn in fns if fn not in self.bodies]
+        if miss:
+            return None, f"the print defines no {miss[0]}"
+        seen, todo = set(), list(fns)
+        while todo:
+            fn = todo.pop()
+            if fn in seen:
+                continue
+            seen.add(fn)
+            for s, e in self.bodies.get(fn, []):
+                names, why = self.calls_of(s, e)
+                if why:
+                    return None, f"{fn}: {why}"
+                if self.unnamed:
+                    nobody = sorted(n for n in names if n not in self.bodies)
+                    if nobody:
+                        # With a definition the rule cannot name in the print,
+                        # a function it reaches without a named body may be
+                        # that one (review 8, finding 2).
+                        return None, (f"{fn}: it reaches {nobody[0]}, which has no body the rule can name while "
+                                      "the print holds a definition the rule cannot name")
+                todo += sorted(names - seen)
+        return seen, None
+
+
+class ConfTrust:
+    """C-V19 on the annotations (configuration-requirements.md §3.2, N and
+    *The clauses*; maintainer ruling, implementation review 1): read in the
+    verified print of the run of each banked row (`<log>.print.c`, bound by
+    the print-sha256 of its cc-out: line, as C-V15 rule 5 reads it), which
+    holds what Frama-C elaborated after the preprocessing (the -D words,
+    the macros in annotations, the force-included files, ghost code and the
+    insertions). The source scan (ConfSource) gives the citations, bound by
+    owner, and early WARN lines."""
+
+    def __init__(self, d, reg, cv, tcb, cat, fmt, model, read_source=True):
+        self.d, self.reg, self.cv, self.cat, self.fmt, self.model = d, reg, cv, cat, fmt, model
+        self.kinds = {r["id"]: r["kind"] for r in tcb}
+        self.stmt = {r["id"]: conf_norm(r["statement"]) for r in tcb}
+        self.objs = reg.runtime()
+        self.fails, self.info, self.warn = [], [], []
+        self.read_source = read_source
+
+    def covered(self, x, r):
+        return conf_covered(self.d, self.model, self.fmt, self.stmt.get(x, ""), r)
+
+    def banked(self):
+        return [r for r in self.cat if r["status"] in ("PROVEN", "CONFORMS") and r["unit"] != "-"]
+
+    def prints_of(self, r):
+        """[(log, print path or None, why)] of the recipe logs of a row."""
+        out = []
+        logs = row_logs(r, self.cv.ver)[0] if r["evidence"] not in ("-", "") else []
+        if not logs:
+            return [(None, None, "the row names no recipe log")]
+        for log in logs:
+            log = os.path.normpath(log)
+            pr = self.cv.prints.get(log)
+            why = None if pr else (self.cv.unverified.get(log) or (
+                "the log does not exist" if not os.path.isfile(log) else "no record of it is checked"))
+            out.append((log, pr, why))
+        return out
+
+    def run(self):
+        if not self.reg.rows:
+            return self
+        bodies = [body for f in self.cv.files.values() for _, _, body in f.annots]
+        for _, (_, blocks) in sorted(self.cv.ins.items()):
+            bodies += [ann[3:-2] if ann.startswith("/*@") and ann.endswith("*/") else ann for _, _, _, ann in blocks]
+        macros = dict(self.cv.macros)
+        for name, val in conf_dwords(self.d):
+            macros.setdefault(name, []).append(val)
+        names0 = ConfNames(self.objs, conf_logic_defs(bodies), macros)
+        src = ConfSource(self.cv, names0, self.cv.keys) if self.objs else None
+        if src is not None:
+            # The -D words and the overlay's #define of a runtime object.
+            self.fails += src.fails
+            if self.read_source:
+                self.warn += src.warn
+        parsed = {}
+        for r in self.banked():
+            for log, pr, why in self.prints_of(r):
+                if pr is None:
+                    self.fails.append(f"catalogue {r['id']}: {r['status']} while {log or '-'}: no verified print of "
+                                      f"the run ({why}): C-V19 reads the clauses and the build objects in "
+                                      "<log>.print.c")
+                elif pr not in parsed:
+                    parsed[pr] = ConfPrint(pr, read(pr))
+        for o in self.reg.rows:
+            if o["time"] == "build":
+                self.fails += conf_build_print(o, parsed.values())
+        if not self.objs:
+            return self
+        restr, sel = {}, {}
+        for r in self.banked():
+            for log, pr, _ in self.prints_of(r):
+                if pr is not None:
+                    sel[pr] = sel.get(pr) or conf_selects(log)
+        for pr in sorted(parsed):
+            nowp = conf_no_wp(parsed[pr])
+            if nowp:
+                sel[pr] = ConfSel.no_wp(nowp)
+            restr[pr] = self.read_print(parsed[pr], src, sel.get(pr))
+        for r in self.banked():
+            cell = [] if r["tcb"] == "-" else r["tcb"].split()
+            fns = self.cv.fns.get(r["id"], [])
+            for log, pr, _ in self.prints_of(r):
+                if pr is None:
+                    continue
+                reach, rwhy = parsed[pr].reach(fns)
+                if reach is None and rwhy:
+                    self.info.append(f"catalogue {r['id']}: {pr}: the proof rests on every function of the print "
+                                     f"({rwhy})")
+                S = sel.get(pr)
+                if S:
+                    # A function of the reach the run does not prove: its
+                    # termination, its `exits` and the preconditions of its
+                    # calls back the proof of its callers, whether or not it
+                    # reads the switch itself (`if (allow_reopen) mid();` with
+                    # `mid` a loop that does not end). So when any function of
+                    # the reach reads a runtime object, each one the selection
+                    # leaves out fails the row (reviews 5 and 6).
+                    P = parsed[pr]
+                    names = ConfNames(self.objs, P.ldefs, {})
+                    scope = sorted(f_ for f_ in (reach if reach is not None else P.bodies) if f_ in P.bodies)
+                    readers = {}
+                    for f_ in scope:
+                        objs = names.named([P.f.lex[a:b] for a, b in P.bodies[f_]], logic=False)
+                        if objs:
+                            readers[f_] = objs
+                    # A definition the rule cannot name is in the whole-print
+                    # scope (a call of it by name gives an unknown reach): read
+                    # as left out, its body read for readers (review 7).
+                    unnamed = []
+                    if reach is None:
+                        for a, b in P.unnamed:
+                            ln = f"the definition at {pr}:{P.f.line(a)}"
+                            unnamed.append(ln)
+                            objs = names.named([P.f.lex[a:b]], logic=False)
+                            if objs:
+                                readers[ln] = objs
+                    if readers:
+                        rd = ", ".join(f"{f_} reads " + ", ".join(f"{o['object']} ({o['set_by']})" for o in os_)
+                                       for f_, os_ in sorted(readers.items()))
+                        for ln in unnamed:
+                            self.fails.append(
+                                f"catalogue {r['id']}: {r['status']} while its proof rests on {ln}, a function "
+                                f"C-V19 cannot name, which the whole print holds ({rd}): the run selects goals with "
+                                f"{S.desc()}, which C-V19 cannot compare with it, so its termination and the "
+                                "preconditions of its calls are hypotheses (the exit is a run without that selection, "
+                                "never a configuration row)")
+                        for fn in scope:
+                            if S.fn_ok(fn):
+                                continue
+                            self.fails.append(
+                                f"catalogue {r['id']}: {r['status']} while its proof rests on {pr}, {fn}, which "
+                                f"{'its proof reaches' if reach is not None else 'the whole print holds'} ({rd}): "
+                                f"{S.leaves(fn)}, so its termination and the preconditions of its calls are "
+                                f"hypotheses ({S.exit()})")
+                for line, fn, glob, conf in restr[pr]:
+                    if not glob and reach is not None and fn not in reach:
+                        continue
+                    for x in sorted(conf):
+                        if x not in cell:
+                            self.fails.append(f"catalogue {r['id']}: {r['status']} while its proof rests on {pr}:"
+                                              f"{line}, which cites {x} (the print of its run"
+                                              + (", a global annotation" if glob else f", {fn} and its callees")
+                                              + "); its tcb cell does not name it")
+                        else:
+                            why = self.covered(x, r)
+                            if why:
+                                self.fails.append(f"catalogue {r['id']}: not covered by {x}: {why} (a new property "
+                                                  "is a new proposal)")
+        return self
+
+    def read_print(self, P, src, sel=None):
+        """The clauses of one print that restrict a runtime object: the
+        lines of their checks, and [(line, function, global?, {configuration
+        rows})] for the rows that rest on them. `sel` (a ConfSel, or None):
+        the goal selection of the run; a clause on a positive list whose
+        goal the run does not generate is read as restricting, a contract
+        of a function the run does not prove as assumed (review 3, finding
+        2)."""
+        names = ConfNames(self.objs, P.ldefs, {})
+        out = []
+        contracts, notes = {}, {}
+        def body_objs(fn):
+            texts = [P.f.lex[s_:e_] for s_, e_ in P.bodies.get(fn, [])]
+            return names.named(texts, logic=False) if texts else []
+
+        for line, kind, owner, fn, body in P.annotations():
+            where = f"{P.path}:{line}"
+            left_out = None       # why the run proves no clause of it
+            if kind == "contract":
+                if owner is None:
+                    self.fails.append(f"{where}: a contract whose function cannot be named in the print (one "
+                                      "declarator, a plain name), while the register holds a runtime object: C-V19 "
+                                      "cannot read what it assumes")
+                    continue
+                proved = fn in P.bodies and self.cv.keys is not None and fn in self.cv.keys
+                if proved and sel and not sel.fn_ok(fn):
+                    left_out = sel.leaves(fn)
+                kind = "contract" if proved and not left_out else "assumed"
+                contracts.setdefault(fn, []).append((kind, body, where))
+            elif kind in ("stmt", "ghostcode") and fn:
+                notes.setdefault(fn, []).append((kind, body, where))
+                if kind == "stmt" and sel and not sel.fn_ok(fn):
+                    left_out = sel.leaves(fn)
+            if kind in ("stmt", "ghostcode") and fn is None:
+                if kind == "ghostcode" or sel or any(conf_restricts("stmt", w, t) for w, t, _, _ in cv_clauses(body)):
+                    self.fails.append(f"{where}: an annotation inside a definition C-V19 cannot name (one "
+                                      "declarator, a plain name), while the register holds a runtime object: the "
+                                      "paths it restricts are not known")
+                continue
+            fobjs = []
+            if kind in ("assumed", "stmt", "ghostcode", "contract") and fn:
+                # An assumed contract names every runtime object of its
+                # function (clause 2); a statement annotation that restricts
+                # restricts the paths of the body it is in, so it names every
+                # runtime object that body reads (an `admit \false` under a
+                # branch on the switch); so does ghost code in the body that
+                # is not plain or reads a runtime object (a ghost loop that
+                # does not end under a branch on the switch), a `terminates`
+                # other than `\true` of a proved contract, and a clause whose
+                # goal the run leaves out (its callers assume it).
+                fobjs = body_objs(fn)
+                if kind == "assumed":
+                    fobjs += [o for o in src.fn_objects(fn) if o not in fobjs]
+            hits, on, cut = [], set(), False
+            if kind == "ghostcode":
+                code = re.sub(r"/@.*?@/", " ", body, flags=re.S)
+                objs = names.named([code])
+                if not cv_ghost_plain(body) or objs:
+                    objs += [o for o in fobjs if o not in objs]
+                    if objs:
+                        hits.append(("ghost code", objs, code))
+            else:
+                for w, t, _ in conf_clauses_bhv(body):
+                    objs = names.named([t])
+                    restricts = conf_restricts(kind, w, t)
+                    wide = kind == "assumed" or (kind == "stmt" and restricts)
+                    proved_w = w in (CONF_PROVED_CONTRACT if kind == "contract" else CONF_PROVED_STMT)
+                    if not restricts and proved_w and kind in ("contract", "stmt") and left_out:
+                        restricts = wide = cut = True
+                    if kind == "contract" and w == "terminates" and not re.fullmatch(
+                            r"terminates\s+\\true\s*;?", t.strip()):
+                        wide = True
+                    if wide:
+                        objs += [o for o in fobjs if o not in objs]
+                    if not objs:
+                        continue
+                    if w == "assumes":
+                        on |= {o["object"] for o in objs}
+                    if restricts:
+                        hits.append((w or t[:12], objs, t))
+            if kind in ("contract", "assumed", "stmt"):
+                conf_behaviours(body, on, where, self.fails, self.info)
+            if not hits:
+                continue
+            what = {"contract": f"the contract of {fn}", "assumed": f"the assumed contract of {fn}",
+                    "stmt": f"an annotation in the body of {fn}", "ghostcode": f"ghost code in the body of {fn}",
+                    "ghost": "a ghost declaration", "global": "a global annotation"}[kind]
+            if left_out or cut:
+                what += f" ({left_out}: {sel.exit()})"
+            if kind == "global":
+                for w, objs, t in hits:
+                    gname = conf_global_name(t)
+                    out += self.bind(where, line, None, True, ("global", gname) if gname else None, src,
+                                     [(w, objs, t)], what)
+            else:
+                out += self.bind(where, line, fn, kind == "ghost", owner, src, hits, what)
+        self.one_call_away(P, names, contracts, notes)
+        return out
+
+    def one_call_away(self, P, names, contracts, notes):
+        """WARN (review 2, finding 4; review 3, finding 3): a function whose
+        body reads a runtime object calls a function whose assumed contract
+        holds an `ensures` that is constant false (`\\false`, `1 == 0`,
+        `0`, a predicate defined so), or whose body holds an `admit`, a
+        `\\false` or ghost code that is not plain: a clause that names no
+        object may cut the paths of a branch on the switch, one call away.
+        The literal forms only, one call deep; which branch the call is
+        under is Gate Φ's (check 3), which reads every assumed contract and
+        every ghost assignment under a branch on the switch."""
+        for fn in sorted(P.bodies):
+            texts = [P.f.lex[s:e] for s, e in P.bodies[fn]]
+            if not names.named(texts, logic=False):
+                continue
+            callees = set()
+            for s, e in P.bodies[fn]:
+                callees |= P.calls_of(s, e)[0]
+            for g in sorted(callees - {fn}):
+                why = None
+                for kind, body, where in contracts.get(g, []):
+                    if kind == "assumed" and (re.search(r"\\false\b", body) or any(
+                            w == "ensures" and conf_const_false(t, P.ldefs) for w, t, _, _ in cv_clauses(body))):
+                        why = f"its assumed contract holds a constant-false clause ({where})"
+                        break
+                for kind, body, where in [] if why else notes.get(g, []):
+                    if kind == "ghostcode" and not cv_ghost_plain(body):
+                        why = f"its body holds ghost code that is not plain ({where})"
+                        break
+                    if re.search(r"\badmit\b|\\false\b", body):
+                        why = f"its body holds an admit or a \\false ({where})"
+                        break
+                if why:
+                    self.warn.append(f"{P.path}: {fn} reads a runtime object of the register and calls {g}: {why}; "
+                                     "if the call is under a branch on the switch, that clause restricts the "
+                                     "switch and must cite its configuration row (Gate Φ check 3)")
+
+    def bind(self, where, line, fn, glob, owner, src, hits, what):
+        names = "; ".join(f"`{w}` on " + ", ".join(f"{o['object']} ({o['set_by']})" for o in objs)
+                          for w, objs, _ in hits)
+        if owner is None or owner[1] is None or owner not in src.cites:
+            self.fails.append(f"{where}: {what} restricts a runtime object ({names}), and no annotation of the files "
+                              "read binds to it (by its function or its name): its citation cannot be read")
+            return []
+        cited = [x for x in dict.fromkeys(src.cites[owner]) if x in self.kinds]
+        conf = [x for x in cited if self.kinds[x] == "configuration"]
+        if not conf:
+            self.fails.append(f"{where}: {what} restricts a runtime object ({names}) and cites no configuration row "
+                              f"(the annotations of {owner[0]} {owner[1]} in the files read cite "
+                              f"{' '.join(cited) or 'none'})")
+            return []
+        if owner[0] != "body":
+            for x in cited:
+                if self.kinds[x] != "configuration":
+                    self.fails.append(f"{where}: {what} restricts a runtime object ({names}) and cites {x}, which is "
+                                      f"not a configuration row (kind {self.kinds[x]})")
+        objs = {o["object"]: o for _, os_, _ in hits for o in os_}
+        for o in objs.values():
+            if not any(x in o["ids"] for x in conf):
+                self.fails.append(f"{where}: {what} restricts {o['object']}, and no row it cites is in its evaluated "
+                                  f"cell ({o['where_']})")
+        rel = {x for x in conf if any(x in o["ids"] for o in objs.values())}
+        if owner[0] != "body":
+            for x in conf:
+                if x not in rel:
+                    self.fails.append(f"{where}: {x} is in the evaluated cell of no object {what} names")
+        for o in objs.values():
+            got = [x for x in conf if x in o["ids"]]
+            if got:
+                self.info.append(f"{where}: {what} restricts {o['object']} under {' '.join(got)}")
+        return [(line, fn, glob, rel)] if rel else []
+
+
+def conf_clauses_bhv(body):
+    """[(first word, text, behaviour or None)] of an annotation: the clauses
+    after `behavior <name>:` are of that behaviour, `complete` and
+    `disjoint` and the clauses before the first behaviour of the default
+    one."""
+    out = []
+    parts = re.split(r"\bbehavior\s+(\w+)\s*:", body)
+    for k in range(0, len(parts), 2):
+        bhv = parts[k - 1] if k else None
+        for w, t, _, _ in cv_clauses(parts[k]):
+            out.append((w, t, None if w in ("complete", "disjoint") else bhv))
+    return out
+
+
+def conf_const_false(t, ldefs):
+    """Whether the predicate of an `ensures` (text t) is constant false:
+    `\\false`, `0`, `1 == 0`, a predicate of no parameter defined so."""
+    m = re.match(r"\s*ensures\s+(?:[A-Za-z_]\w*\s*:(?!:)\s*)?(.*?);?\s*$", t, re.S)
+    e = m.group(1) if m else t
+    for _ in range(8):
+        changed = False
+        if len(e) > 400:
+            return False    # the evaluator refuses it: no expansion beyond (review 5, finding 3)
+        for w in set(re.findall(r"(?<![\\\w])[A-Za-z_]\w*", e)):
+            for d in ldefs.get(w, []):
+                dm = re.match(r"\s*predicate\s+" + re.escape(w) + r"\s*(?:\{[^}]*\})?\s*=\s*(.*?);?\s*$", d, re.S)
+                if dm:
+                    rep_ = "(" + dm.group(1) + ")"
+                    e = re.sub(r"(?<![\\\w])" + re.escape(w) + r"(?!\w)", lambda _m, r_=rep_: r_, e)
+                    if len(e) > 400:
+                        return False
+                    changed = True
+                    break
+        if not changed:
+            break
+    v = conf_eval(e)
+    return v is not None and not v
+
+
+CONF_EVAL_TOK = re.compile(r"\s*(0[xX][0-9a-fA-F]+|\d+|\\true|\\false|<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%<>!~()])")
+
+
+def conf_eval(e):
+    """The value of a constant ACSL expression of integers, \\true and
+    \\false with the C operators, or None (anything else, a number of 64
+    bits or more, a shift by 64 or more, a nesting deeper than 32, a text
+    longer than 400 characters, a division by zero). No eval."""
+    if len(e) > 400:
+        return None
+    toks, i = [], 0
+    while i < len(e):
+        m = CONF_EVAL_TOK.match(e, i)
+        if not m:
+            if e[i:].strip() == "":
+                break
+            return None
+        toks.append(m.group(1))
+        i = m.end()
+    lim = 1 << 64
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else None
+
+    def take():
+        pos[0] += 1
+        return toks[pos[0] - 1]
+
+    def chk(v):
+        if isinstance(v, bool):
+            return v
+        if v is None or abs(v) >= lim:
+            raise ValueError
+        return v
+
+    # One level for the comparisons: ACSL chains them (`a == b == c` is
+    # `a == b && b == c`; review 5, finding 4); a chain that mixes `<` with
+    # `>` gives no answer.
+    cmps = ("==", "!=", "<", "<=", ">", ">=")
+    levels = [("||",), ("&&",), cmps, ("<<", ">>"), ("+", "-"), ("*", "/", "%")]
+
+    def unary(d):
+        if d > 32:
+            raise ValueError
+        t = take() if peek() is not None else None
+        if t is None:
+            raise ValueError
+        if t == "(":
+            v = binary(0, d + 1)
+            if peek() != ")":
+                raise ValueError
+            take()
+            return v
+        if t in ("!", "-", "~", "+"):
+            v = unary(d + 1)
+            if t == "!":
+                return not v
+            if isinstance(v, bool):
+                v = int(v)
+            return chk({"-": -v, "~": ~v, "+": v}[t])
+        if t == "\\true":
+            return True
+        if t == "\\false":
+            return False
+        if re.fullmatch(r"0[xX][0-9a-fA-F]+|\d+", t):
+            return chk(int(t, 0) if not re.fullmatch(r"0\d+", t) else int(t, 8))
+        raise ValueError
+
+    def chain(d):
+        v = binary(3, d)
+        ops, vals = [], [v]
+        while peek() in cmps:
+            ops.append(take())
+            vals.append(binary(3, d))
+        if not ops:
+            return v
+        if any(o in ("<", "<=") for o in ops) and any(o in (">", ">=") for o in ops):
+            raise ValueError
+        out = True
+        for o, x, y in zip(ops, vals, vals[1:]):
+            x, y = int(x), int(y)
+            out = out and {"==": x == y, "!=": x != y, "<": x < y, "<=": x <= y, ">": x > y, ">=": x >= y}[o]
+        return out
+
+    def binary(k, d):
+        if k == len(levels):
+            return unary(d)
+        if k == 2:
+            return chain(d)
+        v = binary(k + 1, d)
+        while peek() in levels[k]:
+            op = take()
+            w = binary(k + 1, d)
+            if op == "||":
+                v = bool(v) or bool(w)
+            elif op == "&&":
+                v = bool(v) and bool(w)
+            else:
+                x, y = int(v), int(w)
+                if op in ("<<", ">>"):
+                    if y < 0 or y >= 64:
+                        raise ValueError
+                    v = chk(x << y if op == "<<" else x >> y)
+                elif op in ("/", "%"):
+                    if y == 0:
+                        raise ValueError
+                    q = abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1)
+                    v = chk(q if op == "/" else x - q * y)
+                else:
+                    v = {"==": x == y, "!=": x != y, "<": x < y, "<=": x <= y, ">": x > y, ">=": x >= y,
+                         "+": x + y, "-": x - y, "*": x * y}[op]
+                    v = chk(v)
+        return v
+
+    try:
+        v = binary(0, 0)
+    except (ValueError, IndexError, TypeError):
+        return None
+    return v if pos[0] == len(toks) else None
+
+
+# The options of cc-run-options.txt that select goals (their reason starts
+# with `select`; a test compares the two): compared by name exactly, so a
+# resource option such as -wp-fct-timeout is not one (review 4, finding 3).
+CONF_SEL_OPTS = ("prop", "fct", "skip-fct", "bhv")
+
+
+class ConfSel:
+    """The goal selection of a run record, or a print that holds `no_wp`
+    (reviews 4 and 5). `-wp-fct` and `-wp-skip-fct` select by function name:
+    a function they leave out proves nothing (its contract, its body, its
+    termination, the preconditions of its calls). Any `-wp-prop` or
+    `-wp-bhv`, a value the rule cannot read, or a `no_wp` in the print:
+    the run proves nothing for C-V19 (`bad`): WP drops goals that are no
+    clause of the print (termination, call-site preconditions) in ways the
+    rule does not emulate."""
+
+    def __init__(self, argv):
+        self.opts, self.words, self.bad, self.kind = [], [], None, "select"
+        i = 0
+        while i < len(argv):
+            x = argv[i]
+            m = re.fullmatch(r"-wp-(" + "|".join(CONF_SEL_OPTS) + r")(?:=(.*))?", x, re.S) if isinstance(x, str) \
+                else None
+            if m is None:
+                i += 1
+                continue
+            val = m.group(2)
+            if val is None:
+                if i + 1 >= len(argv) or not isinstance(argv[i + 1], str):
+                    self.bad = f"-wp-{m.group(1)} with no value"
+                    break
+                val = argv[i + 1]
+                i += 1
+            items = [v.strip() for v in val.split(",") if v.strip()]
+            if m.group(1) in ("prop", "bhv"):
+                self.bad = f"-wp-{m.group(1)}={val}"
+            elif not items or any(not re.fullmatch(r"[A-Za-z_]\w*", v) for v in items):
+                self.bad = f"a value of -wp-{m.group(1)} C-V19 cannot read ({val})"
+            self.opts.append((m.group(1), items))
+            self.words.append(f"-wp-{m.group(1)}={val}")
+            i += 1
+
+    @classmethod
+    def no_wp(cls, what):
+        sel = cls([])
+        sel.bad, sel.kind = what, "no_wp"
+        return sel
+
+    def __bool__(self):
+        return bool(self.opts or self.bad)
+
+    def desc(self):
+        return self.bad or " ".join(self.words)
+
+    def fn_ok(self, fn):
+        if self.bad:
+            return False
+        return all(fn in v for o, v in self.opts if o == "fct") and \
+            not any(fn in v for o, v in self.opts if o == "skip-fct")
+
+    def leaves(self, fn):
+        if self.kind == "no_wp":
+            return f"the print holds {self.bad}, for which WP generates no goal, so C-V19 reads no goal of {fn} as proved"
+        if self.bad:
+            return f"the run selects goals with {self.bad}, so C-V19 reads no goal of {fn} as proved"
+        return f"the run selects goals with {self.desc()}, which leaves {fn} out"
+
+    def exit(self):
+        if self.kind == "no_wp":
+            return "the exit is to remove the no_wp, never a configuration row"
+        if self.bad:
+            return ("the exit is a run without that selection (the reading of the goals of the run's bound WP "
+                    "report by C-V19 is a follow-up), never a configuration row")
+        return ("the exit is to name the function in -wp-fct (and not in -wp-skip-fct), or a run without that "
+                "selection (the reading of the goals of the run's bound WP report by C-V19 is a follow-up), "
+                "never a configuration row")
+
+
+def conf_no_wp(P):
+    """What makes WP leave goals out on every run in the print P: a label
+    `no_wp` on any clause or annotation (a callee's `requires` included),
+    a behaviour or a function named `no_wp`; or None."""
+    for a, b, body in P.f.annots:
+        if re.search(r"(?<![\w\\])no_wp\s*:(?!:)", body):
+            return f"a clause labelled no_wp ({P.path}:{P.f.line(a)})"
+        if re.search(r"\bbehavior\s+no_wp\b", body):
+            return f"a behaviour named no_wp ({P.path}:{P.f.line(a)})"
+    if "no_wp" in P.fnames:
+        return "a function named no_wp"
+    return None
+
+
+def conf_selects(log):
+    """The goal selection (ConfSel) of the last run record of `log`, or
+    None when it selects nothing out."""
+    try:
+        recs = cv18_records(read(log))
+    except OSError:
+        return None
+    if not recs:
+        return None
+    try:
+        argv = json.loads(recs[-1][3])
+    except ValueError:
+        argv = None
+    if not isinstance(argv, list):
+        sel = ConfSel([])
+        sel.bad = "a frama-c-run: line that cannot be read"
+        return sel
+    sel = ConfSel(argv)
+    return sel if sel else None
+
+
+CONF_SCALAR = frozenset("char short int long unsigned signed _Bool float double".split())
+
+
+def conf_build_print(o, prints):
+    """The build row `o` in every verified print: a macro (the print does not
+    hold the name), an enumerator, or a `const`-qualified object of
+    arithmetic or enum type with a constant initialiser, whose address is
+    never taken and which is never written (maintainer ruling,
+    implementation review 1)."""
+    out = []
+    if o["kind"] != "id":
+        return out
+    name = o["name"]
+    word = re.compile(r"(?<![\w.>])" + re.escape(name) + r"(?!\w)")
+    for P in prints:
+        f, c = P.f, P.f.code
+        hits = [m.start() for m in word.finditer(c)]
+        if not hits:
+            continue
+        at = f"{o['where_']}: {o['object']} registered build, and {P.path}"
+        enums = set()
+        for m in re.finditer(r"\benum\b[^;{}()]*\{", c):
+            k = f.close(m.end(), "{", "}")
+            if k is None:
+                continue
+            enums |= set(re.findall(r"(?:(?<=\{)|(?<=,))\s*([A-Za-z_]\w*)\s*(?==|,|\})", c[m.end() - 1:k]))
+            for x in re.finditer(r"(?:(?<=\{)|(?<=,))\s*(" + re.escape(name) + r")\s*(?==|,|\})", c[m.end() - 1:k]):
+                hits = [h for h in hits if h != m.end() - 1 + x.start(1)]
+        if name in enums:
+            if hits:
+                bad = [h for h in hits if re.match(r"\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\s*(?:\+\+|--)", c[h + len(name):])]
+                if bad:
+                    out.append(f"{at}:{f.line(bad[0])}: an enumerator that is assigned")
+            continue
+        decl = None
+        for h in hits:
+            if f.depth_at(h) != 0:
+                continue
+            s = max(c.rfind(";", 0, h), c.rfind("}", 0, h)) + 1
+            e = c.find(";", h)
+            seg = c[s:e if e >= 0 else len(c)]
+            if re.search(r"\(", seg[:h - s]):
+                continue
+            decl = (s, e, seg, h)
+            break
+        if decl is None:
+            out.append(f"{at}: holds {name}, and no declaration of it at file scope: not a macro, an enumerator or a "
+                       "const object of the unit")
+            continue
+        s, e, seg, h = decl
+        m = re.fullmatch(r"\s*((?:(?:static|extern|const|volatile|signed|unsigned|char|short|int|long|_Bool|float|"
+                         r"double|enum\s+\w+|[A-Za-z_]\w*)\s+)*?)" + re.escape(name) + r"\s*=\s*([^;]*?)\s*", seg)
+        typ = m.group(1).split() if m else []
+        why = None
+        if not m:
+            why = "its declaration is not `<type> const <name> = <constant>`"
+        elif "const" not in typ or "volatile" in typ or "extern" in typ:
+            why = "it is not a const object defined in the unit (no const, volatile, or extern)"
+        elif "*" in seg[:h - s] or "[" in seg:
+            why = "it is a pointer or an array (only the object itself, of arithmetic type, is build-time)"
+        else:
+            base = [t for t in typ if t not in ("static", "const")]
+            ok = base and all(t in CONF_SCALAR or t == "enum" for t in base) or (
+                len(base) == 2 and base[0] == "enum") or (len(base) == 1 and conf_scalar_typedef(c, base[0]))
+            init = re.sub(r"\(\s*(?:(?:unsigned|signed|char|short|int|long|_Bool|float|double|const)\s*)+\)", " ",
+                          m.group(2))
+            words = set(CV_WORD.findall(re.sub(r"\b0[xX][0-9a-fA-F]+[uUlL]*|\b\d+(?:\.\d*)?(?:[eE][+-]?\d+)?"
+                                               r"[uUlLfF]*|'(?:[^'\\]|\\.)*'", " ", init))) - enums
+            if not ok:
+                why = f"its type {' '.join(base)} is not arithmetic or an enum"
+            elif words or not init.strip() or re.search(r"[^\w\s()+\-*/%<>&|^~!?:'.]", init):
+                why = f"its initialiser {m.group(2)!r} is not a constant expression"
+        if why:
+            out.append(f"{at}:{f.line(h)}: {why}")
+            continue
+        for x in hits:
+            if x == h:
+                continue
+            before = c[:x].rstrip()
+            if before.endswith("&") and not before.endswith("&&"):
+                out.append(f"{at}:{f.line(x)}: its address is taken (it can be written through a pointer)")
+                break
+            if re.match(r"\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\s*(?:\+\+|--)", c[x + len(name):]) or \
+                    before.endswith(("++", "--")):
+                out.append(f"{at}:{f.line(x)}: it is written")
+                break
+        for a, _, body in f.annots:
+            if re.search(r"(?<!&)&\s*" + re.escape(name) + r"(?!\w)", body):
+                out.append(f"{at}:{f.line(a)}: an annotation takes its address")
+                break
+    return out
+
+
+def conf_scalar_typedef(code, t, depth=0):
+    m = re.search(r"\btypedef\s+([^;{}]*?)\b" + re.escape(t) + r"\s*;", code)
+    if not m or depth > 8:
+        return False
+    base = m.group(1).split()
+    base = [x for x in base if x != "const"]
+    if base and all(x in CONF_SCALAR for x in base):
+        return True
+    return len(base) == 1 and conf_scalar_typedef(code, base[0], depth + 1)
+
+
+CONF_DWORD = re.compile(r"(?<![\w-])(?:-D|--define-macro=?)[\s'\"\\]*([A-Za-z_]\w*)"
+                        r"(?:=('[^']*'|\"[^\"]*\"|[^\s'\",\]]*))?")
+
+
+def conf_dwords(d):
+    """[(name, value)] of the -D words of pp-args.tsv, verify.sh and the
+    cmds of oracles.wp (`--define-macro` too)."""
+    out = []
+    for _, text in conf_option_texts(d)[0]:
+        for m in CONF_DWORD.finditer(text):
+            out.append((m.group(1), m.group(2) or "1"))
+    return out
+
+
+def conf_option_texts(d):
+    """([(name, text)], problems): verify.sh, pp-args.tsv and each cmd of
+    oracles.wp (a cmd that is not a string is a problem: it cannot be
+    read)."""
+    texts, probs = [], []
+    for n in ("verify.sh", "pp-args.tsv"):
+        p = os.path.join(d, n)
+        if os.path.isfile(p):
+            texts.append((n, read(p)))
+    toe = Campaign(d[:-5]).toe() if d.endswith("-acsl") else {}
+    oracles = toe.get("oracles") if isinstance(toe, dict) else None
+    wp = oracles.get("wp") if isinstance(oracles, dict) else None
+    for k, e in enumerate(wp if isinstance(wp, list) else []):
+        if isinstance(e, dict) and isinstance(e.get("cmd"), str):
+            texts.append((f"toe.json oracles.wp[{k}]", e["cmd"]))
+        else:
+            probs.append(f"toe.json oracles.wp[{k}]: its cmd is not a string, so its options cannot be read")
+    return texts, probs
+
+
+def conf_options(d, reg):
+    """C-V19, the options: no -main in a Frama-C command of the overlay, no
+    -D of a runtime object and no -D whose value names one, in its parsing
+    options (pp-args.tsv), in verify.sh or in a cmd of oracles.wp (all
+    three are read, whether or not the campaign is on bin/cc-insert.sh run:
+    the stricter reading)."""
+    out = []
+    objs = reg.runtime()
+    if not objs:
+        return out
+    texts, probs = conf_option_texts(d)
+    out += probs
+    main = re.compile(r"(?<![\w-])-main(?!\w)")
+    names = {o["name"]: o for o in objs}
+    for n, text in texts:
+        for ln, l in enumerate(text.split("\n"), start=1):
+            if n != "pp-args.tsv" and main.search(l):
+                out.append(f"{n}:{ln}: -main: WP would assume the initial values of the globals, a runtime "
+                           "object's included (-main never banks; -lib-entry is the only entry option)")
+            for m in CONF_DWORD.finditer(l):
+                if m.group(1) in names:
+                    out.append(f"{n}:{ln}: a -D of the runtime object {names[m.group(1)]['object']} fixes its value")
+                for w in CV_WORD.findall(m.group(2) or ""):
+                    if w in names:
+                        out.append(f"{n}:{ln}: the -D of {m.group(1)} names the runtime object "
+                                   f"{names[w]['object']} in its value")
+    return out
+
+
+def conf_overlay(d, model, tcb, cat, cv, read_c, ver):
+    """(C-V12 lines, C-V19 fails, C-V19 warns, C-V19 infos) of an overlay.
+    `read_c` False (--state): the clauses are read all the same, in the
+    prints; the early warnings of the source are not printed."""
+    c12, accepted = conf_c12(d, model, tcb, cat)
+    f19, w19, i19 = [], [], []
+    if model is None:
+        return c12, f19, w19, i19
+    reg = ConfRegister(d).read()
+    conf_rows = [r for r in tcb if r["kind"] == "configuration"]
+    if not d.endswith("-acsl"):
+        if reg.present or conf_rows:
+            f19.append(f"{d} is not named PREFIX-acsl: the campaign of its configuration rows is not found")
+        return c12, f19, w19, i19
+    c = Campaign(d[:-5])
+    if not reg.present:
+        h10 = [h for h in h10_rows(c, d) if h["cls"] == "configuration"]
+        if conf_rows or h10:
+            f19.append("no configuration register (configuration.tsv), while "
+                       + ("tcb.tsv holds a configuration row" if conf_rows else
+                          f"DECISIONS.md holds {h10[0]['id']} of class configuration"))
+        else:
+            w19.append("no configuration register")
+        return c12, f19, w19, i19
+    sdir = c.toe().get("source_dir")
+    reg.check_where(sdir if isinstance(sdir, str) and sdir else None)
+    f19 += reg.fails
+    kinds = {r["id"]: r for r in tcb}
+    named = {}
+    for o in reg.rows:
+        for x in o["ids"]:
+            named.setdefault(x, []).append(o)
+            if x not in kinds or kinds[x]["kind"] != "configuration":
+                f19.append(f"{o['where_']}: evaluated names {x}, which is not a configuration row of tcb.tsv")
+            elif x not in accepted:
+                f19.append(f"{o['where_']}: evaluated names {x}, which C-V12 does not accept")
+    for r in conf_rows:
+        objs = named.get(r["id"], [])
+        if len(objs) != 1:
+            f19.append(f"tcb {r['id']}: a configuration row named by {len(objs)} evaluated cells of the register, "
+                       "not one")
+            continue
+        o, st = objs[0], conf_norm(r["statement"])
+        if not re.search(r"the operator keeps " + re.escape(o["set_by"]) + r" at ", st, re.I):
+            f19.append(f"tcb {r['id']}: its statement does not say `the operator keeps {o['set_by']} at …` "
+                       "(the set_by name of its object)")
+        if o["name"] not in CV_WORD.findall(o["set_by"]) and re.search(r"(?<!\w)" + re.escape(o["name"]) + r"(?!\w)", st):
+            f19.append(f"tcb {r['id']}: its statement names the C identifier {o['name']}; a statement names the "
+                       f"object by its set_by name only ({o['set_by']})")
+    f19 += conf_options(d, reg)
+    fmt = depth_format(c.prefix)[0]
+    for r in cat:
+        for x in ([] if r["tcb"] == "-" else r["tcb"].split()):
+            if x in kinds and kinds[x]["kind"] == "configuration":
+                why = conf_covered(d, model, fmt, conf_norm(kinds[x]["statement"]), r)
+                if why:
+                    f19.append(f"catalogue {r['id']}: not covered by {x}: {why} (a new property is a new proposal)")
+    if reg.rows and cat:
+        try:
+            if cv is None:
+                cv = Callees(d, model, cat, tcb, ver)
+            ct = ConfTrust(d, reg, cv, tcb, cat, fmt, model, read_source=read_c).run()
+            f19 += ct.fails
+            w19 += ct.warn
+            i19 += ct.info
+        except Exception as e:  # fail closed: a finding, never a silent pass
+            f19.append(f"the files and prints of {d} cannot be read for the rule: {type(e).__name__}: {e}")
+    return c12, list(dict.fromkeys(f19)), list(dict.fromkeys(w19)), list(dict.fromkeys(i19))
+
+
+def cc24(c):
+    """C-C24: PREFIX-cc7/environment-requirements.tsv is what the ledgers
+    give, and the ST states each line under its pinned heading."""
+    out = []
+    ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+    want = []
+    tp, cp = os.path.join(ovd, "tcb.tsv"), os.path.join(ovd, "catalogue.tsv")
+    if os.path.isfile(tp) and os.path.isfile(cp):
+        th, trows = tsv(tp)
+        ch, crows = tsv(cp)
+        tcb = [dict(zip(th or [], x)) for x in trows if th and len(x) == len(th)]
+        cat = [dict(zip(ch or [], x)) for x in crows if ch and len(x) == len(ch)]
+        named = set()
+        for r in cat:
+            if r.get("status") in ("PROVEN", "CONFORMS"):
+                named |= set([] if r.get("tcb", "-") == "-" else r["tcb"].split())
+        conf = [r for r in tcb if r.get("kind") == "configuration" and r["id"] in named]
+        reg = ConfRegister(ovd).read()
+        if conf and not reg.present:
+            out.append(f"{ovd}/configuration.tsv is missing: the set_by name of a configuration row comes from it")
+        for r in conf:
+            objs = [o for o in reg.rows if r["id"] in o["ids"]]
+            if len(objs) != 1:
+                out.append(f"tcb {r['id']}: named by {len(objs)} evaluated cells of the register, not one")
+                continue
+            st = conf_norm(r["statement"])
+            fmt = depth_format(c.prefix)[0]
+            m = CONF_FORM_A.match(st) if isinstance(fmt, int) and fmt >= 2 else None
+            want.append((m.group(1) if m else r["id"], objs[0]["set_by"], st, f"A{m.group(2)}" if m else "evaluation"))
+    p = f"{c.cc7}/environment-requirements.tsv"
+    have = []
+    if os.path.isfile(p):
+        probs, rows = rr_read_tsv(p, ["id", "set_by", "statement", "origin"])
+        out += [f"environment-requirements.tsv: {x.split(': ', 1)[1] if x.startswith(p) else x}" for x in probs]
+        have = [(r["id"], r["set_by"], conf_norm(r["statement"]), r["origin"]) for r in rows]
+    elif want:
+        out.append("environment-requirements.tsv is missing: one line per configuration row that a PROVEN or "
+                   "CONFORMS catalogue row names")
+    for w in want:
+        if w not in have:
+            out.append(f"environment-requirements.tsv: no line {chr(9).join(w)!r} (the ledgers give it)")
+    for h in have:
+        if h not in want:
+            out.append(f"environment-requirements.tsv: the line of {h[0]} is not what the ledgers give")
+    st_path = f"{c.cc7}/evidence/ASE/ST.md"
+    text = md_visible(read(st_path)) if os.path.isfile(st_path) else ""
+    sec = None
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        m = re.match(r"(#{1,6}) ", l)
+        if m and "objectives for the operational environment" in l.casefold():
+            body = []
+            for x in lines[i + 1:]:
+                mm = re.match(r"(#{1,6}) ", x)
+                if mm and len(mm.group(1)) <= len(m.group(1)):
+                    break
+                body.append(x)
+            sec = "\n".join(body)
+            break
+    for w in want:
+        if sec is None:
+            out.append(f"evidence/ASE/ST.md has no section `Security objectives for the operational environment`, "
+                       f"which states {w[0]}")
+            continue
+        if not id_in(w[0], sec):
+            out.append(f"evidence/ASE/ST.md, objectives for the operational environment: no {w[0]}")
+        if not re.search(r"(?<![\w.-])" + re.escape(w[1]) + r"(?![\w-]|\.\w)", sec):
+            out.append(f"evidence/ASE/ST.md, objectives for the operational environment: {w[0]} without the name "
+                       f"the operator sees, {w[1]!r} (the C identifier is not accepted in its place)")
+    return out
+
+
+
+def cc17_h10(c, dall, P):
+    """The C-C17 lines of the H10.<n> rows (see the call)."""
+    out = []
+    ovd = c.overlay_dir() or f"{c.prefix}-acsl"
+    fmt = depth_format(c.prefix)[0]
+    rows = h10_rows(c, ovd if os.path.isdir(ovd) else None)
+    if any(r["_cells"][0] == "H10" for r in dall):
+        out.append("DECISIONS.md: a plain H10 row (one H10.<n> per proposal)")
+    status = {}
+    for h in rows:
+        hid, st, o = h["id"], h["status"], h["outcome"]
+        if h["repeated"]:
+            if hid not in status:
+                out.append(f"DECISIONS.md: {hid} is on more than one row (one row per proposal; a new decision "
+                           "replaces the row's cells)")
+            status[hid] = "repeated"
+            continue
+        status.setdefault(hid, st)
+        if h["hex"] is None:
+            out.append(f"DECISIONS.md: {hid} Decision is not 'step-3 <trust|configuration> <object> [<12 hex>]'")
+            continue
+        if st == "ASSUMED":
+            out.append(f"DECISIONS.md: {hid} ASSUMED: an H10.<n> row is PENDING until a person decides it")
+        if st == "DECIDED" and not re.match(r"(accepted|rejected)(?![\w-])", o):
+            out.append(f"DECISIONS.md: {hid} outcome {o!r}, not accepted or rejected")
+        if h["cls"] != "configuration":
+            continue
+        if st == "DECIDED" and not conf_outcome_ok(o):
+            out.append(f"DECISIONS.md: {hid} outcome {o!r}: class configuration takes accepted, rejected "
+                       "property-stands or rejected intent-corrected")
+        if st == "DECIDED" and isinstance(fmt, int) and fmt >= 2 and re.match(r"accepted(?![\w-])", o):
+            out.append(f"DECISIONS.md: {hid} accepted, of class configuration in depth format 2: refused (a "
+                       "requirement enters from a source, by rejected intent-corrected; "
+                       "configuration-requirements.md Q7)")
+        if not os.path.isfile(h["sheet"]) or os.path.islink(h["sheet"]):
+            out.append(f"DECISIONS.md: {hid} has no sheet {h['sheet']}")
+            continue
+        first, secs, probs = sheet_read(h["sheet"])
+        out += [f"{x}" for x in probs]
+        m = SHEET_FIRST.match(first or "")
+        if not m or (m.group(1), m.group(2), m.group(3)) != (h["n"], h["cls"], h["obj"]):
+            out.append(f"{h['sheet']}: the first line is not '# {hid} \u2014 step-3 {h['cls']} {h['obj']} "
+                       "\u2014 <one line>'")
+        names = [x for x in SHEET_HEADINGS if x in secs]
+        if names != list(SHEET_HEADINGS) or any(not "".join(secs[x]).strip() for x in names):
+            out.append(f"{h['sheet']}: not the seven sections, each once, in order, each not empty")
+        if re.search(r"<!--|<[A-Za-z/][^>]*>", read(h["sheet"])):
+            out.append(f"{h['sheet']}: an HTML comment or tag")
+        if st == "PENDING" and (h["statement"] is None or conf_digest(h["statement"]) != h["hex"]):
+            out.append(f"DECISIONS.md: {hid} PENDING with the digest {h['hex']}, not that of the Statement of "
+                       f"its sheet ({conf_digest(h['statement'] or '')})")
+    for r in dall:
+        if not r["_cells"][0].startswith("L"):
+            continue
+        for gid in re.findall(r"GAP-[A-Z]+-\d+", r.get("Decision", "")):
+            doc = P("gaps", gid + ".md")
+            if not os.path.isfile(doc):
+                continue
+            for hid in sorted(set(H10_WORD.findall(read(doc)))):
+                if status.get(hid) != "DECIDED":
+                    out.append(f"DECISIONS.md: {r['_cells'][0]} rules on {gid}, whose document names {hid}, "
+                               f"{status.get(hid) or 'no row'}: no ruling while the proposal is not decided")
+    return out
+# --- end of configuration requirements
 
 
 def overlay_profile(d):

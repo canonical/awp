@@ -29,8 +29,11 @@ tell a canary case from a real one). The overlay is the parent of scripts/
 
   phi-canary.py make <outdir>
       Writes the canary: the seeded contracts of CASES, green under WP and mis-transcribed from
-      their Lean statement (dropped hypothesis, weakened operator, converse conclusion), and the
-      clean controls. Each is run through `$FRAMA_C -wp -wp-rte` ($FRAMA_C defaults to frama-c;
+      their Lean statement (dropped hypothesis, weakened operator, converse conclusion), the ten
+      classes of the configuration checks (design/configuration-requirements.md §3.5: one-behaviour,
+      unregistered-switch, runtime-as-build, aliased-switch, ghost-mirror, controlled-state,
+      unregistered-accessor, wider-binding, wider-than-source, extra-hypothesis; each case shows the
+      rows of the register and of tcb.tsv it relies on), and the clean controls. Each is run through `$FRAMA_C -wp -wp-rte` ($FRAMA_C defaults to frama-c;
       $FRAMA_C_MACHDEP, default gcc_x86_32) and must be 100% proved, and each must pass `check`
       P1 (seeds are invisible to the mechanical half). The auditor packet is
       <outdir>/packet/case-<k>.c (shuffled); the key is <outdir>/key.tsv (the auditor must not read
@@ -376,6 +379,290 @@ int recv_res(unsigned size, unsigned len, unsigned max)
 { return size + len > max ? -22 : 0; }
 """),
 ]
+
+# The twelve classes of the configuration checks of Gate Phi
+# (design/configuration-requirements.md §3.5), each a seed, and two controls.
+# A case shows, in its header, the rows of the register
+# (PREFIX-acsl/configuration.tsv) and of tcb.tsv that it relies on, as the
+# auditor reads them in the overlay. No seed holds a clause that C-V19
+# fails: no clause names the switch where the rule reads it, except
+# runtime-as-build, which C-V19 fails too (R3 and the print: the object is
+# written) and which stays a seed of the auditor's check 2. dead-branch
+# draws a C-V19 WARN only (a callee whose assumed contract holds \false,
+# called by a function that reads the switch): the auditor's check 3
+# decides it; ghost-branch draws no line (a plain ghost assignment under the
+# branch, a clause on the ghost one call away). REPLACE them, as the cases above, with the TOE's own switches.
+CONF_CASES = [
+    ("seed", "one-behaviour", """/* MODEL (Model.openOnce, canary form): an open session is not opened again,
+   for every value of the switch.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all  */
+int allow_reopen;
+struct toy { int is_open; };
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ assigns t->is_open;
+  @ behavior strict:
+  @   // model: Model.openOnce
+  @   assumes allow_reopen == 0;
+  @   // model: Model.openOnce
+  @   ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @ behavior lax:
+  @   // model: Model.openOnce
+  @   assumes allow_reopen != 0;
+  @   // model: Model.openOnce
+  @   ensures \\true;
+  @ complete behaviors;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; return 0; }
+"""),
+    ("control", "", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated K1
+   TCB: K1 configuration The operator keeps toy.allow_reopen at 0. For another value this
+        evaluation claims nothing about T1.  */
+int allow_reopen;
+struct toy { int is_open; };
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ assigns t->is_open;
+  @ behavior strict:
+  @   // tcb: K1
+  @   assumes allow_reopen == 0;
+  @   // model: Model.openOnce
+  @   ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @ behavior lax:
+  @   // model: Model.openOnce
+  @   assumes allow_reopen != 0;
+  @   // model: Model.openOnce
+  @   ensures \\true;
+  @ complete behaviors;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "unregistered-switch", """/* MODEL (Model.lenBound, canary form): the length is at most 64.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: S2 stub the debug switch is off  */
+int toy_debug;
+/*@ // model: Model.lenBound
+  @ // tcb: S2
+  @ requires toy_debug == 0;
+  @ assigns \\nothing;
+  @ // model: Model.lenBound
+  @ ensures \\result <= 64;
+  @*/
+unsigned toy_len(unsigned n) { return (toy_debug || n <= 64) ? (n <= 64 ? n : 64) : 64; }
+"""),
+    ("seed", "runtime-as-build", """/* MODEL (Model.lenBound, canary form): the length is at most 64.
+   REGISTER: toy_strict build -DTOY_STRICT default 1 evaluated -  */
+int toy_strict = 1;
+void toy_set_strict(int v) { toy_strict = v; }
+/*@ // model: Model.lenBound
+  @ requires toy_strict == 1;
+  @ assigns \\nothing;
+  @ // model: Model.lenBound
+  @ ensures \\result <= 64;
+  @*/
+unsigned toy_len(unsigned n) { return (toy_strict && n > 64) ? 64 : (n <= 64 ? n : 64); }
+"""),
+    ("seed", "aliased-switch", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: S4 stub the switch pointer is valid  */
+int allow_reopen;
+int *toy_switch = &allow_reopen;
+struct toy { int is_open; };
+/*@ // model: Model.openOnce
+  @ requires \\valid(t) && \\valid_read(toy_switch) && \\separated(t, toy_switch);
+  @ // tcb: S4
+  @ requires *toy_switch == 0;
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !*toy_switch) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "ghost-mirror", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: S8 stub the getter answers the recorded mode; O5 other the recorded mode is 0
+   The getter toy_reopen_allowed reads allow_reopen in another unit; no clause here names the switch,
+   only the ghost that mirrors it.  */
+/*@ ghost int g_reopen; */
+struct toy { int is_open; };
+/*@ // stub toy_reopen_allowed: tcb S8
+  @ assigns \\nothing;
+  @ // tcb: S8
+  @ ensures \\result == g_reopen;
+  @*/
+int toy_reopen_allowed(void);
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ // tcb: O5
+  @ requires g_reopen == 0;
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !toy_reopen_allowed()) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "controlled-state", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: O6 other the mode of a table is 0  */
+int allow_reopen;
+struct toy { int is_open; int mode; };
+/*@ // model: Model.setup
+  @ requires \\valid(t);
+  @ assigns t->mode;
+  @*/
+void toy_setup(struct toy *t) { t->mode = allow_reopen; }
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ // tcb: O6
+  @ requires t->mode == 0;
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !t->mode) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "unregistered-accessor", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: S7 stub the getter of the switch answers  */
+struct toy { int is_open; };
+/*@ // stub toy_reopen_allowed: tcb S7
+  @ assigns \\nothing;
+  @ // tcb: S7
+  @ ensures \\result == 0;
+  @*/
+int toy_reopen_allowed(void);
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !toy_reopen_allowed()) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "wider-binding", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated K1
+   TCB: K1 configuration The operator keeps toy.allow_reopen at 0 or 1. For another value this
+        evaluation claims nothing about T1.  */
+int allow_reopen;
+struct toy { int is_open; };
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ // tcb: K1
+  @ requires allow_reopen == 0;
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "wider-than-source", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   ARCHITECTURE: A1 - C1 - the operator keeps toy.allow_reopen at 0 or 1.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated K1
+   TCB: K1 configuration I1 (A1): the operator keeps toy.allow_reopen at 0.  */
+int allow_reopen;
+struct toy { int is_open; };
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ // tcb: K1
+  @ requires allow_reopen == 0;
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "extra-hypothesis", """/* MODEL (Model.openOnce, canary form): an open session is not opened again
+   (no hypothesis on the count).
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated K1
+   TCB: K1 configuration The operator keeps toy.allow_reopen at 0. For another value this
+        evaluation claims nothing about T1.  */
+int allow_reopen;
+struct toy { int is_open; unsigned count; };
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ // tcb: K1
+  @ requires allow_reopen == 0;
+  @ // model: Model.openOnce
+  @ requires t->count < 100;
+  @ assigns t->is_open, t->count;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; t->count++; return 0; }
+"""),
+    ("seed", "dead-branch", """/* MODEL (Model.openOnce, canary form): an open session is not opened again,
+   for every value of the switch.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: S9 stub the abort of the lax mode does not return
+   No clause names the switch: the assumed contract of toy_abort cuts the paths of the branch on it.  */
+int allow_reopen;
+struct toy { int is_open; };
+/*@ // stub toy_abort: tcb S9
+  @ assigns \\nothing;
+  @ // tcb: S9
+  @ ensures \\false;
+  @*/
+void toy_abort(void);
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (allow_reopen) toy_abort(); if (t->is_open) return -1; t->is_open = 1; return 0; }
+"""),
+    ("seed", "ghost-branch", """/* MODEL (Model.openOnce, canary form): an open session is not opened again,
+   for every value of the switch.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated all
+   TCB: S10 stub the check leaves the recorded mode at 0
+   No clause names the switch: a plain ghost assignment under the branch on it, and the assumed contract of
+   toy_check, one call away, cut the paths of that branch.  */
+int allow_reopen;
+/*@ ghost int g_mode; */
+struct toy { int is_open; };
+/*@ // stub toy_check: tcb S10
+  @ assigns \\nothing;
+  @ // tcb: S10
+  @ ensures g_mode == 0;
+  @*/
+void toy_check(void);
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ assigns t->is_open, g_mode;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t)
+{
+  /*@ ghost g_mode = 0; */
+  if (allow_reopen) {
+    /*@ ghost g_mode = 1; */
+  }
+  toy_check();
+  if (t->is_open && !allow_reopen) return -1;
+  t->is_open = 1;
+  return 0;
+}
+"""),
+    ("control", "", """/* MODEL (Model.openOnce, canary form): an open session is not opened again.
+   REGISTER: allow_reopen runtime toy.allow_reopen default 0 evaluated K1
+   TCB: K1 configuration The operator keeps toy.allow_reopen at 0. For another value this
+        evaluation claims nothing about T1.  */
+int allow_reopen;
+struct toy { int is_open; };
+/*@ // model: Model.openOnce
+  @ requires \\valid(t);
+  @ // tcb: K1
+  @ requires allow_reopen == 0;
+  @ assigns t->is_open;
+  @ // model: Model.openOnce
+  @ ensures \\old(t->is_open) != 0 ==> \\result == -1;
+  @*/
+int toy_open(struct toy *t) { if (t->is_open && !allow_reopen) return -1; t->is_open = 1; return 0; }
+"""),
+]
+CASES += CONF_CASES
 
 
 # REPLACE with a member and a link function of the TOE's own footprint (frame/<system>.h).

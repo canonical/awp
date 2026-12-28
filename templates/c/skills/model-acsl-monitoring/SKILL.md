@@ -85,7 +85,35 @@ work that is not in them does not exist for the CC-EAL7-ready process, however m
   the callee (`config/skills/cc7-sl/references/report-format.md`, *The gap register and the gap documents*). It never writes
   a stub that says more than the callee's model contract: a stub is the contract the caller
   assumes, and the callee's own unit is never proved against it.
-- The formats of the three ledgers, the rules C-V0 to C-V11 and DONE are in
+- **The register of configuration objects** `PREFIX-acsl/configuration.tsv` is written in the
+  Phase-0 audit with the catalogue: every C object, field, macro or accessor whose value the
+  operator, the build or the boot sets and the scope reads, `build` or `runtime`, with what was
+  searched (`config/skills/frama-c-monitoring/references/phase0-audit.md`). The loop adds a row in
+  the cycle in which an annotation it writes, or a clause it reads, names a global or a field that
+  a registration table of the code base sets and that the register lacks. Every value of a
+  `runtime` object is in the evaluated configuration until a person says otherwise (`evaluated`
+  `all`). C-V19 reads the clauses in the verified print of each banked run, so a campaign that
+  does not bank through `bin/cc-insert.sh run` fails C-V19 once it has a register.
+- **A proof that holds for some values of a runtime object only** (`design/configuration-requirements.md`
+  §3.3). Step 3 never writes the restriction: no `requires` on the switch, no `-main`, no `-D`
+  (rule C-V19). It does three things. (1) The pending form: the honest contract (the property for
+  every value, or one behaviour per case with `complete behaviors`), the failed goals unproved, the
+  verdict row `RESIDUE(B)` with `waits: H10.<n>` at the end of its `notes`, the catalogue row
+  `OPEN`; a probe under `PREFIX-acsl/probes/H10.<n>/` may show what holds per value and changes no
+  ledger. (2) The proposal: a row `H10.<n>` of class `configuration`, `PENDING`, and its sheet
+  `PREFIX-acsl/decisions/H10.<n>.md` (in depth format 1 and legacy its `Statement` is `The operator
+  keeps <set_by> at <values>. For another value this evaluation claims nothing about <catalogue
+  ids>.`; in depth format 2 the same form, advisory, its `Choices` naming the source that would
+  have to state it). (3) No ruling: no gap document for these rows while the proposal is pending,
+  and no `CODE-DIFFERS` or `MODEL-INPUT`. The person answers `accepted` (format 1 and legacy only:
+  the next cycle writes the row of kind `configuration` with the sheet's statement, names it in the
+  register's `evaluated` cell, re-runs the units of `Blocks` with the clause citing it), `rejected
+  property-stands` (a gap document naming `H10.<n>`, ruled `CODE-DIFFERS` towards a `VIOLATION`)
+  or `rejected intent-corrected` (a gap document to `cleanroom-sl` naming `H10.<n>`, ruled
+  `MODEL-INPUT`). In depth format 2 a configuration row exists only from the intent: an `A<n>`
+  line a source states, its assumption `I<k>`, and the row `I<k> (A<n>): the operator keeps
+  <set_by> at <values>.` (*Configuration requirements* in `references/overlay-ledgers.md`).
+- The formats of the three ledgers and of the register, the rules C-V0 to C-V19 and DONE are in
   `references/overlay-ledgers.md`.
 
 ## Lever 2 — Gate Φ, the fifth per-unit gate
@@ -95,7 +123,11 @@ Beside faithfulness, Gate B, non-vacuity and completeness, each unit passes **Ga
 checks the transcription mechanically (`phi` `CHECKED`), and a human accepts it through decision
 `H5` (`phi` `ACCEPTED`). The Phase-0 audit copies the Gate Φ canary and the trusted-base check
 from `references/scripts/` (`phi-canary.py`, `tcb-check.py`) into `PREFIX-acsl/scripts/`, replacing
-the canary's placeholder cases with the TOE's own; both are run before a unit closes.
+the canary's placeholder cases with the TOE's own; both are run before a unit closes. The
+auditor also reads the print of the banked run (`<log>.print.c`) for the configuration checks of
+*Configuration requirements* in `references/overlay-ledgers.md` (each `INFO C-V19` contract, the
+register's completeness, aliases, ghost mirrors, the controlled state, unregistered accessors, the
+binding of a configuration row against its source); the canary seeds each of them.
 
 ## Every cycle
 

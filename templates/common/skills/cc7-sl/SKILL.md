@@ -85,6 +85,18 @@ Every actor is a fresh context that receives files, never a transcript.
 | 11 | certification-body monitor | the verdict rules, Table 8 | the evaluator's records and spot re-runs | the TOE-side rationale |
 | 12 | human | the ST and the package | none | — |
 
+**Configuration requirements** (`design/configuration-requirements.md` §3.4): the ST author and the
+ETR read `PREFIX-cc7/environment-requirements.tsv`, which the coordinator writes and rule C-C24
+recomputes (`references/report-format.md`, *`environment-requirements.tsv` and the ST*), never
+`PREFIX-acsl/`. Each line is an assumption of the security problem definition with an objective for
+the operational environment, under the pinned heading `Security objectives for the operational
+environment`, named by its `id` and the operator's `set_by` name (never the C identifier): for an
+`I<k>` of origin `A<n>`, the assumption as below; for a row of origin `evaluation`, the row's id, and
+the ST says that the requirement comes from the evaluation and not from the developer's
+documentation. AGD_OPE must state it; when the developer's documentation does not, that is a gap of
+the guidance class, which an accepted proposal does not close. The ETR lists the configuration rows
+with the idealizations: the values the evaluation covers, per object.
+
 **With a model of depth format 2** (`references/report-format.md`, *Depth format 2*):
 
 - **The ST author**: every assumption `I<n>` of `ABSTRACTIONS.tsv` of source `A<m>` whose system

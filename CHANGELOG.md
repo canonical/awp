@@ -56,6 +56,70 @@ under that version.
   reproducer, the negatives and the campaign form, the run on stock 34.0
   and the comparison on the corpus are still to do.
 
+- Configuration requirements (`design/configuration-requirements.md`): who
+  may say that a runtime value is out of scope. The register of
+  configuration objects `PREFIX-acsl/configuration.tsv` (written in the
+  Phase-0 audit; `build` or `runtime`, the operator's `set_by` name, the
+  `where` line, the `evaluated` cell, `all` by default). Rule C-V19 of
+  `bin/cc-lint.sh --overlay PREFIX-acsl --model PREFIX-formal` (FAIL): the
+  register's own checks; every clause that restricts a runtime object
+  (`requires`, `invariant`, `global`, `type`, `axiom`, `lemma`, `admit`, and
+  any clause of an assumed contract, which names every runtime object of
+  its function), through `predicate`, `logic` and macro texts, cites a row
+  of kind `configuration` of that object's `evaluated` cell, named in the
+  `tcb` cell of the banked rows whose text holds it and covering them; an
+  `assumes` on a switch needs `complete behaviors` and prints `INFO C-V19
+  … behaviours on <object>`; no `-main` and no `-D` of a runtime object. A
+  campaign without a register gets `WARN C-V19 no configuration register`,
+  a FAIL once a configuration row or proposal exists. By the maintainer's
+  rulings on implementation review 1, C-V19 reads the clauses and the build
+  objects in the verified print of each banked run (`<log>.print.c`, bound
+  by its `cc-out:` digest; a banked row without one fails), binds a printed
+  clause to the citations of the files read by its owner (a function, a
+  body, a global name), decides on the printed first word with positive
+  lists of proved words, makes a restricting statement annotation name the
+  runtime objects of its body, and makes coverage transitive (a row whose
+  proof rests, through its callees, on a clause citing a configuration row
+  names it and is covered by it); the source scan is an early WARN, and
+  `--state` reads the rule. By implementation review 2: `terminates`
+  restricts; ghost code in a body that is not plain or reads a switch
+  restricts; a run that selects goals is read by what it selects (below);
+  casts are told from calls through a pointer (which widen the
+  reach, with an INFO line naming the expression; a `calls` annotation is
+  the exit); a declarator that cannot be named fails; citations under
+  `probes/` and `decisions/` bind no banked clause; an INFO line per bound
+  clause; a WARN for a callee with an assumed `\false` or an `admit` called
+  by a function that reads a switch (Gate Φ check 3, seed `dead-branch`). By
+  implementation review 3: `calls` is proved; a goal selection keeps the
+  proved lists for the functions, behaviours and properties it selects (a
+  clause it leaves out restricts, and the line names the exit); a
+  `terminates` other than `\true` names the body's objects; the WARN one
+  call away reads constant-false `ensures` and ghost loops; seed
+  `ghost-branch`. By implementation reviews 4 and 5: under a goal
+  selection the proved lists hold only for the functions `-wp-fct` or
+  `-wp-skip-fct` selects by name (a function left out proves nothing, its
+  termination and the preconditions of its calls included: a row whose
+  reach holds one fails once any function of the reach reads a runtime
+  object); any
+  `-wp-prop` or `-wp-bhv` run proves nothing for C-V19; a `no_wp` label,
+  function or behaviour anywhere in the print makes it all restrict;
+  `allocates`, `frees` and their `loop` forms restrict; the constant-false
+  reading is a bounded evaluator that chains comparisons as ACSL does. The kind
+  `configuration` of `tcb.tsv` (C-V1, `tcb-check.py`), and the part of
+  rule C-V12 of `design/step3-decisions.md` that it needs: in depth format
+  1 and legacy a current `H10.<n>` of class `configuration` whose sheet's
+  `Statement` is the row's statement; in depth format 2 only the form `I<k>
+  (A<n>): the operator keeps …` of an assumption of the approved intent.
+  C-C17 reads the `H10.<n>` rows of class `configuration` (the outcomes
+  `accepted`, `rejected property-stands`, `rejected intent-corrected`;
+  `accepted` refused in depth format 2, Q7 decided; an `L#` row on a gap
+  that names an undecided `H10.<n>` fails). New rule C-C24 (phase E):
+  `PREFIX-cc7/environment-requirements.tsv` is what the ledgers give, and
+  the ST states each line under `Security objectives for the operational
+  environment` by its id and its `set_by` name. Gate Φ gains five checks and
+  `phi-canary.py` twelve seed classes with two controls. The skeleton gains
+  `proposals/` (a pending configuration proposal). K5 is split into
+  build-time and runtime.
 - `bin/found-issues-lint.sh FILE [--since <rev>]` (common, so Rust
   projects get it too; register key `templates/c/commands/cc.md
   found-issues-format` of the dqlite bench), the lint of
