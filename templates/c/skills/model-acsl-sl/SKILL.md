@@ -111,7 +111,13 @@ The `framac-sl` DONE, plus:
 - every catalogue row of the unit has a terminal status;
 - every `PROVEN` or `CONFORMS` row has `phi` at least `CHECKED` and is named in the `SA#` cell of a
   `VERIFIED` row of `verdicts.tsv`;
-- every assumed clause of a stub is a row of `tcb.tsv`.
+- every assumed clause of a stub is a row of `tcb.tsv`;
+- no clause cites the object of a proposal `H10.<n>` that is not current (C-V12 (d)), and an
+  annotation that cites an accepted person-only row is exactly the `acsl` block of its sheet, a
+  proved clause in another block (C-V12 (f)). A fact the unit needs that is a new kind of trust
+  (a compiler, allocator or binding statement) or a requirement on the configuration is never
+  written under `stub` or `other`: it is a proposal of step 3, probed with its twin under
+  `PREFIX-acsl/probes/H10.<n>/` (`model-acsl-monitoring`, *Proposals of step 3*).
 
 ## Reference files
 

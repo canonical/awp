@@ -12,6 +12,36 @@ under that version.
 
 ### Added
 
+- The proposals of step 3 (`design/step3-decisions.md`). A row `H10.<n>`
+  of `DECISIONS.md` (class `trust` or `configuration`, never `ASSUMED`,
+  decided by a person only) with its sheet
+  `PREFIX-acsl/decisions/H10.<n>.md` in a fixed form is how step 3 asks for
+  what the loop may not take. `tcb.tsv` has five person-only kinds
+  (`compiler`, `allocator`, `toolchain`, `binding`, `configuration`; the
+  two new words in C-V1 and in `tcb-check.py` T0); rule C-V12 now covers
+  every one: a row needs a current proposal of its class whose `Statement`
+  is its statement, a `reducibility` of the kind (`IRREDUCIBLE` exactly
+  when the sheet says `nothing:`), and the kinds `allocator` and
+  `toolchain` stay reserved (`TOOLCHAIN_RESERVED`, Q8); tests (b) to (f):
+  an object of a proposal is of its class's kinds, no loop-writable row
+  holds a sheet's `Statement`, no `// tcb:` citation names the object of a
+  proposal of which no row is current, a `waits: H10.<n>` verdict row is
+  `RESIDUE(B)` over `OPEN` rows, and every annotation block that cites an
+  accepted row is the sheet's `acsl` block. C-C17 checks the sheet of every
+  class, `Evidence`, `Blocks` (computed while `PENDING`, frozen after), one
+  open row per object, no digest of a rejected row, a narrower request
+  unless the person wrote `narrower`, and `Resembles: H10.<m>`; a stale
+  `H10.<n>` is listed by `--state` and `SOFT-RESIDUAL.md` §C.
+  `bin/cc-lint.sh --proposals PREFIX [--statement H10.<n>]` prints what
+  each proposal blocks, computed from `verdicts.tsv`; `--state` prints a
+  `proposal H10.<n>:` line per sheet and the count. `--delta` reports a
+  row of `tcb.tsv` whose kind or statement is rewritten, names a
+  person-only row only by its current proposal, and prints
+  `changed-decision <id> UNNAMED` for a decided `H#` row, or a decided
+  sheet's `Statement` or `Blocks`, edited since the last commit. C-V10 to
+  C-V15 and C-V19 no longer read `probes/` or `decisions/`. The skeleton's
+  `proposals/` layout gains an accepted `trust` proposal; law §7 of
+  `.kb/cc-corpus.md`.
 - The mask partition for WP's `cbits` theory, and the rule for adding a
   toolchain lemma (`design/wp-cbits-mask-partition.md`). `cbits.mlw.patch`
   adds `land_lor_partition` (`a + b = -1 -> lor (land a x) (land b x) = x`)

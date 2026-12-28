@@ -68,6 +68,18 @@ an account id or a real session id; the second test searches for them.
 `test_T17_opencode_execute_refused`) and `tests/fixtures/cc-actor-workshop-rocq/`
 (a maintainer action, `test_T17_rocq_workshop_captures`) are the same.
 
+## §7 - Person-only trust stays person-only
+
+A row of `tcb.tsv` of a person-only kind (`compiler`, `allocator`,
+`toolchain`, `binding`, `configuration`) exists only under a current
+`H10.<n>` row of `DECISIONS.md` that a person decided (C-V12;
+`design/step3-decisions.md`); the one exception is a depth-format-2
+configuration row `I<k> (A<n>): …` that the C-V12 checks accept. `allocator`
+and `toolchain` are reserved by constants of `bin/cc-lint.sh`. The loop, and
+an agent, never writes `DECIDED`, never edits a decided `H#` row nor the
+`Statement` or `Blocks` of a decided sheet, and never writes a person's name;
+a reply in a conversation is not a decision.
+
 
 # Concepts
 

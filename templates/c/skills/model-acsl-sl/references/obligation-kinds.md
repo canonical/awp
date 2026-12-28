@@ -77,8 +77,8 @@ is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
   statement (a patch line, or an insertion whose anchor holds the whole
   statement when a macro builds it), and cites a row of kind `compiler`
   whose `c` block is the statement (C-V14 checks it) and whose `acsl` block
-  is the contract (C-V12 test (f) checks it once it is implemented; until
-  then the writer and the person who accepts the row compare the two).
+  is the contract (C-V12 test (f) checks it: the whole citing block is the
+  `acsl` block of the accepted sheet).
   A `"memory"` clobber asks the contract to name memory. A value fact is a
   separate `//@ admit …;` right after the statement, under its own row.
 - **A function with no body.** Its contract, under a `stub` or `compiler`

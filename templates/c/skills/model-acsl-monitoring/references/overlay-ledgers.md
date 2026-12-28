@@ -73,16 +73,27 @@ in which a verdict that concerns it lands (`status`, `tcb`, `phi`,
 id	kind	statement	where_used	reducibility
 ```
 
-`id` is unique and has no space. `kind` is `idealization`, `stub`, `frame`,
-`concurrency`, `other`, `compiler` (what the compiler does for a construct
-Frama-C gives no meaning: an `asm` statement, a function with no C body in
-the analysis; *Trust in the compiler* below; a person-only kind, accepted
-through a proposal of `design/step3-decisions.md`), `allocator` (a named
-function outside the scope returns null or a new block; *Fresh
-allocations* below; person-only, and **reserved**: C-V12 accepts no row of
-this kind until SDK test 18 of `design/wp-allocation-freshness.md` is in
-the SDK) or `configuration` (a runtime value the operator must keep;
-person-only, `IRREDUCIBLE`; *Configuration requirements* below).
+`id` is unique and has no space. `kind` is one of ten words. Five are
+loop-writable: `idealization`, `stub`, `frame`, `concurrency`, `other`.
+Five are **person-only** (`design/step3-decisions.md` §3.2): a row of one of
+them exists only under a current proposal `H10.<n>` a person accepted
+(*Proposals of step 3* below), with one exception for `configuration`:
+
+| Kind | A row says | `reducibility` |
+|---|---|---|
+| `compiler` | what the compiler does for a construct Frama-C gives no meaning: an `asm` statement, a builtin the sources declare, a function with no C body in the analysis, the behaviour of a dialect flag of class `defines-unmapped` the campaign relies on (*Trust in the compiler* below) | `HARD` or `IRREDUCIBLE` |
+| `allocator` | a named function outside the scope returns null or a new block (*Fresh allocations* below); **reserved**: C-V12 accepts no row until SDK test 18 of `design/wp-allocation-freshness.md` is in the SDK | `HARD` |
+| `toolchain` | a fact a banked WP run takes from a file or an option of the overlay that no machine-checked proof backs; **reserved in version 1** (Q8, decided): C-V12 accepts no row, whatever its `H10.<n>` says | `HARD` |
+| `binding` | the link of a Gate Φ binding that WP does not prove (`design/gate-phi-object-bindings.md`) | `HARD` |
+| `configuration` | a runtime value the operator must keep (*Configuration requirements* below) | `IRREDUCIBLE` |
+
+A person-only row is never `LOOP-DISCHARGEABLE`, and it is `IRREDUCIBLE`
+exactly when its sheet's `What would remove the need` starts with
+`nothing:`, otherwise `HARD` (C-V12). A `compiler` statement says what the
+compiler does, never a property of the code: a fact a WP goal can state is a
+goal to prove. `other` stays loop-writable; what keeps a person-only
+statement out of it is the rule of each kind that finds its construct
+(C-V13 to C-V15, C-V19) and test (c) of C-V12.
 `reducibility` is `LOOP-DISCHARGEABLE` (the loop
 can prove or remove it: unfinished work), `HARD` (reducible with bounded
 engineering) or `IRREDUCIBLE` (an idealization of the model, or a property
@@ -92,7 +103,9 @@ of the environment).
 `function`, `verdict`, `goals`, `notes`). Under `cc` the `SA#` cell holds
 the catalogue ids the row bears, separated by `/` (`T3/T7`), or `-`: no
 other id (rule C-V7). It is the working ledger of the Frama-C loop, per
-function; the record is the catalogue.
+function; the record is the catalogue. A verdict row that waits for
+proposals of step 3 is `RESIDUE(B)` and ends its `notes` cell with
+`waits: H10.<n>[ H10.<m>…]`; its catalogue rows stay `OPEN` (C-V12 (e)).
 
 The overlay may also keep prose notes; they are not ledgers and no CC report
 cites them as evidence.
@@ -499,13 +512,63 @@ compiler*).
 | C-V9 | members and the frame, with `--model` on a model the depth report measures (*Members and the frame*): (1) a K2 row of grade `thm` whose theorem is an `invariant` row of `PROPERTIES.tsv` is `PROVEN` only when every member row of its system and its frame row are `CONFORMS`; (2) the functions of `frame/<system>.tsv` are exactly the outline keys minus the excluded names, its `member` lines exactly the members; every `link` function is `VERIFIED` in a row of `verdicts.tsv` that names the frame row; an `assumed` line needs a `tcb` id of kind `frame` on the frame row, an `entry` member one of kind `other`; (3) the footprint has a `ghost` and a `field` line, one `link` and one `frame` line, both predicates declared in `frame/<system>.h`, and each `evidence` cell names a file (`-` on an `assumed` line only); (4) the row of the theorem of an `invariant` row is K2, of a `law` row K1 or K4; a member row is K2 and `def`. C-V9 reads the overlay named `PREFIX-acsl`, as C-V8 does; when the depth report of the model fails, it prints one FAIL, that it cannot check | WARN; FAIL with `--frame` (advisory on campaigns until the measurement of `design/more-proofs-4.md` §7, stage 3b) |
 | C-V10 | an assumption has a row, with `--model` (*Callees*): the first word of each clause of an annotation is one of the positive list, or the clause cites a row; a ghost annotation holds declarations, assignments and `if` only, or cites a row; a function contract is on the definition of an outline key, or cites a row or the model contract it transcribes; a macro named in an annotation has a replacement text without `;`, or the annotation cites a row; every id cited in the text of a `PROVEN` or `CONFORMS` row is in its `tcb` cell; every cited id is a row of `tcb.tsv`, every `// model:` name one the model declares | WARN; FAIL with `--callees` |
 | C-V11 | a row waits for the functions its text names, with `--model` (*Callees*): a `PROVEN` or `CONFORMS` row whose `unit` is not `-` names no outline key, other than its own functions and the key whose contract it is, whose contract row is not `CONFORMS` (or `TOOL-LIMIT` and named in its `tcb` cell). On a `legacy` model no contract is read: one WARN that the rule cannot check | WARN; FAIL with `--callees` |
-| C-V12 | the part the kind `allocator` needs (the rest of the rule is `design/step3-decisions.md`'s): a row of kind `allocator` fails while the kind is reserved (the constant `ALLOCATOR_RESERVED` of `bin/cc-lint.sh`, until SDK test 18 of `design/wp-allocation-freshness.md` is in the SDK); once it is lifted, the row is `HARD` and needs a current `H10.<n>` of `PREFIX-cc7/DECISIONS.md` (`DECIDED`, outcome `accepted`, a person in `By`, a date, `Decision` `step-3 trust <id> [<digest>]`) whose sheet `PREFIX-acsl/decisions/H10.<n>.md` has the first line and the seven sections of a sheet, no HTML, the digest of its `Statement`, and that `Statement`, white space normalised, as the row's `statement`. Read with or without `--model`, under `--state` too; without `DECISIONS.md` the row fails | FAIL |
+| C-V12 | a row of a person-only kind is accepted (*Proposals of step 3*): (a) it needs a current `H10.<n>` of `PREFIX-cc7/DECISIONS.md` (`DECIDED` by a person with a date, outcome `accepted`, the sheet in its form and its digest that of the cell) of class `configuration` for kind `configuration` and `trust` for the four others, whose object is the row's id (of the grammar `[A-Za-z0-9][A-Za-z0-9_.-]*`) and whose sheet's `Statement`, white space normalised, is the `statement` cell; the `reducibility` of the kinds table, and `IRREDUCIBLE` exactly when the sheet says `nothing:`; kinds `allocator` (`ALLOCATOR_RESERVED`) and `toolchain` (`TOOLCHAIN_RESERVED`) are reserved: no row of them is accepted; the one exception is a `configuration` row `I<k> (A<n>): …` in depth format 2, accepted by its checks (*Configuration requirements*; without `--model`, `needs --model`), and in depth format 2 an `H10.<n>` alone never accepts a configuration row; no decision file (an overlay not named `PREFIX-acsl`, no `DECISIONS.md`) accepts nothing; (b) the object of an `H10.<n>` in any state is a row of a person-only kind of its class; (c) no row of a loop-writable kind holds the `Statement` of a sheet under `decisions/`, in any state; (d) no `// tcb:` citation in `src/`, `patches/`, `insertions/` or another `.c` or `.h` file of the overlay names the object of a proposal of which no row is current (`probes/` and `decisions/` are not read); (e) a verdict row whose `notes` hold `waits:` ends them with `waits: H10.<n>[ H10.<m>…]`, names rows that exist, is `RESIDUE(B)`, and its catalogue rows are `OPEN`; (f) when the current sheet's `Statement` holds an `acsl` block (one, closed), every annotation block that cites the row (a file of the overlay, a run of added lines of a patch, an insertion block) equals it, the citation comments and the margin `@` removed and white space normalised. Read with or without `--model`, under `--state` too | FAIL; WARN for a `waits:` naming a current row (the next cycle re-runs the unit) |
 | C-V13 | an allocation is trusted only through an allocator row, with `--model` (*Fresh allocations*); parts 2 to 5 read in the verified print of each banked run (a banked log with a record and no verified print fails), the source text an early WARN whose `// tcb:` citations are bound to the print: (1) the row's `statement` is the fixed form, its id `AL<k>`, its function not an outline key; (2) the printed contract of that function is on a prototype and holds only the clauses of the allocator's contract (cells counted exactly), with the explicit `assigns`, `exits \false;` and `terminates \true;`, and no `allocates` or `frees`; each of its source clauses cites that row alone; (3) no `ensures` of a contract that is not an outline key's (on its definition, or on a declaration of it in the file that defines it) states a freshness fact for `\result`; (4) every `admit` that states a freshness fact (any `\base_addr` included), or that follows a call to an allocator and names its result, is an instance citing a row of kind `allocator`; (5) such an admit is in a window of the instance, and no other annotation names `live_AL` or `fresh_AL`; (6) the bound WP report of every `PROVEN` or `CONFORMS` row records each check of the instances of its functions as passed (a `TOOL-LIMIT` row through such a row). INFO: the instances of each row, and each call a print shows to a libc function whose contract holds `\fresh` (`AL_LIBC_FRESH`). Not read by `--state` | FAIL; part 3 WARN, FAIL with `--callees`, and FAIL at once beside a `\valid` of `\result` in the same contract; part 6 WARN for a `VERIFIED` row with `SA#` `-` whose function holds an instance, and for a function with an instance that no banked row names; a log with no run record WARN, FAIL with `--callees`, when no row is of kind `allocator` (its source text then FAILs the pair of part 3 and the freshness admits of part 4) |
 | C-V14 | `asm` trust is as accepted (*Trust in the compiler*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every run record of every log of the row has `-no-asm-contracts`, no `-asm-contracts` and no `-then*` word; every statement contract in the text of the row is directly before an `asm` statement, has only `assigns … \from …` clauses in the default behaviour, and cites a row of kind `compiler`; an annotation that cites a compiler row and is attached to an `asm` statement has that statement equal to the row's `c` block, and one attached to none cites no row with a `c` block; a `"memory"` clobber's contract names a memory location; an inserted contract's anchor holds the whole statement; a compiler row's `statement` has one `acsl` block and at most one `c` block; no file a record's `cc-read:` line names (what the preprocessor read), no `-include` or `-imacros` value and no link of the overlay is an output of a run, and every record has `cc-read:` (with C-V15). WARN (with `--callees` too): the directive scan's early warnings. INFO: the `asm` statements of the row, those under rows, and the rewrites of patch 0017. Read independently of `--model`, for the campaign of an overlay named `PREFIX-acsl` (its `toe.json`), as C-V18 | WARN; FAIL with `--callees` |
 | C-V15 | a call with no semantics has a row (*Trust in the compiler*): every run record of every log of the row makes `typing:implicit-function-declaration` an error and has no `-then*` word, and the log has no line "Calling undeclared function" or "is a compiler builtin"; no `annot:missing-spec` warning of the log names a function that occurs as a word in the text of the row; no `.c` or `.h` file of the overlay declares a function that no file of `source_dir` declares or defines; a function contract that cites a `stub` or `compiler` row has explicit `assigns` (with its `\from`), `exits` and `terminates` in its default behaviour, and the contract of a `__builtin_*` function cites a row of kind `compiler` only; a builtin Frama-C knows (`bin/cc-builtins.txt`) named in the verified print of each log of the row has no `missing-spec` warning in the log (Frama-C patch 0019) and a declaration in a file read under a contract that cites a `compiler` row, and no `FC_BUILTIN` attribute (any underscores) in the print, a file read or an insertion block; no key covering `annot:missing-spec` is silenced or `-once`; every record's `fc-patches` stamp is the project's patch-set digest. Read as C-V14 | WARN; FAIL with `--callees` |
-| C-V12 (kind `configuration` only) | a row of kind `configuration` is accepted (*Configuration requirements*): its id is of the grammar `[A-Za-z0-9][A-Za-z0-9_.-]*`, its `reducibility` `IRREDUCIBLE`; in depth format 1 and legacy a current `H10.<n>` of class `configuration` whose object is the id and whose sheet's `Statement` equals the `statement` cell (white space normalised); in depth format 2 only the form `I<k> (A<n>): …` with its checks (with `--model`; without it `needs --model`); no decision file (an overlay not named `PREFIX-acsl`, no `DECISIONS.md`) accepts nothing. The object of an `H10.<n>` of class `configuration` is a row of kind `configuration` when it is a row; no row of a loop-writable kind holds the `Statement` of a sheet of class `configuration`. The rest of C-V12 (`design/step3-decisions.md` §3.2) is not implemented yet | FAIL |
 | C-V18 | the run record (*The run record*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every recipe log of the row (*The logs of a row*) holds a `frama-c-run:` line and, before each, a `cc-unit:` line of the row's unit; each record is one JSON array of strings whose elements between the program and the source start with `-`, begin with the unit's row of `pp-args.tsv` as `run` passes it, and are otherwise accepted by the allow-list of `bin/cc-run-options.txt` or set by `run`; `-wp` comes with `-wp-rte`; every load and pinned force-include has its `cc-load:` line; for a unit with an insertion file an `i-overlay:` line names R as the source and the insertion file's sha256 now; for one without, the source is `<view>/<unit>` or `<source_dir>/<unit>`. A wrap log that a verdict row asks for and that is missing fails. Read independently of `--model` | FAIL for a unit with an insertion file; for one without, `no run record` is a WARN, FAIL with `--callees`; the other items FAIL whenever a record exists |
 | C-V19 | configuration requirements, with `--model` (*Configuration requirements*): the register (part R), its build objects in every verified print; the clauses read in the verified print of each banked run (`<log>.print.c`; a banked row without one fails): every clause that restricts a runtime object, directly or through the closure of the logic definitions, cites a row of kind `configuration` of that object's `evaluated` cell (bound by owner to the citations of the files read), and each banked row that rests on it, through its callees, names it in its `tcb` cell and is covered by it; an `assumes` on it sits in a contract with `complete behaviors` (and gives an `INFO` line); no `-main`, no `-D` of a runtime object or naming one, no `#define` of one; the source scan gives early `WARN` lines | FAIL; WARN `no configuration register` for a campaign without one (FAIL once a configuration row or an `H10.<n>` of class `configuration` exists), WARN for the early reading of the source and for a restriction one call away (a callee with an assumed constant-false `ensures`, an `admit`, a `\false` or non-plain ghost code); INFO for each contract with behaviours on a runtime object, each bound clause, each reach widened to the whole print |
+
+## Proposals of step 3 (C-V12)
+
+(`design/step3-decisions.md`.) What step 3 may not take itself, a new kind
+of trusted statement or a requirement on the configuration, it **proposes**:
+a row `H10.<n>` of `PREFIX-cc7/DECISIONS.md`, `PENDING`, its `Decision`
+cell `step-3 <trust|configuration> <object> [<12 hex>]` pasted from the
+`proposal H10.<n>:` line of `bin/cc-lint.sh --state`, and a sheet
+`PREFIX-acsl/decisions/H10.<n>.md` in the fixed form of
+`cc7-sl/references/report-format.md` (*`DECISIONS.md`*). A person decides
+it; the loop never writes `DECIDED`, never edits the `Statement` of a
+decided sheet, and never edits a decided row (`--delta` prints
+`changed-decision <id> UNNAMED` for such an edit).
+
+**While it is pending, nothing is taken.** The row of `tcb.tsv` is not
+written, the clause is not in the overlay (a `// tcb:` citation of its
+object fails C-V12 (d)), the option is not in `verify.sh`. The verdict rows
+are `RESIDUE(B)` with `waits: H10.<n>` at the end of their `notes`, the
+catalogue rows stay `OPEN`, and the loop works on other rows.
+`bin/cc-lint.sh --proposals PREFIX` prints what each proposal blocks,
+computed from `verdicts.tsv`, and the sheet's `Blocks` is that list while
+the row is `PENDING` (C-C17), frozen once it is `DECIDED`.
+
+**On `accepted`** (class `trust`, or class `configuration` in depth format
+1 and legacy) the next cycle writes the row of `tcb.tsv` with the sheet's
+normalised `Statement` as its `statement` cell, re-runs the units of
+`Blocks`, and banks what is proved; the catalogue rows name the row in
+their `tcb` cell. When the `Statement` holds an `acsl` block, each
+annotation that cites the row is that block (C-V12 (f)): a clause that is
+proved goes in another block. **On `rejected`** the route is the class's
+(`design/step3-decisions.md` §3.1): for `trust`, the rows stay `OPEN`; the
+exits are a `TOOL-LIMIT` with a filed bug, a ceiling that passed the gate,
+the tool change of `What would remove the need`, or a new proposal with
+another statement (a narrower form of the same statement is refused unless
+the person wrote `narrower`; one that blocks a row the rejected one blocked
+names it on a `Resembles: H10.<m>` line).
+
+**Two directories hold no ledger.** `decisions/` holds the sheets;
+`probes/H10.<n>/` the probes: copies of the overlay files of the unit with
+the statement and its citation added, for each copy `<file>.diff` (its
+difference with the overlay file: the statement and the citation only),
+and the logs. A probe is a WP run under `bin/heavy`, with `-wp-smoke-tests`
+where the Frama-C has it (WP 34.0; Frama-C 32.1 has it too), and a **twin**:
+the same files, provers, timeout and options with the goal replaced by a
+false goal that names the symbols of the statement at a concrete point
+(`bin/framac-consistency-probe.sh`). The twin must stay unproved; it is
+necessary, not sufficient. A probe changes no ledger, and no rule reads
+`probes/` or `decisions/` as text of the overlay (C-V10 to C-V15, C-V19,
+`tcb-check.py`, `bin/cc-baseline-verify.sh`). The actors of stage 2 read
+neither; of an accepted `configuration` proposal only the `Statement`
+reaches the ST author, through `environment-requirements.tsv`.
 
 ## Trust in the compiler (C-V14, C-V15)
 
@@ -569,8 +632,9 @@ one `c` block) holds every compiler row whose statement has a fenced block
 and every row an annotation cites, a function contract included; a prose
 compiler row that nothing cites (a build-dialect row) is left alone. That
 the citing block **equals** the `acsl` block is test (f) of C-V12
-(`design/step3-decisions.md`), which these rules do not run: until it is
-implemented, `--callees` does not make C-V14 complete.
+(*Proposals of step 3*): C-V14 and C-V15 do not compare it, C-V12 does,
+for every block that cites the row (a file of the overlay, a run of added
+lines of a patch, an insertion block).
 
 - **Which statement.** A statement contract is attached to the `asm`
   statement that follows it, white space only between; any other
