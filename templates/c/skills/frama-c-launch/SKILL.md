@@ -95,9 +95,17 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        same step as `pp-args.tsv` (it copies the database to `PREFIX-acsl/dialect-db.json`, writes the
        record `PREFIX-acsl/dialect.tsv`, the generated machdeps `PREFIX-acsl/machdep/<digest>.yaml`
        and the `-machdep`, `-enums` and `-std` of each row of `pp-args.tsv`), then, where the build
-       exists, `bin/framac-dialect.sh --probe PREFIX`, which asks each unit's own compiler for the
-       sizes, alignments, byte order, signedness of `char`, size of an enumeration and default
-       standard and compares them with the machdep (`PREFIX-acsl/dialect-probe.tsv`). The table of
+       exists, `bin/framac-dialect.sh --probe PREFIX`, which runs each unit's own compiler on the
+       build's exact command (the recorded words, response files as written, in the entry's
+       directory, without its outputs) and asks it for the sizes, alignments, byte order,
+       signedness of `char`, size of an enumeration, standard, overflow mode and optimize marks;
+       the record and the machdep must equal its answers, and any difference fails the unit
+       (`PREFIX-acsl/dialect-probe.tsv`). The flag table is an early reading; the compiler is the
+       authority. **The compilation database does not hold the environment:** run the probe in the
+       build's environment; it refuses to run when a variable that changes the compiler is set
+       (`CCC_OVERRIDE_OPTIONS`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `CPATH`, `C_INCLUDE_PATH`, …) and
+       when Clang reads a configuration file. A database that names the compiler without its path
+       (`gcc`) needs `--compiler gcc=/abs/path`, recorded in the probe row. The table of
        flags is `references/dialect-flags.tsv`, its reasons `references/dialect-flags.md`. Record in
        the onboarding package the *Dialect* item: the `dialect-db:` line (path and sha256 of the
        original database), the base and whether it is a proxy, the probe result, each scope

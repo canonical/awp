@@ -19,9 +19,12 @@ under that version.
   `dialect-flags.md`), writes the record `PREFIX-acsl/dialect.tsv` (the
   effective setting per family, last spelling wins), the generated machdeps
   `PREFIX-acsl/machdep/<digest>.yaml` and the `-machdep`, `-enums` and `-std`
-  of each row of `pp-args.tsv`; `--probe` checks the machdep against the
-  unit's own compiler (`dialect-probe.tsv`, the `toe.json` gate
-  `dialect-probe`), `--wraps` lists the overflow guards a function's ISO run
+  of each row of `pp-args.tsv`; `--probe` runs the unit's own compiler on the
+  build's exact command and fails a unit whose record or machdep differs from
+  its answers (`dialect-probe.tsv`, bound by the compiler's path, its
+  `--version` digest and a digest per row; the `toe.json` gate
+  `dialect-probe`; it refuses an environment that changes the compiler, such
+  as `CCC_OVERRIDE_OPTIONS` or `CPATH`), `--wraps` lists the overflow guards a function's ISO run
   left open. Rules C-V16 (the record recomputed, every banked record follows
   it, no `unknown` flag, failed probe or carved-out unit, header functions,
   `tcb.tsv` rows about a dialect flag of kind `compiler`) and C-V17 (the list
