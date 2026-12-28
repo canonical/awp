@@ -24,7 +24,8 @@ under that version.
   its answers (`dialect-probe.tsv`, bound by the compiler's path, its
   `--version` digest and a digest per row; the `toe.json` gate
   `dialect-probe`; it refuses an environment that changes the compiler, such
-  as `CCC_OVERRIDE_OPTIONS` or `CPATH`), `--wraps` lists the overflow guards a function's ISO run
+  as `CCC_OVERRIDE_OPTIONS` or `CPATH`, and runs each command with the build
+  tree read-only, failing on any write), `--wraps` lists the overflow guards a function's ISO run
   left open. Rules C-V16 (the record recomputed, every banked record follows
   it, no `unknown` flag, failed probe or carved-out unit, header functions,
   `tcb.tsv` rows about a dialect flag of kind `compiler`) and C-V17 (the list

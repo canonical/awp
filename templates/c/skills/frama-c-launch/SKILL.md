@@ -104,8 +104,11 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        authority. **The compilation database does not hold the environment:** run the probe in the
        build's environment; it refuses to run when a variable that changes the compiler is set
        (`CCC_OVERRIDE_OPTIONS`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `CPATH`, `C_INCLUDE_PATH`, …) and
-       when Clang reads a configuration file. A database that names the compiler without its path
-       (`gcc`) needs `--compiler gcc=/abs/path`, recorded in the probe row. The table of
+       when Clang reads a configuration file. Each command runs with the file system read-only but
+       for a scratch directory (bwrap, where it works), and a write into the entry's directory fails
+       the probe. A database that names the compiler without its path (`gcc`) needs
+       `--compiler gcc=/abs/path`, recorded in the probe row, at `--probe --check` too: the check
+       never takes the path from the committed row. The table of
        flags is `references/dialect-flags.tsv`, its reasons `references/dialect-flags.md`. Record in
        the onboarding package the *Dialect* item: the `dialect-db:` line (path and sha256 of the
        original database), the base and whether it is a proxy, the probe result, each scope

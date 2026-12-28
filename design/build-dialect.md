@@ -245,8 +245,9 @@ authority; the table is an early reading.** For each distinct recorded
 command it runs the unit's compiler (the absolute path of the database's
 first word, or of `--compiler NAME=PATH` for a bare name) in the entry's
 `directory`, on the build's exact command (`raw`: response files as
-written), except that the source file, `-c`, `-o <file>`, the `-M*`
-dependency options and the dependency words of `-Wp,` are removed (so
+written), except that the source file, `-c`, `-o <file>`, `--output
+<file>`, `--output=<file>`, the `-M*` dependency options and the
+dependency words of `-Wp,` are removed (so
 `-Werror`, `-include` and every other word stay, and nothing is written
 into the build tree). A response file that names an output option, or a
 source file not named on the command, is a probe `error`. The database
@@ -255,7 +256,13 @@ and refuses to run when `CCC_OVERRIDE_OPTIONS`, `GCC_EXEC_PREFIX`,
 `COMPILER_PATH`, `CPATH`, `C_INCLUDE_PATH`, `CPLUS_INCLUDE_PATH`,
 `OBJC_INCLUDE_PATH`, `DEPENDENCIES_OUTPUT`, `SUNPRO_DEPENDENCIES`,
 `GCC_COMPARE_DEBUG`, `SDKROOT`, `MACOSX_DEPLOYMENT_TARGET`, `CL` or `_CL_`
-is set, and it is an `error` when Clang reads a configuration file. It
+is set, and it is an `error` when Clang reads a configuration file. Each
+command runs with the file system read-only but for the probe's scratch
+directory (bwrap, where it works), and the entry's directory is compared
+before and after: a word that writes (an output option the probe does not
+know, Clang's `-MJ`, a side file) fails the probe, naming the file and the
+word. An answer of `-dM -E` without `__STDC__` (nothing preprocessed to
+standard output) is an `error`, never a compiler of kind `other`. It
 works in two stages, in this order.
 
 **Stage 1: what the compiler says.** Before the record exists:
@@ -278,9 +285,10 @@ works in two stages, in this order.
    states of `-fwrapv` and `-ftrapv`), Clang's `-cc1` line of `-###`
    (`-fwrapv`, `-ftrapv`); `-` for another compiler, where the parse
    decides and an unclear case is `unknown`;
-4. `-E` of the unit on the build's command, and a search of the output,
-   outside string literals, for any `optimize` or `__optimize__`
-   identifier (so every attribute syntax: `__attribute__`, `__attribute`,
+4. `-E` of the unit on the build's command, and a search of the whole
+   output, literals included (no lexing, so a digit separator `1'000`
+   cannot hide a word), for any `optimize` or `__optimize__` identifier
+   token (so every attribute syntax: `__attribute__`, `__attribute`,
    `[[gnu::…]]`, `[[__gnu__::…]]`, any spacing; and `#pragma GCC
    optimize`), `#pragma GCC push_options` and `#pragma clang optimize`,
    gives the `optimize` mark. It fails closed: the whole unit is marked.
@@ -324,7 +332,7 @@ unit	compiler	version	path	id	byte_order	char	enum_size	std	overflow	optimize	pr
 | `unit` | the translation unit, relative to `DIR/` |
 | `compiler` | `gcc`, `clang` or `other` (from the macros, not from the name) |
 | `version` | `<major>.<minor>`, or `-` for `other` |
-| `path` | the absolute path of the compiler that ran (`fixture` for the level-1 tests' answers, which C-V16 refuses outside them) |
+| `path` | the absolute path of the compiler that ran (`fixture` for the level-1 tests' answers, which C-V16 always refuses); `--check` refuses a row whose path is not the compiler it runs |
 | `id` | the first 12 hex digits of the sha256 of its `--version` output |
 | `byte_order` | `little`, `big` or `-` |
 | `char` | `signed` or `unsigned` |
@@ -333,7 +341,7 @@ unit	compiler	version	path	id	byte_order	char	enum_size	std	overflow	optimize	pr
 | `overflow` | `iso`, `wrap`, `trap`, `mixed`, or `-` when the compiler does not say |
 | `optimize` | `yes` or `no` |
 | `probe` | `pass`; or `fail <field> …` (the fields whose assertion failed); or `error <first line of the compiler's message>` when a compile of stage 2 fails for another reason |
-| `digest` | the first 12 hex digits of the sha256 of the row's other cells: a hand edit fails C-V16 (a) |
+| `digest` | the first 12 hex digits of the sha256 of the row's other cells: a careless hand edit fails C-V16 (a). It is an integrity check, not authentication; the evaluator's re-run of the gate binds the file to the compiler |
 
 `fail` and `error` both fail Gate B_launch for the unit. The probe record
 is written by a program, never by hand. The linter cannot recompute it (it
@@ -1257,6 +1265,12 @@ recorded after the question.
   refuses an environment that changes the compiler. `-pthread` carries
   `-D_REENTRANT`; the `-g` rows are the documented forms. C-V16 compares
   the `-machdep` path resolved and reads the `PATCHES` list of `apply.sh`.
+- **Implementation review, round 2.** The probe removes `--output` too,
+  runs each command with the tree read-only (bwrap) and fails on any write
+  into the entry's directory; an empty `-dM -E` answer is an error. The
+  optimize mark lexes nothing: any `optimize` token of the `-E` output
+  marks the unit. C-V16 refuses a fixture row whatever the environment;
+  `--check` takes no compiler path from the committed row.
 
 
 ## 9. Implementation notes (version 1, 2026-12-28)
@@ -1291,14 +1305,17 @@ where it departs from it.
   (`__extension__ typedef char probe_x[(expr == v) ? 1 : -1];`), measures
   alignment by the offset of a member after a `char`, and runs `-E` of the
   unit on the build's command for the optimize scan. It removes the output
-  words (`-o`, `-c`, `-M*` with their files, `-save-temps`, the dependency
-  words of `-Wp,`): GCC 15 refuses a second `-o`, and `-Wp,-MD,x.d` writes
-  `x.d` into the build directory. A bare compiler name resolves only through
-  `--compiler NAME=PATH` or the path the committed row records (`--check`),
-  never through `PATH`. `--answers FILE` reads the compiler's answers from
-  a JSON fixture instead of a compiler, only with `AWP_DIALECT_FIXTURE=1`
-  (the level-1 tests); its rows have the path `fixture`, which C-V16
-  refuses outside that mode. The oracle `dialect-probe` is
+  words (`-o`, `--output`, `-c`, `-M*` with their files, `-save-temps`, the
+  dependency words of `-Wp,`): GCC 15 refuses a second `-o`, and
+  `-Wp,-MD,x.d` writes `x.d` into the build directory. A word it does not
+  know that writes is caught by the read-only tree and the before-and-after
+  comparison, not by a longer list. A bare compiler name resolves only
+  through `--compiler NAME=PATH`, never through `PATH`, and `--check` never
+  reuses the path of the committed row. `--answers FILE` reads the compiler's answers from a JSON
+  fixture instead of a compiler, only with `AWP_DIALECT_FIXTURE=1` (the
+  level-1 tests); its rows have the path `fixture`, which C-V16 always
+  refuses, so the tests of an accepted row run the host's compiler (and
+  are skipped without one). The oracle `dialect-probe` is
   `bin/framac-dialect.sh --probe --check PREFIX`.
 - **What the compiler cannot say.** The overflow mode is not a macro: GCC
   gives it in `-Q --help=common` (`-fno-strict-overflow` enables `-fwrapv`
