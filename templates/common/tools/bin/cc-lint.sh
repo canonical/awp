@@ -164,7 +164,7 @@ CC_LINT_DIR=$(cd "$(dirname "$0")" && pwd)
 export CC_LINT_DIR
 [ $# -ge 1 ] || { echo "usage: bin/cc-lint.sh [--phase R|E] DIR | --outline FILE … | --barrier PREFIX … | --overlay DIR … | --rollup DIR | --state PREFIX | --sources PREFIX | --delta PREFIX | --proposals PREFIX … | --barrier-log … | --audit PREFIX …" >&2; exit 2; }
 exec "$PY" - "$@" <<'PYLINT'
-import bisect, hashlib, html, json, os, re, subprocess, sys, unicodedata
+import bisect, fnmatch, hashlib, html, json, os, re, shlex, subprocess, sys, unicodedata
 
 # --------------------------------------------------------------------------
 # shared
@@ -5177,14 +5177,15 @@ def rr_option(el, opts, ctx):
 DL_TABLE = "config/skills/frama-c-launch/references/dialect-flags.tsv"
 DL_TABLE_HEADER = ["flag", "arity", "family", "class", "setting", "frama_c", "exact", "note"]
 DL_RECORD_HEADER = ["unit", "family", "setting", "class", "flags", "frama_c", "exact", "note"]
-DL_PROBE_HEADER = ["unit", "compiler", "version", "byte_order", "char", "enum_size", "std", "optimize", "probe"]
+DL_PROBE_HEADER = ["unit", "compiler", "version", "path", "id", "byte_order", "char", "enum_size", "std", "overflow",
+                   "optimize", "probe", "digest"]
 DL_CLASSES = ("preprocess", "neutral", "machine", "machine-unmapped", "defines", "defines-unmapped", "language",
               "unknown")
 DL_FAMILIES = ("overflow", "pointer-overflow", "char", "enums", "wchar", "target", "std")
 DL_WRAPPERS = ("ccache", "distcc", "sccache")
 # Options of GCC and Clang that take the next argument, for an argument in
 # no row of the table: the pair is one `unknown` row (§3.3).
-DL_TAKES_ARG = frozenset(("-x", "-Xclang", "-Xpreprocessor", "-Xassembler", "-Xlinker", "-aux-info", "-include-pch",
+DL_TAKES_ARG = frozenset(("-x", "-Xassembler", "-Xlinker", "-aux-info", "-include-pch",
                           "-iprefix", "-iwithprefix", "-iwithprefixbefore", "-isysroot", "-imultilib", "-imultiarch",
                           "-arch", "-specs", "-wrapper", "-T", "-u", "-z", "-e", "-L", "-B", "-G", "-A",
                           "-dumpbase", "-dumpdir", "--sysroot", "--include", "--define-macro", "--undefine-macro",
@@ -5211,6 +5212,10 @@ DL_PROBE_FIELDS = ("sizeof_short", "sizeof_int", "sizeof_long", "sizeof_longlong
                    "sizeof_longdouble", "alignof_longdouble", "little_endian", "char_is_unsigned", "enum_size",
                    "sizeof_wchar", "wchar_is_unsigned")
 DL_DIGEST_RE = re.compile(r"[0-9a-f]{12}\.yaml")
+# The dependency options a preprocessor word list (-Wp,) may hold: an output
+# file, no meaning (the probe removes exactly these).
+DL_PP_DEP1 = ("-MD", "-MMD", "-MF", "-MT", "-MQ")
+DL_PP_DEP0 = ("-MP", "-MG")
 
 
 def dl_read_tsv(path, header):
@@ -5297,16 +5302,78 @@ def dl_args(entry):
     return cc, rest
 
 
+def dl_row(cls, note, frama_c="-"):
+    """A synthesized row of the table (a word passed through -Wp, or
+    -Xpreprocessor, or the subword of -Xclang)."""
+    return {"flag": "-", "arity": "0", "family": "-", "class": cls, "setting": "-", "frama_c": frama_c,
+            "exact": "-", "note": note}
+
+
+def dl_pp_words(words, table):
+    """[(words, rows)] of the words a preprocessor receives (the parts of
+    -Wp,a,b or the argument of -Xpreprocessor): a dependency option with
+    its file is neutral; a -D or -U is a preprocess row that pp-args.tsv
+    must carry (frama_c `cpp:<word>`); any other word is read with the table,
+    and a path option (-I, -include) is unknown (give it as a direct option)."""
+    out, i = [], 0
+    while i < len(words):
+        w = words[i]
+        if w in DL_PP_DEP1 and i + 1 < len(words):
+            out.append(((w, words[i + 1]), [dl_row("neutral", "a dependency file")]))
+            i += 2
+            continue
+        if w in DL_PP_DEP0:
+            out.append(((w,), [dl_row("neutral", "a dependency option")]))
+            i += 1
+            continue
+        if re.fullmatch(r"-[DU][A-Za-z_]\w*(=\S*)?", w):
+            out.append(((w,), [dl_row("preprocess", "a macro the preprocessor receives; -cpp-extra-args carries it",
+                                      f"cpp:{w}")]))
+            i += 1
+            continue
+        rows, ex = dl_lookup(table, w)
+        take = bool(rows and ex and rows[0]["arity"] == "1")
+        if rows and all(r["class"] == "preprocess" for r in rows):
+            rows = [dl_row("unknown", "a preprocessor option with a path passed through the preprocessor's "
+                                      "arguments: give it as an option of the compiler")]
+        ws = tuple(words[i:i + 2]) if take else (w,)
+        out.append((ws, rows))
+        i += len(ws)
+    return out
+
+
 def dl_items(args, table):
     """[(words, rows)] of an argument list: each argument with the next one
     when its row (or, in no row, DL_TAKES_ARG) says it takes one; rows None
-    for an unread response file, [] for an argument in no row."""
+    for an unread response file, [] for an argument in no row. The words a
+    compiler hands on are read, not skipped: -Wp,a,b and -Xpreprocessor a as
+    preprocessor words, -Xclang a as the option a."""
     out, i = [], 0
     while i < len(args):
         a = args[i]
         if a.startswith("@"):
             out.append(([a], None))
             i += 1
+            continue
+        if a.startswith("-Wp,"):
+            for ws, rows in dl_pp_words(a[4:].split(","), table):
+                out.append((["-Wp," + ",".join(ws)], rows))
+            i += 1
+            continue
+        if a in ("-Xpreprocessor", "-Xclang"):
+            if i + 1 >= len(args):
+                out.append(([a], []))
+                break
+            b = args[i + 1]
+            if a == "-Xpreprocessor":
+                got = dl_pp_words([b], table)
+                rows = got[0][1] if len(got) == 1 else []
+            else:
+                rows, ex = dl_lookup(table, b)
+                if rows and ex and rows[0]["arity"] == "1":
+                    rows = []
+            out.append(([a, b], rows))
+            i += 2
             continue
         rows, ex = dl_lookup(table, a)
         take = (rows and ex and rows[0]["arity"] == "1") or (not rows and a in DL_TAKES_ARG)
@@ -5358,7 +5425,7 @@ def dl_unit_rows(unit, entry, table, probe, base):
         for r in rows:
             if r["family"] != "-":
                 fam[r["family"]].append((text, r))
-            elif r["class"] not in ("preprocess", "neutral"):
+            elif r["class"] not in ("preprocess", "neutral") or r["frama_c"].startswith("cpp:"):
                 flagrows.append([unit, "flag", text, r["class"], text, r["frama_c"], r["exact"], r["note"]])
     comp = probe.get("compiler", "other") if probe else "other"
     ver = probe.get("version", "-") if probe else "-"
@@ -5510,9 +5577,10 @@ def dl_unit_options(rows, ov_rel, digest):
     -cpp-extra-args)."""
     enums = any(r[1] == "enums" and r[2] == "short" for r in rows)
     std = next((r for r in rows if r[1] == "std" and r[3] == "language"), None)
+    cpp = [w for r in rows if r[5].startswith("cpp:") for w in r[5][4:].split(" ")]
     return {"machdep": f"-machdep=${{ROOT}}/{ov_rel}/machdep/{digest}.yaml",
             "enums": "-enums=gcc-short-enums" if enums else None,
-            "std": std[5] if std else None, "cpp_std": f"-std={std[2]}" if std else None}
+            "std": std[5] if std else None, "cpp_std": f"-std={std[2]}" if std else None, "cpp": cpp}
 
 
 def dl_compute(db, table, probes, base_text, ov_rel):
@@ -5537,6 +5605,23 @@ def dl_compute(db, table, probes, base_text, ov_rel):
         units[u] = (rows, dg, dl_unit_options(rows, ov_rel, dg))
         allrows += rows
     return allrows, machdeps, units, probs
+
+
+def dl_std_key(v):
+    """The standard a -std= value and a probe's answer are compared by: c90
+    is c89, c18 is c17, c2x is c23 (the compiler cannot tell them apart)."""
+    v = DL_STD_ALIAS.get(v, v)
+    m = re.fullmatch(r"(c|gnu)(89|90|99|11|17|18|23|2x)", v or "")
+    if not m:
+        return v
+    return m.group(1) + {"90": "89", "18": "17", "2x": "23"}.get(m.group(2), m.group(2))
+
+
+def dl_probe_digest(row):
+    """The digest cell of a row of dialect-probe.tsv: the first 12 hex
+    digits of the sha256 of its other cells, tab-joined (a hand edit of a
+    cell no longer matches)."""
+    return hashlib.sha256("\t".join(row[k] for k in DL_PROBE_HEADER[:-1]).encode("utf-8")).hexdigest()[:12]
 
 
 def dl_record_text(rows):
@@ -5598,6 +5683,13 @@ def dialect_inputs(d):
     prows, pprobs = dl_read_tsv(pp, DL_PROBE_HEADER) if os.path.isfile(pp) else ([], [f"{pp} is missing (bin/framac-dialect.sh --probe at onboarding)"])
     probs += pprobs
     probes = {r[0]: dict(zip(DL_PROBE_HEADER, r)) for r in prows}
+    for u, r in sorted(probes.items()):
+        if r["digest"] != dl_probe_digest(r):
+            probs.append(f"{pp}: the row of {u} does not match its digest {r['digest']} (the probe writes the file; "
+                         "a hand edit is refused)")
+        if r["path"] == "fixture" and os.environ.get("AWP_DIALECT_FIXTURE") != "1":
+            probs.append(f"{pp}: the row of {u} was written from a fixture of answers (--answers), not by the "
+                         "compiler")
     bp = os.path.join(d, "machdep", "base.yaml")
     try:
         base_text = read(bp)
@@ -5606,6 +5698,30 @@ def dialect_inputs(d):
     rows, machdeps, units, cprobs = dl_compute(db, table, probes, base_text, d)
     return {"db": db, "table": table, "probes": probes, "rows": rows, "machdeps": machdeps,
             "units": units, "base": base_text}, probs + cprobs
+
+
+def dialect_applied():
+    """The patch files frama-c-patches/apply.sh applies: the words of its
+    `PATCHES=(...)` line (a glob under "$HERE"/ is expanded in that
+    directory); a comment is not read."""
+    try:
+        ap = read(os.path.join("frama-c-patches", "apply.sh"))
+    except OSError:
+        return set()
+    out = set()
+    for line in ap.split("\n"):
+        m = re.fullmatch(r"\s*PATCHES=\((.*)\)\s*", line)
+        if not m:
+            continue
+        try:
+            words = shlex.split(m.group(1).replace('"$HERE"/', "").replace("$HERE/", ""))
+        except ValueError:
+            continue
+        for w in words:
+            if "/" in w or "$" in w:
+                continue
+            out |= {n for n in os.listdir("frama-c-patches") if fnmatch.fnmatchcase(n, w)}
+    return out
 
 
 def dialect_flag_words(r):
@@ -5784,7 +5900,12 @@ def dialect_overlay(d, cat, ver, tcb, cv, read_c):
         if sd != ([o["std"]] if o["std"] else []):
             f16.append(f"{at}: the standard is {' '.join(sd) or 'absent'} while the record says {o['std'] or 'none'}")
         cpp = next((a.partition("=")[2] for a in el if a.partition("=")[0] == "-cpp-extra-args"), "")
-        last = [w for w in re.split(r"[\s,]+", cpp) if w.startswith("-std=")]
+        cw = re.split(r"[\s,]+", cpp)
+        for w in o["cpp"]:
+            if w not in cw:
+                f16.append(f"{at}: -cpp-extra-args does not hold {w}, which the build gives the preprocessor (the "
+                           "record's row of it)")
+        last = [w for w in cw if w.startswith("-std=")]
         if o["cpp_std"] and (not last or last[-1] != o["cpp_std"]):
             f16.append(f"{at}: the last -std= word of -cpp-extra-args is {last[-1] if last else 'absent'}, not "
                        f"{o['cpp_std']}, the unit's own standard")
@@ -5807,12 +5928,8 @@ def dialect_overlay(d, cat, ver, tcb, cv, read_c):
     if not os.path.isfile(os.path.join("frama-c-patches", DIALECT_PATCH)):
         patch_ok.append(f"frama-c-patches/ holds no {DIALECT_PATCH}")
     else:
-        try:
-            ap = read(os.path.join("frama-c-patches", "apply.sh"))
-        except OSError:
-            ap = ""
-        if "0*.patch" not in ap and DIALECT_PATCH not in ap:
-            patch_ok.append(f"frama-c-patches/apply.sh does not apply {DIALECT_PATCH}")
+        if DIALECT_PATCH not in dialect_applied():
+            patch_ok.append(f"frama-c-patches/apply.sh does not apply {DIALECT_PATCH} (its PATCHES list)")
     if pdg is None:
         patch_ok.append("the patch-set digest of frama-c-patches/ cannot be computed")
     elif not (isinstance(ti, str) and ti.endswith("+awp-patches-" + pdg[:12])):
@@ -5904,8 +6021,7 @@ def dialect_overlay(d, cat, ver, tcb, cv, read_c):
                 md = [a.partition("=")[2] for a in mid if a.partition("=")[0] == "-machdep"]
                 if len(md) != 1:
                     f16.append(f"{at}: {len(md)} -machdep options, not one")
-                elif os.path.basename(md[0]) != f"{dg}.yaml" or \
-                        not os.path.normpath(os.path.dirname(md[0])).endswith(os.path.join(ov, "machdep")):
+                elif os.path.realpath(md[0]) != os.path.realpath(os.path.join(ov, "machdep", f"{dg}.yaml")):
                     f16.append(f"{at}: -machdep={md[0]} is not the machdep of the current record "
                                f"({ov}/machdep/{dg}.yaml): the record changed, the function is run again")
                 en = [a for a in mid if a.partition("=")[0] == "-enums"]

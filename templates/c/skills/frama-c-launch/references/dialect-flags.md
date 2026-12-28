@@ -15,7 +15,20 @@ reason and the source of each row.
   that ends in `…` (`-W…`, `-g…`, `-I…`) matches that text followed by a
   non-empty rest. The exact spelling wins, then the longest prefix. A rest
   that holds a comma matches only a prefix that holds one, so `-Wp,-DX=1`
-  is not a warning option (`-W…`) but an argument in no row.
+  is not a warning option (`-W…`).
+- **Words a compiler hands on are read.** The words of `-Wp,a,b,…` and the
+  argument of `-Xpreprocessor` are preprocessor words, read one by one: a
+  dependency option with its file (`-MD,x.d`) is neutral, a `-D` or `-U` is
+  a `preprocess` row whose `frama_c` cell is `cpp:<word>` (the unit's row of
+  `pp-args.tsv` must hold the word in `-cpp-extra-args`), any other word is
+  read with this table (`-Wp,-funsigned-char` is the `char` row), and a path
+  option (`-I`, `-include`) is `unknown`. The argument of `-Xclang` is read
+  with this table; one in no row is `unknown`, with both words.
+- **The parse is an early reading; the compiler is the authority.** The
+  probe runs the build's exact command and compares the record with what the
+  compiler answers (`char`, the size of an enumeration, the standard, the
+  overflow mode, the fields of the machdep): a difference fails the unit
+  (`design/build-dialect.md` §3.2, §9).
 - **Arity.** `1` when the flag takes the next argument (`-o x.o`, `-I dir`).
   An argument in no row takes the next one when GCC or Clang does
   (`-x c`, `-Xclang <arg>`: the shared block's `DL_TAKES_ARG`); the pair is
@@ -75,9 +88,9 @@ These stay `unknown` until a row is written with its reason, as
   cc driver until a row says how its (absent) floating-point code is read.
 - `-fstrict-flex-arrays=`: it changes the value of `__builtin_object_size`.
 - `-fsanitize=…`, `-fplugin=…`, `-specs=`, `--sysroot=`, `-ansi`,
-  `-traditional`, `-EB`, `-EL`, `-x`, `-Xclang`, `-Wp,` other than the
-  dependency forms: each changes what is compiled or how, in a way no row
-  states yet.
+  `-traditional`, `-EB`, `-EL`, `-x`, and an `-Xclang` argument in no row:
+  each changes what is compiled or how, in a way no row states yet.
+- A `-g` word that is not one of the documented forms listed below.
 
 ## The rows
 
@@ -156,11 +169,65 @@ These stay `unknown` until a row is written with its reason, as
 | `-Os` | - | neutral | an optimisation level: it changes no meaning of a defined program (-Ofast, which implies -ffast-math, has no row) | GCC 15 manual, *Optimize Options* |
 | `-Oz` | - | neutral | an optimisation level: it changes no meaning of a defined program (-Ofast, which implies -ffast-math, has no row) | GCC 15 manual, *Optimize Options* |
 | `-Og` | - | neutral | an optimisation level: it changes no meaning of a defined program (-Ofast, which implies -ffast-math, has no row) | GCC 15 manual, *Optimize Options* |
-| `-g…` | - | neutral | debugging information only | GCC 15 manual, *Debugging Options* |
-| `-g` | - | neutral | debugging information only | GCC 15 manual, *Debugging Options* |
-| `-W…` | - | neutral | a warning option; a spelling with a comma (-Wp, -Wa, -Wl) is not this row | GCC 15 manual, *Warning Options* |
-| `-Wp,-MD,…` | - | neutral | the dependency file, through the preprocessor | GCC 15 manual, *Preprocessor Options* |
-| `-Wp,-MMD,…` | - | neutral | the dependency file, through the preprocessor | GCC 15 manual, *Preprocessor Options* |
+| `-g` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-g0` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-g1` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-g2` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-g3` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-ggdb` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-ggdb0` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-ggdb1` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-ggdb2` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-ggdb3` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdwarf` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdwarf-2` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdwarf-3` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdwarf-4` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdwarf-5` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdwarf32` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdwarf64` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gbtf` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gctf` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gctf0` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gctf1` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gctf2` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gvms` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gsplit-dwarf` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-split-dwarf` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gz` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gz=` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gcolumn-info` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-column-info` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gstatement-frontiers` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-statement-frontiers` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gvariable-location-views` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-variable-location-views` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-ginline-points` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-inline-points` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gstrict-dwarf` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-strict-dwarf` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gas-loc-support` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-as-loc-support` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gas-locview-support` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-as-locview-support` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gdescribe-dies` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-describe-dies` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-grecord-gcc-switches` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-record-gcc-switches` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gpubnames` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gno-pubnames` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-ggnu-pubnames` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gtoggle` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | GCC 15 manual, *Debugging Options* |
+| `-gline-tables-only` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gline-directives-only` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gembed-source` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gno-embed-source` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gmodules` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gcodeview` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gfull` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gused` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-gno-inline-line-tables` | - | neutral | debugging information only (a -g form the manual documents; any other -g word has no row) | Clang 21 command-line reference |
+| `-W…` | - | neutral | a warning option; a spelling with a comma (-Wp, -Wa, -Wl) is not this row; the words of -Wp, are read one by one as preprocessor words (a dependency file is neutral, a -D or -U is carried, any other word is read with this table) | GCC 15 manual, *Warning Options* |
 | `-Wa,…` | - | neutral | an option of the assembler, which reads the compiler's output; inline asm is C-V14's | GCC 15 manual, *Overall Options* |
 | `-Wl,…` | - | neutral | an option of the linker | GCC 15 manual, *Link Options* |
 | `-w` | - | neutral | no warning | GCC 15 manual, *Warning Options* |
@@ -173,7 +240,6 @@ These stay `unknown` until a row is written with its reason, as
 | `-MP` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
 | `-v` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
 | `-save-temps` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
-| `-pthread` | - | neutral | a driver, output or link option (it defines `_REENTRANT`, which the prober carries as a -D) | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
 | `-nostdlib` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
 | `-nostartfiles` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
 | `-static` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
@@ -181,6 +247,7 @@ These stay `unknown` until a row is written with its reason, as
 | `-rdynamic` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
 | `-pg` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
 | `-Qunused-arguments` | - | neutral | a driver, output or link option | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; GCC 15 manual, *Instrumentation Options* |
+| `-pthread` | - | preprocess | links the thread library and defines `_REENTRANT` (shown with `-dM -E`): the -D is carried in -cpp-extra-args, and C-V16 checks that the unit's row of pp-args.tsv holds it | GCC 15 manual, *Overall Options*; GCC 15 manual, *Link Options*; checked with GCC 15.2.0 |
 | `-o` | - | neutral | an output file or a dependency target | GCC 15 manual, *Overall Options*; GCC 15 manual, *Preprocessor Options* |
 | `-MF` | - | neutral | an output file or a dependency target | GCC 15 manual, *Overall Options*; GCC 15 manual, *Preprocessor Options* |
 | `-MT` | - | neutral | an output file or a dependency target | GCC 15 manual, *Overall Options*; GCC 15 manual, *Preprocessor Options* |

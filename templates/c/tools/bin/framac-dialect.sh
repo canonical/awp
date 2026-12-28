@@ -13,12 +13,21 @@
 #        probe record exists, write PREFIX-acsl/dialect.tsv, the machdeps
 #        PREFIX-acsl/machdep/<digest>.yaml and the -machdep, -enums and -std of
 #        each row of PREFIX-acsl/pp-args.tsv
-#   bin/framac-dialect.sh --probe [--check] [--answers FILE] PREFIX
-#        run the unit's own compiler (stage 1: what it says; stage 2: the
-#        generated machdep checked) and write PREFIX-acsl/dialect-probe.tsv,
-#        then the record; --check compares with the committed files and
-#        writes nothing; --answers reads the compiler's answers from a JSON
-#        file instead of running it (the level-1 tests)
+#   bin/framac-dialect.sh --probe [--check] [--compiler NAME=PATH]... [--answers FILE] PREFIX
+#        run the unit's own compiler on the build's exact command (the
+#        recorded words, response files unexpanded, in the entry's
+#        directory, without its output options and its source): stage 1,
+#        what it says (-dM -E, -Q --help=common or -###, -E of the unit);
+#        stage 2, the record and the generated machdep checked against it;
+#        write PREFIX-acsl/dialect-probe.tsv (bound by the compiler's path,
+#        the digest of its --version and a digest per row), then the
+#        record. Any difference is `probe fails <field>`. The probe runs in
+#        the build's environment and refuses one that sets a variable that
+#        changes the compiler (CCC_OVERRIDE_OPTIONS, CPATH, ...). A compiler
+#        the database names without a path is given by --compiler (or the
+#        path the committed row records). --check compares with the
+#        committed file and writes nothing; --answers reads the compiler's
+#        answers from a JSON file (the level-1 tests: AWP_DIALECT_FIXTURE=1)
 #   bin/framac-dialect.sh --wraps PREFIX UNIT FUNCTION REPORT
 #        the lines of FUNCTION in PREFIX-acsl/dialect-wraps.tsv, from the WP
 #        report of its ISO-mode log
@@ -48,14 +57,15 @@ import hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile
 DL_TABLE = "config/skills/frama-c-launch/references/dialect-flags.tsv"
 DL_TABLE_HEADER = ["flag", "arity", "family", "class", "setting", "frama_c", "exact", "note"]
 DL_RECORD_HEADER = ["unit", "family", "setting", "class", "flags", "frama_c", "exact", "note"]
-DL_PROBE_HEADER = ["unit", "compiler", "version", "byte_order", "char", "enum_size", "std", "optimize", "probe"]
+DL_PROBE_HEADER = ["unit", "compiler", "version", "path", "id", "byte_order", "char", "enum_size", "std", "overflow",
+                   "optimize", "probe", "digest"]
 DL_CLASSES = ("preprocess", "neutral", "machine", "machine-unmapped", "defines", "defines-unmapped", "language",
               "unknown")
 DL_FAMILIES = ("overflow", "pointer-overflow", "char", "enums", "wchar", "target", "std")
 DL_WRAPPERS = ("ccache", "distcc", "sccache")
 # Options of GCC and Clang that take the next argument, for an argument in
 # no row of the table: the pair is one `unknown` row (§3.3).
-DL_TAKES_ARG = frozenset(("-x", "-Xclang", "-Xpreprocessor", "-Xassembler", "-Xlinker", "-aux-info", "-include-pch",
+DL_TAKES_ARG = frozenset(("-x", "-Xassembler", "-Xlinker", "-aux-info", "-include-pch",
                           "-iprefix", "-iwithprefix", "-iwithprefixbefore", "-isysroot", "-imultilib", "-imultiarch",
                           "-arch", "-specs", "-wrapper", "-T", "-u", "-z", "-e", "-L", "-B", "-G", "-A",
                           "-dumpbase", "-dumpdir", "--sysroot", "--include", "--define-macro", "--undefine-macro",
@@ -82,6 +92,10 @@ DL_PROBE_FIELDS = ("sizeof_short", "sizeof_int", "sizeof_long", "sizeof_longlong
                    "sizeof_longdouble", "alignof_longdouble", "little_endian", "char_is_unsigned", "enum_size",
                    "sizeof_wchar", "wchar_is_unsigned")
 DL_DIGEST_RE = re.compile(r"[0-9a-f]{12}\.yaml")
+# The dependency options a preprocessor word list (-Wp,) may hold: an output
+# file, no meaning (the probe removes exactly these).
+DL_PP_DEP1 = ("-MD", "-MMD", "-MF", "-MT", "-MQ")
+DL_PP_DEP0 = ("-MP", "-MG")
 
 
 def dl_read_tsv(path, header):
@@ -168,16 +182,78 @@ def dl_args(entry):
     return cc, rest
 
 
+def dl_row(cls, note, frama_c="-"):
+    """A synthesized row of the table (a word passed through -Wp, or
+    -Xpreprocessor, or the subword of -Xclang)."""
+    return {"flag": "-", "arity": "0", "family": "-", "class": cls, "setting": "-", "frama_c": frama_c,
+            "exact": "-", "note": note}
+
+
+def dl_pp_words(words, table):
+    """[(words, rows)] of the words a preprocessor receives (the parts of
+    -Wp,a,b or the argument of -Xpreprocessor): a dependency option with
+    its file is neutral; a -D or -U is a preprocess row that pp-args.tsv
+    must carry (frama_c `cpp:<word>`); any other word is read with the table,
+    and a path option (-I, -include) is unknown (give it as a direct option)."""
+    out, i = [], 0
+    while i < len(words):
+        w = words[i]
+        if w in DL_PP_DEP1 and i + 1 < len(words):
+            out.append(((w, words[i + 1]), [dl_row("neutral", "a dependency file")]))
+            i += 2
+            continue
+        if w in DL_PP_DEP0:
+            out.append(((w,), [dl_row("neutral", "a dependency option")]))
+            i += 1
+            continue
+        if re.fullmatch(r"-[DU][A-Za-z_]\w*(=\S*)?", w):
+            out.append(((w,), [dl_row("preprocess", "a macro the preprocessor receives; -cpp-extra-args carries it",
+                                      f"cpp:{w}")]))
+            i += 1
+            continue
+        rows, ex = dl_lookup(table, w)
+        take = bool(rows and ex and rows[0]["arity"] == "1")
+        if rows and all(r["class"] == "preprocess" for r in rows):
+            rows = [dl_row("unknown", "a preprocessor option with a path passed through the preprocessor's "
+                                      "arguments: give it as an option of the compiler")]
+        ws = tuple(words[i:i + 2]) if take else (w,)
+        out.append((ws, rows))
+        i += len(ws)
+    return out
+
+
 def dl_items(args, table):
     """[(words, rows)] of an argument list: each argument with the next one
     when its row (or, in no row, DL_TAKES_ARG) says it takes one; rows None
-    for an unread response file, [] for an argument in no row."""
+    for an unread response file, [] for an argument in no row. The words a
+    compiler hands on are read, not skipped: -Wp,a,b and -Xpreprocessor a as
+    preprocessor words, -Xclang a as the option a."""
     out, i = [], 0
     while i < len(args):
         a = args[i]
         if a.startswith("@"):
             out.append(([a], None))
             i += 1
+            continue
+        if a.startswith("-Wp,"):
+            for ws, rows in dl_pp_words(a[4:].split(","), table):
+                out.append((["-Wp," + ",".join(ws)], rows))
+            i += 1
+            continue
+        if a in ("-Xpreprocessor", "-Xclang"):
+            if i + 1 >= len(args):
+                out.append(([a], []))
+                break
+            b = args[i + 1]
+            if a == "-Xpreprocessor":
+                got = dl_pp_words([b], table)
+                rows = got[0][1] if len(got) == 1 else []
+            else:
+                rows, ex = dl_lookup(table, b)
+                if rows and ex and rows[0]["arity"] == "1":
+                    rows = []
+            out.append(([a, b], rows))
+            i += 2
             continue
         rows, ex = dl_lookup(table, a)
         take = (rows and ex and rows[0]["arity"] == "1") or (not rows and a in DL_TAKES_ARG)
@@ -229,7 +305,7 @@ def dl_unit_rows(unit, entry, table, probe, base):
         for r in rows:
             if r["family"] != "-":
                 fam[r["family"]].append((text, r))
-            elif r["class"] not in ("preprocess", "neutral"):
+            elif r["class"] not in ("preprocess", "neutral") or r["frama_c"].startswith("cpp:"):
                 flagrows.append([unit, "flag", text, r["class"], text, r["frama_c"], r["exact"], r["note"]])
     comp = probe.get("compiler", "other") if probe else "other"
     ver = probe.get("version", "-") if probe else "-"
@@ -381,9 +457,10 @@ def dl_unit_options(rows, ov_rel, digest):
     -cpp-extra-args)."""
     enums = any(r[1] == "enums" and r[2] == "short" for r in rows)
     std = next((r for r in rows if r[1] == "std" and r[3] == "language"), None)
+    cpp = [w for r in rows if r[5].startswith("cpp:") for w in r[5][4:].split(" ")]
     return {"machdep": f"-machdep=${{ROOT}}/{ov_rel}/machdep/{digest}.yaml",
             "enums": "-enums=gcc-short-enums" if enums else None,
-            "std": std[5] if std else None, "cpp_std": f"-std={std[2]}" if std else None}
+            "std": std[5] if std else None, "cpp_std": f"-std={std[2]}" if std else None, "cpp": cpp}
 
 
 def dl_compute(db, table, probes, base_text, ov_rel):
@@ -408,6 +485,23 @@ def dl_compute(db, table, probes, base_text, ov_rel):
         units[u] = (rows, dg, dl_unit_options(rows, ov_rel, dg))
         allrows += rows
     return allrows, machdeps, units, probs
+
+
+def dl_std_key(v):
+    """The standard a -std= value and a probe's answer are compared by: c90
+    is c89, c18 is c17, c2x is c23 (the compiler cannot tell them apart)."""
+    v = DL_STD_ALIAS.get(v, v)
+    m = re.fullmatch(r"(c|gnu)(89|90|99|11|17|18|23|2x)", v or "")
+    if not m:
+        return v
+    return m.group(1) + {"90": "89", "18": "17", "2x": "23"}.get(m.group(2), m.group(2))
+
+
+def dl_probe_digest(row):
+    """The digest cell of a row of dialect-probe.tsv: the first 12 hex
+    digits of the sha256 of its other cells, tab-joined (a hand edit of a
+    cell no longer matches)."""
+    return hashlib.sha256("\t".join(row[k] for k in DL_PROBE_HEADER[:-1]).encode("utf-8")).hexdigest()[:12]
 
 
 def dl_record_text(rows):
@@ -440,7 +534,7 @@ def die(msg, code=2):
 
 def usage():
     die("usage: bin/framac-dialect.sh [--db FILE] [--base NAME|PATH [--proxy]] [--src DIR] PREFIX | "
-        "--probe [--check] [--answers FILE] PREFIX | --wraps PREFIX UNIT FUNCTION REPORT | --split-db FILE N")
+        "--probe [--check] [--compiler NAME=PATH]... [--answers FILE] PREFIX | --wraps PREFIX UNIT FUNCTION REPORT | --split-db FILE N")
 
 
 def read_text(p):
@@ -477,20 +571,53 @@ def entry_args(e):
     die(f"the entry of {e.get('file')} has neither arguments nor command")
 
 
+def buildargv(text):
+    """The words of a response file as GCC reads them (libiberty buildargv):
+    white space separates words; single and double quotes group; a backslash
+    makes the next character literal, inside quotes too."""
+    out, cur, have, q, i = [], [], False, None, 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and i + 1 < len(text):
+            cur.append(text[i + 1])
+            have = True
+            i += 2
+            continue
+        if q:
+            if c == q:
+                q = None
+            else:
+                cur.append(c)
+        elif c in "'\"":
+            q, have = c, True
+        elif c.isspace():
+            if have:
+                out.append("".join(cur))
+            cur, have = [], False
+        else:
+            cur.append(c)
+            have = True
+        i += 1
+    if have:
+        out.append("".join(cur))
+    return out
+
+
 def expand(args, directory, depth=0):
-    """Each @<file> argument replaced by the words of that file (relative to
-    the entry's directory, split by the same rules, recursively); kept as
+    """Each @<file> argument replaced by the words of that file, read
+    relative to the entry's directory (the compiler's working directory,
+    for a nested file too: GCC and Clang read it so), recursively; kept as
     written when it cannot be read."""
     out = []
     for a in args:
         if a.startswith("@") and len(a) > 1 and depth < 16:
             p = os.path.join(directory, a[1:])
             try:
-                words = shlex.split(read_text(p), posix=True)
-            except (OSError, UnicodeDecodeError, ValueError):
+                words = buildargv(read_text(p))
+            except (OSError, UnicodeDecodeError):
                 out.append(a)
                 continue
-            out += expand(words, os.path.dirname(p) or directory, depth + 1)
+            out += expand(words, directory, depth + 1)
         else:
             out.append(a)
     return out
@@ -566,7 +693,8 @@ def record_db(pj, dbfile):
         if u is None or (scope != "." and not (u == scope or u.startswith(scope + "/"))):
             continue
         d = str(e.get("directory", ""))
-        ent = {"directory": d, "file": str(e.get("file", "")), "arguments": expand(entry_args(e), d), "unit": u}
+        raw = entry_args(e)
+        ent = {"directory": d, "file": str(e.get("file", "")), "arguments": expand(raw, d), "raw": raw, "unit": u}
         rows = dl_unit_rows(u, ent, table, probes.get(u), base)
         if u in kept:
             a = {tuple(r[1:]) for r in first[u]}
@@ -638,12 +766,17 @@ def update_pp_args(pj, units):
             name = a.partition("=")[0]
             if name in ("-machdep", "-enums", "-std", "-c11"):
                 continue
-            if name == "-cpp-extra-args" and o["cpp_std"]:
-                val = re.sub(r"(^|\s)-std=\S+", "", a.partition("=")[2]).strip()
-                a = f"-cpp-extra-args={val + ' ' if val else ''}{o['cpp_std']}"
+            if name == "-cpp-extra-args":
+                val = a.partition("=")[2]
+                words = val.split()
+                add = " ".join(w for w in o["cpp"] if w not in words)
+                if o["cpp_std"]:
+                    val = re.sub(r"(^|\s)-std=\S+", "", val).strip()
+                val = " ".join(x for x in (val, add, o["cpp_std"] or "") if x)
+                a = f"-cpp-extra-args={val}"
             new.append(a)
-        if o["cpp_std"] and not any(a.startswith("-cpp-extra-args=") for a in new):
-            new.append(f"-cpp-extra-args={o['cpp_std']}")
+        if (o["cpp_std"] or o["cpp"]) and not any(a.startswith("-cpp-extra-args=") for a in new):
+            new.append("-cpp-extra-args=" + " ".join(o["cpp"] + ([o["cpp_std"]] if o["cpp_std"] else [])))
         new.append(o["machdep"])
         if o["enums"]:
             new.append(o["enums"])
@@ -702,60 +835,140 @@ def report(pj, rows, units, probes):
           f"{len(cls.get('unknown', ()))} unknown, {len(cls.get('machine-unmapped', ()))} carved-out flags")
 
 
-# --- the probe (§3.2)
+# --- the probe (§3.2): the compiler is the authority
 
-PROBE_DROP0 = ("-c", "-MD", "-MMD", "-MP", "-M", "-MM", "-MG", "-E", "-S", "-fsyntax-only")
-PROBE_DROP1 = ("-o", "-MF", "-MT", "-MQ")
+# The variables of the environment that change what GCC or Clang does and
+# that a compilation database does not hold: the probe refuses to run under
+# them (the database records the command, not the environment).
+PROBE_ENV = ("CCC_OVERRIDE_OPTIONS", "GCC_EXEC_PREFIX", "COMPILER_PATH", "CPATH", "C_INCLUDE_PATH",
+             "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH", "DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES",
+             "GCC_COMPARE_DEBUG", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "CL", "_CL_")
+# The fixture mode of the level-1 tests: --answers is refused without it.
+FIXTURE_ENV = "AWP_DIALECT_FIXTURE"
+# The output and dependency options of a command: the probe removes exactly
+# these (with their file), so it writes nothing into the build tree.
+OUT0 = ("-c", "-MD", "-MMD", "-MP", "-MG", "-M", "-MM", "-E", "-S", "-fsyntax-only", "-save-temps", "-pipe")
+OUT1 = ("-o", "-MF", "-MT", "-MQ", "-aux-info", "-dumpbase", "-dumpdir")
 
 
-def probe_args(entry):
-    """(compiler, arguments) of the probe: the entry's arguments without the
-    source file, -c, -o <file> and the -M* dependency options."""
-    args = list(entry["arguments"])
-    while args and os.path.basename(args[0]) in DL_WRAPPERS:
-        args = args[1:]
-    cc, rest = dl_args({"arguments": args, "directory": entry["directory"], "file": entry["file"]})
+def strip_outputs(args):
+    """(arguments without the output options, problems): -o FILE, -c, the -M
+    options, and in -Wp,... the dependency words with their file (the other
+    words of -Wp, are kept). A response file is kept as written."""
     out, i = [], 0
-    while i < len(rest):
-        a = rest[i]
-        if a in PROBE_DROP1:
+    while i < len(args):
+        a = args[i]
+        if a in OUT1:
             i += 2
             continue
-        if a in PROBE_DROP0 or a.startswith(("-Wp,-MD,", "-Wp,-MMD,", "-MF", "-MT", "-MQ")) and a not in PROBE_DROP1:
+        if a in OUT0 or a.startswith("-save-temps=") or (a.startswith(("-MF", "-MT", "-MQ")) and len(a) > 3) \
+                or (a.startswith("-o") and len(a) > 2):
+            i += 1
+            continue
+        if a.startswith("-Wp,"):
+            w, keep, k = a[4:].split(","), [], 0
+            while k < len(w):
+                if w[k] in DL_PP_DEP1 and k + 1 < len(w):
+                    k += 2
+                    continue
+                if w[k] in DL_PP_DEP0:
+                    k += 1
+                    continue
+                keep.append(w[k])
+                k += 1
+            if keep:
+                out.append("-Wp," + ",".join(keep))
             i += 1
             continue
         out.append(a)
         i += 1
-    return cc, out
+    return out
+
+
+def outputs_in(args):
+    """The output options of an argument list (counted, -Wp, words included)."""
+    n = 0
+    for a in args:
+        if a in OUT1 or a in ("-MD", "-MMD") or a.startswith(("-save-temps", "-MF")):
+            n += 1
+        elif a.startswith("-Wp,") and any(w in DL_PP_DEP1 for w in a[4:].split(",")):
+            n += 1
+    return n
+
+
+def compiler_path(entry, known):
+    """(absolute path of the entry's compiler, problem): the first word of
+    the recorded command after a wrapper, absolute, or relative to the
+    entry's directory when it holds a /; a bare name is resolved only by a
+    --compiler NAME=PATH or the path the committed probe row records."""
+    raw = list(entry.get("raw") or [])
+    while raw and os.path.basename(raw[0]) in DL_WRAPPERS:
+        raw = raw[1:]
+    if not raw:
+        return None, "the recorded command is empty"
+    w = raw[0]
+    if os.path.isabs(w):
+        p = w
+    elif "/" in w:
+        p = os.path.normpath(os.path.join(entry.get("directory") or ".", w))
+    elif w in known:
+        p = known[w]
+    else:
+        return None, (f"the database names the compiler {w} without its path: record the database with the "
+                      f"compiler's absolute path, or give --compiler {w}=PATH")
+    if not (os.path.isfile(p) and os.access(p, os.X_OK)):
+        return None, f"the compiler {p} is not an executable file"
+    return p, None
 
 
 class RealCompiler:
-    """The unit's own compiler, run in the entry's directory."""
+    """The unit's own compiler, run in the entry's directory on the build's
+    exact command (its recorded words, response files unexpanded), without
+    its output options and its source file."""
 
-    def __init__(self, entry):
+    def __init__(self, entry, known):
         self.dir = entry["directory"] or "."
-        self.cc, self.args = probe_args(entry)
         self.file = entry["file"]
         self.work = tempfile.mkdtemp(prefix="framac-dialect-")
+        self.problem = None
+        self.path, self.problem = compiler_path(entry, known)
+        raw = list(entry.get("raw") or [])
+        while raw and os.path.basename(raw[0]) in DL_WRAPPERS:
+            raw = raw[1:]
+        rest = raw[1:]
+        want = os.path.normpath(os.path.join(self.dir, self.file))
+        at = [k for k, a in enumerate(rest)
+              if not a.startswith("-") and os.path.normpath(os.path.join(self.dir, a)) == want]
+        if self.problem is None and len(at) != 1:
+            self.problem = "the source file is not one word of the recorded command (a response file names it?)"
+        self.with_src = strip_outputs(rest)
+        self.args = strip_outputs(rest[:at[0]] + rest[at[0] + 1:]) if len(at) == 1 else self.with_src
+        if self.problem is None and outputs_in(entry.get("arguments") or []) > outputs_in(rest):
+            self.problem = "a response file names an output option, which the probe cannot remove"
 
     def close(self):
         shutil.rmtree(self.work, ignore_errors=True)
 
-    def run(self, extra, src_text=None, name="probe.c"):
-        p = os.path.join(self.work, name)
+    def run(self, extra, src_text=None, name="probe.c", args=None):
+        cmd = [self.path] + (self.args if args is None else args) + extra
         if src_text is not None:
+            p = os.path.join(self.work, name)
             write_text(p, src_text)
-        cmd = [self.cc] + self.args + extra + ([p] if src_text is not None else [])
+            cmd.append(p)
         try:
             r = subprocess.run(cmd, cwd=self.dir, capture_output=True, text=True, errors="replace")
         except OSError as e:
             return 127, "", str(e)
         return r.returncode, r.stdout, r.stderr
 
+    def ident(self):
+        rc, out, err = self.run(["--version"], args=[])
+        return hashlib.sha256((out if rc == 0 else err).encode("utf-8")).hexdigest()[:12]
+
     def macros(self):
-        rc, out, err = self.run(["-dM", "-E"], "")
+        rc, out, err = self.run(["-dM", "-E", "-x", "c"], "")
         if rc != 0:
-            return None, (err.strip().split("\n") or ["-"])[0]
+            return None, first_line(err)
         m = {}
         for l in out.split("\n"):
             w = l.split(None, 2)
@@ -763,25 +976,57 @@ class RealCompiler:
                 m[w[1]] = w[2] if len(w) > 2 else ""
         return m, None
 
+    def config_file(self):
+        """The configuration file Clang reads (`-###`), which the database
+        does not hold, or None."""
+        rc, out, err = self.run(["-###", "-fsyntax-only", "-x", "c"], "")
+        m = re.search(r"(?m)^Configuration file: (.+)$", err + out)
+        return m.group(1).strip() if m else None
+
+    def overflow(self, name):
+        """The overflow mode the compiler takes from the command: GCC's
+        `-Q --help=common` (-fwrapv, -ftrapv), Clang's cc1 line (`-###`);
+        `-` when it does not say."""
+        if name == "gcc":
+            rc, out, _ = self.run(["-Q", "--help=common"])
+            st = dict(re.findall(r"(?m)^\s+(-fwrapv|-ftrapv)\s+\[(enabled|disabled)\]", out))
+            if rc != 0 or set(st) != {"-fwrapv", "-ftrapv"}:
+                return "-"
+            w, t = st["-fwrapv"] == "enabled", st["-ftrapv"] == "enabled"
+        elif name == "clang":
+            rc, out, err = self.run(["-###", "-fsyntax-only", "-x", "c"], "")
+            cc1 = next((l for l in (err + out).split("\n") if '"-cc1"' in l), None)
+            if rc != 0 or cc1 is None:
+                return "-"
+            w, t = '"-fwrapv"' in cc1, '"-ftrapv"' in cc1
+        else:
+            return "-"
+        return "mixed" if w and t else "wrap" if w else "trap" if t else "iso"
+
     def ok(self, text):
-        rc, _, err = self.run(["-fsyntax-only"], text)
+        rc, _, err = self.run(["-fsyntax-only", "-x", "c"], text)
         return rc == 0, err
 
     def unit_text(self):
-        rc, out, err = self.run(["-E", self.file], None)
+        rc, out, _ = self.run(["-E"], args=self.with_src)
         return out if rc == 0 else None
 
 
 class AnswerCompiler:
-    """The compiler's answers from a fixture (the level-1 tests):
+    """The compiler's answers from a fixture (the level-1 tests only):
     {"macros": {...}, "enum_ok": [n...], "control": "" or a message,
-    "optimize": bool, "fields": {field: value}, "error": "" or a message}."""
+    "optimize": bool, "overflow": iso|wrap|trap|mixed|- , "fields": {field:
+    value}, "error": "" or a message}."""
 
     def __init__(self, ans):
         self.a = ans
+        self.path, self.problem = "fixture", None
 
     def close(self):
         pass
+
+    def ident(self):
+        return "fixture"
 
     def macros(self):
         if "macros_error" in self.a:
@@ -794,32 +1039,30 @@ def enum_typedef(n):
 
 
 CONTROL = "__extension__ typedef char probe_ok[1];\n"
-OPT_RE = re.compile(r"#\s*pragma\s+(GCC\s+optimize|GCC\s+push_options|clang\s+optimize)\b")
 STR_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
+OPT_RE = re.compile(r"\b(?:__)?optimize(?:__)?\b|#\s*pragma\s+(?:GCC\s+push_options|clang\s+optimize)\b")
 
 
 def optimize_mark(text):
-    """yes when the preprocessed unit, outside string literals, holds an
-    optimize pragma or an optimize attribute."""
-    t = STR_RE.sub('""', text)
-    if OPT_RE.search(t):
-        return True
-    for m in re.finditer(r"__attribute__\s*\(\(", t):
-        depth, i = 2, m.end()
-        while i < len(t) and depth:
-            depth += {"(": 1, ")": -1}.get(t[i], 0)
-            i += 1
-        if re.search(r"\b(__optimize__|optimize)\s*\(", t[m.end():i]):
-            return True
-    return False
+    """True when the preprocessed unit (the build's own -E) could turn the
+    build's flags off for a function: any `optimize` or `__optimize__`
+    identifier outside string literals (in `__attribute__`, `__attribute`,
+    `[[gnu::...]]`, `[[__gnu__::...]]`, `#pragma GCC optimize`, whatever the
+    spacing), `#pragma GCC push_options` or `#pragma clang optimize`. It
+    fails closed: the whole unit is marked."""
+    return bool(OPT_RE.search(STR_RE.sub('""', text)))
 
 
 def stage1(comp):
-    """The stage-1 values of DL_PROBE_HEADER (but unit and probe) and an
-    error (or None)."""
+    """The stage-1 values of DL_PROBE_HEADER (but unit, probe and digest)
+    and an error (or None)."""
+    v = {"path": comp.path or "-", "id": "-", "overflow": "-"}
+    if comp.problem:
+        return dict(v, compiler="other", version="-", byte_order="-", char="signed", std="-"), f"error {comp.problem}"
+    v["id"] = comp.ident()
     m, err = comp.macros()
     if m is None:
-        return None, f"error {err}"
+        return dict(v, compiler="other", version="-", byte_order="-", char="signed", std="-"), f"error {err}"
     if "__clang__" in m:
         name, ver = "clang", f"{m.get('__clang_major__', '?')}.{m.get('__clang_minor__', '?')}"
     elif "__GNUC__" in m:
@@ -832,19 +1075,25 @@ def stage1(comp):
     year = {"201112": "11", "201710": "17", "202311": "23", "202000": "23", "199901": "99", "199409": "89",
             "": "89"}.get(sv)
     std = (("c" if "__STRICT_ANSI__" in m else "gnu") + year) if year else "-"
-    v = {"compiler": name, "version": ver, "byte_order": bo, "char": ch, "std": std}
+    v.update({"compiler": name, "version": ver, "byte_order": bo, "char": ch, "std": std})
     if isinstance(comp, AnswerCompiler):
         if comp.a.get("control"):
             return v, f"error {comp.a['control']}"
         ok = comp.a.get("enum_ok", [4])
         v["enum_size"] = str(ok[0]) if len(ok) == 1 else "-"
         v["optimize"] = "yes" if comp.a.get("optimize") else "no"
+        v["overflow"] = comp.a.get("overflow", "-")
         return v, None
+    if name == "clang":
+        cf = comp.config_file()
+        if cf:
+            return v, f"error clang reads the configuration file {cf}, which the database does not hold"
     good, err = comp.ok(CONTROL)
     if not good:
         return v, f"error {first_line(err)}"
     sizes = [n for n in (1, 2, 4) if comp.ok(enum_typedef(n))[0]]
     v["enum_size"] = str(sizes[0]) if len(sizes) == 1 else "-"
+    v["overflow"] = comp.overflow(name)
     text = comp.unit_text()
     v["optimize"] = "yes" if text is None or optimize_mark(text) else "no"
     return v, None
@@ -941,7 +1190,41 @@ def stage2(comp, exp):
     return out, None
 
 
-def probe(pj, check, answers):
+def compare(u, r, urows, out):
+    """The record's machine and language rows against what the compiler
+    answered (stage 1): each difference is a failed field."""
+    def row(fam):
+        return next((x for x in urows if x[1] == fam), None)
+    ch = row("char")
+    want = ch[2] if ch and ch[2] in ("signed", "unsigned") else None
+    if want is None:
+        want = "unsigned" if pj_base_unsigned[0] else "signed"
+    if r["char"] != want:
+        out.append(("char", want, r["char"]))
+    en = row("enums")
+    we = "1" if en and en[2] == "short" else ("4" if not en or en[2] == "int" else None)
+    if we is not None and r.get("enum_size") not in (we, "-") and not (en and en[3] == "machine-unmapped"):
+        out.append(("enum_size", we, r.get("enum_size")))
+    sd = row("std")
+    if sd and sd[3] == "language" and r["std"] != "-" and dl_std_key(sd[2]) != dl_std_key(r["std"]):
+        out.append(("std", sd[2], r["std"]))
+    ov = row("overflow")
+    ws = ov[2] if ov else "iso"
+    if ws in ("iso", "wrap", "trap") and r.get("overflow", "-") != "-" and r["overflow"] != ws:
+        out.append(("overflow", ws, r["overflow"]))
+
+
+pj_base_unsigned = [False]
+
+
+def probe(pj, check, answers, known):
+    env = [k for k in PROBE_ENV if os.environ.get(k)]
+    if env:
+        print(f"FAIL dialect: probe refused: the environment sets {', '.join(env)}, which change what the compiler "
+              "does and which the compilation database does not hold; run the probe without them")
+        return 1
+    if answers and os.environ.get(FIXTURE_ENV) != "1":
+        die(f"--answers is the fixture mode of the level-1 tests ({FIXTURE_ENV}=1): the probe runs the compiler")
     db = pj.db()
     ans = None
     if answers:
@@ -949,28 +1232,37 @@ def probe(pj, check, answers):
             ans = json.loads(read_text(answers))
         except (OSError, ValueError) as e:
             die(f"--answers {answers}: {e}")
+    old = pj.probes() or {}
     rows, cache, comps = {}, {}, {}
     for e in db:
         u = e["unit"]
         if ans is not None:
             comp = AnswerCompiler(ans.get(u, {}))
         else:
-            comp = RealCompiler(e)
+            k2 = dict(known)
+            raw = [w for w in (e.get("raw") or []) if os.path.basename(w) not in DL_WRAPPERS]
+            if raw and "/" not in raw[0] and raw[0] not in k2 and old.get(u, {}).get("path", "-") not in ("-", "fixture"):
+                k2[raw[0]] = old[u]["path"]
+            if not e.get("raw"):
+                comp = AnswerCompiler({})
+                comp.path, comp.problem = "-", "dialect-db.json has no recorded command (raw): record the database again"
+            else:
+                comp = RealCompiler(e, k2)
         comps[u] = comp
-        key = json.dumps([e["directory"], e["arguments"]]) if ans is None else u
+        key = json.dumps([e["directory"], e.get("raw"), comp.path]) if ans is None else u
         if key not in cache:
             cache[key] = stage1(comp)
         v, err = cache[key]
-        if v is None:
-            v = {"compiler": "other", "version": "-", "byte_order": "-", "char": "signed", "std": "-"}
         v = dict(v)
         v.setdefault("enum_size", "-")
         v.setdefault("optimize", "yes")
         v["unit"] = u
         v["probe"] = err or "pending"
         rows[u] = v
-    # The record and the machdeps are computed from stage 1 (§3.2).
+    # The record and the machdeps are computed from stage 1 (§3.2); then
+    # the compiler is asked whether they are what it does.
     base_text = pj.base()
+    pj_base_unsigned[0] = bool(dl_base_info(base_text)["char_is_unsigned"])
     _, machdeps, units, probs = dl_compute(db, pj.table(), rows, base_text, pj.ov)
     if probs:
         die("; ".join(probs))
@@ -981,34 +1273,37 @@ def probe(pj, check, answers):
         if r["probe"] != "pending":
             continue
         urows, dg, opts = units[u]
+        failed = []
+        compare(u, r, urows, failed)
         if any(x[1] == "enums" and x[3] == "machine-unmapped" for x in urows):
-            r["probe"] = "fail enum_size"
-            continue
+            failed.append(("enum_size", "-", f"{r['enum_size']}: an enumeration layout Frama-C cannot express"))
         exp = machdep_values(machdeps[dg], opts["enums"] is not None)
-        failed, err = stage2(comps[u], exp)
+        f2, err = stage2(comps[u], exp)
+        seen = {f for f, _, _ in failed}
+        failed += [x for x in f2 if x[0] not in seen and not (x[0] == "char_is_unsigned" and "char" in seen)
+                   and not (x[0] == "enum_size" and "enum_size" in seen)]
         r["probe"] = err or ("fail " + " ".join(f for f, _, _ in failed) if failed else "pass")
         for f, a, b in failed:
-            print(f"dialect: {u}: probe fails {f} (machdep {a}, compiler {b})")
+            src = "machdep" if f in DL_PROBE_FIELDS and f != "enum_size" else "record"
+            print(f"dialect: {u}: probe fails {f} ({src} {a}, compiler {b})")
     for c in comps.values():
         c.close()
     for u in sorted(rows):
         r = rows[u]
+        r["digest"] = dl_probe_digest(r)
         if r["probe"].startswith("error"):
             print(f"dialect: {u}: probe {r['probe']}")
             rc = 1
         elif r["probe"].startswith("fail"):
-            if r["probe"] == "fail enum_size":
-                print(f"dialect: {u}: probe fails enum_size (machdep -, compiler {r['enum_size']}: an enumeration "
-                      "layout Frama-C cannot express)")
             rc = 1
     text = "\t".join(DL_PROBE_HEADER) + "\n" + "".join(
         "\t".join(rows[u][k] for k in DL_PROBE_HEADER) + "\n" for u in sorted(rows))
     if check:
         try:
-            old = read_text(pj.probe_path)
+            committed = read_text(pj.probe_path)
         except OSError:
-            old = None
-        if old != text:
+            committed = None
+        if committed != text:
             print(f"dialect: {pj.probe_path} differs from what the probe gives now")
             return 1
         print(f"dialect: {pj.probe_path} is what the probe gives now")
@@ -1071,7 +1366,7 @@ def main():
         sys.exit(wraps(Project(a[1]), a[2], a[3], a[4]))
     if a[0] == "--probe":
         a.pop(0)
-        check, answers = False, None
+        check, answers, known = False, None, {}
         while a and a[0].startswith("--"):
             if a[0] == "--check":
                 check = True
@@ -1079,11 +1374,17 @@ def main():
             elif a[0] == "--answers" and len(a) > 1:
                 answers = a[1]
                 del a[:2]
+            elif a[0] == "--compiler" and len(a) > 1 and "=" in a[1]:
+                name, _, path = a[1].partition("=")
+                if not os.path.isabs(path):
+                    die("--compiler NAME=PATH: the path is absolute")
+                known[name] = path
+                del a[:2]
             else:
                 usage()
         if len(a) != 1:
             usage()
-        sys.exit(probe(Project(a[0]), check, answers))
+        sys.exit(probe(Project(a[0]), check, answers, known))
     db = base = src = None
     proxy = False
     while a and a[0].startswith("--"):
