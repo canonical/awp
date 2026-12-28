@@ -5007,6 +5007,16 @@ esac
             texts.append(s[s.index("# --- patch_view: the same text"):s.index("# --- end of patch_view")])
         self.assertEqual(texts[0], texts[1])
         self.assertIn("def pv_apply(view, p):", texts[0])
+        # And the two callers use it: no loop of their own (review 5).
+        for path, fn in ((REPO / "templates/c/tools/bin/cc-insert.sh", "def build_view("),
+                         (BIN / "cc-lint.sh", "def cv_view(")):
+            s = path.read_text()
+            a = s.index(fn)
+            body = s[a:s.index("\ndef ", a + 1)]
+            self.assertIn("pv_patches(", body, path.name)
+            self.assertIn("pv_apply(", body, path.name)
+            self.assertNotIn('"patch"', body, path.name)
+            self.assertNotIn("subprocess.run(", body, path.name)
 
     def test_launcher_predicates_one_text(self):
         texts = []
