@@ -257,11 +257,15 @@ and refuses to run when `CCC_OVERRIDE_OPTIONS`, `GCC_EXEC_PREFIX`,
 `OBJC_INCLUDE_PATH`, `DEPENDENCIES_OUTPUT`, `SUNPRO_DEPENDENCIES`,
 `GCC_COMPARE_DEBUG`, `SDKROOT`, `MACOSX_DEPLOYMENT_TARGET`, `CL` or `_CL_`
 is set, and it is an `error` when Clang reads a configuration file. Each
-command runs with the file system read-only but for the probe's scratch
-directory (bwrap, where it works), and the entry's directory is compared
-before and after: a word that writes (an output option the probe does not
-know, Clang's `-MJ`, a side file) fails the probe, naming the file and the
-word. An answer of `-dM -E` without `__STDC__` (nothing preprocessed to
+command runs in a bwrap sandbox, without network, the file system
+read-only but for the probe's scratch directory, and the entry's directory
+is compared before and after: a word that writes (an output option the
+probe does not know, Clang's `-MJ`, a side file) fails the probe, naming
+the file and the word. Without a working bwrap the probe refuses to run
+under the cc driver; under the other drivers it runs with a WARN, and the
+comparison covers the entry's directory recursively and the directory of
+every path the command names. A GCC or a Clang that cannot answer the
+overflow question (stage 1, item 3) is an `error` naming the reason. An answer of `-dM -E` without `__STDC__` (nothing preprocessed to
 standard output) is an `error`, never a compiler of kind `other`. It
 works in two stages, in this order.
 
@@ -1271,6 +1275,11 @@ recorded after the question.
   optimize mark lexes nothing: any `optimize` token of the `-E` output
   marks the unit. C-V16 refuses a fixture row whatever the environment;
   `--check` takes no compiler path from the committed row.
+- **Implementation review, round 3.** An identified GCC or Clang that
+  cannot answer the overflow question is a probe error. Without bwrap the
+  probe refuses under the cc driver and warns under the others, where the
+  comparison is recursive and covers the directories the command names.
+  The skill says the probe runs without network.
 
 
 ## 9. Implementation notes (version 1, 2026-12-28)
