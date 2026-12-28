@@ -7309,6 +7309,22 @@ class TestCcOverlayScripts(unittest.TestCase):
         (self.ov / "tcb.tsv").unlink()
         self.assertEqual(self.run_py("tcb-check.py").returncode, 2)
 
+    def test_tcb_check_kinds(self):
+        """T0 knows the kinds compiler and allocator (design/wp-allocation-freshness.md
+        §3.4: only `KINDS` grows; acceptance and the reserve of allocator are
+        cc-lint.sh's C-V12); another word fails."""
+        for kind, code in (("compiler", 0), ("allocator", 0), ("allocation", 1)):
+            with self.subTest(kind):
+                (self.ov / "tcb.tsv").write_text("id\tkind\tstatement\twhere_used\treducibility\n"
+                                                 "S-EXT\tstub\text_get is total\tsrc/clamp.c\tHARD\n"
+                                                 f"AL1\t{kind}\ta new block\tsrc/clamp.c\tHARD\n")
+                (self.ov / "src/clamp.c").write_text(self.good + "/*@ // tcb: AL1\n  @ assigns \\nothing; */\n"
+                                                     "int *alloc_x(void);\n")
+                r = self.run_py("tcb-check.py")
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                if code:
+                    self.assertRegex(r.stdout, r"T0 tcb.tsv:3: AL1 has kind 'allocation'")
+
     def test_insertion_files(self):
         """Both scripts read the text of each block of an insertion file
         (design/preprocessed-overlay.md §3.5), with the line numbers of the
@@ -7771,9 +7787,11 @@ class TestCcInsert(CcScripts):
         # the file of source_dir.
         self.assertEqual(json.loads(rd[len("cc-read: "):]), [str((root / "src/load.c").resolve())])
         self.assertEqual(re.search(r"src-sha256=(\S+)", cu).group(1), re.search(r"r-canon=(\S+)", io).group(1))
-        # The print is bound by its sha256, on the last line run writes.
+        # The print and the WP report are bound by their sha256, on the last
+        # line run writes.
         self.assertEqual(log.splitlines()[-1], "cc-out: print-sha256=" + hashlib.sha256(
-            (root / "p-acsl/logs/T1.log.print.c").read_bytes()).hexdigest())
+            (root / "p-acsl/logs/T1.log.print.c").read_bytes()).hexdigest() + " wp-json-sha256=" + hashlib.sha256(
+            (root / "p-acsl/logs/T1.wp.json").read_bytes()).hexdigest())
         argv = json.loads(run[len("frama-c-run: "):])
         rt = str(root.resolve())
         self.assertEqual(argv[1:], ["-machdep=gcc_x86_64", "-wp", "-wp-rte", "-wp-fct=load", "-wp-cache=none",
@@ -8398,6 +8416,44 @@ class TestCcInsert(CcScripts):
         # The stand-in lies under the project root: the INFO line says so.
         self.assertIn(f"INFO tools: frama-c={fc}:{hashlib.sha256(fc.read_bytes()).hexdigest()} UNDER THE PROJECT "
                       "ROOT gcc=", g.stdout)
+
+    def test_report_bound_to_the_last_record(self):
+        """design/wp-allocation-freshness.md §3.4 (review round 1, item 7):
+        run removes a report left by an earlier run also when it does not
+        run WP, and writes `wp-json-sha256=-` then; the gate fails a report
+        that is not the last record's (a later run without -wp, a report
+        changed after the run, a record whose report option names another
+        file)."""
+        root = self.project(ins=False)
+        logs = root / "p-acsl/logs"
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        self.assertEqual(self.gate(root, "p").returncode, 0)
+        # The report changed after the run: the digest no longer binds it.
+        rep = logs / "T1.wp.json"
+        rep.write_text("[ ]\n")
+        g = self.gate(root, "p")
+        self.assertEqual(g.returncode, 1, g.stdout)
+        self.assertIn("is not the report the cc-out: line of the last record of p-acsl/logs/T1.log binds", g.stderr)
+        # A run without -wp on the same log removes the report; the gate then
+        # fails the earlier record that ran WP (its report is gone).
+        self.assertEqual(self.run_unit(root).returncode, 0)
+        self.assertFalse(rep.exists())
+        self.assertTrue(logs.joinpath("T1.log").read_text().splitlines()[-1].endswith(" wp-json-sha256=-"))
+        g = self.gate(root, "p")
+        self.assertEqual(g.returncode, 1, g.stdout)
+        self.assertIn("holds a record that runs WP and its report", g.stderr)
+        # A report put back beside a last record that does not run WP.
+        rep.write_text("[]\n")
+        g = self.gate(root, "p")
+        self.assertEqual(g.returncode, 1, g.stdout)
+        self.assertIn("is not the report of the last record of p-acsl/logs/T1.log", g.stderr)
+        # STANDIN_WP: the report the stand-in writes, bound by the run.
+        (logs / "T1.log").unlink()
+        rep.unlink()
+        (root / "fc/STANDIN_WP").write_text('[{"goal": "typed_load_assigns", "passed": true}]\n')
+        self.assertEqual(self.run_unit(root, "-wp", "-wp-rte").returncode, 0)
+        self.assertIn("typed_load_assigns", rep.read_text())
+        self.assertEqual(self.gate(root, "p").returncode, 0)
 
     def test_record_mutations(self):
         """C-V18 fails a record without an option run sets, a cc-unit: line of

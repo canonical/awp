@@ -1770,11 +1770,11 @@ def cmd_run(P, args):
             loads.append((rel, want))
     ins_path = P.ins_file(unit)
     # The files beside the log come from this run only: the print, the
-    # text of the insertions, and the report when this call runs WP, are
-    # removed before anything else is written, and again if Frama-C fails.
-    outputs = [logabs + ".print.c", logabs + ".ins.c"]
-    if wp:
-        outputs.append(os.path.splitext(logabs)[0] + ".wp.json")
+    # text of the insertions and the WP report are removed before anything
+    # else is written (the report also when this call does not run WP: a
+    # report left by an earlier run would sit beside a record that did not
+    # write it), and again if Frama-C fails.
+    outputs = [logabs + ".print.c", logabs + ".ins.c", os.path.splitext(logabs)[0] + ".wp.json"]
     for out_path in outputs:
         if os.path.isdir(out_path) and not os.path.islink(out_path):
             raise Refused(f"{os.path.relpath(out_path, P.root)} is a directory: run writes a file there")
@@ -1841,13 +1841,17 @@ def cmd_run(P, args):
             say(f"frama-c exited {rc}; the record and the output are in {log}, and no print, insertion text or "
                 "report is left beside it")
             return rc
-        # The print is bound to the record by its digest: C-V14 and C-V15
-        # read it as the run's output only when the last record of the log
-        # is followed by this line and the file has these bytes.
+        # The print and the WP report are bound to the record by their
+        # digests: C-V13, C-V14 and C-V15 read them as the run's outputs,
+        # and the gate reads the report, only when the last record of the
+        # log is followed by this line and the files have these bytes (`-`:
+        # the run wrote no such file; no report without -wp).
         pr = logabs + ".print.c"
         got = sha256_file(pr) if os.path.isfile(pr) and not os.path.islink(pr) else "-"
+        wj = os.path.splitext(logabs)[0] + ".wp.json"
+        wgot = sha256_file(wj) if wp and os.path.isfile(wj) and not os.path.islink(wj) else "-"
         with open(logabs, "a", encoding="utf-8") as f:
-            f.write(f"cc-out: print-sha256={got}\n")
+            f.write(f"cc-out: print-sha256={got} wp-json-sha256={wgot}\n")
         say(f"frama-c exited {rc}; the record and the output are in {log}")
         return rc
     except BaseException:

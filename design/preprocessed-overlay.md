@@ -459,11 +459,16 @@ to `<log>`, in this order:
 It then runs exactly that vector, `frama-c <parsing options> <analysis
 options> -print -ocode=<log>.print.c <source>`, and appends Frama-C's
 output to `<log>`. When Frama-C exits 0 it then appends one line
-`cc-out: print-sha256=<hex>`, the sha256 of `<log>.print.c` (`-` if it
-was not written): the last `cc-out:` line after a record binds the print
-to it, and C-V14 and C-V15 read a print, or skip it as a file of the
-overlay, only when its bytes have that digest
-(`compiler-level-trust.md` §3.3, *The outputs of a run, verified*). The print is `<log>.print.c` beside the recipe log, the
+`cc-out: print-sha256=<hex> wp-json-sha256=<hex>`, the sha256 of
+`<log>.print.c` and of the WP report `<L>.wp.json` (`-` if it was not
+written; the report is `-` for a call without `-wp`): the `cc-out:` line
+after a record binds the print and the report to it. C-V13, C-V14 and
+C-V15 read a print, or skip it as a file of the overlay, only when its
+bytes have that digest (`compiler-level-trust.md` §3.3, *The outputs of a
+run, verified*); C-V13 part 6 and the gate read a report only when it is
+the last record's, so bound (`wp-allocation-freshness.md` §3.4). Before
+anything else, run removes the print, `<log>.ins.c` and `<L>.wp.json` left
+by an earlier run, the report also when the call does not run WP. The print is `<log>.print.c` beside the recipe log, the
 one name every spec uses (`gate-phi-object-bindings.md`, its `evidence`
 column). It comes from the banked run itself, not from a second run. For
 R, the parsing options are passed again: `-machdep` and `-enums` matter to
@@ -938,7 +943,7 @@ Each reader of the overlay, and what it does with an insertion.
 | `tcb-check.py`, `phi-canary.py` | Read insertion files as they read patched units: a `// tcb:` or `// model:` comment inside the block, on its own line, as today's multi-clause annotations do |
 | Gate Φ | The fidelity auditor reads the function in `<log>.print.c`, the print of the run on R, where the annotation sits on the expanded code |
 | C-V14 (`compiler-level-trust.md` §3.3) | Reads an inserted statement contract before an `asm` statement, its citation and the statement from `<log>.ins.c` (below), as `compiler-level-trust.md` and `step3-decisions.md` say. The annotation there is the block's, verbatim, `// tcb:` comment included, and the textual comparison with the `tcb.tsv` statement uses it. The block's anchor holds the **whole** `asm` statement: it starts with `asm`, `__asm` or `__asm__` and ends with the `;` that ends the statement at parenthesis depth 0, so that the statement C-V14 reads in `<log>.ins.c` after the contract is the whole one, template, operands and clobbers. The applier refuses an anchor that starts with one of these words and does not end so |
-| C-V13 (`wp-allocation-freshness.md` §3.4) | An instance written as an insertion is two blocks: first the ghosts and the `check`s, before the call statement; then the `admit`, after it, with `at=after`. The statements around the call are read in R, from `<log>.ins.c`, which `cc-insert.sh run` writes beside the log: for each function that a block names, its text in R by the rule of I4, line markers removed, preceded by `// function <name>`. Each inserted annotation is there verbatim, its `// tcb:` and `// model:` comments included. Its goals are read from the WP report `<L>.wp.json` of the log, by the shared rule (`wp-allocation-freshness.md`, home `overlay-ledgers.md`) |
+| C-V13 (`wp-allocation-freshness.md` §3.4) | An insertion block holds one annotation (I1) and two blocks never share an offset (I6), so the window is not inserted whole: the ghost and the `check` are written in the source overlay (or a patch), before the statement that holds the call, and one `admit` is inserted after the call, with `at=after`, its anchor the whole call statement; an inserted instance covers one caller pointer (the maintainer's choice). C-V13 reads the window in the print of the run, `<log>.print.c`, verified by its digest; the inserted `admit`'s citation is read in `<log>.ins.c`, which `cc-insert.sh run` writes beside the log: for each function that a block names, its text in R by the rule of I4, line markers removed, preceded by `// function <name>`, each inserted annotation verbatim, its `// tcb:` and `// model:` comments included. Its goals are read from the WP report `<L>.wp.json` of the log's last record, bound by `wp-json-sha256`, by the shared rule (`wp-allocation-freshness.md`, home `overlay-ledgers.md`) |
 | Gate Φ's object bindings, M1 (`gate-phi-object-bindings.md` §3.4) | An insertion cannot hold M1's annotation: it is a function contract, outside the body (I4). It is written by a patch on the function, even when the object's declaration comes from a macro |
 | Probes (`step3-decisions.md` §3.5) | May use insertion files under `probes/`, through `cc-insert.sh build` (§3.2, *What is not a banked run*), which writes no record; the gate does not read them |
 
@@ -1449,3 +1454,13 @@ per function) and C-V16; `compiler-level-trust.md` §3.1, §3.2;
   gate fails an `i-overlay:` line without `reads=` in a record with
   `fc-patches=`, and its INFO line marks a `frama-c` under the project
   root. Logs banked before review 4 are run again into a new log.
+- **Wp-allocation-freshness review 1 (2026-12-27).** The `cc-out:` line
+  also holds `wp-json-sha256=`, the digest of the WP report of the call
+  (`-` without `-wp`), and run removes `<L>.wp.json` before every run,
+  with or without `-wp`; the gate fails a report of a banked row that is
+  not the last record's so bound. The C-V13 row of §3.5 states the
+  inserted form the maintainer chose (the ghost and the `check` in the
+  source, one `admit` inserted `at=after` the call) and that C-V13 reads
+  the window in the print. Logs banked before this change have no
+  `wp-json-sha256=`: their reports fail the gate until the unit is run
+  again into a new log.

@@ -282,6 +282,9 @@ the full log.
 - `references/c23-frontend-trail.md` — read when a Linux-kernel (or any C23) TU won't even parse or
   type-check: the three frontend gaps (`auto`, `__typeof_unqual__`, `__int128`), what to do, and their
   resolution.
+- `references/wp-allocation-notes.md` — read when a proof needs a callee's result to be a new block:
+  what WP 34.0 does with `\fresh`, `allocates`, `frees` and `T_alloc` at a call, the cell counting of
+  `Typed`, the `assigns` exemption, the default `allocates \nothing`, and the interim rule C-V13.
 - `references/reproducers/` — minimal C reproducers for the probes in §4 and §6 and the trail files:
   `castmin.c`, `c2_roundtrip.c`, `c2_literal.c`, `canary.c`, `c2_cellconfirm.c`, `frame_char.c`,
   `frame_castcall.c`, `membytes_sizeof_crash.c`.

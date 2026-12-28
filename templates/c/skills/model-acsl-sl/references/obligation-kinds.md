@@ -116,6 +116,148 @@ is `CONFORMS`, or `TOOL-LIMIT` and named in its `tcb` cell (rule C-V11 of
   documentation), and leave the row waiting until a person accepts it. The
   loop never writes the row itself.
 
+## A fresh allocation
+
+(`design/wp-allocation-freshness.md`; rule C-V13 of `overlay-ledgers.md`,
+*Fresh allocations*.) A function that allocates a block and fills it needs
+the block to be disjoint from what its caller holds. WP 34.0 translates no
+`\fresh`, `\allocable`, `\freeable` or `\dangling`, and an `allocates` or
+`frees` clause on a callee makes every call "assigns everything". So the
+trust is one row per allocator and a checked instance at each call site.
+
+**The kind `allocator` is reserved.** Until SDK test 18 (the reproducer of
+§3.1 of that specification) is in the SDK, C-V12 accepts no row of kind
+`allocator`, whatever a person decides. Until then the functions that need
+it stay `OPEN`; the loop writes the proposal (`design/step3-decisions.md`)
+and leaves it waiting. What follows is the form the row and its uses take
+once the kind is open.
+
+- **The row.** Kind `allocator`, id `AL<k>`, reducibility `HARD`, accepted
+  by a current `H10.<n>`, for a function **outside the scope** (not an
+  outline key; C-V13 part 1). Its `statement` is exactly, with `<size>`
+  over the parameters (ACSL integers over the values C computed):
+
+  ```
+  <function>(<p1>, <p2>) returns either a null pointer or a pointer to a
+  new block of at least <size> bytes, which is another block than every
+  block that is live when the call is made. [The block is zeroed.] The
+  call returns: it terminates and does not exit the program. At each use,
+  the caller shows WP that one named pointer is valid just before the
+  call; WP 34.0 cannot tell a released heap block from a live one, so the
+  caller also assumes that this pointer does not point into a block
+  released before the call.
+  ```
+
+  The bracketed sentence only for a zeroing allocator. An allocator with a
+  second result for a zero size writes, right after `bytes`: `, or, when
+  <size> is 0, a non-null pointer that must not be dereferenced`. The
+  parameters are names, those of the prototype, in its order. Nothing
+  about failure being impossible, alignment, or the content of a block
+  that is not zeroed. One function per row.
+- **The allocator's contract**, on its prototype, holds only these clauses,
+  each with its own `// tcb: AL<k>` comment above it and no other citation
+  (Frama-C wants `terminates` before `assigns` and `ensures`):
+
+  ```c
+  /*@ // tcb: AL1
+      terminates \true;
+      // tcb: AL1
+      assigns \result \from n;
+      // tcb: AL1
+      exits \false;
+      // tcb: AL1
+      ensures \result == \null || \valid(\result + (0 .. n - 1)); */
+  struct tab *alloc_tab(size_t n);
+  ```
+
+  `assigns \result \from <all the parameters>;` (or `assigns \nothing;`),
+  `exits \false;` and `terminates \true;` are required, written in the
+  order `terminates`, `assigns`, `exits`, `ensures`. The validity `ensures`
+  is in the declared return type, its count `<cells>` exactly: the row's
+  size is written `<cells> * sizeof(<pointed type>)` (either order, or
+  `sizeof(<pointed type>)` for one cell), the product at the top of the
+  expression, and `n * sizeof(struct tab)` bytes is `0 .. n - 1`; the size
+  and the bounds are read with the precedence of C (`n + 1 *
+  sizeof(struct tab)` is a sum and counts no cells; write `(n + 1) *
+  sizeof(struct tab)`), and a size or bound outside `?:`, `<<` `>>`, `+`
+  `-`, `*` `/` `%`, parentheses, `sizeof(T)`, names and integers fails; for a `void *` result, either none or the
+  `char` view `\result == \null || \valid((char *)\result + (0 .. <size> -
+  1))`, with the row's `<size>`. For a zeroing allocator the content:
+  `\forall integer i; 0 <= i < <size> ==> ((char *)\result)[i] == 0` (or
+  in the typed view, `\result[i] == 0` over the same `<cells>`), optionally after `\result == \null
+  ||`. No `requires`, no behaviour, **no `allocates` and no `frees`**
+  (either turns every call into "assigns everything"), and no freshness
+  clause. Under `Typed` the `char` view does not translate and the call
+  falls back to "assigns everything": the callers of a `void *` allocator
+  with it are banked under `bytes`.
+- **Never a freshness `ensures` on a contract that WP does not prove.**
+  The quantified clause `\forall char *q; \old(\valid_read(q)) ==>
+  \separated(\result, q)`, and any `ensures` that holds `\result` with
+  `\separated`, `\fresh`, `\allocable`, `\freeable`, `\dangling`, a
+  `\base_addr`, or a `\valid` under `\old`, `\at` or a label, on any
+  contract but an outline key's (on its definition, or on a declaration of
+  the key in the print that defines it; with no verified print of the run,
+  any contract of the source), is refused (C-V13
+  part 3, read in the print of the run: a macro, a `__typeof__` or
+  `__asm__` declaration and a static definition included): beside a `\valid` of `\result` the pair is expected to be
+  contradictory, and a contradictory stub proves its callers.
+- **The instance** at a call site, for each caller pointer `obj` the proof
+  needs to keep apart from the new block, in this window and nothing
+  between (no statement, no other annotation, no label, no directive):
+
+  ```c
+  /*@ ghost const struct hdr *o_AL1_1 = h; */
+  /*@ ghost size_t *o_AL1_2 = count; */
+  /*@ check live_AL1_1: \valid_read(o_AL1_1); */
+  /*@ check live_AL1_2: \valid_read(o_AL1_2); */
+  struct tab *t = alloc_tab(n);
+  /*@ // tcb: AL1
+      admit fresh_AL1_1: t != \null ==> \base_addr(t) != \base_addr(o_AL1_1); */
+  /*@ // tcb: AL1
+      admit fresh_AL1_2: t != \null ==> \base_addr(t) != \base_addr(o_AL1_2); */
+  ```
+
+  One code annotation per comment: Frama-C refuses two (`Only one code
+  annotation is allowed per comment`, measured on 32.1), so the checks and
+  the admits are one comment each, and C-V13 refuses several in one. The
+  ghost copies `obj` before the call, so the check and the
+  admit speak of one value whatever the call writes. `obj` is a pointer to
+  an object (not `void *`), without a call, an assignment or a comma, and
+  not `&x` of a local whose address the C does not take. The call is the
+  whole right-hand side (`L = f(args);`, `T *L = f(args);`, or with a cast
+  `L = (T *)f(args);`), never inside a larger expression or through a
+  macro. `L` is `x` or `x->m`, `x` declared in the function as a local or
+  a formal, whose address the function does not take (a `&x` after a cast
+  counts). The admit is exactly `L != \null ==> \base_addr(L) !=
+  \base_addr(o_AL<k>_<i>)`: no extent, no cast, so it reads the same under
+  `Typed` and `bytes`. Labels are unique in the function. The check is
+  proved in the banked run: its record (property
+  `<function>_check_<label>`) in the WP report of the log's last record,
+  bound by the `wp-json-sha256` of its `cc-out:` line, is `passed` (C-V13
+  part 6). No other annotation of the function names `live_AL` or
+  `fresh_AL`; an admit nested in a ghost annotation is never an instance,
+  and any other admit that holds `\base_addr` or `\separated` is refused. The `notes` cell of the verdict row says
+  `fresh: AL<k> x<n>`.
+- **An inserted instance.** When the pristine C has no such window (the
+  call in a macro), the admit is an insertion block with `at=after` whose
+  anchor is the whole call statement of the expansion; C-V13 reads the
+  window in the print of the run, the inserted admit's citation in
+  `<log>.ins.c`. An insertion block holds one annotation and two
+  blocks never share an offset, so the ghost and the check stay in the
+  source (before the macro's statement), and an inserted instance covers
+  one caller pointer.
+- **The residual assumption.** The check excludes null, a local out of its
+  scope and any pointer WP cannot show valid; it does not exclude a heap
+  block released before the call (WP 34.0 keeps it valid). The row's
+  statement says so and the person accepts it with the row.
+- **What an instance does not give.** The `assigns` goal of the allocating
+  function for its writes into the new block (WP exempts only locations
+  not valid in the pre-state, and with one allocation table the new block
+  is valid there): it is expected to stay open, its exit `TOOL-LIMIT`
+  through the ceiling gate, so such a function does not reach `VERIFIED`
+  unless SDK test 15 finds a clause that closes it. Nor the validity of a
+  `void *` allocator's block under `Typed`.
+
 ## Worked fragments
 
 The names are those of an imaginary toy TOE. Each fragment shows the shape
