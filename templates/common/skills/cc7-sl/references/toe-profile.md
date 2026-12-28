@@ -50,9 +50,10 @@ Paths are relative to the project root, except `scope_dir`, which is relative to
 | `model_language` | string, optional | phase 0: `model_language` of `config/auto-wp.json` | `lean` or `rocq`; absent means `lean` (a profile written before `--model-language`) |
 | `model_tool_identity` | string or `null`, optional | for a Rocq model, before the first work unit on plane `MODEL`: the line of `bin/cc-model-check.sh --identity`, also stored in `repro/model-identity.txt` | `null` (or absent) for a Lean model; for a Rocq model, not `null` once a work unit has plane `MODEL` (rule C-C10, second half) |
 | `depth_format` | integer or `"legacy"`, optional | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`depth-format:`, the word before the parenthesis) | the depth format of the campaign (`cleanroom-sl/references/barrier.md`, *The depth format*): the integer of `config/skills/cleanroom-sl/references/depth-format` in the skill pin, or `legacy` when the pin has none. Absent means `legacy` (a profile written before the key). In a shallow clone or a copy without `.git` it is the value the format is read from |
+| `dialect_flags` | list of strings, optional | computed: pasted from `bin/cc-lint.sh --state PREFIX` (`dialect-flags:`, the words after the colon; `none` is `[]`) | the distinct flags of the build that change the meaning of the C, of the classes `machine`, `defines`, `defines-unmapped`, `machine-unmapped` and `language` of `PREFIX-acsl/dialect.tsv` (`design/build-dialect.md` §3.12); the ST author reads it, not `dialect.tsv`. Absent or `[]` while the overlay has no `dialect-db.json` |
 | `oracles` | object of five lists | the coordinator, as oracles become known | planes `model` (`lean` in a campaign started before 2026-12-15, whose records keep the former names), `wp`, `gates`, `tests`, `witnesses`; each entry `{"id": …, "cmd": …}`, the `id` unique in its plane, the `cmd` re-running it from the project root. `wp` holds the proof recipes of step 3: it is not empty once `verdicts.tsv` has a `VERIFIED` row |
 
-**Computed keys are pasted, never typed.** `cleanroom`, `corpus_missing` and `depth_format` come from
+**Computed keys are pasted, never typed.** `cleanroom`, `corpus_missing`, `depth_format` and `dialect_flags` come from
 `bin/cc-lint.sh --state PREFIX`; `baseline` from `bin/cc-baseline-verify.sh --pin`; `push_guard`
 from `bin/cc-pre-push.sh --check`; `tool_identity` from `bin/framac-identity.sh`; `model_tool_identity`
 from `bin/cc-model-check.sh --identity`.
@@ -82,6 +83,7 @@ With a depth format (`depth_format` 1) `oracles.model` also holds
 PREFIX"}`.
 | `cleanroom` | it is not the word `bin/cc-lint.sh --state PREFIX` computes, in either direction: `NOT-ATTESTED` kept after a promotion that attests the model is a failure too |
 | `corpus_missing` | it is not the list `--state` computes (checked when the project has `cc-specs/MANIFEST.tsv`) |
+| `dialect_flags` | it is not a list of strings; or, while the overlay has `dialect-db.json`, it is not the list `--state` prints (`dialect-flags:`), or `oracles.gates` does not hold `{"id": "dialect-probe", "cmd": "bin/framac-dialect.sh --probe --check PREFIX"}` (the evaluator re-runs the probe where the build exists; `--check` exits 1 when the result differs from the committed `dialect-probe.tsv`); or it is set while the overlay has no `dialect-db.json` |
 | `depth_format` | it is neither a positive integer nor `"legacy"`; or, whenever the skill pin can be read (the project root is the top of a git work tree that is not shallow), it is not the format the pin gives (absent counts as `legacy`). So a campaign cannot become legacy by losing its history, and a wrong value is found on any full clone |
 
 `bin/cc-lint.sh --state PREFIX` prints these as `profile: INCONSISTENT …` lines (`profile:

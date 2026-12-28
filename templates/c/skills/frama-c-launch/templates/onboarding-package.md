@@ -22,6 +22,13 @@ GUIDANCE:         <verification target the downstream loop pursues, e.g. RTE-rob
   - force-includes: `<-include …>`              (if a stripped type chain needs them)
   - per-unit scoping: `-wp-fct <fn>`  where the queue records them (never `-wp-model +cast`)
 - `PREFIX-acsl/pp-args.tsv` (`--driver cc`): the row of each unit, as the prober wrote it
+- Dialect (`bin/framac-dialect.sh`, `design/build-dialect.md`):
+  - recorded database: <absolute path> sha256 <hex>   (the line `dialect-db: …` the script prints)
+  - base machdep: <name> native | proxy               (`PREFIX-acsl/machdep/base.yaml`)
+  - probe: <N/M units pass; each `probe fails` / `probe error` line>
+  - the scope sentence of each `unknown`, `machine-unmapped` and `defines-unmapped` flag, as the script prints it
+  - carved-out units: <none | unit: reason>
+  - proxy only: `make_machdep.py` offered to the person who pinned it: <accepted, machdep path | declined>
 - Parse-oracle result: <N/M sample units parse clean; "ignoring"/`unbound` warnings: none | …>
 
 ## 2. Toolchain  (prober — Gate B_launch: toolchain oracle)

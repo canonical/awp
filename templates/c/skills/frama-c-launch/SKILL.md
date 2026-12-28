@@ -88,6 +88,32 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        some byte-range `\valid` that `Typed` severs, but NOT the nonlinear core — and `bytes` is itself
        *less* complete than `Typed` on a few byte-range `\valid`-at-call-site preconditions, so it is a
        **different slice, not a superset**. Scope it honestly.
+     - **The dialect of the build (`design/build-dialect.md`).** The flags of the build also change
+       what the C means: the machine model (`-funsigned-char`, `-fshort-enums`, `-fshort-wchar`,
+       `-m32`) or a behaviour ISO leaves undefined (`-fwrapv`). Run
+       `bin/framac-dialect.sh --db <compile_commands.json> --base <machdep>[ --proxy] PREFIX` in the
+       same step as `pp-args.tsv` (it copies the database to `PREFIX-acsl/dialect-db.json`, writes the
+       record `PREFIX-acsl/dialect.tsv`, the generated machdeps `PREFIX-acsl/machdep/<digest>.yaml`
+       and the `-machdep`, `-enums` and `-std` of each row of `pp-args.tsv`), then, where the build
+       exists, `bin/framac-dialect.sh --probe PREFIX`, which asks each unit's own compiler for the
+       sizes, alignments, byte order, signedness of `char`, size of an enumeration and default
+       standard and compares them with the machdep (`PREFIX-acsl/dialect-probe.tsv`). The table of
+       flags is `references/dialect-flags.tsv`, its reasons `references/dialect-flags.md`. Record in
+       the onboarding package the *Dialect* item: the `dialect-db:` line (path and sha256 of the
+       original database), the base and whether it is a proxy, the probe result, each scope
+       sentence the script prints, and the carved-out units. A flag of class `unknown` blocks its
+       unit under `--driver cc` (rule C-V16) until the table has a row for it (a change to auto-wp)
+       or the unit is carved out; under `/rmf`, `/fips` and `/ebios` it is a WARN whose scope sentence
+       goes into the package. **A pinned proxy** (`--machdep=gcc_x86_32` for 32-bit ARM, …): the
+       probe compares it with the real compiler, and the person who pins it is offered Frama-C's
+       `share/machdeps/make_machdep/make_machdep.py` run with the target's compiler, which writes an
+       exact machdep; the person decides, and the package records the decision.
+     - **`verify.sh` stays in ISO mode** (`-warn-signed-overflow`, the default) for every function in
+       version 1. A function whose proof needs the build's wrapping stays `OPEN`, with its overflow
+       guards listed by `bin/framac-dialect.sh --wraps`; wrap mode waits for a person's acceptance
+       (`design/build-dialect.md` Q1). When it is allowed, a wrap run is its own log
+       `<L>.wrap.<f>.log` with `-wp-fct=<f>`, `-no-warn-signed-overflow` and `-rte-signed-div-guard`
+       (patch 0018), never `-no-warn-left-shift-negative`.
   2. **Toolchain confirmation** — `frama-c -wp-list-provers` output + the `framac-coq8` switch present
      (Coq needed for the recurring bitmask/induction residue).
      - **In a workshop with the `frama-c-sdk` SDK (`FRAMA_C_SDK_SWITCH` is set): the SDK IS the
@@ -278,7 +304,9 @@ covers the real attack surface, and whose baseline round-trips — none certifie
   ≠ BLOCKED). Then: the queue **parses** under the derived flags (no dropped-annotation warnings);
   `-wp-list-provers` + `framac-coq8` confirmed; `setup.sh` **applies and reverses** cleanly; strip-ACSL
   round-trips **per repo and per submodule**; the **smoke proof** reaches all-`Valid`;
-  `compile_commands.json` entries map to real TUs.
+  `compile_commands.json` entries map to real TUs; `bin/framac-dialect.sh --probe PREFIX` passes for
+  every unit of the scope (a `probe fails` or `probe error` line fails the gate for that unit, which is
+  then fixed or carved out).
 - **Gate C_launch — coverage / no-blend / coherent-and-wrong.** The flag-set **matches the shipped
   profile** (the monitor's trigger test fires if the feature set diverges); the scope map **covers
   the documented attack surface** (completeness critic; no silent unit drop); the baseline pin is the
