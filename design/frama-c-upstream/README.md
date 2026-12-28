@@ -24,6 +24,7 @@ and into the `frama-c-sdk`.
 | [0015](0015.md) | Frontend: GCC `__atomic_*_n` builtins, `__builtin_clz*` in constant expressions, and `__alignof` | frontend (valid GNU C rejected) |
 | [0016](0016.md) | Frontend and libc: GCC's type-generic `__builtin_{add,sub,mul}_overflow` get a wrong flag for mixed types with the libc, no semantics without it | **soundness** |
 | [0017](0017.md) | Kernel: a generated contract for an empty-template `asm` that WP refuses; no way to treat a tied empty template as a copy | crash (robustness), and precision |
+| [0018](0018.md) | RTE: `-no-warn-signed-overflow` also drops the guard of `INT_MIN / -1`, which no compiler flag defines | **soundness** (of a use) |
 | [0019](0019.md) | Kernel: a builtin with no body gets generated clauses and no `missing-spec` warning | diagnostics (a hidden assumption) |
 | [cabs2cil-c23-auto](cabs2cil-c23-auto.md) | Frontend: C23 `auto`, `return` of a void expression, `offsetof` with a runtime index | frontend (C23 and GNU C rejected) |
 | [wp-cbits-bound-lemmas](wp-cbits-bound-lemmas.md) | WP: the `cbits` theory gives SMT solvers no bound for bitwise and, or, not, and no link between `<<` and `*` | prover incompleteness |

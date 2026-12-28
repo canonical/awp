@@ -1,0 +1,127 @@
+From: auto-wp (design/build-dialect.md)
+Subject: [PATCH] rte: -rte-signed-div-guard keeps the guard of INT_MIN / -1
+ under -no-warn-signed-overflow
+
+Frama-C 34.0 (Selenium) -- written for 34.0 on 2026-12-28. It has no 32.1
+record. It touches plugins/rte/src/options.ml, options.mli and visit.ml,
+which no other patch of the set touches. Specification:
+design/build-dialect.md of auto-wp (§3.6, §3.7, Q4); draft for upstream:
+design/frama-c-upstream/0018.md.
+
+PROBLEM
+-------
+RTE generates the guard of a signed division or modulo that overflows
+(INT_MIN / -1, INT_MIN % -1) only when signed overflow is annotated
+(visit.ml, vexpr, `if self#do_signed_overflow () && Cil.isSigned kind`).
+A run with -no-warn-signed-overflow, which mirrors a build with -fwrapv,
+therefore drops it. No compiler flag defines that division: -fwrapv is
+documented for addition, subtraction and multiplication, and on x86 the
+instruction traps with or without it. A function proved so can trap.
+Measured on Frama-C 32.1, whose condition is the same: under
+`requires b != 0`, `a / b` and `a % b` have an unproved signed_overflow
+goal by default and with -rte-no-div, and none under
+-no-warn-signed-overflow.
+
+THE PATCH
+---------
+A new RTE option, -rte-signed-div-guard (Options.SignedDivGuard, a False
+parameter: off by default). The condition becomes
+
+    (self#do_signed_overflow ()
+     || self#do_div_mod () && Options.SignedDivGuard.get ())
+    && Cil.isSigned kind
+
+Without the option nothing changes, so no stock behaviour and no stock
+oracle changes. With it, the guard is generated whenever division is
+annotated (-rte-div, the default), whatever -warn-signed-overflow says;
+under -rte-no-div it is generated only when signed overflow is annotated,
+as before. The alarm is the same (Alarms.Overflow (Signed, ..., Upper_bound)
+on the division), so WP names the goal as before. A Frama-C without the
+patch rejects the option as unknown, so a run that asks for it never
+silently runs without it.
+
+WHY THIS IS SOUND
+-----------------
+The option only adds an assertion that the stock default (signed overflow
+annotated) already generates; it removes nothing. When the division checks
+are computed first and the signed overflow checks later on the same
+function, the guard is generated twice, and Alarms.register keeps one
+annotation for an alarm already registered at the statement.
+
+VERIFICATION
+------------
+Built on a copy of the local 34.0 build with the patch set 0001-0017,
+0019 and this patch (OCaml 4.14 with local shims for the build only; none
+is in this patch): `dune build -j 1 @install`, 46 s, at most 0.32 GB.
+Why3 1.8.2, Alt-Ergo 2.6.3, Z3 4.13.3, -wp-timeout 10, -machdep
+gcc_x86_64. The cases of sdks/frama-c-sdk/tests/cases/dialect/ of auto-wp
+(the dialect-* checks of tests/run.sh, run outside the SDK container):
+  - div.c, -wp -wp-rte -no-warn-signed-overflow: no signed_overflow goal
+    (stock); with -rte-signed-div-guard: the four guards of dv, md, dv_ok
+    and md_ok, those of dv and md unproved, those under
+    `requires a > INT_MIN || b != -1` proved;
+  - ISO mode (default), with and without -rte-no-div, with and without
+    the option: the four guards; the goal list of WP with and without the
+    option is the same (20 goals);
+  - wrap mode with -rte-no-div, with and without the option: no guard;
+  - -rte -no-warn-signed-overflow -rte-signed-div-guard -then
+    -warn-signed-overflow -rte on dv: one signed_overflow annotation;
+  - the same checks on the build without this patch: every run that
+    passes the option stops with "option `-rte-signed-div-guard' is
+    unknown".
+Frama-C's own test suite was not run; the SDK (OCaml 5.4.1) was not built
+with this patch.
+---
+diff --git a/plugins/rte/src/options.ml b/plugins/rte/src/options.ml
+index 18f4096..c8c0e1d 100644
+--- a/plugins/rte/src/options.ml
++++ b/plugins/rte/src/options.ml
+@@ -31,6 +31,17 @@ module DoDivMod =
+       let help = "when on (default), annotate for modulo and division by zero"
+     end)
+ 
++(* annotates the signed overflow of a division (INT_MIN / -1, undefined
++   behavior) even when the kernel option -warn-signed-overflow is off *)
++module SignedDivGuard =
++  False
++    (struct
++      let option_name = "-rte-signed-div-guard"
++      let help = "when on (off by default), annotate the signed overflow of \
++                  division and modulo (INT_MIN / -1) whenever division is \
++                  annotated, even under -no-warn-signed-overflow"
++    end)
++
+ (* annotates left and right shifts (undefined behavior) *)
+ module DoShift =
+   True
+diff --git a/plugins/rte/src/options.mli b/plugins/rte/src/options.mli
+index 363dbbf..7daad34 100644
+--- a/plugins/rte/src/options.mli
++++ b/plugins/rte/src/options.mli
+@@ -12,6 +12,7 @@ module Enabled: Parameter_sig.Bool
+ 
+ module DoShift : Parameter_sig.Bool
+ module DoDivMod : Parameter_sig.Bool
++module SignedDivGuard : Parameter_sig.Bool
+ module DoFloatToInt : Parameter_sig.Bool
+ module DoInitialized : Parameter_sig.Kernel_function_set
+ module DoMemAccess : Parameter_sig.Bool
+diff --git a/plugins/rte/src/visit.ml b/plugins/rte/src/visit.ml
+index 48b7e66..75077a8 100644
+--- a/plugins/rte/src/visit.ml
++++ b/plugins/rte/src/visit.ml
+@@ -230,8 +230,12 @@ class annot_visitor kf flags on_alarm = object (self)
+              (* add assertion "divisor not zero" *)
+              if self#do_div_mod () then
+                self#generate_assertion Rte.divmod_assertion rexp;
+-             if self#do_signed_overflow () && Cil.isSigned kind then
+-               (* treat the special case of signed division/modulo overflow *)
++             if (self#do_signed_overflow ()
++                 || self#do_div_mod () && Options.SignedDivGuard.get ())
++             && Cil.isSigned kind then
++               (* treat the special case of signed division/modulo overflow;
++                  -rte-signed-div-guard keeps it when signed overflow is not
++                  annotated: no flag of a compiler defines INT_MIN / -1 *)
+                let exp = { exp with enode = BinOp (Div, lexp, rexp, ty) } in
+                self#generate_assertion Rte.signed_div_assertion (exp, lexp, rexp)
+            | TFloat fkind when self#do_finite_float () ->
