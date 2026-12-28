@@ -339,10 +339,11 @@ review 2:
   default behaviour), which the rule does not emulate (maintainer
   decision, review 5). The line names the option and the exit: a run
   without the selection, or one that names the function, never a
-  configuration row. The later, authoritative reading is the goals present
-  in the run's bound WP report (the `wp-json-sha256` of the run record,
-  once that change is merged): a clause with no goal in the report
-  restricts.
+  configuration row. The authoritative reading is the goals present in
+  the run's bound WP report: that report is now bound (`wp-json-sha256=`
+  on the `cc-out:` line, `design/wp-allocation-freshness.md`, which C-V13
+  reads), and the reading of its goals by C-V19, where a clause with no
+  goal in the report restricts, is a follow-up.
 - **`no_wp`** (reviews 4 and 5): WP generates no goal for a property one
   of whose labels is `no_wp` (a callee's `requires` included: no call
   site gets its precondition goal), nor for a function or a behaviour

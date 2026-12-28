@@ -991,10 +991,12 @@ Every value of a runtime object is evaluated until a person says otherwise
   every function of the print is read as left out. A value the rule
   cannot read selects nothing too. The line says `the run selects goals
   with <options>, …: the exit is a run without that selection, or one
-  that names the function (…), never a configuration row`. The later,
+  that names the function (…), never a configuration row`. The
   authoritative reading is the goals present in the run's bound WP
-  report (the `wp-json-sha256` of the run record, once that change is
-  merged): a clause with no goal in the report restricts. Every clause of a
+  report: the report is now bound (`wp-json-sha256=` on the `cc-out:`
+  line, *The WP report of a row*, which C-V13 reads), and the reading of
+  its goals by C-V19, where a clause with no goal in the report
+  restricts, is a follow-up. Every clause of a
   contract that is not on the definition of an outline key restricts, and
   **names every runtime object of its function**: those its definition
   names in the print and in the files read (with the macros), and the

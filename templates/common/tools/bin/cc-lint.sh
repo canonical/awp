@@ -10268,9 +10268,9 @@ class ConfSel:
             return "the exit is to remove the no_wp, never a configuration row"
         if self.bad:
             return ("the exit is a run without that selection (the reading of the goals of the run's bound WP "
-                    "report, once that change is merged), never a configuration row")
+                    "report by C-V19 is a follow-up), never a configuration row")
         return ("the exit is to name the function in -wp-fct (and not in -wp-skip-fct), or a run without that "
-                "selection (the reading of the goals of the run's bound WP report, once that change is merged), "
+                "selection (the reading of the goals of the run's bound WP report by C-V19 is a follow-up), "
                 "never a configuration row")
 
 
