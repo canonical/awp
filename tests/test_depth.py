@@ -5078,6 +5078,203 @@ esac
         self.assertLess(r.stdout.index("WARN C-B9 A1"), r.stdout.index("Approve "))
 
 
+class TestBaselineState(DepthBase):
+    """The `baseline:` line of bin/cc-lint.sh --state and the profile that
+    follows it (baseline-hold; the dqlite bench ran 74 snapshots in a row
+    with baseline=FAIL and "hold": []). On a copy of the skeleton with
+    bin/cc-lint.sh and bin/cc-baseline-verify.sh side by side, as in a
+    generated C project."""
+
+    P = "toy-analysis"
+    GOOD = ("--- a/main.c\n+++ b/main.c\n@@ -13,2 +13,3 @@\n \n+/*@ requires len <= 64; */\n"
+            " int toy_parse(const uint8_t *buf, size_t len, uint32_t want) {\n")
+    STALE = ("--- a/main.c\n+++ b/main.c\n@@ -13,1 +13,2 @@\n-int toy_parse_gone(void) {\n"
+             "+/*@ requires len <= 64; */\n+int toy_parse_gone(void) {\n")
+
+    def root(self, name="sk"):
+        root = self.tmp / name
+        shutil.copytree(SKELETON, root)
+        (root / "bin").mkdir()
+        shutil.copy2(CC_LINT, root / "bin/cc-lint.sh")
+        shutil.copy2(TEMPLATES / "c/tools/bin/cc-baseline-verify.sh", root / "bin/cc-baseline-verify.sh")
+        (root / "toy-analysis-acsl/patches").mkdir()
+        (root / "toy-analysis-acsl/patches/0001.patch").write_text(self.GOOD)
+        return root
+
+    def run_lint(self, root, *args):
+        return self.run_script(root / "bin/cc-lint.sh", *args, cwd=root, env={"CC_EAL7_REFS": str(CC_REFS)})
+
+    def state(self, root):
+        """(the baseline: line, the profile: lines) of --state."""
+        r = self.run_lint(root, "--state", self.P)
+        m = re.search(r"(?m)^baseline: (.*)$", r.stdout)
+        self.assertIsNotNone(m, r.stdout + r.stderr)
+        return m.group(1), re.findall(r"(?m)^profile: (.*)$", r.stdout)
+
+    def fails(self, root, rule, *args):
+        """The FAIL lines of `rule` the baseline gives."""
+        r = self.run_lint(root, *args)
+        return [l for l in r.stdout.splitlines()
+                if l.startswith((f"FAIL {rule} toe.json hold lacks PREFLIGHT-HOLD baseline ",
+                                 f"FAIL {rule} the overlay is not faithful to the pristine tree: "))]
+
+    def toe(self, root, **kw):
+        p = root / f"{self.P}-cc7/toe.json"
+        toe = json.loads(p.read_text())
+        toe.update(kw)
+        p.write_text(json.dumps(toe, indent=2) + "\n")
+
+    HOLD = [{"state": "PREFLIGHT-HOLD", "reason": "baseline", "needs": "the pristine tree restored",
+             "since": "2026-12-28"}]
+
+    def test_pass(self):
+        root = self.root()
+        self.assertEqual(self.state(root), ("PASS (no rebuild)", ["consistent"]))
+        self.assertEqual(self.fails(root, "C-V8", "--overlay", f"{self.P}-acsl"), [])
+        self.assertEqual(self.fails(root, "C-C0", f"{self.P}-cc7"), [])
+
+    def test_tree(self):
+        """A tree that is not the baseline is the hold: the profile is
+        inconsistent (C-C0, C-V8) until toe.json lists it."""
+        root = self.root()
+        with open(root / "toy/README", "a") as f:
+            f.write("!")
+        line, prof = self.state(root)
+        self.assertEqual(line, "FAIL tree toy/README: differs from the baseline")
+        self.assertEqual(prof, ["INCONSISTENT toe.json hold lacks PREFLIGHT-HOLD baseline while the tree is not "
+                                "the baseline (toy/README: differs from the baseline)"])
+        self.assertEqual(len(self.fails(root, "C-V8", "--overlay", f"{self.P}-acsl")), 1)
+        self.assertEqual(len(self.fails(root, "C-C0", f"{self.P}-cc7")), 1)
+        # Another hold does not stand for it.
+        self.toe(root, hold=[dict(self.HOLD[0], reason="corpus:CEM2022")])
+        self.assertEqual(self.state(root)[1][0][:13], "INCONSISTENT ")
+        self.toe(root, hold=self.HOLD)
+        self.assertEqual(self.state(root), (line, ["consistent"]))
+        self.assertEqual(self.fails(root, "C-V8", "--overlay", f"{self.P}-acsl"), [])
+        self.assertEqual(self.fails(root, "C-C0", f"{self.P}-cc7"), [])
+
+    def test_overlay(self):
+        """An overlay that is not faithful is no hold: inconsistent with or
+        without one, until the patch is repaired."""
+        for name, patch, want in (
+                ("stale", self.STALE, "FAIL overlay toy-analysis-acsl/patches/0001.patch does not apply to the "
+                                      "pristine files: "),
+                ("changes-c", self.GOOD.replace("+/*@ requires len <= 64; */\n",
+                                                "+/*@ requires len <= 64; */ int sneaky;\n"),
+                 "FAIL overlay toy-analysis-acsl/patches/0001.patch: main.c with its ACSL removed differs from "
+                 "the pristine file ")):
+            with self.subTest(name):
+                root = self.root(name)
+                (root / "toy-analysis-acsl/patches/0001.patch").write_text(patch)
+                line, prof = self.state(root)
+                self.assertTrue(line.startswith(want), line)
+                self.assertEqual(prof, [f"INCONSISTENT the overlay is not faithful to the pristine tree: "
+                                        f"{line[len('FAIL overlay '):]}"])
+                self.assertEqual(len(self.fails(root, "C-V8", "--overlay", f"{self.P}-acsl")), 1)
+                self.assertEqual(len(self.fails(root, "C-C0", f"{self.P}-cc7")), 1)
+                self.toe(root, hold=self.HOLD)
+                self.assertEqual(self.state(root), (line, prof))
+                (root / "toy-analysis-acsl/patches/0001.patch").write_text(self.GOOD)
+                self.toe(root, hold=[])
+                self.assertEqual(self.state(root), ("PASS (no rebuild)", ["consistent"]))
+
+    def test_no_baseline(self):
+        """`-` with no baseline pinned, with no toe.json, with the script
+        absent (it is C-only), and for the template's own cc-lint.sh, which
+        looks beside itself and never in bin/ of the working directory."""
+        root = self.root()
+        with open(root / "toy/README", "a") as f:
+            f.write("!")
+        r = self.lint(root, "--state", self.P)
+        self.assertIn("\nbaseline: -\n", r.stdout)
+        self.assertIn("\nprofile: consistent\n", r.stdout)
+        (root / "bin/cc-baseline-verify.sh").unlink()
+        self.assertEqual(self.state(root), ("-", ["consistent"]))
+        root = self.root("unpinned")
+        self.toe(root, baseline=None)
+        self.assertEqual(self.state(root)[0], "-")
+        (root / f"{self.P}-cc7/toe.json").unlink()
+        self.assertEqual(self.state(root), ("-", ["none"]))
+
+    def test_error(self):
+        """Exit 2 is `ERROR` and adds no profile message of its own."""
+        root = self.root()
+        self.toe(root, baseline={"kind": "zip", "anchor": "-", "files": 0})
+        line, prof = self.state(root)
+        self.assertEqual(line, "ERROR toy-analysis-cc7/toe.json: baseline.kind is 'zip', not git or sha256")
+        self.assertFalse(any("baseline" in p or "faithful" in p for p in prof), prof)
+        (root / f"{self.P}-cc7/toe.json").write_text("{")
+        self.assertTrue(self.state(root)[0].startswith("ERROR cannot read toy-analysis-cc7/toe.json"))
+
+    def test_no_step_word(self):
+        """A failure that names no step is read as the overlay, never as the
+        tree, which a hold would quiet; a crash of the gate gives its last
+        line, not `Traceback`."""
+        root = self.root()
+        gate = root / "bin/cc-baseline-verify.sh"
+        for name, body, want in (
+                ("bare", 'echo "something went wrong" >&2', "FAIL overlay something went wrong"),
+                ("prefixed", 'echo "cc-baseline-verify: something went wrong" >&2',
+                 "FAIL overlay something went wrong"),
+                ("traceback", 'printf \'Traceback (most recent call last):\\n  File "x", line 1\\n'
+                              'KeyError: kind\\n\' >&2', "FAIL overlay KeyError: kind")):
+            with self.subTest(name):
+                gate.write_text(f"#!/bin/sh\n{body}\nexit 1\n")
+                gate.chmod(0o755)
+                self.toe(root, hold=self.HOLD)
+                line, prof = self.state(root)
+                self.assertEqual(line, want)
+                self.assertEqual(prof, [f"INCONSISTENT the overlay is not faithful to the pristine tree: "
+                                        f"{want[len('FAIL overlay '):]}"])
+
+    def test_once_per_process(self):
+        """The check runs once per cc-lint.sh process: --state reaches the
+        profile directly and through the overlay lint."""
+        root = self.root()
+        os.rename(root / "bin/cc-baseline-verify.sh", root / "bin/real-verify.sh")
+        count = root / "verify-calls.txt"
+        wrapper = root / "bin/cc-baseline-verify.sh"
+        wrapper.write_text(f'#!/bin/sh\necho "$*" >> "{count}"\nexec "$(dirname "$0")/real-verify.sh" "$@"\n')
+        wrapper.chmod(0o755)
+        for args in (("--state", self.P), ("--overlay", f"{self.P}-acsl"), (f"{self.P}-cc7",)):
+            with self.subTest(args[0]):
+                count.write_text("")
+                self.run_lint(root, *args)
+                self.assertEqual(count.read_text(), f"--no-rebuild {self.P}\n")
+
+    def test_texts(self):
+        """The hold row, the fourth thing that is not a hold, step 7, the
+        gate bullet and Gate B of the cycle (baseline-hold)."""
+        cc = (TEMPLATES / "c/commands/cc.md").read_text()
+        row = next(l for l in cc.splitlines() if l.startswith("| `PREFLIGHT-HOLD` | `baseline` |"))
+        self.assertIn("`bin/cc-lint.sh --state PREFIX` prints `baseline: FAIL tree …`", row)
+        self.assertIn("fails with `tree:`: `DIR/` is not the pinned tree | the pristine tree restored | all |", row)
+        flat = " ".join(cc.split())
+        self.assertIn("Four things are not holds:", flat)
+        self.assertIn("An overlay that is not faithful to the pristine tree (`cc-baseline-verify: overlay: …`: "
+                      "a patch that does not apply to the pristine files, a patch that changes C once its ACSL is "
+                      "removed, an insertion that does not rebuild, found only by the full check) is an inconsistency of "
+                      "the records, not a hold",
+                      flat)
+        self.assertIn("When it cannot be repaired without changing C, it leaves as a gap document addressed to "
+                      "`model-acsl-monitoring`.", flat)
+        self.assertRegex(flat, r"7\. Store the holds found in steps 1, 5 and 6, by the barrier gate and by the "
+                               r"`model-blocked:` line .{0,120} and its `baseline:` line \(`baseline: FAIL tree …`: "
+                               r"the hold `baseline`\)")
+        cycle = " ".join((TEMPLATES / "c/skills/time-loop/references/cc-cycle.md").read_text().split())
+        self.assertIn("the overlay is faithful to the pristine tree: `bin/cc-baseline-verify.sh XXX-analysis` (the "
+                      "full check) exits 0. A `tree:` failure is the hold `baseline`. An `overlay:` failure is "
+                      "repaired first", cycle)
+        gate_b = next(l for l in (TEMPLATES / "c/skills/time-loop/references/cc-cycle.md").read_text().splitlines()
+                      if l.startswith("| Gate B, baseline |"))
+        self.assertIn("before every commit, once `XXX-analysis-acsl/patches/` exists", gate_b)
+        self.assertIn("An `overlay:` failure blocks the commit until repaired", gate_b)
+        self.assertIn("`cycle <n>: repair=<patch>`", gate_b)
+        self.assertIn("`PREFLIGHT-HOLD` (the tree is not the pinned baseline", cycle)
+        mon = " ".join((TEMPLATES / "c/skills/model-acsl-monitoring/SKILL.md").read_text().split())
+        self.assertIn("Re-make the patch from the pristine file plus its annotations", mon)
+
+
 class TestEnforcement(DepthFixture):
     """Stage 3a on the fixture: C-V9 (the members and the frame, §3.8), C-D6
     (the ratchet)."""

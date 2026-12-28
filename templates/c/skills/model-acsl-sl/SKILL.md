@@ -29,7 +29,10 @@ the capitalization rules. Do not re-derive them here.
 
 - The model is `PREFIX-formal/` (read-only for this loop).
 - The overlay is `PREFIX-acsl/`.
-- `DIR/` stays pristine (`bin/cc-baseline-verify.sh PREFIX` must exit 0).
+- `DIR/` stays pristine (`bin/cc-baseline-verify.sh PREFIX` must exit 0). A failure that names
+  `tree:` is the hold `baseline`; one that names `overlay:` is this loop's own patch or insertion
+  (it does not apply to the pristine file, or changes C once its ACSL is removed): it is re-made
+  from the pristine file plus its annotations before any verdict of the unit is recorded.
 - **An insertion, not a patch**, for an annotation where a macro builds the code (a loop that a macro expands, an `asm` statement a
   macro builds, a call inside a macro), which no patch can reach: a comment before the macro attaches
   to the wrong statement, and one inside the `#define` is dropped by the preprocessor. Never for what

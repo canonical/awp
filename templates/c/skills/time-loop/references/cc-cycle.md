@@ -95,7 +95,10 @@ rewritten when the stage changes, and, once it happened, a line
   unfinished work, every other one is an inconsistency
   (`model-acsl-monitoring`, *The record of enforcement*);
 - the overlay is faithful to the pristine tree: `bin/cc-baseline-verify.sh
-  XXX-analysis`;
+  XXX-analysis` (the full check) exits 0. A `tree:` failure is the hold
+  `baseline`. An `overlay:` failure is repaired first, like an
+  `INCONSISTENT` line; until it is, the cycle records no verdict of a unit
+  the failing patch names as `VERIFIED` and makes no commit that claims one;
 - the push guard is in place: `bin/cc-pre-push.sh --check`;
 - once `XXX-analysis-cc7/READINESS.md` exists, and not before:
   `bin/cc-lint.sh XXX-analysis-cc7`, whose rule C-C12 keeps the ETR's table
@@ -280,8 +283,12 @@ handoff names the line, the FAIL rule ids and what a person supplies (a
 revised architecture with its `human:` row, then `/cc … --fresh
 --from=model`). The two
 hold states are `BARRIER-HOLD` (the barrier cannot be met or was breached)
-and `PREFLIGHT-HOLD` (a baseline, skill, tool-identity or corpus check
-failed); `/time-loop` treats both the same way.
+and `PREFLIGHT-HOLD` (the tree is not the pinned baseline, or a skill,
+tool-identity or corpus check failed); `/time-loop` treats both the same
+way. An overlay that is not faithful to the pristine tree
+(`cc-baseline-verify: overlay: …`) is no hold: it is repaired before any
+other work of the cycle (*Standing rules*, the gates re-checked every
+cycle).
 
 **The human review of the intent.** `XXX-analysis-architecture.md` is read
 and approved by a person before any model is built from it: without a
@@ -437,6 +444,7 @@ driver departs from it in thirteen places.
 | the 120-second wake and the idle watchdog, armed every cycle | unchanged; under OpenCode an idle cycle lasts at least the watchdog's minimum run time (*Holds and waits*) |
 | the Monitor's feedback packet, emitted on a verdict delta | none. A finding returns as a gap document; no proof internals reach the code-blind actors |
 | Gate R, report and ledger reconciliation, "mandatory before every push" | before every commit, once `XXX-analysis-cc7/READINESS.md` exists: `bin/cc-lint.sh XXX-analysis-cc7`, rule C-C12 |
+| Gate B, baseline | before every commit, once `XXX-analysis-acsl/patches/` exists: `bin/cc-baseline-verify.sh XXX-analysis` exits 0, or it fails with `tree:` and `hold` in `toe.json` lists `baseline` and the cycle line says `hold=`. An `overlay:` failure blocks the commit until repaired, `overlay: <n> insertion files NOT REBUILT (no preprocessing context)` too (the repair restores the context the onboarding of `frama-c-launch` wrote: `pp-args.tsv` and its directories); a cycle that cannot repair it commits only the gap document and its cycle line, `cycle <n>: repair=<patch>` |
 | Gate ND, non-destruction, "mandatory before every push" | before every commit, with `bin/found-issues-lint.sh XXX-analysis-found-issues.md --since HEAD`; "do NOT push" reads "do not commit" |
 | "invoking `/time-loop` is the user's standing request to commit and push to `origin` at every cycle boundary"; a cycle without a pushed commit is "a loop-behaviour bug" | commit every cycle, idle cycles excepted; a cycle without a local commit is the bug. Push only under `H6` and an effective guard; never `--no-verify` |
 | "Keep the risk study code-blind: if no fresh isolated study actor can be created, require an independently prepared report" (OpenCode) | the code-blind actors are started as `cleanroom-sl/references/barrier.md` says, on every harness, never as sub-agents; with no such session the result is `BARRIER-HOLD`. The verifier of stage 1 may run inline, as that text allows |

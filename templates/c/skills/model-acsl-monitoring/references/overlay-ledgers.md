@@ -1396,6 +1396,16 @@ under `patches/` fails it. `--pin` is refused once a baseline is recorded in
 `toe.json` or `repro/baseline.sha256` or `repro/baseline-submodules.txt`
 exists.
 
+A failure names its step: `cc-baseline-verify: tree: …` when `DIR/` is not
+the pinned tree (the hold `PREFLIGHT-HOLD` `baseline`), `cc-baseline-verify:
+overlay: …` for a patch, an insertion or a WP report of the overlay. An
+`overlay:` failure is no hold: `bin/cc-lint.sh --state PREFIX` prints
+`baseline: FAIL overlay …` and `profile: INCONSISTENT …`, C-V8 fails, and
+the patch is re-made from the pristine file plus its annotations and the
+proofs of the units it names re-run (`SKILL.md`, *The record of
+enforcement*). The `baseline:` line of `--state` is the check with
+`--no-rebuild`; DONE and the cycle run the full check.
+
 A patch that adds an annotation on a preprocessor directive line (a
 `#define` and its continued lines) that the pristine file does not have
 fails: the annotation would be part of the macro's text. An insertion is

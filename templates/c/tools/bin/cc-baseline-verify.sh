@@ -70,6 +70,13 @@
 # has the fc-patches stamp of the project's patch set (the digest
 # bin/framac-identity.sh computes over frama-c-patches/).
 #
+# A failure names its step: the word after `cc-baseline-verify:` is `tree:`
+# for step 1 (DIR/ is not the pinned tree: the hold PREFLIGHT-HOLD baseline of
+# the /cc command) and `overlay:` for steps 2 to 4 (the overlay is not
+# faithful to the pristine tree: an inconsistency of the records, repaired by
+# the cycle, never a hold); the patch or catalogue row stays in the text.
+# bin/cc-lint.sh --state reads that word for its `baseline:` line.
+#
 # Exit: 0 all hold, and the check prints one line on stdout that says what
 # it verified (`baseline: PASS <kind> <anchor> files <n>; overlay: <n>
 # patches add ACSL only` or `overlay: no patches`, with `; <i> insertions add
@@ -97,6 +104,15 @@ HERE = sys.argv.pop(1)
 def err(msg, code=1):
     print(f"cc-baseline-verify: {msg}", file=sys.stderr)
     sys.exit(code)
+
+def overlay_from(r, what):
+    """A failure of bin/cc-insert.sh, which the gate ran on the overlay: its
+    first line becomes the gate's `overlay:` line, the others follow."""
+    lines = [l for l in (r.stderr or "").splitlines() if l.strip()]
+    print(f"cc-baseline-verify: overlay: {lines[0] if lines else what}", file=sys.stderr)
+    for l in lines[1:]:
+        print(l, file=sys.stderr)
+    sys.exit(1)
 
 def sha256(path):
     h = hashlib.sha256()
@@ -215,17 +231,17 @@ def check(prefix, rebuild=True):
         err(f"{prefix}-cc7/toe.json has no baseline or no source_dir", 2)
     kind, anchor = base.get("kind"), base.get("anchor")
     if not os.path.isdir(d):
-        err(f"source_dir {d}/ is missing")
+        err(f"tree: source_dir {d}/ is missing")
     if kind == "git":
         r = git(d, "rev-parse", "HEAD")
         head = r.stdout.strip()
         if head != anchor:
-            err(f"{d}: HEAD is {head or '<none>'}, the baseline is {anchor}")
+            err(f"tree: {d}: HEAD is {head or '<none>'}, the baseline is {anchor}")
         r = git(d, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all")
         if r.returncode != 0:
-            err(f"git status failed in {d}: {r.stderr.strip()}")
+            err(f"tree: git status failed in {d}: {r.stderr.strip()}")
         if r.stdout.strip():
-            err(f"{d}: a tracked file differs from the baseline: {r.stdout.splitlines()[0].strip()}")
+            err(f"tree: {d}: a tracked file differs from the baseline: {r.stdout.splitlines()[0].strip()}")
         subs = f"{prefix}-cc7/repro/baseline-submodules.txt"
         if os.path.exists(subs):
             for line in open(subs):
@@ -239,18 +255,18 @@ def check(prefix, rebuild=True):
                     # repository and read its HEAD, so it is checked as what
                     # it is: still empty, nothing written into it.
                     if not os.path.isdir(sub) or os.listdir(sub):
-                        err(f"{d}/{path}: the uninitialised submodule is not an empty directory")
+                        err(f"tree: {d}/{path}: the uninitialised submodule is not an empty directory")
                     continue
                 r = git(os.path.join(d, path), "rev-parse", "HEAD")
                 if r.stdout.strip() != commit:
-                    err(f"{d}/{path}: the submodule is at {r.stdout.strip() or '<none>'}, "
+                    err(f"tree: {d}/{path}: the submodule is at {r.stdout.strip() or '<none>'}, "
                         f"the baseline records {commit}")
                 r = git(os.path.join(d, path), "status", "--porcelain", "--untracked-files=no")
                 if r.stdout.strip():
-                    err(f"{d}/{path}: a tracked file of the submodule differs from the baseline")
+                    err(f"tree: {d}/{path}: a tracked file of the submodule differs from the baseline")
     elif kind == "sha256":
         if not isinstance(anchor, str) or not os.path.isfile(anchor):
-            err(f"the baseline manifest {anchor} is missing")
+            err(f"tree: the baseline manifest {anchor} is missing")
         for line in open(anchor, encoding="utf-8"):
             line = line.rstrip("\n")
             if not line:
@@ -258,9 +274,9 @@ def check(prefix, rebuild=True):
             digest, rel = line[:64], line[66:]
             p = os.path.join(d, rel)
             if not os.path.isfile(p):
-                err(f"{p}: listed by the baseline, missing")
+                err(f"tree: {p}: listed by the baseline, missing")
             if sha256(p) != digest:
-                err(f"{p}: differs from the baseline")
+                err(f"tree: {p}: differs from the baseline")
     else:
         err(f"{prefix}-cc7/toe.json: baseline.kind is {kind!r}, not git or sha256", 2)
     what = f"baseline: PASS {kind} {anchor} files {base.get('files', '-')}"
@@ -292,11 +308,11 @@ def check_patches(d, pdir):
         for n in files:
             p = os.path.join(r_, n)
             if os.path.islink(p) or not os.path.isfile(p):
-                err(f"{p}: not a regular file; patches/ holds patches only")
+                err(f"overlay: {p}: not a regular file; patches/ holds patches only")
             patches.append(p)
         for n in dirs:
             if os.path.islink(os.path.join(r_, n)):
-                err(f"{os.path.join(r_, n)}: a symbolic link; patches/ holds patches only")
+                err(f"overlay: {os.path.join(r_, n)}: a symbolic link; patches/ holds patches only")
     for path in sorted(patches, key=lambda s: s.encode()):
         check_patch(d, path)
     return f"{len(patches)} patch{'' if len(patches) == 1 else 'es'} add ACSL only"
@@ -341,8 +357,7 @@ def check_insertions(prefix, ov, rebuild):
     ins = os.path.join(HERE, "cc-insert.sh")
     r = subprocess.run([ins, "lint", prefix] + (["--read-pins"] if rebuild else []), capture_output=True, text=True)
     if r.returncode != 0:
-        sys.stderr.write(r.stderr or f"cc-baseline-verify: {ins} lint exited {r.returncode}\n")
-        sys.exit(1)
+        overlay_from(r, f"{ins} lint exited {r.returncode}")
     infos, units = [], []
     for line in r.stdout.splitlines():
         w = line.split()
@@ -367,8 +382,7 @@ def check_insertions(prefix, ov, rebuild):
                 lacking += 1
                 continue
             if r.returncode != 0:
-                sys.stderr.write(r.stderr or f"cc-baseline-verify: {ins} digest {unit} exited {r.returncode}\n")
-                sys.exit(1)
+                overlay_from(r, f"{ins} digest {unit} exited {r.returncode}")
             got = record_fields(r.stdout.strip().splitlines()[-1])
             for row in cat:
                 if os.path.normpath(row.get("unit", "-")) != unit:
@@ -386,7 +400,7 @@ def check_insertions(prefix, ov, rebuild):
                         # A record written with the stamp is written with
                         # reads= too: one without it is not run's.
                         if "fc-patches" in cu and "reads" not in rec:
-                            err(f"catalogue {row['id']}: {log}: an i-overlay: line with no reads= in a record that "
+                            err(f"overlay: catalogue {row['id']}: {log}: an i-overlay: line with no reads= in a record that "
                                 "has fc-patches=: the files the run read are not bound")
                         # ins-c: the digest of <log>.ins.c, which C-V14 and
                         # C-V15 read as the text of R; a record written before
@@ -397,7 +411,7 @@ def check_insertions(prefix, ov, rebuild):
                         for k in ("q-canon", "r-canon", "insertions") + tuple(
                                 x for x in ("ins-c", "reads") if x in rec):
                             if rec.get(k) != got.get(k):
-                                err(f"catalogue {row['id']}: {log}: the record's {k} {rec.get(k)} is not the rebuilt "
+                                err(f"overlay: catalogue {row['id']}: {log}: the record's {k} {rec.get(k)} is not the rebuilt "
                                     f"{got.get(k)}: the proof read another text than the overlay and the build give today")
     word = "insertion" if total == 1 else "insertions"
     if blind:
@@ -471,10 +485,10 @@ def check_reports(ov):
                     # annot:missing-spec warning of patch 0019).
                     got = f.get("fc-patches", "-")
                     if project is None:
-                        err(f"catalogue {row['id']}: {log}: the patch-set digest of frama-c-patches/ cannot be "
+                        err(f"overlay: catalogue {row['id']}: {log}: the patch-set digest of frama-c-patches/ cannot be "
                             "computed (a file of bin/framac-identity.sh's list is missing)")
                     elif got != project:
-                        err(f"catalogue {row['id']}: {log}: a record's Frama-C was built from "
+                        err(f"overlay: catalogue {row['id']}: {log}: a record's Frama-C was built from "
                             f"{'no recorded patch set' if got == '-' else 'the patch set ' + got[:12]}, not the "
                             f"project's {project[:12]}: run it again with the Frama-C of this project")
                 elif line.startswith("frama-c-run: "):
@@ -489,15 +503,15 @@ def check_reports(ov):
             rep = os.path.splitext(log)[0] + ".wp.json"
             if not os.path.isfile(rep) or os.path.islink(rep):
                 if wp:
-                    err(f"catalogue {row['id']}: {log} holds a record that runs WP and its report {rep} is missing")
+                    err(f"overlay: catalogue {row['id']}: {log} holds a record that runs WP and its report {rep} is missing")
                 continue
             try:
                 data = json.load(open(rep, encoding="utf-8"))
             except (OSError, ValueError) as e:
-                err(f"catalogue {row['id']}: {rep} cannot be read: {e}")
+                err(f"overlay: catalogue {row['id']}: {rep} cannot be read: {e}")
             n = cached_count(data)
             if n:
-                err(f"catalogue {row['id']}: {rep} counts {n} cached result{'' if n == 1 else 's'}: a banked run "
+                err(f"overlay: catalogue {row['id']}: {rep} counts {n} cached result{'' if n == 1 else 's'}: a banked run "
                     "proves every goal again")
             # The report is the last record's: written by that run (its
             # option names this file) and not changed since (the digest run
@@ -505,10 +519,10 @@ def check_reports(ov):
             named = [a[len("-wp-report-json="):] for a in (last_argv or []) if a.startswith("-wp-report-json=")]
             if "-wp" not in (last_argv or []) or not named or \
                     os.path.realpath(named[-1]) != os.path.realpath(rep):
-                err(f"catalogue {row['id']}: {rep} is not the report of the last record of {log} (its frama-c-run: "
+                err(f"overlay: catalogue {row['id']}: {rep} is not the report of the last record of {log} (its frama-c-run: "
                     "line does not run -wp with -wp-report-json= naming it): run the unit again")
             if (last_out or {}).get("wp-json-sha256") != sha256(rep):
-                err(f"catalogue {row['id']}: {rep} is not the report the cc-out: line of the last record of {log} "
+                err(f"overlay: catalogue {row['id']}: {rep} is not the report the cc-out: line of the last record of {log} "
                     "binds (wp-json-sha256=): run the unit again")
     root = os.path.realpath(".")
     def where(fc):
@@ -521,19 +535,19 @@ def check_patch(d, patch):
     text = open(patch, encoding="utf-8", errors="replace").read()
     targets = re.findall(r"(?m)^\+\+\+ (\S+)", text)
     if not targets:
-        err(f"{patch}: names no file (+++ line)")
+        err(f"overlay: {patch}: names no file (+++ line)")
     # Refused before anything is written: a target that leaves the tree.
     for t in targets + re.findall(r"(?m)^--- (\S+)", text):
         if t == "/dev/null":
             continue
         if os.path.isabs(t) or ".." in t.split("/"):
-            err(f"{patch}: the target {t} is absolute or holds '..'")
+            err(f"overlay: {patch}: the target {t} is absolute or holds '..'")
     # A line comment that ends in a backslash (or its trigraph) continues
     # over the next line in C: the annotation would swallow or hide code.
     for line in text.split("\n"):
         if line.startswith("+") and not line.startswith("+++") and \
                 re.search(r"//@.*(\\|\?\?/)[ \t\r]*$", line):
-            err(f"{patch}: an added //@ line ends in a line continuation: {line[1:].strip()[:60]}")
+            err(f"overlay: {patch}: an added //@ line ends in a line continuation: {line[1:].strip()[:60]}")
     strip = 1 if all(t.startswith("b/") or t == "/dev/null" for t in targets) else 0
     rels = [t[2:] if strip else t for t in targets if t != "/dev/null"]
     with tempfile.TemporaryDirectory(prefix="cc-baseline.") as tmp:
@@ -546,7 +560,7 @@ def check_patch(d, patch):
         r = subprocess.run(["patch", "-s", "-f", f"-p{strip}", "-d", tmp, "-i",
                             os.path.abspath(patch)], capture_output=True, text=True)
         if r.returncode != 0:
-            err(f"{patch} does not apply to the pristine files: "
+            err(f"overlay: {patch} does not apply to the pristine files: "
                 f"{(r.stdout + r.stderr).strip().splitlines()[:1]}")
         for rel in rels:
             src = os.path.join(d, rel)
@@ -559,14 +573,14 @@ def check_patch(d, patch):
                     if before.get(a, 0):
                         before[a] -= 1
                         continue
-                    err(f"{patch}: {rel}: an annotation inside a preprocessor directive ({a[:60]}): "
+                    err(f"overlay: {patch}: {rel}: an annotation inside a preprocessor directive ({a[:60]}): "
                         "Frama-C's preprocessing drops it, so the overlay says what Frama-C never reads")
             stripped = strip_acsl(open(got, encoding="utf-8", errors="replace").read()) \
                 if os.path.isfile(got) else []
             if stripped != pristine:
                 first = next((i for i, (a, b) in enumerate(zip(stripped, pristine)) if a != b),
                              min(len(stripped), len(pristine)))
-                err(f"{patch}: {rel} with its ACSL removed differs from the pristine file "
+                err(f"overlay: {patch}: {rel} with its ACSL removed differs from the pristine file "
                     f"(first difference at normalised line {first + 1}): the overlay changes C")
 
 args = sys.argv[1:]
