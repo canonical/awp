@@ -636,6 +636,7 @@ class Project:
                 toe = json.loads(read_text(tp))
             except ValueError as e:
                 die(f"{tp}: {e}")
+        self.cc = bool(toe)
         self.src = src or toe.get("source_dir")
         self.scope = toe.get("scope_dir") or "."
         self.ov = os.path.normpath(toe.get("overlay_dir") or f"{prefix}-acsl")
@@ -971,14 +972,48 @@ class RealCompiler:
     def close(self):
         shutil.rmtree(self.work, ignore_errors=True)
 
-    def snapshot(self):
-        """The entries of the entry's directory (name, kind, size, mtime)."""
-        try:
-            with os.scandir(self.dir) as it:
-                return {e.name: (e.is_dir(follow_symlinks=False), *(lambda st: (st.st_size, st.st_mtime_ns))(
-                    e.stat(follow_symlinks=False))) for e in it}
-        except OSError:
-            return None
+    def watched(self, words):
+        """The directories the comparison lists: the entry's directory, and
+        without the sandbox its subdirectories (recursively) and the
+        directory of every path a word of the command names (`x/y`,
+        `-MJx/y`, `--opt=x/y`)."""
+        out = [(self.dir, not bwrap())]
+        if bwrap():
+            return out
+        for w in words:
+            for c in {w, w.partition("=")[2], w[2:] if w.startswith("-") else ""}:
+                if not c or ("/" not in c and not os.path.exists(os.path.join(self.dir, c))):
+                    continue
+                p = os.path.normpath(os.path.join(self.dir, c))
+                d = p if os.path.isdir(p) else os.path.dirname(p)
+                if os.path.isdir(d) and os.path.realpath(d) != os.path.realpath(self.work) \
+                        and (d, False) not in out:
+                    out.append((d, False))
+        return out
+
+    def snapshot(self, dirs):
+        """{path: (kind, size, mtime)} of the entries of the directories
+        (recursively for the flagged ones); the probe's scratch is left out."""
+        snap = {}
+        work = os.path.realpath(self.work)
+        for top, deep in dirs:
+            todo = [top]
+            while todo:
+                d = todo.pop()
+                try:
+                    with os.scandir(d) as it:
+                        for e in it:
+                            try:
+                                st = e.stat(follow_symlinks=False)
+                            except OSError:
+                                continue
+                            isdir = e.is_dir(follow_symlinks=False)
+                            snap[e.path] = (isdir, st.st_size, st.st_mtime_ns)
+                            if deep and isdir and os.path.realpath(e.path) != work:
+                                todo.append(e.path)
+                except OSError:
+                    snap[d] = None
+        return snap
 
     def run(self, extra, src_text=None, name="probe.c", args=None):
         """One command of the probe. Where bwrap works, the whole file
@@ -998,17 +1033,21 @@ class RealCompiler:
         if bw:
             cmd = [bw, "--die-with-parent", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc",
                    "/proc", "--bind", self.work, self.work, "--chdir", self.dir, "--"] + cmd
-        before = self.snapshot()
+        dirs = self.watched(words)
+        before = self.snapshot(dirs)
         try:
             r = subprocess.run(cmd, cwd=self.dir, capture_output=True, text=True, errors="replace", env=env,
                                stdin=subprocess.DEVNULL)
         except OSError as e:
             return 127, "", str(e)
-        after = self.snapshot()
-        if before is not None and after != before:
-            new = sorted(n for n in set(before) | set(after or {}) if (after or {}).get(n) != before.get(n))
-            for n in new:
-                k = next((k for k, x in enumerate(words) if n in x), None)
+        after = self.snapshot(dirs)
+        if after != before:
+            new = sorted(n for n in set(before) | set(after) if after.get(n) != before.get(n))
+            for full in new:
+                n = os.path.relpath(full, self.dir)
+                if n.startswith(".."):
+                    n = full
+                k = next((k for k, x in enumerate(words) if n in x or os.path.basename(n) in x), None)
                 w = ("no word of the command names it" if k is None else
                      " ".join(words[k - 1:k + 1]) if k and words[k - 1].startswith("-") and words[k] == n else words[k])
                 if f"{n} ({w})" not in self.writes:
@@ -1038,24 +1077,26 @@ class RealCompiler:
         return m.group(1).strip() if m else None
 
     def overflow(self, name):
-        """The overflow mode the compiler takes from the command: GCC's
-        `-Q --help=common` (-fwrapv, -ftrapv), Clang's cc1 line (`-###`);
-        `-` when it does not say."""
+        """(the overflow mode the compiler takes from the command, error):
+        GCC's `-Q --help=common` (-fwrapv, -ftrapv), Clang's cc1 line
+        (`-###`); `-` for another compiler, which does not say. A GCC or a
+        Clang that cannot answer is an error, never `-`."""
         if name == "gcc":
-            rc, out, _ = self.run(["-Q", "--help=common"])
+            rc, out, err = self.run(["-Q", "--help=common"])
             st = dict(re.findall(r"(?m)^\s+(-fwrapv|-ftrapv)\s+\[(enabled|disabled)\]", out))
             if rc != 0 or set(st) != {"-fwrapv", "-ftrapv"}:
-                return "-"
+                return "-", ("gcc -Q --help=common gave no state of -fwrapv and -ftrapv: "
+                             + (first_line(err) if rc != 0 else "no such lines"))
             w, t = st["-fwrapv"] == "enabled", st["-ftrapv"] == "enabled"
         elif name == "clang":
             rc, out, err = self.run(["-###", "-fsyntax-only", "-x", "c"], "")
             cc1 = next((l for l in (err + out).split("\n") if '"-cc1"' in l), None)
             if rc != 0 or cc1 is None:
-                return "-"
+                return "-", "clang -### gave no -cc1 line: " + (first_line(err) if rc != 0 else "no such line")
             w, t = '"-fwrapv"' in cc1, '"-ftrapv"' in cc1
         else:
-            return "-"
-        return "mixed" if w and t else "wrap" if w else "trap" if t else "iso"
+            return "-", None
+        return ("mixed" if w and t else "wrap" if w else "trap" if t else "iso"), None
 
     def ok(self, text):
         rc, _, err = self.run(["-fsyntax-only", "-x", "c"], text)
@@ -1150,7 +1191,9 @@ def stage1(comp):
         return v, f"error {first_line(err)}"
     sizes = [n for n in (1, 2, 4) if comp.ok(enum_typedef(n))[0]]
     v["enum_size"] = str(sizes[0]) if len(sizes) == 1 else "-"
-    v["overflow"] = comp.overflow(name)
+    v["overflow"], oerr = comp.overflow(name)
+    if oerr:
+        return v, f"error {oerr}"
     text = comp.unit_text()
     v["optimize"] = "yes" if text is None or optimize_mark(text) else "no"
     if comp.writes:
@@ -1285,6 +1328,14 @@ def probe(pj, check, answers, known):
     if answers and os.environ.get(FIXTURE_ENV) != "1":
         die(f"--answers is the fixture mode of the level-1 tests ({FIXTURE_ENV}=1): the probe runs the compiler")
     db = pj.db()
+    if not answers and not bwrap():
+        why = ("the probe needs a sandbox: bwrap is not installed or does not work here, so a word of the build's "
+               "command could write in the build tree")
+        if pj.cc:
+            print(f"FAIL dialect: probe refused: {why} (install bwrap, or allow unprivileged user namespaces)")
+            return 1
+        print(f"WARN dialect: {why}; the probe runs unsandboxed, and compares the entry's directory (recursively) "
+              "and the directories the command names before and after each command")
     ans = None
     if answers:
         try:

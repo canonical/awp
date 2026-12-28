@@ -998,12 +998,22 @@ class TestDialectProbeGcc(DialectBase):
                 self.assertEqual((row["compiler"], row["probe"]), ("gcc", "pass"))
                 self.assertEqual((root / "src/keep.o").read_text(), "the build's object\n")
 
+    def nobwrap_env(self, root, path=None):
+        """The test environment with a bwrap that does not work first on
+        PATH: the probe sees no sandbox."""
+        fake = root / "nobwrap"
+        fake.mkdir(exist_ok=True)
+        (fake / "bwrap").write_text("#!/bin/sh\nexit 1\n")
+        (fake / "bwrap").chmod(0o755)
+        return dict(self.env(root), PATH=f"{fake}:{path or os.environ.get('PATH', '/usr/bin:/bin')}")
+
     def test_writes_fail(self):
-        """Review round 2: a word the probe does not remove and that writes
-        (Clang's -MJ FILE) fails the probe: in the sandbox (the tree is
-        read-only) and without it (the entry's directory compared before
-        and after, naming the file and the word). An empty answer of -dM -E
-        is an error, never a compiler of kind other."""
+        """A word the probe does not remove and that writes (Clang's -MJ
+        FILE) fails the probe in the sandbox, where the tree is read-only.
+        Without a working bwrap the cc driver refuses to probe; another
+        driver probes with a WARN, and the comparison of the entry's
+        directory (recursively) and of the directories the command names
+        catches a file rewritten in a subdirectory or outside."""
         clang = host_cc("clang")
         if clang is None:
             self.skipTest("no host clang for x86_64")
@@ -1014,16 +1024,78 @@ class TestDialectProbeGcc(DialectBase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertEqual(self.prow(root)["probe"][:6], "error ")
         self.assertFalse((root / "src/side.json").exists())
-        fake = root / "nobwrap"
-        fake.mkdir()
-        (fake / "bwrap").write_text("#!/bin/sh\nexit 1\n")
-        (fake / "bwrap").chmod(0o755)
-        env = dict(self.env(root), PATH=f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
-        r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root, env=env)
+        # The cc driver (PREFIX-cc7/toe.json): no sandbox, no probe.
+        r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root, env=self.nobwrap_env(root))
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("probe error the probe wrote in", r.stdout)
-        self.assertIn("side.json (-MJ side.json)", r.stdout)
-        self.assertNotIn("\tother\t", (root / "p-acsl/dialect-probe.tsv").read_text())
+        self.assertIn("FAIL dialect: probe refused: the probe needs a sandbox: bwrap", r.stdout)
+        # Another driver (no toe.json): a WARN, and the comparison.
+        (root / "src/sub").mkdir()
+        (root / "outside").mkdir()
+        for n, (word, f) in enumerate((("sub/side.json", root / "src/sub/side.json"),
+                                       (str(root / "outside/side.json"), root / "outside/side.json"))):
+            with self.subTest(word=word):
+                f.write_text("kept\n")
+                os.utime(f, (1, 1))
+                e["arguments"] = [clang, "-O2", "-MJ", word, "-c", "load.c"]
+                (root / "cdb.json").write_text(json.dumps([e]))
+                self.assertEqual(self.dialect(root, "--db", "cdb.json", "--base", root / "base-test.yaml",
+                                              "p").returncode, 0)
+                toe = root / "p-cc7/toe.json"
+                keep = toe.read_text()
+                toe.unlink()
+                try:
+                    r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root,
+                                        env=self.nobwrap_env(root))
+                finally:
+                    toe.write_text(keep)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("WARN dialect: the probe needs a sandbox", r.stdout)
+                self.assertIn("probe error the probe wrote in", r.stdout)
+                self.assertIn(f"(-MJ {word})", r.stdout)
+                self.assertNotIn("\tother\t", (root / "p-acsl/dialect-probe.tsv").read_text())
+        # A write no word names, in a subdirectory: only the recursive
+        # comparison sees it (a compiler that logs into the tree).
+        (root / "src/sub/log").write_text("")
+        os.utime(root / "src/sub/log", (1, 1))
+        cc = root / "cc.sh"
+        cc.write_text(f"#!/bin/sh\necho x >> sub/log\nexec {self.GCC} \"$@\"\n")
+        cc.chmod(0o755)
+        (root / "cdb.json").write_text(json.dumps([{"directory": str(root / "src"), "file": "load.c",
+                                                    "arguments": [str(cc), "-O2", "-c", "load.c"]}]))
+        self.assertEqual(self.dialect(root, "--db", "cdb.json", "--base", root / "base-test.yaml", "p").returncode, 0)
+        toe = root / "p-cc7/toe.json"
+        keep = toe.read_text()
+        toe.unlink()
+        try:
+            r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root, env=self.nobwrap_env(root))
+        finally:
+            toe.write_text(keep)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("sub/log (no word of the command names it)", r.stdout)
+
+    def test_overflow_cannot_answer(self):
+        """Review round 3: a GCC that cannot answer the overflow question
+        (no assembler on PATH: -Q --help=common runs it) is a probe error
+        naming the reason, never `-` with the comparison skipped."""
+        root = self.setup_root("noas")
+        tools = root / "tools"
+        tools.mkdir()
+        for t in ("bash", "env", "python3", "bwrap", "true"):
+            w = shutil.which(t)
+            if w:
+                (tools / t).symlink_to(w)
+        e = {"directory": str(root / "src"), "file": "load.c",
+             "arguments": [self.GCC, "-fno-wrapv", "-Wp,-fwrapv", "-c", "load.c"]}
+        (root / "cdb.json").write_text(json.dumps([e]))
+        self.assertEqual(self.dialect(root, "--db", "cdb.json", "--base", root / "base-test.yaml", "p").returncode, 0)
+        r = self.run_script(root / "bin/framac-dialect.sh", "--probe", "p", cwd=root,
+                            env=dict(self.env(root), PATH=str(tools)))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("probe error gcc -Q --help=common gave no state of -fwrapv and -ftrapv: ", r.stdout)
+        self.assertNotIn("\tpass\t", (root / "p-acsl/dialect-probe.tsv").read_text())
+        # With the assembler: the compiler answers, and the record differs.
+        r = self.dialect(root, "--probe", "p")
+        self.assertIn("probe fails overflow (record wrap, compiler iso)", r.stdout)
 
     def test_overflow_from_the_compiler(self):
         """The overflow mode is read from GCC (-Q --help=common): -fwrapv and
