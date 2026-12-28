@@ -1,9 +1,11 @@
 # Triage of the eight open decisions of a `--driver cc` campaign
 
-**Status: triage note. Nothing here is implemented.** It sorts what a long
-campaign left for its person into what is a change to auto-wp and what
-belongs to that campaign only. Each change has a specification of its own
-in this directory; this note only points to them.
+**Status: triage note, brought up to date on 2026-12-28 (§6).** It sorts
+what a long campaign left for its person into what is a change to auto-wp
+and what belongs to that campaign only. Each change has a specification of
+its own in this directory; this note only points to them, and has no
+requirement of its own to implement. Where each specification stands, on
+`main` or still to come, is §6.
 
 **The source (src).** A note written at the end of a long `--driver cc`
 campaign on a Linux kernel subsystem. It lists eight decisions that step 3
@@ -39,7 +41,7 @@ invented.
 
 | # | Decision (src) | General or specific | Specification |
 |---|---|---|---|
-| 1 | assume GCC's `__builtin_add_overflow` | general, **already addressed** | patch 0016 (not on `main` when this was written). Not specified again |
+| 1 | assume GCC's `__builtin_add_overflow` | general, **already addressed** | patch 0016 (on `main`). Not specified again |
 | 2 | a new allocation is separate from the caller's objects | general | [`wp-allocation-freshness.md`](wp-allocation-freshness.md); [`heavy-cap-and-ceiling-gate.md`](heavy-cap-and-ceiling-gate.md) (the same blocked gate as decision 3) |
 | 3 | one bitwise fact that no prover closes | general, in two parts | [`wp-cbits-mask-partition.md`](wp-cbits-mask-partition.md) (the lemmas and the rule for adding one); [`heavy-cap-and-ceiling-gate.md`](heavy-cap-and-ceiling-gate.md) (why Coq could not be tried) |
 | 4 | a contract for an inline-assembly statement | general; the instance is removed by a patch, the class remains | [`compiler-level-trust.md`](compiler-level-trust.md) |
@@ -368,12 +370,17 @@ specifications instead of getting one each:
   banked in version 1 (`preprocessed-overlay.md` Q10).
 - `wp-cbits-mask-partition.md` §4.2 reads the WP report of a banked run
   that `wp-allocation-freshness.md` defines.
-- **Patch numbers.** `main` has patches up to 0015, and 0016 is the patch
-  of decision 1. This series adds **0017**, the `asm` that copies a value
-  (`compiler-level-trust.md` §3.4), and **0018**, the division guard that
-  does not depend on `-warn-signed-overflow` (`build-dialect.md` §3.7).
-  They touch different files. If another patch lands first, they take the
-  next free numbers in that order.
+- **Patch numbers.** When this note was written, `main` had patches up to
+  0015, and 0016 was the patch of decision 1. This series adds **0017**,
+  the `asm` that copies a value (`compiler-level-trust.md` §3.4), and
+  **0018**, the division guard that does not depend on
+  `-warn-signed-overflow` (`build-dialect.md` §3.7). They touch different
+  files. If another patch lands first, they take the next free numbers in
+  that order. As implemented: 0016 and 0017 are on `main`; 0018 is still
+  reserved for `build-dialect.md`
+  (`templates/c/tools/frama-c-patches/README.md`); 0019, the
+  `annot:missing-spec` warning for a body-less builtin, was added by
+  `compiler-level-trust.md` (§3.6; rule 5 of §3.3 uses it).
 - **Rule ids.** C-V12 (`step3-decisions.md`), C-V13
   (`wp-allocation-freshness.md`), C-V14 and C-V15
   (`compiler-level-trust.md`), C-V16 and C-V17 (`build-dialect.md`), C-V18
@@ -381,6 +388,38 @@ specifications instead of getting one each:
   (`configuration-requirements.md`), C-V20 (`gate-phi-object-bindings.md`),
   C-V21 (`heavy-cap-and-ceiling-gate.md`). C-C23 is taken by another
   specification. C-C17 is extended, not renumbered.
+
+
+## 6. Where each decision stands (2026-12-28)
+
+Checked against `main` at the merge of #110. No implementation of this
+series is in an open pull request: `step3-decisions.md` and
+`build-dialect.md` are still to come, and `heavy-cap-and-ceiling-gate.md`
+and `gate-phi-object-bindings.md` are not in this series. A pull request number is that of the implementation, not of the
+specification (the nine specifications and this note reached `main` in
+#102). Patch 0016 is cited by number only, as decided (revision history,
+*Maintainer decisions*).
+
+| # | Specification | State |
+|---|---|---|
+| 1 | patch 0016 | **on `main`**. The general rule it left, C-V15, is on `main` with `compiler-level-trust.md` (#107) |
+| 2 | `wp-allocation-freshness.md` | **on `main`** (#109): C-V13, the kind `allocator`, still reserved (`ALLOCATOR_RESERVED`), the `wp-json-sha256=` digest of the run record. The SDK tests that lift the reserve are still to come |
+| 2, 3 | `heavy-cap-and-ceiling-gate.md` | **to come**, not in this series of implementations: `config/heavy.conf`, `bin/framac-heavy-selfcheck.sh`, `BLOCKED`, C-V21 |
+| 3 | `wp-cbits-mask-partition.md` | **on `main`** (#108): the three partition axioms with their proofs over `Z`, the admission rule and its gate. Before the lemmas ship, every SDK build stops until a person adds a login to `SIGNERS` and signs the `PENDING-PERSON` cells, and the WP checks on 34.0 (the reproducer, the no-regression comparison) are still to be run |
+| 4 | `compiler-level-trust.md` | **on `main`** (#107): `-no-asm-contracts`, the kind `compiler`, C-V14, C-V15, patches 0017 and 0019. C-V12 test (f) is left to `step3-decisions.md`. The SDK tests still have to run on a rebuilt SDK image |
+| 5 | `build-dialect.md` | **to come**: the dialect record, the flag table, wrap mode, patch 0018, C-V16, C-V17 |
+| 6 | `preprocessed-overlay.md` | **on `main`** (#103): `bin/cc-insert.sh`, the `frama-c-run:` record, `cc-run-options.txt`, C-V18 |
+| 7 | `gate-phi-object-bindings.md` | **to come**, not in this series of implementations: `bindings.tsv`, the kind `binding`, C-V20 |
+| 8 | `configuration-requirements.md` | **on `main`** (#110): the register `configuration.tsv`, C-V19, C-C24, the kind `configuration` and the part of C-V12 that it needs |
+| all | `step3-decisions.md` | **to come**: the rows `H10.<n>`, the sheets under `PREFIX-acsl/decisions/`, `bin/cc-lint.sh --proposals`, the rest of C-V12, the kinds `toolchain` and `binding` |
+
+Rule ids, as above: C-V13, C-V14, C-V15, C-V18, C-V19 and C-C24 are on
+`main`; C-V12 is in part on `main` (#109: the acceptance check of an
+`allocator` row, unused while the kind is reserved; #110: class
+`configuration`), the rest with `step3-decisions.md`; C-V16, C-V17, C-V20
+and C-V21 are to come. Of the five person-only kinds, `compiler`,
+`allocator` (still reserved) and `configuration` are on `main`,
+`toolchain` (reserved) and `binding` are to come.
 
 
 ## Revision history
@@ -440,3 +479,21 @@ specifications instead of getting one each:
   lists what the maintainer decided; the old §4 is §5.
 - Consistency round 3. Decision 8: Q7 of `configuration-requirements.md` is
   given as decided (answer (ii)), not as a question.
+- Implementation status. The note has no requirement of its own: each
+  decision is carried by its specification. The status line no longer says
+  that nothing is implemented; decision 1 and §5 say that patch 0016 is on
+  `main` and that 0019 was taken by `compiler-level-trust.md`; a new §6
+  says, for each decision, what is on `main`, what is in an open pull
+  request and what is to come.
+- Implementation status, review 1. Patch 0016 is again cited by number
+  only, as the maintainer decided; #102 added nine specifications and this
+  note; 0019 is specified in `compiler-level-trust.md` §3.6; §6 says that
+  #107 waits for a rebuilt SDK image and #108 for a person's `SIGNERS`
+  entry, the `PENDING-PERSON` signatures and the WP checks on 34.0.
+- Implementation status, review 2. #109 is merged: §6 gives
+  `wp-allocation-freshness.md`, C-V13, part of C-V12 and the kind
+  `allocator` (still reserved) as on `main`, checked at the merge of #109.
+- Implementation status, review 3. #110 is merged: §6 gives
+  `configuration-requirements.md`, C-V19, C-C24, the `configuration` part
+  of C-V12 and the kind `configuration` as on `main`, checked at the merge
+  of #110; no implementation of the series is in an open pull request.
