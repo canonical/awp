@@ -349,8 +349,8 @@ class TestCV12(ProposalsBase):
             "+/*@ // tcb: B1\n+  @ assigns \\nothing; */\n")
         got = self.c12(root)
         self.assertEqual(len(got), 1, got)
-        self.assertTrue(got[0].startswith("FAIL C-V12 patches/ main.c:3 (the file the patches leave): an annotation "
-                                          "that cites B1 is not the acsl block"), got)
+        self.assertTrue(got[0].startswith("FAIL C-V12 patches/0001.patch: main.c:3 (the file the patch leaves): an "
+                                          "annotation that cites B1 is not the acsl block"), got)
         # A citing block under probes/ or decisions/ is not read.
         for sub in ("probes/H10.3", "decisions"):
             (root / self.A / sub).mkdir(parents=True, exist_ok=True)
@@ -375,9 +375,8 @@ class TestCV12(ProposalsBase):
         cases = [
             ("cut", ["--- a/main.c\n+++ b/main.c\n@@ -1,2 +1,4 @@\n #include <stddef.h>\n"
                      "+/*@ assigns \\nothing; // tcb: B1\n #include <stdint.h>\n+    ensures \\false; */\n"]),
-            ("standing", ["--- a/main.c\n+++ b/main.c\n@@ -1,1 +1,3 @@\n #include <stddef.h>\n"
-                          "+/*@ assigns \\nothing;\n+ */\n",
-                          "--- a/main.c\n+++ b/main.c\n@@ -2,1 +2,2 @@\n /*@ assigns \\nothing;\n"
+            # The pristine file holds the block (set below); the patch adds the citation.
+            ("standing", ["--- a/main.c\n+++ b/main.c\n@@ -2,1 +2,2 @@\n /*@ assigns \\nothing;\n"
                           "+    ensures \\false; // tcb: B1\n"]),
             # A new file that ends inside the annotation.
             ("open", ["--- /dev/null\n+++ b/new.c\n@@ -0,0 +1,2 @@\n+int f(void);\n"
@@ -387,15 +386,40 @@ class TestCV12(ProposalsBase):
             with self.subTest(name):
                 root = self.lay(f"t17p-{name}")
                 self.propose(root, 3, "trust", "B1", st, kind="compiler")
+                if name == "standing":
+                    self.sub(root, "toy/main.c", "#include <stddef.h>\n", "#include <stddef.h>\n/*@ assigns \\nothing;\n */\n")
                 (root / self.A / "patches").mkdir()
                 for k, text in enumerate(patches, start=1):
                     (root / self.A / f"patches/000{k}.patch").write_text(text)
                 got = self.c12(root)
                 where = "new.c" if name == "open" else "main.c"
-                self.assertTrue(got and all(l.startswith(f"FAIL C-V12 patches/ {where}:2 (the file the patches "
-                                                         "leave): an annotation that cites B1 is ") for l in got), got)
+                self.assertTrue(got and all(l.startswith(f"FAIL C-V12 patches/0001.patch: {where}:2 (the file the "
+                                                         "patch leaves): an annotation that cites B1 is ") for l in got),
+                                got)
                 if name == "open":
                     self.assertIn("is left open", got[0])
+        # Each patch is read alone on the pristine file (as
+        # bin/cc-baseline-verify.sh applies it): a second patch whose context
+        # the file does not hold exactly (a trailing space) hides nothing,
+        # and is a C-V10 failure of its own (review 2, finding 1).
+        bad = ("--- a/main.c\n+++ b/main.c\n@@ -1,1 +1,3 @@\n+/*@ assigns \\nothing; // tcb: B1\n"
+               "+    ensures \\false; */\n #include <stddef.h>\n")
+        fuzz = "--- a/main.c\n+++ b/main.c\n@@ -2,1 +2,2 @@\n #include <stdint.h> \n+//@ ghost int unused_g;\n"
+        root = self.lay("t17p-fuzz")
+        self.propose(root, 3, "trust", "B1", st, kind="compiler")
+        (root / self.A / "patches").mkdir()
+        (root / self.A / "patches/0001.patch").write_text(bad)
+        (root / self.A / "patches/0002.patch").write_text(fuzz)
+        got = self.c12(root)
+        self.assertTrue(any(l.startswith("FAIL C-V12 patches/0001.patch: main.c:1 (the file the patch leaves): an "
+                                         "annotation that cites B1 is not the acsl block") for l in got), got)
+        r = self.lint(root, "--overlay", self.A, "--model", f"{self.P}-formal", "--callees")
+        self.assertIn("FAIL C-V10 patches/0002.patch: main.c: hunk 1 cannot be placed on the pristine file", r.stdout)
+        # A citing patch whose hunk cannot be placed: (f) fails it.
+        (root / self.A / "patches/0001.patch").write_text(bad.replace(" #include <stddef.h>", " #include <stddef.h> "))
+        got = self.c12(root)
+        self.assertTrue(any(l.startswith("FAIL C-V12 patches/0001.patch: main.c: hunk 1 cannot be placed") and
+                            "it cites B1" in l for l in got), got)
         # The same block, whole and closed, in a patch: no line.
         root = self.lay("t17p-ok")
         self.propose(root, 3, "trust", "B1", st, kind="compiler")
@@ -741,6 +765,35 @@ class TestDelta(ProposalsBase):
         d = self.delta(root)
         self.assertIn("changed-decision H10.2 UNNAMED", d.stdout.splitlines(), d.stdout)
         self.assertEqual(d.returncode, 1)
+
+    def test_5_project_in_a_subdirectory(self):
+        """Every part of --delta reads HEAD from the current directory: in a
+        project in a sub-directory of its repository, a rewritten stub row is
+        UNNAMED and a regression is reported, as at the top (review 2,
+        finding 2)."""
+        for where in ("top", "sub"):
+            with self.subTest(where):
+                root = self.lay(f"t5s-{where}")
+                self.tcb(root, "S5", "stub", "the stub of read writes nothing")
+                self.add(root, f"{self.C}/DECISIONS.md",
+                         "| L1 | stub S5 of read | taken | TAKEN | rigor-rule | 2026-12-02 |\n")
+                top = root
+                if where == "sub":
+                    top = self.tmp / "t5s-outer"
+                    top.mkdir()
+                    shutil.move(str(root), str(top / "proj"))
+                    root = top / "proj"
+                self.git(top, "init", "-q", "-b", "main")
+                self.git(top, "add", "-A")
+                self.git(top, "commit", "-q", "-m", "x")
+                d = self.delta(root)
+                self.assertEqual((d.returncode, d.stdout), (0, ""))
+                self.tcb(root, "S5", "stub", "the stub of read writes anything")
+                self.sub(root, f"{self.A}/catalogue.tsv", "CONFORMS\tC1", "OPEN\tC1")
+                d = self.delta(root)
+                self.assertIn("new-trust S5 UNNAMED", d.stdout.splitlines(), d.stdout)
+                self.assertIn("regressed T2 UNNAMED", d.stdout.splitlines(), d.stdout)
+                self.assertEqual(d.returncode, 1)
 
 
 class TestStatement(ProposalsBase):

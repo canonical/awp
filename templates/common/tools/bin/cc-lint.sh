@@ -5679,36 +5679,49 @@ def cv_ghost_plain(body):
     return True
 
 def cv_patch_files(pdir, sdir):
-    """{path relative to source_dir: text}: each file the patches under
-    `pdir` name, the pristine file with their hunks applied in turn; where
-    a hunk does not apply, or the pristine file is not there, the text the
-    hunks of that file leave, one after the other."""
-    out, bad = {}, set()
+    """([(patch, rel, text)], [problems]): each file each patch under `pdir`
+    names, read as bin/cc-baseline-verify.sh applies it: the patch alone on
+    the pristine files of source_dir (a new file, `--- /dev/null`, on an
+    empty one), its hunks placed in turn on their old side exactly, at
+    their line or elsewhere. Fail closed: a target that is absolute or holds
+    `..`, a pristine file that is not there, and a hunk that cannot be
+    placed give a problem naming the patch and the file, and no text of it
+    (what the linter cannot compute is not read as something else)."""
+    out, probs = [], []
     paths = sorted((os.path.join(r_, n) for r_, _, fs in os.walk(pdir) for n in fs),
                    key=lambda s: s.encode("utf-8", "surrogateescape"))
     for p in paths:
         if os.path.islink(p) or not os.path.isfile(p):
             continue
+        prel = os.path.relpath(p, os.path.dirname(pdir))
         lines = read(p).split("\n")
         targets = [l[4:].split("\t")[0].strip() for l in lines if l.startswith("+++ ")]
         strip = bool(targets) and all(t.startswith("b/") or t == "/dev/null" for t in targets)
-        files, cur, hunk = [], None, None
+        files, cur, hunk, old_side = [], None, None, None
         for n, l in enumerate(lines):
+            if l.startswith("--- ") and n + 1 < len(lines) and lines[n + 1].startswith("+++ "):
+                old_side = l[4:].split("\t")[0].strip()
+                hunk = None
+                continue
             if l.startswith("+++ "):
                 t = l[4:].split("\t")[0].strip()
                 t = t[2:] if strip and t.startswith("b/") else t
-                cur = None if t == "/dev/null" or os.path.isabs(t) or ".." in t.split("/") else [t, []]
-                if cur:
+                if t == "/dev/null":
+                    cur = None
+                elif os.path.isabs(t) or ".." in t.split("/"):
+                    probs.append(f"{prel}: the target {t} is absolute or holds '..': the file it leaves is not read")
+                    cur = None
+                else:
+                    cur = [t, [], old_side == "/dev/null"]
                     files.append(cur)
-                hunk = None
+                hunk, old_side = None, None
                 continue
             m = re.match(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@", l)
             if m and cur is not None:
                 hunk = [int(m.group(1)), [], []]
                 cur[1].append(hunk)
                 continue
-            if hunk is None or l.startswith("--- ") and n + 1 < len(lines) and lines[n + 1].startswith("+++ "):
-                hunk = None
+            if hunk is None:
                 continue
             if l.startswith(" ") or l == "":
                 hunk[1].append(l[1:])
@@ -5717,37 +5730,38 @@ def cv_patch_files(pdir, sdir):
                 hunk[1].append(l[1:])
             elif l.startswith("+"):
                 hunk[2].append(l[1:])
-        for rel, hunks in files:
+        for rel, hunks, new_file in files:
             rel = os.path.normpath(rel)
-            if rel in out:
-                base = out[rel].split("\n")
+            src = os.path.join(sdir, rel) if sdir else None
+            if new_file:
+                base = []
+            elif src and os.path.isfile(src) and not os.path.islink(src):
+                base = read(src).split("\n")
             else:
-                src = os.path.join(sdir, rel) if sdir else None
-                base = read(src).split("\n") if src and os.path.isfile(src) else None
-            if base is None or rel in bad:
-                bad.add(rel)
-                text = out.get(rel, "")
-                out[rel] = "\n".join([text] + ["\n".join(h[2]) for h in hunks]).lstrip("\n")
+                probs.append(f"{prel}: {rel}: " + ("no pristine file " + src if src else
+                                                   "toe.json names no source_dir to read the pristine file in")
+                             + ": the file the patch leaves cannot be computed")
                 continue
-            res, off, ok = list(base), 0, True
-            for start, old, new in hunks:
+            res, off, bad = list(base), 0, None
+            for k, (start, old, new) in enumerate(hunks, start=1):
                 # A trailing empty context line is the end of the patch file.
                 while old and new and old[-1] == "" and new[-1] == "":
                     old, new = old[:-1], new[:-1]
                 at = max(start - 1 + off, 0) if old else min(max(start + off, 0), len(res))
                 if res[at:at + len(old)] != old:
-                    at = next((k for k in range(len(res) - len(old) + 1) if res[k:k + len(old)] == old), None)
+                    at = next((x for x in range(len(res) - len(old) + 1) if res[x:x + len(old)] == old), None)
                 if at is None:
-                    ok = False
+                    bad = k
                     break
                 res[at:at + len(old)] = new
                 off += len(new) - len(old)
-            if ok:
-                out[rel] = "\n".join(res)
-            else:
-                bad.add(rel)
-                out[rel] = "\n".join(["\n".join(h[2]) for h in hunks])
-    return out
+            if bad is not None:
+                probs.append(f"{prel}: {rel}: hunk {bad} cannot be placed on the pristine file (its old side, "
+                             "context lines included, is not there exactly): the file the patch leaves cannot be "
+                             "computed; write the patch against the pristine file, without fuzz")
+                continue
+            out.append((prel, rel, "\n".join(res)))
+    return out, probs
 
 def cv_pristine(sdir, fnames, skip):
     """The pristine `.c` and `.h` files of source_dir: ({rel: text} of those
@@ -5885,9 +5899,17 @@ class Callees:
                     files[rel] = CvFile(rel, read(p), "overlay")
         pdir = os.path.join(self.d, "patches")
         if os.path.isdir(pdir):
-            for rel, text in cv_patch_files(pdir, self.sdir).items():
-                if rel not in files:
-                    files[rel] = CvFile(rel, text, "patch")
+            texts, probs = cv_patch_files(pdir, self.sdir)
+            # What a patch leaves that cannot be computed fails (C-V10 reads
+            # no other text in its place).
+            self.c10 += probs
+            for prel, rel, text in texts:
+                # Each patch is read alone on the pristine files (as
+                # bin/cc-baseline-verify.sh applies it): a second patch of a
+                # file is read as a file of its own.
+                key = rel if rel not in files else f"{rel} ({prel})"
+                if key not in files:
+                    files[key] = CvFile(key, text, "patch")
         self.files = files
         self.unit_of = {}
         for r in self.rows:
@@ -8601,34 +8623,6 @@ class AllocTrust:
 # property spelling SDK test 15 pins for Frama-C 34.0, and the level-1
 # fixture's report to it: today's spelling is the one measured on 32.1.
 ALLOCATOR_RESERVED = True
-H10_SHEET_HEAD = re.compile(r"# H10\.([1-9][0-9]*) \u2014 step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*)"
-                            r"( \u2014 .+)?")
-H10_SECTIONS = ("## Statement", "## Blocks", "## Why step 3 cannot close it", "## Evidence", "## Choices",
-                "## What would remove the need", "## Recommendation (advisory)")
-
-
-def h10_statement(text):
-    """The `Statement` of a sheet (step3-decisions.md §3.3): the lines after
-    `## Statement` up to the next heading of the seven, raw, a `## ` line in
-    a fenced block not counted; None when the sheet is not of the form."""
-    lines, fence, out, cur = text.split("\n"), None, {}, None
-    for l in lines[1:]:
-        m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
-        if fence is None and l in H10_SECTIONS:
-            if l in out:
-                return None
-            cur = l
-            out[cur] = []
-            continue
-        if fence is None and m:
-            fence = m.group(1)[0] * len(m.group(1))
-        elif fence is not None and l.strip().startswith(fence) and set(l.strip()) <= {fence[0]}:
-            fence = None
-        if cur is not None:
-            out[cur].append(l)
-    if list(out) != list(H10_SECTIONS) or any(not "".join(v).strip() for v in out.values()):
-        return None
-    return "\n".join(out["## Statement"])
 
 
 def cv12_trust(d, tcb):
@@ -11124,8 +11118,14 @@ def h10_blocks(d):
     if os.path.isdir(pdir) and not os.path.islink(pdir):
         sdir = Campaign(d[:-5]).toe().get("source_dir") if d.endswith("-acsl") else None
         sdir = sdir if isinstance(sdir, str) and sdir and os.path.isdir(sdir) else None
-        for rel, text in sorted(cv_patch_files(pdir, sdir).items()):
-            add(lambda k, rel=rel: f"patches/ {rel}:{k} (the file the patches leave)", CvFile(rel, text, "patch"))
+        texts, probs = cv_patch_files(pdir, sdir)
+        for prel, rel, text in texts:
+            add(lambda k, rel=rel, prel=prel: f"{prel}: {rel}:{k} (the file the patch leaves)",
+                CvFile(rel, text, "patch"))
+        # A file a patch leaves that cannot be computed: its text is not
+        # read, so it is a block that cannot be compared (fail closed).
+        for x in probs:
+            out.append((x, None, False))
     return out
 
 
@@ -11237,6 +11237,18 @@ def cv12_rest(d, model, tcb, cat, ver):
                              + ("an acsl block left open" if None in bl else f"{len(bl)} acsl blocks") +
                              ", not one: no annotation can be its accepted text")
         for where, body, left_open in h10_blocks(d):
+            if body is None:
+                # A patch whose text cannot be computed, citing a row of
+                # an acsl block on a line it does not remove.
+                prel = where.split(": ", 1)[0]
+                text = read(os.path.join(d, prel)) if os.path.isfile(os.path.join(d, prel)) else ""
+                cited = [a or b for l in text.split("\n") if not l.startswith(("-", "+++ "))
+                         for a, b in CV_TCB.findall(l)]
+                for x in dict.fromkeys(cited):
+                    if x in want:
+                        fails.append(f"{where} (it cites {x}, whose accepted text is the acsl block of the sheet "
+                                     f"of {want[x][0]['id']}: the block cannot be compared)")
+                continue
             cited = [a or b for a, b in CV_TCB.findall(body)]
             for x in dict.fromkeys(cited):
                 if x not in want or len(want[x][1]) != 1 or want[x][1][0] is None:
@@ -11380,26 +11392,8 @@ def delta_decisions(c, ov):
     """--delta (§3.9, 3): the H# rows DECIDED at HEAD that are absent now or
     have another cell now, and the H10.<n> rows DECIDED at HEAD whose sheet's
     digest or Blocks differs from the sheet at HEAD, or is gone."""
-    def at_head(path):
-        """(text at HEAD, tracked at HEAD): the path read from the current
-        directory (`HEAD:./<path>`), so that a project in a sub-directory
-        of its repository is read too."""
-        rel = os.path.normpath(path)
-        if os.path.isabs(rel):
-            top = git(".", "rev-parse", "--show-toplevel")
-            if top.returncode != 0:
-                return None, True
-            rel = os.path.relpath(rel, os.path.realpath(top.stdout.decode().strip()))
-            spec = f"HEAD:{rel}"
-        else:
-            spec = f"HEAD:./{rel}"
-        r = git(".", "show", spec)
-        if r.returncode == 0:
-            return r.stdout.decode("utf-8", "replace"), True
-        return None, git(".", "cat-file", "-e", spec).returncode == 0
-
     dp = f"{c.cc7}/DECISIONS.md"
-    old, tracked = at_head(dp)
+    old, tracked = git_head(dp)
     if old is None:
         # Not at HEAD: no row was decided there. Tracked but unread: fail
         # closed (a decision of HEAD that cannot be compared is changed).
@@ -11425,7 +11419,7 @@ def delta_decisions(c, ov):
             continue
         if re.fullmatch(r"H10\.[1-9][0-9]*", hid):
             sp = os.path.join(ov or "", "decisions", f"{hid}.md")
-            was, _ = at_head(sp)
+            was, _ = git_head(sp)
             if was is None:
                 # A row decided at HEAD on a sheet HEAD does not hold: the
                 # person's decision binds no committed text (fail closed).
@@ -13460,9 +13454,41 @@ def print_rollup(cc7):
     print("\n".join(rollup_text(order, final, ann, counts, overall)))
     sys.exit(0)
 
+# The paths --delta found tracked at HEAD and could not read there: each is
+# a line `unreadable-at-HEAD <path> UNNAMED` (fail closed).
+GIT_UNREAD = []
+
+
+def git_head(path):
+    """(text at HEAD, tracked at HEAD) of a path: read from the current
+    directory (`HEAD:./<path>`; an absolute path from the top of the
+    repository), so that a project in a sub-directory of its repository is
+    read as one at its top."""
+    rel = os.path.normpath(path)
+    if os.path.isabs(rel):
+        top = git(".", "rev-parse", "--show-toplevel")
+        if top.returncode != 0:
+            return None, True
+        rel = os.path.relpath(os.path.realpath(rel), os.path.realpath(top.stdout.decode().strip()))
+        if rel == ".." or rel.startswith("../"):
+            return None, False
+        spec = f"HEAD:{rel}"
+    else:
+        spec = f"HEAD:./{rel}"
+    r = git(".", "show", spec)
+    if r.returncode == 0:
+        return r.stdout.decode("utf-8", "replace"), True
+    return None, git(".", "cat-file", "-e", spec).returncode == 0
+
+
 def git_show(path):
-    r = git(".", "show", f"HEAD:{path}")
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    """The text of a path at HEAD (git_head), or None when HEAD has none; a
+    path tracked at HEAD that cannot be read there is recorded in
+    GIT_UNREAD."""
+    text, tracked = git_head(path)
+    if text is None and tracked and path not in GIT_UNREAD:
+        GIT_UNREAD.append(path)
+    return text
 
 def print_delta(prefix):
     c = Campaign(prefix)
@@ -13579,6 +13605,9 @@ def print_delta(prefix):
     for hid in delta_decisions(c, ov):
         unnamed = True
         print(f"changed-decision {hid} UNNAMED")
+    for p_ in GIT_UNREAD:
+        unnamed = True
+        print(f"unreadable-at-HEAD {p_} UNNAMED")
     sys.exit(1 if unnamed else 0)
 
 ROCQ_QUALID = re.compile(ROCQ_IDENT + r"(?:\." + ROCQ_IDENT + r")*")
