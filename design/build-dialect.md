@@ -1,8 +1,11 @@
 # The C dialect of the build: from compiler flags to Frama-C options, per unit
 
 **Status: specification, written 2026-12-26, revised the same day (rounds
-1 and 2). Nothing is implemented.** The maintainer must answer the questions of
-§7.
+1 to 3); implemented 2026-12-28 (version 1, §9).** The questions of §7 were
+answered under the maintainer's rigor guidance; the maintainer may revise.
+In version 1 no function is banked in wrap mode (Q1): the record, the probe
+and the machine part are in force, and the wrap-mode checks are implemented
+and reserved.
 
 Read first: [`from-8-opened-triage.md`](from-8-opened-triage.md) (the source
 **src**, how facts were checked), [`step3-decisions.md`](step3-decisions.md),
@@ -34,7 +37,13 @@ Read first: [`from-8-opened-triage.md`](from-8-opened-triage.md) (the source
   them: ISO is the stricter reading and stays the default.
 - It adds one small Frama-C patch, numbered 0018: under
   `-no-warn-signed-overflow`, stock Frama-C also drops the check of
-  `INT_MIN / -1`, which no wrapping flag defines.
+  `INT_MIN / -1`, which no wrapping flag defines. The patch adds a new RTE
+  option, `-rte-signed-div-guard` (off by default), that keeps the check;
+  a wrap-mode run sets it, and no stock option changes its effect (Q4).
+- Wrap mode waits for a person's acceptance (Q1). Version 1 of
+  `step3-decisions.md` has no class to carry it, so in version 1 every
+  function stays in ISO mode and a function whose proof needs the build's
+  wrapping stays open, its guards listed.
 
 
 ## 1. The problem
@@ -575,7 +584,11 @@ the mapping is exact or the unit fails, and not applying it is wrong.
      compiler treat the function as ISO. Ignoring the attribute
      `optimize("wrapv")` would be sound, but the scan does not tell them
      apart;
-   - patch 0018 (§3.7) is in the tool that ran (§3.8). This is a hard
+   - a person accepted wrap mode for the campaign (Q1). Version 1 has no
+     class of `step3-decisions.md` for that acceptance, so the condition
+     never holds in version 1 (`WRAP_MODE_RESERVED` of `cc-lint.sh`);
+   - patch 0018 (§3.7) is in the tool that ran (§3.8), and the run passes
+     its option `-rte-signed-div-guard`. This is a hard
      condition, with no alternative. Without the patch, wrap mode drops the
      guard of `INT_MIN / -1`, and a test of the function's text for `/` or
      `%` would miss an operator inside a macro (`DIV_ROUND_UP(a, b)`).
@@ -601,8 +614,9 @@ the mapping is exact or the unit fails, and not applying it is wrong.
      rule asks it of every unit.
 3. **The run.** Every goal of the function is taken from the wrap-mode
    run: the values differ, so no goal of the ISO run is reused. The command
-   line keeps `-wp-rte` and the division checks: it holds neither
-   `-wp-no-rte` nor `-rte-no-div`, since patch 0018 keeps the guard only
+   line keeps `-wp-rte` and the division checks and adds
+   `-rte-signed-div-guard`: it holds neither `-wp-no-rte` nor
+   `-rte-no-div`, since the option of patch 0018 keeps the guard only
    while division checks are on. `-warn-left-shift-negative` stays on: the
    dialect licenses no other option.
 4. **A function banked in wrap mode says so.** The `notes` cell of its
@@ -623,48 +637,68 @@ C-V16 asks one `VERIFIED` row of that function per distinct pair, each in a
 unit that has it. Otherwise the claim would hold for one model and be read
 for all.
 
-Whether the first use of wrap mode in a campaign needs a person is
-question Q1. Once patch 0018 is in, the mapping adds no trust for `+`,
+The first use of wrap mode in a campaign needs a person (Q1). Once patch 0018 is in, the mapping adds no trust for `+`,
 `-`, `*`, unary minus and the division guard: the flag is the build's, and
 the option means the same thing.
 
-### 3.7 Patch 0018: the division guard does not depend on the option
+### 3.7 Patch 0018: a new option keeps the division guard
 
-Patch `0018-rte-signed-div-guard.patch` to `plugins/rte/src/visit.ml`
-(numbers: 0016 is the overflow builtins, 0017 the
-empty-template `asm` patch of `compiler-level-trust.md`; the two touch
-other files). The condition of the signed division and modulo guard
-(`visit.ml:233`) becomes:
+Patch `0018-rte-signed-div-guard.patch` to `plugins/rte/src/options.ml`,
+`options.mli` and `visit.ml` (numbers: 0016 is the overflow builtins, 0017
+the empty-template `asm` patch of `compiler-level-trust.md`; the two touch
+other files). It adds the RTE option `-rte-signed-div-guard`, off by
+default (`Options.SignedDivGuard`, a `False` parameter beside `-rte-div`),
+and the condition of the signed division and modulo guard (`visit.ml:233`)
+becomes:
 
 ```
-(self#do_signed_overflow () || self#do_div_mod ()) && Cil.isSigned kind
+(self#do_signed_overflow ()
+ || self#do_div_mod () && Options.SignedDivGuard.get ())
+&& Cil.isSigned kind
 ```
+
+No stock option changes its effect (Q4): without `-rte-signed-div-guard`
+the guard is generated exactly as by stock 34.0. A wrap-mode run passes
+it (§3.6 (3)), `bin/cc-run-options.txt` allows it, and C-V16 (c) requires
+it in a wrap record. A Frama-C without the patch rejects the option as
+unknown, so a wrap run on an unpatched tool stops instead of dropping the
+guard.
 
 - **Reason.** No flag of the table defines `INT_MIN / -1`. On the common
   targets it traps (§1.3).
-- **Effect.** In wrap mode with division checks on, the guard is still a
-  goal. In ISO mode nothing changes: the guard was already generated there,
-  with or without `-rte-no-div`. In wrap mode with `-rte-no-div` nothing
-  changes either (no guard), which is why §3.6 refuses that option.
+- **Effect.** With the option, in wrap mode with division checks on, the
+  guard is still a goal. In ISO mode nothing changes: the guard was already
+  generated there, with or without `-rte-no-div` and with or without the
+  option. In wrap mode with `-rte-no-div` nothing changes either (no
+  guard), which is why §3.6 refuses that option. Without the option,
+  nothing changes anywhere.
+- **Measured on Frama-C 32.1** (the host's build; the stock behaviour the
+  patch keeps): `int f(int a, int b) { return a / b; }` under `requires b
+  != 0`, and the same for `%`: by default the `signed_overflow` guard is a
+  goal, unproved; with `-rte-no-div` it is still generated; with
+  `-no-warn-signed-overflow` no guard is generated for `/` or `%` (only
+  `division_by_zero`). The 34.0 source has the same condition
+  (`plugins/rte/src/visit.ml:233`).
 - **The alarm is the same** `Alarms.Overflow (Signed, …, Upper_bound)` on
   the `Div` expression (`rte.ml:230`), so a `%` is covered as today and
   WP names the goal as today.
-- **The per-function status.** The guard is now produced under either
-  generator. When only `-rte-div` is on, `Generator.Div_mod` is marked
-  computed and `Generator.Signed_overflow` is not (`visit.ml:37`, `:52`,
-  `:459-489`). A later request of signed overflow checks on the same
+- **The per-function status.** With the option, the guard is produced
+  under either generator. When only `-rte-div` is on, `Generator.Div_mod`
+  is marked computed and `Generator.Signed_overflow` is not (`visit.ml:37`,
+  `:52`, `:459-489`). A later request of signed overflow checks on the same
   function then visits it again and generates the guard a second time;
   `Alarms.register` keeps one annotation for an alarm already registered
   at the statement (`src/kernel/services/ast_data/alarms.ml:716-728`).
   Expected, and covered by SDK test 21.
-- **Stock oracles.** The stock tests that pass `-no-warn-signed-overflow`
-  (`plugins/wp/tests/wp_plugin/rte.i`, `cint.i`, and some Eva tests) are
-  expected to keep their oracles. The patch's README row lists every
-  oracle that changes, after they are run.
+- **Stock oracles.** No stock test passes `-rte-signed-div-guard`, so no
+  stock oracle changes.
 - The patch follows the patch set's rules (header, reproducer, README row,
-  upstream draft). The draft argues it as a soundness report: the option's
-  help says "signed operations that overflow", and turning it off silently
-  drops a check for an operation that does not wrap.
+  upstream draft `design/frama-c-upstream/0018.md`). The draft argues it as
+  a report: the help of `-warn-signed-overflow` says "signed operations
+  that overflow", and turning it off silently drops a check for an
+  operation that no compiler flag makes wrap. It proposes the option as
+  carried, and, as the alternative upstream may prefer, the guard
+  regardless of the option.
 
 ### 3.8 The recipe log: what the linter reads
 
@@ -797,17 +831,15 @@ names.
 
 | Rule | Checks | Severity |
 |---|---|---|
-| C-V16 | (a) `dialect-db.json` exists, and `dialect.tsv` equals what `framac-dialect.sh` computes from it, the shipped table and `dialect-probe.tsv`; each machdep file under `PREFIX-acsl/machdep/` equals what the script computes, and its name is its digest; the unit's row of `pp-args.tsv` holds that machdep path, the `-enums` and `-std` of the record. (b) For each catalogue row `PROVEN` or `CONFORMS` with a unit, and each verdict row naming it: the ISO log (the row's evidence) has a `frama-c-run:` record whose `cc-unit:` is the unit; when the verdict row says `dialect: wrap`, the wrap log `<L>.wrap.<f>.log` exists and has one such record with `-wp-fct=<f>`. In every such record, the parsing options (the elements `cc-insert.sh run` takes from the unit's row of `pp-args.tsv`) hold the unit's machdep path as the one `-machdep`, and the unit's `-enums` and `-std`; and the record has no `-then*`. (c) A record holds `-no-warn-signed-overflow` only in a wrap log, and a wrap log has it; every condition of §3.6 (2) holds for the current record; a wrap record has `-wp-rte` and neither `-wp-no-rte` nor `-rte-no-div`. (d) No banked record holds `-no-warn-left-shift-negative`. C-V16 sets and refuses only these dialect-implied options. Which other analysis options a banked call may hold (`-rte-*`, the other `-warn-*` and `-no-warn-*`, `-no-asm-contracts`, `-kernel-warn-key`) is decided by the exact-name allow-list `templates/c/tools/bin/cc-run-options.txt` of `preprocessed-overlay.md` §3.2, which `cc-insert.sh run` and C-V18 apply. (e) The patch condition, for every wrap record: the suffix of `toe.json` `tool_identity` equals the first 12 hex digits of the patch-set digest the linter computes from the project's `frama-c-patches/` (the rule of `framac-identity.sh`), and that directory holds a file named `0018-rte-signed-div-guard.patch` that `apply.sh` applies. The content is bound by the patch-set digest; the linter holds no copy of it. (f) The unit has no row of class `unknown` (an argument in no row of the table, or an unread response file). An `unknown` setting of the `overflow` family is not such a row: it only refuses wrap mode, through (c). (g) The header-function rules of §3.6. (h) A row of `tcb.tsv` whose statement names a flag of the table of a class other than `neutral` and `preprocess` has kind `compiler` | FAIL |
+| C-V16 | (a) `dialect-db.json` exists, and `dialect.tsv` equals what `framac-dialect.sh` computes from it, the shipped table and `dialect-probe.tsv`; each machdep file under `PREFIX-acsl/machdep/` equals what the script computes, and its name is its digest; the unit's row of `pp-args.tsv` holds that machdep path, the `-enums` and `-std` of the record. (b) For each catalogue row `PROVEN` or `CONFORMS` with a unit, and each verdict row naming it: the ISO log (the row's evidence) has a `frama-c-run:` record whose `cc-unit:` is the unit; when the verdict row says `dialect: wrap`, the wrap log `<L>.wrap.<f>.log` exists and has one such record with `-wp-fct=<f>`. In every such record, the parsing options (the elements `cc-insert.sh run` takes from the unit's row of `pp-args.tsv`) hold the unit's machdep path as the one `-machdep`, and the unit's `-enums` and `-std`; and the record has no `-then*`. (c) A record holds `-no-warn-signed-overflow` only in a wrap log, and a wrap log has it; every condition of §3.6 (2) holds for the current record (in version 1 the condition of a person's acceptance never holds, Q1); a wrap record has `-wp-rte` and `-rte-signed-div-guard`, and neither `-wp-no-rte` nor `-rte-no-div`. (d) No banked record holds `-no-warn-left-shift-negative`. C-V16 sets and refuses only these dialect-implied options. Which other analysis options a banked call may hold (`-rte-*`, the other `-warn-*` and `-no-warn-*`, `-no-asm-contracts`, `-kernel-warn-key`) is decided by the exact-name allow-list `templates/c/tools/bin/cc-run-options.txt` of `preprocessed-overlay.md` §3.2, which `cc-insert.sh run` and C-V18 apply. (e) The patch condition, for every wrap record: the suffix of `toe.json` `tool_identity` equals the first 12 hex digits of the patch-set digest the linter computes from the project's `frama-c-patches/` (the rule of `framac-identity.sh`), and that directory holds a file named `0018-rte-signed-div-guard.patch` that `apply.sh` applies. The content is bound by the patch-set digest; the linter holds no copy of it. (f) The unit has no row of class `unknown` (an argument in no row of the table, or an unread response file), its probe is `pass`, and it is not carved out (a `machine-unmapped` row). An `unknown` setting of the `overflow` family is not such a row: it only refuses wrap mode, through (c). (g) The header-function rules of §3.6. (h) A row of `tcb.tsv` whose statement names a flag of the table of a class other than `neutral` and `preprocess` has kind `compiler`. (i) A function declared `extern inline` in a unit whose standard is `gnu89` (or that has `-fgnu89-inline`) is not banked: GCC compiles the unit's body nowhere, and the callers link another definition | FAIL |
 | C-V17 | `dialect-wraps.tsv` equals what `framac-dialect.sh --wraps` computes from the WP reports of the ISO logs of the wrap-mode functions; each such report exists (the shared rule: a missing report fails); the `src-sha256` of the ISO log's `cc-unit:` line equals the wrap log's; every line has a disposition in `dialect-wraps-review.tsv`; every line names a function with the mark. Prints the `INFO` line of §3.9 | FAIL |
 
-When `dialect-db.json` is missing, C-V16 prints `C-V16: no recorded
-database (PREFIX-acsl/dialect-db.json); run bin/framac-dialect.sh PREFIX
-at onboarding`.
-
 **Migration.** A campaign onboarded before this change has no
-`dialect-db.json`. The linter then prints one line, `WARN C-V16: no
-dialect record; the build's flags are not checked`, and nothing else for
-C-V16 and C-V17, as `configuration-requirements.md` (test 11) does for its
+`dialect-db.json`. When the overlay has a banked row, the linter then
+prints one line, `WARN C-V16 no recorded database
+(PREFIX-acsl/dialect-db.json): no dialect record; the build's flags are not
+checked; run bin/framac-dialect.sh PREFIX at onboarding` (the two texts of
+round 3 joined), and nothing else for C-V16 and C-V17, as `configuration-requirements.md` (test 11) does for its
 rule. Every other output is unchanged. Running `framac-dialect.sh` turns
 the rules on.
 
@@ -852,6 +884,7 @@ applies to them as it does to `cc`.
 | `templates/c/skills/model-acsl-sl/references/obligation-kinds.md` | K5 |
 | `templates/common/tools/bin/cc-lint.sh` | C-V16, C-V17, the `dialect:` and `dialect-flags:` lines of `--state` |
 | `templates/common/skills/cc7-sl/SKILL.md`, `references/toe-profile.md` | the ST author reads `dialect_flags`; the key; the probe oracle |
+| `templates/c/tools/bin/cc-run-options.txt` | the option `-rte-signed-div-guard` |
 | `templates/c/tools/frama-c-patches/` (`0018-rte-signed-div-guard.patch`, `apply.sh`, `README.md`), `templates/c/tools/bin/framac-identity.sh` (the patch is in the digest's file list by its `0*.patch` glob), `sdks/frama-c-sdk/tests/`, `design/frama-c-upstream/` | patch 0018 |
 | `tests/` (level-1 tests and fixtures: databases, tables, records, logs, reports) | the tests of §6 |
 | `templates/c/skills/time-loop/getting-better/20260719-1445-classA-storebloat-proving-twin.md` | the sentence that calls an alarm "kernel-semantics-benign" points to this rule |
@@ -898,7 +931,9 @@ temporary compilation database:
    `defines-unmapped`. With a GCC 7.5 compiler row: `overflow` `unknown`.
 4. A unit with `-fsome-new-flag`, one with `-EB`, one with `-Xclang
    -fnative-half-type`: one `unknown` row each (the last holds both
-   words). With `-O2 -Wall -g`: no row but the `compiler` row.
+   words). With `-O2 -Wall -g`: no row but the `compiler` row and the
+   `std` row, which always exists to carry Frama-C's `-std` (note
+   `compiler default` without a `-std` flag).
 5. The three pairs, last wins: `-fwrapv -fno-wrapv` gives `iso`;
    `-funsigned-char -fsigned-char` gives `signed`; `-fshort-enums
    -fno-short-enums` gives `int`; `-fwrapv -fstrict-overflow` gives `iso`.
@@ -922,7 +957,11 @@ temporary compilation database:
    `-no-warn-signed-overflow` for a unit whose setting is `iso` fails; for
    a unit with `wrap` and a verdict row without `dialect: wrap` fails; in
    the ISO log rather than a wrap log fails; in a wrap log, with the mark
-   and every other condition, passes. The same with the probe's `optimize`
+   and every other condition, fails in version 1 (the reserve of Q1, with
+   its own message) and passes in a copy of the linter whose reserve is
+   lifted (`WRAP_MODE_RESERVED = False`), as the tests of the reserved
+   kind `allocator` do. A wrap record without `-rte-signed-div-guard`
+   fails. The same with the probe's `optimize`
    `yes` fails. A wrap record with `-rte-no-div`, or without `-wp-rte`,
    fails. A record with a second `-machdep`, or with `-then`, fails. A
    record with `-no-warn-left-shift-negative` fails; one with
@@ -940,7 +979,8 @@ temporary compilation database:
     or `%` in its text, and a function whose only division is inside a
     macro (`#define DIV(a, b) ((a) / (b))`). With the patch and a matching
     `toe.json` `tool_identity`, the three pass; with the patch and an
-    identity of another digest, they fail. A Clang 21.1 unit with `-fwrapv`
+    identity of another digest, they fail (all with the reserve lifted, as
+    in test 8). A Clang 21.1 unit with `-fwrapv`
     and a function with `<<` passes; a Clang 18 unit with `-fwrapv` has the
     `overflow` setting `unknown`, and its wrap record fails, while the same
     unit without a `wrap` spelling has the setting `iso` and no `unknown`
@@ -979,16 +1019,17 @@ Frama-C SDK tests (where Frama-C may run):
     one RTE goal unproved in ISO mode; every goal proved in wrap mode; the
     `\false` twin unproved in both.
 19. `int f(int a, int b) { return a / b; }` with `requires b != 0`: in wrap
-    mode, stock Frama-C generates no overflow guard; with patch 0018 the
-    guard is generated and is unproved; with `requires a > INT_MIN || b !=
+    mode without `-rte-signed-div-guard` (stock behaviour) no overflow
+    guard is generated; with it (patch 0018) the guard is generated and is
+    unproved; with `requires a > INT_MIN || b !=
     -1` it is proved. The same three for `a % b`.
 20. Test 19 in ISO mode, with and without `-rte-no-div`: the guard is
-    generated in both, with and without the patch, and the goal list is
-    the same with and without the patch. In wrap mode with `-rte-no-div`:
-    no guard, with and without the patch.
-21. A run that annotates with `-rte-div` only and then asks signed
-    overflow checks on the same function (patch 0018): one guard
-    annotation, not two.
+    generated in both, with and without `-rte-signed-div-guard`, and the
+    goal list is the same with and without it. In wrap mode with
+    `-rte-no-div`: no guard, with and without it.
+21. A run that annotates with `-rte-div` only (under
+    `-no-warn-signed-overflow -rte-signed-div-guard`) and then asks signed
+    overflow checks on the same function: one guard annotation, not two.
 22. A function that is correct only if an addition does **not** wrap (a
     bound that the wrapped value breaks): unproved in wrap mode. This is
     the check that wrap mode still catches a wrap that matters.
@@ -1001,7 +1042,11 @@ Compiler checks (where GCC and Clang exist; the probe itself):
     `sizeof_long`.
 
 
-## 7. Open questions
+## 7. Questions, answered
+
+The questions were answered on 2026-12-28 under the maintainer's rigor
+guidance ("maximize rigor"); the maintainer may revise. Each answer is
+recorded after the question.
 
 - **Q1. Who allows wrap mode?** Proposed: the loop, when §3.6 (2) holds,
   with the mark, the list and the dispositions of §3.9. src put the
@@ -1013,10 +1058,23 @@ Compiler checks (where GCC and Clang exist; the probe itself):
   the person sees it in the ETR (§3.9). Answer "person": wrap mode waits
   for the class `method`, and until then every function stays in ISO
   mode, which is sound and leaves its wrap goals open.
+  **Answer: "person"** (answered under the maintainer's rigor guidance;
+  the maintainer may revise). Version 1 of `step3-decisions.md` has no
+  class `method`, and this change does not add it: every function stays
+  in ISO mode until that class exists. The record and every check of wrap
+  mode are implemented, so that wrap mode is ready but gated: the constant
+  `WRAP_MODE_RESERVED` of `cc-lint.sh` makes C-V16 (c) fail every wrap
+  record with "wrap mode waits for a person's acceptance", and the level-1
+  tests lift it in a copy of the linter to test the other conditions. A
+  function whose proof needs the build's wrapping stays `OPEN`, its
+  guards listed by `--wraps`.
 - **Q2. Per function, or per unit?** src recommends the narrowest use. Per
   function keeps ISO's checks wherever the code does not need the flag, at
   the price of a second run for those functions. Per unit is simpler and
   matches the build exactly. Proposed: per function.
+  **Answer: per function, as proposed** (answered under the maintainer's
+  rigor guidance; the maintainer may revise). It applies once wrap mode is
+  allowed (Q1).
 - **Q3. `unknown` as a failure.** Decided here: FAIL under the cc driver,
   WARN with the scope sentence elsewhere (§3.10). A real kernel build has
   dozens of `-f` and `-m` flags, so the first table must be seeded wide,
@@ -1024,9 +1082,26 @@ Compiler checks (where GCC and Clang exist; the probe itself):
   is too slow for a running campaign, the alternative is a campaign-local
   table whose every row is accepted by a person (an `H10.<n>` proposal).
   Is that wanted?
+  **Answer: as decided** (answered under the maintainer's rigor guidance;
+  the maintainer may revise). The table is seeded wide from the flags of
+  the build systems that auto-wp's skills and references describe (a Linux
+  kernel build for x86 and ARM, autotools and CMake libraries, Zephyr for
+  Cortex-M, Clang's driver), never from a campaign; `dialect-flags.md`
+  lists the flags deliberately left without a row. A campaign-local row
+  would be accepted only through an `H10.<n>` proposal decided by a
+  person; the classes of version 1 of `step3-decisions.md` (`trust`, a
+  `tcb.tsv` row of a person-only kind; `configuration`) cannot carry a row
+  of the table without a new class or a new meaning, so the campaign-local
+  table is **future work** and not implemented.
 - **Q4. Patch 0018 changes a stock option's effect.** Is that acceptable in
   the SDK, or should the guard be a new option that `verify.sh` sets? A new
   option is not upstreamable as a fix.
+  **Answer: a new option** (answered under the maintainer's rigor
+  guidance; the maintainer may revise). No stock option changes its
+  effect: patch 0018 adds `-rte-signed-div-guard`, which a wrap-mode run
+  sets (§3.7 is rewritten for it). The Frama-C behaviour this spec depends
+  on was measured on Frama-C 32.1 on the host; the patch targets the SDK's
+  34.0 (§9 says what was built and run).
 - **Q5. Shifts and Clang: answered.** Under the option, RTE also drops the
   overflow assertion of a signed left shift. GCC documents that it does not
   treat signed left shift as undefined. Clang 21.1 with `-fwrapv` emits a
@@ -1036,9 +1111,15 @@ Compiler checks (where GCC and Clang exist; the probe itself):
   Clang is added to `dialect-flags.md` after the same two checks.
 - **Q6. Where does the record live for the other drivers?** `PREFIX-acsl/`
   is the overlay of every C driver; the path is proposed for all.
+  **Answer: `PREFIX-acsl/` for every C driver** (answered under the
+  maintainer's rigor guidance; the maintainer may revise).
 - **Q7. `make_machdep.py` for the base.** Should the onboarding offer it to
   the person who pins a proxy, so that the base machdep is the target's own
   and the `target` row becomes `exact`?
+  **Answer: yes** (answered under the maintainer's rigor guidance; the
+  maintainer may revise). The onboarding offers `make_machdep.py` to the
+  person who pins a proxy, and the person decides; the onboarding package
+  records the decision (`frama-c-launch/SKILL.md`, the *Dialect* item).
 
 
 ## 8. Revision history
@@ -1113,3 +1194,79 @@ Compiler checks (where GCC and Clang exist; the probe itself):
   log of its row now name C-V13, C-V14 and C-V15 beside C-V18 and the
   overlay gate.
 - **Maintainer decision.** Patch 0016 is cited by its number only.
+- **Questions answered (2026-12-28).** The questions of §7 were answered
+  under the maintainer's rigor guidance; the maintainer may revise. Q1
+  "person": wrap mode waits for a person's acceptance; version 1 has no
+  class `method`, so every function stays in ISO mode, and the wrap-mode
+  checks are implemented and reserved (`WRAP_MODE_RESERVED`). Q2 per
+  function. Q3 as decided; the table seeded wide from the build systems of
+  the repository's skills and references; the campaign-local table is
+  future work (no class of version 1 carries it). Q4 a new option: patch
+  0018 adds `-rte-signed-div-guard`, §3.7 rewritten, §3.6 and C-V16 (c)
+  require it. Q6 `PREFIX-acsl/` for every C driver. Q7 yes, the person
+  decides. Test 4 keeps the `std` row; tests 8, 10, 19 to 21 follow the
+  reserve and the option. The two texts of the missing database are one
+  line. C-V16 (f) also blocks a failed probe and a carved-out unit; C-V16
+  (i) added. §9 records the implementation.
+
+
+## 9. Implementation notes (version 1, 2026-12-28)
+
+What the implementation decided where the text above left a choice, and
+where it departs from it.
+
+- **The base machdep** is copied to `PREFIX-acsl/machdep/base.yaml`, first
+  line `# awp-base: <name> native|proxy` (`--base NAME|PATH [--proxy]`), so
+  the linter recomputes the generated machdeps from committed files.
+- **`dialect-db.json`** holds, beside `directory`, `file` and `arguments`,
+  the key `unit` (the path relative to `source_dir`) by which the record and
+  `pp-args.tsv` name it.
+- **Matching.** An exact spelling wins, then the longest prefix; a `…`
+  prefix needs a non-empty rest, and a rest that holds a comma matches only
+  a prefix that holds one (`-Wp,-DX=1` is `unknown`, `-Wp,-MD,x.d` is
+  neutral).
+- **The table** has, beyond §3.3, rows for `-fplan9-extensions`,
+  `-fno-isolate-erroneous-paths-dereference`, `-mthumb`, `-marm`,
+  `-mbig-endian` and `-mlittle-endian`. `-mlong-double-*` is `exact`
+  `approx`: the machdep gets the size and alignment, and the `__LDBL_*`
+  macros of the base are kept. Floating-point, sanitizer, `-x`, `-Xclang`,
+  `-specs`, `-EB`, `-EL`, `--sysroot` and `-ansi` are deliberately left
+  `unknown` (`dialect-flags.md`).
+- **The `std` row always exists**, with the note `compiler default` when no
+  `-std` flag sets it: it carries Frama-C's `-std`. When the probe errors,
+  the target-default `char` and `enums` rows are not written and the `std`
+  row has the setting `-`, so a failed probe never shows as a carve-out.
+- **`pp-args.tsv`.** `framac-dialect.sh` writes the `-machdep`, `-enums` and
+  `-std` elements and the trailing `-std=` of `-cpp-extra-args` into each
+  existing row; the prober writes the rest of the row as before.
+- **The probe** compiles its checks at file scope with `__extension__`
+  (`__extension__ typedef char probe_x[(expr == v) ? 1 : -1];`), measures
+  alignment by the offset of a member after a `char`, and runs `-E` on the
+  unit for the optimize scan. `--answers FILE` reads the compiler's answers
+  from a JSON fixture instead of a compiler (the level-1 tests); the oracle
+  `dialect-probe` is `bin/framac-dialect.sh --probe --check PREFIX`.
+- **C-V16 (f)** also blocks a unit whose probe is not `pass` and a
+  carved-out unit; **C-V16 (i)** refuses a banked function declared `extern
+  inline` in a unit of `gnu89` inline (`-std=gnu89`, `gnu90`,
+  `-fgnu89-inline`).
+- **The shared block.** The table reader, the matching, the record and the
+  machdep computation are one text, `dialect_rules`, in
+  `framac-dialect.sh` and `cc-lint.sh`; a test compares the two, as for
+  the `run_rules` of `cc-insert.sh`.
+- **Measured on Frama-C 32.1 (the host's build).** `char c = -1;` gives `c
+  < 0` proved and `c == 255` unproved under `gcc_x86_64`, the reverse under
+  the generated `char_is_unsigned: true` machdep; `sizeof(enum e) == 1` is
+  proved only with `-enums gcc-short-enums`; the `-fshort-wchar` machdep
+  proves `sizeof(wchar_t) == 2` and `(wchar_t)-1 > 0`, which the stock one
+  does not, and `__WCHAR_MAX__` is `0xffff`; the division guards as in
+  §3.7. `-std=c17 -cpp-extra-args=-std=gnu23` gives no warning on 32.1; the
+  `pp:extra-args-std` warning is in the 34.0 source
+  (`src/kernel/services/ast_queries/file.ml`).
+- **Patch 0018** was built on a copy of a local 34.0 build (OCaml 4.14 with
+  shims for the build only) and the SDK checks `dialect-16` to
+  `dialect-22` and `dialect-0018-option` were run there outside the SDK
+  container: all pass, and the checks that pass the option fail on the same
+  build without the patch. The SDK itself (OCaml 5.4.1) was not built, its
+  container suite was not run, and Frama-C's own test suite was not run.
+- **Not implemented:** the campaign-local table (Q3, future work); wrap
+  mode itself, which waits for the class `method` (Q1).
