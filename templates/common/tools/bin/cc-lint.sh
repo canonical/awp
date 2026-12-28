@@ -8648,7 +8648,10 @@ def cv12_trust(d, tcb):
                 "no row of this kind is accepted, whatever DECISIONS.md says" for r in rows if r["kind"] == "toolchain"]
         rows = [r for r in rows if r["kind"] != "toolchain"]
     dpath = f"{d[:-5]}-cc7/DECISIONS.md" if d.endswith("-acsl") else None
-    _, allrows = decisions(dpath) if dpath and os.path.isfile(dpath) else ({}, None)
+    # The one reader of the rows and the sheets (h10_rows): a row is
+    # accepted only by a current H10.<n>, the reasons below said for each
+    # row of DECISIONS.md that names it.
+    h10 = h10_rows(Campaign(d[:-5]), d) if dpath and os.path.isfile(dpath) else None
     for r in rows:
         i = r["id"]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", i):
@@ -8658,57 +8661,56 @@ def cv12_trust(d, tcb):
         if r["reducibility"] not in allowed:
             out.append(f"tcb {i}: {'an' if r['kind'][0] in 'aeiou' else 'a'} {r['kind']} row is "
                        f"{' or '.join(allowed)}, not {r['reducibility']}")
-        if allrows is None:
+        if h10 is None:
             out.append(f"tcb {i}: no decision file accepts it ("
                        + ("the overlay is not named PREFIX-acsl" if dpath is None else f"{dpath} is missing") + ")")
             continue
-        why, ok = [], False
-        for h in allrows:
-            m = re.fullmatch(r"H10\.([1-9][0-9]*)", h.get("ID", ""))
-            dm = re.fullmatch(r"step-3 (trust|configuration) ([A-Za-z0-9][A-Za-z0-9_.-]*) \[([0-9a-f]{12})\]",
-                              h.get("Decision", ""))
-            if not m or not dm or dm.group(2) != i:
+        why, ok, said = [], False, set()
+        for h in h10:
+            if h["obj"] != i:
                 continue
-            n = m.group(1)
-            twice = sum(1 for x in allrows if x.get("ID", "") == f"H10.{n}")
-            if twice > 1:
-                # decisions() keeps the first row of an id for every other
-                # reader: a second row of the id is never the decision.
-                why.append(f"H10.{n} occurs {twice} times in {dpath}: one row per id")
+            n, sp = h["n"], h["sheet"]
+            if h["repeated"]:
+                if h["id"] not in said:
+                    said.add(h["id"])
+                    why.append(f"{h['id']} occurs {sum(1 for x in h10 if x['id'] == h['id'])} times in {dpath}: "
+                               "one row per id")
                 continue
-            if dm.group(1) != "trust":
-                why.append(f"H10.{n} is of class {dm.group(1)}, not trust")
+            if h["cls"] != "trust":
+                why.append(f"H10.{n} is of class {h['cls']}, not trust")
                 continue
-            if h.get("Status") != "DECIDED" or (h.get("Outcome", "").split() or [""])[0] != "accepted":
+            if h["status"] != "DECIDED" or not re.match(r"accepted(?![\w-])", h["outcome"]):
                 why.append(f"H10.{n} is not DECIDED accepted")
                 continue
-            if h.get("By", "").casefold() in NOT_A_PERSON or not DATE.match(h.get("Date", "")):
+            if not h["person"]:
                 why.append(f"H10.{n} has no person in By or no date")
                 continue
-            sp = os.path.join(d, "decisions", f"H10.{n}.md")
-            if not os.path.isfile(sp) or os.path.islink(sp):
+            info = h["info"]
+            if info is None:
                 why.append(f"H10.{n}: the sheet {sp} is missing")
                 continue
-            text = read(sp)
-            head = H10_SHEET_HEAD.fullmatch(text.split("\n", 1)[0])
-            if not head or head.group(1) != n or head.group(2) != "trust" or head.group(3) != i:
-                why.append(f"H10.{n}: the first line of {sp} is not `# H10.{n} \u2014 step-3 trust {i} \u2014 …`")
+            if info["form"]:
+                for x in info["form"]:
+                    if x.startswith("the first line"):
+                        why.append(f"H10.{n}: the first line of {sp} is not `# H10.{n} \u2014 step-3 trust {i} "
+                                   "\u2014 …`")
+                    elif x.startswith("not the seven"):
+                        why.append(f"H10.{n}: {sp} does not have the seven sections of a sheet, in order, each "
+                                   "not empty")
+                    elif x.startswith("an HTML"):
+                        why.append(f"H10.{n}: {sp} holds an HTML comment or tag")
+                    else:
+                        why.append(f"H10.{n}: {sp}: {x}")
                 continue
-            if "<!--" in text or re.search(r"<[A-Za-z/!?]", text):
-                why.append(f"H10.{n}: {sp} holds an HTML comment or tag")
+            if h["stale"]:
+                why.append(f"H10.{n} is stale (the digest of the sheet's Statement is not {h['hex']})")
                 continue
-            st = h10_statement(text)
-            if st is None:
-                why.append(f"H10.{n}: {sp} does not have the seven sections of a sheet, in order, each not empty")
-                continue
-            norm = " ".join(st.split())
-            if hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12] != dm.group(3):
-                why.append(f"H10.{n} is stale (the digest of the sheet's Statement is not {dm.group(3)})")
-                continue
-            if norm != " ".join(r["statement"].split()):
+            if info["norm"] != conf_norm(r["statement"]):
                 why.append(f"H10.{n}: the sheet's Statement is not the row's statement")
                 continue
-            ok = True
+            ok = h["current"]
+            if not ok:
+                why.append(f"H10.{n} is not current")
         if not ok:
             out.append(f"tcb {i}: a row of the person-only kind {r['kind']} needs a current H10.<n> of class trust "
                        f"whose sheet's Statement is the row's statement"
@@ -8815,7 +8817,7 @@ def h10_rows(c, overlay):
         h = {"id": hid, "n": m.group(1), "row": r, "cls": dm and dm.group(1), "obj": dm and dm.group(2),
              "hex": dm and dm.group(3), "status": r.get("Status", ""), "outcome": r.get("Outcome", ""),
              "sheet": sheet, "statement": st}
-        h["info"] = sheet_info(sheet, m.group(1), dm and dm.group(1), dm and dm.group(2)) if st is not None else None
+        h["info"] = sheet_info(sheet, m.group(1), dm and dm.group(1), dm and dm.group(2)) if overlay else None
         h["person"] = r.get("By", "").casefold() not in NOT_A_PERSON and bool(DATE.match(r.get("Date", "")))
         h["rejected"] = h["status"] == "DECIDED" and bool(re.match(r"rejected(?![\w-])", h["outcome"]))
         h["stale"] = bool(dm and h["status"] == "DECIDED" and (st is None or conf_digest(st) != h["hex"]))
@@ -9049,9 +9051,12 @@ def conf_c12(d, model, tcb, cat):
             if any(h["repeated"] for h in mine):
                 bad.append(f"{mine[0]['id']} is on more than one row of DECISIONS.md: no row of it accepts")
             elif not cur:
-                why = ", ".join(f"{h['id']} " + ("stale" if h["status"] == "DECIDED" and h["outcome"].startswith(
-                    "accepted") else (h["status"] or "-") + (" " + h["outcome"].split(" ")[0]
-                                                             if h["status"] == "DECIDED" else ""))
+                why = ", ".join(f"{h['id']} " + (
+                    ("stale" if h["stale"] else "out of its form (C-C17 names why)" if h["info"] is None or
+                     h["info"]["form"] else "not decided by a person with a date" if not h["person"] else
+                     "not current")
+                    if h["status"] == "DECIDED" and h["outcome"].startswith("accepted")
+                    else (h["status"] or "-") + (" " + h["outcome"].split(" ")[0] if h["status"] == "DECIDED" else ""))
                                 for h in mine) or "none"
                 bad.append(f"no current H10.<n> of class configuration accepts it ({why})")
             elif not any(conf_norm(h["statement"]) == st for h in cur):
@@ -10779,17 +10784,8 @@ def cc17_h10(c, dall, P):
         if not os.path.isfile(h["sheet"]) or os.path.islink(h["sheet"]):
             out.append(f"DECISIONS.md: {hid} has no sheet {h['sheet']}")
             continue
-        first, secs, probs = sheet_read(h["sheet"])
-        out += [f"{x}" for x in probs]
-        m = SHEET_FIRST.match(first or "")
-        if not m or (m.group(1), m.group(2), m.group(3)) != (h["n"], h["cls"], h["obj"]):
-            out.append(f"{h['sheet']}: the first line is not '# {hid} \u2014 step-3 {h['cls']} {h['obj']} "
-                       "\u2014 <one line>'")
-        names = [x for x in SHEET_HEADINGS if x in secs]
-        if names != list(SHEET_HEADINGS) or any(not "".join(secs[x]).strip() for x in names):
-            out.append(f"{h['sheet']}: not the seven sections, each once, in order, each not empty")
-        if re.search(r"<!--|<[A-Za-z/][^>]*>", read(h["sheet"])):
-            out.append(f"{h['sheet']}: an HTML comment or tag")
+        # The form of the sheet (its first line, the seven sections, one
+        # HTML rule for every class): sheet_info, printed by cc17_h10_more.
         if st == "PENDING" and (h["statement"] is None or conf_digest(h["statement"]) != h["hex"]):
             out.append(f"DECISIONS.md: {hid} PENDING with the digest {h['hex']}, not that of the Statement of "
                        f"its sheet ({conf_digest(h['statement'] or '')})")
@@ -10893,6 +10889,12 @@ def sheet_info(path, n=None, cls=None, obj=None):
     return info
 
 
+def h10_idkey(x):
+    """The order of catalogue ids: T<n> by n (ASCII digits only, the id's
+    grammar), then any other text after them (C-V12 (e) fails it)."""
+    return (0, int(x[1:]), "") if re.fullmatch(r"T[0-9]+", x, re.A) else (1, 0, x)
+
+
 def h10_waits(notes):
     """[H10.<n>] a verdict row waits for, [] when its notes hold no `waits:`,
     None when they hold one that is not the end of the cell in the form
@@ -10961,18 +10963,23 @@ def h10_narrower(h):
 
 
 def h10_resembled(h, rows, blocked):
-    """[(H10.<m>, shared ids)] of the rejected rows of h's class, older than
-    h, whose frozen Blocks shares a row with h's Blocks (computed while h is
-    PENDING, frozen once DECIDED)."""
+    """[(H10.<m>, shared ids)] of the rejected rows of h's class whose
+    frozen Blocks shares a row with h's Blocks (computed while h is PENDING,
+    frozen once DECIDED). A proposal not yet decided is new whatever its
+    number: every rejected row counts. Between decided rows, only a rejected
+    row of a lower number counts (a broad statement accepted earlier does not
+    fail when a narrower one is rejected later)."""
     mine = set(blocked.get(h["id"], (set(), {}))[0]) if h["status"] != "DECIDED" else \
         set((h["info"] or {}).get("blocks") or [])
     out = []
     for r in rows:
-        if r is h or not r["rejected"] or r["cls"] != h["cls"] or int(r["n"]) >= int(h["n"]) or r["repeated"]:
+        if r is h or not r["rejected"] or r["cls"] != h["cls"] or r["repeated"]:
+            continue
+        if h["status"] == "DECIDED" and int(r["n"]) >= int(h["n"]):
             continue
         shared = mine & set((r["info"] or {}).get("blocks") or [])
         if shared:
-            out.append((r["id"], sorted(shared, key=lambda x: int(x[1:]))))
+            out.append((r["id"], sorted(shared, key=h10_idkey)))
     return out
 
 
@@ -10990,8 +10997,8 @@ def cc17_h10_more(c, rows):
     for h in ok:
         hid, info = h["id"], h["info"]
         if h["cls"] != "configuration":
-            # The form of the sheet of class configuration is read by
-            # cc17_h10 itself; here the sheet of class trust.
+            # The sheet and the PENDING digest of class configuration are
+            # read by cc17_h10 itself; here those of class trust.
             if not os.path.isfile(h["sheet"]) or os.path.islink(h["sheet"]):
                 out.append(f"DECISIONS.md: {hid} has no sheet {h['sheet']}")
                 continue
@@ -11000,8 +11007,9 @@ def cc17_h10_more(c, rows):
                            f"its sheet ({conf_digest(h['statement'] or '')})")
         if info is None:
             continue
-        if h["cls"] != "configuration":
-            out += [f"{h['sheet']}: {x}" for x in info["form"]]
+        # The form, for every class: a sheet out of its form is never
+        # current, and the person is told why (C-C17).
+        out += [x if x.startswith(h["sheet"] + ":") else f"{h['sheet']}: {x}" for x in info["form"]]
         for x in info["blocks_bad"]:
             out.append(f"{h['sheet']}: the Blocks line {x!r} is not a catalogue id T<n>")
         for e in info["evidence"]:
@@ -11009,8 +11017,8 @@ def cc17_h10_more(c, rows):
                 out.append(f"{h['sheet']}: Evidence {e!r} is not a relative path, with no `..`, of a regular file "
                            "of the project")
         if h["status"] == "PENDING":
-            want = sorted(blocked.get(hid, (set(), {}))[0], key=lambda x: int(x[1:]) if x[1:].isdigit() else 0)
-            if sorted(info["blocks"], key=lambda x: int(x[1:])) != want or len(set(info["blocks"])) != len(info["blocks"]):
+            want = sorted(blocked.get(hid, (set(), {}))[0], key=h10_idkey)
+            if sorted(info["blocks"], key=h10_idkey) != want or len(set(info["blocks"])) != len(info["blocks"]):
                 out.append(f"{h['sheet']}: Blocks is {' '.join(info['blocks']) or 'empty'}, not what "
                            f"bin/cc-lint.sh --proposals computes from verdicts.tsv ({' '.join(want) or 'none'})")
         elif h["status"] == "DECIDED":
@@ -11034,7 +11042,11 @@ def cc17_h10_more(c, rows):
                 out.append(f"DECISIONS.md: {h['id']} has the digest {h['hex']} of {r['id']}, which is DECIDED "
                            "rejected")
                 continue
-            if h["rejected"] or r["cls"] != h["cls"] or int(r["n"]) >= int(h["n"]):
+            # A proposal not yet decided is checked against every rejected
+            # row, whatever their numbers; a decided one against the
+            # rejected rows of lower numbers only (h10_resembled).
+            if h["rejected"] or r["cls"] != h["cls"] or \
+                    (h["status"] == "DECIDED" and int(r["n"]) >= int(h["n"])):
                 continue
             a, b = (h["info"] or {}).get("norm"), (r["info"] or {}).get("norm")
             same_acsl = bool(set(x for x in (h["info"] or {}).get("acsl") or [] if x) &
@@ -11077,16 +11089,24 @@ def h10_texts(d):
 
 
 def h10_blocks(d):
-    """[(where, annotation text)] of the annotation blocks test (f) of C-V12
-    compares (C-V10's unit): the `/*@ … */` comments and runs of `//@` lines
-    of the .c and .h files of the overlay, of the added lines of each hunk of
-    a patch under patches/ (a run of consecutive added lines read as a text),
-    and of the blocks of the insertion files under insertions/; never
-    probes/ nor decisions/."""
+    """[(where, annotation text, left open)] of the annotation blocks test
+    (f) of C-V12 compares (C-V10's unit): the `/*@ … */` comments and runs
+    of `//@` lines of the .c and .h files of the overlay, of the file each
+    patch under patches/ leaves (cv_patch_files, as C-V10 reads it: the
+    pristine file with the hunks applied, context lines included), and of
+    the blocks of the insertion files under insertions/; never probes/ nor
+    decisions/. `left open`: a `/*@` with no `*/` before the end of what is
+    read."""
     out = []
+
+    def add(where, f):
+        for a, b, body in f.annots:
+            tok = f.text[a:b]
+            out.append((where(f.line(a)), body, tok.startswith("/*@") and not tok.endswith("*/")))
+
     for root, dirs, fs in os.walk(d):
         if root == d:
-            dirs[:] = [x for x in dirs if x not in ("probes", "decisions")]
+            dirs[:] = [x for x in dirs if x not in ("patches", "probes", "decisions")]
         dirs[:] = sorted(x for x in dirs if not os.path.islink(os.path.join(root, x)))
         top = os.path.relpath(root, d).split(os.sep)[0]
         for n in sorted(fs):
@@ -11094,30 +11114,18 @@ def h10_blocks(d):
             rel = os.path.relpath(p, d)
             if os.path.islink(p) or not os.path.isfile(p):
                 continue
-            if top == "patches":
-                runs, cur, start = [], [], 0
-                for k, l in enumerate(read(p).split("\n") + [""], start=1):
-                    if l.startswith("+") and not l.startswith("+++ "):
-                        if not cur:
-                            start = k
-                        cur.append(l[1:])
-                    elif cur:
-                        runs.append((start, "\n".join(cur)))
-                        cur = []
-                for start, text in runs:
-                    f = CvFile(rel, text, "patch")
-                    for a, _, body in f.annots:
-                        out.append((f"{rel}:{start + f.line(a) - 1}", body))
-            elif top == "insertions" and n.endswith(".ins"):
+            if top == "insertions" and n.endswith(".ins"):
                 blocks, _ = ins_blocks(p)
                 for line, _, _, ann in blocks:
-                    f = CvFile(rel, ann, "insertion")
-                    for a, _, body in f.annots:
-                        out.append((f"{rel}:{line} (block)", body))
+                    add(lambda k, rel=rel, line=line: f"{rel}:{line} (block)", CvFile(rel, ann, "insertion"))
             elif n.endswith((".c", ".h")):
-                f = CvFile(rel, read(p), "overlay")
-                for a, _, body in f.annots:
-                    out.append((f"{rel}:{f.line(a)}", body))
+                add(lambda k, rel=rel: f"{rel}:{k}", CvFile(rel, read(p), "overlay"))
+    pdir = os.path.join(d, "patches")
+    if os.path.isdir(pdir) and not os.path.islink(pdir):
+        sdir = Campaign(d[:-5]).toe().get("source_dir") if d.endswith("-acsl") else None
+        sdir = sdir if isinstance(sdir, str) and sdir and os.path.isdir(sdir) else None
+        for rel, text in sorted(cv_patch_files(pdir, sdir).items()):
+            add(lambda k, rel=rel: f"patches/ {rel}:{k} (the file the patches leave)", CvFile(rel, text, "patch"))
     return out
 
 
@@ -11210,6 +11218,10 @@ def cv12_rest(d, model, tcb, cat, ver):
         if v.get("verdict") != "RESIDUE(B)":
             fails.append(f"{where}: waits for {' '.join(w)} with verdict {v.get('verdict')}, not RESIDUE(B)")
         for x in [y for y in v.get("SA#", "-").split("/") if y and y != "-"]:
+            if not re.fullmatch(r"T[1-9][0-9]*", x, re.A):
+                fails.append(f"{where}: waits for {' '.join(w)}, and its SA# names {x!r}, which is not a catalogue "
+                             "id T<n>")
+                continue
             if status.get(x, "OPEN") != "OPEN":
                 fails.append(f"{where}: waits for {' '.join(w)}, and its row {x} is {status[x]}, not OPEN")
     # (f): every annotation block that cites a row whose current sheet has
@@ -11224,10 +11236,15 @@ def cv12_rest(d, model, tcb, cat, ver):
                 fails.append(f"tcb {x}: the Statement of the sheet of {h['id']} holds "
                              + ("an acsl block left open" if None in bl else f"{len(bl)} acsl blocks") +
                              ", not one: no annotation can be its accepted text")
-        for where, body in h10_blocks(d):
+        for where, body, left_open in h10_blocks(d):
             cited = [a or b for a, b in CV_TCB.findall(body)]
             for x in dict.fromkeys(cited):
                 if x not in want or len(want[x][1]) != 1 or want[x][1][0] is None:
+                    continue
+                if left_open:
+                    fails.append(f"{where}: an annotation that cites {x} is left open (no `*/` before the end of "
+                                 "the text): it cannot be the acsl block of the sheet of "
+                                 f"{want[x][0]['id']}")
                     continue
                 got = h10_annot_norm(body)
                 if got != want[x][1][0]:
@@ -11274,7 +11291,7 @@ def proposals_report(c):
             p += 1
             ids, pairs = blocked.get(h["id"], (set(), {}))
         g, f, e = h10_counts(pairs)
-        order = sorted(ids, key=lambda x: (int(x[1:]) if x[1:].isdigit() else 0, x))
+        order = sorted(ids, key=h10_idkey)
         shared = sorted({y for x in ids for y in waiting.get(x, ()) if y != h["id"]},
                         key=lambda y: int(y.split(".")[1]))
         txt = (f"{h['id']} {h['cls'] or '?'} {h['obj'] or '?'}" + (" stale" if stale else "")
@@ -11336,6 +11353,9 @@ def delta_named_person_only(c, rid, kind_now, statement_now):
     ovd = c.overlay_dir() or f"{c.prefix}-acsl"
     if kind_now is None or kind_now not in PERSON_ONLY:
         return False
+    # A reserved kind: C-V12 accepts no row of it, so nothing names it.
+    if (kind_now == "allocator" and ALLOCATOR_RESERVED) or (kind_now == "toolchain" and TOOLCHAIN_RESERVED):
+        return False
     if kind_now == "configuration":
         fmt = depth_format(c.prefix)[0]
         ma = CONF_FORM_A.match(conf_norm(statement_now or ""))
@@ -11360,27 +11380,52 @@ def delta_decisions(c, ov):
     """--delta (§3.9, 3): the H# rows DECIDED at HEAD that are absent now or
     have another cell now, and the H10.<n> rows DECIDED at HEAD whose sheet's
     digest or Blocks differs from the sheet at HEAD, or is gone."""
+    def at_head(path):
+        """(text at HEAD, tracked at HEAD): the path read from the current
+        directory (`HEAD:./<path>`), so that a project in a sub-directory
+        of its repository is read too."""
+        rel = os.path.normpath(path)
+        if os.path.isabs(rel):
+            top = git(".", "rev-parse", "--show-toplevel")
+            if top.returncode != 0:
+                return None, True
+            rel = os.path.relpath(rel, os.path.realpath(top.stdout.decode().strip()))
+            spec = f"HEAD:{rel}"
+        else:
+            spec = f"HEAD:./{rel}"
+        r = git(".", "show", spec)
+        if r.returncode == 0:
+            return r.stdout.decode("utf-8", "replace"), True
+        return None, git(".", "cat-file", "-e", spec).returncode == 0
+
     dp = f"{c.cc7}/DECISIONS.md"
-    old = git_show(dp)
+    old, tracked = at_head(dp)
     if old is None:
-        return []
+        # Not at HEAD: no row was decided there. Tracked but unread: fail
+        # closed (a decision of HEAD that cannot be compared is changed).
+        return ["DECISIONS.md (tracked at HEAD, not readable there)"] if tracked else []
     _, before = decisions_text(old)
     _, now = decisions(dp) if os.path.isfile(dp) else ({}, [])
     now_by = {}
     for r in now:
         now_by.setdefault(r["_cells"][0], []).append([x.strip() for x in r["_cells"]])
+    count_before = {}
+    for r in before:
+        count_before[r["_cells"][0]] = count_before.get(r["_cells"][0], 0) + 1
     out = []
     for r in before:
         hid = r["_cells"][0]
         if not hid.startswith("H") or r.get("Status", "").strip() != "DECIDED":
             continue
         cells = [x.strip() for x in r["_cells"]]
-        if cells not in now_by.get(hid, []):
+        if cells not in now_by.get(hid, []) or len(now_by.get(hid, [])) > count_before[hid]:
+            # Gone, another cell, or a row of the id added (before it or
+            # after it): which row decides is no longer the one of HEAD.
             out.append(hid)
             continue
         if re.fullmatch(r"H10\.[1-9][0-9]*", hid):
             sp = os.path.join(ov or "", "decisions", f"{hid}.md")
-            was = git_show(sp)
+            was, _ = at_head(sp)
             if was is None:
                 # A row decided at HEAD on a sheet HEAD does not hold: the
                 # person's decision binds no committed text (fail closed).

@@ -264,6 +264,15 @@ class TestCV12(ProposalsBase):
         (root / self.A / "src").mkdir()
         (root / self.A / "src/a.c").write_text("/*@ // tcb: C1\n  @ assigns \\nothing; */\nint g(void);\n")
         self.assertEqual(self.c12(root), [])
+        # Once its row is stale, the citation fails (a stale row accepts nothing).
+        self.sub(root, f"{self.A}/decisions/H10.2.md", "a plain char is unsigned.", "a plain char is unsigned!")
+        self.assertTrue(any(l.startswith("FAIL C-V12 src/a.c:1: cites C1") and "(H10.2 stale)" in l
+                            for l in self.c12(root)), self.c12(root))
+        # Out of its form (the digest still the cell's): not current, the citation fails.
+        self.sub(root, f"{self.A}/decisions/H10.2.md", "a plain char is unsigned!", "a plain char is unsigned.")
+        self.assertEqual(self.c12(root), [])
+        self.sub(root, f"{self.A}/decisions/H10.2.md", "## Choices\n", "## Choices\nif len <b then\n")
+        self.assertTrue(any(l.startswith("FAIL C-V12 src/a.c:1: cites C1") for l in self.c12(root)), self.c12(root))
 
     def test_7_probes_read_by_no_script(self):
         root = self.lay("t7s")
@@ -321,11 +330,14 @@ class TestCV12(ProposalsBase):
         (root / self.A / "src").mkdir()
         good = "/*@ // tcb: B1\n  @ assigns   \\nothing;\n  @ ensures \\result >= 0; */\nint ext_read(void);\n"
         bad = "/*@ // tcb: B1\n  @ assigns \\nothing;\n  @ ensures \\result >= 0;\n  @ ensures \\result < 9; */\n"
-        (root / self.A / "src/a.c").write_text(good + bad + "int ext_read2(void);\n")
+        (root / self.A / "src/a.c").write_text(good + bad + "int ext_read2(void);\n" + bad)
         got = self.c12(root)
-        self.assertEqual(len(got), 1, got)
+        # Every citing block, not the first only (§3.2).
+        self.assertEqual(len(got), 2, got)
         self.assertTrue(got[0].startswith("FAIL C-V12 src/a.c:5: an annotation that cites B1 is not the acsl block"),
                         got)
+        self.assertTrue(got[1].startswith("FAIL C-V12 src/a.c:10: an annotation that cites B1 is not the acsl "
+                                          "block"), got)
         (root / self.A / "src/a.c").write_text("/*@ assigns \\nothing;\n\n  ensures \\result\n >= 0;\n"
                                                "   // tcb: B1\n*/\nint ext_read(void);\n")
         self.assertEqual(self.c12(root), [])
@@ -337,7 +349,61 @@ class TestCV12(ProposalsBase):
             "+/*@ // tcb: B1\n+  @ assigns \\nothing; */\n")
         got = self.c12(root)
         self.assertEqual(len(got), 1, got)
-        self.assertTrue(got[0].startswith("FAIL C-V12 patches/0001.patch:6:"), got)
+        self.assertTrue(got[0].startswith("FAIL C-V12 patches/ main.c:3 (the file the patches leave): an annotation "
+                                          "that cites B1 is not the acsl block"), got)
+        # A citing block under probes/ or decisions/ is not read.
+        for sub in ("probes/H10.3", "decisions"):
+            (root / self.A / sub).mkdir(parents=True, exist_ok=True)
+            (root / self.A / sub / "x.c").write_text(bad)
+        self.assertEqual(len(self.c12(root)), 1, self.c12(root))
+        # A block of an insertion file is compared too.
+        shutil.rmtree(root / self.A / "patches")
+        (root / self.A / "insertions").mkdir()
+        (root / self.A / "insertions/main.c.ins").write_text(
+            "@@ insert function=crc32 anchor=1/1 macro=FILL\nreturn c;\n@@ text\n/*@ // tcb: B1\n"
+            "  @ assert \\true; */\n@@ end\n")
+        got = self.c12(root)
+        self.assertTrue(any(l.startswith("FAIL C-V12 insertions/main.c.ins:1 (block): an annotation that cites B1")
+                            for l in got), got)
+
+    def test_17_patch_as_applied(self):
+        """(f) reads the file a patch leaves (C-V10's reading), not runs of
+        added lines: a context line that cuts a citing block, and a citation
+        added to a block that already stands (review 1, finding 1)."""
+        st = ("The function ext_read, declared in main.c, has the effect of the contract below and no other.\n"
+              "```acsl\nassigns \\nothing;\n```\nSource: the manual, section 1.")
+        cases = [
+            ("cut", ["--- a/main.c\n+++ b/main.c\n@@ -1,2 +1,4 @@\n #include <stddef.h>\n"
+                     "+/*@ assigns \\nothing; // tcb: B1\n #include <stdint.h>\n+    ensures \\false; */\n"]),
+            ("standing", ["--- a/main.c\n+++ b/main.c\n@@ -1,1 +1,3 @@\n #include <stddef.h>\n"
+                          "+/*@ assigns \\nothing;\n+ */\n",
+                          "--- a/main.c\n+++ b/main.c\n@@ -2,1 +2,2 @@\n /*@ assigns \\nothing;\n"
+                          "+    ensures \\false; // tcb: B1\n"]),
+            # A new file that ends inside the annotation.
+            ("open", ["--- /dev/null\n+++ b/new.c\n@@ -0,0 +1,2 @@\n+int f(void);\n"
+                      "+/*@ assigns \\nothing; // tcb: B1\n"]),
+        ]
+        for name, patches in cases:
+            with self.subTest(name):
+                root = self.lay(f"t17p-{name}")
+                self.propose(root, 3, "trust", "B1", st, kind="compiler")
+                (root / self.A / "patches").mkdir()
+                for k, text in enumerate(patches, start=1):
+                    (root / self.A / f"patches/000{k}.patch").write_text(text)
+                got = self.c12(root)
+                where = "new.c" if name == "open" else "main.c"
+                self.assertTrue(got and all(l.startswith(f"FAIL C-V12 patches/ {where}:2 (the file the patches "
+                                                         "leave): an annotation that cites B1 is ") for l in got), got)
+                if name == "open":
+                    self.assertIn("is left open", got[0])
+        # The same block, whole and closed, in a patch: no line.
+        root = self.lay("t17p-ok")
+        self.propose(root, 3, "trust", "B1", st, kind="compiler")
+        (root / self.A / "patches").mkdir()
+        (root / self.A / "patches/0001.patch").write_text(
+            "--- a/main.c\n+++ b/main.c\n@@ -1,1 +1,2 @@\n #include <stddef.h>\n"
+            "+/*@ assigns \\nothing; // tcb: B1 */\n")
+        self.assertEqual(self.c12(root), [])
 
     def test_18_19_20_kinds(self):
         root = self.lay("t18")
@@ -381,6 +447,23 @@ class TestCC17(ProposalsBase):
             ("two-objects", lambda r: self.propose(r, 3, "trust", "C1", "another text", status="PENDING",
                                                    outcome="-", by="-", date="-", sheet_kw={"blocks": ""}),
              "name the object C1"),
+            # The PENDING digest of a sheet of class trust.
+            ("digest-trust", lambda r: self.propose(r, 3, "trust", "C3", "another text", status="PENDING",
+                                                    outcome="-", by="-", date="-", hexd="000000000000",
+                                                    sheet_kw={"blocks": ""}),
+             "H10.3 PENDING with the digest 000000000000"),
+            ("blocks-catalogue", lambda r: self.sub(r, f"{self.A}/decisions/H10.2.md", "## Blocks\nT2", "## Blocks\nT9"),
+             "Blocks names T9, which is no row of the catalogue"),
+            ("evidence-missing", lambda r: self.sub(r, f"{self.A}/decisions/H10.2.md", "toy-analysis-acsl/logs/T2.log",
+                                                    "toy-analysis-acsl/logs/none.log"),
+             "Evidence 'toy-analysis-acsl/logs/none.log'"),
+            # One HTML rule for every class, and the form named for class configuration too.
+            ("html-conf", lambda r: self.sub(r, f"{self.A}/decisions/H10.1.md", "## Choices\n",
+                                             "## Choices\nif len <b then\n"), "H10.1.md: an HTML comment or tag"),
+            ("section-conf", lambda r: self.sub(r, f"{self.A}/decisions/H10.1.md", "## Choices", "## Options"),
+             "H10.1.md: not the seven sections"),
+            ("utf8", lambda r: (r / self.A / "decisions/H10.2.md").write_bytes(
+                (r / self.A / "decisions/H10.2.md").read_bytes() + b"\xff\xfe\n"), "H10.2.md: "),
         ]
         for name, edit, msg in cases:
             with self.subTest(name):
@@ -388,6 +471,43 @@ class TestCC17(ProposalsBase):
                 edit(root)
                 got = self.c17(root)
                 self.assertTrue(got and any(msg in l for l in got), (name, got))
+                self.assertEqual(len(got), len(set(got)), got)
+
+    def test_4_sheet_not_utf8(self):
+        """A sheet that is not UTF-8 is out of its form: the row it decides
+        accepts nothing, in C-V12 (a) as in every other reader (review 1,
+        finding 4)."""
+        root = self.lay("t4-utf8")
+        sp = root / self.A / "decisions/H10.2.md"
+        sp.write_bytes(sp.read_bytes() + b"\xff\xfe\n")
+        self.assertTrue(any(l.startswith("FAIL C-V12 tcb C1: ") for l in self.c12(root)), self.c12(root))
+        r = self.lint(root, "--proposals", self.P, "--statement", "H10.2")
+        self.assertEqual((r.returncode, r.stdout), (1, ""))
+
+    def test_4_conf_form_named(self):
+        """An accepted sheet of class configuration out of its form: C-V12
+        says so (not `stale`), and C-C17 names the form line (review 1,
+        finding 5)."""
+        root = self.lay("t4-conff")
+        self.set_row(root, "H10.1", "accepted")
+        self.tcb(root, "K1", "configuration", "The operator keeps the boot option toy.allow_long at 0. For another "
+                 "value this evaluation claims nothing about T1.", "IRREDUCIBLE")
+        self.assertFalse([l for l in self.c12(root) if "tcb K1" in l], self.c12(root))
+        self.sub(root, f"{self.A}/decisions/H10.1.md", "## Choices\n", "## Choices\nif len <b then\n")
+        got = [l for l in self.c12(root) if "tcb K1" in l]
+        self.assertTrue(got and "H10.1 out of its form" in got[0] and "stale" not in got[0], got)
+        self.assertTrue(any("H10.1.md: an HTML comment or tag" in l for l in self.c17(root)), self.c17(root))
+
+    def test_4_sa_not_ascii(self):
+        """An SA# cell that is no catalogue id, in a waiting verdict row: a
+        FAIL line, never a traceback (review 1, finding 9)."""
+        root = self.lay("t4-sa")
+        self.add(root, f"{self.A}/verdicts.tsv", "main.c\tT\u00b2\tcrc32\tRESIDUE(B)\t3/4\tx waits: H10.1\n")
+        for r in (self.overlay(root), self.lint(root, self.C), self.lint(root, "--proposals", self.P)):
+            self.assertNotIn("Traceback", r.stderr)
+        self.assertTrue(any("its SA# names 'T\u00b2', which is not a catalogue id" in l for l in self.c12(root)),
+                        self.c12(root))
+        self.assertTrue(any("Blocks is T1, not what" in l for l in self.c17(root)), self.c17(root))
 
     def test_6_proposals(self):
         root = self.lay("t6")
@@ -462,6 +582,48 @@ class TestCC17(ProposalsBase):
         self.set_row(root, "H10.1", "rejected property-stands")
         self.assertTrue(any("H10.3: its Statement contains" in l for l in self.c17(root)), self.c17(root))
 
+    def lay16(self, name, wait):
+        root = self.lay(name)
+        self.set_row(root, "H10.2", "rejected")
+        self.sub(root, f"{self.A}/verdicts.tsv", "VERIFIED\t4/4\tconforms to Toy.crcSpec",
+                 f"RESIDUE(B)\t3/4\tconforms to Toy.crcSpec waits: {wait}")
+        self.sub(root, f"{self.A}/catalogue.tsv", "CONFORMS\tC1\tCHECKED\ttoy-analysis-acsl/logs/T2.log",
+                 "OPEN\t-\t-\t-")
+        self.sub(root, f"{self.A}/tcb.tsv", "C1\tcompiler", "C9\tcompiler")
+        return root
+
+    def test_16_lower_number_pending(self):
+        """A proposal not yet decided is new whatever its number: a PENDING
+        H10.4 against a rejected H10.5 (review 1, finding 2)."""
+        s5 = "The compiler keeps the order of the two loads of crc32."
+        root = self.lay16("t16-low", "H10.4")
+        self.propose(root, 5, "trust", "C5", s5, outcome="rejected", sheet_kw={"why": "Resembles: H10.2"})
+        self.propose(root, 4, "trust", "C4", s5 + " For the function crc32 only.", status="PENDING", outcome="-",
+                     by="-", date="-")
+        got = self.c17(root)
+        self.assertTrue(any("H10.4: its Statement contains, or is contained in, the Statement of H10.5" in l
+                            for l in got), got)
+        self.assertTrue(any("H10.4 blocks T2, which the rejected H10.5 blocked too" in l for l in got), got)
+        self.assertIn("resembles H10.5 (rejected)", self.lint(root, "--proposals", self.P).stdout)
+        # The same acsl block under another prose: the same request.
+        root = self.lay16("t16-acsl", "H10.4")
+        blk = "\n```acsl\nassigns \\nothing;\n```"
+        self.propose(root, 5, "trust", "C5", "The asm of f has the effect below." + blk, outcome="rejected",
+                     sheet_kw={"why": "Resembles: H10.2"})
+        self.propose(root, 4, "trust", "C4", "The inline asm of g writes nothing." + blk, status="PENDING",
+                     outcome="-", by="-", date="-", sheet_kw={"why": "Resembles: H10.2, H10.5"})
+        got = self.c17(root)
+        self.assertEqual([l for l in got if "H10.4" in l],
+                         ["FAIL C-C17 DECISIONS.md: H10.4: its Statement holds the acsl block of H10.5, rejected: the "
+                          "same request, unless the outcome of H10.5 holds the word narrower (a person asked for it)"])
+        # Between decided rows, only the lower number counts: an accepted
+        # broad H10.4 does not fail when a narrower H10.5 is rejected.
+        root = self.lay16("t16-dec", "H10.9")
+        self.propose(root, 4, "trust", "C4", s5, sheet_kw={"why": "Resembles: H10.2"})
+        self.propose(root, 5, "trust", "C5", s5 + " For the function crc32 only.", outcome="rejected",
+                     sheet_kw={"why": "Resembles: H10.2"})
+        self.assertFalse([l for l in self.c17(root) if "H10.4" in l], self.c17(root))
+
 
 class TestDelta(ProposalsBase):
     def test_5_new_trust(self):
@@ -480,8 +642,10 @@ class TestDelta(ProposalsBase):
         self.tcb(root, "S6", "stub", "the stub of write writes nothing")
         self.add(root, f"{self.C}/DECISIONS.md", "| L3 | stub S6 of write | taken | TAKEN | rigor-rule | 2026-12-02 |\n")
         self.assertIn("new-trust S6 named", self.delta(root).stdout.splitlines())
-        # The accepted C1 re-kinded to other: UNNAMED.
+        # The accepted C1 re-kinded to other: UNNAMED, even when an L# row names it.
         self.tcb(root, "C1", "other", self.C1)
+        self.assertIn("new-trust C1 UNNAMED", self.delta(root).stdout.splitlines())
+        self.add(root, f"{self.C}/DECISIONS.md", "| L5 | other C1 | taken | TAKEN | rigor-rule | 2026-12-02 |\n")
         self.assertIn("new-trust C1 UNNAMED", self.delta(root).stdout.splitlines())
         # The stub S5 rewritten: UNNAMED with only its old L# row; named by a new one.
         self.tcb(root, "S5", "stub", "the stub of read writes anything")
@@ -496,6 +660,24 @@ class TestDelta(ProposalsBase):
         self.assertIn("new-trust C3 named", self.delta(root).stdout.splitlines())
         self.set_row(root, "H10.3", "-", "PENDING", "-", "-")
         self.assertIn("new-trust C3 UNNAMED", self.delta(root).stdout.splitlines())
+        # Current, but the row's statement is not the sheet's: UNNAMED.
+        self.set_row(root, "H10.3", "accepted")
+        self.assertIn("new-trust C3 named", self.delta(root).stdout.splitlines())
+        self.tcb(root, "C3", "compiler", "The compiler keeps the loads, and the stores.")
+        self.assertIn("new-trust C3 UNNAMED", self.delta(root).stdout.splitlines())
+
+    def test_5_reserved_kind_never_named(self):
+        """A row of a reserved kind is never named, whatever H10.<n> says
+        (review 1, finding 8)."""
+        for kind in ("allocator", "toolchain"):
+            with self.subTest(kind):
+                root = self.lay(f"t5r-{kind}")
+                self.commit(root)
+                self.propose(root, 3, "trust", "X1", f"a fact of kind {kind}", kind=kind)
+                self.assertIn("new-trust X1 UNNAMED", self.delta(root).stdout.splitlines())
+                # The same row as kind binding is named: the test can fail.
+                self.tcb(root, "X1", "binding", f"a fact of kind {kind}")
+                self.assertIn("new-trust X1 named", self.delta(root).stdout.splitlines())
 
     def test_11_changed_decision(self):
         root = self.lay("t11")
@@ -522,6 +704,14 @@ class TestDelta(ProposalsBase):
         self.git(root, "checkout", "--", ".")
         sp.unlink()
         self.assertIn("changed-decision H10.2 UNNAMED", self.delta(root).stdout.splitlines())
+        # A second row of a decided id, written before it.
+        self.git(root, "checkout", "--", ".")
+        p = root / self.C / "DECISIONS.md"
+        t = p.read_text()
+        row = next(l for l in t.split("\n") if l.startswith("| H10.2 |"))
+        p.write_text(t.replace(row, row.replace("| accepted |", "| rejected |") + "\n" + row))
+        self.assertIn("changed-decision H10.2 UNNAMED", self.delta(root).stdout.splitlines())
+        p.write_text(t)
         # A row decided at HEAD whose sheet HEAD does not hold.
         self.git(root, "checkout", "--", ".")
         self.git(root, "rm", "-q", "--cached", f"{self.A}/decisions/H10.2.md")
@@ -536,6 +726,23 @@ class TestDelta(ProposalsBase):
         self.assertFalse([l for l in self.c17(root) if "Blocks" in l], self.c17(root))
 
 
+    def test_11_project_in_a_subdirectory(self):
+        """The project in a sub-directory of its repository: DECISIONS.md is
+        read at HEAD from the current directory (review 1, finding 7)."""
+        root = self.lay("t11s")
+        outer = self.tmp / "t11s-outer"
+        outer.mkdir()
+        shutil.move(str(root), str(outer / "proj"))
+        root = outer / "proj"
+        self.git(outer, "init", "-q", "-b", "main")
+        self.git(outer, "add", "-A")
+        self.git(outer, "commit", "-q", "-m", "x")
+        self.set_row(root, "H10.2", "rejected")
+        d = self.delta(root)
+        self.assertIn("changed-decision H10.2 UNNAMED", d.stdout.splitlines(), d.stdout)
+        self.assertEqual(d.returncode, 1)
+
+
 class TestStatement(ProposalsBase):
     def test_15(self):
         root = self.lay("t15")
@@ -544,7 +751,9 @@ class TestStatement(ProposalsBase):
         self.assertEqual(" ".join(r.stdout.split()), self.C1)
         for name, edit in (("pending", None), ("rejected", lambda r_: self.set_row(r_, "H10.2", "rejected")),
                            ("stale", lambda r_: self.sub(r_, f"{self.A}/decisions/H10.2.md", "unsigned.", "unsigned!")),
-                           ("agent", lambda r_: self.set_row(r_, "H10.2", "accepted", by="agent"))):
+                           ("agent", lambda r_: self.set_row(r_, "H10.2", "accepted", by="agent")),
+                           ("form", lambda r_: self.sub(r_, f"{self.A}/decisions/H10.2.md", "## Choices\n",
+                                                        "## Choices\n<!-- x -->\n"))):
             with self.subTest(name):
                 root = self.lay(f"t15-{name}")
                 hid = "H10.1" if edit is None else "H10.2"
