@@ -118,14 +118,11 @@ if ! command -v frama-c >/dev/null 2>&1; then
 else
   # Build the sample list of "file<TAB>flags". Prefer the DB (real per-unit flags); else find *.c.
   tmp=$(mktemp)
-  if [ -f "$DB" ] && command -v jq >/dev/null 2>&1; then
-    jq -r --arg dir "$DIR" '
-      .[:'"$SAMPLE"'][] |
-      ((.file) ) as $f |
-      ((.arguments // (.command|split(" "))) | map(select(
-         startswith("-I") or startswith("-D") or startswith("-include") or .=="-isystem"))
-       | join(" ")) as $fl |
-      "\($f)\t\($fl)"' "$DB" 2>/dev/null > "$tmp" || true
+  # The words are those of bin/framac-dialect.sh's splitter (POSIX shell rules,
+  # not a split on spaces: a quoted -DNAME="a b" stays one word), shell-quoted
+  # for -cpp-extra-args (design/build-dialect.md §3.1).
+  if [ -f "$DB" ]; then
+    "$(dirname "$0")/framac-dialect.sh" --split-db "$DB" "$SAMPLE" > "$tmp" 2>/dev/null || : > "$tmp"
   fi
   if [ ! -s "$tmp" ]; then
     # fallback: first $SAMPLE .c files, flags = whatever --cpp supplies

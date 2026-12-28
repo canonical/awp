@@ -15,9 +15,8 @@
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
 #   bin/cc-lint.sh --overlay DIR [--model DIR [--frame] [--callees]]
-#                                                            the overlay ledgers      C-V0..C-V15, C-V18,
-#                                                                                     C-V19
-#     (C-V8 to C-V15, C-V18 and C-V19 read the campaign of an overlay named PREFIX-acsl only)
+#                                                            the overlay ledgers      C-V0..C-V19
+#     (C-V8 to C-V19 read the campaign of an overlay named PREFIX-acsl only)
 # Printers (they compute a value that an agent would otherwise type):
 #   bin/cc-lint.sh --rollup PREFIX-cc7                       the roll-up, section 6 of the ETR
 #   bin/cc-lint.sh --state PREFIX                            the computed state of the campaign
@@ -119,6 +118,16 @@
 #         no generated clause (the warning of Frama-C patch 0019) and a
 #         compiler row
 #         (C-V14 and C-V15: WARN, FAIL with --callees; read without --model too)
+#   C-V16 the dialect of the build: dialect.tsv, the machdeps under machdep/ and the
+#         -machdep, -enums and -std of pp-args.tsv are what bin/framac-dialect.sh computes
+#         from dialect-db.json; every record of a banked row follows the record (one
+#         -machdep, the current digest); -no-warn-signed-overflow only in a wrap log, with
+#         -rte-signed-div-guard (patch 0018), and in version 1 never (WRAP_MODE_RESERVED);
+#         no -no-warn-left-shift-negative; no unknown flag, failed probe or carved-out
+#         unit; a header function per machdep; a tcb row naming a dialect flag is of kind
+#         compiler (design/build-dialect.md §3.11; FAIL; one WARN without dialect-db.json)
+#   C-V17 the list of wraps: dialect-wraps.tsv is what --wraps computes from the ISO log's
+#         WP report, and each line has a disposition (FAIL)
 #   C-V18 the run record: every recipe log of a PROVEN or CONFORMS row holds the
 #         records of bin/cc-insert.sh run, which hold what run would hold
 #         (design/preprocessed-overlay.md §3.4; FAIL for a unit with an insertion
@@ -2723,6 +2732,13 @@ def profile_problems(c, toe):
     if why.startswith(("pin ", "no skill pin")) and toe.get("depth_format", "legacy") != fmt:
         out.append(f"toe.json: depth_format is {toe.get('depth_format', 'legacy')!r} while the skill pin "
                    f"gives {fmt} ({why}; bin/cc-lint.sh --state)")
+    # The dialect of the build (design/build-dialect.md §3.12): dialect_flags
+    # is computed, and oracles.gates holds the probe check.
+    if "dialect_flags" in toe and not (isinstance(toe["dialect_flags"], list)
+                                       and all(isinstance(x, str) for x in toe["dialect_flags"])):
+        out.append("toe.json: dialect_flags is not a list of flag spellings")
+    else:
+        out += dialect_profile(c, toe, ov)
     missing, manifest = corpus_missing_now()
     cm = toe.get("corpus_missing")
     if manifest and isinstance(cm, list) and sorted(map(str, cm)) != sorted(missing):
@@ -4380,6 +4396,25 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
             rep.fail("C-V18", msg)
         for msg in w18:
             rep.warn("C-V18", msg)
+    # C-V16 and C-V17 (design/build-dialect.md §3.11): the dialect of the
+    # build, for the campaign of an overlay PREFIX-acsl (its toe.json, as
+    # C-V18); FAIL; one WARN for a campaign without a recorded database.
+    if d.endswith("-acsl") and Campaign(d[:-5]).toe():
+        try:
+            f16, w16, i16, f17, i17 = dialect_overlay(d, cat, ver, tcb, cv, read_c)
+        except Exception as e:  # fail closed: a finding, never a silent pass
+            f16, w16, i16, f17, i17 = [f"the dialect of {d} cannot be read for the rule: {type(e).__name__}: {e}"], \
+                [], [], [], []
+        for msg in dict.fromkeys(f16):
+            rep.fail("C-V16", msg)
+        for msg in w16:
+            rep.warn("C-V16", msg)
+        for msg in i16:
+            rep.info("C-V16", msg)
+        for msg in dict.fromkeys(f17):
+            rep.fail("C-V17", msg)
+        for msg in i17:
+            rep.info("C-V17", msg)
     # C-V14 and C-V15 (design/compiler-level-trust.md §3.3): read with or
     # without --model, WARN, FAIL with --callees, for the campaign of the
     # overlay (its toe.json, as C-V18). Not under --state (read_c), which
@@ -5131,6 +5166,864 @@ def rr_option(el, opts, ctx):
         return f"{el}: not a path that cc-run-options.txt lists with its sha256", el
     return f"{name} has the unknown kind {kind!r} in cc-run-options.txt", el
 # --- end of run_rules
+
+# --- dialect_rules: the same text in framac-dialect.sh and cc-lint.sh (a test compares them)
+# The dialect of a unit (design/build-dialect.md §3.3 to §3.5): the table of
+# flags, the classification of every argument of a compile command, the
+# effective setting of each family, the dialect record, the generated
+# machdep and its digest, the parsing options they give. framac-dialect.sh
+# writes them; C-V16 of cc-lint.sh recomputes them from the copy of the
+# database, the table, the probe record and the base machdep.
+DL_TABLE = "config/skills/frama-c-launch/references/dialect-flags.tsv"
+DL_TABLE_HEADER = ["flag", "arity", "family", "class", "setting", "frama_c", "exact", "note"]
+DL_RECORD_HEADER = ["unit", "family", "setting", "class", "flags", "frama_c", "exact", "note"]
+DL_PROBE_HEADER = ["unit", "compiler", "version", "byte_order", "char", "enum_size", "std", "optimize", "probe"]
+DL_CLASSES = ("preprocess", "neutral", "machine", "machine-unmapped", "defines", "defines-unmapped", "language",
+              "unknown")
+DL_FAMILIES = ("overflow", "pointer-overflow", "char", "enums", "wchar", "target", "std")
+DL_WRAPPERS = ("ccache", "distcc", "sccache")
+# Options of GCC and Clang that take the next argument, for an argument in
+# no row of the table: the pair is one `unknown` row (§3.3).
+DL_TAKES_ARG = frozenset(("-x", "-Xclang", "-Xpreprocessor", "-Xassembler", "-Xlinker", "-aux-info", "-include-pch",
+                          "-iprefix", "-iwithprefix", "-iwithprefixbefore", "-isysroot", "-imultilib", "-imultiarch",
+                          "-arch", "-specs", "-wrapper", "-T", "-u", "-z", "-e", "-L", "-B", "-G", "-A",
+                          "-dumpbase", "-dumpdir", "--sysroot", "--include", "--define-macro", "--undefine-macro",
+                          "--include-directory", "--output"))
+# The compilers whose reading of the wrapping flags was checked
+# (dialect-flags.md, *Checked compilers*): name -> (from, to); None is open.
+# A `wrap` setting under another compiler or version is `unknown`.
+DL_WRAP_CHECKED = {"gcc": ((8, 0), None), "clang": ((21, 1), (21, 1))}
+# The language standards (§3.5): canonical spelling, Frama-C's -std, exact.
+DL_STD_ALIAS = {"c1x": "c11", "gnu1x": "gnu11", "c9x": "c99", "gnu9x": "gnu99", "iso9899:1990": "c90",
+                "iso9899:199409": "c90", "iso9899:1999": "c99", "iso9899:199x": "c99", "iso9899:2011": "c11",
+                "iso9899:2017": "c17", "iso9899:2018": "c18", "iso9899:2024": "c23"}
+DL_STD_FC = {}
+for _p in ("c", "gnu"):
+    for _v, _fc, _ex in (("89", "c11", "approx"), ("90", "c11", "approx"), ("99", "c11", "approx"),
+                         ("11", "c11", "yes"), ("17", "c17", "yes"), ("18", "c17", "yes"),
+                         ("23", "c23", "yes"), ("2x", "c23", "yes")):
+        DL_STD_FC[_p + _v] = (_fc, _ex)
+DL_STD_NOTE = ("before C99 an integer constant too large for long has another type, and gnu89 gives extern inline "
+               "its GNU meaning")
+# The fields the probe compares (§3.5), in this order.
+DL_PROBE_FIELDS = ("sizeof_short", "sizeof_int", "sizeof_long", "sizeof_longlong", "sizeof_ptr", "alignof_short",
+                   "alignof_int", "alignof_long", "alignof_longlong", "alignof_ptr", "alignof_double",
+                   "sizeof_longdouble", "alignof_longdouble", "little_endian", "char_is_unsigned", "enum_size",
+                   "sizeof_wchar", "wchar_is_unsigned")
+DL_DIGEST_RE = re.compile(r"[0-9a-f]{12}\.yaml")
+
+
+def dl_read_tsv(path, header):
+    """(rows as lists, problems) of a TSV file with this header."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        return [], [f"{path} cannot be read: {e}"]
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not lines or lines[0].split("\t") != header:
+        return [], [f"{path}: the header is not {chr(9).join(header)!r}"]
+    rows, probs = [], []
+    for n, line in enumerate(lines[1:], start=2):
+        cells = line.split("\t")
+        if len(cells) != len(header):
+            probs.append(f"{path}:{n}: not {len(header)} cells")
+            continue
+        rows.append(cells)
+    return rows, probs
+
+
+def dl_table(path=DL_TABLE):
+    """(table, problems): table {"exact": {spelling: [row dict]}, "prefix":
+    [(prefix, [row dict])]}, the rows of one spelling one per family. A
+    spelling that ends in `=` or `…` is a prefix."""
+    rows, probs = dl_read_tsv(path, DL_TABLE_HEADER)
+    exact, prefix, keys = {}, {}, set()
+    for cells in rows:
+        r = dict(zip(DL_TABLE_HEADER, cells))
+        k = (r["flag"], r["family"])
+        if k in keys:
+            probs.append(f"{path}: the key ({r['flag']}, {r['family']}) is in two rows")
+        keys.add(k)
+        if r["class"] not in DL_CLASSES or r["class"] == "unknown":
+            probs.append(f"{path}: {r['flag']}: the class {r['class']!r} is not a class of a row")
+        if r["family"] != "-" and r["family"] not in DL_FAMILIES:
+            probs.append(f"{path}: {r['flag']}: the family {r['family']!r} is not a family")
+        if r["arity"] not in ("0", "1"):
+            probs.append(f"{path}: {r['flag']}: the arity {r['arity']!r} is not 0 or 1")
+        f = r["flag"]
+        if f.endswith("…"):
+            prefix.setdefault(f[:-1], []).append(r)
+        elif f.endswith("=") and len(f) > 1:
+            prefix.setdefault(f, []).append(r)
+        else:
+            exact.setdefault(f, []).append(r)
+    return {"exact": exact, "prefix": sorted(prefix.items(), key=lambda x: -len(x[0]))}, probs
+
+
+def dl_lookup(table, arg):
+    """(rows, exact) of an argument: the rows of its spelling, else of the
+    longest prefix whose rest is not empty (for a `…` prefix) and holds no
+    comma unless the prefix does; ([], False) when no row names it."""
+    if arg in table["exact"]:
+        return table["exact"][arg], True
+    for p, rows in table["prefix"]:
+        if arg.startswith(p):
+            rest = arg[len(p):]
+            if not p.endswith("=") and not rest:
+                continue
+            if "," in rest and "," not in p:
+                continue
+            return rows, False
+    return [], False
+
+
+def dl_args(entry):
+    """(compiler word, arguments) of a recorded entry: the first argument is
+    the compiler (a wrapper ccache, distcc or sccache is skipped); the
+    source file of the entry is left out, once."""
+    args = list(entry.get("arguments") or [])
+    while args and os.path.basename(args[0]) in DL_WRAPPERS:
+        args = args[1:]
+    if not args:
+        return "", []
+    cc, rest = args[0], args[1:]
+    d, f = entry.get("directory", ""), entry.get("file", "")
+    want = os.path.normpath(os.path.join(d, f))
+    for i, a in enumerate(rest):
+        if not a.startswith("-") and os.path.normpath(os.path.join(d, a)) == want:
+            return cc, rest[:i] + rest[i + 1:]
+    return cc, rest
+
+
+def dl_items(args, table):
+    """[(words, rows)] of an argument list: each argument with the next one
+    when its row (or, in no row, DL_TAKES_ARG) says it takes one; rows None
+    for an unread response file, [] for an argument in no row."""
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("@"):
+            out.append(([a], None))
+            i += 1
+            continue
+        rows, ex = dl_lookup(table, a)
+        take = (rows and ex and rows[0]["arity"] == "1") or (not rows and a in DL_TAKES_ARG)
+        words = args[i:i + 2] if take else [a]
+        out.append((words, rows))
+        i += len(words)
+    return out
+
+
+def dl_version(v):
+    m = re.fullmatch(r"(\d+)\.(\d+)", v or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def dl_base_info(text):
+    """{name, proxy, char_is_unsigned} of base.yaml: its first line is
+    `# awp-base: <name> native|proxy`."""
+    first = text.split("\n", 1)[0]
+    m = re.fullmatch(r"# awp-base: (\S+) (native|proxy)", first)
+    cu = re.search(r"(?m)^char_is_unsigned: (true|false)\s*$", text)
+    return {"name": m.group(1) if m else None, "proxy": bool(m and m.group(2) == "proxy"),
+            "char_is_unsigned": cu.group(1) == "true" if cu else None, "ok": bool(m and cu)}
+
+
+def dl_std(value):
+    """(canonical spelling, Frama-C -std, exact) of a -std= value, or None."""
+    v = DL_STD_ALIAS.get(value, value)
+    if v in DL_STD_FC:
+        return (v,) + DL_STD_FC[v]
+    return None
+
+
+def dl_unit_rows(unit, entry, table, probe, base):
+    """The rows of `unit` in dialect.tsv (lists of DL_RECORD_HEADER cells),
+    from its recorded entry, the table, its probe row (a dict of
+    DL_PROBE_HEADER) and the base machdep (dl_base_info)."""
+    cc, args = dl_args(entry)
+    items = dl_items(args, table)
+    fam, flagrows, unread = {f: [] for f in DL_FAMILIES}, [], False
+    for words, rows in items:
+        text = " ".join(words)
+        if rows is None:
+            unread = True
+            flagrows.append([unit, "flag", text, "unknown", text, "-", "-", "an unread response file"])
+            continue
+        if not rows:
+            flagrows.append([unit, "flag", text, "unknown", text, "-", "-", "in no row of the table"])
+            continue
+        for r in rows:
+            if r["family"] != "-":
+                fam[r["family"]].append((text, r))
+            elif r["class"] not in ("preprocess", "neutral"):
+                flagrows.append([unit, "flag", text, r["class"], text, r["frama_c"], r["exact"], r["note"]])
+    comp = probe.get("compiler", "other") if probe else "other"
+    ver = probe.get("version", "-") if probe else "-"
+    out = [[unit, "compiler", f"{comp} {ver}", "-", "-", "-", "-", "-"]]
+    for f in DL_FAMILIES:
+        got = fam[f]
+        flags = " ".join(t for t, _ in got) or "-"
+        if f == "overflow":
+            if not got and not unread:
+                continue
+            setting, note, last, why = "iso", "-", None, []
+            ws = [(t, r) for t, r in got if r["setting"] in ("wrap", "iso")]
+            if ws:
+                last = ws[-1]
+                setting = last[1]["setting"]
+            has_wrap = any(r["setting"] == "wrap" for _, r in got)
+            has_trap = any(r["setting"] in ("trap", "notrap") for _, r in got)
+            if not has_wrap:
+                traps = [r["setting"] for _, r in got if r["setting"] in ("trap", "notrap")]
+                if traps and traps[-1] == "trap":
+                    setting = "trap"
+            elif has_trap:
+                setting, why = "unknown", ["a wrap spelling and -ftrapv or -fno-trapv: GCC and Clang read the mix "
+                                           "differently"]
+            if setting == "wrap":
+                v = dl_version(ver)
+                chk = DL_WRAP_CHECKED.get(comp)
+                if comp not in DL_WRAP_CHECKED:
+                    why.append(f"the compiler is {comp}, whose reading of the flag was not checked")
+                elif v is None or v < chk[0] or (chk[1] is not None and v > chk[1]):
+                    why.append(f"{comp} {ver} is not a checked version of dialect-flags.md")
+                if comp == "gcc" and v is not None and v < (8, 0) and last[0] == "-fno-strict-overflow":
+                    why.append("before GCC 8 -fno-strict-overflow does not mean -fwrapv")
+                if why:
+                    setting = "unknown"
+            if unread:
+                setting = "unknown"
+                why.append("an argument is an unread response file")
+            if setting == "unknown":
+                note = "; ".join(why) + ": ISO mode only"
+            fc = "opt:-no-warn-signed-overflow" if setting == "wrap" else "-"
+            if setting == "wrap":
+                note = last[1]["note"]
+            out.append([unit, f, setting, "defines", flags, fc, "yes" if setting != "unknown" else "-", note])
+        elif f == "target":
+            if not got and not base["proxy"]:
+                continue
+            note, exact = got[-1][1]["note"] if got else "-", "yes"
+            if base["proxy"]:
+                exact = "approx"
+                note = (f"proxy {base['name']}; not compared: floating-point formats, custom defines, max_align_t")
+            out.append([unit, f, flags, "machine", flags, "-", exact, note])
+        elif f == "std":
+            if got:
+                raw = got[-1][0][len("-std="):]
+                note = "-"
+            elif probe and not probe.get("probe", "").startswith("error"):
+                raw, note = probe.get("std", "-"), "compiler default"
+            else:
+                raw, note = "-", "-"
+            s = dl_std(raw)
+            if s is None:
+                out.append([unit, f, raw, "unknown", flags, "-", "-", "a standard with no Frama-C mapping (§3.5)"])
+            else:
+                canon, fc, ex = s
+                if ex == "approx":
+                    note = DL_STD_NOTE if note == "-" else f"{note}; {DL_STD_NOTE}"
+                out.append([unit, f, canon, "language", flags, f"-std={fc}", ex, note])
+        elif f in ("char", "enums"):
+            if got:
+                r = got[-1][1]
+                out.append([unit, f, r["setting"], r["class"], flags, r["frama_c"], r["exact"], r["note"]])
+                continue
+            if not probe or probe.get("probe", "").startswith("error"):
+                continue
+            if f == "char" and probe.get("char") in ("signed", "unsigned") and base["char_is_unsigned"] is not None \
+                    and (probe["char"] == "unsigned") != base["char_is_unsigned"]:
+                v = "true" if probe["char"] == "unsigned" else "false"
+                out.append([unit, f, probe["char"], "machine", "-", f"field:char_is_unsigned={v}", "yes",
+                            "target default"])
+            if f == "enums" and probe.get("enum_size") != "4":
+                if probe.get("enum_size") == "1":
+                    out.append([unit, f, "short", "machine", "-", "opt:-enums=gcc-short-enums", "yes",
+                                "target default"])
+                else:
+                    out.append([unit, f, f"size {probe.get('enum_size', '-')}", "machine-unmapped", "-", "-", "-",
+                                "target default: an enumeration layout Frama-C cannot express; the unit is carved out"])
+        else:
+            if got:
+                r = got[-1][1]
+                out.append([unit, f, r["setting"], r["class"], flags, r["frama_c"], r["exact"], r["note"]])
+    seen = set()
+    for r in flagrows:
+        if r[2] not in seen:
+            seen.add(r[2])
+            out.append(r)
+    return out
+
+
+def dl_edits(rows):
+    """[(kind, name, value)] of the machdep edits of a unit's rows: the
+    `field:` and `def:` items of the frama_c cell of its machine rows."""
+    out = []
+    for r in rows:
+        if r[3] != "machine" or r[5] == "-":
+            continue
+        for item in r[5].split("; "):
+            k, _, kv = item.partition(":")
+            name, _, val = kv.partition("=")
+            if k in ("field", "def"):
+                out.append((k, name, val))
+    return out
+
+
+def dl_machdep(base_text, edits):
+    """The machdep text: the base with exactly these fields and custom
+    defines set (a `def:` value written single-quoted), nothing else changed."""
+    lines = base_text.split("\n")
+    for kind, name, val in edits:
+        if kind == "field":
+            pat, new = re.compile(r"%s:( .*)?$" % re.escape(name)), f"{name}: {val}"
+        else:
+            pat, new = re.compile(r"    %s:( .*)?$" % re.escape(name)), "    %s: '%s'" % (name, val.replace("'", "''"))
+        for i, l in enumerate(lines):
+            if pat.fullmatch(l):
+                lines[i] = new
+                break
+        else:
+            if kind == "field":
+                at = len(lines) - 1 if lines and lines[-1] == "" else len(lines)
+                lines.insert(at, new)
+            else:
+                at = next((i + 1 for i, l in enumerate(lines) if l == "custom_defs:"), None)
+                if at is None:
+                    lines[len(lines) - 1 if lines and lines[-1] == "" else len(lines):0] = ["custom_defs:", new]
+                else:
+                    lines.insert(at, new)
+    return "\n".join(lines)
+
+
+def dl_machdep_digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
+def dl_unit_options(rows, ov_rel, digest):
+    """The parsing options of a unit's record (§3.5): {machdep, enums, std,
+    cpp_std} as pp-args.tsv holds them (one element each; enums None when
+    the record has no short enumerations; cpp_std the -std= word last in
+    -cpp-extra-args)."""
+    enums = any(r[1] == "enums" and r[2] == "short" for r in rows)
+    std = next((r for r in rows if r[1] == "std" and r[3] == "language"), None)
+    return {"machdep": f"-machdep=${{ROOT}}/{ov_rel}/machdep/{digest}.yaml",
+            "enums": "-enums=gcc-short-enums" if enums else None,
+            "std": std[5] if std else None, "cpp_std": f"-std={std[2]}" if std else None}
+
+
+def dl_compute(db, table, probes, base_text, ov_rel):
+    """(record rows, {digest: machdep text}, {unit: (rows, digest, options)},
+    problems) of a recorded database (a list of entries with `unit`)."""
+    base = dl_base_info(base_text)
+    probs = [] if base["ok"] else ["base.yaml does not start with `# awp-base: <name> native|proxy` or has no "
+                                   "char_is_unsigned"]
+    allrows, machdeps, units = [], {}, {}
+    bdig = dl_machdep_digest(base_text)
+    machdeps[bdig] = base_text
+    for e in db:
+        u = e.get("unit")
+        if not isinstance(u, str) or not isinstance(e.get("arguments"), list):
+            probs.append("an entry of dialect-db.json has no unit or no arguments list")
+            continue
+        rows = dl_unit_rows(u, e, table, probes.get(u), base)
+        edits = dl_edits(rows)
+        text = dl_machdep(base_text, edits) if edits else base_text
+        dg = dl_machdep_digest(text)
+        machdeps[dg] = text
+        units[u] = (rows, dg, dl_unit_options(rows, ov_rel, dg))
+        allrows += rows
+    return allrows, machdeps, units, probs
+
+
+def dl_record_text(rows):
+    return "\t".join(DL_RECORD_HEADER) + "\n" + "".join("\t".join(r) + "\n" for r in rows)
+
+
+def dl_wrap_lines(report, unit, fn):
+    """The lines of dialect-wraps.tsv of one function (§3.9): the records
+    of a WP report (a JSON list) whose function is fn, whose property holds
+    rte_signed_overflow and that did not pass."""
+    out = []
+    for g in report if isinstance(report, list) else []:
+        if not isinstance(g, dict) or g.get("function") != fn:
+            continue
+        if "rte_signed_overflow" not in str(g.get("property", "")) or g.get("passed") is not False:
+            continue
+        out.append([unit, fn, str(g.get("goal", "")), str(g.get("line", "")), str(g.get("verdict", ""))])
+    return sorted(out, key=lambda x: (x[2], x[3]))
+# --- end of dialect_rules
+
+# --------------------------------------------------------------------------
+# C-V16 and C-V17, the dialect of the build (design/build-dialect.md §3.11;
+# overlay-ledgers.md, *The dialect of the build (C-V16, C-V17)*). The record
+# is recomputed with the block dialect_rules above, the text
+# bin/framac-dialect.sh holds too; the probe record is read, never
+# recomputed (it needs the compiler: the oracle `dialect-probe` of toe.json
+# re-runs it).
+
+DIALECT_PATCH = "0018-rte-signed-div-guard.patch"
+DIALECT_DIV_GUARD = "-rte-signed-div-guard"
+DIALECT_THEN = ("-then", "-then-on", "-then-last", "-then-replace")
+# Q1 of design/build-dialect.md, answered under the maintainer's rigor
+# guidance: wrap mode waits for a person's acceptance. Version 1 of
+# step3-decisions.md has no class `method` to carry it, so until that class
+# exists every record of wrap mode fails here, whatever else holds, and every
+# function stays in ISO mode (sound; its wrap goals stay open). The change
+# that adds the class replaces this constant by the check of a current
+# H10.<n> of class method, object dialect-wrap, outcome accepted, and keeps
+# every other check of (c) to (g).
+WRAP_MODE_RESERVED = True
+DIALECT_PROBE_ORACLE = "bin/framac-dialect.sh --probe --check {prefix}"
+
+
+def dialect_inputs(d):
+    """(inputs or None, problems) of the record of an overlay: the copy of
+    the database, the table, the probe record, the base machdep, and what
+    dialect_rules computes from them."""
+    probs = []
+    try:
+        db = json.loads(read(os.path.join(d, "dialect-db.json")))
+    except (OSError, ValueError) as e:
+        return None, [f"{d}/dialect-db.json cannot be read: {e}"]
+    if not isinstance(db, list) or not all(isinstance(e, dict) for e in db):
+        return None, [f"{d}/dialect-db.json is not a JSON list of entries"]
+    table, tp = dl_table()
+    if tp:
+        return None, [f"the table {DL_TABLE}: {p}" for p in tp[:3]]
+    pp = os.path.join(d, "dialect-probe.tsv")
+    prows, pprobs = dl_read_tsv(pp, DL_PROBE_HEADER) if os.path.isfile(pp) else ([], [f"{pp} is missing (bin/framac-dialect.sh --probe at onboarding)"])
+    probs += pprobs
+    probes = {r[0]: dict(zip(DL_PROBE_HEADER, r)) for r in prows}
+    bp = os.path.join(d, "machdep", "base.yaml")
+    try:
+        base_text = read(bp)
+    except OSError as e:
+        return None, probs + [f"{bp} cannot be read: {e}"]
+    rows, machdeps, units, cprobs = dl_compute(db, table, probes, base_text, d)
+    return {"db": db, "table": table, "probes": probes, "rows": rows, "machdeps": machdeps,
+            "units": units, "base": base_text}, probs + cprobs
+
+
+def dialect_flag_words(r):
+    """The flags of a record row, one per word group: a family row's flags
+    cell is split at spaces, a `flag` row is one flag."""
+    if r[1] == "compiler" or r[4] == "-":
+        return []
+    return [r[4]] if r[1] == "flag" else r[4].split(" ")
+
+
+def dialect_state(d):
+    """(the `dialect:` line, the `dialect-flags:` line, the flags list or
+    None) of --state; None when the overlay has no recorded database."""
+    if not d or not os.path.isfile(os.path.join(d, "dialect-db.json")):
+        return "none (no recorded database)", "none", None
+    inp, probs = dialect_inputs(d)
+    if inp is None:
+        return f"cannot be computed ({probs[0]})", "none", None
+    cls = {}
+    carved = set()
+    for r in inp["rows"]:
+        for w in dialect_flag_words(r):
+            cls.setdefault(r[3], set()).add(w)
+        if r[3] == "machine-unmapped":
+            carved.add(r[0])
+        if r[3] == "unknown" and not dialect_flag_words(r):
+            cls.setdefault("unknown", set()).add(f"{r[1]}:{r[2]}")
+    flags = lc_sorted(set().union(*(cls.get(k, set()) for k in ("machine", "defines", "defines-unmapped",
+                                                                  "machine-unmapped", "language"))))
+    line = (f"{len(cls.get('machine', ()))} machine, {len(cls.get('defines', ()))} defines, "
+            f"{len(cls.get('defines-unmapped', set()) | cls.get('machine-unmapped', set()))} unmapped, "
+            f"{len(carved)} carved out, {len(cls.get('unknown', ()))} unknown")
+    return line, " ".join(flags) or "none", flags
+
+
+def dialect_profile(c, toe, d):
+    """The profile problems of the dialect (§3.12): `dialect_flags` is the
+    list --state prints, and oracles.gates holds the probe check."""
+    out = []
+    if not d or not os.path.isfile(os.path.join(d, "dialect-db.json")):
+        if toe.get("dialect_flags") not in (None, []):
+            out.append("toe.json: dialect_flags is set while the overlay has no dialect-db.json")
+        return out
+    _, _, flags = dialect_state(d)
+    got = toe.get("dialect_flags")
+    if flags is not None and (not isinstance(got, list) or [str(x) for x in got] != flags):
+        out.append(f"toe.json: dialect_flags is {json.dumps(got)} while bin/cc-lint.sh --state computes "
+                   f"[{' '.join(flags)}] (dialect-flags:)")
+    gates = (toe.get("oracles") or {}).get("gates") if isinstance(toe.get("oracles"), dict) else None
+    want = {"id": "dialect-probe", "cmd": DIALECT_PROBE_ORACLE.format(prefix=c.prefix)}
+    if not isinstance(gates, list) or want not in gates:
+        out.append(f"toe.json: oracles.gates does not hold {json.dumps(want)} (the probe check, "
+                   "design/build-dialect.md §3.2)")
+    return out
+
+
+def dialect_defined_in_unit(fn, unit, src, cv):
+    """True when a definition of fn, by the definition rule of C-V11, is in
+    the unit's own .c file; False when it is not (a header function, or a
+    definition the rule cannot see: read as a header function, the stricter
+    case)."""
+    if cv is not None:
+        return any(os.path.normpath(rel) == os.path.normpath(unit) for rel, _, _ in cv.definitions(fn))
+    p = os.path.join(src, unit) if src else None
+    if not p or not os.path.isfile(p):
+        return False
+    return bool(CvFile(unit, read(p), "pristine").definitions(fn))
+
+
+DIALECT_EXTERN_INLINE = r"\bextern\b[^;{{}}()]*\b(?:inline|__inline|__inline__)\b[^;{{}}()]*\b{f}\s*\(|" \
+                        r"\b(?:inline|__inline|__inline__)\b[^;{{}}()]*\bextern\b[^;{{}}()]*\b{f}\s*\("
+
+
+def dialect_extern_inline(fn, unit, src):
+    """The file where fn is declared extern inline: the unit, then the
+    headers of source_dir (read only for a unit of gnu89 inline)."""
+    if not src or not os.path.isdir(src):
+        return None
+    pat = re.compile(DIALECT_EXTERN_INLINE.format(f=re.escape(fn)))
+    cand = [unit]
+    for root, dirs, fs in os.walk(src):
+        dirs[:] = sorted(x for x in dirs if x != ".git")
+        cand += [os.path.relpath(os.path.join(root, n), src) for n in sorted(fs) if n.endswith(".h")]
+    for rel in cand:
+        p = os.path.join(src, rel)
+        if os.path.isfile(p) and fn in read(p) and pat.search(CvFile(rel, read(p), "pristine").code):
+            return rel
+    return None
+
+
+def dialect_tcb(tcb, table):
+    """C-V16 (h): a row of tcb.tsv whose statement names a flag of the table
+    of a class other than neutral and preprocess has kind compiler."""
+    out = []
+    pats = []
+    for spelling, rows in list(table["exact"].items()):
+        if any(r["class"] not in ("neutral", "preprocess") for r in rows):
+            pats.append((spelling, re.compile(r"(?<![\w-])" + re.escape(spelling) + r"(?![\w=-])"), rows[0]["class"]))
+    for p, rows in table["prefix"]:
+        if any(r["class"] not in ("neutral", "preprocess") for r in rows):
+            pats.append((rows[0]["flag"], re.compile(r"(?<![\w-])" + re.escape(p) + r"[^\s`'\"),;]"), rows[0]["class"]))
+    for r in tcb:
+        st = r.get("statement", "")
+        hit = next(((s, k) for s, pat, k in pats if pat.search(st)), None)
+        if hit and r.get("kind") != "compiler":
+            out.append(f"tcb.tsv {r['id']}: the statement names the dialect flag {hit[0]} (class {hit[1]}), so its "
+                       f"kind is compiler, person-only (C-V12), not {r.get('kind')}")
+    return out
+
+
+def dialect_overlay(d, cat, ver, tcb, cv, read_c):
+    """(C-V16 FAIL, C-V16 WARN, C-V16 INFO, C-V17 FAIL, C-V17 INFO) of an
+    overlay PREFIX-acsl."""
+    f16, w16, i16, f17, i17 = [], [], [], [], []
+    c = Campaign(d[:-5])
+    toe = c.toe() or {}
+    banked = [r for r in cat if r["unit"] != "-" and r["status"] in ("PROVEN", "CONFORMS")]
+    dbp = os.path.join(d, "dialect-db.json")
+    if not os.path.isfile(dbp):
+        # A campaign onboarded before the dialect (§3.11, Migration): one line.
+        if banked:
+            w16.append(f"no recorded database ({dbp}): no dialect record; the build's flags are not checked; run "
+                       f"bin/framac-dialect.sh {c.prefix} at onboarding")
+        return f16, w16, i16, f17, i17
+    inp, probs = dialect_inputs(d)
+    f16 += probs
+    if inp is None:
+        return f16, w16, i16, f17, i17
+    units, rows = inp["units"], inp["rows"]
+    ov = os.path.normpath(d)
+    # (a) the record, the machdeps, the parsing options
+    rp = os.path.join(d, "dialect.tsv")
+    want = dl_record_text(rows)
+    have = read(rp) if os.path.isfile(rp) else None
+    if have is None:
+        f16.append(f"{rp} is missing (bin/framac-dialect.sh {c.prefix} writes it)")
+    elif have != want:
+        wl, hl = want.split("\n"), have.split("\n")
+        n = next((i for i in range(max(len(wl), len(hl))) if (wl[i:i + 1] or [None]) != (hl[i:i + 1] or [None])), 0)
+        f16.append(f"{rp} is not what bin/framac-dialect.sh computes from dialect-db.json, the table, "
+                   f"dialect-probe.tsv and machdep/base.yaml (line {n + 1}: {(wl[n:n + 1] or ['<none>'])[0][:120]!r})")
+    mdir = os.path.join(d, "machdep")
+    names = set(os.listdir(mdir)) if os.path.isdir(mdir) else set()
+    for n in lc_sorted(names):
+        if not DL_DIGEST_RE.fullmatch(n):
+            continue
+        text = read(os.path.join(mdir, n))
+        if dl_machdep_digest(text) != n[:-5]:
+            f16.append(f"{mdir}/{n}: its name is not the digest of its content ({dl_machdep_digest(text)}): it was edited")
+        elif n[:-5] not in inp["machdeps"]:
+            f16.append(f"{mdir}/{n}: no unit of the record has this machdep (bin/framac-dialect.sh removes it)")
+    for dg in sorted(inp["machdeps"]):
+        if f"{dg}.yaml" not in names:
+            f16.append(f"{mdir}/{dg}.yaml is missing: the machdep the record computes")
+    for u in sorted(units):
+        if u not in inp["probes"]:
+            f16.append(f"{d}/dialect-probe.tsv has no row of the unit {u}")
+    ppath = os.path.join(d, "pp-args.tsv")
+    pprobs, pp = rr_pp_args(ppath) if os.path.isfile(ppath) else ([], {})
+    here = os.path.realpath(".")
+    for u in sorted(units):
+        if u not in pp:
+            continue
+        _, dg, o = units[u]
+        el = pp[u]
+        at = f"{ppath}, the row of {u}"
+        md = [a for a in el if a.partition("=")[0] == "-machdep"]
+        absf = os.path.join(here, ov, "machdep", f"{dg}.yaml")
+        if len(md) != 1 or not (md[0] == o["machdep"] or md[0] == f"-machdep={absf}"):
+            f16.append(f"{at}: the -machdep is {' '.join(md) or 'absent'}, not {o['machdep']} (the record's machdep)")
+        en = [a for a in el if a.partition("=")[0] == "-enums"]
+        if en != ([o["enums"]] if o["enums"] else []):
+            f16.append(f"{at}: -enums is {' '.join(en) or 'absent'} while the record says "
+                       f"{o['enums'] or 'no -enums (int-sized enumerations)'}")
+        sd = [a for a in el if a.partition("=")[0] in ("-std", "-c11")]
+        if sd != ([o["std"]] if o["std"] else []):
+            f16.append(f"{at}: the standard is {' '.join(sd) or 'absent'} while the record says {o['std'] or 'none'}")
+        cpp = next((a.partition("=")[2] for a in el if a.partition("=")[0] == "-cpp-extra-args"), "")
+        last = [w for w in re.split(r"[\s,]+", cpp) if w.startswith("-std=")]
+        if o["cpp_std"] and (not last or last[-1] != o["cpp_std"]):
+            f16.append(f"{at}: the last -std= word of -cpp-extra-args is {last[-1] if last else 'absent'}, not "
+                       f"{o['cpp_std']}, the unit's own standard")
+    # (h) the rows of tcb.tsv that name a dialect flag
+    f16 += dialect_tcb(tcb, inp["table"])
+    # INFO: the units whose build defines signed overflow
+    for u in sorted(units):
+        ur = units[u][0]
+        ovr = next((r for r in ur if r[1] == "overflow"), None)
+        if ovr and ovr[2] == "wrap" and WRAP_MODE_RESERVED:
+            i16.append(f"{u}: the build defines signed overflow ({ovr[4]}); wrap mode waits for a person's "
+                       "acceptance (no class method in version 1 of step3-decisions.md), so its functions are "
+                       "verified in ISO mode; bin/framac-dialect.sh --wraps lists the guards they leave open")
+    if not banked:
+        return f16, w16, i16, f17, i17
+    src = toe.get("source_dir") if isinstance(toe.get("source_dir"), str) else None
+    pdg = patch_set_digest() if os.path.isdir("frama-c-patches") else None
+    ti = toe.get("tool_identity")
+    patch_ok = []
+    if not os.path.isfile(os.path.join("frama-c-patches", DIALECT_PATCH)):
+        patch_ok.append(f"frama-c-patches/ holds no {DIALECT_PATCH}")
+    else:
+        try:
+            ap = read(os.path.join("frama-c-patches", "apply.sh"))
+        except OSError:
+            ap = ""
+        if "0*.patch" not in ap and DIALECT_PATCH not in ap:
+            patch_ok.append(f"frama-c-patches/apply.sh does not apply {DIALECT_PATCH}")
+    if pdg is None:
+        patch_ok.append("the patch-set digest of frama-c-patches/ cannot be computed")
+    elif not (isinstance(ti, str) and ti.endswith("+awp-patches-" + pdg[:12])):
+        patch_ok.append(f"toe.json tool_identity does not end with +awp-patches-{pdg[:12]}, the project's patch set")
+    pairs = {(units[u][1], units[u][2]["enums"]) for u in units}
+    allwrap = all(any(r[1] == "overflow" and r[2] == "wrap" for r in units[u][0]) for u in units)
+    head_cache = {}
+
+    def header_fn(fn, unit):
+        if (fn, unit) not in head_cache:
+            head_cache[(fn, unit)] = not read_c or not dialect_defined_in_unit(fn, unit, src, cv)
+        return head_cache[(fn, unit)] and read_c
+
+    marked = set()
+    for r in banked:
+        u = os.path.normpath(r["unit"])
+        where = f"catalogue {r['id']}"
+        if u not in units:
+            f16.append(f"{where}: the unit {u} has no entry in {dbp}: its dialect is not recorded")
+            continue
+        urows, dg, o = units[u]
+        probe = inp["probes"].get(u, {})
+        # (f) an unknown row blocks the unit; a failed probe and a carved-out
+        # unit are not verified (§3.5)
+        for x in urows:
+            if x[3] == "unknown":
+                f16.append(f"{where}: the unit {u} has the row {x[1]} {x[2]} of class unknown ({x[7]}): it is not "
+                           "PROVEN or CONFORMS until the flag has a row in the shipped table or the unit is carved out")
+            elif x[3] == "machine-unmapped":
+                f16.append(f"{where}: the unit {u} is carved out ({x[2]}: {x[7]}): it is not verified under a model "
+                           "known to be wrong")
+        if probe and probe.get("probe") != "pass":
+            f16.append(f"{where}: the probe of {u} is {probe.get('probe')!r}, not pass (Gate B_launch fails the unit)")
+        ovr = next((x for x in urows if x[1] == "overflow"), None)
+        setting = ovr[2] if ovr else "iso"
+        fns = sorted({v["function"] for v in ver if r["id"] in v["SA#"].split("/")})
+        # (i) a function declared extern inline in a unit of gnu89 inline
+        g89 = any(x[1] == "std" and x[2] in ("gnu89", "gnu90") for x in urows) or \
+            any(x[1] == "flag" and x[2] == "-fgnu89-inline" for x in urows)
+        if g89 and read_c:
+            for fn in fns:
+                at = dialect_extern_inline(fn, u, src)
+                if at:
+                    f16.append(f"{where}: {fn} is declared extern inline ({at}) in a unit of gnu89 inline: the "
+                               "definition that is linked may be another one, so it is not banked")
+        # (g) the machine record of a header function
+        if len(pairs) > 1:
+            for fn in fns:
+                if not header_fn(fn, u):
+                    continue
+                have = {(units[v["unit"]][1], units[v["unit"]][2]["enums"]) for v in ver
+                        if v["function"] == fn and v["verdict"] == "VERIFIED" and v["unit"] in units}
+                miss = sorted(pairs - have, key=str)
+                if miss:
+                    f16.append(f"{where}: {fn} is defined in a header and the units of the database have "
+                               f"{len(pairs)} machdep and -enums pairs: no VERIFIED row of it in a unit of "
+                               + ", ".join(f"{m[0]}{' ' + m[1] if m[1] else ''}" for m in miss))
+        logs, _ = row_logs(r, ver)
+        for i, log in enumerate(logs):
+            if not os.path.isfile(log):
+                continue
+            wrap_log = i > 0
+            fn_of = None
+            if wrap_log:
+                m = re.fullmatch(re.escape(os.path.splitext(logs[0])[0]) + r"\.wrap\.(.+)\.log", log)
+                fn_of = m.group(1) if m else None
+            recs = cv18_records(read(log))
+            mine = [x for x in recs if x[0] is not None and os.path.normpath(x[0].get("unit", "")) == u]
+            at0 = f"{where}: {log}"
+            if not mine:
+                f16.append(f"{at0}: no frama-c-run: record whose cc-unit: is {u}")
+                continue
+            got_wrap = False
+            for n, (cu, _, _, raw) in enumerate(recs, start=1):
+                at = f"{at0}: record {n}"
+                try:
+                    argv = json.loads(raw)
+                except ValueError:
+                    argv = None
+                if not isinstance(argv, list) or len(argv) < 2 or not all(isinstance(a, str) for a in argv):
+                    f16.append(f"{at}: frama-c-run: is not one JSON array of strings")
+                    continue
+                mid = argv[1:-1]
+                names = [a.partition("=")[0] for a in mid]
+                # (b) the parsing options of the record are the record's
+                th = [a for a in names if a in DIALECT_THEN]
+                if th:
+                    f16.append(f"{at}: {th[0]}: after it, the options read are not those of the run")
+                md = [a.partition("=")[2] for a in mid if a.partition("=")[0] == "-machdep"]
+                if len(md) != 1:
+                    f16.append(f"{at}: {len(md)} -machdep options, not one")
+                elif os.path.basename(md[0]) != f"{dg}.yaml" or \
+                        not os.path.normpath(os.path.dirname(md[0])).endswith(os.path.join(ov, "machdep")):
+                    f16.append(f"{at}: -machdep={md[0]} is not the machdep of the current record "
+                               f"({ov}/machdep/{dg}.yaml): the record changed, the function is run again")
+                en = [a for a in mid if a.partition("=")[0] == "-enums"]
+                if en != ([o["enums"]] if o["enums"] else []):
+                    f16.append(f"{at}: -enums is {' '.join(en) or 'absent'}, not the record's "
+                               f"{o['enums'] or 'none'}")
+                sd = [a for a in mid if a.partition("=")[0] in ("-std", "-c11")]
+                if sd != ([o["std"]] if o["std"] else []):
+                    f16.append(f"{at}: the standard is {' '.join(sd) or 'absent'}, not the record's {o['std']}")
+                so = [a for a in names if a in ("-warn-signed-overflow", "-no-warn-signed-overflow")]
+                if len(so) > 1:
+                    f16.append(f"{at}: {' '.join(so)}: at most one of -warn-signed-overflow and "
+                               "-no-warn-signed-overflow")
+                # (d)
+                if "-no-warn-left-shift-negative" in names:
+                    f16.append(f"{at}: -no-warn-left-shift-negative: the dialect licenses no such option")
+                # (c) wrap mode
+                nwso = "-no-warn-signed-overflow" in names
+                if not nwso:
+                    continue
+                if not wrap_log:
+                    f16.append(f"{at}: -no-warn-signed-overflow in the ISO log (the row's evidence): wrap mode runs "
+                               "in its own log <L>.wrap.<f>.log")
+                    continue
+                got_wrap = True
+                why = []
+                if WRAP_MODE_RESERVED:
+                    why.append("wrap mode waits for a person's acceptance (design/build-dialect.md Q1; no class "
+                               "method in version 1 of step3-decisions.md)")
+                fct = [a.partition("=")[2] for a in mid if a.partition("=")[0] == "-wp-fct"]
+                if fn_of is None or fct != [fn_of]:
+                    why.append(f"the record selects {' '.join('-wp-fct=' + x for x in fct) or 'no -wp-fct'}, not "
+                               f"-wp-fct={fn_of}")
+                if not any(v["unit"] == u and v["function"] == fn_of and r["id"] in v["SA#"].split("/")
+                           and "dialect: wrap" in v["notes"] for v in ver):
+                    why.append(f"no row of verdicts.tsv for {fn_of} says dialect: wrap")
+                if setting != "wrap":
+                    why.append(f"the overflow setting of {u} is {setting}, not wrap")
+                if probe.get("optimize") != "no":
+                    why.append(f"the probe of {u} has optimize {probe.get('optimize', '-')}: an optimize pragma or "
+                               "attribute may make the compiler treat a function as ISO")
+                if "-wp-rte" not in names:
+                    why.append("no -wp-rte")
+                for bad in ("-wp-no-rte", "-rte-no-div"):
+                    if bad in names:
+                        why.append(f"{bad}: the division guard is kept only with the division checks on")
+                if DIALECT_DIV_GUARD not in names:
+                    why.append(f"no {DIALECT_DIV_GUARD} (patch 0018): without it wrap mode drops the guard of "
+                               "INT_MIN / -1")
+                why += patch_ok
+                if fn_of and header_fn(fn_of, u) and not allwrap:
+                    why.append(f"{fn_of} is defined in a header and a unit of the database has another overflow "
+                               "setting than wrap")
+                for w in why:
+                    f16.append(f"{at}: wrap mode is not licensed: {w}")
+            if wrap_log and not got_wrap:
+                f16.append(f"{at0}: a wrap log whose records hold no -no-warn-signed-overflow")
+            if wrap_log and fn_of:
+                marked.add((u, fn_of, r["id"], log))
+    # C-V17: the list of wraps and its dispositions
+    asked = {(v["unit"], v["function"]) for r in banked for v in ver
+             if r["id"] in v["SA#"].split("/") and "dialect: wrap" in v["notes"]}
+    wp_path = os.path.join(d, "dialect-wraps.tsv")
+    wh = ["unit", "function", "goal", "line", "verdict"]
+    wlines, wprobs = dl_read_tsv(wp_path, wh) if os.path.isfile(wp_path) else ([], [])
+    f17 += wprobs
+    if asked and not os.path.isfile(wp_path):
+        f17.append(f"{wp_path} is missing while a function is banked in wrap mode")
+    rv_path = os.path.join(d, "dialect-wraps-review.tsv")
+    rvh = ["unit", "function", "goal", "disposition"]
+    rvl, rprobs = dl_read_tsv(rv_path, rvh) if os.path.isfile(rv_path) else ([], [])
+    f17 += rprobs
+    review = {(x[0], x[1], x[2]): x[3] for x in rvl}
+    fi_path = f"{c.prefix}-found-issues.md"
+    fi = read(fi_path) if os.path.isfile(fi_path) else ""
+    counts = {}
+    for u, fn, rid, wlog in sorted(marked):
+        r = next(x for x in banked if x["id"] == rid)
+        iso = r["evidence"].split("#")[0]
+        at = f"catalogue {rid}: {fn}"
+        rep = os.path.splitext(iso)[0] + ".wp.json"
+        if not os.path.isfile(rep):
+            f17.append(f"{at}: the WP report {rep} of the ISO log is missing")
+            continue
+        try:
+            data = json.loads(read(rep))
+        except ValueError as e:
+            f17.append(f"{at}: {rep} cannot be read: {e}")
+            continue
+        want = dl_wrap_lines(data, u, fn)
+        have = sorted([x for x in wlines if (x[0], x[1]) == (u, fn)], key=lambda x: (x[2], x[3]))
+        if not want:
+            f17.append(f"{at}: the ISO run leaves no signed-overflow guard open, so wrap mode was not needed")
+        if have != want:
+            f17.append(f"{at}: {wp_path} holds {len(have)} lines of it, while bin/framac-dialect.sh --wraps gives "
+                       f"{len(want)} from {rep}")
+        def sha(log):
+            cu = [x[0] for x in cv18_records(read(log)) if x[0] is not None]
+            return cu[-1].get("src-sha256") if cu else None
+        a, b = sha(iso) if os.path.isfile(iso) else None, sha(wlog)
+        if a is None or a != b:
+            f17.append(f"{at}: the src-sha256 of the cc-unit: line of {iso} ({a}) is not that of {wlog} ({b}): the "
+                       "two runs do not read the same text")
+        for x in want:
+            disp = review.get((x[0], x[1], x[2]))
+            if disp is None:
+                f17.append(f"{at}: the goal {x[2]} has no disposition in {rv_path}")
+            elif disp != "relied-on" and not (disp.startswith("finding ") and disp[8:].strip() and disp[8:].strip() in fi):
+                f17.append(f"{at}: the disposition {disp!r} of {x[2]} is neither relied-on nor finding <an entry of "
+                           f"{fi_path}>")
+        counts[rid] = counts.get(rid, 0) + len(want)
+    for x in wlines:
+        if (x[0], x[1]) not in asked:
+            f17.append(f"{wp_path}: the line of {x[1]} ({x[2]}) names a function not banked in wrap mode")
+    for rid in sorted(counts):
+        i17.append(f"catalogue {rid}: proved under dialect wrap ({counts[rid]} operations)")
+    return f16, w16, i16, f17, i17
+# --- end of C-V16 and C-V17
 
 # --------------------------------------------------------------------------
 # C-V18, the run record (design/preprocessed-overlay.md §3.4): every recipe
@@ -11813,6 +12706,11 @@ def print_state(prefix):
     # `FAIL tree` is the hold PREFLIGHT-HOLD baseline, `FAIL overlay` an
     # inconsistency the cycle repairs.
     print(f"baseline: {baseline_state(c)}")
+    # The dialect of the build (design/build-dialect.md §3.10): the counts,
+    # and the flags toe.json `dialect_flags` is pasted from.
+    dl_line, dl_flags, _ = dialect_state(ov)
+    print(f"dialect: {dl_line}")
+    print(f"dialect-flags: {dl_flags}")
     if not has_toe:
         print("profile: none")
     elif not problems:

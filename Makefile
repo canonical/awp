@@ -27,13 +27,13 @@ MYPY_FILES += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/zcheck-gen
 REQUIRE_SHELLCHECK ?= 0
 STAMP   = $(shell date -u +%Y%m%d-%H%M%S)
 
-# The nine scripts of the cc driver and the found-issues lint are checked with the test scripts; the
+# The scripts of the cc driver and the found-issues lint are checked with the test scripts; the
 # other template scripts are checked by tests/test_templates.py (bash -n).
 CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/cc-lint.sh \
               templates/common/tools/bin/cc-model-check.sh templates/common/tools/bin/cc-approve.sh \
               templates/common/tools/bin/rocq-guard.sh templates/common/tools/bin/found-issues-lint.sh \
               templates/c/tools/bin/cc-baseline-verify.sh templates/c/tools/bin/cc-insert.sh templates/c/tools/bin/cc-pre-push.sh \
-              templates/c/tools/bin/framac-identity.sh
+              templates/c/tools/bin/framac-identity.sh templates/c/tools/bin/framac-dialect.sh
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 # The cbits gate and the Coq check of its proofs over Z (design/wp-cbits-mask-partition.md).
 SCRIPTS += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/coqwp-gate.sh sdks/frama-c-sdk/tests/cases/zcheck/zcheck-run.sh

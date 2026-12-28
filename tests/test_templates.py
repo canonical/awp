@@ -60,7 +60,7 @@ CC_COMMON_SKILLS = ["cc-eal7", "cc7-sl", "cleanroom-sl"]
 CC_C_SKILLS = ["model-acsl-monitoring", "model-acsl-sl"]
 # The scripts of the cc driver (10.3): common, then C layer.
 CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh", "cc-approve.sh", "rocq-guard.sh"]
-CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-insert.sh", "cc-pre-push.sh", "framac-identity.sh"]
+CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-insert.sh", "cc-pre-push.sh", "framac-identity.sh", "framac-dialect.sh"]
 RUST_COMMANDS = ["time-loop"]
 RUST_LAYER_SKILLS = [
     "creusot", "creusot-launch", "creusot-monitoring", "creusot-sl",
