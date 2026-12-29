@@ -23,14 +23,20 @@
 #   bin/download-sdk-from-github.sh 12345678901 --grep frama-c
 #
 # GitHub serves artifacts only to an authenticated client, also for a public
-# repository: the token is $GITHUB_TOKEN, else $GH_TOKEN, else `gh auth token`
-# (a fine-grained token with read access to Actions is enough). The build
-# logs a failed job keeps (logs-*) are not SDKs and are always skipped. An
-# existing .sdk of the same name is replaced. Before each download it checks
+# repository: the token is $GITHUB_TOKEN, else $GH_TOKEN, else
+# `gh auth token --hostname github.com`, else the github.com password git's
+# credential helper keeps (`git credential fill`, never a prompt); a
+# fine-grained token with read access to Actions is enough. Without one the
+# script says what each source answered. The build logs a failed job keeps
+# (logs-*) are not SDKs and are always skipped. An existing .sdk of the same
+# name is replaced. Before each download it checks
 # that the current directory has room for the zip and its .sdk (twice the
 # size, plus 256 MiB), and stops otherwise: a full run is about 10 GiB. Needs
-# curl, unzip and python3. Exit status: 0 when at least one SDK was
-# downloaded, 1 on a failure (no match included), 2 on a usage error.
+# curl, unzip and a python3 that runs: $PYTHON if set, else the first
+# python3 on PATH that starts (one built for another system is passed
+# over), else the one in /opt/homebrew/bin, /usr/local/bin or /usr/bin.
+# Exit status: 0 when at least one SDK was downloaded, 1 on a failure (no
+# match included), 2 on a usage error.
 set -euo pipefail
 
 REPO=${AWP_REPO:-canonical/awp}
@@ -68,15 +74,49 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$RUN" ] || usage "no RUN_ID"
 [[ $RUN =~ ^[0-9]+$ ]] || usage "RUN_ID must be a number, not '$RUN'"
-for t in curl unzip python3; do
+for t in curl unzip; do
     command -v "$t" >/dev/null || die "$t is not installed"
 done
 
+# A python3 that runs: the first python3 on PATH can be a binary of another
+# system (it then fails with "cannot execute binary file").
+PY='' tried=''
+for c in ${PYTHON:+"$PYTHON"} $(type -ap python3 2>/dev/null) \
+         /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
+    [ -x "$c" ] || continue
+    if "$c" -I -c 'import json, re' >/dev/null 2>&1; then PY=$c; break; fi
+    tried="$tried $c"
+done
+[ -n "$PY" ] || die "no python3 that runs (tried:${tried:- none found}); set PYTHON to one"
+
+# The token: each source in turn, and what it answered when none gives one.
 TOKEN=${GITHUB_TOKEN:-${GH_TOKEN:-}}
-if [ -z "$TOKEN" ] && command -v gh >/dev/null; then
-    TOKEN=$(gh auth token 2>/dev/null || true)
+why="GITHUB_TOKEN and GH_TOKEN are not set"
+if [ -z "$TOKEN" ]; then
+    if command -v gh >/dev/null; then
+        if out=$(gh auth token --hostname github.com 2>&1); then
+            TOKEN=${out%%$'\n'*}
+        else
+            why="$why; \`gh auth token --hostname github.com\` failed: ${out%%$'\n'*}"
+        fi
+    else
+        why="$why; gh is not on PATH"
+    fi
 fi
-[ -n "$TOKEN" ] || die "no token: set GITHUB_TOKEN (GitHub refuses artifact downloads without one)"
+if [ -z "$TOKEN" ]; then
+    if command -v git >/dev/null; then
+        cred=$(printf 'protocol=https\nhost=github.com\n\n' \
+            | GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true \
+              git credential fill 2>/dev/null || true)
+        while IFS= read -r l; do
+            case $l in password=*) TOKEN=${l#password=}; break ;; esac
+        done <<< "$cred"
+        [ -n "$TOKEN" ] || why="$why; git's credential helper keeps no github.com password"
+    else
+        why="$why; git is not on PATH"
+    fi
+fi
+[ -n "$TOKEN" ] || die "no token ($why). GitHub refuses artifact downloads without one: run \`gh auth login\`, or export GITHUB_TOKEN"
 
 # The token goes in a header file, not on the command line, so `ps` does not show it.
 # The work directory is here, on the filesystem the SDKs land on.
@@ -95,7 +135,7 @@ page=1
 while :; do
     api "$API/runs/$RUN/artifacts?per_page=100&page=$page" > "$TMP/page.json" \
         || die "cannot list the artifacts of run $RUN (wrong number, or the token cannot read $REPO)"
-    n=$(python3 -I -c '
+    n=$("$PY" -I -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
 for a in d.get("artifacts", []):
@@ -107,7 +147,7 @@ done
 
 # The SDK artifacts (not logs-*) and, with --grep, only those whose name
 # matches. The pattern reaches Python as an argument, never a shell.
-python3 -I -c '
+"$PY" -I -c '
 import re, sys
 listing, sdks, pattern = sys.argv[1:4]
 rows = [l.rstrip("\n").split("\t") for l in open(listing) if l.strip()]
