@@ -86,7 +86,9 @@ or `*.md` notes under `templates/c/tools/` starts nothing), and keeps each `.sdk
 days. CI uploads nothing to the Store. `bin/download-sdk-from-github.sh RUN_ID`
 downloads every `.sdk` of a run, one after the other, into the current
 directory (it needs a GitHub token in `GITHUB_TOKEN`, and about 10 GiB of
-free space for a full run); test an artifact, then
+free space for a full run); `--grep PATTERN` downloads only the artifacts
+whose name matches the regular expression (`--grep frama-c`), and `--help`
+says the rest; test an artifact, then
 `sdkcraft upload <file>.sdk --release latest/edge`. Workshop
 itself only runs on Linux: on a Mac, use it inside an arm64 Ubuntu VM
 (Multipass, UTM, Lima), and test the arm64 SDKs there with `test-sdk.sh`.

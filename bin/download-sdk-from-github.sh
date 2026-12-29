@@ -1,29 +1,73 @@
 #!/usr/bin/env bash
-# Download, one after the other, every SDK (.sdk file) a run of the SDK
-# workflow (.github/workflows/sdks.yml) kept as an artifact, into the
+# Download, one after the other, the SDKs (.sdk files) a run of the SDK
+# workflow (.github/workflows/sdks.yml) kept as artifacts, into the
 # current directory.
 #
-#   bin/download-sdk-from-github.sh RUN_ID
+# Usage: bin/download-sdk-from-github.sh [--grep PATTERN] RUN_ID
+#        bin/download-sdk-from-github.sh --help
 #
-# RUN_ID is the number in https://github.com/canonical/awp/actions/runs/RUN_ID.
+# RUN_ID is the number in https://github.com/canonical/awp/actions/runs/RUN_ID;
+# $AWP_REPO (owner/name) names another repository than canonical/awp.
+#
+# Options, before or after RUN_ID:
+#   --grep PATTERN, --grep=PATTERN
+#       download only the artifacts whose name matches PATTERN, a regular
+#       expression searched anywhere in the name (Python's re.search, which
+#       reads a pattern such as frama-c, ^rocq- or 'lean|creusot' as
+#       `grep -E` does). If no SDK artifact matches, the script lists the
+#       run's SDK artifact names and exits 1.
+#   -h, --help
+#       print this help and exit.
+#
+# Example: download only the Frama-C SDKs of run 12345678901:
+#   bin/download-sdk-from-github.sh 12345678901 --grep frama-c
+#
 # GitHub serves artifacts only to an authenticated client, also for a public
 # repository: the token is $GITHUB_TOKEN, else $GH_TOKEN, else `gh auth token`
 # (a fine-grained token with read access to Actions is enough). The build
-# logs a failed job keeps (logs-*) are not SDKs and are skipped. An existing
-# .sdk of the same name is replaced. Before each download it checks that the
-# current directory has room for the zip and its .sdk (twice the size, plus
-# 256 MiB), and stops otherwise: a full run is about 10 GiB. Needs curl,
-# unzip and python3.
+# logs a failed job keeps (logs-*) are not SDKs and are always skipped. An
+# existing .sdk of the same name is replaced. Before each download it checks
+# that the current directory has room for the zip and its .sdk (twice the
+# size, plus 256 MiB), and stops otherwise: a full run is about 10 GiB. Needs
+# curl, unzip and python3. Exit status: 0 when at least one SDK was
+# downloaded, 1 on a failure (no match included), 2 on a usage error.
 set -euo pipefail
 
 REPO=${AWP_REPO:-canonical/awp}
 API=https://api.github.com/repos/$REPO/actions
 
 die() { echo "download-sdk-from-github: $*" >&2; exit 1; }
+usage() {
+    echo "download-sdk-from-github: $*" >&2
+    echo "usage: $0 [--grep PATTERN] RUN_ID   (the number in https://github.com/$REPO/actions/runs/RUN_ID; --help for more)" >&2
+    exit 2
+}
+# --help prints the comment at the top of this file (its one source), without '# '.
+help() { awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "${BASH_SOURCE[0]}"; }
 
-[ $# -eq 1 ] || die "usage: $0 RUN_ID   (the number in https://github.com/$REPO/actions/runs/RUN_ID)"
-RUN=$1
-[[ $RUN =~ ^[0-9]+$ ]] || die "RUN_ID must be a number, not '$RUN'"
+RUN='' PATTERN='' grep_set=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        -h|--help) help; exit 0 ;;
+        --grep|--grep=*)
+            [ "$grep_set" -eq 0 ] || usage "--grep is given more than once"
+            grep_set=1
+            if [ "$1" = --grep ]; then
+                [ $# -ge 2 ] || usage "--grep needs a PATTERN"
+                PATTERN=$2
+                shift
+            else
+                PATTERN=${1#--grep=}
+            fi
+            [ -n "$PATTERN" ] || usage "--grep needs a non-empty PATTERN" ;;
+        -*) usage "unknown option '$1'" ;;
+        *)  [ -z "$RUN" ] || usage "one RUN_ID only, not '$RUN' and '$1'"
+            RUN=$1 ;;
+    esac
+    shift
+done
+[ -n "$RUN" ] || usage "no RUN_ID"
+[[ $RUN =~ ^[0-9]+$ ]] || usage "RUN_ID must be a number, not '$RUN'"
 for t in curl unzip python3; do
     command -v "$t" >/dev/null || die "$t is not installed"
 done
@@ -61,11 +105,36 @@ for a in d.get("artifacts", []):
     page=$((page + 1))
 done
 
-grep -v -P '^\d+\tlogs-' "$TMP/list" > "$TMP/sdks" || true
-total=$(wc -l < "$TMP/sdks")
+# The SDK artifacts (not logs-*) and, with --grep, only those whose name
+# matches. The pattern reaches Python as an argument, never a shell.
+python3 -I -c '
+import re, sys
+listing, sdks, pattern = sys.argv[1:4]
+rows = [l.rstrip("\n").split("\t") for l in open(listing) if l.strip()]
+rows = [r for r in rows if not r[1].startswith("logs-")]
+if pattern:
+    try:
+        rx = re.compile(pattern)
+    except re.error as e:
+        print("download-sdk-from-github: invalid --grep PATTERN %r: %s" % (pattern, e), file=sys.stderr)
+        sys.exit(2)
+    kept = [r for r in rows if rx.search(r[1])]
+    if rows and not kept:
+        print("download-sdk-from-github: no SDK artifact of the run matches %r; its SDK artifacts are:" % pattern, file=sys.stderr)
+        for r in rows:
+            print("    " + r[1], file=sys.stderr)
+        sys.exit(1)
+    rows = kept
+with open(sdks, "w") as f:
+    for r in rows:
+        print(*r, sep="\t", file=f)
+' "$TMP/list" "$TMP/sdks" "$PATTERN" || exit $?
+total=$(( $(wc -l < "$TMP/sdks") ))
 [ "$total" -gt 0 ] || die "run $RUN kept no SDK artifact"
 sum=$(awk -F'\t' '$4 == "no" {s += $3} END {printf "%d", s / 1048576}' "$TMP/sdks")
-echo "run $RUN: $total SDK artifact(s), $sum MiB to download"
+matching=''
+[ -z "$PATTERN" ] || matching=" matching '$PATTERN'"
+echo "run $RUN: $total SDK artifact(s)$matching, $sum MiB to download"
 
 got=0 skipped=0 k=0
 while IFS=$'\t' read -r id name size expired; do

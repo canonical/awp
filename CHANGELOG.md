@@ -12,6 +12,14 @@ under that version.
 
 ### Added
 
+- `bin/download-sdk-from-github.sh --grep PATTERN` downloads only the
+  artifacts of the run whose name matches PATTERN, a regular expression
+  (`--grep frama-c`, `--grep=PATTERN`, before or after RUN_ID; `logs-*` stay
+  skipped); without a match it lists the run's SDK artifacts and exits 1.
+  `--help` (`-h`) prints the header comment of the script, without a token
+  or the network. A usage error (an unknown option, a missing PATTERN, a
+  second RUN_ID) exits 2. The `logs-*` filter no longer needs `grep -P`.
+  Test `tests/test_download_sdk.py` (offline, stubbed `curl`).
 - The dialect of the build (`design/build-dialect.md`). `bin/framac-dialect.sh`
   records the compilation database of the scope
   (`PREFIX-acsl/dialect-db.json`), classifies every argument with the shipped
