@@ -99,6 +99,16 @@ documentation. AGD_OPE must state it; when the developer's documentation does no
 the guidance class, which an accepted proposal does not close. The ETR lists the configuration rows
 with the idealizations: the values the evaluation covers, per object.
 
+**The dialect of the build** (`design/build-dialect.md` §3.12): the ST author's upper bound also holds
+`toe.json` `dialect_flags`, the list of the build's flags that change the meaning of the C (classes
+`machine`, `defines`, `defines-unmapped`, `machine-unmapped`, `language`), pasted from `bin/cc-lint.sh
+--state PREFIX` (`dialect-flags:`). It holds flags and no proof detail; the ST author reads it, never
+`PREFIX-acsl/dialect.tsv`, and the description of the evaluated configuration in the Security Target
+names those flags. The ETR lists, in the section of the trusted base that `design/step3-decisions.md`
+Q4 names, the catalogue rows `bin/cc-lint.sh --overlay` prints as `proved under dialect wrap`, and the
+scope statement names each `defines-unmapped`, `machine-unmapped` and `unknown` flag
+(`model-acsl-monitoring/references/overlay-ledgers.md`, *The dialect of the build*).
+
 **With a model of depth format 2** (`references/report-format.md`, *Depth format 2*):
 
 - **The ST author**: every assumption `I<n>` of `ABSTRACTIONS.tsv` of source `A<m>` whose system

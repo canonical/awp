@@ -400,7 +400,12 @@ configuration is verified: the overlay's `verify.sh` records the exact
 `-cpp-extra-args` (the `-D`, `-I` and force-includes of the shipped build)
 under which the proof runs, and the configuration is named in the catalogue
 row's evidence. One configuration is verified; another build is another
-campaign.
+campaign. The configuration of a proof is the `-cpp-extra-args` and the
+dialect of its unit (`design/build-dialect.md` §3.12): the dialect is the
+unit's rows of `PREFIX-acsl/dialect.tsv`, which the `-machdep` path (named
+by its digest), `-enums`, `-std` and the overflow mode of the call record
+carry, and which rule C-V16 compares; the catalogue row's `evidence` names
+the log, as before.
 
 ```c
 /* model: Toy.max_frame */

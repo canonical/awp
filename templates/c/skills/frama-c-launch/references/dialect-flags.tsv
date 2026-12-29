@@ -1,0 +1,266 @@
+flag	arity	family	class	setting	frama_c	exact	note
+-funsigned-char	0	char	machine	unsigned	field:char_is_unsigned=true	yes	-
+-fno-signed-char	0	char	machine	unsigned	field:char_is_unsigned=true	yes	-
+-fsigned-char	0	char	machine	signed	field:char_is_unsigned=false	yes	-
+-fno-unsigned-char	0	char	machine	signed	field:char_is_unsigned=false	yes	-
+-fshort-enums	0	enums	machine	short	opt:-enums=gcc-short-enums	yes	-
+-fno-short-enums	0	enums	machine	int	-	yes	-
+-fshort-wchar	0	wchar	machine	short	field:wchar_t=unsigned short; def:__WCHAR_MAX__=0xffff; def:__WCHAR_MIN__=0; def:__WCHAR_TYPE__=short unsigned int; def:__WCHAR_WIDTH__=16; def:__SIZEOF_WCHAR_T__=2	yes	-
+-fno-short-wchar	0	wchar	machine	int	-	yes	-
+-m16	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-m32	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-mx32	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-m64	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-mabi=	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+--target=	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-march=	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-mcpu=	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-mthumb	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-marm	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-mbig-endian	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-mlittle-endian	0	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-target	1	target	machine	-	-	yes	the base machdep; the probe compares it with the compiler (§3.5)
+-malign-double	0	-	machine	-	field:alignof_double=8; field:alignof_longlong=8	yes	-
+-mlong-double-64	0	-	machine	-	field:sizeof_longdouble=8; field:alignof_longdouble=8; def:__SIZEOF_LONG_DOUBLE__=8	approx	the __LDBL_* macros of the base machdep are kept: a unit that reads them is not covered
+-mlong-double-80	0	-	machine	-	field:sizeof_longdouble=16; field:alignof_longdouble=16; def:__SIZEOF_LONG_DOUBLE__=16	approx	the __LDBL_* macros of the base machdep are kept: a unit that reads them is not covered
+-mlong-double-128	0	-	machine	-	field:sizeof_longdouble=16; field:alignof_longdouble=16; def:__SIZEOF_LONG_DOUBLE__=16	approx	the __LDBL_* macros of the base machdep are kept: a unit that reads them is not covered
+-fpack-struct	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-fpack-struct=	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-mms-bitfields	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-mno-ms-bitfields	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-fms-extensions	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-funsigned-bitfields	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-fsigned-bitfields	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-fplan9-extensions	0	-	machine-unmapped	-	-	-	struct layout or bit-field signedness differs; no option; the unit is carved out
+-fwrapv	0	overflow	defines	wrap	opt:-no-warn-signed-overflow	yes	per function, in wrap mode (§3.6), with -rte-signed-div-guard of patch 0018: no flag defines INT_MIN / -1
+-fno-strict-overflow	0	overflow	defines	wrap	opt:-no-warn-signed-overflow	yes	per function, in wrap mode (§3.6), with -rte-signed-div-guard of patch 0018; GCC before 8 gives unknown
+-fno-wrapv	0	overflow	defines	iso	-	yes	-
+-fstrict-overflow	0	overflow	defines	iso	-	yes	-
+-ftrapv	0	overflow	defines	trap	-	yes	-
+-fno-trapv	0	overflow	defines	notrap	-	yes	-
+-fwrapv-pointer	0	pointer-overflow	defines-unmapped	wrap	-	-	WP has no wrapping pointer arithmetic
+-fno-strict-overflow	0	pointer-overflow	defines-unmapped	wrap	-	-	WP has no wrapping pointer arithmetic
+-fno-wrapv-pointer	0	pointer-overflow	defines	iso	-	yes	-
+-fstrict-overflow	0	pointer-overflow	defines	iso	-	yes	-
+-fno-strict-aliasing	0	-	defines-unmapped	-	-	-	the unit may reinterpret memory; no Frama-C option says so
+-fno-delete-null-pointer-checks	0	-	defines-unmapped	-	-	-	an object at address 0 is outside WP's memory models
+-ftrivial-auto-var-init=	0	-	defines-unmapped	-	-	-	WP gives an uninitialised local any value, which includes the one the flag writes
+-fno-isolate-erroneous-paths-dereference	0	-	defines-unmapped	-	-	-	an access at address 0 is outside WP's memory models
+-std=	0	std	language	-	-	-	per value (§3.5)
+-fgnu89-inline	0	-	language	-	-	-	a function declared extern inline in the unit is not banked (§3.5)
+-I	1	-	preprocess	-	-cpp-extra-args	-	-
+-I…	0	-	preprocess	-	-cpp-extra-args	-	-
+-D	1	-	preprocess	-	-cpp-extra-args	-	-
+-D…	0	-	preprocess	-	-cpp-extra-args	-	-
+-U	1	-	preprocess	-	-cpp-extra-args	-	-
+-U…	0	-	preprocess	-	-cpp-extra-args	-	-
+-include	1	-	preprocess	-	-cpp-extra-args	-	-
+-imacros	1	-	preprocess	-	-cpp-extra-args	-	-
+-isystem	1	-	preprocess	-	-cpp-extra-args	-	-
+-isystem…	0	-	preprocess	-	-cpp-extra-args	-	-
+-idirafter	1	-	preprocess	-	-cpp-extra-args	-	-
+-idirafter…	0	-	preprocess	-	-cpp-extra-args	-	-
+-iquote	1	-	preprocess	-	-cpp-extra-args	-	-
+-iquote…	0	-	preprocess	-	-cpp-extra-args	-	-
+-nostdinc	0	-	preprocess	-	-cpp-extra-args	-	-
+-undef	0	-	preprocess	-	-cpp-extra-args	-	-
+-O	0	-	neutral	-	-	-	-
+-O0	0	-	neutral	-	-	-	-
+-O1	0	-	neutral	-	-	-	-
+-O2	0	-	neutral	-	-	-	-
+-O3	0	-	neutral	-	-	-	-
+-Os	0	-	neutral	-	-	-	-
+-Oz	0	-	neutral	-	-	-	-
+-Og	0	-	neutral	-	-	-	-
+-g	0	-	neutral	-	-	-	-
+-g0	0	-	neutral	-	-	-	-
+-g1	0	-	neutral	-	-	-	-
+-g2	0	-	neutral	-	-	-	-
+-g3	0	-	neutral	-	-	-	-
+-ggdb	0	-	neutral	-	-	-	-
+-ggdb0	0	-	neutral	-	-	-	-
+-ggdb1	0	-	neutral	-	-	-	-
+-ggdb2	0	-	neutral	-	-	-	-
+-ggdb3	0	-	neutral	-	-	-	-
+-gdwarf	0	-	neutral	-	-	-	-
+-gdwarf-2	0	-	neutral	-	-	-	-
+-gdwarf-3	0	-	neutral	-	-	-	-
+-gdwarf-4	0	-	neutral	-	-	-	-
+-gdwarf-5	0	-	neutral	-	-	-	-
+-gdwarf32	0	-	neutral	-	-	-	-
+-gdwarf64	0	-	neutral	-	-	-	-
+-gbtf	0	-	neutral	-	-	-	-
+-gctf	0	-	neutral	-	-	-	-
+-gctf0	0	-	neutral	-	-	-	-
+-gctf1	0	-	neutral	-	-	-	-
+-gctf2	0	-	neutral	-	-	-	-
+-gvms	0	-	neutral	-	-	-	-
+-gsplit-dwarf	0	-	neutral	-	-	-	-
+-gno-split-dwarf	0	-	neutral	-	-	-	-
+-gz	0	-	neutral	-	-	-	-
+-gz=	0	-	neutral	-	-	-	-
+-gcolumn-info	0	-	neutral	-	-	-	-
+-gno-column-info	0	-	neutral	-	-	-	-
+-gstatement-frontiers	0	-	neutral	-	-	-	-
+-gno-statement-frontiers	0	-	neutral	-	-	-	-
+-gvariable-location-views	0	-	neutral	-	-	-	-
+-gno-variable-location-views	0	-	neutral	-	-	-	-
+-ginline-points	0	-	neutral	-	-	-	-
+-gno-inline-points	0	-	neutral	-	-	-	-
+-gstrict-dwarf	0	-	neutral	-	-	-	-
+-gno-strict-dwarf	0	-	neutral	-	-	-	-
+-gas-loc-support	0	-	neutral	-	-	-	-
+-gno-as-loc-support	0	-	neutral	-	-	-	-
+-gas-locview-support	0	-	neutral	-	-	-	-
+-gno-as-locview-support	0	-	neutral	-	-	-	-
+-gdescribe-dies	0	-	neutral	-	-	-	-
+-gno-describe-dies	0	-	neutral	-	-	-	-
+-grecord-gcc-switches	0	-	neutral	-	-	-	-
+-gno-record-gcc-switches	0	-	neutral	-	-	-	-
+-gpubnames	0	-	neutral	-	-	-	-
+-gno-pubnames	0	-	neutral	-	-	-	-
+-ggnu-pubnames	0	-	neutral	-	-	-	-
+-gtoggle	0	-	neutral	-	-	-	-
+-gline-tables-only	0	-	neutral	-	-	-	-
+-gline-directives-only	0	-	neutral	-	-	-	-
+-gembed-source	0	-	neutral	-	-	-	-
+-gno-embed-source	0	-	neutral	-	-	-	-
+-gmodules	0	-	neutral	-	-	-	-
+-gcodeview	0	-	neutral	-	-	-	-
+-gfull	0	-	neutral	-	-	-	-
+-gused	0	-	neutral	-	-	-	-
+-gno-inline-line-tables	0	-	neutral	-	-	-	-
+-W…	0	-	neutral	-	-	-	-
+-Wa,…	0	-	neutral	-	-	-	-
+-Wl,…	0	-	neutral	-	-	-	-
+-w	0	-	neutral	-	-	-	-
+-pedantic	0	-	neutral	-	-	-	-
+-pedantic-errors	0	-	neutral	-	-	-	-
+-c	0	-	neutral	-	-	-	-
+-pipe	0	-	neutral	-	-	-	-
+-MD	0	-	neutral	-	-	-	-
+-MMD	0	-	neutral	-	-	-	-
+-MP	0	-	neutral	-	-	-	-
+-v	0	-	neutral	-	-	-	-
+-save-temps	0	-	neutral	-	-	-	-
+-nostdlib	0	-	neutral	-	-	-	-
+-nostartfiles	0	-	neutral	-	-	-	-
+-static	0	-	neutral	-	-	-	-
+-shared	0	-	neutral	-	-	-	-
+-rdynamic	0	-	neutral	-	-	-	-
+-pg	0	-	neutral	-	-	-	-
+-Qunused-arguments	0	-	neutral	-	-	-	-
+-pthread	0	-	preprocess	-	cpp:-D_REENTRANT	-	-
+-o	1	-	neutral	-	-	-	-
+-MF	1	-	neutral	-	-	-	-
+-MT	1	-	neutral	-	-	-	-
+-MQ	1	-	neutral	-	-	-	-
+--param	1	-	neutral	-	-	-	-
+--param=	0	-	neutral	-	-	-	-
+-fstack-protector	0	-	neutral	-	-	-	-
+-fstack-protector-strong	0	-	neutral	-	-	-	-
+-fstack-protector-all	0	-	neutral	-	-	-	-
+-fstack-protector-explicit	0	-	neutral	-	-	-	-
+-fno-stack-protector	0	-	neutral	-	-	-	-
+-fstack-clash-protection	0	-	neutral	-	-	-	-
+-fno-stack-clash-protection	0	-	neutral	-	-	-	-
+-fno-stack-check	0	-	neutral	-	-	-	-
+-fcf-protection	0	-	neutral	-	-	-	-
+-fcf-protection=	0	-	neutral	-	-	-	-
+-fzero-call-used-regs=	0	-	neutral	-	-	-	-
+-fpatchable-function-entry=	0	-	neutral	-	-	-	-
+-fstack-usage	0	-	neutral	-	-	-	-
+-fconserve-stack	0	-	neutral	-	-	-	-
+-fomit-frame-pointer	0	-	neutral	-	-	-	-
+-fno-omit-frame-pointer	0	-	neutral	-	-	-	-
+-fno-optimize-sibling-calls	0	-	neutral	-	-	-	-
+-fno-jump-tables	0	-	neutral	-	-	-	-
+-fno-inline	0	-	neutral	-	-	-	-
+-fno-inline-functions-called-once	0	-	neutral	-	-	-	-
+-fno-partial-inlining	0	-	neutral	-	-	-	-
+-fno-ipa-cp-clone	0	-	neutral	-	-	-	-
+-fno-ipa-sra	0	-	neutral	-	-	-	-
+-fno-ipa-icf	0	-	neutral	-	-	-	-
+-fno-reorder-blocks	0	-	neutral	-	-	-	-
+-fno-reorder-functions	0	-	neutral	-	-	-	-
+-fno-defer-pop	0	-	neutral	-	-	-	-
+-fno-gcse	0	-	neutral	-	-	-	-
+-fno-var-tracking-assignments	0	-	neutral	-	-	-	-
+-ffunction-sections	0	-	neutral	-	-	-	-
+-fdata-sections	0	-	neutral	-	-	-	-
+-fno-semantic-interposition	0	-	neutral	-	-	-	-
+-fno-plt	0	-	neutral	-	-	-	-
+-falign-functions	0	-	neutral	-	-	-	-
+-falign-functions=	0	-	neutral	-	-	-	-
+-falign-jumps	0	-	neutral	-	-	-	-
+-falign-jumps=	0	-	neutral	-	-	-	-
+-falign-loops	0	-	neutral	-	-	-	-
+-falign-loops=	0	-	neutral	-	-	-	-
+-falign-labels	0	-	neutral	-	-	-	-
+-falign-labels=	0	-	neutral	-	-	-	-
+-fmin-function-alignment=	0	-	neutral	-	-	-	-
+-fno-allow-store-data-races	0	-	neutral	-	-	-	-
+-fno-common	0	-	neutral	-	-	-	-
+-fcommon	0	-	neutral	-	-	-	-
+-fno-builtin	0	-	neutral	-	-	-	-
+-fno-builtin-…	0	-	neutral	-	-	-	-
+-ffreestanding	0	-	neutral	-	-	-	-
+-fno-tree-vectorize	0	-	neutral	-	-	-	-
+-fPIC	0	-	neutral	-	-	-	-
+-fpic	0	-	neutral	-	-	-	-
+-fPIE	0	-	neutral	-	-	-	-
+-fpie	0	-	neutral	-	-	-	-
+-fno-PIC	0	-	neutral	-	-	-	-
+-fno-pic	0	-	neutral	-	-	-	-
+-fno-PIE	0	-	neutral	-	-	-	-
+-fno-pie	0	-	neutral	-	-	-	-
+-fvisibility=	0	-	neutral	-	-	-	-
+-fno-ident	0	-	neutral	-	-	-	-
+-fexceptions	0	-	neutral	-	-	-	-
+-fno-exceptions	0	-	neutral	-	-	-	-
+-fasynchronous-unwind-tables	0	-	neutral	-	-	-	-
+-fno-asynchronous-unwind-tables	0	-	neutral	-	-	-	-
+-funwind-tables	0	-	neutral	-	-	-	-
+-fno-unwind-tables	0	-	neutral	-	-	-	-
+-fno-addrsig	0	-	neutral	-	-	-	-
+-faddrsig	0	-	neutral	-	-	-	-
+-fmacro-prefix-map=	0	-	neutral	-	-	-	-
+-ffile-prefix-map=	0	-	neutral	-	-	-	-
+-fdebug-prefix-map=	0	-	neutral	-	-	-	-
+-fdiagnostics-…	0	-	neutral	-	-	-	-
+-fno-diagnostics-…	0	-	neutral	-	-	-	-
+-fcolor-diagnostics	0	-	neutral	-	-	-	-
+-fno-color-diagnostics	0	-	neutral	-	-	-	-
+-fmessage-length=	0	-	neutral	-	-	-	-
+-ferror-limit=	0	-	neutral	-	-	-	-
+-fmacro-backtrace-limit=	0	-	neutral	-	-	-	-
+-mtune=	0	-	neutral	-	-	-	-
+-mcmodel=	0	-	neutral	-	-	-	-
+-mno-red-zone	0	-	neutral	-	-	-	-
+-mindirect-branch=	0	-	neutral	-	-	-	-
+-mfunction-return=	0	-	neutral	-	-	-	-
+-mindirect-branch-register	0	-	neutral	-	-	-	-
+-mindirect-branch-cs-prefix	0	-	neutral	-	-	-	-
+-mharden-sls=	0	-	neutral	-	-	-	-
+-mskip-rax-setup	0	-	neutral	-	-	-	-
+-mpreferred-stack-boundary=	0	-	neutral	-	-	-	-
+-mstack-alignment=	0	-	neutral	-	-	-	-
+-mstack-protector-guard=	0	-	neutral	-	-	-	-
+-mstack-protector-guard-reg=	0	-	neutral	-	-	-	-
+-mstack-protector-guard-symbol=	0	-	neutral	-	-	-	-
+-mstack-protector-guard-offset=	0	-	neutral	-	-	-	-
+-mretpoline-external-thunk	0	-	neutral	-	-	-	-
+-mfentry	0	-	neutral	-	-	-	-
+-mrecord-mcount	0	-	neutral	-	-	-	-
+-mnop-mcount	0	-	neutral	-	-	-	-
+-mno-mmx	0	-	neutral	-	-	-	-
+-mno-3dnow	0	-	neutral	-	-	-	-
+-mno-avx	0	-	neutral	-	-	-	-
+-mno-avx2	0	-	neutral	-	-	-	-
+-mno-avx512f	0	-	neutral	-	-	-	-
+-mno-sse3	0	-	neutral	-	-	-	-
+-mno-ssse3	0	-	neutral	-	-	-	-
+-mno-sse4	0	-	neutral	-	-	-	-
+-mno-sse4.1	0	-	neutral	-	-	-	-
+-mno-sse4.2	0	-	neutral	-	-	-	-
+-mno-sse4a	0	-	neutral	-	-	-	-

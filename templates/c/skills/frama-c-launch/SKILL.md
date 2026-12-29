@@ -88,6 +88,46 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        some byte-range `\valid` that `Typed` severs, but NOT the nonlinear core — and `bytes` is itself
        *less* complete than `Typed` on a few byte-range `\valid`-at-call-site preconditions, so it is a
        **different slice, not a superset**. Scope it honestly.
+     - **The dialect of the build (`design/build-dialect.md`).** The flags of the build also change
+       what the C means: the machine model (`-funsigned-char`, `-fshort-enums`, `-fshort-wchar`,
+       `-m32`) or a behaviour ISO leaves undefined (`-fwrapv`). Run
+       `bin/framac-dialect.sh --db <compile_commands.json> --base <machdep>[ --proxy] PREFIX` in the
+       same step as `pp-args.tsv` (it copies the database to `PREFIX-acsl/dialect-db.json`, writes the
+       record `PREFIX-acsl/dialect.tsv`, the generated machdeps `PREFIX-acsl/machdep/<digest>.yaml`
+       and the `-machdep`, `-enums` and `-std` of each row of `pp-args.tsv`), then, where the build
+       exists, `bin/framac-dialect.sh --probe PREFIX`, which runs each unit's own compiler on the
+       build's exact command (the recorded words, response files as written, in the entry's
+       directory, without its outputs) and asks it for the sizes, alignments, byte order,
+       signedness of `char`, size of an enumeration, standard, overflow mode and optimize marks;
+       the record and the machdep must equal its answers, and any difference fails the unit
+       (`PREFIX-acsl/dialect-probe.tsv`). The flag table is an early reading; the compiler is the
+       authority. **The compilation database does not hold the environment:** run the probe in the
+       build's environment; it refuses to run when a variable that changes the compiler is set
+       (`CCC_OVERRIDE_OPTIONS`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `CPATH`, `C_INCLUDE_PATH`, …) and
+       when Clang reads a configuration file. Each command runs in a bwrap sandbox, with the file
+       system read-only but for a scratch directory, and a write into the build tree fails the probe.
+       Under `--driver cc` the probe refuses to run without a working bwrap; under the other drivers
+       it runs with a WARN and compares the entry's directory (recursively) and the directories the
+       command names before and after each command. The probe runs without network: a compiler that
+       needs it (a licence server, a remote wrapper) gets a probe error. A database that names the compiler without its path (`gcc`) needs
+       `--compiler gcc=/abs/path`, recorded in the probe row, at `--probe --check` too: the check
+       never takes the path from the committed row. The table of
+       flags is `references/dialect-flags.tsv`, its reasons `references/dialect-flags.md`. Record in
+       the onboarding package the *Dialect* item: the `dialect-db:` line (path and sha256 of the
+       original database), the base and whether it is a proxy, the probe result, each scope
+       sentence the script prints, and the carved-out units. A flag of class `unknown` blocks its
+       unit under `--driver cc` (rule C-V16) until the table has a row for it (a change to auto-wp)
+       or the unit is carved out; under `/rmf`, `/fips` and `/ebios` it is a WARN whose scope sentence
+       goes into the package. **A pinned proxy** (`--machdep=gcc_x86_32` for 32-bit ARM, …): the
+       probe compares it with the real compiler, and the person who pins it is offered Frama-C's
+       `share/machdeps/make_machdep/make_machdep.py` run with the target's compiler, which writes an
+       exact machdep; the person decides, and the package records the decision.
+     - **`verify.sh` stays in ISO mode** (`-warn-signed-overflow`, the default) for every function in
+       version 1. A function whose proof needs the build's wrapping stays `OPEN`, with its overflow
+       guards listed by `bin/framac-dialect.sh --wraps`; wrap mode waits for a person's acceptance
+       (`design/build-dialect.md` Q1). When it is allowed, a wrap run is its own log
+       `<L>.wrap.<f>.log` with `-wp-fct=<f>`, `-no-warn-signed-overflow` and `-rte-signed-div-guard`
+       (patch 0018), never `-no-warn-left-shift-negative`.
   2. **Toolchain confirmation** — `frama-c -wp-list-provers` output + the `framac-coq8` switch present
      (Coq needed for the recurring bitmask/induction residue).
      - **In a workshop with the `frama-c-sdk` SDK (`FRAMA_C_SDK_SWITCH` is set): the SDK IS the
@@ -278,7 +318,9 @@ covers the real attack surface, and whose baseline round-trips — none certifie
   ≠ BLOCKED). Then: the queue **parses** under the derived flags (no dropped-annotation warnings);
   `-wp-list-provers` + `framac-coq8` confirmed; `setup.sh` **applies and reverses** cleanly; strip-ACSL
   round-trips **per repo and per submodule**; the **smoke proof** reaches all-`Valid`;
-  `compile_commands.json` entries map to real TUs.
+  `compile_commands.json` entries map to real TUs; `bin/framac-dialect.sh --probe PREFIX` passes for
+  every unit of the scope (a `probe fails` or `probe error` line fails the gate for that unit, which is
+  then fixed or carved out).
 - **Gate C_launch — coverage / no-blend / coherent-and-wrong.** The flag-set **matches the shipped
   profile** (the monitor's trigger test fires if the feature set diverges); the scope map **covers
   the documented attack surface** (completeness critic; no silent unit drop); the baseline pin is the

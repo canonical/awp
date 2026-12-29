@@ -516,6 +516,8 @@ compiler*).
 | C-V13 | an allocation is trusted only through an allocator row, with `--model` (*Fresh allocations*); parts 2 to 5 read in the verified print of each banked run (a banked log with a record and no verified print fails), the source text an early WARN whose `// tcb:` citations are bound to the print: (1) the row's `statement` is the fixed form, its id `AL<k>`, its function not an outline key; (2) the printed contract of that function is on a prototype and holds only the clauses of the allocator's contract (cells counted exactly), with the explicit `assigns`, `exits \false;` and `terminates \true;`, and no `allocates` or `frees`; each of its source clauses cites that row alone; (3) no `ensures` of a contract that is not an outline key's (on its definition, or on a declaration of it in the file that defines it) states a freshness fact for `\result`; (4) every `admit` that states a freshness fact (any `\base_addr` included), or that follows a call to an allocator and names its result, is an instance citing a row of kind `allocator`; (5) such an admit is in a window of the instance, and no other annotation names `live_AL` or `fresh_AL`; (6) the bound WP report of every `PROVEN` or `CONFORMS` row records each check of the instances of its functions as passed (a `TOOL-LIMIT` row through such a row). INFO: the instances of each row, and each call a print shows to a libc function whose contract holds `\fresh` (`AL_LIBC_FRESH`). Not read by `--state` | FAIL; part 3 WARN, FAIL with `--callees`, and FAIL at once beside a `\valid` of `\result` in the same contract; part 6 WARN for a `VERIFIED` row with `SA#` `-` whose function holds an instance, and for a function with an instance that no banked row names; a log with no run record WARN, FAIL with `--callees`, when no row is of kind `allocator` (its source text then FAILs the pair of part 3 and the freshness admits of part 4) |
 | C-V14 | `asm` trust is as accepted (*Trust in the compiler*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every run record of every log of the row has `-no-asm-contracts`, no `-asm-contracts` and no `-then*` word; every statement contract in the text of the row is directly before an `asm` statement, has only `assigns … \from …` clauses in the default behaviour, and cites a row of kind `compiler`; an annotation that cites a compiler row and is attached to an `asm` statement has that statement equal to the row's `c` block, and one attached to none cites no row with a `c` block; a `"memory"` clobber's contract names a memory location; an inserted contract's anchor holds the whole statement; a compiler row's `statement` has one `acsl` block and at most one `c` block; no file a record's `cc-read:` line names (what the preprocessor read), no `-include` or `-imacros` value and no link of the overlay is an output of a run, and every record has `cc-read:` (with C-V15). WARN (with `--callees` too): the directive scan's early warnings. INFO: the `asm` statements of the row, those under rows, and the rewrites of patch 0017. Read independently of `--model`, for the campaign of an overlay named `PREFIX-acsl` (its `toe.json`), as C-V18 | WARN; FAIL with `--callees` |
 | C-V15 | a call with no semantics has a row (*Trust in the compiler*): every run record of every log of the row makes `typing:implicit-function-declaration` an error and has no `-then*` word, and the log has no line "Calling undeclared function" or "is a compiler builtin"; no `annot:missing-spec` warning of the log names a function that occurs as a word in the text of the row; no `.c` or `.h` file of the overlay declares a function that no file of `source_dir` declares or defines; a function contract that cites a `stub` or `compiler` row has explicit `assigns` (with its `\from`), `exits` and `terminates` in its default behaviour, and the contract of a `__builtin_*` function cites a row of kind `compiler` only; a builtin Frama-C knows (`bin/cc-builtins.txt`) named in the verified print of each log of the row has no `missing-spec` warning in the log (Frama-C patch 0019) and a declaration in a file read under a contract that cites a `compiler` row, and no `FC_BUILTIN` attribute (any underscores) in the print, a file read or an insertion block; no key covering `annot:missing-spec` is silenced or `-once`; every record's `fc-patches` stamp is the project's patch-set digest. Read as C-V14 | WARN; FAIL with `--callees` |
+| C-V16 | the dialect of the build (*The dialect of the build*): (a) `dialect-db.json` exists, and `dialect.tsv` equals what `bin/framac-dialect.sh` computes from it, the shipped table `config/skills/frama-c-launch/references/dialect-flags.tsv`, `dialect-probe.tsv` and `machdep/base.yaml`; each `machdep/<digest>.yaml` is what the script computes and its name is its digest; each row of `dialect-probe.tsv` matches its digest and names a compiler by its absolute path (a row of the tests' fixture answers is refused, whatever the environment); the unit's row of `pp-args.tsv` holds that machdep path as its one `-machdep`, the record's `-enums` and `-std`, every `cpp:` word of the record (a `-D` the build passes through `-Wp,` or `-Xpreprocessor`, the `-D_REENTRANT` of `-pthread`) in `-cpp-extra-args`, and the unit's own `-std=` last in `-cpp-extra-args`; (b) for each `PROVEN` or `CONFORMS` row with a unit and each verdict row naming it, every log of the row has a `frama-c-run:` record of the unit, and each record holds exactly one `-machdep` (the current record's file, compared by resolved path), the record's `-enums` and `-std`, at most one of `-warn-signed-overflow` and `-no-warn-signed-overflow`, and no `-then*`; (c) `-no-warn-signed-overflow` only in a wrap log, which has it with `-wp-fct=<f>`, `-wp-rte`, `-rte-signed-div-guard` (patch 0018), no `-wp-no-rte` and no `-rte-no-div`, for a unit whose overflow setting is `wrap` and whose probe has `optimize` `no`, under a verdict row that says `dialect: wrap`; and, in version 1, never (wrap mode waits for a person's acceptance, `WRAP_MODE_RESERVED`); (d) no `-no-warn-left-shift-negative`; (e) for a wrap record, `toe.json` `tool_identity` ends with the patch-set digest of `frama-c-patches/`, which holds `0018-rte-signed-div-guard.patch` and an `apply.sh` whose `PATCHES=(…)` list names it; (f) the unit has no row of class `unknown`, its probe is `pass`, and it is not carved out; (g) a function defined in a header: banked in wrap mode only when every unit of the database is `wrap`, and with one `VERIFIED` row per distinct machdep and `-enums` pair of the database; (h) a row of `tcb.tsv` whose statement names a flag of the table of a class other than `neutral` and `preprocess` has kind `compiler`; (i) a function declared `extern inline` in a unit of `gnu89` inline is not banked. INFO: each unit whose build defines signed overflow. Read independently of `--model`, for the campaign of an overlay named `PREFIX-acsl` (its `toe.json`), as C-V18 | FAIL; one WARN `no recorded database` for a campaign with a banked row and no `dialect-db.json`, and nothing else of C-V16 and C-V17 |
+| C-V17 | the list of wraps: for each function banked in wrap mode, the WP report of the ISO log exists, `dialect-wraps.tsv` holds the lines `bin/framac-dialect.sh --wraps` computes from it (at least one), the `src-sha256` of the two `cc-unit:` lines is the same, every line has a disposition in `dialect-wraps-review.tsv` (`relied-on`, or `finding <entry>` with an entry of `PREFIX-found-issues.md`), and every line names a function with the mark. INFO: `catalogue <id>: proved under dialect wrap (<n> operations)` | FAIL |
 | C-V18 | the run record (*The run record*): for each `PROVEN` or `CONFORMS` row whose `unit` is not `-`, every recipe log of the row (*The logs of a row*) holds a `frama-c-run:` line and, before each, a `cc-unit:` line of the row's unit; each record is one JSON array of strings whose elements between the program and the source start with `-`, begin with the unit's row of `pp-args.tsv` as `run` passes it, and are otherwise accepted by the allow-list of `bin/cc-run-options.txt` or set by `run`; `-wp` comes with `-wp-rte`; every load and pinned force-include has its `cc-load:` line; for a unit with an insertion file an `i-overlay:` line names R as the source and the insertion file's sha256 now; for one without, the source is `<view>/<unit>` or `<source_dir>/<unit>`. A wrap log that a verdict row asks for and that is missing fails. Read independently of `--model` | FAIL for a unit with an insertion file; for one without, `no run record` is a WARN, FAIL with `--callees`; the other items FAIL whenever a record exists |
 | C-V19 | configuration requirements, with `--model` (*Configuration requirements*): the register (part R), its build objects in every verified print; the clauses read in the verified print of each banked run (`<log>.print.c`; a banked row without one fails): every clause that restricts a runtime object, directly or through the closure of the logic definitions, cites a row of kind `configuration` of that object's `evaluated` cell (bound by owner to the citations of the files read), and each banked row that rests on it, through its callees, names it in its `tcb` cell and is covered by it; an `assumes` on it sits in a contract with `complete behaviors` (and gives an `INFO` line); no `-main`, no `-D` of a runtime object or naming one, no `#define` of one; the source scan gives early `WARN` lines | FAIL; WARN `no configuration register` for a campaign without one (FAIL once a configuration row or an `H10.<n>` of class `configuration` exists), WARN for the early reading of the source and for a restriction one call away (a callee with an assumed constant-false `ensures`, an `admit`, a `\false` or non-plain ghost code); INFO for each contract with behaviours on a runtime object, each bound clause, each reach widened to the whole print |
 
@@ -569,6 +571,81 @@ necessary, not sufficient. A probe changes no ledger, and no rule reads
 `tcb-check.py`, `bin/cc-baseline-verify.sh`). The actors of stage 2 read
 neither; of an accepted `configuration` proposal only the `Statement`
 reaches the ST author, through `environment-requirements.tsv`.
+
+## The dialect of the build (C-V16, C-V17)
+
+(`design/build-dialect.md`; the table and its reasons are
+`frama-c-launch/references/dialect-flags.tsv` and `dialect-flags.md`.) A
+build's flags choose headers and macros, and some also change what the C
+means: the machine model (`-funsigned-char`, `-fshort-enums`,
+`-fshort-wchar`, `-m32`), or a behaviour ISO leaves undefined (`-fwrapv`,
+`-fno-strict-overflow`). The record says, per unit, what the build selects,
+and every banked call follows it.
+
+**The files**, all under `PREFIX-acsl/`, all committed, all written by
+`bin/framac-dialect.sh` (`frama-c-launch`, onboarding) and never by hand:
+
+| File | What |
+|---|---|
+| `dialect-db.json` | the entries of the units of the scope from the recorded compilation database: `directory`, `file`, `raw` (the command as recorded: `arguments`, or a `command` split by the shell's word rules; what the probe runs), `arguments` (the same with response files expanded, a nested one read relative to `directory`, as the compiler reads it; what the table reads) and `unit`, one per file, sorted. The onboarding package records the path and the sha256 of the original database |
+| `machdep/base.yaml` | the base machdep (the pinned `--machdep=`, else the one derived from the build), first line `# awp-base: <name> native\|proxy` |
+| `machdep/<digest>.yaml` | the base with exactly the fields and custom defines of the unit's `machine` rows; `<digest>` is the first 12 hex digits of its sha256, so an edited file no longer matches its name |
+| `dialect-probe.tsv` | what the unit's own compiler says on the build's exact command (`unit compiler version path id byte_order char enum_size std overflow optimize probe digest`: `path` the compiler's absolute path, `id` the digest of its `--version`, `digest` that of the row's other cells, so a careless hand edit fails C-V16), written by `--probe` where the build exists; the record must equal its answers (`probe fails <field>` otherwise). The digest is an integrity check, not authentication: anyone can recompute it. What binds the file to the compiler is the evaluator's re-run of the gate `dialect-probe` of `toe.json` (`--probe --check`, with `--compiler NAME=PATH` for a database that names the compiler without a path), which refuses a row whose compiler path is not the one it ran |
+| `dialect.tsv` | the record: `unit family setting class flags frama_c exact note`, a `compiler` row, a row per family the build sets (`overflow`, `pointer-overflow`, `char`, `enums`, `wchar`, `target`, `std`; `char` and `enums` also when the target's default differs from the base, note `target default`; `std` always, note `compiler default` without a flag), a `flag` row per other argument of a class other than `preprocess` and `neutral` |
+| `dialect-wraps.tsv` | `unit function goal line verdict`: the signed-overflow guards a wrap-mode function's ISO run left open (`--wraps`) |
+| `dialect-wraps-review.tsv` | `unit function goal disposition`: the disjoint monitor's reading of each line, `relied-on` or `finding <entry of PREFIX-found-issues.md>` |
+
+**The parsing options.** The prober's row of `pp-args.tsv` holds
+`-machdep=${ROOT}/PREFIX-acsl/machdep/<digest>.yaml`,
+`-enums=gcc-short-enums` when the record has short enumerations, the
+Frama-C `-std=` the record maps the standard to, and the unit's own
+`-std=` (canonical) last in `-cpp-extra-args`; `bin/framac-dialect.sh` writes
+these elements into each existing row. A dialect flag is never a word of
+`-cpp-extra-args`.
+
+**Classes.** `machine`: applied to every unit, and the probe must pass;
+`machine-unmapped`: the unit is carved out; `defines`: ISO mode first, wrap
+mode per function; `defines-unmapped`: ignored, which is sound, and a line
+of the scope statement; `language`: the standard; `unknown` (an argument in
+no row, an unread response file): it blocks the unit under the cc driver
+(C-V16 (f)) until the table has a row or the unit is carved out, and is a
+WARN of the onboarding with its scope sentence under `/rmf`, `/fips` and
+`/ebios`. An `unknown` **setting** of the overflow family (a mix of `-fwrapv`
+and `-ftrapv`, an unchecked compiler) only refuses wrap mode.
+
+**ISO mode and wrap mode.** Every function is verified in ISO mode
+(`-warn-signed-overflow`, the default). **In version 1 no function is
+banked in wrap mode**: wrap mode waits for a person's acceptance, which
+needs a class `method` of `design/step3-decisions.md` that version 1 does
+not have (`design/build-dialect.md` Q1). Until it exists, a function whose
+proof needs the build's wrapping stays `OPEN` with its overflow guards open,
+and `bin/framac-dialect.sh --wraps PREFIX <unit> <function> <report>` lists
+them. When wrap mode is allowed, a wrap run is its own log
+`<L>.wrap.<f>.log` (*The logs of a row*) with `-wp-fct=<f>`,
+`-no-warn-signed-overflow` and `-rte-signed-div-guard` (Frama-C patch 0018:
+without it the option drops the guard of `INT_MIN / -1`, which no flag
+defines), keeps `-wp-rte` and the division checks, takes every goal of the
+function from the wrap run, and its verdict row says `dialect: wrap`; the
+list of wraps and its dispositions are then required (C-V17). A caller is
+verified in its own mode.
+
+**A changed record reopens.** C-V16 compares the machdep path (named by its
+digest), `-enums`, `-std` and the overflow mode of every banked record with
+the current record: after a change, the functions of the unit are run
+again.
+
+**What is not a row.** An exact mapping adds no trust. Only reliance on a
+`defines-unmapped` flag gives a row, of kind `compiler`, used by an
+`//@ admit` that cites it, with the statement "Under `<flag>`, `<compiler>`
+from `<version>` gives `<construct>` at `<file>`, function `<function>`,
+this meaning: `<meaning>`. Source: `<section of the compiler's manual>`."
+C-V16 (h) gives kind `compiler` to any row whose statement names a flag of
+the table of a class other than `neutral` and `preprocess`, so it is
+person-only (C-V12).
+
+**A campaign without the record** (onboarded before it) gets one line,
+`WARN C-V16 no recorded database (PREFIX-acsl/dialect-db.json): …`; running
+`bin/framac-dialect.sh` turns the rules on.
 
 ## Trust in the compiler (C-V14, C-V15)
 
@@ -1465,7 +1542,9 @@ and by C-V10, C-V11, C-V14 and C-V15, WARN until the pilot of
 a row waits for). C-V12 and C-V13 are FAIL (but part 3 of C-V13): an
 allocator row, or a freshness fact trusted in another form, blocks DONE. The state is computed, not
 declared. Rows of `tcb.tsv` tagged `LOOP-DISCHARGEABLE` do not block DONE,
-and DONE does not end a `/time-loop` campaign.
+and DONE does not end a `/time-loop` campaign. C-V16 and C-V17 are FAIL:
+a unit whose dialect is not recorded as built, an `unknown` flag, or a
+banked record that does not follow the record blocks DONE.
 
 **What `bin/cc-baseline-verify.sh` takes for a patch.** Every regular file
 under `PREFIX-acsl/patches/`, at any depth and whatever its name, is checked

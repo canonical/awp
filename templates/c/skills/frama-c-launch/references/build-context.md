@@ -133,6 +133,14 @@ The onboarding package must name every tool the build needed and where it came
 from. A build that only works because of an undocumented install is not
 reproducible, and the faithfulness argument depends on reproducibility.
 
+The compilation database itself is recorded too: `bin/framac-dialect.sh
+--db <file> PREFIX` copies the entries of the units of the scope to
+`PREFIX-acsl/dialect-db.json` and prints the path and the sha256 of the
+original, which the onboarding package names. The flags of those entries
+are the build's dialect (`frama-c-launch/references/dialect-flags.md`); a
+database whose entries differ for one file on a flag that is not `neutral`
+or `preprocess` is ambiguous, and the script stops.
+
 ## 3. Five ways to a compile database, in order of preference
 
 The goal is never "a `compile_commands.json`". It is **the real per-TU flag

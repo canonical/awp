@@ -12,6 +12,34 @@ under that version.
 
 ### Added
 
+- The dialect of the build (`design/build-dialect.md`). `bin/framac-dialect.sh`
+  records the compilation database of the scope
+  (`PREFIX-acsl/dialect-db.json`), classifies every argument with the shipped
+  table `frama-c-launch/references/dialect-flags.tsv` (reasons and sources in
+  `dialect-flags.md`), writes the record `PREFIX-acsl/dialect.tsv` (the
+  effective setting per family, last spelling wins), the generated machdeps
+  `PREFIX-acsl/machdep/<digest>.yaml` and the `-machdep`, `-enums` and `-std`
+  of each row of `pp-args.tsv`; `--probe` runs the unit's own compiler on the
+  build's exact command and fails a unit whose record or machdep differs from
+  its answers (`dialect-probe.tsv`, bound by the compiler's path, its
+  `--version` digest and a digest per row; the `toe.json` gate
+  `dialect-probe`; it refuses an environment that changes the compiler, such
+  as `CCC_OVERRIDE_OPTIONS` or `CPATH`, and runs each command in a bwrap
+  sandbox without network and with the build tree read-only, failing on any
+  write; under the cc driver it refuses to run without bwrap), `--wraps` lists the overflow guards a function's ISO run
+  left open. Rules C-V16 (the record recomputed, every banked record follows
+  it, no `unknown` flag, failed probe or carved-out unit, header functions,
+  `tcb.tsv` rows about a dialect flag of kind `compiler`) and C-V17 (the list
+  of wraps and its dispositions) of `bin/cc-lint.sh --overlay`; `--state`
+  prints `dialect:` and `dialect-flags:`, and `toe.json` has the computed key
+  `dialect_flags`. Wrap mode (`-no-warn-signed-overflow` per function) is
+  implemented and reserved: it waits for a person's acceptance
+  (`WRAP_MODE_RESERVED`), so every function stays in ISO mode in version 1.
+  Frama-C patch 0018 adds the RTE option `-rte-signed-div-guard`, which keeps
+  the guard of `INT_MIN / -1` under `-no-warn-signed-overflow`; SDK tests
+  `dialect-16` to `dialect-22`. The parse oracle of `framac-onboard.sh` splits
+  a `command` by the shell's word rules.
+
 - The proposals of step 3 (`design/step3-decisions.md`). A row `H10.<n>`
   of `DECISIONS.md` (class `trust` or `configuration`, never `ASSUMED`,
   decided by a person only) with its sheet

@@ -115,6 +115,7 @@ option	-warn-invalid-pointer	none	positive form: adds or keeps guards
 option	-warn-unaligned-pointer	none	positive form: adds or keeps guards
 option	-warn-special-float	exact:non-finite	the strictest value
 option	-no-warn-signed-overflow	none	the one negative form allowed: build-dialect.md (C-V16) admits it only in a licensed wrap log
+option	-rte-signed-div-guard	none	positive form, patch 0018: the guard of INT_MIN / -1 stays under -no-warn-signed-overflow; build-dialect.md (C-V16) requires it in a wrap log
 option	-kernel-warn-key	warn-key	only to make a category stricter
 option	-wp-warn-key	warn-key	only to make a category stricter
 option	-kernel-msg-key	any	output only

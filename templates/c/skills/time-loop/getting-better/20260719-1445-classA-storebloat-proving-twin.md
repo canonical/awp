@@ -33,4 +33,9 @@ the claim is REFUTED → record **CLASS-C** (not witnessed, not class-A), name t
 outrank Coq-closing a doubly-witnessed RTE-noise bound (log that judgement). Distinguish the two RTE
 sub-kinds: a `1<<31` signed-overflow in a verbatim kernel macro is **kernel-semantics-benign** (discharges
 under `-no-warn-signed-overflow`, since the kernel builds `-fno-strict-overflow`), a separate disposition
-from the store-bloat index bound. See [[dedup-prose-false-positive]] for the sibling ledger-hygiene catch.
+from the store-bloat index bound. **Superseded for that sub-kind by `design/build-dialect.md`:** the
+build's flags are read from the recorded database (`bin/framac-dialect.sh`) and checked against the
+compiler; `-fno-strict-overflow` gives the `overflow` setting `wrap` (class `defines`: the build defines
+signed overflow) and is `defines-unmapped` only for pointer overflow, which no Frama-C option means.
+Turning `-warn-signed-overflow` off is wrap mode, which C-V16 refuses until a person accepts it; the
+guard stays open and is listed (`--wraps`), never called benign. See [[dedup-prose-false-positive]] for the sibling ledger-hygiene catch.

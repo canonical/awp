@@ -727,6 +727,81 @@ out=$(run print-builtin-no-spec "frama-c $G64 print/declared.c -print")
 grep -qx "EXIT=0" <<<"$out" && grep -qF "/* compiler builtin: " <<<"$out" && ! grep -qF "(0 .. n" <<<"$out" \
     && pass print-builtin-no-spec || fail print-builtin-no-spec "$(grep -E "builtin|\.\.|EXIT" <<<"$out" | head -4 | tr '\n' ' ')"
 
+# The dialect of the build (design/build-dialect.md §6, SDK tests 16 to 22).
+# 16, 17: the generated machdeps, as bin/framac-dialect.sh writes them (the
+# stock gcc_x86_64 with the fields and custom defines of the flag's row).
+DMD='M=$(frama-c -print-share-path)/machdeps/machdep_gcc_x86_64.yaml;
+ sed "s/^char_is_unsigned: false$/char_is_unsigned: true/" "$M" > uc.yaml;
+ sed -e "s/^    __SIZEOF_WCHAR_T__: .4.$/    __SIZEOF_WCHAR_T__: '"'"'2'"'"'/"
+     -e "s/^    __WCHAR_MAX__: .0x7fffffff.$/    __WCHAR_MAX__: '"'"'0xffff'"'"'/"
+     -e "s/^    __WCHAR_MIN__: .*$/    __WCHAR_MIN__: '"'"'0'"'"'/"
+     -e "s/^    __WCHAR_TYPE__: int$/    __WCHAR_TYPE__: short unsigned int/"
+     -e "s/^    __WCHAR_WIDTH__: .32.$/    __WCHAR_WIDTH__: '"'"'16'"'"'/"
+     -e "s/^wchar_t: int$/wchar_t: unsigned short/" "$M" > sw.yaml;
+ cmp -s "$M" uc.yaml && echo SED-NO-CHANGE; cmp -s "$M" sw.yaml && echo SED-NO-CHANGE;'
+DMD=$(tr '\n' ' ' <<<"$DMD")
+dl_check() {   # dl_check <check> <machdep options> <proved goals> <unproved goals>
+    local out bad= g
+    out=$(run "$1" "$DMD $WP -wp-prover alt-ergo $2 dialect/machine.c")
+    clean_run "$out" && ! grep -q SED-NO-CHANGE <<<"$out" || bad+="run "
+    for g in $3; do lists_unproved "$out" "typed_${g}_assert_$g" && bad+="$g:unproved "; done
+    for g in $4; do lists_unproved "$out" "typed_${g}_assert_$g" || bad+="$g:proved "; done
+    [ -z "$bad" ] && pass "$1" || fail "$1" "$bad$(grep -E "^\[wp\] \[|Proved goals|rror|EXIT" <<<"$out" | head -6 | tr '\n' ' ')"
+}
+dl_check dialect-16-stock-char "$G64" "neg" "big es ws wu"
+dl_check dialect-16-unsigned-char "-machdep uc.yaml" "big" "neg es ws wu"
+dl_check dialect-17-short-enums "$G64 -enums gcc-short-enums" "neg es" "big ws wu"
+dl_check dialect-17-short-wchar "-machdep sw.yaml" "neg ws wu" "big es"
+out=$(run dialect-17-wchar-max "$DMD frama-c -machdep sw.yaml dialect/machine.c -print")
+grep -qF "int wm = 0xffff;" <<<"$out" && pass dialect-17-wchar-max || fail dialect-17-wchar-max "$(grep -E "wm =|rror|EXIT" <<<"$out" | head -3 | tr '\n' ' ')"
+# 18: ISO mode leaves the overflow guard of the wrapping addition; wrap mode
+# (-no-warn-signed-overflow, with the division guard of 0018) proves it; the
+# \false twin is unproved in both. 22: a bound the wrapped sum breaks stays
+# unproved in wrap mode.
+WRAPM="-no-warn-signed-overflow -rte-signed-div-guard"
+patch_unproved dialect-18-iso 'typed_sat_add_assert_rte_signed_overflow' "$G64 -wp-fct sat_add dialect/wrap.c"
+patch_proved dialect-18-wrap "$G64 $WRAPM -wp-fct sat_add dialect/wrap.c"
+patch_unproved dialect-18-false-iso 'typed_sat_add_false_ensures' "$G64 -wp-fct sat_add_false dialect/wrap.c"
+patch_unproved dialect-18-false-wrap 'typed_sat_add_false_ensures' "$G64 $WRAPM -wp-fct sat_add_false dialect/wrap.c"
+patch_unproved dialect-22-wrap-matters 'typed_no_wrap_ensures' "$G64 $WRAPM -wp-fct no_wrap dialect/wrap.c"
+# 19, 20: the guard of INT_MIN / -1 for / and %. sdg <check> <options> <yes|no>:
+# the guards of dv and md are (yes) or are not (no) among the goals; dv_ok
+# and md_ok are proved whenever their guard is generated.
+sdg() {
+    local out n
+    out=$(run "$1" "$WP -wp-prover alt-ergo,z3 $G64 $2 -wp-print dialect/div.c")
+    n=$(grep -cE "^Goal Assertion 'rte,signed_overflow'" <<<"$out")
+    if ! clean_run "$out"; then fail "$1" "$(last "$out" 6)"; return; fi
+    if [ "$3" = yes ]; then
+        [ "$n" = 4 ] && lists_unproved "$out" 'typed_dv_assert_rte_signed_overflow' \
+            && lists_unproved "$out" 'typed_md_assert_rte_signed_overflow' \
+            && ! lists_unproved "$out" '_ok_assert_rte_signed_overflow' \
+            && pass "$1: $n guards, dv and md unproved, dv_ok and md_ok proved" \
+            || fail "$1" "$n guards; $(grep -E "^\[wp\] \[|Proved goals" <<<"$out" | head -6 | tr '\n' ' ')"
+    else
+        [ "$n" = 0 ] && pass "$1: no guard" || fail "$1" "$n guards"
+    fi
+}
+sdg dialect-19-wrap-stock "-no-warn-signed-overflow" no
+sdg dialect-19-wrap-0018 "$WRAPM" yes
+sdg dialect-20-iso "" yes
+sdg dialect-20-iso-0018 "-rte-signed-div-guard" yes
+sdg dialect-20-iso-nodiv "-rte-no-div" yes
+sdg dialect-20-iso-nodiv-0018 "-rte-no-div -rte-signed-div-guard" yes
+sdg dialect-20-wrap-nodiv "-no-warn-signed-overflow -rte-no-div" no
+sdg dialect-20-wrap-nodiv-0018 "$WRAPM -rte-no-div" no
+# 20: the goal list in ISO mode is the same with the option and without.
+out=$(run dialect-20-same-goals "for o in '' -rte-signed-div-guard; do frama-c -wp -wp-rte -wp-prover none $G64 \$o dialect/div.c -wp-print | grep -E '^Goal ' > goals\$o.txt; done; cmp goals.txt goals-rte-signed-div-guard.txt && wc -l < goals.txt")
+grep -qx "EXIT=0" <<<"$out" && pass "dialect-20-same-goals: $(tail -2 <<<"$out" | head -1) goals" || fail dialect-20-same-goals "$(last "$out" 4)"
+# 21: -rte with division checks only (the guard under the Div_mod generator),
+# then signed overflow checks on the same function: one annotation.
+out=$(run dialect-21-one-guard "frama-c $G64 -rte -rte-select dv -no-warn-signed-overflow -rte-signed-div-guard -then -warn-signed-overflow -rte -print dialect/div.c")
+n=$(grep -cE "assert rte: signed_overflow: .*a / b" <<<"$out")
+grep -qx "EXIT=0" <<<"$out" && [ "$n" = 1 ] && pass dialect-21-one-guard || fail dialect-21-one-guard "$n annotations; $(last "$out" 4)"
+# 0018 without the option is stock: an old build rejects the option.
+out=$(run dialect-0018-option "frama-c $G64 -rte-signed-div-guard dialect/div.c")
+grep -qx "EXIT=0" <<<"$out" && pass dialect-0018-option || fail dialect-0018-option "$(last "$out" 4)"
+
 # cabs2cil-c23-auto: C23 auto, return of a void expression, runtime offsetof.
 out=$(run patch-c23-auto 'frama-c -machdep gcc_x86_64 patches/c23a.c -print')
 grep -qx "EXIT=0" <<<"$out" && grep -qE "unsigned long \* *const x" <<<"$out" \
