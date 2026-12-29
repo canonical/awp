@@ -842,6 +842,15 @@ under that version.
 
 ### Fixed
 
+- `bin/download-sdk-from-github.sh` finds a token in more places and says
+  why it found none: `gh auth token --hostname github.com` (whatever
+  `GH_HOST` says), then the github.com password of git's credential helper
+  (never a prompt); the "no token" error names what each source answered.
+  It also runs a python3 that starts: a `python3` first on PATH built for
+  another system ("cannot execute binary file") is passed over for the next
+  one, `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`, and `$PYTHON`
+  names one.
+
 - `wp-cbits-bound-lemmas`: the axioms `land_lnot_zero` and
   `land_lnot_zero_bis` are *proved over `Z`* (`land_lnot_zero_Z.v`,
   `land_lnot_zero_bis_Z.v`; a `ZFORM` entry of `coqwp-gate.sh`), no longer

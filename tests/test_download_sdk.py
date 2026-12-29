@@ -125,7 +125,7 @@ class TestDownloadSdk(unittest.TestCase):
             r = self.run_script(flag, path=only, GITHUB_TOKEN="")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stderr, "")
-            for word in ("Usage:", "RUN_ID", "$GITHUB_TOKEN", "$GH_TOKEN", "`gh auth token`",
+            for word in ("Usage:", "RUN_ID", "$GITHUB_TOKEN", "$GH_TOKEN", "`gh auth token --hostname github.com`",
                          "$AWP_REPO", "logs-*", "256 MiB", "--grep PATTERN", "--grep=PATTERN",
                          "re.search", "grep -E", "Example:", "--grep frama-c"):
                 self.assertIn(word, r.stdout, f"{flag}: {word}")
@@ -210,6 +210,50 @@ class TestDownloadSdk(unittest.TestCase):
         r = self.run_script(RUN, GITHUB_TOKEN="")
         self.assertEqual(r.returncode, 1)
         self.assertIn("no token", r.stderr)
+
+    def test_no_token_says_what_each_source_answered(self):
+        self.stub("gh", 'echo "no oauth token found for github.com" >&2; exit 1\n')
+        self.stub("git", "exit 1\n")
+        r = self.run_script(RUN, GITHUB_TOKEN="", GH_TOKEN="")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("GITHUB_TOKEN and GH_TOKEN are not set", r.stderr)
+        self.assertIn("`gh auth token --hostname github.com` failed: no oauth token found", r.stderr)
+        self.assertIn("git's credential helper keeps no github.com password", r.stderr)
+        self.assertIn("gh auth login", r.stderr)
+        self.assertEqual(self.urls(), [])
+
+    def test_gh_token_is_asked_for_github_com(self):
+        self.stub("gh", '[ "$*" = "auth token --hostname github.com" ] && echo ' + TOKEN + ' && exit 0; exit 1\n')
+        r = self.run_script(RUN, "--grep", "rocq", GITHUB_TOKEN="")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.urls())
+
+    def test_git_credential_helper_is_the_last_source(self):
+        # gh fails; git's helper answers the github.com password, with no prompt
+        self.stub("git", '[ "$1" = credential ] && [ "$2" = fill ] || exit 1\n'
+                  '[ "$GIT_TERMINAL_PROMPT" = 0 ] || exit 1\n'
+                  'cat >/dev/null; printf "protocol=https\\nhost=github.com\\nusername=x\\npassword=' + TOKEN + '\\n"\n')
+        r = self.run_script(RUN, "--grep", "rocq", GITHUB_TOKEN="")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for line in self.log.read_text().splitlines():
+            if line.startswith("url="):
+                self.assertTrue(line.endswith(f"auth=Authorization: Bearer {TOKEN}"), line)
+
+    def test_a_python3_that_cannot_run_is_passed_over(self):
+        # the first python3 on PATH is a binary of another system
+        bad = self.tmp / "bad"
+        bad.mkdir()
+        (bad / "python3").write_bytes(b"\x7fELF\x02\x01\x01" + b"\0" * 64)
+        (bad / "python3").chmod(0o755)
+        r = self.run_script(RUN, "--grep", "rocq", path=f"{bad}:{self.bin}")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("cannot execute", r.stderr)
+        self.assertTrue(self.sdks())
+
+    def test_python_override(self):
+        self.stub("python3", "exit 1\n")
+        r = self.run_script(RUN, "--grep", "rocq", PYTHON=sys.executable)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     # --- usage errors --------------------------------------------------------
 
