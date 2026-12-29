@@ -39,6 +39,21 @@ SDK Store for amd64 and arm64. The amd64 ones are the ones the tests launch;
 the arm64 ones are published (`latest/edge`) but have not been tested in a
 workshop (see B).
 
+**On Windows 11**, the host is an Ubuntu distro in WSL2. In PowerShell:
+
+```
+wsl --install Ubuntu-26.04 --name autowp
+```
+
+then, in that distro, clone the auto-wp repository
+(`https://github.com/canonical/awp`) and run its `bin/setup-wsl.sh`, which
+installs LXD 6 and Workshop and turns off the distro's access to the Windows
+drives and programs. Restart the distro (`wsl --terminate autowp`, then
+`wsl -d autowp --cd ~`) and follow the steps below in it. Keep `{{DIR}}` in
+the distro's own file system, not under `/mnt/c`. A campaign stops when the PC
+sleeps or when WSL shuts down: the repository's `docs/usage.md`, "Windows 11
+(WSL2)", says how to prevent both.
+
 **1. On the host**, in `{{DIR}}`, the directory of this README:
 
 ```
@@ -397,7 +412,7 @@ These skills can also be asked for by name:
   - *A, Linux (amd64; arm64 is untested):* LXD 6.8 or later and Workshop
     (`sudo snap install --channel=6/stable lxd`, then
     `sudo snap install --classic workshop`). Nothing else: the SDKs come
-    from the SDK Store.
+    from the SDK Store. On Windows 11, the same in an Ubuntu WSL2 distro.
   - *B, macOS:* Multipass on an Apple Silicon Mac. The rest is installed in
     the VM (B, step 1). The arm64 SDKs come from the SDK Store, where they
     are published but not yet tested in a workshop.

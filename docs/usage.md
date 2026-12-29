@@ -146,6 +146,7 @@ Workshop runs on Linux only. What is tested where:
 | Platform | State |
 |---|---|
 | amd64 Linux with snapd, LXD and Workshop | The tested route: the container tests and the campaigns run there, and the SDK Store has the amd64 SDKs (channel `latest/edge`). |
+| Windows 11 | Through an Ubuntu distro in WSL2, with the amd64 SDKs above: [Windows 11 (WSL2)](#windows-11-wsl2). On 2026-12-29 a generated C project was launched there to `ready` and proved `examples/mini-c`; no campaign has been run. |
 | arm64 Linux | The four SDKs are built for arm64 in CI (`.github/workflows/sdks.yml`), and the SDK Store lists arm64 revisions on `latest/edge` for both bases (`sdk info <name> --arch arm64`, seen 2026-12-14). They have not been tested in an arm64 machine, and no generated project has been launched on one: treat arm64 as untested. [`sdks/README.md`](../sdks/README.md) ("arm64") says how they are built and what differs on arm64. |
 | macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)): designed, not yet run. `bin/create-multipass-instance.sh` creates that VM — `multipass launch` with way B's sizes (6 CPUs, 24G RAM, 150G disk), then LXD 6, Workshop and an 8 GiB swapfile through cloud-init. Copy the project into the VM; do not use `multipass mount`. |
 | Stock GitHub runners | The level-1 tests run on `ubuntu-24.04` and `ubuntu-26.04` (Python 3.10 and 3.12 on each); `ubuntu-26.04`, the release of the default Workshop base, runs the linters and the end-to-end job (`.github/workflows/e2e.yml`: a generated project proves a small C file with the stock Frama-C image, without LXD). The SDK workflow builds the SDKs there with LXD, on `ubuntu-24.04` and `ubuntu-24.04-arm`. |
@@ -155,6 +156,91 @@ Workshop and the SDKs (way C of its README). There is no OCI image or
 devcontainer of the toolchain; `make e2e` (docker, podman or bubblewrap)
 runs one smoke proof without LXD, with the stock Frama-C, not the patched
 one of the campaigns.
+
+### Windows 11 (WSL2)
+
+Workshop [runs in WSL2](https://ubuntu.com/workshop/docs/tutorial/part-1-get-started/),
+where it keeps its containers on Btrfs instead of ZFS. Give awp an Ubuntu
+distro of its own. In PowerShell (as administrator, with a restart, if WSL is
+not installed yet):
+
+```powershell
+wsl --install Ubuntu-26.04 --name autowp   # choose a Linux user name and password
+```
+
+In the Ubuntu shell it opens:
+
+```bash
+cd ~ && git clone https://github.com/canonical/awp.git
+awp/bin/setup-wsl.sh
+exit
+```
+
+`bin/setup-wsl.sh` updates the packages, installs LXD 6, Workshop and
+poppler-utils, and adds you to the `lxd` group. By default a distro can read
+and write your Windows drives (`/mnt/c`) and start Windows programs. The
+script turns both off in `/etc/wsl.conf`, because the agents of a campaign
+work without permission prompts; `--keep-windows-access` leaves them on. The
+workshop's container sees neither in any case. This is hardening, not the
+boundary of a separate VM: all WSL distros share one VM, and root in the
+distro can mount a drive again.
+
+Restart the distro, so that both changes apply, and enter it:
+
+```powershell
+wsl --terminate autowp
+wsl -d autowp --cd ~
+```
+
+From there, follow the [example with gzip](#example-with-gzip) from
+`cd awp/` on. Keep the project in the distro's own file system, never under
+`/mnt/c`. File Explorer opens it at `\\wsl.localhost\autowp\home\<user>\awp`.
+
+What was seen on 2026-12-29 (Windows 11 Home, WSL 3.0.5, Ubuntu 26.04.1, LXD
+6.10.3, Workshop 0.9.11, amd64): `bin/preflight.sh` passed, `workshop launch`
+reached `ready` in about three minutes, and `bin/framac-smoke.sh` proved
+`examples/mini-c/sum.c` (17/17) and rejected its two mutants. AppArmor did not
+appear active in the distro (`snap debug confinement` says `partial`), so the
+AppArmor profiles of snapd and LXD probably do not apply. Not run yet: a
+campaign, and a workshop after a restart of WSL.
+
+**Memory.** WSL gets half of the PC's memory by default. The macOS VM of the
+same campaigns has 24 GB. `memory=` and `swap=` under `[wsl2]` in
+`%UserProfile%\.wslconfig` change that, for all your distros.
+
+**Keep the PC and WSL running.** Windows may put the PC to sleep, and WSL
+stops a distro about 15 seconds after its last window closes, even if a
+workshop is still working. Change both before a long campaign.
+
+Turn off automatic sleep while plugged in. This is for the whole PC; the
+screen can still turn off:
+
+```powershell
+powercfg /change standby-timeout-ac 0
+powercfg /change hibernate-timeout-ac 0
+powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP UNATTENDSLEEP 0
+powercfg /setactive SCHEME_CURRENT
+```
+
+Add this to `%UserProfile%\.wslconfig` (WSL 2.5.4 or later, see
+`wsl --version`). It is for all your distros:
+
+```ini
+[general]
+instanceIdleTimeout=-1
+```
+
+Then run `wsl --shutdown`, which stops every distro, and open yours again.
+This follows [Microsoft's documentation](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)
+and has not been tested with a campaign. To check it, close all WSL windows,
+wait two minutes and run `wsl --list --running`: `autowp` must be listed. If
+it is not, keep one WSL window open during the campaign.
+
+During a campaign, lock the PC instead of signing out, and do not run
+`wsl --update` or `wsl --shutdown`. Install the Windows updates before: a
+restart ends the run.
+
+To delete the distro **and every file in it**: `wsl --unregister autowp`.
 
 ### macOS (Multipass)
 
