@@ -15,6 +15,8 @@ Antigravity CLI (`agy`). Inside it,
 specifications, proves what it can, and keeps a ledger of verdicts, residues
 and suspected tool bugs. The output is evidence to review, not a certificate.
 
+It is tested on Windows, MacOS and Linux.
+
 ## Status
 
 An early research prototype (first commit 2026-10-28). Versions are tagged
