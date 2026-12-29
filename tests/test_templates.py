@@ -6270,8 +6270,12 @@ class TestCbitsMaskPartition(CcScripts):
         self.assertIn(f"TIER 1 GREEN: {n} cbits axioms: {len(back)} realised", r.stdout)
         self.assertIn(f"{len(zform)} proved over Z", r.stdout)
         self.assertEqual(list(self.tmp.glob("called.*")), [])
-        for a in ("land_lor_partition", "land_lor_partition_u32", "land_lor_partition_u64", "land_to_uint32_mask"):
+        for a in ("land_lor_partition", "land_lor_partition_u32", "land_lor_partition_u64", "land_to_uint32_mask",
+                  "land_lnot_zero", "land_lnot_zero_bis"):
             self.assertEqual(zform.get(a), f"{a}_Z.v")
+        # Why3's lnot is -x-1, Zbits' is lxor (-1) x: no axiom about lnot has the realised form.
+        self.assertEqual(sorted(back), ["land_le_l", "land_le_r", "lor_ge_l", "lor_ge_r"])
+        self.assertNotIn("land_lnot_nilpotent", back.values())
 
     def test_gate_usage(self):
         for args in (("--tier1",), ("--tier1", self.cw), ("--tier1", self.cw, self.pd, "x"), ("--other",)):
@@ -6341,26 +6345,25 @@ class TestCbitsMaskPartition(CcScripts):
 
     def test_gate_shape_accepts_the_rule(self):
         # The forms rule 2 allows: no intro, `intros` with names, `; assumption`.
-        self.edit("Cbits.v.realization", "Proof. intro x. apply Zbits.land_lnot_nilpotent. Qed.",
-                  "Proof.\n  apply Zbits.land_lnot_nilpotent.\nQed.")
+        shipped = "Proof. intros x y h. apply Zbits.uint_land_range; exact h. Qed."
+        self.edit("Cbits.v.realization", shipped, "Proof.\n  apply Zbits.uint_land_range.\nQed.")
         r = self.gate()
         self.assertEqual(r.returncode, 0, r.stdout)
         # A comment that holds `Qed.` inside the proof does not end it early.
-        self.edit("Cbits.v.realization", "Proof.\n  apply Zbits.land_lnot_nilpotent.\nQed.",
-                  "Proof. (* Qed. *) apply Zbits.land_lnot_nilpotent. Qed.")
+        self.edit("Cbits.v.realization", "Proof.\n  apply Zbits.uint_land_range.\nQed.",
+                  "Proof. (* Qed. *) apply Zbits.uint_land_range. Qed.")
         r = self.gate()
         self.assertEqual(r.returncode, 0, r.stdout)
         # Two rewrites, or one of another theorem, are not the shape.
-        for bad in ("rewrite Zbits.land_commut. rewrite Zbits.land_commut. apply Zbits.land_lnot_nilpotent.",
-                    "rewrite Zbits.land_lor_distrib_r. apply Zbits.land_lnot_nilpotent.",
-                    "apply Zbits.land_lnot_nilpotent. auto.", "apply Zbits.uint_lor_inf."):
+        for bad in ("rewrite Zbits.land_commut. rewrite Zbits.land_commut. apply Zbits.uint_land_range.",
+                    "rewrite Zbits.land_lor_distrib_r. apply Zbits.uint_land_range.",
+                    "apply Zbits.uint_land_range. auto.", "apply Zbits.uint_lor_inf."):
             with self.subTest(bad=bad):
                 shutil.copy2(CBITS_DIR / "Cbits.v.realization", self.pd)
-                self.edit("Cbits.v.realization", "Proof. intro x. apply Zbits.land_lnot_nilpotent. Qed.",
-                          f"Proof. {bad} Qed.")
+                self.edit("Cbits.v.realization", shipped, f"Proof. {bad} Qed.")
                 r = self.gate()
                 self.assertEqual(r.returncode, 1, r.stdout)
-                self.assertIn("land_lnot_zero_bis: the proof", r.stdout)
+                self.assertIn("land_le_l: the proof", r.stdout)
 
     def test_gate_zbits_admitted_or_theorem_absent(self):
         z = self.cw / "Zbits.v"
@@ -6675,7 +6678,8 @@ class TestCbitsMaskPartition(CcScripts):
         # The shipped directory, once signed by a person (its PENDING-PERSON cells: below).
         self.assertEqual(cbits_readme_findings(self.pd, self.gen), [])
         rows = {r[0]: r for r in self.gen.readme_rows(str(CBITS_DIR / "README.md"))}
-        for a in ("land_lor_partition", "land_lor_partition_u32", "land_lor_partition_u64", "land_to_uint32_mask"):
+        for a in ("land_lor_partition", "land_lor_partition_u32", "land_lor_partition_u64", "land_to_uint32_mask",
+                  "land_lnot_zero", "land_lnot_zero_bis"):
             self.assertEqual((rows[a][1], rows[a][4]), ("proved over `Z`", "mechanical"))
 
     def test_readme_axiom_not_in_the_table(self):
@@ -6742,7 +6746,9 @@ class TestCbitsMaskPartition(CcScripts):
                                       "(0 <= x < 2^32) -> Z.lor (Z.land a x) (Z.land b x) = x",
             "land_lor_partition_u64": "forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> "
                                       "(0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land b x) = x",
-            "land_to_uint32_mask": "forall z m : Z, (0 <= m < 2^32) -> (Z.land (z mod 2^64) m = Z.land z m)"}
+            "land_to_uint32_mask": "forall z m : Z, (0 <= m < 2^32) -> (Z.land (z mod 2^64) m = Z.land z m)",
+            "land_lnot_zero": "forall x : Z, (Z.land x (Z.lnot x)) = 0",
+            "land_lnot_zero_bis": "forall x : Z, (Z.land (Z.lnot x) x) = 0"}
         for a, stmt in want.items():
             with self.subTest(axiom=a):
                 r = self.zgen(a)
@@ -6914,7 +6920,7 @@ class TestCbitsZProofsCoq(CcScripts):
     def test_shipped_proofs(self):
         gen = load_zcheck_gen()
         rows = [r for r in gen.readme_rows(str(CBITS_DIR / "README.md")) if r[1] == "proved over `Z`"]
-        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(rows), 6)
         for r in rows:
             a = r[0]
             with self.subTest(axiom=a):

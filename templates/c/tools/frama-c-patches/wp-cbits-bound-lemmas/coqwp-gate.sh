@@ -44,11 +44,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # realised: axiom -> backing Zbits theorem
 declare -A BACK=(
   [land_le_l]=uint_land_range  [land_le_r]=uint_land_range
-  [land_lnot_zero]=land_lnot_nilpotent  [land_lnot_zero_bis]=land_lnot_nilpotent
   [lor_ge_l]=uint_lor_inf  [lor_ge_r]=uint_lor_inf
 )
 # proved over Z: axiom -> file of the patch directory
 declare -A ZFORM=(
+  [land_lnot_zero]=land_lnot_zero_Z.v
+  [land_lnot_zero_bis]=land_lnot_zero_bis_Z.v
   [land_to_uint32_mask]=land_to_uint32_mask_Z.v
   [land_lor_partition]=land_lor_partition_Z.v
   [land_lor_partition_u32]=land_lor_partition_u32_Z.v

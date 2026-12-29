@@ -21,21 +21,25 @@ with AC + `0`/`-1` constants only — it does **not** expose the monotonicity/bo
 `a<=(a|b)` (the `wp-bitwise-smt-incompleteness` gap). These facts are **already proven
 theorems** in `share/wp/coqwp/Zbits.v`; they are simply not surfaced as Why3 axioms.
 
-This patch adds them as `cbits.mlw` axioms (so Alt-Ergo E-matches them) and realizes each
-in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare axioms**).
+This patch adds them as `cbits.mlw` axioms (so Alt-Ergo E-matches them), each with a Coq proof
+(so they are **sound, not bare axioms**): the four bounds are realised in `Cbits.v` from the
+existing `Zbits` theorem, the two nilpotence axioms are proved over `Z` (see *Admission*; in
+`Zbits.v` the theorem is about another definition of `lnot` than Why3's).
 
 ## Files
-- `cbits.mlw.patch` — **ten axioms**: the 6 bound/nilpotence axioms (`land_le_l/r`,
-  `land_lnot_zero(_bis)`, `lor_ge_l/r`), *realised* in `Cbits.v.realization`; `land_to_uint32_mask`
-  and the three mask-partition axioms `land_lor_partition`, `land_lor_partition_u32`,
-  `land_lor_partition_u64` (design/wp-cbits-mask-partition.md), *proved over `Z`* (see *Admission*).
-- `land_to_uint32_mask_Z.v`, `land_lor_partition_Z.v`, `land_lor_partition_u32_Z.v`,
-  `land_lor_partition_u64_Z.v` — the proofs over `Z` (not applied, not in the identity stamp).
+- `cbits.mlw.patch` — **ten axioms**: the 4 bound axioms (`land_le_l/r`, `lor_ge_l/r`),
+  *realised* in `Cbits.v.realization`; the 2 nilpotence axioms `land_lnot_zero(_bis)`,
+  `land_to_uint32_mask` and the three mask-partition axioms `land_lor_partition`,
+  `land_lor_partition_u32`, `land_lor_partition_u64` (design/wp-cbits-mask-partition.md),
+  *proved over `Z`* (see *Admission*).
+- `land_lnot_zero_Z.v`, `land_lnot_zero_bis_Z.v`, `land_to_uint32_mask_Z.v`,
+  `land_lor_partition_Z.v`, `land_lor_partition_u32_Z.v`, `land_lor_partition_u64_Z.v` — the
+  proofs over `Z` (not applied, not in the identity stamp).
 - `z-translation.tsv`, `zcheck-gen.py` — the translation table and the generator of the statement
   a `_Z` lemma must have (see *Admission*).
 - `cbits.mlw.stock.sha256` — the sha256 of 34.0's `cbits.mlw`, the stock file the gate requires.
-- `SIGNERS` — the logins that may sign a `compared` or `reviewed` cell (empty: the maintainer
-  adds their login when they first sign).
+- `SIGNERS` — the logins that may sign a `compared` or `reviewed` cell (one login: the
+  maintainer who signed the cells of the two tables).
 - `coqwp-gate.sh` — tier 1 of the gate; `fetch-sources.sh` runs `coqwp-gate.sh --tier1` on the
   patched tree before it writes the stamp. It reads the patch whole (any text before the
   `--- ` header, or that is not a hunk, refuses it) and checks that the patched `cbits.mlw` is
@@ -53,29 +57,33 @@ in `Cbits.v` from the existing `Zbits` theorem (so they are **sound, not bare ax
   `-wp-driver` file is refused by 34.0 (decision D6 of `design/frama-c-34-plan.md`). `apply.sh` now keeps the global `cbits` theory
   **lean** (and strips any stale global `lsl_mul_pow2` it finds).
 - `Cbits.v.realization` — the realization Lemmas to merge into `coqwp/Cbits.v` (one-line
-  `apply Zbits.{uint_land_range,uint_lor_inf,land_lnot_nilpotent}` for the 6 bounds; a short rewrite
-  derivation from `Zbits.lsl_pos + lsl_arithmetic_shift + two_power_nat_correct` for `lsl_mul_pow2`).
+  `apply Zbits.{uint_land_range,uint_lor_inf}` for the 4 bounds; a comment that names the `_Z.v`
+  file for each axiom proved over `Z`; a short rewrite derivation, in a comment, from
+  `Zbits.lsl_pos + lsl_arithmetic_shift + two_power_nat_correct` for `lsl_mul_pow2`).
 
 ## Trusted base (decision D5 of `design/frama-c-34-plan.md`, revised by design/wp-cbits-mask-partition.md)
-Of the ten axioms the patch adds, six are *realised* (`Cbits.v.realization`, one `apply` of an
+Of the ten axioms the patch adds, four are *realised* (`Cbits.v.realization`, one `apply` of an
 admit-free `Zbits` theorem each; no tool compiles that proof: tier 2 is not possible on the switch,
-and each statement is to be compared by a person, column `compared` of the axiom table: no person
-has signed one yet, see *Not yet done* below). The four others are
-*proved over `Z`*: `land_to_uint32_mask` (D5's axiom, until now an unproved axiom of the trusted
-base; its exception ends with the compiled `land_to_uint32_mask_Z.v`), `land_lor_partition`,
+and each statement is compared by a person, column `compared` of the axiom table: the four cells
+are signed by a maintainer listed in `SIGNERS`). The six others are
+*proved over `Z`*: `land_lnot_zero` and `land_lnot_zero_bis` (realised until 2026-12-29: their
+`lnot` is Why3's `-x-1`, that of the `Zbits` theorem is `lxor (-1) x`, so they never had the
+realised form, see the note under the axiom table), `land_to_uint32_mask` (D5's axiom, until
+2026-12-27 an unproved axiom of the trusted base; its exception ends with the compiled
+`land_to_uint32_mask_Z.v`), `land_lor_partition`,
 `land_lor_partition_u32` and `land_lor_partition_u64`. For each, the SDK test `cbits-z-proofs`
 compiles the `_Z.v` file with the switch's Coq 8.20.1, checks that the lemma is closed under the
 global context, that its type is convertible to the statement `zcheck-gen.py` generates from the
 axiom, and runs `coqchk -o` on it. **What is not checked:** that coqwp's `Cint.land`, `Cint.lor`,
 `Cint.lnot`, `Cint.to_uint 64` and the `cint` predicates are the operators of `Z` the proof uses,
 and that each entry of the translation table below is the `cint`/`cbits` definition it cites (each
-row is to be signed in its `reviewed` cell by a person). A proof that WP reports with one of these
+row is signed in its `reviewed` cell by a maintainer listed in `SIGNERS`). A proof that WP reports with one of these
 axioms among its hypotheses depends on that. See also `docs/limitations.md` of the auto-wp
 repository.
 
 **Not yet done (the lemmas do not ship until each is).**
 
-- *Checked:* the four `_Z.v` proofs compile with Coq 8.20.1; the assumption check, the statement
+- *Checked:* the six `_Z.v` proofs compile with Coq 8.20.1; the assumption check, the statement
   check and `coqchk -o` (recursive) pass on each; the fixtures of `cases/zcheck/` give their
   expected results; the patch applies to the `cbits.mlw` of the 34.0 release archive and the tier 1
   of `coqwp-gate.sh` is green on its `coqwp/` once the rows are signed.
@@ -83,12 +91,14 @@ repository.
   negatives (§6.3) and the campaign form (§6.8), on the SDK's patched 34.0; the run of the same
   units on stock 34.0; the before/after comparison of §6.5 (Admission rule 5). They need a built
   34.0 SDK.
-- *Not signed:* every `compared` cell of a realised row and every `reviewed` cell of the
-  translation table reads `PENDING-PERSON`. The release path accepts only a signature
-  `<login> <YYYY-MM-DD>` whose login is in `SIGNERS` (empty today) and whose date is a real one,
-  not after today; it refuses everything else, naming the rows: `coqwp-gate.sh --tier1` (so `bin/fetch-sources.sh`
-  writes no stamp), and the SDK test `cbits-z-proofs`. The maintainer checks each row, adds their
-  login as a line of `SIGNERS` and replaces the cell with that login and the date.
+- *Signed:* every `compared` cell of a realised row and every `reviewed` cell of the
+  translation table is signed by a maintainer listed in `SIGNERS`. The release path accepts only
+  a signature `<login> <YYYY-MM-DD>` whose login is in `SIGNERS` and whose date is a real one,
+  not after today; it refuses everything else (`PENDING-PERSON`, the state of a row no person has
+  checked, included), naming the rows: `coqwp-gate.sh --tier1` (so `bin/fetch-sources.sh`
+  writes no stamp), and the SDK test `cbits-z-proofs`. For a new row, a maintainer checks it, adds
+  their login as a line of `SIGNERS` if it is not there and replaces the cell with that login and
+  the date.
 - *The §6.5 load to measure:* the trigger `lor (land a x) (land b x)` has three free variables under
   two associative-commutative symbols, and it is added three times (unbounded, `_u32`, `_u64`). An
   SMT solver matches it modulo AC against every `lor` of two `land`s of a goal: that is the kind of
@@ -116,10 +126,14 @@ checks it.
 2. **A Coq proof, in one of two forms** (column `form` of the axiom table).
    - *realised*: a lemma of `Cbits.v.realization` whose proof is one `apply` of a named, admit-free
      `Zbits` theorem, after at most one `rewrite Zbits.land_commut` or `rewrite Zbits.lor_commut`,
-     and from whose statement the axiom follows by that `apply`. *Checked by:* tier 1 of
-     `coqwp-gate.sh` for the shape, and the reviewer of the patch, who compares the two statements
-     and signs the row (`compared`). A reader can compare two statements; a reader cannot check a
-     derivation.
+     and from whose statement the axiom follows by that `apply`. The form is only for an axiom
+     whose operators the Why3 theory leaves abstract (`land`, `lor`: coqwp reads them as those of
+     `Zbits`). An axiom that uses a symbol the Why3 theory defines needs the other form: Why3's
+     `lnot x` is `-x-1` (`cbits.mlw:23`) where `Zbits.lnot x` is `lxor (-1) x`, so a `Zbits`
+     theorem about `lnot` gives the axiom only through `Zbits.lnot_zlnot_equiv`, a second step.
+     *Checked by:* tier 1 of `coqwp-gate.sh` for the shape, and the reviewer of the patch, who
+     compares the two statements and signs the row (`compared`). A reader can compare two
+     statements; a reader cannot check a derivation.
    - *proved over `Z`*: a file `<axiom>_Z.v` of this directory, over `Z.land`, `Z.lor`, `Z.lnot`,
      `Z.modulo`, whose lemma `<axiom>_Z` states the axiom's content over `Z`. *Checked by:* the SDK
      test `cbits-z-proofs` (the assumption check for every row; the statement check for a row
@@ -176,8 +190,8 @@ file the test writes) runs for every *proved over `Z`* row. Fixtures that each l
 |---|---|---|---|---|
 | `land_le_l` | realised | `forall x y:int [land x y]. 0 <= x -> land x y <= x` | `Zbits.uint_land_range: forall (x y: Z), 0 <= x -> 0 <= land x y <= x` | fderepas 2026-12-29 |
 | `land_le_r` | realised | `forall x y:int [land x y]. 0 <= y -> land x y <= y` | `Zbits.uint_land_range: forall (x y: Z), 0 <= x -> 0 <= land x y <= x`, after `rewrite Zbits.land_commut` | fderepas 2026-12-29 |
-| `land_lnot_zero` | realised | `forall x:int [land x (lnot x)]. (land x (lnot x)) = 0` | `Zbits.land_lnot_nilpotent: forall x: Z, land (lnot x) x = 0`, after `rewrite Zbits.land_commut` | fderepas 2026-12-29 |
-| `land_lnot_zero_bis` | realised | `forall x:int [land (lnot x) x]. (land (lnot x) x) = 0` | `Zbits.land_lnot_nilpotent: forall x: Z, land (lnot x) x = 0` | fderepas 2026-12-29 |
+| `land_lnot_zero` | proved over `Z` | `forall x:int [land x (lnot x)]. (land x (lnot x)) = 0` | `forall x : Z, (Z.land x (Z.lnot x)) = 0` | mechanical |
+| `land_lnot_zero_bis` | proved over `Z` | `forall x:int [land (lnot x) x]. (land (lnot x) x) = 0` | `forall x : Z, (Z.land (Z.lnot x) x) = 0` | mechanical |
 | `land_to_uint32_mask` | proved over `Z` | `forall z m:int [land (to_uint64 z) m]. is_uint32 m -> (land (to_uint64 z) m = land z m)` | `forall z m : Z, (0 <= m < 2^32) -> (Z.land (z mod 2^64) m = Z.land z m)` | mechanical |
 | `lor_ge_l` | realised | `forall x y:int [lor x y]. 0 <= x -> 0 <= y -> x <= lor x y` | `Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y` | fderepas 2026-12-29 |
 | `lor_ge_r` | realised | `forall x y:int [lor x y]. 0 <= x -> 0 <= y -> y <= lor x y` | `Zbits.uint_lor_inf: forall (x y: Z), 0 <= x -> 0 <= y -> x <= lor x y`, after `rewrite Zbits.lor_commut` | fderepas 2026-12-29 |
@@ -185,10 +199,18 @@ file the test writes) runs for every *proved over `Z`* row. Fixtures that each l
 | `land_lor_partition_u32` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 4294967295 -> is_uint32 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 4294967295 -> (0 <= x < 2^32) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 | `land_lor_partition_u64` | proved over `Z` | `forall x a b:int [lor (land a x) (land b x)]. 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> is_uint64 x -> lor (land a x) (land b x) = x` | `forall x a b : Z, 0 <= a -> 0 <= b -> a + b = 18446744073709551615 -> (0 <= x < 2^64) -> Z.lor (Z.land a x) (Z.land b x) = x` | mechanical |
 
+For a *realised* row the axiom is not always the theorem word for word: `lor_ge_l` is; `lor_ge_r`
+is it with `lor x y` commuted; `land_le_l` is the right half of the conjunction the theorem
+concludes, and `land_le_r` that half with `land x y` commuted. The person who signs compares
+these. The rows `land_lnot_zero` and `land_lnot_zero_bis` are *proved over `Z`* because
+`Zbits.land_lnot_nilpotent` (`land (lnot x) x = 0`) speaks of `Zbits.lnot`, not of Why3's `lnot`
+(rule 2). Their statement is compared by Coq; what a person reviews for them is the rows `land`
+and `lnot` of the translation table.
+
 A `compared` cell that is not `mechanical`, and every `reviewed` cell below, is a signature
 `<login> <YYYY-MM-DD>`: the login matches `[a-z0-9][a-z0-9-]{0,38}` (ASCII, no colon)
 and is a line of `SIGNERS`, the date is a real date not after today. Anything else
-(`PENDING-PERSON`, the state shipped, an `agent:` signer, a look-alike) is refused by
+(`PENDING-PERSON`, an `agent:` signer, a look-alike) is refused by
 `coqwp-gate.sh --tier1`, by `bin/fetch-sources.sh` through it, and by the
 SDK test `cbits-z-proofs` (`zcheck-gen.py --signatures` names each such row). The maintainer
 compares each statement, checks each translation against the line it cites, and signs. The check
@@ -213,9 +235,12 @@ the same. Line numbers are those of the 34.0 release archive (`plugins/wp/share/
 | `to_uint64 u` | `(u mod 2^64)` | cint.mlw:102-108 (a recursive function; equal to Z.modulo, a fact the person checks once) | fderepas 2026-12-29 |
 
 ## Soundness status
-- **Established by correspondence:** each axiom is a literal restatement of a named,
-  `Theorem` (not `Admitted`) in the shipped, CI-verified `Zbits.v` — statements read and
-  cited in `Cbits.v.realization`; `Cint.land ≡ Zbits.land`.
+- **Established by correspondence (the four realised axioms):** each follows by one `apply`,
+  after at most one commutativity rewrite, from a named `Theorem` (not `Admitted`) in the
+  shipped, CI-verified `Zbits.v` — statements read and cited in `Cbits.v.realization`;
+  `Cint.land ≡ Zbits.land`. Only `lor_ge_l` restates its theorem word for word (see the note
+  under the axiom table). The six other axioms are proved over `Z` and checked by Coq
+  (*Trusted base*).
 - **Mechanical recompile (gold standard): PENDING the build harness.** Hand-compiling the
   coqwp chain (`Qed→Qedlib→Bits→Zbits→Cint→Cbits`) needs the full Why3 Coq realization lib,
   which is only *partially* prebuilt in this opam install (`int.ComputerOfEuclideanDivision.vo`

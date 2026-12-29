@@ -1,15 +1,16 @@
 (* linux-api: wp-cbits-bound-lemmas — realization of the new cbits.mlw axioms.
  *
- * Add these Lemmas to share/wp/coqwp/Cbits.v (theory Cbits realization). Each is a
- * direct application of an ALREADY-PROVEN Theorem in Zbits.v (cited), so the new
- * cbits.mlw axioms are sound (admit-free). The tactic prelude follows the existing
- * Cbits.v lemmas (which discharge via `Zbits.auto_zbits` / `rewrite Zbits.land_commut`);
- * Cint.land is definitionally Zbits.land (Cint.v:684).
+ * Add these Lemmas to share/wp/coqwp/Cbits.v (theory Cbits realization). Each of the four
+ * Lemmas below is one application of an ALREADY-PROVEN Theorem in Zbits.v (cited), after at
+ * most one commutativity rewrite (README, Admission, rule 2: the realised form). The other
+ * axioms of cbits.mlw.patch are proved over Z in a _Z.v file each and have only a comment
+ * here. The tactic prelude follows the existing Cbits.v lemmas (which discharge via
+ * `Zbits.auto_zbits` / `rewrite Zbits.land_commut`); Cint.land is definitionally
+ * Zbits.land (Cint.v:684).
  *
  * Backing theorems (verified present, statements read in the shipped Zbits.v):
  *   Zbits.uint_land_range   : forall x y, 0 <= x -> 0 <= land x y <= x      (:1368)
  *   Zbits.uint_lor_inf      : forall x y, 0 <= x -> 0 <= y -> x <= lor x y  (:1422)
- *   Zbits.land_lnot_nilpotent : forall x, land (lnot x) x = 0               (:1761)
  *   Zbits.land_commut / lor_commut : commutative                            (:1585/:1596)
  *)
 
@@ -21,13 +22,13 @@ Proof. intros x y h. apply Zbits.uint_land_range; exact h. Qed.
 Lemma land_le_r : forall (x y:Z), (0 <= y)%Z -> ((Cint.land x y) <= y)%Z.
 Proof. intros x y h. rewrite Zbits.land_commut. apply Zbits.uint_land_range; exact h. Qed.
 
-(* Why3 goal: land_lnot_zero *)
-Lemma land_lnot_zero : forall (x:Z), ((Cint.land x (Cint.lnot x)) = 0%Z).
-Proof. intro x. rewrite Zbits.land_commut. apply Zbits.land_lnot_nilpotent. Qed.
-
-(* Why3 goal: land_lnot_zero_bis *)
-Lemma land_lnot_zero_bis : forall (x:Z), ((Cint.land (Cint.lnot x) x) = 0%Z).
-Proof. intro x. apply Zbits.land_lnot_nilpotent. Qed.
+(* Why3 goals: land_lnot_zero, land_lnot_zero_bis. Proved over Z (README, Admission,
+ * rule 2): land_lnot_zero_Z.v, land_lnot_zero_bis_Z.v, compiled and checked with coqchk by
+ * the SDK test cbits-z-proofs. Why3 defines lnot x as -x-1 (cbits.mlw:23); Zbits.lnot is
+ * lxor (-1) x (Zbits.v:1363), equal to it by Zbits.lnot_zlnot_equiv (Zbits.v:1527). So the
+ * axioms do not follow from Zbits.land_lnot_nilpotent (land (lnot x) x = 0, Zbits.v:1761)
+ * by one apply: that is a derivation of two steps, which the realised form does not allow.
+ * No Lemma here: no tool would check it. *)
 
 (* Why3 goal: lor_ge_l *)
 Lemma lor_ge_l : forall (x y:Z), (0 <= x)%Z -> (0 <= y)%Z -> (x <= (Cint.lor x y))%Z.
@@ -86,7 +87,7 @@ Proof. intros x y hx hy. rewrite Zbits.lor_commut. apply Zbits.uint_lor_inf; ass
  *
  * STATUS: TIER-1 correspondence GREEN (every step is a named admit-free theorem). TIER-2 mechanical
  * Qed in the concrete coqwp context is PENDING the coqwp recompile harness — same env-block as the
- * original 6 realizations (framac-src coqwp .v are Coq-8.4-era). No bare axiom, no Admitted.
+ * realizations above (framac-src coqwp .v are Coq-8.4-era). No bare axiom, no Admitted.
  *
  * VERIFIED EFFECT (this install, via `-wp-share` with the axiom, `-machdep gcc_x86_32 -wp -wp-rte`):
  *   uint8_t x; x<<8            : 4/5 -> 5/5   (the signed-overflow RTE now discharges)
