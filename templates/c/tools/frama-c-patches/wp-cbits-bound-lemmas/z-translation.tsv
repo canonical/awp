@@ -1,9 +1,9 @@
 symbol	arity	why3	z	defined_at	reviewed
-forall	binder	forall v… :int [trigger].	forall … : Z,	binder; the trigger is dropped	PENDING-PERSON
-land	2	land u v	Z.land u v	cbits.mlw:25-26 (abstract; the operator of Zbits)	PENDING-PERSON
-lor	2	lor u v	Z.lor u v	cbits.mlw:31-32 (abstract; the operator of Zbits)	PENDING-PERSON
-lxor	2	lxor u v	Z.lxor u v	cbits.mlw:28-29 (abstract; the operator of Zbits)	PENDING-PERSON
-lnot	1	lnot u	Z.lnot u	cbits.mlw:23 (-x-1, which is Z.lnot)	PENDING-PERSON
-is_uint32	1	is_uint32 u	(0 <= u < 2^32)	cint.mlw:40 (0 <= x < max_uint32, cint.mlw:26 = 0x100000000)	PENDING-PERSON
-is_uint64	1	is_uint64 u	(0 <= u < 2^64)	cint.mlw:42 (0 <= x < max_uint64, cint.mlw:28 = 0x10000000000000000)	PENDING-PERSON
-to_uint64	1	to_uint64 u	(u mod 2^64)	cint.mlw:102-108 (a recursive function; equal to Z.modulo, a fact the person checks once)	PENDING-PERSON
+forall	binder	forall v… :int [trigger].	forall … : Z,	binder; the trigger is dropped	fderepas 2026-12-29
+land	2	land u v	Z.land u v	cbits.mlw:25-26 (abstract; the operator of Zbits)	fderepas 2026-12-29
+lor	2	lor u v	Z.lor u v	cbits.mlw:31-32 (abstract; the operator of Zbits)	fderepas 2026-12-29
+lxor	2	lxor u v	Z.lxor u v	cbits.mlw:28-29 (abstract; the operator of Zbits)	fderepas 2026-12-29
+lnot	1	lnot u	Z.lnot u	cbits.mlw:23 (-x-1, which is Z.lnot)	fderepas 2026-12-29
+is_uint32	1	is_uint32 u	(0 <= u < 2^32)	cint.mlw:40 (0 <= x < max_uint32, cint.mlw:26 = 0x100000000)	fderepas 2026-12-29
+is_uint64	1	is_uint64 u	(0 <= u < 2^64)	cint.mlw:42 (0 <= x < max_uint64, cint.mlw:28 = 0x10000000000000000)	fderepas 2026-12-29
+to_uint64	1	to_uint64 u	(u mod 2^64)	cint.mlw:102-108 (a recursive function; equal to Z.modulo, a fact the person checks once)	fderepas 2026-12-29

@@ -3,3 +3,4 @@
 # A cell is `<login> <YYYY-MM-DD>`. Empty: the maintainer adds their login here when
 # they first sign. coqwp-gate.sh --tier1 and the SDK test cbits-z-proofs refuse every
 # other signature (zcheck-gen.py --signatures).
+fderepas
