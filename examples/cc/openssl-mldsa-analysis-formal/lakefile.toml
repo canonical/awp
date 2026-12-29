@@ -1,0 +1,8 @@
+name = "mldsa"
+defaultTargets = ["MLDSA"]
+
+[[lean_lib]]
+name = "Cleanroom"
+
+[[lean_lib]]
+name = "MLDSA"

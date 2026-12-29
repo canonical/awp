@@ -1,0 +1,4 @@
+property	component	kind	system	theorem	excludes	grade	reason
+P1	C1	law	-	MLDSA.public_key_consistency	-	thm	-
+P2	C1	law	-	MLDSA.keys_do_not_mutate	-	thm	-
+P3	C2	law	-	MLDSA.no_digest_with_one_shot	-	thm	-

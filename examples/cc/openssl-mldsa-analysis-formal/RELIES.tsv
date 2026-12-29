@@ -1,0 +1,15 @@
+property	key	relation	theorem	note
+P1	ossl_ml_dsa_key_pairwise_check	implies	MLDSA.pairwise_check_implies_p1	a pass means the pair held is the one the system's privateDecision accepts with that public part supplied
+P2	ossl_ml_dsa_set_prekey	implies	MLDSA.set_prekey_implies_p2	a success means the system's loadDecision does not refuse the key as alreadySet, i.e. it held no component
+P2	ossl_ml_dsa_pk_decode	implies	MLDSA.pk_decode_implies_p2	a success means the system's loadDecision does not refuse the key as alreadySet
+P2	ossl_ml_dsa_sk_decode	implies	MLDSA.sk_decode_implies_p2	the entry returns 0 when a public encoding exists, so a success means the key held no component
+P2	ossl_ml_dsa_key_reset	differs	MLDSA.key_reset_differs_p2	the entry empties the key's material, where the system's nextKey keeps the content of a key that holds a component
+P2	ossl_ml_dsa_key_free	differs	MLDSA.key_free_differs_p2	the entry runs key_reset and so empties a key that held a component, where the system's nextKey keeps it
+P2	ossl_ml_dsa_generate_key	implies	MLDSA.generate_key_implies_p2	the entry runs keygen_internal, which returns 0 on a key holding a component, so a success means the key held none
+P2	ossl_ml_dsa_key_public_from_private	implies	MLDSA.public_from_private_implies_p2	the entry returns 0 when t1 has storage, so a success means the key held no public part
+P2	keygen_internal	implies	MLDSA.keygen_internal_implies_p2	a success means the key held no component, so loadDecision does not refuse it as alreadySet
+P2	ossl_ml_dsa_key_pub_alloc	implies	MLDSA.pub_alloc_implies_p2	a success means t1 had no storage, i.e. the key held no component in KeyContent
+P2	ossl_ml_dsa_key_priv_alloc	differs	MLDSA.priv_alloc_differs_p2	the entry succeeds on a key that holds only t1 (s1 has no storage), which the system's loadDecision refuses as alreadySet
+P2	ossl_ml_dsa_pk_encode	differs	MLDSA.pk_encode_differs_p2	on success the entry frees the previous public encoding and stores a new one, replacing a component of a key that holds t1, where loadDecision refuses every request on it
+P2	ossl_ml_dsa_sk_encode	differs	MLDSA.sk_encode_differs_p2	on success the entry wipes and replaces the old private encoding of a key that holds private vectors, where loadDecision refuses every request on it
+P3	-	none	-	the digest-based legacy calls are not among the outline's keys
