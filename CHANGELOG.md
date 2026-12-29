@@ -101,12 +101,11 @@ under that version.
   until the SDK carries the lemma. Level-1 tests of the gate, the
   generator, the README tables and the probes; with `CC_TEST_COQ` (a Coq
   8.20.1), the Coq checks themselves. The patch's axioms are read as Why3
-  reads them (any other declaration added is refused). Not yet releasable:
-  the `compared` and `reviewed` cells read `PENDING-PERSON` until the
-  maintainer signs them; the gate, `fetch-sources.sh` and `cbits-z-proofs`
-  accept only `<login> <date>` with the login in
-  `wp-cbits-bound-lemmas/SIGNERS` (empty) and a real date not after
-  today. The patch is read whole (text before its header is refused) and
+  reads them (any other declaration added is refused). The `compared`
+  and `reviewed` cells are signed by a maintainer listed in
+  `wp-cbits-bound-lemmas/SIGNERS`; the gate, `fetch-sources.sh` and
+  `cbits-z-proofs` accept only `<login> <date>` with the login in that
+  file and a real date not after today, and refuse `PENDING-PERSON`. The patch is read whole (text before its header is refused) and
   the gate checks that the patched `cbits.mlw` is what the hunks read and
   GNU `patch` both make of the stock file, whose sha256 is pinned
   (`cbits.mlw.stock.sha256`); control characters other than tab, LF and
@@ -835,6 +834,24 @@ under that version.
 
 ### Fixed
 
+- `wp-cbits-bound-lemmas`: the axioms `land_lnot_zero` and
+  `land_lnot_zero_bis` are *proved over `Z`* (`land_lnot_zero_Z.v`,
+  `land_lnot_zero_bis_Z.v`; a `ZFORM` entry of `coqwp-gate.sh`), no longer
+  *realised*. Why3 defines `lnot x` as `-x-1`; the `lnot` of
+  `Zbits.land_lnot_nilpotent` is `lxor (-1) x`, equal to it only by
+  `Zbits.lnot_zlnot_equiv`. So the axioms did not follow from the theorem
+  by one `apply`, which is what the *realised* form of the README's
+  Admission rule 2 states and what a person was to sign. The axioms
+  themselves are unchanged and true. Their statement is now compared by
+  Coq (`mechanical`), through the rows `land` and `lnot` of the
+  translation table: four `compared` cells are a person's signature, not
+  six.
+  `Cbits.v.realization` has a comment in place of the two lemmas, and the
+  comment of `cbits.mlw.patch` says which axioms are realised, so the
+  identity stamp of the patch set changes (a new SDK build). The README
+  says that the realised form is for axioms over the operators Why3
+  leaves abstract, and no longer calls each realised axiom a literal
+  restatement of its theorem (only `lor_ge_l` is).
 - `--driver cc`, the depth check of a large Rocq model (format 2): the
   answer files of the probe were read under one bound of 64 MiB in all,
   and the digests of a model of about 400 contracts and 400 `RELIES.tsv`

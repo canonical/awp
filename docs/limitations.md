@@ -22,16 +22,17 @@ the [README](../README.md).
   proof that depends on one of them depends on an unreviewed patch.
 - **WP carries axioms of ours whose link to WP's operators is not
   machine-checked.** The patch `wp-cbits-bound-lemmas` adds ten axioms to
-  WP's `cbits` theory. Six are realised in Coq by one `apply` of a `Zbits`
+  WP's `cbits` theory. Four are realised in Coq by one `apply` of a `Zbits`
   theorem each, a proof no tool compiles (WP's `coqwp/` does not build with
-  the switch's Coq); a person is to compare each statement. Four
-  (`land_to_uint32_mask` and the mask partition `land_lor_partition`,
-  `_u32`, `_u64`) are proved over Coq's `Z` and checked by `coqchk` in the
-  SDK tests; that coqwp's `land`, `lor` and `to_uint64` are those of `Z` is
-  a table a person is to review (its README, "Trusted base"). No person has
-  signed either yet: the cells read `PENDING-PERSON`, which the release
-  path refuses, and the WP checks of the mask partition and its comparison
-  on the corpus are not run. They are part of the trusted base of every C
+  the switch's Coq); a person compares each statement. Six
+  (`land_lnot_zero`, `land_lnot_zero_bis`, `land_to_uint32_mask` and the
+  mask partition `land_lor_partition`, `_u32`, `_u64`) are proved over
+  Coq's `Z` and checked by `coqchk` in the SDK tests; that coqwp's `land`,
+  `lor`, `lnot` and `to_uint64` are those of `Z` is
+  a table a person reviews (its README, "Trusted base"). Both are signed
+  by a maintainer listed in the patch's `SIGNERS` file; the release path
+  refuses a cell that is not. The WP checks of the mask partition and its
+  comparison on the corpus are not run. They are part of the trusted base of every C
   verdict.
 - **Evidence from earlier [campaigns](glossary.md#campaign) is referenced but not shipped.** Patch
   headers and some skill notes cite `bugs-to-report/<item>/`, `spec-to-do/`,

@@ -5,9 +5,9 @@
      is_uint64 x -> land x 18446744073709551615 = x
  
 +(** ** land/lor BOUNDS and land/lnot nilpotence (linux-api: wp-cbits-bound-lemmas patch)
-+    Sound — each realized in coqwp/Cbits.v from an existing Zbits theorem:
-+    land_le_l/r <- Zbits.uint_land_range ; lor_ge_l <- Zbits.uint_lor_inf ;
-+    land_lnot_zero <- Zbits.land_lnot_nilpotent (+ Land commut). *)
++    Sound — land_le_l/r <- Zbits.uint_land_range and lor_ge_l/r <- Zbits.uint_lor_inf,
++    realized in coqwp/Cbits.v; land_lnot_zero(_bis) proved over Z (lnot x = -x-1 is
++    Z.lnot): land_lnot_zero_Z.v, land_lnot_zero_bis_Z.v (README, Admission). *)
 +  axiom land_le_l: forall x y:int [land x y]. 0 <= x -> land x y <= x
 +  axiom land_le_r: forall x y:int [land x y]. 0 <= y -> land x y <= y
 +  axiom land_lnot_zero: forall x:int [land x (lnot x)]. (land x (lnot x)) = 0

@@ -7,7 +7,7 @@
   Alt-Ergo 2.5.4, no Z3).
 - **Upstream `master`:** not fixed, as far as reading goes. `plugins/wp/share/why3/frama_c_wp/cbits.mlw` has changed a lot since 32.1 (156 lines added) but states none of these facts: no `land x y <= x`, no `x <= lor x y`, no `land x (lnot x) = 0`, no `lsl`/multiplication lemma. Checked by reading the source of
   `f796548e` (`VERSION` 35~dev, committed 2026-12-11); `master` was not built or run.
-- **Patch carried here:** `templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/` (`cbits.mlw.patch`, `Cbits.v.realization`): seven axioms (ten since the mask partition, below). Six (`land_le_l`, `land_le_r`, `land_lnot_zero`, `land_lnot_zero_bis`, `lor_ge_l`, `lor_ge_r`) are realised in Coq from a `Zbits` theorem each; the seventh, `land_to_uint32_mask` (`is_uint32 m -> land (to_uint64 z) m = land z m`), had no machine-checked proof (it is proved over `Z` since 2026-12-27, below) and is not part of what this report would propose (corrected 2026-12-15: the draft said six). With the patch, `a & ~a == 0` is proved for an `int a` but still times out for an `unsigned a`, where WP writes `~a` as `to_uint32(lnot a)` (measured on the 32.1 SDK, 2026-12-15). The shift fact (`lsl x n = x * 2^n` for `0 <= n`) is kept apart, in `templates/c/tools/frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin/`, loaded per unit with `-wp-driver`: stated globally it made an unrelated goal time out. That directory records a regression of this local lemma, not an upstream defect, and has no report of its own.
+- **Patch carried here:** `templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/` (`cbits.mlw.patch`, `Cbits.v.realization`): seven axioms (ten since the mask partition, below). Six (`land_le_l`, `land_le_r`, `land_lnot_zero`, `land_lnot_zero_bis`, `lor_ge_l`, `lor_ge_r`) were realised in Coq from a `Zbits` theorem each (since 2026-12-29 four are: `land_lnot_zero` and `land_lnot_zero_bis` are proved over `Z`, in `land_lnot_zero_Z.v` and `land_lnot_zero_bis_Z.v`, because Why3's `lnot x` is `-x-1` and that of `Zbits.land_lnot_nilpotent` is `lxor (-1) x`, equal only by `Zbits.lnot_zlnot_equiv`: one `apply` did not give the axiom); the seventh, `land_to_uint32_mask` (`is_uint32 m -> land (to_uint64 z) m = land z m`), had no machine-checked proof (it is proved over `Z` since 2026-12-27, below) and is not part of what this report would propose (corrected 2026-12-15: the draft said six). With the patch, `a & ~a == 0` is proved for an `int a` but still times out for an `unsigned a`, where WP writes `~a` as `to_uint32(lnot a)` (measured on the 32.1 SDK, 2026-12-15). The shift fact (`lsl x n = x * 2^n` for `0 <= n`) is kept apart, in `templates/c/tools/frama-c-patches/lsl-mul-pow2-regression/mitigation-1-optin/`, loaded per unit with `-wp-driver`: stated globally it made an unrelated goal time out. That directory records a regression of this local lemma, not an upstream defect, and has no report of its own.
 - **The mask partition (added 2026-12-27, `design/wp-cbits-mask-partition.md`):** three more
   axioms, `land_lor_partition` (`a + b = -1 -> lor (land a x) (land b x) = x`) and
   `land_lor_partition_u32`, `_u64` (`0 <= a`, `0 <= b`, `a + b = 2^n - 1`, `is_uint<n> x`), the
@@ -19,8 +19,8 @@
   checked by `coqchk`); what this would propose upstream is the axioms with a realisation in
   `Cbits.v`, which those proofs do not provide (the link from coqwp's operators to `Z` is not
   machine-checked here). The reproducer is `sdks/frama-c-sdk/tests/cases/patches/partition.c`;
-  it was not run, on stock 34.0 or on the patched SDK, and no person has signed the statement
-  and translation rows yet (`PENDING-PERSON`).
+  it was not run, on stock 34.0 or on the patched SDK. The statement and translation rows are
+  signed by a maintainer listed in the patch's `SIGNERS` file.
 
 ## Reproducer
 
