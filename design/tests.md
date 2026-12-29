@@ -13,6 +13,7 @@ tests/
 ├── test_examples.py         level 1: examples/mini-c/ matches tests/e2e/ (§2, "e2e")
 ├── test_templates.py        level 1: template checks T1–T22 (§3.2)
 ├── test_preflight.py        level 1: bin/preflight.sh with stubs of lxc, workshop and sdk (auto-wp.md §4.1.1)
+├── test_download_sdk.py     level 1: bin/download-sdk-from-github.sh with stubs of curl, df and gh (--help, --grep)
 ├── test_harness.py          level 1: the prompt pattern and state-file parser of lib/harness.sh
 ├── test_docs.py             level 1: links of README.md and docs/, the glossary, the release notes
 ├── requirements.txt         the one test-only dependency (PyYAML)

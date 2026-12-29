@@ -104,6 +104,10 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
   with stubs of `lxc`, `workshop` and `sdk` that replay `fixtures/preflight/`
   (`auto-wp.md` §4.1.1). `make test-preflight` runs it against the host's
   real tools (`c/preflight-test.sh`, level 2, no container).
+- `test_download_sdk.py` — level 1: `bin/download-sdk-from-github.sh`
+  offline, with stubs of `curl` (canned artifact list and zips), `df` and
+  `gh`: `--help`, `--grep` (match, no match, option order, never `logs-*`),
+  the disk check, the token header and the usage errors.
 - `c/provers-test.sh` — level 2 (`make test-provers`): a project generated
   with `--provers no-alt-ergo`, in its workshop, with the SDK's Frama-C.
   `c/provers-measure.sh` is not a test: it is the script that measured the
