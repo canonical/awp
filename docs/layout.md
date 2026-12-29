@@ -13,7 +13,7 @@ Back to the [README](../README.md).
 | `design/` | The specifications |
 | `docs/` | The user documentation linked from the README, with a [glossary](glossary.md) |
 | `bin/` | Maintainer scripts: download the SDKs a CI run built, create the macOS Multipass VM (`create-multipass-instance.sh`), and prepare a WSL2 distro on Windows 11 (`setup-wsl.sh`) |
-| `examples/` | Reports of earlier campaigns (`rmf`, `fips`; `cc`: a snapshot of the AppArmor campaign, its README and Lean model), and `mini-c`: a five-minute walkthrough of one hand-written contract, its proof and two mutants that do not prove |
+| `examples/` | Reports of earlier campaigns (`rmf`, `fips`; `cc`: a snapshot of the AppArmor campaign, its README and its Lean and Rocq models, and the Lean model of a campaign on OpenSSL's ML-DSA), and `mini-c`: a five-minute walkthrough of one hand-written contract, its proof and two mutants that do not prove |
 
 ## `design/`, `specs/` and `cc-specs/`
 

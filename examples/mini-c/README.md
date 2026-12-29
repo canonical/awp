@@ -102,5 +102,7 @@ mutants still proved would be vacuous.
 make e2e          # docker, podman, or bubblewrap with curl; a few minutes
 ```
 
+The pinned Frama-C image is `linux/amd64` only.
+
 The logs and reports go to `tests/out/e2e/`. `KEEP=1 make e2e` keeps the
 generated project, with the three C files under `e2e/`.

@@ -27,7 +27,7 @@ and keeps a ledger of verdicts, residues and suspected tool bugs.
 
 ## Example with gzip
 
-Things to install
+Things to install:
 ```bash
 # install lxd if not installed
 sudo snap install --channel=6/stable lxd
@@ -45,12 +45,12 @@ cd awp/
 cd gzip-1.15-analyze
 # optional: check LXD, Workshop, disk space and the Store's SDK revisions
 bin/preflight.sh
-# now launch  the Workshop:
+# now launch the Workshop:
 workshop launch
 workshop shell
 ```
-That opens a shell in `/project` in the container pointing to `awp/` on the host. Now in the
-Workshop container type:
+That opens a shell in `/project` in the container, which is
+`awp/gzip-1.15-analyze/` on the host. Now in the Workshop container type:
 ```bash
 # get the source code we want to analyse, gzip in this example
 wget https://ftp.gnu.org/gnu/gzip/gzip-1.15.zip
@@ -90,8 +90,9 @@ right there again.
              [<directory-name>]
 ```
 
-Missing choices are asked in order: language, harness, then directory, only
-when both stdin and stderr are terminals. There are no language or harness
+Missing choices are asked in order: language, harness (then, for OpenCode,
+local inference), then directory, only when both stdin and stderr are
+terminals. There are no language or harness
 defaults; Enter does not select an answer. Fully explicit commands never
 prompt. Scripts must supply all three choices, for example:
 
@@ -147,8 +148,8 @@ Workshop runs on Linux only. What is tested where:
 |---|---|
 | amd64 Linux with snapd, LXD and Workshop | The tested route: the container tests and the campaigns run there, and the SDK Store has the amd64 SDKs (channel `latest/edge`). |
 | Windows 11 | Through an Ubuntu distro in WSL2, with the amd64 SDKs above: [Windows 11 (WSL2)](#windows-11-wsl2). On 2026-12-29 a generated C project was launched there to `ready` and proved `examples/mini-c`; no campaign has been run. |
-| arm64 Linux | The four SDKs are built for arm64 in CI (`.github/workflows/sdks.yml`), and the SDK Store lists arm64 revisions on `latest/edge` for both bases (`sdk info <name> --arch arm64`, seen 2026-12-14). They have not been tested in an arm64 machine, and no generated project has been launched on one: treat arm64 as untested. [`sdks/README.md`](../sdks/README.md) ("arm64") says how they are built and what differs on arm64. |
-| macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)): designed, not yet run. `bin/create-multipass-instance.sh` creates that VM — `multipass launch` with way B's sizes (6 CPUs, 24G RAM, 150G disk), then LXD 6, Workshop and an 8 GiB swapfile through cloud-init. Copy the project into the VM; do not use `multipass mount`. |
+| arm64 Linux | The four SDKs are built for arm64 in CI (`.github/workflows/sdks.yml`), and the SDK Store lists arm64 revisions on `latest/edge` for both bases (`sdk info <name> --arch arm64`, seen 2026-12-14). The `frama-c-sdk`, `rocq` and `lean` ones have run, on the `ubuntu@26.04` base, in the workshops of the macOS route below; the arm64 `creusot` SDK and the `ubuntu@24.04` base on arm64 have not been run in a workshop, and no arm64 machine other than those Mac VMs has been tried. [`sdks/README.md`](../sdks/README.md) ("arm64") says how they are built and what differs on arm64. |
+| macOS | Through an arm64 Ubuntu VM, so with the arm64 SDKs above. The route is way B of the generated project's README ([C](../templates/c/README.md), [Rust](../templates/rust/README.md)). Since 2026-12-26, test campaigns of the `cc` driver (C, Claude Code; dqlite with a Rocq model, OpenSSL's ML-DSA with a Lean model) have run for days on an Apple Silicon Mac, each in a VM made by `bin/create-multipass-instance.sh` with its default sizes, with LXD 6.10.3 and Workshop 0.9.11; the project was generated in the VM. The `rmf` and `fips` drivers, the other harnesses and Rust have not been run there. `bin/create-multipass-instance.sh` creates that VM — `multipass launch` with way B's sizes (6 CPUs, 24G RAM, 150G disk), then LXD 6, Workshop and an 8 GiB swapfile through cloud-init. Copy the project into the VM; do not use `multipass mount`. |
 | Stock GitHub runners | The level-1 tests run on `ubuntu-24.04` and `ubuntu-26.04` (Python 3.10 and 3.12 on each); `ubuntu-26.04`, the release of the default Workshop base, runs the linters and the end-to-end job (`.github/workflows/e2e.yml`: a generated project proves a small C file with the stock Frama-C image, without LXD). The SDK workflow builds the SDKs there with LXD, on `ubuntu-24.04` and `ubuntu-24.04-arm`. |
 
 A generated project can also run in a plain LXD container, without
@@ -289,6 +290,15 @@ sudo fallocate -l 8G /swap.img && sudo chmod 600 /swap.img \
   && sudo mkswap /swap.img && sudo swapon /swap.img \
   && echo '/swap.img none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
+
+Observed on 2026-12-29 with snap Multipass 1.17.2 on a Linux amd64 host:
+
+- `multipass exec` cut its standard input at about 2 MiB. Copy files with
+  `multipass transfer`, not through the standard input of `multipass exec`.
+- The workshop's LXD storage pool in the VM was a ZFS loop file of about 20%
+  of the VM's free disk, and 5 GiB at least. A 35G VM got 5 GiB, too small
+  for the `frama-c-sdk` and `rocq` SDKs; a VM of 120G or more (the script's
+  default is 150G) avoids it.
 
 ## The generated directory
 

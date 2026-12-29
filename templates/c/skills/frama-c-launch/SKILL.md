@@ -146,7 +146,7 @@ is the right call — skip the squeeze.** Reach for the full loop deliberately.
        grep -q land_lor_partition_u64 "$(frama-c -print-share-path)/wp/why3/frama_c_wp/cbits.mlw"  # not an older patch
        frama-c -no-autoload-plugins -load-module "$FRAMA_C_SDK_MACSL" -macsl-list-contexts  # Plane H
        ```
-       All four pass → toolchain confirmed, skip the rest of this item. `$FRAMA_C_SDK_SRC` is the
+       All five pass → toolchain confirmed, skip the rest of this item. `$FRAMA_C_SDK_SRC` is the
        patched source tree (`bin/fetch-sources.sh` links `framac-src` to it) for the skills that read
        Frama-C's source. The build recipe below is for a plain container without the SDK.
      - **MANDATORY — a GIT/SOURCE Frama-C checkout MUST exist and EVERY patch in `frama-c-patches/`

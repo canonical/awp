@@ -24,8 +24,8 @@ still change.
 - `--driver rmf` (NIST RMF risk study, the default) is the main path.
 - `--driver fips` (FIPS 140-3) and `--driver cc` (Common Criteria) are
   **experimental**. `auto-wp.py` says so when it generates such a project.
-- `--driver cc` a simulated CC:2022 EAL7 evaluation. No certification body
-  takes part, and no certificate is granted or implied.
+- `--driver cc` ends in a simulated CC:2022 EAL7 evaluation ("EAL7-ready").
+  No certification body takes part, and no certificate is granted or implied.
 
 Read [Known limitations](docs/limitations.md) before you rely on a result:
 the FIPS level budgets are placeholders, Frama-C runs with unreviewed
@@ -70,7 +70,8 @@ the PC from sleeping and WSL from shutting down when idle:
 
 ### Mac OS X
 
-Install Multipass, with LXD 6 and Workshop through cloud-init:
+Install Multipass, then create an arm64 Ubuntu VM in which cloud-init installs
+LXD 6 and Workshop:
 
 ```bash
 brew install --cask multipass
@@ -87,8 +88,10 @@ cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
 cd gzip-1.15-analyze && workshop launch && workshop shell
 ```
 
-Continue in the workshop as on [Linux](#linux). This route is designed, not
-yet run to the end: see [Platforms](docs/usage.md#platforms).
+Continue in the workshop as on [Linux](#linux). On an Apple Silicon Mac this
+route has run `cc` campaigns of several days since 2026-12-26; the `rmf`
+driver and OpenCode have not been run there: see
+[Platforms](docs/usage.md#platforms).
 
 ### Linux
 

@@ -1,7 +1,7 @@
 # wp-cbits-bound-lemmas — expose WP's bitwise bound/nilpotence lemmas to SMT
 
 **Frama-C:** 34.0 Selenium (opam switch `framac-coq8`), ported 2026-12-15 from 32.1 Germanium: the
-seven axioms are unchanged; `cbits.mlw.patch` is regenerated against 34.0's
+seven axioms it then had are unchanged (the three mask-partition axioms were added later); `cbits.mlw.patch` is regenerated against 34.0's
 `plugins/wp/share/why3/frama_c_wp/cbits.mlw`, where they now follow the mask identities 34.0 adds
 (`land_mask`, `land_uint8_mask` … `land_uint64_maskbis`); `Cbits.v.realization` is unchanged (34.0's
 `coqwp/` is file for file that of 32.1). Verified on 34.0 (2026-12-15, Alt-Ergo 2.6.4 and Z3 5.1.0,
@@ -28,8 +28,8 @@ existing `Zbits` theorem, the two nilpotence axioms are proved over `Z` (see *Ad
 
 ## Files
 - `cbits.mlw.patch` — **ten axioms**: the 4 bound axioms (`land_le_l/r`, `lor_ge_l/r`),
-  *realised* in `Cbits.v.realization`; the 2 nilpotence axioms `land_lnot_zero(_bis)`,
-  `land_to_uint32_mask` and the three mask-partition axioms `land_lor_partition`,
+  *realised* in `Cbits.v.realization`; the 2 nilpotence axioms `land_lnot_zero(_bis)`, the
+  mask axiom `land_to_uint32_mask` and the three mask-partition axioms `land_lor_partition`,
   `land_lor_partition_u32`, `land_lor_partition_u64` (design/wp-cbits-mask-partition.md),
   *proved over `Z`* (see *Admission*).
 - `land_lnot_zero_Z.v`, `land_lnot_zero_bis_Z.v`, `land_to_uint32_mask_Z.v`,

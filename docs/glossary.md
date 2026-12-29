@@ -31,13 +31,14 @@ per cycle (`templates/c/skills/time-loop/SKILL.md`,
 
 The study a campaign starts from, chosen with `--driver`: `rmf` (a NIST
 RMF risk study, the default), `fips` (FIPS 140-3 requirements) or `cc` (a
-cleanroom Lean model and a simulated CC:2022 EAL7 evaluation). The last
+cleanroom model in Lean or Rocq and a simulated CC:2022 EAL7 evaluation). The last
 two are experimental ([usage.md](usage.md), "Drivers").
 
 ## Harness
 
 The agent program that runs the campaign in the container: Claude Code,
-OpenCode or GitHub Copilot CLI, chosen with `--harness`
+OpenCode, GitHub Copilot CLI or Google Antigravity CLI (`agy`), chosen with
+`--harness`; `none` leaves its installation to you
 ([`design/choose-harness.md`](../design/choose-harness.md)).
 
 ## SDK
@@ -130,8 +131,8 @@ point 3; [limitations.md](limitations.md)).
 
 ## Cleanroom and barrier log
 
-In the `cc` driver, the sessions that write the intent and the Lean model
-are started without the code, in a sandbox. Their tool calls are logged,
+In the `cc` driver, the sessions that write the intent and the model (Lean
+or Rocq) are started without the code, in a sandbox. Their tool calls are logged,
 and each session is judged `HELD` (no forbidden access was found),
 `UNVERIFIED` (the log cannot tell) or `NOT-HELD` (a breach was found)
 ([usage.md](usage.md), "cc"; `templates/common/skills/cleanroom-sl/references/barrier.md`).

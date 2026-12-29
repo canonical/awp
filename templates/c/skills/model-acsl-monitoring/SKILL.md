@@ -213,7 +213,7 @@ campaign: the evaluation follows, and stage 3 may send work back.
 ## Reference files
 
 - `references/overlay-ledgers.md` — the formats of `catalogue.tsv`, `tcb.tsv` and `verdicts.tsv`
-  (columns, status words, *What must have a row*), the rules C-V0 to C-V11 of
+  (columns, status words, *What must have a row*), the rules C-V0 to C-V19 of
   `bin/cc-lint.sh --overlay` (*Callees*: what a row waits for), DONE, what `bin/cc-baseline-verify.sh` takes for a patch, and what
   the two per-TOE scripts must do. Consult it when writing or updating a ledger row, reading a
   `FAIL` line of the overlay lint, or adapting the scripts in the Phase-0 audit.

@@ -441,7 +441,7 @@ targets call `sdks/build-sdk.sh`, which runs `sdkcraft try` and then
    workshop has run them. They were not uploaded then; on 2026-12-14 the
    Store lists arm64 revisions on `latest/edge` for the four SDKs and both
    bases (`sdk info <name> --arch arm64`), still not tested in a workshop
-   (`auto-wp.md` §4.5 and §7 items 2 and 3).
+   (`auto-wp.md` §4.5 and §7 items 2 and 3). (*Note, 2026-12-29:* since 2026-12-26 the arm64 `frama-c-sdk` rev 27, `rocq` rev 20 and `lean` rev 18, base `ubuntu@26.04`, have run `cc` campaigns in workshops of generated projects in Multipass VMs on an arm64 Mac, `auto-wp.md` §3.4 item 2.)
 7. **Creusot.** *Resolved:* the fourth SDK, `creusot`, is specified in
    `workshop-autowp-rust-base-spec.md`, built, tested and on the Store.
 8. **Default SDKs.** *Resolved 2026-11-05* (`auto-wp.md` §3.7.1): both
@@ -552,7 +552,7 @@ and `lean` were still uploading and unconfirmed when this was written. On
 2026-11-06 the four SDKs each had a revision for both bases on
 `latest/edge`, and a generated `--c` project reached `ready` with every
 SDK from the Store (`gzip-test.md` §7.3). The arm64 builds were not
-uploaded then; they are on `latest/edge` since, untested (open point 6).
+uploaded then; they are on `latest/edge` since, untested (open point 6). (*Note, 2026-12-29:* since 2026-12-26 the arm64 `frama-c-sdk` rev 27, `rocq` rev 20 and `lean` rev 18, base `ubuntu@26.04`, have run `cc` campaigns in workshops of generated projects in Multipass VMs on an arm64 Mac, `auto-wp.md` §3.4 item 2.)
 
 **Later changes (checked against the code on 2026-12-12).**
 

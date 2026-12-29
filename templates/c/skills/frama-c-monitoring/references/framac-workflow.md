@@ -290,7 +290,7 @@ target it runs the whole queue.
 
 - **Isolated contexts:** each `framac-sl` and each monitor check is its own agent — the JS
   coordinator holds only small structured results.
-- **Monitor runs three gates unattended:** (1) **faithfulness** — `bin/framac-monitor-check.sh`
+- **Monitor runs four gates unattended:** (1) **faithfulness** — `bin/framac-monitor-check.sh`
   (stripping the ACSL must reproduce the original C) rejects/reverts fabrications; (2) **Gate B**
   — grep for smuggled escape hatches (`admit`/`Admitted`/`\trusted`/`assert \false`), with a
   carve-out for *definitional* `axiomatic`/`axiom` (the standard way to define a recursive logic
@@ -301,7 +301,7 @@ target it runs the whole queue.
   comparison), which catches a spec that has teeth but omits the *intended* property (a sort proving
   sortedness but not permutation; a search proving only a result-bound). A unit is only PROVED if
   faithful && gateB CLEAN && gateC TEETH && gateCp ∈ {COMPLETE, NOGOLD}; gateCp INCOMPLETE → PARTIAL.
-- **Gate-defined done & per-batch commits:** verdicts come from `frama-c -wp` + the three gates,
+- **Gate-defined done & per-batch commits:** verdicts come from `frama-c -wp` + the four gates,
   and every batch is committed.
 - **Bugs surface as undischarged RTE goals:** the `bug` field carries a localized,
   unprovable runtime-error goal; the committer turns it into a `framac-issues/` report —

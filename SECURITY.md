@@ -111,5 +111,6 @@ pipe installers to probe a harness.
   above).
 - **Frama-C runs with local patches** that have not been reviewed upstream;
   see [docs/limitations.md](docs/limitations.md).
-- **The `cc` sandbox was verified on a development host and in one
-  workshop**, not in an LXD container.
+- **The `cc` sandbox was verified on a development host and in
+  workshops** (Workshop 0.9.0, and 0.9.11 in an arm64 Multipass VM on a Mac), not in an LXD
+  container ([docs/limitations.md](docs/limitations.md)).
