@@ -24,9 +24,8 @@ still change.
 - `--driver rmf` (NIST RMF risk study, the default) is the main path.
 - `--driver fips` (FIPS 140-3) and `--driver cc` (Common Criteria) are
   **experimental**. `auto-wp.py` says so when it generates such a project.
-- "EAL7-ready" in the `cc` driver names a simulated CC:2022 EAL7
-  evaluation. No certification body takes part, and no certificate is
-  granted or implied.
+- `--driver cc` a simulated CC:2022 EAL7 evaluation. No certification body
+  takes part, and no certificate is granted or implied.
 
 Read [Known limitations](docs/limitations.md) before you rely on a result:
 the FIPS level budgets are placeholders, Frama-C runs with unreviewed
@@ -36,8 +35,8 @@ patches, and the `cc` sandbox does not confine the network.
 
 ### Windows 11
 
-Workshop runs in WSL2, in an Ubuntu distro of its own. In PowerShell (as
-administrator, with a restart, if WSL is not installed yet):
+On Windows in PowerShell (as administrator, with a restart, if WSL is not
+installed yet):
 
 ```powershell
 wsl --install Ubuntu-26.04 --name autowp   # choose a Linux user name and password
@@ -71,8 +70,7 @@ the PC from sleeping and WSL from shutting down when idle:
 
 ### Mac OS X
 
-Workshop runs in an arm64 Ubuntu VM, which `bin/create-multipass-instance.sh`
-creates (Multipass, with LXD 6 and Workshop through cloud-init):
+Install Multipass, with LXD 6 and Workshop through cloud-init:
 
 ```bash
 brew install --cask multipass
