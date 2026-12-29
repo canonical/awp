@@ -566,6 +566,88 @@ exit 0
                            "mkswap /swap.img", "swapon /swap.img", "/etc/fstab"):
                 self.assertIn(needle, cloud, needle)
 
+    def run_setup_wsl(self, d, *args, conf=None, version="Linux version 6.18 microsoft-standard-WSL2",
+                      systemd=True, pools=""):
+        """Run bin/setup-wsl.sh with stubs; returns the result, the log of the
+        commands it ran through sudo, and the wsl.conf it left."""
+        d = Path(d)
+        bindir, log, wsl_conf = d / "bin", d / "log", d / "wsl.conf"
+        bindir.mkdir()
+        log.write_text("")
+        (d / "version").write_text(version + "\n")
+        (d / "meminfo").write_text("MemTotal:        7759462 kB\n")
+        if systemd:
+            (d / "systemd").mkdir()
+        if conf is not None:
+            wsl_conf.write_text(conf)
+        stubs = {
+            # The file commands act on the test's directory; the rest is logged.
+            "sudo": f"""printf '%s\\n' "$*" >> '{log}'
+case "$1" in
+  cp|tee) exec "$@" ;;
+  lxc) printf '%s' '{pools}' ;;
+  snap) [ "$2" != refresh ] ;;
+esac
+""",
+            "id": """case "$1" in -u) echo 1000 ;; -un) echo tester ;; esac\n""",
+            "git": "exit 1\n",
+        }
+        for name, body in stubs.items():
+            (bindir / name).write_text("#!/bin/sh\n" + body)
+            (bindir / name).chmod(0o755)
+        env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(d), "LANG": "C.UTF-8",
+               "WSL_DISTRO_NAME": "mydistro", "PROC_VERSION": str(d / "version"),
+               "SYSTEMD_DIR": str(d / "systemd"), "MEMINFO": str(d / "meminfo"),
+               "WSL_CONF": str(wsl_conf)}
+        r = subprocess.run(["bash", str(REPO / "bin/setup-wsl.sh"), *args],
+                           capture_output=True, text=True, env=env, timeout=60)
+        return r, log.read_text().splitlines(), wsl_conf.read_text() if wsl_conf.exists() else None
+
+    def test_setup_wsl_install(self):
+        """auto-wp.md 3.4 item 2A, Windows 11: the same installs as the macOS
+        VM, and /etc/wsl.conf without access to Windows, its other lines kept."""
+        conf = "[boot]\nsystemd=true\n\n[user]\ndefault=tester\n\n[interop]\n# mine\nEnabled = true\n"
+        with tempfile.TemporaryDirectory() as d:
+            r, log, after = self.run_setup_wsl(d, conf=conf)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for cmd in ("snap install lxd --channel=6/stable", "lxd init --auto",
+                        "usermod -aG lxd tester", "snap install --classic workshop",
+                        "env DEBIAN_FRONTEND=noninteractive apt-get install -y poppler-utils"):
+                self.assertIn(cmd, log)
+            self.assertEqual(after, "[boot]\nsystemd=true\n\n[user]\ndefault=tester\n\n"
+                                    "[interop]\n# mine\nenabled=false\nappendWindowsPath=false\n"
+                                    "[automount]\nenabled=false\n")
+            self.assertEqual((Path(d) / "wsl.conf.autowp-orig").read_text(), conf)
+            for needle in ("wsl --terminate mydistro", "WSL has 7 GB", "user.email", "docs/usage.md"):
+                self.assertIn(needle, r.stdout)
+
+    def test_setup_wsl_again_and_options(self):
+        with tempfile.TemporaryDirectory() as d:
+            done = "[automount]\nenabled=false\n[interop]\nenabled=false\nappendWindowsPath=false\n"
+            r, log, after = self.run_setup_wsl(d, conf=done, pools="default,dir")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(after, done)
+            self.assertNotIn("lxd init --auto", log)
+        with tempfile.TemporaryDirectory() as d:
+            r, _, after = self.run_setup_wsl(d)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(after, done)
+        with tempfile.TemporaryDirectory() as d:
+            r, _, after = self.run_setup_wsl(d, "--keep-windows-access", conf="[boot]\nsystemd=true\n")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(after, "[boot]\nsystemd=true\n")
+
+    def test_setup_wsl_refusals(self):
+        """Outside WSL, without systemd or with a bad option: nothing is run."""
+        for args, kw, message in (((), {"version": "Linux version 6.8 (Ubuntu)"}, "not a WSL distro"),
+                                  ((), {"systemd": False}, "systemd is not running"),
+                                  (("--nope",), {}, "unknown argument: --nope")):
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as d:
+                r, log, after = self.run_setup_wsl(d, *args, **kw)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(message, r.stderr)
+                self.assertEqual((log, after), ([], None))
+
     # T8 (auto-wp.md 3.7, 4.5): the workshop/ layer files.
     WORKSHOP_SDKS = {
         "c": ["frama-c-sdk", "rocq", "lean", "project-autowp-packages"],

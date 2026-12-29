@@ -70,6 +70,13 @@ class TestDocs(unittest.TestCase):
         self.assertNotRegex(text, r"git clone git@")
         self.assertIn("docs/glossary.md", text)
 
+    def test_readme_quick_start_platforms(self):
+        """auto-wp.md 3.4: one quick start per platform, in this order."""
+        text = (REPO / "README.md").read_text()
+        quick = text.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(re.findall(r"(?m)^### (.*)$", quick), ["Windows 11", "Mac OS X", "Linux"])
+        self.assertIn("bin/setup-wsl.sh", quick)
+
     def test_release_notes_match_changelog(self):
         changelog = (REPO / "CHANGELOG.md").read_text()
         notes = sorted((REPO / "design/release-notes").glob("v*.md"))

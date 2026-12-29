@@ -685,6 +685,34 @@ not depend on the selection.
       be run again, while `~/.cargo`, `~/.rustup` and `~/.elan` survive,
       being mount plugs of the SDKs; so no refresh while a run is going.
 
+   *Windows 11.* Way A also runs in an Ubuntu distro of WSL2, so Windows has
+   no way of its own: the README adds, before item 1 of 2A, how to install the
+   distro (`wsl --install Ubuntu-26.04 --name autowp`) and prepare it with
+   `bin/setup-wsl.sh` of the auto-wp repository, then follows 2A in it. The
+   script runs in the distro, as the user. It:
+
+   - refuses to run outside WSL, as root, without systemd, or from a clone on
+     a Windows drive;
+   - runs the package update and the LXD, Workshop and poppler-utils installs
+     of 2B item 1, and can be run again;
+   - sets `[automount] enabled=false`, `[interop] enabled=false` and
+     `appendWindowsPath=false` in `/etc/wsl.conf`, keeping its other lines and
+     a copy of the first version (`/etc/wsl.conf.autowp-orig`), unless
+     `--keep-windows-access` is given: a distro otherwise reads and writes the
+     Windows drives and starts Windows programs, against the purpose of item 2;
+   - changes nothing on Windows. A campaign needs the PC not to sleep
+     (`powercfg`) and WSL not to stop an idle distro
+     (`[general] instanceIdleTimeout=-1` in `.wslconfig`), but these settings
+     cover the whole PC or every distro, and the second needs a
+     `wsl --shutdown`: `docs/usage.md` gives them and the user applies them.
+
+   Observed on 2026-12-29 (Windows 11 Home, WSL 3.0.5, Ubuntu 26.04.1, LXD
+   6.10.3, Workshop 0.9.11, amd64), with the installs typed by hand: a
+   generated `--c` project passed `bin/preflight.sh`, reached `ready` with
+   every SDK from the Store, and `bin/framac-smoke.sh` gave 17/17 on
+   `examples/mini-c/sum.c` and rejected its two mutants. What is left to
+   verify is in section 7, item 9.
+
    **2B. Multipass (macOS).** Workshop runs only on Linux. On a Mac the
    README uses Multipass to create an arm64 Ubuntu VM, installs Workshop in
    it, and follows 2A inside it with the arm64 SDKs. Everything in this
@@ -896,7 +924,8 @@ not depend on the selection.
        (`sudo snap install --channel=6/stable lxd`, or a `snap refresh` to
        that channel, then `sudo snap install --classic workshop`), and
        nothing else: the SDKs come from the SDK Store (§3.7.3). Only
-       Linux: Workshop does not run on macOS or Windows. amd64 is the
+       Linux: Workshop does not run on macOS, and runs on Windows 11 only
+       in a WSL2 distro (2A). amd64 is the
        tested architecture; the arm64 SDKs are on the Store, on
        `latest/edge`, published but not tested in a workshop, and the
        README says "arm64 is untested".
@@ -2496,8 +2525,9 @@ subprocess.
     occurrence of `/time-loop grub 72` in a code block (the explanation is
     shared, §3.4 item 2D), the three quick starts in order (`workshop
     launch` before `multipass launch` before `bin/launch_lxc.sh`), the
-    strings `/project`, `workshop shell`, `workshop remove`, `caffeinate`
-    and `multipass transfer`, and contains no `{{`,
+    strings `/project`, `workshop shell`, `workshop remove`, `caffeinate`,
+    `multipass transfer`, `wsl --install` and `bin/setup-wsl.sh`, and
+    contains no `{{`,
     no `~/git/` and no `UFC` (the README does
     name the auto-wp repository's `sdks/` directory, in the arm64
     fallback of 2B, by the repository's URL and relative paths inside a
@@ -2516,7 +2546,8 @@ subprocess.
     `no-ceiling.md`) and no `specs/`, and a `.gitignore` listing `/.workshop.lock`; an
     existing `foo/.gitignore` is kept and reported with `kept`.
 14. `--rust foobar` writes a README that contains `creusot-launch`,
-    `workshop launch`, `multipass launch` and `cargo creusot`, no
+    `workshop launch`, `multipass launch`, `cargo creusot`,
+    `wsl --install` and `bin/setup-wsl.sh`, no
     `bin/fetch-sources.sh`, and
     contains the string `/time-loop mycrate 72` **if and only if**
     `templates/rust/commands/time-loop.md` exists.
@@ -2705,3 +2736,10 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
    host on 2026-10-31 could not launch anything on LXD 6.10 (C base spec
    §11). The README's prerequisite names LXD 6.8 or later and no Workshop
    version (`sudo snap install --classic workshop`).
+9. **Windows 11 (WSL2).** A generated `--c` project was launched and proved a
+   small file on 2026-12-29 (3.4 item 2A). Not run yet: `bin/setup-wsl.sh`
+   on a fresh distro (its level-1 tests use stubs), a campaign, a `--rust`
+   project, the idle setting `instanceIdleTimeout=-1`, and a workshop after
+   `wsl --shutdown`. AppArmor does not appear active under the WSL kernel;
+   what LXD and the `bwrap` sandbox of the `cc` driver lose by that is to be
+   checked.

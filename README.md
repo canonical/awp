@@ -34,7 +34,67 @@ patches, and the `cc` sandbox does not confine the network.
 
 ## Quick start
 
-On a Linux host, with LXD and Workshop:
+### Windows 11
+
+Workshop runs in WSL2, in an Ubuntu distro of its own. In PowerShell (as
+administrator, with a restart, if WSL is not installed yet):
+
+```powershell
+wsl --install Ubuntu-26.04 --name autowp   # choose a Linux user name and password
+```
+
+In the Ubuntu shell it opens, install LXD and Workshop:
+
+```bash
+cd ~ && git clone https://github.com/canonical/awp.git
+awp/bin/setup-wsl.sh   # also turns off the distro's access to your Windows files
+exit
+```
+
+Back in PowerShell, restart the distro and enter it:
+
+```powershell
+wsl --terminate autowp
+wsl -d autowp --cd ~
+```
+
+Then generate the project and launch its workshop:
+
+```bash
+cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
+cd gzip-1.15-analyze && workshop launch && workshop shell
+```
+
+Continue in the workshop as on [Linux](#linux). Before a long campaign, stop
+the PC from sleeping and WSL from shutting down when idle:
+[Windows 11 (WSL2)](docs/usage.md#windows-11-wsl2).
+
+### Mac OS X
+
+Workshop runs in an arm64 Ubuntu VM, which `bin/create-multipass-instance.sh`
+creates (Multipass, with LXD 6 and Workshop through cloud-init):
+
+```bash
+brew install --cask multipass
+git clone https://github.com/canonical/awp.git && cd awp
+bin/create-multipass-instance.sh autowp
+multipass shell autowp
+```
+
+The script prints how to wait for the end of the installation. Then, in the
+VM, generate the project and launch its workshop:
+
+```bash
+cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
+cd gzip-1.15-analyze && workshop launch && workshop shell
+```
+
+Continue in the workshop as on [Linux](#linux). This route is designed, not
+yet run to the end: see [Platforms](docs/usage.md#platforms).
+
+### Linux
+
+With LXD and Workshop:
 
 ```bash
 sudo snap install --channel=6/stable lxd
@@ -54,11 +114,6 @@ opencode --dangerously-skip-permissions   # log in with /connect and choose a mo
 
 Then run a 96-hour campaign with `/time-loop gzip-1.15 96`. A campaign
 uses a model for as long as it runs: start with a few hours.
-
-On macOS, Workshop runs only inside an arm64 Ubuntu VM:
-`bin/create-multipass-instance.sh` creates it (Multipass, with LXD 6 and
-Workshop through cloud-init), then copy the project in — way B of the
-generated project's README. See [Platforms](docs/usage.md#platforms).
 
 ## Documentation
 

@@ -12,6 +12,13 @@ under that version.
 
 ### Added
 
+- Windows 11, through WSL2 (`design/auto-wp.md` 3.4 item 2A).
+  `bin/setup-wsl.sh` prepares an Ubuntu distro for way A: LXD 6, Workshop,
+  poppler-utils, and no access to the Windows drives and programs
+  (`--keep-windows-access` keeps it). `docs/usage.md` says how to keep the PC
+  and WSL running during a campaign. The quick start of the README has one
+  section each for Windows 11, Mac OS X and Linux. A generated C project was
+  launched on WSL2 and proved a small file; no campaign has been run there.
 - `bin/download-sdk-from-github.sh --grep PATTERN` downloads only the
   artifacts of the run whose name matches PATTERN, a regular expression
   (`--grep frama-c`, `--grep=PATTERN`, before or after RUN_ID; `logs-*` stay

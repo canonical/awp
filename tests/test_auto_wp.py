@@ -535,7 +535,7 @@ class TestAutoWp(AutoWpTestCase):
         self.assertLess(text.index("workshop launch"), text.index("multipass launch"))
         self.assertLess(text.index("multipass launch"), text.index("bin/launch_lxc.sh"))
         for needle in ("/project", "workshop shell", "workshop remove", "caffeinate",
-                       "multipass transfer"):
+                       "multipass transfer", "wsl --install", "bin/setup-wsl.sh"):
             self.assertIn(needle, text, needle)
         # Stand-alone: no host checkout such as ~/git/use-frama-c is needed.
         self.assertNotIn("~/git/", text)
@@ -621,7 +621,8 @@ class TestAutoWp(AutoWpTestCase):
         self.assertOk(self.run_auto_wp("--rust", "--harness", "claude", "foobar"))
         text = (self.tmp / "foobar/README.md").read_text()
         self.assertIn("creusot-launch", text)
-        for needle in ("workshop launch", "multipass launch", "cargo creusot"):
+        for needle in ("workshop launch", "multipass launch", "cargo creusot",
+                       "wsl --install", "bin/setup-wsl.sh"):
             self.assertIn(needle, text, needle)
         self.assertNotIn("bin/fetch-sources.sh", text)
         self.assertNotIn("{{", text)
