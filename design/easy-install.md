@@ -1397,6 +1397,12 @@ them, and listed in the review notes.
    three facts from Multipass's releases: the Developer ID team of the
    package, whether checksums are published, and the oldest macOS the
    pinned version supports.)
+   Read on 2026-12-30: the package of Multipass 1.17.2 is signed by
+   `Developer ID Installer: Canonical Group Limited (X4QN7LTP59)` and
+   notarized (`pkgutil --check-signature`, `spctl --assess --type
+   install`); `install.sh` requires that leaf certificate exactly
+   (`MULTIPASS_SIGNER`), and the macOS smoke job checks it on every
+   release.
 4. **Q4. A non-interactive Windows run.** Keep the distro's first-run
    prompt, its shell and `sudo`'s password prompt (this design), or add
    `setup-wsl.sh --for-user NAME`, run as root through `wsl -u root`, and

@@ -92,8 +92,12 @@ then the file that runs. To check where it was built:
 
 ```bash
 gh attestation verify install.sh --repo canonical/awp \
-  --signer-workflow canonical/awp/.github/workflows/release.yml
+  --signer-workflow canonical/awp/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.12.0
 ```
+
+`--source-ref` names the tag of the release you downloaded: without it, an
+attestation of the same workflow run on any other ref would pass.
 
 What is pinned:
 
@@ -101,7 +105,7 @@ What is pinned:
 |---|---|---|
 | awp | the release's tag, commit and the sha256 of its archive, written into both scripts | the script, before it extracts anything (exit 4 and the file deleted on a mismatch) |
 | `install.sh`, as `install.ps1` runs it in the distro | its sha256, written into `install.ps1` | `install.ps1`, before `bash` is started |
-| Multipass, when Homebrew is not there | a release version and the sha256 of its package | the script, then `pkgutil --check-signature` (Canonical's Developer ID) and `spctl` (notarization) |
+| Multipass, when Homebrew is not there | a release version and the sha256 of its package | the script, then `pkgutil --check-signature` (the leaf certificate exactly `Developer ID Installer: Canonical Group Limited (X4QN7LTP59)`) and `spctl` (notarization) |
 | LXD, Workshop | the snap channels `6/stable` and `latest/stable` | snapd's own signatures |
 | the WSL distro | `Ubuntu-26.04` | WSL |
 
