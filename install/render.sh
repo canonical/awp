@@ -8,7 +8,9 @@
 #   install/render.sh check-tag TAG [--main-ref REF]
 #       Fail unless TAG is v<VERSION> or v<VERSION>-rc<N> (VERSION of
 #       auto-wp.py at TAG), the tag's commit is an ancestor of REF (default
-#       origin/main), and design/release-notes/v<VERSION>.md exists at TAG.
+#       origin/main), and design/release-notes/v<VERSION>.md exists at TAG;
+#       for a final tag (no -rc), the notes hold no "TO BE FILLED" section
+#       (the record of the level-3 run, CONTRIBUTING.md, Make a release).
 #       Prints version=, tag=, commit=, prerelease= lines (for $GITHUB_OUTPUT).
 #   install/render.sh archive TAG OUTDIR [REF]
 #       git archive of REF (default TAG), prefix awp-<version>/, through
@@ -56,7 +58,7 @@ version_at() {
 }
 
 check_tag() {
-    local tag=$1 main_ref=$2 version commit
+    local tag=$1 main_ref=$2 version commit notes
     version=$(version_at "$tag") || die "no auto-wp.py at $tag"
     [ -n "$version" ] || die "no VERSION line in auto-wp.py at $tag"
     case $tag in
@@ -74,6 +76,12 @@ check_tag() {
         || die "the commit of $tag ($commit) is not on $main_ref"
     git cat-file -e "$tag:design/release-notes/v$version.md" 2>/dev/null \
         || die "design/release-notes/v$version.md does not exist at $tag"
+    if [ "$prerelease" = false ]; then
+        notes=$(git show "$tag:design/release-notes/v$version.md")
+        case $notes in
+            *"TO BE FILLED"*) die "design/release-notes/v$version.md at $tag still has a section TO BE FILLED: a final release records its level-3 run first" ;;
+        esac
+    fi
     printf 'version=%s\ntag=%s\ncommit=%s\nprerelease=%s\n' "${tag#v}" "$tag" "$commit" "$prerelease"
 }
 

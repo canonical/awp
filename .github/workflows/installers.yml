@@ -31,9 +31,20 @@ on:
         description: "The name of an artifact of the calling run that holds the release assets"
         type: string
         required: true
+      ref:
+        description: "The ref the tests are checked out at (release.yml: the tag); empty: the run's own"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
+
+# bash with -o pipefail (`shell: bash`), not the default `bash -e {0}`; the
+# Windows job sets its own shell.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   assets:
@@ -44,6 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.artifact == ''
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # A pull request does not download the Multipass package: its digest is
       # a test value here, which only the pkg route of the macOS stubs reads.
@@ -168,6 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -194,7 +207,10 @@ jobs:
           pkg="multipass-$v+mac-Darwin.pkg"
           curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o "$pkg" "https://github.com/canonical/multipass/releases/download/v$v/$pkg"
           pkgutil --check-signature "$pkg" | tee sig.txt
-          grep -q "Developer ID Installer: Canonical" sig.txt
+          # The leaf certificate, team id included, as install.sh requires it.
+          team=$(sed -n "s/^ *MULTIPASS_TEAM_ID=//p" install/install.sh.in)
+          [ -n "$team" ] || { echo "MULTIPASS_TEAM_ID is empty in install/install.sh.in"; exit 1; }
+          grep -qx "    1. Developer ID Installer: Canonical Group Limited ($team)" sig.txt
           spctl --assess --type install -vv "$pkg"
           if [ "$RELEASE" = true ]; then
               grep -q "MULTIPASS_PKG_SHA256='$(shasum -a 256 "$pkg" | cut -d' ' -f1)'" assets/install.sh
@@ -218,6 +234,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

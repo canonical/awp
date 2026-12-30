@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+# bash, not the default `bash -e {0}`: `shell: bash` adds -o pipefail, so a
+# failing command before a pipe (check-tag | tee) fails its step.
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
@@ -105,6 +111,8 @@ jobs:
     uses: ./.github/workflows/installers.yml
     with:
       artifact: release-assets
+      # The tag's tests, also when this run was dispatched from a branch.
+      ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
   publish:
     needs: [build, smoke]
@@ -115,6 +123,14 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # Nothing is published without the outputs of check-tag.
+      - name: The outputs of the build job
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          [ -n "$VERSION" ] || { echo "the build job gave no version (check-tag)"; exit 1; }
+          [ "$PRERELEASE" = true ] || [ "$PRERELEASE" = false ] || { echo "the build job gave no prerelease flag: '$PRERELEASE'"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}

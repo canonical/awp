@@ -33,12 +33,16 @@ awp_release() {
     # Its sha256 is computed by release.yml when it renders this file (trust
     # on first use: it pins the bytes the release was tested with); the
     # package's Developer ID signature and notarization say they are
-    # Canonical's. MULTIPASS_TEAM_ID, once confirmed (design/easy-install.md
-    # Q3), is required in the signature too.
+    # Canonical's. MULTIPASS_SIGNER is the whole name of the leaf
+    # certificate, team id included, as pkgutil --check-signature prints it:
+    # the team id X4QN7LTP59 was read on 2026-12-30 from the signature of the
+    # pinned multipass-1.17.2+mac-Darwin.pkg (pkgutil, and spctl's origin=),
+    # and the macOS smoke job of installers.yml checks it on every release.
     # renovate: datasource=github-releases depName=canonical/multipass extractVersion=^v(?<version>.+)$
     MULTIPASS_VERSION=1.17.2
     MULTIPASS_PKG_SHA256='@MULTIPASS_PKG_SHA256@'
-    MULTIPASS_TEAM_ID=''
+    MULTIPASS_TEAM_ID=X4QN7LTP59
+    MULTIPASS_SIGNER="Developer ID Installer: Canonical Group Limited ($MULTIPASS_TEAM_ID)"
     MULTIPASS_PKG="multipass-$MULTIPASS_VERSION+mac-Darwin.pkg"
     MULTIPASS_URL="https://github.com/canonical/multipass/releases/download/v$MULTIPASS_VERSION/$MULTIPASS_PKG"
     # The oldest macOS this installer accepts (to confirm against the
@@ -546,13 +550,20 @@ project_step() {
     local p rc
     [ -n "$PROJECT" ] || return 0
     case $PROJECT in /*) p=$PROJECT ;; *) p=$DIR/$PROJECT ;; esac
-    if [ "$DRY_RUN" = 1 ]; then
+    # A project generated before (by a first run of the same command) is
+    # used as it is: auto-wp.py refuses a directory that holds one.
+    if [ -e "$p/.workshop/autowp.yaml" ]; then
+        skip "project $p (generated before; not generated again)"
+    elif [ "$DRY_RUN" = 1 ]; then
         printf 'would run: cd %s && ./auto-wp.py%s %s\n' "$DIR" "$(printf ' %q' "${AUTOWP_ARGS[@]}")" "$PROJECT"
+    else
+        (cd "$DIR" && run ./auto-wp.py "${AUTOWP_ARGS[@]}" "$PROJECT") || fail 1 "auto-wp.py could not generate $PROJECT"
+        change "project $p generated"
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
         printf 'would run: %s/bin/preflight.sh, then workshop launch, in %s\n' "$p" "$p"
         return 0
     fi
-    (cd "$DIR" && run ./auto-wp.py "${AUTOWP_ARGS[@]}" "$PROJECT") || fail 1 "auto-wp.py could not generate $PROJECT"
-    change "project $p generated"
     rc=0
     with_lxd "$p" bin/preflight.sh || rc=$?
     case $rc in
@@ -722,7 +733,7 @@ undo_command() {
 }
 
 uninstall() {
-    local changes=$DIR/.awp-install/changes lines=() i kind cmd f
+    local changes=$DIR/.awp-install/changes lines=() i kind cmd f inst lrc
     [ -f "$DIR/.awp-install/version" ] || fail 1 "$DIR holds no install of this installer (.awp-install/version)"
     if [ -f "$changes" ]; then
         while IFS= read -r f; do lines+=("$f"); done <"$changes"
@@ -738,11 +749,17 @@ uninstall() {
         case $kind in
             safe) # shellcheck disable=SC2086
                   run $cmd || say "warning: failed: $cmd" ;;
-            lxd) if [ -z "$(lxc list --format csv </dev/null 2>/dev/null)" ]; then
+            # LXD is purged only when it answers, as root and for every
+            # project, that it has no instance: any failure keeps it.
+            lxd) lrc=0
+                 inst=$(sudo lxc list --all-projects --format csv </dev/null 2>/dev/null) || lrc=$?
+                 if [ "$lrc" != 0 ]; then
+                     say "kept LXD: 'sudo lxc list --all-projects' failed (exit $lrc), so its instances are unknown"
+                 elif [ -n "$inst" ]; then
+                     say "kept LXD: it has instances"
+                 else
                      # shellcheck disable=SC2086
                      run $cmd || say "warning: failed: $cmd"
-                 else
-                     say "kept LXD: it has instances"
                  fi ;;
         esac
     done
@@ -833,16 +850,15 @@ install_multipass() {
             --max-time 1800 -o "$pkg" "$MULTIPASS_URL" </dev/null || fail 4 "the download of $MULTIPASS_URL failed"
         verify "$pkg" "$MULTIPASS_PKG_SHA256"
         sig=$(pkgutil --check-signature "$pkg" 2>&1 </dev/null) || { rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed: $sig"; }
-        case $sig in
-            *"Developer ID Installer: Canonical"*) ;;
-            *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed with Canonical's Developer ID: $sig" ;;
+        # The leaf certificate, line 1 of the chain, is exactly Canonical's,
+        # with its team id: a name that merely contains "Canonical" fails.
+        case $(printf '%s\n' "$sig" | sed -n 's/^[[:space:]]*1\. //p') in
+            "$MULTIPASS_SIGNER") ;;
+            *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed by $MULTIPASS_SIGNER: $sig" ;;
         esac
-        if [ -n "$MULTIPASS_TEAM_ID" ]; then
-            case $sig in *"($MULTIPASS_TEAM_ID)"*) ;; *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG: not the team $MULTIPASS_TEAM_ID" ;; esac
-        fi
         spctl --assess --type install "$pkg" </dev/null >/dev/null 2>&1 \
             || { rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not notarized (spctl --assess --type install)"; }
-        say "ok    $MULTIPASS_PKG: signed by Canonical's Developer ID, notarized"
+        say "ok    $MULTIPASS_PKG: signed by $MULTIPASS_SIGNER, notarized"
         run sudo installer -pkg "$pkg" -target / || fail 1 "sudo installer -pkg $MULTIPASS_PKG failed"
         change "multipass installed (pkg)"
     fi
@@ -970,13 +986,21 @@ awp_place \"\$@\"" "$remote" "$vmdir" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$
 
 # The project, in the VM (the Linux route's step 8).
 awp_vm_project() {
-    local dir=$1 project=$2 p rc=0
+    local dir=$1 project=$2 p rc=0 made=0
     shift 2
     case $project in /*) p=$project ;; *) p=$dir/$project ;; esac
-    (cd "$dir" && ./auto-wp.py "$@" "$project") || return 1
+    # 10: the project was there already (auto-wp.py refuses to generate it
+    # again); it is launched all the same.
+    if [ -e "$p/.workshop/autowp.yaml" ]; then
+        echo "skip  project $p (generated before; not generated again)"
+        made=10
+    else
+        (cd "$dir" && ./auto-wp.py "$@" "$project") || return 1
+    fi
     sg lxd -c "cd $(printf '%q' "$p") && bin/preflight.sh" || rc=$?
     case $rc in 0|3) ;; *) return 2 ;; esac
     sg lxd -c "cd $(printf '%q' "$p") && workshop launch" || return 3
+    return "$made"
 }
 
 vm_project_step() {
@@ -994,6 +1018,8 @@ awp_vm_project \"\$@\"" "$vmdir" "$PROJECT" "${AUTOWP_ARGS[@]}" || rc=$?
         0) change "project $PROJECT generated in the VM"
            note_done "project $PROJECT generated and launched in the VM"
            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
+        10) note_done "project $PROJECT (generated before) launched in the VM"
+            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
         1) fail 1 "auto-wp.py could not generate $PROJECT in the VM" ;;
         2) fail 1 "bin/preflight.sh of $PROJECT failed in the VM: fix what it reports, then run 'workshop launch' there" ;;
         *) fail 1 "workshop launch of $PROJECT failed in the VM" ;;
