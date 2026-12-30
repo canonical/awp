@@ -253,7 +253,14 @@ function Get-AwpResumeCommand {
     $r = $script:AwpState.Release
     $opts = $script:AwpState.OptionText
     if ($script:AwpState.StartedAsFile) {
-        return "powershell -ExecutionPolicy Bypass -File `"$($script:AwpState.StartedAsFile)`"$opts"
+        # -Command, not -File: -File binds every argument as a plain string,
+        # so -AutoWpArgs 'a','b' would arrive as one string. The command text
+        # is in double quotes for the PowerShell it is typed into: its $ and
+        # backquotes are escaped (a value never holds a double quote).
+        # (The exit is that of the new powershell.exe: its code is the run's.)
+        $inner = '& {0}{1}; {2}' -f (ConvertTo-PsLiteral $script:AwpState.StartedAsFile), $opts, 'exit $LASTEXITCODE'
+        $inner = $inner -replace '`', '``' -replace '\$', '`$'
+        return "powershell -NoProfile -ExecutionPolicy Bypass -Command `"$inner`""
     }
     if ($opts) {
         return "& ([scriptblock]::Create((irm $($r.BaseUrl)/install.ps1)))$opts"
@@ -713,6 +720,7 @@ function Invoke-AwpInstaller {
         Start-Transcript -Path $Log -Append | Out-Null
         $transcript = $true
         Write-AwpLine "awp $($release.Version) ($($release.Tag), $($release.Commit)), log $Log"
+        if ($DryRun) { Write-AwpLine "options:$opts" }
         if ($PSVersionTable.PSVersion.Major -lt 6) {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         }

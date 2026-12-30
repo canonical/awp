@@ -272,8 +272,19 @@ f="$ASSETS/${url##*/}"
 [ -f "$f" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
 cp "$f" "$out"
 """,
+    # workshop as the real one (templates/common/skills/workshop/references/
+    # workshop-usage.md): `launch` builds a workshop that is off and fails on
+    # a launched one; `info` prints its status.
     "workshop": r"""printf 'workshop %s (in %s)\n' "$*" "$PWD" >> "$CALLS"
 cat >> "$STATE/stdin"
+case $1 in
+  launch) if [ -f .workshop/launched ]; then echo "error: workshop \"autowp\" is already launched" >&2; exit 1; fi
+          mkdir -p .workshop && : > .workshop/launched ;;
+  info) [ -f "$STATE/workshop-info-fails" ] && { echo "error: cannot reach the workshop daemon" >&2; exit 1; }
+        printf 'name: autowp\nbase: ubuntu@24.04\n'
+        if [ -f .workshop/launched ]; then echo "status: $(cat .workshop/launched-status 2>/dev/null || echo Ready)"; else echo "status: Off"; fi ;;
+esac
+exit 0
 """,
     "sg": r"""printf 'sg %s\n' "$*" >> "$CALLS"
 exec sh -c "$3"
@@ -1035,8 +1046,33 @@ class TestInstallLinux(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.out)
             log = b.log()
             self.assertEqual([x for x in log if x.startswith("auto-wp.py")], [])
-            self.assertIn(f"workshop launch (in {b.dir / 'p'})", log)
+            # The workshop is launched already: read, not launched again
+            # (the stub, as Workshop, fails a second launch).
+            self.assertIn(f"workshop info (in {b.dir / 'p'})", log)
+            self.assertNotIn(f"workshop launch (in {b.dir / 'p'})", log)
+            self.assertIn(f"skip  workshop of {b.dir / 'p'} (status ready; not launched again)", r.stdout)
+            # The options given again are said not to apply.
+            self.assertIn("the auto-wp.py options given now, --c --driver rmf --harness none, are not applied", r.stdout)
             self.assertEqual(b.changes().count(f"project {b.dir / 'p'} generated"), 1)
+            # A stopped workshop: not launched, and the next step says start.
+            (b.dir / "p/.workshop/launched-status").write_text("Stopped\n")
+            r = b.run(*args)
+            self.assertEqual(r.returncode, 0, r.stdout + r.out)
+            self.assertIn(f"cd {b.dir / 'p'} && workshop start", r.stdout)
+            # A first launch that failed leaves the workshop off: launched now.
+            (b.dir / "p/.workshop/launched").unlink()
+            b.calls.write_text("")
+            r = b.run(*args)
+            self.assertEqual(r.returncode, 0, r.stdout + r.out)
+            self.assertIn(f"workshop launch (in {b.dir / 'p'})", b.log())
+            # `workshop info` failing stops the run, before any launch.
+            b.set("workshop-info-fails")
+            b.calls.write_text("")
+            r = b.run(*args)
+            self.assertEqual(r.returncode, 1, r.stdout + r.out)
+            self.assertIn("'workshop info' failed", r.out)
+            self.assertNotIn(f"workshop launch (in {b.dir / 'p'})", b.log())
+            (b.state / "workshop-info-fails").unlink()
             # A directory that holds a project auto-wp.py did not record is
             # still refused by auto-wp.py, as the real one refuses it.
             (b.dir / "other/config").mkdir(parents=True)
@@ -1159,9 +1195,18 @@ class TestInstallMac(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.out)
             log = b.log()
             self.assertEqual([x for x in log if x.startswith("auto-wp.py")], [])
-            self.assertIn(f"workshop launch (in {b.vmhome / 'awp/p'})", log)
-            self.assertIn("project p (generated before) launched in the VM", r.out)
+            self.assertNotIn(f"workshop launch (in {b.vmhome / 'awp/p'})", log)
+            self.assertIn(f"workshop info (in {b.vmhome / 'awp/p'})", log)
+            self.assertIn("not launched again", r.out)
             self.assertEqual(b.changes().count("project p generated in the VM"), 1)
+            # Its workshop off (a failed first launch): launched now.
+            (b.vmhome / "awp/p/.workshop/launched").unlink()
+            b.calls.write_text("")
+            r = b.run("--project", "p", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 0, r.out)
+            self.assertIn(f"workshop launch (in {b.vmhome / 'awp/p'})", b.log())
+            self.assertIn("project p (generated before) launched in the VM", r.out)
+            self.assertIn("are not applied", r.out)
             # Again: nothing installed, the VM not recreated, its copy already current.
             b.calls.write_text("")
             r = b.run(pipe=True)
@@ -1202,6 +1247,21 @@ class TestInstallMac(unittest.TestCase):
                 r = b.run("--yes")
                 self.assertEqual(r.returncode, 4, r.out)
                 self.assertEqual([x for x in b.log() if x.startswith("sudo installer")], [])
+
+    def test_I8_leaf_certificate(self):
+        """multipass_leaf, which install.sh and the macOS smoke job both use,
+        on the fixtures of installers.yml."""
+        script = 'eval "$(sed \'$d\' "$1")"; awp_release; [ "$(multipass_leaf)" = "$MULTIPASS_SIGNER" ]'
+        good = ("   Certificate Chain:\n    1. Developer ID Installer: Canonical Group Limited (X4QN7LTP59)\n"
+                "       Expires: 2027-02-01\n    2. Developer ID Certification Authority\n",
+                "\t1.  Developer ID Installer: Canonical Group Limited (X4QN7LTP59) \r\n")
+        bad = ("    1. Developer ID Installer: Canonical Impostor (X4QN7LTP59)\n",
+               "    1. Developer ID Installer: Canonical Group Limited (ABCDE12345)\n",
+               "    2. Developer ID Installer: Canonical Group Limited (X4QN7LTP59)\n", "")
+        for text, rc in [(t, 0) for t in good] + [(t, 1) for t in bad]:
+            with self.subTest(text=text):
+                r = run(["bash", "-c", script, "_", INSTALL_SH], input=text)
+                self.assertEqual(r.returncode, rc, r.stderr)
 
     def test_I8_existing_vm_is_updated(self):
         with tempfile.TemporaryDirectory() as d:

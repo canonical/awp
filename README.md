@@ -61,6 +61,9 @@ Invoke-WebRequest "$u/install.ps1" -OutFile install.ps1 -UseBasicParsing
 Invoke-WebRequest "$u/SHA256SUMS"  -OutFile SHA256SUMS  -UseBasicParsing
 $h = (Get-FileHash install.ps1 -Algorithm SHA256).Hash.ToLower()
 if (-not (Select-String -Path SHA256SUMS -Pattern "^$h  install\.ps1$" -Quiet)) { throw 'install.ps1 does not match SHA256SUMS' }
+gh attestation verify install.ps1 --repo canonical/awp `
+  --signer-workflow canonical/awp/.github/workflows/release.yml `
+  --source-ref "refs/tags/$v"     # optional, needs gh: where it was built
 notepad install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
 powershell -ExecutionPolicy Bypass -File .\install.ps1

@@ -328,7 +328,18 @@ Describe 'the resume command (section 7.3)' {
         New-TestState
         $script:AwpState.OptionText = " -GitName 'A Person'"
         $script:AwpState.StartedAsFile = 'C:\x\install.ps1'
-        Get-AwpResumeCommand | Should -Be "powershell -ExecutionPolicy Bypass -File `"C:\x\install.ps1`" -GitName 'A Person'"
+        Get-AwpResumeCommand | Should -Be "powershell -NoProfile -ExecutionPolicy Bypass -Command `"& 'C:\x\install.ps1' -GitName 'A Person'; exit ```$LASTEXITCODE`""
+        # An array and a $ survive the outer double quotes.
+        $script:AwpState.OptionText = " -Project 'p' -AutoWpArgs '--c','--harness','none' -GitName 'A `$x'"
+        $c = Get-AwpResumeCommand
+        $c | Should -BeLike '*-AutoWpArgs ''--c'',''--harness'',''none''*'
+        $c.Contains('-GitName ''A `$x''') | Should -BeTrue
+        # What the outer PowerShell hands to powershell.exe: the inner text.
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($c, [ref]$null, [ref]$errors)
+        $errors.Count | Should -Be 0
+        $arg = $ast.EndBlock.Statements[0].PipelineElements[0].CommandElements[-1].SafeGetValue()
+        $arg | Should -Be "& 'C:\x\install.ps1' -Project 'p' -AutoWpArgs '--c','--harness','none' -GitName 'A `$x'; exit `$LASTEXITCODE"
     }
 }
 

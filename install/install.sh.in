@@ -546,14 +546,38 @@ with_lxd() {
     fi
 }
 
+# awp_workshop_status DIR: the status of the project's workshop, lower case
+# (off, ready, stopped, error, ...), as `workshop info` prints it (a
+# read-only command; `status:` line). Fails if `workshop info` fails. Sent
+# into the macOS VM too, with awp_vm_project.
+awp_workshop_status() {
+    local out
+    out=$(sg lxd -c "cd $(printf '%q' "$1") && workshop info" </dev/null 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+    printf '%s\n' "$out" | sed -n 's/^status:[[:space:]]*//p' | head -n 1 | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]'
+}
+
+# The line printed for a project generated before, and what the options
+# given this time do not change.
+awp_existing_project_line() {
+    local p=$1
+    shift
+    if [ $# -gt 0 ]; then
+        printf 'project %s (generated before; not generated again: the auto-wp.py options given now,%s, are not applied; to apply them, move %s away and run this again)' \
+            "$p" "$(printf ' %q' "$@")" "$p"
+    else
+        printf 'project %s (generated before; not generated again)' "$p"
+    fi
+}
+
 project_step() {
-    local p rc
+    local p rc st existed=0
     [ -n "$PROJECT" ] || return 0
     case $PROJECT in /*) p=$PROJECT ;; *) p=$DIR/$PROJECT ;; esac
     # A project generated before (by a first run of the same command) is
     # used as it is: auto-wp.py refuses a directory that holds one.
     if [ -e "$p/.workshop/autowp.yaml" ]; then
-        skip "project $p (generated before; not generated again)"
+        existed=1
+        skip "$(awp_existing_project_line "$p" "${AUTOWP_ARGS[@]}")"
     elif [ "$DRY_RUN" = 1 ]; then
         printf 'would run: cd %s && ./auto-wp.py%s %s\n' "$DIR" "$(printf ' %q' "${AUTOWP_ARGS[@]}")" "$PROJECT"
     else
@@ -561,8 +585,20 @@ project_step() {
         change "project $p generated"
     fi
     if [ "$DRY_RUN" = 1 ]; then
+        [ "$existed" = 1 ] && printf 'would read: workshop info, in %s; launch only if its workshop is off\n' "$p"
         printf 'would run: %s/bin/preflight.sh, then workshop launch, in %s\n' "$p" "$p"
         return 0
+    fi
+    # `workshop launch` fails on a launched workshop: an existing project's
+    # workshop is launched only while it is off (defined, never built).
+    if [ "$existed" = 1 ]; then
+        st=$(awp_workshop_status "$p") || fail 1 "'workshop info' failed in $p (above): fix that, then run this again"
+        if [ "$st" != off ]; then
+            skip "workshop of $p (status ${st:-unknown}; not launched again)"
+            [ "$st" = stopped ] && note_next "start it: cd $p && workshop start"
+            note_next "cd $p && workshop shell"
+            return 0
+        fi
     fi
     rc=0
     with_lxd "$p" bin/preflight.sh || rc=$?
@@ -825,6 +861,13 @@ wait_for_multipassd() {
     fail 1 "Multipass is installed, but its daemon does not answer 'multipass list' after a minute"
 }
 
+# The leaf certificate's name in the output of pkgutil --check-signature
+# (stdin): line "1. NAME" of the chain, without the spaces around it or a
+# CR. The macOS smoke job of installers.yml calls this function too.
+multipass_leaf() {
+    tr -d '\r' | sed -n -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*1\.[[:space:]][[:space:]]*//p' | head -n 1
+}
+
 install_multipass() {
     local pkg sig
     if multipass_answers; then
@@ -852,7 +895,7 @@ install_multipass() {
         sig=$(pkgutil --check-signature "$pkg" 2>&1 </dev/null) || { rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed: $sig"; }
         # The leaf certificate, line 1 of the chain, is exactly Canonical's,
         # with its team id: a name that merely contains "Canonical" fails.
-        case $(printf '%s\n' "$sig" | sed -n 's/^[[:space:]]*1\. //p') in
+        case $(printf '%s\n' "$sig" | multipass_leaf) in
             "$MULTIPASS_SIGNER") ;;
             *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed by $MULTIPASS_SIGNER: $sig" ;;
         esac
@@ -986,14 +1029,21 @@ awp_place \"\$@\"" "$remote" "$vmdir" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$
 
 # The project, in the VM (the Linux route's step 8).
 awp_vm_project() {
-    local dir=$1 project=$2 p rc=0 made=0
+    local dir=$1 project=$2 p rc=0 made=0 st
     shift 2
     case $project in /*) p=$project ;; *) p=$dir/$project ;; esac
     # 10: the project was there already (auto-wp.py refuses to generate it
-    # again); it is launched all the same.
+    # again), and its workshop was off: launched. 11: its workshop was
+    # launched before: not launched again (`workshop launch` would fail).
+    # 4: `workshop info` failed.
     if [ -e "$p/.workshop/autowp.yaml" ]; then
-        echo "skip  project $p (generated before; not generated again)"
+        echo "skip  $(awp_existing_project_line "$p" "$@")"
         made=10
+        st=$(awp_workshop_status "$p") || return 4
+        if [ "$st" != off ]; then
+            echo "skip  workshop of $p (status ${st:-unknown}; not launched again)"
+            return 11
+        fi
     else
         (cd "$dir" && ./auto-wp.py "$@" "$project") || return 1
     fi
@@ -1012,7 +1062,7 @@ vm_project_step() {
             "$vmdir" "$(printf ' %q' "${AUTOWP_ARGS[@]}")" "$PROJECT"
         return 0
     fi
-    vm_bash "$(declare -f awp_vm_project)
+    vm_bash "$(declare -f awp_vm_project awp_workshop_status awp_existing_project_line)
 awp_vm_project \"\$@\"" "$vmdir" "$PROJECT" "${AUTOWP_ARGS[@]}" || rc=$?
     case $rc in
         0) change "project $PROJECT generated in the VM"
@@ -1020,6 +1070,9 @@ awp_vm_project \"\$@\"" "$vmdir" "$PROJECT" "${AUTOWP_ARGS[@]}" || rc=$?
            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
         10) note_done "project $PROJECT (generated before) launched in the VM"
             note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
+        11) note_done "project $PROJECT and its workshop already in the VM (not launched again)"
+            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell (workshop start first if it is stopped)" ;;
+        4) fail 1 "'workshop info' failed for $PROJECT in the VM (above): fix that, then run this again" ;;
         1) fail 1 "auto-wp.py could not generate $PROJECT in the VM" ;;
         2) fail 1 "bin/preflight.sh of $PROJECT failed in the VM: fix what it reports, then run 'workshop launch' there" ;;
         *) fail 1 "workshop launch of $PROJECT failed in the VM" ;;
