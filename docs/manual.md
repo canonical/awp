@@ -27,16 +27,6 @@ campaign](#the-project-and-the-campaign). What each check is worth:
 [SECURITY.md](../SECURITY.md#awps-own-installer); the installers' options
 and exit codes: [`design/easy-install.md`](../design/easy-install.md) §6.
 
-<!-- not-published: delete from here to /not-published once v0.12.0 is
-published, with the paragraph marked the same way in README.md. -->
-> **Not published yet.** `v0.12.0` is not released yet, so its URLs below
-> return 404. To try the installers now, use the pre-release: set
-> `v=v0.12.0-rc1` (`$v = 'v0.12.0-rc1'`) instead of `v0.12.0` in the
-> commands below. Its assets are at
-> `https://github.com/canonical/awp/releases/download/v0.12.0-rc1/`. The
-> *by hand* routes work today.
-<!-- /not-published -->
-
 ## Windows 11
 
 ### Windows 11: check and run the installer
