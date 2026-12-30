@@ -95,6 +95,9 @@ class TestDocs(unittest.TestCase):
                 self.assertGreater(check, 0)
                 self.assertGreater(sec.find(f"/{script}"), 0)
                 self.assertRegex(sec, r"(--dry-run|-DryRun)")
+                # The optional provenance check, pinned to the release's tag.
+                self.assertRegex(sec, r"gh attestation verify install\.(sh|ps1) --repo canonical/awp[^\n]*[\\`]\n"
+                                      r"\s*--signer-workflow [^\n]*[\\`]\n\s*--source-ref \"refs/tags/\$v\"")
                 for pipe in re.finditer(r"\|\s*(bash|sh|iex)\b", sec):
                     self.assertGreater(pipe.start(), check, "a one-liner before the careful path")
 
