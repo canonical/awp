@@ -38,6 +38,11 @@ TOOL_FAILURE = b"\xe2\x9c\x97"                      # the "✗ <tool> failed" ma
 # test, beside the state file's mtime. A whole word, so `time-loop`'s own
 # vocabulary ("cycle 14", "wake 3") counts and an unrelated "bicycle" does not.
 CYCLE = re.compile(rb"(?<![0-9A-Za-z_])(?:cycle|wake)(?![0-9A-Za-z_])", re.IGNORECASE)
+# 2026-12-30: no bytecode under bin/. A `__pycache__/time-loop-watchdog.cpython-314.pyc`
+# appeared in the project's bin/ during a campaign's first cycle and its gate hash,
+# which covers bin/ in full, failed as tampered. The worker runs with `-B` and every
+# wake inherits PYTHONDONTWRITEBYTECODE=1, so nothing this watchdog starts writes any.
+NO_BYTECODE = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def identity(pid):
@@ -374,7 +379,8 @@ def work(args):
                 started = time.time()
                 child = subprocess.Popen(["opencode", "run", args.prompt],
                                          stdout=subprocess.PIPE,
-                                         stderr=subprocess.STDOUT)
+                                         stderr=subprocess.STDOUT,
+                                         env=NO_BYTECODE)
                 pipe = child.stdout
                 eof = False
                 while child.poll() is None:
@@ -523,7 +529,7 @@ def main():
         STOPFILE.unlink(missing_ok=True)
         lock.seek(0)
         lock.truncate()
-        argv = [sys.executable, str(Path(__file__).resolve()), "run", args.state,
+        argv = [sys.executable, "-B", str(Path(__file__).resolve()), "run", args.state,
                 str(args.deadline), args.prompt, "--lock-fd", str(lock.fileno()),
                 "--interval", str(args.interval), "--idle", str(args.idle),
                 "--short-idle", str(args.short_idle),
@@ -534,7 +540,7 @@ def main():
         with LOGFILE.open("ab") as log:
             child = subprocess.Popen(
                 argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                start_new_session=True, pass_fds=(lock.fileno(),))
+                start_new_session=True, pass_fds=(lock.fileno(),), env=NO_BYTECODE)
         for _ in range(50):
             if running() == child.pid:
                 return 0

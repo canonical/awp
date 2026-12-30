@@ -110,7 +110,7 @@ other lines.
 **A re-run keeps the original deadline:** if the state file exists, the invocation reuses the
 stored start and deadline and ignores its own `N` while that deadline (the last `deadline=` line)
 has not passed. **After the deadline, a re-run typed by a person continues the campaign:**
-`/time-loop XXX N` without `--wake` or `--fresh` runs `python3 bin/time-loop-watchdog.py continue
+`/time-loop XXX N` without `--wake` or `--fresh` runs `python3 -B bin/time-loop-watchdog.py continue
 XXX-creusot/time-loop.state N --token after-<D>` (`<D>` the epoch of the passed deadline) and goes
 on from the last checkpoint; the ledger, the proofs and every artifact are kept, nothing is redone.
 **A heartbeat wake never gives a budget:** its prompt carries `--wake` (§7), and a wake past the
@@ -366,7 +366,7 @@ heartbeat is an external watchdog owned by the skill, in tests and manual sessio
 
 ```bash
 opencode service set disabled true
-python3 bin/time-loop-watchdog.py start XXX-creusot/time-loop.state DEADLINE_EPOCH \
+python3 -B bin/time-loop-watchdog.py start XXX-creusot/time-loop.state DEADLINE_EPOCH \
     "Load the time-loop skill and run its next cycle for XXX (budget N hours) from XXX-creusot/time-loop.state (a heartbeat wake: --wake)"
 ```
 
@@ -375,7 +375,7 @@ Its prompt is a wake (`--wake`, §2): it never gives a budget. The worker ends a
 
 - The private server inherits the launcher's provider key.
 - At the terminus or deadline create `.time-loop-watchdog.stop`; externally,
-  `python3 bin/time-loop-watchdog.py stop` stops the live worker's process group including an
+  `python3 -B bin/time-loop-watchdog.py stop` stops the live worker's process group including an
   active wake.
 - `status` and `stop` find the live worker **of this directory**, not only by the recorded pid:
   after repeated restarts the pidfile can hold a dead pid while the worker still runs, and a

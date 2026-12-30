@@ -37,7 +37,7 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
 - **`--fresh`** starts a new campaign with a new budget: new start and deadline in
   `time-loop.state`. Committed artifacts are kept (git history), never deleted.
 - **`--continue[=<token>]`** gives the **existing** campaign a new budget of `N` hours on its own
-  state: run `python3 bin/time-loop-watchdog.py continue XXX-creusot/time-loop.state N --token
+  state: run `python3 -B bin/time-loop-watchdog.py continue XXX-creusot/time-loop.state N --token
   <token>` first, on every harness (`first` for a bare `--continue`). It appends `continue=<now>`,
   `continue-token=<token>` and `deadline=<now + N·3600>` (the stored `start`, the log and every
   artifact are kept), then the loop runs. The deadline is the **last** `deadline=` line; a live
@@ -66,7 +66,7 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
   original deadline:** the first invocation fixes start and deadline; a later `/time-loop XXX N` on
   the same campaign (after a stop, a crash or a reboot) reuses the stored start and deadline and
   ignores its `N` while that deadline (the last `deadline=` line) has not passed. **After the
-  deadline, a re-run typed by a person continues the campaign:** it runs `python3
+  deadline, a re-run typed by a person continues the campaign:** it runs `python3 -B
   bin/time-loop-watchdog.py continue XXX-creusot/time-loop.state N --token after-<D>` (`<D>` the
   epoch of the passed deadline) and goes on from the last checkpoint; nothing is redone. A wake
   (`--wake`) past the deadline emits the report if not yet done, removes the heartbeat and stops:

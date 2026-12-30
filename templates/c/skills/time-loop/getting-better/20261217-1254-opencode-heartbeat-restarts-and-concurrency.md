@@ -49,9 +49,9 @@ Driving the `dqlite` campaign on OpenCode 2.5.1, four harness behaviours showed 
   model, not the service.
 - **Launch long-lived helper sessions detached** (`setsid nohup bin/cc-actor.sh start … >log 2>&1 &`)
   and read the log, so a restart cannot lose the call; and after any restart, re-check
-  `bin/cc-actor.sh status ACTOR PREFIX` and `python3 bin/time-loop-watchdog.py status` before
+  `bin/cc-actor.sh status ACTOR PREFIX` and `python3 -B bin/time-loop-watchdog.py status` before
   re-launching anything.
-- **Keep one driver.** While driving interactively, `python3 bin/time-loop-watchdog.py stop` (it kills
+- **Keep one driver.** While driving interactively, `python3 -B bin/time-loop-watchdog.py stop` (it kills
   the active wake's process group; detached `cc-actor` sessions survive in their own groups), do the
   work, then re-arm with `start … --idle 900`. Re-arm before yielding — a turn that ends with no live
   heartbeat is a silent death.

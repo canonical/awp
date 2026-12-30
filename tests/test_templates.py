@@ -397,6 +397,34 @@ class TestTemplates(unittest.TestCase):
             with self.subTest(rel=rel):
                 self.assertIn("minus `--continue`", (TEMPLATES / rel).read_text())
 
+    def test_T6_watchdog_runs_without_bytecode(self):
+        """2026-12-30: bin/__pycache__/time-loop-watchdog.cpython-314.pyc appeared
+        in a campaign and the gate hash over bin/ failed as tampered. Every
+        instruction that runs the watchdog runs it with `python3 -B`, and the
+        watchdog runs its worker with `-B` and its wakes with
+        PYTHONDONTWRITEBYTECODE=1."""
+        rels = ["c/commands/time-loop.md", "rust/commands/time-loop.md",
+                "c/skills/time-loop/SKILL.md", "rust/skills/time-loop/SKILL.md",
+                "c/skills/time-loop/references/harness-primitives.md"]
+        for rel in rels:
+            with self.subTest(rel=rel):
+                n = norm((TEMPLATES / rel).read_text())
+                self.assertIn("python3 -B bin/time-loop-watchdog.py", n)
+                self.assertNotRegex(n, r"python3 bin/time-loop-watchdog")
+        start = [rel for rel in rels
+                 if "python3 -B bin/time-loop-watchdog.py start" in (TEMPLATES / rel).read_text()]
+        self.assertIn("rust/skills/time-loop/SKILL.md", start)
+        self.assertIn("c/skills/time-loop/references/harness-primitives.md", start)
+        for path in TEMPLATES.rglob("*"):
+            if path.is_file() and path.suffix in (".md", ".sh", ""):
+                with self.subTest(path=str(path.relative_to(TEMPLATES))):
+                    self.assertNotRegex(norm(path.read_text(errors="replace")),
+                                        r"python3 bin/time-loop-watchdog")
+        src = (TEMPLATES / "common/tools/bin/time-loop-watchdog.py").read_text()
+        self.assertIn('argv = [sys.executable, "-B",', src)
+        self.assertIn('"PYTHONDONTWRITEBYTECODE": "1"', src)
+        self.assertEqual(src.count("env=NO_BYTECODE"), 2)
+
     def test_T6_rerun_after_the_deadline_continues(self):
         """A `/time-loop XXX N` typed by a person after the deadline continues
         the same campaign with a new budget (the `continue` of the watchdog,

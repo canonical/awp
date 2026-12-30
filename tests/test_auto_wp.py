@@ -1444,6 +1444,27 @@ class TestProversOption(AutoWpTestCase):
 
 
 class TestHarnessSelection(AutoWpTestCase):
+    def test_every_harness_session_writes_no_bytecode(self):
+        """2026-12-30 (opencode campaign sudo-rs-rmf-2): a session imported
+        bin/time-loop-watchdog.py, bin/__pycache__/*.pyc appeared and the gate
+        hash over bin/ failed as tampered. Every harness's setup-base ends by
+        setting PYTHONDONTWRITEBYTECODE=1 for logins and shells; `none`
+        starts no session and keeps the template hook."""
+        snippet = (TEMPLATES / "common/harness/no-bytecode.sh").read_text()
+        for needle in ("PYTHONDONTWRITEBYTECODE=1", "/etc/environment",
+                       "/etc/profile.d/autowp-no-bytecode.sh", "/etc/bash.bashrc"):
+            self.assertIn(needle, snippet)
+        for harness in ("claude", "opencode", "copilot", "agy", "none"):
+            with self.subTest(harness=harness):
+                self.assertOk(self.run_auto_wp("--rust", "--harness", harness, f"nb-{harness}"))
+                hook = self.tmp / f"nb-{harness}/.workshop/autowp-packages/hooks/setup-base"
+                text = hook.read_text()
+                self.assertEqual(text.endswith("\n" + snippet), harness != "none")
+                self.assertEqual(text.count("PYTHONDONTWRITEBYTECODE=1"),
+                                 0 if harness == "none" else snippet.count("PYTHONDONTWRITEBYTECODE=1"))
+                r = subprocess.run(["bash", "-n", str(hook)], capture_output=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_selected_harness_in_both_languages(self):
         for language in ("c", "rust"):
             for harness in ("claude", "opencode", "copilot", "agy", "none"):
@@ -1473,7 +1494,8 @@ class TestHarnessSelection(AutoWpTestCase):
                         self.assertNotIn("--dangerously-skip-permissions", readme)
                     else:
                         snippet = (TEMPLATES / "common/harness" / f"{harness}.sh").read_text()
-                        self.assertEqual(hook, base + "\n" + snippet)
+                        no_bytecode = (TEMPLATES / "common/harness/no-bytecode.sh").read_text()
+                        self.assertEqual(hook, base + "\n" + snippet + "\n" + no_bytecode)
                         # Pinned, verified installs (no `curl | sh`); the README's
                         # manual line takes the snippet's version.
                         version = re.search(r"(?m)^\s*[A-Z_]+_VERSION=(\S+)$", snippet).group(1)
@@ -2485,7 +2507,8 @@ class TestLocalInference(AutoWpTestCase):
         """The hook as --no-local-inference leaves it: base + opencode.sh."""
         base = (TEMPLATES / language
                 / "workshop/autowp-packages/hooks/setup-base").read_text()
-        return base + "\n" + (TEMPLATES / "common/harness/opencode.sh").read_text()
+        return (base + "\n" + (TEMPLATES / "common/harness/opencode.sh").read_text()
+                + "\n" + (TEMPLATES / "common/harness/no-bytecode.sh").read_text())
 
     def test_off_is_byte_identical_to_previous_behavior(self):
         """--no-local-inference, and the flagless default, change nothing."""
