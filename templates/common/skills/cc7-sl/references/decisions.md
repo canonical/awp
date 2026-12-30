@@ -3,6 +3,11 @@
 ## The decisions that belong to a human
 
 `PREFIX-cc7/DECISIONS.md` holds them. **The loop never writes `DECIDED`.**
+`H2` has one more writer, outside the loop: a simulated AO, through
+`bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated`, sets it
+`DECIDED` with `By` `agent-simulated`. That lifts the barrier hold and not
+cap `H2`, and the reports say it was agent-simulated. No other decision has
+that writer.
 
 | ID | Decision | Default while not decided | Bound to |
 |---|---|---|---|
@@ -153,7 +158,7 @@ question 1) it ships as a WARN.
 
 | Cap id | Active while | Components capped at INCONCLUSIVE | Residual |
 |---|---|---|---|
-| `H2` | row `H2` is not `DECIDED`, or is stale | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-INTENT`: no decision of a human that the intent the model formalises is accepted is on record (for a model of record a person approved the text, by the `human:` row the barrier requires; the decision itself is row `H2`) |
+| `H2` | row `H2` is not `DECIDED`, or is stale, or is `DECIDED` by `agent-simulated`, or the only `human:` row for the architecture's current digest is `human:agent-simulated` (a simulated AO: `cleanroom-sl/references/barrier.md`, *The simulated AO*) | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-INTENT`: no decision of a human that the intent the model formalises is accepted is on record (for a model of record a person approved the text, by the `human:` row the barrier requires; the decision itself is row `H2`) |
 | `H3.<n>` | row `H3.<n>` is not `DECIDED` with outcome `accepted`, or is stale | ADV_SPM.1 | — (the row is in §C of the sheet) |
 | `R-CLEANROOM` | `toe.json` has `"cleanroom": "NOT-ATTESTED"` | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-CLEANROOM`: nothing attests that the model was written code-blind |
 | `R-SANDBOX` | the model of record has a barrier record, and the launch record of its model author or of its model auditor does not say `sandbox: yes` (`--audit` prints `sandbox: no`) | ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2 | `R-SANDBOX`: a model session (Lean or Rocq) that built the model, or audited it, ran without the sandbox, so nothing attests what the code it built or compiled could read; names the actor and the reason of its launch record |

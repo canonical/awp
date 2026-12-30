@@ -195,7 +195,9 @@ Settled in the reference runs as rules of the process, not open per TOE:
   `R-ST` says so in every report.
 - **No agent writes a `human:` row, sets a decision to `DECIDED`, attests an exemption or ticks the
   sign-off line** (`references/decisions.md`). The loop applies the rigorous default, marks the row
-  `ASSUMED` and continues.
+  `ASSUMED` and continues. An `H2` `DECIDED` by `agent-simulated` (a simulated AO, written by
+  `bin/cc-approve.sh … --as-agent-simulated` from outside the loop) lifts the barrier hold only: cap
+  `H2` stays, and every report names it as agent-simulated.
 
 ## Reference files
 

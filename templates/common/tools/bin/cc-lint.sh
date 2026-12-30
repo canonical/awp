@@ -707,6 +707,17 @@ def approved_by(cur, who):
 def human_rows(rows):
     return [r for r in rows if r["approved_by"].startswith("human:")]
 
+# The simulated AO (design/intent-approval-gate.md §6): the name of the row
+# `bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated` writes,
+# and the By of the decision it sets. It passes C-B5 (the hold lifts) and
+# never lifts cap H2: it is an agent's approval, on a person's instruction.
+SIMULATED_AO = "agent-simulated"
+
+def person_approved(cur):
+    """A current human: row that is a person's, not the simulated AO's."""
+    return any(r["approved_by"].startswith("human:") and r["approved_by"] != "human:" + SIMULATED_AO
+               for r in cur)
+
 def parse_log(path):
     if not os.path.isfile(path):
         return None
@@ -1291,6 +1302,16 @@ def barrier_gate(c, candidate=False, rep=None, quiet_info=False):
             offers.append(f"ROW architecture\t{dig['architecture']}\t{o}\t{src}\t-\thuman:<NAME>\t<DATE>"
                           "   (a person who read the architecture appends it; and sets row H2 of "
                           "DECISIONS.md to DECIDED)")
+        elif approved_by(arch_cur, "human") and not person_approved(arch_cur) and not quiet_info:
+            # The simulated AO's approval: it passes, and says so.
+            sim = [r for r in arch_cur if r["approved_by"] == "human:" + SIMULATED_AO][-1]
+            h2 = decisions(os.path.join(c.cc7, "DECISIONS.md"))[0].get("H2") \
+                if os.path.isfile(os.path.join(c.cc7, "DECISIONS.md")) else None
+            h2s = (f"H2 {h2.get('Status', '-')} by {h2.get('By', '-')}" if h2 else "no row H2")
+            rep.info("C-B5", f"architecture: approved by a simulated AO (human:{SIMULATED_AO}, line "
+                             f"{sim['line']}) for this digest, not by a person ({h2s}): cap H2 (R-INTENT) "
+                             f"stays active; bin/cc-approve.sh {c.prefix} intent-unreviewed, run by a "
+                             "person, replaces it")
     # C-B6
     humans = {(r["file"], r["sha256"]) for r in human_rows(rows)}
     base = Baseline(toe)
@@ -1962,13 +1983,19 @@ def decision_state(c, cc7=None, arch_human=None):
     model = c.model_dir()
     stale = []
     caps = {}
+    arch_person = arch_human
     if arch_human is None:
         _, brows, _ = barrier_rows(c.barrier)
-        arch_human = approved_by(current_rows(brows, "architecture", digest(c.architecture)), "human")
+        arch_cur = current_rows(brows, "architecture", digest(c.architecture))
+        arch_human = approved_by(arch_cur, "human")
+        arch_person = person_approved(arch_cur)
     h2 = rows.get("H2")
     if h2 and h2.get("Status") == "DECIDED" and not arch_human:
         stale.append("H2")
-    if not h2 or h2.get("Status") != "DECIDED" or "H2" in stale:
+    # The simulated AO (SIMULATED_AO) decides no cap: an H2 it set, or one
+    # whose only approval of the text is its row, keeps cap H2 active.
+    if not h2 or h2.get("Status") != "DECIDED" or "H2" in stale \
+            or h2.get("By", "").casefold() == SIMULATED_AO or not arch_person:
         caps["H2"] = CAP_COMPONENTS["H2"]
     for n, line in idealizations(model):
         hid = f"H3.{n}"
@@ -3385,6 +3412,10 @@ def lint_eval(cc7, phase_override=None):
         if not h2 or h2.get("Status") != "DECIDED":
             rep.warn("C-C17", "the architecture is approved by a human: row while row H2 is not DECIDED "
                               "(cap H2 stays active)")
+        elif h2.get("By", "").casefold() == SIMULATED_AO \
+                or not person_approved(current_rows(brows, "architecture", digest(c.architecture))):
+            rep.warn("C-C17", f"the intent is approved by a simulated AO (human:{SIMULATED_AO}; H2 DECIDED "
+                              f"by {h2.get('By', '-')}), not by a person (cap H2 stays active: R-INTENT)")
     ov = c.overlay_dir()
     if ov and os.path.isfile(os.path.join(ov, "catalogue.tsv")):
         ch, crows = tsv(os.path.join(ov, "catalogue.tsv"))

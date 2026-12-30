@@ -3,6 +3,7 @@
 # of design/2026-12-16-fix.md).
 #
 #   bin/cc-approve.sh PREFIX <gate>     e.g. intent-unreviewed, outline-rejected
+#   bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated
 #
 # A **human-run scribe**, never a judge and never callable by a session: it
 # is in no role's tool set, it is staged into no sandbox, and bin/cc-actor.sh
@@ -32,19 +33,49 @@
 # decision; it never rewrites another row or another gate's file. Run from
 # the project root.
 #
+# --as-agent-simulated (the simulated AO, design/intent-approval-gate.md §6):
+# the approval of the intent by an agent that stands in for the person, on
+# the person's standing instruction (the bench's AO). It asks nothing: it
+# runs the same resolution and the same digest and staleness checks, then
+# writes the gate's own ROW line with `human:agent-simulated` and sets H2 to
+# DECIDED with By `agent-simulated`. It is run from outside the campaign's
+# sessions, like the person path: it is in no role's tool set, it is staged
+# into no sandbox, bin/cc-actor.sh never runs it, and the coordinator never
+# runs it. Such an approval lifts the hold `intent-unreviewed`, and nothing
+# more: cap H2 (R-INTENT) stays active, every report says that the approval
+# was agent-simulated, and a person's later run of this script (without the
+# flag) replaces it, appending the person's row and re-stamping H2. It never
+# replaces a person's approval. Only `intent-unreviewed` has the mode: the
+# outline has no cap that could carry the mark, and an H9.<n> or any other
+# decision is never one this script sets.
+#
 # Exit: 0 done; 1 refused (a stale digest, a missing file, nothing the gate
 # offers to approve); 2 usage error.
 set -uo pipefail
 
+# The name of the simulated AO: in the human: row, and as By of the decision.
+SIMULATED=agent-simulated
+
 usage() {
     echo "usage: bin/cc-approve.sh PREFIX <gate>" >&2
+    echo "       bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated" >&2
     echo "  gate: intent-unreviewed | outline-rejected" >&2
+    echo "  --as-agent-simulated: the simulated AO's approval (no questions; human:$SIMULATED)" >&2
     exit 2
 }
 
-[ $# -eq 2 ] || usage
+simulated=""
+case $# in
+    2) ;;
+    3) [ "$3" = --as-agent-simulated ] || usage; simulated=1 ;;
+    *) usage ;;
+esac
 prefix="$1"
 gate="$2"
+if [ -n "$simulated" ] && [ "$gate" != intent-unreviewed ]; then
+    echo "cc-approve: --as-agent-simulated approves intent-unreviewed only; $gate is a person's" >&2
+    exit 2
+fi
 case "$gate" in
     intent-unreviewed) key=architecture; file="$prefix-architecture.md"; decision=H2 ;;
     outline-rejected)  key=outline;      file="$prefix-fun.json";        decision="" ;;
@@ -91,6 +122,21 @@ has_human_row() {
         END { exit(found ? 0 : 1) }' "$1"
 }
 
+# 0 when that human: row is a person's: one that is not human:agent-simulated.
+has_person_row() {
+    awk -F'\t' -v k="$2" -v d="$3" -v s="human:$SIMULATED" '
+        $1==k && $2==d && index($6, "human:")==1 && $6!=s { found=1 }
+        END { exit(found ? 0 : 1) }' "$1"
+}
+
+# The cells 1 to 4 of the last human:agent-simulated row for `key` at
+# `digest`, tab-separated, or nothing: the row a person's approval replaces.
+simulated_row() {
+    awk -F'\t' -v k="$2" -v d="$3" -v s="human:$SIMULATED" '
+        $1==k && $2==d && $6==s { r=$1 "\t" $2 "\t" $3 "\t" $4 }
+        END { if (r != "") print r }' "$1"
+}
+
 # The digest of the last human: row for `key` in PREFIX-barrier.tsv, or nothing.
 last_human_digest() {
     awk -F'\t' -v k="$2" '
@@ -127,12 +173,21 @@ digest=$(sha256 "$file")
 # line, so nothing here is typed by hand.
 out=$("$lint" --barrier "$prefix" 2>&1)
 gate_rc=$?
-if [ "$gate_rc" -eq 0 ]; then
+# A person replaces the simulated AO's approval of the text as it is now
+# (the gate passes on it, or fails for another reason, and offers no row):
+# the person's row repeats the cells of the simulated row.
+replace=""
+if [ -z "$simulated" ] && [ "$key" = architecture ] && ! has_person_row "$barrier" "$key" "$digest"; then
+    replace=$(simulated_row "$barrier" "$key" "$digest")
+fi
+if [ "$gate_rc" -eq 0 ] && [ -z "$replace" ]; then
     echo "cc-approve: the gate passes: nothing to approve for $gate" >&2
     exit 0
 fi
 row=$(printf '%s\n' "$out" | awk -v k="$key" 'index($0, "ROW " k "\t")==1 { print; exit }')
-if [ -n "$row" ]; then
+if [ -n "$replace" ]; then
+    IFS=$'\t' read -r _ r_sha r_origin r_src <<<"$replace"
+elif [ -n "$row" ]; then
     IFS=$'\t' read -r _ r_sha r_origin r_src _ _ r_date <<<"$row"
     r_date=${r_date%% *}
 else
@@ -155,7 +210,10 @@ fi
 # gate that offers the ROW line has none; the check is repeated here so that
 # a fresh DECIDED decision is never re-stamped.
 restamp=""
-if [ -n "$decision" ] && decision_is_decided "$decisions" "$decision"; then
+if [ -n "$replace" ]; then
+    IFS=$'\t' read -r old_by old_date <<<"$(decision_by_date "$decisions" "$decision")"
+    restamp="$key ${digest:0:12} is approved by human:$SIMULATED only (a simulated AO; $decision By ${old_by:--} ${old_date:--}): your approval replaces it"
+elif [ -n "$decision" ] && decision_is_decided "$decisions" "$decision"; then
     if has_human_row "$barrier" "$key" "$digest"; then
         echo "cc-approve: $decision is DECIDED and $key has a human: row for ${digest:0:12}: nothing to do" >&2
         exit 1
@@ -195,35 +253,55 @@ if [ -n "$intent" ]; then
     printf '%s\n' "$intent"
 fi
 echo
-echo "Open $file (and the sources) before you answer."
-echo
+if [ -n "$simulated" ]; then
+    # The simulated AO: no questions. The name and the decision are fixed.
+    echo "cc-approve: --as-agent-simulated: the approval of a simulated AO, not of a person;"
+    echo "cc-approve: it lifts the hold, cap $decision (R-INTENT) stays active, and a person's"
+    echo "cc-approve: bin/cc-approve.sh $prefix $gate replaces it"
+    name="$SIMULATED"
+    dec="$decision"
+    date=$(date +%F)
+    cells=("$key" "$digest" "$r_origin" "$r_src" "-" "human:$name" "$date")
+    echo "The row to append to $barrier:"
+    printf '  %s\n' "$(IFS=$'\t'; echo "${cells[*]}")"
+else
+    echo "Open $file (and the sources) before you answer."
+    echo
 
-printf 'Approve %s (sha256 %s) as %s? [y/N] ' "$file" "$digest" "$gate"
-read -r ok || ok=""
-case "$ok" in y|Y|yes|YES) ;; *) echo "cc-approve: nothing written"; exit 0 ;; esac
+    printf 'Approve %s (sha256 %s) as %s? [y/N] ' "$file" "$digest" "$gate"
+    read -r ok || ok=""
+    case "$ok" in y|Y|yes|YES) ;; *) echo "cc-approve: nothing written"; exit 0 ;; esac
 
-printf 'Your name for the human row (human:<name>)? '
-read -r name || name=""
-if [ -z "$name" ]; then
-    echo "cc-approve: a name is required: nothing written" >&2
-    exit 1
+    printf 'Your name for the human row (human:<name>)? '
+    read -r name || name=""
+    if [ -z "$name" ]; then
+        echo "cc-approve: a name is required: nothing written" >&2
+        exit 1
+    fi
+    # For the intent the simulated AO's name is written by the flag only, so
+    # that its row always comes with H2 By agent-simulated. The outline has no
+    # flag: the bench's AO still types the name there (its row carries it).
+    if [ "$name" = "$SIMULATED" ] && [ "$gate" = intent-unreviewed ]; then
+        echo "cc-approve: $SIMULATED is the simulated AO, not a name: use --as-agent-simulated" >&2
+        exit 1
+    fi
+
+    dec=""
+    if [ -n "$decision" ]; then
+        printf 'Decision to set to DECIDED in DECISIONS.md (%s)? ' "$decision"
+        read -r dec || dec=""
+        [ -n "$dec" ] || dec="$decision"
+    fi
+
+    date=$(date +%F)
+    cells=("$key" "$digest" "$r_origin" "$r_src" "-" "human:$name" "$date")
+    echo
+    echo "The row to append to $barrier:"
+    printf '  %s\n' "$(IFS=$'\t'; echo "${cells[*]}")"
+    printf 'Write this row? [y/N] '
+    read -r write || write=""
+    case "$write" in y|Y|yes|YES) ;; *) echo "cc-approve: nothing written"; exit 0 ;; esac
 fi
-
-dec=""
-if [ -n "$decision" ]; then
-    printf 'Decision to set to DECIDED in DECISIONS.md (%s)? ' "$decision"
-    read -r dec || dec=""
-    [ -n "$dec" ] || dec="$decision"
-fi
-
-date=$(date +%F)
-cells=("$key" "$digest" "$r_origin" "$r_src" "-" "human:$name" "$date")
-echo
-echo "The row to append to $barrier:"
-printf '  %s\n' "$(IFS=$'\t'; echo "${cells[*]}")"
-printf 'Write this row? [y/N] '
-read -r write || write=""
-case "$write" in y|Y|yes|YES) ;; *) echo "cc-approve: nothing written"; exit 0 ;; esac
 
 # The file could have changed while the person read it: refuse rather than
 # write a row for a text no one approved.

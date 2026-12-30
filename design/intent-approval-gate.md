@@ -215,5 +215,49 @@ in the same change.
   harness process). It is to be checked for Copilot and `agy` before stage 2.
 - Should a `human:agent-simulated` row (the bench's AO stand-in) be a
   recognised marker that the gate accepts with a cap, rather than a FAIL?
-  This note says no: a simulation that passes the gate is the R-007 hole with a
-  label.
+  This note said no. The user decided otherwise on 2026-12-30 (§6): it is
+  recognised, it passes, and the cap stays.
+
+## §6 The simulated AO (decided 2026-12-30)
+
+**The case.** The bench's AO (an agent the person instructed to act as the
+Authorizing Official) appended `human:agent-simulated` rows itself and left
+`H2` `PENDING`. The mechanical gate passed (C-B5 needs only a `human:` row),
+but the campaign's coordinator refused the row: "appeared outside the loop;
+H2 still PENDING, cc-approve not used; treated as not a genuine human"
+(`/cc` on an AppArmor campaign, 2026-12-30). Once the row existed,
+`cc-approve.sh` printed "nothing to approve", so neither path moved. The
+user's answer: "Simulate my approval. It's a test for what we will be doing
+with awp-atlas."
+
+**The change.**
+- `bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated`: no
+  question; the same resolution, digest and staleness checks as the
+  person's path; it writes the gate's own `ROW` line as
+  `human:agent-simulated` and sets `H2` `DECIDED` with `By`
+  `agent-simulated`. The usage names the flag, so a caller probes the usage,
+  not a version. Intent only: `outline-rejected` refuses the flag (no cap
+  could carry the mark), and no `H9.<n>`, `H6` or sign-off is ever set by it.
+- The gate: such a row passes C-B5 and the gate prints `INFO C-B5
+  architecture: approved by a simulated AO (human:agent-simulated, line <n>)
+  for this digest, not by a person (H2 <status> by <by>): cap H2 (R-INTENT)
+  stays active; …`.
+- The cap: `decision_state` keeps cap `H2` active while the only current
+  approval is `human:agent-simulated` or `H2` is `DECIDED` by
+  `agent-simulated`; C-C17 warns. So no verdict that cap governs, and no
+  ETR wording that needs a person's acceptance of the intent, follows from a
+  simulated approval.
+- The coordinator (`cc.md` phase 1 step 5, the hold table, phase 5): takes
+  the row as an approval by a simulated AO, starts Author B, and says it was
+  agent-simulated wherever it reports it.
+- A person's later run without the flag replaces it: it appends the
+  person's row for the same digest and re-stamps `H2`, which lifts the cap.
+  The simulated AO never replaces a person's row; a person's `H2` for an
+  older text is stale as before and may be re-approved by either.
+
+**What it does not change.** R-007 is as §2 says: the label is not
+provenance, and any agent with a shell can write the same bytes. That is
+why the cap stays: a simulated approval moves the campaign, and claims no
+more than an agent's reading of the intent. `H9.<n>` rows stay a person's
+(`barrier.md`, *A `differs` row in step 3*); the atlas specification treats
+them separately.

@@ -547,7 +547,18 @@ Decided by the user on 2026-12-12; before, an architecture of origin
   candidate of a model change is held to the same rule but is a wait of
   that gap (`**Waiting:** intent-unreviewed`), not a hold: the candidates
   are kept, never deleted, since a person has to read one. Never let an
-  agent write the row, and never make a review count as one.
+  agent of the campaign write the row, and never make a review count as
+  one.
+- The simulated AO (decided by the user on 2026-12-30, for the bench and
+  awp-atlas): `bin/cc-approve.sh PREFIX intent-unreviewed
+  --as-agent-simulated`, run from outside the campaign, writes
+  `human:agent-simulated` and `H2` `DECIDED` by `agent-simulated`. It
+  passes C-B5 and never lifts cap `H2` (`person_approved` in
+  `decision_state`); a person's run replaces it; it never replaces a
+  person's row. Keep it out of `cc-actor.sh` and every stage, keep it to
+  the intent (no outline, no `H9.<n>`, no `H6`), and never add
+  `agent-simulated` to `NOT_A_PERSON` (that would fail C-C17 on the H2 it
+  sets) nor drop it from the cap.
 - The gate also offers the row of origin `human` for an architecture
   that has no row at all (C-B3): that is the person who edited the text
   after reading a review.
