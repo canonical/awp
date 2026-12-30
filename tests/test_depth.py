@@ -4184,6 +4184,34 @@ esac
         _, seen = self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {b}")
         self.assertNotIn("audit-findings.txt", seen["files"])
 
+    def test_gate_refused_audit_continue_gets_depth_fails(self):
+        """A system auditor's PASS that the audit gate refuses because of the
+        product (PROPERTIES.tsv names the component `1`, not `C1`: the gate
+        wants `system Toy.Session 1 faithful`, the C-D1 rule `C1`) has no FAIL
+        body to stage: the system continue is given the FAIL lines of the
+        depth report instead, so the author learns why (the apparmor cc-4
+        stall: two continues with nothing staged, then K=2)."""
+        D = self.D
+        proj, fbin = self.depth_project("cd1-comp")
+        a = self.layer(proj, "cd1-a", {})
+        with open(a / "Toy/System/Session.lean", "a") as f:
+            f.write("-- new\n")
+        DepthFixture.sub(a / "PROPERTIES.tsv", "P1\tC1\t", "P1\t1\t")
+        self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {a}")
+        self.start(proj, fbin, "model-auditor", D, "--systems", mode="audit-pass")
+        why = "FAIL C-D1 PROPERTIES.tsv P1: component 1, while its line names C1"
+        r = self.lexer(proj, "--systems")
+        self.assertIn(why, r.stdout.splitlines(), r.stdout + r.stderr)
+        r, _ = self.start(proj, fbin, "model-author", D, expect=1)
+        self.assertIn("no-system-audit", r.stderr)
+        actor, seen = self.start(proj, fbin, "model-author", D, "--systems", mode=f"copy-tree {a}")
+        self.assertNotIn("audit-findings.txt", seen["files"])
+        self.assertIn(why, seen["texts"]["depth-findings.txt"].splitlines())
+        self.assertFalse([l for l in seen["texts"]["depth-findings.txt"].splitlines()
+                          if not l.startswith("FAIL ")], seen["texts"]["depth-findings.txt"])
+        # Not a continue of the depth loop: no progress record, no budget spent.
+        self.assertNotRegex((proj / f"{D}-cc7/repro/launch-{actor}.txt").read_text(), r"(?m)^depth-progress:")
+
     def test_fail_is_continued(self):
         """A system session whose product fails a gate is continued with the
         FAIL lines (C-D0, C-D1; the C-D9 lines of the typed file in

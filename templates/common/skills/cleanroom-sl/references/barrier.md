@@ -1215,7 +1215,11 @@ with `Auditor: PASS` and holds a `faithful` line for every row of
 `invariant` row, with a launch record `collect` closed on a `HELD` or
 `UNVERIFIED` log whose `identified-sha256:` is that of the identified
 lines of the architecture of record; a missing line, or a `weaker` or
-`unrelated` one, is a FAIL. A first contract session on a laid system
+`unrelated` one, is a FAIL. When the gate refuses the latest system
+audit and no `Auditor: FAIL` body says why (a PASS body that misses a
+line the product calls for), the system session is given the FAIL
+lines of the depth report as `depth-findings.txt`, outside the loop
+and its budget. A first contract session on a laid system
 layer gets no `depth-findings.txt`. A system session is a continue of the
 depth loop when the report of its work has a FAIL line (outside the
 progress test; `depth-progress: fail`), or else while the `progress:`
