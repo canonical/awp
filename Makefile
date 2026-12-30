@@ -37,6 +37,8 @@ CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 # The cbits gate and the Coq check of its proofs over Z (design/wp-cbits-mask-partition.md).
 SCRIPTS += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/coqwp-gate.sh sdks/frama-c-sdk/tests/cases/zcheck/zcheck-run.sh
+# The release side of the installers (design/easy-install.md §9.2).
+SCRIPTS += install/render.sh
 
 .PHONY: help test test-l2 test-c-l2 test-rust-l2 test-preflight test-provers check-scripts lint e2e sdk-check-tools \
         provision-c provision-rust identity-c smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \

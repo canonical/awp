@@ -12,8 +12,11 @@ advisory, where the discussion continues.
 
 ## Supported versions
 
-Only `main` is supported. There are no releases and no maintained
-branches; a fix lands on `main`.
+The latest [release](https://github.com/canonical/awp/releases) and `main`
+are supported. There are no maintained branches: a fix lands on `main` and
+reaches a release in the next version. A published release is never changed
+in place; its assets are made by `.github/workflows/release.yml`
+([CONTRIBUTING.md](CONTRIBUTING.md), *Make a release*).
 
 ## Threat model in brief
 
