@@ -33,6 +33,10 @@ BeforeAll {
             New-Item -Path "function:global:$n" -Value { $global:LASTEXITCODE = 0 } | Out-Null
         }
     }
+    if (-not $env:SystemRoot) { $env:SystemRoot = 'C:\Windows' }
+    # The script starts wsl.exe and powercfg.exe by their full path
+    # (Get-AwpSystemExe); a test that mocks them by name mocks that too.
+    function Use-ProgramNames { Mock Get-AwpSystemExe { $Name } }
 
     function New-TestState {
         param([switch]$Yes, [switch]$DryRun, [string]$Project = '', [string[]]$AutoWpArgs = @())
@@ -112,8 +116,10 @@ Describe 'P1: enabling WSL' {
         Mock Start-Process { throw 'The operation was canceled by the user.' }
         $e = { Enable-AwpWsl } | Should -Throw -PassThru
         $e.Exception.Data['AwpCode'] | Should -Be 1
+        # The elevated program is System32's wsl.exe, by its full path.
+        $wsl = [System.IO.Path]::Combine($env:SystemRoot, 'System32', 'wsl.exe')
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
-            $FilePath -eq 'wsl.exe' -and ($ArgumentList -join ' ') -eq '--install --no-distribution' -and $Verb -eq 'RunAs'
+            $FilePath -eq $wsl -and ($ArgumentList -join ' ') -eq '--install --no-distribution' -and $Verb -eq 'RunAs'
         }
         Should -Invoke Start-WslInteractive -Times 0
         $script:AwpState.Changed.Count | Should -Be 0
@@ -177,6 +183,7 @@ Describe 'P4: the opt-in Windows settings' {
         New-TestState -Yes
         $env:AWP_INSTALL_STATE_DIR = $TestDrive
         $env:USERPROFILE = $TestDrive
+        Use-ProgramNames
     }
     It 'without the switches: no powercfg and no .wslconfig' {
         $env:PROCESSOR_ARCHITECTURE = 'AMD64'
@@ -208,6 +215,25 @@ Describe 'P4: the opt-in Windows settings' {
         $script:AwpState.Changed | Should -Contain '.wslconfig instanceIdleTimeout -1 (was 60000)'
         Should -Invoke Invoke-Wsl -Times 1 -ParameterFilter { $Arguments[0] -eq '--shutdown' }
     }
+    It '-NoIdleShutdown: no wsl --shutdown when the value is there already' {
+        $file = Join-Path $TestDrive '.wslconfig'
+        [System.IO.File]::WriteAllText($file, "[general]`r`ninstanceIdleTimeout=-1`r`n")
+        Mock Get-WslVersion { [version]'2.6.1' }
+        Mock Invoke-Wsl { [pscustomobject]@{ Code = 0; Out = @() } }
+        Set-AwpNoIdleShutdown
+        Should -Invoke Invoke-Wsl -Times 0 -ParameterFilter { $Arguments[0] -eq '--shutdown' }
+        $script:AwpState.Changed.Count | Should -Be 0
+    }
+    It '-NoIdleShutdown -Project: the workshop just launched is not stopped' {
+        Remove-Item (Join-Path $TestDrive '.wslconfig') -Force -ErrorAction SilentlyContinue
+        $script:AwpState.Project = 'p'
+        Mock Get-WslVersion { [version]'2.6.1' }
+        Mock Invoke-Wsl { [pscustomobject]@{ Code = 0; Out = @() } }
+        Set-AwpNoIdleShutdown
+        Should -Invoke Invoke-Wsl -Times 0 -ParameterFilter { $Arguments[0] -eq '--shutdown' }
+        $script:AwpState.Changed | Should -Contain '.wslconfig instanceIdleTimeout -1 (was unset)'
+        ($script:AwpState.Next -join "`n") | Should -Match 'wsl --shutdown'
+    }
     It 'Set-IniValue adds the section when it is missing' {
         (Set-IniValue "[wsl2]`r`nswap=0" 'general' 'instanceIdleTimeout' '-1').Text |
             Should -Be "[wsl2]`r`nswap=0`r`n[general]`r`ninstanceIdleTimeout=-1`r`n"
@@ -218,6 +244,7 @@ Describe 'P5: inside the distro' {
     BeforeEach {
         New-TestState -Yes
         $env:AWP_INSTALL_STATE_DIR = $TestDrive
+        Use-ProgramNames
     }
     It 'decodes a UTF-16 listing' {
         $utf16 = "a`0u`0t`0o`0w`0p`0"
@@ -249,14 +276,89 @@ Describe 'P5: inside the distro' {
         }
         Invoke-AwpInDistro @() | Should -Be 0
         Should -Invoke Start-WslInteractive -Times 1 -ParameterFilter {
-            ($Arguments -join '|') -eq '-d|autowp|--cd|~|--|bash|.awp-install.abc123/install.sh|--wsl|--yes|--git-name|A Person'
+            ($Arguments -join '|') -eq '-d|autowp|--cd|~|--exec|bash|.awp-install.abc123/install.sh|--wsl|--yes|--git-name|A Person'
         }
+        # Every Linux command is started with --exec, none through the shell
+        # of the distro, and the download refuses a redirect off HTTPS.
+        Should -Invoke Invoke-Wsl -ParameterFilter { $Arguments -contains '--' } -Times 0
+        Should -Invoke Invoke-Wsl -ParameterFilter { $Arguments -contains 'curl' -and ($Arguments -join ' ') -like '*--proto-redir =https*' } -Times 1
         { Invoke-Wsl -Interactive -Arguments @('-d', 'autowp', '--', 'echo', 'a"b') } | Should -Throw
     }
     It 'quotes an argument with a space for the command line' {
         ConvertTo-WinArg 'A Person' | Should -Be '"A Person"'
         ConvertTo-WinArg 'plain' | Should -Be 'plain'
         ConvertTo-WinArg 'C:\a b\' | Should -Be '"C:\a b\\"'
+    }
+}
+
+Describe 'the programs of Windows, by full path' {
+    It 'Get-AwpSystemExe names System32 (Sysnative from a 32-bit PowerShell)' {
+        $dir = if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { 'Sysnative' } else { 'System32' }
+        Get-AwpSystemExe 'wsl.exe' | Should -Be ([System.IO.Path]::Combine($env:SystemRoot, $dir, 'wsl.exe'))
+        Get-AwpSystemExe 'powercfg.exe' | Should -Be ([System.IO.Path]::Combine($env:SystemRoot, $dir, 'powercfg.exe'))
+        if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) {
+            Get-AwpSystemExe 'wsl.exe' | Should -BeLike '*\System*\wsl.exe'
+        }
+    }
+    It 'Invoke-Wsl starts the full path' {
+        New-TestState
+        Mock Get-AwpSystemExe { 'fake-wsl.exe' }
+        New-Item -Path 'function:global:fake-wsl.exe' -Value { $global:LASTEXITCODE = 0; 'from the full path' } | Out-Null
+        try {
+            (Invoke-Wsl -Arguments @('--status')).Out[0] | Should -Be 'from the full path'
+            Should -Invoke Get-AwpSystemExe -ParameterFilter { $Name -eq 'wsl.exe' }
+        } finally {
+            Remove-Item function:global:fake-wsl.exe
+        }
+    }
+}
+
+Describe 'the resume command (section 7.3)' {
+    It 'keeps every option that changes the resumed run, quoted' {
+        $t = Get-AwpOptionText -Switches @{ Yes = $true; NoIdleShutdown = $true } -Distro 'awp2' -Project 'p' `
+            -AutoWpArgs '--c', '--harness', 'opencode' -GitName "Ann O'Brien" -GitEmail 'ann@example.invalid' -Log 'C:\l o g.txt'
+        $t | Should -Be (" -Yes -NoIdleShutdown -Distro 'awp2' -Project 'p' -AutoWpArgs '--c','--harness','opencode'" +
+            " -GitName 'Ann O''Brien' -GitEmail 'ann@example.invalid' -Log 'C:\l o g.txt'")
+        # The text parses back into the same values.
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput("& x$t", [ref]$null, [ref]$errors)
+        $errors.Count | Should -Be 0
+    }
+    It 'is in the command printed for the restart' {
+        New-TestState
+        $script:AwpState.OptionText = " -GitName 'A Person'"
+        $script:AwpState.StartedAsFile = 'C:\x\install.ps1'
+        Get-AwpResumeCommand | Should -Be "powershell -NoProfile -ExecutionPolicy Bypass -Command `"& 'C:\x\install.ps1' -GitName 'A Person'; exit ```$LASTEXITCODE`""
+        # An array and a $ survive the outer double quotes.
+        $script:AwpState.OptionText = " -Project 'p' -AutoWpArgs '--c','--harness','none' -GitName 'A `$x'"
+        $c = Get-AwpResumeCommand
+        $c | Should -BeLike '*-AutoWpArgs ''--c'',''--harness'',''none''*'
+        $c.Contains('-GitName ''A `$x''') | Should -BeTrue
+        # What the outer PowerShell hands to powershell.exe: the inner text.
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($c, [ref]$null, [ref]$errors)
+        $errors.Count | Should -Be 0
+        $arg = $ast.EndBlock.Statements[0].PipelineElements[0].CommandElements[-1].SafeGetValue()
+        $arg | Should -Be "& 'C:\x\install.ps1' -Project 'p' -AutoWpArgs '--c','--harness','none' -GitName 'A `$x'; exit `$LASTEXITCODE"
+    }
+}
+
+Describe 'the values passed into the distro' {
+    It 'shell text in -GitName is accepted: it is never given to a shell' {
+        { Test-AwpOptionValues -Distro 'autowp' -GitName 'A $(id); `b` O''Brien' -GitEmail 'a@example.invalid' } | Should -Not -Throw
+    }
+    It 'a double quote, a newline or a bad distro name is a usage error, 2' {
+        $env:AWP_INSTALL_STATE_DIR = $TestDrive
+        Invoke-AwpInstaller -GitName 'a"b'
+        $LASTEXITCODE | Should -Be 2
+        Invoke-AwpInstaller -GitName "a`nb"
+        $LASTEXITCODE | Should -Be 2
+        Invoke-AwpInstaller -GitEmail 'not an address'
+        $LASTEXITCODE | Should -Be 2
+        Invoke-AwpInstaller -Distro 'a b'
+        $LASTEXITCODE | Should -Be 2
+        Invoke-AwpInstaller -Project 'p' -AutoWpArgs '--c', '--harness', "none`r"
+        $LASTEXITCODE | Should -Be 2
     }
 }
 

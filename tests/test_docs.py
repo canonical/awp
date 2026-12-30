@@ -4,7 +4,9 @@ The local links of the README and of docs/*.md lead to a file of the
 repository, and a `#fragment` on a Markdown file to one of its headings (as
 GitHub derives the anchor). design/release-notes/v<version>.md, which the
 maintainer passes to `gh release create --notes-file`, is the section of
-that version in CHANGELOG.md.
+that version in CHANGELOG.md, once that section exists: notes that still
+hold a section TO BE FILLED are a draft for the next release, which
+install/render.sh check-tag refuses for a final tag.
 """
 import os
 import re
@@ -110,6 +112,10 @@ class TestDocs(unittest.TestCase):
         self.assertTrue(notes, "design/release-notes/ holds no v<version>.md")
         for f in notes:
             version = f.stem[1:]
+            if "TO BE FILLED" in f.read_text():
+                with self.subTest(version=version, draft=True):
+                    self.assertNotIn(f"## [{version}]", changelog, "a released version with draft notes")
+                continue
             m = re.search(r"^## \[%s\][^\n]*\n\n(.*?)\n(?=\n## \[|\Z)" % re.escape(version), changelog, re.S | re.M)
             with self.subTest(version=version):
                 self.assertIsNotNone(m, f"CHANGELOG.md has no section [{version}]")

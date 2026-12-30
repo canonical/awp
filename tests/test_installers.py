@@ -114,6 +114,19 @@ class TestRelease(unittest.TestCase):
             r = self.check_tag(repo, "v0.12.0")
             self.assertEqual(r.returncode, 1)
             self.assertIn("design/release-notes/v0.12.0.md", r.stderr)
+        # Notes whose level-3 section is still a placeholder: a
+        # pre-release, not a final release.
+        with tempfile.TemporaryDirectory() as d:
+            repo = make_repo(d)
+            (repo / "design/release-notes/v0.12.0.md").write_text("### Level-3 run\n\nTO BE FILLED before the final release.\n")
+            git(repo, "commit", "-q", "-am", "draft notes")
+            git(repo, "tag", "v0.12.0-rc1")
+            git(repo, "tag", "v0.12.0")
+            self.assertEqual(self.check_tag(repo, "v0.12.0-rc1").returncode, 0)
+            r = self.check_tag(repo, "v0.12.0")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("TO BE FILLED", r.stderr)
+            self.assertEqual(r.stdout, "")
 
     def test_R3_archive_is_reproducible(self):
         with tempfile.TemporaryDirectory() as d:
@@ -183,7 +196,7 @@ STUBS = {
     # cp and tee), without the env assignments of `sudo env A=B cmd`.
     "sudo": r"""printf 'sudo %s\n' "$*" >> "$CALLS"
 if [ "$1" = env ]; then shift; while case $1 in *=*) true ;; *) false ;; esac; do shift; done; fi
-exec "$@"
+AWP_STUB_ROOT=1 exec "$@"
 """,
     "snap": r"""printf 'snap %s\n' "$*" >> "$CALLS"
 cat >> "$STATE/stdin"
@@ -200,10 +213,18 @@ case $cmd in
 esac
 exit 0
 """,
+    # lxc as the real one: LXD's socket needs root or a session in the lxd
+    # group; `lxc list` shows the current project only, --all-projects every
+    # one; lxc-fails is an LXD that does not answer.
     "lxc": r"""printf 'lxc %s\n' "$*" >> "$CALLS"
-case "$1 $2" in
-  "storage list") cat "$STATE/pools" 2>/dev/null ;;
-  "list --format") cat "$STATE/instances" 2>/dev/null ;;
+if [ -z "$AWP_STUB_ROOT" ] && [ ! -f "$STATE/session-lxd" ]; then
+  echo "Error: LXD unix socket \"/var/snap/lxd/common/lxd/unix.socket\" not accessible: permission denied" >&2; exit 1
+fi
+[ -f "$STATE/lxc-fails" ] && { echo "Error: LXD unix socket not accessible: connection refused" >&2; exit 1; }
+case "$1" in
+  storage) cat "$STATE/pools" 2>/dev/null ;;
+  list) cat "$STATE/instances" 2>/dev/null
+        case " $* " in *" --all-projects "*) cat "$STATE/instances-other-projects" 2>/dev/null ;; esac ;;
 esac
 exit 0
 """,
@@ -251,8 +272,19 @@ f="$ASSETS/${url##*/}"
 [ -f "$f" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
 cp "$f" "$out"
 """,
+    # workshop as the real one (templates/common/skills/workshop/references/
+    # workshop-usage.md): `launch` builds a workshop that is off and fails on
+    # a launched one; `info` prints its status.
     "workshop": r"""printf 'workshop %s (in %s)\n' "$*" "$PWD" >> "$CALLS"
 cat >> "$STATE/stdin"
+case $1 in
+  launch) if [ -f .workshop/launched ]; then echo "error: workshop \"autowp\" is already launched" >&2; exit 1; fi
+          mkdir -p .workshop && : > .workshop/launched ;;
+  info) [ -f "$STATE/workshop-info-fails" ] && { echo "error: cannot reach the workshop daemon" >&2; exit 1; }
+        printf 'name: autowp\nbase: ubuntu@24.04\n'
+        if [ -f .workshop/launched ]; then echo "status: $(cat .workshop/launched-status 2>/dev/null || echo Ready)"; else echo "status: Off"; fi ;;
+esac
+exit 0
 """,
     "sg": r"""printf 'sg %s\n' "$*" >> "$CALLS"
 exec sh -c "$3"
@@ -287,7 +319,8 @@ cp "$SNAPSTUBS/multipass" "$SNAPBIN/multipass"
 if [ -f "$STATE/pkg-unsigned" ]; then echo "Status: no signature"; exit 1; fi
 printf 'Package "x.pkg":\n   Status: signed by a developer certificate issued by Apple for distribution\n'
 printf '   Notarization: trusted by the Apple notary service\n   Certificate Chain:\n'
-printf '    1. Developer ID Installer: Canonical Group Limited (TEAMID1234)\n'
+printf '    1. %s\n' "$(cat "$STATE/pkg-signer" 2>/dev/null || echo 'Developer ID Installer: Canonical Group Limited (X4QN7LTP59)')"
+printf '    2. Developer ID Certification Authority\n    3. Apple Root CA\n'
 """,
     "spctl": r"""printf 'spctl %s\n' "$*" >> "$CALLS"
 [ ! -f "$STATE/spctl-reject" ]
@@ -342,10 +375,16 @@ touch "$STATE/vm-exists"
 [ -f "$STATE/vm-setup-fails" ] || touch "$VMROOT/var/lib/autowp-setup-done"
 """
 
+# auto-wp.py refuses a directory that holds a project, as the real one does
+# (auto-wp.py, check_target and RESERVED).
 AUTOWP_STUB = r"""#!/bin/sh
 printf 'auto-wp.py %s (in %s)\n' "$*" "$PWD" >> "$CALLS"
 for last in "$@"; do :; done
-mkdir -p "$last/bin"
+for rel in config .workshop/autowp.yaml; do
+  if [ -e "$last/$rel" ]; then echo "auto-wp.py: error: $last/$rel already exists" >&2; exit 1; fi
+done
+mkdir -p "$last/bin" "$last/config" "$last/.workshop"
+: > "$last/.workshop/autowp.yaml"
 cat > "$last/bin/preflight.sh" <<'EOF'
 #!/bin/sh
 printf 'preflight (in %s)\n' "$PWD" >> "$CALLS"
@@ -609,6 +648,21 @@ class TestInstallPs1(unittest.TestCase):
             with self.subTest(parameter=name):
                 self.assertRegex(lines[-1], rf"-{name}(:\${name}| \${name})\b")
 
+    def test_programs_by_full_path_and_no_distro_shell(self):
+        """wsl.exe and powercfg.exe are started by their full path, never
+        by a bare name a directory or PATH could answer; a Linux command is
+        started with --exec, never after `--`, which hands it to the
+        distro's shell; the download in the distro refuses a redirect off
+        HTTPS."""
+        code = "\n".join(x.split("#", 1)[0] for x in INSTALL_PS1.read_text().splitlines())
+        for bad in (r"&\s*'?(wsl|powercfg)(\.exe)?'?\s", r"ProcessStartInfo\s+'wsl", r"-FilePath\s+'wsl",
+                    r"(\$name|'~'),\s*'--'\s*[,)]"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(re.search(bad, code))
+        self.assertEqual(len(re.findall(r"Get-AwpSystemExe 'wsl\.exe'", code)), 3)
+        self.assertEqual(len(re.findall(r"Get-AwpSystemExe 'powercfg\.exe'", code)), 2)
+        self.assertIn("'--proto', '=https', '--proto-redir', '=https'", code)
+
     def test_P2_exit_only_when_started_as_a_file(self):
         for n, line in enumerate(INSTALL_PS1.read_text().splitlines(), 1):
             if re.search(r"(^|[;{]\s*)exit\b", line.split("#", 1)[0].strip()):
@@ -626,6 +680,46 @@ class TestInstallPs1(unittest.TestCase):
             self.assertIn(f"TarballSha256   = '{sha256(out / 'awp-0.12.0.tar.gz')}'", text)
             self.assertIsNone(re.search(r"@[A-Z0-9_]+@", text))
             self.assertNotIn("MULTIPASS", text)
+
+
+class TestWorkflows(unittest.TestCase):
+    """The release workflow fails where it must (R1-B1, R1-N1 of the review
+    of PR #125)."""
+
+    def load(self, name):
+        import yaml
+        return yaml.safe_load((REPO / ".github/workflows" / name).read_text())
+
+    def test_bash_with_pipefail(self):
+        # `shell: bash` runs `bash --noprofile --norc -eo pipefail {0}`; the
+        # default, `bash -e {0}`, lets `check-tag | tee` pass when check-tag fails.
+        for name in ("release.yml", "installers.yml"):
+            with self.subTest(workflow=name):
+                self.assertEqual(self.load(name)["defaults"]["run"]["shell"], "bash")
+        r = run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", "false | tee /dev/null"])
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_publish_needs_a_version(self):
+        steps = self.load("release.yml")["jobs"]["publish"]["steps"]
+        first = steps[0]
+        self.assertEqual(first["env"]["VERSION"], "${{ needs.build.outputs.version }}")
+        for version, prerelease, rc in (("", "false", 1), ("0.12.0", "", 1), ("0.12.0", "true", 0), ("0.12.0", "false", 0)):
+            with self.subTest(version=version, prerelease=prerelease):
+                r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", first["run"]],
+                                   env={"PATH": os.defpath, "VERSION": version, "PRERELEASE": prerelease},
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, rc, r.stdout)
+
+    def test_smoke_checks_out_the_tag(self):
+        release = self.load("release.yml")
+        self.assertEqual(release["jobs"]["smoke"]["with"]["ref"], "refs/tags/${{ inputs.tag || github.ref_name }}")
+        installers = self.load("installers.yml")
+        self.assertIn("ref", installers[True]["workflow_call"]["inputs"])
+        checkouts = [s for job in installers["jobs"].values() for s in job["steps"]
+                     if s.get("uses", "").startswith("actions/checkout@")]
+        self.assertEqual(len(checkouts), 3)
+        for s in checkouts:
+            self.assertEqual(s["with"]["ref"], "${{ inputs.ref }}")
 
 
 class TestInstallLinux(unittest.TestCase):
@@ -880,8 +974,35 @@ class TestInstallLinux(unittest.TestCase):
             self.assertFalse((b.dir / ".awp-install").exists())
             self.assertEqual((b.dir / "my-project/f").read_text(), "mine\n")
             # An LXD with instances is kept.
+            self.assertIn("sudo lxc list --all-projects --format csv", b.log())
             self.assertNotIn("sudo snap remove --purge lxd", b.log())
             self.assertIn("kept LXD: it has instances", r.out)
+
+    def test_I10_uninstall_keeps_an_lxd_it_cannot_list(self):
+        """--uninstall --yes purges LXD only when `sudo lxc list
+        --all-projects` answers, and answers nothing (design §6.8)."""
+        cases = (
+            # LXD does not answer, and has an instance: kept.
+            ({"lxc-fails": "", "instances": "my-container,RUNNING\n"}, False, "kept LXD: 'sudo lxc list --all-projects' failed (exit 1)"),
+            # An instance in another project only: kept.
+            ({"instances-other-projects": "web,other,RUNNING\n"}, False, "kept LXD: it has instances"),
+            # No instance anywhere: purged.
+            ({}, True, None),
+        )
+        for state, purged, message in cases:
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as d:
+                b = Bench(d)
+                self.assertEqual(b.run("--yes").returncode, 0)
+                for k, v in state.items():
+                    b.set(k, v)
+                b.calls.write_text("")
+                r = b.run("--uninstall", "--yes")
+                self.assertEqual(r.returncode, 0, r.stdout + r.out)
+                self.assertIn("sudo lxc list --all-projects --format csv", b.log())
+                self.assertEqual("sudo snap remove --purge lxd" in b.log(), purged, b.log())
+                if message:
+                    self.assertIn(message, r.out)
+                self.assertFalse((b.dir / ".awp-install").exists())
 
     def test_I11_asset_dir(self):
         with tempfile.TemporaryDirectory() as d:
@@ -913,6 +1034,51 @@ class TestInstallLinux(unittest.TestCase):
             self.assertIn(f"workshop launch (in {b.dir / 'p'})", log)
             self.assertIn(f"project {b.dir / 'p'} generated", b.changes())
             self.assertIn(f"cd {b.dir / 'p'} && workshop shell", r.stdout)
+            # The same command again (README): the project is not generated
+            # again (auto-wp.py would refuse it), and is launched.
+            b.calls.write_text("")
+            args = ("--yes", "--project", "p", "--", "--c", "--driver", "rmf", "--harness", "none")
+            r = b.run("--dry-run", *args[1:])
+            self.assertEqual(r.returncode, 0, r.stdout + r.out)
+            self.assertIn(f"skip  project {b.dir / 'p'} (generated before", r.stdout)
+            self.assertNotIn("would run: cd", r.stdout)
+            r = b.run(*args)
+            self.assertEqual(r.returncode, 0, r.stdout + r.out)
+            log = b.log()
+            self.assertEqual([x for x in log if x.startswith("auto-wp.py")], [])
+            # The workshop is launched already: read, not launched again
+            # (the stub, as Workshop, fails a second launch).
+            self.assertIn(f"workshop info (in {b.dir / 'p'})", log)
+            self.assertNotIn(f"workshop launch (in {b.dir / 'p'})", log)
+            self.assertIn(f"skip  workshop of {b.dir / 'p'} (status ready; not launched again)", r.stdout)
+            # The options given again are said not to apply.
+            self.assertIn("the auto-wp.py options given now, --c --driver rmf --harness none, are not applied", r.stdout)
+            self.assertEqual(b.changes().count(f"project {b.dir / 'p'} generated"), 1)
+            # A stopped workshop: not launched, and the next step says start.
+            (b.dir / "p/.workshop/launched-status").write_text("Stopped\n")
+            r = b.run(*args)
+            self.assertEqual(r.returncode, 0, r.stdout + r.out)
+            self.assertIn(f"cd {b.dir / 'p'} && workshop start", r.stdout)
+            # A first launch that failed leaves the workshop off: launched now.
+            (b.dir / "p/.workshop/launched").unlink()
+            b.calls.write_text("")
+            r = b.run(*args)
+            self.assertEqual(r.returncode, 0, r.stdout + r.out)
+            self.assertIn(f"workshop launch (in {b.dir / 'p'})", b.log())
+            # `workshop info` failing stops the run, before any launch.
+            b.set("workshop-info-fails")
+            b.calls.write_text("")
+            r = b.run(*args)
+            self.assertEqual(r.returncode, 1, r.stdout + r.out)
+            self.assertIn("'workshop info' failed", r.out)
+            self.assertNotIn(f"workshop launch (in {b.dir / 'p'})", b.log())
+            (b.state / "workshop-info-fails").unlink()
+            # A directory that holds a project auto-wp.py did not record is
+            # still refused by auto-wp.py, as the real one refuses it.
+            (b.dir / "other/config").mkdir(parents=True)
+            r = b.run("--yes", "--project", "other", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 1, r.stdout + r.out)
+            self.assertIn("auto-wp.py could not generate other", r.out)
         with tempfile.TemporaryDirectory() as d:
             b = Bench(d)
             b.set("session-lxd")
@@ -1022,6 +1188,25 @@ class TestInstallMac(unittest.TestCase):
                 self.assertIn(needle, r.out)
             # Nothing in the VM read the installer, and no child of the Mac read it.
             self.assertNotIn("awp_release()", (b.state / "vm-stdin").read_text())
+            # The same command again: the VM's project is launched, not
+            # generated again.
+            b.calls.write_text("")
+            r = b.run("--project", "p", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 0, r.out)
+            log = b.log()
+            self.assertEqual([x for x in log if x.startswith("auto-wp.py")], [])
+            self.assertNotIn(f"workshop launch (in {b.vmhome / 'awp/p'})", log)
+            self.assertIn(f"workshop info (in {b.vmhome / 'awp/p'})", log)
+            self.assertIn("not launched again", r.out)
+            self.assertEqual(b.changes().count("project p generated in the VM"), 1)
+            # Its workshop off (a failed first launch): launched now.
+            (b.vmhome / "awp/p/.workshop/launched").unlink()
+            b.calls.write_text("")
+            r = b.run("--project", "p", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 0, r.out)
+            self.assertIn(f"workshop launch (in {b.vmhome / 'awp/p'})", b.log())
+            self.assertIn("project p (generated before) launched in the VM", r.out)
+            self.assertIn("are not applied", r.out)
             # Again: nothing installed, the VM not recreated, its copy already current.
             b.calls.write_text("")
             r = b.run(pipe=True)
@@ -1048,14 +1233,35 @@ class TestInstallMac(unittest.TestCase):
             # No SSH key on this Mac: the VM is reached with multipass exec only.
             self.assertEqual([x for x in log if x.startswith(("ssh ", "scp "))], [])
             self.assertTrue(any(x.startswith("multipass exec autowp -- test -e /var/lib/autowp-setup-done") for x in log))
-        for state, code in (("pkg-unsigned", 4), ("spctl-reject", 4)):
-            with self.subTest(state=state), tempfile.TemporaryDirectory() as d:
+        self.assertIn("signed by Developer ID Installer: Canonical Group Limited (X4QN7LTP59), notarized", r.out)
+        # Unsigned, not notarized, or signed by any other leaf certificate,
+        # even one whose name holds Canonical's.
+        for state, value in (("pkg-unsigned", ""), ("spctl-reject", ""),
+                             ("pkg-signer", "Developer ID Installer: Canonical Impostor Ltd (ABCDE12345)"),
+                             ("pkg-signer", "Developer ID Installer: Canonical Group Limited (ABCDE12345)"),
+                             ("pkg-signer", "Developer ID Installer: Canonical Group Limited (X4QN7LTP59) 2")):
+            with self.subTest(state=state, value=value), tempfile.TemporaryDirectory() as d:
                 b = Bench(d, mac=True)
                 (b.stubs / "brew").unlink()
-                b.set(state)
+                b.set(state, value)
                 r = b.run("--yes")
-                self.assertEqual(r.returncode, code, r.out)
+                self.assertEqual(r.returncode, 4, r.out)
                 self.assertEqual([x for x in b.log() if x.startswith("sudo installer")], [])
+
+    def test_I8_leaf_certificate(self):
+        """multipass_leaf, which install.sh and the macOS smoke job both use,
+        on the fixtures of installers.yml."""
+        script = 'eval "$(sed \'$d\' "$1")"; awp_release; [ "$(multipass_leaf)" = "$MULTIPASS_SIGNER" ]'
+        good = ("   Certificate Chain:\n    1. Developer ID Installer: Canonical Group Limited (X4QN7LTP59)\n"
+                "       Expires: 2027-02-01\n    2. Developer ID Certification Authority\n",
+                "\t1.  Developer ID Installer: Canonical Group Limited (X4QN7LTP59) \r\n")
+        bad = ("    1. Developer ID Installer: Canonical Impostor (X4QN7LTP59)\n",
+               "    1. Developer ID Installer: Canonical Group Limited (ABCDE12345)\n",
+               "    2. Developer ID Installer: Canonical Group Limited (X4QN7LTP59)\n", "")
+        for text, rc in [(t, 0) for t in good] + [(t, 1) for t in bad]:
+            with self.subTest(text=text):
+                r = run(["bash", "-c", script, "_", INSTALL_SH], input=text)
+                self.assertEqual(r.returncode, rc, r.stderr)
 
     def test_I8_existing_vm_is_updated(self):
         with tempfile.TemporaryDirectory() as d:

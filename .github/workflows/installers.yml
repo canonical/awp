@@ -31,9 +31,20 @@ on:
         description: "The name of an artifact of the calling run that holds the release assets"
         type: string
         required: true
+      ref:
+        description: "The ref the tests are checked out at (release.yml: the tag); empty: the run's own"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
+
+# bash with -o pipefail (`shell: bash`), not the default `bash -e {0}`; the
+# Windows job sets its own shell.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   assets:
@@ -44,6 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.artifact == ''
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # A pull request does not download the Multipass package: its digest is
       # a test value here, which only the pkg route of the macOS stubs reads.
@@ -168,6 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -184,8 +197,24 @@ jobs:
           AWP_INSTALL_ASSET_DIR: ${{ github.workspace }}/assets
       - name: --version under /bin/bash
         run: /bin/bash assets/install.sh --version
+      # The runner's python has no PyYAML (the workflow tests read the YAML):
+      # a pinned Python with tests/requirements.txt, as the level1 jobs do.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Install the test-only dependency
+        run: python -m pip install -r tests/requirements.txt
       - name: The level-1 tests of the installers (I8, R4 and the others), with /bin/bash first on PATH
-        run: PATH="/bin:$PATH" python3 -m unittest -v tests.test_installers
+        run: PATH="/bin:$PATH" python -m unittest -v tests.test_installers
+      # install.sh's own multipass_leaf and MULTIPASS_SIGNER, on fixed
+      # strings: runs on every pull request, whatever the download gives.
+      - name: The exact-signer check of install.sh, on fixtures
+        run: |
+          leaf() { bash -c 'eval "$(sed "\$d" install/install.sh.in)"; awp_release; [ "$(multipass_leaf)" = "$MULTIPASS_SIGNER" ]'; }
+          printf '   Certificate Chain:\n    1. Developer ID Installer: Canonical Group Limited (X4QN7LTP59)\n    2. Developer ID Certification Authority\n' | leaf
+          printf '\t1.  Developer ID Installer: Canonical Group Limited (X4QN7LTP59) \r\n' | leaf
+          if printf '    1. Developer ID Installer: Canonical Impostor (X4QN7LTP59)\n' | leaf; then exit 1; fi
+          if printf '    1. Developer ID Installer: Canonical Group Limited (ABCDE12345)\n' | leaf; then exit 1; fi
       - name: The pinned Multipass package is Canonical's, signed and notarized
         env:
           RELEASE: ${{ inputs.artifact != '' }}
@@ -194,7 +223,11 @@ jobs:
           pkg="multipass-$v+mac-Darwin.pkg"
           curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o "$pkg" "https://github.com/canonical/multipass/releases/download/v$v/$pkg"
           pkgutil --check-signature "$pkg" | tee sig.txt
-          grep -q "Developer ID Installer: Canonical" sig.txt
+          # The leaf certificate, team id included, read as install.sh reads it.
+          bash -c 'eval "$(sed "\$d" install/install.sh.in)"; awp_release
+              [ -n "$MULTIPASS_TEAM_ID" ] || { echo "MULTIPASS_TEAM_ID is empty"; exit 1; }
+              got=$(multipass_leaf < sig.txt)
+              [ "$got" = "$MULTIPASS_SIGNER" ] || { echo "leaf: $got, expected: $MULTIPASS_SIGNER"; exit 1; }'
           spctl --assess --type install -vv "$pkg"
           if [ "$RELEASE" = true ]; then
               grep -q "MULTIPASS_PKG_SHA256='$(shasum -a 256 "$pkg" | cut -d' ' -f1)'" assets/install.sh
@@ -218,6 +251,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -261,6 +295,24 @@ jobs:
           iex "& { $(Get-Content -Raw assets/install.ps1) } -DryRun -Yes"
           if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
           Write-Host 'still running after both piped forms'
+      # The resume command printed after WSL is enabled (Get-AwpResumeCommand),
+      # run as printed, with -DryRun: -AutoWpArgs must arrive as an array
+      # (a mis-bound single string fails the -Project check, exit 2), and the
+      # values as given (the dry run prints its options).
+      - name: The printed resume command, run with -DryRun
+        run: |
+          $l = (Get-Content -Raw assets/install.ps1).TrimEnd() -split "`n"
+          . ([scriptblock]::Create(($l[0..($l.Count - 2)]) -join "`n"))
+          $opts = Get-AwpOptionText -Switches @{ DryRun = $true; Yes = $true } -Project 'p' `
+              -AutoWpArgs '--c', '--harness', 'none' -GitName 'Ann O''Brien $HOME' -GitEmail 'ann@example.invalid'
+          $script:AwpState = [pscustomobject]@{ Release = (Get-AwpRelease); OptionText = $opts
+              StartedAsFile = (Resolve-Path assets/install.ps1).Path }
+          $cmd = Get-AwpResumeCommand
+          Write-Host $cmd
+          $out = Invoke-Expression $cmd | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+          if (-not $out.Contains("options:$opts")) { throw "the resumed run did not get the options: $opts" }
       - name: -Version, piped
         run: |
           & ([scriptblock]::Create((Get-Content -Raw assets/install.ps1))) -Version | Out-Host

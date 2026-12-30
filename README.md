@@ -45,6 +45,10 @@ release's `SHA256SUMS`, check it, read it, then run the file; `--dry-run`
 [SECURITY.md](SECURITY.md#awps-own-installer). The commands it replaces are
 under each platform, and still work.
 
+> **Not published yet.** The installers ship with 0.12.0, whose release is
+> not published yet: until it is, the release URLs below return 404. Until
+> then, use the commands under *By hand instead* in each section.
+
 ### Windows 11
 
 In PowerShell (not as administrator; Windows asks for your consent before
@@ -57,6 +61,9 @@ Invoke-WebRequest "$u/install.ps1" -OutFile install.ps1 -UseBasicParsing
 Invoke-WebRequest "$u/SHA256SUMS"  -OutFile SHA256SUMS  -UseBasicParsing
 $h = (Get-FileHash install.ps1 -Algorithm SHA256).Hash.ToLower()
 if (-not (Select-String -Path SHA256SUMS -Pattern "^$h  install\.ps1$" -Quiet)) { throw 'install.ps1 does not match SHA256SUMS' }
+gh attestation verify install.ps1 --repo canonical/awp `
+  --signer-workflow canonical/awp/.github/workflows/release.yml `
+  --source-ref "refs/tags/$v"     # optional, needs gh: where it was built
 notepad install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
 powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -114,6 +121,9 @@ base=https://github.com/canonical/awp/releases/download/$v
 curl -fsSLO "$base/install.sh"
 curl -fsSLO "$base/SHA256SUMS"
 grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | shasum -a 256 -c -
+gh attestation verify install.sh --repo canonical/awp \
+  --signer-workflow canonical/awp/.github/workflows/release.yml \
+  --source-ref "refs/tags/$v"     # optional, needs gh: where it was built
 less install.sh
 bash install.sh --dry-run
 bash install.sh
@@ -156,6 +166,9 @@ base=https://github.com/canonical/awp/releases/download/$v
 curl -fsSLO "$base/install.sh"
 curl -fsSLO "$base/SHA256SUMS"
 grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | sha256sum -c -
+gh attestation verify install.sh --repo canonical/awp \
+  --signer-workflow canonical/awp/.github/workflows/release.yml \
+  --source-ref "refs/tags/$v"     # optional, needs gh: where it was built
 less install.sh
 bash install.sh --dry-run
 bash install.sh --project gzip-1.15-analyze -- --c --driver rmf --harness opencode
