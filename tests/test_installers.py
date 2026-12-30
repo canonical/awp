@@ -282,8 +282,11 @@ case $1 in
           mkdir -p .workshop && : > .workshop/launched ;;
   info) [ -f "$STATE/workshop-info-fails" ] && { echo "error: cannot reach the workshop daemon" >&2; exit 1; }
         printf 'name: autowp\nbase: ubuntu@24.04\n'
-        # launched-status NONE: an output without a status line.
-        if [ -f .workshop/launched ]; then s=$(cat .workshop/launched-status 2>/dev/null || echo Ready); else s=Off; fi
+        # Never launched: Workshop 0.9.11 says so on stderr, exit 1 (seen in
+        # the linux-full job of installers.yml). launched-status NONE: an
+        # output without a status line.
+        [ -f .workshop/launched ] || { echo "error: workshop not launched" >&2; exit 1; }
+        s=$(cat .workshop/launched-status 2>/dev/null || echo Ready)
         [ "$s" = NONE ] || echo "status: $s" ;;
 esac
 exit 0

@@ -119,13 +119,16 @@ jobs:
           cd ~/awp
           ./auto-wp.py --c --driver rmf --harness none ci-project
           sg lxd -c "cd ci-project && bin/preflight.sh --offline"
-      # What install.sh reads on a re-run (awp_workshop_status): the real
-      # Workshop's status line of a never-launched workshop.
-      - name: workshop info on the never-launched project says Off
+      # What install.sh reads on a re-run: awp_workshop_status against the
+      # real Workshop, on a project that was never launched (Workshop says
+      # "workshop not launched", exit 1), which must read as off.
+      - name: install.sh reads the never-launched project's workshop as off
         run: |
-          cd ~/awp
-          sg lxd -c "cd ci-project && workshop info" | tee info.txt
-          grep -Eiq '^status: +off' info.txt
+          sg lxd -c "cd ~/awp/ci-project && workshop info" > info.txt 2>&1 || true
+          cat info.txt
+          st=$(bash -c 'eval "$(sed "\$d" assets/install.sh)"; awp_workshop_status "$1"' _ ~/awp/ci-project)
+          echo "status read: $st"
+          [ "$st" = off ]
       - name: The logs on failure
         if: failure()
         run: cat ~/.local/state/awp-install/*.log || true
