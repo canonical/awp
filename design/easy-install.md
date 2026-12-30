@@ -1,8 +1,10 @@
 # One-line installers: `install.sh` and `install.ps1` as release assets
 
 **Status: design note, written 2026-12-30 and reviewed the same day (the
-review notes are at the end). Nothing here is implemented.** A line number
-cited here is the one of `main` at `0b08d79`.
+review notes are at the end). Implemented the same day on the branch
+`feat/easy-install`, one commit per PR of §10; the acceptance of §9.5 and
+the repository settings of Q14 a-c are not done yet.** A line number cited
+here is the one of `main` at `0b08d79`.
 
 Read with `README.md` (the quick start), `docs/usage.md` (*Platforms*,
 *Windows 11 (WSL2)*, *macOS (Multipass)*), `bin/setup-wsl.sh`,

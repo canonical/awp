@@ -12,7 +12,8 @@ Back to the [README](../README.md).
 | `tests/` | Program, template, container and SDK tests ([`tests/README.md`](../tests/README.md)) |
 | `design/` | The specifications |
 | `docs/` | The user documentation linked from the README, with a [glossary](glossary.md) |
-| `bin/` | Maintainer scripts: download the SDKs a CI run built, create the macOS Multipass VM (`create-multipass-instance.sh`), and prepare a WSL2 distro on Windows 11 (`setup-wsl.sh`) |
+| `bin/` | Maintainer scripts: download the SDKs a CI run built, create the macOS Multipass VM (`create-multipass-instance.sh`), prepare a WSL2 distro on Windows 11 (`setup-wsl.sh`) or a Linux host (`setup-linux.sh`) |
+| `install/` | The installers of a release: the templates `install.sh.in` and `install.ps1.in`, and `render.sh`, which `.github/workflows/release.yml` runs to check a tag and build the release assets ([`design/easy-install.md`](../design/easy-install.md)) |
 | `examples/` | Reports of earlier campaigns (`rmf`, `fips`; `cc`: a snapshot of the AppArmor campaign, its README and its Lean and Rocq models, and the Lean model of a campaign on OpenSSL's ML-DSA), and `mini-c`: a five-minute walkthrough of one hand-written contract, its proof and two mutants that do not prove |
 
 ## `design/`, `specs/` and `cc-specs/`
@@ -36,6 +37,7 @@ Three directories have similar names and unrelated contents:
 - [`design/choose-harness.md`](../design/choose-harness.md): selecting and switching the agent harness — Claude Code, OpenCode, GitHub Copilot, Google Antigravity CLI (`agy`)
 - [`design/agy-as-harness.md`](../design/agy-as-harness.md): adding `agy` (Google Antigravity CLI) as a harness, with its spike report [`design/reviews/choose-harness-agy-spike.md`](../design/reviews/choose-harness-agy-spike.md)
 - [`design/tests.md`](../design/tests.md): the test plan
+- [`design/easy-install.md`](../design/easy-install.md): the installers `install.sh` and `install.ps1`, the release workflow, their checks and tests
 - [`design/workshop-autowp-c-base-spec.md`](../design/workshop-autowp-c-base-spec.md),
   [`design/workshop-autowp-rust-base-spec.md`](../design/workshop-autowp-rust-base-spec.md): the Workshop SDKs
 - [`design/gzip-test.md`](../design/gzip-test.md), [`design/sudo-rs-test.md`](../design/sudo-rs-test.md): the GNU gzip 1.9 (C) and sudo-rs (Rust) campaign tests

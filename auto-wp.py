@@ -29,7 +29,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 # The FIPS 140-3 corpus (design/fips-corpus-spec.md): MANIFEST.tsv is committed;
 # the PDFs, their text and the checklist are local copies (specs/README.md).

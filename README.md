@@ -20,8 +20,9 @@ It is tested on Windows, MacOS and Linux.
 ## Status
 
 An early research prototype (first commit 2026-10-28). Versions are tagged
-from 0.11.0 on (`v0.11.0`, see the [changelog](CHANGELOG.md)); interfaces
-still change.
+from 0.11.0 on (`v0.11.0`, see the [changelog](CHANGELOG.md)), and published
+as GitHub releases with their installers from 0.12.0 on; interfaces still
+change.
 
 - `--driver rmf` (NIST RMF risk study, the default) is the main path.
 - `--driver fips` (FIPS 140-3) and `--driver cc` (Common Criteria) are
@@ -35,10 +36,41 @@ patches, and the `cc` sandbox does not confine the network.
 
 ## Quick start
 
+Each release carries an installer: `install.sh` for Linux and macOS,
+`install.ps1` for Windows 11. It installs that release only, checks the
+release's source archive against a sha256 written into it, and stops before
+any login or campaign, printing what is left to do. Download it with the
+release's `SHA256SUMS`, check it, read it, then run the file; `--dry-run`
+(`-DryRun`) shows every command first. What the checks are worth:
+[SECURITY.md](SECURITY.md#awps-own-installer). The commands it replaces are
+under each platform, and still work.
+
 ### Windows 11
 
-On Windows in PowerShell (as administrator, with a restart, if WSL is not
-installed yet):
+In PowerShell (not as administrator; Windows asks for your consent before
+WSL is enabled):
+
+```powershell
+$v = 'v0.12.0'
+$u = "https://github.com/canonical/awp/releases/download/$v"
+Invoke-WebRequest "$u/install.ps1" -OutFile install.ps1 -UseBasicParsing
+Invoke-WebRequest "$u/SHA256SUMS"  -OutFile SHA256SUMS  -UseBasicParsing
+$h = (Get-FileHash install.ps1 -Algorithm SHA256).Hash.ToLower()
+if (-not (Select-String -Path SHA256SUMS -Pattern "^$h  install\.ps1$" -Quiet)) { throw 'install.ps1 does not match SHA256SUMS' }
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+If WSL was not enabled yet, it stops for a restart (exit code 10): run the
+last line again after it. Ubuntu asks for a Linux user name and password,
+then opens a shell: type `exit` there to continue. `-Project <DIR> -AutoWpArgs
+'--c','--driver','rmf','--harness','opencode'` also generates and launches a
+project; `-KeepAwake` and `-NoIdleShutdown` apply the settings of a long
+campaign (both are for the whole PC or every distro, so they are opt-in).
+
+By hand instead, in PowerShell (as administrator, with a restart, if WSL is
+not installed yet):
 
 ```powershell
 wsl --install Ubuntu-26.04 --name autowp   # choose a Linux user name and password
@@ -72,8 +104,23 @@ the PC from sleeping and WSL from shutting down when idle:
 
 ### Mac OS X
 
-Install Multipass, then create an arm64 Ubuntu VM in which cloud-init installs
-LXD 6 and Workshop:
+The installer installs Multipass (with Homebrew when it is there, otherwise
+its signed package), puts awp in `~/awp`, creates an Ubuntu VM in which
+cloud-init installs LXD 6 and Workshop, and waits for that to finish:
+
+```bash
+v=v0.12.0
+base=https://github.com/canonical/awp/releases/download/$v
+curl -fsSLO "$base/install.sh"
+curl -fsSLO "$base/SHA256SUMS"
+grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | shasum -a 256 -c -
+less install.sh
+bash install.sh --dry-run
+bash install.sh
+```
+
+It prints how to enter the VM (`ssh ubuntu@<ip>` or `multipass shell
+autowp`). By hand instead:
 
 ```bash
 brew install --cask multipass
@@ -83,30 +130,47 @@ multipass shell autowp
 ```
 
 The script prints how to wait for the end of the installation. Then, in the
-VM, generate the project and launch its workshop in a directory here named 
-for instance `gzip-1.15-analyze`:
+VM, generate the project and launch its workshop, in a directory named here
+`gzip-1.15-analyze`:
 
 ```bash
-cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode my-analysis-directory
-cd my-analysis-directory && workshop launch && workshop shell
+cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
+cd gzip-1.15-analyze && workshop launch && workshop shell
 ```
 
 Continue in the workshop as on [Linux](#linux). On an Apple Silicon Mac this
 route has run `cc` campaigns of several days since 2026-12-26; the `rmf`
 driver and OpenCode have not been run there: see
-[Platforms](docs/usage.md#platforms).
+[Platforms](docs/usage.md#platforms). Keep the Mac awake during a campaign
+(`caffeinate -s`).
 
 ### Linux
 
-Install LXD and Workshop:
+On Ubuntu 24.04 or 26.04, the installer installs LXD 6 and Workshop (snaps),
+initialises LXD, adds you to the `lxd` group, installs poppler-utils and puts
+awp in `~/awp`, through `bin/setup-linux.sh`:
 
 ```bash
-sudo snap install --channel=6/stable lxd
-sudo snap install --classic workshop
+v=v0.12.0
+base=https://github.com/canonical/awp/releases/download/$v
+curl -fsSLO "$base/install.sh"
+curl -fsSLO "$base/SHA256SUMS"
+grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | sha256sum -c -
+less install.sh
+bash install.sh --dry-run
+bash install.sh --project gzip-1.15-analyze -- --c --driver rmf --harness opencode
+```
+
+Without `--project` it stops before the project. Log out and in again so
+the `lxd` group applies. By hand instead:
+
+```bash
 git clone https://github.com/canonical/awp.git && cd awp
+bin/setup-linux.sh     # LXD 6, lxd init, the lxd group, Workshop, poppler-utils
+newgrp lxd             # or log out and in again
 # you can also use `--harness claude` or `--harness copilot`:
-./auto-wp.py --c --driver rmf --harness opencode my-analysis-directory
-cd my-analysis-directory && workshop launch && workshop shell
+./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
+cd gzip-1.15-analyze && workshop launch && workshop shell
 ```
 
 In the workshop, fetch the code and start the harness for instance on the gzip C source code:
@@ -130,5 +194,6 @@ uses a model for as long as it runs: start with a few hours.
 - [docs/local-inference.md](docs/local-inference.md): OpenCode with a local model
 - [docs/campaign-tests.md](docs/campaign-tests.md): host tests and campaign tests in Workshop
 - [docs/layout.md](docs/layout.md): repository layout, `design/` vs `specs/` vs `cc-specs/`, the specifications
+- [design/easy-install.md](design/easy-install.md): the installers, their checks, options and exit codes
 - [docs/licensing.md](docs/licensing.md): GPL-3.0; Alt-Ergo in the SDKs is non-commercial
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md)

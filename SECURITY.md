@@ -75,6 +75,58 @@ install lines of the generated README reuse it.
 The level-3 test helper `tests/lib/workshop.sh` still uses the vendors'
 pipe installers to probe a harness.
 
+## awp's own installer
+
+From 0.12.0 on, each [release](https://github.com/canonical/awp/releases)
+carries `install.sh` (Linux, macOS, a WSL distro) and `install.ps1`
+(Windows 11), with the source archive `awp-<version>.tar.gz` and
+`SHA256SUMS`. `.github/workflows/release.yml` renders them from
+`install/*.in` and attests their provenance; no release is made by hand
+([`design/easy-install.md`](design/easy-install.md) §4, §5).
+
+The recommended way to run one is to download it with `SHA256SUMS` from
+the same release, check exactly its line (no line at all fails), read it,
+and run the file, first with `--dry-run` (`-DryRun`), as the
+[README](README.md#quick-start) shows. The file that was checked and read is
+then the file that runs. To check where it was built:
+
+```bash
+gh attestation verify install.sh --repo canonical/awp \
+  --signer-workflow canonical/awp/.github/workflows/release.yml
+```
+
+What is pinned:
+
+| item | pinned to | checked by |
+|---|---|---|
+| awp | the release's tag, commit and the sha256 of its archive, written into both scripts | the script, before it extracts anything (exit 4 and the file deleted on a mismatch) |
+| `install.sh`, as `install.ps1` runs it in the distro | its sha256, written into `install.ps1` | `install.ps1`, before `bash` is started |
+| Multipass, when Homebrew is not there | a release version and the sha256 of its package | the script, then `pkgutil --check-signature` (Canonical's Developer ID) and `spctl` (notarization) |
+| LXD, Workshop | the snap channels `6/stable` and `latest/stable` | snapd's own signatures |
+| the WSL distro | `Ubuntu-26.04` | WSL |
+
+What the checks are worth:
+
+| check | against | it shows | it does not show |
+|---|---|---|---|
+| a digest written into the script | a value in the script itself | integrity: the file is the one the script was rendered with | authenticity: whoever can replace the script can replace the digest |
+| `SHA256SUMS` of the same release | a file served from the same place | the download is whole, and one asset was not swapped alone | authenticity: whoever can replace an asset can replace this file |
+| the provenance attestation | Sigstore's public root | the bytes were built by `release.yml` of `canonical/awp` at that tag | that the tagged code is good |
+
+So a person trusts TLS, GitHub and the accounts that can publish a release
+of `canonical/awp`; the digests add that what the script downloads is what
+that release was built with. This catches a corrupted or swapped download,
+not a compromised release. Only the attestation is checked against a root
+outside the release.
+
+The installers download nothing from a branch, only from the release whose
+tag they carry, never use `curl -k`, and never run a vendor's pipe
+installer (they do not install Homebrew). Not pinned, as on the manual
+route: snap revisions, apt packages, the SDKs (`latest/edge`) and the Ubuntu
+images. The installers contain no secret and ask for none; the only secrets
+typed during an install are the person's own, into the prompts of `sudo`
+and of the distro's first run.
+
 ## Known residual risks
 
 - **The network is not confined.** Neither the container nor the `cc`
