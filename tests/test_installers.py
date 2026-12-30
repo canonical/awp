@@ -282,7 +282,9 @@ case $1 in
           mkdir -p .workshop && : > .workshop/launched ;;
   info) [ -f "$STATE/workshop-info-fails" ] && { echo "error: cannot reach the workshop daemon" >&2; exit 1; }
         printf 'name: autowp\nbase: ubuntu@24.04\n'
-        if [ -f .workshop/launched ]; then echo "status: $(cat .workshop/launched-status 2>/dev/null || echo Ready)"; else echo "status: Off"; fi ;;
+        # launched-status NONE: an output without a status line.
+        if [ -f .workshop/launched ]; then s=$(cat .workshop/launched-status 2>/dev/null || echo Ready); else s=Off; fi
+        [ "$s" = NONE ] || echo "status: $s" ;;
 esac
 exit 0
 """,
@@ -1042,6 +1044,9 @@ class TestInstallLinux(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.out)
             self.assertIn(f"skip  project {b.dir / 'p'} (generated before", r.stdout)
             self.assertNotIn("would run: cd", r.stdout)
+            # The dry run says the launch depends on the status.
+            self.assertIn("only if its workshop is off: run", r.stdout)
+            self.assertNotIn(f"would run: {b.dir / 'p'}/bin/preflight.sh", r.stdout)
             r = b.run(*args)
             self.assertEqual(r.returncode, 0, r.stdout + r.out)
             log = b.log()
@@ -1059,6 +1064,21 @@ class TestInstallLinux(unittest.TestCase):
             r = b.run(*args)
             self.assertEqual(r.returncode, 0, r.stdout + r.out)
             self.assertIn(f"cd {b.dir / 'p'} && workshop start", r.stdout)
+            # Error, Pending, Waiting, an unknown or a missing status: not
+            # usable as it is, exit 1 with the way out, nothing launched.
+            for status, hint in (("Error", "workshop remove"), ("Pending", "wait for it to end"),
+                                 ("Waiting", "workshop launch --continue"), ("Frozen", "does not handle"),
+                                 ("NONE", "no status in the output")):
+                with self.subTest(status=status):
+                    (b.dir / "p/.workshop/launched-status").write_text(status + "\n")
+                    b.calls.write_text("")
+                    r = b.run(*args)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.out)
+                    self.assertIn(hint, r.out)
+                    self.assertIn("cannot be used as it is", r.out)
+                    self.assertNotIn(f"workshop launch (in {b.dir / 'p'})", b.log())
+                    self.assertNotIn(f"preflight (in {b.dir / 'p'})", b.log())
+            (b.dir / "p/.workshop/launched-status").write_text("Stopped\n")
             # A first launch that failed leaves the workshop off: launched now.
             (b.dir / "p/.workshop/launched").unlink()
             b.calls.write_text("")
@@ -1199,6 +1219,27 @@ class TestInstallMac(unittest.TestCase):
             self.assertIn(f"workshop info (in {b.vmhome / 'awp/p'})", log)
             self.assertIn("not launched again", r.out)
             self.assertEqual(b.changes().count("project p generated in the VM"), 1)
+            # In Error in the VM: exit 1 with the way out; `workshop info`
+            # failing: exit 1 (rc 4); nothing launched either time.
+            (b.vmhome / "awp/p/.workshop/launched-status").write_text("Error\n")
+            b.calls.write_text("")
+            r = b.run("--project", "p", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 1, r.out)
+            self.assertIn("workshop remove", r.out)
+            self.assertIn("cannot be used as it is", r.out)
+            self.assertNotIn(f"workshop launch (in {b.vmhome / 'awp/p'})", b.log())
+            (b.vmhome / "awp/p/.workshop/launched-status").write_text("Stopped\n")
+            r = b.run("--project", "p", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 0, r.out)
+            self.assertIn("stopped, already in the VM", r.out)
+            (b.vmhome / "awp/p/.workshop/launched-status").unlink()
+            b.set("workshop-info-fails")
+            b.calls.write_text("")
+            r = b.run("--project", "p", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 1, r.out)
+            self.assertIn("'workshop info' failed for p in the VM", r.out)
+            self.assertNotIn(f"workshop launch (in {b.vmhome / 'awp/p'})", b.log())
+            (b.state / "workshop-info-fails").unlink()
             # Its workshop off (a failed first launch): launched now.
             (b.vmhome / "awp/p/.workshop/launched").unlink()
             b.calls.write_text("")

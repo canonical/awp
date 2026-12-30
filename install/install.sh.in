@@ -556,6 +556,27 @@ awp_workshop_status() {
     printf '%s\n' "$out" | sed -n 's/^status:[[:space:]]*//p' | head -n 1 | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]'
 }
 
+# awp_workshop_verdict STATUS DIR: what to do with the existing workshop of
+# the project in DIR, from its status (workshop-usage.md, Statuses):
+# 0 off, launch it; 11 ready, nothing to do; 12 stopped, start it; 13 not
+# usable as it is (error, pending, waiting, or a status not read), with
+# the way out printed. Sent into the macOS VM too.
+awp_workshop_verdict() {
+    local d
+    d=$(printf '%q' "$2")
+    case $1 in
+        off) return 0 ;;
+        ready) echo "skip  workshop of $2 (status ready; not launched again)"; return 11 ;;
+        stopped) echo "skip  workshop of $2 (status stopped; not launched again): start it with: cd $d && workshop start"; return 12 ;;
+        error) echo "the workshop of $2 is in Error, which only 'workshop remove' leaves: cd $d && workshop remove, then run this again" ;;
+        pending) echo "the workshop of $2 is Pending (a change in progress): wait for it to end (cd $d && workshop info), then run this again" ;;
+        waiting) echo "the workshop of $2 is Waiting (paused mid-change): cd $d && workshop launch --continue (or --abort), then run this again" ;;
+        '') echo "no status in the output of 'workshop info' in $2: check it (cd $d && workshop info), then run this again" ;;
+        *) echo "the workshop of $2 has the status $1, which this installer does not handle: check it (cd $d && workshop info)" ;;
+    esac
+    return 13
+}
+
 # The line printed for a project generated before, and what the options
 # given this time do not change.
 awp_existing_project_line() {
@@ -585,20 +606,27 @@ project_step() {
         change "project $p generated"
     fi
     if [ "$DRY_RUN" = 1 ]; then
-        [ "$existed" = 1 ] && printf 'would read: workshop info, in %s; launch only if its workshop is off\n' "$p"
-        printf 'would run: %s/bin/preflight.sh, then workshop launch, in %s\n' "$p" "$p"
+        if [ "$existed" = 1 ]; then
+            printf 'would read: workshop info, in %s; only if its workshop is off: run %s/bin/preflight.sh, then workshop launch (ready or stopped: nothing launched; another status: stop with how to fix it)\n' "$p" "$p"
+        else
+            printf 'would run: %s/bin/preflight.sh, then workshop launch, in %s\n' "$p" "$p"
+        fi
         return 0
     fi
     # `workshop launch` fails on a launched workshop: an existing project's
     # workshop is launched only while it is off (defined, never built).
     if [ "$existed" = 1 ]; then
         st=$(awp_workshop_status "$p") || fail 1 "'workshop info' failed in $p (above): fix that, then run this again"
-        if [ "$st" != off ]; then
-            skip "workshop of $p (status ${st:-unknown}; not launched again)"
-            [ "$st" = stopped ] && note_next "start it: cd $p && workshop start"
-            note_next "cd $p && workshop shell"
-            return 0
-        fi
+        rc=0
+        awp_workshop_verdict "$st" "$p" || rc=$?
+        case $rc in
+            0) ;;
+            11|12) note_done "already there: the workshop of $p (status $st)"
+                   [ "$rc" = 12 ] && note_next "start it: cd $p && workshop start"
+                   note_next "cd $p && workshop shell"
+                   return 0 ;;
+            *) fail 1 "the workshop of $p cannot be used as it is (status ${st:-unknown}; see above)" ;;
+        esac
     fi
     rc=0
     with_lxd "$p" bin/preflight.sh || rc=$?
@@ -1033,17 +1061,14 @@ awp_vm_project() {
     shift 2
     case $project in /*) p=$project ;; *) p=$dir/$project ;; esac
     # 10: the project was there already (auto-wp.py refuses to generate it
-    # again), and its workshop was off: launched. 11: its workshop was
-    # launched before: not launched again (`workshop launch` would fail).
-    # 4: `workshop info` failed.
+    # again), and its workshop was off: launched. 11 (ready), 12 (stopped),
+    # 13 (not usable as it is): awp_workshop_verdict. 4: `workshop info`
+    # failed.
     if [ -e "$p/.workshop/autowp.yaml" ]; then
         echo "skip  $(awp_existing_project_line "$p" "$@")"
         made=10
         st=$(awp_workshop_status "$p") || return 4
-        if [ "$st" != off ]; then
-            echo "skip  workshop of $p (status ${st:-unknown}; not launched again)"
-            return 11
-        fi
+        awp_workshop_verdict "$st" "$p" || return $?
     else
         (cd "$dir" && ./auto-wp.py "$@" "$project") || return 1
     fi
@@ -1062,7 +1087,7 @@ vm_project_step() {
             "$vmdir" "$(printf ' %q' "${AUTOWP_ARGS[@]}")" "$PROJECT"
         return 0
     fi
-    vm_bash "$(declare -f awp_vm_project awp_workshop_status awp_existing_project_line)
+    vm_bash "$(declare -f awp_vm_project awp_workshop_status awp_workshop_verdict awp_existing_project_line)
 awp_vm_project \"\$@\"" "$vmdir" "$PROJECT" "${AUTOWP_ARGS[@]}" || rc=$?
     case $rc in
         0) change "project $PROJECT generated in the VM"
@@ -1070,8 +1095,11 @@ awp_vm_project \"\$@\"" "$vmdir" "$PROJECT" "${AUTOWP_ARGS[@]}" || rc=$?
            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
         10) note_done "project $PROJECT (generated before) launched in the VM"
             note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
-        11) note_done "project $PROJECT and its workshop already in the VM (not launched again)"
-            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell (workshop start first if it is stopped)" ;;
+        11) note_done "project $PROJECT and its workshop, ready, already in the VM (not launched again)"
+            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
+        12) note_done "project $PROJECT and its workshop, stopped, already in the VM (not launched again)"
+            note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop start && workshop shell" ;;
+        13) fail 1 "the workshop of $PROJECT in the VM cannot be used as it is (see above)" ;;
         4) fail 1 "'workshop info' failed for $PROJECT in the VM (above): fix that, then run this again" ;;
         1) fail 1 "auto-wp.py could not generate $PROJECT in the VM" ;;
         2) fail 1 "bin/preflight.sh of $PROJECT failed in the VM: fix what it reports, then run 'workshop launch' there" ;;
