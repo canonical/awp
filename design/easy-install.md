@@ -53,7 +53,8 @@ harnesses and toolchains*) and [`auto-wp.md`](auto-wp.md) §3.4 item 2.
 - `curl | bash` contradicts a sentence of `SECURITY.md:53` ("No installer is
   piped into a shell"). §5 says why this case is different, what must change
   in `SECURITY.md`, and keeps the download-read-run path first in the
-  documentation. Q1 asks the maintainer to accept it.
+  documentation. Q1 asks the maintainer to accept it (decided 2026-12-30:
+  accepted, with the careful and manual routes in `docs/manual.md`).
 
 ## 1. The URLs
 
@@ -641,6 +642,9 @@ URL, and a level-1 test (§9.1, test D2) fails on one in `README.md`,
 
 ### 5.5 The careful path, documented first
 
+(Since Q1 was decided, these commands are in `docs/manual.md`, linked from
+each platform of the README's quick start, which shows the one-liners.)
+
 The README shows this before the one-liners:
 
 ```bash
@@ -1189,13 +1193,19 @@ all call, so that the tests run what the release runs.
   that copies its standard input to the log, leaves nothing there (§6.4).
 - D1. `tests/test_docs.py`: the README's quick start keeps its three
   sections in order (`tests/test_docs.py:73-78`), and each shows the
-  careful path before the one-liner.
+  careful path before the one-liner. Since Q1: each README section shows
+  the one-liner and links to the careful path and the manual route of its
+  platform in `docs/manual.md`, whose careful-path sections pipe nothing
+  into a shell.
 - D2. No `raw.githubusercontent.com/canonical/awp/` URL in `README.md`,
   `docs/`, `install/` (§5.4).
 - D3. Every URL in `install/` is `https://`, and the awp ones are under
   `https://github.com/canonical/awp/releases/download/@AWP_TAG@/`.
 - D4. The tag in the README's pinned URLs is `v` + `VERSION` of
-  `auto-wp.py` (§10, PR 5).
+  `auto-wp.py` (§10, PR 5), and so is the one of `docs/manual.md`; a
+  pre-release tag `v<VERSION>-rc<N>` appears only inside the paragraph
+  marked `<!-- not-published … -->` … `<!-- /not-published -->`, which is
+  deleted when the release is published.
 
 ### 9.2 Lint
 
@@ -1388,6 +1398,22 @@ them, and listed in the review notes.
    offering `curl | bash` and `irm | iex` for awp itself, with the
    download-check-read-run path documented first (§5.5, §5.6)? If not,
    the scripts ship anyway and the README shows only the careful path.
+   **Decided (maintainer, 2026-12-30): offer the pipe form,** as a
+   convenience, and keep every install possible without piping anything
+   into a shell. The README's quick start shows the one-liners of the
+   pinned tag (`curl -fsSL …/v0.12.0/install.sh | bash`, `irm
+   …/v0.12.0/install.ps1 | iex`) and links, for each platform, to
+   `docs/manual.md`, which has the careful path of §5.5 (download, check
+   `SHA256SUMS`, `gh attestation verify … --source-ref`, read, run) and
+   the fully manual route. The one-liner and the careful path run the
+   same file and install the same release (the manual route too, from a
+   clone of the release's tag). This replaces
+   "documented first" of §5.5 and test D1: the careful path is in
+   `docs/manual.md`, one link away. `SECURITY.md` (§5.6) says first that
+   nothing has to be piped into a shell, names both routes with a link to
+   `docs/manual.md`, and says they install the same release; its
+   sentence on the harnesses and toolchains reads "No installer of a
+   harness or a toolchain is piped into a shell".
 2. **Q2. Archive or verified clone.** A verified source archive (this
    design) or `git clone --branch <tag>` with a check of the commit, which
    keeps `git pull` and matches the README's clone (§4.1)?

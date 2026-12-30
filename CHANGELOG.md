@@ -39,8 +39,11 @@ under that version.
   after checking its sha256; `-KeepAwake` and `-NoIdleShutdown` are
   opt-in. They are idempotent, never overwrite a clone or a newer install,
   have `--dry-run`, `--project`, `--uninstall` and documented exit codes.
-  The README shows, per platform, how to download one with `SHA256SUMS`,
-  check it, read it and run the file, before the manual commands.
+  awp now offers a piped installer for itself: the README's quick start
+  shows, per platform, the one-line install of the pinned tag (`curl -fsSL
+  … | bash`, `irm … | iex`), and links to the new `docs/manual.md`, which
+  shows how to download the same installer with `SHA256SUMS`, check it,
+  read it and run the file, and every step by hand (design Q1).
 - `.github/workflows/release.yml`: a pushed tag `v<VERSION>` (or
   `v<VERSION>-rc<N>`, a pre-release) is checked, tested, built, attested
   and published by the workflow, as a draft first, in the protected

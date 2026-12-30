@@ -28,7 +28,7 @@ and keeps a ledger of verdicts, residues and suspected tool bugs.
 ## Example with gzip
 
 Things to install (the installer of a release does all of it, see the
-[README](../README.md#quick-start); `bin/setup-linux.sh` of a clone also
+[README](../README.md#quick-start), and [docs/manual.md](manual.md) to check it first or do it by hand; `bin/setup-linux.sh` of a clone also
 initialises LXD, adds you to the `lxd` group and installs poppler-utils):
 ```bash
 # install lxd if not installed

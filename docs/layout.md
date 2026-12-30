@@ -11,7 +11,7 @@ Back to the [README](../README.md).
 | `sdks/` | [Workshop](https://ubuntu.com/workshop/docs/) SDKs with the toolchains: `frama-c-sdk`, `creusot`, `rocq`, `lean` ([`sdks/README.md`](../sdks/README.md)) |
 | `tests/` | Program, template, container and SDK tests ([`tests/README.md`](../tests/README.md)) |
 | `design/` | The specifications |
-| `docs/` | The user documentation linked from the README, with a [glossary](glossary.md) |
+| `docs/` | The user documentation linked from the README, with a [glossary](glossary.md) and the [manual install](manual.md) (the careful path and every step by hand) |
 | `bin/` | Maintainer scripts: download the SDKs a CI run built, create the macOS Multipass VM (`create-multipass-instance.sh`), prepare a WSL2 distro on Windows 11 (`setup-wsl.sh`) or a Linux host (`setup-linux.sh`) |
 | `install/` | The installers of a release: the templates `install.sh.in` and `install.ps1.in`, and `render.sh`, which `.github/workflows/release.yml` runs to check a tag and build the release assets ([`design/easy-install.md`](../design/easy-install.md)) |
 | `examples/` | Reports of earlier campaigns (`rmf`, `fips`; `cc`: a snapshot of the AppArmor campaign, its README and its Lean and Rocq models, and the Lean model of a campaign on OpenSSL's ML-DSA), and `mini-c`: a five-minute walkthrough of one hand-written contract, its proof and two mutants that do not prove |
