@@ -53,7 +53,8 @@ model they build is never attested.
 
 ## Supply chain of the harnesses and toolchains
 
-No installer is piped into a shell. Each is pinned to a release, and its
+No installer of a harness or a toolchain is piped into a shell. Each is
+pinned to a release, and its
 version is set in one place, the `<TOOL>_VERSION=` line of
 `templates/common/harness/<tool>.sh`, which Renovate updates; the manual
 install lines of the generated README reuse it.
@@ -84,11 +85,27 @@ carries `install.sh` (Linux, macOS, a WSL distro) and `install.ps1`
 `install/*.in` and attests their provenance; no release is made by hand
 ([`design/easy-install.md`](design/easy-install.md) §4, §5).
 
-The recommended way to run one is to download it with `SHA256SUMS` from
-the same release, check exactly its line (no line at all fails), read it,
-and run the file, first with `--dry-run` (`-DryRun`), as the
-[README](README.md#quick-start) shows. The file that was checked and read is
-then the file that runs. To check where it was built:
+**Nothing has to be piped into a shell.** For convenience, the
+[README](README.md#quick-start) offers a one-line install that pipes the
+installer into a shell (`curl -fsSL …/install.sh | bash`, `irm
+…/install.ps1 | iex`). Every install can also be done without that, by
+either of two routes in [docs/manual.md](docs/manual.md), for each
+platform:
+
+- **The careful path:** download the installer with `SHA256SUMS` from the
+  same release, check exactly its line (no line at all fails), optionally
+  check its provenance (below), read it, and run the file, first with
+  `--dry-run` (`-DryRun`). The file that was checked and read is then the
+  file that runs, and the run has an exit status; on the pipe route no
+  check of the script itself is possible.
+- **By hand:** the commands the installer runs, typed from a clone
+  (`bin/setup-linux.sh`, `bin/setup-wsl.sh`,
+  `bin/create-multipass-instance.sh`); `git clone --branch <tag>` gives
+  the same release's code, a plain clone `main`.
+
+The one-liner and the careful path run the same file of the same release,
+and install the same release; the one-liners never reference a branch.
+To check where an installer was built:
 
 ```bash
 gh attestation verify install.sh --repo canonical/awp \

@@ -126,7 +126,9 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
 - `test_harness.py` — fail-closed selection, prompt matching, OpenCode WAL
   transcripts, private-server configuration and the shared watchdog lifecycle.
 - `test_docs.py` — the local links of the README and `docs/` resolve, the
-  glossary holds its terms, and `design/release-notes/v*.md` is the
+  glossary holds its terms, the quick start shows the one-line installers
+  and links to the careful path and the manual route of `docs/manual.md`,
+  which shows them per platform, and `design/release-notes/v*.md` is the
   matching section of `CHANGELOG.md`.
 - `c/` and `rust/` — the container tests for each language; see their
   README files.

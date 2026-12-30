@@ -38,6 +38,38 @@ def anchors(path):
     return out
 
 
+def quick_start(path):
+    """The README's section Quick start."""
+    return path.read_text().split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
+
+
+def section(text, heading):
+    """The body of the section of that heading, up to the next heading of
+    the same or a higher level (a line in a code block is no heading)."""
+    out, level, fence = None, 0, False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"(#+) (.*)$", line)
+        if out is None:
+            if m and m.group(2) == heading:
+                out, level = [], len(m.group(1))
+        elif m and len(m.group(1)) <= level:
+            break
+        else:
+            out.append(line)
+    assert out is not None, f"no heading {heading!r}"
+    return "\n".join(out) + "\n"
+
+
+def tag_names(text):
+    """The release tags a text names: in a release URL, or as v=... ."""
+    tags = set(re.findall(r"releases/download/(v[^/\s\"'`]+)", text))
+    tags |= set(re.findall(r"""(?m)^\$?v\s*=\s*'?(v[0-9][^'\s]*)'?$""", text))
+    tags |= set(re.findall(r"--branch (v[0-9][^\s`]*)", text))
+    return tags
+
+
 class TestDocs(unittest.TestCase):
 
     def test_local_links_resolve(self):
@@ -74,40 +106,72 @@ class TestDocs(unittest.TestCase):
 
     def test_readme_quick_start_platforms(self):
         """auto-wp.md 3.4: one quick start per platform, in this order."""
-        text = (REPO / "README.md").read_text()
-        quick = text.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
+        quick = quick_start(REPO / "README.md")
         self.assertEqual(re.findall(r"(?m)^### (.*)$", quick), ["Windows 11", "Mac OS X", "Linux"])
         self.assertIn("bin/setup-wsl.sh", quick)
 
-    def test_D1_careful_path_first(self):
-        """design/easy-install.md §5.5: each platform shows the download,
-        the check against SHA256SUMS, the dry run and the run of the file,
-        before any one-liner that pipes the installer into a shell."""
-        text = (REPO / "README.md").read_text()
-        quick = text.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
-        sections = re.split(r"(?m)^### ", quick)[1:]
-        self.assertEqual(len(sections), 3)
-        for sec in sections:
-            name = sec.splitlines()[0]
-            script = "install.ps1" if name == "Windows 11" else "install.sh"
+    def test_D1_one_liners_and_links(self):
+        """design/easy-install.md Q1 (decided 2026-12-30): each platform of
+        the README's quick start shows the one-liner of the pinned tag and
+        links to the careful path and to the manual route of docs/manual.md;
+        the quick start says so in one sentence for whoever does not want
+        to pipe a script into a shell."""
+        version = re.search(r'(?m)^VERSION = "([^"]+)"$', (REPO / "auto-wp.py").read_text()).group(1)
+        base = re.escape(f"https://github.com/canonical/awp/releases/download/v{version}/")
+        quick = quick_start(REPO / "README.md")
+        self.assertIn("Prefer not to pipe a script into your shell?", quick)
+        for name, slug, script, pipe in (("Windows 11", "windows-11", "install.ps1", r"\| iex"),
+                                         ("Mac OS X", "macos", "install.sh", r"\| bash"),
+                                         ("Linux", "linux", "install.sh", r"\| bash")):
             with self.subTest(platform=name):
-                check = sec.find("SHA256SUMS")
+                sec = re.search(r"(?ms)^### %s\n(.*?)(?=^### |\Z)" % re.escape(name), quick).group(1)
+                self.assertRegex(sec, r"(?m)^(curl -fsSL|irm) %s%s %s$" % (base, re.escape(script), pipe))
+                for kind in ("check-and-run-the-installer", "by-hand"):
+                    self.assertIn(f"(docs/manual.md#{slug}-{kind})", quick)
+
+    def test_D1_careful_path_in_manual(self):
+        """design/easy-install.md §5.5: docs/manual.md shows, per platform,
+        the download, the check against SHA256SUMS, the provenance check
+        pinned to the release's tag, the dry run and the run of the file,
+        and pipes nothing into a shell; its manual routes call the setup
+        script of their platform."""
+        text = (REPO / "docs/manual.md").read_text()
+        for name, script, setup in (("Windows 11", "install.ps1", "bin/setup-wsl.sh"),
+                                    ("macOS", "install.sh", "bin/create-multipass-instance.sh"),
+                                    ("Linux", "install.sh", "bin/setup-linux.sh")):
+            careful = section(text, f"{name}: check and run the installer")
+            by_hand = section(text, f"{name}: by hand")
+            with self.subTest(platform=name):
+                check = careful.find("SHA256SUMS")
                 self.assertGreater(check, 0)
-                self.assertGreater(sec.find(f"/{script}"), 0)
-                self.assertRegex(sec, r"(--dry-run|-DryRun)")
-                # The optional provenance check, pinned to the release's tag.
-                self.assertRegex(sec, r"gh attestation verify install\.(sh|ps1) --repo canonical/awp[^\n]*[\\`]\n"
-                                      r"\s*--signer-workflow [^\n]*[\\`]\n\s*--source-ref \"refs/tags/\$v\"")
-                for pipe in re.finditer(r"\|\s*(bash|sh|iex)\b", sec):
-                    self.assertGreater(pipe.start(), check, "a one-liner before the careful path")
+                self.assertGreater(careful.find(f"/{script}"), 0)
+                self.assertGreater(careful.find("$v"), 0)
+                self.assertRegex(careful, r"(--dry-run|-DryRun)")
+                self.assertRegex(careful, r"gh attestation verify install\.(sh|ps1) --repo canonical/awp[^\n]*[\\`]\n"
+                                          r"\s*--signer-workflow [^\n]*[\\`]\n\s*--source-ref \"refs/tags/\$v\"")
+                self.assertNotRegex(careful, r"\|\s*(bash|sh|iex)\b")
+                self.assertIn(setup, by_hand)
+                self.assertIn("git clone https://github.com/canonical/awp.git", by_hand)
+        self.assertIn("poppler-utils", section(text, "Linux: by hand"))
+        self.assertIn("git config --global", section(text, "Linux: by hand"))
+        self.assertIn("./auto-wp.py", section(text, "The project and the campaign"))
 
     def test_D4_readme_tag_is_the_version(self):
+        """The pinned tag of README.md and docs/manual.md is v<VERSION>; a
+        pre-release of that version appears only in the paragraph to delete
+        at the release, between <!-- not-published and <!-- /not-published -->."""
         version = re.search(r'(?m)^VERSION = "([^"]+)"$', (REPO / "auto-wp.py").read_text()).group(1)
-        text = (REPO / "README.md").read_text()
-        tags = set(re.findall(r"releases/download/(v[^/\s\"']+)", text))
-        tags |= set(re.findall(r"""(?m)^\$?v\s*=\s*'?(v[0-9][^'\s]*)'?$""", text))
-        self.assertTrue(tags, "the README names no release")
-        self.assertEqual(tags, {f"v{version}"})
+        note = re.compile(r"<!-- not-published.*?<!-- /not-published -->", re.S)
+        for doc in (REPO / "README.md", REPO / "docs/manual.md"):
+            text = doc.read_text()
+            with self.subTest(doc=doc.name):
+                self.assertLessEqual(len(note.findall(text)), 1)
+                for block in note.findall(text):
+                    self.assertTrue(set(tag_names(block)) <= {f"v{version}-rc{n}" for n in range(1, 100)},
+                                    tag_names(block))
+                tags = tag_names(note.sub("", text))
+                self.assertTrue(tags, "names no release")
+                self.assertEqual(tags, {f"v{version}"})
 
     def test_release_notes_match_changelog(self):
         changelog = (REPO / "CHANGELOG.md").read_text()

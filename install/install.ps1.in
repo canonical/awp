@@ -704,7 +704,7 @@ function Invoke-AwpInstaller {
         # types this script uses.
         $mode = Get-AwpLanguageMode
         if ($mode -ne 'FullLanguage') {
-            throw (New-AwpError 3 "PowerShell runs in $mode mode here (a policy of this PC): this installer needs FullLanguage; follow the manual steps of the README")
+            throw (New-AwpError 3 "PowerShell runs in $mode mode here (a policy of this PC): this installer needs FullLanguage; follow the manual steps of docs/manual.md")
         }
         Test-AwpOptionValues -Distro $Distro -Project $Project -AutoWpArgs $AutoWpArgs -GitName $GitName -GitEmail $GitEmail
         if ($Project) {

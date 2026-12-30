@@ -36,18 +36,36 @@ patches, and the `cc` sandbox does not confine the network.
 
 ## Quick start
 
-Each release carries an installer: `install.sh` for Linux and macOS,
+Each release carries an installer: `install.sh` for macOS and Linux,
 `install.ps1` for Windows 11. It installs that release only, checks the
 release's source archive against a sha256 written into it, and stops before
-any login or campaign, printing what is left to do. Download it with the
-release's `SHA256SUMS`, check it, read it, then run the file; `--dry-run`
-(`-DryRun`) shows every command first. What the checks are worth:
-[SECURITY.md](SECURITY.md#awps-own-installer). The commands it replaces are
-under each platform, and still work.
+any login or campaign, printing what is left to do. The commands below run
+it straight from the release.
 
+**Prefer not to pipe a script into your shell?** The same installer can be
+downloaded, checked against the release's `SHA256SUMS` and its provenance,
+read and then run as a file: [docs/manual.md](docs/manual.md), for
+[Windows 11](docs/manual.md#windows-11-check-and-run-the-installer),
+[macOS](docs/manual.md#macos-check-and-run-the-installer) and
+[Linux](docs/manual.md#linux-check-and-run-the-installer). Every step can
+also be done by hand from a clone, without the installer:
+[Windows 11](docs/manual.md#windows-11-by-hand),
+[macOS](docs/manual.md#macos-by-hand),
+[Linux](docs/manual.md#linux-by-hand). The careful path runs the same file
+as the one-liner and installs the same release; what the checks are worth:
+[SECURITY.md](SECURITY.md#awps-own-installer).
+
+<!-- not-published: delete from here to /not-published once v0.12.0 is
+published, with the paragraph marked the same way in docs/manual.md. -->
 > **Not published yet.** The installers ship with 0.12.0, whose release is
-> not published yet: until it is, the release URLs below return 404. Until
-> then, use the commands under *By hand instead* in each section.
+> not published yet: until it is, the `v0.12.0` URLs below return 404. To
+> try them now, use the pre-release `v0.12.0-rc1` instead:
+> `curl -fsSL https://github.com/canonical/awp/releases/download/v0.12.0-rc1/install.sh | bash`
+> (macOS, Linux) or
+> `irm https://github.com/canonical/awp/releases/download/v0.12.0-rc1/install.ps1 | iex`
+> (Windows 11), or follow the *by hand* routes of
+> [docs/manual.md](docs/manual.md).
+<!-- /not-published -->
 
 ### Windows 11
 
@@ -55,100 +73,39 @@ In PowerShell (not as administrator; Windows asks for your consent before
 WSL is enabled):
 
 ```powershell
-$v = 'v0.12.0'
-$u = "https://github.com/canonical/awp/releases/download/$v"
-Invoke-WebRequest "$u/install.ps1" -OutFile install.ps1 -UseBasicParsing
-Invoke-WebRequest "$u/SHA256SUMS"  -OutFile SHA256SUMS  -UseBasicParsing
-$h = (Get-FileHash install.ps1 -Algorithm SHA256).Hash.ToLower()
-if (-not (Select-String -Path SHA256SUMS -Pattern "^$h  install\.ps1$" -Quiet)) { throw 'install.ps1 does not match SHA256SUMS' }
-gh attestation verify install.ps1 --repo canonical/awp `
-  --signer-workflow canonical/awp/.github/workflows/release.yml `
-  --source-ref "refs/tags/$v"     # optional, needs gh: where it was built
-notepad install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+irm https://github.com/canonical/awp/releases/download/v0.12.0/install.ps1 | iex
 ```
 
-If WSL was not enabled yet, it stops for a restart (exit code 10): run the
-last line again after it. Ubuntu asks for a Linux user name and password,
-then opens a shell: type `exit` there to continue. `-Project <DIR> -AutoWpArgs
+It installs the Ubuntu distro `autowp` and runs `install.sh` of the same
+release in it, which puts awp in `~/awp` and calls `bin/setup-wsl.sh`. If
+WSL was not enabled yet, it stops for a restart: restart Windows and run
+the same line again. Ubuntu asks for a Linux user name and password, then
+opens a shell: type `exit` there to continue. To pass options, run it as a
+script block:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/canonical/awp/releases/download/v0.12.0/install.ps1))) -KeepAwake -NoIdleShutdown
+```
+
+`-KeepAwake` and `-NoIdleShutdown` apply the settings of a long campaign
+(both are for the whole PC or every distro, so they are opt-in:
+[Windows 11 (WSL2)](docs/usage.md#windows-11-wsl2)); `-DryRun` shows every
+command first; `-Project <DIR> -AutoWpArgs
 '--c','--driver','rmf','--harness','opencode'` also generates and launches a
-project; `-KeepAwake` and `-NoIdleShutdown` apply the settings of a long
-campaign (both are for the whole PC or every distro, so they are opt-in).
-
-By hand instead, in PowerShell (as administrator, with a restart, if WSL is
-not installed yet):
-
-```powershell
-wsl --install Ubuntu-26.04 --name autowp   # choose a Linux user name and password
-```
-
-In the Ubuntu shell it opens, install LXD and Workshop:
-
-```bash
-cd ~ && git clone https://github.com/canonical/awp.git
-awp/bin/setup-wsl.sh   # also turns off the distro's access to your Windows files
-exit
-```
-
-Back in PowerShell, restart the distro and enter it:
-
-```powershell
-wsl --terminate autowp
-wsl -d autowp --cd ~
-```
-
-Then generate the project and launch its workshop:
-
-```bash
-cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
-cd gzip-1.15-analyze && workshop launch && workshop shell
-```
-
-Continue in the workshop as on [Linux](#linux). Before a long campaign, stop
-the PC from sleeping and WSL from shutting down when idle:
-[Windows 11 (WSL2)](docs/usage.md#windows-11-wsl2).
+project. Then enter the distro with `wsl -d autowp --cd ~` and continue as
+on [Linux](#linux), from the project.
 
 ### Mac OS X
 
-The installer installs Multipass (with Homebrew when it is there, otherwise
-its signed package), puts awp in `~/awp`, creates an Ubuntu VM in which
-cloud-init installs LXD 6 and Workshop, and waits for that to finish:
-
 ```bash
-v=v0.12.0
-base=https://github.com/canonical/awp/releases/download/$v
-curl -fsSLO "$base/install.sh"
-curl -fsSLO "$base/SHA256SUMS"
-grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | shasum -a 256 -c -
-gh attestation verify install.sh --repo canonical/awp \
-  --signer-workflow canonical/awp/.github/workflows/release.yml \
-  --source-ref "refs/tags/$v"     # optional, needs gh: where it was built
-less install.sh
-bash install.sh --dry-run
-bash install.sh
+curl -fsSL https://github.com/canonical/awp/releases/download/v0.12.0/install.sh | bash
 ```
 
-It prints how to enter the VM (`ssh ubuntu@<ip>` or `multipass shell
-autowp`). By hand instead:
-
-```bash
-brew install --cask multipass
-git clone https://github.com/canonical/awp.git && cd awp
-bin/create-multipass-instance.sh autowp
-multipass shell autowp
-```
-
-The script prints how to wait for the end of the installation. Then, in the
-VM, generate the project and launch its workshop, in a directory named here
-`gzip-1.15-analyze`:
-
-```bash
-cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
-cd gzip-1.15-analyze && workshop launch && workshop shell
-```
-
-Continue in the workshop as on [Linux](#linux). On an Apple Silicon Mac this
+It installs Multipass (with Homebrew when it is there, otherwise its signed
+package), puts awp in `~/awp`, creates an Ubuntu VM in which cloud-init
+installs LXD 6 and Workshop, and waits for that to finish. It prints how to
+enter the VM (`ssh ubuntu@<ip>` or `multipass shell autowp`); continue
+there as on [Linux](#linux), from the project. On an Apple Silicon Mac this
 route has run `cc` campaigns of several days since 2026-12-26; the `rmf`
 driver and OpenCode have not been run there: see
 [Platforms](docs/usage.md#platforms). Keep the Mac awake during a campaign
@@ -161,26 +118,16 @@ initialises LXD, adds you to the `lxd` group, installs poppler-utils and puts
 awp in `~/awp`, through `bin/setup-linux.sh`:
 
 ```bash
-v=v0.12.0
-base=https://github.com/canonical/awp/releases/download/$v
-curl -fsSLO "$base/install.sh"
-curl -fsSLO "$base/SHA256SUMS"
-grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | sha256sum -c -
-gh attestation verify install.sh --repo canonical/awp \
-  --signer-workflow canonical/awp/.github/workflows/release.yml \
-  --source-ref "refs/tags/$v"     # optional, needs gh: where it was built
-less install.sh
-bash install.sh --dry-run
-bash install.sh --project gzip-1.15-analyze -- --c --driver rmf --harness opencode
+curl -fsSL https://github.com/canonical/awp/releases/download/v0.12.0/install.sh | bash
 ```
 
-Without `--project` it stops before the project. Log out and in again so
-the `lxd` group applies. By hand instead:
+Options go after `bash -s --`, for instance `--dry-run`, or `--git-name NAME
+--git-email EMAIL` to set a git identity if none is set. Log out and in
+again so the `lxd` group applies. Then generate the project, here
+`gzip-1.15-analyze`, and launch its workshop:
 
 ```bash
-git clone https://github.com/canonical/awp.git && cd awp
-bin/setup-linux.sh     # LXD 6, lxd init, the lxd group, Workshop, poppler-utils
-newgrp lxd             # or log out and in again
+cd ~/awp
 # you can also use `--harness claude` or `--harness copilot`:
 ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
 cd gzip-1.15-analyze && workshop launch && workshop shell
@@ -199,6 +146,7 @@ uses a model for as long as it runs: start with a few hours.
 
 ## Documentation
 
+- [docs/manual.md](docs/manual.md): install without piping a script into your shell: check and run the installer, or every step by hand
 - [docs/usage.md](docs/usage.md): costs, the full example, command line options, platforms, drivers
 - [docs/limitations.md](docs/limitations.md): known limitations
 - [docs/glossary.md](docs/glossary.md): Squeeze Loop, ledger, verdict, residue, gates and the other terms
