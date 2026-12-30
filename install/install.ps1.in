@@ -1,0 +1,673 @@
+# The installer of awp @AWP_TAG@ for Windows 11 (design/easy-install.md
+# section 7). It does what must be done from Windows: WSL, the Ubuntu distro
+# `autowp`, and, inside it, install.sh of the same release, checked against
+# the sha256 written below, which installs LXD 6, Workshop and awp through
+# bin/setup-wsl.sh. It stops before any login and any campaign.
+#
+# The recommended way to run it: download it with SHA256SUMS from the same
+# release, check it, read it, then run the file:
+#
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1
+#
+# It also works when its text is run directly (irm ... | iex, or the
+# script-block form with options). It never calls exit then: the exit code
+# is in $LASTEXITCODE and in the last line of the summary.
+#
+# This file is ASCII only, has no BOM, no #Requires and no using statement;
+# the param() block comes first and the one call of the entry point is its
+# last statement, inside braces, so a download cut anywhere runs nothing.
+#
+# For the tests, AWP_INSTALL_ASSET_DIR names a directory to read install.sh
+# and the archive from instead of the release's URLs (the digests are
+# checked all the same), and AWP_INSTALL_STATE_DIR the directory of the log
+# and of the list of changes (default %LOCALAPPDATA%\awp-install).
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'An installer talks to the console; its output is not data.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = '-DryRun is the what-if of this installer.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'Names of this script only.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'The exit code of a piped run is $global:LASTEXITCODE.')]
+param(
+    [switch]$Yes,
+    [switch]$DryRun,
+    [string]$Distro = 'autowp',
+    [switch]$Version,
+    [string]$Project = '',
+    [string[]]$AutoWpArgs = @(),
+    [string]$GitName = '',
+    [string]$GitEmail = '',
+    [switch]$KeepWindowsAccess,
+    [switch]$KeepAwake,
+    [switch]$NoIdleShutdown,
+    [switch]$AllowUntested,
+    [switch]$Uninstall,
+    [switch]$RemoveDistro,
+    [string]$Log = ''
+)
+
+function Get-AwpRelease {
+    [pscustomobject]@{
+        Version         = '@AWP_VERSION@'
+        Tag             = '@AWP_TAG@'
+        Commit          = '@AWP_COMMIT@'
+        TarballSha256   = '@AWP_TARBALL_SHA256@'
+        InstallShSha256 = '@AWP_INSTALL_SH_SHA256@'
+        BaseUrl         = 'https://github.com/canonical/awp/releases/download/@AWP_TAG@'
+        DistroImage     = 'Ubuntu-26.04'
+        # wsl --install --name needs this WSL or later (to confirm, test A1).
+        WslMinForName   = [version]'2.4.4'
+        # instanceIdleTimeout=-1 in .wslconfig (docs/usage.md).
+        WslMinForIdle   = [version]'2.5.4'
+    }
+}
+
+# --- output, state ----------------------------------------------------------
+
+function Write-AwpLine([string]$Text) { Write-Host "awp-install: $Text" }
+
+function Add-AwpDone([string]$Text) { [void]$script:AwpState.Done.Add($Text) }
+function Add-AwpNext([string]$Text) { [void]$script:AwpState.Next.Add($Text) }
+
+function Get-AwpStateDir {
+    if ($env:AWP_INSTALL_STATE_DIR) { return $env:AWP_INSTALL_STATE_DIR }
+    return (Join-Path $env:LOCALAPPDATA 'awp-install')
+}
+
+# One change of this run, kept for the summary and in the changes file.
+function Add-AwpChange([string]$Text) {
+    [void]$script:AwpState.Changed.Add($Text)
+    if (-not $script:AwpState.DryRun) {
+        $file = Join-Path (Get-AwpStateDir) 'changes'
+        Add-Content -Path $file -Value $Text -Encoding Ascii
+    }
+}
+
+function Write-AwpSummary([int]$Code) {
+    $r = $script:AwpState.Release
+    Write-Host ''
+    Write-Host "== awp $($r.Version): summary =="
+    if ($env:AWP_INSTALL_ASSET_DIR) {
+        Write-Host "note: the release assets were read from AWP_INSTALL_ASSET_DIR=$($env:AWP_INSTALL_ASSET_DIR) (digests checked)"
+    }
+    if ($script:AwpState.DryRun) { Write-Host 'dry run: nothing was changed or downloaded' }
+    Write-Host 'done:'
+    foreach ($l in $script:AwpState.Done) { Write-Host "  $l" }
+    Write-Host 'changed:'
+    if ($script:AwpState.Changed.Count -eq 0) { Write-Host '  nothing' }
+    foreach ($l in $script:AwpState.Changed) { Write-Host "  $l" }
+    if ($script:AwpState.Next.Count -gt 0) {
+        Write-Host 'next:'
+        foreach ($l in $script:AwpState.Next) { Write-Host "  $l" }
+    }
+    if ($script:AwpState.Log) { Write-Host "log: $($script:AwpState.Log)" }
+    Write-Host "exit status: $Code"
+}
+
+# A question: yes with -Yes; otherwise asked on the console; without an
+# interactive host, code 2 naming the switch that answers it.
+function Confirm-Awp([string]$Question, [string]$Switch) {
+    if ($script:AwpState.Yes) { return $true }
+    if ($script:AwpState.DryRun) {
+        Write-Host "would ask: $Question ($Switch answers it)"
+        return $true
+    }
+    $noConsole = "${Question}: no interactive console to ask on; run again with $Switch"
+    if (-not [Environment]::UserInteractive -or ([Environment]::GetCommandLineArgs() -match '^-NonI')) {
+        throw (New-AwpError 2 $noConsole)
+    }
+    $choices = [System.Management.Automation.Host.ChoiceDescription[]]@('&Yes', '&No')
+    try {
+        $answer = $Host.UI.PromptForChoice('awp', $Question, $choices, 1)
+    } catch {
+        throw (New-AwpError 2 $noConsole)
+    }
+    return ($answer -eq 0)
+}
+
+function New-AwpError([int]$Code, [string]$Message) {
+    $e = New-Object System.Exception $Message
+    $e.Data['AwpCode'] = $Code
+    return $e
+}
+
+# --- wsl.exe ------------------------------------------------------------------
+
+# wsl.exe's own messages are UTF-16LE unless WSL_UTF8=1 is honoured (older
+# WSL ignores it): the NUL bytes of UTF-16 read as one byte per character
+# are removed. A Linux command's output is its own bytes (UTF-8).
+function ConvertFrom-WslText($Lines) {
+    $out = @()
+    foreach ($l in @($Lines)) {
+        if ($null -eq $l) { continue }
+        $s = ([string]$l) -replace "`0", ''
+        $s = $s.Trim([char]0xFEFF).TrimEnd("`r")
+        $out += $s
+    }
+    return , $out
+}
+
+# Quote one argument for a Windows command line (the rules of
+# CommandLineToArgvW; no argument ever holds a double quote).
+function ConvertTo-WinArg([string]$Arg) {
+    if ($Arg -ne '' -and $Arg -notmatch '[\s]') { return $Arg }
+    return '"' + ($Arg -replace '(\\+)$', '$1$1') + '"'
+}
+
+# An interactive wsl.exe: the console is its own (the distro's first-run
+# prompt, sudo's password). PowerShell would capture the output of a native
+# command called inside a function whose result is assigned, so this one is
+# started as a process that inherits the console. Returns its exit code.
+function Start-WslInteractive([string[]]$Arguments) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo 'wsl.exe'
+    $psi.UseShellExecute = $false
+    $psi.Arguments = (@($Arguments | ForEach-Object { ConvertTo-WinArg $_ })) -join ' '
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $p.WaitForExit()
+    return $p.ExitCode
+}
+
+# Run wsl.exe with a plain argument list (no shell text: PowerShell 5.1 and
+# 7 pass embedded double quotes to a program differently, so none is ever
+# passed). Returns the exit code and the output lines.
+function Invoke-Wsl {
+    param([string[]]$Arguments, [switch]$Interactive)
+    foreach ($a in $Arguments) {
+        if ($a.Contains('"')) { throw (New-AwpError 1 "internal: a wsl.exe argument holds a double quote: $a") }
+    }
+    $env:WSL_UTF8 = '1'
+    if ($Interactive) {
+        $code = Start-WslInteractive $Arguments
+        return [pscustomobject]@{ Code = $code; Out = @() }
+    }
+    try {
+        $out = & wsl.exe @Arguments 2>&1
+        $code = $LASTEXITCODE
+    } catch {
+        # No wsl.exe at all.
+        return [pscustomobject]@{ Code = 9009; Out = @([string]$_) }
+    }
+    return [pscustomobject]@{ Code = $code; Out = (ConvertFrom-WslText $out) }
+}
+
+function Get-WslVersion {
+    $r = Invoke-Wsl -Arguments @('--version')
+    if ($r.Code -ne 0) { return $null }
+    foreach ($l in $r.Out) {
+        if ($l -match '(\d+\.\d+\.\d+)(\.\d+)?') { return [version]$Matches[1] }
+    }
+    return $null
+}
+
+function Test-WslPresent {
+    $r = Invoke-Wsl -Arguments @('--status')
+    return ($r.Code -eq 0)
+}
+
+function Test-Elevated {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $p = New-Object Security.Principal.WindowsPrincipal $id
+    return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# The command that runs this installer again, with the same options: the
+# pinned URL of this release, never latest, so the resumed run is the same.
+function Get-AwpResumeCommand {
+    $r = $script:AwpState.Release
+    $opts = $script:AwpState.OptionText
+    if ($script:AwpState.StartedAsFile) {
+        return "powershell -ExecutionPolicy Bypass -File `"$($script:AwpState.StartedAsFile)`"$opts"
+    }
+    if ($opts) {
+        return "& ([scriptblock]::Create((irm $($r.BaseUrl)/install.ps1)))$opts"
+    }
+    return "irm $($r.BaseUrl)/install.ps1 | iex"
+}
+
+# --- enabling WSL (section 7.2, 7.3) -------------------------------------------
+
+function Enable-AwpWsl {
+    if (Test-WslPresent) {
+        $v = Get-WslVersion
+        if ($null -eq $v) {
+            # The in-box WSL has no --version: update it.
+            if ($script:AwpState.DryRun) { Write-Host 'would run: wsl --update'; return 0 }
+            Write-AwpLine 'updating WSL (wsl --update)'
+            $u = Invoke-Wsl -Arguments @('--update')
+            if ($u.Code -ne 0) { throw (New-AwpError 1 "wsl --update failed: $($u.Out -join ' ')") }
+            Add-AwpChange 'wsl updated'
+            $v = Get-WslVersion
+        }
+        if ($null -ne $v -and $v -lt $script:AwpState.Release.WslMinForName) {
+            if ($script:AwpState.DryRun) { Write-Host "would run: wsl --update (WSL $v is older than $($script:AwpState.Release.WslMinForName))"; return 0 }
+            $u = Invoke-Wsl -Arguments @('--update')
+            if ($u.Code -ne 0) { throw (New-AwpError 1 "wsl --update failed: $($u.Out -join ' ')") }
+            Add-AwpChange "wsl updated from $v"
+        }
+        Add-AwpDone "WSL $v"
+        return 0
+    }
+    if ($script:AwpState.DryRun) {
+        Write-Host 'would run, elevated after Windows asks for your consent: wsl.exe --install --no-distribution; then a restart'
+        return 0
+    }
+    if (-not (Confirm-Awp 'WSL is not enabled. Enable it now? Windows asks for your consent, then a restart is needed' '-Yes')) {
+        throw (New-AwpError 1 'WSL is needed: open PowerShell as administrator and run: wsl --install --no-distribution; restart; then run this command again')
+    }
+    if (Test-Elevated) {
+        $r = Invoke-Wsl -Arguments @('--install', '--no-distribution') -Interactive
+        $code = $r.Code
+    } else {
+        # Only this one command runs elevated, after Windows's consent prompt.
+        try {
+            $p = Start-Process -FilePath 'wsl.exe' -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru
+            $code = $p.ExitCode
+        } catch {
+            Write-Host 'The consent was refused, or this session cannot show it. Nothing was changed.'
+            Write-Host 'Open PowerShell as administrator and run:  wsl --install --no-distribution'
+            Write-Host 'Restart Windows, then run this command again.'
+            throw (New-AwpError 1 'WSL was not enabled')
+        }
+    }
+    if ($code -ne 0) {
+        Write-Host 'wsl --install --no-distribution failed. If it says that virtualization is off, turn it on in the PC''s firmware (UEFI) settings (often "Intel VT-x", "AMD-V" or "SVM"), then run this command again.'
+        throw (New-AwpError 1 "wsl --install --no-distribution exited with $code")
+    }
+    Add-AwpChange 'wsl enabled (wsl --install --no-distribution)'
+    if (Test-WslPresent) {
+        # The feature was on already (Hyper-V, Docker Desktop): no restart.
+        Add-AwpDone 'WSL enabled, no restart needed'
+        return 0
+    }
+    Write-Host ''
+    Write-Host 'WSL is enabled. Restart Windows, then run the same command again:'
+    Write-Host "  $(Get-AwpResumeCommand)"
+    Add-AwpNext 'restart Windows, then run the same command again'
+    return 10
+}
+
+# --- the distro (section 7.4) ----------------------------------------------------
+
+function Test-AwpDistro([string]$Name) {
+    $r = Invoke-Wsl -Arguments @('--list', '--quiet')
+    if ($r.Code -ne 0) { return $false }
+    foreach ($l in $r.Out) { if ($l.Trim() -eq $Name) { return $true } }
+    return $false
+}
+
+function Install-AwpDistro {
+    $name = $script:AwpState.Distro
+    $image = $script:AwpState.Release.DistroImage
+    if (Test-AwpDistro $name) {
+        if ($script:AwpState.DryRun) { Add-AwpDone "the distro $name (used as it is)"; return 0 }
+        $os = Invoke-Wsl -Arguments @('-d', $name, '--', 'cat', '/etc/os-release')
+        $sd = Invoke-Wsl -Arguments @('-d', $name, '--', 'test', '-d', '/run/systemd/system')
+        if (-not (($os.Out -join "`n") -match '(?m)^ID=ubuntu') -or $sd.Code -ne 0) {
+            throw (New-AwpError 5 "the WSL distro $name is not an Ubuntu with systemd; choose another name with -Distro")
+        }
+        Add-AwpDone "the distro $name (used as it is)"
+    } else {
+        if ($script:AwpState.DryRun) {
+            Write-Host "would run: wsl --install $image --name $name (you choose a Linux user name and password, then type exit)"
+            return 0
+        }
+        if (Test-Elevated) {
+            $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+            Write-Host "This PowerShell is elevated, as $who. WSL distros belong to one Windows account: the distro will be $who's."
+            if (-not (Confirm-Awp "install the distro $name for $who" '-Yes')) {
+                throw (New-AwpError 1 'not installed: run this command in an ordinary, not elevated, PowerShell')
+            }
+        }
+        Write-Host ''
+        Write-Host "Ubuntu will ask for a new Linux user name and password, then open a shell:"
+        Write-Host "type 'exit' there to continue the installation."
+        Write-Host ''
+        $r = Invoke-Wsl -Arguments @('--install', $image, '--name', $name) -Interactive
+        if ($r.Code -ne 0) { throw (New-AwpError 1 "wsl --install $image --name $name exited with $($r.Code)") }
+        Add-AwpChange "wsl distro $name created"
+    }
+    $u = Invoke-Wsl -Arguments @('-d', $name, '--', 'id', '-u')
+    if ($u.Code -ne 0 -or ($u.Out -join '').Trim() -eq '0') {
+        throw (New-AwpError 1 "the distro's first run did not create a user: run 'wsl -d $name', choose the user name and password, type exit, then run this command again")
+    }
+    return 0
+}
+
+# --- inside the distro (section 7.5) -----------------------------------------------
+
+function ConvertTo-WslPath([string]$Path) {
+    $full = [System.IO.Path]::GetFullPath($Path)
+    if ($full -match '^([A-Za-z]):\\(.*)$') {
+        return '/mnt/' + $Matches[1].ToLower() + '/' + ($Matches[2] -replace '\\', '/')
+    }
+    throw (New-AwpError 1 "not a drive path: $Path")
+}
+
+# install.sh of this release in a new directory of the distro's home, checked
+# against the digest written into this script; returns its path there.
+function Get-AwpInstallSh {
+    $name = $script:AwpState.Distro
+    $r = $script:AwpState.Release
+    $t = Invoke-Wsl -Arguments @('-d', $name, '--cd', '~', '--', 'mktemp', '-d', '.awp-install.XXXXXX')
+    if ($t.Code -ne 0) { throw (New-AwpError 1 "mktemp in the distro failed: $($t.Out -join ' ')") }
+    $dir = ($t.Out -join '').Trim()
+    $sh = "$dir/install.sh"
+    if ($env:AWP_INSTALL_ASSET_DIR) {
+        $src = ConvertTo-WslPath (Join-Path $env:AWP_INSTALL_ASSET_DIR 'install.sh')
+        $c = Invoke-Wsl -Arguments @('-d', $name, '--cd', '~', '--', 'cp', $src, $sh)
+    } else {
+        $c = Invoke-Wsl -Arguments @('-d', $name, '--cd', '~', '--', 'curl', '-fsSL', '--proto', '=https', '--tlsv1.2',
+            '--retry', '3', '-o', $sh, "$($r.BaseUrl)/install.sh")
+    }
+    if ($c.Code -ne 0) { throw (New-AwpError 4 "the download of install.sh into the distro failed: $($c.Out -join ' ')") }
+    $h = Invoke-Wsl -Arguments @('-d', $name, '--cd', '~', '--', 'sha256sum', $sh)
+    $got = (($h.Out -join ' ').Trim() -split '\s+')[0]
+    if ($got -ne $r.InstallShSha256) {
+        [void](Invoke-Wsl -Arguments @('-d', $name, '--cd', '~', '--', 'rm', '-rf', $dir))
+        throw (New-AwpError 4 "install.sh: sha256 $got, expected $($r.InstallShSha256); it was deleted and not run")
+    }
+    Write-AwpLine "ok    sha256 of install.sh is $got"
+    return [pscustomobject]@{ Dir = $dir; Path = $sh }
+}
+
+function Get-AwpLinuxArgs {
+    $a = @('--wsl')
+    if ($script:AwpState.Yes) { $a += '--yes' }
+    if ($script:AwpState.KeepWindowsAccess) { $a += '--keep-windows-access' }
+    if ($script:AwpState.GitName) { $a += @('--git-name', $script:AwpState.GitName) }
+    if ($script:AwpState.GitEmail) { $a += @('--git-email', $script:AwpState.GitEmail) }
+    return , $a
+}
+
+function Invoke-AwpInDistro([string[]]$Extra) {
+    $name = $script:AwpState.Distro
+    $sh = Get-AwpInstallSh
+    try {
+        $pre = @('-d', $name, '--cd', '~', '--')
+        if ($env:AWP_INSTALL_ASSET_DIR) {
+            $pre += @('env', ('AWP_INSTALL_ASSET_DIR=' + (ConvertTo-WslPath $env:AWP_INSTALL_ASSET_DIR)))
+        }
+        $r = Invoke-Wsl -Arguments ($pre + @('bash', $sh.Path) + (Get-AwpLinuxArgs) + $Extra) -Interactive
+        return $r.Code
+    } finally {
+        [void](Invoke-Wsl -Arguments @('-d', $name, '--cd', '~', '--', 'rm', '-rf', $sh.Dir))
+    }
+}
+
+# --- the long-campaign settings (section 7.6), opt-in --------------------------------
+
+function Get-PowercfgValue([string]$Sub, [string]$Setting) {
+    $out = & powercfg.exe /query SCHEME_CURRENT $Sub $Setting 2>$null
+    foreach ($l in @($out)) {
+        if ($l -match 'AC Power Setting Index:\s*(0x[0-9a-fA-F]+)') { return [Convert]::ToInt32($Matches[1], 16) }
+    }
+    return $null
+}
+
+function Set-AwpKeepAwake {
+    $lines = @(
+        @('/change', 'standby-timeout-ac', '0'),
+        @('/change', 'hibernate-timeout-ac', '0'),
+        @('/setacvalueindex', 'SCHEME_CURRENT', 'SUB_SLEEP', 'UNATTENDSLEEP', '0'),
+        @('/setactive', 'SCHEME_CURRENT')
+    )
+    if ($script:AwpState.DryRun) {
+        foreach ($l in $lines) { Write-Host "would run: powercfg $($l -join ' ')" }
+        return
+    }
+    $old = @{
+        standby   = Get-PowercfgValue 'SUB_SLEEP' 'STANDBYIDLE'
+        hibernate = Get-PowercfgValue 'SUB_SLEEP' 'HIBERNATEIDLE'
+        unattend  = Get-PowercfgValue 'SUB_SLEEP' 'UNATTENDSLEEP'
+    }
+    $failed = $false
+    foreach ($l in $lines) {
+        & powercfg.exe @l | Out-Host
+        if ($LASTEXITCODE -ne 0) { $failed = $true; break }
+    }
+    if ($failed) {
+        Write-Host 'powercfg failed (it may need an elevated PowerShell). Run, as administrator:'
+        foreach ($l in $lines) { Write-Host "  powercfg $($l -join ' ')" }
+        Add-AwpNext 'keep the PC awake: the powercfg commands above, as administrator'
+        return
+    }
+    Add-AwpChange ("powercfg standby-timeout-ac 0 (was {0}s), hibernate-timeout-ac 0 (was {1}s), UNATTENDSLEEP 0 (was {2}s)" -f $old.standby, $old.hibernate, $old.unattend)
+    Add-AwpDone 'the PC does not sleep on AC power (-KeepAwake)'
+}
+
+# Set KEY=VALUE in [SECTION] of an ini text; every other line is kept.
+# Returns the new text and the old value.
+function Set-IniValue([string]$Text, [string]$Section, [string]$Key, [string]$Value) {
+    $lines = @()
+    if ($Text) { $lines = @($Text -split "`r?`n") }
+    while ($lines.Count -gt 0 -and $lines[-1] -eq '') { $lines = @($lines | Select-Object -SkipLast 1) }
+    $out = New-Object System.Collections.ArrayList
+    $inside = $false; $done = $false; $old = $null; $seen = $false
+    foreach ($l in $lines) {
+        if ($l -match '^\s*\[(.+)\]\s*$') {
+            if ($inside -and -not $done) { [void]$out.Add("$Key=$Value"); $done = $true }
+            $inside = ($Matches[1].Trim() -ieq $Section)
+            if ($inside) { $seen = $true }
+            [void]$out.Add($l); continue
+        }
+        if ($inside -and $l -match '^\s*([^=#;]+?)\s*=\s*(.*)$' -and $Matches[1] -ieq $Key) {
+            $old = $Matches[2]
+            if (-not $done) { [void]$out.Add("$Key=$Value"); $done = $true }
+            continue
+        }
+        [void]$out.Add($l)
+    }
+    if (-not $done) {
+        if (-not $seen) { [void]$out.Add("[$Section]") }
+        [void]$out.Add("$Key=$Value")
+    }
+    return [pscustomobject]@{ Text = (($out -join "`r`n") + "`r`n"); Old = $old }
+}
+
+function Set-AwpNoIdleShutdown {
+    $file = Join-Path $env:USERPROFILE '.wslconfig'
+    Write-Host 'note: instanceIdleTimeout=-1 follows Microsoft''s documentation and has not yet been verified with an awp campaign.'
+    $v = Get-WslVersion
+    if ($null -ne $v -and $v -lt $script:AwpState.Release.WslMinForIdle) {
+        Write-Host "WSL $v is older than $($script:AwpState.Release.WslMinForIdle), which instanceIdleTimeout needs: run 'wsl --update' first."
+    }
+    $text = ''
+    if (Test-Path $file) { $text = [System.IO.File]::ReadAllText($file) }
+    $n = Set-IniValue $text 'general' 'instanceIdleTimeout' '-1'
+    if ($n.Old -eq '-1') {
+        Add-AwpDone "already there: instanceIdleTimeout=-1 in $file"
+    } elseif ($script:AwpState.DryRun) {
+        Write-Host "would set [general] instanceIdleTimeout=-1 in $file (other lines kept)"
+    } else {
+        [System.IO.File]::WriteAllText($file, $n.Text, (New-Object System.Text.UTF8Encoding $false))
+        $was = if ($null -eq $n.Old) { 'unset' } else { $n.Old }
+        Add-AwpChange ".wslconfig instanceIdleTimeout -1 (was $was)"
+    }
+    if ($script:AwpState.Yes -and -not $script:AwpState.DryRun) {
+        Write-AwpLine 'wsl --shutdown, so that the setting applies (it stops every distro)'
+        [void](Invoke-Wsl -Arguments @('--shutdown'))
+    } else {
+        Add-AwpNext 'the idle setting applies after: wsl --shutdown (it stops every distro; -Yes runs it)'
+    }
+}
+
+# --- uninstall (section 6.8) ---------------------------------------------------------
+
+function Invoke-AwpUninstall {
+    $name = $script:AwpState.Distro
+    $file = Join-Path (Get-AwpStateDir) 'changes'
+    Write-Host 'The changes of the installer on Windows, newest first, and their undo:'
+    $lines = @()
+    if (Test-Path $file) { $lines = @(Get-Content $file) }
+    [array]::Reverse($lines)
+    foreach ($l in $lines) {
+        $undo = switch -Wildcard ($l) {
+            'powercfg *' { 'powercfg /change standby-timeout-ac <old>; powercfg /change hibernate-timeout-ac <old> (the old values are on this line)' }
+            '.wslconfig *' { 'remove instanceIdleTimeout from %UserProfile%\.wslconfig, then wsl --shutdown' }
+            'wsl distro * created' { "wsl --unregister $name   # deletes every file in the distro; -Uninstall -RemoveDistro runs it" }
+            'wsl enabled*' { 'leave WSL enabled, or turn it off in Windows Features' }
+            default { 'undo by hand' }
+        }
+        Write-Host ("  {0,-50} {1}" -f $l, $undo)
+    }
+    if ((Test-WslPresent) -and (Test-AwpDistro $name) -and -not $script:AwpState.DryRun) {
+        $extra = @('--uninstall')
+        Write-AwpLine "the changes inside the distro ${name}:"
+        $code = Invoke-AwpInDistro $extra
+        if ($code -ne 0) { return $code }
+    }
+    if ($script:AwpState.RemoveDistro) {
+        if ($script:AwpState.DryRun) { Write-Host "would ask for the distro's name, then run: wsl --unregister $name"; return 0 }
+        if (-not [Environment]::UserInteractive) { throw (New-AwpError 2 '-RemoveDistro needs the distro''s name typed on the console') }
+        $typed = Read-Host "This deletes the distro $name and every file in it. Type its name to confirm"
+        if ($typed -ne $name) { throw (New-AwpError 1 'the name did not match; nothing was removed') }
+        $r = Invoke-Wsl -Arguments @('--unregister', $name)
+        if ($r.Code -ne 0) { throw (New-AwpError 1 "wsl --unregister $name failed") }
+        Write-AwpLine "the distro $name was removed"
+    }
+    return 0
+}
+
+# --- main ------------------------------------------------------------------------------
+
+function Get-AwpWindowsBuild {
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return 0 }
+    return [Environment]::OSVersion.Version.Build
+}
+
+function Get-AwpLanguageMode { return [string]$ExecutionContext.SessionState.LanguageMode }
+
+function Invoke-AwpSteps {
+    $s = $script:AwpState
+    $build = Get-AwpWindowsBuild
+    if ($build -lt 22000) {
+        throw (New-AwpError 3 "Windows 11 (build 22000 or later) is needed; this is build $build")
+    }
+    $arch = $env:PROCESSOR_ARCHITECTURE
+    if ($arch -eq 'ARM64') {
+        if (-not $s.AllowUntested) {
+            throw (New-AwpError 3 'Windows on ARM64 is untested (it would run the arm64 SDKs in an arm64 distro): -AllowUntested to try')
+        }
+        Write-AwpLine 'warning: Windows on ARM64 is untested; going on (-AllowUntested)'
+    } elseif ($arch -ne 'AMD64') {
+        throw (New-AwpError 3 "unsupported architecture $arch")
+    }
+    Add-AwpDone "checks: Windows build $build, $arch, PowerShell $($PSVersionTable.PSVersion)"
+    if ($s.Uninstall) { return (Invoke-AwpUninstall) }
+
+    $code = Enable-AwpWsl
+    if ($code -ne 0) { return $code }
+    if ($s.DryRun -and -not (Test-WslPresent)) {
+        Write-Host "would then install the distro $($s.Distro), check and run install.sh --wsl in it, and run wsl --terminate $($s.Distro)"
+        return 0
+    }
+    $code = Install-AwpDistro
+    if ($code -ne 0) { return $code }
+    if ($s.DryRun) {
+        Write-Host "would download $($s.Release.BaseUrl)/install.sh into the distro, check its sha256 $($s.Release.InstallShSha256), and run: bash install.sh $((Get-AwpLinuxArgs) -join ' ')"
+        Write-Host "would run: wsl --terminate $($s.Distro)"
+        if ($s.Project) { Write-Host "would run in the distro: install.sh --wsl --yes --project $($s.Project) -- $($s.AutoWpArgs -join ' ')" }
+    } else {
+        $code = Invoke-AwpInDistro @()
+        if ($code -ne 0) { throw (New-AwpError $code "install.sh in the distro exited with $code (see above)") }
+        Add-AwpDone "install.sh --wsl in the distro $($s.Distro): LXD 6, Workshop, awp $($s.Release.Version) in ~/awp"
+        # So that the lxd group and /etc/wsl.conf apply.
+        [void](Invoke-Wsl -Arguments @('--terminate', $s.Distro))
+        Add-AwpDone "wsl --terminate $($s.Distro)"
+        if ($s.Project) {
+            $extra = @('--yes', '--project', $s.Project, '--') + $s.AutoWpArgs
+            $code = Invoke-AwpInDistro $extra
+            if ($code -ne 0) { throw (New-AwpError $code "the project step in the distro exited with $code") }
+            Add-AwpDone "project $($s.Project) generated and launched in the distro"
+        }
+    }
+    if ($s.KeepAwake) { Set-AwpKeepAwake } else {
+        Add-AwpNext 'before a long campaign, keep the PC awake: docs/usage.md, "Windows 11 (WSL2)", or run this again with -KeepAwake'
+    }
+    if ($s.NoIdleShutdown) { Set-AwpNoIdleShutdown } else {
+        Add-AwpNext 'and keep WSL from stopping the distro when idle: instanceIdleTimeout=-1 in .wslconfig, or -NoIdleShutdown'
+    }
+    Add-AwpNext "enter the distro: wsl -d $($s.Distro) --cd ~"
+    if ($s.Project) {
+        Add-AwpNext "then: cd ~/awp/$($s.Project) && workshop shell"
+    } else {
+        Add-AwpNext 'then: cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode <DIR>, then cd <DIR> && workshop launch && workshop shell'
+    }
+    Add-AwpNext 'in the workshop: fetch the code under study, log in to the harness (opencode: /connect), then /time-loop <repo> <hours>'
+    return 0
+}
+
+function Invoke-AwpInstaller {
+    param(
+        [switch]$Yes, [switch]$DryRun, [string]$Distro = 'autowp', [switch]$Version,
+        [string]$Project = '', [string[]]$AutoWpArgs = @(), [string]$GitName = '', [string]$GitEmail = '',
+        [switch]$KeepWindowsAccess, [switch]$KeepAwake, [switch]$NoIdleShutdown, [switch]$AllowUntested,
+        [switch]$Uninstall, [switch]$RemoveDistro, [string]$Log = ''
+    )
+    $release = Get-AwpRelease
+    if ($Version) {
+        Write-Host "awp $($release.Version) ($($release.Tag), commit $($release.Commit))"
+        $global:LASTEXITCODE = 0
+        if ($PSCommandPath) { exit 0 }
+        return
+    }
+    $opts = ''
+    foreach ($k in 'Yes', 'DryRun', 'KeepWindowsAccess', 'KeepAwake', 'NoIdleShutdown', 'AllowUntested') {
+        if ((Get-Variable -Name $k -ValueOnly)) { $opts += " -$k" }
+    }
+    if ($Distro -ne 'autowp') { $opts += " -Distro $Distro" }
+    if ($Project) { $opts += " -Project $Project -AutoWpArgs " + (($AutoWpArgs | ForEach-Object { "'$_'" }) -join ',') }
+    $script:AwpState = [pscustomobject]@{
+        Release = $release; Yes = [bool]$Yes; DryRun = [bool]$DryRun; Distro = $Distro; Project = $Project
+        AutoWpArgs = $AutoWpArgs; GitName = $GitName; GitEmail = $GitEmail
+        KeepWindowsAccess = [bool]$KeepWindowsAccess; KeepAwake = [bool]$KeepAwake
+        NoIdleShutdown = [bool]$NoIdleShutdown; AllowUntested = [bool]$AllowUntested
+        Uninstall = [bool]$Uninstall; RemoveDistro = [bool]$RemoveDistro
+        Done = (New-Object System.Collections.ArrayList); Changed = (New-Object System.Collections.ArrayList)
+        Next = (New-Object System.Collections.ArrayList); Log = ''; OptionText = $opts
+        StartedAsFile = $PSCommandPath
+    }
+    $code = 0
+    $transcript = $false
+    try {
+        # Constrained Language Mode (AppLocker, App Control) forbids the .NET
+        # types this script uses.
+        $mode = Get-AwpLanguageMode
+        if ($mode -ne 'FullLanguage') {
+            throw (New-AwpError 3 "PowerShell runs in $mode mode here (a policy of this PC): this installer needs FullLanguage; follow the manual steps of the README")
+        }
+        if ($Project) {
+            $joined = ' ' + ($AutoWpArgs -join ' ') + ' '
+            if (-not ($joined -match ' --(c|rust) ') -or -not ($joined -match ' --harness[ =]')) {
+                throw (New-AwpError 2 "-Project needs the language and the harness in -AutoWpArgs, e.g. -Project $Project -AutoWpArgs '--c','--driver','rmf','--harness','opencode'")
+            }
+        }
+        $dir = Get-AwpStateDir
+        if (-not (Test-Path $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+        if (-not $Log) { $Log = Join-Path $dir ("install-{0}.log" -f (Get-Date -Format 'yyyyMMddTHHmmss')) }
+        $script:AwpState.Log = $Log
+        Start-Transcript -Path $Log -Append | Out-Null
+        $transcript = $true
+        Write-AwpLine "awp $($release.Version) ($($release.Tag), $($release.Commit)), log $Log"
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        }
+        # The last value: a stray output of a step never becomes the code.
+        $code = [int](@(Invoke-AwpSteps)[-1])
+    } catch {
+        $e = $_.Exception
+        if ($null -ne $e.Data -and $e.Data.Contains('AwpCode')) {
+            $code = [int]$e.Data['AwpCode']
+        } else {
+            $code = 1
+        }
+        Write-Host "awp-install: error: $($e.Message)"
+    } finally {
+        Write-AwpSummary $code
+        # A failed run under irm | iex must not leave the session recording.
+        if ($transcript) { Stop-Transcript | Out-Null }
+    }
+    $global:LASTEXITCODE = $code
+    # exit only when started as a file: in a piped run it would close the window.
+    if ($PSCommandPath) { exit $code }
+}
+
+& { Invoke-AwpInstaller -Yes:$Yes -DryRun:$DryRun -Distro $Distro -Version:$Version -Project $Project -AutoWpArgs $AutoWpArgs -GitName $GitName -GitEmail $GitEmail -KeepWindowsAccess:$KeepWindowsAccess -KeepAwake:$KeepAwake -NoIdleShutdown:$NoIdleShutdown -AllowUntested:$AllowUntested -Uninstall:$Uninstall -RemoveDistro:$RemoveDistro -Log $Log }

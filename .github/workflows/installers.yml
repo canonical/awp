@@ -199,3 +199,69 @@ jobs:
           if [ "$RELEASE" = true ]; then
               grep -q "MULTIPASS_PKG_SHA256='$(shasum -a 256 "$pkg" | cut -d' ' -f1)'" assets/install.sh
           fi
+
+  # PowerShell 5.1 and 7. Hosted Windows runners are not expected to run
+  # WSL2 (to confirm), so no distro is installed: PSScriptAnalyzer, the
+  # Pester tests P1-P6 (stubs for wsl.exe and Start-Process), and -DryRun
+  # against the runner's real wsl.exe, in the forms a person runs. Windows
+  # Server 2025 is build 26100, which the Windows 11 check (22000) accepts.
+  windows:
+    needs: [assets]
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.assets.outputs.artifact }}
+          path: assets
+      - name: Check install.ps1 against SHA256SUMS
+        run: |
+          $h = (Get-FileHash assets/install.ps1 -Algorithm SHA256).Hash.ToLower()
+          if (-not (Select-String -Path assets/SHA256SUMS -Pattern "^$h  install\.ps1$" -Quiet)) { throw 'install.ps1 does not match SHA256SUMS' }
+      # The pinned versions of the analyzer and of Pester, as the other
+      # linters are pinned in tests/requirements-lint.txt.
+      - name: Install PSScriptAnalyzer 1.24.0 and Pester 5.7.1
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: PSScriptAnalyzer on the rendered install.ps1
+        run: |
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0
+          $r = Invoke-ScriptAnalyzer -Path assets/install.ps1 -Settings PSGallery -Severity Warning,Error
+          $r | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          if ($r) { exit 1 }
+      - name: Pester (P1-P6, R4)
+        run: |
+          Import-Module Pester -RequiredVersion 5.7.1
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'tests/install/install.Tests.ps1'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $c
+      - name: -DryRun as a file, with -ExecutionPolicy Bypass
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File assets/install.ps1 -DryRun
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+      - name: -DryRun as a script block, the window stays open
+        env:
+          AWP_INSTALL_ASSET_DIR: ${{ github.workspace }}\assets
+        run: |
+          & ([scriptblock]::Create((Get-Content -Raw assets/install.ps1))) -DryRun
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+          iex "& { $(Get-Content -Raw assets/install.ps1) } -DryRun -Yes"
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+          Write-Host 'still running after both piped forms'
+      - name: -Version, piped
+        run: |
+          & ([scriptblock]::Create((Get-Content -Raw assets/install.ps1))) -Version | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }

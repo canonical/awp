@@ -84,6 +84,14 @@ jobs:
       # Rendering can break what the template passed.
       - name: shellcheck the rendered install.sh
         run: shellcheck -S warning dist/install.sh && bash -n dist/install.sh
+      - name: PSScriptAnalyzer on the rendered install.ps1
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+          $r = Invoke-ScriptAnalyzer -Path dist/install.ps1 -Settings PSGallery -Severity Warning,Error
+          $r | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          if ($r) { exit 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets

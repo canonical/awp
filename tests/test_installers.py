@@ -550,14 +550,20 @@ class TestInstallScript(unittest.TestCase):
                 p.chmod(0o755)
             bash = shutil.which("bash", path=hermetic.host_env("PATH", os.defpath))
             before = sorted(p.relative_to(b.home) for p in b.home.rglob("*"))
+            # Every line, then every character of the last line.
+            text = "".join(lines)
+            cuts = ["".join(lines[:n]) for n in range(len(lines))]
+            start = text.rstrip("\n").rfind("\n") + 1
+            cuts += [text[:i] for i in range(start, len(text.rstrip("\n")))]
+
             def cut_run(n):
-                return n, subprocess.run([bash, "-s", "--", "--yes"], input="".join(lines[:n]), capture_output=True,
+                return n, subprocess.run([bash, "-s", "--", "--yes"], input=cuts[n], capture_output=True,
                                          text=True, env={"PATH": str(rec), "HOME": str(b.home), "TMPDIR": str(b.tmp)},
                                          cwd=b.home, timeout=60, start_new_session=True)
             with ThreadPoolExecutor(max_workers=8) as pool:
-                results = list(pool.map(cut_run, range(len(lines))))
+                results = list(pool.map(cut_run, range(len(cuts))))
             for n, r in results:
-                with self.subTest(cut_after_line=n):
+                with self.subTest(cut=n):
                     self.assertEqual(b.log(), [])
                     self.assertNotIn("command not found", r.stderr)
                     self.assertEqual(r.stdout, "")
@@ -576,6 +582,50 @@ class TestInstallScript(unittest.TestCase):
                     self.assertTrue(url.startswith("https://"), url)
                     if "github.com/canonical/awp" in url:
                         self.assertTrue(url.startswith("https://github.com/canonical/awp/releases/download/@AWP_TAG@"), url)
+
+
+INSTALL_PS1 = REPO / "install/install.ps1.in"
+
+
+@unittest.skipUnless(INSTALL_PS1.exists(), "no install/install.ps1.in")
+class TestInstallPs1(unittest.TestCase):
+    """P2 and P3 as far as they need no PowerShell: the text of install.ps1.
+    The Pester tests (tests/install/install.Tests.ps1) run on Windows in CI."""
+
+    def test_P3_text(self):
+        data = INSTALL_PS1.read_bytes()
+        self.assertFalse(data.startswith(b"\xef\xbb\xbf"), "a BOM")
+        self.assertTrue(all(b < 128 for b in data), "not ASCII only")
+        lines = data.decode().splitlines()
+        code = [x for x in lines if x.strip() and not x.lstrip().startswith("#")]
+        # Attributes of the param block, then param( first.
+        first = next(x for x in code if not x.startswith("[Diagnostics.CodeAnalysis.SuppressMessageAttribute("))
+        self.assertEqual(first, "param(")
+        self.assertEqual([x for x in lines if re.match(r"(?i)\s*(#requires|using\s)", x)], [])
+        self.assertRegex(lines[-1], r"^& \{ Invoke-AwpInstaller .*\}$")
+        # Every parameter of the script reaches the entry point.
+        block = re.split(r"(?m)^param\($", data.decode(), maxsplit=1)[1].split("\n)", 1)[0]
+        for name in re.findall(r"\$(\w+)", block):
+            with self.subTest(parameter=name):
+                self.assertRegex(lines[-1], rf"-{name}(:\${name}| \${name})\b")
+
+    def test_P2_exit_only_when_started_as_a_file(self):
+        for n, line in enumerate(INSTALL_PS1.read_text().splitlines(), 1):
+            if re.search(r"(^|[;{]\s*)exit\b", line.split("#", 1)[0].strip()):
+                with self.subTest(line=n):
+                    self.assertRegex(line, r"if \(\$PSCommandPath\) \{ exit ")
+
+    def test_rendered_with_the_digest_of_install_sh(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = make_repo(d)
+            out = Path(d) / "dist"
+            r = run([RENDER, "assets", out, "--multipass-pkg-sha256", "d" * 64], cwd=repo)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            text = (out / "install.ps1").read_text()
+            self.assertIn(f"InstallShSha256 = '{sha256(out / 'install.sh')}'", text)
+            self.assertIn(f"TarballSha256   = '{sha256(out / 'awp-0.12.0.tar.gz')}'", text)
+            self.assertIsNone(re.search(r"@[A-Z0-9_]+@", text))
+            self.assertNotIn("MULTIPASS", text)
 
 
 class TestInstallLinux(unittest.TestCase):
