@@ -119,12 +119,12 @@ Copies `autowp-c-base/ready`, generates `foobar`, clones GRUB, and runs
 
 ## `gzip-test.sh` — level 3, gzip 1.9
 
-A one-hour campaign on GNU gzip 1.9 (`../../design/gzip-test.md`, `tests.md`
+A campaign on GNU gzip 1.9, 96 hours by default, (`../../design/gzip-test.md`, `tests.md`
 §5.5), in a copy of `autowp-c-base/ready`. In the container it generates
 `gzip-analyze`, downloads `gzip-1.9.zip` from the first of five mirrors that
 answers, checks its sha256 and its GPG signature (signing key pinned), unzips
-it, commits it as the baseline, and runs `/time-loop gzip-1.9 1` in the
-harness. Budget `GZIP_HOURS` (default 96), hard limit that plus 2 hours.
+it, commits it as the baseline, and runs `/time-loop gzip-1.9 N` in the
+harness. Budget N is `GZIP_HOURS` (default 96), hard limit that plus 2 hours.
 
 - G.0 — the archive is the pinned one, correctly signed; otherwise the test
   exits 2 before the token is moved in.

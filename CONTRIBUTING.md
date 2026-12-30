@@ -24,7 +24,7 @@ need [Workshop](https://ubuntu.com/workshop/docs/) and a harness credential
 ## Run the tests
 
 ```sh
-make test            # level 1: program and template tests (seconds)
+make test            # level 1: program and template tests (minutes)
 make check-scripts   # bash -n, executable modes and shellcheck on every script
 make lint            # check-scripts, then ruff and mypy (tests/requirements-lint.txt)
 make help            # every target

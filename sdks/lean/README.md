@@ -19,7 +19,7 @@ name: lean
 base: ubuntu@24.04  # or ubuntu@26.04
 sdks:
   - name: lean
-    channel: latest/edge  # where CI uploads (spec section 8)
+    channel: latest/edge  # where the SDK is released by hand (spec section 8)
 
 actions:
   build: lake build "$@"
@@ -141,7 +141,7 @@ All contributions, including code, documentation updates, and issue reports,
 are welcome! Open issues or pull requests on the auto-wp repository.
 
 To test changes, run `sdkcraft test` in this directory: it packs the SDK for
-both bases and runs the spread tests in `tests/` (launch, a verified Lake
+both bases (on the host's architecture) and runs the spread tests in `tests/` (launch, a verified Lake
 project, rejected proofs, lean-lsp-mcp and persistence).
 
 ---

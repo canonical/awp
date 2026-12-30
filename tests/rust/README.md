@@ -20,9 +20,9 @@ credential.
 In a fresh `ubuntu:24.04` container, with its stock `python3` and `git`:
 runs `auto-wp.py --rust --harness "$HARNESS" foobar` and a second time.
 
-- R2.1 — exits 0, prints `commands: 0`, and installs the 16 skills of
+- R2.1 — exits 0, prints `commands: 1`, and installs the 22 skills of
   `auto-wp.md` §4.3.2. `creusot-launch` is not written yet (roadmap step 1,
-  `auto-wp.md` §4.3.7): the test then expects 15 and reports `SKIP` for
+  `auto-wp.md` §4.3.7): the test then expects 21 and reports `SKIP` for
   it, instead of passing silently.
 - R2.2 — `foobar/README.md` exists and names `creusot-launch`.
 - R2.3 — `foobar` is a git work tree.

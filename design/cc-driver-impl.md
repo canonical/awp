@@ -1947,7 +1947,13 @@ enforcement and evaluation texts; the documents. Phase 4, the capture of
 Rocq sessions of a harness, is prepared and not done (a maintainer action,
 `tests/fixtures/cc-actor-workshop-rocq/README.md`), so the generator says
 the Rocq model is experimental; phase 6, a first campaign on a Rocq model,
-has not run. An independent check of the implementation (2026-12-15) found
+has not run. (*Note, 2026-12-29:* phase 6 has run. A `cc` campaign on dqlite with a
+Rocq model reached its model build on 2026-12-16
+([`2026-12-16-fix.md`](2026-12-16-fix.md),
+[`2026-12-17-fix.md`](2026-12-17-fix.md)), and `/awp-test` campaigns on
+dqlite with a Rocq model have run on an arm64 Mac since 2026-12-26
+([`auto-wp.md`](auto-wp.md) §3.4 item 2). Phase 4, the capture, is still
+not done.) An independent check of the implementation (2026-12-15) found
 the readers' module forms, an idealization that matched two axioms, the
 product rule applied to Lean digests, the Lake exemptions kept for a Rocq
 role, the missing fixture transcripts, and an overclaim about the commands

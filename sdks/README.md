@@ -26,8 +26,9 @@ Without Alt-Ergo, WP and Creusot still have Z3 and CVC5 (Creusot also CVC4).
 under GPL-3.0. The release's `COPYING` and the GPL-3.0 text are shipped in
 `$SDK/share/licenses/cvc5/`.
 
-All four are built for `ubuntu@24.04` and `ubuntu@26.04` on amd64 (one
-`.sdk` per base) and are independent of each other.
+All four are built for `ubuntu@24.04` and `ubuntu@26.04` on amd64 and
+arm64 (one `.sdk` per base and architecture; arm64 below) and are
+independent of each other.
 
 ## Build and test
 
@@ -43,8 +44,8 @@ make test-sdks       # the four together in one workshop
 ```
 
 Each target packs the SDK with `sdkcraft try`, which puts
-`<name>_amd64_ubuntu@24.04.sdk` and `<name>_amd64_ubuntu@26.04.sdk` in the
-try area, then runs `test-sdk.sh`: it
+`<name>_amd64_ubuntu@24.04.sdk` and `<name>_amd64_ubuntu@26.04.sdk` (on an
+amd64 host) in the try area, then runs `test-sdk.sh`: it
 launches a throwaway workshop that uses the SDK as `try-<name>`, checks that
 the workshop reaches `ready` (every SDK's `check-health` passed), runs the
 tools, and removes the workshop (`KEEP=1` keeps it). The workshop's base is
@@ -91,7 +92,14 @@ whose name matches the regular expression (`--grep frama-c`), and `--help`
 says the rest; test an artifact, then
 `sdkcraft upload <file>.sdk --release latest/edge`. Workshop
 itself only runs on Linux: on a Mac, use it inside an arm64 Ubuntu VM
-(Multipass, UTM, Lima), and test the arm64 SDKs there with `test-sdk.sh`.
+(Multipass, UTM, Lima; `bin/create-multipass-instance.sh` creates a
+Multipass one), and test the arm64 SDKs there with `test-sdk.sh`. Give
+such a VM a large disk: Workshop's LXD ZFS pool in a VM is a loop file of
+about 20% of the VM's free disk (5 GiB at least), so a 35G VM got a 5 GiB
+pool, too small for `frama-c-sdk` and `rocq`; 120G or more avoids that
+(seen 2026-12-29 with Multipass 1.17.2). Copy files into the VM with
+`multipass transfer`: `multipass exec` cut its standard input at about
+2 MiB there.
 Differences on arm64: Creusot's Alt-Ergo 2.6.4 is built from opam (there is
 no arm64 binary), and CVC4 is not shipped (no arm64 build exists; CVC5
 supersedes it), so `cargo creusot new` projects use Alt-Ergo, Z3 and CVC5.
@@ -104,10 +112,26 @@ architecture, `sdk info <name> --arch arm64`; seen 2026-12-14:
 `frama-c-sdk` 32.1, `creusot` 0.15.0-f15b985, `rocq` 9.2.0 and `lean`
 4.35.0, built 2026-12-12; the licence field
 `LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0` of `creusot`
-was accepted). The amd64 revisions are the ones the tests launch. The arm64
-revisions are published but have not been tested in a workshop: no arm64
-machine has run `test-sdk.sh` on them or launched a generated project.
-Treat arm64 as untested. In a project, `.workshop/<name>.yaml`:
+was accepted; `latest/edge` has since moved `frama-c-sdk` to 34.0, and
+track `32` keeps 32.1, below). The amd64 revisions are the ones the tests
+launch.
+
+On arm64, what has run and what has not (2026-12-26 onwards):
+
+- **Run in a workshop:** the arm64 `frama-c-sdk`, `rocq` and `lean` on
+  `ubuntu@26.04`. Generated projects ran `cc` campaigns for days with them
+  on an Apple Silicon Mac, in Multipass VMs made by
+  `bin/create-multipass-instance.sh` (Ubuntu 24.04 VM, 6 CPUs, 24G RAM,
+  150G disk; LXD 6.10.3, Workshop 0.9.11): `cc` on dqlite (C, model in
+  Rocq) and on OpenSSL ML-DSA (C, model in Lean), with Claude Code as the
+  harness. The projects' `bin/preflight.sh` found these `latest/edge`
+  revisions for `ubuntu@26.04` arm64: `frama-c-sdk` revision 27 (34.0),
+  `rocq` revision 20 (9.2.0) and `lean` revision 18 (4.35.0).
+- **Not run in a workshop:** the arm64 `creusot` and the `ubuntu@24.04`
+  base on arm64. arm64 Linux hosts other than these Mac VMs have not been
+  tried, and no arm64 run of `test-sdk.sh` is recorded.
+
+In a project, `.workshop/<name>.yaml`:
 
 ```yaml
 name: dev
@@ -138,8 +162,9 @@ the projects generated before the move to 34.0 (decision D2 of
 targets above), which puts the packed SDK in the host's try area; a
 definition then names it `try-<name>` with no channel, as `test-sdk.sh`
 does. The try route is for developing the SDKs, not for users of a
-generated project. On arm64 it is also the way to test a build before
-relying on the Store's untested revision (above).
+generated project. On arm64 it is also the way to test a build of an SDK
+or base that has not run there (above) before relying on the Store's
+revision.
 
 - `frama-c`, `why3`, `alt-ergo`, `z3`, `cvc5`, `dune` and
   `ocamlfind` are wrappers in `/opt/frama-c-sdk/bin` that run the tool in

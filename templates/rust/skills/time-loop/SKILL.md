@@ -154,7 +154,7 @@ Each wake, in this order:
       toolchain improved since it was tried. A class-A claim needs: the failing goal named (not
       "timeout"), a minimal reproduction that still fails, and a disjoint check (another solver, a
       split goal, a manual Why3 session). Without them it is **class C**. A genuine Creusot bug
-      with a reproducer goes to `config/skills/creusot/bugs-to-report/`.
+      with a reproducer goes to `config/skills/creusot-monitoring/bugs-to-report/`.
     - **Class B — crypto, entropy, side channels, supply chain.** Residual by design. **Skip.**
     - **OUT OF REACH — system state.** FFI, `unsafe` over raw memory, PAM, `exec`, terminals,
       signals, file-system races, the libc. **Recorded, never modelled with trusted axioms.** Its

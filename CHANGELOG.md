@@ -1283,3 +1283,6 @@ Changes made in answer to an external review of the repository.
 - Workshop SDKs (Frama-C, Creusot, Rocq, Lean) with their tests and arm64
   builds.
 - The GPL-3.0 licence.
+
+[Unreleased]: https://github.com/canonical/awp/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/canonical/awp/releases/tag/v0.11.0

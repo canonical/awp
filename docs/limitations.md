@@ -15,9 +15,11 @@ the [README](../README.md).
   `src:ISO24759:…` citations are accepted but not verified (F-C12 INFO)
   ([`specs/README.md`](../specs/README.md)).
 - **Frama-C runs patched.** `templates/c/tools/frama-c-patches/` carries
-  local fixes to Frama-C 34.0 (ported from 32.1), three of them (0009 to
-  0011) for WP soundness. None has been submitted upstream yet; a draft
-  report for each, with a reproducer run on the stock Frama-C 32.1, is in
+  local fixes to Frama-C 34.0 (most ported from 32.1), four of them (0009,
+  0010, 0011 and 0016) for soundness defects, where stock Frama-C proves a
+  false property, and 0018 for the soundness of a wrap-mode use. None has
+  been submitted upstream yet; a draft report for each, with a reproducer
+  run on the stock Frama-C (32.1, or 34.0 for the patches written for it), is in
   [`design/frama-c-upstream/`](../design/frama-c-upstream/README.md). A
   proof that depends on one of them depends on an unreviewed patch.
 - **WP carries axioms of ours whose link to WP's operators is not
@@ -52,9 +54,12 @@ the [README](../README.md).
   [SECURITY.md](../SECURITY.md). Under
   OpenCode a Lean session that calls `lean-lsp` is never
   [`HELD`](glossary.md#cleanroom-and-barrier-log).
-- **The `cc` sandbox was run in one workshop, not in an LXD container.**
-  It works on the development host (bubblewrap 0.11.1) and in a workshop
-  (0.9.0, captured sessions of 2026-12-09); whether an LXD container
+- **The `cc` sandbox was run in workshops, not in an LXD container.**
+  It works on the development host (bubblewrap 0.11.1) and in workshops
+  (0.9.0, captured sessions of 2026-12-09; 0.9.11 on arm64, where the
+  model audit of the OpenSSL ML-DSA campaign of
+  [`examples/cc/openssl-mldsa-analysis-formal/`](../examples/cc/openssl-mldsa-analysis-formal/SNAPSHOT.md)
+  records `sandbox: yes`); whether an LXD container
   allows the user namespace it needs is not verified. Without it the
   code-blind sessions keep `HOME`, so `~/.claude/CLAUDE.md`,
   `~/.claude/rules/`, `~/.claude/settings.json` and

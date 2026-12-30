@@ -612,6 +612,15 @@ not depend on the selection.
    and the README must not claim otherwise. The facts of B that were
    observed on a Mac are dated below; the rest is to be verified (§7).
 
+   *Note, 2026-12-29:* B has run since 2026-12-26. `/awp-test` campaigns
+   have run for days on an arm64 Mac, in Multipass VMs created by
+   `bin/create-multipass-instance.sh` (LXD 6.10.3, Workshop 0.9.11, base
+   `ubuntu@26.04`, the arm64 SDKs `frama-c-sdk` rev 27, `rocq` rev 20 and
+   `lean` rev 18 from `latest/edge`): the `cc` driver on dqlite (Rocq model)
+   and on the OpenSSL ML-DSA code (Lean model), with Claude Code. The arm64
+   `creusot` SDK has not run in a workshop, so `--rust` on B is still
+   unverified. The statements of B as design below predate this note.
+
    **2A. Workshop (Linux).**
 
    1. *On the host*, in `foobar`, the directory of the README:
@@ -719,14 +728,18 @@ not depend on the selection.
    item is design except the facts dated 2026-11-05, which were observed on
    an Apple Silicon Mac running macOS 15, where a VM was created with the
    values shown; no workshop of a generated project has been launched
-   there yet.
+   there yet. (*Note, 2026-12-29:* since 2026-12-26 generated `--c`
+   projects have been launched there and have run `cc` campaigns, with
+   the VM made by `bin/create-multipass-instance.sh`; see the status note
+   of item 2.)
 
    `bin/create-multipass-instance.sh` of the auto-wp repository performs
    item 1 (`multipass launch` with these sizes, then the LXD, Workshop and
    poppler-utils commands below through cloud-init) and copies the repository
    into the VM's `/home/ubuntu`, with a git identity taken from the host
    (item 2's generate-in-the-VM path); it is design too, and the manual
-   commands stay documented here.
+   commands stay documented here. (*Note, 2026-12-29:* it has created the
+   VMs of the arm64 campaigns since 2026-12-26.)
 
    1. *On the Mac*:
 
@@ -756,7 +769,8 @@ not depend on the selection.
       applies. One paragraph says where the SDKs come from: the SDK
       Store, as in 2A, which has arm64 revisions on `latest/edge`
       (`sdk info <name> --arch arm64`, seen 2026-12-14), published but not
-      tested in a workshop (§3.7.3, §4.5). The same paragraph gives the
+      tested in a workshop (§3.7.3, §4.5; *note, 2026-12-29:* the C side,
+      `frama-c-sdk`, `rocq` and `lean`, has run since 2026-12-26). The same paragraph gives the
       fallback, should a published SDK fail there: install `sdkcraft`,
       `sdkcraft try` in `sdks/<name>/` of a clone of the auto-wp
       repository (hours for Frama-C and Creusot), then `try-<name>` in
@@ -928,7 +942,9 @@ not depend on the selection.
        in a WSL2 distro (2A). amd64 is the
        tested architecture; the arm64 SDKs are on the Store, on
        `latest/edge`, published but not tested in a workshop, and the
-       README says "arm64 is untested".
+       README says "arm64 is untested". (*Note, 2026-12-29:* the arm64
+       `frama-c-sdk`, `rocq` and `lean` SDKs have run `cc` campaigns in a
+       workshop since 2026-12-26, item 2 status; `creusot` has not.)
      - *B, macOS:* Multipass on an Apple Silicon Mac; the rest is installed
        in the VM (2B). The arm64 SDKs come from the Store, with the same
        qualifier.
@@ -1395,7 +1411,9 @@ developer's route: the README does not describe it for Linux, and a
 generated `.workshop/autowp.yaml` never contains a `try-` name (test 20).
 
 **arm64 (quick start B).** The arm64 SDKs are on the Store (above), so a
-Mac user's VM uses the definition as written. They are untested: the
+Mac user's VM uses the definition as written. They are untested (*note,
+2026-12-29:* `frama-c-sdk`, `rocq` and `lean` have run `cc` campaigns in
+an arm64 workshop since 2026-12-26, §3.4 item 2; `creusot` has not): the
 README's 2B says so and gives a fallback in one paragraph, building the
 failing SDK with `sdkcraft try` from a clone of the auto-wp repository
 (hours for Frama-C and Creusot) and editing its entry to `try-<name>` in
@@ -2395,7 +2413,7 @@ files ship in the SDK); the READMEs say so (§3.4).
 - *Declared, not verified:* the arm64 platforms (`ubuntu@24.04:arm64`,
   `ubuntu@26.04:arm64`), built by `.github/workflows/sdks.yml` on
   GitHub's `ubuntu-24.04-arm` runner and kept as workflow artifacts; no
-  arm64 workshop has run them. Known difference: the Creusot SDK ships no
+  arm64 workshop has run them (*note, 2026-12-29:* see the next item). Known difference: the Creusot SDK ships no
   CVC4 on arm64 (no arm64 build exists) and builds Alt-Ergo from opam, so
   Creusot projects there prove with Alt-Ergo, Z3 and CVC5.
 - *Published (2026-11-06):* the four amd64 SDKs, for both bases, are on
@@ -2403,7 +2421,10 @@ files ship in the SDK); the READMEs say so (§3.4).
   arm64 builds were not uploaded then.
 - *Published, not tested (seen 2026-12-14):* the four arm64 SDKs, for both
   bases, on `latest/edge` (`sdk info <name> --arch arm64`). No arm64
-  workshop has run them (§7 item 3). The generated definition
+  workshop has run them (§7 item 3). *Run since 2026-12-26 (note,
+  2026-12-29):* `frama-c-sdk` rev 27, `rocq` rev 20 and `lean` rev 18, on
+  `ubuntu@26.04`, in the `cc` campaigns of §3.4 item 2 (status); the arm64
+  `creusot` SDK has not run in a workshop. The generated definition
   is written for the published state (§3.7.3).
 - *Done since 2026-11-06:* launching a generated project's workshop and
   running a campaign in it, for `--c` and for `--rust` (`gzip-test.md`
@@ -2705,7 +2726,11 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
    `sdks/*/`.
 3. **arm64.** The arm64 SDKs have never been installed in a workshop. The
    first test is `sdks/test-sdk.sh` in an arm64 VM (quick start B's VM),
-   then a generated project's `workshop launch` there.
+   then a generated project's `workshop launch` there. (*Note,
+   2026-12-29:* since 2026-12-26 the arm64 `frama-c-sdk`, `rocq` and `lean`
+   SDKs have run in workshops of generated `--c` projects, in `cc`
+   campaigns, §3.4 item 2 status; `sdks/test-sdk.sh` on arm64 and the
+   arm64 `creusot` SDK are still to run.)
 4. **macOS and `multipass mount`.** Whether a workshop can mount a project
    that sits on a Multipass SSHFS mount (LXD disk device with id shifting
    on top of SSHFS) is unverified and expected to fail; the README says to
@@ -2719,7 +2744,9 @@ under `templates/*/workshop/` or either README names a path under `~/git/`.
    are checked with the read-only switch (W.4). Still open: no check
    records how `frama-c-launch`, the canaries and the `opam`-mentioning
    skills behave with that switch (§4.5 item 2 and the last paragraph).
-   Quick start B is still design.
+   Quick start B is still design. (*Note, 2026-12-29:* B has run `--c`
+   projects since 2026-12-26, §3.4 item 2 status; `--rust` on B has not
+   run.)
 6. **`workshop refresh` during a campaign.** It removes Claude Code, its
    login and the bare remote `~/foobar.git` (§3.4 item 2A). Whether to move
    the remote into a mount plug of the project-local SDK (a `mount` plug

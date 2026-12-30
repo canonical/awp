@@ -216,7 +216,7 @@ its records are left as they are.
 | `references/architecture-outline.md` | writing or reviewing the architectural intent | the six sections of the intent, the identified lines (the `A<n>` lines of depth format 2); rules C-B1, C-B2, C-B8 to C-B10 |
 | `references/model-authoring.md` | building, grading or auditing a Lean model | the Lake project, grades, idealizations, axioms, the auditor's body, `AUDIT.md`; *Depth format 2*: the eight forms, the closure, `ABSTRACTIONS.tsv`, `RELIES.tsv`, rules C-D10 to C-D15, the lines of the two auditors |
 | `references/model-authoring-rocq.md` | the project's `model_language` is `rocq` | the same for a Rocq model: `_RocqProject`, `theories/`, the two `Require` forms, grades by keyword, no allowed axiom, the four logical axioms as idealizations; *Depth format 2* with the Rocq names |
-| `references/prompts/<role>.md` | checking what a code-blind role is told | the four prompts of the code-blind roles; `{{STAGE}}` is their only placeholder. `model-author-rocq.md` and `model-auditor-rocq.md` are the prompts of the two model roles of a Rocq project |
+| `references/prompts/<role>.md` | checking what a code-blind role is told | the prompts of the five code-blind roles (`screener`, `intent-author`, `intent-reviewer`, `model-author`, `model-auditor`); `{{STAGE}}` is their only placeholder. `model-author-rocq.md` and `model-auditor-rocq.md` are the prompts of the two model roles of a Rocq project; `model-systems.md` and `system-auditor.md` (and their `-rocq` forms) are those of the two model roles under `--systems` |
 
 The `getting-better/` notes are dated field reports on the launcher
 (`bin/cc-actor.sh`) under OpenCode; read them when a code-blind session

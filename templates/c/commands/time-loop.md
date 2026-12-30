@@ -113,7 +113,7 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   appends `continue=<now>` and a new `deadline=<now + N·3600>`, and goes on from the last checkpoint;
   nothing is redone. A heartbeat wake (`--wake`) past the deadline emits the report if not yet done,
   removes the heartbeat and stops: only a person gives a new budget. `--continue` gives one at any time;
-  `--fresh` starts a new campaign. Resumable, idempotent, deadline-aware; scheduled via the harness heartbeat (Claude Code: `/loop` / `ScheduleWakeup`; OpenCode: the external `opencode run` watchdog — the time-loop skill, "The heartbeat on each harness") (per-cycle checkpoint + ~20-min watchdog),
+  `--fresh` starts a new campaign. Resumable, idempotent, deadline-aware; scheduled via the harness heartbeat (Claude Code: `/loop` / `ScheduleWakeup`; OpenCode: the external `opencode run` watchdog — the time-loop skill, "Primitives on each harness" and `references/harness-primitives.md`) (per-cycle checkpoint + a restart-after-idle watchdog every ~8–12 min),
   reserving the last ~15–20 min for the terminus report.
 - **Each cycle:** TRIAGE the residue ledger into class **A** (tool / `U`-ceiling — SKIP, retry only if
   the toolchain was enriched), class **B** (BLOCKED crypto/entropy — SKIP), class **C**
