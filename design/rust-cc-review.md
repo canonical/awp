@@ -1,331 +1,286 @@
-# Review of `design/rust-cc.md` — round 3
+# Review of `design/rust-cc.md` — round 4
 
-**Date: 2026-12-30.** Reviewed: `design/rust-cc.md` at commit `0e7b781`
-(1586 lines, revision 3), on the branch `design/rust-cc`. Round 2 is
-`git show 34bb735:design/rust-cc-review.md` (1 blocker, 8 should-fix, 10
+**Date: 2026-12-30.** Reviewed: `design/rust-cc.md` at commit `8901a2c`
+(1817 lines, revision 4), on the branch `design/rust-cc`. Round 3 is
+`git show 129521b:design/rust-cc-review.md` (1 blocker, 5 should-fix, 10
 nits). The choice of Creusot as the verifier is a maintainer's decision and
 is not reviewed.
 
 ## What was read and verified
 
-- The whole of `rust-cc.md` and the round-2 review, finding by finding
-  against the review-2 appendix.
-- **Creusot at the pinned commit**, from a shallow clone of
-  `f15b98593980ce264a681a275b204891d03e9608` (its `rust-toolchain` says
-  `nightly-2026-08-03`, as `sdks/creusot/sdkcraft.yaml:54`). Read:
-  `creusot-std-proc/src/creusot/invariant.rs` (whole), `specs.rs:1-290`,
-  `:395-435`, `creusot.rs:1-260`, `proof.rs:1-70`, `pretyping.rs:92-112`,
-  `:578-592`, `common.rs:30-123`; `creusot-args/src/lib.rs`,
-  `options.rs:1-110`; `cargo-creusot/src/main.rs:1-260`,
-  `why3find_wrapper.rs:1-200`; `creusot/src/validate/purity.rs:50-62`,
-  `translation.rs:140-215`; `creusot-std/src/lib.rs:84-650` (the `macros`
-  module); `Cargo.lock` (`syn`, `proc-macro2`); and
-  `tests/should_succeed/filter_positive.{rs,coma}`.
-- In this repository (read-only): `sdks/creusot/sdkcraft.yaml:35-70`,
-  `:110-125`, `:160-180`; `templates/rust/workshop/autowp.yaml:8-20`;
-  `tests/rust/install-test.sh:10-20`; `auto-wp.py:300-308`, `:503-526`;
-  `design/sudo-rs-test.md:36`; `.github/workflows/tests.yml:30-52`.
-- In the bench (read-only): `resolve.py` (the `cc-rust` refusal),
-  `acceptance.md:23`, `:940-950`.
+- `rust-cc.md`: the summary, §1 to §5, §7 to §11 and the review-3 appendix
+  in full; §6 in part. Each round-3 finding was checked against the text
+  the appendix points to.
+- **Creusot at the pinned commit**, from a clone at
+  `f15b98593980ce264a681a275b204891d03e9608`. Read for this round:
+  `creusot/src/backend/logic.rs:60-245`, `backend/traits.rs` (whole),
+  `backend/program.rs:50-105`, `backend/signature.rs:20-215`,
+  `backend/term.rs:60-90`, `:425-446`, `backend.rs:85-130`,
+  `backend/module_context.rs:380-400`, `:620-645`, `util.rs:25-50`,
+  `translation.rs:120-215`, `translation/traits.rs:40-165`,
+  `translation/specification.rs:120-175`, `:365-440`,
+  `validate/terminates.rs` (the variant rules, by search);
+  `cargo-creusot/src/main.rs:20-60`, `:84-90`, `:170-176`,
+  `why3find_wrapper.rs:15-68`, `:100-160`; `creusot-args/src/options.rs:13-16`,
+  `:40-45`; `creusot-std-proc/src/creusot/invariant.rs:262-270`,
+  `logic.rs:243-252`; `creusot-std/src/{model,resolve,invariant}.rs` (the
+  four trait lines); `tests/should_succeed/filter_positive.{rs,coma}` and
+  `spans.{rs,coma}` (whole).
+- In this repository (read-only): `.github/workflows/sdks.yml:1-40`,
+  `sdks/creusot/sdkcraft.yaml` (by search), `design/sudo-rs-test.md:30-38`.
 - No Creusot, no `cargo` and no syn were run. No sudo-rs source was read.
 
 **Marks.** *(pin)*: read in Creusot's source at `f15b985`, with its
 `path:line`. *(repo)*: in this repository. *(known)*: Rust's documented
-behaviour (the Reference). *(assumed)*: my reasoning or recollection, not
-executed.
+behaviour. *(assumed)*: my reasoning, not executed.
 
-**What the reading confirms** *(pin)*. The spec's account of the macros is
-exact: `desugar_for` (`invariant.rs:207-275`) binds `iter`, `iter_old`,
-`produced` with `Ident::new(…, for_span)` (`:218-220`), binds the element
-with `def_site` (`:239`), uses a `let`, not a `match` (`:252`), and calls
-`snapshot!` bare three times (`:253`, `:256`, `:267`); only a bare-ident
-`invariant`/`variant` is grouped (`:130-132`); `while_to_loop` is
-`loop { if c b else { break; } }` (`:170-182`); `trusted` with an empty
-argument gives `#[creusot::decl::trusted]` (`creusot.rs:48-54`);
-`check(terminates)` plus trusted is `TrustedTerminates`
-(`purity.rs:54-57`); `CREUSOT_RUSTC_ARGS` is as quoted
-(`creusot-args/src/lib.rs:4-18`); `cargo creusot` has no `prove` subcommand
-and runs `why3find prove -j n [--no-cache] --summary
---no-autodetect-provers` (`why3find_wrapper.rs:70-110`); `syn` is
-`2.0.119` and `proc-macro2` `1.0.107` in the lock. No generated `<uuid>`
-name occurs in any `.coma` file of the repository at the pin, so the
-non-determinism of the expansion does not reach the Coma text.
+**What the reading confirms** *(pin)*. The writer's account of the Coma
+output is right: a module does not `use` the modules of the local items it
+relies on, it carries their declarations (`filter_positive.coma:158-169`),
+so a `use`-based closure has nothing to read. Contract clauses are lowered
+with their source span, a literal `false` included (`backend/term.rs:78-84`,
+`:442-444`), and a logic body too (`backend/logic.rs:145`), so the
+`ensures(false)` canary does appear in a caller's span table. `--only`
+selects the stage (`main.rs:37-49`), a whole path is a pattern
+(`why3find_wrapper.rs:40`), `span_mode` defaults to `Absolute`
+(`options.rs:15`), `CARGO_TARGET_DIR` is set only when absent
+(`main.rs:173-174`), the four spec traits are at the cited lines, and the
+`let pat = elem;` precedes the body (`invariant.rs:268`).
 
-**On "the loop rewrite is trusted" as a TCB statement.** Acceptable in
-kind: it is named (A2), tied to the stamp, re-read on a bump, and guarded
-by a golden expansion; it is what trusting Frama-C's normalisation of a C
-loop is. It is acceptable in content only when the list of differences
-from rustc's lowering is complete; at the pin it is not for editions
-before 2024 (3S2).
+## Round-3 findings: are they fixed
 
-## Round-2 findings: are they fixed
-
-| Finding | Status in revision 3 |
+| Finding | Status in revision 4 |
 |---|---|
-| 2B1 macros bind names, A2 | **fixed** against the pinned source; N3, E8 and E2-for answer the capture and the `let`. Remainders: one more desugaring difference (3S2), the wording of E2-for (3S3), names missing from the table (3N1) |
-| 2S1 attribute and derive macros | **partly**: closed for the annotated item itself, open for the items that enclose a form (3S1) |
-| 2S2 lexer versus positions | fixed (a parser, each form a node); one tail case left (3S2) |
-| 2S3 `trusted(…)` | fixed, checked at the pin |
-| 2S4 stub discipline, kind | fixed; 3N4 |
-| 2S5 X1 | fixed (X1a, X1b, the failure paths agree) |
-| 2S6 banked runs | the Creusot facts are now read at the pin and correct; the evidence built on them does not cover what a proof uses (**3B1**) and does not bind the tree (3S4) |
-| 2S7 tests before the lift | fixed; 3N7 |
-| 2S8 Store SDK, bench | fixed for the bench; the PR that publishes the SDK cannot hold the tool it stamps (3S5) |
-| 2N1 to 2N10 | fixed or moot as the appendix says |
+| 3B1 records per unit, unproved spec items | **partly**. The two cases of 3B1 are closed (a lemma's clauses are spans of its caller's module; one open goal no longer blocks a file). The closure is still not complete (**4B1**), fails rows it should pass (4S1), and leaves spans it cannot place (4S2) |
+| 3S1 enclosing items | fixed: the rule is over the whole path from the crate root, T4 and S8 follow |
+| 3S2 edition, tail | fixed: edition 2024 only, checked per target; the positive list for a last-statement form is sound. 4N4 |
+| 3S3 E2-for | fixed: a decidable grammar; `0..n` and `0..v.len()` are accepted by it (a range bound is a value operand, the receiver `v` a place). I found no admitted `e` that keeps a temporary with a destructor. 4N5 |
+| 3S4 scratch tree | fixed for the binding; two processes share the one path (4S4). 4N1, 4N2, 4N6 |
+| 3S5 stamp in PR 4 | fixed: the tool and its stamp are in one PR, the lift waits on the stamp, not a PR number. 4N3 |
+| 3N1 to 3N10 | fixed as the appendix says |
 
 ## Blocker
 
-### 3B1 — A banked record covers "the unit's functions": the proofs of the `__awp_spec` items a row rests on are in no record, and one unproved function blocks every row of its file
+### 4B1 — The closure follows what a module *assumes*; two kinds of obligation a row rests on are assumed by no module, so no span names them
 
-**Where.** §4.3 *Banked runs* ("the patterns are the `.coma` files of the
-unit's functions"; part 4: "the row's function's `.coma` file among the
-files proved"); §4.3 *Skills* K1, K2 ("`#[logic]` step lemmas"); §4.5
-C-V10 ("`logic` without `opaque`/`law`" on the proved list), C-V18.
+**Where.** §4.3 *Banked runs*: *The key-to-module mapping*, *What a module
+rests on*, part 4 (a) and (b) ("a row's status depends on its own goals and
+its closure's only"); §4.3 *Termination*; S12, X6.
 
 **Evidence.**
 
-- *(pin)* Creusot writes one Coma file per module
-  (`translation.rs:146-149`, "One file per Coma module"), and a `#[logic]`
-  function with a contract is a module of its own with its own goals:
-  `tests/should_succeed/filter_positive.rs:58-76` gives
-  `module M_lemma_num_of_pos_increasing` and
-  `module M_lemma_num_of_pos_strictly_increasing`, apart from `module M_m`.
-- *(known in principle)* A caller's module assumes the contract of a logic
-  function; it does not re-prove it. The same holds for the `#[variant]` of
-  a recursive logic function.
-- The `unit` of a row is "the `.rs` file relative to `DIR/`" (§4.3 overlay
-  table). `__awp_spec.rs` is not a file of `DIR/` and its items are not
-  rustdoc keys of the pristine package, so they belong to no unit and no
-  row.
-- *(pin)* `why3find_prove` proves only the files the patterns select
-  (`why3find_wrapper.rs:124-137`).
+- *(pin)* A trait impl's conformance to the trait's contract is a module of
+  its own, `<impl item>__refines`, with one goal `refines`: trait
+  precondition implies impl precondition, impl postcondition implies trait
+  postcondition (`backend/traits.rs:11-43`, `translation/traits.rs:121-164`).
+  `spans.coma:132` and `:148` show `M_impl_Tr_for_S__foo` and
+  `M_impl_Tr_for_S__foo__refines` with **the same header span**
+  `[#"spans.rs" 17 4 17 27]`.
+- *(pin)* A local impl method without a contract does not inherit the
+  local trait's contract; only extern specs are inherited
+  (`specification.rs:371-386`, `:406-416`). Its postcondition is `true`, so
+  the `refines` goal is the trait's postcondition itself.
+- *(pin)* A generic function is proved against the trait's contract; its
+  caller's module carries the generic function's clauses and nothing of the
+  impl. In `M_quux` the callee `decr` is a `let decr … = any […]` whose only
+  spans are those of its clauses (`spans.coma:182-189`); a callee with no
+  clause has no span at all.
+- E1 is accepted on a `TraitItem::Fn` and an `ImplItem::Fn` (§4.3, the E1
+  row), so a pristine trait with a contract is inside the grammar.
 
 **Defect.**
 
-1. **Unsound.** `#[P::logic] #[P::ensures(false)] fn __l() {}` in a spec
-   file is a legal erasable item, is not a hatch (it is neither `opaque`,
-   `law` nor `trusted`), and needs no `tcb.tsv` row. Its goal fails, in a
-   `.coma` file no record must contain. A program function that calls it in
-   a `proof_assert!` or a contract proves anything, its own `.coma` file is
-   proved with exit status 0, and part 4 passes. A recursive logic function
-   with an unproved `variant` gives the same. C does not have this hole:
-   WP proves the lemmas of the file in the run whose report is banked.
-2. **All or nothing.** The exit status is that of the whole unit. A file
-   with thirty functions of which one goal is open has no `PROVEN` row,
-   since no record of that unit has status 0. An in-scope function cannot
-   be made `#[trusted]` to get around it (rule 5 of the stub discipline),
-   so the rows stay unproved. X2's "at least 3 proved" is exposed to it.
+1. **Refinement, unsound.** Pristine: `trait Tr { fn foo(&self) -> u32; }`,
+   `impl Tr for S { fn foo(&self) -> u32 { 7 } }`, `fn g<T: Tr>(t: &T) ->
+   u32 { t.foo() }`, `fn h(s: &S) -> u32 { g(s) }`. Overlay:
+   `#[P::ensures(result@ < 5)]` on `Tr::foo`, on `g` and on `h`. The
+   modules of `h` and `g` prove. The only failing goal is in
+   `M_impl_Tr_for_S__foo__refines`. No module assumes that goal, so no span
+   table names it; `h`'s closure is `{h, g}` and `h` is `PROVEN`, while
+   `h(&S)` returns 7. With `ensures(result@ == 7)` on the impl, the impl's
+   own module proves too. The same holds for a pristine `impl` of a `std`
+   trait that `creusot-std` specifies (`Clone`, `PartialEq`, `Default`).
+   `src/sudoers` is a parser built on traits, so this is the common case,
+   not a corner.
+2. **One key, two modules.** "Its key's module" is singular, and the span
+   fallback of the mapping gives two modules for one span. Which one part
+   4 (a) wants is not said; if the function module alone, the impl method's
+   own row is `PROVEN` with its refinement open.
+3. **Termination, same root.** A `check(terminates)` row claims total
+   correctness (it does not cite `partial-correctness`). Its callees must
+   carry `check(terminates)`, and their loop and recursion variants are
+   goals of *their* modules (`validate/terminates.rs:76`, `:132-144`). A
+   callee with no contract and no type invariant leaves no span in the
+   caller, so its module is outside the closure and the claim rests on an
+   unproved variant. C-V11's "a row whose callee has no contract fails"
+   narrows this, but C-V11 finds callees by name in annotation text, not
+   from a call graph.
 
-**Proposed fix.** Define the proved set per row, not per unit: a record's
-patterns are the `.coma` file of the row's key plus the `.coma` file of
-every local module that file `use`s, transitively (logic functions,
-lemmas, type invariants; read from the fresh translation), and part 4
-checks that closure, each file with its digest. Or keep one record for the
-whole package (no pattern) for the spec modules and one per key for the
-rows, part 4 asking for both. State that a non-`opaque`, non-`trusted`
-logic function is "proved" only when its own `.coma` file is in a status-0
-record. Add to S12: the modules of a spec file's items and the `use` lines
-between Coma files. Canaries: the `ensures(false)` lemma above fails part
-4; a unit with one open goal keeps its other rows.
+**Proposed fix.** State the closure as *assumptions plus conformance*:
+
+- The modules of a key are **all** modules whose header span is the key's
+  span (the function module and its `__refines`); part 4 (a) asks for each.
+- Every `*__refines.coma` the fresh translation writes has a status-0
+  record before any row is `PROVEN` (package-wide; the translation writes
+  none when the trait has no contract, `backend/traits.rs:26-28`, so the
+  set is small), or name the narrower rule and prove it sound.
+- A `check(terminates)` row needs a status-0 record, or a cited
+  `TrustedTerminates` stub, for every function of the package that carries
+  `check(terminates)` (the forms list gives the set), unless the spike
+  finds a reading of the callees from the module (its `let <callee> … =
+  any` declarations) that maps back to keys.
+- Canaries, tool level: the `Tr`/`S`/`g`/`h` case fails `h`; a
+  `check(terminates)` caller of a contract-less callee with a wrong loop
+  variant fails. Add both shapes to S12.
 
 ## Should-fix
 
-### 3S1 — The inert-attribute rule looks at the annotated item only; a macro on an enclosing item still receives the form
+### 4S1 — A dependency for which Creusot writes no module fails every row that uses it
 
-**Where.** §4.3 *Inert attributes* ("on an item or loop whose pristine
-outer attributes are all in the fixed list"); *Why this is sound by
-construction* ("an attribute or derive macro never sees a form"); §1.2;
-T4.
+**Where.** Part 4 (b) ("every dependency in its closure either has a module
+record meeting (a), or is a hatch"); C-V10 ("a `logic` item counts as
+proved only when its own Coma module has a status-0 record").
 
-**Defect.** *(known)* An attribute macro receives the whole item, body
-included. So:
+**Evidence** *(pin)*. A logic function whose verification condition is
+trivially true gets no module: `if wp.is_true() { return None; }`
+(`backend/logic.rs:109-111`). The same for a trivial refinement
+(`backend/traits.rs:26-28`) and a constant without contract
+(`backend/program.rs:66-76`). In the cited fixture, `M_quux` names the span
+of `NonNeg`'s `invariant` (`spans.coma:171`, `52 20 52 32`) and
+`spans.coma` holds no module for it.
 
-- E2, E3 and E4 sit inside a function body. The rule checks the loop's own
-  attributes (E2) or nothing (E3, E4), not the attributes of the enclosing
-  `fn`. `#[instrument] fn f() { P::proof_assert!(…); … }` hands the form
-  to `instrument`.
-- E1 on a method is inside an `impl` or a `trait`; an attribute macro on
-  that `impl`, `trait` or on an enclosing inline `mod` receives it. So
-  does a `cfg_attr` that yields one.
+**Defect.** A non-recursive, contract-less definition is what K1's mirror,
+every `impl View` and K2's `impl Invariant` are. Each is a dependency by
+the span rule, is not a hatch, and has no `.coma` file to record. As
+written, part 4 fails `quux`, and with it nearly every row of a campaign
+(X2, §10.5).
 
-The sentence of the soundness argument is false for these, and it is the
-case 2S1 raised, one level up.
+**Proposed fix.** A dependency is discharged when it has a status-0 record,
+is a cited hatch, **or the fresh translation of the scratch tree writes no
+module whose header span lies in the item** (no goal exists). The absence
+is read from the fresh translation, never from the records. One canary
+each way: a definition-only predicate passes; deleting the record of a
+lemma that has a module fails.
 
-**Proposed fix.** The rule is on the ancestors: every item that encloses a
-form, up to the file (the `fn`, the `impl` or `trait`, each inline `mod`),
-has only inert pristine attributes, inner attributes included; otherwise
-the function is `TOOL-LIMIT`. Two canaries in T4: an E3 in a function with
-a pristine attribute macro, an E1 on a method of an `impl` that carries
-one. S8 counts the ancestors too.
+### 4S2 — The rule that places a span in an item is incomplete, and reads only one of the two places Creusot writes spans
 
-### 3S2 — Two tail cases remain, one of them a second difference between Creusot's `for` and rustc's
-
-**Where.** §4.3 *What the macros insert* ("Two facts follow"), E2-for, A2
-("`for` rustc's except the drop point of `e`'s temporaries"), E3's tail
-rule; §4.2 `rust-context.tsv`.
-
-**Defect.**
-
-- **The body of an annotated `for`, editions before 2024.** *(pin)* The
-  pattern is bound by a `let` in a block that holds the body:
-  `Some(elem) => { …; let pat = elem; body }` (`invariant.rs:265-270`).
-  rustc binds it in the arm: `Some(pat) => body`. *(known: the Reference,
-  "Temporary scopes")* Before edition 2024 the temporaries of a block's
-  tail expression live to the end of the enclosing temporary scope, here
-  the arm's body. Under rustc they are dropped before the bindings of
-  `pat`; under Creusot's block they outlive `pat`, a local of that block
-  *(assumed: my reading of the scopes, not executed)*. A body whose last
-  expression has no `;` and creates a temporary with a destructor
-  (`for g in gs { m.lock().unwrap().push(g.id()) }`) drops in another
-  order, and one whose temporary borrows `pat` no longer compiles. E2-for
-  does not see it; A2 says there is one difference. Edition 2024 has
-  neither effect, so sudo-rs is not concerned, but §1.2 accepts any
-  edition and `rust-context.tsv` does not record it.
-- **A braced macro in tail position.** E3 and E4 are refused after "a
-  `Stmt::Expr` without `;`". *(assumed: syn 2 statement parsing)* A final
-  `m! { … }` without `;` is a `Stmt::Macro`, not a `Stmt::Expr`, so a form
-  after it is accepted and turns the tail into a statement, the case of
-  2S2.
-
-**Proposed fix.** Record the edition in `rust-context.tsv` and pass it to
-`awp-rust-erase`. In an edition before 2024, an E2 on a `for` whose body
-ends with an expression without `;` fails (or version 1 takes edition 2024
-only, stated in §1.2). E3 and E4 are accepted as a block's last statement
-only when the statement before them ends with `;` or is an item, or there
-is none. Add both to A2's list and to T6/T7; S5(a)'s golden file shows the
-`let pat`.
-
-### 3S3 — E2-for is not a decidable definition, and as worded refuses `0..n` and `0..v.len()`
-
-**Where.** §4.3 *E2-for, the iterable at the pin*.
-
-**Defect.** "A place expression …, a reference to one, a range of them, or
-a single call or method call, outermost, whose receiver and arguments are
-of those shapes" leaves open: a literal as a range bound or an argument
-(literals are named only for an index); whether a range bound may be a
-call (`0..v.len()`, the commonest counted loop, is a range of a call, not
-"a call, outermost"); parentheses, casts, unary and binary operators. Two
-implementers will write two gates, and the stricter reading sends most
-counted loops to `TOOL-LIMIT`, against X2.
-
-The property the rule wants is narrower and syntactic *(known: a temporary
-is made only where a value expression is used in a place context)*: no
-value expression other than a literal sits in a place context of `e`, that
-is, as the receiver of a method call, the operand of `&`/`&mut`, or the
-base of a field, index or deref.
-
-**Proposed fix.** Give E2-for as a grammar over `syn::Expr` variants
-(allowed: `Path`, `Field`, `Index`, `Unary(*)`, `Reference`, `Lit`,
-`Paren`, `Range`, `Cast`, `Binary`, `Call`, `MethodCall`; with the
-condition that every receiver, `&` operand and field/index base is a place
-or a literal), or keep the strict reading and say so with `0..n` and
-`0..v.len()` decided. Canaries for each side: `0..v.len()`,
-`v.iter().enumerate()` (a value receiver whose type has no destructor:
-refused by syntax, said so), `make().iter()`.
-
-### 3S4 — A banked run and its "fresh translation" are not bound to `DIR/` plus the patches
-
-**Where.** §4.3 *Banked runs* ("translates the materialized tree"; "a
-digest equal to a fresh translation's"; "the tree may hold no
-`.cargo/config.toml` … in `DIR/` and its ancestors"); the overlay table
-(`tree/` ignored by git, `why3find.json` "one per overlay").
+**Where.** *What a module rests on* ("a span into a file of the scratch
+tree lies inside one item, a program function located by
+`functions.spans.tsv` (in or out of scope) or an item of a spec file");
+§4.2 (`functions.spans.tsv`); S12, X6.
 
 **Defect.**
 
-- `tree/` is ignored by git and writable by the loop. `prove` runs on it
-  as it stands; the record holds the digests of the patches, not of the
-  tree. Nothing says `prove` or part 4 rebuilds it. *(pin)* The
-  translation is a `cargo check` with `CARGO_TARGET_DIR=<root>/target/creusot`
-  (`main.rs:133-176`): when cargo finds the package fresh it does not run
-  `creusot-rustc`, and the `.coma` files under `verif/` stay as they are.
-  A `.coma` file edited in place is then proved, recorded with its digest,
-  and "a fresh translation" made in the same tree gives the same file.
-- cargo reads `.cargo/config.toml` from the ancestors of the directory it
-  runs in *(known)*, which is `PREFIX-creusot/tree/`, not `DIR/`.
-  `PREFIX-creusot/.cargo/config.toml` is in a directory the loop writes
-  and is on neither list; `build.rustflags`, `build.rustc-wrapper`, `[env]`
-  or a `[patch]` of `creusot-std` there change the analysed program or A3.
-- *(pin)* `cargo creusot` wants `why3find.json` at the workspace root of
-  the tree (`why3find_wrapper.rs:58-68`, `:115`), not at
-  `PREFIX-creusot/why3find.json`; which file is compared with the template
-  is not said, nor what happens when the pristine package ships one.
+- `rust-functions.sh` "keeps every function and method with a body under
+  the scope" (§4.2), so `functions.spans.tsv` has no out-of-scope function
+  and no bodiless trait method. A clause span of a `stub` outside `--dir`,
+  or of an E1 on a `TraitItem::Fn`, lies in no listed item. A span in a
+  pristine `const` or `static` initializer does neither. What the gate
+  does with such a span is not said; skipping it reopens 3B1 for stubs
+  (an uncited out-of-scope `#[trusted]` contract).
+- *(pin)* A local logic item's declaration carries its definition span as
+  an inline attribute, `predicate invariant_NonNeg [#"spans.rs" 51 4 51 30]`
+  (`backend/signature.rs:158-162`, `spans.coma:171`), not as a `let%span`
+  entry. The spec reads "the span table" only.
+- S12 checks six shapes on the fixture. The property part 4 needs is
+  universal ("every local item a module declares with a definition or a
+  contract is named by a span"); six positive cases do not establish it,
+  and X6 has no measurable threshold.
 
-**Proposed fix.** `prove` and part 4 each materialize a scratch tree from
-`DIR/` and the patches, with an empty target directory, outside the
-overlay; "fresh" means that. The config list is over the ancestors of the
-directory `cargo` runs in, with the legacy `.cargo/config` name, and fails
-on any file not recorded. `build` copies the overlay's `why3find.json` to
-the tree's root and the gate compares that copy. Canaries: an edited
-`verif/…coma` fails; a `PREFIX-creusot/.cargo/config.toml` fails.
+**Proposed fix.** `rust-functions.sh` writes the spans of every function of
+the package, bodiless trait methods included, with an in-scope column; the
+gate reads `let%span` entries and inline `[#…]` attributes; a span into the
+scratch tree that lies in no function, no spec-file item and no type
+definition **fails the row** (closed). S12 adds: a trait method contract, a
+generic caller, an out-of-scope stub, a `const`, a definition-only
+predicate; and, over every module of sudo-rs, the count of `axiom`
+declarations and of `any [ return … ]` contracts that carry no span,
+each classified. X6 passes only when that count is zero or each class has
+a rule.
 
-### 3S5 — PR 3 publishes and stamps an SDK that holds a tool PR 4 writes
+### 4S3 — A3 does not cover what the closure sends to it
 
-**Where.** §5.1 (the stamp's `awp-rust-erase` line; the pins test; "PR 3
-builds it and publishes it"; the lift "waits for that revision"); §11 PR 3
-and PR 4; §7.2.
+**Where.** *What a module rests on* ("a span into `creusot-std` or `std` is
+tool assumption A3"); §5.4 A3; the last row of the hatch table.
 
-**Defect.** The SDK step "builds `awp-rust-erase` and writes" a stamp with
-the digest of `sdks/creusot/rust-erase/`, and the level-1 pins test checks
-that digest "in the same commit". That directory is created in PR 4. So
-PR 3 cannot pass its own test as written, and the revision it publishes is
-not the one a campaign needs: every later change of the tool (PR 4, a fix
-in PR 5) changes the stamp and needs a new Store revision and new pins,
-while PR 6's lift waits for "the Store revision of PR 3".
+**Evidence** *(pin)*. A3 reads "the specifications `creusot-std` gives of
+`std` items (its `extern_spec!`s and `View` impls)". `creusot-std/src`
+holds 319 `#[trusted]` lines, 144 `logic(…opaque…)` and 215 law lines, most
+in its own logic library (`logic/fmap.rs:43-66`: `FMap::empty`, `len_logic`,
+`add` are `#[trusted] #[logic(opaque)]` with `ensures`). Its non-trusted
+lemmas are proved upstream, not by the SDK build *(repo: `sdkcraft.yaml`
+proves a smoke project only, `:129-156`)*. A spec file may `use` the
+prelude (§4.3), so a row can rest on any of them.
 
-**Proposed fix.** One of: move the SDK step, the stamp line and the
-publication to PR 4 (PR 3 keeps the identity script and its shims); or
-PR 3 stamps without the line and PR 4 adds it and republishes. State that
-the lift waits for the Store revision whose stamp equals the pins at the
-commit of the lift, and that any change under `sdks/creusot/rust-erase/`
-is a new revision.
+**Defect.** The closure stops at every `creusot-std` span and names A3, but
+A3 as worded is about `std` only. The ST and ALC would understate what a
+`PROVEN` row trusts.
+
+**Proposed fix.** Restate A3: every item of `creusot-std` at the stamped
+digest, its trusted and opaque logic items, laws and axioms, its lemmas
+(not re-proved by the SDK), and the Coma prelude the SDK ships. State how a
+span is recognised as `creusot-std`'s (the SDK's source path in the stamp),
+and that a span into any other dependency fails the row.
+
+### 4S4 — `prove` and part 4 remove and rebuild the same scratch path, with no rule for two at once
+
+**Where.** *The scratch tree* ("each **remove and rebuild** a scratch
+tree … at one fixed path outside the project").
+
+**Defect.** The path must be one (the `.coma` digests depend on it). A
+`prove` of a unit runs for a long time; the bench runs the `baseline` gate
+on a cadence, and the linter runs beside the loop. A gate that starts
+during a `prove` deletes the tree under `why3find`; a `prove` that starts
+during a gate changes the files the gate is hashing. The first makes
+records void and proofs fail for no reason of the proof; the second can
+compare a digest with a half-written translation.
+
+**Proposed fix.** One exclusive lock on the scratch directory, held by
+`prove` and by part 4 for their whole run; a gate that cannot take it
+within a stated time exits with `banked: busy`, a result the bench reads
+as "not evaluated", not as a failure. Or part 4 translates in a second
+fixed path and Creusot runs with `--span-mode relative` in both (4N2).
 
 ## Nits
 
-- **3N1** — N3 says it lists the names "they bind or resolve with user
-  hygiene". *(pin)* `Some`, `None` (`invariant.rs:265`, `:271`) and
-  `::core` (`:252`, `:264`) are resolved at the `for` token's span too. A
-  pristine `Some`/`None` in scope gives a type error, so it fails closed;
-  add the rows and say so.
-- **3N2** — N3 refuses `iter` "as an identifier" anywhere in the body. A
-  method or field name (`x.iter()`) and a later path segment are not
-  resolved as locals and cannot be captured; the parser can exempt them
-  outside macro input. As written, any body that calls `.iter()` is
-  refused (R5 undercounts this).
-- **3N3** — N1 reads "every `.rs` file". A `#[path]` or `include!` of
-  another extension is not read. Take the file list from rustc's dep-info
-  of the pristine build.
-- **3N4** — Rule 4 of the stub discipline: say which tool finds the
-  `unsafe` token (the linter does not parse Rust; `awp-rust-erase forms`
-  should print it per function), and that an `unsafe` block made by a
-  macro of the package is not seen.
-- **3N5** — *(pin)* The default `span_mode` is `Absolute`
-  (`options.rs:15`), so a `.coma` digest depends on the absolute path of
-  the tree; with 3S4's scratch tree, fix its path or say the record is
-  valid at one path only.
-- **3N6** — *(pin)* `--erasure-check` defaults to `warn`
-  (`options.rs:42-44`) and `cargo creusot` then creates
-  `_creusot_erasure/` at the root (`main.rs:86-89`); list it among what
-  the run writes.
-- **3N7** — §10.2: the level-2 identity check "skips with the reason"
-  until the Store answers. After the lift a skip there must be a failure,
-  or §10.5(1) passes without a stamp.
-- **3N8** — *Inert attributes*: "rustc … refuses a macro attribute after
-  `derive` *(known)*" is not rustc's rule *(assumed)*; the forms-first
-  order needs no such reason. The list lacks `repr`, `non_exhaustive` and
-  `forbid`, which sends a `#[repr(C)]` type to `TOOL-LIMIT`.
-- **3N9** — The spec-file grammar writes `impl P::Trait`, but `P` is
-  `::creusot_std::macros` and the traits are elsewhere (`model.rs`); and
-  it lists a logic `fn` with `requires`/`ensures`/`variant` only, while
-  the hatch table has rows for `logic(opaque)`, `law` and a `#[trusted]`
-  logic function. Say which the gate accepts.
-- **3N10** — `resolve.py:716-717` is `:717` at the bench's `HEAD` and
-  `:726` in its working tree; cite the string, not the line.
+- **4N1** — Part 4 (a) asks each module record for the *current tree and
+  patch digests*. Any edit of any patch then voids every record of the
+  package, so the last `prove` is always the whole package without cache.
+  The module's `.coma` digest against the fresh translation already binds
+  the record to what was proved; say whether the tree digest is meant as a
+  second lock or drop it from (a).
+- **4N2** — `--span-mode relative` (`creusot-args/src/options.rs:13-16`;
+  used by `spans.rs:1`) would make a `.coma` digest independent of the
+  scratch path, and a record portable to the evaluator's host. The
+  positive list forbids it without saying why.
+- **4N3** — §5.1: "as `sdks.yml` publishes today". The workflow keeps the
+  `.sdk` files as artifacts and a person runs `sdkcraft upload`
+  (`.github/workflows/sdks.yml:5-8`); it builds on a push to `main` or by
+  dispatch. Say who uploads in PR 4 and from which run.
+- **4N4** — The last-statement rule refuses an E3 after a final `for`,
+  `while` or `if` of a unit function (`{ for … { } P::proof_assert!(…); }`),
+  a common place for an assertion, and no form can add the `;`. Sound, but
+  count it in S8 and give the canary.
+- **4N5** — E2-for: `(0..n).rev()` is refused (the receiver is a
+  parenthesised range, not a place). It is as common as `enumerate()`; add
+  it to the decided cases and to R5's count.
+- **4N6** — The scratch tree is under `$HOME`, so a `$HOME/.cargo/config.toml`
+  (when `CARGO_HOME` is the SDK's, as here) is an ancestor config and
+  fails every record on a developer's host. And `env -i` keeps `PATH`
+  without saying whose value; fix it to the SDK's.
+- **4N7** — "The `proof.json` files … are kept": the scratch tree has no
+  `verif/` at the start and is removed at the next run. Say where they are
+  kept and whether the loop's `tree/verif/**/proof.json` seed the scratch
+  run; without them a proof found in `tree/` may not be found again.
+- **4N8** — C-V11's T17 case "a row whose callee has no contract fails":
+  name the source of the callee set. The linter does not parse Rust and a
+  method call cannot be resolved by name.
 
 ## Counts
 
-Round 3: **1 blocker, 5 should-fix, 10 nits.** Of round 2's 19 findings,
-15 are fixed as the appendix says (2S3, 2S5, 2S7, 2N1 to 2N10 wholly; 2S2
-and 2S4 but for 3S2 and 3N4); 2B1, 2S1, 2S6 and 2S8 are fixed in part, and
-their remainders are 3S2 and 3S3; 3S1; 3B1 and 3S4; 3S5.
+Round 4: **1 blocker, 4 should-fix, 8 nits.** Of round 3's 16 findings, 15
+are fixed (3S1, 3S2, 3S3, 3S5 and 3N1 to 3N10 wholly; 3S4 but for 4S4);
+3B1 is fixed for the cases it named and its remainder is 4B1, 4S1, 4S2 and
+4S3.
 
 VERDICT: NEEDS-REVISION
