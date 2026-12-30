@@ -27,7 +27,9 @@ and keeps a ledger of verdicts, residues and suspected tool bugs.
 
 ## Example with gzip
 
-Things to install:
+Things to install (the installer of a release does all of it, see the
+[README](../README.md#quick-start); `bin/setup-linux.sh` of a clone also
+initialises LXD, adds you to the `lxd` group and installs poppler-utils):
 ```bash
 # install lxd if not installed
 sudo snap install --channel=6/stable lxd
@@ -142,7 +144,12 @@ that hook is recreated carrying only the configuration writer.
 
 ## Platforms
 
-Workshop runs on Linux only. What is tested where:
+Workshop runs on Linux only. The installers of a release (`install.sh` for
+Linux and macOS, `install.ps1` for Windows 11,
+[`design/easy-install.md`](../design/easy-install.md)) take the routes
+below; their tests on GitHub's runners create no VM and no WSL distro, so
+each route is also tried by hand before a release, and the result is in its
+release notes. What is tested where:
 
 | Platform | State |
 |---|---|
@@ -162,8 +169,11 @@ one of the campaigns.
 
 Workshop [runs in WSL2](https://ubuntu.com/workshop/docs/tutorial/part-1-get-started/),
 where it keeps its containers on Btrfs instead of ZFS. Give awp an Ubuntu
-distro of its own. In PowerShell (as administrator, with a restart, if WSL is
-not installed yet):
+distro of its own. The release's `install.ps1` does the steps below
+([README](../README.md#windows-11)); its `-KeepAwake` and `-NoIdleShutdown`
+switches apply the two settings of *Keep the PC and WSL running*, and record
+the old values. By hand, in PowerShell (as administrator, with a restart, if
+WSL is not installed yet):
 
 ```powershell
 wsl --install Ubuntu-26.04 --name autowp   # choose a Linux user name and password
@@ -246,7 +256,10 @@ To delete the distro **and every file in it**: `wsl --unregister autowp`.
 ### macOS (Multipass)
 
 Workshop runs only on Linux, so on a Mac the project runs inside an arm64
-Ubuntu VM. `bin/create-multipass-instance.sh` creates it — `multipass launch`
+Ubuntu VM. The release's `install.sh` installs Multipass, runs the script
+below and waits for the VM's setup ([README](../README.md#mac-os-x)); run
+again, it brings the VM's `~/awp` to its release without recreating the VM.
+`bin/create-multipass-instance.sh` creates it — `multipass launch`
 with way B's sizes (6 CPUs, **24G** RAM, 150G disk), then LXD 6, Workshop,
 poppler-utils (`pdftotext`, for the `cc` driver's `cc-specs/import-cc-specs.py`)
 and an **8 GiB swapfile** (`/swap.img`, in `/etc/fstab`) through cloud-init.

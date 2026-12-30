@@ -77,6 +77,33 @@ class TestDocs(unittest.TestCase):
         self.assertEqual(re.findall(r"(?m)^### (.*)$", quick), ["Windows 11", "Mac OS X", "Linux"])
         self.assertIn("bin/setup-wsl.sh", quick)
 
+    def test_D1_careful_path_first(self):
+        """design/easy-install.md §5.5: each platform shows the download,
+        the check against SHA256SUMS, the dry run and the run of the file,
+        before any one-liner that pipes the installer into a shell."""
+        text = (REPO / "README.md").read_text()
+        quick = text.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
+        sections = re.split(r"(?m)^### ", quick)[1:]
+        self.assertEqual(len(sections), 3)
+        for sec in sections:
+            name = sec.splitlines()[0]
+            script = "install.ps1" if name == "Windows 11" else "install.sh"
+            with self.subTest(platform=name):
+                check = sec.find("SHA256SUMS")
+                self.assertGreater(check, 0)
+                self.assertGreater(sec.find(f"/{script}"), 0)
+                self.assertRegex(sec, r"(--dry-run|-DryRun)")
+                for pipe in re.finditer(r"\|\s*(bash|sh|iex)\b", sec):
+                    self.assertGreater(pipe.start(), check, "a one-liner before the careful path")
+
+    def test_D4_readme_tag_is_the_version(self):
+        version = re.search(r'(?m)^VERSION = "([^"]+)"$', (REPO / "auto-wp.py").read_text()).group(1)
+        text = (REPO / "README.md").read_text()
+        tags = set(re.findall(r"releases/download/(v[^/\s\"']+)", text))
+        tags |= set(re.findall(r"""(?m)^\$?v\s*=\s*'?(v[0-9][^'\s]*)'?$""", text))
+        self.assertTrue(tags, "the README names no release")
+        self.assertEqual(tags, {f"v{version}"})
+
     def test_release_notes_match_changelog(self):
         changelog = (REPO / "CHANGELOG.md").read_text()
         notes = sorted((REPO / "design/release-notes").glob("v*.md"))

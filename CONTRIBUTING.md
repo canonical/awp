@@ -94,6 +94,43 @@ The history follows these conventions:
 Record user-visible changes in [CHANGELOG.md](CHANGELOG.md), under
 *Unreleased*.
 
+## Make a release
+
+A release is a tag `v<VERSION>`, where `VERSION` is the one of
+`auto-wp.py`; `.github/workflows/release.yml` builds and publishes it
+([`design/easy-install.md`](design/easy-install.md) §4.2). Never create a
+release by hand: the workflow attaches the release assets
+(`awp-<version>.tar.gz`, `SHA256SUMS`, and the installers once they exist)
+and attests their provenance.
+
+1. In a pull request: set `VERSION` in `auto-wp.py`, move the *Unreleased*
+   entries of [CHANGELOG.md](CHANGELOG.md) under `## [<VERSION>] - <date>`,
+   and write `design/release-notes/v<VERSION>.md`, the same text as that
+   section (`tests/test_docs.py` compares them).
+2. Run a level-3 test on the commit to release, and record in the release
+   notes which test ran, on what, when, and its result. A release without
+   that record is not made.
+3. Optionally tag a pre-release `v<VERSION>-rc<N>` first and run the manual
+   acceptance on it (`design/easy-install.md` §9.5); it is published as a
+   GitHub pre-release and never becomes *latest*.
+4. Tag the merged commit on `main` and push the tag:
+   `git tag v<VERSION> <commit> && git push origin v<VERSION>`.
+5. The workflow checks the tag (`install/render.sh check-tag`: the version,
+   the commit on `main`, the release notes), runs `make lint` and `make
+   test`, builds the assets and waits for a maintainer to approve its
+   `publish` job. It then creates the release as a draft, publishes it, and
+   downloads the assets again to check them against `SHA256SUMS`.
+6. If a run fails before the release is published, delete the draft, if
+   any, and run the workflow again on the same tag (*Run workflow*, with the
+   tag as input). After publication nothing is repaired in place: the fix
+   is the next version.
+
+The repository settings this relies on are made once by a maintainer, in
+GitHub: immutable releases on; a tag ruleset that lets only the
+maintainers create, move or delete `v*` tags; an environment `publish`
+with a required reviewer. `release.yml` pins its actions by commit id, as
+the only workflow with write permissions.
+
 ## Propose a change
 
 1. Branch from `main`.

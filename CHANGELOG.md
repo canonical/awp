@@ -12,6 +12,32 @@ under that version.
 
 ### Added
 
+- Installers, published with every release (`design/easy-install.md`):
+  `install.sh` for Linux, macOS and a WSL distro, and `install.ps1` for
+  Windows 11, rendered from `install/*.in` with the release's tag, commit
+  and the sha256 of its source archive `awp-<version>.tar.gz`, which they
+  check before extracting it to `~/awp`. On Linux they run the new
+  `bin/setup-linux.sh` (LXD 6, `lxd init`, the `lxd` group, Workshop,
+  poppler-utils, the git identity; the README's Linux route now calls it
+  too); in WSL, `bin/setup-wsl.sh`; on macOS they install Multipass (its
+  cask, or its signed package checked with `pkgutil` and `spctl`), run
+  `bin/create-multipass-instance.sh` and wait for the VM's setup.
+  `install.ps1` enables WSL by elevating only `wsl.exe --install
+  --no-distribution`, installs the distro and runs `install.sh --wsl` in it
+  after checking its sha256; `-KeepAwake` and `-NoIdleShutdown` are
+  opt-in. They are idempotent, never overwrite a clone or a newer install,
+  have `--dry-run`, `--project`, `--uninstall` and documented exit codes.
+  The README shows, per platform, how to download one with `SHA256SUMS`,
+  check it, read it and run the file, before the manual commands.
+- `.github/workflows/release.yml`: a pushed tag `v<VERSION>` (or
+  `v<VERSION>-rc<N>`, a pre-release) is checked, tested, built, attested
+  and published by the workflow, as a draft first, in the protected
+  environment `publish`; its actions are pinned by commit id.
+  `.github/workflows/installers.yml` runs the installers on GitHub's
+  Ubuntu, Debian, Fedora, Arch, macOS and Windows runners. `CONTRIBUTING.md`
+  says how a release is made; `SECURITY.md` supports the latest release and
+  `main`, and says what the installers check and what that is worth.
+
 - Windows 11, through WSL2 (`design/auto-wp.md` 3.4 item 2A).
   `bin/setup-wsl.sh` prepares an Ubuntu distro for way A: LXD 6, Workshop,
   poppler-utils, and no access to the Windows drives and programs

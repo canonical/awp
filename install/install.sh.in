@@ -1,0 +1,1112 @@
+#!/usr/bin/env bash
+# The installer of awp @AWP_TAG@ for Linux, WSL and macOS
+# (design/easy-install.md). It installs this release, and only this one:
+# its tag, commit and the sha256 of its source archive are written below at
+# release time, and the archive is checked against that digest before it is
+# extracted. It downloads nothing from a branch.
+#
+# The recommended way to run it: download it with SHA256SUMS from the same
+# release, check it, read it, then run the file:
+#
+#   bash install.sh --dry-run     # what it would do
+#   bash install.sh [options]
+#
+# It also works when read from a pipe (curl ... | bash -s -- [options]).
+# Run `bash install.sh --help` for the options.
+#
+# This file is only functions; the one command is its last line, so a
+# download cut anywhere runs nothing.
+#
+# For the tests, OS_RELEASE, PROC_VERSION and SYSTEMD_DIR name the files it
+# reads, AWP_POLL_INTERVAL the seconds between two polls of the macOS VM,
+# and AWP_INSTALL_ASSET_DIR a directory to read the release assets from
+# instead of the release's URLs; the digests are checked all the same.
+
+awp_release() {
+    AWP_VERSION='@AWP_VERSION@'
+    AWP_TAG='@AWP_TAG@'
+    AWP_COMMIT='@AWP_COMMIT@'
+    AWP_TARBALL_SHA256='@AWP_TARBALL_SHA256@'
+    AWP_RELEASE_URL='https://github.com/canonical/awp/releases/download/@AWP_TAG@'
+    AWP_TARBALL="awp-$AWP_VERSION.tar.gz"
+    # The Multipass package of the macOS route, when Homebrew is not there.
+    # Its sha256 is computed by release.yml when it renders this file (trust
+    # on first use: it pins the bytes the release was tested with); the
+    # package's Developer ID signature and notarization say they are
+    # Canonical's. MULTIPASS_TEAM_ID, once confirmed (design/easy-install.md
+    # Q3), is required in the signature too.
+    # renovate: datasource=github-releases depName=canonical/multipass extractVersion=^v(?<version>.+)$
+    MULTIPASS_VERSION=1.17.2
+    MULTIPASS_PKG_SHA256='@MULTIPASS_PKG_SHA256@'
+    MULTIPASS_TEAM_ID=''
+    MULTIPASS_PKG="multipass-$MULTIPASS_VERSION+mac-Darwin.pkg"
+    MULTIPASS_URL="https://github.com/canonical/multipass/releases/download/v$MULTIPASS_VERSION/$MULTIPASS_PKG"
+    # The oldest macOS this installer accepts (to confirm against the
+    # release notes of the pinned Multipass, Q3).
+    MACOS_MIN=13
+}
+
+awp_defaults() {
+    OS_RELEASE=${OS_RELEASE:-/etc/os-release}
+    PROC_VERSION=${PROC_VERSION:-/proc/version}
+    SYSTEMD_DIR=${SYSTEMD_DIR:-/run/systemd/system}
+    YES=0
+    DRY_RUN=0
+    DIR=
+    SHOW_VERSION=0
+    PROJECT=
+    AUTOWP_ARGS=()
+    HAVE_AUTOWP_ARGS=0
+    GIT_NAME=
+    GIT_EMAIL=
+    KEEP_WINDOWS_ACCESS=0
+    REFRESH_LXD=0
+    ALLOW_UNTESTED=0
+    ALLOW_ROOT=0
+    UNINSTALL=0
+    WSL_MODE=0
+    VM_NAME=autowp
+    VM_CPUS=6
+    VM_MEMORY=24G
+    VM_DISK=150G
+    WAIT_TIMEOUT=40
+    AWP_POLL_INTERVAL=${AWP_POLL_INTERVAL:-10}
+    VM_IP=
+    VM_KEYS=0
+    # The options of bin/create-multipass-instance.sh's own scp, and never a question.
+    SSH_OPTS=(-o BatchMode=yes -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=10)
+    LOG=
+    TMPD=
+    CHANGES_MARK=0
+    DONE_LINES=()
+    CHANGED_LINES=()
+    NEXT_LINES=()
+}
+
+usage() {
+    cat <<EOF
+usage: install.sh [options] [--project DIR -- <auto-wp.py options>]
+
+Install awp $AWP_VERSION ($AWP_TAG) on this machine: on Linux, LXD 6,
+Workshop and the source of this release (bin/setup-linux.sh); in a WSL
+distro, the same through bin/setup-wsl.sh; on macOS, Multipass and an
+Ubuntu VM that has them (bin/create-multipass-instance.sh). It stops before
+any login and any campaign, and prints what is left to do.
+
+  -y, --yes               answer yes to every question
+  -n, --dry-run           print the plan; change and download nothing
+  --dir DIR, --prefix DIR install directory (default: ~/awp)
+  --version               print the version this script installs, and exit
+  --project DIR           then generate the project DIR (relative to the
+                          install directory), run its bin/preflight.sh and
+                          'workshop launch'; the options after '--' go to
+                          auto-wp.py and must name the language and harness,
+                          e.g. -- --c --driver rmf --harness opencode
+  --git-name NAME         git user.name to set, if none is set
+  --git-email EMAIL       git user.email to set, if none is set
+  --name NAME, --cpus N, --memory SIZE, --disk SIZE
+                          macOS: the VM (defaults: autowp, 6, 24G, 150G)
+  --wait-timeout MIN      macOS: how long to wait for the VM's setup (40)
+  --keep-windows-access   WSL: passed to bin/setup-wsl.sh
+  --refresh-lxd           move an LXD snap on another track to 6/stable
+  --allow-untested-os     go on on an untested OS or architecture
+  --allow-root            run as root (CI containers)
+  --uninstall             print the commands that undo this installer's
+                          changes; with --yes, run the safe ones
+  --log FILE              the log file
+  -h, --help              this help
+
+Exit status: 0 done, 1 a step failed, 2 usage error or a question without a
+terminal, 3 unsupported OS, 4 a download or digest failed, 5 an existing
+install needs a decision.
+EOF
+}
+
+# --- output, log, questions --------------------------------------------------
+
+say() { printf 'awp-install: %s\n' "$*"; }
+note_done() { DONE_LINES+=("$*"); }
+note_next() { NEXT_LINES+=("$*"); }
+skip() { printf 'skip  %s\n' "$*"; note_done "already there: $*"; }
+
+# fail CODE MESSAGE: print it with the summary, and exit with CODE.
+fail() {
+    local code=$1
+    shift
+    printf 'awp-install: error: %s\n' "$*" >&2
+    summary "$code"
+    exit "$code"
+}
+
+start_log() {
+    local dir
+    if [ -z "$LOG" ]; then
+        dir=${XDG_STATE_HOME:-$HOME/.local/state}/awp-install
+        mkdir -p "$dir" || fail 1 "cannot create $dir"
+        LOG=$dir/install-$(date -u +%Y%m%dT%H%M%SZ)-$$.log
+    else
+        mkdir -p "$(dirname "$LOG")" || fail 1 "cannot create the directory of $LOG"
+    fi
+    : >>"$LOG" || fail 1 "cannot write $LOG"
+    exec > >(tee -a "$LOG") 2>&1
+    say "awp $AWP_VERSION ($AWP_TAG, $AWP_COMMIT), log $LOG"
+}
+
+# change LINE: one change this run made, kept for the summary and appended to
+# DIR/.awp-install/changes when that directory exists.
+change() {
+    CHANGED_LINES+=("$*")
+    if [ "$DRY_RUN" = 0 ] && [ -d "$DIR/.awp-install" ]; then
+        printf '%s\n' "$*" >>"$DIR/.awp-install/changes"
+    fi
+}
+
+# run CMD...: log it and run it with standard input from /dev/null (under
+# `curl | bash` standard input is the script itself); in a dry run, print it.
+run() {
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would run: %s\n' "$*"
+        return 0
+    fi
+    printf '+ %s\n' "$*"
+    "$@" </dev/null
+}
+
+have_tty() { (: </dev/tty) 2>/dev/null; }
+
+# ask QUESTION FLAG: yes with --yes; otherwise the answer read from the
+# terminal; without a terminal, exit 2 naming the flag that answers it.
+ask() {
+    local answer
+    [ "$YES" = 1 ] && return 0
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would ask: %s (%s answers it)\n' "$1" "$2"
+        return 0
+    fi
+    have_tty || fail 2 "$1: no terminal to ask on; run again with $2"
+    printf '%s [y/N] ' "$1" >/dev/tty
+    read -r answer </dev/tty || answer=
+    case $answer in [yY]|[yY][eE][sS]) return 0 ;; esac
+    return 1
+}
+
+summary() {
+    local code=${1:-0} line
+    printf '\n== awp %s: summary ==\n' "$AWP_VERSION"
+    if [ -n "${AWP_INSTALL_ASSET_DIR:-}" ]; then
+        printf 'note: the release assets were read from AWP_INSTALL_ASSET_DIR=%s (digests checked)\n' "$AWP_INSTALL_ASSET_DIR"
+    fi
+    [ "$DRY_RUN" = 1 ] && printf 'dry run: nothing was changed or downloaded\n'
+    printf 'done:\n'
+    for line in ${DONE_LINES[@]+"${DONE_LINES[@]}"}; do printf '  %s\n' "$line"; done
+    printf 'changed:\n'
+    if [ ${#CHANGED_LINES[@]} -eq 0 ]; then printf '  nothing\n'; fi
+    for line in ${CHANGED_LINES[@]+"${CHANGED_LINES[@]}"}; do printf '  %s\n' "$line"; done
+    if [ ${#NEXT_LINES[@]} -gt 0 ]; then
+        printf 'next:\n'
+        for line in "${NEXT_LINES[@]}"; do printf '  %s\n' "$line"; done
+    fi
+    printf 'not pinned: snap revisions, apt packages, the SDKs (latest/edge), the Ubuntu images.\n'
+    [ -n "$LOG" ] && printf 'log: %s\n' "$LOG"
+    printf 'exit status: %s\n' "$code"
+}
+
+# --- options -----------------------------------------------------------------
+
+need_value() { [ "$2" -ge 2 ] || fail 2 "$1 needs a value (try --help)"; }
+
+parse_args() {
+    while [ $# -gt 0 ]; do
+        case $1 in
+            -y|--yes) YES=1; shift ;;
+            -n|--dry-run) DRY_RUN=1; shift ;;
+            --dir|--prefix) need_value "$1" $#; DIR=$2; shift 2 ;;
+            --version) SHOW_VERSION=1; shift ;;
+            --project) need_value "$1" $#; PROJECT=$2; shift 2 ;;
+            --git-name) need_value "$1" $#; GIT_NAME=$2; shift 2 ;;
+            --git-email) need_value "$1" $#; GIT_EMAIL=$2; shift 2 ;;
+            --name) need_value "$1" $#; VM_NAME=$2; shift 2 ;;
+            --cpus) need_value "$1" $#; VM_CPUS=$2; shift 2 ;;
+            --memory) need_value "$1" $#; VM_MEMORY=$2; shift 2 ;;
+            --disk) need_value "$1" $#; VM_DISK=$2; shift 2 ;;
+            --wait-timeout) need_value "$1" $#; WAIT_TIMEOUT=$2; shift 2 ;;
+            --keep-windows-access) KEEP_WINDOWS_ACCESS=1; shift ;;
+            --refresh-lxd) REFRESH_LXD=1; shift ;;
+            --allow-untested-os) ALLOW_UNTESTED=1; shift ;;
+            --allow-root) ALLOW_ROOT=1; shift ;;
+            --uninstall) UNINSTALL=1; shift ;;
+            --wsl) WSL_MODE=1; shift ;;
+            --log) need_value "$1" $#; LOG=$2; shift 2 ;;
+            -h|--help) usage; exit 0 ;;
+            --) shift; HAVE_AUTOWP_ARGS=1; AUTOWP_ARGS=("$@"); break ;;
+            *) printf 'awp-install: unknown option: %s (try --help)\n' "$1" >&2; exit 2 ;;
+        esac
+    done
+    [ -n "$DIR" ] || DIR=$HOME/awp
+    case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
+    DIR=${DIR%/}
+    case $WAIT_TIMEOUT in ''|*[!0-9]*) printf 'awp-install: --wait-timeout takes minutes\n' >&2; exit 2 ;; esac
+    case $VM_NAME in ''|-*|*[!A-Za-z0-9-]*) printf 'awp-install: --name: letters, digits and dashes\n' >&2; exit 2 ;; esac
+    if [ "$HAVE_AUTOWP_ARGS" = 1 ] && [ -z "$PROJECT" ]; then
+        printf "awp-install: the options after '--' are for --project, which is missing\n" >&2
+        exit 2
+    fi
+    if [ -n "$PROJECT" ]; then check_project_args; fi
+}
+
+# auto-wp.py asks for a missing choice only on a terminal: the language and
+# the harness must be given, or the run would stop half-way.
+check_project_args() {
+    local a lang=0 harness=0
+    for a in ${AUTOWP_ARGS[@]+"${AUTOWP_ARGS[@]}"}; do
+        case $a in
+            --c|--rust) lang=1 ;;
+            --harness|--harness=*) harness=1 ;;
+        esac
+    done
+    case $PROJECT in
+        ''|-*) printf 'awp-install: --project needs a directory name\n' >&2; exit 2 ;;
+    esac
+    if [ "$lang" = 0 ] || [ "$harness" = 0 ]; then
+        printf "awp-install: --project needs the language (--c or --rust) and the harness (--harness NAME) after '--', e.g. --project %s -- --c --driver rmf --harness opencode\n" "$PROJECT" >&2
+        exit 2
+    fi
+}
+
+# --- digests, downloads -------------------------------------------------------
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{ print $1 }'
+    else
+        shasum -a 256 "$1" | awk '{ print $1 }'
+    fi
+}
+
+# fetch NAME URL OUT: download one file, or copy it from AWP_INSTALL_ASSET_DIR.
+fetch() {
+    local name=$1 url=$2 out=$3
+    if [ -n "${AWP_INSTALL_ASSET_DIR:-}" ]; then
+        say "reading $name from AWP_INSTALL_ASSET_DIR=$AWP_INSTALL_ASSET_DIR"
+        cp "$AWP_INSTALL_ASSET_DIR/$name" "$out" 2>/dev/null \
+            || fail 4 "no $name in AWP_INSTALL_ASSET_DIR=$AWP_INSTALL_ASSET_DIR"
+        return 0
+    fi
+    say "downloading $url"
+    if ! curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+            --connect-timeout 30 --max-time 1800 -o "$out" "$url" </dev/null; then
+        rm -f "$out"
+        fail 4 "the download of $url failed (no network, a proxy, or a TLS-intercepting proxy: the installer never turns off certificate checks; HTTPS_PROXY is honoured)"
+    fi
+}
+
+# verify FILE SHA256: exit 4, the file deleted, when it does not match.
+verify() {
+    local got
+    got=$(sha256_of "$1")
+    if [ "$got" != "$2" ]; then
+        rm -f "$1"
+        fail 4 "$(basename "$1"): sha256 $got, expected $2; the file was deleted and nothing was extracted"
+    fi
+    say "ok    sha256 of $(basename "$1") is $2"
+}
+
+# get_archive: the release's source archive in $TMPD, checked; prints its path.
+get_archive() {
+    local out=$TMPD/$AWP_TARBALL
+    fetch "$AWP_TARBALL" "$AWP_RELEASE_URL/$AWP_TARBALL" "$out" >&2
+    verify "$out" "$AWP_TARBALL_SHA256" >&2
+    printf '%s\n' "$out"
+}
+
+# --- placing the files of the release ----------------------------------------
+# awp_vercmp and awp_place are self-contained: on macOS they are sent, as
+# text, to the VM (declare -f) to place the archive the Mac has checked.
+
+# awp_vercmp A B: prints -1, 0 or 1. X.Y.Z-rcN is older than X.Y.Z.
+awp_vercmp() {
+    local a=$1 b=$2 i x y
+    for i in 1 2 3; do
+        x=$(printf '%s' "${a%%-rc*}" | cut -d. -f"$i")
+        y=$(printf '%s' "${b%%-rc*}" | cut -d. -f"$i")
+        case $x in ''|*[!0-9]*) x=0 ;; esac
+        case $y in ''|*[!0-9]*) y=0 ;; esac
+        if [ "$x" -lt "$y" ]; then echo -1; return 0; fi
+        if [ "$x" -gt "$y" ]; then echo 1; return 0; fi
+    done
+    x=$(printf '%s' "$a" | sed -n 's/^.*-rc\([0-9][0-9]*\)$/\1/p')
+    y=$(printf '%s' "$b" | sed -n 's/^.*-rc\([0-9][0-9]*\)$/\1/p')
+    x=${x:-999999}
+    y=${y:-999999}
+    if [ "$x" -lt "$y" ]; then echo -1; elif [ "$x" -gt "$y" ]; then echo 1; else echo 0; fi
+}
+
+# awp_place ARCHIVE DIR VERSION TAG COMMIT SHA256 YES DRY_RUN
+# Put the release's files in DIR (design/easy-install.md §8.4). Returns 0
+# when DIR holds the release, 2 when replacing an older version needs a yes,
+# 5 on a conflict, 1 on a failure. Never touches what it did not install.
+awp_place() {
+    local archive=$1 dir=$2 version=$3 tag=$4 commit=$5 sha=$6 yes=$7 dry=$8
+    local head dirty old_version old_sha cmp tmp f upgrade=0
+    if [ -d "$dir/.git" ]; then
+        head=$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)
+        dirty=$(git -C "$dir" status --porcelain 2>/dev/null || echo unknown)
+        if [ "$head" = "$commit" ] && [ -z "$dirty" ]; then
+            printf 'skip  %s is a git checkout at %s with no local change: used as it is\n' "$dir" "$tag"
+            return 0
+        fi
+        printf 'awp-install: %s is a git checkout, not at %s or with local changes; it is not overwritten. Either update it:\n  git -C %s fetch --tags && git -C %s checkout %s\nor install elsewhere with --dir.\n' \
+            "$dir" "$tag" "$dir" "$dir" "$tag" >&2
+        return 5
+    fi
+    if [ -f "$dir/.awp-install/version" ]; then
+        old_version=$(sed -n 's/^version=//p' "$dir/.awp-install/version")
+        old_sha=$(sed -n 's/^sha256=//p' "$dir/.awp-install/version")
+        if [ "$old_version" = "$version" ] && [ "$old_sha" = "$sha" ]; then
+            printf 'skip  %s holds awp %s\n' "$dir" "$version"
+            return 0
+        fi
+        cmp=$(awp_vercmp "${old_version:-0.0.0}" "$version")
+        if [ "$cmp" = 1 ]; then
+            printf 'awp-install: %s holds awp %s, newer than %s; it is never downgraded (run the script of %s with --yes, or use --dir)\n' \
+                "$dir" "$old_version" "$version" "$version" >&2
+            return 5
+        fi
+        if [ "$cmp" = 0 ]; then
+            printf 'awp-install: %s holds awp %s from another archive (sha256 %s); use --dir\n' "$dir" "$old_version" "$old_sha" >&2
+            return 5
+        fi
+        if [ "$yes" != 1 ]; then
+            printf 'awp-install: %s holds awp %s; replacing it with %s needs a yes (--yes)\n' "$dir" "$old_version" "$version" >&2
+            return 2
+        fi
+        upgrade=1
+    elif [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+        printf 'awp-install: %s exists and was not made by this installer; use --dir\n' "$dir" >&2
+        return 5
+    fi
+    if [ "$dry" = 1 ]; then
+        if [ "$upgrade" = 1 ]; then
+            printf 'would replace awp %s in %s with %s (the files of %s only)\n' "$old_version" "$dir" "$version" "$old_version"
+        else
+            printf 'would extract %s into %s\n' "$(basename "$archive")" "$dir"
+        fi
+        return 0
+    fi
+    tmp=$dir.tmp-$$
+    rm -rf "$tmp"
+    mkdir -p "$tmp" || return 1
+    if ! tar -xzf "$archive" -C "$tmp" --strip-components=1; then
+        rm -rf "$tmp"
+        printf 'awp-install: cannot extract %s\n' "$archive" >&2
+        return 1
+    fi
+    (cd "$tmp" && find . \( -type f -o -type l \) | sed 's#^\./##' | LC_ALL=C sort) >"$tmp.files" || return 1
+    if [ "$upgrade" = 1 ]; then
+        # The old version's files that the new one lacks; nothing else.
+        LC_ALL=C comm -23 "$dir/.awp-install/files" "$tmp.files" | while IFS= read -r f; do
+            case $f in ''|/*|*..*) continue ;; esac
+            rm -f "$dir/$f"
+        done
+        (cd "$tmp" && tar -cf - .) | (cd "$dir" && tar -xf -) || return 1
+        rm -rf "$tmp"
+        cut -d/ -f1 "$tmp.files" | LC_ALL=C sort -u >"$tmp.top"
+        for f in "$dir"/* "$dir"/.[!.]*; do
+            [ -e "$f" ] || continue
+            f=${f##*/}
+            [ "$f" = .awp-install ] && continue
+            grep -qxF -- "$f" "$tmp.top" || printf 'kept  %s/%s (not part of awp)\n' "$dir" "$f"
+        done
+        rm -f "$tmp.top"
+    else
+        mkdir -p "$tmp/.awp-install"
+        if [ -d "$dir" ]; then rmdir "$dir" || return 1; fi
+        mv "$tmp" "$dir" || return 1
+    fi
+    mv "$tmp.files" "$dir/.awp-install/files"
+    printf 'version=%s\ntag=%s\ncommit=%s\nsha256=%s\n' "$version" "$tag" "$commit" "$sha" >"$dir/.awp-install/version"
+    : >>"$dir/.awp-install/changes"
+    if [ "$upgrade" = 1 ]; then
+        printf 'awp %s replaced awp %s in %s\n' "$version" "$old_version" "$dir"
+    else
+        printf 'awp %s extracted into %s\n' "$version" "$dir"
+    fi
+}
+
+# place_here ARCHIVE: awp_place on this machine, with the question asked here.
+place_here() {
+    local rc=0
+    awp_place "$1" "$DIR" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$AWP_TARBALL_SHA256" "$YES" "$DRY_RUN" || rc=$?
+    if [ "$rc" = 2 ]; then
+        ask "replace the awp in $DIR with $AWP_VERSION?" --yes || fail 1 "not replaced"
+        rc=0
+        awp_place "$1" "$DIR" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$AWP_TARBALL_SHA256" 1 "$DRY_RUN" || rc=$?
+    fi
+    case $rc in
+        0) ;;
+        5) fail 5 "an existing install in $DIR needs a decision (see above)" ;;
+        *) fail 1 "the files could not be placed in $DIR" ;;
+    esac
+    [ "$DRY_RUN" = 1 ] || note_done "awp $AWP_VERSION in $DIR"
+}
+
+# --- checks ---------------------------------------------------------------------
+
+check_not_root() {
+    if [ "$(id -u)" = 0 ] && [ "$ALLOW_ROOT" = 0 ]; then
+        fail 3 "run this as your own user, not as root (it calls sudo itself; --allow-root for a CI container)"
+    fi
+}
+
+check_tools() {
+    local t
+    for t in "$@"; do
+        command -v "$t" >/dev/null 2>&1 || fail 3 "$t is needed and not installed"
+    done
+    if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+        fail 3 "sha256sum (or shasum) is needed and not installed"
+    fi
+}
+
+check_python() {
+    command -v python3 >/dev/null 2>&1 || fail 3 "python3 (3.10 or later) is needed and not installed"
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' </dev/null \
+        || fail 3 "python3 is $(python3 -c 'import sys; print(sys.version.split()[0])' </dev/null); auto-wp.py needs 3.10 or later"
+}
+
+# check_free_kb PATH KB WHAT: at least KB kilobytes free on the file system of PATH.
+check_free_kb() {
+    local free
+    free=$(df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $4 }')
+    case $free in ''|*[!0-9]*) say "warning: cannot read the free space of $1"; return 0 ;; esac
+    if [ "$free" -lt "$2" ]; then
+        fail 3 "$3: $(( free / 1048576 )) GB free on the file system of $1, $(( $2 / 1048576 )) GB needed"
+    fi
+}
+
+check_linux() {
+    local arch os_id os_version os_name p
+    check_not_root
+    arch=$(uname -m)
+    case $arch in
+        x86_64|amd64) ;;
+        aarch64|arm64) say "warning: arm64 Linux has run only in the macOS VMs (docs/usage.md, Platforms)" ;;
+        *) fail 3 "unsupported architecture $arch (amd64 or arm64)" ;;
+    esac
+    os_id='' os_version='' os_name=''
+    if [ -r "$OS_RELEASE" ]; then
+        os_id=$(sed -n 's/^ID=//p' "$OS_RELEASE" | tr -d '"' | head -n 1)
+        os_version=$(sed -n 's/^VERSION_ID=//p' "$OS_RELEASE" | tr -d '"' | head -n 1)
+        os_name=$(sed -n 's/^PRETTY_NAME=//p' "$OS_RELEASE" | tr -d '"' | head -n 1)
+    fi
+    if [ "$WSL_MODE" = 0 ]; then
+        case "$os_id $os_version" in
+            "ubuntu 24.04"|"ubuntu 26.04") ;;
+            *) if [ "$ALLOW_UNTESTED" = 1 ]; then
+                   say "warning: ${os_name:-this distribution} is untested; going on (--allow-untested-os)"
+               else
+                   fail 3 "${os_name:-this distribution} is untested: supported are Ubuntu 24.04 and 26.04 (amd64; arm64 with a warning); --allow-untested-os to try another distribution with snapd"
+               fi ;;
+        esac
+    fi
+    [ -d "$SYSTEMD_DIR" ] || fail 3 "systemd is not running, and snapd needs it"
+    if ! command -v snap >/dev/null 2>&1 && [ "$WSL_MODE" = 0 ]; then
+        fail 3 "snapd is not installed (https://snapcraft.io/docs/installing-snapd); install it first, this installer does not"
+    fi
+    check_tools curl tar git
+    check_python
+    p=/var/snap/lxd/common/lxd
+    [ -d "$p" ] || p=/var/snap
+    [ -d "$p" ] || p=/
+    check_free_kb "$p" $(( 10 * 1048576 )) "disk for LXD"
+}
+
+# --- LXD on another track (§8.4) -------------------------------------------------
+
+lxd_tracking() { { snap list lxd 2>/dev/null </dev/null || true; } | awk 'NR == 2 { print $4 }'; }
+
+# --- the project (§3.1 step 8) ---------------------------------------------------
+
+in_lxd_group() { case " $(id -Gn 2>/dev/null) " in *" lxd "*) return 0 ;; esac; return 1; }
+
+# with_lxd DIR CMD...: CMD in DIR with the lxd group in effect (`sg lxd`
+# when the group was added during this session).
+with_lxd() {
+    local dir=$1 cmd
+    shift
+    if in_lxd_group; then
+        (cd "$dir" && run "$@")
+    else
+        cmd="cd $(printf '%q' "$dir") &&$(printf ' %q' "$@")"
+        run sg lxd -c "$cmd"
+    fi
+}
+
+project_step() {
+    local p rc
+    [ -n "$PROJECT" ] || return 0
+    case $PROJECT in /*) p=$PROJECT ;; *) p=$DIR/$PROJECT ;; esac
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would run: cd %s && ./auto-wp.py%s %s\n' "$DIR" "$(printf ' %q' "${AUTOWP_ARGS[@]}")" "$PROJECT"
+        printf 'would run: %s/bin/preflight.sh, then workshop launch, in %s\n' "$p" "$p"
+        return 0
+    fi
+    (cd "$DIR" && run ./auto-wp.py "${AUTOWP_ARGS[@]}" "$PROJECT") || fail 1 "auto-wp.py could not generate $PROJECT"
+    change "project $p generated"
+    rc=0
+    with_lxd "$p" bin/preflight.sh || rc=$?
+    case $rc in
+        0) ;;
+        3) say "warning: bin/preflight.sh could not ask the SDK Store (no FAIL); launching anyway" ;;
+        *) fail 1 "bin/preflight.sh of $p failed: fix what it reports, then run 'workshop launch' in $p" ;;
+    esac
+    with_lxd "$p" workshop launch || fail 1 "workshop launch failed in $p"
+    note_done "project $p generated and launched"
+    note_next "cd $p && workshop shell"
+}
+
+next_steps_linux() {
+    if [ -z "$PROJECT" ]; then
+        note_next "generate a project: cd $DIR && ./auto-wp.py --c --driver rmf --harness opencode <DIR>"
+        note_next "launch it: cd <DIR> && workshop launch && workshop shell"
+    fi
+    note_next "in the workshop: fetch the code under study, log in to the harness (opencode: /connect), then /time-loop <repo> <hours>"
+}
+
+# --- Linux ------------------------------------------------------------------------
+
+linux_route() {
+    local archive rc=0 args=()
+    check_linux
+    note_done "checks: $(uname -m), ${OS_RELEASE##*/} read, systemd, snapd, python3, git"
+    if [ "$DRY_RUN" = 1 ]; then
+        say "would download $AWP_RELEASE_URL/$AWP_TARBALL and check its sha256 $AWP_TARBALL_SHA256"
+        archive=$TMPD/$AWP_TARBALL
+    else
+        archive=$(get_archive) || exit $?
+    fi
+    place_here "$archive"
+    [ "$REFRESH_LXD" = 1 ] && args+=(--refresh-lxd)
+    [ "$ALLOW_UNTESTED" = 1 ] && args+=(--allow-untested-os)
+    [ "$ALLOW_ROOT" = 1 ] && args+=(--allow-root)
+    [ -n "$GIT_NAME" ] && args+=(--git-name "$GIT_NAME")
+    [ -n "$GIT_EMAIL" ] && args+=(--git-email "$GIT_EMAIL")
+    if [ "$DRY_RUN" = 1 ]; then
+        if [ -x "$DIR/bin/setup-linux.sh" ]; then
+            "$DIR/bin/setup-linux.sh" --dry-run ${args[@]+"${args[@]}"} </dev/null || rc=$?
+        else
+            printf 'would run: %s/bin/setup-linux.sh%s (with sudo: snap install lxd --channel=6/stable, lxd init --auto, usermod -aG lxd, snap install --classic workshop, apt-get install -y poppler-utils; each only when needed)\n' \
+                "$DIR" "$(printf ' %q' ${args[@]+"${args[@]}"})"
+        fi
+    else
+        # A git checkout used as it is has no .awp-install/: nothing is
+        # written into it, so its changes are not recorded.
+        [ -d "$DIR/.awp-install" ] && args+=(--changes "$DIR/.awp-install/changes")
+        printf '+ %s/bin/setup-linux.sh%s\n' "$DIR" "$(printf ' %q' ${args[@]+"${args[@]}"})"
+        "$DIR/bin/setup-linux.sh" ${args[@]+"${args[@]}"} </dev/null || rc=$?
+        # setup-linux.sh appended its own changes; show them in the summary.
+        load_changes_since_place
+    fi
+    case $rc in
+        0) note_done "bin/setup-linux.sh: LXD 6, Workshop, poppler-utils, the lxd group" ;;
+        3) fail 3 "bin/setup-linux.sh refused this host (see above)" ;;
+        5) fail 5 "bin/setup-linux.sh found an existing install that needs a decision (see above)" ;;
+        *) fail 1 "bin/setup-linux.sh failed (see above)" ;;
+    esac
+    project_step
+    in_lxd_group || note_next "log out and in again (or 'newgrp lxd'), so that the lxd group applies to your shell"
+    next_steps_linux
+}
+
+# The lines a child script appended to the changes file during this run.
+mark_changes() {
+    if [ -f "$DIR/.awp-install/changes" ]; then
+        CHANGES_MARK=$(wc -l <"$DIR/.awp-install/changes" | tr -d ' ')
+    fi
+}
+load_changes_since_place() {
+    local line
+    [ -f "$DIR/.awp-install/changes" ] || return 0
+    while IFS= read -r line; do
+        CHANGED_LINES+=("$line")
+    done < <(tail -n +"$(( CHANGES_MARK + 1 ))" "$DIR/.awp-install/changes")
+    mark_changes
+}
+
+# --- WSL (§3.3, §7.5) ------------------------------------------------------------
+
+wsl_route() {
+    local archive track args=() rc=0
+    check_linux
+    case $DIR in
+        /mnt/[a-z]|/mnt/[a-z]/*) fail 3 "$DIR is on a Windows drive; install in the distro's own file system (the default ~/awp)" ;;
+    esac
+    note_done "checks: WSL, systemd, python3, git"
+    if [ "$DRY_RUN" = 1 ]; then
+        say "would download $AWP_RELEASE_URL/$AWP_TARBALL and check its sha256 $AWP_TARBALL_SHA256"
+        archive=$TMPD/$AWP_TARBALL
+    else
+        archive=$(get_archive) || exit $?
+    fi
+    place_here "$archive"
+    # bin/setup-wsl.sh moves LXD to 6/stable without asking, which is right
+    # for a distro made for awp; an LXD on another track that was there
+    # before is the person's, and gets the rule of a Linux host.
+    track=$(lxd_tracking)
+    case $track in
+        ""|6/*) ;;
+        *) [ "$REFRESH_LXD" = 1 ] \
+               || fail 5 "LXD is the snap on $track in this distro; bin/setup-wsl.sh would move it to 6/stable, which upgrades its containers. Run again with --refresh-lxd to allow it" ;;
+    esac
+    set_git_identity
+    [ "$KEEP_WINDOWS_ACCESS" = 1 ] && args+=(--keep-windows-access)
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would run: %s/bin/setup-wsl.sh%s (with sudo: apt-get update and upgrade -y, poppler-utils, LXD 6, lxd init, the lxd group, Workshop, /etc/wsl.conf)\n' \
+            "$DIR" "$(printf ' %q' ${args[@]+"${args[@]}"})"
+    else
+        printf '+ %s/bin/setup-wsl.sh%s\n' "$DIR" "$(printf ' %q' ${args[@]+"${args[@]}"})"
+        "$DIR/bin/setup-wsl.sh" ${args[@]+"${args[@]}"} </dev/null || rc=$?
+        [ "$rc" = 0 ] || fail 1 "bin/setup-wsl.sh failed (see above)"
+        change "bin/setup-wsl.sh run (apt-get upgrade, LXD 6/stable, lxd init, group lxd +$(id -un), Workshop, poppler-utils)"
+        [ "$KEEP_WINDOWS_ACCESS" = 1 ] || change "file /etc/wsl.conf (backup /etc/wsl.conf.autowp-orig)"
+        note_done "bin/setup-wsl.sh (it upgrades the distro's packages on every run)"
+    fi
+    project_step
+    note_next "in PowerShell: wsl --terminate ${WSL_DISTRO_NAME:-autowp}, then wsl -d ${WSL_DISTRO_NAME:-autowp} --cd ~"
+    note_next "before a long campaign: docs/usage.md, 'Windows 11 (WSL2)' (sleep, instanceIdleTimeout), or install.ps1 -KeepAwake -NoIdleShutdown"
+    next_steps_linux
+}
+
+# The git identity from --git-name and --git-email, when none is set; never
+# invented, never changed when one exists.
+set_git_identity() {
+    local key value missing=0
+    for key in name email; do
+        if git config --global --get "user.$key" >/dev/null 2>&1; then continue; fi
+        value=$GIT_NAME
+        [ "$key" = email ] && value=$GIT_EMAIL
+        if [ -n "$value" ]; then
+            run git config --global "user.$key" "$value"
+            change "git config --global user.$key"
+        else
+            missing=1
+        fi
+    done
+    if [ "$missing" = 1 ]; then
+        note_next "set a git identity, or auto-wp.py does not commit the project: git config --global user.name \"Your Name\"; git config --global user.email \"you@example.com\" (or --git-name, --git-email)"
+    fi
+}
+
+# --- uninstall (§6.8) ---------------------------------------------------------------
+
+# undo_command LINE: the command that undoes one line of the changes file, and
+# whether the installer may run it (safe) or only prints it (print).
+undo_command() {
+    case $1 in
+        "snap workshop installed"*) printf 'safe\tsudo snap remove workshop\n' ;;
+        "apt poppler-utils") printf 'safe\tsudo apt-get remove -y poppler-utils\n' ;;
+        "group lxd +"*) printf 'safe\tsudo gpasswd -d %s lxd\n' "${1#group lxd +}" ;;
+        "git config --global user."*) printf 'safe\tgit config --global --unset %s\n' "${1#git config --global }" ;;
+        "file /etc/wsl.conf"*) printf 'safe\tsudo cp -p /etc/wsl.conf.autowp-orig /etc/wsl.conf\n' ;;
+        "snap lxd installed"*) printf 'lxd\tsudo snap remove --purge lxd\n' ;;
+        "snap lxd refreshed "*) printf 'print\t# the LXD refresh to 6/stable is not undone by a refresh back\n' ;;
+        "lxd init") printf 'print\t# removed with the LXD snap\n' ;;
+        "multipass instance "*" created")
+            local n=${1#multipass instance }; n=${n% created}
+            printf 'print\tmultipass delete %s && multipass purge   # deletes every file in the VM\n' "$n" ;;
+        "multipass installed (brew)") printf 'print\tbrew uninstall --cask multipass\n' ;;
+        "multipass installed (pkg)") printf 'print\tsudo sh "/Library/Application Support/com.canonical.multipass/uninstall.sh"\n' ;;
+        "project "*" generated") printf 'print\t# your project %s is kept\n' "${1#project }" ;;
+        *) printf 'print\t# %s: undo by hand\n' "$1" ;;
+    esac
+}
+
+uninstall() {
+    local changes=$DIR/.awp-install/changes lines=() i kind cmd f
+    [ -f "$DIR/.awp-install/version" ] || fail 1 "$DIR holds no install of this installer (.awp-install/version)"
+    if [ -f "$changes" ]; then
+        while IFS= read -r f; do lines+=("$f"); done <"$changes"
+    fi
+    printf 'The changes of the installer in %s, newest first, and their undo:\n' "$DIR"
+    i=${#lines[@]}
+    while [ "$i" -gt 0 ]; do
+        i=$(( i - 1 ))
+        kind=$(undo_command "${lines[$i]}" | cut -f1)
+        cmd=$(undo_command "${lines[$i]}" | cut -f2-)
+        printf '  %-40s %s\n' "${lines[$i]}" "$cmd"
+        [ "$YES" = 1 ] || continue
+        case $kind in
+            safe) # shellcheck disable=SC2086
+                  run $cmd || say "warning: failed: $cmd" ;;
+            lxd) if [ -z "$(lxc list --format csv </dev/null 2>/dev/null)" ]; then
+                     # shellcheck disable=SC2086
+                     run $cmd || say "warning: failed: $cmd"
+                 else
+                     say "kept LXD: it has instances"
+                 fi ;;
+        esac
+    done
+    printf '  %-40s rm the files listed in %s/.awp-install/files\n' "awp $AWP_VERSION files" "$DIR"
+    if [ "$YES" != 1 ]; then
+        printf 'Nothing was run. Run again with --uninstall --yes to remove the awp files and undo the lines above that can be undone safely; a VM, a distro and an LXD with instances are never removed.\n'
+        return 0
+    fi
+    while IFS= read -r f; do
+        case $f in ''|/*|*..*) continue ;; esac
+        run rm -f "$DIR/$f"
+    done <"$DIR/.awp-install/files"
+    run rm -rf "$DIR/.awp-install"
+    find "$DIR" -depth -type d -empty -exec rmdir {} \; 2>/dev/null || true
+    if [ -d "$DIR" ]; then
+        printf 'kept in %s (not installed by awp):\n' "$DIR"
+        ls -A "$DIR" | sed 's/^/  /'
+    fi
+}
+
+# --- macOS (§3.2) -----------------------------------------------------------------
+
+# size_gb 150G: the size in GB (G, GB, GiB; M rounds up; a bare number is bytes).
+size_gb() {
+    local v=$1 n
+    n=$(printf '%s' "$v" | sed -n 's/^\([0-9][0-9]*\)[[:space:]]*\([GgMmKk]\{0,1\}\)[IiBb]*$/\1 \2/p')
+    [ -n "$n" ] || { echo 0; return 0; }
+    case ${n#* } in
+        G|g) echo "${n% *}" ;;
+        M|m) echo $(( (${n% *} + 1023) / 1024 )) ;;
+        *) echo 1 ;;
+    esac
+}
+
+check_macos() {
+    local version major arch
+    check_not_root
+    version=$(sw_vers -productVersion 2>/dev/null </dev/null || echo 0)
+    major=${version%%.*}
+    case $major in ''|*[!0-9]*) major=0 ;; esac
+    [ "$major" -ge "$MACOS_MIN" ] || fail 3 "macOS $version: the pinned Multipass $MULTIPASS_VERSION needs macOS $MACOS_MIN or later"
+    arch=$(uname -m)
+    case $arch in
+        arm64) ;;
+        x86_64) say "warning: an Intel Mac runs an amd64 VM with the amd64 SDKs; no run on an Intel Mac is recorded (docs/usage.md, Platforms)" ;;
+        *) fail 3 "unsupported architecture $arch" ;;
+    esac
+    check_tools curl tar
+}
+
+# git on the Mac only when the Command Line Tools are there: otherwise
+# /usr/bin/git opens their install dialog.
+mac_has_git() { xcode-select -p >/dev/null 2>&1 </dev/null && command -v git >/dev/null 2>&1; }
+
+multipass_answers() { multipass version >/dev/null 2>&1 </dev/null; }
+
+wait_for_multipassd() {
+    local i
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        multipass list >/dev/null 2>&1 </dev/null && return 0
+        [ "$i" = 12 ] || sleep "$(( AWP_POLL_INTERVAL / 2 ))"
+    done
+    fail 1 "Multipass is installed, but its daemon does not answer 'multipass list' after a minute"
+}
+
+install_multipass() {
+    local pkg sig
+    if multipass_answers; then
+        skip "Multipass ($(multipass version 2>/dev/null </dev/null | head -n 1))"
+        return 0
+    fi
+    if command -v brew >/dev/null 2>&1; then
+        say "installing Multipass with Homebrew (it asks for your password for the package)"
+        run brew install --cask multipass || fail 1 "brew install --cask multipass failed"
+        [ "$DRY_RUN" = 1 ] && return 0
+        change "multipass installed (brew)"
+    else
+        if [ "$DRY_RUN" = 1 ]; then
+            printf 'would download %s, check its sha256 %s, its signature (pkgutil) and notarization (spctl), then: sudo installer -pkg %s -target /\n' \
+                "$MULTIPASS_URL" "$MULTIPASS_PKG_SHA256" "$MULTIPASS_PKG"
+            return 0
+        fi
+        ask "install Multipass $MULTIPASS_VERSION from its signed package, with sudo installer?" --yes \
+            || fail 1 "Multipass is needed: install it (https://canonical.com/multipass/install), then run this again"
+        pkg=$TMPD/$MULTIPASS_PKG
+        say "downloading $MULTIPASS_URL"
+        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 --connect-timeout 30 \
+            --max-time 1800 -o "$pkg" "$MULTIPASS_URL" </dev/null || fail 4 "the download of $MULTIPASS_URL failed"
+        verify "$pkg" "$MULTIPASS_PKG_SHA256"
+        sig=$(pkgutil --check-signature "$pkg" 2>&1 </dev/null) || { rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed: $sig"; }
+        case $sig in
+            *"Developer ID Installer: Canonical"*) ;;
+            *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed with Canonical's Developer ID: $sig" ;;
+        esac
+        if [ -n "$MULTIPASS_TEAM_ID" ]; then
+            case $sig in *"($MULTIPASS_TEAM_ID)"*) ;; *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG: not the team $MULTIPASS_TEAM_ID" ;; esac
+        fi
+        spctl --assess --type install "$pkg" </dev/null >/dev/null 2>&1 \
+            || { rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not notarized (spctl --assess --type install)"; }
+        say "ok    $MULTIPASS_PKG: signed by Canonical's Developer ID, notarized"
+        run sudo installer -pkg "$pkg" -target / || fail 1 "sudo installer -pkg $MULTIPASS_PKG failed"
+        change "multipass installed (pkg)"
+    fi
+    wait_for_multipassd
+    note_done "Multipass installed"
+}
+
+# The VM's IPv4, by column name (as bin/create-multipass-instance.sh reads it).
+vm_ip() {
+    { multipass list --format csv 2>/dev/null </dev/null || true; } | awk -F, -v name="$VM_NAME" '
+        NR == 1 { for (i = 1; i <= NF; i++) { gsub(/\r/, "", $i); if ($i == "IPv4" || $i == "Ipv4") col = i }; next }
+        $1 == name && col { print $col; exit }'
+}
+
+vm_address() {
+    VM_IP=$(vm_ip)
+    VM_KEYS=0
+    if ls "$HOME"/.ssh/*.pub >/dev/null 2>&1; then VM_KEYS=1; fi
+}
+
+# vm_ssh_ok: ssh is the first way into the VM when the Mac has a key there
+# (macOS Local Network privacy can refuse the multipass daemon).
+vm_ssh_ok() { [ -n "$VM_IP" ] && [ "$VM_KEYS" = 1 ]; }
+
+# vm_run CMD...: run CMD in the VM as ubuntu, standard input from /dev/null.
+# 255 from ssh is "could not connect": then multipass exec.
+vm_run() {
+    local rc=255
+    if vm_ssh_ok; then
+        ssh "${SSH_OPTS[@]}" "ubuntu@$VM_IP" "$(printf '%q ' "$@")" </dev/null && return 0
+        rc=$?
+        [ "$rc" = 255 ] || return "$rc"
+    fi
+    multipass exec "$VM_NAME" -- "$@" </dev/null
+}
+
+# vm_bash TEXT ARGS...: bash in the VM, reading TEXT (functions, a few kB:
+# far below the 2 MiB at which multipass exec cuts standard input).
+vm_bash() {
+    local text=$1 rc=255
+    shift
+    if vm_ssh_ok; then
+        printf '%s\n' "$text" | ssh "${SSH_OPTS[@]}" "ubuntu@$VM_IP" "bash -s --$(printf ' %q' "$@")" && return 0
+        rc=$?
+        [ "$rc" = 255 ] || return "$rc"
+    fi
+    printf '%s\n' "$text" | multipass exec "$VM_NAME" -- bash -s -- "$@"
+}
+
+# vm_copy FILE REMOTE: scp first, multipass transfer as the fallback.
+vm_copy() {
+    if vm_ssh_ok && scp -q "${SSH_OPTS[@]}" "$1" "ubuntu@$VM_IP:$2" </dev/null; then return 0; fi
+    multipass transfer "$1" "$VM_NAME:$2" </dev/null
+}
+
+local_network_note() {
+    cat <<'EOF'
+note: on macOS, Local Network privacy can refuse the multipass daemon
+("ssh connection failed: No route to host"): run the command from the Mac's
+own console, or allow it in System Settings > Privacy & Security > Local
+Network, for the terminal and for the multipass daemon.
+EOF
+}
+
+# The wait for cloud-init's install in the VM (§3.2 step 5); a re-run resumes it.
+wait_for_vm_setup() {
+    local polls i
+    vm_address
+    if ! vm_run true; then
+        local_network_note
+        note_next "wait in the VM: multipass shell $VM_NAME, then: until [ -e /var/lib/autowp-setup-done ]; do sleep 5; done"
+        fail 1 "cannot reach the VM $VM_NAME, neither with ssh nor with multipass exec"
+    fi
+    if vm_run test -e /var/lib/autowp-setup-done; then
+        skip "the VM's setup (/var/lib/autowp-setup-done)"
+        return 0
+    fi
+    polls=$(( WAIT_TIMEOUT * 6 ))
+    say "waiting for the VM's setup (LXD 6, Workshop; up to $WAIT_TIMEOUT minutes; log in the VM: /var/log/autowp-setup.log)"
+    i=0
+    while [ "$i" -lt "$polls" ]; do
+        sleep "$AWP_POLL_INTERVAL"
+        if vm_run test -e /var/lib/autowp-setup-done; then
+            note_done "the VM's setup finished"
+            return 0
+        fi
+        i=$(( i + 1 ))
+    done
+    say "the last lines of /var/log/autowp-setup.log in the VM:"
+    vm_run tail -n 20 /var/log/autowp-setup.log || true
+    note_next "run this installer again to resume the wait; or set the VM up by hand (bin/create-multipass-instance.sh prints the commands with --no-setup); or delete and recreate it: multipass delete $VM_NAME && multipass purge"
+    fail 1 "the VM's setup did not finish in $WAIT_TIMEOUT minutes"
+}
+
+# The VM's copy of awp, brought to this release from the archive checked on
+# the Mac (§3.2 step 6): nothing is downloaded in the VM.
+update_vm_copy() {
+    local archive=$1 remote vmdir text rc=0
+    vmdir=/home/ubuntu/$(basename "$DIR")
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would copy %s into the VM and place it in %s (awp_place)\n' "$AWP_TARBALL" "$vmdir"
+        return 0
+    fi
+    remote=/home/ubuntu/.awp-install-$AWP_VERSION.tar.gz
+    vm_copy "$archive" "$remote" || fail 1 "cannot copy the archive into the VM"
+    text="$(declare -f awp_vercmp awp_place)"
+    vm_bash "$text
+awp_place \"\$@\"" "$remote" "$vmdir" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$AWP_TARBALL_SHA256" "$YES" 0 || rc=$?
+    if [ "$rc" = 2 ]; then
+        if ask "replace the awp in the VM ($vmdir) with $AWP_VERSION?" --yes; then
+            rc=0
+            vm_bash "$text
+awp_place \"\$@\"" "$remote" "$vmdir" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$AWP_TARBALL_SHA256" 1 0 || rc=$?
+        else
+            rc=1
+        fi
+    fi
+    vm_run rm -f "$remote" || true
+    case $rc in
+        0) note_done "awp $AWP_VERSION in the VM, $vmdir" ;;
+        5) fail 5 "the VM's $vmdir needs a decision (see above)" ;;
+        *) fail 1 "the VM's copy of awp was not updated" ;;
+    esac
+}
+
+# The project, in the VM (the Linux route's step 8).
+awp_vm_project() {
+    local dir=$1 project=$2 p rc=0
+    shift 2
+    case $project in /*) p=$project ;; *) p=$dir/$project ;; esac
+    (cd "$dir" && ./auto-wp.py "$@" "$project") || return 1
+    sg lxd -c "cd $(printf '%q' "$p") && bin/preflight.sh" || rc=$?
+    case $rc in 0|3) ;; *) return 2 ;; esac
+    sg lxd -c "cd $(printf '%q' "$p") && workshop launch" || return 3
+}
+
+vm_project_step() {
+    local vmdir rc=0
+    [ -n "$PROJECT" ] || return 0
+    vmdir=/home/ubuntu/$(basename "$DIR")
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would run in the VM: cd %s && ./auto-wp.py%s %s, then bin/preflight.sh and workshop launch\n' \
+            "$vmdir" "$(printf ' %q' "${AUTOWP_ARGS[@]}")" "$PROJECT"
+        return 0
+    fi
+    vm_bash "$(declare -f awp_vm_project)
+awp_vm_project \"\$@\"" "$vmdir" "$PROJECT" "${AUTOWP_ARGS[@]}" || rc=$?
+    case $rc in
+        0) change "project $PROJECT generated in the VM"
+           note_done "project $PROJECT generated and launched in the VM"
+           note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
+        1) fail 1 "auto-wp.py could not generate $PROJECT in the VM" ;;
+        2) fail 1 "bin/preflight.sh of $PROJECT failed in the VM: fix what it reports, then run 'workshop launch' there" ;;
+        *) fail 1 "workshop launch of $PROJECT failed in the VM" ;;
+    esac
+}
+
+vm_git_identity() {
+    local key value
+    for key in name email; do
+        value=$GIT_NAME
+        [ "$key" = email ] && value=$GIT_EMAIL
+        [ -n "$value" ] || continue
+        if vm_run git config --global --get "user.$key" >/dev/null 2>&1; then continue; fi
+        if [ "$DRY_RUN" = 1 ]; then printf 'would run in the VM: git config --global user.%s ...\n' "$key"; continue; fi
+        vm_run git config --global "user.$key" "$value" || fail 1 "cannot set the git identity in the VM"
+        change "git config --global user.$key (in the VM)"
+    done
+}
+
+macos_route() {
+    local archive need free_args=() created=0
+    check_macos
+    note_done "checks: macOS $(sw_vers -productVersion 2>/dev/null </dev/null), $(uname -m), curl, tar"
+    case $(basename "$DIR") in
+        awp) ;;
+        *) say "note: the VM's copy will be /home/ubuntu/$(basename "$DIR") (the basename of --dir)" ;;
+    esac
+    if [ "$DRY_RUN" = 1 ]; then
+        say "would download $AWP_RELEASE_URL/$AWP_TARBALL and check its sha256 $AWP_TARBALL_SHA256"
+        archive=$TMPD/$AWP_TARBALL
+    else
+        archive=$(get_archive) || exit $?
+    fi
+    place_here "$archive"
+    install_multipass
+    if [ "$DRY_RUN" = 1 ] && ! multipass_answers; then
+        printf 'would run: %s/bin/create-multipass-instance.sh --name %s --cpus %s --memory %s --disk %s, then wait for its setup\n' \
+            "$DIR" "$VM_NAME" "$VM_CPUS" "$VM_MEMORY" "$VM_DISK"
+        return 0
+    fi
+    if multipass info "$VM_NAME" >/dev/null 2>&1 </dev/null; then
+        skip "the Multipass instance $VM_NAME (not recreated)"
+    else
+        need=$(( $(size_gb "$VM_DISK") + 10 ))
+        check_free_kb "$HOME" $(( need * 1048576 )) "disk for the VM (--disk $VM_DISK)"
+        mac_has_git || free_args+=(--no-git-info)
+        if [ "$DRY_RUN" = 1 ]; then
+            printf 'would run: %s/bin/create-multipass-instance.sh --name %s --cpus %s --memory %s --disk %s%s\n' \
+                "$DIR" "$VM_NAME" "$VM_CPUS" "$VM_MEMORY" "$VM_DISK" "${free_args[*]+ ${free_args[*]}}"
+            return 0
+        fi
+        run "$DIR/bin/create-multipass-instance.sh" --name "$VM_NAME" --cpus "$VM_CPUS" --memory "$VM_MEMORY" \
+            --disk "$VM_DISK" ${free_args[@]+"${free_args[@]}"} || fail 1 "bin/create-multipass-instance.sh failed (see above)"
+        change "multipass instance $VM_NAME created"
+        created=1
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would wait for the VM setup, then bring its copy of awp to %s\n' "$AWP_VERSION"
+        vm_project_step
+        return 0
+    fi
+    wait_for_vm_setup
+    [ "$created" = 1 ] || update_vm_copy "$archive"
+    if [ -n "$GIT_NAME$GIT_EMAIL" ]; then vm_git_identity; fi
+    vm_project_step
+    vm_address
+    if vm_ssh_ok; then
+        note_next "enter the VM: ssh ubuntu@$VM_IP   (or: multipass shell $VM_NAME)"
+    else
+        note_next "enter the VM: multipass shell $VM_NAME${VM_IP:+   (or ssh ubuntu@$VM_IP, once your public key is in the VM)}"
+    fi
+    note_next "'multipass shell' can fail with 'No route to host' (macOS Local Network privacy): run it from the Mac's own console"
+    if [ -z "$PROJECT" ]; then
+        note_next "in the VM: cd ~/$(basename "$DIR") && ./auto-wp.py --c --driver rmf --harness opencode <DIR>, then cd <DIR> && workshop launch && workshop shell"
+    fi
+    note_next "in the workshop: fetch the code under study, log in to the harness, then /time-loop <repo> <hours>"
+    note_next "keep the Mac awake for the whole campaign: caffeinate -s"
+    note_next "to delete the VM and every file in it: multipass delete $VM_NAME && multipass purge"
+}
+
+# --- main -----------------------------------------------------------------------
+
+main() {
+    set -euo pipefail
+    awp_release
+    awp_defaults
+    parse_args "$@"
+    if [ "$SHOW_VERSION" = 1 ]; then
+        printf 'awp %s (%s, commit %s)\n' "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT"
+        return 0
+    fi
+    start_log
+    TMPD=$(mktemp -d "${TMPDIR:-/tmp}/awp-install.XXXXXX") || fail 1 "mktemp failed"
+    trap 'rm -rf "$TMPD"' EXIT
+    if [ "$UNINSTALL" = 1 ]; then
+        uninstall
+        return 0
+    fi
+    mark_changes
+    case $(uname -s) in
+        Linux)
+            if grep -qi microsoft "$PROC_VERSION" 2>/dev/null; then
+                WSL_MODE=1
+                wsl_route
+            elif [ "$WSL_MODE" = 1 ]; then
+                fail 3 "--wsl: this is not a WSL distro"
+            else
+                linux_route
+            fi ;;
+        Darwin) macos_route ;;
+        *) fail 3 "unsupported OS $(uname -s): Linux, macOS and (through install.ps1) Windows 11" ;;
+    esac
+    summary 0
+}
+
+{ main "$@"; exit; }

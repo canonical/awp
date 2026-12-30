@@ -71,7 +71,7 @@ RUST_SPEC_SKILLS = sorted(set(COMMON_SKILLS) | set(RUST_LAYER_SKILLS))  # 22
 # The scripts of the cc driver (cc driver spec 10.3): common, then C layer.
 CC_COMMON_SCRIPTS = ["cc-actor.sh", "cc-lint.sh", "cc-model-check.sh", "cc-approve.sh", "rocq-guard.sh"]
 CC_C_SCRIPTS = ["cc-baseline-verify.sh", "cc-insert.sh", "cc-pre-push.sh", "framac-identity.sh", "framac-dialect.sh"]
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 
 # Rust-layer skills the roadmap has not delivered yet (auto-wp.md 4.3.7).
 PENDING_RUST = {"creusot-launch": "roadmap step 1 (auto-wp.md 4.3.7)"}

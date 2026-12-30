@@ -28,6 +28,7 @@ make test-l2         # level 2, C and Rust (or test-c-l2, test-rust-l2)
 make test-c-mount-l2 # level 2, C: bin/launch_lxc.sh and its mounted project
 make test-preflight  # level 2, host: bin/preflight.sh against LXD, Workshop, the Store
 make test-provers    # level 2, workshop: --provers no-alt-ergo with the SDK's Frama-C
+make test-install-l2 # level 2, by hand: install.sh in fresh LXD VMs, to a ready workshop
 make check-scripts   # bash -n and shellcheck on every script
 make lint            # check-scripts, then ruff and mypy (tests/requirements-lint.txt)
 make help            # every target
@@ -104,6 +105,15 @@ or `INFO: <id>: ...` per check, and exits 0 only if no check failed. The
   with stubs of `lxc`, `workshop` and `sdk` that replay `fixtures/preflight/`
   (`auto-wp.md` §4.1.1). `make test-preflight` runs it against the host's
   real tools (`c/preflight-test.sh`, level 2, no container).
+- `test_installers.py` — level 1: the installers and their release side
+  (`design/easy-install.md` §9.1): `install/render.sh` (the tag checks, the
+  archive, the rendering), and `install/install.sh.in` rendered with a test
+  tag and run with stub commands (`sudo`, `snap`, `lxc`, `multipass`,
+  `curl`, ...) on the Linux, WSL and macOS routes, through a pipe and as a
+  file, cut at every line. The PowerShell half is `tests/install/install.Tests.ps1`
+  (Pester 5, P1-P6), run on Windows by `.github/workflows/installers.yml`;
+  `tests/install/vm-test.sh` (`make test-install-l2`, by hand) runs the real
+  `install.sh` in fresh LXD VMs.
 - `test_download_sdk.py` — level 1: `bin/download-sdk-from-github.sh`
   offline, with stubs of `curl` (canned artifact list and zips), `df` and
   `gh`: `--help`, `--grep` (match, no match, option order, never `logs-*`),

@@ -1,0 +1,166 @@
+# The release of awp (design/easy-install.md §4.2). A maintainer pushes a tag
+# v<VERSION> (or v<VERSION>-rc<N>, a pre-release); this workflow checks it,
+# runs the level-1 tests and the linters, builds the release assets
+# (awp-<version>.tar.gz, the installers install.sh and install.ps1 rendered
+# for this release, and SHA256SUMS), runs the installers' smoke jobs on them
+# (installers.yml), attests their provenance and publishes the GitHub
+# release, first as a draft. Every release is made by
+# this workflow, never by hand.
+#
+# It is the only workflow with write permissions, and only its last job has
+# them; its actions are pinned by commit id (design/easy-install.md Q14 d).
+# The publish job runs in the protected environment `publish` (Q14 c): a
+# maintainer approves it. If a run fails before the release is published,
+# delete the draft, if any, and run the workflow again on the same tag
+# (workflow_dispatch). After publication nothing is repaired in place: the
+# fix is the next version.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing tag to release again (v<VERSION> or v<VERSION>-rc<N>)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - name: The tag's form
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[1-9][0-9]*)?$ ]] || { echo "not a release tag: $TAG"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag (VERSION, on main, release notes)
+        id: tag
+        run: install/render.sh check-tag "$TAG" --main-ref origin/main | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Install the pinned linters and the test-only dependency
+        run: python -m pip install -r tests/requirements-lint.txt -r tests/requirements.txt
+      # auto-wp.py commits the project it generates; the tests use a scratch
+      # HOME with an identity of their own (tests/hermetic.py).
+      - name: make lint
+        run: make lint PYTHON=python REQUIRE_SHELLCHECK=1
+      - name: make test
+        run: make test PYTHON=python
+      # The archive, the installers rendered with the tag, its commit and the
+      # archive's sha256, then SHA256SUMS (design/easy-install.md §4.2 steps 3-6).
+      # The Multipass package of the macOS route, pinned by the version line
+      # of the template: its sha256 is written into install.sh (trust on
+      # first use; the macOS smoke job checks its signature). Multipass
+      # publishes no checksums with its releases (seen 2026-12-30).
+      - name: The sha256 of the pinned Multipass package
+        id: multipass
+        run: |
+          v=$(install/render.sh multipass-version install/install.sh.in)
+          curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o multipass.pkg \
+              "https://github.com/canonical/multipass/releases/download/v$v/multipass-$v+mac-Darwin.pkg"
+          echo "sha256=$(sha256sum multipass.pkg | cut -d' ' -f1)" | tee -a "$GITHUB_OUTPUT"
+      - name: Build and render the release assets
+        env:
+          MULTIPASS_PKG_SHA256: ${{ steps.multipass.outputs.sha256 }}
+        run: install/render.sh assets dist --tag "$TAG" --ref "refs/tags/$TAG" --multipass-pkg-sha256 "$MULTIPASS_PKG_SHA256"
+      # Rendering can break what the template passed.
+      - name: shellcheck the rendered install.sh
+        run: shellcheck -S warning dist/install.sh && bash -n dist/install.sh
+      - name: PSScriptAnalyzer on the rendered install.ps1
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+          $r = Invoke-ScriptAnalyzer -Path dist/install.ps1 -Settings PSGallery -Severity Warning,Error
+          $r | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          if ($r) { exit 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  # The jobs of installers.yml on these assets, before anything is published.
+  smoke:
+    needs: [build]
+    uses: ./.github/workflows/installers.yml
+    with:
+      artifact: release-assets
+
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-26.04
+    environment: publish
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: dist
+      - name: Check the assets against SHA256SUMS
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create the release as a draft, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          base=${VERSION%%-rc*}
+          flags=(--verify-tag --draft --title "$TAG" --notes-file "design/release-notes/v$base.md")
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$TAG" "${flags[@]}" dist/*
+          if [ "$PRERELEASE" = true ]; then
+              gh release edit "$TAG" --draft=false
+          else
+              gh release edit "$TAG" --draft=false --latest
+          fi
+      - name: Download the published assets again and check them
+        run: |
+          mkdir -p check && cd check
+          base=https://github.com/${{ github.repository }}/releases/download/$TAG
+          for f in $(awk '{ print $2 }' ../dist/SHA256SUMS) SHA256SUMS; do
+              curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o "$f" "$base/$f"
+          done
+          cmp SHA256SUMS ../dist/SHA256SUMS
+          sha256sum -c SHA256SUMS
+      # A final release becomes latest: its install.sh is what the latest URL
+      # serves (the automated part of acceptance test A7).
+      - name: The latest URL serves this release
+        if: needs.build.outputs.prerelease != 'true'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          curl -fsSL --retry 3 --proto '=https' --tlsv1.2 \
+              "https://github.com/${{ github.repository }}/releases/latest/download/install.sh" -o latest-install.sh
+          bash latest-install.sh --version | tee latest.txt
+          grep -q "^awp $VERSION ($TAG, " latest.txt
