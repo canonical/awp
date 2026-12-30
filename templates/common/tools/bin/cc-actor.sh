@@ -2584,6 +2584,21 @@ def start(args):
                             stage_file("depth-findings.txt", "".join(l + "\n" for l in keep))
                     if route is None and findings is not None and aud is not None and not passed:
                         stage_file("audit-findings.txt", findings)
+                    elif route is None and aud is not None and not passed and \
+                            not lp_contract_wrote(system_sessions(p)):
+                        # The audit gate refused the latest system audit and
+                        # no FAIL body says why: a PASS body that misses a
+                        # line the product calls for (a `component` of
+                        # PROPERTIES.tsv that is not a C<n>: the gate wants a
+                        # `system <name> 1` line, C-D1 the id C1). The fault
+                        # is the product's, and the depth report says so: its
+                        # FAIL lines go to the session, or a continue is given
+                        # nothing and ends as the one before (apparmor cc-4).
+                        # Not a continue of the loop: no progress, no budget.
+                        _, _, c_d9 = typed_state(p, p.next)
+                        keep = lp_fails(depth_lines(prefix, p.next, True), c_d9)
+                        if keep:
+                            stage_file("depth-findings.txt", "".join(l + "\n" for l in keep))
                 pre_src, pre_dst = PRELUDE[lang]
                 if not os.path.isfile(os.path.join(stage, "model", pre_dst)):
                     stage_file(os.path.join("model", pre_dst), show(commit, f"{SKILL}/references/{pre_src}"))

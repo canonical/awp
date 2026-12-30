@@ -155,8 +155,11 @@ successor of `nat`); no section module is named `System`.
 property	component	kind	system	theorem	excludes	grade	reason
 ```
 
-`kind`: `invariant`, `law`, `liveness`. `system`: the `System` value of an
-`invariant` row, else `-`. `excludes`: a theorem of type `Cleanroom.Excludes
+`property`: the id `P<n>`. `component`: the id `C<n>` its `P<n>` line
+names, written `C1`, never the bare numeral `1` that a contract takes
+(C-D1 fails, and the system audit does not count). `kind`: `invariant`,
+`law`, `liveness`. `system`: the `System` value of an `invariant` row,
+else `-`. `excludes`: a theorem of type `Cleanroom.Excludes
 P` for the same `P`, or `-`. `grade`: `thm`, `def`, `assumed`. `reason`: `-`
 for `thm`; otherwise `unproved: <the step that failed>`, `needs I<n>`, or
 `liveness` (then `theorem` and `excludes` are `-` and `grade` is `def`).

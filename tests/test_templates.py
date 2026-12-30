@@ -1284,6 +1284,19 @@ class TestCcRocqPrompts(unittest.TestCase):
                 for w in want:
                     self.assertIn(w, text, f"{name}{lang}.md")
 
+    def test_properties_component_is_an_id(self):
+        """The `component` column of PROPERTIES.tsv is `C<n>`, not the bare
+        numeral a contract takes: the system session is told so, in both
+        languages, and the reference defines the column (C-D1; the apparmor
+        cc-4 stall wrote `1`)."""
+        for name in ("prompts/model-systems", "prompts/model-systems-rocq"):
+            text = re.sub(r"\s+", " ", (self.REFS / f"{name}.md").read_text())
+            self.assertIn("Its `component` column is the id `C<n>` of the component (`C1`), never the bare "
+                          "numeral (`1`).", text, name)
+        text = re.sub(r"\s+", " ", (self.REFS / "model-authoring.md").read_text())
+        self.assertIn("`component`: the id `C<n>` its `P<n>` line names, written `C1`, never the bare numeral "
+                      "`1`", text)
+
     def test_T14_rocq_prompts(self):
         ref = (self.REFS / "model-authoring-rocq.md").read_text()
         self.assertGreater(self.shared((self.REFS / "model-authoring.md").read_text(), ref, self.SHARED_REF), 8)

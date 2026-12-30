@@ -51,7 +51,8 @@ The system layer of `model/`, as `.refs/model-authoring-rocq.md` describes it:
      state machine.
 2. `model/PROPERTIES.tsv`: one row per `P<n>` line, with the predicate, the
    theorem that proves it and its grade. A property tagged `liveness` gets
-   a `liveness` row and no theorem.
+   a `liveness` row and no theorem. Its `component` column is the id
+   `C<n>` of the component (`C1`), never the bare numeral (`1`).
 3. The proofs. A property you cannot prove is graded `def`, with the step
    that failed as its reason: **never weaken** a statement so that it can be
    proved. A weaker statement is a defect the auditor reports. A property
