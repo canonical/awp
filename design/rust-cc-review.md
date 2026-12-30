@@ -2,7 +2,9 @@
 
 **Date: 2026-12-30.** Reviewed: `design/rust-cc.md` at commit `c2ed482`
 (branch `design/rust-cc`, from `origin/main` at `dd3d4fd`). Independent
-review; nothing but this file was written.
+review; nothing but this file was written. The choice of Creusot as the
+verifier is a decision of the maintainer and is outside the findings; only
+the text of the comparison section is reviewed (1S13).
 
 ## What was read and verified
 
@@ -398,6 +400,35 @@ external call gets an impossible precondition, partial correctness unless
   Rust-project tests that change and guard the `cc-insert.sh` call by
   language.
 
+### 1S13 — §3.2 does not state the reason the verifier was chosen
+
+- **Location.** §3.2, the table and *Why Creusot*; Q3, Q4.
+- **Scope of this finding.** The choice of Creusot is the maintainer's
+  decision and is not questioned here; only the text that justifies it.
+- **Defect.** The decided reason is one of method: `cc` step 3 is a
+  weakest-precondition method (Frama-C/WP for C), so the Rust verifier
+  must generate WP verification conditions natively; Prusti (Viper), Kani
+  (bounded model checking) and Aeneas (a translation to Lean) do not, and
+  are therefore not candidates; Creusot does, is the richer tool, and
+  rests on the Why3 ecosystem as Frama-C/WP does. *Why Creusot* gives
+  other reasons instead: it is "the only one awp ships, tests … and has
+  campaign experience with", its contracts are attributes, its provers are
+  already pinned. The words "weakest precondition" are absent from §3. The
+  table rejects Prusti for "an old nightly, little activity" *(itself
+  marked unverified)* and Aeneas for a "new trusted base", and the row of
+  Kani says "a bound is not a proof" without saying it is not WP. Only the
+  Why3 link appears ("the same prover family as WP"). The verdicts "open
+  question Q3" and "open question Q4, a later study" also read as if the
+  verifier were still open.
+- **Proposed fix.** Open *Why Creusot* with the method reason, in that
+  order: WP natively, then Why3, then what awp already ships. Add a
+  column "WP natively" to the table (Creusot yes; Prusti, Kani, Aeneas
+  no) and make their verdict "not a candidate: not a WP method". State
+  Verus's case in the same terms, since the decision names three tools and
+  the table has four. Reword Q3 and Q4 so that they are about a later
+  complement on another plane (`EXEC` for Kani), never about the verifier
+  of step 3.
+
 ## Nits
 
 - **1N1** — §8: "pure, no FFI; `design/sudo-rs-test.md:45-50`". Those lines
@@ -433,6 +464,6 @@ external call gets an impossible precondition, partial correctness unless
 
 ## Counts
 
-Blockers: 3. Should-fix: 12. Nits: 9.
+Blockers: 3. Should-fix: 13. Nits: 9.
 
 VERDICT: NEEDS-REVISION
