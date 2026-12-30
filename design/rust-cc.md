@@ -1,6 +1,6 @@
 # The `cc` driver on Rust — design specification
 
-**Status: design note, revision 6 of 2026-12-30 on the branch
+**Status: design note, revision 7 of 2026-12-30 on the branch
 `design/rust-cc` (from `origin/main` at `dd3d4fd`). Nothing here is
 implemented.** Revision 2 answered review 1 (commit `cf02036`: 3 blockers,
 13 should-fix, 9 nits); revision 3 answered review 2 (commit `34bb735`: 1
@@ -9,8 +9,12 @@ blocker, 8 should-fix, 10 nits); revision 4 answered review 3 (commit
 (commit `fa75fc4`: 1 blocker, 4 should-fix, 8 nits); revision 6 answers
 review 5 (`design/rust-cc-review.md`, commit `f4b042b`: 2 blockers, 4
 should-fix, 7 nits), mostly by removing mechanisms: form E1m and the
-`trusted-set` subcommand are withdrawn. The five appendices map each
-finding to its answer. A line number of an awp file cited here is the one
+`trusted-set` subcommand are withdrawn; revision 7 answers review 6
+(commit `ee01c1b`: 0 blockers, 4 should-fix, 7 nits) with a rule for
+impls of bounded traits, a wait by names for callers that have no module,
+a wider `creusot-std` pattern checked against the expansion, and a
+defined floor that is a gate. The six appendices map each finding to its
+answer. A line number of an awp file cited here is the one
 of `dd3d4fd`.
 
 **How facts about Creusot are marked.** No Creusot was run for this note.
@@ -39,7 +43,10 @@ builds (`sdks/creusot/sdkcraft.yaml:43`), cited `creusot@f15b985:path:line`
 `translation/traits.rs:55-92`, `backend/ty_inv.rs:318-350`,
 `backend/module_context/elaborator.rs:218-232`,
 `translation/specification.rs:370-380`, `creusot-args/src/options.rs:140-150`
-and `creusot-std/src/std/cmp.rs:10-16`); *(known)* general knowledge of Creusot's or rustc's design;
+and `creusot-std/src/std/cmp.rs:10-16`; revision 7 read no Creusot and
+takes review 6's reading at the pin, marked *repo, review 6*; it read
+sudo-rs `v0.2.15` in its public source at `e4cfa9cf`, by `grep`, not
+built); *(known)* general knowledge of Creusot's or rustc's design;
 *(assumed)* a recollection not checked at `f15b985`. Every *(assumed)* item
 is a numbered check of the spike (§11, PR 1, §11.1), which has pass/fail
 exit criteria; no later PR starts before it passes.
@@ -157,6 +164,7 @@ overlay, eval, readiness, baseline, identity:
 | Procedural macros, `build.rs` | their *output* is code of the scope; not verified. A `build.rs` that generates source is a `toolchain` row, reserved in version 1 (`overlay-ledgers.md:86`), so such a crate holds until a person decides | `H10.<n>` |
 | Code inside a macro invocation (`macro_rules!` input, a derive's output) | not annotatable: no erasable form may sit inside a macro invocation's delimiters (§4.3, trap T4); `TOOL-LIMIT` | there is no `cc-insert.sh` for Rust |
 | An item that carries a pristine attribute macro, a derive of a non-built-in trait, or a `cfg_attr` yielding either, **or that is inside such an item** (its `fn`, `impl`, `trait`, an inline `mod`, a `mod` declaration down from the crate root) | not annotatable: every pristine attribute on the path from the crate root to a form must be inert (§4.3, *Inert attributes*; trap T4); `TOOL-LIMIT` | an attribute macro and a derive receive the item with its attributes and its whole body *(known)* (3S1) |
+| A local impl (derived or written, anywhere in the package) of `Iterator`, `ExactSizeIterator`, `DoubleEndedIterator`, `Borrow` or `RangeBounds` | **not in version 1** (6S1): Creusot requires a bound (`IteratorSpec`, …) no spec-file form can meet, and the unmet bound aborts the package's translation; `init` holds `rust-context:bounded-impl`. A local `PartialEq`, `PartialOrd` or `Ord` impl is in scope: the patch adds its spec-file `DeepModel` | a scope at a crate boundary (a workspace member) keeps the impl out (§4.3 *An impl of a bounded trait*) |
 | Closures | no form on a closure in version 1; a closure is verified as part of its enclosing function, and a proof that needs a closure contract is `TOOL-LIMIT` | §4.2 |
 | A pristine package that reads `cfg(creusot)`, `cfg_attr(creusot, …)` or `cfg!(creusot)` | refused: the proved and the shipped programs would differ | the overlay lint fails (§4.3, trap T5) |
 
@@ -812,6 +820,47 @@ withdrawn, 5B1):
   so a trusted method of a trait with a contract must state a contract
   that refines it, or that module stays open (S7 confirms it on the
   fixture).
+- **An impl of a bounded trait (6S1).** `creusot-std` specifies
+  `PartialEq`, `PartialOrd`, `Ord`, `Iterator` (and `ExactSizeIterator`,
+  `DoubleEndedIterator`, `Borrow`, `RangeBounds`) with added supertrait
+  bounds: `PartialEq: DeepModel`, `PartialOrd: DeepModel<DeepModelTy:
+  PartialOrdLogic>`, `Ord: DeepModel<DeepModelTy: OrdLogic>`, `Iterator:
+  IteratorSpec` (*repo, review 6: `creusot@f15b985:creusot-std/src/std/cmp.rs:13`, `:23-24`, `:62`,
+  `std/iter.rs:119`*). Creusot checks those bounds on **every local trait
+  impl**, derived or written, in scope or not, unless the impl itself is
+  trusted (`validate/traits.rs:52-54`, `:168-175`), and an unmet bound is
+  an E0277 that aborts the translation of the whole package before any
+  module is written (`translation.rs:64-65`; Creusot's test
+  `tests/should_fail/bug/2254`). It is not an open `__refines`, and no E1
+  removes it (`#[trusted]` on the method or the type does not make the impl
+  trusted, `backend.rs:174-192`). The rule: `creusot-overlay.sh init`
+  lists every local impl of these traits (a `derive` or `cfg_attr` derive
+  active in the build, or a written `impl`), and **for the comparison
+  traits** the patch adds, before the first translation, an `impl
+  ::creusot_std::model::DeepModel for T` in the spec file of `T`'s module,
+  an existing spec-file form (*In a file the patch creates*), whose
+  bounds are no stronger than the impl's (a `T: PartialEq` bound gives no
+  `T: DeepModel`, `bug/2040`) and whose `DeepModelTy` has
+  `PartialOrdLogic`/`OrdLogic` for `PartialOrd`/`Ord` (a type
+  `creusot-std` already gives them, an integer or a tuple of such,
+  *assumed; S1(b)*). A `DeepModel` is a definition and assumes nothing;
+  the `__refines` it uncovers is a counted module (§4.4, X7). **For the
+  iterator traits, `Borrow` and `RangeBounds`** no form meets the bound
+  (`IteratorSpec` is not among the four spec-file traits): a package with
+  a local impl of one, in or out of `--dir`, is **not in version 1** (a
+  narrower `--dir` does not help, since out-of-scope code is translated);
+  `init` holds it with `rust-context:bounded-impl <path:line>`, and only a
+  scope at a crate boundary keeps such an impl out (§1.2). sudo-rs
+  `v0.2.15` (*read in the public source at `e4cfa9cf`, not run*): in
+  `src/sudoers`, 8 derived `PartialEq` in the non-test build (`Args`,
+  `ChDir`, `Span`, `Qualified<T>`, `Authenticate`, `EnvironmentControl`,
+  `ExecControl`, `Tag`; the other derives there are `cfg_attr(test, …)`),
+  no `PartialOrd`/`Ord`, no written impl; out of `src/sudoers`, 3 written
+  `PartialEq` (`TermSize`, `SudoString` twice, against `str` and `&str`),
+  8 types deriving `PartialOrd` and `Ord` (`system/interface.rs`,
+  `system/time.rs`, `exec/event.rs`, `log/mod.rs`) and further derived
+  `PartialEq`; **no local impl of an iterator trait** in the package (its
+  `impl Iterator` are return and argument types, which are not impls).
 
 Each row's reducibility is `HARD`: extending the scope removes it. The
 function-level forms E2 to E4 are not used outside the scope. An
@@ -819,7 +868,7 @@ untranslatable item outside the scope that is not a `fn`, a `struct` or an
 `enum` (a `static`, a `const` initializer, an `impl` as a whole, a
 function a macro builds, *assumed possible*; S1 lists the errors by kind of
 item) has no form that removes it: such a crate fails exit criterion X1b
-(§11.1). The price of withdrawing E1m is the number of out-of-scope
+(§11.1), as does a local impl of an iterator trait (above). The price of withdrawing E1m is the number of out-of-scope
 modules the gate counts; X7 measures it (§11.1).
 
 **The discipline of a stub contract (review 2S4)**, the Rust reading of
@@ -870,9 +919,17 @@ C-V15), in `model-creusot-sl` and checked by the linter where it can be:
    asks a filed bug or a ceiling, and Rust has no `no_ceiling_gate.py`); the
    ST says so, and lists these keys. **Bound**: the linter prints
    `in-scope trusted: <k> of <n> keys (<t> cannot-translate, <p>
-   cannot-prove)`, the evaluation states it, and §10.5 asks that at least
-   25% of the in-scope keys be `VERIFIED` untrusted (X2's share), so that a
-   closed package is not a trusted one. A key whose code breaks its
+   cannot-prove)`, the evaluation states it, and C-V18 fails phase 4 when
+   fewer than 25% of the in-scope keys (X2's share; numerator and
+   denominator defined there, 6S4) are `VERIFIED` untrusted with a
+   contract row, so that a closed package is not a trusted one. The probe
+   is evidence only when its translation succeeded and its non-zero status
+   is the proof stage's (a translation error makes the row
+   `cannot-translate`); it is void, and the row fails, when the stub's
+   contract or the contract of a callee its module copies changes: the
+   linter compares the probe module's goal digest (§4.3 part 4) with that
+   of a fresh `prove-probe` translation, which the gate re-runs for such
+   rows (6N3). A key whose code breaks its
    contract is not `cannot-prove`: it is *A violation*, below.
 6. **Type invariants (5B1).** At every call Creusot adds the user type
    invariant of each argument to the callee's preconditions and that of
@@ -961,19 +1018,48 @@ proved under. So:
   an `OPEN` row whose `notes` cite a `VIOLATION` row's `FI-<n>`, never on
   `PROVEN`, `CONFORMS` or `TOOL-LIMIT`; the ST lists these keys as not
   proved. The loop cannot abuse the filing to make a row proved: it only
-  removes rows.
-- **Through a trait.** On an impl method of a trait whose method has a
-  contract, the impl's `__refines` module (the trait's precondition implies
-  `false`) stays open, and the callers through the trait cannot be found
-  by the prover: a generic caller is proved under the trait's contract.
-  That module is closed with a finding too, but it **blocks every row**:
-  part 4 then fails every `PROVEN` and `CONFORMS` row with `banked: finding
-  through <Trait> (FI-<n>)`, until the code or the scope changes.
-  Conservative, and stated.
+  removes rows. The clauses the filing removes are kept in the FI's
+  evidence (the probe tree holds them), for the day the code is fixed
+  (6N5).
+- **Callers that have no module (6S2).** A trusted body is not translated
+  (*repo, review 6: `creusot@f15b985:creusot/src/translation.rs:37-39`*), so a call in it is no goal and the
+  prover finds no caller there. The linter computes that wait by names,
+  as C does (`overlay-ledgers.md:1450-1457`), from the callee names
+  `awp-rust-erase forms` already prints for C-V11 (last path component):
+  (1) a `#[P::trusted]` function (in-scope `cannot-prove` or
+  `cannot-translate` stub, out-of-scope stub) whose body names a key filed
+  `requires(false)` fails C-V15 unless it is itself filed `requires(false)`
+  with `waits: FI-<n>`, or its row's `notes` say why the call is
+  unreachable (the ST lists those rows); (2) a `stub` module row (§4.4) is
+  refused when its `.coma` text calls a function whose precondition is the
+  literal `false`; (3) the reverse abuse: an `OPEN` row with `waits:
+  FI-<n>` cites a non-zero `prove-probe` record of its own key, and its
+  body names a key filed for that `FI-<n>`, so a hard function cannot be
+  taken off the frontier by citing an unrelated finding.
+- **Through a trait (6N1, 6N2).** On a trait impl method, the impl's
+  `__refines` module is written and open whenever the trait method's
+  precondition is not the literal `false` (a local trait with no contract
+  included: its precondition `true` does not imply `false`, *repo, review 6:
+  `translation/traits.rs:150-163`, `backend/traits.rs:26-28`*), and the
+  callers through the trait cannot be found by the prover: a generic
+  caller is proved under the trait's contract. That module is closed with
+  a finding too, but it **blocks every row**: part 4 then fails every
+  `PROVEN` and `CONFORMS` row with `banked: finding through <Trait>
+  (FI-<n>)`, until the code changes; a narrower `--dir` does not remove
+  the module (out-of-scope code is counted), and a function with an
+  `FI-<n>` gets no `stub` row. Conservative, and stated. For an in-scope
+  trait a finer filing exists: `#[P::requires(false)]` on the trait method
+  too, so that every refinement of it is skipped (`backend/traits.rs:26`)
+  and only the callers through the trait fail, by the prover (spike check
+  S7(b); S8 counts the in-scope keys that are trait impl methods).
 
 Canaries (§10.3): a mutant so filed leaves its caller's row not `PROVEN`
 and an unrelated row `PROVEN`; a mutant in an impl method of a contracted
-trait blocks every row; `requires(false)` on a `PROVEN` row fails C-V15.
+trait, and of a contract-less local trait, blocks every row;
+`requires(false)` on a `PROVEN` row fails C-V15; (x) a `cannot-prove` stub
+that calls a filed mutant fails C-V15, and its caller's row is not
+`PROVEN`; an `OPEN` row with `waits: FI-<n>` whose body names no filed key
+fails.
 
 **The lock (review 1S7).** `bin/creusot-overlay.sh build` seeds
 `tree/Cargo.lock` from the pristine lock and lets cargo add the entries of
@@ -1365,7 +1451,9 @@ The mechanics:
   returned by an out-of-scope function: untrusted, its module must prove
   the invariant; trusted, its row must say `invariant of <T> (assumed)` and
   the ST's line lists `T`; (ix) the two mutants of *A violation* (a caller
-  blocked, an unrelated row `PROVEN`; through a trait, every row blocked).
+  blocked, an unrelated row `PROVEN`; through a trait, contracted or not,
+  every row blocked); (x) a `cannot-prove` stub calling a filed mutant
+  (6S2): C-V15 fails, its caller's row is not `PROVEN`.
 
 **Skills.** `model-creusot-sl` (one unit) and `model-creusot-monitoring`
 (the crate), thin deltas over `creusot-sl` and `creusot-monitoring`, as the
@@ -1435,8 +1523,9 @@ contracts before it proposes the row, and X7 counts such modules (§11.1).
 
 **Out-of-scope module rows.** A module no form reaches whose header span
 is in a file outside the scope (a derived `PartialEq` of an out-of-scope
-type, whose `__refines` against `creusot-std`'s contract of `eq` cannot be
-proved, the derived `eq` having none, *repo:
+type, once its spec-file `DeepModel` lets the package translate, §4.3 *An
+impl of a bounded trait*: its `__refines` against `creusot-std`'s contract
+of `eq` may not prove, the derived `eq` having none, *repo:
 `creusot@f15b985:creusot-std/src/std/cmp.rs:13-15`*) is a `stub` row,
 loop-writable, of the same shape as an `open-goal` row (path, goal digest,
 item, reason), its `statement` starting `module`: out-of-scope code is
@@ -1479,10 +1568,10 @@ probe changes no ledger and no rule reads it, as under C.
 | C-V12 | unchanged, with the kinds `unsafe`, `foreign` and `open-goal` (whose sheet's object names the module's path and goal digest, which must be the fresh translation's, and whose header span must be in the scope or absent; an out-of-scope one is a `stub` module row); `DECIDED` by a person only, never by the simulated AO (5S3) |
 | C-V13 | not applicable (no allocator freshness: ownership); `INFO` |
 | C-V14 | an `asm!` in the scope has a `compiler` row |
-| C-V15 | an `extern` function called from the scope has an `extern_spec!` and a `foreign` row; a `#[trusted]` has a row of the kind the hatch table gives, `unsafe` when its span holds an `unsafe` token; a `stub` contract states `^x` or "unspecified" for each `&mut` parameter and says whether it may panic, and no `ensures` is the literal `false`; a stub whose signature names a type with an `impl Invariant` says `invariant of <T> (assumed)`; an in-scope `#[trusted]` row's `statement` starts `cannot-translate` (with its `translate-<key>.log`) or `cannot-prove` (with its non-zero probe record); `trusted` with `requires(false)` only on a `VIOLATION` row with its probe record or an `OPEN` row waiting on a `VIOLATION`'s `FI-<n>` (§4.3, *A violation*); a `stub` or `foreign` contract of a function called from a `check(terminates)` function carries `check(terminates)` and its statement says "terminates (assumed)" |
+| C-V15 | an `extern` function called from the scope has an `extern_spec!` and a `foreign` row; a `#[trusted]` has a row of the kind the hatch table gives, `unsafe` when its span holds an `unsafe` token; a `stub` contract states `^x` or "unspecified" for each `&mut` parameter and says whether it may panic, and no `ensures` is the literal `false`; a stub whose signature names a type with an `impl Invariant` says `invariant of <T> (assumed)`; an in-scope `#[trusted]` row's `statement` starts `cannot-translate` (with its `translate-<key>.log`) or `cannot-prove` (with its non-zero probe record); `trusted` with `requires(false)` only on a `VIOLATION` row with its probe record or an `OPEN` row waiting on a `VIOLATION`'s `FI-<n>` that cites its own non-zero probe record and whose body names a key filed for that `FI-<n>` (§4.3, *A violation*); a `#[trusted]` whose body names a key filed `requires(false)` is itself so filed or its row's `notes` say why the call is unreachable, and a `stub` module row's `.coma` calls no function whose precondition is the literal `false` (6S2); no E1 `requires` of an untrusted key is the literal `false` (6N4); a `stub` or `foreign` contract of a function called from a `check(terminates)` function carries `check(terminates)` and its statement says "terminates (assumed)" |
 | C-V16 | the build context: `build.tsv` equals `PREFIX-cc7/repro/rust-context.tsv`, and every banked record used its features, target and profile |
 | C-V17 | `wrapping_*`, `overflowing_*` and a profile without `overflow-checks` are listed with a disposition |
-| C-V18 | the run records of §4.3 *Banked runs* (the lint side of part 4): every module of the last translation record has a valid status-0 record or a module row with its goal digest, no `__refines` closed with a finding blocks the package, and each `PROVEN` row's key has its modules among them; it prints the frontier and `in-scope trusted: <k> of <n> keys` |
+| C-V18 | the run records of §4.3 *Banked runs* (the lint side of part 4): every module of the last translation record has a valid status-0 record or a module row with its goal digest, no `__refines` closed with a finding blocks the package, and each `PROVEN` row's key has its modules among them; it prints the frontier and `in-scope trusted: <k> of <n> keys`. **The floor (6S4)**: share = (in-scope keys with a contract row in the catalogue, untrusted, and `VERIFIED`) / (in-scope keys of `functions.txt` minus those filed for an `FI-<n>`: the `VIOLATION` rows and the `OPEN` rows waiting on one); `cannot-translate` keys stay in the denominator, derived keys (`functions-excluded.txt`) are in neither. It prints that share and the same share over numerator keys that cite no `cannot-prove` stub; from the run's entry into phase 4 on, a share below 25% **fails** (before it, it prints) |
 | C-V19 | unchanged in form; the clause that restricts a runtime object is read in the annotated source |
 
 **The escape hatches** (review 1S4), one table in
@@ -1582,26 +1671,37 @@ the same pair, per architecture:
   `creusot@f15b985:creusot-std/src/std/num.rs:26-55`, `:222-250`,
   `:303-330`*). The list is instead a committed, hand-checked file,
   `sdks/creusot/creusot-std-trusted.tsv`, one line per **occurrence**, not
-  per item: file, line and matched text of every match of one fixed regex
-  over the text of `creusot-std/src`, `#\[(trusted|logic\(opaque\)|logic\(law\)|law|builtin\()`
-  or `extern_spec!` (a text search sees macro bodies and `extern_spec!`
-  inputs as any other line, and over-includes comments, which the reading
-  marks), then by hand the kind (`trusted`, `logic-opaque`, `law`,
-  `builtin`, `extern-spec`, `comment`) and the enclosing macro when there
-  is one. At the pin the regex gives 873 lines (325 `#[trusted`, 144
-  `logic(opaque`, 212 law attributes, 105 `#[builtin(`, 97 `extern_spec!`,
-  counted for this revision; among them `FMap::empty`, `len_logic` and
-  `add`, *repo: `creusot@f15b985:creusot-std/src/logic/fmap.rs:42-66`*).
-  The SDK step re-runs the regex, fails when its three first columns differ
+  per item: file, line and matched text of every match of one fixed pattern
+  over the text of `creusot-std/src` (6S3): a line that holds an attribute
+  opener `#[` or `#![` and one of the words `trusted`, `opaque`, `law`,
+  `builtin`, `intrinsic`, or that holds `extern_spec`, so that
+  `#[opaque]`, `logic(opaque, prophetic)`, `logic(law, prophetic)`, a
+  full-path `#[::creusot_std::macros::logic(law)]` in a `macro_rules!`
+  body, a `cfg_attr(…, builtin(…))`, `#[intrinsic("…")]` and
+  `#[creusot::trusted_trivial_if_param_trivial]` are all matched (a text
+  search sees macro bodies and `extern_spec!` inputs as any other line,
+  and over-includes comments and prose, which the reading marks); then by
+  hand the kind (`trusted`, `opaque`, `law`, `builtin`, `intrinsic`,
+  `trivial-if-param`, `extern-spec`, `comment`) and the enclosing macro
+  when there is one. Revision 6's narrower regex gave 873 lines at the
+  pin and missed 49 occurrences of its own kinds, 60 `#[intrinsic(` and
+  25 `trusted_trivial_if_param_trivial` (review 6, counted by `grep -rE`;
+  revision 6's per-kind figures summed to 883, not 873). **No count is
+  fixed here**: the committed file's line count is the count, and X6(b)
+  checks the pattern against Creusot's own expansion. Among the lines are
+  `FMap::empty`, `len_logic` and `add` (*repo:
+  `creusot@f15b985:creusot-std/src/logic/fmap.rs:42-66`*).
+  The SDK step re-runs the pattern, fails when its three first columns differ
   from the committed file (so a bump cannot skip the reading), and installs
   the file as `share/creusot-std-trusted.tsv`, its digest in the stamp.
   Lemmas (a `#[logic]` with an `ensures`, which `creusot-std`'s own build
   proves and the SDK does not, `sdkcraft.yaml:129-156` proving a smoke
   project only) are not listed one by one: A3 covers them through the
-  `creusot-std` source digest. That no item is made trusted by a spelling
-  the regex misses (an attribute a `macro_rules!` assembles from
-  fragments, `#[$attr]`) is *(assumed)*: the reading checks every
-  `macro_rules!` body for it, and spike check X6 compares the counts.
+  `creusot-std` source digest. That no item is made trusted, opaque,
+  a law, a builtin or an intrinsic by a spelling the pattern misses (an
+  attribute a `macro_rules!` assembles from fragments, `#[$attr]`, none at
+  the pin per review 6, or one a proc macro emits) is not assumed: spike
+  check X6(b) compares the list with the expansion.
 - **In the project.** `templates/rust/tools/creusot-pins.txt` holds one
   section per architecture, each the lines and the digest of that
   architecture's stamp. It is **generated by the SDK build** (an artefact of
@@ -1740,10 +1840,10 @@ soundness is not one):
   their `ensures`, laws and axioms, its lemmas, which its upstream build
   proves and the SDK does not re-prove, and the Coma prelude the SDK ships
   (`prelude-generator/prelude.coma`, `int.in.coma`, `slice.in.coma`,
-  `float.coma` at the pin). Its trusted, opaque, law, builtin and
-  `extern_spec!` occurrences are listed, by file and line with their
+  `float.coma` at the pin). Its trusted, opaque, law, builtin, intrinsic,
+  trivial-if-param and `extern_spec!` occurrences are listed, by file and line with their
   enclosing macro, in `share/creusot-std-trusted.tsv`, hand-checked and
-  regenerated by a fixed regex at each SDK build (§5.1, 5S4), and pinned
+  regenerated by a fixed pattern at each SDK build (§5.1, 5S4, 6S3), and pinned
   with the source tree by the stamp's `creusot-std`, `creusot-std-trusted`
   and `coma-prelude` digests, so the ST and ALC cite a list, not a
   description. No other dependency can add to it: a
@@ -1780,7 +1880,7 @@ change, and the pins cannot change without:
    of `git diff <old>..<new> -- creusot-std-proc/ creusot-args/
    cargo-creusot/src/` against §4.3 *What the macros insert*, N3, A2, the
    positive list of *Banked runs* and §5.3, and of the old and new
-   `sdks/creusot/creusot-std-trusted.tsv` against A3 (the regex re-run on
+   `sdks/creusot/creusot-std-trusted.tsv` against A3 (the pattern re-run on
    the new source; each added or moved occurrence read, macro bodies
    included, and each `macro_rules!` body checked for an attribute it
    assembles), updating each and the
@@ -1853,7 +1953,7 @@ No new option. `--prover-set no-alt-ergo` applies to the overlay's
 
 - `templates/common/tools/bin/cc-lint.sh`: `PROVER_IDENT["rust"]`, the
   overlay rules of §4.5, C-B2's Rust reading, `tool_identity` advice
-  (`:2703-2717`) by language, the two `tcb.tsv` kinds.
+  (`:2703-2717`) by language, the three `tcb.tsv` kinds.
 - `templates/rust/skills/time-loop/SKILL.md`: a `cc` column in the driver
   table (`:47-55`) that hands the cycle to `references/cc-cycle.md`; the
   `rmf` and `fips` text unchanged.
@@ -2017,7 +2117,7 @@ crate directly (no generated project): `creusot-overlay.sh build` and
 each of two code mutants (applied to the pristine fixture, the patches
 unchanged) makes a proof fail; the overlay lint fails a vacuous
 `#[ensures(true)]` on an outline key and a `#[trusted]` without a row; a
-cached replay is refused by part 4; the package-gate canaries (i) to (ix)
+cached replay is refused by part 4; the package-gate canaries (i) to (x)
 of §4.3 *Banked runs* (the `ensures(false)` lemma, the `Tr`/`S`/`g`/`h`
 refinement in and out of scope, the contract-less `check(terminates)`
 callee with a wrong variant, the contract-less overflowing callee, the
@@ -2054,9 +2154,10 @@ file (§5.4). It also checks that the stamp is written and matches
    evaluated, **at least one `PROVEN` row on `src/sudoers` with its banked
    `--no-cache` record and a contract stronger than `true`** (so the
    package gate of §4.3 has closed: every module proved, filed as a
-   hatch with its row, closed with a finding, or a module row), at least
-   25% of the in-scope keys `VERIFIED` untrusted (the bound of rule 5 of
-   the stub discipline, 5S1), the intent approved by the simulated AO and
+   hatch with its row, closed with a finding, or a module row), C-V18's
+   floor met (at least 25% of the in-scope keys, as C-V18 defines them,
+   `VERIFIED` untrusted with a contract row; a gate from phase 4 on, 5S1,
+   6S4), the intent approved by the simulated AO and
    reported as such, **every `open-goal` row decided by the run's person,
    never by the simulated AO** (5S3): the number expected is X7's count of
    in-scope modules no form reaches for the chosen scope, written in
@@ -2076,7 +2177,7 @@ file (§5.4). It also checks that the stamp is written and matches
 | 2 | Move `cc.md`, `cc-baseline-verify.sh`, `cc-pre-push.sh` to the common layer with the *Language* section; guard the `cc-insert.sh` call by language; still refused for Rust | `tests/test_templates.py` (the paths of the moved files), the C before/after tree test of §10.1, every Rust-project test that counts `bin/` (a Rust project now gains the two common scripts) | none for C |
 | 3 | `bin/creusot-identity.sh` and the stamp format, C-C10's Rust entry; no SDK change (3S5) | `TestCcIdentity` on fake stamps and shims, C-C10's T17 case | none (not reachable yet) |
 | 4 | `rust-context.sh`, `rust-functions.sh`, `awp-rust-erase` (in the SDK, with its CI job), `creusot-overlay.sh`, the Rust parts 2 and 4; **the SDK step that builds `awp-rust-erase` and writes the stamp, the SDK revision built and published to `latest/edge`, and the pins per architecture committed from it** (§5.1) | the `rust-erase` job, `TestCcBaseline` on Rust patches, the `rust-functions.sh` cases, the pins test, the tool-level test of §10.3 | none (not reachable yet; `rmf` untouched) |
-| 5 | `model-creusot-sl`, `model-creusot-monitoring`, the overlay rules of §4.5, C-B2's Rust reading, the two `tcb.tsv` kinds, the Rust `cc-cycle.md` | T14, T17 on `tests/fixtures/cc-rust/`, the Q1 equality test (level 1 only: no generated Rust `cc` project yet) | none (still refused) |
+| 5 | `model-creusot-sl`, `model-creusot-monitoring`, the overlay rules of §4.5, C-B2's Rust reading, the three `tcb.tsv` kinds, the Rust `cc-cycle.md` | T14, T17 on `tests/fixtures/cc-rust/`, the Q1 equality test (level 1 only: no generated Rust `cc` project yet) | none (still refused) |
 | 6 | Wording of `cc7-sl`, `toe-profile.md`, `cc-eal7`, docs, the README note; **first commit: lift the refusal in `auto-wp.py`** (once the Store answers with the revision whose stamp equals the pins at that commit, §5.1); then the acceptance tests of `test_auto_wp.py`, `test_docs.py`, level 2 R2.x and the level-3 toy test; `CHANGELOG.md` | §10.1 `test_auto_wp.py` and `test_docs.py`, §10.2, §10.4 | `--rust --driver cc` accepted |
 | 7 | The first campaign, `sudo-rs cc` on `src/sudoers` (the bench's change of §8 lands with it), watched as Pouch was for C (`cc-on-rust.md:212-214`); its result recorded in `CHANGELOG.md` | the campaign | none |
 
@@ -2105,7 +2206,17 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   pristine lint attributes (`#![deny(warnings)]`, `unused_extern_crates`,
   `dead_code`, `#![forbid(unsafe_code)]`) that refuse the annotated tree,
   each with the remedy (an `#![allow]` in the spec file, or `TOOL-LIMIT`)
-  (2N3).
+  (2N3). **Expected (6S1)**: on the pristine package plus the line alone,
+  an E0277 `…: DeepModel is not satisfied` on the first local
+  `PartialEq`/`PartialOrd`/`Ord` impl, and no module; S1 records it, then
+  runs again with the spec-file `DeepModel` impls `init` lists (§4.3 *An
+  impl of a bounded trait*; at `v0.2.15`, 8 in `src/sudoers` and those of
+  the out-of-scope types), and the error list above is that second run's.
+  (b) On the fixture, which gains a derived `PartialEq`, a written
+  `PartialOrd` and a local `impl Iterator`: the E0277 of each, its removal
+  by the spec-file `DeepModel` for the first two (with a `DeepModelTy`
+  that has `PartialOrdLogic`), and `rust-context:bounded-impl` for the
+  third.
 - **S2** that `::creusot_std::macros::…` resolves with the Cargo
   dependency alone, no `extern crate`, and that no crate feature is needed
   beyond those `cargo creusot` passes (*repo:
@@ -2142,7 +2253,11 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   `translation/traits.rs:55-92`; confirmed on the fixture), and that
   `#[trusted] #[requires(false)]` makes a reaching caller's module fail and
   an unreaching one prove (*A violation*). (Revision 5's E1m checks are
-  dropped with the form.)
+  dropped with the form.) (b) (6N1) `#[P::requires(false)]` on an
+  in-scope trait method skips every refinement of it and makes the callers
+  through the trait fail; and (6N4) whether the vacuity twin (a
+  `P::proof_assert!(false)` at the head of each key's body, which must stay
+  unproved) is cheap enough to run per key.
 - **S8** on `src/sudoers`: the number of functions; how many reach VC
   generation after S1's `#[trusted]`s; the count of `unsafe`, `extern`,
   `vec!`, `str` iterator calls and derives Creusot cannot translate; the
@@ -2175,7 +2290,7 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   or the uuid-normalised digests of *Banked runs* are equal, and that the
   goal digest of part 4 is unchanged by a patch that only adds lines above
   a function and changed by a change of a callee's contract; (e) on the
-  fixture, the package-gate canaries (i) to (ix) of *Banked runs*; (f) the
+  fixture, the package-gate canaries (i) to (x) of *Banked runs*; (f) the
   wall time of one part 4 on sudo-rs from an empty `target/` (it
   recompiles `creusot-std` and every dependency), and the bench cadence of
   the baseline gate it allows, written in the spike's notes (5N3). The gate does
@@ -2193,7 +2308,11 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
 - **X1b (out of scope)** every S1 error on an item outside `src/sudoers`
   is on a `fn`, a `struct` or an `enum` and removed by an E1 `trusted`,
   each a `stub` row with its `where_used` (no form removes a whole module
-  since E1m is withdrawn); no cap on their number (the
+  since E1m is withdrawn), **or is the E0277 of a local
+  `PartialEq`/`PartialOrd`/`Ord` impl removed by its spec-file
+  `DeepModel`** (6S1, S1's first run); a local impl of an iterator trait,
+  `Borrow` or `RangeBounds` fails X1b (none at `v0.2.15`, *read, not
+  run*); no cap on their number (the
   revision-2 cap of 60 is dropped: what the design needs is that each one
   is a row, not that they are few).
 - **X2 (reach)** at least 20 functions of `src/sudoers`, and at least 25%
@@ -2212,15 +2331,24 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
 - **X5 (function list)** S10: keys are unique on sudo-rs and the
   `format_version` is known.
 - **X6 (identity and evidence)** the stamp's lines can be produced in the
-  SDK build (each value available to the new step); the regex of §5.1
-  over `creusot-std/src` gives the counts of §5.1 (325 `#[trusted`, 97
-  `extern_spec!`, 873 lines in all) and every line of the hand-checked file
-  has a kind; S12(a) places every key that S8 counts as
+  SDK build (each value available to the new step); the pattern of §5.1
+  over `creusot-std/src` gives exactly the lines of the hand-checked file,
+  each with a kind, and its counts per kind are written in the spike's
+  notes; **X6(b)** (6S3): `creusot-std` expanded under `cfg(creusot)`
+  (`-Zunpretty=expanded` through `creusot-rustc`), its
+  `creusot::decl::trusted`, `decl::opaque`, `decl::law`,
+  `creusot::builtin` and `creusot::intrinsic` attributes counted, and each
+  traced to a listed line, directly or through a listed line inside the
+  `macro_rules!` or the proc macro that emitted it
+  (`creusot-std-proc/src/creusot.rs:51`, `:105-107`, `:140`, `:187`,
+  `:197`; `creusot/logic.rs:378`); an expanded occurrence with no listed
+  source fails X6; S12(a) places every key that S8 counts as
   reaching VC generation; S12(b) and (c) hold; S12(d) holds, or the
   fallback of *Banked runs* (one fixed path under a lock) is taken, which
   needs no revision.
-- **X7 (the package gate can close)** on pristine sudo-rs, measured
-  twice: with no contract, and **with contracts** (5S3), an E1 `ensures`
+- **X7 (the package gate can close)** on pristine sudo-rs plus the
+  spec-file `DeepModel` impls of S1's second run (without them nothing
+  translates, 6S1), measured twice: with no contract, and **with contracts** (5S3), an E1 `ensures`
   on every in-scope trait method and an E1 `requires` on every in-scope
   key, so that every `__refines` a trait contract adds (derived and
   macro-built impls included, `translation/traits.rs:55-92`) and every
@@ -2231,11 +2359,15 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   out-of-scope modules no form reaches (`stub` module rows), and in-scope
   modules no form reaches (`open-goal`); for each of the last two, whether
   it copies the contract of an in-scope key (its acceptance then waits for
-  that contract to settle). The derived `PartialEq` and `PartialOrd`
-  impls are counted apart (their `__refines` against `creusot-std`'s
-  contract is open at the baseline, `std/cmp.rs:13-15`; `derive(Clone)`
-  and `derive(Default)` add none, *repo, read in review 5:
-  `std/clone.rs:13`, `std/default.rs:13`*). X7 holds when the in-scope
+  that contract to settle). The modules of built-in derives are counted
+  apart, by trait (6N7): the `__refines` of a derived `PartialEq` or
+  `PartialOrd` against `creusot-std`'s contract (`std/cmp.rs:13-15`),
+  which exists only once its `DeepModel` is written and whose proof the
+  spike measures (each in-scope one that stays open is an `open-goal`
+  against the cap below, 8 candidates in `src/sudoers` at `v0.2.15`), the
+  derived `fmt` (resting on `creusot-std`'s `Formatter` specifications,
+  `std/fmt.rs:6-111`) and the derived `clone` (resting on each field's);
+  S8 counts them before X7 is judged. X7 holds when the in-scope
   modules no form reaches, in the run with contracts, are at most 5% of
   the translation's modules and at most 10: each needs a person's
   `open-goal` decision, and more would make the AO the prover. The
@@ -2397,3 +2529,22 @@ list), the table below says so.
 | 5N5 two in-scope `#[trusted]` rows | **fixed**: `statement` words `cannot-translate` and `cannot-prove`, each with its evidence | §4.3 stub discipline rule 5; §4.5 |
 | 5N6 induction for logic functions | **fixed**: rests on Creusot's termination check of recursive logic items, a validation error | §4.3 *Why it is sound* |
 | 5N7 the summary's E1m | **moot**: E1m withdrawn; the summary says out-of-scope code is translated and counted | Summary |
+
+The rows above describe revision 6; revision 7 revises 5S1's floor (6S4) and
+5S4's regex and counts (6S3), as the table below says.
+
+## Appendix: answers to review 6
+
+| Finding | Answer | Where |
+|---|---|---|
+| 6S1 a local `PartialEq`/`PartialOrd`/`Ord`/`Iterator` impl is a fatal E0277, not an open `__refines` | **fixed**: the behaviour is stated (bounds checked on every local trait impl, abort before any module, `bug/2254`); `init` lists the impls; for the comparison traits the patch writes a spec-file `DeepModel` (an existing form, a definition) before the first translation, whose `__refines` is then a counted module; a local impl of an iterator trait, `Borrow` or `RangeBounds` is **not in version 1** (`rust-context:bounded-impl`; a narrower `--dir` cannot help), a named limitation in §1.2. sudo-rs `v0.2.15` read in its public source: 8 derived `PartialEq` in `src/sudoers` (non-test), none of `PartialOrd`/`Ord`; out of scope 3 written `PartialEq`, 8 `PartialOrd`/`Ord` derives; no local iterator impl. S1 states its expected E0277 and a second run with the `DeepModel`s; S1(b) on the fixture; X1b admits the E0277 removed by a `DeepModel` and fails on an iterator impl; X7 runs with the `DeepModel`s and counts derive modules by trait | §4.3 *An impl of a bounded trait*; §1.2; §4.4; §11.1 S1, X1b, X7 |
+| 6S2 the wait on a `VIOLATION` misses callers with no module | **fixed by names**, as C (`overlay-ledgers.md:1450-1457`), from the callee names `forms` prints: a `#[trusted]` whose body names a filed key is filed too or says why the call is unreachable; a `stub` module row whose `.coma` calls a `requires(false)` function is refused; an `OPEN` row with `waits: FI-<n>` cites its own non-zero probe and names a filed key. C-V15 checks all three; canary (x) | §4.3 *A violation*; §4.5 C-V15; *Banked runs* canaries |
+| 6S3 the regex misses listed kinds; counts sum to 883 | **fixed**: one wider pattern (attribute opener plus `trusted`, `opaque`, `law`, `builtin`, `intrinsic`, or `extern_spec`), kinds `intrinsic` and `trivial-if-param` added; no count claimed (the committed file is the count); X6 requires the pattern to give exactly the file, and **X6(b)** traces every `decl::trusted`/`opaque`/`law`/`builtin`/`intrinsic` of the expansion to a listed line | §5.1; §5.4 A3 and the bump reading; §11.1 X6 |
+| 6S4 the 25% floor is not a gate, terms undefined | **fixed as a gate**: defined once in C-V18 (numerator: in-scope keys with a contract row, untrusted, `VERIFIED`; denominator: in-scope keys of `functions.txt` minus those filed for an `FI-<n>`, so a finding does not push a run below it); C-V18 prints the share and the share without `cannot-prove` dependencies, and fails from phase 4 on when below 25% | §4.5 C-V18; §4.3 rule 5; §10.5 |
+| 6N1 the trait sentence | **fixed**: any trait method whose precondition is not the literal `false`; canary (ix) adds a contract-less trait; the finer filing on an in-scope trait method is S7(b); S8 counts trait impl keys | §4.3 *A violation*; §11.1 S7 |
+| 6N2 "until the scope changes" | **fixed**: a narrower `--dir` does not remove the module; a function with an `FI-<n>` gets no `stub` row | §4.3 *A violation* |
+| 6N3 the probe's validity | **fixed**: translation succeeded, the non-zero status is the proof stage's; void when the stub's or a copied callee's contract changes, by goal digest against a fresh probe | §4.3 rule 5 |
+| 6N4 a vacuous `requires` on an untrusted key | **fixed in part**: C-V15 refuses a literal `false` `requires` on any untrusted key; the per-key vacuity twin is measured by S7(b) | §4.5 C-V15; §11.1 S7 |
+| 6N5 where the removed clauses go | **fixed**: kept in the FI's evidence (the probe tree) | §4.3 *A violation* |
+| 6N6 "two `tcb.tsv` kinds" | **fixed**: three, in §7.3 and the PR 5 row | §7.3; §11 |
+| 6N7 count derive modules by trait | **fixed**: X7 counts the modules of each built-in derive apart, by trait (`PartialEq`, `PartialOrd`, `fmt`, `clone`) | §11.1 X7 |
