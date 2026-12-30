@@ -83,11 +83,12 @@ multipass shell autowp
 ```
 
 The script prints how to wait for the end of the installation. Then, in the
-VM, generate the project and launch its workshop:
+VM, generate the project and launch its workshop in a directory here named 
+for instance `gzip-1.15-analyze`:
 
 ```bash
-cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
-cd gzip-1.15-analyze && workshop launch && workshop shell
+cd ~/awp && ./auto-wp.py --c --driver rmf --harness opencode my-analysis-directory
+cd my-analysis-directory && workshop launch && workshop shell
 ```
 
 Continue in the workshop as on [Linux](#linux). On an Apple Silicon Mac this
@@ -97,17 +98,18 @@ driver and OpenCode have not been run there: see
 
 ### Linux
 
-With LXD and Workshop:
+Install LXD and Workshop:
 
 ```bash
 sudo snap install --channel=6/stable lxd
 sudo snap install --classic workshop
 git clone https://github.com/canonical/awp.git && cd awp
-./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
-cd gzip-1.15-analyze && workshop launch && workshop shell
+# you can also use `--harness claude` or `--harness copilot`:
+./auto-wp.py --c --driver rmf --harness opencode my-analysis-directory
+cd my-analysis-directory && workshop launch && workshop shell
 ```
 
-In the workshop, fetch the code and start the harness:
+In the workshop, fetch the code and start the harness for instance on the gzip C source code:
 
 ```bash
 wget https://ftp.gnu.org/gnu/gzip/gzip-1.15.zip && sudo apt install unzip && unzip gzip-1.15.zip
