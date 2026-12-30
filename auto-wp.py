@@ -672,6 +672,10 @@ class Run:
             hooks = dest_dir / "autowp-packages/hooks"
             # The installer needs root and a system path: `setup-base`.
             self.append_hook(hooks / "setup-base", f"{self.harness}.sh")
+            # Every harness session runs with PYTHONDONTWRITEBYTECODE=1: a
+            # session that imported a bin/ script left bin/__pycache__ behind
+            # and a gate that hashes bin/ failed as tampered (2026-12-30).
+            self.append_hook(hooks / "setup-base", "no-bytecode.sh")
             if self.local_inference:
                 # `setup-project`, not `setup-base`. Writing the harness's
                 # configuration needs two things `setup-base` does not have:

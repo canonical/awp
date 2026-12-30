@@ -10,6 +10,16 @@ under that version.
 
 ## [Unreleased]
 
+### Fixed
+
+- No Python bytecode in the project: the time-loop skills and commands run
+  the watchdog with `python3 -B`, the watchdog runs its worker with `-B` and
+  its `opencode run` wakes with `PYTHONDONTWRITEBYTECODE=1`, and every
+  harness's `setup-base` sets `PYTHONDONTWRITEBYTECODE=1` for logins and
+  shells (`templates/common/harness/no-bytecode.sh`). A
+  `bin/__pycache__/time-loop-watchdog.cpython-314.pyc` had failed a gate that
+  hashes `bin/` as tampered.
+
 ## [0.12.0] - 2026-12-30
 
 The first release published by its own workflow, with installers for

@@ -297,7 +297,7 @@ PY
 harness_stop() {
     local c=$1
     if [ "$HARNESS" = opencode ]; then
-        autowp_exec_user "$c" "cd '$CAMPAIGN_DIR' && python3 bin/time-loop-watchdog.py stop" || return 1
+        autowp_exec_user "$c" "cd '$CAMPAIGN_DIR' && python3 -B bin/time-loop-watchdog.py stop" || return 1
     fi
     autowp_exec_user "$c" "tmux send-keys -t $HARNESS_SESSION C-c 2>/dev/null; sleep 1; \
         tmux send-keys -t $HARNESS_SESSION C-c 2>/dev/null; sleep 2; \
@@ -524,7 +524,7 @@ wait_loop_stopped() {
             return 1
         fi
         if [ "$HARNESS" = opencode ] &&
-           autowp_exec_user "$c" "cd '$CAMPAIGN_DIR' && python3 bin/time-loop-watchdog.py status"; then
+           autowp_exec_user "$c" "cd '$CAMPAIGN_DIR' && python3 -B bin/time-loop-watchdog.py status"; then
             info wait "watchdog alive; campaign is not idle"
             continue
         fi

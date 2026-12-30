@@ -331,7 +331,7 @@ on other lines. Each wake:
    deadline (never recompute them from this invocation's `N`, §0; the deadline is the last `deadline=`
    line). If `now > deadline`: on a heartbeat wake (`--wake`) → terminus (step 6) if `XXX.md` was not
    written for this deadline, remove the heartbeat, stop; on a person's re-run (no `--wake`, no
-   `--fresh`) → `python3 bin/time-loop-watchdog.py continue XXX-analysis-acsl/time-loop.state N --token
+   `--fresh`) → `python3 -B bin/time-loop-watchdog.py continue XXX-analysis-acsl/time-loop.state N --token
    after-<D>`, log it, re-arm the heartbeat, and go on below on the existing campaign. Else
    reconcile the existing `/rmf` artifacts (report lint, overlay verdicts, gaps) exactly as the `/rmf`
    Phase-0 does, and load the current residue ledger from `XXX-analysis-rmf-gaps.md` /
