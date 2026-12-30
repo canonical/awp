@@ -591,7 +591,9 @@ The scope-honesty statement, then these sections, in this order:
 
 The residuals of §D are those of the caps (`decisions.md`: `R-INTENT`, present
 while row `H2` is not `DECIDED` or is stale, also when the `human:` row the
-barrier requires for the architecture is on record,
+barrier requires for the architecture is on record, and while the intent is
+approved by a simulated AO only (`human:agent-simulated`, or `H2` `DECIDED`
+by `agent-simulated`: the text says so),
 `R-CLEANROOM`, `R-SANDBOX`, `R-USERFILES`, `R-STAGE`, `R-CORPUS`, `R-SITE`, each present while its cap is active,
 with the cap's components) and five that cap nothing, with components `-`:
 

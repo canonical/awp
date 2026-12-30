@@ -26,8 +26,12 @@ and what a human supplies are the hold table of the `/cc` command
 (`config/commands/cc.md`).
 
 **No agent writes a `human:` row of the barrier file or sets a decision to
-`DECIDED`.** Only a person does. Every run and every handoff lists the
-`human:` rows on record.
+`DECIDED`.** Only a person does, or, for the intent only, a simulated AO the
+person instructed, through `bin/cc-approve.sh PREFIX intent-unreviewed
+--as-agent-simulated` run outside the campaign: its `human:agent-simulated`
+row lifts the hold `intent-unreviewed` and keeps cap `H2`
+(`references/barrier.md`, *The simulated AO*). Every run and every handoff
+lists the `human:` rows on record, a simulated AO's as such.
 
 **A person reviews the architectural intent before any model is built from
 it.** Whoever wrote `PREFIX-architecture.md`, the gate of step 1 fails until

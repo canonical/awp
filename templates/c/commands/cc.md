@@ -305,8 +305,24 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
    waits with `**Waiting:** intent-unreviewed <inputs>` while the run continues on the model of
    record; that wait is reported like the hold, with the same four items, but it is not a hold of
    the campaign. When the gate prints other `ROW` lines (a source that needs a `human:` approval),
-   report them for the human too. **No agent writes a `human:` row or sets a decision to
-   `DECIDED`**, and no agent approves on the strength of a review.
+   report them for the human too. **No agent of the campaign writes a `human:` row or sets a decision to
+   `DECIDED`**, and no agent approves on the strength of a review. The one exception is not the
+   campaign's: a simulated AO, an agent the person instructed to approve in their place, outside
+   the campaign's sessions, runs `bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated`,
+   which writes the gate's `ROW` line as `human:agent-simulated` and sets `H2` to `DECIDED` with
+   `By` `agent-simulated` (*The simulated AO* below).
+   - **The simulated AO.** A `human:agent-simulated` row for the current digest is an approval **by
+     a simulated AO**: the gate passes on it (with the line `INFO C-B5 architecture: approved by a
+     simulated AO …`), so the hold `intent-unreviewed` lifts and Author B is started as after a
+     person's row. Take it as such; never set it aside as "not a genuine human", and never write it,
+     run the script or set `H2` yourself. It lifts the hold and nothing else: cap `H2` (`R-INTENT`)
+     stays active while the only approval of the text is the simulated AO's or `H2` is `DECIDED` by
+     `agent-simulated` (`decisions.md`), and every report that names the approval (the handoff, the
+     list of `human:` rows of phase 5, the ETR and `SOFT-RESIDUAL.md`) says that it was
+     agent-simulated. A person's later `bin/cc-approve.sh PREFIX intent-unreviewed` replaces it (a
+     `human:<name>` row for the same digest, and `H2` re-stamped with the person's name), and lifts
+     the cap. It approves the intent only: an `H9.<n>` row, `H6`, the sign-off and every other
+     decision stay a person's.
 6. **What the person needs to know of the intent.** At the end of phase 1, print the `WARN C-B9`
    and `WARN C-B10` lines of `bin/cc-lint.sh --barrier PREFIX` (a component whose lifecycle is not
    stated, a stateless component, a stateful component with no safety property, in depth format 2
@@ -319,7 +335,7 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
 ## Phase 2 — Code-Blind Formalization (code forbidden, math only)
 
 Author B (`bin/cc-actor.sh start model-author PREFIX`) is started only after the gate of phase 1,
-step 5 exited 0 (so only on an architecture a person approved), with the two step-1 files and, on a
+step 5 exited 0 (so only on an architecture a person approved, or a simulated AO: step 5), with the two step-1 files and, on a
 `continue`, the model of record or its own work in progress. Its result leaves the stage only as
 `PREFIX-formal.next/` and only after the breach gate. The gates of step 2 run there, with the model
 auditor (`config/skills/cleanroom-sl/references/model-authoring.md`): `lake build` green with no
@@ -512,7 +528,8 @@ document addressed to that tree's own loop.
 ## Phase 5 — the list for the human
 
 Write or update `SOFT-RESIDUAL.md`, run `bin/cc-lint.sh PREFIX-cc7`, and report: the roll-up, the
-lint result, the open decisions, **every `human:` row on record**, row `H6` when it is `DECIDED`, and
+lint result, the open decisions, **every `human:` row on record** (a `human:agent-simulated` row as an
+approval by a simulated AO, not by a person), row `H6` when it is `DECIDED`, and
 the sign-off state. `bin/cc-lint.sh --delta PREFIX` lists trust that entered and regressions since
 `HEAD`; an `UNNAMED` line is reported first.
 
@@ -541,7 +558,7 @@ it. A hold is reported as a hold, never as progress and never as an error.
 | `BARRIER-HOLD` | the failed rule ids, for example `C-B6` | the barrier gate fails and no row below applies | the row the gate prints, or documentation | all |
 | `BARRIER-HOLD` | `outline-rejected` | the last three screeners rejected the outline; a run that finds `rejected:3` on the unchanged outline holds at once | a `human:` approval of the outline, or `--fresh` | all |
 | `BARRIER-HOLD` | `intent-rejected` | three intent authors in a row wrote a text that fails C-B1 or C-B2, and the source list is unchanged | documentation that states the intent, or an architecture with its `human:` row | all |
-| `BARRIER-HOLD` | `intent-unreviewed` | the barrier gate fails and every `FAIL` line it prints is the missing `human:` approval of the architecture: `FAIL C-B5 architecture: … is not approved by a human:<name> row for this digest`, or `FAIL C-B3 architecture: no current row` for a text a person edited. It is raised for every origin of the text, also on a campaign whose model was built before the review was required, and again whenever the text changes | a reading of `PREFIX-architecture.md`, helped by the intent review the message names (encouraged, not required), then the `ROW` line the gate prints, appended with the person's name and the date; and row `H2` of `DECISIONS.md` set to `DECIDED` | all |
+| `BARRIER-HOLD` | `intent-unreviewed` | the barrier gate fails and every `FAIL` line it prints is the missing `human:` approval of the architecture: `FAIL C-B5 architecture: … is not approved by a human:<name> row for this digest`, or `FAIL C-B3 architecture: no current row` for a text a person edited. It is raised for every origin of the text, also on a campaign whose model was built before the review was required, and again whenever the text changes | a reading of `PREFIX-architecture.md`, helped by the intent review the message names (encouraged, not required), then the `ROW` line the gate prints, appended with the person's name and the date; and row `H2` of `DECISIONS.md` set to `DECIDED` (`bin/cc-approve.sh PREFIX intent-unreviewed`). Or a simulated AO's approval, `bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated` run outside the campaign (phase 1, step 5): it lifts the hold and keeps cap `H2` | all |
 | `BARRIER-HOLD` | `barrier-breach:<actor>` | two breaches in a row for one product | an inspection of the logs, then the acknowledgement row. Lines `tool Bash:<word>` alone are stray commands that the harness ran instead of refusing (`barrier.md`, *Launching a code-blind actor*): read the words | all |
 | `BARRIER-HOLD` | `no-fresh-context` | the harness is `agy` or `none`, or two sessions in a row for one product ended `DEAD`, whatever the `dead:` line of their launch records says | a supported harness; for dead sessions, the cause removed, then the acknowledgement row: for `dead: api_error no_credential` a login of the harness for the workshop user (`CLAUDE_CODE_OAUTH_TOKEN`, or the login file), for `dead: api_error usage_limit_reached` the limit reset | all |
 | `BARRIER-HOLD` | `no-skill-pin` | no commit of the project holds the skills | a commit of the generated files | all |

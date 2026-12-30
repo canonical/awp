@@ -29,7 +29,28 @@ file it approves. Nothing is written into the approved file, so an approval
 does not change its digest and does not invalidate a model built from it.
 The gate is `bin/cc-lint.sh --barrier PREFIX`; step 2 does not start unless
 it exits 0. **No agent writes a `human:` row or sets a decision to
-`DECIDED`.**
+`DECIDED`**, except the simulated AO below, for the intent only.
+
+**The simulated AO.** A person may instruct an agent to approve the intent
+in their place (a bench, a test of an automated sign-off). That agent is not
+one of the campaign's: it runs `bin/cc-approve.sh PREFIX intent-unreviewed
+--as-agent-simulated` from outside the campaign's sessions, and the script
+asks nothing, runs the digest and staleness checks of the person's path,
+writes the gate's `ROW` line as `human:agent-simulated` and sets `H2` to
+`DECIDED` with `By` `agent-simulated`. The row passes C-B5 (the gate prints
+`INFO C-B5 architecture: approved by a simulated AO …`), so the hold
+`intent-unreviewed` lifts and Author B may start; the coordinator takes it
+as an approval by a simulated AO and says so wherever it reports it. It
+claims nothing more: cap `H2` (`R-INTENT`) stays active while the only
+approval of the current text is `human:agent-simulated` or `H2` is
+`DECIDED` by `agent-simulated` (C-C17 warns), so no component that cap
+governs reaches PASS on it. A person's `bin/cc-approve.sh PREFIX
+intent-unreviewed` replaces it: it appends the person's row for the same
+digest and re-stamps `H2`, and the cap lifts. The simulated AO never
+replaces a person's approval, approves no outline (`outline-rejected` has
+no cap that could carry the mark) and decides no `H9.<n>` row. The name is
+a label, not provenance: any agent with a shell can write the same bytes
+(`design/intent-approval-gate.md` §2), which is why the cap stays.
 
 The intent is the one input for which there is no default: a text an agent
 wrote from the documentation may be faithful to it and still not be what
@@ -1237,8 +1258,9 @@ actor*, *The model of the intent review*): the review is worth reading
 because a second reader wrote it, on a model chosen for that reading.
 
 - **It is advice.** The review appends no row, makes no gate pass and
-  changes no file of record. Only a `human:` row does, and no agent writes
-  one.
+  changes no file of record. Only a `human:` row does, and no agent of the
+  campaign writes one (a simulated AO's row is written from outside it,
+  *The simulated AO*).
 - **It is encouraged, not required.** A person may approve a text without
   a review. A review that is missing, `DEAD` or `NOT-HELD`, a harness that
   cannot start one, an account that refuses the model, a project whose
@@ -2067,8 +2089,9 @@ person wrote or edited it, C-B6 on a source), the gate prints the row to
 append as a `ROW` line, with `human:<NAME>` and `<DATE>` left for the
 person. The row of an architecture repeats the origin and the `sources`
 cell of its text row; that of a text without a row has the origin `human`.
-No agent writes that row. The person writes it with
-`bin/cc-approve.sh PREFIX <gate>` (`intent-unreviewed`, `outline-rejected`),
+No agent of the campaign writes that row. The person writes it with
+`bin/cc-approve.sh PREFIX <gate>` (`intent-unreviewed`, `outline-rejected`;
+a simulated AO, for the intent only, with `--as-agent-simulated`),
 a human-run scribe (`design/2026-12-16-fix.md` §9): it prints the file, its
 digest, the sources and the review, asks `Approve …?`, the name for the
 `human:<name>` row and the decision, echoes the exact row, and appends it —
@@ -2079,6 +2102,8 @@ prints none for a text that fails another rule, which is not ready to be
 read. The C-B5
 message names the file and its whole digest, and says so when a `human:`
 row approves another text of the architecture (a stale approval). When the
-gate passes, every `human:` row on record is printed as `INFO`.
+gate passes, every `human:` row on record is printed as `INFO`, and an
+architecture whose only current approval is `human:agent-simulated` gets
+the line `INFO C-B5 architecture: approved by a simulated AO …`.
 The holds the gate raises, and what a human supplies for each,
 are the hold table of the `/cc` command (`config/commands/cc.md`).

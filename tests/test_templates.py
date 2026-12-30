@@ -2268,6 +2268,40 @@ class TestCcLint(CcScripts):
         # The row is there and the decision is not recorded: cap H2 stays.
         self.assertRegex(self.mode(root, "C-C").stdout, r"(?m)^WARN C-C17 .*H2")
 
+    def test_T17_simulated_ao_lifts_the_hold_not_the_cap(self):
+        """design/intent-approval-gate.md §6: a human:agent-simulated row for
+        the current digest passes C-B5 and the gate says it was a simulated
+        AO's; cap H2 (R-INTENT) stays active, also with H2 DECIDED by
+        agent-simulated, and C-C17 says why. A person's row lifts it."""
+        P, C = self.PREFIX, self.CC7
+        A = f"{P}-architecture.md"
+        root = self.copy("sim-ao")
+        a_sha = self.sha(root / A)
+        src = self.sha(next((root / C / "repro").glob("intent-sources-*.txt")))
+        self.drop_human_row(root)
+        self.barrier_row(root, "architecture", a_sha, "documentation", src, "-", "human:agent-simulated",
+                         "2026-12-30")
+        r = self.mode(root, "C-B")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^INFO C-B5 architecture: approved by a simulated AO "
+                                   r"\(human:agent-simulated, line \d+\) for this digest, not by a person "
+                                   r"\(H2 PENDING by -\): cap H2 \(R-INTENT\) stays active")
+        caps = lambda: re.search(r"(?m)^caps: (.*)$", self.lint(root, "--state", P).stdout).group(1).split()
+        self.assertIn("H2", caps())
+        self.sub(root, f"{C}/DECISIONS.md", "| H2 | the architectural intent is accepted | - | PENDING | - | - |",
+                 "| H2 | the architectural intent is accepted | - | DECIDED | agent-simulated | 2026-12-30 |")
+        self.assertIn("H2", caps(), "an H2 the simulated AO set keeps the cap")
+        self.assertRegex(self.mode(root, "C-C").stdout,
+                         r"(?m)^WARN C-C17 the intent is approved by a simulated AO \(human:agent-simulated; "
+                         r"H2 DECIDED by agent-simulated\), not by a person \(cap H2 stays active: R-INTENT\)$")
+        # A person's row and decision: the cap lifts, the INFO is gone.
+        self.barrier_row(root, "architecture", a_sha, "documentation", src, "-", "human:Ann", "2026-12-31")
+        self.sub(root, f"{C}/DECISIONS.md", "| DECIDED | agent-simulated | 2026-12-30 |",
+                 "| DECIDED | Ann | 2026-12-31 |")
+        self.assertNotIn("H2", caps())
+        self.assertNotIn("simulated AO", self.mode(root, "C-B").stdout)
+        self.assertNotIn("simulated AO", self.mode(root, "C-C").stdout)
+
     def test_T17_architecture_needs_a_human_row(self):
         """The forced review: whatever wrote the architecture, the gate fails
         until a human:<name> row approves the digest the file has now, and it
@@ -10358,6 +10392,156 @@ esac
         self.assertNotIn("cc-approve", (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text())
         # Human only: the launcher never runs the tool and no role stages it.
         self.assertNotIn("cc-approve", (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text())
+
+    def test_T22_cc_approve_as_agent_simulated(self):
+        """design/intent-approval-gate.md §6: the simulated AO's approval of
+        the intent. Non-interactive, the same digest and staleness checks as
+        the person's, the gate's row with human:agent-simulated and H2
+        DECIDED by agent-simulated; the hold lifts, cap H2 (R-INTENT) stays,
+        the gate says it was simulated, a person's later run replaces it and
+        the simulated AO never replaces a person. Intent only."""
+        P = "toy-analysis"
+        proj, _ = self.full_project("approve-sim", "claude")
+        env = {"CC_EAL7_REFS": str(CC_REFS), "CC_DENOMINATOR": str(proj / "denominator.tsv")}
+        barrier = proj / f"{P}-barrier.tsv"
+        decisions = proj / f"{P}-cc7/DECISIONS.md"
+        arch = proj / f"{P}-architecture.md"
+        gate = lambda: self.run_script(proj / "bin/cc-lint.sh", "--barrier", P, cwd=proj, env=env)
+        caps = lambda: re.search(r"(?m)^caps: (.*)$", self.run_script(
+            proj / "bin/cc-lint.sh", "--state", P, cwd=proj, env=env).stdout).group(1).split()
+
+        def sim(*extra, g="intent-unreviewed"):
+            return self.run_script(proj / "bin/cc-approve.sh", P, g, *extra, cwd=proj, env=env, stdin="")
+
+        def person(*answers):
+            return self.run_script(proj / "bin/cc-approve.sh", P, "intent-unreviewed", cwd=proj, env=env,
+                                   stdin="".join(f"{a}\n" for a in answers))
+
+        def rows(who):
+            return [l for l in barrier.read_text().splitlines()
+                    if l.startswith("architecture\t") and l.split("\t")[5] == who]
+
+        def drop_arch_human():
+            lines = barrier.read_text().splitlines(keepends=True)
+            barrier.write_text("".join(l for l in lines
+                                       if not (l.startswith("architecture\t") and "\thuman:" in l)))
+
+        # The mode is advertised by the usage, which the bench probes.
+        r = self.run_script(proj / "bin/cc-approve.sh", cwd=proj, env=env)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--as-agent-simulated", r.stderr)
+        # Intent only, and no other flag.
+        before = barrier.read_bytes()
+        r = sim("--as-agent-simulated", g="outline-rejected")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("approves intent-unreviewed only", r.stderr)
+        self.assertEqual(sim("--yes").returncode, 2)
+        self.assertEqual(barrier.read_bytes(), before)
+        # The hold: no human: row for the architecture.
+        drop_arch_human()
+        self.assertEqual(gate().returncode, 1)
+        a_sha = self.sha(arch)
+        src = self.sha(next((proj / f"{P}-cc7/repro").glob("intent-sources-*.txt")))
+        # The intent: the simulated AO's name is not typed, the flag writes it.
+        before = barrier.read_bytes()
+        r = person("y", "agent-simulated", "H2", "y")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("use --as-agent-simulated", r.stderr)
+        self.assertEqual(barrier.read_bytes(), before)
+        # The simulated AO: no question read, the gate's row, H2 DECIDED.
+        r = sim("--as-agent-simulated")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("the approval of a simulated AO, not of a person", r.stdout)
+        self.assertNotIn("? [y/N]", r.stdout)
+        row = rows("human:agent-simulated")
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row[0].split("\t")[:5], ["architecture", a_sha, "documentation", src, "-"])
+        self.assertRegex(row[0], r"\t\d{4}-\d{2}-\d{2}$")
+        self.assertRegex(decisions.read_text(),
+                         r"(?m)^\| H2 \|.*\| DECIDED \| agent-simulated \| \d{4}-\d{2}-\d{2} \|$")
+        # The hold lifts, the gate says by whom, and cap H2 stays.
+        g = gate()
+        self.assertEqual(g.returncode, 0, g.stdout)
+        self.assertRegex(g.stdout, r"(?m)^INFO C-B5 architecture: approved by a simulated AO "
+                                   r"\(human:agent-simulated, line \d+\) for this digest, not by a person "
+                                   r"\(H2 DECIDED by agent-simulated\): cap H2 \(R-INTENT\) stays active")
+        self.assertRegex(g.stdout, r"(?m)^INFO C-B7 human row on record: architecture human:agent-simulated ")
+        self.assertIn("H2", caps())
+        # Run again: nothing to approve, and no second row.
+        r = sim("--as-agent-simulated")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("nothing to approve", r.stderr)
+        self.assertEqual(len(rows("human:agent-simulated")), 1)
+        # A revised text: the simulated approval is stale like any other; the
+        # simulated AO re-approves it with the same notice as a person's.
+        arch.write_text(arch.read_text() + "\nA frame is never delivered twice.\n")
+        new = self.sha(arch)
+        self.assertEqual(gate().returncode, 1)
+        r = sim("--as-agent-simulated")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"cc-approve: H2 is DECIDED but stale (no human: row for {new[:12]}; "
+                      f"last approved {a_sha[:12]} by agent-simulated ", r.stdout)
+        self.assertEqual([l.split("\t")[1] for l in rows("human:agent-simulated")], [a_sha, new])
+        self.assertEqual(gate().returncode, 0)
+        # A person's later run replaces it: the gate passes already, but the
+        # approval is only the simulated AO's. The person's row repeats its
+        # cells and H2 is re-stamped; the simulated row is kept.
+        r = person("y", "Fabrice", "H2", "y")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"cc-approve: architecture {new[:12]} is approved by human:agent-simulated only "
+                      "(a simulated AO; H2 By agent-simulated ", r.stdout)
+        p = rows("human:Fabrice")
+        self.assertEqual(len(p), 1)
+        self.assertEqual(p[0].split("\t")[:5], rows("human:agent-simulated")[-1].split("\t")[:5])
+        self.assertEqual(p[0].split("\t")[1], new)
+        self.assertEqual(len(rows("human:agent-simulated")), 2)
+        self.assertRegex(decisions.read_text(),
+                         r"(?m)^\| H2 \|.*\| DECIDED \| Fabrice \| \d{4}-\d{2}-\d{2} \|$")
+        g = gate()
+        self.assertEqual(g.returncode, 0, g.stdout)
+        self.assertNotIn("approved by a simulated AO", g.stdout)
+        self.assertNotIn("H2", caps(), "a person's decision lifts cap H2")
+        # The person's approval is never replaced: neither by the simulated
+        # AO, nor again by a person.
+        before, dec_before = barrier.read_bytes(), decisions.read_bytes()
+        r = sim("--as-agent-simulated")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("nothing to approve", r.stderr)
+        r = person("y", "Ann", "H2", "y")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("nothing to approve", r.stderr)
+        self.assertEqual(barrier.read_bytes(), before)
+        self.assertEqual(decisions.read_bytes(), dec_before)
+        # A person's decision for an older text is stale (decisions.md): the
+        # simulated AO approves the new text, and cap H2 is active again.
+        arch.write_text(arch.read_text() + "\nA frame is never lost.\n")
+        r = sim("--as-agent-simulated")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(rows("human:agent-simulated")[-1].split("\t")[1], self.sha(arch))
+        self.assertRegex(decisions.read_text(),
+                         r"(?m)^\| H2 \|.*\| DECIDED \| agent-simulated \| \d{4}-\d{2}-\d{2} \|$")
+        self.assertIn("H2", caps())
+        # The outline has no flag: the AO's interactive answers with the name
+        # agent-simulated still write its row (the bench's outline path).
+        lines = barrier.read_text().splitlines(keepends=True)
+        barrier.write_text("".join(l for l in lines if not l.startswith("outline\t")))
+        with open(barrier, "a") as f:
+            f.write("outline\t-\t-\t-\tscreener-5\trejected:1\t2026-12-10\n"
+                    "outline\t-\t-\t-\tscreener-6\trejected:2\t2026-12-11\n"
+                    "outline\t-\t-\t-\tscreener-7\trejected:3\t2026-12-12\n")
+        o_sha = self.sha(proj / f"{P}-fun.json")
+        dec_before = decisions.read_bytes()
+        r = self.run_script(proj / "bin/cc-approve.sh", P, "outline-rejected", cwd=proj, env=env,
+                            stdin="y\nagent-simulated\ny\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("use --as-agent-simulated", r.stderr)
+        self.assertEqual([l.split("\t")[:6] for l in barrier.read_text().splitlines()
+                          if l.startswith("outline\t") and l.split("\t")[1] == o_sha],
+                         [["outline", o_sha, "code", "-", "-", "human:agent-simulated"]])
+        self.assertEqual(decisions.read_bytes(), dec_before, "the outline sets no decision")
+        # Never run by the launcher, staged into no role.
+        self.assertNotIn("cc-approve", (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text())
+        self.assertNotIn("agent-simulated", (TEMPLATES / "common/tools/bin/cc-actor.sh").read_text())
 
     def test_T22_model_digest_checks(self):
         """A.3 step 2: a model directory is staged only under its author's log."""

@@ -336,6 +336,13 @@ approval is reserved to the human).
   echoes the exact row, and — on `y` — appends it to
   `XXX-analysis-barrier.tsv` and sets `H2` to `DECIDED`. No one hand-edits
   the row: the gate prints the `ROW` line it would write as a cross-check.
+  A simulated AO the person instructed answers instead with
+  `bin/cc-approve.sh XXX-analysis intent-unreviewed --as-agent-simulated`,
+  from outside the loop: the next cycle finds the gate passing with
+  `INFO C-B5 architecture: approved by a simulated AO …`, takes it as an
+  approval by a simulated AO (never as "not a genuine human"), lifts the
+  hold and goes on, and its handoff says the approval was agent-simulated
+  and that cap `H2` stays until a person runs the script without the flag.
 - **A candidate of a model change waits the same way, without a hold.**
   `XXX-analysis-architecture.next.md` is not promoted and no Author B is
   started on it before a `human:` row approves its digest; its review is

@@ -12,6 +12,18 @@ under that version.
 
 ### Added
 
+- The simulated AO (`design/intent-approval-gate.md` §6, decided by the
+  user on 2026-12-30): `bin/cc-approve.sh PREFIX intent-unreviewed
+  --as-agent-simulated`, run from outside the campaign by an agent the
+  person instructed, asks nothing, runs the digest and staleness checks of
+  the person's path, writes the gate's `ROW` line as `human:agent-simulated`
+  and sets `H2` `DECIDED` by `agent-simulated`. The gate passes and prints
+  `INFO C-B5 architecture: approved by a simulated AO …`; the `/cc`
+  coordinator takes it as such and reports it as agent-simulated; cap `H2`
+  (`R-INTENT`) stays active (C-C17 warns) until a person's run of the script
+  replaces it. Intent only: no outline, `H9.<n>`, `H6` or sign-off. For the
+  intent, the interactive path no longer accepts `agent-simulated` as a name
+  (the flag writes it); the outline's interactive path still does.
 - Installers, published with every release (`design/easy-install.md`):
   `install.sh` for Linux, macOS and a WSL distro, and `install.ps1` for
   Windows 11, rendered from `install/*.in` with the release's tag, commit
