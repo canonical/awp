@@ -26,7 +26,8 @@ command -v lxc >/dev/null || { echo "vm-test: needs LXD (lxc)" >&2; exit 2; }
 
 mkdir -p "$OUT"
 assets=$(mktemp -d "$OUT/install-assets.XXXXXX")
-"$REPO/install/render.sh" assets "$assets"
+# The Multipass digest is a test value: the Linux route does not read it.
+"$REPO/install/render.sh" assets "$assets" --multipass-pkg-sha256 "$(printf '0%.0s' $(seq 64))"
 VMS=()
 cleanup() {
     rm -rf "$assets"

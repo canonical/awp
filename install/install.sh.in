@@ -29,6 +29,21 @@ awp_release() {
     AWP_TARBALL_SHA256='@AWP_TARBALL_SHA256@'
     AWP_RELEASE_URL='https://github.com/canonical/awp/releases/download/@AWP_TAG@'
     AWP_TARBALL="awp-$AWP_VERSION.tar.gz"
+    # The Multipass package of the macOS route, when Homebrew is not there.
+    # Its sha256 is computed by release.yml when it renders this file (trust
+    # on first use: it pins the bytes the release was tested with); the
+    # package's Developer ID signature and notarization say they are
+    # Canonical's. MULTIPASS_TEAM_ID, once confirmed (design/easy-install.md
+    # Q3), is required in the signature too.
+    # renovate: datasource=github-releases depName=canonical/multipass extractVersion=^v(?<version>.+)$
+    MULTIPASS_VERSION=1.17.2
+    MULTIPASS_PKG_SHA256='@MULTIPASS_PKG_SHA256@'
+    MULTIPASS_TEAM_ID=''
+    MULTIPASS_PKG="multipass-$MULTIPASS_VERSION+mac-Darwin.pkg"
+    MULTIPASS_URL="https://github.com/canonical/multipass/releases/download/v$MULTIPASS_VERSION/$MULTIPASS_PKG"
+    # The oldest macOS this installer accepts (to confirm against the
+    # release notes of the pinned Multipass, Q3).
+    MACOS_MIN=13
 }
 
 awp_defaults() {
@@ -50,6 +65,16 @@ awp_defaults() {
     ALLOW_ROOT=0
     UNINSTALL=0
     WSL_MODE=0
+    VM_NAME=autowp
+    VM_CPUS=6
+    VM_MEMORY=24G
+    VM_DISK=150G
+    WAIT_TIMEOUT=40
+    AWP_POLL_INTERVAL=${AWP_POLL_INTERVAL:-10}
+    VM_IP=
+    VM_KEYS=0
+    # The options of bin/create-multipass-instance.sh's own scp, and never a question.
+    SSH_OPTS=(-o BatchMode=yes -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=10)
     LOG=
     TMPD=
     CHANGES_MARK=0
@@ -200,6 +225,11 @@ parse_args() {
             --project) need_value "$1" $#; PROJECT=$2; shift 2 ;;
             --git-name) need_value "$1" $#; GIT_NAME=$2; shift 2 ;;
             --git-email) need_value "$1" $#; GIT_EMAIL=$2; shift 2 ;;
+            --name) need_value "$1" $#; VM_NAME=$2; shift 2 ;;
+            --cpus) need_value "$1" $#; VM_CPUS=$2; shift 2 ;;
+            --memory) need_value "$1" $#; VM_MEMORY=$2; shift 2 ;;
+            --disk) need_value "$1" $#; VM_DISK=$2; shift 2 ;;
+            --wait-timeout) need_value "$1" $#; WAIT_TIMEOUT=$2; shift 2 ;;
             --keep-windows-access) KEEP_WINDOWS_ACCESS=1; shift ;;
             --refresh-lxd) REFRESH_LXD=1; shift ;;
             --allow-untested-os) ALLOW_UNTESTED=1; shift ;;
@@ -215,6 +245,8 @@ parse_args() {
     [ -n "$DIR" ] || DIR=$HOME/awp
     case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
     DIR=${DIR%/}
+    case $WAIT_TIMEOUT in ''|*[!0-9]*) printf 'awp-install: --wait-timeout takes minutes\n' >&2; exit 2 ;; esac
+    case $VM_NAME in ''|-*|*[!A-Za-z0-9-]*) printf 'awp-install: --name: letters, digits and dashes\n' >&2; exit 2 ;; esac
     if [ "$HAVE_AUTOWP_ARGS" = 1 ] && [ -z "$PROJECT" ]; then
         printf "awp-install: the options after '--' are for --project, which is missing\n" >&2
         exit 2
@@ -731,6 +763,317 @@ uninstall() {
     fi
 }
 
+# --- macOS (§3.2) -----------------------------------------------------------------
+
+# size_gb 150G: the size in GB (G, GB, GiB; M rounds up; a bare number is bytes).
+size_gb() {
+    local v=$1 n
+    n=$(printf '%s' "$v" | sed -n 's/^\([0-9][0-9]*\)[[:space:]]*\([GgMmKk]\{0,1\}\)[IiBb]*$/\1 \2/p')
+    [ -n "$n" ] || { echo 0; return 0; }
+    case ${n#* } in
+        G|g) echo "${n% *}" ;;
+        M|m) echo $(( (${n% *} + 1023) / 1024 )) ;;
+        *) echo 1 ;;
+    esac
+}
+
+check_macos() {
+    local version major arch
+    check_not_root
+    version=$(sw_vers -productVersion 2>/dev/null </dev/null || echo 0)
+    major=${version%%.*}
+    case $major in ''|*[!0-9]*) major=0 ;; esac
+    [ "$major" -ge "$MACOS_MIN" ] || fail 3 "macOS $version: the pinned Multipass $MULTIPASS_VERSION needs macOS $MACOS_MIN or later"
+    arch=$(uname -m)
+    case $arch in
+        arm64) ;;
+        x86_64) say "warning: an Intel Mac runs an amd64 VM with the amd64 SDKs; no run on an Intel Mac is recorded (docs/usage.md, Platforms)" ;;
+        *) fail 3 "unsupported architecture $arch" ;;
+    esac
+    check_tools curl tar
+}
+
+# git on the Mac only when the Command Line Tools are there: otherwise
+# /usr/bin/git opens their install dialog.
+mac_has_git() { xcode-select -p >/dev/null 2>&1 </dev/null && command -v git >/dev/null 2>&1; }
+
+multipass_answers() { multipass version >/dev/null 2>&1 </dev/null; }
+
+wait_for_multipassd() {
+    local i
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        multipass list >/dev/null 2>&1 </dev/null && return 0
+        [ "$i" = 12 ] || sleep "$(( AWP_POLL_INTERVAL / 2 ))"
+    done
+    fail 1 "Multipass is installed, but its daemon does not answer 'multipass list' after a minute"
+}
+
+install_multipass() {
+    local pkg sig
+    if multipass_answers; then
+        skip "Multipass ($(multipass version 2>/dev/null </dev/null | head -n 1))"
+        return 0
+    fi
+    if command -v brew >/dev/null 2>&1; then
+        say "installing Multipass with Homebrew (it asks for your password for the package)"
+        run brew install --cask multipass || fail 1 "brew install --cask multipass failed"
+        [ "$DRY_RUN" = 1 ] && return 0
+        change "multipass installed (brew)"
+    else
+        if [ "$DRY_RUN" = 1 ]; then
+            printf 'would download %s, check its sha256 %s, its signature (pkgutil) and notarization (spctl), then: sudo installer -pkg %s -target /\n' \
+                "$MULTIPASS_URL" "$MULTIPASS_PKG_SHA256" "$MULTIPASS_PKG"
+            return 0
+        fi
+        ask "install Multipass $MULTIPASS_VERSION from its signed package, with sudo installer?" --yes \
+            || fail 1 "Multipass is needed: install it (https://canonical.com/multipass/install), then run this again"
+        pkg=$TMPD/$MULTIPASS_PKG
+        say "downloading $MULTIPASS_URL"
+        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 --connect-timeout 30 \
+            --max-time 1800 -o "$pkg" "$MULTIPASS_URL" </dev/null || fail 4 "the download of $MULTIPASS_URL failed"
+        verify "$pkg" "$MULTIPASS_PKG_SHA256"
+        sig=$(pkgutil --check-signature "$pkg" 2>&1 </dev/null) || { rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed: $sig"; }
+        case $sig in
+            *"Developer ID Installer: Canonical"*) ;;
+            *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not signed with Canonical's Developer ID: $sig" ;;
+        esac
+        if [ -n "$MULTIPASS_TEAM_ID" ]; then
+            case $sig in *"($MULTIPASS_TEAM_ID)"*) ;; *) rm -f "$pkg"; fail 4 "$MULTIPASS_PKG: not the team $MULTIPASS_TEAM_ID" ;; esac
+        fi
+        spctl --assess --type install "$pkg" </dev/null >/dev/null 2>&1 \
+            || { rm -f "$pkg"; fail 4 "$MULTIPASS_PKG is not notarized (spctl --assess --type install)"; }
+        say "ok    $MULTIPASS_PKG: signed by Canonical's Developer ID, notarized"
+        run sudo installer -pkg "$pkg" -target / || fail 1 "sudo installer -pkg $MULTIPASS_PKG failed"
+        change "multipass installed (pkg)"
+    fi
+    wait_for_multipassd
+    note_done "Multipass installed"
+}
+
+# The VM's IPv4, by column name (as bin/create-multipass-instance.sh reads it).
+vm_ip() {
+    { multipass list --format csv 2>/dev/null </dev/null || true; } | awk -F, -v name="$VM_NAME" '
+        NR == 1 { for (i = 1; i <= NF; i++) { gsub(/\r/, "", $i); if ($i == "IPv4" || $i == "Ipv4") col = i }; next }
+        $1 == name && col { print $col; exit }'
+}
+
+vm_address() {
+    VM_IP=$(vm_ip)
+    VM_KEYS=0
+    if ls "$HOME"/.ssh/*.pub >/dev/null 2>&1; then VM_KEYS=1; fi
+}
+
+# vm_ssh_ok: ssh is the first way into the VM when the Mac has a key there
+# (macOS Local Network privacy can refuse the multipass daemon).
+vm_ssh_ok() { [ -n "$VM_IP" ] && [ "$VM_KEYS" = 1 ]; }
+
+# vm_run CMD...: run CMD in the VM as ubuntu, standard input from /dev/null.
+# 255 from ssh is "could not connect": then multipass exec.
+vm_run() {
+    local rc=255
+    if vm_ssh_ok; then
+        ssh "${SSH_OPTS[@]}" "ubuntu@$VM_IP" "$(printf '%q ' "$@")" </dev/null && return 0
+        rc=$?
+        [ "$rc" = 255 ] || return "$rc"
+    fi
+    multipass exec "$VM_NAME" -- "$@" </dev/null
+}
+
+# vm_bash TEXT ARGS...: bash in the VM, reading TEXT (functions, a few kB:
+# far below the 2 MiB at which multipass exec cuts standard input).
+vm_bash() {
+    local text=$1 rc=255
+    shift
+    if vm_ssh_ok; then
+        printf '%s\n' "$text" | ssh "${SSH_OPTS[@]}" "ubuntu@$VM_IP" "bash -s --$(printf ' %q' "$@")" && return 0
+        rc=$?
+        [ "$rc" = 255 ] || return "$rc"
+    fi
+    printf '%s\n' "$text" | multipass exec "$VM_NAME" -- bash -s -- "$@"
+}
+
+# vm_copy FILE REMOTE: scp first, multipass transfer as the fallback.
+vm_copy() {
+    if vm_ssh_ok && scp -q "${SSH_OPTS[@]}" "$1" "ubuntu@$VM_IP:$2" </dev/null; then return 0; fi
+    multipass transfer "$1" "$VM_NAME:$2" </dev/null
+}
+
+local_network_note() {
+    cat <<'EOF'
+note: on macOS, Local Network privacy can refuse the multipass daemon
+("ssh connection failed: No route to host"): run the command from the Mac's
+own console, or allow it in System Settings > Privacy & Security > Local
+Network, for the terminal and for the multipass daemon.
+EOF
+}
+
+# The wait for cloud-init's install in the VM (§3.2 step 5); a re-run resumes it.
+wait_for_vm_setup() {
+    local polls i
+    vm_address
+    if ! vm_run true; then
+        local_network_note
+        note_next "wait in the VM: multipass shell $VM_NAME, then: until [ -e /var/lib/autowp-setup-done ]; do sleep 5; done"
+        fail 1 "cannot reach the VM $VM_NAME, neither with ssh nor with multipass exec"
+    fi
+    if vm_run test -e /var/lib/autowp-setup-done; then
+        skip "the VM's setup (/var/lib/autowp-setup-done)"
+        return 0
+    fi
+    polls=$(( WAIT_TIMEOUT * 6 ))
+    say "waiting for the VM's setup (LXD 6, Workshop; up to $WAIT_TIMEOUT minutes; log in the VM: /var/log/autowp-setup.log)"
+    i=0
+    while [ "$i" -lt "$polls" ]; do
+        sleep "$AWP_POLL_INTERVAL"
+        if vm_run test -e /var/lib/autowp-setup-done; then
+            note_done "the VM's setup finished"
+            return 0
+        fi
+        i=$(( i + 1 ))
+    done
+    say "the last lines of /var/log/autowp-setup.log in the VM:"
+    vm_run tail -n 20 /var/log/autowp-setup.log || true
+    note_next "run this installer again to resume the wait; or set the VM up by hand (bin/create-multipass-instance.sh prints the commands with --no-setup); or delete and recreate it: multipass delete $VM_NAME && multipass purge"
+    fail 1 "the VM's setup did not finish in $WAIT_TIMEOUT minutes"
+}
+
+# The VM's copy of awp, brought to this release from the archive checked on
+# the Mac (§3.2 step 6): nothing is downloaded in the VM.
+update_vm_copy() {
+    local archive=$1 remote vmdir text rc=0
+    vmdir=/home/ubuntu/$(basename "$DIR")
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would copy %s into the VM and place it in %s (awp_place)\n' "$AWP_TARBALL" "$vmdir"
+        return 0
+    fi
+    remote=/home/ubuntu/.awp-install-$AWP_VERSION.tar.gz
+    vm_copy "$archive" "$remote" || fail 1 "cannot copy the archive into the VM"
+    text="$(declare -f awp_vercmp awp_place)"
+    vm_bash "$text
+awp_place \"\$@\"" "$remote" "$vmdir" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$AWP_TARBALL_SHA256" "$YES" 0 || rc=$?
+    if [ "$rc" = 2 ]; then
+        if ask "replace the awp in the VM ($vmdir) with $AWP_VERSION?" --yes; then
+            rc=0
+            vm_bash "$text
+awp_place \"\$@\"" "$remote" "$vmdir" "$AWP_VERSION" "$AWP_TAG" "$AWP_COMMIT" "$AWP_TARBALL_SHA256" 1 0 || rc=$?
+        else
+            rc=1
+        fi
+    fi
+    vm_run rm -f "$remote" || true
+    case $rc in
+        0) note_done "awp $AWP_VERSION in the VM, $vmdir" ;;
+        5) fail 5 "the VM's $vmdir needs a decision (see above)" ;;
+        *) fail 1 "the VM's copy of awp was not updated" ;;
+    esac
+}
+
+# The project, in the VM (the Linux route's step 8).
+awp_vm_project() {
+    local dir=$1 project=$2 p rc=0
+    shift 2
+    case $project in /*) p=$project ;; *) p=$dir/$project ;; esac
+    (cd "$dir" && ./auto-wp.py "$@" "$project") || return 1
+    sg lxd -c "cd $(printf '%q' "$p") && bin/preflight.sh" || rc=$?
+    case $rc in 0|3) ;; *) return 2 ;; esac
+    sg lxd -c "cd $(printf '%q' "$p") && workshop launch" || return 3
+}
+
+vm_project_step() {
+    local vmdir rc=0
+    [ -n "$PROJECT" ] || return 0
+    vmdir=/home/ubuntu/$(basename "$DIR")
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would run in the VM: cd %s && ./auto-wp.py%s %s, then bin/preflight.sh and workshop launch\n' \
+            "$vmdir" "$(printf ' %q' "${AUTOWP_ARGS[@]}")" "$PROJECT"
+        return 0
+    fi
+    vm_bash "$(declare -f awp_vm_project)
+awp_vm_project \"\$@\"" "$vmdir" "$PROJECT" "${AUTOWP_ARGS[@]}" || rc=$?
+    case $rc in
+        0) change "project $PROJECT generated in the VM"
+           note_done "project $PROJECT generated and launched in the VM"
+           note_next "in the VM: cd ~/$(basename "$DIR")/$PROJECT && workshop shell" ;;
+        1) fail 1 "auto-wp.py could not generate $PROJECT in the VM" ;;
+        2) fail 1 "bin/preflight.sh of $PROJECT failed in the VM: fix what it reports, then run 'workshop launch' there" ;;
+        *) fail 1 "workshop launch of $PROJECT failed in the VM" ;;
+    esac
+}
+
+vm_git_identity() {
+    local key value
+    for key in name email; do
+        value=$GIT_NAME
+        [ "$key" = email ] && value=$GIT_EMAIL
+        [ -n "$value" ] || continue
+        if vm_run git config --global --get "user.$key" >/dev/null 2>&1; then continue; fi
+        if [ "$DRY_RUN" = 1 ]; then printf 'would run in the VM: git config --global user.%s ...\n' "$key"; continue; fi
+        vm_run git config --global "user.$key" "$value" || fail 1 "cannot set the git identity in the VM"
+        change "git config --global user.$key (in the VM)"
+    done
+}
+
+macos_route() {
+    local archive need free_args=() created=0
+    check_macos
+    note_done "checks: macOS $(sw_vers -productVersion 2>/dev/null </dev/null), $(uname -m), curl, tar"
+    case $(basename "$DIR") in
+        awp) ;;
+        *) say "note: the VM's copy will be /home/ubuntu/$(basename "$DIR") (the basename of --dir)" ;;
+    esac
+    if [ "$DRY_RUN" = 1 ]; then
+        say "would download $AWP_RELEASE_URL/$AWP_TARBALL and check its sha256 $AWP_TARBALL_SHA256"
+        archive=$TMPD/$AWP_TARBALL
+    else
+        archive=$(get_archive) || exit $?
+    fi
+    place_here "$archive"
+    install_multipass
+    if [ "$DRY_RUN" = 1 ] && ! multipass_answers; then
+        printf 'would run: %s/bin/create-multipass-instance.sh --name %s --cpus %s --memory %s --disk %s, then wait for its setup\n' \
+            "$DIR" "$VM_NAME" "$VM_CPUS" "$VM_MEMORY" "$VM_DISK"
+        return 0
+    fi
+    if multipass info "$VM_NAME" >/dev/null 2>&1 </dev/null; then
+        skip "the Multipass instance $VM_NAME (not recreated)"
+    else
+        need=$(( $(size_gb "$VM_DISK") + 10 ))
+        check_free_kb "$HOME" $(( need * 1048576 )) "disk for the VM (--disk $VM_DISK)"
+        mac_has_git || free_args+=(--no-git-info)
+        if [ "$DRY_RUN" = 1 ]; then
+            printf 'would run: %s/bin/create-multipass-instance.sh --name %s --cpus %s --memory %s --disk %s%s\n' \
+                "$DIR" "$VM_NAME" "$VM_CPUS" "$VM_MEMORY" "$VM_DISK" "${free_args[*]+ ${free_args[*]}}"
+            return 0
+        fi
+        run "$DIR/bin/create-multipass-instance.sh" --name "$VM_NAME" --cpus "$VM_CPUS" --memory "$VM_MEMORY" \
+            --disk "$VM_DISK" ${free_args[@]+"${free_args[@]}"} || fail 1 "bin/create-multipass-instance.sh failed (see above)"
+        change "multipass instance $VM_NAME created"
+        created=1
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        printf 'would wait for the VM setup, then bring its copy of awp to %s\n' "$AWP_VERSION"
+        vm_project_step
+        return 0
+    fi
+    wait_for_vm_setup
+    [ "$created" = 1 ] || update_vm_copy "$archive"
+    if [ -n "$GIT_NAME$GIT_EMAIL" ]; then vm_git_identity; fi
+    vm_project_step
+    vm_address
+    if vm_ssh_ok; then
+        note_next "enter the VM: ssh ubuntu@$VM_IP   (or: multipass shell $VM_NAME)"
+    else
+        note_next "enter the VM: multipass shell $VM_NAME${VM_IP:+   (or ssh ubuntu@$VM_IP, once your public key is in the VM)}"
+    fi
+    note_next "'multipass shell' can fail with 'No route to host' (macOS Local Network privacy): run it from the Mac's own console"
+    if [ -z "$PROJECT" ]; then
+        note_next "in the VM: cd ~/$(basename "$DIR") && ./auto-wp.py --c --driver rmf --harness opencode <DIR>, then cd <DIR> && workshop launch && workshop shell"
+    fi
+    note_next "in the workshop: fetch the code under study, log in to the harness, then /time-loop <repo> <hours>"
+    note_next "keep the Mac awake for the whole campaign: caffeinate -s"
+    note_next "to delete the VM and every file in it: multipass delete $VM_NAME && multipass purge"
+}
+
 # --- main -----------------------------------------------------------------------
 
 main() {
@@ -760,7 +1103,7 @@ main() {
             else
                 linux_route
             fi ;;
-        Darwin) fail 3 "macOS is not supported by this installer yet" ;;
+        Darwin) macos_route ;;
         *) fail 3 "unsupported OS $(uname -s): Linux, macOS and (through install.ps1) Windows 11" ;;
     esac
     summary 0

@@ -45,9 +45,12 @@ jobs:
         if: inputs.artifact == ''
         with:
           persist-credentials: false
+      # A pull request does not download the Multipass package: its digest is
+      # a test value here, which only the pkg route of the macOS stubs reads.
+      # The release computes the real one (release.yml).
       - name: Render the assets of this commit
         if: inputs.artifact == ''
-        run: install/render.sh assets assets
+        run: install/render.sh assets assets --multipass-pkg-sha256 "$(printf '0%.0s' $(seq 64))"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.artifact == ''
         with:
@@ -150,3 +153,49 @@ jobs:
           bash assets/install.sh --version | grep -q '^awp '
           rc=0; bash assets/install.sh --no-such-option || rc=$?; [ "$rc" = 2 ]
           rc=0; bash assets/install.sh --project p -- --c || rc=$?; [ "$rc" = 2 ]
+
+  # Under the system's /bin/bash 3.2. Hosted macOS runners are not expected
+  # to run Multipass's VMs (to confirm), so no VM is created: the level-1
+  # tests of the macOS route (stubs), a dry run on the real Mac, and the
+  # signature of the pinned Multipass package.
+  macos:
+    needs: [assets]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.assets.outputs.artifact }}
+          path: assets
+      - name: Check the assets
+        working-directory: assets
+        run: shasum -a 256 -c SHA256SUMS
+      - name: bash 3.2
+        run: /bin/bash --version | head -1 && /bin/bash -n assets/install.sh
+      - name: Dry run, through a pipe, under /bin/bash
+        run: /bin/bash -s -- --dry-run < assets/install.sh
+        env:
+          AWP_INSTALL_ASSET_DIR: ${{ github.workspace }}/assets
+      - name: --version under /bin/bash
+        run: /bin/bash assets/install.sh --version
+      - name: The level-1 tests of the installers (I8, R4 and the others), with /bin/bash first on PATH
+        run: PATH="/bin:$PATH" python3 -m unittest -v tests.test_installers
+      - name: The pinned Multipass package is Canonical's, signed and notarized
+        env:
+          RELEASE: ${{ inputs.artifact != '' }}
+        run: |
+          v=$(install/render.sh multipass-version install/install.sh.in)
+          pkg="multipass-$v+mac-Darwin.pkg"
+          curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o "$pkg" "https://github.com/canonical/multipass/releases/download/v$v/$pkg"
+          pkgutil --check-signature "$pkg" | tee sig.txt
+          grep -q "Developer ID Installer: Canonical" sig.txt
+          spctl --assess --type install -vv "$pkg"
+          if [ "$RELEASE" = true ]; then
+              grep -q "MULTIPASS_PKG_SHA256='$(shasum -a 256 "$pkg" | cut -d' ' -f1)'" assets/install.sh
+          fi

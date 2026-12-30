@@ -201,7 +201,7 @@ case $cmd in
         sums "$1" ;;
     multipass-version)
         [ $# -eq 1 ] || usage_error "multipass-version needs a TEMPLATE"
-        v=$(sed -n 's/^MULTIPASS_VERSION=\([0-9][0-9.]*\)$/\1/p' "$1" | head -n 1)
+        v=$(sed -n 's/^[[:space:]]*MULTIPASS_VERSION=\([0-9][0-9.]*\)$/\1/p' "$1" | head -n 1)
         [ -n "$v" ] || die "no MULTIPASS_VERSION= line in $1"
         printf '%s\n' "$v" ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;

@@ -6,10 +6,11 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Pinned installers: a `# renovate:` comment above `NAME=<version>` or `NAME=${NAME:-<version>}` (templates/common/harness/*.sh, tests/rust/provision.sh)",
+      "description": "Pinned installers: a `# renovate:` comment above `NAME=<version>` or `NAME=${NAME:-<version>}` (templates/common/harness/*.sh, tests/rust/provision.sh, the Multipass package of install/install.sh.in)",
       "managerFilePatterns": [
         "/^templates/common/harness/[^/]+\\.sh$/",
-        "/^tests/rust/provision\\.sh$/"
+        "/^tests/rust/provision\\.sh$/",
+        "/^install/install\\.sh\\.in$/"
       ],
       "matchStrings": [
         "#\\s*renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n\\s*[A-Z_]+=(?:\\$\\{[A-Z_]+:-)?(?<currentValue>[^\\s}]+)"

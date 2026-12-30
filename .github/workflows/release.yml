@@ -66,8 +66,21 @@ jobs:
         run: make test PYTHON=python
       # The archive, the installers rendered with the tag, its commit and the
       # archive's sha256, then SHA256SUMS (design/easy-install.md §4.2 steps 3-6).
+      # The Multipass package of the macOS route, pinned by the version line
+      # of the template: its sha256 is written into install.sh (trust on
+      # first use; the macOS smoke job checks its signature). Multipass
+      # publishes no checksums with its releases (seen 2026-12-30).
+      - name: The sha256 of the pinned Multipass package
+        id: multipass
+        run: |
+          v=$(install/render.sh multipass-version install/install.sh.in)
+          curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o multipass.pkg \
+              "https://github.com/canonical/multipass/releases/download/v$v/multipass-$v+mac-Darwin.pkg"
+          echo "sha256=$(sha256sum multipass.pkg | cut -d' ' -f1)" | tee -a "$GITHUB_OUTPUT"
       - name: Build and render the release assets
-        run: install/render.sh assets dist --tag "$TAG" --ref "refs/tags/$TAG"
+        env:
+          MULTIPASS_PKG_SHA256: ${{ steps.multipass.outputs.sha256 }}
+        run: install/render.sh assets dist --tag "$TAG" --ref "refs/tags/$TAG" --multipass-pkg-sha256 "$MULTIPASS_PKG_SHA256"
       # Rendering can break what the template passed.
       - name: shellcheck the rendered install.sh
         run: shellcheck -S warning dist/install.sh && bash -n dist/install.sh

@@ -16,6 +16,7 @@ No test needs a terminal: they run in a new session, without /dev/tty.
 """
 import io
 import os
+from concurrent.futures import ThreadPoolExecutor
 import re
 import shutil
 import subprocess
@@ -140,6 +141,9 @@ class TestRelease(unittest.TestCase):
             git(repo, "tag", "v0.12.0-rc1")
             out = Path(d) / "dist"
             r = run([RENDER, "assets", out, "--tag", "v0.12.0-rc1"], cwd=repo)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("@MULTIPASS_PKG_SHA256@", r.stderr)
+            r = run([RENDER, "assets", out, "--tag", "v0.12.0-rc1", "--multipass-pkg-sha256", "d" * 64], cwd=repo)
             self.assertEqual(r.returncode, 0, r.stderr)
             names = sorted(p.name for p in out.iterdir())
             expected = ["SHA256SUMS", "awp-0.12.0-rc1.tar.gz", "install.sh"]
@@ -155,7 +159,7 @@ class TestRelease(unittest.TestCase):
             self.assertIn(sha256(out / "awp-0.12.0-rc1.tar.gz"), (out / "install.sh").read_text())
             # Without a tag: v<VERSION> of the commit.
             out2 = Path(d) / "dist2"
-            r = run([RENDER, "assets", out2], cwd=repo)
+            r = run([RENDER, "assets", out2, "--multipass-pkg-sha256", "d" * 64], cwd=repo)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue((out2 / "awp-0.12.0.tar.gz").exists())
 
@@ -238,7 +242,7 @@ esac
 exit 0
 """,
     "df": r"""printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
-printf '/dev/sda1 200000000 1000 %s 1%% /\n' "$(cat "$STATE/df" 2>/dev/null || echo 104857600)"
+printf '/dev/sda1 200000000 1000 %s 1%% /\n' "$(cat "$STATE/df" 2>/dev/null || echo 524288000)"
 """,
     "curl": r"""out= url=
 while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift ;; https://*|http://*) url=$1 ;; esac; shift; done
@@ -258,6 +262,85 @@ exec sh -c "$3"
 }
 
 SNAP_COMMANDS = ("workshop",)
+MULTIPASS_PKG = "multipass-1.17.2+mac-Darwin.pkg"
+
+# The VM of the macOS route is the directory $VMROOT: its /home/ubuntu and
+# /var/{lib,log}/autowp-* paths are mapped there, and HOME is its home.
+VM_MAP = r"""vmap() {
+    case $1 in
+        /home/ubuntu*) printf '%s' "$VMROOT$1" ;;
+        /var/lib/autowp*|/var/log/autowp*) printf '%s' "$VMROOT$1" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+vsed() { sed -e "s#/home/ubuntu#$VMROOT/home/ubuntu#g" -e "s#/var/lib/autowp#$VMROOT/var/lib/autowp#g" -e "s#/var/log/autowp#$VMROOT/var/log/autowp#g"; }
+"""
+
+MAC_STUBS = {
+    "sw_vers": "cat \"$STATE/sw-vers\" 2>/dev/null || echo 15.2\n",
+    "xcode-select": '[ -f "$STATE/clt" ] && echo /Library/Developer/CommandLineTools\n',
+    "brew": r"""printf 'brew %s\n' "$*" >> "$CALLS"
+cat >> "$STATE/stdin"
+cp "$SNAPSTUBS/multipass" "$SNAPBIN/multipass"
+""",
+    "pkgutil": r"""printf 'pkgutil %s\n' "$*" >> "$CALLS"
+if [ -f "$STATE/pkg-unsigned" ]; then echo "Status: no signature"; exit 1; fi
+printf 'Package "x.pkg":\n   Status: signed by a developer certificate issued by Apple for distribution\n'
+printf '   Notarization: trusted by the Apple notary service\n   Certificate Chain:\n'
+printf '    1. Developer ID Installer: Canonical Group Limited (TEAMID1234)\n'
+""",
+    "spctl": r"""printf 'spctl %s\n' "$*" >> "$CALLS"
+[ ! -f "$STATE/spctl-reject" ]
+""",
+    "installer": r"""printf 'installer %s\n' "$*" >> "$CALLS"
+cp "$SNAPSTUBS/multipass" "$SNAPBIN/multipass"
+""",
+    "multipass": "#!/bin/bash\n" + VM_MAP + r"""printf 'multipass %s\n' "$*" >> "$CALLS"
+cmd=$1; shift
+case $cmd in
+  version) echo "multipass   1.17.2+mac" ;;
+  list) if [ "$1" = --format ]; then
+            printf 'Name,State,IPv4,IPv6,Release,AlternateIPs\n'
+            [ -f "$STATE/vm-exists" ] && printf 'autowp,Running,192.168.64.5,,Ubuntu 24.04 LTS,\n'
+        fi
+        exit 0 ;;
+  info) [ -f "$STATE/vm-exists" ] ;;
+  transfer) [ -f "$STATE/mp-exec-fails" ] && exit 2
+            cp "$1" "$(vmap "${2#*:}")" ;;
+  exec) [ -f "$STATE/mp-exec-fails" ] && { echo "exec failed: ssh connection failed: No route to host" >&2; exit 2; }
+        shift 2
+        m=(); for a in "$@"; do m+=("$(vmap "$a")"); done
+        if [ "${m[0]}" = bash ] && [ "${m[1]}" = -s ]; then
+            vsed | tee -a "$STATE/vm-stdin" | HOME="$VMROOT/home/ubuntu" "${m[@]}"
+        else
+            cat >> "$STATE/stdin"
+            cd "$VMROOT/home/ubuntu" && HOME="$VMROOT/home/ubuntu" "${m[@]}"
+        fi ;;
+esac
+""",
+    "ssh": "#!/bin/bash\n" + VM_MAP + r"""printf 'ssh %s\n' "${@: -1}" >> "$CALLS"
+while [ $# -gt 1 ]; do case $1 in -o) shift 2 ;; ubuntu@*) shift; break ;; *) shift ;; esac; done
+[ -f "$STATE/ssh-fails" ] && { echo "ssh: connect to host 192.168.64.5 port 22: No route to host" >&2; exit 255; }
+c=$(printf '%s' "$1" | vsed)
+case $c in
+  "bash -s"*) tee -a "$STATE/vm-stdin" | (cd "$VMROOT/home/ubuntu" && HOME="$VMROOT/home/ubuntu" bash -c "$c") ;;
+  *) cat >> "$STATE/stdin"; cd "$VMROOT/home/ubuntu" && HOME="$VMROOT/home/ubuntu" bash -c "$c" ;;
+esac
+""",
+    "scp": "#!/bin/bash\n" + VM_MAP + r"""printf 'scp %s\n' "${@: -1}" >> "$CALLS"
+[ -f "$STATE/ssh-fails" ] && exit 1
+src=${@: -2:1}; dst=${@: -1}
+cp "$src" "$(vmap "${dst#*:}")"
+""",
+}
+
+CREATE_VM_STUB = r"""#!/bin/sh
+printf 'create-multipass-instance.sh %s\n' "$*" >> "$CALLS"
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cp -R "$repo" "$VMROOT/home/ubuntu/"
+touch "$STATE/vm-exists"
+[ -f "$STATE/vm-setup-fails" ] || touch "$VMROOT/var/lib/autowp-setup-done"
+"""
 
 AUTOWP_STUB = r"""#!/bin/sh
 printf 'auto-wp.py %s (in %s)\n' "$*" "$PWD" >> "$CALLS"
@@ -289,9 +372,9 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def render_install_sh(out, tarball_sha, commit=COMMIT, tag=TAG, version=VERSION):
+def render_install_sh(out, tarball_sha, commit=COMMIT, tag=TAG, version=VERSION, pkg_sha="c" * 64):
     r = run([RENDER, "render", INSTALL_SH, out, f"AWP_VERSION={version}", f"AWP_TAG={tag}",
-             f"AWP_COMMIT={commit}", f"AWP_TARBALL_SHA256={tarball_sha}"])
+             f"AWP_COMMIT={commit}", f"AWP_TARBALL_SHA256={tarball_sha}", f"MULTIPASS_PKG_SHA256={pkg_sha}"])
     if r.returncode:
         raise AssertionError(r.stderr)
     return out
@@ -300,7 +383,7 @@ def render_install_sh(out, tarball_sha, commit=COMMIT, tag=TAG, version=VERSION)
 class Bench:
     """A scratch machine for install.sh: HOME, stubs, a state, the assets."""
 
-    def __init__(self, d, wsl=False, identity=False, extra_files=None):
+    def __init__(self, d, wsl=False, mac=False, identity=False, extra_files=None):
         self.d = Path(d)
         self.home, self.state, self.stubs, self.tools = (self.d / n for n in ("home", "state", "stubs", "tools"))
         self.assets, self.tmp = self.d / "assets", self.d / "tmp"
@@ -332,15 +415,52 @@ class Bench:
             "README.md": ("new readme\n", 0o644),
             "docs/usage.md": ("usage\n", 0o644),
         }
+        self.vmroot = self.d / "vm"
+        self.vmhome = self.vmroot / "home/ubuntu"
+        pkg_sha = "c" * 64
+        if mac:
+            self.mac_bench()
+            files["bin/create-multipass-instance.sh"] = (CREATE_VM_STUB, 0o755)
+            pkg = self.assets / MULTIPASS_PKG
+            pkg.write_bytes(b"a signed package\n")
+            pkg_sha = sha256(pkg)
         files.update(extra_files or {})
         self.tarball = self.assets / f"awp-{VERSION}.tar.gz"
         tarball(self.tarball, files)
-        self.script = render_install_sh(self.d / "install.sh", sha256(self.tarball))
+        self.script = render_install_sh(self.d / "install.sh", sha256(self.tarball), pkg_sha=pkg_sha)
         self.dir = self.home / "awp"
+
+    def mac_bench(self):
+        """A Mac: Darwin, arm64, the Command Line Tools, Homebrew, no
+        Multipass yet; the VM is a directory, vm/, in which multipass exec,
+        ssh and scp run what they are given."""
+        self.set("uname-s", "Darwin\n")
+        self.set("uname-m", "arm64\n")
+        self.set("clt")
+        self.vmhome.mkdir(parents=True)
+        (self.vmroot / "var/lib").mkdir(parents=True)
+        (self.vmroot / "var/log").mkdir(parents=True)
+        for name, body in MAC_STUBS.items():
+            self.stub(name, body)
+        (self.stubs / "multipass").rename(self.snapstubs / "multipass")
+        # The workshop of the VM.
+        shutil.copy(self.snapstubs / "workshop", self.snapbin / "workshop")
+
+    def multipass_installed(self):
+        shutil.copy(self.snapstubs / "multipass", self.snapbin / "multipass")
+
+    def vm_exists(self, setup_done=True):
+        self.set("vm-exists")
+        if setup_done:
+            (self.vmroot / "var/lib/autowp-setup-done").write_text("")
+
+    def ssh_key(self):
+        (self.home / ".ssh").mkdir(exist_ok=True)
+        (self.home / ".ssh/id_ed25519.pub").write_text("ssh-ed25519 AAAA test\n")
 
     def stub(self, name, body):
         path = self.stubs / name
-        path.write_text("#!/bin/sh\n" + body)
+        path.write_text(body if body.startswith("#!") else "#!/bin/sh\n" + body)
         path.chmod(0o755)
 
     def env(self, **extra):
@@ -350,7 +470,7 @@ class Bench:
                "ASSETS": str(self.assets), "OS_RELEASE": str(self.d / "os-release"),
                "PROC_VERSION": str(self.d / "proc-version"), "SYSTEMD_DIR": str(self.d / "systemd"),
                "WSL_CONF": str(self.d / "wsl.conf"), "MEMINFO": str(self.d / "meminfo"),
-               "GIT_CONFIG_NOSYSTEM": "1", "AWP_POLL_INTERVAL": "0"}
+               "GIT_CONFIG_NOSYSTEM": "1", "AWP_POLL_INTERVAL": "0", "VMROOT": str(self.vmroot)}
         env.update(extra)
         return env
 
@@ -430,11 +550,13 @@ class TestInstallScript(unittest.TestCase):
                 p.chmod(0o755)
             bash = shutil.which("bash", path=hermetic.host_env("PATH", os.defpath))
             before = sorted(p.relative_to(b.home) for p in b.home.rglob("*"))
-            for n in range(len(lines)):
-                cut = "".join(lines[:n])
-                r = subprocess.run([bash, "-s", "--", "--yes"], input=cut, capture_output=True, text=True,
-                                   env={"PATH": str(rec), "HOME": str(b.home), "TMPDIR": str(b.tmp)},
-                                   cwd=b.home, timeout=30, start_new_session=True)
+            def cut_run(n):
+                return n, subprocess.run([bash, "-s", "--", "--yes"], input="".join(lines[:n]), capture_output=True,
+                                         text=True, env={"PATH": str(rec), "HOME": str(b.home), "TMPDIR": str(b.tmp)},
+                                         cwd=b.home, timeout=60, start_new_session=True)
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(cut_run, range(len(lines))))
+            for n, r in results:
                 with self.subTest(cut_after_line=n):
                     self.assertEqual(b.log(), [])
                     self.assertNotIn("command not found", r.stderr)
@@ -822,6 +944,158 @@ class TestInstallWSL(unittest.TestCase):
             r = b.run("--dir", "/mnt/c/awp")
             self.assertEqual(r.returncode, 3)
             self.assertIn("Windows drive", r.out)
+
+
+class TestInstallMac(unittest.TestCase):
+    """I8: the macOS route, with a directory for the VM."""
+
+    def test_I8_brew_and_new_vm(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = Bench(d, mac=True, identity=True)
+            b.ssh_key()
+            r = b.run("--project", "p", "--", "--c", "--harness", "none")
+            self.assertEqual(r.returncode, 0, r.out)
+            log = b.log()
+            self.assertIn("brew install --cask multipass", log)
+            self.assertIn("create-multipass-instance.sh --name autowp --cpus 6 --memory 24G --disk 150G", log)
+            self.assertLess(log.index("brew install --cask multipass"),
+                            log.index("create-multipass-instance.sh --name autowp --cpus 6 --memory 24G --disk 150G"))
+            self.assertTrue((b.vmhome / "awp/auto-wp.py").exists())
+            self.assertIn(f"auto-wp.py --c --harness none p (in {b.vmhome / 'awp'})", log)
+            self.assertIn(f"workshop launch (in {b.vmhome / 'awp/p'})", log)
+            # The VM was reached with ssh; multipass exec was not needed.
+            self.assertTrue(any(x.startswith("ssh ") for x in log))
+            self.assertEqual([x for x in log if x.startswith("multipass exec")], [])
+            self.assertEqual(b.changes(), ["multipass installed (brew)", "multipass instance autowp created",
+                                           "project p generated in the VM"])
+            for needle in ("ssh ubuntu@192.168.64.5", "caffeinate -s", "multipass delete autowp && multipass purge"):
+                self.assertIn(needle, r.out)
+            # Nothing in the VM read the installer, and no child of the Mac read it.
+            self.assertNotIn("awp_release()", (b.state / "vm-stdin").read_text())
+            # Again: nothing installed, the VM not recreated, its copy already current.
+            b.calls.write_text("")
+            r = b.run(pipe=True)
+            self.assertEqual(r.returncode, 0, r.out)
+            log = b.log()
+            self.assertEqual([x for x in log if x.startswith(("brew", "create-multipass", "installer"))], [])
+            self.assertIn(f"skip  {b.vmhome / 'awp'} holds awp {VERSION}", r.out)
+            self.assertEqual((b.state / "stdin").read_text() if (b.state / "stdin").exists() else "", "")
+
+    def test_I8_pkg_route(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = Bench(d, mac=True, identity=True)
+            (b.stubs / "brew").unlink()
+            r = b.run()
+            self.assertEqual(r.returncode, 2, r.out)
+            self.assertIn("--yes", r.out)
+            r = b.run("--yes")
+            self.assertEqual(r.returncode, 0, r.out)
+            log = b.log()
+            self.assertIn("curl https://github.com/canonical/multipass/releases/download/v1.17.2/" + MULTIPASS_PKG, log)
+            for prefix in ("pkgutil --check-signature", "spctl --assess --type install", "sudo installer -pkg"):
+                self.assertTrue(any(x.startswith(prefix) for x in log), prefix)
+            self.assertIn("multipass installed (pkg)", b.changes())
+            # No SSH key on this Mac: the VM is reached with multipass exec only.
+            self.assertEqual([x for x in log if x.startswith(("ssh ", "scp "))], [])
+            self.assertTrue(any(x.startswith("multipass exec autowp -- test -e /var/lib/autowp-setup-done") for x in log))
+        for state, code in (("pkg-unsigned", 4), ("spctl-reject", 4)):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as d:
+                b = Bench(d, mac=True)
+                (b.stubs / "brew").unlink()
+                b.set(state)
+                r = b.run("--yes")
+                self.assertEqual(r.returncode, code, r.out)
+                self.assertEqual([x for x in b.log() if x.startswith("sudo installer")], [])
+
+    def test_I8_existing_vm_is_updated(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = Bench(d, mac=True)
+            b.ssh_key()
+            b.multipass_installed()
+            b.vm_exists()
+            old = b.vmhome / "awp"
+            (old / ".awp-install").mkdir(parents=True)
+            (old / "README.md").write_text("old\n")
+            (old / ".awp-install/files").write_text("README.md\n")
+            (old / ".awp-install/version").write_text(f"version=0.11.0\ntag=v0.11.0\ncommit={'1' * 40}\nsha256={'2' * 64}\n")
+            (old / "my-project").mkdir()
+            (old / "my-project/x").write_text("mine\n")
+            r = b.run()
+            self.assertEqual(r.returncode, 2, r.out)
+            self.assertEqual((old / "README.md").read_text(), "old\n")
+            b.calls.write_text("")
+            r = b.run("--yes")
+            self.assertEqual(r.returncode, 0, r.out)
+            log = b.log()
+            self.assertEqual([x for x in log if x.startswith("create-multipass")], [])
+            self.assertTrue(any(x.startswith("scp ubuntu@192.168.64.5:/home/ubuntu/.awp-install-") for x in log), log)
+            self.assertEqual([x for x in log if x.startswith("curl")],
+                             [f"curl https://github.com/canonical/awp/releases/download/{TAG}/awp-{VERSION}.tar.gz"])
+            self.assertEqual((old / "README.md").read_text(), "new readme\n")
+            self.assertEqual((old / "my-project/x").read_text(), "mine\n")
+            self.assertIn(f"version={VERSION}", (old / ".awp-install/version").read_text())
+            self.assertEqual(list(b.vmhome.glob(".awp-install-*")), [])
+
+    def test_I8_wait_unreachable_and_git(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = Bench(d, mac=True)
+            b.multipass_installed()
+            b.set("vm-setup-fails")
+            (b.vmroot / "var/log/autowp-setup.log").write_text("E: Unable to fetch some archives\n")
+            r = b.run("--wait-timeout", "1")
+            self.assertEqual(r.returncode, 1, r.out)
+            self.assertIn("E: Unable to fetch some archives", r.out)
+            self.assertIn("did not finish in 1 minutes", r.out)
+            # A re-run resumes the wait, and does not recreate the VM.
+            (b.vmroot / "var/lib/autowp-setup-done").write_text("")
+            b.calls.write_text("")
+            r = b.run()
+            self.assertEqual(r.returncode, 0, r.out)
+            self.assertEqual([x for x in b.log() if x.startswith("create-multipass")], [])
+        with tempfile.TemporaryDirectory() as d:
+            b = Bench(d, mac=True)
+            b.ssh_key()
+            b.multipass_installed()
+            b.vm_exists()
+            b.set("ssh-fails")
+            b.set("mp-exec-fails")
+            r = b.run("--yes")
+            self.assertEqual(r.returncode, 1, r.out)
+            self.assertIn("Local Network", r.out)
+        with tempfile.TemporaryDirectory() as d:
+            # No Command Line Tools: git is not called on the Mac; the
+            # identity is set in the VM from the options.
+            b = Bench(d, mac=True)
+            b.multipass_installed()
+            (b.state / "clt").unlink()
+            # git on the Mac would open the dialog; in the VM it is git.
+            b.stub("git", 'case $HOME in "$VMROOT"*) exec "$TOOLS/git" "$@" ;; esac\n'
+                          'printf "mac-git %s\\n" "$*" >> "$CALLS"; exit 1\n')
+            r = b.run("--git-name", "A Person", "--git-email", "a@example.invalid", TOOLS=str(b.tools))
+            self.assertEqual(r.returncode, 0, r.out)
+            self.assertIn("create-multipass-instance.sh --name autowp --cpus 6 --memory 24G --disk 150G --no-git-info", b.log())
+            self.assertEqual([x for x in b.log() if x.startswith("mac-git")], [])
+            cfg = (b.vmhome / ".gitconfig").read_text()
+            self.assertIn("name = A Person", cfg)
+            self.assertIn("email = a@example.invalid", cfg)
+
+    def test_I8_dry_run_and_refusals(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = Bench(d, mac=True)
+            r = b.run("--dry-run")
+            self.assertEqual(r.returncode, 0, r.out)
+            self.assertEqual([x for x in b.log() if x.startswith(("brew", "curl", "create", "sudo", "multipass exec"))], [])
+            self.assertIn("would run: brew install --cask multipass", r.out)
+            self.assertFalse(b.dir.exists())
+            b.set("sw-vers", "12.7\n")
+            self.assertEqual(b.run("--yes").returncode, 3)
+            b.set("sw-vers", "15.2\n")
+            b.multipass_installed()
+            b.set("df", str(100 * 1048576) + "\n")
+            r = b.run("--yes")
+            self.assertEqual(r.returncode, 3, r.out)
+            self.assertIn("disk for the VM", r.out)
+            self.assertEqual(b.run("--yes", "--disk", "50G").returncode, 0)
 
 
 if __name__ == "__main__":
