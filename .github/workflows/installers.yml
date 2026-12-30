@@ -1,0 +1,152 @@
+# The installers on GitHub's runners (design/easy-install.md §9.3). On a pull
+# request that touches them, the assets are rendered from the checked-out
+# commit (install/render.sh assets, tag v<VERSION>); as the smoke jobs of
+# release.yml (workflow_call), they are the release's own assets, before
+# publication. The scripts read them through AWP_INSTALL_ASSET_DIR, which
+# changes only where the files are read from: the digests are checked all
+# the same. Every job runs the script through a pipe at least once, the form
+# a one-liner uses.
+#
+# No job creates a WSL2 distro or a Multipass VM, or runs `workshop launch`
+# (the SDKs are a download of about 2 GB, and whether Workshop runs on a
+# hosted runner is unverified): those are tests/install/vm-test.sh and the
+# manual acceptance of §9.5. Its actions are pinned by commit id, as in
+# release.yml, which calls it.
+name: Installers
+
+on:
+  pull_request:
+    paths:
+      - "install/**"
+      - "bin/setup-linux.sh"
+      - "bin/setup-wsl.sh"
+      - "bin/create-multipass-instance.sh"
+      - "tests/test_installers.py"
+      - "tests/install/**"
+      - ".github/workflows/installers.yml"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      artifact:
+        description: "The name of an artifact of the calling run that holds the release assets"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  assets:
+    runs-on: ubuntu-26.04
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.artifact == ''
+        with:
+          persist-credentials: false
+      - name: Render the assets of this commit
+        if: inputs.artifact == ''
+        run: install/render.sh assets assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.artifact == ''
+        with:
+          name: installer-assets
+          path: assets/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Name of the artifact
+        id: name
+        env:
+          ARTIFACT: ${{ inputs.artifact || 'installer-assets' }}
+        run: echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+
+  # A real install: snaps, LXD, Workshop. The runners have Docker, so the
+  # warning of §3.1 step 7 is seen.
+  linux-full:
+    needs: [assets]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.assets.outputs.artifact }}
+          path: assets
+      - name: Check the assets
+        working-directory: assets
+        run: sha256sum -c SHA256SUMS
+      - name: Dry run
+        run: bash assets/install.sh --dry-run --yes
+        env:
+          AWP_INSTALL_ASSET_DIR: ${{ github.workspace }}/assets
+      - name: Install, through a pipe
+        run: |
+          set -o pipefail
+          cat assets/install.sh | bash -s -- --yes --git-name "awp CI" --git-email "ci@awp.invalid" 2>&1 | tee first.log
+          grep -q "sudo iptables -P FORWARD ACCEPT" first.log
+        env:
+          AWP_INSTALL_ASSET_DIR: ${{ github.workspace }}/assets
+      - name: A second run installs nothing
+        run: |
+          set -o pipefail
+          bash assets/install.sh --yes 2>&1 | tee second.log
+          awk '/^changed:/ { getline; print; exit }' second.log | grep -qx '  nothing'
+          if grep -E '^\+ sudo (snap (install|refresh)|lxd init|usermod|env DEBIAN_FRONTEND=noninteractive apt-get install)' second.log; then exit 1; fi
+        env:
+          AWP_INSTALL_ASSET_DIR: ${{ github.workspace }}/assets
+      - name: Generate a project and run its preflight, offline
+        run: |
+          sudo iptables -P FORWARD ACCEPT
+          cd ~/awp
+          ./auto-wp.py --c --driver rmf --harness none ci-project
+          sg lxd -c "cd ci-project && bin/preflight.sh --offline"
+      - name: The logs on failure
+        if: failure()
+        run: cat ~/.local/state/awp-install/*.log || true
+
+  # snapd does not run in a plain container: these check the detection, the
+  # refusals and their exit codes.
+  linux-distros:
+    needs: [assets]
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: "ubuntu:24.04", expect: "systemd is not running"}
+          - {image: "ubuntu:26.04", expect: "systemd is not running"}
+          - {image: "debian:13", expect: "is untested"}
+          - {image: "fedora:latest", expect: "is untested"}
+          - {image: "archlinux:latest", expect: "is untested"}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.assets.outputs.artifact }}
+          path: assets
+      - name: The refusal, exit 3
+        shell: bash
+        env:
+          EXPECT: ${{ matrix.expect }}
+        run: |
+          rc=0
+          bash -s -- --dry-run --allow-root < assets/install.sh > out.log 2>&1 || rc=$?
+          cat out.log
+          [ "$rc" = 3 ] && grep -q "$EXPECT" out.log
+      - name: Untested allowed, then the next refusal
+        shell: bash
+        run: |
+          rc=0
+          bash assets/install.sh --dry-run --allow-root --allow-untested-os > out.log 2>&1 || rc=$?
+          cat out.log
+          [ "$rc" = 3 ] && grep -q "systemd is not running" out.log
+      - name: --version and usage errors
+        shell: bash
+        run: |
+          bash assets/install.sh --version | grep -q '^awp '
+          rc=0; bash assets/install.sh --no-such-option || rc=$?; [ "$rc" = 2 ]
+          rc=0; bash assets/install.sh --project p -- --c || rc=$?; [ "$rc" = 2 ]

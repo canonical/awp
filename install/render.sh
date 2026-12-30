@@ -10,10 +10,10 @@
 #       auto-wp.py at TAG), the tag's commit is an ancestor of REF (default
 #       origin/main), and design/release-notes/v<VERSION>.md exists at TAG.
 #       Prints version=, tag=, commit=, prerelease= lines (for $GITHUB_OUTPUT).
-#   install/render.sh archive TAG OUTDIR
-#       git archive of TAG, prefix awp-<version>/, through gzip -n, as
-#       OUTDIR/awp-<version>.tar.gz; prints its path. <version> is TAG
-#       without its v.
+#   install/render.sh archive TAG OUTDIR [REF]
+#       git archive of REF (default TAG), prefix awp-<version>/, through
+#       gzip -n, as OUTDIR/awp-<version>.tar.gz; prints its path. <version>
+#       is TAG without its v.
 #   install/render.sh render TEMPLATE OUT NAME=VALUE...
 #       Copy TEMPLATE to OUT with each @NAME@ replaced by VALUE. Only the
 #       placeholders of design/easy-install.md §4.2 are accepted, each value
@@ -27,6 +27,14 @@
 #       reads.
 #   install/render.sh multipass-version TEMPLATE
 #       Print the MULTIPASS_VERSION= value of TEMPLATE (the Renovate line).
+#   install/render.sh assets OUTDIR [--tag TAG] [--ref REF]
+#                     [--multipass-pkg-sha256 SHA]
+#       The release assets in OUTDIR: the archive of REF (default TAG) as
+#       TAG (default v<VERSION of auto-wp.py at REF, default HEAD>), then
+#       install.sh and install.ps1 rendered from the templates next to this
+#       script (each one that exists), then SHA256SUMS. release.yml runs it
+#       on the release's tag; installers.yml and the tests on the checked-out
+#       commit.
 #
 # Exit status: 0 done, 1 a check failed, 2 usage error.
 set -euo pipefail
@@ -70,12 +78,43 @@ check_tag() {
 }
 
 archive() {
-    local tag=$1 out=$2 version
+    local tag=$1 out=$2 ref=${3:-$1} version
     version=${tag#v}
     [ -d "$out" ] || die "$out is not a directory"
-    git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || die "no commit for $tag"
-    git archive --format=tar --prefix="awp-$version/" "$tag" | gzip -n -9 >"$out/awp-$version.tar.gz"
+    git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || die "no commit for $ref"
+    git archive --format=tar --prefix="awp-$version/" "$ref" | gzip -n -9 >"$out/awp-$version.tar.gz"
     printf '%s\n' "$out/awp-$version.tar.gz"
+}
+
+assets() {
+    local out=$1 tag='' ref='' mp='' here commit version tarball_sha mp_args=()
+    shift
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --tag) [ $# -ge 2 ] || usage_error "--tag needs a value"; tag=$2; shift 2 ;;
+            --ref) [ $# -ge 2 ] || usage_error "--ref needs a value"; ref=$2; shift 2 ;;
+            --multipass-pkg-sha256) [ $# -ge 2 ] || usage_error "--multipass-pkg-sha256 needs a value"; mp=$2; shift 2 ;;
+            *) usage_error "unknown argument: $1" ;;
+        esac
+    done
+    [ -n "$ref" ] || ref=${tag:-HEAD}
+    [ -n "$tag" ] || tag=v$(version_at "$ref")
+    commit=$(git rev-parse --verify "$ref^{commit}") || die "no commit for $ref"
+    version=${tag#v}
+    mkdir -p "$out"
+    archive "$tag" "$out" "$ref" >/dev/null
+    tarball_sha=$(sha256_of "$out/awp-$version.tar.gz")
+    here=$(cd "$(dirname "$0")" && pwd)
+    [ -z "$mp" ] || mp_args=("MULTIPASS_PKG_SHA256=$mp")
+    render "$here/install.sh.in" "$out/install.sh" "AWP_VERSION=$version" "AWP_TAG=$tag" \
+        "AWP_COMMIT=$commit" "AWP_TARBALL_SHA256=$tarball_sha" ${mp_args[@]+"${mp_args[@]}"}
+    chmod 755 "$out/install.sh"
+    if [ -f "$here/install.ps1.in" ]; then
+        render "$here/install.ps1.in" "$out/install.ps1" "AWP_VERSION=$version" "AWP_TAG=$tag" \
+            "AWP_COMMIT=$commit" "AWP_TARBALL_SHA256=$tarball_sha" \
+            "AWP_INSTALL_SH_SHA256=$(sha256_of "$out/install.sh")"
+    fi
+    sums "$out"
 }
 
 # check_value NAME VALUE: the form each placeholder's value must have.
@@ -146,8 +185,11 @@ case $cmd in
         done
         check_tag "$tag" "$main_ref" ;;
     archive)
-        [ $# -eq 2 ] || usage_error "archive needs TAG and OUTDIR"
-        archive "$1" "$2" ;;
+        [ $# -eq 2 ] || [ $# -eq 3 ] || usage_error "archive needs TAG and OUTDIR"
+        archive "$@" ;;
+    assets)
+        [ $# -ge 1 ] || usage_error "assets needs an OUTDIR"
+        assets "$@" ;;
     render)
         [ $# -ge 2 ] || usage_error "render needs TEMPLATE and OUT"
         render "$@" ;;

@@ -37,8 +37,8 @@ CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) $(CC_SCRIPTS)
 # The cbits gate and the Coq check of its proofs over Z (design/wp-cbits-mask-partition.md).
 SCRIPTS += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/coqwp-gate.sh sdks/frama-c-sdk/tests/cases/zcheck/zcheck-run.sh
-# The release side of the installers (design/easy-install.md §9.2).
-SCRIPTS += install/render.sh
+# The installers and their release side (design/easy-install.md §9.2).
+SCRIPTS += install/render.sh install/install.sh.in tests/install/vm-test.sh
 
 .PHONY: help test test-l2 test-c-l2 test-rust-l2 test-preflight test-provers check-scripts lint e2e sdk-check-tools \
         provision-c provision-rust identity-c smoke-c smoke-c-gzip smoke-c-gzip-ws smoke-c-mbedtls smoke-c-mbedtls-ws \
@@ -72,6 +72,10 @@ test-l2: ## Level 2: C and Rust install tests in fresh LXD containers (minutes)
 
 test-c-l2: | $(OUT) ## Level 2, C: tests/c/install-test.sh
 	tests/c/install-test.sh 2>&1 | tee $(OUT)/c-install-$(STAMP).log
+
+.PHONY: test-install-l2
+test-install-l2: | $(OUT) ## Level 2, by hand: install.sh in fresh LXD VMs, to a ready workshop (design/easy-install.md 9.4)
+	tests/install/vm-test.sh 2>&1 | tee $(OUT)/install-l2-$(STAMP).log
 
 .PHONY: test-c-mount-l2
 test-c-mount-l2: | $(OUT) ## Level 2, C: bin/launch_lxc.sh and its mounted project (by hand, minutes)

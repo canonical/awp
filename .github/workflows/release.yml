@@ -1,8 +1,10 @@
 # The release of awp (design/easy-install.md §4.2). A maintainer pushes a tag
 # v<VERSION> (or v<VERSION>-rc<N>, a pre-release); this workflow checks it,
 # runs the level-1 tests and the linters, builds the release assets
-# (awp-<version>.tar.gz and SHA256SUMS), attests their provenance and
-# publishes the GitHub release, first as a draft. Every release is made by
+# (awp-<version>.tar.gz, the installers install.sh and install.ps1 rendered
+# for this release, and SHA256SUMS), runs the installers' smoke jobs on them
+# (installers.yml), attests their provenance and publishes the GitHub
+# release, first as a draft. Every release is made by
 # this workflow, never by hand.
 #
 # It is the only workflow with write permissions, and only its last job has
@@ -62,13 +64,13 @@ jobs:
         run: make lint PYTHON=python REQUIRE_SHELLCHECK=1
       - name: make test
         run: make test PYTHON=python
-      - name: Build the source archive
-        run: |
-          mkdir -p dist
-          install/render.sh archive "$TAG" dist
-          install/render.sh sha256 "dist/awp-${TAG#v}.tar.gz"
-      - name: SHA256SUMS
-        run: install/render.sh sums dist
+      # The archive, the installers rendered with the tag, its commit and the
+      # archive's sha256, then SHA256SUMS (design/easy-install.md §4.2 steps 3-6).
+      - name: Build and render the release assets
+        run: install/render.sh assets dist --tag "$TAG" --ref "refs/tags/$TAG"
+      # Rendering can break what the template passed.
+      - name: shellcheck the rendered install.sh
+        run: shellcheck -S warning dist/install.sh && bash -n dist/install.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
@@ -76,8 +78,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  publish:
+  # The jobs of installers.yml on these assets, before anything is published.
+  smoke:
     needs: [build]
+    uses: ./.github/workflows/installers.yml
+    with:
+      artifact: release-assets
+
+  publish:
+    needs: [build, smoke]
     runs-on: ubuntu-26.04
     environment: publish
     permissions:
@@ -123,3 +132,14 @@ jobs:
           done
           cmp SHA256SUMS ../dist/SHA256SUMS
           sha256sum -c SHA256SUMS
+      # A final release becomes latest: its install.sh is what the latest URL
+      # serves (the automated part of acceptance test A7).
+      - name: The latest URL serves this release
+        if: needs.build.outputs.prerelease != 'true'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          curl -fsSL --retry 3 --proto '=https' --tlsv1.2 \
+              "https://github.com/${{ github.repository }}/releases/latest/download/install.sh" -o latest-install.sh
+          bash latest-install.sh --version | tee latest.txt
+          grep -q "^awp $VERSION ($TAG, " latest.txt
