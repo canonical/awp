@@ -55,18 +55,6 @@ also be done by hand from a clone, without the installer:
 as the one-liner and installs the same release; what the checks are worth:
 [SECURITY.md](SECURITY.md#awps-own-installer).
 
-<!-- not-published: delete from here to /not-published once v0.12.0 is
-published, with the paragraph marked the same way in docs/manual.md. -->
-> **Not published yet.** The installers ship with 0.12.0, whose release is
-> not published yet: until it is, the `v0.12.0` URLs below return 404. To
-> try them now, use the pre-release `v0.12.0-rc1` instead:
-> `curl -fsSL https://github.com/canonical/awp/releases/download/v0.12.0-rc1/install.sh | bash`
-> (macOS, Linux) or
-> `irm https://github.com/canonical/awp/releases/download/v0.12.0-rc1/install.ps1 | iex`
-> (Windows 11), or follow the *by hand* routes of
-> [docs/manual.md](docs/manual.md).
-<!-- /not-published -->
-
 ### Windows 11
 
 In PowerShell (not as administrator; Windows asks for your consent before

@@ -10,6 +10,37 @@ under that version.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
+The first release published by its own workflow, with installers for
+Windows 11, macOS and Linux (`design/easy-install.md`).
+
+### Level-3 run
+
+Recorded at the maintainer's decision while the campaign is still running
+(2026-12-30T13:36Z); its final result is not part of this release.
+
+- **Test:** `/awp-test openssl-slhdsa cc --host=win --model-language=lean
+  --framac-sdk=store`, run `2026-12-30-openssl-slhdsa-cc` of the bench
+  `sl-awp-test`: a `cc` campaign (`/time-loop` driving `/cc`) on OpenSSL
+  `crypto/slh_dsa`, harness `claude`, campaign model `claude-sonnet-5-5`,
+  model language Lean, 48 h (deadline 2027-01-01T13:07Z).
+- **Commit:** generated from `53cc130` (#129). The commit of `v0.12.0`
+  differs from it only in documentation, `CHANGELOG.md`, these notes,
+  `tests/test_docs.py` and one error message of `install/install.ps1.in`.
+- **Host and platform:** Windows 11 on x86-64, one WSL2 Ubuntu 26.04 distro.
+  Frama-C SDK from the Store, `frama-c-sdk` `latest/edge` revision 33
+  (34.0), patch stamp `1cea10cadfa1`, equal to the project's digest.
+- **Result so far:** stand-up checks TS-1 to TS-13 passed (TS-5 identity
+  included); the campaign line was typed at 13:07Z; the architecture was
+  approved by the simulated AO (`cc-approve.sh --as-agent-simulated`,
+  after one revision) and the campaign lifted `intent-unreviewed`; the
+  system model passed its session and its audit, and contract authoring
+  was under way (cycle 7: model-author-4 gates PASS, the model auditor
+  asked for a fifth pass). Gates at 13:36Z: barrier, baseline and identity
+  PASS; overlay, eval and readiness not yet met. **Campaign result:
+  pending.**
+
 ### Added
 
 - The simulated AO (`design/intent-approval-gate.md` §6, decided by the
