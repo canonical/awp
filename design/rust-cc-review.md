@@ -1,469 +1,390 @@
-# Review of `design/rust-cc.md` — the `cc` driver on Rust
+# Review of `design/rust-cc.md` — round 2
 
-**Date: 2026-12-30.** Reviewed: `design/rust-cc.md` at commit `c2ed482`
-(branch `design/rust-cc`, from `origin/main` at `dd3d4fd`). Independent
-review; nothing but this file was written. The choice of Creusot as the
-verifier is a decision of the maintainer and is outside the findings; only
-the text of the comparison section is reviewed (1S13).
+**Date: 2026-12-30.** Reviewed: `design/rust-cc.md` at commit `c7bf46e`
+(1055 lines, revision 2), on the branch `design/rust-cc`. Round 1 is
+`git show cf02036:design/rust-cc-review.md` (3 blockers, 13 should-fix,
+9 nits). The choice of Creusot as the verifier is a maintainer's decision
+and is not reviewed.
 
 ## What was read and verified
 
-Read in the worktree, each against the lines the specification cites:
+- The whole of `rust-cc.md` and the round-1 review, finding by finding
+  against the appendix.
+- In this repository (read-only): `auto-wp.py:300-310` (the refusal);
+  `templates/common/tools/bin/cc-lint.sh:2488-2508` (`PROVER_IDENT`,
+  `project_language`); `templates/c/commands/cc.md` (flags, `:63-65` scope,
+  every line naming ACSL, Frama-C, ctags); `templates/c/tools/bin/`
+  (`cc-baseline-verify.sh:66-67`, `:494-525`, `cc-run-options.txt`);
+  `templates/c/skills/model-acsl-monitoring/SKILL.md:136-146` and
+  `references/overlay-ledgers.md` (`:77-94`, the C-V table `:503-522`,
+  `:1490-1516`); `templates/rust/skills/creusot/SKILL.md` (`:92-100`,
+  `:180-202`, `:312-326`); the `getting-better/` notes the spec cites;
+  `templates/rust/skills/time-loop/SKILL.md:128`, `:289-293`, `:329`;
+  `tests/rust/install-test.sh:1-63`; `design/sudo-rs-test.md:30-50`;
+  `design/intent-approval-gate.md:255-263`.
+- In the bench (outside this repository, read-only):
+  `config/skills/sl-awp-test/references/drivers.md:24-77`,
+  `acceptance.md:23`, `:940-985` (Q56, A72).
+- Upstream Creusot, **at `master` on 2026-12-30, not at `f15b985`**:
+  `creusot-std-proc/src/creusot/invariant.rs` and
+  `creusot-std-proc/src/creusot.rs`, read through a web fetch.
+- No Creusot was run. No sudo-rs source is in the repository.
 
-- `auto-wp.py` (`:40-50`, `:120-157`, `:173-196`, `:259-262`, `:295-310`,
-  `:392-400`, `:486-526`, `:556-560`, `:662-672`, `:854-921`, `:948-972`).
-- `templates/c/commands/cc.md` (flags, artifacts, phase 0, phase 1 steps 1
-  and 5, the `differs` table, phase 3, end states, the hold table).
-- `templates/common/tools/bin/cc-lint.sh` (the header and the rule list
-  `:1-140`, C-O5 `:955-966`, C-B2 `:1200-1232`, `PROVER_IDENT` and
-  `project_language` `:2485-2510`, `tool_identity` `:2701-2718`, C-V9
-  `:4553-4575`, C-V18 `:6176-6200`, C-V10/C-V11 `:6480-6535`, the contract
-  regexes `:12944-12950`), `cc-actor.sh:231-244`, `ledger:40`,
-  `check-delivery:42`.
-- `templates/c/tools/bin/cc-baseline-verify.sh` (header, the four parts),
-  `cc-pre-push.sh`, `framac-identity.sh` (whole), the list of `bin/`.
-- `templates/c/skills/model-acsl-sl/` and `model-acsl-monitoring/`
-  (`SKILL.md`, `obligation-kinds.md`, `overlay-ledgers.md:1-140`,
-  `phi-canary.py` header), `templates/c/skills/time-loop/references/cc-cycle.md:75-78`.
-- `templates/common/skills/cleanroom-sl/references/barrier.md` (`:70-80`,
-  `:1389-1412`, `:2083`), `outline-format.md`, `cc7-sl/references/toe-profile.md:44-73`.
-- `templates/rust/`: `skills/creusot/SKILL.md`, `creusot-sl/SKILL.md`,
-  `creusot-monitoring/SKILL.md` and its 14 `getting-better/` notes,
-  `time-loop/SKILL.md` (`:45-86`, `:126-129`, `:288-296`),
-  `workshop/autowp.yaml`, `tools/`.
-- `sdks/creusot/sdkcraft.yaml` (whole), `hooks/check-health`,
-  `sdks/frama-c-sdk/sdkcraft.yaml:95-98`.
-- `design/cc-on-rust.md`, `intent-approval-gate.md:224-266`,
-  `sudo-rs-test.md:33-52`, `proove-with-rocq.md:974-990`, `tests.md:57-66`,
-  `cc-driver-impl.md:1678-1685`; `examples/rmf/sudo-rs/`.
-- `tests/test_auto_wp.py` (`:1268`, `:1744`, `:1865`, `:2039-2045`),
-  `tests/test_templates.py` (T14 names), `tests/rust/install-test.sh:47-50`,
-  `tests/rust/provision.sh:25`, `tests/e2e/run.sh` (the two mutants),
-  `renovate.json:36-42`.
-- The bench, outside this repository (read only): `resolve.py:716-717`,
-  `testing-parameters.json:120-130`, `drivers.md`, `acceptance.md:23`, the
-  atlas `acceptance.md:17`.
+**Marks on Creusot facts in this review.** *(repo)*: recorded in this
+repository, with its path. *(master)*: read in upstream `master` today, so
+*assumed* at the pinned `f15b985`. *(assumed)*: my recollection, not
+checked. *(known)*: rustc's or Rust's documented behaviour.
 
-**Citations that hold.** Every line reference above says what the
-specification says it says, with the exceptions listed as findings. In
-particular: the refusal and its three tests; `cc.md`, `cc-baseline-verify.sh`,
-`cc-pre-push.sh` and `framac-identity.sh` are in the C layer and
-`install_push_guard` runs the guard for every `cc` project; `PROVER_IDENT`
-has one entry; `creusot-launch` does not exist; the Creusot SDK writes
-`build-info.txt` and `provers` and no stamp a gate reads; the two toolchain
-pins; the simulated AO is intent-only and `H9.<n>` stays a person's; the
-bench refuses `cc-rust` while `sudo-rs` declares `cc`.
+## Round-1 findings: are they fixed
 
-**What is known and what is assumed about Creusot.** No Creusot was run
-for this review, and no web source was consulted. Statements about Creusot
-below are of three kinds, marked each time: *(repo)* a fact this repository
-records about the pinned Creusot (the `creusot` skill, the `getting-better/`
-notes, the SDK recipe); *(known)* general knowledge of Creusot's design
-(prophecies, Pearlite, VCs for overflow, bounds and panics, a contract-less
-external call gets an impossible precondition, partial correctness unless
-`#[check(terminates)]`); *(assumed)* a recollection not checked at
-`f15b985`, to be settled by the spike.
+| Finding | Status in revision 2 |
+|---|---|
+| 1B1 erasure list incomplete | fixed in shape (closed grammar, E4, `__awp_spec.rs`); the positions of the forms are not yet decidable by the gate as described: 2S2 |
+| 1B2 token equality unsound | **partly**: the `use`/prelude channel is closed (N1, N2, full paths). Two channels remain: the names the annotation macros bind themselves (2B1), and attribute and derive macros as macro input (2S1) |
+| 1B3 in-place annotation unverified | fixed as a plan (whole-package translation, `stub` rows, spike with exit criteria); the exit criteria have defects: 2S5 |
+| 1S1 banked runs | fixed in design; rests on unmarked Creusot facts: 2S6 |
+| 1S2, 1S3, 1S5, 1S7, 1S9, 1S10, 1S11, 1S13 | fixed |
+| 1S4 escape hatches | fixed, except `#[trusted(…)]` with arguments (2S3) and the discipline of a stub's contract (2S4) |
+| 1S6 compiler-side test | the wrong test is dropped, but assumption A2 that replaces it is false as worded: 2B1 |
+| 1S8 `creusot-launch` | fixed (none in version 1) |
+| 1S12 lift after the evaluation speaks Rust | fixed for the lift; the tests placed before the lift cannot run: 2S7 |
+| 1N1 to 1N9 | fixed |
 
-## Blockers
+## Blocker
 
-### 1B1 — The erasure check cannot express the annotations the design itself needs
+### 2B1 — The annotation macros bind names and rewrite loops: A2 is false as worded, N1 misses a capture, and X3 stops the design for the wrong reason
 
-- **Location.** §4.3, *The faithfulness check*, step 2 (the positive list);
-  §4.3 K1, K2 and `model-lean.md` (`x@`).
-- **Defect.** The list removes contract attributes, six macro calls "with
-  their balanced argument (and the `;` of a statement macro)", `#[logic]`
-  items, `impl … Invariant for …` blocks and `use creusot_std::…;`. That
-  leaves no way to write, and no rule for stripping:
-  1. a snapshot binding, `let original = snapshot!(*array);`: removing the
-     macro call leaves `let original = ;`, so the tokens differ and the gate
-     fails. This is the standard way to refer to an initial value in a loop
-     invariant;
-  2. `impl View for T` (the `x@` the design's own `model-lean.md` relies on),
-     `impl DeepModel`, `impl Resolve`, and `#[derive(DeepModel)]`: only
-     `Invariant` impls are on the list;
-  3. the "ghost state mirror" of K2: a `Ghost<T>` or `Snapshot<T>` field or
-     parameter changes a struct or a signature, which no rule strips.
-- **Evidence.** *(repo)* `templates/rust/skills/creusot/SKILL.md` §4
-  (`let original = snapshot!(*array);` then `original@` in the invariant)
-  and §9 ("Remembering the input"); the skills use `impl View for` and
-  `#[derive(DeepModel)]`; `rust-cc.md` §4.3 K2 asks for "a ghost state
-  mirror".
-- **Consequence.** As written, PR 4 either rejects the overlay every K1/K2
-  proof with a loop needs, or the list is widened during implementation,
-  without a specification, in the one gate whose soundness the design rests
-  on.
-- **Proposed fix.** Specify the strip as a small grammar, not a word list:
-  (a) a removable *statement* form `let [mut] IDENT [: Snapshot<…>|Ghost<…>]
-  = snapshot!(…)|ghost!(…);` removed whole, and a rule that the stripped
-  text has no remaining use of `IDENT` (a use outside an erased region is a
-  FAIL); (b) the removable `impl` blocks are those of an explicit list of
-  `creusot_std` traits written with their full path (`View`, `DeepModel`,
-  `Resolve`, `Invariant`), whose every item is a `#[logic]` function;
-  (c) decide ghost fields and ghost parameters: forbidden in version 1 (K2
-  is then a type invariant plus `#[logic]` step lemmas, or `TOOL-LIMIT`),
-  and say so in §1.2; (d) one canary per form in §10.1, both the accepted
-  form and its abuse (a `let` whose right side is real code inside
-  `ghost!`, an `impl View` that holds a non-logic item).
+**Where.** §4.3 table, row *The annotation macros themselves*; §4.3 *Why
+this is sound by construction*; §5.4 A2; §11.1 S5 and X3; form E2.
 
-### 1B2 — Equal tokens are not the same program: the `use creusot_std::prelude::*` the patch adds changes what the pristine tokens mean
+**Defect.** The soundness argument says each form binds only `__awp_`
+names, and delegates the macros to A2: "the attribute macros of
+`creusot-std` leave the tokens of the item they annotate unchanged". For
+E2 this is not what Creusot does.
 
-- **Location.** §4.3 overlay table (`patches/` may add `use
-  creusot_std::prelude::*;` lines), step 2 (`use creusot_std::…;` is
-  stripped), *Three soundness traps*.
-- **Defect.** The C gate is sound because an ACSL comment cannot change the
-  meaning of the C around it. A Rust `use` can: name resolution of the
-  unchanged tokens depends on what is in scope. The check compares tokens,
-  so it cannot see it, and the three traps do not list it.
-- **Evidence.** *(repo)*
-  `creusot-monitoring/getting-better/20260616-1739-prelude-clone-derive-ambiguous.md`:
-  the prelude re-exports a `Clone` derive macro, so `#[derive(Clone)]`
-  becomes `E0659`; the documented remedies make `Clone` resolve to
-  Creusot's derive. `20260616-1957-prelude-vec-macro-ambiguous.md`: the
-  prelude re-exports its own `vec!`, a bare `vec![…]` no longer compiles,
-  and "the file genuinely cannot be carried to Proved without editing
-  executable code" (verdict FAILED). The side-note of
-  `20260617-1117-creusot-std-no-str-iterator-extern-specs.md` records the
-  same for the `PartialEq` derive.
-- **Consequence.** Two cases, both bad. Where the collision is an error,
-  every file of a real crate that uses `vec!` or `#[derive(Clone)]` cannot
-  be annotated under the rule "nothing else": the design is not feasible on
-  ordinary code. Where a glob import shadows a std-prelude name silently
-  *(assumed possible for non-macro names; glob imports rank above the std
-  prelude)*, or where a named import `use creusot_std::prelude::Clone;` is
-  used, the gate passes and Creusot proves a program whose `Clone`,
-  `PartialEq` or `vec!` is not the shipped one.
-- **Proposed fix.** (a) A patch never adds a glob import; it adds
-  `extern crate creusot_std;` or named imports only, and Creusot attributes
-  and macros are written with their full path where a name collides.
-  (b) The gate computes the set of names each added `use` brings in and
-  fails when one of them occurs as an identifier in the stripped (pristine)
-  tokens of that file. (c) Derive macros and `vec!` of `creusot_std` are
-  never imported; a type whose std derive Creusot cannot translate is
-  `TOOL-LIMIT`. (d) Add this as a fourth trap with two canaries (glob,
-  named `Clone`). (e) Doc comments are tokens to a macro: the strip keeps
-  `///` and `//!` inside macro invocations, or a patch may not add one
-  there. (f) The spike (PR 1) measures how many files of `src/sudoers` use
-  a colliding name.
+**Evidence.**
 
-### 1B3 — Annotating the real crate in place is asserted, not shown, and the repository's own records point the other way for the first target
+- *(master)* `desugar_for` in `creusot-std-proc/src/creusot/invariant.rs`
+  rewrites an annotated `for` loop into
+  `match IntoIterator::into_iter(e) { mut iter => { let iter_old = snapshot!{…}; let mut produced; loop { … match Iterator::next(&mut iter) { None => break, Some(elem) => { let pat = elem; body } } } } }`.
+  The identifiers `iter`, `iter_old` and `produced` are made with
+  `Ident::new(…, for_span)`, the span of the user's `for` token, so they
+  have the hygiene of the user's code and are in scope in the pristine
+  body. Only the element binding uses `def_site`.
+- *(repo)* `templates/rust/skills/creusot/SKILL.md:184-189` records that
+  an invariant names `produced`: the name must be visible to user tokens.
+- *(master)* `while_to_loop` rewrites `while c b` into
+  `loop { if c b else { break; } }`, and each invariant is inserted as a
+  `let _ = #[creusot::spec] || { … };` statement in the loop body.
+- *(assumed)* `requires` and `ensures` also insert spec closures in the
+  function body.
 
-- **Location.** Summary ("The overlay is an annotated copy of the real
-  crate"), §1.2 (workspace row), §4.3, §8 (first target), Q10, §11 PR 1.
-- **Defect.** Three things the design depends on are neither verified nor
-  on the spike's list.
-  1. **Whole-crate translation.** `cargo creusot` translates the crate, not
-     the scope. One item it cannot translate stops every proof of the
-     crate. The scope of the first target is a module (`src/sudoers`) of a
-     single package of 91 files full of FFI.
-  2. **Code of the same package outside `--dir`.** §1.2 answers for other
-     workspace members only ("a stub with a contract"). In one package
-     there is no stub: the callee's body is in the crate. Giving it a
-     contract means a patch outside the scope that adds `#[trusted]` and
-     `#[ensures]`, which §4.3 neither allows nor forbids, and whose
-     `tcb.tsv` kind is not said (if `unsafe`/`foreign`, it is person-only
-     and every such callee holds on an `H10.<n>` the simulated AO cannot
-     decide).
-  3. **Reach on a string parser.** The first target is a parser of text.
-- **Evidence.** *(repo)* `20260616-1858-println-in-main-untranslatable.md`:
-  one `println!` "makes `cargo creusot` hard-error for the entire crate",
-  upstream's remedy is `#[trusted]` on the function.
-  `20260617-1117-creusot-std-no-str-iterator-extern-specs.md`: `str::lines`,
-  `str::chars`, `Peekable<Chars>`, `trim`, `split_once`, `starts_with`,
-  `to_string` have no specification, "blocks all string-config parsers",
-  BLOCKED at translation. `20260617-1241-creusot-std-no-string-invariant-impl.md`:
-  any `&mut String` operation leaves unprovable goals.
-  `20260616-2230-illegal-recursive-type-needs-trusted.md`: a type recursive
-  under `Vec` (an AST) is refused without `#[trusted]`.
-  `design/sudo-rs-test.md:36`: one package. `time-loop/SKILL.md:63`,
-  `:291-295`: the existing Rust campaigns chose a transcription workspace.
-  The design's reason against it ("a transcription cannot be checked
-  mechanically") is true and is not evidence that the alternative works.
-- **Consequence.** The architecture of §4.3 and the acceptance of §10.5 may
-  be unreachable on the chosen target; PRs 2 to 6 would be built before
-  that is known, since PR 1 "records the answers" with no exit.
-- **Proposed fix.** (a) PR 1 runs `cargo creusot` on pristine sudo-rs
-  `v0.2.15` plus the one dependency line, at the SDK's commit, and records:
-  does the crate translate; the count and place of translation errors; how
-  many functions of `src/sudoers` reach a VC; how many need an `extern_spec!`
-  of std. (b) State the rule for same-package code outside the scope: a
-  patch may add `#[trusted]` plus a contract there, each one a `tcb.tsv`
-  row of a named kind, and whether the kind is loop-writable. (c) Give PR 1
-  an exit criterion with a number (for example: the crate translates with
-  at most N `#[trusted]` outside the scope, and at least M functions of the
-  scope are amenable) and the alternatives when it fails: another first
-  target, or the scope as a separate crate. (d) Until then, mark the
-  Summary's fifth bullet *(unverified)*.
+**Consequences.**
+
+1. **A capture N1 does not see.** A pristine body under an E2 `for` that
+   uses an outer variable named `iter`, `iter_old` or `produced` resolves
+   it to the macro's binding in the program Creusot analyses.
+   `let mut iter = a.iter(); for x in b { iter.next(); }` with an E2 on
+   the loop type-checks when the two iterators have the same type, and
+   then advances the loop's own iterator. The erased text equals the
+   pristine text, the gate passes, and the proof is about another program.
+   `iter` is a common name.
+2. **S5 fails on every `for` and `while`** (the item's tokens do change),
+   and X3 then says "the faithfulness design does not hold". The spike
+   would stop the design on a property the design does not need.
+3. The fallback of §11.1 (the extracted scope crate) uses the same macros
+   and has the same defect.
+
+**Proposed fix.**
+
+- Restate A2: under `cfg(creusot)` the expansion is the pristine item
+  plus a closed set of inserted spec statements (`#[creusot::spec…]`
+  closures, snapshots), and for loops a desugaring equivalent to rustc's.
+  Say that the equivalence of the desugaring is trusted of the tool.
+- Add name rule **N3**: the names each form's macro binds with user
+  hygiene are generated from the macro expansions at the stamp (S5 lists
+  them). The gate fails an E2 on a `for` when the enclosing function, or
+  any macro it invokes, holds one of them as an identifier. Add canary T7
+  (the `iter.next()` example).
+- Rewrite S5 as two checks. (a) The expansion of each form on the
+  fixture, with the inserted names and statements listed. (b) For each
+  fixture function, the MIR of the pristine function and of the annotated
+  one (both on the SDK's nightly, which accepts `-Z`) are equal once the
+  spec closures are removed. Consider (b) as a gate over the campaign's
+  functions too: it replaces a trust in A2 by a check, and it compares the
+  right pair (1S6 objected to the pair, not to checking).
+- X3: "S5(a) gives a closed list, S5(b) passes".
 
 ## Should-fix
 
-### 1S1 — Part 4 of the baseline gate has no Rust reading; a banked proof is not bound to a fresh run
+### 2S1 — Attribute and derive macros are macro input too; T4 covers only `name!(…)`
 
-- **Location.** §4.1 item 1 (parts 1 to 3 only), §4.3 `logs/`, §4.5 C-V18.
-- **Defect.** `cc-baseline-verify.sh` has four parts
-  (`cc-baseline-verify.sh:63-71`): part 4 requires, for each `PROVEN` or
-  `CONFORMS` row, a WP report that "counts no cached result for any goal",
-  is the report of the log's last record, is bound by sha256, and carries
-  the patch-set stamp. The design does not mention part 4. Its Rust record
-  is "the digest of the `proof.json`", but a `proof.json` is a replay
-  script, not a result *(known)*, and why3find keeps a cache; the Rust
-  `time-loop` already asks for `--no-cache` on the final re-check
-  (`time-loop/SKILL.md:289`, `:329`).
-- **Proposed fix.** Define the Rust part 4: a banked log is written by
-  `creusot-overlay.sh prove` only, run with `--no-cache`, and holds the
-  argument vector, the identity line, the digests of the patches and of
-  `Cargo.lock`, and the per-function result lines; the gate fails a log
-  without `--no-cache`, with a stale patch digest, or whose function is
-  not listed as proved. Say that there is one `proof.json` per function,
-  not per run. A level-1 canary: a log with a cached replay must fail.
+**Where.** §4.3 table, row *Macro input*; E1; trap T4; §1.2.
 
-### 1S2 — C-V9 and C-V11 are called unchanged; both read C
+**Defect.** "No form inside the delimiters of a macro invocation" does
+not cover the two other kinds of macro. *(known)* An attribute macro
+receives the item with its other attributes, and a derive receives the
+item with all its attributes. So:
 
-- **Location.** §4.5, rows "C-V0 to C-V7" and "C-V9, C-V11".
-- **Defect.** C-V9 returns nothing for an overlay not named `-acsl`
-  (`cc-lint.sh:4557-4558`) and reads `PREFIX-acsl/frame/`. C-V11 "reads the
-  overlay's `.c` and `.h` files … and the pristine `.c` and `.h` files"
-  with a C lexer and a C definition rule (`cc-lint.sh:6485-6488`,
-  `CvFile`). In a Rust project both would pass by reading nothing.
-- **Proposed fix.** Give each a Rust reader in §4.5 (what `frame/` is for
-  Rust, or that C-V9 is replaced by a named check; how a Rust key such as
-  `<a::T as b::Tr>::m` is found in annotation text and how a definition is
-  located), and a T17 case where each fails.
+- E1 `#[P::trusted]` on a `struct` that has `#[derive(…)]` changes the
+  input of each derive. A built-in derive ignores it; a derive of a
+  dependency may not.
+- E1 on a `fn` that carries a pristine attribute macro (`#[test]`-like, a
+  tracing or dispatch macro): depending on the order, the pristine macro
+  sees the Creusot attribute, or Creusot's macro sees and re-emits the
+  pristine one. Either can change the program.
+- A pristine `#[cfg_attr(…, …)]` on the item interacts the same way.
 
-### 1S3 — Barrier rule C-B2 is empty for Rust keys
+The claim "closed by construction" does not hold for these items.
 
-- **Location.** §4.2 ("The outline rules … keep their text"; only C-O5 is
-  discussed); Summary ("the barrier … do not read C").
-- **Defect.** C-B2 fails the architecture when it names a function of the
-  outline: "a key with an underscore as a whole word … or any key followed
-  by `(`" (`cc-lint.sh:1215-1232`, `barrier.md:2083`). With keys that are
-  rustdoc paths, the whole key never occurs in prose, so an intent text
-  that names `parse_command` passes. A barrier tripwire is lost silently.
-- **Proposed fix.** In a Rust project C-B2 also matches the last path
-  component and `Type::method`; common words (`new`, `from`, `parse`) stay
-  WARN. Add the T17 case.
+**Proposed fix.** E1 is allowed only on an item whose pristine attributes
+all belong to a fixed list of inert built-in attributes (`doc`, `inline`,
+`must_use`, `allow`/`warn`/`deny`, `cold`, `track_caller`, …) plus
+`derive` of built-in traits only; the form sits after them. Any other
+pristine attribute on the item fails the gate, and the function is
+`TOOL-LIMIT`. Add both abuses to T4. Add a spike check: built-in derives
+at the nightly ignore the Creusot attributes.
 
-### 1S4 — The escape hatches are incompletely listed and C-V10's Rust reading is not defined
+### 2S2 — The gate is described as a lexer, but every form is defined by a syntactic position
 
-- **Location.** §4.3 *Escape hatches*; §4.5 C-V10.
-- **Defect.** "The first word of each clause against a positive list of
-  Pearlite forms" has no meaning for attributes. The list of hatches omits:
-  `#[logic(opaque)]` and a `#[trusted]` logic function or law with an
-  `#[ensures]` (an axiom) *(repo: the `creusot` skill §10, "`#[law]` /
-  opaque axioms")*; `#[trusted]` on a `proof_assert!` *(repo, same
-  section)*; `#[trusted]` on a type; a `#[requires]` on an outline key,
-  which C-V10 reads in C ("a contract on the definition of an outline
-  key"); and the `extern_spec!`s of `creusot-std` itself, on which every
-  proof using `Vec` or `Option` rests. The kind of an `extern_spec!` on a
-  non-FFI Rust function is not said.
-- **Proposed fix.** One table in §4.5: each form, whether it is proved or
-  assumed, the `tcb.tsv` kind of its row, and whether the kind is
-  loop-writable. One row of the trusted base for `creusot-std`'s own
-  specifications at the stamped digest. One canary per assumed form
-  without a row.
+**Where.** §4.3 *The grammar* ("lexes both texts as Rust tokens"), the
+*Where* column of E1 to E7, §7.2 `rust_tokens.py`, §10.1 ("the gate's
+lexer and grammar, which need no Creusot").
 
-### 1S5 — Termination: a Creusot `PROVEN` is weaker than a WP one, and the trap is recorded in the repository
+**Defect.** "On a `fn` item", "a statement position of a block", "the
+last item of a module", "outside a macro invocation", "the head of a
+file" are parser notions. The spec does not say how a token-level tool
+decides them, so the gate is not implementable as written, and its
+soundness depends on that missing part. Two concrete cases:
 
-- **Location.** §3.1 table; §4.3 K1 to K4; §4.5 C-V15.
-- **Defect.** Creusot proves partial correctness unless the function
-  carries `#[check(terminates)]`; a `#[variant]` without it is ignored
-  with a warning *(repo:
-  `20260616-1716-variant-ignored-without-check-terminates.md`, the
-  `creusot` skill §4)*. The C side asks `terminates` and `exits` of stub
-  and compiler contracts (C-V15, `obligation-kinds.md:85`, `:159-175`),
-  and WP generates termination goals *(assumed for Frama-C 34 defaults)*.
-  The design's mapping table has no row for termination, so status
-  `PROVEN` would mean two different things by language.
-- **Proposed fix.** Either require `#[check(terminates)]` on the function
-  of a `PROVEN` row (a `#[variant]` without it is a FAIL of the overlay
-  lint), or record partial correctness as an `idealization` row each such
-  row cites, and say it in the ST. Add the row to §3.1.
+- **Tail position.** `{ if c { a() } else { b() } }` plus
+  `P::proof_assert!(…);` after the `if` still parses *(known)*: the tail
+  expression becomes a statement. In editions before 2024 the temporaries
+  of a tail expression are dropped after the block's locals, those of a
+  statement before *(known)*: the drop order changes. sudo-rs is edition
+  2024 (`design/sudo-rs-test.md:36`), other crates are not.
+- **Closures.** §4.2 says "a contract on a closure is part of that
+  function's row", but E1 allows a contract on a `fn` only.
 
-### 1S6 — The compiler-side erasure test compares the wrong pair and cannot run as written
+**Proposed fix.** Define each position on the token tree (matched
+delimiters), and state it in the grammar: E1 is an attribute followed by
+attributes of the inert list, a visibility, qualifiers and `fn`; E3 and
+E4 are accepted only when the previous token is `;` or `{` (never after
+`}`, which removes the tail case); E5 is followed by the end of the file
+or the module's closing brace; a macro invocation is `path ! delimiter`
+and `macro_rules! name delimiter`. Say what happens when rustc and the
+gate disagree: the tree is also built by `cargo creusot`, so a form the
+gate accepted in a place rustc refuses fails there. Decide closures: a
+form E1c, or no closure contract in version 1.
 
-- **Location.** §4.3, trap *Ghost code that is not erased*; Q8; R1.
-- **Defect.** (a) `-Zunpretty=expanded` is refused by a stable toolchain;
-  "built with stable `cargo`" cannot give it. (b) The shipped crate is the
-  pristine one and has no `creusot-std`; what must agree with it is the
-  program Creusot analysed (under `cfg(creusot)`, with ghost code present),
-  not the annotated copy in a stock build. The test says nothing about
-  that pair. What protects it is Creusot's own separation of ghost and
-  program code *(known in principle; unverified at `f15b985`)*, which is a
-  trusted property of the tool.
-- **Proposed fix.** Drop the test. State the trusted property as a row of
-  the trusted base tied to the stamp, and keep the token strip as the
-  gate. R1's "a `binding` row per `ghost!`" then goes too: `binding` is
-  the kind of Gate Φ links (`overlay-ledgers.md:87`).
+### 2S3 — `#[trusted(…)]` with arguments is accepted by E1 and absent from the hatch table
 
-### 1S7 — `Cargo.lock`: `--locked` contradicts the added dependency, and the proved dependency graph is not tied to the pinned one
+**Where.** E1 ("`trusted` … with its balanced argument"); §4.3
+*Termination*; §4.5 hatch table.
 
-- **Location.** §4.3 (`Cargo.toml`; "the overlay build writes its own,
-  outside the tree"), §5.2 ("runs with `--locked` and `--offline`").
-- **Defect.** A build with `--locked` fails when the lock does not hold the
-  new dependency and its closure. Cargo writes the lock beside the
-  workspace manifest, not "outside the tree" *(known)*. The SDK's global
-  `[patch]` also rewrites the lock *(repo: `time-loop/SKILL.md:81`,
-  `[[patch.unused]]`)*. Nothing checks that the lock of `tree/` resolves
-  the crate's own dependencies to the pinned versions and features.
-- **Proposed fix.** `creusot-overlay.sh build` seeds `tree/Cargo.lock`
-  from the pristine one, lets cargo add entries, and the gate fails unless
-  every package of the pristine lock is in the tree's lock with the same
-  version and checksum; the digest of the tree's lock goes in each banked
-  log. Drop `--locked` or say on which lock.
+**Evidence.** *(master)* `trusted` in `creusot-std-proc/src/creusot.rs`
+accepts `ghost`, `terminates` and `positive(…)`, giving
+`#[creusot::decl::trusted_terminates]` and others.
 
-### 1S8 — `creusot-launch` is placed in two phases and given two overlays
+**Defect.** `#[P::trusted(terminates)]` asserts termination with no
+proof. The termination rule (`check(terminates)` and callees that carry
+it) is then met by an assumption no row names. E1 erases any balanced
+argument, and the table lists only the bare `#[trusted]`.
 
-- **Location.** §4.2 (the features "are those `creusot-launch` pins"),
-  §4.3 (onboarding of phase 3), R3 ("runs before the function list"),
-  §1.3 (the `rmf` overlay stays a transcription workspace), §4.3 ("It
-  serves the `rmf` campaigns too"), §11 PR 4.
-- **Defect.** (a) If it runs in phase 1, the SDK and the identity are
-  needed by `extract`, but the preflight table and the hold table keep
-  `tool-identity` as blocking "enforce, and phase E of evaluate"
-  (`cc.md:142`, `:569`); a scaffold before the model also makes
-  `overlay_dir` non-null with a `null` `tool_identity`
-  (`toe-profile.md:71`). (b) Under `rmf` the Rust `time-loop` runs it "if
-  installed" (`time-loop/SKILL.md:128`): which scaffold does it make
-  there, patches over the crate or the transcription workspace? PR 4
-  changes every Rust `rmf` campaign without saying.
-- **Proposed fix.** Split it: a build-context step usable in phase 1
-  (features, target, fetch, `build.tsv`, no overlay) and the scaffold in
-  phase 3. Update the two tables' "needed by" and "phases blocked" cells
-  for Rust. Say what the skill does under `rmf` and `fips`, and add the
-  level-2 expectation (the `absent_pending` skip of
-  `tests/rust/install-test.sh:47-50` ends).
+**Proposed fix.** E1 fixes the argument of each name from the generated
+list: `trusted` takes none in version 1 (or each argument is a hatch-table
+row with a kind; `terminates` an `idealization` row cited by every caller
+under `check(terminates)`). Add S3: the argument forms of each attribute
+at the stamp. One canary.
 
-### 1S9 — The pins file cannot equal the stamp on two architectures, and Renovate cannot write it
+### 2S4 — A stub's contract has less discipline than under C, and the kind of a `#[trusted]` is not decided mechanically
 
-- **Location.** §5.1 (*In the project*, *The gate*); Q11.
-- **Defect.** The stamp lists "one line per prover of `share/provers`",
-  which differs on arm64 (no CVC4, `sdkcraft.yaml:95-107`), so its final
-  sha256 differs; one `creusot-pins.txt` "with the same lines" cannot match
-  both. The file also holds the sha256 of the `creusot-std` tree, which a
-  regex manager cannot compute. "Every value is one the build already
-  checks (`:116-122`)" is not so for the nightly, rustup and that digest.
-  The live confirmation cannot see the commit: the first line of `cargo
-  creusot version` is `cargo-creusot 0.15.0-dev` exactly (`:118`).
-- **Proposed fix.** One pins section per architecture, generated by the
-  SDK build and committed with it (a level-1 test compares it with
-  `sdkcraft.yaml`); the identity line names the architecture's digest; say
-  that the commit is attested by the stamp only.
+**Where.** §4.3 *Out-of-scope code*; §4.4; §4.5 C-V11, C-V15 and the
+hatch table.
 
-### 1S10 — The function list can merge two functions into one key and misses some
+**Defect.** Loop-writable `stub` rows are the C rule, and that part is
+consistent. But C bounds what a stub may say, and the Rust reading drops
+the bounds:
 
-- **Location.** §4.2, *The function list*.
-- **Defect.** The key `<module::Type as module::Trait>::method` without
-  the trait's generic arguments is the same for `impl From<A> for T` and
-  `impl From<B> for T`; `sort -u` then makes one line of two functions,
-  and C-O3 is satisfied by one entry. rustdoc JSON does not list functions
-  nested in a body or closures *(known)*, and lists the methods of derived
-  impls *(assumed)*; neither is addressed.
-- **Proposed fix.** Keys carry the generic arguments of the trait and of
-  the type; the script fails on a duplicate key instead of merging; say
-  that nested functions and closures belong to their enclosing key, and
-  that derive-generated methods go to `functions-excluded.txt` or are
-  kept, with a fixture for each.
+- C: the contract of a stub holds explicit `assigns`, `exits` and
+  `terminates` (`overlay-ledgers.md:1495-1497`, C-V15), and step 3
+  "never writes a stub that says more" than the callee's model contract;
+  it writes a gap document (`:1503-1507`). Rust: nothing on the final
+  value of each `&mut` argument, nothing on panics, and no bound on an
+  `ensures` the loop writes on a same-package function. A
+  `#[trusted] #[ensures(false)]` out-of-scope callee makes every caller
+  proof after the call vacuous, under a row the loop wrote alone.
+- C: a caller of a `TOOL-LIMIT` callee cites that callee's catalogue id
+  in its `tcb` cell (C-V3, C-V11). The Rust reading of C-V11 does not say
+  that a `PROVEN` row calling an in-scope `#[trusted]` "Creusot cannot
+  translate" function reads "proved under" it.
+- The kinds `unsafe` (person-only) and `stub` (loop-writable) for an
+  in-scope `#[trusted]` differ by a claim ("holds `unsafe`" or "cannot be
+  translated"). Creusot refuses most `unsafe` code, so the loop can file
+  an `unsafe` function as untranslatable and skip the person. Nothing
+  says the lint decides.
+- Nothing asks for the evidence that a function cannot be translated.
 
-### 1S11 — The acceptance can pass with no Creusot proof, and nothing executable without a harness tests the Rust proof route
+**Proposed fix.** (a) C-V15 for Rust: a `stub` contract states the final
+value of each `&mut` argument or says "unspecified", and its `statement`
+says whether it may panic. (b) The rule "never more than the model
+contract; otherwise a gap document" is carried into
+`model-creusot-sl`. (c) C-V11 for Rust: a caller of an in-scope
+`#[trusted]` function cites its row. (d) The lint decides the kind: an
+`unsafe` token in the function's span (from `functions.spans.tsv`) forces
+kind `unsafe`. (e) An in-scope "cannot translate" row cites the banked
+Creusot error of the function without its `#[trusted]`. (f) Say who reads
+the stub contracts: Gate Φ's review of a stub (`overlay-ledgers.md:961`)
+kept for Rust.
 
-- **Location.** §10.3, §10.4, §10.5.
-- **Defect.** §10.5 item 2 asks that the campaign "reaches at least phase
-  4 with the six gates evaluated": with Q10's "accept", a run whose every
-  row is `TOOL-LIMIT` satisfies it. The only test in which Creusot proves
-  something and refutes a mutant is the level-3 toy campaign, which needs
-  a harness credential and "passes once"; C has the credential-free e2e
-  with two mutants (`tests/e2e/run.sh:179-191`). §10.1 also says "C output
-  unchanged byte for byte", which PR 2 contradicts (`cc.md` gains a
-  *Language* section, two scripts gain a branch).
-- **Proposed fix.** (a) A tool-level test in `sdks/creusot/tests/cases/`
-  (no harness): `creusot-overlay.sh prove` proves the fixture, fails on
-  two code mutants, the overlay lint fails on a vacuous contract and on a
-  `#[trusted]` without a row, and a cached replay is refused. (b) §10.5
-  item 2 requires at least one `PROVEN` or `CONFORMS` row on the real
-  crate with its banked log, or states that the first campaign may end
-  with none and what is then claimed. (c) Replace "byte for byte" by what
-  the test compares.
+### 2S5 — Exit criteria X1 and X2: an incoherent failure path, and items no form can trust
 
-### 1S12 — The refusal is lifted before the evaluation skills speak Rust
+**Where.** §11.1 X1, X2, *When a criterion fails*; §4.3 *Out-of-scope
+code*.
 
-- **Location.** §11, PRs 5 and 6; Summary ("lifted only in PR 5, when
-  every gate … has a Rust reading").
-- **Defect.** After PR 5 a Rust `cc` project is generated with `cc7-sl`
-  and `toe-profile.md` that still tell the agent to paste "the line
-  printed by `bin/framac-identity.sh`" and name `PREFIX-acsl`
-  (`toe-profile.md:44`, `:49`, `:70-71`); the wording and the level-3 toy
-  test come in PR 6. PR 2's "tests unchanged" also overlooks that every
-  Rust project gains `cc-baseline-verify.sh` and `cc-pre-push.sh`, and
-  that the first calls `cc-insert.sh`, absent from a Rust project
-  (`cc-baseline-verify.sh:357`).
-- **Proposed fix.** Move the wording of PR 6 before the lift, or lift the
-  refusal in PR 6 after the tool-level test of 1S11. In PR 2, list the
-  Rust-project tests that change and guard the `cc-insert.sh` call by
-  language.
+**Defect.**
 
-### 1S13 — §3.2 does not state the reason the verifier was chosen
+- X1 caps the `#[trusted]` outside `src/sudoers` at 60. When X1 fails,
+  the first answer is "a narrower `--dir` inside sudo-rs". A narrower
+  scope leaves the out-of-scope count unchanged or raises it. The answer
+  cannot repair that half of X1.
+- *(repo)* `design/sudo-rs-test.md:46-48`: sudo-rs "has a lot of FFI that
+  Creusot cannot model (PAM, `exec`, terminals)", in 91 files. The cap of
+  60 is likely to fail on the first target, and no reason is given for
+  60, 10%, 20 or 25%.
+- E1 `trusted` applies to a `fn`, a `struct` or an `enum`. *(assumed)*
+  Creusot can also refuse a `static`, a `const` initializer, a closure
+  outside a function, a trait's default method or an `impl`; and a
+  function a macro builds cannot be annotated (T4). One such item aborts
+  the whole translation *(repo: the `println!` note)*, and no form
+  removes the error. X1 does not name this case.
 
-- **Location.** §3.2, the table and *Why Creusot*; Q3, Q4.
-- **Scope of this finding.** The choice of Creusot is the maintainer's
-  decision and is not questioned here; only the text that justifies it.
-- **Defect.** The decided reason is one of method: `cc` step 3 is a
-  weakest-precondition method (Frama-C/WP for C), so the Rust verifier
-  must generate WP verification conditions natively; Prusti (Viper), Kani
-  (bounded model checking) and Aeneas (a translation to Lean) do not, and
-  are therefore not candidates; Creusot does, is the richer tool, and
-  rests on the Why3 ecosystem as Frama-C/WP does. *Why Creusot* gives
-  other reasons instead: it is "the only one awp ships, tests … and has
-  campaign experience with", its contracts are attributes, its provers are
-  already pinned. The words "weakest precondition" are absent from §3. The
-  table rejects Prusti for "an old nightly, little activity" *(itself
-  marked unverified)* and Aeneas for a "new trusted base", and the row of
-  Kani says "a bound is not a proof" without saying it is not WP. Only the
-  Why3 link appears ("the same prover family as WP"). The verdicts "open
-  question Q3" and "open question Q4, a later study" also read as if the
-  verifier were still open.
-- **Proposed fix.** Open *Why Creusot* with the method reason, in that
-  order: WP natively, then Why3, then what awp already ships. Add a
-  column "WP natively" to the table (Creusot yes; Prusti, Kani, Aeneas
-  no) and make their verdict "not a candidate: not a WP method". State
-  Verus's case in the same terms, since the decision names three tools and
-  the table has four. Reword Q3 and Q4 so that they are about a later
-  complement on another plane (`EXEC` for Kani), never about the verifier
-  of step 3.
+**Proposed fix.** Split X1: X1a (in scope, the 10%), X1b (out of scope).
+When X1b fails or an untranslatable item has no form, the answer is the
+extracted scope crate (today reserved for X3, X4, X6) or another crate,
+not a narrower `--dir`. S1 reports the errors by kind of item (function,
+macro-built function, other). State the reason for each threshold, or
+replace the cap of 60 by "every one a `stub` row with `where_used`", which
+is what the design needs.
+
+### 2S6 — Banked runs rest on Creusot facts that carry no mark and no spike check
+
+**Where.** §4.3 *Banked runs*; C-V18; the claim of the header ("every
+statement about Creusot carries one of three marks").
+
+**Defect.** Unmarked, and in none of S1 to S11:
+
+- that the output of `cargo creusot prove` has "one result line per
+  function and goal (`valid`, the prover, its time)". *(assumed)*
+  why3find prints a summary per file or theory. The C gate reads a
+  machine report (`-wp-report-json`, `cc-baseline-verify.sh:66-67`); the
+  Rust one would parse text of a development version;
+- that `prove <unit>` can select the functions of one `.rs` file;
+- the mapping from a rustdoc key (generic arguments, trait impls, §4.2)
+  to the name Creusot gives the function's Coma module. Part 4 needs it
+  for "a function of the row … listed with every goal valid".
+
+Also, C has a positive list of what a banked run may hold
+(`cc-run-options.txt`, read by C-V18). The Rust record keeps "the
+argument vector" with no list: `RUSTFLAGS`, an extra `--cfg`, a
+`.cargo/config.toml` of the tree, or a `why3find.json` time limit change
+the analysed program or the meaning of `valid`.
+
+**Proposed fix.** Add S12 (the output format, the per-function result,
+the key-to-module mapping, the selection by unit) and put it in X2. Add a
+positive list of arguments and of environment variables for
+`creusot-overlay.sh prove`, with the digest of `.cargo/config.toml` in
+the record. If the output is not per goal, use the `proof.json` written
+by that fresh `--no-cache` run, bound by digest in the same record.
+
+### 2S7 — Tests placed before the lift need a project the generator refuses
+
+**Where.** §11 PR 5 ("level 1 and level 2", "still refused"), PR 6 ("the
+level-3 toy test; then lift the refusal"); §10.1, §10.2, §10.4.
+
+**Evidence.** `tests/rust/install-test.sh:57` generates the project with
+`auto-wp.py --rust …`. R2.x for `--driver cc` and `cc-toy-test.sh` need
+`--rust --driver cc`, which exits 2 until the last step of PR 6. The
+`test_auto_wp.py` cases "`--rust --driver cc` is accepted" cannot be in
+PR 5 either.
+
+**Proposed fix.** One of: a test-only switch that the tests set and no
+document names (and a level-1 test that it is absent from the help); or
+move level 2, level 3 and the acceptance tests of `test_auto_wp.py` into
+PR 6, as its first commits, with the lift in the same PR before them.
+State which tests each PR runs.
+
+### 2S8 — The identity route stops at the project: the Store and the bench's stamp check have no Rust reading
+
+**Where.** §5.1, §8, §10.2, §11 PR 3.
+
+**Defect.**
+
+- The pins equal the stamp of an SDK built with the new step 6. Level 2
+  expects the identity line "with the Store SDK" (§10.2), and the first
+  campaign needs it. No PR publishes that SDK revision, and nothing says
+  what happens meanwhile: every Rust `cc` run holds `tool-identity:DIRTY`
+  or `UNKNOWN`.
+- The bench checks the Frama-C stamp at resolve time, refuses a mismatch
+  (`refused (framac-stamp)`), and accepts a locally built SDK with
+  `--framac-sdk=<file>`, which it refuses for a Rust example
+  (`acceptance.md:940-985`, Q56, A72). §8 lists none of this for Creusot,
+  so a Rust `cc` cell with a stale Store SDK fails late, in the VM.
+- TS-5 hashes the tool files of the gate (`drivers.md:73-77`); the Rust
+  tool line of §5.1 names `cargo`, `rustup` and `rustc`, which are rustup
+  proxies into `RUSTUP_HOME` *(known)*: what is hashed is not said.
+
+**Proposed fix.** PR 3 states the SDK revision and channel to publish and
+makes level 2 skip, with a reason, until the Store answers with a stamp.
+§8 adds for the bench's maintainer: a Creusot stamp registry and refusal,
+the Rust reading of `--framac-sdk` (or its absence, stated), and the
+files TS-5 hashes for the Rust tool line.
 
 ## Nits
 
-- **1N1** — §8: "pure, no FFI; `design/sudo-rs-test.md:45-50`". Those lines
-  say the crate "has a lot of FFI that Creusot cannot model" and nothing
-  about `src/sudoers` being pure. Mark the claim *(unverified)* and move
-  it to the spike's list.
-- **1N2** — §4.3 step 2: `predicate`, `open`, `opaque` and `law` are
-  listed as bare attributes; the skill at the pinned commit writes
-  `#[logic(open)]`, `#[logic(opaque)]`, `#[logic(law)]` *(repo; `#[law]`
-  and `#[predicate]` also occur)*. Derive the list from `creusot-std` at
-  the stamped commit and test it against that crate's exports, instead of
-  writing it by hand.
-- **1N3** — §3.2: "it reaches `unsafe`, which Creusot does not". Creusot
-  has ghost ownership for raw pointers *(assumed, not checked at
-  `f15b985`)*; say "not used in version 1".
-- **1N4** — §4.4: add one row for what every safe-Rust proof assumes:
-  `unsafe` code outside the scope and in dependencies keeps Rust's
-  invariants. "Each one a proved row relies on" does not cover it.
-- **1N5** — §4.3 `build.tsv` and the `cfg(creusot)` trap: also record
-  `debug_assertions` and the panic strategy of the analysed profile, and
-  read `cfg!(creusot)` expressions, not only attributes.
-- **1N6** — §5.1 bench line: the gate environment needs `RUSTUP_HOME`,
-  `CARGO_HOME` and `CREUSOT_DATA_HOME`, not only the tools on `PATH`
-  (`sdkcraft.yaml:65-66`); TS-5 runs the script twice in two environments.
-- **1N7** — §4.3 overlay table and §7.2: the C overlay has `scripts/`
-  with `phi-canary.py` and `tcb-check.py` (`model-acsl-monitoring/SKILL.md:155`);
-  the Rust list names `phi-canary.py` only.
-- **1N8** — §4.3 skills: the spec author is blind to the body
-  (`model-acsl-sl/SKILL.md`, Lever 1) and C gives it prototypes; say that
-  the Rust spec author gets signatures from the rustdoc JSON.
-- **1N9** — §2: "names ACSL, Frama-C or WP 314 times": state the command;
-  a line count with a similar pattern gives 304.
+- **2N1** — N2 reads the identifiers of the file that holds the E7
+  import. *(known)* A `macro_rules!` defined in another file and expanded
+  in this one resolves a method call at the expansion site. Make N2
+  package-wide, and add the associated type names (`ViewTy`,
+  `DeepModelTy`, *assumed names*) to its list.
+- **2N2** — `__awp_spec.rs` location: `src/lib.rs` and `src/main.rs`
+  both map `mod __awp_spec;` to `src/__awp_spec.rs`; a pristine
+  `#[path]` moves it; an inline `mod` inside a function body has no file
+  rule. State each.
+- **2N3** — A pristine `#![deny(warnings)]`, `unused_extern_crates`,
+  `dead_code` or `#![forbid(unsafe_code)]` can refuse the annotated tree
+  (an unused logic function, the macros' expansion). Add it to S1.
+- **2N4** — Added lines shift `line!()`, `column!()` and
+  `Location::caller()` in the analysed program. Harmless for the shipped
+  crate; say that no proved property may depend on them.
+- **2N5** — N1 reads the `.rs` files of the package. Code from `include!`
+  of `OUT_DIR` or from a proc macro is not read; §1.2 already holds such
+  crates, so say N1 relies on that hold.
+- **2N6** — The comment row of the grammar says "anywhere outside a macro
+  invocation", while non-doc comments are erased from both texts
+  everywhere and are not macro input. Drop the restriction or give its
+  reason.
+- **2N7** — The probe and its twin for an `H10.<n>` proposal
+  (`model-acsl-monitoring/SKILL.md:139-145`, `-wp-smoke-tests`) have no
+  Rust reading, though `unsafe` and `foreign` rows are `H10.<n>` rows.
+  State the Rust probe (a twin with a false goal) or that there is none.
+- **2N8** — §1.3 says the Rust `rmf` and `fips` campaigns do not change,
+  but two skills are added to the Rust layer. Say whether they are
+  installed for `cc` only (the mechanism of `auto-wp.py:510`) and what
+  the skill count of `tests/rust/install-test.sh:7-19` becomes.
+- **2N9** — sudo-rs is edition 2024 and needs `libpam0g-dev`
+  (`design/sudo-rs-test.md:36-37`). Add to S1 that Creusot at `f15b985`
+  accepts an edition-2024 crate, and say whether `rust-context.sh` needs
+  the package (§7.3 says the sandbox packages are unchanged).
+- **2N10** — §11.1: the prototype lexer and grammar are "kept in the
+  spike's notes, not shipped", yet X3 depends on them. Name where the
+  notes and the canary results are committed, so that PR 4 can be checked
+  against them.
 
 ## Counts
 
-Blockers: 3. Should-fix: 13. Nits: 9.
+Round 2: **1 blocker, 8 should-fix, 10 nits.** Of round 1's 25 findings,
+20 are fixed as the appendix says; 1B1, 1B2, 1S4, 1S6 and 1S12 are fixed
+in part, and their remainders are 2B1, 2S1, 2S2, 2S3, 2S4 and 2S7.
 
 VERDICT: NEEDS-REVISION
