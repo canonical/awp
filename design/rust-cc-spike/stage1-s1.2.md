@@ -124,6 +124,17 @@ builtin would have stood for, unexpanded; a builtin is still named as one by the
 rewrite would not have given, and the validation passes, which also normalise terms, keep seeing
 the unrevealed types.
 
+**Two reveal sites with no using item** (review 2, n1). Rule 3's module condition needs the
+using item (`scope`). Every site passes it (the namer's `source_id`, the body's `DefId`, the impl
+item) but two, which pass `None`: `Why3Generator::resolve_wf_relation` (`backend.rs`, the
+`WellFounded` instance of a variant's type) and the `IndexLogic` resolution of an index
+projection (`backend/projections.rs`). With `None` no closure is admitted, so there a hidden type
+that holds a closure stays opaque and resolves to no instance, while the namer, which has the
+scope, may reveal it. **That is the cautious side:** the resolution gives `UnknownFound` (an
+abstract trait item), never a wrong instance. Neither site can meet such a type in practice: a
+variant's type is an integer or a type with a `WellFounded` impl, and an index projection's
+base is a slice, an array or a type with `IndexLogic`.
+
 ### The readers of `ctx.param_env` (spec §4.2), after P8
 
 `git grep -n "\.param_env("` in the patched tree; the table above holds, with:

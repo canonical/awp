@@ -1,0 +1,28 @@
+patch-set: 0001=d17b403ea7e4 0002=1125e85f030a 0003=e5b02af1d035 0004=39b6bbb564bb 0005=71f23017073f 0006=0a19d1faae0e 0007=cb9eb3125f43 0008=e4118afadbcc 0014=f686f0d051cb 
+e1-lists: run3-e1.txt run3-e1-stage1.txt run3-e1-k9.txt 
+e1-trusted src/sudoers/ast.rs:751
+e1-trusted src/sudoers/ast.rs:342
+e1-trusted src/sudoers/ast.rs:265
+e1-trusted src/sudoers/basic_parser.rs:223
+e1-trusted src/sudoers/entry.rs:65
+e1-trusted src/sudoers/entry/verbose.rs:13
+e1-trusted src/sudoers/mod.rs:722
+e1-trusted src/sudoers/mod.rs:659
+e1-trusted src/sudoers/mod.rs:652
+e1-trusted src/sudoers/mod.rs:630
+e1-trusted src/sudoers/mod.rs:494
+e1-trusted src/sudoers/mod.rs:311
+e1-trusted src/sudoers/mod.rs:289
+e1-trusted src/sudoers/mod.rs:261
+e1-trusted src/sudoers/mod.rs:234
+e1-trusted src/sudoers/mod.rs:190
+e1-trusted src/sudoers/mod.rs:164
+e1-trusted src/sudoers/tokens.rs:472
+e1-trusted src/sudoers/tokens.rs:190
+e1-trusted src/sudoers/tokens.rs:118
+e1-trusted src/sudoers/tokens.rs:85
+spec-files=5 models=10
+e9-lines=8
+e1m-lines=10
+error-unbound-files=0 syntax-error=0
+run3 rc=1 errors=0

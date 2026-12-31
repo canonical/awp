@@ -44,6 +44,12 @@ elaborated instances; a caller Creusot never translates (trusted or out of scope
 That is a stated hypothesis, and the patch can write the list of elaborated functions
 (`CREUSOT_AWP_P8_LIST=<file>`).
 
+**A condition of validity:** the check runs only for callers in the crate being verified. A caller
+in another crate is translated without the check (the elaboration and the check apply to local
+items), so the hypothesis holds only while the verified scope is one crate. Upstream would need
+the check for foreign callees (the elaborated predicates exported with the item's metadata), or
+the elaboration limited to non-`pub` items.
+
 **What the hypothesis brings:** an abstract `IteratorSpec` instance *and* the trait-level
 contracts of `next`, `size_hint`, `next_back` and `len` at `T`; not every iterator has such an
 instance (the weakest one satisfying `next` forces `size_hint` to `(0, None)`), so soundness rests

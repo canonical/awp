@@ -1,0 +1,15 @@
+std::iter::extern_spec_core_iter_Iterator_collect_body	trusted=false	Self_: std::iter::IteratorSpec
+std::iter::extern_spec_core_iter_Iterator_size_hint_body	trusted=false	Self_: std::iter::IteratorSpec
+exec::run_command	trusted=true	<impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)> as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+sudoers::entry::write_spec	trusted=false	impl Iterator<Item = &'a Def<Command>> + Clone: creusot_std::prelude::IteratorSpec
+sudoers::peeking_take_while	trusted=false	impl Iterator<Item = T>: creusot_std::prelude::IteratorSpec
+sudoers::group_cmd_specs_per_runas	trusted=true	impl Iterator<Item = (Option<&'a RunAs>, (Tag, &'a Spec<Command>))>: creusot_std::prelude::IteratorSpec
+sudoers::find_item	trusted=false	<Iter as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+sudoers::analyze	trusted=true	<impl IntoIterator<Item = basic_parser::Parsed<Sudo>> as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+sudoers::analyze::process	trusted=true	<impl IntoIterator<Item = basic_parser::Parsed<Sudo>> as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+su::cli::SuOptions::parse_arguments	trusted=true	<impl IntoIterator<Item = String> as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+sudo::cli::SudoAction::try_parse_from	trusted=true	<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+sudo::cli::SudoArg::normalize_arguments	trusted=true	I: creusot_std::prelude::IteratorSpec
+sudo::cli::SudoOptions::try_parse_from	trusted=true	<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+sudo::env::environment::get_target_environment	trusted=true	<impl IntoIterator<Item = (OsString, OsString)> as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+sudo::env::environment::dangerous_extend	trusted=true	<impl IntoIterator<Item = (S, S)> as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec

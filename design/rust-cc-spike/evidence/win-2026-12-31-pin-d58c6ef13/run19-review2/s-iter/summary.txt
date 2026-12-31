@@ -1,0 +1,36 @@
+pos rc=1 ice=no
+neg rc=1 ice=no
+pos as-expected
+neg as-expected
+p8-list as-expected
+n1 rc=1 ice=no
+n6 rc=1 ice=no
+n7 rc=1 ice=no
+n8 rc=1 ice=no
+n10 rc=1 ice=no
+t4-literal rc=1 ice=no
+n1 as-expected
+n6 as-expected
+n7 as-expected
+n8 as-expected
+n10 as-expected
+t4-literal as-expected
+n9 rc=1 ice=no
+n9 as-expected
+m3b rc=1 ice=no
+m3b as-expected
+reify rc=1 ice=no
+reify as-expected
+twomod rc=1 ice=no
+twomod as-expected
+twomod-sub rc=0 ice=no
+twomod-sub as-expected
+m3-logic rc=1 ice=no
+m3-logic UNEXPECTED: neither refused nor vc_boom failed: failed=[]
+m3-logic-contract rc=1 ice=no
+m3-logic-contract UNEXPECTED: neither refused nor vc_boom failed: failed=[] m3-logic-contract rc=1 ice=no
+ancestor rc=1 ice=no
+ancestor as-expected
+m3-terminates rc=0 ice=no
+m3-terminates-p1p6 rc=0 ice=no
+m3-terminates stage1: m3-terminates rc=0 ice=no failed=[] refused=0; p1p6: m3-terminates-p1p6 rc=0 ice=no failed=[] refused=0

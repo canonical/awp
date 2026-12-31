@@ -1,0 +1,1692 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 149 4 149 73 *)
+
+(* sudoers::Sudoers *)
+
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+let%span sinvariant'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+let%span smod = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 150 26 150 68
+let%span smod'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 152 28 152 63
+let%span smod'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 153 27 153 72
+let%span smod'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 155 34 155 45
+let%span smod'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 156 15 156 61
+let%span smod'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 156 15 156 71
+let%span smod'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 157 32 157 41
+let%span smod'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 158 20 158 48
+let%span smod'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 149 28 149 32
+let%span smod'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 149 34 149 41
+let%span smod'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 149 50 149 59
+let%span smod'10 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/mem/mod.rs" 896 38 896 42
+let%span smod'11 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/mem/mod.rs" 896 0 896 56
+let%span smod'12 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 687 65 687 95
+let%span smod'13 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 29 703 34
+let%span smod'14 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 53 703 57
+let%span smod'15 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 74 703 86
+let%span smod'16 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs" 4182 17 4182 21
+let%span smod'17 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs" 4182 4 4182 40
+let%span smod'18 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 572 4 572 9
+let%span smod'19 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 573 4 573 11
+let%span smod'20 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 574 4 574 11
+let%span smod'21 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs" 4536 4 4536 26
+let%span sfunction = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs" 250 42 250 46
+let%span sops = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 204 27 204 31
+let%span sops'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 205 26 205 30
+let%span soption = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/option.rs" 40 18 40 43
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 820 4 820 39
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 197 14 197 46
+let%span score'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 200 12 200 27
+let%span score'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 739 20 739 20
+let%span svec = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 226 18 226 22
+let%span svec'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 18 14 18 41
+let%span svec'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 294 20 294 53
+let%span svec'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 300 12 300 41
+let%span svec'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 89 20 89 30
+let%span svec'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 74 20 74 20
+let%span svec'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 280 20 280 20
+let%span svec'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 44 20 44 29
+let%span suint_macros = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs" 51 8 51 27
+let%span sboxed = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/boxed.rs" 50 8 50 18
+let%span sslice = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 20 20 20 30
+let%span sslice'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 28 20 28 20
+let%span sslice'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 67 20 67 29
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 125 26 128 17
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 48 14 48 47
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 52 15 52 32
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 53 15 53 32
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 54 14 54 42
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 17 78 21
+let%span smem = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/mem.rs" 33 22 33 37
+let%span smem'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/mem.rs" 34 22 34 57
+let%span sinto_iter = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/into_iter.rs" 269 4 269 35
+
+use creusot.prelude.MutBorrow
+use seq.Seq
+use creusot.slice.Slice64
+use creusot.int.UInt64
+use creusot.int.UInt32
+use creusot.prelude.Any
+use int.Int
+
+type t_Vec_PermissionSpec_Global
+
+type t_Vec_usize_Global
+
+type t_Vec_Def_UserSpecifier_Global
+
+type t_VecOrd_Def_UserSpecifier = { f0: t_Vec_usize_Global; f1: t_Vec_Def_UserSpecifier_Global }
+
+type t_Vec_Def_Hostname_Global
+
+type t_VecOrd_Def_Hostname = { f0'0: t_Vec_usize_Global; f1'0: t_Vec_Def_Hostname_Global }
+
+type t_Vec_Def_tup2_Pattern_Args_Global
+
+type t_VecOrd_Def_tup2_Pattern_Args = { f0'1: t_Vec_usize_Global; f1'1: t_Vec_Def_tup2_Pattern_Args_Global }
+
+type t_AliasTable = {
+  user: t_VecOrd_Def_UserSpecifier;
+  host: t_VecOrd_Def_Hostname;
+  cmnd: t_VecOrd_Def_tup2_Pattern_Args;
+  runas: t_VecOrd_Def_UserSpecifier }
+
+type t_Settings
+
+type t_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+type t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+type t_CustomiserTable = {
+  non_cmnd'0: t_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global;
+  cmnd'0: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global }
+
+type t_Sudoers = {
+  rules: t_Vec_PermissionSpec_Global;
+  aliases: t_AliasTable;
+  settings: t_Settings;
+  customisers: t_CustomiserTable }
+
+type t_Vec_Qualified_Meta_tup2_Pattern_Args_Global
+
+type t_Vec_Box_dyn_FnOnce_Global_Global
+
+type tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global = {
+  f0'2: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global;
+  f1'2: t_Vec_Box_dyn_FnOnce_Global_Global }
+
+type t_Pattern
+
+type t_OsString
+
+type t_Args = Prefix (Slice64.slice t_OsString) | Exact (Slice64.slice t_OsString)
+
+type tup2_Pattern_Args = { f0'3: t_Pattern; f1'3: t_Args }
+
+type t_String
+
+type t_Meta_tup2_Pattern_Args = All | Only tup2_Pattern_Args | Alias t_String
+
+type t_Qualified_Meta_tup2_Pattern_Args = Allow t_Meta_tup2_Pattern_Args | Forbid t_Meta_tup2_Pattern_Args
+
+predicate inv_Pattern (_1: t_Pattern)
+
+predicate inv_OsString (_1: t_OsString)
+
+predicate invariant_ref_OsString [@inline:trivial] (self: t_OsString) = [%#sinvariant'0] inv_OsString self
+
+meta "rewrite_def" predicate invariant_ref_OsString
+
+predicate inv_ref_OsString [@inline:trivial] (_1: t_OsString) = invariant_ref_OsString _1
+
+meta "rewrite_def" predicate inv_ref_OsString
+
+predicate invariant_Seq_OsString [@inline:trivial] (self: Seq.seq t_OsString) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_OsString (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_OsString
+
+predicate inv_Seq_OsString [@inline:trivial] (_1: Seq.seq t_OsString) = invariant_Seq_OsString _1
+
+meta "rewrite_def" predicate inv_Seq_OsString
+
+predicate invariant_slice_OsString (self: Slice64.slice t_OsString) = [%#sslice] inv_Seq_OsString (Slice64.view self)
+
+predicate inv_slice_OsString [@inline:trivial] (_1: Slice64.slice t_OsString) = invariant_slice_OsString _1
+
+meta "rewrite_def" predicate inv_slice_OsString
+
+predicate invariant_Box_slice_OsString_Global (self: Slice64.slice t_OsString) = [%#sboxed] inv_slice_OsString self
+
+predicate inv_Box_slice_OsString_Global [@inline:trivial] (_1: Slice64.slice t_OsString) =
+  invariant_Box_slice_OsString_Global _1
+
+meta "rewrite_def" predicate inv_Box_slice_OsString_Global
+
+predicate inv_Args (_1: t_Args)
+
+axiom inv_axiom [@rewrite]: forall _1: t_Args [inv_Args _1]. inv_Args _1
+    = match _1 with
+      | Prefix f0'4 -> inv_Box_slice_OsString_Global f0'4
+      | Exact f0'4 -> inv_Box_slice_OsString_Global f0'4
+      end
+
+predicate inv_tup2_Pattern_Args [@inline:trivial] (_1: tup2_Pattern_Args) = inv_Pattern _1.f0'3 /\ inv_Args _1.f1'3
+
+meta "rewrite_def" predicate inv_tup2_Pattern_Args
+
+predicate inv_String (_1: t_String)
+
+predicate inv_Meta_tup2_Pattern_Args (_1: t_Meta_tup2_Pattern_Args)
+
+axiom inv_axiom'0 [@rewrite]:
+  forall _1: t_Meta_tup2_Pattern_Args [inv_Meta_tup2_Pattern_Args _1]. inv_Meta_tup2_Pattern_Args _1
+    = match _1 with
+      | All -> true
+      | Only f0'4 -> inv_tup2_Pattern_Args f0'4
+      | Alias f0'4 -> inv_String f0'4
+      end
+
+predicate inv_Qualified_Meta_tup2_Pattern_Args (_1: t_Qualified_Meta_tup2_Pattern_Args)
+
+axiom inv_axiom'1 [@rewrite]:
+  forall _1: t_Qualified_Meta_tup2_Pattern_Args [inv_Qualified_Meta_tup2_Pattern_Args _1]. inv_Qualified_Meta_tup2_Pattern_Args _1
+    = match _1 with
+      | Allow f0'4 -> inv_Meta_tup2_Pattern_Args f0'4
+      | Forbid f0'4 -> inv_Meta_tup2_Pattern_Args f0'4
+      end
+
+predicate invariant_ref_Qualified_Meta_tup2_Pattern_Args [@inline:trivial] (self: t_Qualified_Meta_tup2_Pattern_Args) =
+  [%#sinvariant'0] inv_Qualified_Meta_tup2_Pattern_Args self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_tup2_Pattern_Args
+
+predicate inv_ref_Qualified_Meta_tup2_Pattern_Args [@inline:trivial] (_1: t_Qualified_Meta_tup2_Pattern_Args) =
+  invariant_ref_Qualified_Meta_tup2_Pattern_Args _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_tup2_Pattern_Args
+
+predicate invariant_Seq_Qualified_Meta_tup2_Pattern_Args [@inline:trivial] (self: Seq.seq t_Qualified_Meta_tup2_Pattern_Args) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_tup2_Pattern_Args (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_tup2_Pattern_Args
+
+predicate inv_Seq_Qualified_Meta_tup2_Pattern_Args [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_tup2_Pattern_Args) =
+  invariant_Seq_Qualified_Meta_tup2_Pattern_Args _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_tup2_Pattern_Args
+
+constant const_MAX: UInt64.t = [%#suint_macros] (18446744073709551615: UInt64.t)
+
+function view_Vec_Qualified_Meta_tup2_Pattern_Args_Global (self: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global) : Seq.seq t_Qualified_Meta_tup2_Pattern_Args
+
+axiom view_Vec_Qualified_Meta_tup2_Pattern_Args_Global_spec:
+  forall self: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global [view_Vec_Qualified_Meta_tup2_Pattern_Args_Global self]. [%#svec'0] Seq.length (view_Vec_Qualified_Meta_tup2_Pattern_Args_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_tup2_Pattern_Args_Global (self: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global) =
+  [%#svec'3] inv_Seq_Qualified_Meta_tup2_Pattern_Args (view_Vec_Qualified_Meta_tup2_Pattern_Args_Global self)
+
+predicate inv_Vec_Qualified_Meta_tup2_Pattern_Args_Global (_1: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global)
+
+axiom inv_axiom'2:
+  forall _1: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global [inv_Vec_Qualified_Meta_tup2_Pattern_Args_Global _1]. inv_Vec_Qualified_Meta_tup2_Pattern_Args_Global _1
+    -> invariant_Vec_Qualified_Meta_tup2_Pattern_Args_Global _1
+
+predicate inv_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) =
+  inv_Vec_Qualified_Meta_tup2_Pattern_Args_Global _1.f0'2
+
+meta "rewrite_def" predicate inv_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate invariant_ref_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) =
+  [%#sinvariant'0] inv_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global self
+
+meta "rewrite_def" predicate invariant_ref_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate inv_ref_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) =
+  invariant_ref_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _1
+
+meta "rewrite_def" predicate inv_ref_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate invariant_Seq_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self
+    -> inv_ref_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate inv_Seq_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) =
+  invariant_Seq_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _1
+
+meta "rewrite_def" predicate inv_Seq_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+function view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (self: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) : Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+axiom view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global_spec:
+  forall self: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self]. [%#svec'0] Seq.length (view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (self: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#svec'3] inv_Seq_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self)
+
+predicate inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (_1: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)
+
+axiom inv_axiom'3:
+  forall _1: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _1]. inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _1
+    -> invariant_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _1
+
+predicate invariant_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [@inline:trivial] (self: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#sinvariant] inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self.current
+  /\ inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self.final
+
+meta "rewrite_def" predicate invariant_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+predicate inv_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [@inline:trivial] (_1: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  invariant_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _1
+
+meta "rewrite_def" predicate inv_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+predicate is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (self: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global)
+
+axiom is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_def:
+  forall self: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global self]. is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global self
+    = ([%#score'1] Seq.length self = 0)
+
+axiom is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_spec:
+  forall self: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global self]. [%#score'0] is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global self
+    = (self = (Seq.empty: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global))
+
+predicate postcondition_default (self: ()) (args: ()) (result: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#smod'21] let () = args in ([%#smod'21] inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global result)
+  /\ ([%#score] is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global result))
+
+meta "rewrite_def" predicate postcondition_default
+
+let default_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+  (return (x: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)) = any
+  [ return (result: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+  {[@stop_split] [@expl:default_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global ensures] ([@stop_split] [@expl:default result type invariant] [%#smod'21] inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global result)
+    /\ ([@stop_split] [@expl:default ensures] [%#score] is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global result))}
+    (! return {result}) ]
+
+let take_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+  (dest: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)
+  (return (x: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)) =
+{[@stop_split] [@expl:take 'dest' type invariant] [%#smod'10] inv_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global dest}
+  any
+  [ return (result: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+  {[@stop_split] [@expl:take_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global ensures] ([@stop_split] [@expl:take result type invariant] [%#smod'11] inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global result)
+    /\ ([@stop_split] [@expl:take ensures #0] [%#smem] result = dest.current)
+    /\ ([@stop_split] [@expl:take ensures #1] [%#smem'0] postcondition_default () () dest.final)}
+    (! return {result}) ]
+
+predicate resolve_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [@inline:trivial] (_1: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+type t_Path
+
+type tup2_ref_Path_ref_slice_OsString = { f0'4: t_Path; f1'4: Slice64.slice t_OsString }
+
+type t_MatchOptions = { case_sensitive: bool; require_literal_separator: bool; require_literal_leading_dot: bool }
+
+type closure0 = { c0: t_Path; c1: t_MatchOptions; c2: Slice64.slice t_OsString }
+
+predicate inv_Path (_1: t_Path)
+
+predicate invariant_ref_Path [@inline:trivial] (self: t_Path) = [%#sinvariant'0] inv_Path self
+
+meta "rewrite_def" predicate invariant_ref_Path
+
+predicate inv_ref_Path [@inline:trivial] (_1: t_Path) = invariant_ref_Path _1
+
+meta "rewrite_def" predicate inv_ref_Path
+
+predicate invariant_ref_slice_OsString [@inline:trivial] (self: Slice64.slice t_OsString) =
+  [%#sinvariant'0] inv_slice_OsString self
+
+meta "rewrite_def" predicate invariant_ref_slice_OsString
+
+predicate inv_ref_slice_OsString [@inline:trivial] (_1: Slice64.slice t_OsString) = invariant_ref_slice_OsString _1
+
+meta "rewrite_def" predicate inv_ref_slice_OsString
+
+predicate inv_tup2_ref_Path_ref_slice_OsString [@inline:trivial] (_1: tup2_ref_Path_ref_slice_OsString) =
+  inv_ref_Path _1.f0'4 /\ inv_ref_slice_OsString _1.f1'4
+
+meta "rewrite_def" predicate inv_tup2_ref_Path_ref_slice_OsString
+
+predicate inv_closure0 [@inline:trivial] (_1: closure0) =
+  let {c0 = x0; c1 = x1; c2 = x2} = _1 in inv_ref_Path x0 /\ inv_ref_slice_OsString x2
+
+meta "rewrite_def" predicate inv_closure0
+
+let match_command (_1: tup2_ref_Path_ref_slice_OsString) (return (x: closure0)) =
+{[@stop_split] [@expl:match_command '_1' type invariant] inv_tup2_ref_Path_ref_slice_OsString _1}
+  any
+  [ return (result: closure0) ->
+  {[@stop_split] [@expl:match_command result type invariant] [%#smod'12] inv_closure0 result}
+    (! return {result}) ]
+
+type t_HashMap_String_bool_RandomState_Global
+
+type t_Def_tup2_Pattern_Args = { f0'5: t_String; f1'5: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global }
+
+predicate inv_Def_tup2_Pattern_Args (_1: t_Def_tup2_Pattern_Args)
+
+axiom inv_axiom'4 [@rewrite]:
+  forall _1: t_Def_tup2_Pattern_Args [inv_Def_tup2_Pattern_Args _1]. inv_Def_tup2_Pattern_Args _1
+    = (inv_String _1.f0'5 /\ inv_Vec_Qualified_Meta_tup2_Pattern_Args_Global _1.f1'5)
+
+predicate invariant_ref_Def_tup2_Pattern_Args [@inline:trivial] (self: t_Def_tup2_Pattern_Args) =
+  [%#sinvariant'0] inv_Def_tup2_Pattern_Args self
+
+meta "rewrite_def" predicate invariant_ref_Def_tup2_Pattern_Args
+
+predicate inv_ref_Def_tup2_Pattern_Args [@inline:trivial] (_1: t_Def_tup2_Pattern_Args) =
+  invariant_ref_Def_tup2_Pattern_Args _1
+
+meta "rewrite_def" predicate inv_ref_Def_tup2_Pattern_Args
+
+predicate invariant_Seq_Def_tup2_Pattern_Args [@inline:trivial] (self: Seq.seq t_Def_tup2_Pattern_Args) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Def_tup2_Pattern_Args (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Def_tup2_Pattern_Args
+
+predicate inv_Seq_Def_tup2_Pattern_Args [@inline:trivial] (_1: Seq.seq t_Def_tup2_Pattern_Args) =
+  invariant_Seq_Def_tup2_Pattern_Args _1
+
+meta "rewrite_def" predicate inv_Seq_Def_tup2_Pattern_Args
+
+function view_Vec_Def_tup2_Pattern_Args_Global (self: t_Vec_Def_tup2_Pattern_Args_Global) : Seq.seq t_Def_tup2_Pattern_Args
+
+axiom view_Vec_Def_tup2_Pattern_Args_Global_spec:
+  forall self: t_Vec_Def_tup2_Pattern_Args_Global [view_Vec_Def_tup2_Pattern_Args_Global self]. [%#svec'0] Seq.length (view_Vec_Def_tup2_Pattern_Args_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Def_tup2_Pattern_Args_Global (self: t_Vec_Def_tup2_Pattern_Args_Global) =
+  [%#svec'3] inv_Seq_Def_tup2_Pattern_Args (view_Vec_Def_tup2_Pattern_Args_Global self)
+
+predicate inv_Vec_Def_tup2_Pattern_Args_Global (_1: t_Vec_Def_tup2_Pattern_Args_Global)
+
+axiom inv_axiom'5:
+  forall _1: t_Vec_Def_tup2_Pattern_Args_Global [inv_Vec_Def_tup2_Pattern_Args_Global _1]. inv_Vec_Def_tup2_Pattern_Args_Global _1
+    -> invariant_Vec_Def_tup2_Pattern_Args_Global _1
+
+predicate inv_VecOrd_Def_tup2_Pattern_Args (_1: t_VecOrd_Def_tup2_Pattern_Args)
+
+axiom inv_axiom'6 [@rewrite]:
+  forall _1: t_VecOrd_Def_tup2_Pattern_Args [inv_VecOrd_Def_tup2_Pattern_Args _1]. inv_VecOrd_Def_tup2_Pattern_Args _1
+    = inv_Vec_Def_tup2_Pattern_Args_Global _1.f1'1
+
+predicate invariant_ref_VecOrd_Def_tup2_Pattern_Args [@inline:trivial] (self: t_VecOrd_Def_tup2_Pattern_Args) =
+  [%#sinvariant'0] inv_VecOrd_Def_tup2_Pattern_Args self
+
+meta "rewrite_def" predicate invariant_ref_VecOrd_Def_tup2_Pattern_Args
+
+predicate inv_ref_VecOrd_Def_tup2_Pattern_Args [@inline:trivial] (_1: t_VecOrd_Def_tup2_Pattern_Args) =
+  invariant_ref_VecOrd_Def_tup2_Pattern_Args _1
+
+meta "rewrite_def" predicate inv_ref_VecOrd_Def_tup2_Pattern_Args
+
+predicate invariant_ref_closure0 [@inline:trivial] (self: closure0) = [%#sinvariant'0] inv_closure0 self
+
+meta "rewrite_def" predicate invariant_ref_closure0
+
+predicate inv_ref_closure0 [@inline:trivial] (_1: closure0) = invariant_ref_closure0 _1
+
+meta "rewrite_def" predicate inv_ref_closure0
+
+predicate inv_HashMap_String_bool_RandomState_Global (_1: t_HashMap_String_bool_RandomState_Global)
+
+let get_aliases_closure0 (table: t_VecOrd_Def_tup2_Pattern_Args) (pred: closure0)
+  (return (x: t_HashMap_String_bool_RandomState_Global)) =
+{[@stop_split] [@expl:get_aliases_closure0 requires] ([@stop_split] [@expl:get_aliases 'table' type invariant] [%#smod'13] inv_ref_VecOrd_Def_tup2_Pattern_Args table)
+  /\ ([@stop_split] [@expl:get_aliases 'pred' type invariant] [%#smod'14] inv_ref_closure0 pred)}
+  any
+  [ return (result: t_HashMap_String_bool_RandomState_Global) ->
+  {[@stop_split] [@expl:get_aliases result type invariant] [%#smod'15] inv_HashMap_String_bool_RandomState_Global result}
+    (! return {result}) ]
+
+type t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+predicate inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (_1: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)
+
+function view_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (self: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) : Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+let into_iter_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+  (self: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)
+  (return (x: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)) =
+{[@stop_split] [@expl:into_iter 'self' type invariant] [%#smod'16] inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self}
+  any
+  [ return
+    (result: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+  {[@stop_split] [@expl:into_iter_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global ensures] ([@stop_split] [@expl:into_iter result type invariant] [%#smod'17] inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global result)
+    /\ ([@stop_split] [@expl:into_iter ensures] [%#svec] view_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self
+    = view_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global result)}
+    (! return {result}) ]
+
+type t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global =
+  | None
+  | Some tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate invariant_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [@inline:trivial] (self: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#sinvariant] inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self.current
+  /\ inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self.final
+
+meta "rewrite_def" predicate invariant_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+predicate inv_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [@inline:trivial] (_1: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  invariant_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _1
+
+meta "rewrite_def" predicate inv_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+predicate inv_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (_1: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global)
+
+axiom inv_axiom'7 [@rewrite]:
+  forall _1: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [inv_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _1]. inv_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _1
+    = match _1 with
+      | None -> true
+      | Some f0'6 -> inv_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global f0'6
+      end
+
+predicate produces_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (self: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) (visited: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) (rhs: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#svec'2] view_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self
+  = Seq.(++) visited (view_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global rhs)
+
+function produces_trans_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (a: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) (ab: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) (b: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) (bc: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) (c: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) : ()
+
+axiom produces_trans_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global_spec:
+  forall a: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global, ab: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global, b: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global, bc: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global, c: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global. ([%#siter'1] produces_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global a ab b)
+    -> ([%#siter'2] produces_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global b bc c)
+    -> ([%#siter'3] produces_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global a (Seq.(++) ab bc) c)
+
+function produces_refl_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (self: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) : ()
+
+axiom produces_refl_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global_spec:
+  forall self: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global. [%#siter'0] produces_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self (Seq.empty: Seq.seq tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) self
+
+predicate resolve_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [@inline:trivial] (_1: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+predicate completed_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global (self: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#svec'1] resolve_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self
+  /\ is_empty_log_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (view_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self.current)
+
+let next_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+  (self: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)
+  (return (x: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global)) =
+{[@stop_split] [@expl:next 'self' type invariant] [%#siterator] inv_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self}
+  any
+  [ return (result: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) ->
+  {[@stop_split] [@expl:next_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global ensures] ([@stop_split] [@expl:next result type invariant] [%#sinto_iter] inv_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global result)
+    /\ ([@stop_split] [@expl:next ensures] [%#siter] match result with
+      | None -> completed_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self
+      | Some v -> produces_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self.current (Seq.singleton v) self.final
+      end)}
+    (! return {result}) ]
+
+type t_Vec_Qualified_Meta_UserSpecifier_Global
+
+type t_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global
+
+type t_PermissionSpec = {
+  users: t_Vec_Qualified_Meta_UserSpecifier_Global;
+  permissions: t_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global }
+
+type t_SudoString
+
+type t_Identifier = Name t_SudoString | ID UInt32.t
+
+type t_UserSpecifier = User t_Identifier | Group t_Identifier | NonunixGroup t_Identifier
+
+type t_Meta_UserSpecifier = All'0 | Only'0 t_UserSpecifier | Alias'0 t_String
+
+type t_Qualified_Meta_UserSpecifier = Allow'0 t_Meta_UserSpecifier | Forbid'0 t_Meta_UserSpecifier
+
+predicate inv_SudoString (_1: t_SudoString)
+
+predicate inv_Identifier (_1: t_Identifier)
+
+axiom inv_axiom'8 [@rewrite]: forall _1: t_Identifier [inv_Identifier _1]. inv_Identifier _1
+    = match _1 with
+      | Name f0'6 -> inv_SudoString f0'6
+      | ID f0'6 -> true
+      end
+
+predicate inv_UserSpecifier (_1: t_UserSpecifier)
+
+axiom inv_axiom'9 [@rewrite]: forall _1: t_UserSpecifier [inv_UserSpecifier _1]. inv_UserSpecifier _1
+    = match _1 with
+      | User f0'6 -> inv_Identifier f0'6
+      | Group f0'6 -> inv_Identifier f0'6
+      | NonunixGroup f0'6 -> inv_Identifier f0'6
+      end
+
+predicate inv_Meta_UserSpecifier (_1: t_Meta_UserSpecifier)
+
+axiom inv_axiom'10 [@rewrite]: forall _1: t_Meta_UserSpecifier [inv_Meta_UserSpecifier _1]. inv_Meta_UserSpecifier _1
+    = match _1 with
+      | All'0 -> true
+      | Only'0 f0'6 -> inv_UserSpecifier f0'6
+      | Alias'0 f0'6 -> inv_String f0'6
+      end
+
+predicate inv_Qualified_Meta_UserSpecifier (_1: t_Qualified_Meta_UserSpecifier)
+
+axiom inv_axiom'11 [@rewrite]:
+  forall _1: t_Qualified_Meta_UserSpecifier [inv_Qualified_Meta_UserSpecifier _1]. inv_Qualified_Meta_UserSpecifier _1
+    = match _1 with
+      | Allow'0 f0'6 -> inv_Meta_UserSpecifier f0'6
+      | Forbid'0 f0'6 -> inv_Meta_UserSpecifier f0'6
+      end
+
+predicate invariant_ref_Qualified_Meta_UserSpecifier [@inline:trivial] (self: t_Qualified_Meta_UserSpecifier) =
+  [%#sinvariant'0] inv_Qualified_Meta_UserSpecifier self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_UserSpecifier
+
+predicate inv_ref_Qualified_Meta_UserSpecifier [@inline:trivial] (_1: t_Qualified_Meta_UserSpecifier) =
+  invariant_ref_Qualified_Meta_UserSpecifier _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_UserSpecifier
+
+predicate invariant_Seq_Qualified_Meta_UserSpecifier [@inline:trivial] (self: Seq.seq t_Qualified_Meta_UserSpecifier) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_UserSpecifier (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_UserSpecifier
+
+predicate inv_Seq_Qualified_Meta_UserSpecifier [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_UserSpecifier) =
+  invariant_Seq_Qualified_Meta_UserSpecifier _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_UserSpecifier
+
+function view_Vec_Qualified_Meta_UserSpecifier_Global (self: t_Vec_Qualified_Meta_UserSpecifier_Global) : Seq.seq t_Qualified_Meta_UserSpecifier
+
+axiom view_Vec_Qualified_Meta_UserSpecifier_Global_spec:
+  forall self: t_Vec_Qualified_Meta_UserSpecifier_Global [view_Vec_Qualified_Meta_UserSpecifier_Global self]. [%#svec'0] Seq.length (view_Vec_Qualified_Meta_UserSpecifier_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_UserSpecifier_Global (self: t_Vec_Qualified_Meta_UserSpecifier_Global) =
+  [%#svec'3] inv_Seq_Qualified_Meta_UserSpecifier (view_Vec_Qualified_Meta_UserSpecifier_Global self)
+
+predicate inv_Vec_Qualified_Meta_UserSpecifier_Global (_1: t_Vec_Qualified_Meta_UserSpecifier_Global)
+
+axiom inv_axiom'12:
+  forall _1: t_Vec_Qualified_Meta_UserSpecifier_Global [inv_Vec_Qualified_Meta_UserSpecifier_Global _1]. inv_Vec_Qualified_Meta_UserSpecifier_Global _1
+    -> invariant_Vec_Qualified_Meta_UserSpecifier_Global _1
+
+type t_Vec_Qualified_Meta_Hostname_Global
+
+type t_Vec_tup2_Option_RunAs_CommandSpec_Global
+
+type tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global = {
+  f0'6: t_Vec_Qualified_Meta_Hostname_Global;
+  f1'6: t_Vec_tup2_Option_RunAs_CommandSpec_Global }
+
+type t_Hostname = { f0'7: t_String }
+
+type t_Meta_Hostname = All'1 | Only'1 t_Hostname | Alias'1 t_String
+
+type t_Qualified_Meta_Hostname = Allow'1 t_Meta_Hostname | Forbid'1 t_Meta_Hostname
+
+predicate inv_Hostname (_1: t_Hostname)
+
+axiom inv_axiom'13 [@rewrite]: forall _1: t_Hostname [inv_Hostname _1]. inv_Hostname _1 = inv_String _1.f0'7
+
+predicate inv_Meta_Hostname (_1: t_Meta_Hostname)
+
+axiom inv_axiom'14 [@rewrite]: forall _1: t_Meta_Hostname [inv_Meta_Hostname _1]. inv_Meta_Hostname _1
+    = match _1 with
+      | All'1 -> true
+      | Only'1 f0'8 -> inv_Hostname f0'8
+      | Alias'1 f0'8 -> inv_String f0'8
+      end
+
+predicate inv_Qualified_Meta_Hostname (_1: t_Qualified_Meta_Hostname)
+
+axiom inv_axiom'15 [@rewrite]:
+  forall _1: t_Qualified_Meta_Hostname [inv_Qualified_Meta_Hostname _1]. inv_Qualified_Meta_Hostname _1
+    = match _1 with
+      | Allow'1 f0'8 -> inv_Meta_Hostname f0'8
+      | Forbid'1 f0'8 -> inv_Meta_Hostname f0'8
+      end
+
+predicate invariant_ref_Qualified_Meta_Hostname [@inline:trivial] (self: t_Qualified_Meta_Hostname) =
+  [%#sinvariant'0] inv_Qualified_Meta_Hostname self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_Hostname
+
+predicate inv_ref_Qualified_Meta_Hostname [@inline:trivial] (_1: t_Qualified_Meta_Hostname) =
+  invariant_ref_Qualified_Meta_Hostname _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_Hostname
+
+predicate invariant_Seq_Qualified_Meta_Hostname [@inline:trivial] (self: Seq.seq t_Qualified_Meta_Hostname) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_Hostname (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_Hostname
+
+predicate inv_Seq_Qualified_Meta_Hostname [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_Hostname) =
+  invariant_Seq_Qualified_Meta_Hostname _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_Hostname
+
+function view_Vec_Qualified_Meta_Hostname_Global (self: t_Vec_Qualified_Meta_Hostname_Global) : Seq.seq t_Qualified_Meta_Hostname
+
+axiom view_Vec_Qualified_Meta_Hostname_Global_spec:
+  forall self: t_Vec_Qualified_Meta_Hostname_Global [view_Vec_Qualified_Meta_Hostname_Global self]. [%#svec'0] Seq.length (view_Vec_Qualified_Meta_Hostname_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_Hostname_Global (self: t_Vec_Qualified_Meta_Hostname_Global) =
+  [%#svec'3] inv_Seq_Qualified_Meta_Hostname (view_Vec_Qualified_Meta_Hostname_Global self)
+
+predicate inv_Vec_Qualified_Meta_Hostname_Global (_1: t_Vec_Qualified_Meta_Hostname_Global)
+
+axiom inv_axiom'16:
+  forall _1: t_Vec_Qualified_Meta_Hostname_Global [inv_Vec_Qualified_Meta_Hostname_Global _1]. inv_Vec_Qualified_Meta_Hostname_Global _1
+    -> invariant_Vec_Qualified_Meta_Hostname_Global _1
+
+type t_Vec_Qualified_Meta_Identifier_Global
+
+type t_RunAs = { users'0: t_Vec_Qualified_Meta_UserSpecifier_Global; groups'0: t_Vec_Qualified_Meta_Identifier_Global }
+
+type t_Option_RunAs = None'0 | Some'0 t_RunAs
+
+type t_Vec_Box_dyn_Fn_Global_Global
+
+type t_CommandSpec = { f0'8: t_Vec_Box_dyn_Fn_Global_Global; f1'8: t_Qualified_Meta_tup2_Pattern_Args }
+
+type tup2_Option_RunAs_CommandSpec = { f0'9: t_Option_RunAs; f1'9: t_CommandSpec }
+
+type t_Meta_Identifier = All'2 | Only'2 t_Identifier | Alias'2 t_String
+
+type t_Qualified_Meta_Identifier = Allow'2 t_Meta_Identifier | Forbid'2 t_Meta_Identifier
+
+predicate inv_Meta_Identifier (_1: t_Meta_Identifier)
+
+axiom inv_axiom'17 [@rewrite]: forall _1: t_Meta_Identifier [inv_Meta_Identifier _1]. inv_Meta_Identifier _1
+    = match _1 with
+      | All'2 -> true
+      | Only'2 f0'10 -> inv_Identifier f0'10
+      | Alias'2 f0'10 -> inv_String f0'10
+      end
+
+predicate inv_Qualified_Meta_Identifier (_1: t_Qualified_Meta_Identifier)
+
+axiom inv_axiom'18 [@rewrite]:
+  forall _1: t_Qualified_Meta_Identifier [inv_Qualified_Meta_Identifier _1]. inv_Qualified_Meta_Identifier _1
+    = match _1 with
+      | Allow'2 f0'10 -> inv_Meta_Identifier f0'10
+      | Forbid'2 f0'10 -> inv_Meta_Identifier f0'10
+      end
+
+predicate invariant_ref_Qualified_Meta_Identifier [@inline:trivial] (self: t_Qualified_Meta_Identifier) =
+  [%#sinvariant'0] inv_Qualified_Meta_Identifier self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_Identifier
+
+predicate inv_ref_Qualified_Meta_Identifier [@inline:trivial] (_1: t_Qualified_Meta_Identifier) =
+  invariant_ref_Qualified_Meta_Identifier _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_Identifier
+
+predicate invariant_Seq_Qualified_Meta_Identifier [@inline:trivial] (self: Seq.seq t_Qualified_Meta_Identifier) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_Identifier (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_Identifier
+
+predicate inv_Seq_Qualified_Meta_Identifier [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_Identifier) =
+  invariant_Seq_Qualified_Meta_Identifier _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_Identifier
+
+function view_Vec_Qualified_Meta_Identifier_Global (self: t_Vec_Qualified_Meta_Identifier_Global) : Seq.seq t_Qualified_Meta_Identifier
+
+axiom view_Vec_Qualified_Meta_Identifier_Global_spec:
+  forall self: t_Vec_Qualified_Meta_Identifier_Global [view_Vec_Qualified_Meta_Identifier_Global self]. [%#svec'0] Seq.length (view_Vec_Qualified_Meta_Identifier_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_Identifier_Global (self: t_Vec_Qualified_Meta_Identifier_Global) =
+  [%#svec'3] inv_Seq_Qualified_Meta_Identifier (view_Vec_Qualified_Meta_Identifier_Global self)
+
+predicate inv_Vec_Qualified_Meta_Identifier_Global (_1: t_Vec_Qualified_Meta_Identifier_Global)
+
+axiom inv_axiom'19:
+  forall _1: t_Vec_Qualified_Meta_Identifier_Global [inv_Vec_Qualified_Meta_Identifier_Global _1]. inv_Vec_Qualified_Meta_Identifier_Global _1
+    -> invariant_Vec_Qualified_Meta_Identifier_Global _1
+
+predicate inv_RunAs (_1: t_RunAs)
+
+axiom inv_axiom'20 [@rewrite]: forall _1: t_RunAs [inv_RunAs _1]. inv_RunAs _1
+    = (inv_Vec_Qualified_Meta_UserSpecifier_Global _1.users'0 /\ inv_Vec_Qualified_Meta_Identifier_Global _1.groups'0)
+
+predicate inv_Option_RunAs (_1: t_Option_RunAs)
+
+axiom inv_axiom'21 [@rewrite]: forall _1: t_Option_RunAs [inv_Option_RunAs _1]. inv_Option_RunAs _1
+    = match _1 with
+      | None'0 -> true
+      | Some'0 f0'10 -> inv_RunAs f0'10
+      end
+
+predicate inv_CommandSpec (_1: t_CommandSpec)
+
+axiom inv_axiom'22 [@rewrite]: forall _1: t_CommandSpec [inv_CommandSpec _1]. inv_CommandSpec _1
+    = inv_Qualified_Meta_tup2_Pattern_Args _1.f1'8
+
+predicate inv_tup2_Option_RunAs_CommandSpec [@inline:trivial] (_1: tup2_Option_RunAs_CommandSpec) =
+  inv_Option_RunAs _1.f0'9 /\ inv_CommandSpec _1.f1'9
+
+meta "rewrite_def" predicate inv_tup2_Option_RunAs_CommandSpec
+
+predicate invariant_ref_tup2_Option_RunAs_CommandSpec [@inline:trivial] (self: tup2_Option_RunAs_CommandSpec) =
+  [%#sinvariant'0] inv_tup2_Option_RunAs_CommandSpec self
+
+meta "rewrite_def" predicate invariant_ref_tup2_Option_RunAs_CommandSpec
+
+predicate inv_ref_tup2_Option_RunAs_CommandSpec [@inline:trivial] (_1: tup2_Option_RunAs_CommandSpec) =
+  invariant_ref_tup2_Option_RunAs_CommandSpec _1
+
+meta "rewrite_def" predicate inv_ref_tup2_Option_RunAs_CommandSpec
+
+predicate invariant_Seq_tup2_Option_RunAs_CommandSpec [@inline:trivial] (self: Seq.seq tup2_Option_RunAs_CommandSpec) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_tup2_Option_RunAs_CommandSpec (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_tup2_Option_RunAs_CommandSpec
+
+predicate inv_Seq_tup2_Option_RunAs_CommandSpec [@inline:trivial] (_1: Seq.seq tup2_Option_RunAs_CommandSpec) =
+  invariant_Seq_tup2_Option_RunAs_CommandSpec _1
+
+meta "rewrite_def" predicate inv_Seq_tup2_Option_RunAs_CommandSpec
+
+function view_Vec_tup2_Option_RunAs_CommandSpec_Global (self: t_Vec_tup2_Option_RunAs_CommandSpec_Global) : Seq.seq tup2_Option_RunAs_CommandSpec
+
+axiom view_Vec_tup2_Option_RunAs_CommandSpec_Global_spec:
+  forall self: t_Vec_tup2_Option_RunAs_CommandSpec_Global [view_Vec_tup2_Option_RunAs_CommandSpec_Global self]. [%#svec'0] Seq.length (view_Vec_tup2_Option_RunAs_CommandSpec_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_tup2_Option_RunAs_CommandSpec_Global (self: t_Vec_tup2_Option_RunAs_CommandSpec_Global) =
+  [%#svec'3] inv_Seq_tup2_Option_RunAs_CommandSpec (view_Vec_tup2_Option_RunAs_CommandSpec_Global self)
+
+predicate inv_Vec_tup2_Option_RunAs_CommandSpec_Global (_1: t_Vec_tup2_Option_RunAs_CommandSpec_Global)
+
+axiom inv_axiom'23:
+  forall _1: t_Vec_tup2_Option_RunAs_CommandSpec_Global [inv_Vec_tup2_Option_RunAs_CommandSpec_Global _1]. inv_Vec_tup2_Option_RunAs_CommandSpec_Global _1
+    -> invariant_Vec_tup2_Option_RunAs_CommandSpec_Global _1
+
+predicate inv_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global [@inline:trivial] (_1: tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global) =
+  inv_Vec_Qualified_Meta_Hostname_Global _1.f0'6 /\ inv_Vec_tup2_Option_RunAs_CommandSpec_Global _1.f1'6
+
+meta "rewrite_def" predicate inv_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global
+
+predicate invariant_ref_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global [@inline:trivial] (self: tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global) =
+  [%#sinvariant'0] inv_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global self
+
+meta "rewrite_def" predicate invariant_ref_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global
+
+predicate inv_ref_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global [@inline:trivial] (_1: tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global) =
+  invariant_ref_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global _1
+
+meta "rewrite_def" predicate inv_ref_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global
+
+predicate invariant_Seq_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global [@inline:trivial] (self: Seq.seq tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self
+    -> inv_ref_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global
+
+predicate inv_Seq_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global [@inline:trivial] (_1: Seq.seq tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global) =
+  invariant_Seq_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global _1
+
+meta "rewrite_def" predicate inv_Seq_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global
+
+function view_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global (self: t_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global) : Seq.seq tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global
+
+axiom view_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global_spec:
+  forall self: t_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global [view_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global self]. [%#svec'0] Seq.length (view_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global (self: t_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global) =
+  [%#svec'3] inv_Seq_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global (view_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global self)
+
+predicate inv_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global (_1: t_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global)
+
+axiom inv_axiom'24:
+  forall _1: t_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global [inv_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global _1]. inv_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global _1
+    -> invariant_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global _1
+
+predicate inv_PermissionSpec (_1: t_PermissionSpec)
+
+axiom inv_axiom'25 [@rewrite]: forall _1: t_PermissionSpec [inv_PermissionSpec _1]. inv_PermissionSpec _1
+    = (inv_Vec_Qualified_Meta_UserSpecifier_Global _1.users
+    /\ inv_Vec_tup2_Vec_Qualified_Meta_Hostname_Global_Vec_tup2_Option_RunAs_CommandSpec_Global_Global _1.permissions)
+
+predicate invariant_ref_PermissionSpec [@inline:trivial] (self: t_PermissionSpec) =
+  [%#sinvariant'0] inv_PermissionSpec self
+
+meta "rewrite_def" predicate invariant_ref_PermissionSpec
+
+predicate inv_ref_PermissionSpec [@inline:trivial] (_1: t_PermissionSpec) = invariant_ref_PermissionSpec _1
+
+meta "rewrite_def" predicate inv_ref_PermissionSpec
+
+predicate invariant_Seq_PermissionSpec [@inline:trivial] (self: Seq.seq t_PermissionSpec) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_PermissionSpec (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_PermissionSpec
+
+predicate inv_Seq_PermissionSpec [@inline:trivial] (_1: Seq.seq t_PermissionSpec) = invariant_Seq_PermissionSpec _1
+
+meta "rewrite_def" predicate inv_Seq_PermissionSpec
+
+function view_Vec_PermissionSpec_Global (self: t_Vec_PermissionSpec_Global) : Seq.seq t_PermissionSpec
+
+axiom view_Vec_PermissionSpec_Global_spec:
+  forall self: t_Vec_PermissionSpec_Global [view_Vec_PermissionSpec_Global self]. [%#svec'0] Seq.length (view_Vec_PermissionSpec_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_PermissionSpec_Global (self: t_Vec_PermissionSpec_Global) =
+  [%#svec'3] inv_Seq_PermissionSpec (view_Vec_PermissionSpec_Global self)
+
+predicate inv_Vec_PermissionSpec_Global (_1: t_Vec_PermissionSpec_Global)
+
+axiom inv_axiom'26:
+  forall _1: t_Vec_PermissionSpec_Global [inv_Vec_PermissionSpec_Global _1]. inv_Vec_PermissionSpec_Global _1
+    -> invariant_Vec_PermissionSpec_Global _1
+
+type t_Def_UserSpecifier = { f0'10: t_String; f1'10: t_Vec_Qualified_Meta_UserSpecifier_Global }
+
+predicate inv_Def_UserSpecifier (_1: t_Def_UserSpecifier)
+
+axiom inv_axiom'27 [@rewrite]: forall _1: t_Def_UserSpecifier [inv_Def_UserSpecifier _1]. inv_Def_UserSpecifier _1
+    = (inv_String _1.f0'10 /\ inv_Vec_Qualified_Meta_UserSpecifier_Global _1.f1'10)
+
+predicate invariant_ref_Def_UserSpecifier [@inline:trivial] (self: t_Def_UserSpecifier) =
+  [%#sinvariant'0] inv_Def_UserSpecifier self
+
+meta "rewrite_def" predicate invariant_ref_Def_UserSpecifier
+
+predicate inv_ref_Def_UserSpecifier [@inline:trivial] (_1: t_Def_UserSpecifier) = invariant_ref_Def_UserSpecifier _1
+
+meta "rewrite_def" predicate inv_ref_Def_UserSpecifier
+
+predicate invariant_Seq_Def_UserSpecifier [@inline:trivial] (self: Seq.seq t_Def_UserSpecifier) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Def_UserSpecifier (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Def_UserSpecifier
+
+predicate inv_Seq_Def_UserSpecifier [@inline:trivial] (_1: Seq.seq t_Def_UserSpecifier) =
+  invariant_Seq_Def_UserSpecifier _1
+
+meta "rewrite_def" predicate inv_Seq_Def_UserSpecifier
+
+function view_Vec_Def_UserSpecifier_Global (self: t_Vec_Def_UserSpecifier_Global) : Seq.seq t_Def_UserSpecifier
+
+axiom view_Vec_Def_UserSpecifier_Global_spec:
+  forall self: t_Vec_Def_UserSpecifier_Global [view_Vec_Def_UserSpecifier_Global self]. [%#svec'0] Seq.length (view_Vec_Def_UserSpecifier_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Def_UserSpecifier_Global (self: t_Vec_Def_UserSpecifier_Global) =
+  [%#svec'3] inv_Seq_Def_UserSpecifier (view_Vec_Def_UserSpecifier_Global self)
+
+predicate inv_Vec_Def_UserSpecifier_Global (_1: t_Vec_Def_UserSpecifier_Global)
+
+axiom inv_axiom'28:
+  forall _1: t_Vec_Def_UserSpecifier_Global [inv_Vec_Def_UserSpecifier_Global _1]. inv_Vec_Def_UserSpecifier_Global _1
+    -> invariant_Vec_Def_UserSpecifier_Global _1
+
+predicate inv_VecOrd_Def_UserSpecifier (_1: t_VecOrd_Def_UserSpecifier)
+
+axiom inv_axiom'29 [@rewrite]:
+  forall _1: t_VecOrd_Def_UserSpecifier [inv_VecOrd_Def_UserSpecifier _1]. inv_VecOrd_Def_UserSpecifier _1
+    = inv_Vec_Def_UserSpecifier_Global _1.f1
+
+type t_Def_Hostname = { f0'11: t_String; f1'11: t_Vec_Qualified_Meta_Hostname_Global }
+
+predicate inv_Def_Hostname (_1: t_Def_Hostname)
+
+axiom inv_axiom'30 [@rewrite]: forall _1: t_Def_Hostname [inv_Def_Hostname _1]. inv_Def_Hostname _1
+    = (inv_String _1.f0'11 /\ inv_Vec_Qualified_Meta_Hostname_Global _1.f1'11)
+
+predicate invariant_ref_Def_Hostname [@inline:trivial] (self: t_Def_Hostname) = [%#sinvariant'0] inv_Def_Hostname self
+
+meta "rewrite_def" predicate invariant_ref_Def_Hostname
+
+predicate inv_ref_Def_Hostname [@inline:trivial] (_1: t_Def_Hostname) = invariant_ref_Def_Hostname _1
+
+meta "rewrite_def" predicate inv_ref_Def_Hostname
+
+predicate invariant_Seq_Def_Hostname [@inline:trivial] (self: Seq.seq t_Def_Hostname) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Def_Hostname (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Def_Hostname
+
+predicate inv_Seq_Def_Hostname [@inline:trivial] (_1: Seq.seq t_Def_Hostname) = invariant_Seq_Def_Hostname _1
+
+meta "rewrite_def" predicate inv_Seq_Def_Hostname
+
+function view_Vec_Def_Hostname_Global (self: t_Vec_Def_Hostname_Global) : Seq.seq t_Def_Hostname
+
+axiom view_Vec_Def_Hostname_Global_spec:
+  forall self: t_Vec_Def_Hostname_Global [view_Vec_Def_Hostname_Global self]. [%#svec'0] Seq.length (view_Vec_Def_Hostname_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Def_Hostname_Global (self: t_Vec_Def_Hostname_Global) =
+  [%#svec'3] inv_Seq_Def_Hostname (view_Vec_Def_Hostname_Global self)
+
+predicate inv_Vec_Def_Hostname_Global (_1: t_Vec_Def_Hostname_Global)
+
+axiom inv_axiom'31:
+  forall _1: t_Vec_Def_Hostname_Global [inv_Vec_Def_Hostname_Global _1]. inv_Vec_Def_Hostname_Global _1
+    -> invariant_Vec_Def_Hostname_Global _1
+
+predicate inv_VecOrd_Def_Hostname (_1: t_VecOrd_Def_Hostname)
+
+axiom inv_axiom'32 [@rewrite]: forall _1: t_VecOrd_Def_Hostname [inv_VecOrd_Def_Hostname _1]. inv_VecOrd_Def_Hostname _1
+    = inv_Vec_Def_Hostname_Global _1.f1'0
+
+predicate inv_AliasTable (_1: t_AliasTable)
+
+axiom inv_axiom'33 [@rewrite]: forall _1: t_AliasTable [inv_AliasTable _1]. inv_AliasTable _1
+    = (inv_VecOrd_Def_UserSpecifier _1.user
+    /\ inv_VecOrd_Def_Hostname _1.host
+    /\ inv_VecOrd_Def_tup2_Pattern_Args _1.cmnd /\ inv_VecOrd_Def_UserSpecifier _1.runas)
+
+predicate inv_Settings (_1: t_Settings)
+
+type t_Vec_Qualified_Meta_Pattern_Global
+
+type t_ConfigScope =
+  | Generic'0
+  | Host'0 t_Vec_Qualified_Meta_Hostname_Global
+  | User'0 t_Vec_Qualified_Meta_UserSpecifier_Global
+  | RunAs'0 t_Vec_Qualified_Meta_UserSpecifier_Global
+  | Command'0 t_Vec_Qualified_Meta_Pattern_Global
+
+type tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global = {
+  f0'12: t_ConfigScope;
+  f1'12: t_Vec_Box_dyn_FnOnce_Global_Global }
+
+type t_Meta_Pattern = All'3 | Only'3 t_Pattern | Alias'3 t_String
+
+type t_Qualified_Meta_Pattern = Allow'3 t_Meta_Pattern | Forbid'3 t_Meta_Pattern
+
+predicate inv_Meta_Pattern (_1: t_Meta_Pattern)
+
+axiom inv_axiom'34 [@rewrite]: forall _1: t_Meta_Pattern [inv_Meta_Pattern _1]. inv_Meta_Pattern _1
+    = match _1 with
+      | All'3 -> true
+      | Only'3 f0'13 -> inv_Pattern f0'13
+      | Alias'3 f0'13 -> inv_String f0'13
+      end
+
+predicate inv_Qualified_Meta_Pattern (_1: t_Qualified_Meta_Pattern)
+
+axiom inv_axiom'35 [@rewrite]:
+  forall _1: t_Qualified_Meta_Pattern [inv_Qualified_Meta_Pattern _1]. inv_Qualified_Meta_Pattern _1
+    = match _1 with
+      | Allow'3 f0'13 -> inv_Meta_Pattern f0'13
+      | Forbid'3 f0'13 -> inv_Meta_Pattern f0'13
+      end
+
+predicate invariant_ref_Qualified_Meta_Pattern [@inline:trivial] (self: t_Qualified_Meta_Pattern) =
+  [%#sinvariant'0] inv_Qualified_Meta_Pattern self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_Pattern
+
+predicate inv_ref_Qualified_Meta_Pattern [@inline:trivial] (_1: t_Qualified_Meta_Pattern) =
+  invariant_ref_Qualified_Meta_Pattern _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_Pattern
+
+predicate invariant_Seq_Qualified_Meta_Pattern [@inline:trivial] (self: Seq.seq t_Qualified_Meta_Pattern) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_Pattern (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_Pattern
+
+predicate inv_Seq_Qualified_Meta_Pattern [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_Pattern) =
+  invariant_Seq_Qualified_Meta_Pattern _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_Pattern
+
+function view_Vec_Qualified_Meta_Pattern_Global (self: t_Vec_Qualified_Meta_Pattern_Global) : Seq.seq t_Qualified_Meta_Pattern
+
+axiom view_Vec_Qualified_Meta_Pattern_Global_spec:
+  forall self: t_Vec_Qualified_Meta_Pattern_Global [view_Vec_Qualified_Meta_Pattern_Global self]. [%#svec'0] Seq.length (view_Vec_Qualified_Meta_Pattern_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_Pattern_Global (self: t_Vec_Qualified_Meta_Pattern_Global) =
+  [%#svec'3] inv_Seq_Qualified_Meta_Pattern (view_Vec_Qualified_Meta_Pattern_Global self)
+
+predicate inv_Vec_Qualified_Meta_Pattern_Global (_1: t_Vec_Qualified_Meta_Pattern_Global)
+
+axiom inv_axiom'36:
+  forall _1: t_Vec_Qualified_Meta_Pattern_Global [inv_Vec_Qualified_Meta_Pattern_Global _1]. inv_Vec_Qualified_Meta_Pattern_Global _1
+    -> invariant_Vec_Qualified_Meta_Pattern_Global _1
+
+predicate inv_ConfigScope (_1: t_ConfigScope)
+
+axiom inv_axiom'37 [@rewrite]: forall _1: t_ConfigScope [inv_ConfigScope _1]. inv_ConfigScope _1
+    = match _1 with
+      | Generic'0 -> true
+      | Host'0 f0'13 -> inv_Vec_Qualified_Meta_Hostname_Global f0'13
+      | User'0 f0'13 -> inv_Vec_Qualified_Meta_UserSpecifier_Global f0'13
+      | RunAs'0 f0'13 -> inv_Vec_Qualified_Meta_UserSpecifier_Global f0'13
+      | Command'0 f0'13 -> inv_Vec_Qualified_Meta_Pattern_Global f0'13
+      end
+
+predicate inv_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global) =
+  inv_ConfigScope _1.f0'12
+
+meta "rewrite_def" predicate inv_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate invariant_ref_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global) =
+  [%#sinvariant'0] inv_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global self
+
+meta "rewrite_def" predicate invariant_ref_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate inv_ref_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global) =
+  invariant_ref_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global _1
+
+meta "rewrite_def" predicate inv_ref_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate invariant_Seq_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: Seq.seq tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global) =
+  [%#score'2] forall i: int. 0 <= i /\ i < Seq.length self
+    -> inv_ref_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate inv_Seq_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: Seq.seq tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global) =
+  invariant_Seq_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global _1
+
+meta "rewrite_def" predicate inv_Seq_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global
+
+function view_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global (self: t_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global) : Seq.seq tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global
+
+axiom view_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global_spec:
+  forall self: t_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global [view_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global self]. [%#svec'0] Seq.length (view_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global (self: t_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#svec'3] inv_Seq_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global (view_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global self)
+
+predicate inv_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global (_1: t_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global)
+
+axiom inv_axiom'38:
+  forall _1: t_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global [inv_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global _1]. inv_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global _1
+    -> invariant_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global _1
+
+predicate inv_CustomiserTable (_1: t_CustomiserTable)
+
+axiom inv_axiom'39 [@rewrite]: forall _1: t_CustomiserTable [inv_CustomiserTable _1]. inv_CustomiserTable _1
+    = (inv_Vec_tup2_ConfigScope_Vec_Box_dyn_FnOnce_Global_Global_Global _1.non_cmnd'0
+    /\ inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _1.cmnd'0)
+
+predicate inv_Sudoers (_1: t_Sudoers)
+
+axiom inv_axiom'40 [@rewrite]: forall _1: t_Sudoers [inv_Sudoers _1]. inv_Sudoers _1
+    = (inv_Vec_PermissionSpec_Global _1.rules
+    /\ inv_AliasTable _1.aliases /\ inv_Settings _1.settings /\ inv_CustomiserTable _1.customisers)
+
+predicate invariant_refmut_Sudoers [@inline:trivial] (self: MutBorrow.t t_Sudoers) =
+  [%#sinvariant] inv_Sudoers self.current /\ inv_Sudoers self.final
+
+meta "rewrite_def" predicate invariant_refmut_Sudoers
+
+predicate inv_refmut_Sudoers [@inline:trivial] (_1: MutBorrow.t t_Sudoers) = invariant_refmut_Sudoers _1
+
+meta "rewrite_def" predicate inv_refmut_Sudoers
+
+let elim_Some (_x: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global)
+  (return (f0'13: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global)) = any
+  [ _k (f0'13: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) -> {Some f0'13 = _x}
+    (! return {f0'13})
+  | _chk -> (! {[@expl:elim Some] match _x with
+      | Some _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+predicate resolve_Pattern (_1: t_Pattern)
+
+predicate resolve_OsString (_1: t_OsString)
+
+function index_slice_OsString [@inline:trivial] (self: Slice64.slice t_OsString) (ix: int) : t_OsString =
+  [%#sslice'1] Seq.get (Slice64.view self) ix
+
+meta "rewrite_def" function index_slice_OsString
+
+predicate resolve_slice_OsString [@inline:trivial] (self: Slice64.slice t_OsString) =
+  [%#sslice'0] forall i: int. 0 <= i /\ i < Seq.length (Slice64.view self)
+    -> resolve_OsString (index_slice_OsString self i)
+
+meta "rewrite_def" predicate resolve_slice_OsString
+
+predicate resolve_slice_OsString'0 [@inline:trivial] (_1: Slice64.slice t_OsString) = resolve_slice_OsString _1
+
+meta "rewrite_def" predicate resolve_slice_OsString'0
+
+predicate resolve_Box_slice_OsString_Global [@inline:trivial] (_1: Slice64.slice t_OsString) =
+  resolve_slice_OsString'0 _1
+
+meta "rewrite_def" predicate resolve_Box_slice_OsString_Global
+
+predicate resolve_Args (_1: t_Args)
+
+axiom resolve_axiom [@rewrite]: forall _1: t_Args [resolve_Args _1]. resolve_Args _1
+    = match _1 with
+      | Prefix x0 -> resolve_Box_slice_OsString_Global x0
+      | Exact x0 -> resolve_Box_slice_OsString_Global x0
+      end
+
+predicate resolve_tup2_Pattern_Args [@inline:trivial] (_1: tup2_Pattern_Args) =
+  resolve_Pattern _1.f0'3 /\ resolve_Args _1.f1'3
+
+meta "rewrite_def" predicate resolve_tup2_Pattern_Args
+
+predicate resolve_String (_1: t_String)
+
+predicate resolve_Meta_tup2_Pattern_Args (_1: t_Meta_tup2_Pattern_Args)
+
+axiom resolve_axiom'0 [@rewrite]:
+  forall _1: t_Meta_tup2_Pattern_Args [resolve_Meta_tup2_Pattern_Args _1]. resolve_Meta_tup2_Pattern_Args _1
+    = match _1 with
+      | All -> true
+      | Only x0 -> resolve_tup2_Pattern_Args x0
+      | Alias x0 -> resolve_String x0
+      end
+
+predicate resolve_Qualified_Meta_tup2_Pattern_Args (_1: t_Qualified_Meta_tup2_Pattern_Args)
+
+axiom resolve_axiom'1 [@rewrite]:
+  forall _1: t_Qualified_Meta_tup2_Pattern_Args [resolve_Qualified_Meta_tup2_Pattern_Args _1]. resolve_Qualified_Meta_tup2_Pattern_Args _1
+    = match _1 with
+      | Allow x0 -> resolve_Meta_tup2_Pattern_Args x0
+      | Forbid x0 -> resolve_Meta_tup2_Pattern_Args x0
+      end
+
+function index_Vec_Qualified_Meta_tup2_Pattern_Args_Global [@inline:trivial] (self: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global) (ix: int) : t_Qualified_Meta_tup2_Pattern_Args
+ = [%#svec'6] Seq.get (view_Vec_Qualified_Meta_tup2_Pattern_Args_Global self) ix
+
+meta "rewrite_def" function index_Vec_Qualified_Meta_tup2_Pattern_Args_Global
+
+predicate resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global [@inline:trivial] (self: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global) =
+  [%#svec'4] forall i: int. 0 <= i /\ i < Seq.length (view_Vec_Qualified_Meta_tup2_Pattern_Args_Global self)
+    -> resolve_Qualified_Meta_tup2_Pattern_Args (index_Vec_Qualified_Meta_tup2_Pattern_Args_Global self i)
+
+meta "rewrite_def" predicate resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global
+
+predicate resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global'0 (_1: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global)
+
+axiom resolve_axiom'2:
+  forall _1: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global [resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global'0 _1]. resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global'0 _1
+    -> resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global _1
+
+type t_Option_unit = None'1 | Some'1 ()
+
+predicate invariant_ref_Vec_Qualified_Meta_tup2_Pattern_Args_Global [@inline:trivial] (self: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global) =
+  [%#sinvariant'0] inv_Vec_Qualified_Meta_tup2_Pattern_Args_Global self
+
+meta "rewrite_def" predicate invariant_ref_Vec_Qualified_Meta_tup2_Pattern_Args_Global
+
+predicate inv_ref_Vec_Qualified_Meta_tup2_Pattern_Args_Global [@inline:trivial] (_1: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global) =
+  invariant_ref_Vec_Qualified_Meta_tup2_Pattern_Args_Global _1
+
+meta "rewrite_def" predicate inv_ref_Vec_Qualified_Meta_tup2_Pattern_Args_Global
+
+predicate invariant_ref_HashMap_String_bool_RandomState_Global [@inline:trivial] (self: t_HashMap_String_bool_RandomState_Global) =
+  [%#sinvariant'0] inv_HashMap_String_bool_RandomState_Global self
+
+meta "rewrite_def" predicate invariant_ref_HashMap_String_bool_RandomState_Global
+
+predicate inv_ref_HashMap_String_bool_RandomState_Global [@inline:trivial] (_1: t_HashMap_String_bool_RandomState_Global) =
+  invariant_ref_HashMap_String_bool_RandomState_Global _1
+
+meta "rewrite_def" predicate inv_ref_HashMap_String_bool_RandomState_Global
+
+let find_item_closure0 (items: t_Vec_Qualified_Meta_tup2_Pattern_Args_Global) (matches: closure0)
+  (aliases'0: t_HashMap_String_bool_RandomState_Global) (return (x: t_Option_unit)) =
+{[@stop_split] [@expl:find_item_closure0 requires] ([@stop_split] [@expl:find_item 'items' type invariant] [%#smod'18] inv_ref_Vec_Qualified_Meta_tup2_Pattern_Args_Global items)
+  /\ ([@stop_split] [@expl:find_item 'matches' type invariant] [%#smod'19] inv_ref_closure0 matches)
+  /\ ([@stop_split] [@expl:find_item 'aliases' type invariant] [%#smod'20] inv_ref_HashMap_String_bool_RandomState_Global aliases'0)}
+  any [ return (result: t_Option_unit) -> (! return {result}) ]
+
+let is_some_unit (self: t_Option_unit) (return (x: bool)) = any
+  [ return (result: bool) -> {[@stop_split] [@expl:is_some ensures] [%#soption] result = (self <> None'1)}
+    (! return {result}) ]
+
+type t_IntoIter_Box_dyn_FnOnce_Global_Global
+
+predicate inv_IntoIter_Box_dyn_FnOnce_Global_Global (_1: t_IntoIter_Box_dyn_FnOnce_Global_Global)
+
+type dyn_FnOnce
+
+function view_Vec_Box_dyn_FnOnce_Global_Global (self: t_Vec_Box_dyn_FnOnce_Global_Global) : Seq.seq dyn_FnOnce
+
+axiom view_Vec_Box_dyn_FnOnce_Global_Global_spec:
+  forall self: t_Vec_Box_dyn_FnOnce_Global_Global [view_Vec_Box_dyn_FnOnce_Global_Global self]. [%#svec'0] Seq.length (view_Vec_Box_dyn_FnOnce_Global_Global self)
+    <= UInt64.t'int const_MAX
+
+function view_IntoIter_Box_dyn_FnOnce_Global_Global (self: t_IntoIter_Box_dyn_FnOnce_Global_Global) : Seq.seq dyn_FnOnce
+
+let into_iter_Vec_Box_dyn_FnOnce_Global_Global (self: t_Vec_Box_dyn_FnOnce_Global_Global)
+  (return (x: t_IntoIter_Box_dyn_FnOnce_Global_Global)) = any
+  [ return (result: t_IntoIter_Box_dyn_FnOnce_Global_Global) ->
+  {[@stop_split] [@expl:into_iter_Vec_Box_dyn_FnOnce_Global_Global ensures] ([@stop_split] [@expl:into_iter result type invariant] [%#smod'17] inv_IntoIter_Box_dyn_FnOnce_Global_Global result)
+    /\ ([@stop_split] [@expl:into_iter ensures] [%#svec] view_Vec_Box_dyn_FnOnce_Global_Global self
+    = view_IntoIter_Box_dyn_FnOnce_Global_Global result)}
+    (! return {result}) ]
+
+type t_Option_Box_dyn_FnOnce_Global = None'2 | Some'2 dyn_FnOnce
+
+predicate invariant_refmut_IntoIter_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global) =
+  [%#sinvariant] inv_IntoIter_Box_dyn_FnOnce_Global_Global self.current
+  /\ inv_IntoIter_Box_dyn_FnOnce_Global_Global self.final
+
+meta "rewrite_def" predicate invariant_refmut_IntoIter_Box_dyn_FnOnce_Global_Global
+
+predicate inv_refmut_IntoIter_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global) =
+  invariant_refmut_IntoIter_Box_dyn_FnOnce_Global_Global _1
+
+meta "rewrite_def" predicate inv_refmut_IntoIter_Box_dyn_FnOnce_Global_Global
+
+predicate produces_IntoIter_Box_dyn_FnOnce_Global_Global (self: t_IntoIter_Box_dyn_FnOnce_Global_Global) (visited: Seq.seq dyn_FnOnce) (rhs: t_IntoIter_Box_dyn_FnOnce_Global_Global) =
+  [%#svec'2] view_IntoIter_Box_dyn_FnOnce_Global_Global self
+  = Seq.(++) visited (view_IntoIter_Box_dyn_FnOnce_Global_Global rhs)
+
+function produces_trans_IntoIter_Box_dyn_FnOnce_Global_Global (a: t_IntoIter_Box_dyn_FnOnce_Global_Global) (ab: Seq.seq dyn_FnOnce) (b: t_IntoIter_Box_dyn_FnOnce_Global_Global) (bc: Seq.seq dyn_FnOnce) (c: t_IntoIter_Box_dyn_FnOnce_Global_Global) : ()
+
+axiom produces_trans_IntoIter_Box_dyn_FnOnce_Global_Global_spec:
+  forall a: t_IntoIter_Box_dyn_FnOnce_Global_Global, ab: Seq.seq dyn_FnOnce, b: t_IntoIter_Box_dyn_FnOnce_Global_Global, bc: Seq.seq dyn_FnOnce, c: t_IntoIter_Box_dyn_FnOnce_Global_Global. ([%#siter'1] produces_IntoIter_Box_dyn_FnOnce_Global_Global a ab b)
+    -> ([%#siter'2] produces_IntoIter_Box_dyn_FnOnce_Global_Global b bc c)
+    -> ([%#siter'3] produces_IntoIter_Box_dyn_FnOnce_Global_Global a (Seq.(++) ab bc) c)
+
+function produces_refl_IntoIter_Box_dyn_FnOnce_Global_Global (self: t_IntoIter_Box_dyn_FnOnce_Global_Global) : ()
+
+axiom produces_refl_IntoIter_Box_dyn_FnOnce_Global_Global_spec:
+  forall self: t_IntoIter_Box_dyn_FnOnce_Global_Global. [%#siter'0] produces_IntoIter_Box_dyn_FnOnce_Global_Global self (Seq.empty: Seq.seq dyn_FnOnce) self
+
+predicate resolve_refmut_IntoIter_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_IntoIter_Box_dyn_FnOnce_Global_Global
+
+predicate is_empty_log_Box_dyn_FnOnce_Global (self: Seq.seq dyn_FnOnce)
+
+axiom is_empty_log_Box_dyn_FnOnce_Global_def:
+  forall self: Seq.seq dyn_FnOnce [is_empty_log_Box_dyn_FnOnce_Global self]. is_empty_log_Box_dyn_FnOnce_Global self
+    = ([%#score'1] Seq.length self = 0)
+
+axiom is_empty_log_Box_dyn_FnOnce_Global_spec:
+  forall self: Seq.seq dyn_FnOnce [is_empty_log_Box_dyn_FnOnce_Global self]. [%#score'0] is_empty_log_Box_dyn_FnOnce_Global self
+    = (self = (Seq.empty: Seq.seq dyn_FnOnce))
+
+predicate completed_IntoIter_Box_dyn_FnOnce_Global_Global (self: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global) =
+  [%#svec'1] resolve_refmut_IntoIter_Box_dyn_FnOnce_Global_Global self
+  /\ is_empty_log_Box_dyn_FnOnce_Global (view_IntoIter_Box_dyn_FnOnce_Global_Global self.current)
+
+let next_IntoIter_Box_dyn_FnOnce_Global_Global (self: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global)
+  (return (x: t_Option_Box_dyn_FnOnce_Global)) =
+{[@stop_split] [@expl:next 'self' type invariant] [%#siterator] inv_refmut_IntoIter_Box_dyn_FnOnce_Global_Global self}
+  any
+  [ return (result: t_Option_Box_dyn_FnOnce_Global) -> {[@stop_split] [@expl:next ensures] [%#siter] match result with
+      | None'2 -> completed_IntoIter_Box_dyn_FnOnce_Global_Global self
+      | Some'2 v -> produces_IntoIter_Box_dyn_FnOnce_Global_Global self.current (Seq.singleton v) self.final
+      end}
+    (! return {result}) ]
+
+let elim_Some'0 (_x: t_Option_Box_dyn_FnOnce_Global) (return (f0'13: dyn_FnOnce)) = any
+  [ _k (f0'13: dyn_FnOnce) -> {Some'2 f0'13 = _x} (! return {f0'13})
+  | _chk -> (! {[@expl:elim Some] match _x with
+      | Some'2 _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+predicate invariant_refmut_Settings [@inline:trivial] (self: MutBorrow.t t_Settings) =
+  [%#sinvariant] inv_Settings self.current /\ inv_Settings self.final
+
+meta "rewrite_def" predicate invariant_refmut_Settings
+
+predicate inv_refmut_Settings [@inline:trivial] (_1: MutBorrow.t t_Settings) = invariant_refmut_Settings _1
+
+meta "rewrite_def" predicate inv_refmut_Settings
+
+predicate inv_tup1_refmut_Settings [@inline:trivial] (_1: MutBorrow.t t_Settings) = inv_refmut_Settings _1
+
+meta "rewrite_def" predicate inv_tup1_refmut_Settings
+
+predicate precondition_dyn_FnOnce (self: dyn_FnOnce) (args: MutBorrow.t t_Settings)
+
+predicate precondition_Box_dyn_FnOnce_Global (self: dyn_FnOnce) (args: MutBorrow.t t_Settings) =
+  precondition_dyn_FnOnce self args
+
+meta "rewrite_def" predicate precondition_Box_dyn_FnOnce_Global
+
+predicate postcondition_once_dyn_FnOnce (self: dyn_FnOnce) (args: MutBorrow.t t_Settings) (result: ())
+
+predicate postcondition_once_Box_dyn_FnOnce_Global (self: dyn_FnOnce) (args: MutBorrow.t t_Settings) (result: ()) =
+  postcondition_once_dyn_FnOnce self args result
+
+meta "rewrite_def" predicate postcondition_once_Box_dyn_FnOnce_Global
+
+let call_once_Box_dyn_FnOnce_Global (self: dyn_FnOnce) (args: MutBorrow.t t_Settings) (return (x: ())) =
+{[@stop_split] [@expl:call_once_Box_dyn_FnOnce_Global requires] ([@stop_split] [@expl:call_once 'args' type invariant] [%#sfunction] inv_tup1_refmut_Settings args)
+  /\ ([@stop_split] [@expl:call_once requires] [%#sops] precondition_Box_dyn_FnOnce_Global self args)}
+  any
+  [ return (result: ()) ->
+  {[@stop_split] [@expl:call_once ensures] [%#sops'0] postcondition_once_Box_dyn_FnOnce_Global self args result}
+    (! return {result}) ]
+
+predicate resolve_refmut_Settings [@inline:trivial] (_1: MutBorrow.t t_Settings) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Settings
+
+predicate resolve_dyn_FnOnce (_1: dyn_FnOnce)
+
+predicate resolve_Box_dyn_FnOnce_Global [@inline:trivial] (_1: dyn_FnOnce) = resolve_dyn_FnOnce _1
+
+meta "rewrite_def" predicate resolve_Box_dyn_FnOnce_Global
+
+predicate resolve_Option_Box_dyn_FnOnce_Global (_1: t_Option_Box_dyn_FnOnce_Global)
+
+axiom resolve_axiom'3 [@rewrite]:
+  forall _1: t_Option_Box_dyn_FnOnce_Global [resolve_Option_Box_dyn_FnOnce_Global _1]. resolve_Option_Box_dyn_FnOnce_Global _1
+    = match _1 with
+      | None'2 -> true
+      | Some'2 x0 -> resolve_Box_dyn_FnOnce_Global x0
+      end
+
+predicate resolve_IntoIter_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: t_IntoIter_Box_dyn_FnOnce_Global_Global) =
+  [%#svec'5] forall i: int. 0 <= i /\ i < Seq.length (view_IntoIter_Box_dyn_FnOnce_Global_Global self)
+    -> resolve_Box_dyn_FnOnce_Global (Seq.get (view_IntoIter_Box_dyn_FnOnce_Global_Global self) i)
+
+meta "rewrite_def" predicate resolve_IntoIter_Box_dyn_FnOnce_Global_Global
+
+predicate resolve_IntoIter_Box_dyn_FnOnce_Global_Global'0 (_1: t_IntoIter_Box_dyn_FnOnce_Global_Global)
+
+axiom resolve_axiom'4:
+  forall _1: t_IntoIter_Box_dyn_FnOnce_Global_Global [resolve_IntoIter_Box_dyn_FnOnce_Global_Global'0 _1]. resolve_IntoIter_Box_dyn_FnOnce_Global_Global'0 _1
+    -> resolve_IntoIter_Box_dyn_FnOnce_Global_Global _1
+
+function index_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: t_Vec_Box_dyn_FnOnce_Global_Global) (ix: int) : dyn_FnOnce
+ = [%#svec'6] Seq.get (view_Vec_Box_dyn_FnOnce_Global_Global self) ix
+
+meta "rewrite_def" function index_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate resolve_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (self: t_Vec_Box_dyn_FnOnce_Global_Global) =
+  [%#svec'4] forall i: int. 0 <= i /\ i < Seq.length (view_Vec_Box_dyn_FnOnce_Global_Global self)
+    -> resolve_Box_dyn_FnOnce_Global (index_Vec_Box_dyn_FnOnce_Global_Global self i)
+
+meta "rewrite_def" predicate resolve_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate resolve_Vec_Box_dyn_FnOnce_Global_Global'0 (_1: t_Vec_Box_dyn_FnOnce_Global_Global)
+
+axiom resolve_axiom'5:
+  forall _1: t_Vec_Box_dyn_FnOnce_Global_Global [resolve_Vec_Box_dyn_FnOnce_Global_Global'0 _1]. resolve_Vec_Box_dyn_FnOnce_Global_Global'0 _1
+    -> resolve_Vec_Box_dyn_FnOnce_Global_Global _1
+
+predicate resolve_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [@inline:trivial] (_1: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) =
+  resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global'0 _1.f0'2 /\ resolve_Vec_Box_dyn_FnOnce_Global_Global'0 _1.f1'2
+
+meta "rewrite_def" predicate resolve_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global
+
+predicate resolve_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (_1: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global)
+
+axiom resolve_axiom'6 [@rewrite]:
+  forall _1: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global [resolve_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _1]. resolve_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _1
+    = match _1 with
+      | None -> true
+      | Some x0 -> resolve_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global x0
+      end
+
+predicate resolve_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [@inline:trivial] (self: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) =
+  [%#svec'5] forall i: int. 0 <= i
+      /\ i
+      < Seq.length (view_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self)
+    -> resolve_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global (Seq.get (view_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self) i)
+
+meta "rewrite_def" predicate resolve_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global
+
+predicate resolve_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global'0 (_1: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global)
+
+axiom resolve_axiom'7:
+  forall _1: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [resolve_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global'0 _1]. resolve_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global'0 _1
+    -> resolve_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _1
+
+predicate resolve_HashMap_String_bool_RandomState_Global (_1: t_HashMap_String_bool_RandomState_Global)
+
+predicate resolve_refmut_Sudoers [@inline:trivial] (_1: MutBorrow.t t_Sudoers) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Sudoers
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let specify_command [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 149 4 149 73]
+  (self: MutBorrow.t t_Sudoers) (command: t_Path) (arguments: Slice64.slice t_OsString) (return (x: ())) =
+{[@stop_split] [@expl:specify_command requires] ([@stop_split] [@expl:specify_command 'self' type invariant] [%#smod'7] inv_refmut_Sudoers self)
+  /\ ([@stop_split] [@expl:specify_command 'command' type invariant] [%#smod'8] inv_ref_Path command)
+  /\ ([@stop_split] [@expl:specify_command 'arguments' type invariant] [%#smod'9] inv_ref_slice_OsString arguments)}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = MutBorrow.borrow_final
+        <t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global>
+        {self.current.customisers.cmnd'0} {MutBorrow.inherit_id (MutBorrow.inherit_id (MutBorrow.get_id self) 3) 1}
+        (fun (_bor: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+          [ &_6 <- _bor ]
+          -{inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _bor.final}-
+          [ &self <- { self with current = { self.current with customisers = { self.current.customisers with cmnd'0 = _bor.final } } } ]
+          s1)
+      [ _ck ->
+      (! {[@expl:type invariant] inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global self.current.customisers.cmnd'0}
+        any) ]
+    | s1 = MutBorrow.borrow_final
+        <t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global> {_6.current}
+        {MutBorrow.get_id _6}
+        (fun (_bor: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+          [ &_5 <- _bor ]
+          -{inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _bor.final}-
+          [ &_6 <- { _6 with current = _bor.final } ] s2)
+      [ _ck ->
+      (! {[@expl:type invariant] inv_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _6.current}
+        any) ]
+    | s2 = take_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [%#smod]
+        {_5}
+        (fun (_x: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+          [ &customisers'0 <- _x ] s3)
+    | s3 = s4
+      [ _ck ->
+      (! {[@expl:type invariant] inv_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _6}
+        any) ]
+    | s4 =
+      -{resolve_refmut_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _6}-
+      s5
+    | s5 = [ &_9 <- { f0'4 = command; f1'4 = arguments } ] s6
+    | s6 = match_command [%#smod'0] {_9} (fun (_x: closure0) -> [ &_8 <- _x ] s7)
+    | s7 = [ &cmnd_matcher <- _8 ] s8
+    | s8 = [ &_14 <- self.current.aliases.cmnd ] s9
+    | s9 = get_aliases_closure0 [%#smod'1] {_14} {cmnd_matcher}
+        (fun (_x: t_HashMap_String_bool_RandomState_Global) -> [ &cmnd_aliases <- _x ] s10)
+    | s10 =
+      into_iter_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [%#smod'2]
+        {customisers'0}
+        (fun (_x: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+          [ &_16 <- _x ] s11)
+    | s11 = [ &iter <- _16 ] s12
+    | s12 = [ &_old'3 <- self.final ] s13
+    | s13 = [ &_old'4 <- self.current.rules ] s14
+    | s14 = [ &_old'5 <- self.current.aliases ] s15
+    | s15 = [ &_old'6 <- self.current.customisers ] s16
+    | s16 = bb5 ]
+  | bb5 = bb5
+    [ bb5 =
+      {[@expl:inferred invariant: type invariant] inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global iter}
+      {[@expl:inferred invariant: type invariant] inv_refmut_Sudoers self}
+      {[@expl:inferred invariant: unchanged value] _old'6 = self.current.customisers}
+      {[@expl:inferred invariant: unchanged value] _old'5 = self.current.aliases}
+      {[@expl:inferred invariant: unchanged value] _old'4 = self.current.rules}
+      {[@expl:inferred invariant: unchanged value] _old'3 = self.final}
+      (! s0)
+      [ s0 = MutBorrow.borrow_mut
+          <t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global> {iter}
+          (fun (_bor: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+            [ &_23 <- _bor ]
+            -{inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _bor.final}-
+            [ &iter <- _bor.final ] s1)
+        [ _ck ->
+        (! {[@expl:type invariant] inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global iter}
+          any) ]
+      | s1 = MutBorrow.borrow_final
+          <t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global>
+          {_23.current} {MutBorrow.get_id _23}
+          (fun (_bor: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global) ->
+            [ &_22 <- _bor ]
+            -{inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _bor.final}-
+            [ &_23 <- { _23 with current = _bor.final } ] s2)
+        [ _ck ->
+        (! {[@expl:type invariant] inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _23.current}
+          any) ]
+      | s2 =
+        next_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global [%#smod'2]
+          {_22}
+          (fun (_x: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) ->
+            [ &_21 <- _x ] s3)
+      | s3 = s4
+        [ _ck ->
+        (! {[@expl:type invariant] inv_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _23}
+          any) ]
+      | s4 =
+        -{resolve_refmut_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global _23}-
+        s5
+      | s5 = any
+        [ br0 -> {_21 = None} (! bb9)
+        | br1 (x0: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) -> {_21 = Some x0}
+          (! bb10) ] ]
+      [ bb10 = s0
+        [ s0 = elim_Some {_21}
+            (fun (r0: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) ->
+              [ &scope' <- r0.f0'2 ] s1)
+        | s1 = elim_Some {_21}
+            (fun (r0: tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global) ->
+              [ &modifiers <- r0.f1'2 ] s2)
+        | s2 = s3 [ _ck -> (! {[@expl:type invariant] inv_Vec_Qualified_Meta_tup2_Pattern_Args_Global scope'} any) ]
+        | s3 = -{resolve_Vec_Qualified_Meta_tup2_Pattern_Args_Global'0 scope'}- s4
+        | s4 = [ &_34 <- cmnd_aliases ] s5
+        | s5 = find_item_closure0 [%#smod'3] {scope'} {cmnd_matcher} {_34}
+            (fun (_x: t_Option_unit) -> [ &_30 <- _x ] s6)
+        | s6 = is_some_unit [%#smod'4] {_30} (fun (_x: bool) -> [ &_28 <- _x ] s7)
+        | s7 = any [ br0 -> {_28 = false} (! bb29) | br1 -> {_28} (! bb14) ] ]
+      | bb14 = s0
+        [ s0 = into_iter_Vec_Box_dyn_FnOnce_Global_Global [%#smod'5] {modifiers}
+            (fun (_x: t_IntoIter_Box_dyn_FnOnce_Global_Global) -> [ &_35 <- _x ] s1)
+        | s1 = [ &iter'0 <- _35 ] s2
+        | s2 = [ &_old <- self.final ] s3
+        | s3 = [ &_old'0 <- self.current.rules ] s4
+        | s4 = [ &_old'1 <- self.current.aliases ] s5
+        | s5 = [ &_old'2 <- self.current.customisers ] s6
+        | s6 = bb16 ]
+      | bb16 = bb16
+        [ bb16 = {[@expl:inferred invariant: type invariant] inv_IntoIter_Box_dyn_FnOnce_Global_Global iter'0}
+          {[@expl:inferred invariant: type invariant] inv_refmut_Sudoers self}
+          {[@expl:inferred invariant: unchanged value] _old'2 = self.current.customisers}
+          {[@expl:inferred invariant: unchanged value] _old'1 = self.current.aliases}
+          {[@expl:inferred invariant: unchanged value] _old'0 = self.current.rules}
+          {[@expl:inferred invariant: unchanged value] _old = self.final}
+          (! s0)
+          [ s0 = MutBorrow.borrow_mut <t_IntoIter_Box_dyn_FnOnce_Global_Global> {iter'0}
+              (fun (_bor: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global) ->
+                [ &_41 <- _bor ] -{inv_IntoIter_Box_dyn_FnOnce_Global_Global _bor.final}-
+                [ &iter'0 <- _bor.final ] s1)
+            [ _ck -> (! {[@expl:type invariant] inv_IntoIter_Box_dyn_FnOnce_Global_Global iter'0} any) ]
+          | s1 = MutBorrow.borrow_final <t_IntoIter_Box_dyn_FnOnce_Global_Global> {_41.current} {MutBorrow.get_id _41}
+              (fun (_bor: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global) ->
+                [ &_40 <- _bor ] -{inv_IntoIter_Box_dyn_FnOnce_Global_Global _bor.final}-
+                [ &_41 <- { _41 with current = _bor.final } ] s2)
+            [ _ck -> (! {[@expl:type invariant] inv_IntoIter_Box_dyn_FnOnce_Global_Global _41.current} any) ]
+          | s2 = next_IntoIter_Box_dyn_FnOnce_Global_Global [%#smod'5] {_40}
+              (fun (_x: t_Option_Box_dyn_FnOnce_Global) -> [ &_39 <- _x ] s3)
+          | s3 = s4 [ _ck -> (! {[@expl:type invariant] inv_refmut_IntoIter_Box_dyn_FnOnce_Global_Global _41} any) ]
+          | s4 = -{resolve_refmut_IntoIter_Box_dyn_FnOnce_Global_Global _41}- s5
+          | s5 = any [ br0 -> {_39 = None'2} (! bb20) | br1 (x0: dyn_FnOnce) -> {_39 = Some'2 x0} (! bb21) ] ]
+          [ bb21 = s0
+            [ s0 = elim_Some'0 {_39} (fun (r0: dyn_FnOnce) -> [ &modifier <- r0 ] s1)
+            | s1 = MutBorrow.borrow_mut <t_Settings> {self.current.settings}
+                (fun (_bor: MutBorrow.t t_Settings) ->
+                  [ &_49 <- _bor ] -{inv_Settings _bor.final}-
+                  [ &self <- { self with current = { self.current with settings = _bor.final } } ] s2)
+              [ _ck -> (! {[@expl:type invariant] inv_Settings self.current.settings} any) ]
+            | s2 = MutBorrow.borrow_final <t_Settings> {_49.current} {MutBorrow.get_id _49}
+                (fun (_bor: MutBorrow.t t_Settings) ->
+                  [ &_48 <- _bor ] -{inv_Settings _bor.final}-
+                  [ &_49 <- { _49 with current = _bor.final } ] s3)
+              [ _ck -> (! {[@expl:type invariant] inv_Settings _49.current} any) ]
+            | s3 = [ &_47 <- _48 ] s4
+            | s4 = call_once_Box_dyn_FnOnce_Global [%#smod'6] {modifier} {_47} (fun (_x: ()) -> [ &_45 <- _x ] s5)
+            | s5 = s6 [ _ck -> (! {[@expl:type invariant] inv_refmut_Settings _49} any) ]
+            | s6 = -{resolve_refmut_Settings _49}- s7
+            | s7 = bb16 ] ] ]
+      | bb20 = s0
+        [ s0 = -{resolve_Option_Box_dyn_FnOnce_Global _39}- s1
+        | s1 = s2 [ _ck -> (! {[@expl:type invariant] inv_IntoIter_Box_dyn_FnOnce_Global_Global iter'0} any) ]
+        | s2 = -{resolve_IntoIter_Box_dyn_FnOnce_Global_Global'0 iter'0}- s3
+        | s3 = bb5 ]
+      | bb29 = s0 [ s0 = -{resolve_Vec_Box_dyn_FnOnce_Global_Global'0 modifiers}- s1 | s1 = bb5 ] ] ]
+  | bb9 = s0
+    [ s0 = s1
+      [ _ck ->
+      (! {[@expl:type invariant] inv_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _21}
+        any) ]
+    | s1 = -{resolve_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global _21}- s2
+    | s2 = s3
+      [ _ck ->
+      (! {[@expl:type invariant] inv_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global iter}
+        any) ]
+    | s3 =
+      -{resolve_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global'0 iter}-
+      s4
+    | s4 = s5 [ _ck -> (! {[@expl:type invariant] inv_HashMap_String_bool_RandomState_Global cmnd_aliases} any) ]
+    | s5 = -{resolve_HashMap_String_bool_RandomState_Global cmnd_aliases}- s6
+    | s6 = s7 [ _ck -> (! {[@expl:type invariant] inv_refmut_Sudoers self} any) ]
+    | s7 = -{resolve_refmut_Sudoers self}- s8
+    | s8 = return {_ret} ] ]
+  [ & _ret: () = Any.any_l ()
+  | & self: MutBorrow.t t_Sudoers = self
+  | & command: t_Path = command
+  | & arguments: Slice64.slice t_OsString = arguments
+  | & customisers'0: t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global = Any.any_l ()
+  | & _5: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global = Any.any_l ()
+  | & _6: MutBorrow.t t_Vec_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global = Any.any_l ()
+  | & cmnd_matcher: closure0 = Any.any_l ()
+  | & _8: closure0 = Any.any_l ()
+  | & _9: tup2_ref_Path_ref_slice_OsString = Any.any_l ()
+  | & cmnd_aliases: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _14: t_VecOrd_Def_tup2_Pattern_Args = Any.any_l ()
+  | & _16: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global = Any.any_l ()
+  | & iter: t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global = Any.any_l ()
+  | & _21: t_Option_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global = Any.any_l ()
+  | & _22: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global = Any.any_l ()
+  | & _23: MutBorrow.t t_IntoIter_tup2_Vec_Qualified_Meta_tup2_Pattern_Args_Global_Vec_Box_dyn_FnOnce_Global_Global_Global = Any.any_l ()
+  | & scope': t_Vec_Qualified_Meta_tup2_Pattern_Args_Global = Any.any_l ()
+  | & modifiers: t_Vec_Box_dyn_FnOnce_Global_Global = Any.any_l ()
+  | & _28: bool = Any.any_l ()
+  | & _30: t_Option_unit = Any.any_l ()
+  | & _34: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _35: t_IntoIter_Box_dyn_FnOnce_Global_Global = Any.any_l ()
+  | & iter'0: t_IntoIter_Box_dyn_FnOnce_Global_Global = Any.any_l ()
+  | & _39: t_Option_Box_dyn_FnOnce_Global = Any.any_l ()
+  | & _40: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global = Any.any_l ()
+  | & _41: MutBorrow.t t_IntoIter_Box_dyn_FnOnce_Global_Global = Any.any_l ()
+  | & modifier: dyn_FnOnce = Any.any_l ()
+  | & _45: () = Any.any_l ()
+  | & _47: MutBorrow.t t_Settings = Any.any_l ()
+  | & _48: MutBorrow.t t_Settings = Any.any_l ()
+  | & _49: MutBorrow.t t_Settings = Any.any_l ()
+  | & _old: t_Sudoers = Any.any_l ()
+  | & _old'0: t_Vec_PermissionSpec_Global = Any.any_l ()
+  | & _old'1: t_AliasTable = Any.any_l ()
+  | & _old'2: t_CustomiserTable = Any.any_l ()
+  | & _old'3: t_Sudoers = Any.any_l ()
+  | & _old'4: t_Vec_PermissionSpec_Global = Any.any_l ()
+  | & _old'5: t_AliasTable = Any.any_l ()
+  | & _old'6: t_CustomiserTable = Any.any_l () ]) [ return (result: ()) -> (! return {result}) ]

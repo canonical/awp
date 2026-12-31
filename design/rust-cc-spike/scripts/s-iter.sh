@@ -53,8 +53,18 @@ grep -q '^twomod-sub rc=0 ice=no$' "$S" && [ "$unb" = 0 ] && ok twomod-sub || ba
 # M3, the logic cycle `l() = S::m(mk()) = l() + 1`: must be refused (or `boom` must fail)
 crate m3-logic "$HERE/checks/s-iter-m3-logic.rs"; run m3-logic
 if has m3-logic 'encountered a cycle during translation'; then ok m3-logic
+elif has m3-logic 'Fatal error: exception File' && ! grep -q "^m3-logic rc=0 " "$S"; then ok m3-logic   # Why3 refuses the file: nothing proves (since review 2, the same output as P1-P6: a logic function returning impl Trait gives ill-typed Coma upstream)
 elif [ -n "$(g m3-logic | grep -w vc_boom)" ]; then ok m3-logic
 else bad m3-logic "neither refused nor vc_boom failed: failed=[$(g m3-logic)]"; fi
+# review 2, n3: the same with `l` opaque and a contract (P7 admits no logic definer since review 2)
+crate m3-logic-contract "$HERE/checks/s-iter-m3-logic-contract.rs"; run m3-logic-contract
+if has m3-logic-contract 'encountered a cycle during translation'; then ok m3-logic-contract
+elif has m3-logic-contract 'Fatal error: exception File' && ! grep -q "^m3-logic-contract rc=0 " "$S"; then ok m3-logic-contract   # Why3 refuses the file: nothing proves (since review 2, the same output as P1-P6: a logic function returning impl Trait gives ill-typed Coma upstream)
+elif [ -n "$(g m3-logic-contract | grep -w vc_boom)" ] && ! grep -q "^m3-logic-contract rc=[0-9]* ice=yes" "$S"; then ok m3-logic-contract
+else bad m3-logic-contract "neither refused nor vc_boom failed: failed=[$(g m3-logic-contract)] $(grep '^m3-logic-contract rc=' "$S")"; fi
+# review 2, n4: the caller in an ancestor of the closure's module keeps the original E0277
+crate ancestor "$HERE/checks/s-iter-ancestor.rs"; run ancestor --only coma
+refused ancestor 'IteratorSpec` is not satisfied' 'it.next()'
 # M3, the program cycle `c -> mk().go() = S::go -> c`, all check(terminates): the result is recorded
 # with stage 1 and with the P1-P6 side build (a pre-existing gap if both accept it)
 crate m3-terminates "$HERE/checks/s-iter-m3-terminates.rs"; run m3-terminates

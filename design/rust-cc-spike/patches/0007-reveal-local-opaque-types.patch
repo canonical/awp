@@ -384,17 +384,17 @@ index 273ac724c..0bbb0a460 100644
                  let borrow_data = None;
 diff --git a/creusot/src/translation/reveal.rs b/creusot/src/translation/reveal.rs
 new file mode 100644
-index 000000000..07d37271b
+index 000000000..7bf2099e4
 --- /dev/null
 +++ b/creusot/src/translation/reveal.rs
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,269 @@
 +//! awp carried patch P7 (awp `design/rust-cc.md` §5.5; spec `creusot-opaque-iterator-spec-6.md`
 +//! §3): the reveal of local opaque types.
 +//!
 +//! An opaque type `Alias(Opaque, def)` is *admitted* (revealed) if and only if
 +//! 1. `def` is local,
-+//! 2. it is the return type of a function (`OpaqueTyOrigin::FnReturn`) that is not a trusted item
-+//!    (`is_trusted_item`), and
++//! 2. it is the return type of a function (`OpaqueTyOrigin::FnReturn`) that is neither a trusted
++//!    item (`is_trusted_item`) nor a logic or specification item (`is_pearlite`), and
 +//! 3. its hidden type, once folded, contains no closure (or coroutine) whose defining item is
 +//!    trusted or foreign, nor one defined in a module from which the *using* item (`scope`) may
 +//!    not see everything the closure's body names: the using item must be in the closure's module
@@ -432,6 +432,10 @@ index 000000000..07d37271b
 +        OpaqueTyOrigin::FnReturn { parent, .. } => {
 +            matches!(tcx.def_kind(parent), DefKind::Fn | DefKind::AssocFn)
 +                && !is_trusted_item(tcx, parent)
++                // not a logic or specification item (review 2, n3): a logic definer's revealed
++                // type can close a cycle through the item being translated, which the
++                // elaborator then meets as a missing body (an internal error), not as a cycle
++                && !crate::contracts_items::is_pearlite(tcx, parent)
 +        }
 +        // `async fn` and `type` aliases (TAIT) are not revealed
 +        _ => false,

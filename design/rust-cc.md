@@ -2376,25 +2376,38 @@ soundness is not one):
     `I: DoubleEndedIteratorSpec`, `creusot-std/src/std/iter/rev.rs:35`): the hypothesis is **known
     unmet** for every call in the program. A proof of `write_spec` would be about type arguments the
     program never passes. (`write_spec` translated without P8 too, spec §1.3.)
-  - **`peeking_take_while`** (`mod.rs:361`, function 6): its only caller is function 7
-    (`mod.rs:385`), untrusted since the C1 probe deleted its row, so **the check runs** there, and
-    passes: the type argument is function 7's own elaborated parameter;
+  - **`peeking_take_while`** (`mod.rs:361`, function 6): its only call (`mod.rs:385`) is inside
+    the closure that function 7 passes to `std::iter::from_fn`, and **that closure is never
+    translated** (review 2, N1): Creusot translates a closure only when something names it, and
+    `from_fn` is unspecified, so nothing does; function 7's body is cut even before, at
+    `cmnd_specs.peekable()`, also unspecified (its `requires` is `false`: `s2 = {false} any` in
+    `group_cmd_specs_per_runas.coma`, the spike's `run18-review1-fixes/coma-n1/`). So **the check
+    never runs for it** either. (`peeking_take_while`'s own body is cut at `from_fn`, the same way:
+    `bb0 = {false} any`.)
   - **`group_cmd_specs_per_runas`** (`mod.rs:368`, function 7, elaborated and untrusted at stage 1):
     its only caller is function 5 (`mod.rs:296`, the `flat_map` closure), under E1, so **the check
     never runs for it**; and the type argument, `cmd_specs` (function 12's opaque type, with the
     `Scan` behind `distribute_tags`), has no `IteratorSpec`: **known unmet**. It is exactly P8's
     refusal in the probe's run with function 5's row removed (`probe/translate-matching_entries.log`,
-    `mod.rs:300`). So function 7's hypothesis, and with it `peeking_take_while`'s, is unmet for
-    every call in the program;
+    `mod.rs:300`). So the check never runs for three of the four functions;
   - **`find_item`** (`mod.rs:564`, function 11): **checked** at its translated callers,
-    `specify_host_user_runas` (`:126`, `:127`, `:132`, inside its closure), `specify_command`
+    `specify_host_user_runas` (`:126`, `:127`, `:132`, inside two closures that its body calls,
+    so they are translated: `find_item_*` calls at lines 1047, 1188 and 1202 of
+    `coma-n1/sudoers_impl_Sudoers_specify_host_user_runas.coma`), `specify_command`
     (`:156`) and `get_aliases` (`:702`, `:704`); **unchecked** at function 12 (`:279`, `:284`, a
     `&SpecList`, whose `slice::Iter` has an instance) and function 10 (`:513`, `:516`, the same;
     and `:525`, `allowed_commands`, a `FilterMap<Flatten<…>, _>`, **with no instance: unmet**).
-  No proof rests on these today: the four functions fail (C4). The hypothesis is also unchecked
-  for a caller **in another crate** (review 1, m1): P8 elaborates and checks local items only, so
-  a downstream crate's call of an elaborated function is translated and not checked; the scope is
-  one crate, so no in-scope call is affected. No new trusted model. **P14** adds nothing: a trusted
+  No proof rests on these today: the four functions fail (C4). **A condition of validity
+  (review 1, m1; review 2, n2): the hypothesis holds only while the verified scope is one crate.**
+  P8 elaborates and checks local items only, so a downstream crate's call of an elaborated
+  function is translated and not checked; no in-scope call is affected today.
+  **Closures are translated on demand** (review 2, N1): a closure that only an unspecified
+  function receives (here `from_fn`'s, in function 7) is never translated, so no check, P7's or
+  P8's or Creusot's own, runs in its body, and no stop there can show; the function's goal is the
+  unspecified call's `false` precondition, so nothing is proved through it. **Termination**
+  (review 2, n5; §5.5): a `check(terminates)` or `check(ghost)` claim does not cover a call made
+  through another function's opaque type, since the termination graph is built on the unrevealed
+  bodies (a pre-existing gap, with and without P7). No new trusted model. **P14** adds nothing: a trusted
   constant's value is hidden, as `#[trusted]` already states. All three are
   platform-independent.
 
@@ -2654,12 +2667,13 @@ identity.
 - **P7, the reveal of local opaque types** (stage 1 of the Creusot enhancement loop,
   `design/creusot-opaque-iterator-spec-6.md` §3, the person's "start phase 2 with stage 1" of
   2026-12-31; the spike's `0007-reveal-local-opaque-types.patch`, sha256
-  `2a9294477586449d4341df31c380eaab9dd80538a55972efc8d24d4437188d6f` (review 1; `044b9509b871…` before), a new `translation/reveal.rs` and hunks in
+  `cb9eb3125f43a8de89945bd7ff4e12d1c48a3854f7da79a270ee61cdf51fdaed` (review 2; `2a9294477586…` after review 1, `044b9509b871…` before), a new `translation/reveal.rs` and hunks in
   `analysis.rs`, `backend.rs`, `backend/module_context.rs`, `backend/module_context/elaborator.rs`,
   `backend/projections.rs`, `backend/term.rs`, `backend/ty.rs`, `translation.rs`,
   `translation/function.rs` and `validate/traits.rs`). An opaque type `Alias(Opaque, def)` is
   replaced by its hidden type, normalised in the using item's environment, if and only if `def` is
-  local, it is the return type of a function that is not a trusted item, and the revealed type
+  local, it is the return type of a function that is neither a trusted item nor a logic or
+  specification item (review 2, n3, below), and the revealed type
   holds no closure or coroutine of a trusted or foreign item, **nor one whose module the using
   item is not in** (the closure's module or a descendant: review 1, m7, a narrowing beyond the
   spec's text, fail-closed, for the person to accept); every other opaque type stays
@@ -2691,10 +2705,18 @@ identity.
   `impl Go for S { #[check(terminates)] fn go(&self) { c() } }` and `fn mk() -> impl Go { S }` is
   accepted, with P7 and without it (`checks/s-iter-m3-terminates.rs`, the P1-P6 side build): the
   call reaches `S::go` at run time either way, and nothing proves that `c` terminates. In logic,
-  the same shape (`#[logic] fn l() -> Int { mk().m() }`, `S::m = l() + 1`) **is refused** with P7,
-  by Creusot's cycle check at translation ("encountered a cycle during translation", the named
-  dependencies being revealed: `s-iter-m3-logic.rs`), so P7 opens no logic cycle and no guard on
-  logic definers is needed. The program gap is for upstream (`upstream/creusot-reveal-local-opaque-types.md`). **Tested** (the spike's
+  the same shape (`#[logic] fn l() -> Int { mk().m() }`, `S::m = l() + 1`) was refused by
+  Creusot's cycle check at translation ("encountered a cycle during translation":
+  `s-iter-m3-logic.rs`, review 1); but with a contract on `l` (`#[logic(opaque)]`,
+  `ensures(result == mk().m())`, `s-iter-m3-logic-contract.rs`, review 2, n3) the cycle runs
+  through the item being translated, and the elaborator panicked ("not found [Item(l)]",
+  `module_context.rs:596`), an internal error where P1-P6 translates. **So P7 now admits no logic
+  or specification definer** (`is_pearlite`, the guard review 1 proposed; fail-closed): a logic
+  function's `impl Trait` stays opaque, as before P7, and both forms give **the same `.coma` as
+  P1-P6**: upstream's translation of a logic function returning `impl Trait` is ill-typed
+  (`constant mk: opaque = ()`) and Why3 rejects the file, so nothing proves (`boom` included); a
+  pre-existing upstream bug, fail-closed (`run19-review2/s-iter/m3-logic.log`). sudo-rs has no
+  logic function, so no in-scope reveal is lost. The program gap is for upstream (`upstream/creusot-reveal-local-opaque-types.md`). **Tested** (the spike's
   `checks/s-iter-*.rs`, `scripts/s-iter.sh`, `u1.sh`; results in `rust-cc-spike.md`).
   Upstream: an opt-in (`design/rust-cc-spike/upstream/creusot-reveal-local-opaque-types.md`).
 - **P8, bound elaboration with a call-site check** (stage 1, spec §4; the spike's

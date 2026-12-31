@@ -52,3 +52,4 @@ are in `../rust-cc-spike.md`.
 | `scripts/probe.sh`, `scripts/run3-e1-stage1-spec.txt` | the C1 probe (review 1, M1): one S1 run (3) per spec stage-1 row, with that row removed; the spec's frozen eight rows |
 | `checks/s-iter-m3-*.rs`, `s-iter-m3b.rs`, `s-iter-reify.rs`, `s-iter-twomod*.rs`, `scripts/u1-p14.sh` | review 1's tests (M3, m3, m7, m9) |
 | `scripts/batch24.sh`, `batch25.sh` | review 1's runs (`evidence/…/run17-review1/`, `run18-review1-fixes/`) |
+| `scripts/coma-n1.sh`, `checks/s-iter-m3-logic-contract.rs`, `checks/s-iter-ancestor.rs`, `scripts/batch26.sh`, `batch27.sh` | review 2 (N1 evidence, n3, n4; `evidence/…/run19-review2/`) |

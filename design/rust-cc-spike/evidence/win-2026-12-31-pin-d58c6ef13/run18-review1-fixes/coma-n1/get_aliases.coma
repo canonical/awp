@@ -1,0 +1,220 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 0 705 30 *)
+
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+let%span smod = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 710 18 710 32
+let%span smod'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 29 703 34
+let%span smod'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 53 703 57
+let%span smod'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 74 703 86
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 739 20 739 20
+let%span svec = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 89 20 89 30
+let%span svec'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 18 14 18 41
+let%span suint_macros = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs" 51 8 51 27
+
+use creusot.prelude.Any
+use creusot.prelude.MutBorrow
+use seq.Seq
+use creusot.int.UInt64
+use int.Int
+
+type t_T
+
+type t_String
+
+type t_Meta_T = All | Only t_T | Alias t_String
+
+type t_Qualified_Meta_T = Allow t_Meta_T | Forbid t_Meta_T
+
+type t_HashMap_String_bool_RandomState_Global
+
+type t_Vec_usize_Global
+
+type t_Vec_Def_T_Global
+
+type t_VecOrd_Def_T = { f0: t_Vec_usize_Global; f1: t_Vec_Def_T_Global }
+
+type t_Predicate
+
+type t_Map_Iter_usize_closure0
+
+type t_Vec_Qualified_Meta_T_Global
+
+type t_Def_T = { f0'0: t_String; f1'0: t_Vec_Qualified_Meta_T_Global }
+
+type t_Option_ref_Def_T = None | Some t_Def_T
+
+type t_Option_unit = None'0 | Some'0 ()
+
+type t_Chain_Once_ref_Qualified_Meta_T_Iter_Qualified_Meta_T
+
+type t_Once_ref_Qualified_Meta_T
+
+predicate inv_String (_1: t_String)
+
+predicate inv_T (_1: t_T)
+
+predicate inv_Meta_T (_1: t_Meta_T)
+
+axiom inv_axiom [@rewrite]: forall _1: t_Meta_T [inv_Meta_T _1]. inv_Meta_T _1
+    = match _1 with
+      | All -> true
+      | Only f0'1 -> inv_T f0'1
+      | Alias f0'1 -> inv_String f0'1
+      end
+
+predicate inv_Qualified_Meta_T (_1: t_Qualified_Meta_T)
+
+axiom inv_axiom'0 [@rewrite]: forall _1: t_Qualified_Meta_T [inv_Qualified_Meta_T _1]. inv_Qualified_Meta_T _1
+    = match _1 with
+      | Allow f0'1 -> inv_Meta_T f0'1
+      | Forbid f0'1 -> inv_Meta_T f0'1
+      end
+
+predicate invariant_ref_Qualified_Meta_T [@inline:trivial] (self: t_Qualified_Meta_T) =
+  [%#sinvariant] inv_Qualified_Meta_T self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_T
+
+predicate inv_ref_Qualified_Meta_T [@inline:trivial] (_1: t_Qualified_Meta_T) = invariant_ref_Qualified_Meta_T _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_T
+
+predicate invariant_Seq_Qualified_Meta_T [@inline:trivial] (self: Seq.seq t_Qualified_Meta_T) =
+  [%#score] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_T (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_T
+
+predicate inv_Seq_Qualified_Meta_T [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_T) =
+  invariant_Seq_Qualified_Meta_T _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_T
+
+constant const_MAX: UInt64.t = [%#suint_macros] (18446744073709551615: UInt64.t)
+
+function view_Vec_Qualified_Meta_T_Global (self: t_Vec_Qualified_Meta_T_Global) : Seq.seq t_Qualified_Meta_T
+
+axiom view_Vec_Qualified_Meta_T_Global_spec:
+  forall self: t_Vec_Qualified_Meta_T_Global [view_Vec_Qualified_Meta_T_Global self]. [%#svec'0] Seq.length (view_Vec_Qualified_Meta_T_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_T_Global (self: t_Vec_Qualified_Meta_T_Global) =
+  [%#svec] inv_Seq_Qualified_Meta_T (view_Vec_Qualified_Meta_T_Global self)
+
+predicate inv_Vec_Qualified_Meta_T_Global (_1: t_Vec_Qualified_Meta_T_Global)
+
+axiom inv_axiom'1:
+  forall _1: t_Vec_Qualified_Meta_T_Global [inv_Vec_Qualified_Meta_T_Global _1]. inv_Vec_Qualified_Meta_T_Global _1
+    -> invariant_Vec_Qualified_Meta_T_Global _1
+
+predicate inv_Def_T (_1: t_Def_T)
+
+axiom inv_axiom'2 [@rewrite]: forall _1: t_Def_T [inv_Def_T _1]. inv_Def_T _1
+    = (inv_String _1.f0'0 /\ inv_Vec_Qualified_Meta_T_Global _1.f1'0)
+
+predicate invariant_ref_Def_T [@inline:trivial] (self: t_Def_T) = [%#sinvariant] inv_Def_T self
+
+meta "rewrite_def" predicate invariant_ref_Def_T
+
+predicate inv_ref_Def_T [@inline:trivial] (_1: t_Def_T) = invariant_ref_Def_T _1
+
+meta "rewrite_def" predicate inv_ref_Def_T
+
+predicate invariant_Seq_Def_T [@inline:trivial] (self: Seq.seq t_Def_T) =
+  [%#score] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Def_T (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Def_T
+
+predicate inv_Seq_Def_T [@inline:trivial] (_1: Seq.seq t_Def_T) = invariant_Seq_Def_T _1
+
+meta "rewrite_def" predicate inv_Seq_Def_T
+
+function view_Vec_Def_T_Global (self: t_Vec_Def_T_Global) : Seq.seq t_Def_T
+
+axiom view_Vec_Def_T_Global_spec:
+  forall self: t_Vec_Def_T_Global [view_Vec_Def_T_Global self]. [%#svec'0] Seq.length (view_Vec_Def_T_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Def_T_Global (self: t_Vec_Def_T_Global) = [%#svec] inv_Seq_Def_T (view_Vec_Def_T_Global self)
+
+predicate inv_Vec_Def_T_Global (_1: t_Vec_Def_T_Global)
+
+axiom inv_axiom'3: forall _1: t_Vec_Def_T_Global [inv_Vec_Def_T_Global _1]. inv_Vec_Def_T_Global _1
+    -> invariant_Vec_Def_T_Global _1
+
+predicate inv_VecOrd_Def_T (_1: t_VecOrd_Def_T)
+
+axiom inv_axiom'4 [@rewrite]: forall _1: t_VecOrd_Def_T [inv_VecOrd_Def_T _1]. inv_VecOrd_Def_T _1
+    = inv_Vec_Def_T_Global _1.f1
+
+predicate invariant_ref_VecOrd_Def_T [@inline:trivial] (self: t_VecOrd_Def_T) = [%#sinvariant] inv_VecOrd_Def_T self
+
+meta "rewrite_def" predicate invariant_ref_VecOrd_Def_T
+
+predicate inv_ref_VecOrd_Def_T [@inline:trivial] (_1: t_VecOrd_Def_T) = invariant_ref_VecOrd_Def_T _1
+
+meta "rewrite_def" predicate inv_ref_VecOrd_Def_T
+
+predicate inv_Predicate (_1: t_Predicate)
+
+predicate invariant_ref_Predicate [@inline:trivial] (self: t_Predicate) = [%#sinvariant] inv_Predicate self
+
+meta "rewrite_def" predicate invariant_ref_Predicate
+
+predicate inv_ref_Predicate [@inline:trivial] (_1: t_Predicate) = invariant_ref_Predicate _1
+
+meta "rewrite_def" predicate inv_ref_Predicate
+
+predicate inv_HashMap_String_bool_RandomState_Global (_1: t_HashMap_String_bool_RandomState_Global)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let get_aliases_Predicate [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 703 0 705 30]
+  (table: t_VecOrd_Def_T) (pred: t_Predicate) (return (x: t_HashMap_String_bool_RandomState_Global)) =
+{[@stop_split] [@expl:get_aliases_Predicate requires] ([@stop_split] [@expl:get_aliases 'table' type invariant] [%#smod'0] inv_ref_VecOrd_Def_T table)
+  /\ ([@stop_split] [@expl:get_aliases 'pred' type invariant] [%#smod'1] inv_ref_Predicate pred)}
+  (! bb0
+  [ bb0 = s0 [ s0 = [ &_4 <- All ] s1 | s1 = [ &all <- Allow _4 ] s2 | s2 = {[%#smod] false} any ] ]
+  [ & _ret: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & table: t_VecOrd_Def_T = table
+  | & pred: t_Predicate = pred
+  | & all: t_Qualified_Meta_T = Any.any_l ()
+  | & _4: t_Meta_T = Any.any_l ()
+  | & set: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _7: t_Map_Iter_usize_closure0 = Any.any_l ()
+  | & _8: t_Map_Iter_usize_closure0 = Any.any_l ()
+  | & _9: t_VecOrd_Def_T = Any.any_l ()
+  | & iter: t_Map_Iter_usize_closure0 = Any.any_l ()
+  | & _13: t_Option_ref_Def_T = Any.any_l ()
+  | & _14: MutBorrow.t t_Map_Iter_usize_closure0 = Any.any_l ()
+  | & _15: MutBorrow.t t_Map_Iter_usize_closure0 = Any.any_l ()
+  | & id: t_String = Any.any_l ()
+  | & list: t_Vec_Qualified_Meta_T_Global = Any.any_l ()
+  | & _20: bool = Any.any_l ()
+  | & _21: t_Option_unit = Any.any_l ()
+  | & _22: t_Option_unit = Any.any_l ()
+  | & _23: t_Vec_Qualified_Meta_T_Global = Any.any_l ()
+  | & _24: t_Predicate = Any.any_l ()
+  | & _25: t_Predicate = Any.any_l ()
+  | & _26: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _27: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _29: MutBorrow.t t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _30: t_String = Any.any_l ()
+  | & _31: t_String = Any.any_l ()
+  | & _32: bool = Any.any_l ()
+  | & _33: t_Option_unit = Any.any_l ()
+  | & _34: t_Option_unit = Any.any_l ()
+  | & _35: t_Chain_Once_ref_Qualified_Meta_T_Iter_Qualified_Meta_T = Any.any_l ()
+  | & _36: t_Once_ref_Qualified_Meta_T = Any.any_l ()
+  | & _37: t_Qualified_Meta_T = Any.any_l ()
+  | & _38: t_Vec_Qualified_Meta_T_Global = Any.any_l ()
+  | & _39: t_Predicate = Any.any_l ()
+  | & _40: t_Predicate = Any.any_l ()
+  | & _41: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _42: t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _44: MutBorrow.t t_HashMap_String_bool_RandomState_Global = Any.any_l ()
+  | & _45: t_String = Any.any_l ()
+  | & _46: t_String = Any.any_l () ])
+  [ return (result: t_HashMap_String_bool_RandomState_Global) ->
+  {[@stop_split] [@expl:get_aliases result type invariant] [%#smod'2] inv_HashMap_String_bool_RandomState_Global result}
+    (! return {result}) ]

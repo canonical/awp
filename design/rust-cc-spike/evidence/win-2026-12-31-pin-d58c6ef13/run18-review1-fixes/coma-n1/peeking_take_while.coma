@@ -1,0 +1,51 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 367 0 370 33 *)
+
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+let%span smod = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 371 4 371 51
+let%span smod'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 368 4 368 8
+let%span smod'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 369 4 369 8
+let%span smod'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 370 5 370 33
+
+use creusot.prelude.Any
+use creusot.prelude.MutBorrow
+
+type t_FromFn_closure0
+
+type t_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_
+
+type impl_32_Fn_40__38_T_41__32__45__62__32_bool_32__43__32__39_a
+
+predicate inv_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ (_1: t_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_)
+
+predicate invariant_refmut_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ [@inline:trivial] (self: MutBorrow.t t_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_) =
+  [%#sinvariant] inv_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ self.current
+  /\ inv_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ self.final
+
+meta "rewrite_def" predicate invariant_refmut_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_
+
+predicate inv_refmut_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ [@inline:trivial] (_1: MutBorrow.t t_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_) =
+  invariant_refmut_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ _1
+
+meta "rewrite_def" predicate inv_refmut_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_
+
+predicate inv_impl_32_Fn_40__38_T_41__32__45__62__32_bool_32__43__32__39_a (_1: impl_32_Fn_40__38_T_41__32__45__62__32_bool_32__43__32__39_a)
+
+predicate inv_FromFn_closure0 (_1: t_FromFn_closure0)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let peeking_take_while_T [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 367 0 370 33]
+  (iter: MutBorrow.t t_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_)
+  (pred: impl_32_Fn_40__38_T_41__32__45__62__32_bool_32__43__32__39_a) (return (x: t_FromFn_closure0)) =
+{[@stop_split] [@expl:peeking_take_while_T requires] ([@stop_split] [@expl:peeking_take_while 'iter' type invariant] [%#smod'0] inv_refmut_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ iter)
+  /\ ([@stop_split] [@expl:peeking_take_while 'pred' type invariant] [%#smod'1] inv_impl_32_Fn_40__38_T_41__32__45__62__32_bool_32__43__32__39_a pred)}
+  (! bb0
+  [ bb0 = {[%#smod] false} any ]
+  [ & _ret: t_FromFn_closure0 = Any.any_l ()
+  | & iter: MutBorrow.t t_Peekable_impl_32_Iterator_60_Item_32__61__32_T_62_ = iter
+  | & pred: impl_32_Fn_40__38_T_41__32__45__62__32_bool_32__43__32__39_a = pred ])
+  [ return (result: t_FromFn_closure0) ->
+  {[@stop_split] [@expl:peeking_take_while result type invariant] [%#smod'2] inv_FromFn_closure0 result}
+    (! return {result}) ]

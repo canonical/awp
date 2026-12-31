@@ -1,0 +1,35 @@
+error[E0277]: the trait bound `Map<Iter<'_, usize>, {closure@mod.rs:491:27}>: DoubleEndedIteratorSpec` is not satisfied
+  --> src/sudoers/entry/verbose.rs:38:44
+   |
+38 |             super::write_spec(f, cmd_spec, cmd_alias.iter().rev(), true, "\n\t")?;
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+   = help: the trait `creusot_std::prelude::DoubleEndedIteratorSpec` is not implemented for `std::iter::Map<std::slice::Iter<'_, usize>, {closure@src/sudoers/mod.rs:491:27: 491:31}>`
+   = help: the following other types implement trait `creusot_std::prelude::DoubleEndedIteratorSpec`:
+             std::array::IntoIter<T, N>
+             std::collections::vec_deque::Iter<'a, T>
+             std::iter::Chain<A, B>
+             std::iter::Rev<I>
+             std::ops::Range<Idx>
+             std::ops::RangeInclusive<Idx>
+             std::slice::Iter<'a, T>
+             std::slice::IterMut<'a, T>
+             std::vec::IntoIter<T, A>
+   = note: the full name for the type has been written to '/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/target/creusot/debug/build/sudo-rs/2ade11e14f8bd1f9/out/sudo_rs-2ade11e14f8bd1f9.long-type-15008200055297799221.txt'
+   = note: consider using `--verbose` to print the full type name to the console
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `sudo-rs` (lib) due to 1 previous error; 19 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

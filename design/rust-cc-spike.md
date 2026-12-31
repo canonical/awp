@@ -920,7 +920,7 @@ annotated copy's; **[read]** marks a column read in the source at `e4cfa9cf`.
 | 1 | `<Entry as Display>::fmt` (1) | E0277 `Map<slice::Iter<usize>, {closure@mod.rs:491}>: DoubleEndedIteratorSpec` (`entry.rs:95`) | `.rev()` on `cmd_alias.iter()` | `VecOrd::iter` (untrusted: revealed) | kept, as stated |
 | 2 | `<Verbose as Display>::fmt` (2) | the same (`entry/verbose.rs:38`) | the same | `VecOrd::iter` | kept, as stated |
 | 3 | `matching_entries` (5) | E0277 `impl Iterator<Item = (Option<&RunAs>, (Tag, &_))>: IteratorSpec` at the call of `group_cmd_specs_per_runas` (`mod.rs:300`): P8's call-site check | `group_cmd_specs_per_runas(cmd_specs, ..)` in the `flat_map` closure | `matching_user_specs` (12), `distribute_tags` | kept, as stated |
-| 4 | `group_cmd_specs_per_runas` (7) | **no error: the whole scope translates** | — | `peeking_take_while` (6, untrusted) | **deleted**: no E1 needed at stage 1 |
+| 4 | `group_cmd_specs_per_runas` (7) | **no error: the scope translates as far as Creusot asks for bodies**; the `from_fn` closure, where the predicted stop is, is never translated (review 2, N1) | — | `peeking_take_while` (6, untrusted) | **deleted**: no E1 needed at stage 1 |
 | 5 | `check_list_permission` (8) | E0277 `User: DeepModel` at `request.inspected_user != invoking_user` (`mod.rs:198`) | a comparison on the generic `User` (class E-b2) | — for this stop; `matching_user_specs` (12), `distribute_tags` for the `Flatten` after it [inferred] | **restated**: its first stop is E-b2's |
 | 6 | `check_validate_permission` (9) | E0277 `Flatten<impl Iterator<Item = impl Iterator<Item = _>>>: IteratorSpec` (`mod.rs:246`) | a specified call on `matching_user_specs(..).flatten()` | `matching_user_specs` (12), `distribute_tags` | kept, as stated |
 | 7 | `check_permission` (10) | the same (`mod.rs:516`) | the same | the same | kept, as stated |
@@ -936,8 +936,8 @@ function 7) and for most calls of `find_item`, and is unmet at `mod.rs:525`.
 
 **The stage-1 E1 rows in force** are therefore seven (`scripts/run3-e1-stage1.txt`). **X1a after
 stage 1, reported, not a pass:** this class only, 5 + 7 = **12 of 148 (8.1%)**; with `k = 9`
-(the diagnostic variant still meets no second stop), **21 of 148 (14.2%), above the limit of 14**.
-X2's reach gains up to five functions (3, 4, 6, 7, 11).
+(the diagnostic variant still meets no second stop; a lower bound, review 2, N1), **21 of 148 (14.2%), above the limit of 14**.
+X2's reach gains up to five functions (3, 4, 6, 7, 11); 6 and 7 with one goal each, an unspecified call's `false` precondition (review 2, N1).
 
 **S1 run (3) with the corrected rows** (`run18-review1-fixes/s1-run3-stage1/`): the same next stop,
 `<Hostname as Token>::construct`, `RSplitN: IteratorSpec` (`tokens.rs:91`). **The diagnostic
@@ -958,16 +958,77 @@ unproved files. C4: functions 3, 4, 6, 7 and 11 reach VC generation untrusted an
 | m8 | `s-const-p14.rs`'s `#[trusted] const ITEM` and `<X as K>::C` of a `#[trusted] impl` of a `#[trusted]` trait | `ITEM` is opaque (`vc_item` fails); `C` stays visible and `kc` proves: Creusot's `is_trusted_item` does not look through an `impl`, whose methods are translated and verified too, so P14 is consistent with it |
 | m9 | `scripts/u1-p14.sh`, P1-P6 + P14 alone (run17) | the `ui` suite identical to P1-P6's, test by test; P14's crate gives the same results as with stage 1 |
 
+### Review 2 of stage 1 (`design/creusot-opaque-iterator-impl-review-2.md` in the bench repo): the fixes
+
+Evidence: `run19-review2/` (batch26, job 58: everything again; batch27, job 59: the stage-1 tests
+with the logic tests' expectation corrected), and `run18-review1-fixes/coma-n1/` (job 57: batch25's
+`.coma` files). **The patch set of run19:** P7
+`cb9eb3125f43a8de89945bd7ff4e12d1c48a3854f7da79a270ee61cdf51fdaed` (no logic definer, below), P8
+`e4118afadbcc1ac2566e867818be72650e80e1b18843b870808608a3375b0a94` and P14
+`f686f0d051cb9785c1062afff6f1a5b867b04315d62844abff9fbf5293b0ebae`, unchanged.
+
+**N1: function 7's `from_fn` closure is never translated** (the review's first reading, confirmed
+by the files):
+- `group_cmd_specs_per_runas.coma` (`coma-n1/`): the body ends at `cmnd_specs.peekable()`,
+  unspecified, whose `requires` is `false`, so Creusot cuts the body there (`s2 = {false} any`,
+  `is_requires_false` in `function/terminator.rs`). The closure passed to `from_fn` is the abstract
+  type `t_FromFn_closure1`, with no body. The two closures the file does hold, at `mod.rs:385`
+  of the annotated copy, are `origin` and its inner `map`, defined outside `from_fn`.
+- `peeking_take_while.coma`: `bb0 = {false} any` at `from_fn` (unspecified); its closure,
+  with `next_if`, is not translated either.
+- So nothing in those closures was checked: not the `peek` (hence no unspecified-function
+  warning at `mod.rs:390`), not P8's check at the call of `peeking_take_while` (`mod.rs:385`), not
+  `check_additional_predicates` at the `.map` on `FromFn`. There is no fail-open: the checks did
+  not run, and each function's single goal is the unspecified call's `false` precondition.
+- **The records corrected:** A6 (`peeking_take_while`: the check never runs, so for three of the
+  four functions); the probe table's row 4 (below); X2's reach; the `k = 9` claim; and the
+  on-demand closure limit, in A6.
+- **`find_item`'s calls inside closures** (`mod.rs:126-132`) **are translated:** the two closures
+  of `specify_host_user_runas` are called by its body, and its `.coma` holds them with the
+  `find_item_*` calls (lines 1047, 1188, 1202).
+
+**The limits, stated where the claims are:**
+- **Row 4 of the probe** ("no error"): the scope translates **as far as Creusot asks for bodies**;
+  function 7's predicted stop (`.map` on `FromFn`, inside the `from_fn` closure) is still there,
+  unseen, because the closure is not translated. The row stays deleted (a `cannot-translate` row
+  needs an error), and function 7 is a function that translates and cannot prove.
+- **X2's reach:** functions 6 and 7 reach VC generation with one goal each, the `false`
+  precondition of an unspecified call (`from_fn`, `peekable`); 3, 4 and 11 with their bodies.
+- **"No second stop, `k` stays 9":** a stop inside a closure passed only to an unspecified
+  function cannot appear, so `k = 9` is a lower bound for such closures.
+- **For the person, on stage 2:** stage 2 (P12, `FromFn`) was to remove function 7's row, which
+  no longer exists, so **stage 2 removes no E1 row and X1a stays 12 (21 with `k = 9`)**. A `from_fn`
+  specification would make that closure translated for the first time, which may surface new
+  stops there (`peek` is unspecified).
+
+**The minors:**
+
+| Finding | Fix | Evidence |
+|---|---|---|
+| n1, two reveal sites with no scope | recorded in `stage1-s1.2.md`: `resolve_wf_relation` and the `IndexLogic` resolution pass `None`, so a hidden type with a closure resolves to no instance there; the cautious side (`UnknownFound`, never a wrong instance) | — |
+| n2, the cross-crate condition | A6 states it as a condition of validity ("while the verified scope is one crate"); the P8 upstream draft too | `rust-cc.md` A6; `upstream/creusot-iterator-bound-elaboration.md` |
+| n3, the logic cycle with a contract | the test found **an internal error with P7** (`module_context.rs:596`, "not found [Item(l)]": the cycle runs through the item being translated) where P1-P6 translates. **Fixed in P7: no logic or specification definer is admitted** (`is_pearlite`, the guard review 1 proposed), fail-closed. Both logic tests now give the same `.coma` as P1-P6, which is ill-typed upstream (`constant mk: opaque = ()`, a logic function returning `impl Trait`): Why3 rejects the file and nothing proves, `boom` included | `s-iter-m3-logic-contract.rs`; `run19-review2/s-iter/` |
+| n4, the caller in an ancestor of the closure's module | test: the original E0277 at `it.next()` | `s-iter-ancestor.rs` |
+| n5, the termination gap in A6 | A6 has the line: a `check(terminates)` or `check(ghost)` claim does not cover a call through another function's opaque type | `rust-cc.md` A6 |
+
+**run19, otherwise unchanged:** s-const, U1 (only `impl_trait.rs`), the probe (the same eight
+results), S1 run (3) with the seven rows (the same stop, `RSplitN` at `tokens.rs:91`), and the
+diagnostic variant (no error, no `ERROR_UNBOUND`, no syntax error, 73 unproved files).
+
 ## Next
 
-0. **Stage 1 (P7, P8) and P14 are built and tested**, and review 1's findings are fixed
-   (*Review 1 of stage 1*, above); the next Fable review round follows (C6).
+0. **Stage 1 (P7, P8) and P14 are built and tested**, and the findings of reviews 1 and 2 are
+   fixed (*Review 1 of stage 1*, *Review 2 of stage 1*, above); the next Fable review round
+   follows (C6). **For the person:** rule 3's module condition (review 1, m7) and the refusal of
+   logic definers (review 2, n3) narrow P7 beyond the spec's text, fail-closed; and stage 2 (P12)
+   removes no E1 row (review 2, N1).
 1. **The next stop of S1 run (3) with the stage-1 E1 list:** `<Hostname as Token>::construct`
    (`src/sudoers/tokens.rs:85`), `(&mut chunks).take(4)` on `std::str::RSplitN` (`:91`), E0277
    `IteratorSpec`: the `str`-iterator class (E-a of spec §11.2), first of the `k = 9` further
    stops, for the person (spec §11.3: extend the enhancement, narrow the scope, or change crate).
 2. **X1a after stage 1, reported, not a pass** (after the C1 probe, review 1): this class only,
-   5 + 7 = 12 of 148 (8.1%); with the `k = 9` the diagnostic variant confirms (no second stop),
+   5 + 7 = 12 of 148 (8.1%); with the `k = 9` the diagnostic variant confirms (no second stop, a lower bound: a closure passed
+   only to an unspecified function is not translated, review 2),
    **21 of 148 (14.2%), above the limit of 14**.
 3. **`next_if`'s `self.line += 1` and `self.col += 1`**: now that the proof step runs, they are
    among the 73 unproved files to read (a campaign result, not a tool gap).
