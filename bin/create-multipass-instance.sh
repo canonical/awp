@@ -162,16 +162,16 @@ if [ ${#SSH_KEYS[@]} -gt 0 ]; then
         # One key line per file: blank lines and # comments are skipped.
         lines=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' -- "$k" || true)
         case $lines in
-            *PRIVATE\ KEY*) die "--ssh-key: $k is a private key; give the .pub file" ;;
+            -----BEGIN*PRIVATE\ KEY-----*) die "--ssh-key: $k is a private key; give the .pub file" ;;
         esac
         [ "$(printf '%s\n' "$lines" | grep -c .)" -le 1 ] \
             || die "--ssh-key: $k holds more than one key line; give one key per file"
         line=${lines%$'\r'}
-        # A control character (a lone CR is a YAML line break) could carry
-        # cloud-init directives into the VM: refuse it.
-        case $line in
-            *[[:cntrl:]]*) die "--ssh-key: $k has a control character" ;;
-        esac
+        # Printable ASCII only, whatever the locale: a control character (a lone
+        # CR is a YAML line break) or a Unicode line separator could carry
+        # cloud-init directives into the VM.
+        ( LC_ALL=C; case $line in *[!\ -~]*) exit 1 ;; esac ) \
+            || die "--ssh-key: $k has a control or non-ASCII character"
         # type, base64 blob (every OpenSSH blob starts AAAA, its length prefix),
         # optional comment; no authorized_keys options.
         [[ $line =~ ^(ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9@.-]+)\ AAAA[A-Za-z0-9+/]{12,}=*(\ .*)?$ ]] \
@@ -260,7 +260,7 @@ Next steps (way B of the generated project's README):
 EOF
 if [ -n "$ip" ] && [ -n "$KEYS" ]; then
 SSH_HINT="ssh ubuntu@$ip"
-if [ ${#SCP_ID[@]} -gt 0 ]; then SSH_HINT="ssh -i ${SCP_ID[1]} ubuntu@$ip"; fi
+if [ ${#SCP_ID[@]} -gt 0 ]; then printf -v SSH_HINT 'ssh -i %q ubuntu@%s' "${SCP_ID[1]}" "$ip"; fi
 cat <<EOF
        $SSH_HINT       or:
        multipass shell $NAME

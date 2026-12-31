@@ -654,6 +654,12 @@ exit 0
                                                  "--ssh-key", str(keys / "yaml.pub"))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("  - '" + base + " x: y it''s'", cloud)
+            # A public key whose comment mentions "PRIVATE KEY" is still a public key.
+            (keys / "named.pub").write_text(base + " my PRIVATE KEY backup\n")
+            r, cloud = self.multipass_cloud_init(Path(d) / "n", "--no-setup",
+                                                 "--ssh-key", str(keys / "named.pub"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("  - '" + base + " my PRIVATE KEY backup'", cloud)
             # Refusals, each before any cloud-init is written.
             refusals = {
                 "id": ("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n", "private key"),
@@ -667,7 +673,9 @@ exit 0
                 "options.pub": ('command="/bin/sh" ' + role + "\n", "not an OpenSSH public key"),
                 "two.pub": (role + "\n" + role2 + "\n", "more than one key line"),
                 "cr.pub": ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 me\rruncmd:\r  - touch /pwned\n",
-                           "control character"),
+                           "control or non-ASCII character"),
+                "u2028.pub": ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 me runcmd:   - touch /pwned\n",
+                              "control or non-ASCII character"),
             }
             for name, (body, _) in refusals.items():
                 (keys / name).write_text(body)
