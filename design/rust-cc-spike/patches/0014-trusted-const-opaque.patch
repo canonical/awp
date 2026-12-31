@@ -1,8 +1,8 @@
 diff --git a/creusot/src/backend/module_context/elaborator.rs b/creusot/src/backend/module_context/elaborator.rs
-index faf1385db..a184960b4 100644
+index 5eff7b422..609680b0b 100644
 --- a/creusot/src/backend/module_context/elaborator.rs
 +++ b/creusot/src/backend/module_context/elaborator.rs
-@@ -513,10 +513,14 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+@@ -524,10 +524,14 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
          sig_add_type_invariant_spec(ctx, typing_env, names.source_id(), &mut pre_sig, def_id);
          let sig = lower_logic_sig(ctx, &names, name, &pre_sig, def_id);
  

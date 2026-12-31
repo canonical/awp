@@ -111,6 +111,18 @@ when the reveal changes an `Item` key and resolution at the revealed substitutio
 instance, the key is that instance; a key the reveal leaves unchanged is untouched. This is step 4
 applied where every name is made, so a term and a body name the same instance (S1.4, T4).
 
+**A third place, left on the unrevealed type** (review 1, m6): the term normaliser,
+`translation/pearlite/normalize.rs:65-97`. It resolves each `Call` of a specification term with
+`TraitResolved::resolve_item` (`:72`), then applies a logic alias (`subst_alias`) or a builtin
+rewrite (`optimize_builtin`) to the resolved item. At an opaque type the resolution finds no
+instance, so the term keeps the trait item and gets neither rewrite; the instance is found later,
+at naming (`reveal_dependency`). **It is the cautious side:** the named item is the hidden type's
+impl function itself, whose definition the term then uses, the same function the alias or the
+builtin would have stood for, unexpanded; a builtin is still named as one by the base
+`raw_dependency` (`get_builtin`, `module_context.rs:359-368`). Nothing is assumed that the
+rewrite would not have given, and the validation passes, which also normalise terms, keep seeing
+the unrevealed types.
+
 ### The readers of `ctx.param_env` (spec §4.2), after P8
 
 `git grep -n "\.param_env("` in the patched tree; the table above holds, with:

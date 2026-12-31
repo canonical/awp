@@ -4,7 +4,12 @@
 // - negative: `zero_u32` and `zero_field` claim a trusted constant's value: must not prove;
 // - unchanged: `w`, a non-trusted constant with a setter (upstream `bug/2053.rs`), and `one`, a
 //   non-trusted constant as a logical definition: both prove.
-// Expected to fail: exactly `vc_zero_field vc_zero_u32`.
+// - negative (review 1, m8): `#[trusted]` on the constant item itself (`ITEM`): must not prove;
+// - consistent (review 1, m8): a trait constant resolved to a `#[trusted]` impl of a trusted trait
+//   (`<X as K>::C`; a trusted impl of an untrusted trait is refused by Creusot) is *not* a trusted
+//   item for Creusot (`is_trusted_item` does not look through an `impl`, so the impl's methods are
+//   translated and verified too, `translation.rs:40`), so P14 leaves it visible and `kc` proves.
+// Expected to fail: exactly `vc_item vc_zero_field vc_zero_u32`.
 #[allow(unused_extern_crates)]
 extern crate creusot_std;
 use creusot_std::prelude::*;
@@ -56,4 +61,29 @@ pub const ONE: u32 = 1;
 #[ensures(result == 1u32)]
 pub fn one() -> u32 {
     ONE
+}
+
+#[trusted]
+pub const ITEM: u32 = 3;
+
+#[ensures(result == 3u32)]
+pub fn item() -> u32 {
+    ITEM
+}
+
+#[trusted]
+pub trait K {
+    const C: u32;
+}
+
+pub struct X;
+
+#[trusted]
+impl K for X {
+    const C: u32 = 2;
+}
+
+#[ensures(result == 2u32)]
+pub fn kc() -> u32 {
+    <X as K>::C
 }

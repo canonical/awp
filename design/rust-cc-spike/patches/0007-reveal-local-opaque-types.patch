@@ -74,7 +74,7 @@ index 6eee7afe8..aa23e9cd6 100644
      analysis.data
  }
 diff --git a/creusot/src/backend.rs b/creusot/src/backend.rs
-index 428092e2f..ebed43365 100644
+index 428092e2f..c30688061 100644
 --- a/creusot/src/backend.rs
 +++ b/creusot/src/backend.rs
 @@ -1,7 +1,6 @@
@@ -85,56 +85,84 @@ index 428092e2f..ebed43365 100644
      util::{impl_subject, path_of_span},
  };
  use creusot_args::options::SpanMode;
-@@ -152,7 +151,7 @@ impl<'tcx> Why3Generator<'tcx> {
+@@ -152,9 +151,15 @@ impl<'tcx> Why3Generator<'tcx> {
          assert_eq!(GenericArgs::identity_for_item(self.tcx, wf_relation).len(), 1); // sanity check
          let subst = self.mk_args(&[ty.into()]);
  
 -        TraitResolved::resolve_item(self.tcx, typing_env, wf_relation, subst)
-+        crate::translation::reveal::resolve_item_revealed(self.tcx, typing_env, wf_relation, subst)
-             .to_opt(wf_relation, subst)
-             .expect("The `WellFounded` trait should be implemented in this context")
+-            .to_opt(wf_relation, subst)
+-            .expect("The `WellFounded` trait should be implemented in this context")
++        crate::translation::reveal::resolve_item_revealed(
++            self.tcx,
++            typing_env,
++            None,
++            wf_relation,
++            subst,
++        )
++        .to_opt(wf_relation, subst)
++        .expect("The `WellFounded` trait should be implemented in this context")
      }
+ }
+ 
 diff --git a/creusot/src/backend/module_context.rs b/creusot/src/backend/module_context.rs
-index 1d5a7a709..11f97c776 100644
+index 1d5a7a709..f76e85ee6 100644
 --- a/creusot/src/backend/module_context.rs
 +++ b/creusot/src/backend/module_context.rs
-@@ -209,6 +209,9 @@ pub(crate) trait Namer<'tcx> {
+@@ -209,6 +209,14 @@ pub(crate) trait Namer<'tcx> {
      fn raw_dependency(&self, dep: Dependency<'tcx>) -> &Kind;
  
      fn dependency(&self, dep: Dependency<'tcx>) -> &Kind {
 +        // awp carried patch P7: the reveal of local opaque types, before the key is named (and
 +        // before a forwarding namer records it in its dependency graph)
-+        let dep = crate::translation::reveal::reveal_dependency(self.tcx(), self.typing_env(), dep);
++        let dep = crate::translation::reveal::reveal_dependency(
++            self.tcx(),
++            self.typing_env(),
++            Some(self.source_id()),
++            dep,
++        );
          self.raw_dependency(dep.erase_and_anonymize_regions(self.tcx()))
      }
  
-@@ -354,6 +357,11 @@ impl<'a, 'tcx> ModuleContext<'a, 'tcx> {
+@@ -354,6 +362,19 @@ impl<'a, 'tcx> ModuleContext<'a, 'tcx> {
  
  impl<'a, 'tcx> Namer<'tcx> for ModuleContext<'a, 'tcx> {
      fn raw_dependency(&self, key: Dependency<'tcx>) -> &Kind {
-+        // awp carried patch P7: every key comes through `Namer::dependency`, which reveals
-+        debug_assert!(
-+            !crate::translation::reveal::has_admitted_opaque(self.tcx(), self.typing_env(), key),
-+            "P7: a dependency key with an opaque type that should have been revealed: {key:?}"
-+        );
++        // awp carried patch P7: every key comes through `Namer::dependency`, which reveals; a key
++        // that still holds an opaque type P7 would reveal stops the translation (in every build,
++        // not only with debug assertions: review 1, m4)
++        if crate::translation::reveal::has_admitted_opaque(
++            self.tcx(),
++            self.typing_env(),
++            Some(self.source_id()),
++            key,
++        ) {
++            self.tcx().dcx().bug(format!(
++                "P7: a dependency key with an opaque type that should have been revealed: {key:?}"
++            ));
++        }
          self.names.insert(key, |_| {
              if let Some((did, _)) = key.did()
                  && let Some(why3_modl) = get_builtin(self.tcx(), did)
 diff --git a/creusot/src/backend/module_context/elaborator.rs b/creusot/src/backend/module_context/elaborator.rs
-index f520053f0..faf1385db 100644
+index f520053f0..5eff7b422 100644
 --- a/creusot/src/backend/module_context/elaborator.rs
 +++ b/creusot/src/backend/module_context/elaborator.rs
-@@ -169,7 +169,8 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+@@ -169,7 +169,13 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
              pre_sig.contract.requires.clear();
          }
  
 -        match TraitResolved::resolve_item(ctx.tcx, typing_env, def_id, subst) {
-+        match crate::translation::reveal::resolve_item_revealed(ctx.tcx, typing_env, def_id, subst)
-+        {
++        match crate::translation::reveal::resolve_item_revealed(
++            ctx.tcx,
++            typing_env,
++            Some(names.source_id()),
++            def_id,
++            subst,
++        ) {
              TraitResolved::UnknownFound
                  if ctx.fn_sig(def_id).skip_binder().is_fn_trait_compatible()
                      && ctx.codegen_fn_attrs(def_id).target_features.is_empty() =>
-@@ -339,7 +340,12 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+@@ -339,7 +345,13 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
          let typing_env = self.typing_env;
          let pre_sig = ctx.sig(def_id).clone().instantiate_and_normalize(ctx, subst, typing_env);
  
@@ -142,23 +170,29 @@ index f520053f0..faf1385db 100644
 +        let trait_resol = crate::translation::reveal::resolve_item_revealed(
 +            self.tcx(),
 +            typing_env,
++            Some(self.namer.source_id()),
 +            def_id,
 +            subst,
 +        );
          assert_matches!(
              trait_resol,
              TraitResolved::NotATraitItem
-@@ -488,7 +494,8 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+@@ -488,7 +500,13 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
  
          let typing_env = self.typing_env;
          let ctx = self.ctx;
 -        let trait_resol = TraitResolved::resolve_item(ctx.tcx, typing_env, def_id, subst);
-+        let trait_resol =
-+            crate::translation::reveal::resolve_item_revealed(ctx.tcx, typing_env, def_id, subst);
++        let trait_resol = crate::translation::reveal::resolve_item_revealed(
++            ctx.tcx,
++            typing_env,
++            Some(self.namer.source_id()),
++            def_id,
++            subst,
++        );
          let (def_id, subst) = match trait_resol {
              TraitResolved::Instance { def, .. } => def,
              TraitResolved::UnknownFound | TraitResolved::NotATraitItem => (def_id, subst),
-@@ -842,10 +849,14 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+@@ -842,10 +860,15 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
          }
  
          for &law in self.ctx.laws(item_container) {
@@ -169,6 +203,7 @@ index f520053f0..faf1385db 100644
 +            let (def, args) = crate::translation::reveal::resolve_item_revealed(
 +                self.tcx(),
 +                self.typing_env,
++                Some(self.namer.source_id()),
 +                law,
 +                item_subst,
 +            )
@@ -177,28 +212,38 @@ index f520053f0..faf1385db 100644
              // The lemma may be a law at the trait level but not at the impl level.
              if is_law(self.tcx(), def) {
                  // We add a weak dep from `dep` to make sure it appears close to the triggering item
-@@ -1081,7 +1092,8 @@ fn post_fndef<'tcx>(
+@@ -1081,7 +1104,13 @@ fn post_fndef<'tcx>(
      res: Term<'tcx>,
      exact: bool,
  ) -> Option<Term<'tcx>> {
 -    match TraitResolved::resolve_item(ctx.tcx, names.typing_env(), did, subst) {
-+    match crate::translation::reveal::resolve_item_revealed(ctx.tcx, names.typing_env(), did, subst)
-+    {
++    match crate::translation::reveal::resolve_item_revealed(
++        ctx.tcx,
++        names.typing_env(),
++        Some(names.source_id()),
++        did,
++        subst,
++    ) {
          TraitResolved::Instance { def, .. } => (did, subst) = def,
          TraitResolved::BuiltinClone => {
              let TyKind::Tuple(argsty) = args.ty.kind() else { unreachable!() };
-@@ -1175,7 +1187,8 @@ fn pre_fndef<'tcx>(
+@@ -1175,7 +1204,13 @@ fn pre_fndef<'tcx>(
      args: Term<'tcx>,
      exact: bool,
  ) -> Option<Term<'tcx>> {
 -    match TraitResolved::resolve_item(ctx.tcx, names.typing_env(), did, subst) {
-+    match crate::translation::reveal::resolve_item_revealed(ctx.tcx, names.typing_env(), did, subst)
-+    {
++    match crate::translation::reveal::resolve_item_revealed(
++        ctx.tcx,
++        names.typing_env(),
++        Some(names.source_id()),
++        did,
++        subst,
++    ) {
          TraitResolved::Instance { def, .. } => (did, subst) = def,
          TraitResolved::UnknownFound if exact => return None,
          TraitResolved::UnknownFound
 diff --git a/creusot/src/backend/projections.rs b/creusot/src/backend/projections.rs
-index 6c339f63f..127574610 100644
+index 6c339f63f..d33c198a8 100644
 --- a/creusot/src/backend/projections.rs
 +++ b/creusot/src/backend/projections.rs
 @@ -8,7 +8,6 @@ use crate::{
@@ -218,7 +263,7 @@ index 6c339f63f..127574610 100644
 -                            .to_opt(did, substs)
 -                            .unwrap();
 +                    let (did, substs) = crate::translation::reveal::resolve_item_revealed(
-+                        ctx.tcx, typing_env, did, substs,
++                        ctx.tcx, typing_env, None, did, substs,
 +                    )
 +                    .to_opt(did, substs)
 +                    .unwrap();
@@ -226,7 +271,7 @@ index 6c339f63f..127574610 100644
                  }))
              }
 diff --git a/creusot/src/backend/term.rs b/creusot/src/backend/term.rs
-index bab1ef754..06fbb593e 100644
+index bab1ef754..74ad74b05 100644
 --- a/creusot/src/backend/term.rs
 +++ b/creusot/src/backend/term.rs
 @@ -11,7 +11,6 @@ use crate::{
@@ -237,7 +282,7 @@ index bab1ef754..06fbb593e 100644
      translation::{
          constant::valtree_to_term,
          pearlite::{
-@@ -567,10 +566,14 @@ impl<'tcx, N: Namer<'tcx>> Lower<'_, 'tcx, N> {
+@@ -567,10 +566,15 @@ impl<'tcx, N: Namer<'tcx>> Lower<'_, 'tcx, N> {
              Literal::ZST => {
                  if let &TyKind::FnDef(id, subst) = ty.kind() {
                      let subst = subst.skip_binder();
@@ -248,6 +293,7 @@ index bab1ef754..06fbb593e 100644
 +                    let (id, subst) = crate::translation::reveal::resolve_item_revealed(
 +                        self.tcx(),
 +                        self.names.typing_env(),
++                        Some(self.names.source_id()),
 +                        id,
 +                        subst,
 +                    )
@@ -257,15 +303,20 @@ index bab1ef754..06fbb593e 100644
                      self.names.item(id, subst);
                  }
 diff --git a/creusot/src/backend/ty.rs b/creusot/src/backend/ty.rs
-index dbadd503b..d0146270f 100644
+index dbadd503b..a141474a3 100644
 --- a/creusot/src/backend/ty.rs
 +++ b/creusot/src/backend/ty.rs
-@@ -100,6 +100,8 @@ pub(crate) fn translate_ty<'tcx>(
+@@ -100,6 +100,13 @@ pub(crate) fn translate_ty<'tcx>(
      span: Span,
      ty: Ty<'tcx>,
  ) -> MlT {
 +    // awp carried patch P7: the reveal of local opaque types
-+    let ty = crate::translation::reveal::reveal(ctx.tcx, names.typing_env(), ty);
++    let ty = crate::translation::reveal::reveal(
++        ctx.tcx,
++        names.typing_env(),
++        Some(names.source_id()),
++        ty,
++    );
      match ty.kind() {
          Bool => bool(),
          Char => MlT::qconstructor(names.in_pre(PreMod::Char, "t")),
@@ -282,10 +333,10 @@ index 23e875121..ad2c75d07 100644
  pub(crate) mod traits;
  
 diff --git a/creusot/src/translation/function.rs b/creusot/src/translation/function.rs
-index 273ac724c..1138c4632 100644
+index 273ac724c..0bbb0a460 100644
 --- a/creusot/src/translation/function.rs
 +++ b/creusot/src/translation/function.rs
-@@ -112,19 +112,29 @@ impl<'body, 'tcx> BodyTranslator<'body, 'tcx> {
+@@ -112,19 +112,34 @@ impl<'body, 'tcx> BodyTranslator<'body, 'tcx> {
          body_id: BodyId,
          f: F,
      ) -> R {
@@ -293,7 +344,12 @@ index 273ac724c..1138c4632 100644
 +        // admitted opaque types are revealed; the borrow facts are the original body's
 +        let reveal_env = ctx.typing_env(body_id.def_id);
 +        let reveal = |body: &'body Body<'tcx>| -> &'body Body<'tcx> {
-+            match crate::translation::reveal::reveal_body(ctx.tcx, reveal_env, body) {
++            match crate::translation::reveal::reveal_body(
++                ctx.tcx,
++                reveal_env,
++                Some(body_id.def_id),
++                body,
++            ) {
 +                Some(revealed) => ctx.tcx.arena.alloc(revealed),
 +                None => body,
 +            }
@@ -317,7 +373,7 @@ index 273ac724c..1138c4632 100644
                          &mut body_specs,
                          &body_locals,
                      )),
-@@ -134,7 +144,7 @@ impl<'body, 'tcx> BodyTranslator<'body, 'tcx> {
+@@ -134,7 +149,7 @@ impl<'body, 'tcx> BodyTranslator<'body, 'tcx> {
              }
              None => {
                  assert!(body_id.promoted.is_none());
@@ -328,10 +384,10 @@ index 273ac724c..1138c4632 100644
                  let borrow_data = None;
 diff --git a/creusot/src/translation/reveal.rs b/creusot/src/translation/reveal.rs
 new file mode 100644
-index 000000000..a97008155
+index 000000000..07d37271b
 --- /dev/null
 +++ b/creusot/src/translation/reveal.rs
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,265 @@
 +//! awp carried patch P7 (awp `design/rust-cc.md` §5.5; spec `creusot-opaque-iterator-spec-6.md`
 +//! §3): the reveal of local opaque types.
 +//!
@@ -340,7 +396,12 @@ index 000000000..a97008155
 +//! 2. it is the return type of a function (`OpaqueTyOrigin::FnReturn`) that is not a trusted item
 +//!    (`is_trusted_item`), and
 +//! 3. its hidden type, once folded, contains no closure (or coroutine) whose defining item is
-+//!    trusted or foreign.
++//!    trusted or foreign, nor one defined in a module from which the *using* item (`scope`) may
++//!    not see everything the closure's body names: the using item must be in the closure's module
++//!    or a descendant of it (Rust's visibility is inherited downward). Without the latter, a
++//!    closure inlined in another module names private fields that module cannot name
++//!    (`ERROR_UNBOUND_<field>`, a `.coma` Why3 cannot parse: review 1, m7). With no `scope`, no
++//!    closure is admitted.
 +//!
 +//! An admitted opaque type is replaced by its hidden type `type_of(def).instantiate(args)`,
 +//! normalised in the using item's environment. Every other opaque type stays rigid, as before
@@ -377,9 +438,10 @@ index 000000000..a97008155
 +    }
 +}
 +
-+/// Rule 3 of P7: no closure or coroutine of a trusted or foreign item in `ty`.
-+fn no_trusted_or_foreign_closure<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
-+    struct V<'tcx>(TyCtxt<'tcx>);
++/// Rule 3 of P7: no closure or coroutine of a trusted or foreign item in `ty`, and none whose
++/// module the using item `scope` is not in (itself or a descendant).
++fn closures_admitted<'tcx>(tcx: TyCtxt<'tcx>, scope: Option<DefId>, ty: Ty<'tcx>) -> bool {
++    struct V<'tcx>(TyCtxt<'tcx>, Option<DefId>);
 +    impl<'tcx> TypeVisitor<TyCtxt<'tcx>> for V<'tcx> {
 +        type Result = ControlFlow<()>;
 +        fn visit_ty(&mut self, t: Ty<'tcx>) -> ControlFlow<()> {
@@ -390,18 +452,28 @@ index 000000000..a97008155
 +                    if !did.is_local() || is_trusted_item(self.0, did) {
 +                        return ControlFlow::Break(());
 +                    }
++                    let Some(user) = self.1.and_then(|s| s.as_local()) else {
++                        return ControlFlow::Break(());
++                    };
++                    let closure_mod = self.0.parent_module_from_def_id(did.expect_local());
++                    let user_mod = self.0.parent_module_from_def_id(user);
++                    if !self.0.is_descendant_of(user_mod.to_def_id(), closure_mod.to_def_id()) {
++                        return ControlFlow::Break(());
++                    }
 +                }
 +                _ => {}
 +            }
 +            t.super_visit_with(self)
 +        }
 +    }
-+    ty.visit_with(&mut V(tcx)).is_continue()
++    ty.visit_with(&mut V(tcx, scope)).is_continue()
 +}
 +
 +struct Revealer<'tcx> {
 +    tcx: TyCtxt<'tcx>,
 +    typing_env: TypingEnv<'tcx>,
++    /// The using item (rule 3)
++    scope: Option<DefId>,
 +    /// The opaque types being revealed (a cycle leaves the type rigid)
 +    visiting: Vec<DefId>,
 +}
@@ -432,7 +504,7 @@ index 000000000..a97008155
 +        self.visiting.push(def_id);
 +        let revealed = hidden.fold_with(self);
 +        self.visiting.pop();
-+        if revealed.references_error() || !no_trusted_or_foreign_closure(self.tcx, revealed) {
++        if revealed.references_error() || !closures_admitted(self.tcx, self.scope, revealed) {
 +            return rigid();
 +        }
 +        revealed
@@ -443,22 +515,24 @@ index 000000000..a97008155
 +pub(crate) fn reveal<'tcx, T: TypeFoldable<TyCtxt<'tcx>>>(
 +    tcx: TyCtxt<'tcx>,
 +    typing_env: TypingEnv<'tcx>,
++    scope: Option<DefId>,
 +    value: T,
 +) -> T {
 +    if !value.has_opaque_types() {
 +        return value;
 +    }
-+    value.fold_with(&mut Revealer { tcx, typing_env, visiting: Vec::new() })
++    value.fold_with(&mut Revealer { tcx, typing_env, scope, visiting: Vec::new() })
 +}
 +
 +/// P7's guard (spec §3.2 step 3): `true` if `value` still holds an opaque type P7 would reveal.
 +pub(crate) fn has_admitted_opaque<'tcx, T: TypeFoldable<TyCtxt<'tcx>> + PartialEq + Copy>(
 +    tcx: TyCtxt<'tcx>,
 +    typing_env: TypingEnv<'tcx>,
++    scope: Option<DefId>,
 +    value: T,
 +) -> bool {
 +    value.has_opaque_types()
-+        && tcx.erase_and_anonymize_regions(reveal(tcx, typing_env, value))
++        && tcx.erase_and_anonymize_regions(reveal(tcx, typing_env, scope, value))
 +            != tcx.erase_and_anonymize_regions(value)
 +}
 +
@@ -468,13 +542,14 @@ index 000000000..a97008155
 +pub(crate) fn reveal_body<'tcx>(
 +    tcx: TyCtxt<'tcx>,
 +    typing_env: TypingEnv<'tcx>,
++    scope: Option<DefId>,
 +    body: &mir::Body<'tcx>,
 +) -> Option<mir::Body<'tcx>> {
 +    if !body_has_opaque_types(body) {
 +        return None;
 +    }
 +    let mut body = body.clone();
-+    BodyRevealer { tcx, typing_env }.visit_body(&mut body);
++    BodyRevealer { tcx, typing_env, scope }.visit_body(&mut body);
 +    Some(body)
 +}
 +
@@ -506,6 +581,7 @@ index 000000000..a97008155
 +struct BodyRevealer<'tcx> {
 +    tcx: TyCtxt<'tcx>,
 +    typing_env: TypingEnv<'tcx>,
++    scope: Option<DefId>,
 +}
 +
 +impl<'tcx> MutVisitor<'tcx> for BodyRevealer<'tcx> {
@@ -514,15 +590,15 @@ index 000000000..a97008155
 +    }
 +
 +    fn visit_ty(&mut self, ty: &mut Ty<'tcx>, _: mir::visit::TyContext) {
-+        *ty = reveal(self.tcx, self.typing_env, *ty);
++        *ty = reveal(self.tcx, self.typing_env, self.scope, *ty);
 +    }
 +
 +    fn visit_args(&mut self, args: &mut ty::GenericArgs<'tcx>, _: mir::Location) {
-+        *args = reveal(self.tcx, self.typing_env, *args);
++        *args = reveal(self.tcx, self.typing_env, self.scope, *args);
 +    }
 +
 +    fn visit_const_operand(&mut self, c: &mut mir::ConstOperand<'tcx>, l: mir::Location) {
-+        c.const_ = reveal(self.tcx, self.typing_env, c.const_);
++        c.const_ = reveal(self.tcx, self.typing_env, self.scope, c.const_);
 +        self.super_const_operand(c, l)
 +    }
 +
@@ -531,7 +607,7 @@ index 000000000..a97008155
 +        elem: mir::PlaceElem<'tcx>,
 +        _: mir::Location,
 +    ) -> Option<mir::PlaceElem<'tcx>> {
-+        let new = reveal(self.tcx, self.typing_env, elem);
++        let new = reveal(self.tcx, self.typing_env, self.scope, elem);
 +        (new != elem).then_some(new)
 +    }
 +}
@@ -542,6 +618,7 @@ index 000000000..a97008155
 +pub(crate) fn resolve_item_revealed<'tcx>(
 +    tcx: TyCtxt<'tcx>,
 +    typing_env: TypingEnv<'tcx>,
++    scope: Option<DefId>,
 +    def_id: DefId,
 +    subst: ty::GenericArgs<'tcx>,
 +) -> crate::resolution::TraitResolved<'tcx> {
@@ -549,7 +626,7 @@ index 000000000..a97008155
 +        tcx,
 +        typing_env,
 +        def_id,
-+        reveal(tcx, typing_env, subst),
++        reveal(tcx, typing_env, scope, subst),
 +    )
 +}
 +
@@ -560,10 +637,11 @@ index 000000000..a97008155
 +pub(crate) fn reveal_dependency<'tcx>(
 +    tcx: TyCtxt<'tcx>,
 +    typing_env: TypingEnv<'tcx>,
++    scope: Option<DefId>,
 +    dep: crate::backend::dependency::Dependency<'tcx>,
 +) -> crate::backend::dependency::Dependency<'tcx> {
 +    use crate::{backend::dependency::Dependency, resolution::TraitResolved};
-+    let revealed = reveal(tcx, typing_env, dep);
++    let revealed = reveal(tcx, typing_env, scope, dep);
 +    if revealed == dep {
 +        return dep;
 +    }
@@ -576,17 +654,21 @@ index 000000000..a97008155
 +    revealed
 +}
 diff --git a/creusot/src/validate/traits.rs b/creusot/src/validate/traits.rs
-index 8f0815492..4e5a00f59 100644
+index 8f0815492..8207cf3ed 100644
 --- a/creusot/src/validate/traits.rs
 +++ b/creusot/src/validate/traits.rs
-@@ -169,6 +169,10 @@ pub(crate) fn validate_impls<'tcx>(ctx: &TranslationCtx<'tcx>) {
+@@ -169,6 +169,14 @@ pub(crate) fn validate_impls<'tcx>(ctx: &TranslationCtx<'tcx>) {
              );
  
              if !is_trusted_item(ctx.tcx, impl_id.to_def_id()) {
 +                // awp carried patch P7 (step 5): the check sees revealed types (an impl header
 +                // holds no admitted opaque type, so this is the identity today)
-+                let subst =
-+                    crate::translation::reveal::reveal(ctx.tcx, ctx.typing_env(impl_item), subst);
++                let subst = crate::translation::reveal::reveal(
++                    ctx.tcx,
++                    ctx.typing_env(impl_item),
++                    Some(impl_item),
++                    subst,
++                );
                  let _ = ctx.check_additional_predicates(
                      trait_item,
                      subst,

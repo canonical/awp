@@ -68,9 +68,11 @@ would reach `program::to_why`'s `expect_local()`.
 - a `while let` loop over another function's `impl Iterator` (`Map`) proves a bound on a counter;
   the same with a bound one lower fails;
 - a caller of a local `-> impl Fn(u32) -> u32 { |x| x + 1 }` proves `g(1) == 2`; `g(1) == 3` fails;
-- a generic `id<T: HasModel>` whose `ensures` calls a logic method on `result`, applied to a local
-  `-> impl HasModel` returning `S`, gives the caller `S::m`'s value and `S`'s type invariant; a
-  false claim fails;
+- a local `-> impl HasModel` returning `S`, passed to a generic `id<T: HasModel>` whose `ensures`
+  calls a logic method on `result`: after the reveal the call is `id::<S>`; the caller's terms at
+  the opaque type (`y.m()`, the result invariant of `mk`) are named at `S`, so the caller gets
+  `S::m`'s value and `S`'s type invariant; a false claim fails, and a definer that breaks `S`'s
+  invariant fails its own result-invariant goal;
 - a trusted definer's `impl Iterator` and another crate's keep the original E0277, with no ICE;
 - `.rev()` on a revealed `Map` gives E0277 `Map: DoubleEndedIteratorSpec` (no model);
 - a revealed `Copy` hidden type moved into a `move` closure, and a revealed `&mut` resolved,

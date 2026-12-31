@@ -1,0 +1,552 @@
+warning: `package.homepage` is redundant with `package.repository`
+ --> Cargo.toml:8:12
+  |
+7 | repository = "https://github.com/trifectatechfoundation/sudo-rs"
+  |              ---------------------------------------------------
+8 | homepage = "https://github.com/trifectatechfoundation/sudo-rs"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: `sudo-rs` (manifest) generated 1 warning
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.189
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.3
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.26.1
+    Checking glob v0.3.4
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3)
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/common/path/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: expected names are: `docsrs`, `feature`, and `test` and 35 more
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+  = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/common/string/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/ast/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/basic_parser/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/tokens/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: calling unspecified function `and_then` will yield an impossible precondition
+   --> src/sudoers/ast.rs:319:28
+    |
+319 |         let groups = maybe(try_syntax(':', stream).and_then(|_| try_nonterminal(stream)))?
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+    |
+    = note: `#[warn(creusot::unspecified_function)]` on by default
+
+warning: calling unspecified function `or_else` will yield an impossible precondition
+   --> src/sudoers/ast.rs:543:17
+    |
+543 | /                 parse_include(stream).or_else(|_| {
+544 | |                     stream.skip_to_newline();
+545 | |                     make(Sudo::LineComment)
+546 | |                 })
+    | |__________________^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/ast.rs:709:14
+    |
+709 |         _ if keyword.starts_with("Defaults") => {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `index` will yield an impossible precondition
+   --> src/sudoers/ast.rs:717:47
+    |
+717 |             let allow_scope_modifier = keyword[DEFAULTS_LEN..].starts_with('@')
+    |                                               ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/ast.rs:717:40
+    |
+717 |             let allow_scope_modifier = keyword[DEFAULTS_LEN..].starts_with('@')
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `index` will yield an impossible precondition
+   --> src/sudoers/ast.rs:722:27
+    |
+722 |                 if keyword[DEFAULTS_LEN..].starts_with('@') {
+    |                           ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/ast.rs:722:20
+    |
+722 |                 if keyword[DEFAULTS_LEN..].starts_with('@') {
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/basic_parser.rs:102:70
+    |
+102 |         let eat_space = |stream: &mut CharStream| stream.next_if(|c| "\t ".contains(c));
+    |                                                                      ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/basic_parser.rs:165:13
+    |
+165 |             c.to_string()
+    |             ^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/basic_parser.rs:167:13
+    |
+167 |             "EOF".to_string()
+    |             ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `chars` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:11:19
+   |
+11 |             iter: src.chars().peekable(),
+   |                   ^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `peekable` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:11:19
+   |
+11 |             iter: src.chars().peekable(),
+   |                   ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `next_if` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:22:20
+   |
+22 |         let item = self.iter.next_if(|&c| f(c));
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `peek` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:43:9
+   |
+43 |         self.iter.peek().cloned()
+   |         ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `display` will yield an impossible precondition
+  --> src/sudoers/entry/verbose.rs:82:50
+   |
+82 |             ChDir::Path(path) => write!(f, "{}", path.display())?,
+   |                                                  ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `display` will yield an impossible precondition
+   --> src/sudoers/entry.rs:203:50
+    |
+203 |             ChDir::Path(path) => write!(f, "{}", path.display())?,
+    |                                                  ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `into_iter` will yield an impossible precondition
+   --> src/sudoers/entry.rs:268:32
+    |
+268 |                     for arg in args {
+    |                                ^^^^ function called here
+
+warning: calling unspecified function `into_iter` will yield an impossible precondition
+   --> src/sudoers/entry.rs:260:32
+    |
+260 |                     for arg in args {
+    |                                ^^^^ function called here
+
+warning: calling unspecified function `strip_suffix` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:18:12
+   |
+18 |         if text.strip_suffix('$').unwrap_or(&text).contains('$') {
+   |            ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:18:12
+   |
+18 |         if text.strip_suffix('$').unwrap_or(&text).contains('$') {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:22:9
+   |
+22 | /         SudoString::new(text)
+23 | |             .map_err(|e| e.to_string())
+   | |_______________________________________^ function called here
+
+warning: calling unspecified function `map` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:22:9
+   |
+22 | /         SudoString::new(text)
+23 | |             .map_err(|e| e.to_string())
+24 | |             .map(Username)
+   | |__________________________^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:19:24
+   |
+19 |             return Err("embedded $ in username".to_string());
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_alphanumeric` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:28:9
+   |
+28 |         c.is_alphanumeric() || ".-_@$".contains(c)
+   |         ^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:28:32
+   |
+28 |         c.is_alphanumeric() || ".-_@$".contains(c)
+   |                                ^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `parse` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:49:9
+   |
+49 |         s.parse()
+   |         ^^^^^^^^^ function called here
+
+warning: calling unspecified function `map` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:49:9
+   |
+49 | /         s.parse()
+50 | |             .map(Self)
+   | |______________________^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:49:9
+   |
+49 | /         s.parse()
+50 | |             .map(Self)
+51 | |             .map_err(|_| "value too large".to_string())
+   | |_______________________________________________________^ function called here
+
+warning: calling unspecified function `is_ascii_digit` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:55:9
+   |
+55 |         c.is_ascii_digit()
+   |         ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_hexdigit` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:69:9
+   |
+69 |         c.is_ascii_hexdigit() || c == '.'
+   |         ^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_alphanumeric` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:104:9
+    |
+104 |         c.is_ascii_alphanumeric() || ".-_".contains(c)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:104:38
+    |
+104 |         c.is_ascii_alphanumeric() || ".-_".contains(c)
+    |                                      ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_uppercase` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:141:25
+    |
+141 |         T::accept(c) || c.is_uppercase()
+    |                         ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_uppercase` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:144:29
+    |
+144 |         T::accept_1st(c) || c.is_uppercase()
+    |                             ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_uppercase` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:168:9
+    |
+168 |         c.is_ascii_uppercase()
+    |         ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_digit` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:172:32
+    |
+172 |         Self::accept_1st(c) || c.is_ascii_digit() || c == '_'
+    |                                ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:273:19
+    |
+273 |         } else if cmd.starts_with("sha") {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:275:19
+    |
+275 |         } else if cmd.starts_with('^') {
+    |                   ^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:277:20
+    |
+277 |         } else if !cmd.starts_with('/') {
+    |                    ^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:278:24
+    |
+278 |             return Err("fully qualified path needed".to_string());
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `ends_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:282:22
+    |
+282 |         let is_dir = cmd.ends_with('/') && {
+    |                      ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `pop` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:283:13
+    |
+283 |             cmd.pop();
+    |             ^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_str` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:289:19
+    |
+289 |               cmd = real_cmd
+    |  ___________________^
+290 | |                 .to_str()
+    | |_________________________^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:289:19
+    |
+289 |               cmd = real_cmd
+    |  ___________________^
+290 | |                 .to_str()
+291 | |                 .ok_or("non-UTF8 characters in filesystem")?
+292 | |                 .to_string();
+    | |____________________________^ function called here
+
+warning: calling unspecified function `push_str` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:297:13
+    |
+297 |             cmd.push_str("/*");
+    |             ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:300:17
+    |
+300 |         cvt_err(glob::Pattern::new(&cmd))
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:276:24
+    |
+276 |             return Err("regular expressions are not supported".to_string());
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:274:24
+    |
+274 |             return Err("digest specifications are not supported".to_string());
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:272:28
+    |
+272 |             return cvt_err(glob::Pattern::new(&cmd));
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:267:13
+    |
+267 |             pat.map_err(|err| format!("wildcard pattern error {err}"))
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:310:32
+    |
+310 |         (!Self::escaped(c) && !c.is_control()) || c == '='
+    |                                ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_alphanumeric` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:330:9
+    |
+330 |         c.is_ascii_alphanumeric() || c == '_'
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:342:10
+    |
+342 |         !c.is_control() && !c.is_whitespace() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_whitespace` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:342:29
+    |
+342 |         !c.is_control() && !c.is_whitespace() && !Self::escaped(c)
+    |                             ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:367:36
+    |
+367 |         matches!(c, '\\' | '"') || c.is_control()
+    |                                    ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:390:29
+    |
+390 |         matches!(c, '"') || c.is_control()
+    |                             ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:404:10
+    |
+404 |         !c.is_control() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:424:10
+    |
+424 |         !c.is_control() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:448:19
+    |
+448 |         } else if s.contains('*') {
+    |                   ^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:452:17
+    |
+452 |                 SudoPath::try_from(s).map_err(|e| e.to_string())?,
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:449:17
+    |
+449 |             Err("path cannot contain '*'".to_string())
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:458:10
+    |
+458 |         !c.is_control() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:462:9
+    |
+462 |         "~/*".contains(c)
+    |         ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:491:22
+    |
+491 |         c != '"' && !c.is_control()
+    |                      ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/policy.rs:145:81
+    |
+145 | ...                   .and_then(|s| super::basic_parser::Token::construct(s.to_string()).ok())
+    |                                                                           ^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `flatten` will yield an impossible precondition
+   --> src/sudoers/mod.rs:279:9
+    |
+279 | /         rules
+280 | |             .iter()
+281 | |             .filter_map(move |sudo| {
+282 | |                 find_item(&sudo.users, &match_user(invoking_user), &user_aliases)?;
+283 | |                 Some(&sudo.permissions)
+284 | |             })
+285 | |             .flatten()
+    | |______________________^ function called here
+
+error[E0277]: the trait bound `Flatten<FilterMap<Iter<'_, _>, {closure@...}>>: IteratorSpec` is not satisfied
+   --> src/sudoers/mod.rs:279:9
+    |
+279 | /         rules
+280 | |             .iter()
+281 | |             .filter_map(move |sudo| {
+282 | |                 find_item(&sudo.users, &match_user(invoking_user), &user_aliases)?;
+...   |
+288 | |                 Some(distribute_tags(runas_cmds))
+289 | |             })
+    | |______________^ unsatisfied trait bound
+    |
+    = help: the trait `creusot_std::prelude::IteratorSpec` is not implemented for `Flatten<FilterMap<Iter<'_, PermissionSpec>, {closure@mod.rs:281:25}>>`
+    = help: the following other types implement trait `creusot_std::prelude::IteratorSpec`:
+              &mut I
+              creusot_std::logic::fmap::Iter<K, V>
+              creusot_std::logic::seq::Iter<T>
+              creusot_std::std::iter::MapInv<I, F>
+              std::array::IntoIter<T, N>
+              std::collections::hash_map::IntoIter<K, V, A>
+              std::collections::hash_map::Iter<'a, K, V>
+              std::collections::hash_map::IterMut<'a, K, V>
+            and 28 others
+    = note: the full name for the type has been written to '/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/target/creusot/debug/build/sudo-rs/2ade11e14f8bd1f9/out/sudo_rs-2ade11e14f8bd1f9.long-type-2301348549294972304.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+
+For more information about this error, try `rustc --explain E0277`.
+warning: `sudo-rs` (lib) generated 71 warnings
+error: could not compile `sudo-rs` (lib) due to 1 previous error; 71 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

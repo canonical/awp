@@ -51,7 +51,9 @@ on the call-site check.
 
 ## Tests (awp's `checks/s-iter-*.rs`)
 
-- `first` proves (no panic), and a caller passing a `Vec<u32>` passes the check;
+- `first` translates and a caller passing a `Vec<u32>` passes the check; `first` proves but for
+  `into_iter`'s precondition on a generic `I`, which has no specification; with that precondition
+  stated as a `requires` (`first_req`) it proves, and so does the `Vec<u32>` caller;
 - `first(s.chars())` is refused at the call (`Chars: IteratorSpec`), not in `first`;
 - a trait impl `impl<I: Iterator> Tr for W<I>` calling `next` keeps the E0277;
 - `v.into_iter().map(helper::<Vec<u32>>)`, with `helper` elaborated, is refused;

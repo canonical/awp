@@ -2366,7 +2366,29 @@ soundness is not one):
   elaborated function is proved for type arguments with the elaborated `…Spec` instances"; it is
   discharged at every translated call (P8's check), and holds unchecked only for callers Creusot
   does not translate (trusted or out-of-scope code); the list of elaborated functions is P8's
-  output, `p8-list.txt` of each S1 run (3). No new trusted model. **P14** adds nothing: a trusted
+  output, `p8-list.txt` of each S1 run (3). **For the three untrusted, in-scope elaborated
+  functions it is mostly unchecked, and in part known unmet** (review 1, M2; callers read at
+  sudo-rs `e4cfa9cf`):
+  - **`write_spec`** (`entry.rs:232`, function 3): its callers other than its own recursive call
+    (`:287`, checked) are sites 1 and 2 (`entry.rs:95`, `entry/verbose.rs:38`), both under E1, so
+    **P8's check never runs for it**; and what they pass, `cmd_alias.iter().rev()`, a
+    `Rev<Map<slice::Iter<usize>, _>>`, has **no** `IteratorSpec` at the pin (`Rev<I>` needs
+    `I: DoubleEndedIteratorSpec`, `creusot-std/src/std/iter/rev.rs:35`): the hypothesis is **known
+    unmet** for every call in the program. A proof of `write_spec` would be about type arguments the
+    program never passes. (`write_spec` translated without P8 too, spec §1.3.)
+  - **`peeking_take_while`** (`mod.rs:361`, function 6): its only caller is function 7
+    (`mod.rs:385`), under E1, so **the check never runs for it**; the type argument is function 7's
+    own `impl Iterator` parameter, which function 5 (E1) instantiates through the `Scan` behind
+    function 12's opaque type, with no model: **unmet** [inferred].
+  - **`find_item`** (`mod.rs:564`, function 11): **checked** at its translated callers,
+    `specify_host_user_runas` (`:126`, `:127`, `:132`, inside its closure), `specify_command`
+    (`:156`) and `get_aliases` (`:702`, `:704`); **unchecked** at function 12 (`:279`, `:284`, a
+    `&SpecList`, whose `slice::Iter` has an instance) and function 10 (`:513`, `:516`, the same;
+    and `:525`, `allowed_commands`, a `FilterMap<Flatten<…>, _>`, **with no instance: unmet**).
+  No proof rests on these today: the three functions fail (C4). The hypothesis is also unchecked
+  for a caller **in another crate** (review 1, m1): P8 elaborates and checks local items only, so
+  a downstream crate's call of an elaborated function is translated and not checked; the scope is
+  one crate, so no in-scope call is affected. No new trusted model. **P14** adds nothing: a trusted
   constant's value is hidden, as `#[trusted]` already states. All three are
   platform-independent.
 
@@ -2645,8 +2667,11 @@ identity.
   (spec §3.1): `expand_closure` (`elaborator.rs:240-262`, `:739-740`) inlines any closure type it
   meets, with no trusted check; today a closure type reaches another function only as a type
   parameter, and no in-scope sudo-rs function instantiates a trusted function's closure. P7 does
-  not fix that gap and does not open it: its rule 2 reveals no trusted definer and its rule 3
-  refuses a revealed type with a trusted or foreign closure (test N8). **Tested** (the spike's
+  not fix that gap and does not open it: its rule 2 reveals no trusted definer (test N8) and its
+  rule 3 refuses a revealed type with a trusted or foreign closure. Rule 3 has no test (review 1,
+  m6): with rules 1 and 2 met, a closure in a hidden type is defined in the defining function's
+  body, so no program reaches rule 3 without a type-alias `impl Trait`, which P7 does not admit;
+  it is a fail-closed guard. **Tested** (the spike's
   `checks/s-iter-*.rs`, `scripts/s-iter.sh`, `u1.sh`; results in `rust-cc-spike.md`).
   Upstream: an opt-in (`design/rust-cc-spike/upstream/creusot-reveal-local-opaque-types.md`).
 - **P8, bound elaboration with a call-site check** (stage 1, spec §4; the spike's
@@ -2684,7 +2709,12 @@ identity.
   `src/system/interface.rs:14`; the diagnostic run's `root_runas.coma`). **Rule-9 tool work that
   adds no trusted item**: it only stops revealing a value that `#[trusted]` already hides; a
   caller can prove nothing it could not before, and now cannot use the value of a trusted
-  constant. **Tested** (`checks/s-const-p14.rs`, `scripts/s-const.sh`). Upstream:
+  constant. **It also removes the setter's replay of the constant's body** in each module that
+  uses the constant (review 1, m8), and with it any obligation that body raised there; that is
+  consistent with `#[trusted]`, whose bodies are not verified. P14 uses Creusot's own notion of a
+  trusted item (`is_trusted_item`): `#[trusted]` on the constant, or on an enclosing `mod`, `fn`
+  or closure; **not** an enclosing `#[trusted] impl`, whose items Creusot translates and verifies,
+  so a constant of such an impl stays visible as its methods do (test `kc`). **Tested** (`checks/s-const-p14.rs`, `scripts/s-const.sh`). Upstream:
   `upstream/creusot-trusted-const-setter-unbound.md`.
 
 **Why it cannot affect soundness.** Neither part touches rustc's

@@ -1,0 +1,41 @@
+error[E0277]: the trait bound `Flatten<FilterMap<Iter<'_, _>, {closure@...}>>: IteratorSpec` is not satisfied
+   --> src/sudoers/mod.rs:279:9
+    |
+279 | /         rules
+280 | |             .iter()
+281 | |             .filter_map(move |sudo| {
+282 | |                 find_item(&sudo.users, &match_user(invoking_user), &user_aliases)?;
+...   |
+288 | |                 Some(distribute_tags(runas_cmds))
+289 | |             })
+    | |______________^ unsatisfied trait bound
+    |
+    = help: the trait `creusot_std::prelude::IteratorSpec` is not implemented for `Flatten<FilterMap<Iter<'_, PermissionSpec>, {closure@mod.rs:281:25}>>`
+    = help: the following other types implement trait `creusot_std::prelude::IteratorSpec`:
+              &mut I
+              creusot_std::logic::fmap::Iter<K, V>
+              creusot_std::logic::seq::Iter<T>
+              creusot_std::std::iter::MapInv<I, F>
+              std::array::IntoIter<T, N>
+              std::collections::hash_map::IntoIter<K, V, A>
+              std::collections::hash_map::Iter<'a, K, V>
+              std::collections::hash_map::IterMut<'a, K, V>
+            and 28 others
+    = note: the full name for the type has been written to '/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/target/creusot/debug/build/sudo-rs/2ade11e14f8bd1f9/out/sudo_rs-2ade11e14f8bd1f9.long-type-2301348549294972304.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `sudo-rs` (lib) due to 1 previous error; 71 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

@@ -1,0 +1,8 @@
+side-p1p6p14 creusot-rustc=built
+ui-p1p6 rc=1 3 failures out of 561 tests
+ui-p1p6p14 rc=1 3 failures out of 561 tests
+ui-diff tests/should_fail/bug/2254.rs same
+ui-diff tests/should_fail/unsupported/char_pattern.rs same
+ui-diff tests/should_succeed/lang/const.rs same
+p14-alone rc=1 ice=no
+p14-alone failed=[vc_item vc_zero_field vc_zero_u32] unbound=0 syntax-error=0

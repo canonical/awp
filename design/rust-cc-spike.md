@@ -784,7 +784,9 @@ run's `summary.txt` records it, C3): P1-P6 as before, **P7** `0007-reveal-local-
 They apply in that order, one at a time, at `d58c6ef13` (P8 builds on lines of P1 and P7, so
 `setup.sh` now applies each file alone; a single `git apply` of all of them fails). P7 alone
 builds (`cargo check` on the Mac). Evidence: `run15-stage1/` (batch21, job 52) and
-`run16-stage1-u1/` (batch22, job 53). The written checks of S1.2: `rust-cc-spike/stage1-s1.2.md`.
+`run16-stage1-u1/` (batch22, job 53). `run15-stage1/versions.txt` still says `+awp.6` and lists P1
+to P6 in its text line (`versions.sh`'s fixed label, corrected after that run); its sha256 list is
+complete (review 1, m9). The written checks of S1.2: `rust-cc-spike/stage1-s1.2.md`.
 
 ### The tests (spec §9; `checks/s-iter-*.rs`, `scripts/s-iter.sh`, `run15-stage1/s-iter/`)
 
@@ -794,7 +796,7 @@ builds (`cargo check` on the Mac). Evidence: `run15-stage1/` (batch21, job 52) a
 | T1b | T1 with `#[requires(I::into_iter.precondition((it,)))]` (added), and a `Vec<u32>` caller | proves, the caller too (batch22, `run16-stage1-u1/s-iter/`: `pos` fails exactly `vc_first_I`) |
 | T2 | `while let` over `halves`'s `impl Iterator` (`Map<slice::Iter<u32>, _>`), `ensures(result@ <= 10)` | proves |
 | T3 | a caller of a local `-> impl Fn(u32) -> u32 { \|x\| x + 1 }`, `g(1) == 2` | proves |
-| T4 | **not writable as the spec states it:** `#[ensures(result.m() == 5)] fn mk() -> impl HasModel` is E0562 at the pin, with or without P7 (`s-iter-t4-literal.rs`): `creusot-std-proc` types `result` with the return type in a closure parameter (`specs.rs:146-155`). **The form tested instead:** the generic `id<T: HasModel>` with `ensures(result.m() == x.m() && result.k() == x.k())`, applied to `mk()`: a callee contract with a logic call on `result`, instantiated at the opaque type; the caller proves `y.m() == 5` (`S::m`) and `y.k() < 10` (`S`'s invariant only) | proves |
+| T4 | **not writable as the spec states it:** `#[ensures(result.m() == 5)] fn mk() -> impl HasModel` is E0562 at the pin, with or without P7 (`s-iter-t4-literal.rs`): `creusot-std-proc` types `result` with the return type in a closure parameter (`specs.rs:146-155`). **The form tested instead:** the generic `id<T: HasModel>` with `ensures(result.m() == x.m() && result.k() == x.k())`, applied to `mk()`; the caller proves `y.m() == 5` (`S::m`) and `y.k() < 10` (`S`'s invariant only). **What it shows** (review 1, m5): after the body reveal the call is `id::<S>`, so `id`'s `ensures` is instantiated at `S`, not at the opaque type; the naming-time path at the opaque type is shown by `y.m()` (a `proof_assert!` term rustc types at the opaque type, named `m_S`) and by `mk`'s result invariant (a signature term at the opaque type, named `inv_S`, `pos.t4.coma`) | proves |
 | U3 | a revealed `Copy` type moved into a `move` closure; a revealed `&mut u32` resolved | translate and prove |
 | N1 | `.rev()` on `halves` declared `impl DoubleEndedIterator` | E0277 `Map<slice::Iter<'_, u32>, {closure}>: DoubleEndedIteratorSpec`, the revealed type (sites 1 and 2) |
 | N2 | T2 with `<= 9` | fails (`vc_n2`) |
@@ -807,9 +809,9 @@ builds (`cargo check` on the Mac). Evidence: `run15-stage1/` (batch21, job 52) a
 | N14 | T4's form claiming `m() == 6` | fails (`vc_n14`) |
 | P8's list | `CREUSOT_AWP_P8_LIST` | `first` is listed (`pos.p8-list.txt`) |
 
-**S1.4** (one typing mode): T4's form and N14 show a contract with a logic call on `result`,
-instantiated at the opaque type, and the hidden type's invariant, usable in the caller, and a
-false claim failing. The spec's literal T4 cannot be written at the pin (E0562 above).
+**S1.4** (one typing mode): T4's form and N14 show terms at the opaque type (`y.m()`, `mk`'s
+result invariant) named at the hidden type, a callee contract with a logic call on `result`
+(at `id::<S>`), the hidden type's invariant usable in the caller, and a false claim failing. The spec's literal T4 cannot be written at the pin (E0562 above).
 
 **Two defects found by these tests and fixed in P7** (`stage1-s1.2.md`): an `Item` key whose
 reveal changes it is resolved again (else the elaborator met a trait item with a known instance
@@ -841,8 +843,12 @@ functions 1, 2, 5, 7, 8, 9, 10, 12, the hatch-table rows of spec §10.1), 13 in 
 (`src/sudoers/tokens.rs:85`): `(&mut chunks).take(4)` (`:91`), E0277
 `std::str::RSplitN<'_, char>: IteratorSpec`, round 1 of the diagnostic run (E-a, the `str`
 iterators). Translation stops there, before functions 3, 4, 6 and 11 are reached. P8's list of
-elaborated functions (route 3) is `p8-list.txt`: 15 functions, of which three are untrusted and in
-scope (`write_spec`, `peeking_take_while`, `find_item`); the others are under E1 or an E1m.
+elaborated functions (route 3) is `p8-list.txt`: 15 rows, 13 sudo-rs functions, of which three
+are untrusted and in scope (`write_spec`, `peeking_take_while`, `find_item`) and ten under E1 or an
+E1m, and two `creusot-std` extern-spec stub bodies (`extern_spec_core_iter_Iterator_collect_body`,
+`…_size_hint_body`, untrusted; harmless, their stubs already carry `Self_: IteratorSpec`) (review 1,
+m2; `pos.p8-list.txt` of batch21-22 has every row twice, since batch22 appended to batch21's file;
+`s-iter.sh` now removes it first).
 
 ### U1 (`scripts/u1.sh`, `run16-stage1-u1/u1/`, batch23; batch22's copy stopped on `set -e`, kept as `u1-batch22-aborted/`)
 

@@ -8,7 +8,7 @@ S=$OUT/s-const/summary.txt
 g() { grep -o 'Goal Coma\.vc_[A-Za-z0-9_]*: ✘' "$OUT/s-const/$1.log" | sed 's/Goal Coma\.//; s/: ✘//' | sort -u | tr '\n' ' ' | sed 's/ $//'; }
 unbound() { grep -rc 'ERROR_UNBOUND' "$WORK/s-const/$1/verif" 2>/dev/null | awk -F: '{n+=$2} END {print n+0}'; }
 crate p14 "$HERE/checks/s-const-p14.rs"; run p14
-[ "$(g p14)" = "vc_zero_field vc_zero_u32" ] && echo "p14 failed-goals-as-expected" >> "$S" || echo "p14 UNEXPECTED: failed=[$(g p14)]" >> "$S"
+[ "$(g p14)" = "vc_item vc_zero_field vc_zero_u32" ] && echo "p14 failed-goals-as-expected" >> "$S" || echo "p14 UNEXPECTED: failed=[$(g p14)]" >> "$S"
 echo "p14 unbound=$(unbound p14) syntax-error=$(grep -c 'syntax error' "$OUT/s-const/p14.log")" >> "$S"
 for f in root w one zero_u32; do c=$(find "$WORK/s-const/p14/verif" -name "$f.coma" | head -1); [ -n "$c" ] && cp "$c" "$OUT/s-const/p14.$f.coma"; done
 echo "p14 set_ROOT=$(grep -c 'set_ROOT' "$OUT/s-const/p14.root.coma" 2>/dev/null) set_W=$(grep -c 'let set_W' "$OUT/s-const/p14.w.coma" 2>/dev/null) zero-defined=$(grep -c 'const_ZERO_U32 *: *UInt32.t *=' "$OUT/s-const/p14.zero_u32.coma" 2>/dev/null)" >> "$S"

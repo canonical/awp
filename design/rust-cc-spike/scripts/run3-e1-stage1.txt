@@ -1,15 +1,16 @@
 # Stage 1 (P7, P8) E1 `trusted` rows of `creusot-opaque-iterator-spec-6.md` §10.1: ordinary
 # `TOOL-LIMIT` rows (`cannot-translate`), each naming the patch that removes it (deleted, not edited,
 # when that patch is built). Same format as run3-e1.txt; S1 run (3) takes run3-e1.txt and this file.
+# Corrected by the C1 probe (review 1, M1; evidence run18-review1-fixes/probe/, one translate-<key>.log
+# per row): function 7's row is deleted (with it untrusted the whole scope translates), and
+# function 8's statement is its real first stop.
 # 1 `<Entry as Display>::fmt`: .rev() on the revealed Map<slice::Iter<usize>, _>; removed by: none (P9 dropped)
 src/sudoers/entry.rs 65 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 # 2 `<Verbose as Display>::fmt`: the same; removed by: none (P9 dropped)
 src/sudoers/entry/verbose.rs 13 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 # 5 `matching_entries`: cmd_specs (function 12's opaque type) at P8's call-site check; removed by: P10 with P11, and function 12 untrusted
 src/sudoers/mod.rs 289 pub fn matching_entries<'a, User: UnixUser + PartialEq<User>>(
-# 7 `group_cmd_specs_per_runas`: .map on FromFn; removed by: P12
-src/sudoers/mod.rs 368 fn group_cmd_specs_per_runas<'a>(
-# 8 `check_list_permission`: a specified call on the Flatten behind function 12's opaque type; removed by: P10 with P11, and function 12 untrusted
+# 8 `check_list_permission`: `request.inspected_user != invoking_user`, a comparison on the generic `User` with no `DeepModel` (E0277, the class E-b2 of spec §11.2); removed by: E-b2 (a `DeepModel` bound for the generic `User`), then the `Flatten` behind function 12's opaque type (P10 with P11, and function 12 untrusted) [inferred: the second stop]
 src/sudoers/mod.rs 190 pub fn check_list_permission<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
 # 9 `check_validate_permission`: the same; removed by: P10 with P11, and function 12 untrusted
 src/sudoers/mod.rs 234 pub fn check_validate_permission<User: UnixUser + PartialEq<User>>(

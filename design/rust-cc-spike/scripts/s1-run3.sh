@@ -27,6 +27,15 @@ RD=s1-run3; LISTS="$HERE/scripts/run3-e1.txt"
 if [ "$MODE" = diag ]; then RD=run-diag; LISTS="$LISTS $HERE/scripts/run3-e1-diagnostic.txt"; fi
 if [ "$MODE" = stage1 ]; then RD=s1-run3-stage1; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt"; fi
 if [ "$MODE" = stage1-diag ]; then RD=run-stage1-diag; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt $HERE/scripts/run3-e1-k9.txt"; fi
+# `s1-run3.sh probe <n>`: criterion C1 of the spec (review 1, M1): the stage-1 build, the decided
+# E1s, the spec's eight stage-1 rows (run3-e1-stage1-spec.txt) **without the n-th**, and the k9 rows, translation only; outputs in
+# $OUT/probe/row<n>/. The error of that run is the n-th row's evidence (scripts/probe.sh).
+if [ "$MODE" = probe ]; then
+  N=${2:?row}; RD=probe/row$N; mkdir -p "$OUT/$RD"
+  grep -v '^#' "$HERE/scripts/run3-e1-stage1-spec.txt" | awk -v n="$N" 'NR != n' > "$OUT/$RD/stage1-without-row.txt"
+  grep -v '^#' "$HERE/scripts/run3-e1-stage1-spec.txt" | awk -v n="$N" 'NR == n' > "$OUT/$RD/removed-row.txt"
+  LISTS="$LISTS $OUT/$RD/stage1-without-row.txt $HERE/scripts/run3-e1-k9.txt"
+fi
 mkdir -p "$OUT/$RD"
 . "$HOME/.cargo/env"
 export RUST_BACKTRACE=1
