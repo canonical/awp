@@ -1,0 +1,44 @@
+pos rc=1 ice=no
+neg rc=1 ice=no
+pos as-expected
+neg as-expected
+p8-list as-expected
+n1 rc=1 ice=no
+n6 rc=1 ice=no
+n7 rc=1 ice=no
+n8 rc=1 ice=no
+n10 rc=1 ice=no
+t4-literal rc=1 ice=no
+n1 as-expected
+n6 as-expected
+n7 as-expected
+n8 as-expected
+n10 as-expected
+t4-literal as-expected
+n9 rc=1 ice=no
+n9 as-expected
+m3b rc=1 ice=no
+m3b as-expected
+reify rc=1 ice=no
+reify as-expected
+twomod rc=1 ice=no
+twomod as-expected
+twomod-sub rc=0 ice=no
+twomod-sub as-expected
+m3-logic rc=1 ice=no
+m3-logic as-expected
+m3-logic-contract rc=1 ice=no
+m3-logic-contract as-expected
+ancestor rc=1 ice=no
+ancestor as-expected
+m3-logic-p1p6 rc=1 ice=no
+m3-logic-pin rc=1 ice=no
+m3-logic-not-revealed as-expected
+m3-logic-not-revealed coma-files=1 vs-p1p6=same vs-pin=same pin: m3-logic-pin rc=1 ice=no 1 why3-fatal
+m3-logic-contract-p1p6 rc=1 ice=no
+m3-logic-contract-pin rc=1 ice=no
+m3-logic-contract-not-revealed as-expected
+m3-logic-contract-not-revealed coma-files=2 vs-p1p6=same vs-pin=same pin: m3-logic-contract-pin rc=1 ice=no 1 why3-fatal
+m3-terminates rc=0 ice=no
+m3-terminates-p1p6 rc=0 ice=no
+m3-terminates stage1: m3-terminates rc=0 ice=no failed=[] refused=0; p1p6: m3-terminates-p1p6 rc=0 ice=no failed=[] refused=0

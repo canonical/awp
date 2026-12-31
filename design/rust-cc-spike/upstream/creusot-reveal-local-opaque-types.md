@@ -96,5 +96,6 @@ the graph has no edge from `c` to `S::go`. The logic form of the same cycle is r
 translation's cycle check once the names are revealed.
 
 **Another pre-existing bug met on the way:** a `#[logic]` function returning `impl Trait`
-(`#[logic] fn mk() -> impl Tr { S }`) is translated as `constant mk: opaque = ()`, which Why3
-rejects as ill-typed (the body has the hidden type, the declaration the opaque one).
+(`#[logic] fn mk() -> impl Tr { S }`) is translated, at `d58c6ef13` with no patch, as
+`constant mk: opaque = ()`, which Why3 rejects as ill-typed (the body has the hidden type, the
+declaration the opaque one).

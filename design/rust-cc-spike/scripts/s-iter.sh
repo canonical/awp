@@ -65,6 +65,36 @@ else bad m3-logic-contract "neither refused nor vc_boom failed: failed=[$(g m3-l
 # review 2, n4: the caller in an ancestor of the closure's module keeps the original E0277
 crate ancestor "$HERE/checks/s-iter-ancestor.rs"; run ancestor --only coma
 refused ancestor 'IteratorSpec` is not satisfied' 'it.next()'
+# review 3, p2/p3: P7 reveals no logic definer, checked directly: each logic test's `.coma` with
+# stage 1 equals its `.coma` with P1-P6 and with the bare pin `d58c6ef13` (no awp patch; the
+# side build of coma-error.sh, built here if absent), absolute paths aside. All `.coma` are kept.
+WT=$WORK/creusot-plain
+if [ ! -x "$WT/target/release/creusot-rustc" ]; then
+  git -C "$WORK/creusot" worktree remove --force "$WT" 2>/dev/null || rm -rf "$WT"
+  git -C "$WORK/creusot" worktree prune
+  git -C "$WORK/creusot" worktree add --detach "$WT" d58c6ef13673db600733aa44a0baf1eb4af5b9e9 > "$OUT/s-iter/plain-build.log" 2>&1
+  (cd "$WT" && cargo build --release -p creusot-rustc) >> "$OUT/s-iter/plain-build.log" 2>&1 || true
+fi
+comas() {  # comas <variant>: its .coma files (path below the crate's verif dir), concatenated in
+  # path order, with absolute paths and the variant's own name cut
+  u=$(echo "$1" | tr '-' '_')
+  (cd "$WORK/s-iter/$1/verif" 2>/dev/null && find . -name '*.coma' | sort | while read -r f; do
+     echo "== ${f#./*/}"; cat "$f"; done) \
+    | sed 's|"/home/[^"]*/src/|"src/|g' | sed "s|$1|VARIANT|g; s|$u|VARIANT|g"
+}
+for lv in m3-logic m3-logic-contract; do   # not `v`: lib.sh's run() sets a global `v`
+  crate $lv-p1p6 "$HERE/checks/s-iter-$lv.rs"; run $lv-p1p6 --creusot-rustc "$WORK/creusot-p1p6/target/release/creusot-rustc"
+  crate $lv-pin "$HERE/checks/s-iter-$lv.rs"; run $lv-pin --creusot-rustc "$WT/target/release/creusot-rustc"
+  for w in $lv $lv-p1p6 $lv-pin; do comas $w > "$OUT/s-iter/$w.coma-all.txt"; done
+  # compared up to whitespace: the printer wraps lines by width, and the cut absolute path (which
+  # holds the variant's name) changed where (batch28's first run: one line break in `boom`)
+  for w in $lv $lv-p1p6 $lv-pin; do tr -s ' \n\t' ' ' < "$OUT/s-iter/$w.coma-all.txt" > "$OUT/s-iter/$w.coma-ws.txt"; done
+  r1=$(cmp -s "$OUT/s-iter/$lv.coma-ws.txt" "$OUT/s-iter/$lv-p1p6.coma-ws.txt" && echo same || echo DIFFERENT)
+  r2=$(cmp -s "$OUT/s-iter/$lv.coma-ws.txt" "$OUT/s-iter/$lv-pin.coma-ws.txt" && echo same || echo DIFFERENT)
+  n=$(grep -c '^== ' "$OUT/s-iter/$lv.coma-all.txt")
+  if [ "$r1" = same ] && [ "$r2" = same ] && [ "$n" -gt 0 ]; then ok "$lv-not-revealed"; else bad "$lv-not-revealed" "coma-files=$n vs-p1p6=$r1 vs-pin=$r2"; fi
+  echo "$lv-not-revealed coma-files=$n vs-p1p6=$r1 vs-pin=$r2 pin: $(grep "^$lv-pin rc=" "$S") $(grep -c 'Fatal error' "$OUT/s-iter/$lv-pin.log") why3-fatal" >> "$S"
+done
 # M3, the program cycle `c -> mk().go() = S::go -> c`, all check(terminates): the result is recorded
 # with stage 1 and with the P1-P6 side build (a pre-existing gap if both accept it)
 crate m3-terminates "$HERE/checks/s-iter-m3-terminates.rs"; run m3-terminates

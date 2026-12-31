@@ -53,3 +53,4 @@ are in `../rust-cc-spike.md`.
 | `checks/s-iter-m3-*.rs`, `s-iter-m3b.rs`, `s-iter-reify.rs`, `s-iter-twomod*.rs`, `scripts/u1-p14.sh` | review 1's tests (M3, m3, m7, m9) |
 | `scripts/batch24.sh`, `batch25.sh` | review 1's runs (`evidence/…/run17-review1/`, `run18-review1-fixes/`) |
 | `scripts/coma-n1.sh`, `checks/s-iter-m3-logic-contract.rs`, `checks/s-iter-ancestor.rs`, `scripts/batch26.sh`, `batch27.sh` | review 2 (N1 evidence, n3, n4; `evidence/…/run19-review2/`) |
+| `scripts/batch28.sh`, `evidence/mac-2026-12-31-review2-n3/` | review 3 (p2, p3: the logic tests compared with P1-P6 and the bare pin, `evidence/…/run20-review3/`; the internal error before the guard) |

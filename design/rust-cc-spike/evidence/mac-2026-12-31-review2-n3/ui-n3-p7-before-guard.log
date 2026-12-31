@@ -1,0 +1,71 @@
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.04s
+     Running tests/ui.rs (target/debug/build/creusot-tests/7f8aec7a441d8db1/out/ui-7f8aec7a441d8db1)
+Building creusot-rustc...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.04s
+Building cargo-creusot...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.04s
+Translating creusot-std... 
+[J7Testing: ...8[Jtests/should_succeed/awpiter/s_iter_m3_logic_contract.rs: failure
+
+thread 'rustc' (726623160) panicked at creusot/src/backend/module_context.rs:596:71:
+not found [Item(DefId(0:15 ~ s_iter_m3_logic_contract[9513]::l), [])]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: {closure#0}
+             at ./creusot/src/backend/module_context.rs:596:71
+   3: unwrap_or_else<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, creusot::backend::module_context::{impl#5}::translate_deps::{closure#1}::{closure_env#0}>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs:1067:21
+   4: {closure#1}
+             at ./creusot/src/backend/module_context.rs:596:53
+   5: {closure#0}<&creusot::backend::dependency::Dependency, alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, (), creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}, core::iter::traits::iterator::Iterator::for_each::call::{closure_env#0}<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::vec::{impl#23}::extend_trusted::{closure_env#0}<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::alloc::Global, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/adapters/map.rs:88:28
+   6: fold<creusot::backend::dependency::Dependency, (), core::iter::adapters::map::map_fold::{closure_env#0}<&creusot::backend::dependency::Dependency, alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, (), creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}, core::iter::traits::iterator::Iterator::for_each::call::{closure_env#0}<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::vec::{impl#23}::extend_trusted::{closure_env#0}<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::alloc::Global, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>>>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/iter/macros.rs:274:27
+   7: fold<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}, (), core::iter::traits::iterator::Iterator::for_each::call::{closure_env#0}<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::vec::{impl#23}::extend_trusted::{closure_env#0}<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::alloc::Global, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/adapters/map.rs:130:19
+   8: for_each<core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>, alloc::vec::{impl#23}::extend_trusted::{closure_env#0}<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::alloc::Global, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs:892:14
+   9: extend_trusted<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::alloc::Global, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs:4295:26
+  10: spec_extend<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>, alloc::alloc::Global>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/spec_extend.rs:27:14
+  11: from_iter<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/spec_from_iter_nested.rs:60:16
+  12: from_iter<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/spec_from_iter.rs:33:9
+  13: from_iter<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs:4156:9
+  14: collect<core::iter::adapters::map::Map<core::slice::iter::Iter<creusot::backend::dependency::Dependency>, creusot::backend::module_context::{impl#5}::translate_deps::{closure_env#1}>, alloc::vec::Vec<alloc::vec::Vec<why3::declaration::Decl, alloc::alloc::Global>, alloc::alloc::Global>>
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs:2102:9
+  15: translate_deps
+             at ./creusot/src/backend/module_context.rs:597:22
+  16: translate_logic
+             at ./creusot/src/backend/logic.rs:115:38
+  17: translate
+             at ./creusot/src/backend.rs:66:34
+  18: after_analysis
+             at ./creusot/src/translation.rs:88:14
+  19: after_expansion
+             at ./creusot/src/callbacks.rs:142:17
+  20: rustc_interface::passes::create_and_enter_global_ctxt::<core::option::Option<rustc_interface::queries::Linker>, rustc_driver_impl::compiler_entrypoint::{closure#0}::{closure#1}>
+  21: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: using internal features is not supported and expected to cause internal compiler errors when used incorrectly
+
+note: please attach the file at `./tests/should_succeed/awpiter/rustc-ice-2026-12-31T15_31_22-58759.txt` to your bug report
+
+note: rustc 1.102.0-nightly (522d96a57 2026-12-05) running on aarch64-apple-darwin
+
+note: compiler flags: -Z write-long-types-to-disk=no -Z no-codegen --crate-type lib -Z threads=1
+
+query stack during panic:
+end of query stack
+[J1 failures out of 1 tests
+error: test failed, to rerun pass `-p creusot-tests --test ui`
+
+Caused by:
+  process didn't exit successfully: `<scratch>/st1-all/target/debug/build/creusot-tests/7f8aec7a441d8db1/out/ui-7f8aec7a441d8db1 awpiter/s_iter_m3_logic_contract` (exit status: 1)

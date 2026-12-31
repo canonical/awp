@@ -971,9 +971,11 @@ with the two logic tests reported as UNEXPECTED before the expectation was corre
 
 **N1: function 7's `from_fn` closure is never translated** (the review's first reading, confirmed
 by the files):
-- `group_cmd_specs_per_runas.coma` (`coma-n1/`): the body ends at `cmnd_specs.peekable()`,
-  unspecified, whose `requires` is `false`, so Creusot cuts the body there (`s2 = {false} any`,
-  `is_requires_false` in `function/terminator.rs`). The closure passed to `from_fn` is the abstract
+- `group_cmd_specs_per_runas.coma` (`coma-n1/`): the body calls `cmnd_specs.peekable()`
+  normally (`s1`), then meets `std::iter::from_fn`, unspecified, whose `requires` is `false`, so
+  Creusot cuts the body there (`s2 = {false} any`, `is_requires_false` in
+  `function/terminator.rs`; corrected by review 3, p1: review 2's record said the cut was at
+  `peekable`). The closure passed to `from_fn` is the abstract
   type `t_FromFn_closure1`, with no body. The two closures the file does hold, at `mod.rs:385`
   of the annotated copy, are `origin` and its inner `map`, defined outside `from_fn`.
 - `peeking_take_while.coma`: `bb0 = {false} any` at `from_fn` (unspecified); its closure,
@@ -995,7 +997,7 @@ by the files):
   unseen, because the closure is not translated. The row stays deleted (a `cannot-translate` row
   needs an error), and function 7 is a function that translates and cannot prove.
 - **X2's reach:** functions 6 and 7 reach VC generation with one goal each, the `false`
-  precondition of an unspecified call (`from_fn`, `peekable`); 3, 4 and 11 with their bodies.
+  precondition of the unspecified `from_fn`; 3, 4 and 11 with their bodies.
 - **"No second stop, `k` stays 9":** a stop inside a closure passed only to an unspecified
   function cannot appear, so `k = 9` is a lower bound for such closures.
 - **For the person, on stage 2:** stage 2 (P12, `FromFn`) was to remove function 7's row, which
@@ -1009,7 +1011,7 @@ by the files):
 |---|---|---|
 | n1, two reveal sites with no scope | recorded in `stage1-s1.2.md`: `resolve_wf_relation` and the `IndexLogic` resolution pass `None`, so a hidden type with a closure resolves to no instance there; the cautious side (`UnknownFound`, never a wrong instance) | — |
 | n2, the cross-crate condition | A6 states it as a condition of validity ("while the verified scope is one crate"); the P8 upstream draft too | `rust-cc.md` A6; `upstream/creusot-iterator-bound-elaboration.md` |
-| n3, the logic cycle with a contract | the test found **an internal error with P7** (`module_context.rs:596`, "not found [Item(l)]": the cycle runs through the item being translated) where P1-P6 translates. **Fixed in P7: no logic or specification definer is admitted** (`is_pearlite`, the guard review 1 proposed), fail-closed. Both logic tests now give the same `.coma` as P1-P6, which is ill-typed upstream (`constant mk: opaque = ()`, a logic function returning `impl Trait`): Why3 rejects the file and nothing proves, `boom` included | `s-iter-m3-logic-contract.rs`; `run19-review2/s-iter/` |
+| n3, the logic cycle with a contract | the test found **an internal error with P7** (`module_context.rs:596`, "not found [Item(l)]": the cycle runs through the item being translated) where P1-P6 translates. **Fixed in P7: no logic or specification definer is admitted** (`is_pearlite`, the guard review 1 proposed), fail-closed. Both logic tests now give the same `.coma` with stage 1, with P1-P6 and with the bare pin `d58c6ef13`, up to line wrapping (review 3, p3: `s-iter.sh` checks it, `run20-review3/s-iter/`); that output is ill-typed at the bare pin already (`constant mk: opaque = ()`, a logic function returning `impl Trait`): Why3 rejects the file and nothing proves, `boom` included. The internal error before the guard: `mac-2026-12-31-review2-n3/ui-n3-p7-before-guard.log` (review 3, p2) | `s-iter-m3-logic-contract.rs`; `run19-review2/s-iter/` |
 | n4, the caller in an ancestor of the closure's module | test: the original E0277 at `it.next()` | `s-iter-ancestor.rs` |
 | n5, the termination gap in A6 | A6 has the line: a `check(terminates)` or `check(ghost)` claim does not cover a call through another function's opaque type | `rust-cc.md` A6 |
 

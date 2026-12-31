@@ -2379,10 +2379,10 @@ soundness is not one):
   - **`peeking_take_while`** (`mod.rs:361`, function 6): its only call (`mod.rs:385`) is inside
     the closure that function 7 passes to `std::iter::from_fn`, and **that closure is never
     translated** (review 2, N1): Creusot translates a closure only when something names it, and
-    `from_fn` is unspecified, so nothing does; function 7's body is cut even before, at
-    `cmnd_specs.peekable()`, also unspecified (its `requires` is `false`: `s2 = {false} any` in
-    `group_cmd_specs_per_runas.coma`, the spike's `run18-review1-fixes/coma-n1/`). So **the check
-    never runs for it** either. (`peeking_take_while`'s own body is cut at `from_fn`, the same way:
+    `from_fn` is unspecified, so nothing does; and function 7's body is cut at that call: it calls
+    `cmnd_specs.peekable()` normally (`s1`), then meets `from_fn`, whose `requires` is `false`
+    (`s2 = {false} any` in `group_cmd_specs_per_runas.coma`, the spike's
+    `run18-review1-fixes/coma-n1/`; review 3, p1). So **the check never runs for it** either. (`peeking_take_while`'s own body is cut at `from_fn`, the same way:
     `bb0 = {false} any`.)
   - **`group_cmd_specs_per_runas`** (`mod.rs:368`, function 7, elaborated and untrusted at stage 1):
     its only caller is function 5 (`mod.rs:296`, the `flat_map` closure), under E1, so **the check
@@ -2712,10 +2712,13 @@ identity.
   through the item being translated, and the elaborator panicked ("not found [Item(l)]",
   `module_context.rs:596`), an internal error where P1-P6 translates. **So P7 now admits no logic
   or specification definer** (`is_pearlite`, the guard review 1 proposed; fail-closed): a logic
-  function's `impl Trait` stays opaque, as before P7, and both forms give **the same `.coma` as
-  P1-P6**: upstream's translation of a logic function returning `impl Trait` is ill-typed
-  (`constant mk: opaque = ()`) and Why3 rejects the file, so nothing proves (`boom` included); a
-  pre-existing upstream bug, fail-closed (`run19-review2/s-iter/m3-logic.log`). sudo-rs has no
+  function's `impl Trait` stays opaque, as before P7. **Checked directly** (review 3, p3): both
+  forms give the same `.coma` with stage 1, with P1-P6 and with the bare pin `d58c6ef13` (up to
+  line wrapping; `run20-review3/s-iter/*.coma-all.txt`, `*-not-revealed`). That output is
+  ill-typed at the bare pin already (`constant mk: opaque = ()`, a logic function returning
+  `impl Trait`), and Why3 rejects the file, so nothing proves (`boom` included): a pre-existing
+  upstream bug, fail-closed. The internal error P7 gave before the guard is kept
+  (`mac-2026-12-31-review2-n3/`). sudo-rs has no
   logic function, so no in-scope reveal is lost. The program gap is for upstream (`upstream/creusot-reveal-local-opaque-types.md`). **Tested** (the spike's
   `checks/s-iter-*.rs`, `scripts/s-iter.sh`, `u1.sh`; results in `rust-cc-spike.md`).
   Upstream: an opt-in (`design/rust-cc-spike/upstream/creusot-reveal-local-opaque-types.md`).
