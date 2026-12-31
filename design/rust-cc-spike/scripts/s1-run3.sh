@@ -16,13 +16,23 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 # `s1-run3.sh diag`: the diagnostic run (the person, 2026-12-31, not a decision): the decided E1s
 # plus scripts/run3-e1-diagnostic.txt, the full `cargo creusot` (translation and proof), outputs
 # in $OUT/run-diag/
+# `s1-run3.sh stage1`: stage 1 (P1-P8, P14): the decided E1s plus the stage-1 rows of spec §10.1
+# (scripts/run3-e1-stage1.txt), translation only, outputs in $OUT/s1-run3-stage1/;
+# `s1-run3.sh stage1-diag`: DIAGNOSTIC ONLY, stage 1's lists plus scripts/run3-e1-k9.txt (the
+# diagnostic run's 9 later rounds), the full `cargo creusot`, outputs in $OUT/run-stage1-diag/.
+# Every run records its patch set (spec C3) in summary.txt, and P8's list of elaborated functions
+# (route 3) in p8-list.txt.
 MODE=${1:-}
 RD=s1-run3; LISTS="$HERE/scripts/run3-e1.txt"
 if [ "$MODE" = diag ]; then RD=run-diag; LISTS="$LISTS $HERE/scripts/run3-e1-diagnostic.txt"; fi
+if [ "$MODE" = stage1 ]; then RD=s1-run3-stage1; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt"; fi
+if [ "$MODE" = stage1-diag ]; then RD=run-stage1-diag; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt $HERE/scripts/run3-e1-k9.txt"; fi
 mkdir -p "$OUT/$RD"
 . "$HOME/.cargo/env"
 export RUST_BACKTRACE=1
-: > "$OUT/$RD/summary.txt"; : > "$OUT/$RD/e9.txt"; : > "$OUT/$RD/specs.txt"; : > "$OUT/$RD/refusals.txt"
+: > "$OUT/$RD/summary.txt"; : > "$OUT/$RD/e9.txt"
+echo "patch-set: $(cd "$HERE/patches" && for p in 0*.patch; do printf '%s=%s ' "${p%%-*}" "$(sha256sum "$p" | cut -c1-12)"; done)" >> "$OUT/$RD/summary.txt"
+echo "e1-lists: $(for l in $LISTS; do printf '%s ' "$(basename "$l")"; done)" >> "$OUT/$RD/summary.txt"; : > "$OUT/$RD/specs.txt"; : > "$OUT/$RD/refusals.txt"
 ERASE=$WORK/rust-erase/target/release/awp-rust-erase
 [ -x "$ERASE" ] || { echo "run s1c.sh first (it builds awp-rust-erase)" >> "$OUT/$RD/summary.txt"; exit 1; }
 D=$WORK/s1-run3; rm -rf "$D"; cp -a "$WORK/sudo-rs" "$D"; rm -rf "$D/target"
@@ -101,8 +111,11 @@ done
 echo "e1m-lines=$(grep -c '^#\[::creusot_std::macros::trusted\]$' "$D/src/lib.rs")" >> "$OUT/$RD/summary.txt"
 git -C "$D" add -A -N . && git -C "$D" diff -- src > "$OUT/$RD/annotated.diff"
 
-ONLY="--only coma"; [ "$MODE" = diag ] && ONLY="" && cp "$HOME/.local/share/creusot/why3find.json" "$D/"   # the prove step needs it
+ONLY="--only coma"; case "$MODE" in diag|stage1-diag) ONLY="";; esac; [ -z "$ONLY" ] && cp "$HOME/.local/share/creusot/why3find.json" "$D/"   # the prove step needs it
+rm -f "$OUT/$RD/p8-list.txt"; export CREUSOT_AWP_P8_LIST="$OUT/$RD/p8-list.txt"   # P8's route-3 record
 rc=0; (cd "$D" && cargo creusot $ONLY) > "$OUT/$RD/run3.log" 2>&1 || rc=$?
+unset CREUSOT_AWP_P8_LIST
+[ -d "$D/verif" ] && echo "error-unbound-files=$(grep -rl 'ERROR_UNBOUND' "$D/verif" 2>/dev/null | wc -l) syntax-error=$(grep -c 'syntax error' "$OUT/$RD/run3.log")" >> "$OUT/$RD/summary.txt"
 for f in "$D"/rustc-ice-*.txt; do [ -f "$f" ] && mv "$f" "$OUT/$RD/run3.$(basename "$f")"; done
 [ -d "$D/verif" ] && (cd "$D" && find verif -type f -name '*.coma' | sort) > "$OUT/$RD/coma-files.txt"
 echo "run3 rc=$rc errors=$(grep -c '^error' "$OUT/$RD/run3.log" || true)" >> "$OUT/$RD/summary.txt"
