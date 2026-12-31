@@ -800,8 +800,9 @@ not re-arming. The primitives differ:
   watchdog), as written above. Spawn with `Agent`/`Task`, read the delivered report, and stop
   background work with `TaskStop`. Entry point: `/time-loop XXX N`.
 - **OpenCode, GitHub Copilot CLI, Google Antigravity CLI (`agy`):** the primitives — OpenCode's external
-  `opencode run` watchdog (`bin/time-loop-watchdog.py`, which fails loudly: pass `--expect-model <model>`
-  when the campaign does not run the default local model), Copilot's supervised mode, Antigravity's
+  `opencode run` watchdog (`bin/time-loop-watchdog.py`, which fails loudly; it expects the model of
+  OpenCode's config, so pass `--expect-model <model>` only for one the config does not name, never a
+  model read in a banner), Copilot's supervised mode, Antigravity's
   `schedule` / `manage_task` / `invoke_subagent` — are in `references/harness-primitives.md`. Read it at
   activation on any of these harnesses. On OpenCode and Copilot delegation is unverified: **run the
   verifier inline**, a known weakening of the delegation barrier.
