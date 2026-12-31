@@ -10,6 +10,15 @@ under that version.
 
 ## [Unreleased]
 
+### Added
+
+- `bin/create-multipass-instance.sh --ssh-key FILE` (repeatable): the VM
+  authorizes only the public keys named, instead of every `~/.ssh/*.pub`, so a
+  VM created for a supervisor's role keys never trusts a personal key. A
+  private key, an unreadable file or a file that is no OpenSSH public key is
+  refused; the repository copy uses the private key beside a `.pub` when
+  there is one.
+
 ### Fixed
 
 - `cc` under OpenCode with an OpenRouter route: `bin/cc-actor.sh` passes

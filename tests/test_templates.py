@@ -594,6 +594,71 @@ exit 0
                            "mkswap /swap.img", "swapon /swap.img", "/etc/fstab"):
                 self.assertIn(needle, cloud, needle)
 
+    def multipass_cloud_init(self, d, *args, home_keys=()):
+        """Run bin/create-multipass-instance.sh with a stub multipass; returns
+        (result, cloud-init text or None)."""
+        d = Path(d)
+        bindir, captured = d / "bin", d / "captured"
+        bindir.mkdir(parents=True)
+        captured.mkdir()
+        (d / ".ssh").mkdir()
+        for i, key in enumerate(home_keys):
+            (d / ".ssh" / f"home{i}.pub").write_text(key + "\n")
+        stub = bindir / "multipass"
+        stub.write_text(f"""#!/bin/sh
+case "$1" in
+  info) exit 1 ;;
+  launch) while [ $# -gt 0 ]; do [ "$1" = --cloud-init ] && cp "$2" '{captured}/cloud-init'; shift; done
+          exit 0 ;;
+esac
+exit 0
+""")
+        stub.chmod(0o755)
+        env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(d), "LANG": "C.UTF-8"}
+        r = subprocess.run(["bash", str(REPO / "bin/create-multipass-instance.sh"),
+                            "--no-repo", "--no-git-info", *args, "testvm"],
+                           capture_output=True, text=True, env=env, timeout=60)
+        cloud = captured / "cloud-init"
+        return r, cloud.read_text() if cloud.exists() else None
+
+    def test_multipass_ssh_key_replaces_the_home_keys(self):
+        """R-012: --ssh-key authorizes only the keys named, never ~/.ssh/*.pub;
+        a private key, an unreadable file and a non-key file are refused."""
+        personal = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPERSONAL me@laptop"
+        role = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIROLEKEY1 coordinator"
+        role2 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIROLEKEY2 verifier"
+        with tempfile.TemporaryDirectory() as d:
+            # Without --ssh-key, the home keys are authorized, as before.
+            r, cloud = self.multipass_cloud_init(Path(d) / "a", "--no-setup",
+                                                 home_keys=(personal,))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(personal, cloud)
+            # With --ssh-key (twice), only the named keys.
+            keys = Path(d) / "keys"
+            keys.mkdir()
+            (keys / "coordinator.pub").write_text(role + "\n")
+            (keys / "verifier.pub").write_text("# a comment\n" + role2 + "\n")
+            r, cloud = self.multipass_cloud_init(
+                Path(d) / "b", "--no-setup", "--ssh-key", str(keys / "coordinator.pub"),
+                "--ssh-key", str(keys / "verifier.pub"), home_keys=(personal,))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("  - " + role, cloud)
+            self.assertIn("  - " + role2, cloud)
+            self.assertNotIn("PERSONAL", cloud)
+            self.assertNotIn("# a comment", cloud)
+            # Refusals: a private key, a file that is no key, a missing file.
+            (keys / "id").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n")
+            (keys / "junk.pub").write_text("hello\n")
+            for bad, message in ((keys / "id", "private key"),
+                                 (keys / "junk.pub", "not an OpenSSH public key"),
+                                 (keys / "missing.pub", "cannot read")):
+                with self.subTest(bad=bad.name):
+                    r, cloud = self.multipass_cloud_init(Path(d) / ("c-" + bad.name), "--no-setup",
+                                                         "--ssh-key", str(bad))
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertIn(message, r.stderr)
+                    self.assertIsNone(cloud)
+
     def run_setup_wsl(self, d, *args, conf=None, version="Linux version 6.18 microsoft-standard-WSL2",
                       systemd=True, pools=""):
         """Run bin/setup-wsl.sh with stubs; returns the result, the log of the
