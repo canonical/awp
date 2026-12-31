@@ -1,0 +1,47 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling quote v1.0.47
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-iter_reify v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/reify)
+warning: unused import: `creusot_std::prelude::*`
+ --> src/lib.rs:4:5
+  |
+4 | use creusot_std::prelude::*;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error: `first` has elaborated iterator bounds (awp P8): it may only be called directly, not used as a value
+  --> src/lib.rs:14:5
+   |
+14 |     first::<Vec<u32>>
+   |     ^^^^^^^^^^^^^^^^^
+
+error: Unsupported pointer cast: first::<std::vec::Vec<u32>> as fn(std::vec::Vec<u32>) -> std::option::Option<u32> (PointerCoercion(ReifyFnPointer(Safe), Implicit))
+  --> src/lib.rs:14:5
+   |
+14 |     first::<Vec<u32>>
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: `s-iter_reify` (lib) generated 1 warning
+error: could not compile `s-iter_reify` (lib) due to 2 previous errors; 1 warning emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

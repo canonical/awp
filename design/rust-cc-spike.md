@@ -839,7 +839,8 @@ and `resolve_user_resolve` keep the unrevealed resolution (else `is_tyinv_trivia
 
 The E1s: the five decided rows (`run3-e1.txt`) and the eight stage-1 rows (`run3-e1-stage1.txt`,
 functions 1, 2, 5, 7, 8, 9, 10, 12, the hatch-table rows of spec §10.1), 13 in all; not
-`run3-e1-diagnostic.txt`. **The next stop:** `<Hostname as Token>::construct`
+`run3-e1-diagnostic.txt`. (Superseded by the C1 probe of review 1: seven rows, 12 in all, *Review 1 of
+stage 1* below; the stop is the same.) **The next stop:** `<Hostname as Token>::construct`
 (`src/sudoers/tokens.rs:85`): `(&mut chunks).take(4)` (`:91`), E0277
 `std::str::RSplitN<'_, char>: IteratorSpec`, round 1 of the diagnostic run (E-a, the `str`
 iterators). Translation stops there, before functions 3, 4, 6 and 11 are reached. P8's list of
@@ -890,16 +891,83 @@ class rows), and the full `cargo creusot`, so that translation can reach functio
 
   This is what spec §10.1 expected: none of the four proves.
 
+### Review 1 of stage 1 (`design/creusot-opaque-iterator-impl-review-1.md` in the bench repo): the fixes
+
+Evidence: `run17-review1/` (batch24, job 55: the first probe and the new tests) and
+`run18-review1-fixes/` (batch25, job 56: everything again on the final patches). **The patch set
+of run18** (`summary.txt`): P7 `2a9294477586449d4341df31c380eaab9dd80538a55972efc8d24d4437188d6f`,
+P8 `e4118afadbcc1ac2566e867818be72650e80e1b18843b870808608a3375b0a94` (its code is unchanged; a
+hunk's context moved with P7's), P14 `f686f0d051cb9785c1062afff6f1a5b867b04315d62844abff9fbf5293b0ebae`
+(the same one-line change; its `index` line moved). P7 changed twice:
+- **m4:** the guard in the base `raw_dependency` is an internal error in every build, not a
+  `debug_assert!`;
+- **m7, a narrowing of rule 3 beyond the spec's text (fail-closed, for the person to accept):** a
+  closure in a hidden type is admitted only if the using item is in the closure's module or a
+  descendant of it. With the definer in `a` and the caller in a sibling `b`, run17 showed `b`
+  inlining the closure, which reads `a::P`'s private field, and Creusot writing
+  `self.current.c0.ERROR_UNBOUND_k`, a `.coma` Why3 cannot parse (`run17-review1/s-iter/twomod.log`).
+  With the rule, `b` keeps the original E0277 (`twomod`), and a caller in `a::c` is revealed and
+  proves (`twomod-sub`).
+
+**C1, the probe (M1).** One S1 run (3) per row of the spec's eight (`scripts/run3-e1-stage1-spec.txt`),
+with that row removed: P1-P8 and P14, the decided E1s, the other seven rows and the k9 rows,
+translation only (`scripts/probe.sh`, `s1-run3.sh probe <n>`); each run's errors are the row's
+`probe/translate-<key>.log`. The same eight results in run17 and run18. Locations are the
+annotated copy's; **[read]** marks a column read in the source at `e4cfa9cf`.
+
+| Row | Function (spec §1.3 #) | What the run shows | Call | Definers that must be untrusted **[read]** | The row |
+|---|---|---|---|---|---|
+| 1 | `<Entry as Display>::fmt` (1) | E0277 `Map<slice::Iter<usize>, {closure@mod.rs:491}>: DoubleEndedIteratorSpec` (`entry.rs:95`) | `.rev()` on `cmd_alias.iter()` | `VecOrd::iter` (untrusted: revealed) | kept, as stated |
+| 2 | `<Verbose as Display>::fmt` (2) | the same (`entry/verbose.rs:38`) | the same | `VecOrd::iter` | kept, as stated |
+| 3 | `matching_entries` (5) | E0277 `impl Iterator<Item = (Option<&RunAs>, (Tag, &_))>: IteratorSpec` at the call of `group_cmd_specs_per_runas` (`mod.rs:300`): P8's call-site check | `group_cmd_specs_per_runas(cmd_specs, ..)` in the `flat_map` closure | `matching_user_specs` (12), `distribute_tags` | kept, as stated |
+| 4 | `group_cmd_specs_per_runas` (7) | **no error: the whole scope translates** | — | `peeking_take_while` (6, untrusted) | **deleted**: no E1 needed at stage 1 |
+| 5 | `check_list_permission` (8) | E0277 `User: DeepModel` at `request.inspected_user != invoking_user` (`mod.rs:198`) | a comparison on the generic `User` (class E-b2) | — for this stop; `matching_user_specs` (12), `distribute_tags` for the `Flatten` after it [inferred] | **restated**: its first stop is E-b2's |
+| 6 | `check_validate_permission` (9) | E0277 `Flatten<impl Iterator<Item = impl Iterator<Item = _>>>: IteratorSpec` (`mod.rs:246`) | a specified call on `matching_user_specs(..).flatten()` | `matching_user_specs` (12), `distribute_tags` | kept, as stated |
+| 7 | `check_permission` (10) | the same (`mod.rs:516`) | the same | the same | kept, as stated |
+| 8 | `matching_user_specs` (12) | E0277 `Flatten<FilterMap<slice::Iter<_>, {closure}>>: IteratorSpec` (`mod.rs:279`) | `.filter_map` after `.flatten()` | — (a concrete type) | kept, as stated |
+
+The functions of the class that are untrusted at stage 1 have no stop (the diagnostic variant
+translates the whole scope): 3 `write_spec` (definers: none, its iterator is a parameter), 4
+`get_aliases` (`VecOrd::iter`), 6 `peeking_take_while` (none), 7 `group_cmd_specs_per_runas`
+(`peeking_take_while`, whose `from_fn` P7 reveals), 11 `find_item` (none). **Their callers and
+P8's hypothesis (M2)** are in `rust-cc.md` A6: the check never runs for `write_spec` and for
+function 7, and their type arguments have no instance; it runs for `peeking_take_while` (at
+function 7) and for most calls of `find_item`, and is unmet at `mod.rs:525`.
+
+**The stage-1 E1 rows in force** are therefore seven (`scripts/run3-e1-stage1.txt`). **X1a after
+stage 1, reported, not a pass:** this class only, 5 + 7 = **12 of 148 (8.1%)**; with `k = 9`
+(the diagnostic variant still meets no second stop), **21 of 148 (14.2%), above the limit of 14**.
+X2's reach gains up to five functions (3, 4, 6, 7, 11).
+
+**S1 run (3) with the corrected rows** (`run18-review1-fixes/s1-run3-stage1/`): the same next stop,
+`<Hostname as Token>::construct`, `RSplitN: IteratorSpec` (`tokens.rs:91`). **The diagnostic
+variant** (`run-stage1-diag/`): 207 modules, no error, no `ERROR_UNBOUND`, no syntax error; 73
+unproved files. C4: functions 3, 4, 6, 7 and 11 reach VC generation untrusted and **fail**
+(function 7's first failing location: `mod.rs:374-377`, its header).
+
+**The tests the review asked for** (`run18-review1-fixes/s-iter/`, `s-const/`; all as stated):
+
+| Finding | Test | Result |
+|---|---|---|
+| M3, logic | `s-iter-m3-logic.rs`: `#[logic] fn mk() -> impl HasModel { S }`, `l() = mk().m()`, `S::m = l() + 1`, `boom` with `ensures(false)` | **refused**: "encountered a cycle during translation: l, `<S as HasModel>::m`" (Creusot's own dependency-cycle check sees the revealed names); no guard on logic definers is needed |
+| M3, programs | `s-iter-m3-terminates.rs`: `c -> mk().go() = S::go -> c`, all `check(terminates)` | **accepted** with stage 1 and with the P1-P6 side build alike: the pre-existing gap, recorded in `rust-cc.md` §5.5 and the P7 draft |
+| m3 | `s-iter-m3b.rs`: `back<I: DoubleEndedIterator>` with `next_back` and a `Vec` caller; `next` inside a closure of an elaborated function, with a caller; `first_wrong` (a false `ensures` in an elaborated function) | the first two prove; exactly `vc_first_wrong_I` fails |
+| m3 | `s-iter-reify.rs`: `first::<Vec<u32>>` returned as a `fn` pointer | refused by rule 5 |
+| m5 | `s-iter-neg.rs`'s `mk_bad() -> impl HasModel { Sb { a: 100 } }` | its result invariant fails (`vc_mk_bad`): the obligation callers' assumption rests on |
+| m7 | `s-iter-twomod.rs`, `s-iter-twomod-sub.rs` | above |
+| m8 | `s-const-p14.rs`'s `#[trusted] const ITEM` and `<X as K>::C` of a `#[trusted] impl` of a `#[trusted]` trait | `ITEM` is opaque (`vc_item` fails); `C` stays visible and `kc` proves: Creusot's `is_trusted_item` does not look through an `impl`, whose methods are translated and verified too, so P14 is consistent with it |
+| m9 | `scripts/u1-p14.sh`, P1-P6 + P14 alone (run17) | the `ui` suite identical to P1-P6's, test by test; P14's crate gives the same results as with stage 1 |
+
 ## Next
 
-0. **Stage 1 (P7, P8) and P14 are built and tested** (*Stage 1 (P7, P8) and P14*, above); the
-   Fable review of the stage follows (C6).
+0. **Stage 1 (P7, P8) and P14 are built and tested**, and review 1's findings are fixed
+   (*Review 1 of stage 1*, above); the next Fable review round follows (C6).
 1. **The next stop of S1 run (3) with the stage-1 E1 list:** `<Hostname as Token>::construct`
    (`src/sudoers/tokens.rs:85`), `(&mut chunks).take(4)` on `std::str::RSplitN` (`:91`), E0277
    `IteratorSpec`: the `str`-iterator class (E-a of spec §11.2), first of the `k = 9` further
    stops, for the person (spec §11.3: extend the enhancement, narrow the scope, or change crate).
-2. **X1a after stage 1, reported, not a pass:** this class only, 5 + 8 = 13 of 148 (8.8%); with
-   the `k = 9` the diagnostic variant confirms (no second stop), **22 of 148 (14.9%), above the
-   limit of 14**.
+2. **X1a after stage 1, reported, not a pass** (after the C1 probe, review 1): this class only,
+   5 + 7 = 12 of 148 (8.1%); with the `k = 9` the diagnostic variant confirms (no second stop),
+   **21 of 148 (14.2%), above the limit of 14**.
 3. **`next_if`'s `self.line += 1` and `self.col += 1`**: now that the proof step runs, they are
-   among the 72 unproved files to read (a campaign result, not a tool gap).
+   among the 73 unproved files to read (a campaign result, not a tool gap).

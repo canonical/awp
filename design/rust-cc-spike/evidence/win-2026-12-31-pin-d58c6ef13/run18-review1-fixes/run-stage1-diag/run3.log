@@ -1,0 +1,1207 @@
+warning: `package.homepage` is redundant with `package.repository`
+ --> Cargo.toml:8:12
+  |
+7 | repository = "https://github.com/trifectatechfoundation/sudo-rs"
+  |              ---------------------------------------------------
+8 | homepage = "https://github.com/trifectatechfoundation/sudo-rs"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: `sudo-rs` (manifest) generated 1 warning
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.189
+   Compiling getrandom v0.4.3
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.26.1
+    Checking glob v0.3.4
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3)
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/common/path/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: expected names are: `docsrs`, `feature`, and `test` and 35 more
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+  = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/common/string/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/ast/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/basic_parser/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/tokens/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: calling unspecified function `and_then` will yield an impossible precondition
+   --> src/sudoers/ast.rs:319:28
+    |
+319 |         let groups = maybe(try_syntax(':', stream).and_then(|_| try_nonterminal(stream)))?
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+    |
+    = note: `#[warn(creusot::unspecified_function)]` on by default
+
+warning: calling unspecified function `or_else` will yield an impossible precondition
+   --> src/sudoers/ast.rs:543:17
+    |
+543 | /                 parse_include(stream).or_else(|_| {
+544 | |                     stream.skip_to_newline();
+545 | |                     make(Sudo::LineComment)
+546 | |                 })
+    | |__________________^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/ast.rs:709:14
+    |
+709 |         _ if keyword.starts_with("Defaults") => {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `index` will yield an impossible precondition
+   --> src/sudoers/ast.rs:717:47
+    |
+717 |             let allow_scope_modifier = keyword[DEFAULTS_LEN..].starts_with('@')
+    |                                               ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/ast.rs:717:40
+    |
+717 |             let allow_scope_modifier = keyword[DEFAULTS_LEN..].starts_with('@')
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `index` will yield an impossible precondition
+   --> src/sudoers/ast.rs:722:27
+    |
+722 |                 if keyword[DEFAULTS_LEN..].starts_with('@') {
+    |                           ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/ast.rs:722:20
+    |
+722 |                 if keyword[DEFAULTS_LEN..].starts_with('@') {
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/basic_parser.rs:102:70
+    |
+102 |         let eat_space = |stream: &mut CharStream| stream.next_if(|c| "\t ".contains(c));
+    |                                                                      ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/basic_parser.rs:165:13
+    |
+165 |             c.to_string()
+    |             ^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/basic_parser.rs:167:13
+    |
+167 |             "EOF".to_string()
+    |             ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `chars` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:11:19
+   |
+11 |             iter: src.chars().peekable(),
+   |                   ^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `peekable` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:11:19
+   |
+11 |             iter: src.chars().peekable(),
+   |                   ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `next_if` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:22:20
+   |
+22 |         let item = self.iter.next_if(|&c| f(c));
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `peek` will yield an impossible precondition
+  --> src/sudoers/char_stream.rs:43:9
+   |
+43 |         self.iter.peek().cloned()
+   |         ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `display` will yield an impossible precondition
+  --> src/sudoers/entry/verbose.rs:82:50
+   |
+82 |             ChDir::Path(path) => write!(f, "{}", path.display())?,
+   |                                                  ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `display` will yield an impossible precondition
+   --> src/sudoers/entry.rs:203:50
+    |
+203 |             ChDir::Path(path) => write!(f, "{}", path.display())?,
+    |                                                  ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `into_iter` will yield an impossible precondition
+   --> src/sudoers/entry.rs:268:32
+    |
+268 |                     for arg in args {
+    |                                ^^^^ function called here
+
+warning: calling unspecified function `into_iter` will yield an impossible precondition
+   --> src/sudoers/entry.rs:260:32
+    |
+260 |                     for arg in args {
+    |                                ^^^^ function called here
+
+warning: calling unspecified function `strip_suffix` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:18:12
+   |
+18 |         if text.strip_suffix('$').unwrap_or(&text).contains('$') {
+   |            ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:18:12
+   |
+18 |         if text.strip_suffix('$').unwrap_or(&text).contains('$') {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:22:9
+   |
+22 | /         SudoString::new(text)
+23 | |             .map_err(|e| e.to_string())
+   | |_______________________________________^ function called here
+
+warning: calling unspecified function `map` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:22:9
+   |
+22 | /         SudoString::new(text)
+23 | |             .map_err(|e| e.to_string())
+24 | |             .map(Username)
+   | |__________________________^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:19:24
+   |
+19 |             return Err("embedded $ in username".to_string());
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_alphanumeric` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:28:9
+   |
+28 |         c.is_alphanumeric() || ".-_@$".contains(c)
+   |         ^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:28:32
+   |
+28 |         c.is_alphanumeric() || ".-_@$".contains(c)
+   |                                ^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `parse` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:49:9
+   |
+49 |         s.parse()
+   |         ^^^^^^^^^ function called here
+
+warning: calling unspecified function `map` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:49:9
+   |
+49 | /         s.parse()
+50 | |             .map(Self)
+   | |______________________^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:49:9
+   |
+49 | /         s.parse()
+50 | |             .map(Self)
+51 | |             .map_err(|_| "value too large".to_string())
+   | |_______________________________________________________^ function called here
+
+warning: calling unspecified function `is_ascii_digit` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:55:9
+   |
+55 |         c.is_ascii_digit()
+   |         ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_hexdigit` will yield an impossible precondition
+  --> src/sudoers/tokens.rs:69:9
+   |
+69 |         c.is_ascii_hexdigit() || c == '.'
+   |         ^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_alphanumeric` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:104:9
+    |
+104 |         c.is_ascii_alphanumeric() || ".-_".contains(c)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:104:38
+    |
+104 |         c.is_ascii_alphanumeric() || ".-_".contains(c)
+    |                                      ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_uppercase` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:141:25
+    |
+141 |         T::accept(c) || c.is_uppercase()
+    |                         ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_uppercase` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:144:29
+    |
+144 |         T::accept_1st(c) || c.is_uppercase()
+    |                             ^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_uppercase` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:168:9
+    |
+168 |         c.is_ascii_uppercase()
+    |         ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_digit` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:172:32
+    |
+172 |         Self::accept_1st(c) || c.is_ascii_digit() || c == '_'
+    |                                ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:273:19
+    |
+273 |         } else if cmd.starts_with("sha") {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:275:19
+    |
+275 |         } else if cmd.starts_with('^') {
+    |                   ^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `starts_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:277:20
+    |
+277 |         } else if !cmd.starts_with('/') {
+    |                    ^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:278:24
+    |
+278 |             return Err("fully qualified path needed".to_string());
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `ends_with` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:282:22
+    |
+282 |         let is_dir = cmd.ends_with('/') && {
+    |                      ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `pop` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:283:13
+    |
+283 |             cmd.pop();
+    |             ^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_str` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:289:19
+    |
+289 |               cmd = real_cmd
+    |  ___________________^
+290 | |                 .to_str()
+    | |_________________________^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:289:19
+    |
+289 |               cmd = real_cmd
+    |  ___________________^
+290 | |                 .to_str()
+291 | |                 .ok_or("non-UTF8 characters in filesystem")?
+292 | |                 .to_string();
+    | |____________________________^ function called here
+
+warning: calling unspecified function `push_str` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:297:13
+    |
+297 |             cmd.push_str("/*");
+    |             ^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:300:17
+    |
+300 |         cvt_err(glob::Pattern::new(&cmd))
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:276:24
+    |
+276 |             return Err("regular expressions are not supported".to_string());
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:274:24
+    |
+274 |             return Err("digest specifications are not supported".to_string());
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:272:28
+    |
+272 |             return cvt_err(glob::Pattern::new(&cmd));
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:267:13
+    |
+267 |             pat.map_err(|err| format!("wildcard pattern error {err}"))
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:310:32
+    |
+310 |         (!Self::escaped(c) && !c.is_control()) || c == '='
+    |                                ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_ascii_alphanumeric` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:330:9
+    |
+330 |         c.is_ascii_alphanumeric() || c == '_'
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:342:10
+    |
+342 |         !c.is_control() && !c.is_whitespace() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_whitespace` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:342:29
+    |
+342 |         !c.is_control() && !c.is_whitespace() && !Self::escaped(c)
+    |                             ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:367:36
+    |
+367 |         matches!(c, '\\' | '"') || c.is_control()
+    |                                    ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:390:29
+    |
+390 |         matches!(c, '"') || c.is_control()
+    |                             ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:404:10
+    |
+404 |         !c.is_control() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:424:10
+    |
+424 |         !c.is_control() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:448:19
+    |
+448 |         } else if s.contains('*') {
+    |                   ^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `map_err` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:452:17
+    |
+452 |                 SudoPath::try_from(s).map_err(|e| e.to_string())?,
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:449:17
+    |
+449 |             Err("path cannot contain '*'".to_string())
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:458:10
+    |
+458 |         !c.is_control() && !Self::escaped(c)
+    |          ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:462:9
+    |
+462 |         "~/*".contains(c)
+    |         ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `is_control` will yield an impossible precondition
+   --> src/sudoers/tokens.rs:491:22
+    |
+491 |         c != '"' && !c.is_control()
+    |                      ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `to_string` will yield an impossible precondition
+   --> src/sudoers/policy.rs:145:81
+    |
+145 | ...                   .and_then(|s| super::basic_parser::Token::construct(s.to_string()).ok())
+    |                                                                           ^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `from_fn` will yield an impossible precondition
+   --> src/sudoers/mod.rs:371:5
+    |
+371 |     std::iter::from_fn(move || iter.next_if(&pred))
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `from_fn` will yield an impossible precondition
+   --> src/sudoers/mod.rs:389:5
+    |
+389 | /     std::iter::from_fn(move || {
+390 | |         if let Some(&(cur_runas, _)) = cmnd_specs.peek() {
+391 | |             let specs = peeking_take_while(&mut cmnd_specs, |&(runas, _)| {
+392 | |                 origin(runas) == origin(cur_runas)
+...   |
+403 | |     })
+    | |______^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+   --> src/sudoers/mod.rs:408:22
+    |
+408 |     let mut buffer = String::new();
+    |                      ^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `scan` will yield an impossible precondition
+   --> src/sudoers/mod.rs:541:5
+    |
+541 | /     runas_cmds.iter().scan(
+542 | |         (None, Default::default()),
+543 | |         |(last_runas, tag), (runas, CommandSpec(mods, cmd))| {
+544 | |             *last_runas = runas.as_ref().or(*last_runas);
+...   |
+559 | |         },
+560 | |     )
+    | |_____^ function called here
+
+warning: calling unspecified function `contains_key` will yield an impossible precondition
+   --> src/sudoers/mod.rs:591:32
+    |
+591 |             Meta::Alias(id) if aliases.contains_key(id) => {
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `index` will yield an impossible precondition
+   --> src/sudoers/mod.rs:592:36
+    |
+592 |                 result = if aliases[id] {
+    |                                    ^^^^ function called here
+
+warning: calling unspecified function `as_str` will yield an impossible precondition
+   --> src/sudoers/mod.rs:684:18
+    |
+684 |     move |token| token.as_str() == text
+    |                  ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+   --> src/sudoers/mod.rs:690:11
+    |
+690 |         ..glob::MatchOptions::new()
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+   --> src/sudoers/mod.rs:710:19
+    |
+710 |     let mut set = HashMap::new();
+    |                   ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `insert` will yield an impossible precondition
+   --> src/sudoers/mod.rs:717:13
+    |
+717 |             set.insert(id.clone(), false);
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `insert` will yield an impossible precondition
+   --> src/sudoers/mod.rs:713:13
+    |
+713 |             set.insert(id.clone(), true);
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+    --> src/sudoers/mod.rs:1096:15
+     |
+1096 |         seen: HashSet::new(),
+     |               ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `new` will yield an impossible precondition
+    --> src/sudoers/mod.rs:1102:20
+     |
+1102 |     let mut dupe = HashSet::new();
+     |                    ^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `insert` will yield an impossible precondition
+    --> src/sudoers/mod.rs:1104:13
+     |
+1104 |         if !dupe.insert(name) {
+     |             ^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `insert` will yield an impossible precondition
+    --> src/sudoers/mod.rs:1074:16
+     |
+1074 |             if self.seen.insert(pos) {
+     |                ^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `contains` will yield an impossible precondition
+    --> src/sudoers/mod.rs:1088:24
+     |
+1088 |             } else if !self.order.contains(&pos) {
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: calling unspecified function `position` will yield an impossible precondition
+    --> src/sudoers/mod.rs:1080:44
+     |
+1080 |                     let Some(dependency) = self.table.iter().position(|Def(id, _)| id == name)
+     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+
+warning: `sudo-rs` (lib) generated 87 warnings
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 23.40s
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/default.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/intrinsics/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/adapters/peekable.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/iter/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/iter/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/iter/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/iter/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/iter/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/iter/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/bool.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/bool.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/collect.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/default.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/default.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/default.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/default.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/default.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/mem/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/mem/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/into_iter.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/mem/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/mem/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/panic.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/into_iter.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/deref.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/num.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/std/src/path.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/num.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/time.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/clone.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/intrinsics/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/intrinsics/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 28, characters 9-28: proof failed
+Goal Coma.vc_accept_Username: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/char_stream.rs", line 11, characters 19-30: proof failed
+Goal Coma.vc_new_with_pos: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 330, characters 9-34: proof failed
+Goal Coma.vc_accept_DefaultName: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 168, characters 9-31: proof failed
+Goal Coma.vc_accept_1st_AliasName: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 462, characters 9-26: proof failed
+Goal Coma.vc_accept_1st_ChDir: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 342, characters 10-24: proof failed
+Goal Coma.vc_accept_EnvVar: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 458, characters 10-24: proof failed
+Goal Coma.vc_accept_ChDir: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 404, characters 10-24: proof failed
+Goal Coma.vc_accept_IncludePath: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 55, characters 9-27: proof failed
+Goal Coma.vc_accept_DigitsU32: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 104, characters 9-34: proof failed
+Goal Coma.vc_accept_Hostname: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 69, characters 9-30: proof failed
+Goal Coma.vc_accept_Numeric: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 424, characters 10-24: proof failed
+Goal Coma.vc_accept_StringParameter: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 490, characters 5-31: proof failed
+Goal Coma.vc_accept_Unquoted_T: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 171, characters 5-31: proof failed
+Goal Coma.vc_accept_AliasName: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 389, characters 5-32: proof failed
+Goal Coma.vc_escaped_QuotedIncludePath: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 308, characters 5-31: proof failed
+Goal Coma.vc_accept_Pattern: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 16, characters 5-55: proof failed
+Goal Coma.vc_construct_Username: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 366, characters 5-32: proof failed
+Goal Coma.vc_escaped_QuotedStringParameter: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", line 406, characters 1-91: proof failed
+Goal Coma.vc_read_sudoers_R: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", line 687, characters 1-96: proof failed
+Goal Coma.vc_match_command: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry/verbose.rs", line 53, characters 1-74: proof failed
+Goal Coma.vc_write_users: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", lines 367-370: proof failed
+Goal Coma.vc_peeking_take_while_T: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry/verbose.rs", line 46, characters 1-81: proof failed
+Goal Coma.vc_write_entry_header: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", lines 703-705: proof failed
+Goal Coma.vc_get_aliases_Predicate: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/policy.rs", line 41, characters 5-62: proof failed
+Goal Coma.vc_to_auth: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 445, characters 5-52: proof failed
+Goal Coma.vc_construct_ChDir: ✘ (3/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 140, characters 5-31: proof failed
+Goal Coma.vc_accept_Meta_T: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 143, characters 5-35: proof failed
+Goal Coma.vc_accept_1st_Meta_T: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", line 1048, characters 1-92: proof failed
+Goal Coma.vc_sanitize_alias_table_T: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 48, characters 5-52: proof failed
+Goal Coma.vc_construct_DigitsU32: ✘ (2/3)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 81, characters 32-41: proof failed
+Goal Coma.vc_eq_Authenticate: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 13, characters 17-26: proof failed
+Goal Coma.vc_eq_Qualified_T: ✘ (10/13)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 265, characters 5-58: proof failed
+Goal Coma.vc_construct_Pattern: ✘ (5/7)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 105, characters 32-41: proof failed
+Goal Coma.vc_eq_ExecControl: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 663, characters 5-54: proof failed
+Goal Coma.vc_parse_Def_T: ✘ (36/37)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/basic_parser.rs", line 192, characters 1-89: proof failed
+Goal Coma.vc_expect_nonterminal_T: ✘ (9/10)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 93, characters 32-41: proof failed
+Goal Coma.vc_eq_EnvironmentControl: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/basic_parser.rs", line 162, characters 1-74: proof failed
+Goal Coma.vc_expect_syntax: ✘ (8/10)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 423, characters 5-54: proof failed
+Goal Coma.vc_parse_CommandSpec: ✘ (36/37)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/basic_parser.rs", line 31, characters 23-32: proof failed
+Goal Coma.vc_eq_Span: ✘ (1/3)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 520, characters 5-54: proof failed
+Goal Coma.vc_parse_Sudo: ✘ (130/134)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 598, characters 5-92: proof failed
+Goal Coma.vc_get_path: ✘ (40/41)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/basic_parser.rs", line 117, characters 5-54: proof failed
+Goal Coma.vc_parse_TrailingWhitespace: ✘ (13/14)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs", lines 29-33: proof failed
+Goal Coma.vc_new: ✘ (3/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/char_stream.rs", line 42, characters 5-43: proof failed
+Goal Coma.vc_peek: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", lines 538-540: proof failed
+Goal Coma.vc_distribute_tags: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", lines 374-377: proof failed
+Goal Coma.vc_group_cmd_specs_per_runas_impl_32_Iterator_60_Item_32__61__32__40_Option_60__38__39_a_32_RunAs_62__44__32__40_Tag_44__32__38__39_a_32_Spec_60_Command_62__41__41__62_: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 597, characters 1-58: proof failed
+Goal Coma.vc_parse_include: ✘ (44/45)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/basic_parser.rs", lines 276-280: proof failed
+Goal Coma.vc_parse_list_T: ✘ (48/51)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", line 1073, characters 9-40: proof failed
+Goal Coma.vc_visit_T: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 434, characters 17-26: proof failed
+Goal Coma.vc_eq_ChDir: ✘ (7/9)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 49, characters 5-82: proof failed
+Goal Coma.vc_fmt_Identifier: ✘ (2/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/tokens.rs", line 178, characters 10-19: proof failed
+Goal Coma.vc_eq_Args: ✘ (10/13)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 316, characters 5-54: proof failed
+Goal Coma.vc_parse_RunAs: ✘ (14/15)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/char_stream.rs", line 21, characters 5-76: proof failed
+Goal Coma.vc_next_if_impl_32_FnOnce_40_char_41__32__45__62__32_bool: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry/verbose.rs", line 69, characters 1-63: proof failed
+Goal Coma.vc_write_tag: ✘ (2/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 118, characters 26-35: proof failed
+Goal Coma.vc_eq_Tag: ✘ (2/8)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/basic_parser.rs", line 101, characters 5-54: proof failed
+Goal Coma.vc_parse_LeadingWhitespace: ✘ (10/11)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry/verbose.rs", line 59, characters 1-75: proof failed
+Goal Coma.vc_write_groups: ✘ (2/3)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", lines 235-238: proof failed
+Goal Coma.vc_parse_meta_T: ✘ (36/37)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", lines 689-693: proof failed
+Goal Coma.vc_get_directive: ✘ (69/70)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs", line 48, characters 1-25: proof failed
+Goal Coma.vc_root_runas: ✘ (7/9)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", lines 571-579: proof failed
+Goal Coma.vc_find_item_Predicate: ✘ (27/30)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", line 149, characters 5-74: proof failed
+Goal Coma.vc_specify_command: ✘ (51/52)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/ast.rs", line 26, characters 5-55: proof failed
+Goal Coma.vc_map_T: ✘ (31/33)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/basic_parser.rs", lines 309-311: proof failed
+Goal Coma.vc_parse_lines_T: ✘ (33/34)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", line 489, characters 5-66: proof failed
+Goal Coma.vc_iter_T: ✘ (12/14)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs", line 153, characters 1-86: proof failed
+Goal Coma.vc_write_groups: ✘ (57/58)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs", lines 182-187: proof failed
+Goal Coma.vc_write_tag: ✘ (86/89)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs", lines 233-239: proof failed
+Goal Coma.vc_write_spec_impl_32_Iterator_60_Item_32__61__32__38__39_a_32_Def_60_Command_62__62__32__43__32_Clone'0: ✘ (61/64)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/policy.rs", line 118, characters 5-67: proof failed
+Goal Coma.vc_authorization: ✘ (23/25)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs", lines 103-108: proof failed
+Goal Coma.vc_specify_host_user_runas_User: ✘ (83/85)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs", line 103, characters 1-85: proof failed
+Goal Coma.vc_write_users: ✘ (89/90)
+Error: 73 unproved files
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

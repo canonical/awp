@@ -40,7 +40,10 @@ An opaque type `Alias(Opaque, def)` is **revealed** to its hidden type
 1. `def` is local;
 2. it is the return type of a function (`OpaqueTyOrigin::FnReturn`) that is not
    `#[trusted]` (`is_trusted_item`);
-3. the revealed type holds no closure or coroutine of a trusted or foreign item.
+3. the revealed type holds no closure or coroutine of a trusted or foreign item, nor one defined
+   in a module the using item is not in (the closure's module or a descendant). Otherwise a
+   closure inlined in a sibling module names a private field that module cannot name, and the
+   printer writes `ERROR_UNBOUND_<field>`, which Why3 cannot parse.
 
 Anything else stays rigid, so the original error remains (fail-closed). The fold
 (`translation/reveal.rs`, new) is applied:
@@ -52,8 +55,8 @@ Anything else stays rigid, so the original error remains (fail-closed). The fold
   names a trait item is resolved again at the revealed substitution;
 - to the substitutions given to `TraitResolved::resolve_item` in the backend (not in the
   validation passes, which keep the unrevealed types), and to `check_additional_predicates`;
-- with a `debug_assert!` in the base `raw_dependency` that no key keeps an opaque type the fold
-  would reveal.
+- with a check in the base `raw_dependency` (an internal error) that no key keeps an opaque type
+  the fold would reveal.
 
 The typing modes are unchanged. Two type-based helpers that decide on a type's kind and resolve
 on the same type (`resolve_user_inv`, `resolve_user_resolve`) stay on the unrevealed resolution,
@@ -83,3 +86,9 @@ would reach `program::to_why`'s `expect_local()`.
 `impl Trait` (`#[ensures(..)] fn mk() -> impl Tr` is E0562: the macro types `result` with the
 return type in a closure parameter, `creusot-std-proc/src/creusot/specs.rs:146-155`). A fix would
 type `result` by unification, as for closures (`FnSpecResultKind::Unified`).
+
+**A pre-existing gap met on the way (not caused by this change):** the termination check
+(`validate/terminates.rs`) runs on the unrevealed bodies, so `#[check(terminates)] fn c() { mk().go() }`
+with `mk() -> impl Go { S }` and `S::go` calling `c` is accepted, with or without this change:
+the graph has no edge from `c` to `S::go`. The logic form of the same cycle is refused by the
+translation's cycle check once the names are revealed.

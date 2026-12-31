@@ -1,0 +1,22 @@
+creusot d58c6ef13673db600733aa44a0baf1eb4af5b9e9+awp.9
+carried patches: P1 second rebase (diagnostic items), P2 with as_os_str, P3 dyn Fn and FnOnce opaque, P4 trusted inherited contracts, P5 str valtree constants, P6 char switches, P7 reveal of local opaque types, P8 iterator bound elaboration, P14 trusted constants opaque
+creusot HEAD d58c6ef13673db600733aa44a0baf1eb4af5b9e9
+creusot changed files (the patches):  M creusot-std/src/std.rs  M creusot-std/src/std/iter.rs  M creusot/src/analysis.rs  M creusot/src/backend.rs  M creusot/src/backend/module_context.rs  M creusot/src/backend/module_context/elaborator.rs  M creusot/src/backend/program.rs  M creusot/src/backend/projections.rs  M creusot/src/backend/resolve.rs  M creusot/src/backend/term.rs  M creusot/src/backend/ty.rs  M creusot/src/contracts_items/intrinsics.rs  M creusot/src/ctx.rs  M creusot/src/translation.rs  M creusot/src/translation/constant.rs  M creusot/src/translation/function.rs  M creusot/src/translation/function/terminator.rs  M creusot/src/translation/specification.rs  M creusot/src/translation/traits.rs  M creusot/src/validate/traits.rs ?? creusot-std/src/std/ffi.rs ?? creusot/src/translation/bound_elaboration.rs ?? creusot/src/translation/reveal.rs 
+d17b403ea7e4cb2d1d91d4fb734295ea67a44642d15f70513eff7acb40556b7f  patches/0001-derived-comparison-bounds.patch
+1125e85f030a6b0007e8820fb5cedcb5a7db0e9498ef5a166886132421ca64b9  patches/0002-creusot-std-osstring-deep-model.patch
+e5b02af1d0357308a5a14b374960940d1884bd3061b911e1c37f64f975e90a27  patches/0003-dyn-fn-opaque.patch
+39b6bbb564bb47f5e859714526dd917c5c2f4e45ef7543fb3242dfdba6f62578  patches/0004-trusted-inherited-contract.patch
+71f23017073fdec83736aa1e249171aab666a741604d8cb574a0f171c0f16a17  patches/0005-str-valtree-constant.patch
+0a19d1faae0e25ed4a625b7dad97eef87ca473500ca5df5b8f7f84d3ce54ab23  patches/0006-char-switch.patch
+2a9294477586449d4341df31c380eaab9dd80538a55972efc8d24d4437188d6f  patches/0007-reveal-local-opaque-types.patch
+e4118afadbcc1ac2566e867818be72650e80e1b18843b870808608a3375b0a94  patches/0008-iterator-bound-elaboration.patch
+f686f0d051cb9785c1062afff6f1a5b867b04315d62844abff9fbf5293b0ebae  patches/0014-trusted-const-opaque.patch
+toolchain in creusot/: nightly-2026-12-06-x86_64-unknown-linux-gnu (overridden by '/home/r261231-spike-rust-cc-pr1/spike/work/creusot/rust-toolchain')
+rustc in creusot/: rustc 1.102.0-nightly (522d96a57 2026-12-05)
+cargo-creusot: /home/r261231-spike-rust-cc-pr1/.cargo/bin/cargo-creusot
+creusot-rustc: ls: cannot access '/home/r261231-spike-rust-cc-pr1/.cargo/bin/creusot-rustc': No such file or directory
+why3: Why3 platform, version 1.8.2+git
+why3find: why3find v1.3.0+dev
+provers (why3.conf):
+sudo-rs e4cfa9cf7b71e287dd5046633c0f5276072d147d HEAD e4cfa9cf7b71e287dd5046633c0f5276072d147d
+host: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 cpus

@@ -1,0 +1,1 @@
+src/sudoers/entry.rs 65 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

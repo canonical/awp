@@ -49,3 +49,6 @@ are in `../rust-cc-spike.md`.
 | `scripts/u1.sh`, `scripts/side-p1p6.sh`, `scripts/uicmp.py` | U1: upstream's `ui` suite with P1-P6 (a side build) and with stage 1, compared test by test |
 | `scripts/run3-e1-stage1.txt`, `scripts/run3-e1-k9.txt` | the stage-1 E1 rows (spec §10.1); the diagnostic run's 9 later rounds, for the labelled diagnostic variant only |
 | `scripts/batch21.sh` … `batch23.sh` | the stage-1 builds and runs (`evidence/…/run15-stage1/`, `run16-stage1-u1/`) |
+| `scripts/probe.sh`, `scripts/run3-e1-stage1-spec.txt` | the C1 probe (review 1, M1): one S1 run (3) per spec stage-1 row, with that row removed; the spec's frozen eight rows |
+| `checks/s-iter-m3-*.rs`, `s-iter-m3b.rs`, `s-iter-reify.rs`, `s-iter-twomod*.rs`, `scripts/u1-p14.sh` | review 1's tests (M3, m3, m7, m9) |
+| `scripts/batch24.sh`, `batch25.sh` | review 1's runs (`evidence/…/run17-review1/`, `run18-review1-fixes/`) |

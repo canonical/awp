@@ -1,0 +1,1 @@
+src/sudoers/entry/verbose.rs 13 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
