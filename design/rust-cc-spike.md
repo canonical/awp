@@ -108,8 +108,12 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    proved from the body as ghost code; the seven under an E1m get
    `#[ensures(true)]`, which assumes nothing beyond the E1m row. A stronger
    contract goes only where an in-scope proof needs it, per impl, listed
-   and approved by the person first; none is added. Tests:
-   `checks/s-deref.rs`.
+   and approved by the person first; none is added. Tests
+   (`checks/s-deref.rs`, `run12-fnptr-deref/s-deref/`): the in-scope
+   `deref` proves; a caller gets `*result == h.0` (`name_of` proves, the
+   false `name_claim` fails); a caller of an E1m `deref` proves with an
+   unconstrained result (`through_hatch`), and a claim about that result
+   fails (`through_hatch_claim`).
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 
@@ -573,7 +577,7 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 
 | Criterion | Verdict | Why |
 |---|---|---|
-| X1a | **open** | at least three in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; with P1–P5 and `SudoString`'s model, translation stops at a call through a function pointer in `<defaults::SettingsModifier as Parse>::parse` (`ast.rs:842`). A lower bound: translation aborts at its first error |
+| X1a | **open** | at least four in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; four in-scope keys need an E1 `trusted` now, the fourth `<defaults::SettingsModifier as Parse>::parse` (decision 8); translation then stops at a `ReifyFnPointer` cast in `<T as Token>`'s `parse` (`basic_parser.rs:252`). A lower bound: translation aborts at its first error |
 | X1b | **open** | E9 removes the eight purity errors, P3 the two `dyn` types, P4 the 46 E1m inherited-contract crashes; not judged until run (3) translates |
 | X2 | not judged | needs run (3) to translate |
 | X3 | not judged | S2, S4 hold, S3 partial; S5 and the canaries not run |
@@ -600,11 +604,13 @@ from the translation once run (3) writes its modules.
 
 ## Next
 
-1. **`unsupported function call type`** at `src/sudoers/ast.rs:842`
-   (the pristine line; `:844` in the annotated tree, after the two E1
-   lines above it), a call through the function pointer `checker` in
-   `<defaults::SettingsModifier as Parse>::parse` (`:751`), in scope: the
-   next blocker of run (3) with P1–P5 (`run10-p5-sudostring/s1-run3/`). An
-   E1 `trusted` on that key is the design's remedy, at a cost to X1a.
-2. **E9's cost** above, for the person.
-3. **Steps 4 and 5 of the review** wait for the coordinator.
+1. **`Unsupported pointer cast … ReifyFnPointer`** at
+   `src/sudoers/basic_parser.rs:252` (pristine), in
+   `<T as Token>`'s `Parse::parse` (`:223`): `T::accept_1st` and
+   `T::accept` are turned into `fn` pointers for the nested
+   `accept_escaped`. It is run (3)'s next blocker with P1–P5, the four E1s,
+   E9 with the per-impl contracts and the `SudoString` model
+   (`run12-fnptr-deref/s1-run3/`). Decision 8 covered the `SettingsModifier`
+   parser only, so this goes to the person (an E1 on `:223`'s key, or the
+   upstream `fn`-pointer work).
+2. **Steps 4 and 5 of the review** wait for the coordinator.
