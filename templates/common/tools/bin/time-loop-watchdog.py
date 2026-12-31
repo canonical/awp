@@ -54,8 +54,8 @@ DEFAULT_LOCAL_MODEL = "qwen3.8:27b-mlx"
 def configured_model(cwd="."):
     """-> (model, source) of the model OpenCode's `build` agent runs with, or
     (None, None). It is `agents.build.model` (or `agent.build.model`) when a
-    config sets it, else the top-level `model`. The files are read in OpenCode's order, the later
-    winning: the global `$XDG_CONFIG_HOME/opencode/opencode.json` (default
+    config sets it, else the top-level `model`. The files are read in
+    OpenCode's order, the later winning: the global `$XDG_CONFIG_HOME/opencode/opencode.json` (default
     `~/.config`), then `$OPENCODE_CONFIG`, then the project's `opencode.json`
     and `.opencode/opencode.json`. A file that is missing, unreadable, not
     plain JSON, or that names no model, is skipped. Not read: `opencode.jsonc`
