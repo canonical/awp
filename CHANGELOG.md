@@ -12,6 +12,16 @@ under that version.
 
 ### Fixed
 
+- The time-loop skills with no remote: an `rmf` or `fips` campaign whose
+  repository has no `origin` commits every cycle and skips the push, recorded
+  once as `push=none (no remote)` in `time-loop.state`, instead of failing the
+  push every cycle. The checkpoint is the local commit, as under `cc`.
+- `time-loop.state` pins a `terminus=<epoch>` line, appended once when the
+  true terminus is reached (after Gate T), never at a pause, so a reader tells
+  a finished campaign from a paused one without parsing prose.
+- The fips compliance dossier says "paused at the deadline" only once the
+  last `deadline=` has passed; before it, "interim, in progress", with the
+  deadline.
 - `bin/check-delivery` finds the commit of a cycle whose subject ends with
   the cycle number, as `cc-cycle.md` mandates (`cc: cycle <n>`). The pattern
   `cycle <n>[^0-9]` needed a character after the number, so every such

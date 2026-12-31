@@ -921,6 +921,23 @@ class StateFile(unittest.TestCase):
         self.assertEqual(s["wakes"], [])
         self.assertEqual(s["cycles"], [2])
 
+    def test_terminus(self):
+        """R-004: `terminus=<epoch>` is pinned and parsed; a pause writes none, and
+        the word in prose or on a cycle line is not the line."""
+        s = self.parse("start=1793967699\ndeadline=1793971299\nwake=1793967700\ncycle 1: x\n"
+                       "terminus=1793970000\n")
+        self.assertEqual(s["terminus"], 1793970000)
+        for text in ("start=1793967699\ndeadline=1793971299\ncycle 1: paused at the deadline\n",
+                     "cycle 2: terminus=1793970000 not reached\nthe terminus is near\n",
+                     "terminus=soon\n"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.parse(text)["terminus"])
+
+    def test_push_none(self):
+        """R-014: with no remote the loop records `push=none (no remote)` once."""
+        self.assertTrue(self.parse("start=1\npush=none (no remote)\n")["push_none"])
+        self.assertFalse(self.parse("start=1\ncycle 1: push failed\n")["push_none"])
+
     def test_gate_t(self):
         self.assertTrue(self.parse("Gate T: six items PASS\n")["gate_t_pass"])
         self.assertFalse(self.parse("Gate T not run; deadline already passed\n")["gate_t_pass"])
