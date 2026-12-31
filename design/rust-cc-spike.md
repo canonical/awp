@@ -961,7 +961,9 @@ unproved files. C4: functions 3, 4, 6, 7 and 11 reach VC generation untrusted an
 ### Review 2 of stage 1 (`design/creusot-opaque-iterator-impl-review-2.md` in the bench repo): the fixes
 
 Evidence: `run19-review2/` (batch26, job 58: everything again; batch27, job 59: the stage-1 tests
-with the logic tests' expectation corrected), and `run18-review1-fixes/coma-n1/` (job 57: batch25's
+with the logic tests' expectation corrected) (`run19-review2/s-iter/` is batch27's: every expectation met; batch26's,
+with the two logic tests reported as UNEXPECTED before the expectation was corrected, is
+`s-iter-batch26/`), and `run18-review1-fixes/coma-n1/` (job 57: batch25's
 `.coma` files). **The patch set of run19:** P7
 `cb9eb3125f43a8de89945bd7ff4e12d1c48a3854f7da79a270ee61cdf51fdaed` (no logic definer, below), P8
 `e4118afadbcc1ac2566e867818be72650e80e1b18843b870808608a3375b0a94` and P14

@@ -10,7 +10,7 @@
    Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
     Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
     Checking s-iter_m3_logic_contract v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/m3-logic-contract)
-    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 21.18s
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 21.24s
 Fatal error: exception File "verif/s_iter_m3_logic_contract_rlib/boom.coma", line 15, characters 22-35:
 This term has type unit, but is expected to have type Coma.opaque
 Error: 'why3find prove' failed

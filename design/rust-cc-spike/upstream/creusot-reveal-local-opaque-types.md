@@ -38,8 +38,10 @@ opaque type shows only its declared bounds. The hidden `Map<slice::Iter<u32>, _>
 An opaque type `Alias(Opaque, def)` is **revealed** to its hidden type
 `type_of(def).instantiate(args)`, normalised in the using item's environment, if and only if:
 1. `def` is local;
-2. it is the return type of a function (`OpaqueTyOrigin::FnReturn`) that is not
-   `#[trusted]` (`is_trusted_item`);
+2. it is the return type of a function (`OpaqueTyOrigin::FnReturn`) that is neither
+   `#[trusted]` (`is_trusted_item`) nor a logic or specification item (a logic definer's revealed
+   type can close a cycle through the item being translated, which the elaborator then meets as a
+   missing body, an internal error);
 3. the revealed type holds no closure or coroutine of a trusted or foreign item, nor one defined
    in a module the using item is not in (the closure's module or a descendant). Otherwise a
    closure inlined in a sibling module names a private field that module cannot name, and the
@@ -92,3 +94,7 @@ type `result` by unification, as for closures (`FnSpecResultKind::Unified`).
 with `mk() -> impl Go { S }` and `S::go` calling `c` is accepted, with or without this change:
 the graph has no edge from `c` to `S::go`. The logic form of the same cycle is refused by the
 translation's cycle check once the names are revealed.
+
+**Another pre-existing bug met on the way:** a `#[logic]` function returning `impl Trait`
+(`#[logic] fn mk() -> impl Tr { S }`) is translated as `constant mk: opaque = ()`, which Why3
+rejects as ill-typed (the body has the hidden type, the declaration the opaque one).

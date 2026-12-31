@@ -1,7 +1,7 @@
    Compiling proc-macro2 v1.0.113
-   Compiling unicode-ident v1.0.27
    Compiling libc v0.2.192
    Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
    Compiling getrandom v0.4.4
    Compiling cfg-if v1.0.5
    Compiling syn v2.0.119
@@ -10,7 +10,7 @@
    Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
     Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
     Checking s-iter_neg v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/neg)
-    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 30.80s
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 26.03s
 Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/mod.rs]
 Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
 Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
@@ -18,10 +18,10 @@ Warning: inexistent file in source location: No resolved file among [/rustc/522d
 Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs]
 File "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/neg/src/lib.rs", line 94, characters 20-33: proof failed
 Goal Coma.vc_mk_bad: ✘
-File "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/neg/src/lib.rs", line 32, characters 1-20: proof failed
-Goal Coma.vc_n11: ✘ (1/2)
 File "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/neg/src/lib.rs", line 70, characters 1-13: proof failed
 Goal Coma.vc_n14: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/neg/src/lib.rs", line 32, characters 1-20: proof failed
+Goal Coma.vc_n11: ✘ (1/2)
 File "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/neg/src/lib.rs", line 14, characters 1-33: proof failed
 Goal Coma.vc_n2: ✘ (10/11)
 Error: 4 unproved files
