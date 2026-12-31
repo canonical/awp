@@ -1995,6 +1995,7 @@ probe changes no ledger and no rule reads it, as under C.
 | `#[trusted]` on an out-of-scope `fn` of the package | assumed: its contract, and the invariants of what it returns or mutates (rule 6) | `stub` | yes |
 | E1m: `#[trusted]` on an out-of-scope `mod` (revision 8, Q15) | assumed: every function under it returns, without panic, some value of its type (`^x` unspecified); the trait contracts of the impls its row lists; the invariants it lists; the terminations it lists (§4.3 *A module hatch*); each list recomputed by the gate | `stub`, `statement` `module-hatch <path>` | **no** (a person, never the simulated AO) |
 | a value of type `dyn Fn(…)` or `dyn FnOnce(…)` (P3, revision 11) | assumed: no invariant, an opaque resolution and, for `Fn`, upstream's seven trusted laws (A6, satisfiable); a call through it proves only under a contract stating its `precondition`/`postcondition` | none | — |
+| `SudoString`'s comparisons under the E1m on `common`, with its written model (revision 11, the person's approval of 2026-12-31) | assumed: the inherited `result == (self.deep_model() == rhs.deep_model())` of `PartialEq<str>`, `PartialEq<&str>` and the derived `PartialEq` (A6) | E1m row (person) | no |
 | a derived comparison under an E1/E1m whose inherited contract does not normalise (P4, revision 11) | nothing new: an `ensures`-only inherited contract is dropped for that trusted item only (A6); the item's trust is its E1/E1m row's | none | — |
 | the generated `DeepModel` of a type with a derived comparison, in a spec file | a definition: nothing assumed; the agreement with the derived comparison is the derived `__refines`, an `open-goal` row in scope (§4.3 *A `DeepModel` for fields*) | none | yes (generated) |
 | `#[trusted]` on an in-scope `fn` whose goals the loop cannot prove: `statement` `cannot-prove …`, with its non-zero `prove-probe` record, under the model contract, within the bound of rule 5 | assumed; its row is `TOOL-LIMIT`, never `PROVEN`, its callers "proved under" it | `stub` (`HARD`) | yes |
@@ -2326,6 +2327,21 @@ soundness is not one):
   item only, an `ensures`-only inherited contract that does not normalise
   (one with a `requires` keeps the delayed bug, so callers never skip a
   precondition); that item's trust is the E1/E1m row's, already listed.
+  **P5** assumes nothing. **`SudoString`'s E1m row** (the person's
+  approval of 2026-12-31): its written model is `inner`'s model without the
+  last character (`self.inner@.subsequence(0, self.inner@.len() - 1)`,
+  `#[logic(open)]`), and under the E1m on `common` the contracts its
+  comparisons inherit are assumed: for `PartialEq<str>` and
+  `PartialEq<&str>` (`src/common/string.rs:112-124`), `result ==
+  (self.deep_model() == rhs.deep_model())`; and for the derived
+  `PartialEq` (`:15`) the same with `SudoString` on both sides. They hold
+  under the type's invariant "every `inner` ends with exactly one NUL",
+  which the two constructors keep on the private field: `new` pushes it
+  after refusing a string that holds one (`:21-28`), and `default`
+  (`:45-50`); `Deref` strips exactly it (`:90-96`). The two written
+  comparisons are true under the model by their bodies (`:93-96`,
+  `:113-123`); the derived one, which compares `inner` field-wise, holds
+  only under that invariant.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2530,6 +2546,26 @@ identity.
   fails with `ensures(result)` or `ensures(false)`, and a hatched type
   with no model compared from scope is E0277.
   An upstream issue is drafted (`design/rust-cc-spike/upstream/`).
+- **P5, a `&str` constant as a valtree** (revision 11, the person's
+  decision of 2026-12-31; `sdks/creusot/patches/0005-…`, as the spike's
+  `0005-str-valtree-constant.patch`, sha256
+  `e70ec87b06024532b0ecaf1a14afe7290a942a4fc184dd106d0fc8070be7542a`, one
+  arm in `translation/constant.rs` `valtree_to_term`, `:237-270` at
+  `d58c6ef13`). A string pattern (`"ALL"` in `src/sudoers/ast.rs:649`)
+  reaches Creusot as a branch valtree of type `&str`, which had no case
+  ("Unsupported constant expression", `backend/term.rs:639`). P5 gives it
+  the same `Literal::String` term as a string literal expression
+  (`value_to_term`, `constant.rs:59-65`), from
+  `ty::Value::try_to_raw_bytes` and `str::from_utf8`; anything else (a
+  byte string, bytes that are not UTF-8) still gets no term. It assumes
+  nothing: the term is the constant's value. **Tested** (`cc-str-pattern/`,
+  the spike's `checks/s-str*.rs`, `scripts/s-str.sh`): `matches!(s, "ALL")`
+  translates and its `.coma` uses the same string constant as `s ==
+  "ALL"`; `ensures(result)` on it fails; a multi-arm `match` with an
+  or-pattern (the shape of `ast.rs:703-706`, and of `MetaOrTag::parse`'s
+  twenty arms, `:354-402`) translates and a false claim on it fails; a
+  byte-string pattern still errors.
+  An upstream issue is drafted (`design/rust-cc-spike/upstream/`).
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2647,7 +2683,9 @@ laws at `creusot-std/src/std/ops.rs:138-197` and upstream's
 against `resolve.rs:71` (`dyn` is not trivially resolved), `:185-187`,
 `:246-252` and `elaborator.rs:1472-1494`; **P4** against
 `specification.rs:497-523` (`inherited_spec`), `validate/traits.rs:171`
-and `backend.rs:174-190` (`is_trusted_item`).
+and `backend.rs:174-190` (`is_trusted_item`); **P5** against
+`constant.rs:59-65` (the string literal of an expression) and
+`backend/term.rs:639` (the error a `None` gives).
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
@@ -2783,7 +2821,7 @@ No new option. `--prover-set no-alt-ergo` applies to the overlay's
 | `sdks/creusot/rust-erase/` (`Cargo.toml`, `Cargo.lock`, `src/`, `tests/` with the canaries) | SDK | `awp-rust-erase compare`, `forms` (the latter also prints the patched and pristine heads of §4.3 *The key-to-module mapping*, and, with `--expanded` on the expanded source, per E1m the impls, signatures and callee names its lists are recomputed from, compared with the rustdoc JSON's, §4.3 *A module hatch*; `trusted-set` is withdrawn, §5.1) and `deep-model <type>` (the generated `DeepModel` of §4.3 *A `DeepModel` for fields*): the parser-based gate of §4.3 (syn 2.0.119, proc-macro2 1.0.107), built and installed by the SDK step, shared by the gate and C-V10/C-V11 |
 | `tests/fixtures/cc-rust/` | tests | a toy crate, its outline, a Lean and a Rocq model, an overlay with patches, the canaries of §10.1 |
 | `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0003-dyn-fn-opaque.patch`, `0004-trusted-inherited-contract.patch` (revision 11), `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
-| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0004`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/` and `cc-trusted-inherit/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
+| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0005`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/` and `cc-trusted-inherit/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
 | `.github/workflows/tests.yml` job `rust-erase` | CI | `cargo test --locked` in `sdks/creusot/rust-erase/` on the stable `RUST_TOOLCHAIN` the Rust route pins (`tests/rust/provision.sh:25`); the level-1 jobs have no Rust today (`tests.yml:33-50`) |
 
 ### 7.3 Changed

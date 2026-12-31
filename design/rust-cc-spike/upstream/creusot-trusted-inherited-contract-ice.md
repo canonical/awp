@@ -53,5 +53,5 @@ empty contract gives callers nothing. An inherited contract with a `requires`, a
 untrusted item, keep the delayed bug (dropping a `requires` would let callers skip it). Not
 covered: `#[trusted]` on an `impl` block, which `is_trusted_item` does not see
 (`backend.rs:174-192`). This is the patch we
-carry as awp's P4 (`0004-trusted-inherited-contract.patch`), with a positive test (the
+carry as awp's P4 (`0004-trusted-inherited-contract.patch`, made at `d58c6ef13`; it needs a rebase for master, where the code around it uses `Unnormalized::new`), with a positive test (the
 reproducer, generic and not) and a negative test (an untrusted `S` still errors).

@@ -1,0 +1,71 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-str_bytes v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-str/bytes)
+error: internal compiler error: Unsupported projection ConstantIndex { offset: 0, min_length: 3, from_end: false }
+ --> src/lib.rs:6:5
+  |
+6 |     matches!(b, b"ALL")
+  |     ^^^^^^^^^^^^^^^^^^^
+
+
+thread 'rustc' (1777575) panicked at creusot/src/backend/projections.rs:249:36:
+Box<dyn Any>
+stack backtrace:
+   0: std::panicking::begin_panic::<rustc_span::macros::ExplicitBug>
+   1: <rustc_errors::diagnostic::Diag>::emit
+   2: <rustc_errors::diagnostic::Diag>::emit_bug
+   3: <rustc_errors::DiagCtxtHandle>::span_bug::<rustc_span::span_encoding::Span, alloc::string::String>
+   4: creusot::backend::projections::projections_to_expr::<creusot::backend::module_context::Dependencies>
+   5: <creusot::backend::program::LoweringState<creusot::backend::module_context::Dependencies>>::rplace_to_expr
+   6: <creusot::translation::fmir::Operand>::into_why::<creusot::backend::module_context::Dependencies>
+   7: <creusot::translation::fmir::Block>::into_why::<creusot::backend::module_context::Dependencies>
+   8: creusot::backend::program::component_to_defn::<creusot::backend::module_context::Dependencies>
+   9: <alloc::vec::Vec<why3::coma::Defn> as alloc::vec::spec_from_iter::SpecFromIter<why3::coma::Defn, core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<creusot::backend::wto::Component<rustc_middle::mir::BasicBlock>>, creusot::backend::program::why_body<creusot::backend::module_context::Dependencies>::{closure#3}>>>::from_iter
+  10: creusot::backend::program::why_body::<creusot::backend::module_context::Dependencies>
+  11: <creusot::backend::Why3Generator>::translate
+  12: creusot::translation::after_analysis
+  13: <creusot::callbacks::ToWhy as rustc_driver_impl::Callbacks>::after_expansion
+  14: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}
+  15: <rustc_thread_pool::job::StackJob<rustc_thread_pool::latch::LatchRef<rustc_thread_pool::latch::LockLatch>, <rustc_thread_pool::registry::Registry>::in_worker_cold<<rustc_thread_pool::thread_pool::ThreadPool>::install<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()> as rustc_thread_pool::job::Job>::execute
+  16: <rustc_thread_pool::registry::WorkerThread>::wait_or_steal_until_cold
+  17: <rustc_thread_pool::registry::ThreadBuilder>::run
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+note: using internal features is not supported and expected to cause internal compiler errors when used incorrectly
+
+note: please attach the file at `/home/r261231-spike-rust-cc-pr1/spike/work/s-str/bytes/rustc-ice-2026-12-31T10_18_02-1777573.txt` to your bug report
+
+note: rustc 1.102.0-nightly (522d96a57 2026-12-05) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=line-tables-only
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+error: could not compile `s-str_bytes` (lib)
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/.local/share/creusot/toolchains/nightly-2026-12-06/bin/creusot-rustc --crate-name s_str_bytes --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata -C embed-bitcode=no -C debuginfo=line-tables-only --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=5b6d927ac63da533 -C extra-filename=-bbf4fc9b8a5c4a71 --out-dir /home/r261231-spike-rust-cc-pr1/spike/work/s-str/bytes/target/creusot/debug/build/s-str_bytes/bbf4fc9b8a5c4a71/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/s-str/bytes/target/creusot/debug/build/creusot-std-proc/73643d91803d0dbe/out --extern creusot_std=/home/r261231-spike-rust-cc-pr1/spike/work/s-str/bytes/target/creusot/debug/build/creusot-std/1a17aa73ce1d4e7a/out/libcreusot_std-1a17aa73ce1d4e7a.rmeta --force-warn=unused_crate_dependencies` (exit status: 101)
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

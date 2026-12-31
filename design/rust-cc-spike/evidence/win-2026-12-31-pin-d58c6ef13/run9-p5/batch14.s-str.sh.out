@@ -1,0 +1,10 @@
+str rc=1 ice=no
+bytes rc=1 ice=yes
+sudostring rc=1 ice=no
+sudostring-nul rc=1 ice=no
+str failed-goals-as-expected
+bytes UNEXPECTED
+sudostring UNEXPECTED: 
+sudostring-nul UNEXPECTED: 
+is_all-string-constant-occurrences=1
+eq_all-string-constant-occurrences=1

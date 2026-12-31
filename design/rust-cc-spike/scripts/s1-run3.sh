@@ -50,6 +50,27 @@ spec src/sudoers/basic_parser.rs Span
 spec src/sudoers/ast.rs Authenticate EnvironmentControl ExecControl Tag Qualified
 spec src/sudoers/tokens.rs ChDir Args
 spec src/common/path.rs SudoPath
+# SudoString's written model, option (b) of 2026-12-31: `inner` without its trailing NUL
+# (`src/common/string.rs:21-27`, `:90-96`); the E1m row of its two written comparisons
+# (`:112-124`) is the person's (rust-cc.md, A6)
+mkdir -p "$D/src/common/string"
+cat > "$D/src/common/string/__awp_spec.rs" <<'SPEC'
+#![cfg(creusot)]
+#![allow(unused_imports)]
+use super::*;
+use ::creusot_std::macros::pearlite;
+
+impl ::creusot_std::model::DeepModel for SudoString {
+    type DeepModelTy = ::creusot_std::logic::Seq<char>;
+
+    #[::creusot_std::macros::logic(open)]
+    fn deep_model(self) -> Self::DeepModelTy {
+        pearlite! { self.inner@.subsequence(0, self.inner@.len() - 1) }
+    }
+}
+SPEC
+printf '\nmod __awp_spec;\n' >> "$D/src/common/string.rs"
+echo "spec src/common/string.rs 1 (written, option b)" >> "$OUT/s1-run3/specs.txt"
 echo "spec-files=$(wc -l < "$OUT/s1-run3/specs.txt") models=$(awk '{n+=$3} END {print n}' "$OUT/s1-run3/specs.txt")" >> "$OUT/s1-run3/summary.txt"
 
 # E9 (the person's decision of 2026-12-31, review round 1 finding 18): `#[check(ghost)]` on each

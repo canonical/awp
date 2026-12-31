@@ -13,8 +13,8 @@ mkdir -p "$OUT"
 . "$HOME/.cargo/env"
 try() { "$@" 2>&1 || echo "($* : rc=$?)"; }
 {
-  echo "creusot $CREUSOT_PIN+awp.4"   # <n> = the number of carried patch files (rust-cc.md §5.1)
-  echo "carried patches: P1 second rebase (diagnostic items), P2 with as_os_str, P3 dyn Fn and FnOnce opaque, P4 trusted inherited contracts"
+  echo "creusot $CREUSOT_PIN+awp.5"   # <n> = the number of carried patch files (rust-cc.md §5.1)
+  echo "carried patches: P1 second rebase (diagnostic items), P2 with as_os_str, P3 dyn Fn and FnOnce opaque, P4 trusted inherited contracts, P5 str valtree constants"
   echo "creusot HEAD $(git -C "$WORK/creusot" rev-parse HEAD 2>&1)"
   echo "creusot changed files (the patches): $(git -C "$WORK/creusot" status --short 2>&1 | tr '\n' ' ')"
   sha256sum "$HERE"/patches/*.patch | sed "s|$HERE/||"
