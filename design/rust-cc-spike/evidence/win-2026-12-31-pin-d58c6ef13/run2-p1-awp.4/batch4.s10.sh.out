@@ -1,0 +1,6 @@
+rustdoc rc=0 toolchain=nightly-2026-12-06
+format_version=61
+keys=732
+keys-src-sudoers=148
+derived-methods=159
+duplicate-keys=0

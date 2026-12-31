@@ -1,0 +1,173 @@
+warning: `package.homepage` is redundant with `package.repository`
+ --> Cargo.toml:8:12
+  |
+7 | repository = "https://github.com/trifectatechfoundation/sudo-rs"
+  |              ---------------------------------------------------
+8 | homepage = "https://github.com/trifectatechfoundation/sudo-rs"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: `sudo-rs` (manifest) generated 1 warning
+   Compiling proc-macro2 v1.0.113
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.189
+   Compiling quote v1.0.47
+   Compiling getrandom v0.4.3
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.26.1
+    Checking glob v0.3.4
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3)
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/common/path/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: expected names are: `docsrs`, `feature`, and `test` and 35 more
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+  = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/ast/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/basic_parser/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/sudoers/tokens/__awp_spec.rs:1:8
+  |
+1 | #![cfg(creusot)]
+  |        ^^^^^^^
+  |
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied
+  --> src/sudoers/ast.rs:13:17
+   |
+13 | #[derive(Clone, PartialEq)]
+   |                 ^^^^^^^^^ the trait `creusot_std::model::DeepModel` is not implemented for `T`
+   |
+note: required for `sudoers::ast::Qualified<T>` to implement `creusot_std::model::DeepModel`
+  --> src/sudoers/ast/__awp_spec.rs:55:42
+   |
+55 | impl<T: ::creusot_std::model::DeepModel> ::creusot_std::model::DeepModel for Qualified<T> {
+   |         -------------------------------  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^     ^^^^^^^^^^^^
+   |         |
+   |         unsatisfied trait bound introduced here
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/path.rs:81:5
+   |
+81 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/resolve.rs:54:5
+   |
+54 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/resolve.rs:95:5
+   |
+95 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/string.rs:93:5
+   |
+93 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/pam/securemem.rs:57:5
+   |
+57 |     fn deref(&self) -> &[u8] {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/sudoers/tokens.rs:79:5
+   |
+79 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+   --> src/system/mod.rs:200:5
+    |
+200 |     fn deref(&self) -> &str {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref_mut` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/pam/securemem.rs:67:5
+   |
+67 |     fn deref_mut(&mut self) -> &mut [u8] {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Mutually recursive functions: when calling `sudoers::analyze::include`...
+   --> src/sudoers/mod.rs:809:5
+    |
+809 |     fn include(cfg: &mut Sudoers, ctx: IncludeContext) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: `sudoers::analyze::include` calls `sudoers::analyze::process`...
+   --> src/sudoers/mod.rs:841:34
+    |
+841 |                 Ok(subsudoer) => process(cfg, ctx.path, subsudoer, ctx.diagnostics, next_state),
+    |                                  ^^^^^^^
+note: finally `sudoers::analyze::process` calls `sudoers::analyze::include`.
+   --> src/sudoers/mod.rs:904:50
+    |
+904 |                     Sudo::Include(path, span) => include(
+    |                                                  ^^^^^^^
+
+For more information about this error, try `rustc --explain E0277`.
+warning: `sudo-rs` (lib) generated 4 warnings
+error: could not compile `sudo-rs` (lib) due to 10 previous errors; 4 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

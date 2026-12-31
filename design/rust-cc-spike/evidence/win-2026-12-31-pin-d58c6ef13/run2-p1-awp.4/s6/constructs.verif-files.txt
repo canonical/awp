@@ -1,0 +1,9 @@
+verif/s6_constructs_rlib/add.coma
+verif/s6_constructs_rlib/add_ok.coma
+verif/s6_constructs_rlib/closure.coma
+verif/s6_constructs_rlib/divide.coma
+verif/s6_constructs_rlib/divide_ok.coma
+verif/s6_constructs_rlib/index.coma
+verif/s6_constructs_rlib/index_ok.coma
+verif/s6_constructs_rlib/panics.coma
+verif/s6_constructs_rlib/unwrap.coma

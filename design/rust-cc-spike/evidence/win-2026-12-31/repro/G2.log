@@ -1,0 +1,1513 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling libc v0.2.189
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.3
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.26.1
+    Checking glob v0.3.4
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/repro/G2)
+warning: support for trait objects (dyn) is limited and experimental
+  --> src/pam/rpassword.rs:88:12
+   |
+88 |         if sink.write(&[BACKSPACE, b' ', BACKSPACE]).is_err() {
+   |            ^^^^
+   |
+   = note: `#[warn(creusot::experimental)]` on by default
+
+warning: support for trait objects (dyn) is limited and experimental
+  --> src/pam/rpassword.rs:97:13
+   |
+97 |     let _ = sink.write(b"\x1b[0K");
+   |             ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:128:26
+    |
+128 |         write_unbuffered(sink, prompt.as_bytes())?;
+    |                          ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:147:48
+    |
+147 |         let res = read_unbuffered(&mut reader, sink, &hide_input);
+    |                                                ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:166:38
+    |
+166 |             let _ = write_unbuffered(sink, b"\n");
+    |                                      ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:203:25
+    |
+203 |                 let _ = self.sink.write(BULLET);
+    |                         ^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:211:36
+    |
+211 |                     erase_feedback(self.sink, 1);
+    |                                    ^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:220:32
+    |
+220 |                 erase_feedback(self.sink, *len);
+    |                                ^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:235:9
+    |
+235 |         sink,
+    |         ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:276:25
+    |
+276 |                 let _ = feedback.sink.write(b"(no echo)");
+    |                         ^^^^^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:303:5
+    |
+303 |     sink.write_all(text)?;
+    |     ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:304:5
+    |
+304 |     sink.flush()
+    |     ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:454:26
+    |
+454 |         write_unbuffered(self.sink(), text.as_bytes())
+    |                          ^^^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:460:26
+    |
+460 |         write_unbuffered(self.sink(), BELL)
+    |                          ^^^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:464:46
+    |
+464 |       fn sink(&mut self) -> &mut dyn io::Write {
+    |  ______________________________________________^
+465 | |         match self {
+466 | |             Terminal::StdIE(_, x) => x,
+467 | |             Terminal::Tty(x) => x,
+...   |
+470 | |     }
+    | |_____^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:465:9
+    |
+465 | /         match self {
+466 | |             Terminal::StdIE(_, x) => x,
+467 | |             Terminal::Tty(x) => x,
+468 | |             Terminal::Askpass(_, x) => x,
+469 | |         }
+    | |_________^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/sudo/cli/mod.rs:819:8
+    |
+819 |     if thing.is_absent() {
+    |        ^^^^^
+
+error: Cannot make `"system::interface::UserId::0"` transparent in `"system::interface::UserId::ROOT"` as it would call a less-visible item.
+  --> src/system/interface.rs:43:28
+   |
+43 |     pub const ROOT: Self = Self(0);
+   |                            ^^^^^^^
+
+error[E0277]: the trait bound `common::context::LaunchType: creusot_std::model::DeepModel` is not satisfied
+  --> src/common/context.rs:39:39
+   |
+39 | #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+   |                                       ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `common::context::LaunchType`
+  --> src/common/context.rs:41:1
+   |
+41 | pub enum LaunchType {
+   | ^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `common::path::SudoPath: creusot_std::model::DeepModel` is not satisfied
+  --> src/common/path.rs:12:24
+   |
+12 | #[derive(Clone, Debug, PartialEq)]
+   |                        ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `common::path::SudoPath`
+  --> src/common/path.rs:14:1
+   |
+14 | pub struct SudoPath {
+   | ^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `common::resolve::NameOrId<'_, T>: creusot_std::model::DeepModel` is not satisfied
+  --> src/common/resolve.rs:16:10
+   |
+16 | #[derive(PartialEq, Debug)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `common::resolve::NameOrId<'_, T>`
+  --> src/common/resolve.rs:17:1
+   |
+17 | enum NameOrId<'a, T: FromStr> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `common::string::SudoString: creusot_std::model::DeepModel` is not satisfied
+  --> src/common/string.rs:15:17
+   |
+15 | #[derive(Clone, PartialEq, Eq)]
+   |                 ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `common::string::SudoString`
+  --> src/common/string.rs:16:1
+   |
+16 | pub struct SudoString {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0271]: type mismatch resolving `<str as DeepModel>::DeepModelTy == <SudoString as DeepModel>::DeepModelTy`
+   --> src/common/string.rs:113:5
+    |
+113 |     fn eq(&self, other: &str) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ types differ
+
+error[E0277]: the trait bound `common::string::SudoString: creusot_std::model::DeepModel` is not satisfied
+   --> src/common/string.rs:113:5
+    |
+113 |     fn eq(&self, other: &str) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `common::string::SudoString`
+   --> src/common/string.rs:16:1
+    |
+ 16 | pub struct SudoString {
+    | ^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0271]: type mismatch resolving `<&str as DeepModel>::DeepModelTy == <SudoString as DeepModel>::DeepModelTy`
+   --> src/common/string.rs:120:5
+    |
+120 |     fn eq(&self, other: &&str) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ types differ
+
+error[E0277]: the trait bound `common::string::SudoString: creusot_std::model::DeepModel` is not satisfied
+   --> src/common/string.rs:120:5
+    |
+120 |     fn eq(&self, other: &&str) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `common::string::SudoString`
+   --> src/common/string.rs:16:1
+    |
+ 16 | pub struct SudoString {
+    | ^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `exec::event::EventId: creusot_std::model::DeepModel` is not satisfied
+  --> src/exec/event.rs:65:10
+   |
+65 | #[derive(PartialEq, Eq, Hash, Ord, PartialOrd, Clone, Copy)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::event::EventId`
+  --> src/exec/event.rs:66:1
+   |
+66 | struct EventId(usize);
+   | ^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `exec::event::PollEvent: creusot_std::model::DeepModel` is not satisfied
+   --> src/exec/event.rs:103:30
+    |
+103 | #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    |                              ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::event::PollEvent`
+   --> src/exec/event.rs:104:1
+    |
+104 | pub enum PollEvent {
+    | ^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `exec::no_pty::ExecEvent: creusot_std::model::DeepModel` is not satisfied
+   --> src/exec/no_pty.rs:268:30
+    |
+268 | #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    |                              ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::no_pty::ExecEvent`
+   --> src/exec/no_pty.rs:269:1
+    |
+269 | enum ExecEvent {
+    | ^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `exec::use_pty::backchannel::MonitorMessage: creusot_std::model::DeepModel` is not satisfied
+   --> src/exec/use_pty/backchannel.rs:198:10
+    |
+198 | #[derive(PartialEq, Eq)]
+    |          ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::use_pty::backchannel::MonitorMessage`
+   --> src/exec/use_pty/backchannel.rs:199:1
+    |
+199 | pub(super) enum MonitorMessage {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `exec::use_pty::monitor::MonitorEvent: creusot_std::model::DeepModel` is not satisfied
+   --> src/exec/use_pty/monitor.rs:412:30
+    |
+412 | #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    |                              ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::use_pty::monitor::MonitorEvent`
+   --> src/exec/use_pty/monitor.rs:413:1
+    |
+413 | enum MonitorEvent {
+    | ^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `exec::use_pty::parent::ParentEvent: creusot_std::model::DeepModel` is not satisfied
+   --> src/exec/use_pty/parent.rs:779:30
+    |
+779 | #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    |                              ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::use_pty::parent::ParentEvent`
+   --> src/exec/use_pty/parent.rs:780:1
+    |
+780 | enum ParentEvent {
+    | ^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `log::Sink: creusot_std::model::DeepModel` is not satisfied
+   --> src/log/mod.rs:118:10
+    |
+118 | #[derive(PartialEq)]
+    |          ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `log::Sink`
+   --> src/log/mod.rs:119:1
+    |
+119 | pub enum Sink {
+    | ^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `log::Level: creusot_std::model::DeepModel` is not satisfied
+   --> src/log/mod.rs:126:23
+    |
+126 | #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+    |                       ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `log::Level`
+   --> src/log/mod.rs:127:1
+    |
+127 | pub enum Level {
+    | ^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `pam::converse::PamMessageStyle: creusot_std::model::DeepModel` is not satisfied
+  --> src/pam/converse.rs:15:27
+   |
+15 | #[derive(Clone, Copy, Eq, PartialEq)]
+   |                           ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `pam::converse::PamMessageStyle`
+  --> src/pam/converse.rs:16:1
+   |
+16 | pub enum PamMessageStyle {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `pam::error::PamErrorType: creusot_std::model::DeepModel` is not satisfied
+  --> src/pam/error.rs:13:10
+   |
+13 | #[derive(PartialEq, Eq, Debug)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `pam::error::PamErrorType`
+  --> src/pam/error.rs:14:1
+   |
+14 | pub enum PamErrorType {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `sudoers::ast::Qualified<T>: creusot_std::model::DeepModel` is not satisfied
+  --> src/sudoers/ast.rs:13:17
+   |
+13 | #[derive(Clone, PartialEq)]
+   |                 ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::ast::Qualified<T>`
+  --> src/sudoers/ast.rs:15:1
+   |
+15 | pub enum Qualified<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `sudoers::ast::Authenticate: creusot_std::model::DeepModel` is not satisfied
+  --> src/sudoers/ast.rs:81:32
+   |
+81 | #[derive(Copy, Clone, Default, PartialEq)]
+   |                                ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::ast::Authenticate`
+  --> src/sudoers/ast.rs:84:1
+   |
+84 | pub enum Authenticate {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `sudoers::ast::EnvironmentControl: creusot_std::model::DeepModel` is not satisfied
+  --> src/sudoers/ast.rs:93:32
+   |
+93 | #[derive(Copy, Clone, Default, PartialEq)]
+   |                                ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::ast::EnvironmentControl`
+  --> src/sudoers/ast.rs:96:1
+   |
+96 | pub enum EnvironmentControl {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `sudoers::ast::ExecControl: creusot_std::model::DeepModel` is not satisfied
+   --> src/sudoers/ast.rs:105:32
+    |
+105 | #[derive(Copy, Clone, Default, PartialEq)]
+    |                                ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::ast::ExecControl`
+   --> src/sudoers/ast.rs:108:1
+    |
+108 | pub enum ExecControl {
+    | ^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `sudoers::ast::Tag: creusot_std::model::DeepModel` is not satisfied
+   --> src/sudoers/ast.rs:118:26
+    |
+118 | #[derive(Default, Clone, PartialEq)]
+    |                          ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::ast::Tag`
+   --> src/sudoers/ast.rs:120:1
+    |
+120 | pub struct Tag {
+    | ^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `sudoers::basic_parser::Span: creusot_std::model::DeepModel` is not satisfied
+  --> src/sudoers/basic_parser.rs:31:23
+   |
+31 | #[derive(Copy, Clone, PartialEq)]
+   |                       ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::basic_parser::Span`
+  --> src/sudoers/basic_parser.rs:33:1
+   |
+33 | pub struct Span {
+   | ^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `sudoers::tokens::Args: creusot_std::model::DeepModel` is not satisfied
+   --> src/sudoers/tokens.rs:174:10
+    |
+174 | #[derive(PartialEq)]
+    |          ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::tokens::Args`
+   --> src/sudoers/tokens.rs:176:1
+    |
+176 | pub enum Args {
+    | ^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `sudoers::tokens::ChDir: creusot_std::model::DeepModel` is not satisfied
+   --> src/sudoers/tokens.rs:429:17
+    |
+429 | #[derive(Clone, PartialEq)]
+    |                 ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudoers::tokens::ChDir`
+   --> src/sudoers/tokens.rs:432:1
+    |
+432 | pub enum ChDir {
+    | ^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::interface::GroupId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:9:30
+   |
+ 9 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                              ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::GroupId`
+  --> src/system/interface.rs:10:1
+   |
+10 | pub struct GroupId(libc::gid_t);
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::UserId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:13:30
+   |
+13 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                              ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::UserId`
+  --> src/system/interface.rs:14:1
+   |
+14 | pub struct UserId(libc::uid_t);
+   | ^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::ProcessId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:17:30
+   |
+17 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                              ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::ProcessId`
+  --> src/system/interface.rs:18:1
+   |
+18 | pub struct ProcessId(libc::pid_t);
+   | ^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::DeviceId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:21:30
+   |
+21 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                              ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::DeviceId`
+  --> src/system/interface.rs:22:1
+   |
+22 | pub struct DeviceId(libc::dev_t);
+   | ^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::time::SystemTime: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/time.rs:9:30
+   |
+ 9 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+   |                              ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::time::SystemTime`
+  --> src/system/time.rs:10:1
+   |
+10 | pub struct SystemTime {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::time::ProcessCreateTime: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/time.rs:107:30
+    |
+107 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    |                              ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::time::ProcessCreateTime`
+   --> src/system/time.rs:108:1
+    |
+108 | pub struct ProcessCreateTime {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::timestamp::TouchResult: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/timestamp.rs:311:17
+    |
+311 | #[derive(Debug, PartialEq, Eq, Clone)]
+    |                 ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::timestamp::TouchResult`
+   --> src/system/timestamp.rs:312:1
+    |
+312 | pub enum TouchResult {
+    | ^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::timestamp::RecordScope: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/timestamp.rs:335:30
+    |
+335 | #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    |                              ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::timestamp::RecordScope`
+   --> src/system/timestamp.rs:336:1
+    |
+336 | pub enum RecordScope {
+    | ^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::timestamp::SessionRecord: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/timestamp.rs:469:17
+    |
+469 | #[derive(Debug, PartialEq, Eq)]
+    |                 ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::timestamp::SessionRecord`
+   --> src/system/timestamp.rs:470:1
+    |
+470 | pub struct SessionRecord {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::term::TermSize: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/term/mod.rs:292:5
+    |
+292 |     fn eq(&self, other: &Self) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::term::TermSize`
+   --> src/system/term/mod.rs:287:1
+    |
+287 | pub(crate) struct TermSize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::User: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/mod.rs:359:24
+    |
+359 | #[derive(Debug, Clone, PartialEq)]
+    |                        ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::User`
+   --> src/system/mod.rs:360:1
+    |
+360 | pub struct User {
+    | ^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `su::cli::SuOptions: creusot_std::model::DeepModel` is not satisfied
+   --> src/su/cli.rs:182:26
+    |
+182 | #[derive(Debug, Default, PartialEq)]
+    |                          ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `su::cli::SuOptions`
+   --> src/su/cli.rs:183:1
+    |
+183 | pub(super) struct SuOptions {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `sudo::cli::List: creusot_std::model::DeepModel` is not satisfied
+   --> src/sudo/cli/mod.rs:483:24
+    |
+483 | #[derive(Debug, Clone, PartialEq)]
+    |                        ^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `sudo::cli::List`
+   --> src/sudo/cli/mod.rs:484:1
+    |
+484 | pub enum List {
+    | ^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `visudo::cli::VisudoOptions: creusot_std::model::DeepModel` is not satisfied
+ --> src/visudo/cli.rs:1:17
+  |
+1 | #[derive(Debug, PartialEq)]
+  |                 ^^^^^^^^^ unsatisfied trait bound
+  |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `visudo::cli::VisudoOptions`
+ --> src/visudo/cli.rs:2:1
+  |
+2 | pub(crate) struct VisudoOptions {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: the following other types implement trait `creusot_std::model::DeepModel`:
+            &T
+            &mut T
+            ()
+            (T,)
+            (U, T)
+            (V, U, T)
+            (W, V, U, T)
+            (X, W, V, U, T)
+          and 49 others
+
+error[E0277]: the trait bound `visudo::cli::VisudoAction: creusot_std::model::DeepModel` is not satisfied
+  --> src/visudo/cli.rs:20:17
+   |
+20 | #[derive(Debug, PartialEq)]
+   |                 ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `visudo::cli::VisudoAction`
+  --> src/visudo/cli.rs:21:1
+   |
+21 | pub(crate) enum VisudoAction {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/path.rs:81:5
+   |
+81 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/resolve.rs:54:5
+   |
+54 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/resolve.rs:95:5
+   |
+95 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/common/string.rs:93:5
+   |
+93 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/pam/securemem.rs:57:5
+   |
+57 |     fn deref(&self) -> &[u8] {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/sudoers/tokens.rs:79:5
+   |
+79 |     fn deref(&self) -> &Self::Target {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Expected `deref` to be `#[check(ghost)]` as specified by the trait declaration
+   --> src/system/mod.rs:200:5
+    |
+200 |     fn deref(&self) -> &str {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `exec::event::EventId: creusot_std::model::DeepModel` is not satisfied
+  --> src/exec/event.rs:65:31
+   |
+65 | #[derive(PartialEq, Eq, Hash, Ord, PartialOrd, Clone, Copy)]
+   |                               ^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::event::EventId`
+  --> src/exec/event.rs:66:1
+   |
+66 | struct EventId(usize);
+   | ^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `log::Level: creusot_std::model::DeepModel` is not satisfied
+   --> src/log/mod.rs:126:50
+    |
+126 | #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+    |                                                  ^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `log::Level`
+   --> src/log/mod.rs:127:1
+    |
+127 | pub enum Level {
+    | ^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::interface::GroupId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:9:57
+   |
+ 9 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                                         ^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::GroupId`
+  --> src/system/interface.rs:10:1
+   |
+10 | pub struct GroupId(libc::gid_t);
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::UserId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:13:57
+   |
+13 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                                         ^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::UserId`
+  --> src/system/interface.rs:14:1
+   |
+14 | pub struct UserId(libc::uid_t);
+   | ^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::ProcessId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:17:57
+   |
+17 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                                         ^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::ProcessId`
+  --> src/system/interface.rs:18:1
+   |
+18 | pub struct ProcessId(libc::pid_t);
+   | ^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::DeviceId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:21:57
+   |
+21 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                                         ^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::DeviceId`
+  --> src/system/interface.rs:22:1
+   |
+22 | pub struct DeviceId(libc::dev_t);
+   | ^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::time::SystemTime: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/time.rs:9:57
+   |
+ 9 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+   |                                                         ^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::time::SystemTime`
+  --> src/system/time.rs:10:1
+   |
+10 | pub struct SystemTime {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::time::ProcessCreateTime: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/time.rs:107:57
+    |
+107 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    |                                                         ^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::time::ProcessCreateTime`
+   --> src/system/time.rs:108:1
+    |
+108 | pub struct ProcessCreateTime {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `exec::event::EventId: creusot_std::model::DeepModel` is not satisfied
+  --> src/exec/event.rs:65:36
+   |
+65 | #[derive(PartialEq, Eq, Hash, Ord, PartialOrd, Clone, Copy)]
+   |                                    ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `exec::event::EventId`
+  --> src/exec/event.rs:66:1
+   |
+66 | struct EventId(usize);
+   | ^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `log::Level: creusot_std::model::DeepModel` is not satisfied
+   --> src/log/mod.rs:126:38
+    |
+126 | #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+    |                                      ^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `log::Level`
+   --> src/log/mod.rs:127:1
+    |
+127 | pub enum Level {
+    | ^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error[E0277]: the trait bound `system::interface::GroupId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:9:45
+   |
+ 9 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                             ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::GroupId`
+  --> src/system/interface.rs:10:1
+   |
+10 | pub struct GroupId(libc::gid_t);
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::UserId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:13:45
+   |
+13 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                             ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::UserId`
+  --> src/system/interface.rs:14:1
+   |
+14 | pub struct UserId(libc::uid_t);
+   | ^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::ProcessId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:17:45
+   |
+17 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                             ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::ProcessId`
+  --> src/system/interface.rs:18:1
+   |
+18 | pub struct ProcessId(libc::pid_t);
+   | ^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::interface::DeviceId: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/interface.rs:21:45
+   |
+21 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+   |                                             ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::interface::DeviceId`
+  --> src/system/interface.rs:22:1
+   |
+22 | pub struct DeviceId(libc::dev_t);
+   | ^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::time::SystemTime: creusot_std::model::DeepModel` is not satisfied
+  --> src/system/time.rs:9:45
+   |
+ 9 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+   |                                             ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::time::SystemTime`
+  --> src/system/time.rs:10:1
+   |
+10 | pub struct SystemTime {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `system::time::ProcessCreateTime: creusot_std::model::DeepModel` is not satisfied
+   --> src/system/time.rs:107:45
+    |
+107 | #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    |                                             ^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `system::time::ProcessCreateTime`
+   --> src/system/time.rs:108:1
+    |
+108 | pub struct ProcessCreateTime {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: the following other types implement trait `creusot_std::model::DeepModel`:
+              &T
+              &mut T
+              ()
+              (T,)
+              (U, T)
+              (V, U, T)
+              (W, V, U, T)
+              (X, W, V, U, T)
+            and 49 others
+
+error: Expected `deref_mut` to be `#[check(ghost)]` as specified by the trait declaration
+  --> src/pam/securemem.rs:67:5
+   |
+67 |     fn deref_mut(&mut self) -> &mut [u8] {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Mutually recursive functions: when calling `<exec::no_pty::ExecClosure as exec::HandleSigchld>::on_term`...
+   --> src/exec/no_pty.rs:304:5
+    |
+304 |     fn on_term(&mut self, signal: SignalNumber, registry: &mut EventRegistry<Self>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: `<exec::no_pty::ExecClosure as exec::HandleSigchld>::on_term` uses the impl `<exec::no_pty::ExecClosure as exec::event::Process>` via the call to `exec::event::EventRegistry::<T>::set_exit`...
+   --> src/exec/no_pty.rs:305:18
+    |
+305 |         registry.set_exit(ExitReason::Signal(signal));
+    |                  ^^^^^^^^
+note: then the method `<exec::no_pty::ExecClosure as exec::event::Process>::on_event` might be called
+   --> src/exec/no_pty.rs:279:5
+    |
+279 |     fn on_event(&mut self, event: Self::Event, registry: &mut EventRegistry<Self>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: then `<exec::no_pty::ExecClosure as exec::event::Process>::on_event` calls `exec::no_pty::ExecClosure::on_signal`...
+   --> src/exec/no_pty.rs:281:39
+    |
+281 |             ExecEvent::Signal => self.on_signal(registry),
+    |                                       ^^^^^^^^^
+note: then `exec::no_pty::ExecClosure::on_signal` uses the impl `<exec::no_pty::ExecClosure as exec::HandleSigchld>` via the call to `exec::handle_sigchld`...
+   --> src/exec/no_pty.rs:246:24
+    |
+246 |             SIGCHLD => handle_sigchld(self, registry, "command", command_pid),
+    |                        ^^^^^^^^^^^^^^
+note: finally the method `<exec::no_pty::ExecClosure as exec::HandleSigchld>::on_term` might be called
+   --> src/exec/no_pty.rs:304:5
+    |
+304 |     fn on_term(&mut self, signal: SignalNumber, registry: &mut EventRegistry<Self>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Mutually recursive functions: when calling `exec::use_pty::monitor::MonitorClosure::<'a>::read_backchannel`...
+   --> src/exec/use_pty/monitor.rs:280:5
+    |
+280 |     fn read_backchannel(&mut self, registry: &mut EventRegistry<Self>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: `exec::use_pty::monitor::MonitorClosure::<'a>::read_backchannel` uses the impl `<exec::use_pty::monitor::MonitorClosure<'_> as exec::event::Process>` via the call to `exec::event::EventRegistry::<T>::set_break`...
+   --> src/exec/use_pty/monitor.rs:287:30
+    |
+287 |                     registry.set_break(err);
+    |                              ^^^^^^^^^
+note: then the method `<exec::use_pty::monitor::MonitorClosure<'_> as exec::event::Process>::on_event` might be called
+   --> src/exec/use_pty/monitor.rs:424:5
+    |
+424 |     fn on_event(&mut self, event: Self::Event, registry: &mut EventRegistry<Self>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: finally `<exec::use_pty::monitor::MonitorClosure<'_> as exec::event::Process>::on_event` calls `exec::use_pty::monitor::MonitorClosure::<'a>::read_backchannel`.
+   --> src/exec/use_pty/monitor.rs:428:55
+    |
+428 |             MonitorEvent::ReadableBackchannel => self.read_backchannel(registry),
+    |                                                       ^^^^^^^^^^^^^^^^
+
+error: Mutually recursive functions: when calling `exec::use_pty::parent::ParentClosure::check_message_queue`...
+   --> src/exec/use_pty/parent.rs:534:5
+    |
+534 |     fn check_message_queue(&mut self, registry: &mut EventRegistry<Self>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: `exec::use_pty::parent::ParentClosure::check_message_queue` uses the impl `<exec::use_pty::parent::ParentClosure as exec::event::Process>` via the call to `exec::event::EventRegistry::<T>::set_break`...
+   --> src/exec/use_pty/parent.rs:551:34
+    |
+551 |                         registry.set_break(err);
+    |                                  ^^^^^^^^^
+note: then the method `<exec::use_pty::parent::ParentClosure as exec::event::Process>::on_event` might be called
+   --> src/exec/use_pty/parent.rs:792:5
+    |
+792 |     fn on_event(&mut self, event: Self::Event, registry: &mut EventRegistry<Self>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: finally `<exec::use_pty::parent::ParentClosure as exec::event::Process>::on_event` calls `exec::use_pty::parent::ParentClosure::check_message_queue`.
+   --> src/exec/use_pty/parent.rs:809:45
+    |
+809 |                 PollEvent::Writable => self.check_message_queue(registry),
+    |                                             ^^^^^^^^^^^^^^^^^^^
+
+error: Mutually recursive functions: when calling `sudoers::analyze::include`...
+   --> src/sudoers/mod.rs:809:5
+    |
+809 |     fn include(cfg: &mut Sudoers, ctx: IncludeContext) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: `sudoers::analyze::include` calls `sudoers::analyze::process`...
+   --> src/sudoers/mod.rs:841:34
+    |
+841 |                 Ok(subsudoer) => process(cfg, ctx.path, subsudoer, ctx.diagnostics, next_state),
+    |                                  ^^^^^^^
+note: finally `sudoers::analyze::process` calls `sudoers::analyze::include`.
+   --> src/sudoers/mod.rs:904:50
+    |
+904 |                     Sudo::Include(path, span) => include(
+    |                                                  ^^^^^^^
+
+Some errors have detailed explanations: E0271, E0277.
+For more information about an error, try `rustc --explain E0271`.
+warning: `sudo-rs` (lib) generated 17 warnings
+error: could not compile `sudo-rs` (lib) due to 70 previous errors; 17 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

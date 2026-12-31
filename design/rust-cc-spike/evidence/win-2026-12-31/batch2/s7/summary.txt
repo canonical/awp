@@ -1,0 +1,2 @@
+refused rc=1 ice=no
+trusted rc=1 ice=no

@@ -36,7 +36,13 @@ pinned commit**. **Revision 10 moves the pin** (9B1, Q16) from
 A citation `creusot@f15b985:path:line` below is a reading at the old pin
 that holds at `fd4d85b2c` unchanged, line numbers included, for every
 file the move does not touch; §5.6 lists the cited files it touches and
-their shifted lines, and re-grounds each rule. Earlier citations are of
+their shifted lines, and re-grounds each rule. **Revision 11 moves the pin
+again** (the person's decision of 2026-12-31, after the spike's S1 met a
+Creusot ICE on `#[cfg]` parameter attributes): to `master`
+`d58c6ef13673db600733aa44a0baf1eb4af5b9e9`, the first commit with the fix,
+on `nightly-2026-12-06` (§5.6a); its re-check is in
+`design/rust-cc-spike.md`, and a citation at `fd4d85b2c` holds at
+`d58c6ef13` only as far as §5.6a says. Earlier citations are of
 the form `creusot@f15b985:path:line`
 (read for revisions 3 and 4 from a clone at that commit, not from upstream
 `master`; revision 4 read `cargo-creusot/src/main.rs:37-49`, `:84-89`,
@@ -294,7 +300,7 @@ Checked against the files, beyond `cc-on-rust.md` §2:
   (`sdks/frama-c-sdk/sdkcraft.yaml:96-97`). Its build environment sets
   `RUSTUP_HOME`, `CARGO_HOME` and `CREUSOT_DATA_HOME` (`sdkcraft.yaml:65-66`).
 - **Two Rust toolchains are pinned, for different things.** The SDK builds
-  with `nightly-2026-08-03` and rustup `1.29.2` (`sdkcraft.yaml:54-55`);
+  with `nightly-2026-12-06` (revision 11; `nightly-2026-08-03` before) and rustup `1.29.2` (`sdkcraft.yaml:54-55`);
   the in-project install route and the Rust test container use stable
   `RUST_TOOLCHAIN=1.100.1` with rustup `1.29.4`
   (`templates/rust/skills/creusot/SKILL.md:44`, `tests/rust/provision.sh:25`),
@@ -307,7 +313,7 @@ Checked against the files, beyond `cc-on-rust.md` §2:
 | C (today) | Rust (this design) |
 |---|---|
 | ACSL contracts in comments (`/*@ … */`) | Pearlite contracts in attributes and macros of `creusot-std`, always by their full path (§4.3) |
-| Frama-C 34.0 with `frama-c-patches/`, WP, RTE | `cargo-creusot` / `creusot-rustc` at `v0.15.0` (`fd4d85b2c`, revision 10; `f15b985` before) with `sdks/creusot/patches/`, on `nightly-2026-08-03` |
+| Frama-C 34.0 with `frama-c-patches/`, WP, RTE | `cargo-creusot` / `creusot-rustc` at `d58c6ef13` (revision 11, §5.6a; `v0.15.0` `fd4d85b2c` in revision 10; `f15b985` before) with `sdks/creusot/patches/`, on `nightly-2026-08-03` |
 | Why3 1.8.2, Alt-Ergo, Z3, CVC4, CVC5 | the same family: Why3 1.8.2, why3find 1.3.0, Alt-Ergo 2.6.4, Z3, CVC4 (x86-64 only), CVC5 (`sdkcraft.yaml:95`, `:116-122`) |
 | `-wp-rte`: absence of runtime errors | Creusot's VCs for arithmetic overflow, out-of-bounds indexing and reachable panics *(known in principle; the list per construct is spike check S6)* |
 | WP's termination goals *(assumed for Frama-C 34 defaults)* | **none by default**: Creusot proves partial correctness unless the function carries `#[check(terminates)]`, and a `#[variant]` without it is ignored with a warning *(repo: `creusot/SKILL.md:194-201`; `getting-better/20260616-1716-variant-ignored-without-check-terminates.md:5-8`)*. Rule: §4.3, *Termination*: `check(terminates)` is required on every `PROVEN` row's key (Q8) |
@@ -409,7 +415,7 @@ Unchanged steps (`cc.md:96-167`), with these Rust readings:
   rustdoc needs a building crate.
 - **The function list** comes from rustdoc's JSON, as decided in
   `cc-on-rust.md:78-90`: `bin/rust-functions.sh` (Rust layer, new) runs
-  `cargo +nightly-2026-08-03 rustdoc --document-private-items --
+  `cargo +nightly-2026-12-06 rustdoc --document-private-items --
   -Z unstable-options --output-format json` with that context, keeps every
   function and method with a body under the scope, and writes
   `PREFIX-cc7/repro/functions.txt` (`LC_ALL=C sort`) and
@@ -2026,7 +2032,7 @@ the same pair, per architecture:
 - **In the SDK (PR 4, 3S5).** A new step of `sdkcraft.yaml`, after its checks (step
   6, `:115`), builds `awp-rust-erase` and writes `share/awp-creusot.stamp`:
   `arch <x86_64|aarch64>`, `creusot <base commit>+awp.<n>` (`<n>` the
-  number of carried patch files, §5.5; `fd4d85b2c+awp.2` in revision 10),
+  number of carried patch files, §5.5; `fd4d85b2c+awp.2` in revision 10, `d58c6ef13+awp.<n>` from revision 11),
   one line `creusot-patch <file name> <sha256 of the file>` per file of
   `sdks/creusot/patches/`, in name order (9S2), `rust <nightly> rustup
   <version>`, `why3 <version>`, `why3find <version>`, one line per prover of
@@ -2116,7 +2122,7 @@ the same pair, per architecture:
   answers:
 
   ```
-  cargo-creusot 0.15.0 (fd4d85b2c+awp.2)+nightly-2026-08-03+x86_64+awp-creusot-<12 hex>
+  cargo-creusot 0.17.0-dev (d58c6ef13+awp.<n>)+nightly-2026-12-06+x86_64+awp-creusot-<12 hex>
   ```
 
   It fails closed with `+UNKNOWN` (no `cargo-creusot`, no stamp) or
@@ -2135,7 +2141,7 @@ the same pair, per architecture:
   ionice timeout`, tested against the shims as A11 is. `cargo`, `rustup` and
   `rustc` on `PATH` are rustup proxies *(known)*, so TS-5 hashes, besides the
   files the line resolves to, the files they dispatch to: under
-  `$RUSTUP_HOME/toolchains/nightly-2026-08-03-<triple>/bin/` `rustc`,
+  `$RUSTUP_HOME/toolchains/nightly-2026-12-06-<triple>/bin/` `rustc`,
   `rustdoc` and `cargo`, and in the SDK `bin/` `cargo-creusot`,
   `creusot-rustc` and `awp-rust-erase` (2S8). §8 lists the rest of the
   bench's side.
@@ -2168,13 +2174,13 @@ the same pair, per architecture:
 Creusot commit, nightly, rustup and the provers are pinned by the SDK
 (`sdkcraft.yaml:43`, `:54-55`) and by the stamp, with the carried patch
 files of §5.5 (`sdks/creusot/patches/`, each digested in the stamp,
-the build named `fd4d85b2c+awp.<n>`, §5.1). The crate's own
+the build named `d58c6ef13+awp.<n>`, §5.1). The crate's own
 dependencies are pinned by its `Cargo.lock` inside the baseline, and the
 tree's lock is checked against it (§4.3, *The lock*).
 
 ### 5.3 Two compilers
 
-Creusot proves the MIR of `nightly-2026-08-03`'s frontend; the crate ships
+Creusot proves the MIR of `nightly-2026-12-06`'s frontend; the crate ships
 with whatever `rust-toolchain.toml` or the integrator chooses (sudo-rs: its
 `rust-version` 1.85, `design/sudo-rs-test.md:36`). The difference is a
 statement of the ST and ALC, and a row of kind `compiler` when a proved row
@@ -2253,17 +2259,22 @@ soundness is not one):
   file the dep-info lists names `creusot_std`, `cfg(creusot)` or a
   `creusot::` tool attribute.
 - **A4** Why3 and the provers, as for C.
-- **A6** (revisions 9 and 10, Q16, 9S3) The SDK's carried patch on
-  `v0.15.0` (§5.5): P1 adds to a derived comparison's verification
-  environment only the bounds `creusot-std`'s specification of that trait
-  already asks at every call. P2 assumes **one order-embedding of `OsStr`
-  into `Seq<u8>`, the platform's bytes, the same for `OsString` through
-  `as_os_str`**, and through it every specification it activates:
+- **A6** (revisions 9 to 11, Q16, 9S3) The SDK's carried patch on
+  `d58c6ef13` (§5.5, §5.6a): P1 adds to a derived comparison's verification
+  environment, and to the environment its refinement is normalised in,
+  only the bounds `creusot-std`'s specification of that trait already asks
+  at every call. P2 assumes **one order-embedding of `OsStr` into
+  `Seq<u8>`, the platform's bytes, the same for `OsString` through
+  `as_os_str`**, the last stated by P2's trusted specification of
+  `OsString::as_os_str` (`check(terminates)`, `ensures(result.deep_model()
+  == self.deep_model())`; the person's decision of 2026-12-31), and through
+  it every specification it activates:
   equality of each type and across the two, `PartialOrd`/`Ord` as the
   lexicographic order of `Seq<u8>`, `Borrow<OsStr> for OsString`, and
   `HashMap`/`HashSet` keyed by either (§5.5, the list re-derived on each
-  bump); Linux only (the stamp's `arch`). Read in
-  `design/creusot-patches.md`, tested by `cc-derive/`, digested in the
+  bump); Linux only (the stamp's `arch`), the `as_os_str` statement
+  included. Read in `design/creusot-patches.md`, tested by `cc-derive/`
+  (case (5) for `as_os_str`), digested in the
   stamp (§5.1); dropped when upstream has an equivalent.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
@@ -2341,7 +2352,7 @@ bound; neither is taken in version 1.
 **The patch.** Two parts, each a file of `sdks/creusot/patches/`, applied
 by the SDK step with `git apply` after the checkout of the pin and before
 the build; the stamp digests each file and names the build
-`fd4d85b2c+awp.<n>` (§5.1), so a project made with another patch set fails
+`d58c6ef13+awp.<n>` (§5.1), so a project made with another patch set fails
 identity.
 
 - **P1, the derive's bounds** (`creusot/src/ctx.rs`, in `param_env`, about
@@ -2380,7 +2391,12 @@ identity.
 compilation: the shipped crate is built without Creusot, and the patched
 items are in the verifier and in `creusot-std` under `cfg(creusot)`. P1
 only **adds hypotheses** to the verification of a derived impl: it proves
-the body under more assumptions, never fewer goals. Those hypotheses are
+the body under more assumptions, never fewer goals. (Revision 11: P1 also
+gives the derived impl's refinement, `translation/traits.rs`
+`logic_refinement_term`, Creusot's environment for the items P1 covers;
+without it the refinement is normalised in rustc's environment and
+`<Q<T> as DeepModel>::DeepModelTy` fails to normalise, a rustc ICE seen
+by the spike's S1(c).) Those hypotheses are
 discharged wherever the body is used: every translated call to the
 derived method is a call to the trait method, and Creusot checks the
 trait's added predicates at it, `Self: DeepModel` included
@@ -2396,8 +2412,12 @@ which assumes nothing by itself, but it **switches on every specification
 bounded by `DeepModel` for these two types** (9S3), and A6 states all of
 them: (1) `PartialEq` of each type, and the cross-type `PartialEq<OsStr>
 for OsString` and its reverse, which ask that **one** function serve both:
-P2 defines `OsString`'s model as the model of `self.as_os_str()`, so there
-is one order-embedding of `OsStr` into `Seq<u8>`, the platform's bytes;
+a logic function cannot call `as_os_str`, so P2's two models are opaque
+and P2 states, as a trusted specification of `OsString::as_os_str`
+(`#[check(terminates)] #[ensures(result.deep_model() ==
+self.deep_model())]`, the person's decision of 2026-12-31), that the model
+of `s.as_os_str()` is the model of `s`; so there is one order-embedding of
+`OsStr` into `Seq<u8>`, the platform's bytes;
 (2) `PartialOrd`/`Ord` of each, through `Seq<u8>: OrdLogic`, the
 lexicographic order with a prefix smaller (`logic/seq.rs:603-650`); (3)
 `Borrow<OsStr> for OsString` (`std/borrow.rs:11-13`: the borrowed model
@@ -2430,7 +2450,10 @@ with one fieldless variant's; (2) a struct with an `OsString` field and
 `bug/2040` (`fn f<T: Eq>(x: T) -> bool { x == x }`, no derive) still
 fails with its E0277, a hand-written `impl<T: PartialEq> PartialEq for
 Q<T>` still fails, and `a == b` on a `Q<X>` whose `X` has no `DeepModel`
-still fails at the call; (4) the whole SDK test suite and Creusot's own
+still fails at the call; (5) P2's `as_os_str` specification: a function
+`fn view(s: &OsString) -> &OsStr { s.as_os_str() }` with
+`ensures(result.deep_model() == s.deep_model())` proves, and the same with
+`!=` does not (the specification is not vacuous); (4) the whole SDK test suite and Creusot's own
 `tests/should_succeed` and `should_fail` run on the patched build
 unchanged, which the SDK step records.
 
@@ -2446,6 +2469,34 @@ issue with the `Q<T>` case and P1 as a pull request; P2 as a pull request
 to `creusot-std`); once merged, the pin moves to that commit by the bump
 procedure and the patch files go. Until then, the carried patch is tool
 assumption A6 (§5.4).
+
+### 5.6a The pin moves to `d58c6ef13` (revision 11, 2026-12-31)
+
+**Why.** The spike's S1 run (1) met a Creusot ICE before any translation:
+`creusot::ctx::gather_params_open_inv` calls `Attribute::get_normal_item`
+on the synthetic attribute that `#[cfg]`/`#[cfg_attr]` leave on a function
+parameter (`contracts_items/attributes.rs:252-259` at `fd4d85b2c`). It
+walks the whole crate's AST, so no `--dir` and no E1m avoids it; sudo-rs
+has two such parameters, `src/system/audit.rs:382-383`. Upstream fixed it
+in `d58c6ef13` (2026-12-18), in no release. **The person chose a newer pin
+over carrying the backport (P3)**: the pin is `d58c6ef13`, the first commit
+with the fix (its parent `8d926278f` still crashes; the spike's
+`pin-proof.sh` shows both on one nightly).
+
+**What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
+`fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
+refinement environment above); P2 rebased, with the `as_os_str`
+specification. The rule-by-rule re-check is
+`design/rust-cc-spike.md` *§5.6 rule by rule, re-read at `d58c6ef13`*:
+every cited file changed; the changes that bear on this note are the
+`for` expansion (`creusot-std-proc/src/creusot/invariant.rs`, a `match`
+on the iterator; E2-for and N3 are re-measured by S5(a)), the move of the
+`macros` module to `creusot-std/src/macros.rs` (paths unchanged),
+inherited trait specifications (`cc7011e58`, for crates Creusot does not
+verify only, so P1 stays), purity (`322fe9c43`) and the `#[unspecified]`
+skip in `translation.rs:38`. Each is measured by the S-check named there
+before X1 to X8 are judged. The text of §5.6 below is the record of the
+revision-10 move.
 
 ### 5.6 The pin moves to `v0.15.0` (revision 10, 9B1, Q16)
 
@@ -2822,7 +2873,7 @@ level-3 tests pass, so the lift ships with the tests that cover it.
 
 ### 11.1 The spike: checks and exit criteria
 
-Run on an x86-64 host with the Creusot SDK at `v0.15.0` (`fd4d85b2c`) with the carried patch (§5.5, §5.6), on sudo-rs
+Run on an x86-64 host with the Creusot SDK at `d58c6ef13` (revision 11, §5.6a; `v0.15.0` `fd4d85b2c` before) with the carried patch (§5.5, §5.6a), on sudo-rs
 `v0.2.15` (commit `e4cfa9cf…`, `design/sudo-rs-test.md:35`) and on the
 fixture crate of §7.2, with a first version of `awp-rust-erase`. **Where its
 results go (2N10)**: `design/rust-cc-spike.md` (each check's answer, the

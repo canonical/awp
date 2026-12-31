@@ -1,0 +1,4 @@
+   Compiling libc v0.2.189
+    Checking glob v0.3.4
+ Documenting sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s10/sudo-rs)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.96s

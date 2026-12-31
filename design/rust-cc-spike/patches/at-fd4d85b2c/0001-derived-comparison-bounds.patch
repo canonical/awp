@@ -1,0 +1,75 @@
+diff --git a/creusot/src/ctx.rs b/creusot/src/ctx.rs
+index 7376afc86..5e23d36ae 100644
+--- a/creusot/src/ctx.rs
++++ b/creusot/src/ctx.rs
+@@ -583,8 +583,69 @@ impl<'tcx> TranslationCtx<'tcx> {
+             let res = ParamEnv::new(self.mk_clauses_from_iter(clauses));
+             normalize_param_env_or_error(self.tcx, res, ObligationCause::dummy())
+         } else {
+-            self.tcx.param_env(def_id)
++            // awp carried patch P1 (awp design/rust-cc.md §5.5).
++            let extra = self.derived_comparison_predicates(def_id);
++            if extra.is_empty() {
++                return self.tcx.param_env(def_id);
++            }
++            let base_predicates =
++                self.tcx.param_env(def_id).caller_bounds().into_iter().map(Clause::as_predicate);
++            let clauses = base_predicates.chain(extra.into_iter()).map(Predicate::expect_clause);
++            let res = ParamEnv::new(self.mk_clauses_from_iter(clauses));
++            normalize_param_env_or_error(self.tcx, res, ObligationCause::dummy())
++        }
++    }
++
++    /// awp carried patch P1 (awp `design/rust-cc.md` §5.5, Q16). For a local
++    /// impl of `core`'s `PartialEq`, `PartialOrd` or `Ord` that carries
++    /// `#[automatically_derived]`, or a method of one: the additional
++    /// predicates of that trait's `creusot-std` specification, instantiated
++    /// at `Self = Rhs = P` for each type parameter `P` of the impl (the bounds
++    /// Creusot's own derive writes: `P: DeepModel`, and the `DeepModelTy`
++    /// bound of `PartialOrd`/`Ord`). Creusot's environment only; rustc's
++    /// `tcx.param_env` is untouched. Empty for every other item.
++    fn derived_comparison_predicates(&self, def_id: DefId) -> Vec<Predicate<'tcx>> {
++        let mut out = Vec::new();
++        if !def_id.is_local() {
++            return out;
++        }
++        let impl_id = match self.tcx.def_kind(def_id) {
++            DefKind::Impl { of_trait: true } => def_id,
++            DefKind::AssocFn => {
++                match self.opt_associated_item(def_id).and_then(|a| a.impl_container(self.tcx)) {
++                    Some(i) => i,
++                    None => return out,
++                }
++            }
++            _ => return out,
++        };
++        if !self.tcx.is_automatically_derived(impl_id) {
++            return out;
++        }
++        let Some(trait_ref) = self.impl_opt_trait_ref(impl_id) else { return out };
++        let trait_id = trait_ref.skip_binder().def_id;
++        let lang = self.tcx.lang_items();
++        if !(Some(trait_id) == lang.eq_trait()
++            || Some(trait_id) == lang.partial_ord_trait()
++            || self.tcx.is_diagnostic_item(rustc_span::sym::Ord, trait_id))
++        {
++            return out;
++        }
++        for param in &self.tcx.generics_of(impl_id).own_params {
++            if !matches!(param.kind, ty::GenericParamDefKind::Type { .. }) {
++                continue;
++            }
++            let p = Ty::new_param(self.tcx, param.index, param.name);
++            for item in self.associated_items(trait_id).in_definition_order() {
++                let Some(es) = self.extern_spec(item.def_id) else { continue };
++                let args = ty::GenericArgs::for_item(self.tcx, item.def_id, |gp, _| match gp.kind {
++                    ty::GenericParamDefKind::Type { .. } => p.into(),
++                    _ => self.tcx.mk_param_from_def(gp),
++                });
++                out.extend(es.predicates_for(self.tcx, args));
++            }
+         }
++        out
+     }
+ 
+     pub(crate) fn typing_env(&self, def_id: DefId) -> TypingEnv<'tcx> {

@@ -5,13 +5,169 @@ Date: 2026-12-31. This is the results note of the spike of
 verdict on X1 to X8. The prototype, the fixture, the patches and the raw
 evidence are in `design/rust-cc-spike/`.
 
-**State: started (2026-12-31).** The spike now runs on `win`, in a spike
-slot of sl-awp-test Q63: a run slot with no campaign, whose one key runs
-only the digest-checked scripts of this folder (*Where the spike runs*).
-- **Done:** Creusot v0.15.0 is built there with P1 and P2, and S1 has
-  run: run (1) and the fixture. Both are failing results, recorded below.
-- **Not done:** S2 to S13 have not run. **No exit criterion is judged**,
-  and PR 2 does not start.
+**State (2026-12-31, end of the second session): S1 to S11 have run on
+the new pin; X1 to X8 are judged below, most of them `not met` or `open`.**
+The spike runs on `win` in a sl-awp-test Q63 spike slot. The person
+decided two points on 2026-12-31 (*The person's decisions*): the pin moves
+to Creusot `d58c6ef13`, and P2 carries a trusted `ensures` on
+`as_os_str`. PR 2 does not start.
+
+## The person's decisions of 2026-12-31
+
+1. **The ICE: a newer Creusot pin, not P3.** The pin moves to the first
+   upstream commit that fixes the ICE: **`d58c6ef13`** (2026-12-18, on
+   `master`; no release holds it). P3 (`options/p3-cfg-param-attrs.patch`)
+   is not adopted; its evidence run at the old pin is kept
+   (`evidence/win-2026-12-31/batch2/p3-try/`).
+2. **`OsString`: a trusted `ensures` on `as_os_str` in P2.** P2 gains an
+   `extern_spec!` on `OsString::as_os_str` with `#[check(terminates)]` and
+   `#[ensures(result.deep_model() == self.deep_model())]`: the model of
+   `s.as_os_str()` is the model of `s`, so a comparison across the two types
+   sees one embedding. It is listed in A6 (Linux only, as the rest of A6),
+   and the SDK test covers it (*proposed edits*, below; the spike's own case
+   is in `checks/s1c-os.rs`).
+
+## The ICE of S1 run (1): its trigger, and the person's choice
+
+**Confirmed** (`scripts/s1-repro.sh`, `evidence/win-2026-12-31/repro/`):
+the trigger is an attribute on a function **parameter** that is left after
+`#[cfg]`/`#[cfg_attr]` expansion. One crate per variant, on the installed
+Creusot (v0.15.0 + P1 + P2; the same variants on the new pin give no ICE):
+
+| Variant | Source | Result |
+|---|---|---|
+| A | `pub fn f(#[cfg(unix)] x: u32)` | the ICE (`get_normal_item`, from `gather_params_open_inv`) |
+| B | the same fn, no attribute | no ICE; translates (the prove step then wants `why3find.json`) |
+| C | `#[cfg_attr(unix, allow(unused_mut))] mut x` | the ICE |
+| D | A's fn in an inline `mod` under `#[creusot_std::macros::trusted]` (an E1m) | the ICE |
+| E | upstream's regression test `bug/cfg_param.rs` (of the fix below) | the ICE |
+| G | sudo-rs + the Cargo.toml line, the two `#[cfg]`s of `src/system/audit.rs:382-383` removed | no ICE; next error: "The `creusot_std` crate is not loaded" |
+| G2 | G + one `extern crate creusot_std;` at the end of `src/lib.rs` | no ICE; 70 translation errors: 55 E0277 (`DeepModel`), 8 `deref` not `check(ghost)`, 4 mutual recursion, 2 E0271, 1 transparency (`…/repro/G2.log`) |
+
+- **Where it is in sudo-rs:** the only attributed parameters of the
+  package are `#[cfg(not(test))] forbidden_user` and `#[cfg(test)]
+  forbidden_user` of `traversed_secure_open`, `src/system/audit.rs:382-383`
+  (a grep for an attribute before `name:` over `src/`, 2 hits). The
+  earlier note named the function `forbidden_user`; it is
+  `traversed_secure_open`.
+- **`--dir=src/sudoers` alone does not avoid it.** The visitor
+  (`creusot::ctx::gather_params_open_inv`, in `translation::before_analysis`)
+  walks the whole crate's AST after expansion, before any scope exists;
+  `--dir` is awp's notion, not Creusot's. D shows that an E1m on the
+  enclosing module does not hide it either. No erasable form can remove a
+  pristine attribute. So with the pin as it is, **no** scope of sudo-rs
+  translates.
+- **Upstream fixed it:** `d58c6ef13` (2026-12-18, "Fix a panic on `#[cfg]`
+  attributes on function parameters"): `is_open_inv_param` skips every
+  attribute that is not `AttrKind::Normal`, with the regression test of E.
+  It is on `master` only: **no release has it** (`v0.16.0` of 2026-12-02 has
+  the same code as the pin).
+- **A finding beside it (G):** v0.15.0 refuses a crate that does not use
+  `creusot_std` ("The `creusot_std` crate is not loaded"). So "the pristine
+  package plus the one `Cargo.toml` line" (S1 run (1)) cannot translate as
+  written: one source line is needed in the crate root, as in S1(b). Which
+  line, and how the faithfulness grammar admits it, is S2's question
+  (below) and a revision of §4.3.
+
+**Why B, G and G2 end `ice=no` with `rc=1`:** B translates cleanly and
+only `cargo creusot`'s prove step fails, because the crate has no
+`why3find.json` (`cargo creusot init`'s file; the S-scripts now copy it);
+G stops at "The `creusot_std` crate is not loaded"; G2 stops at its 70
+translation errors. None of the three is the ICE.
+
+The two options (P3, a newer pin) were set out for the person on
+2026-12-31; the decision is above. P3 is `options/p3-cfg-param-attrs.patch`,
+with its evidence run at the old pin (`batch2/p3-try/`: it removed the
+ICE, and run (1) then gave G2's 70 errors).
+
+## The pin moves to `d58c6ef13`
+
+**Why this commit.** `d58c6ef13` ("Fix a panic on `#[cfg]` attributes on
+function parameters") is the only commit from `fd4d85b2c` on that changes
+`is_open_inv_param`, and its parent `8d926278f` still calls
+`get_normal_item` on every attribute that is not a doc comment
+(`attributes.rs:249-253` at the parent). So it is the earliest commit with
+the fix. **The proof by the reproducer** (`scripts/pin-proof.sh`, on the
+same nightly, variant A of `s1-repro.sh`): reproducer A, built against each commit with
+`nightly-2026-12-06`: **the parent `8d926278f` crashes** (the same
+`get_normal_item` ICE, from `gather_params_open_inv`); **`d58c6ef13`
+translates it** (`evidence/win-2026-12-31-pin-d58c6ef13/run2-p1-awp.4/pin-proof/`).
+At `d58c6ef13`, variants A, C, D and E all translate with no ICE (`…/repro/`).
+
+**Age (the two-week rule).** `d58c6ef13`'s commit date is
+2026-12-18T13:06:46Z (author date 2026-12-17T20:01Z); it reached `master`
+by the merge `63c9df9ca` (#2451) at 2026-12-18T14:18Z. On 2026-12-31 it is
+13 days old. **No commit two weeks old fixes the crash**: `d58c6ef13` is
+the earliest fix, so the rule's fallback ("the latest commit two weeks old
+that still fixes it") has no candidate. The pin stays `d58c6ef13`, and it
+meets the rule from **2027-01-01T13:06Z**; nothing built on it ships
+before then. Its nightly `nightly-2026-12-06` is 25 days old and meets the
+rule.
+
+**What moves:**
+- **The pin:** `fd4d85b2c` (v0.15.0) → `d58c6ef13`
+  (`d58c6ef13673db600733aa44a0baf1eb4af5b9e9`), 216 commits, an untagged
+  `master` commit. The SDK's version string is that of the workspace at
+  `d58c6ef13` (`versions.txt` of the new build).
+- **The nightly:** `nightly-2026-08-03` → **`nightly-2026-12-06`**
+  (`rust-toolchain` at `d58c6ef13`; the parent has the same).
+- **P1 rebased** (`patches/0001-derived-comparison-bounds.patch`, sha256
+  `d17b403e…`; the old one is `patches/at-fd4d85b2c/`):
+  - `param_env`'s `else` branch is the same text at the new pin; the
+    `extern_spec` branch around it now also takes `inherited_extern_spec`
+    (`cc7011e58`) and builds its clauses with `util::caller_bounds` and
+    `normalize_param_env_or_error(…, clauses.collect(), …)`. P1 follows
+    that form;
+  - **one hunk is new:** S1(c)'s c2 at the old pin met a rustc ICE ("Failed
+    to normalize `<Q<T> as DeepModel>::DeepModelTy`") in
+    `translation::traits::logic_refinement_term`, which builds its own
+    `TypingEnv::non_body_analysis` and so never saw P1's bounds. P1 now uses
+    Creusot's `param_env` there for the items P1 covers, and only for them
+    (`derived_comparison_predicates` is `pub(crate)` for that);
+  - `inherited_extern_spec` does not reach a local derived impl: it returns
+    `None` unless the impl is in a crate Creusot does not verify
+    (`specification.rs:388-394` at `d58c6ef13`). So P1 is still needed;
+  - **a third change, found on `win`:** on `nightly-2026-12-06`
+    `PartialEq` is no longer `lang_items().eq_trait()`, so the first
+    rebase (`awp.3`) never fired: `Q<T>` kept its `T: DeepModel` E0277
+    (`run1-p1-awp.3/s1c/c1.log`) and a debug build showed P1 returning at
+    the trait test (`run1-p1-awp.3/p1-debug/`). P1 now matches the three
+    traits by diagnostic item (`PartialEq`, `PartialOrd`, `Ord`), and by
+    lang item as before (`awp.4`);
+  - it applies at `d58c6ef13` (`git apply --check`), not at `master`
+    `7d781eca0` (`traits.rs` changed again); it compiles there (`setup.log`
+    of `run2-p1-awp.4`).
+- **P2 rebased** (`patches/0002-…`, sha256 `1125e85f…`): the same models,
+  plus the `as_os_str` specification of decision 2. It applies at
+  `d58c6ef13` and at `7d781eca0`.
+
+### §5.6 rule by rule, re-read at `d58c6ef13`
+
+*Read in `git diff fd4d85b2c d58c6ef13` and in the files at the new pin;
+not run unless a check is named.* Every cited file changed.
+
+| Rule | Grounded in | At `d58c6ef13` |
+|---|---|---|
+| N3, E8 and *What the macros insert* (2B1); A2 | `creusot-std-proc/src/creusot/invariant.rs`, `specs.rs`, `creusot.rs` | **changed.** `invariant.rs` (`desugar_for`, `:249-277`): the `for` expansion now binds the iterator by `match IntoIterator::into_iter(iter) { mut it => … }` instead of `let mut it = …;`, and the `None => break` arm comes first; it still calls `snapshot!` bare, so E8 stays. `specs.rs`: `requires`/`ensures` mark the parameters `#[allow(unused)]` on a copy of the signature (`mark_unused`, `f16194def`). `creusot.rs`: new `erase!`, `#[unspecified]`, and `#[opaque]` refused on anything but a type. The closed list of insertions is re-measured by S5(a), the golden file |
+| E2-for, the iterable rule (3S3) | `invariant.rs` and rustc's temporaries | **changed**: the `match` keeps the iterable's temporaries for the whole loop, as a real `for` does; the rule's text is re-read against S5(a) |
+| E6, E7 withdrawn; the features `cargo creusot` passes | `creusot-args/src/lib.rs:4-17` | **unchanged** (S2, S4 re-run) |
+| The `creusot-std` trusted list and the §5.1 pattern (6S3, 7N1) | `creusot-std/src` | **re-run**: `lib.rs` loses its `macros` module to `macros.rs` (`38e273548`); `std/cmp.rs` (derives of `Eq`/`Ord`/`PartialOrd`, `Ordering` helpers), `std/iter.rs` (+172), `std/slice.rs`, `std/intrinsics.rs` change; P2's new lines included |
+| The macro paths (`creusot-std/src/lib.rs:84-650`, `:590-627`) | `creusot-std/src/lib.rs` | **moved** to `creusot-std/src/macros.rs` (634 lines): `requires` `:15`, `ensures` `:55`, `snapshot` `:85`, `check` `:207`, `invariant` `:236`, `logic` `:313`, `proof_assert` `:379`, `trusted` `:421`, `variant` `:464`, `pearlite` `:482`, `extern_spec` `:487`, `maintains` `:496`, `bitwise_proof` `:504`, `erasure` `:556`; the paths `::creusot_std::macros::…` are unchanged |
+| The impl-of-a-bounded-trait rule (6S1) and the call-site rule (7B1) | `validate/traits.rs:52-178`, `translation.rs:60-100`, `translation/traits.rs:96-117`, `function/terminator.rs:77-84`, `std/cmp.rs` | **changed**: `traits.rs` and `terminator.rs` by the toolchain moves and `cc7011e58`; `validate/traits.rs` +2; `std/cmp.rs`'s `PartialEq`/`PartialOrd` specifications still carry the `DeepModel` bounds (`:21-37`). Re-measured by S1 and S1(c) on the new SDK |
+| P1's hook; the refusal of a local `extern_spec!` | `ctx.rs:572-587`, `:640-648` | `param_env` is **`ctx.rs:570-585`**; the refusal is **`:640-646`** (the message at `:644`), its content unchanged. P1 rebased as above |
+| The module hatch E1m; `#[trusted]` items | `backend.rs:174-192`, `translation.rs:30-55` | `is_trusted_item` unchanged at `backend.rs:174`; `translation.rs:38` now also skips an item marked `#[unspecified]` (`cc7011e58`). S7(c) re-run |
+| Purity and termination (Q8, 9S1) | `specification.rs:350-440`, `validate/purity.rs`, `validate/terminates.rs`, `std/cmp.rs`, `std/ops.rs`, `std/iter.rs`, `std/slice.rs` | **changed**: `specification.rs` +147/−29 (inherited specs); `purity.rs`: a closure in a spec is prophetic when it returns `()` (`322fe9c43`), purity errors are now fatal at once; `terminates.rs` reworked by the toolchain moves; `std/ops.rs` unchanged. S7 and S13 re-measure |
+| Type invariants (5B1, rule 6) | `backend/ty_inv.rs:318-350`, `module_context/elaborator.rs:219-233` | both changed by `8519bfd01` only (toolchain, ±6 and ±38 lines); the cited ranges are re-read when S-checks reach them |
+| Banked runs: one module per item, the span mapping (4S2, 5S2) | `translation.rs:120-215`, `backend.rs:58-87`, `backend/program.rs:50-105`, `creusot-args/src/options.rs` | `options.rs` unchanged; the others by the toolchain move (±2, ±4 lines). S12 measures the mapping on the new SDK |
+| `cargo creusot prove`, `--no-cache`, `--summary` | `cargo-creusot/src/why3find_wrapper.rs` | one refactor (`05fad25bd`, `PathBuf` → `Path`), flags unchanged; `nix/deps/why3find.nix` bumped (`06b41bb01`): the SDK's why3find is the one `./INSTALL` takes at the new pin (`versions.txt`) |
+| Contracts the loop may write (`Rc`, `Arc`) | `std/rc.rs`, `std/sync/arc.rs` | one bound each (`Allocator + Clone`), no specification change |
+| Derived `__refines` are `open-goal` (7B1, X7) | "the pin has no inherited trait specification" | **changed premise**: `cc7011e58` inherits trait method specs, but only for items of crates Creusot does not verify; S1(c) on the new SDK shows whether a local derived `__refines` still fails |
+| Version string, stamp, `sdkcraft.yaml` | the SDK | an untagged pin: the stamp names `creusot d58c6ef13+awp.<n>`; PR 4 changes `sdkcraft.yaml` |
+
+So the move changes more than §5.6's v0.15.0 move did: the `for`
+expansion, the macro file, inherited specifications and purity. None of
+these is a reason to stop; each is measured by the S-check named, on the
+new SDK, before X1 to X8 are judged.
 
 ## Where the spike runs
 
@@ -46,7 +202,7 @@ B.15) made it:
   - it makes the fixture copy writable (the installed tree is read-only);
   - it adds one `extern crate creusot_std;` line to the fixture (S1 below).
 
-## Results so far (win, 2026-12-31)
+## Results at the old pin `fd4d85b2c` (win, 2026-12-31, first session)
 
 - **Creusot with P1 and P2 builds** (`evidence/win-2026-12-31/setup.log`,
   `versions.txt`).
@@ -175,46 +331,122 @@ B.15) made it:
   - The agreement twins and `#![feature(core_intrinsics)]` are added on
     the pinned nightly, not in this file.
 
+## Results on the new pin `d58c6ef13` + P1 + P2 (`awp.4`, win, 2026-12-31)
+
+Raw output: `evidence/win-2026-12-31-pin-d58c6ef13/run2-p1-awp.4/` (the
+build with the first P1 rebase, `awp.3`, is `run1-p1-awp.3/`). Tool
+versions: `versions.txt` there (rustc `1.102.0-nightly (522d96a57
+2026-12-05)`, Why3 `1.8.2+git`, why3find `1.3.0+dev`).
+
+- **S1 run (1)** (G2's tree, as no `#[cfg]` parameter can be translated at
+  the old pin): the same 70 errors as at the old pin. The pristine package
+  plus the `Cargo.toml` line alone does not translate at either pin:
+  Creusot refuses a crate that uses nothing of `creusot_std` (G). With any
+  full-path form it loads (S2), so this bears only on run (1) as written.
+- **S1 run (3)** (`scripts/s1-run3.sh`: `--dir=src/sudoers`, the
+  generated `DeepModel`s in four spec files, E1m on the ten out-of-scope
+  top-level modules; `…/s1-run3/annotated.diff`): **9 errors**, every
+  `DeepModel` E0277 gone, `Qualified<T>` and `Args` included:
+  - 7 × "Expected `deref`/`deref_mut` to be `#[check(ghost)]` as specified
+    by the trait declaration": `src/sudoers/tokens.rs:79` **in scope**,
+    and six **under an E1m** (`common/path.rs:81`, `common/resolve.rs:54`,
+    `:95`, `common/string.rs:93`, `pam/securemem.rs:57`, `:67`,
+    `system/mod.rs:200`); the E1m does not remove them (the purity check
+    of `validate_impls` runs on every impl);
+  - 1 × "Mutually recursive functions" `sudoers::analyze::include` ↔
+    `process` (`src/sudoers/mod.rs:809`, `:841`, `:904`), **in scope**.
+- **S1(b)/(c)** (`s1c.sh`, `s1c-noq.sh`): with the generated models, c1
+  has only the two designed refusals (`Proj<T>`: the generator refuses its
+  projection field, 9N1; `Countdown`: `IteratorSpec`, bounded-impl). c2
+  (both left out) **translates, `Q<T>` included**. Its proofs: the derived
+  methods now **inherit** `creusot-std`'s contract (`cc7011e58`: there is
+  no separate `__refines` module any more) and their own modules fail it
+  (`vc_eq_Q_T` 10/13 goals, `vc_eq_Span` 1/3, …): the generated
+  `deep_model` is a `#[logic]` with no `open`, so no other module sees its
+  body. The agreement twins are not written yet.
+- **P2's `as_os_str`** (`s-os.sh`): `view` proves, `view_wrong` does not.
+- **S2**: holds. A crate whose only use of `creusot-std` is a full-path
+  `::creusot_std::macros::ensures` loads it, with or without `extern crate`;
+  both prove. E6 stays withdrawn.
+- **S3**: holds. The full paths are those of `creusot-std/src/macros.rs`
+  (*§5.6 rule by rule*); E1, E2 on `while`/`loop`/`for` (with E8), E3 and
+  E4 written that way prove, 7 modules of 7. Two full-path invariants on
+  one loop prove too; whether they are grouped is not visible in the
+  result (S5(a) will show).
+- **S4**: holds. `x@` with no `use` proves. E7 stays withdrawn.
+- **S6**: unguarded `+`, indexing, `unwrap`, `panic!` and `/` each leave a
+  failed goal (5 modules); the same guarded by a `requires` prove; a
+  closure's body is reasoned about inside its caller (proved).
+- **S7**: a `check(terminates)` caller of a `#[trusted]` without
+  `check(terminates)` is refused ("called program function `t_plain` in
+  program (terminates) context"). The rest of `checks/s7.rs` does not
+  compile on the new pin: **a derived `PartialEq` on a generic type under
+  an E1m (an inline `mod` and a `mod m;`) is a Creusot ICE**, "Failed to
+  normalize inherited contract" (`translation/specification.rs:521`, a
+  delayed bug: the inherited contract cannot normalise without a
+  `DeepModel`, and the error that should follow is skipped for a trusted
+  item). So (a) to (c) are not answered yet; the case needs a generated
+  model under the E1m, or a fix upstream.
+- **S8** (partial): all 208 `.rs` files of sudo-rs parse with syn 2.0.119
+  (`awp-rust-erase parse`); the grep pre-count above; N1 finds nothing.
+  The counts of record need S1 run (3) to translate.
+- **S9**: a `no_std` crate translates and proves.
+- **S10**: `format_version` **61** on `nightly-2026-12-06` (61 on the old
+  nightly too); derived methods **are** listed (159 of them, written to
+  `functions-excluded.txt`); **732 keys, 148 in `src/sudoers`, no
+  duplicate** (`scripts/rustdoc-keys.pl`, a prototype of §4.2's key).
+- **S11**: the lock gains 25 entries and changes only `sudo-rs`'s own
+  (its new dependency); `glob` and `libc` are unchanged. No pristine
+  package loses a feature; `cargo tree -e features` shows one more `libc`
+  node, with no feature (a host-side copy for the new proc macros).
+- **Not run:** S5, S12, S13.
+
 ## The checks
 
-| Check | State | What exists |
-|---|---|---|
-| S1 | partly run (win) | Run (1): a Creusot ICE in `is_open_inv_param`, likely on `src/system/audit.rs:382` (outside `src/sudoers`). The fixture without generated `DeepModel`s: 16 errors, 15 of them `DeepModel` bounds. Runs (2) and (3) and S1(c) wait for the annotated tree, the generated `DeepModel`s and E1ms of §4.3, which `awp-rust-erase deep-model` writes (not written yet). |
-| S2 to S7 | not run | fixture targets only |
-| S8 | pre-count only | grep counts above; the record needs rustdoc JSON and syn |
-| S9 | not run | informative |
-| S10 | not run | needs rustdoc on the nightly |
-| S11 | not run | |
-| S12 | not run | |
-| S13 | not run | |
+| Check | State (new pin) |
+|---|---|
+| S1 | run: (1) needs one source line; (3) 9 errors (7 `deref` purity, 6 of them under E1m; 1 mutual recursion); (b)/(c) translate, derived methods fail their inherited contract |
+| S2 | holds |
+| S3 | holds |
+| S4 | holds |
+| S5 | not run |
+| S6 | run (above) |
+| S7 | partial: the refusal holds; the E1m cases meet an ICE |
+| S8 | partial (syn, N1) |
+| S9 | holds |
+| S10 | holds (format 61, derived listed, keys unique) |
+| S11 | holds |
+| S12 | not run |
+| S13 | not run (needs run (3) to translate) |
 
 ## The exit criteria
 
-| Criterion | Verdict |
-|---|---|
-| X1a | not judged |
-| X1b | not judged |
-| X2 | not judged |
-| X3 | not judged |
-| X4 | not judged |
-| X5 | not judged |
-| X6 | not judged |
-| X7 | not judged |
-| X8 | not judged |
+| Criterion | Verdict | Why |
+|---|---|---|
+| X1a | **open** | two in-scope items of 148 keys fail (the `Deref` impl of `tokens.rs:79`, the `include`/`process` recursion); whether an E1 `trusted` removes each is not run |
+| X1b | **not met as measured** | six out-of-scope `deref` purity errors survive the E1m on their module; and a generic derived comparison under an E1m is an ICE (S7) |
+| X2 | not judged | needs run (3) to translate |
+| X3 | not judged | S2, S3, S4 hold; S5 and the canaries not run |
+| X4 | **met** | S11 |
+| X5 | **met** | S10 (with the prototype key builder) |
+| X6 | not judged | |
+| X7 | not judged | needs run (3) to translate; note the changed premise: derived methods inherit their contract at this pin |
+| X8 | not judged | needs S13 |
 
 PR 2 does not start until every criterion is judged as §11.1 says.
 
 ## Next
 
-1. **Confirm the trigger of the ICE.** Write a one-file reproducer: a
-   function with a `#[cfg(…)]` attribute on a parameter. Then run S1 run
-   (2) with `--dir=src/sudoers`. If the trigger is confirmed, draft P3
-   (skip the parameter attributes that are not `Normal`) or try a newer
-   Creusot pin, and record which.
-2. **Write the first `awp-rust-erase deep-model`** (syn 2.0.119). With
-   it, run S1 runs (2) and (3), S1(c), and then S2 to S13 in the same
-   spike slot: `/awp-test spike install|run|fetch rust-cc-pr1`.
-3. **Record and judge.** Record every answer here, and the raw output
-   under `design/rust-cc-spike/evidence/`. Then judge X1 to X8, and have
-   a Fable check of the verdicts against the evidence, written to
-   `design/rust-cc-spike-review.md`.
+1. **The `deref` purity errors** (X1b): find whether an E1 `trusted` on the
+   method, or a form on the impl, removes them, and whether upstream
+   specifies `Deref::deref` as `check(ghost)` on purpose; if no form
+   removes them out of scope, X1b's "When a criterion fails" applies.
+2. **The ICE under an E1m** (S7): whether a generated `DeepModel` for the
+   types under the E1m avoids it; report it upstream with the case.
+3. **The derived methods' inherited contract** (S1(c)): try the generated
+   `deep_model` as `#[logic(open)]`, and write the agreement twins; this
+   decides how §4.3 *A `DeepModel` for fields* and X7 read at this pin.
+4. **The in-scope recursion**: `include`/`process` need a variant or an
+   E1 `trusted`; record which.
+5. Then S5, S12, S13 and the judgement of X1 to X8, and the Fable check
+   of the verdicts (`design/rust-cc-spike-review.md`).

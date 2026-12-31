@@ -1,0 +1,6 @@
+glob feature "default"
+glob v0.3.4 
+libc feature "default"
+libc feature "std"
+libc v0.2.189 default,std
+sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s11/sudo-rs) default

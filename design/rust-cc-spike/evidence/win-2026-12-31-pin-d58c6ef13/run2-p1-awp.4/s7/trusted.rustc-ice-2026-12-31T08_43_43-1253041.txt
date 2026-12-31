@@ -1,0 +1,50 @@
+delayed bug: Failed to normalize inherited contract
+   0: <rustc_errors::DiagCtxtInner>::emit_diagnostic
+   1: <rustc_errors::DiagCtxtHandle>::emit_diagnostic
+   2: <rustc_errors::diagnostic::Diag>::emit_err
+   3: <rustc_errors::DiagCtxtHandle>::span_delayed_bug::<rustc_span::span_encoding::Span, &str>
+   4: creusot::translation::specification::contract_of::{closure#1}
+   5: creusot::translation::specification::contract_of
+   6: <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::get_or_try_insert::<<once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}, &creusot::translation::specification::PreSignature, !, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_try_insert<&creusot::translation::specification::PreSignature, !, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_insert<&creusot::translation::specification::PreSignature, <creusot::ctx::TranslationCtx>::sig::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_try_insert<&creusot::translation::specification::PreSignature, !, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_insert<&creusot::translation::specification::PreSignature, <creusot::ctx::TranslationCtx>::sig::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#1}>
+   7: <creusot::validate::purity::LocalPurity>::of_def_id
+   8: creusot::validate::purity::validate_purity
+   9: creusot::validate::validate
+  10: creusot::translation::after_analysis
+  11: <creusot::callbacks::ToWhy as rustc_driver_impl::Callbacks>::after_expansion
+  12: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}
+  13: <rustc_thread_pool::job::StackJob<rustc_thread_pool::latch::LatchRef<rustc_thread_pool::latch::LockLatch>, <rustc_thread_pool::registry::Registry>::in_worker_cold<<rustc_thread_pool::thread_pool::ThreadPool>::install<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()> as rustc_thread_pool::job::Job>::execute
+  14: <rustc_thread_pool::registry::WorkerThread>::wait_or_steal_until_cold
+  15: <rustc_thread_pool::registry::ThreadBuilder>::run
+  16: std::sys::backtrace::__rust_begin_short_backtrace::<<rustc_thread_pool::ThreadPoolBuilder>::build_scoped<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>
+  17: <std::thread::lifecycle::spawn_unchecked<<rustc_thread_pool::ThreadPoolBuilder>::build_scoped<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  18: <std::sys::thread::unix::Thread>::new::thread_start
+  19: <unknown>
+  20: <unknown>
+
+delayed bug: Failed to normalize inherited contract
+   0: <rustc_errors::DiagCtxtInner>::emit_diagnostic
+   1: <rustc_errors::DiagCtxtHandle>::emit_diagnostic
+   2: <rustc_errors::diagnostic::Diag>::emit_err
+   3: <rustc_errors::DiagCtxtHandle>::span_delayed_bug::<rustc_span::span_encoding::Span, &str>
+   4: creusot::translation::specification::contract_of::{closure#1}
+   5: creusot::translation::specification::contract_of
+   6: <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::get_or_try_insert::<<once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}, &creusot::translation::specification::PreSignature, !, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_try_insert<&creusot::translation::specification::PreSignature, !, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_insert<&creusot::translation::specification::PreSignature, <creusot::ctx::TranslationCtx>::sig::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_try_insert<&creusot::translation::specification::PreSignature, !, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::map_insert<&creusot::translation::specification::PreSignature, <creusot::ctx::TranslationCtx>::sig::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#0}, <once_map::unsync::OnceMap<rustc_span::def_id::DefId, alloc::boxed::Box<creusot::translation::specification::PreSignature>>>::insert<<creusot::ctx::TranslationCtx>::sig::{closure#0}>::{closure#0}>::{closure#1}>
+   7: <creusot::validate::purity::LocalPurity>::of_def_id
+   8: creusot::validate::purity::validate_purity
+   9: creusot::validate::validate
+  10: creusot::translation::after_analysis
+  11: <creusot::callbacks::ToWhy as rustc_driver_impl::Callbacks>::after_expansion
+  12: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}
+  13: <rustc_thread_pool::job::StackJob<rustc_thread_pool::latch::LatchRef<rustc_thread_pool::latch::LockLatch>, <rustc_thread_pool::registry::Registry>::in_worker_cold<<rustc_thread_pool::thread_pool::ThreadPool>::install<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()> as rustc_thread_pool::job::Job>::execute
+  14: <rustc_thread_pool::registry::WorkerThread>::wait_or_steal_until_cold
+  15: <rustc_thread_pool::registry::ThreadBuilder>::run
+  16: std::sys::backtrace::__rust_begin_short_backtrace::<<rustc_thread_pool::ThreadPoolBuilder>::build_scoped<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>
+  17: <std::thread::lifecycle::spawn_unchecked<<rustc_thread_pool::ThreadPoolBuilder>::build_scoped<rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface::util::run_in_thread_pool_with_globals<rustc_interface::interface::run_compiler<(), rustc_driver_impl::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  18: <std::sys::thread::unix::Thread>::new::thread_start
+  19: <unknown>
+  20: <unknown>
+
+
+
+rustc version: 1.102.0-nightly (522d96a57 2026-12-05)
+platform: x86_64-unknown-linux-gnu

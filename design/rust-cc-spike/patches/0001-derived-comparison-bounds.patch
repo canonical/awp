@@ -1,10 +1,10 @@
 diff --git a/creusot/src/ctx.rs b/creusot/src/ctx.rs
-index 7376afc86..5e23d36ae 100644
+index fac5c9797..3ff735996 100644
 --- a/creusot/src/ctx.rs
 +++ b/creusot/src/ctx.rs
-@@ -583,8 +583,69 @@ impl<'tcx> TranslationCtx<'tcx> {
-             let res = ParamEnv::new(self.mk_clauses_from_iter(clauses));
-             normalize_param_env_or_error(self.tcx, res, ObligationCause::dummy())
+@@ -580,8 +580,72 @@ impl<'tcx> TranslationCtx<'tcx> {
+                 base_predicates.chain(additional_predicates).map(Predicate::expect_clause);
+             normalize_param_env_or_error(self.tcx, clauses.collect(), ObligationCause::dummy())
          } else {
 -            self.tcx.param_env(def_id)
 +            // awp carried patch P1 (awp design/rust-cc.md §5.5).
@@ -13,10 +13,9 @@ index 7376afc86..5e23d36ae 100644
 +                return self.tcx.param_env(def_id);
 +            }
 +            let base_predicates =
-+                self.tcx.param_env(def_id).caller_bounds().into_iter().map(Clause::as_predicate);
-+            let clauses = base_predicates.chain(extra.into_iter()).map(Predicate::expect_clause);
-+            let res = ParamEnv::new(self.mk_clauses_from_iter(clauses));
-+            normalize_param_env_or_error(self.tcx, res, ObligationCause::dummy())
++                caller_bounds(self.tcx, self.tcx.param_env(def_id)).map(Clause::as_predicate);
++            let clauses = base_predicates.chain(extra).map(Predicate::expect_clause);
++            normalize_param_env_or_error(self.tcx, clauses.collect(), ObligationCause::dummy())
 +        }
 +    }
 +
@@ -28,7 +27,7 @@ index 7376afc86..5e23d36ae 100644
 +    /// Creusot's own derive writes: `P: DeepModel`, and the `DeepModelTy`
 +    /// bound of `PartialOrd`/`Ord`). Creusot's environment only; rustc's
 +    /// `tcx.param_env` is untouched. Empty for every other item.
-+    fn derived_comparison_predicates(&self, def_id: DefId) -> Vec<Predicate<'tcx>> {
++    pub(crate) fn derived_comparison_predicates(&self, def_id: DefId) -> Vec<Predicate<'tcx>> {
 +        let mut out = Vec::new();
 +        if !def_id.is_local() {
 +            return out;
@@ -48,11 +47,15 @@ index 7376afc86..5e23d36ae 100644
 +        }
 +        let Some(trait_ref) = self.impl_opt_trait_ref(impl_id) else { return out };
 +        let trait_id = trait_ref.skip_binder().def_id;
++        // by diagnostic item, and by lang item as before: on nightly-2026-12-06 `PartialEq` is no
++        // longer `lang_items().eq_trait()` (the spike's p1-debug run, 2026-12-31)
 +        let lang = self.tcx.lang_items();
-+        if !(Some(trait_id) == lang.eq_trait()
-+            || Some(trait_id) == lang.partial_ord_trait()
-+            || self.tcx.is_diagnostic_item(rustc_span::sym::Ord, trait_id))
-+        {
++        let comparison = matches!(
++            self.tcx.get_diagnostic_name(trait_id),
++            Some(rustc_span::sym::PartialEq | rustc_span::sym::PartialOrd | rustc_span::sym::Ord)
++        ) || Some(trait_id) == lang.eq_trait()
++            || Some(trait_id) == lang.partial_ord_trait();
++        if !comparison {
 +            return out;
 +        }
 +        for param in &self.tcx.generics_of(impl_id).own_params {
@@ -73,3 +76,23 @@ index 7376afc86..5e23d36ae 100644
      }
  
      pub(crate) fn typing_env(&self, def_id: DefId) -> TypingEnv<'tcx> {
+diff --git a/creusot/src/translation/traits.rs b/creusot/src/translation/traits.rs
+index dee7d752c..65346340e 100644
+--- a/creusot/src/translation/traits.rs
++++ b/creusot/src/translation/traits.rs
+@@ -131,7 +131,14 @@ fn logic_refinement_term<'tcx>(
+     trait_item_id: DefId,
+     refn_subst: GenericArgs<'tcx>,
+ ) -> Option<Refn<'tcx>> {
+-    let typing_env = TypingEnv::non_body_analysis(ctx.tcx, impl_item_id);
++    // awp carried patch P1: a derived comparison's refinement is normalized under P1's bounds
++    // (without them, `<Q<T> as DeepModel>::DeepModelTy` fails to normalize: a rustc ICE, spike
++    // S1(c) on `win`, 2026-12-31)
++    let typing_env = if ctx.derived_comparison_predicates(impl_item_id).is_empty() {
++        TypingEnv::non_body_analysis(ctx.tcx, impl_item_id)
++    } else {
++        TypingEnv::new(ctx.param_env(impl_item_id), TypingMode::non_body_analysis())
++    };
+ 
+     // Get the contract of the trait version
+     let mut trait_sig = EarlyBinder::bind(ctx.tcx, ctx.sig(trait_item_id).clone())

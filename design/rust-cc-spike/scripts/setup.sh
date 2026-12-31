@@ -1,5 +1,5 @@
 #!/bin/sh
-# rust-cc spike: provision Creusot v0.15.0 (fd4d85b2c) with the carried
+# rust-cc spike: provision Creusot at the pin d58c6ef13 (2026-12-18, master) with the carried
 # patches P1/P2 on an x86-64 Ubuntu host (design/rust-cc.md §11.1, §5.5, §5.6).
 # Writes $OUT/setup.log and $OUT/versions.txt. Runs in a spike slot (sl-awp-test Q63).
 set -eu
@@ -7,7 +7,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK:-$HOME/rust-cc-spike}
 OUT=${OUT:-$WORK/evidence}
-CREUSOT_PIN=fd4d85b2c237ef93147e99f6a0c04acfc89a6a17
+CREUSOT_PIN=d58c6ef13673db600733aa44a0baf1eb4af5b9e9   # the person's decision of 2026-12-31: the first commit with the fix of S1's ICE (was v0.15.0 fd4d85b2c)
 SUDO_RS_PIN=e4cfa9cf7b71e287dd5046633c0f5276072d147d
 mkdir -p "$WORK" "$OUT"
 exec > "$OUT/setup.log" 2>&1

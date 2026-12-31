@@ -1,0 +1,52 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking p1q v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/p1-debug/q)
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:10:7
+   |
+10 | #[cfg(creusot)]
+   |       ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 35 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+awp-p1-debug item=DefId(0:21 ~ p1q[f0ec]::{impl#1}::eq) impl=DefId(0:19 ~ p1q[f0ec]::{impl#1}) derived=true trait=Some(DefId(2:40719 ~ core[ccf0]::cmp::PartialEq))
+awp-p1-debug item=DefId(0:21 ~ p1q[f0ec]::{impl#1}::eq) impl=DefId(0:19 ~ p1q[f0ec]::{impl#1}) derived=true trait=Some(DefId(2:40719 ~ core[ccf0]::cmp::PartialEq))
+awp-p1-debug item=DefId(0:22 ~ p1q[f0ec]::__awp_spec::{impl#0}::deep_model) impl=DefId(0:6 ~ p1q[f0ec]::__awp_spec::{impl#0}) derived=false trait=Some(DefId(20:1241 ~ creusot_std[3171]::model::DeepModel))
+awp-p1-debug item=DefId(0:22 ~ p1q[f0ec]::__awp_spec::{impl#0}::deep_model) impl=DefId(0:6 ~ p1q[f0ec]::__awp_spec::{impl#0}) derived=false trait=Some(DefId(20:1241 ~ creusot_std[3171]::model::DeepModel))
+awp-p1-debug item=DefId(0:21 ~ p1q[f0ec]::{impl#1}::eq) impl=DefId(0:19 ~ p1q[f0ec]::{impl#1}) derived=true trait=Some(DefId(2:40719 ~ core[ccf0]::cmp::PartialEq))
+error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:4:10
+   |
+ 4 | #[derive(PartialEq)]
+   |          ^^^^^^^^^ the trait `creusot_std::model::DeepModel` is not implemented for `T`
+   |
+note: required for `Q<T>` to implement `creusot_std::model::DeepModel`
+  --> src/lib.rs:13:46
+   |
+13 |     impl<T: ::creusot_std::model::DeepModel> ::creusot_std::model::DeepModel for Q<T> {
+   |             -------------------------------  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^     ^^^^
+   |             |
+   |             unsatisfied trait bound introduced here
+
+awp-p1-debug item=DefId(0:22 ~ p1q[f0ec]::__awp_spec::{impl#0}::deep_model) impl=DefId(0:6 ~ p1q[f0ec]::__awp_spec::{impl#0}) derived=false trait=Some(DefId(20:1241 ~ creusot_std[3171]::model::DeepModel))
+For more information about this error, try `rustc --explain E0277`.
+warning: `p1q` (lib) generated 1 warning
+error: could not compile `p1q` (lib) due to 1 previous error; 1 warning emitted
+Error: Compilation failed
+creusot_std's own awp-p1-debug lines (33806, all derived=false) removed

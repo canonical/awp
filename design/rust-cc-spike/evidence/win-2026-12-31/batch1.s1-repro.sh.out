@@ -1,0 +1,7 @@
+A rc=1 ice=yes
+B rc=1 ice=no
+C rc=1 ice=yes
+D rc=1 ice=yes
+E rc=1 ice=yes
+G rc=1 ice=no
+G2 rc=1 ice=no

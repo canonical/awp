@@ -1,0 +1,38 @@
+thread 'rustc' panicked at /rustc-dev/522d96a5707c154b15960db186c03b84a52b4efb/compiler/rustc_ast/src/attr/mod.rs:64:17:
+internal error: entered unreachable code
+stack backtrace:
+   0:     0x71ebc44de985 - <std[8544821c1b604210]::backtrace::Backtrace>::create
+   1:     0x71ebc44de8d5 - <std[8544821c1b604210]::backtrace::Backtrace>::force_capture
+   2:     0x71ebc33022b2 - std[8544821c1b604210]::panicking::update_hook::<alloc[46281bb9d147695b]::boxed::Box<rustc_driver_impl[f49d0d8faee1fc15]::install_ice_hook::{closure#1}>>::{closure#0}
+   3:     0x71ebc44f4ff2 - std[8544821c1b604210]::panicking::panic_with_hook
+   4:     0x71ebc44d20a4 - std[8544821c1b604210]::panicking::panic_handler::{closure#0}
+   5:     0x71ebc44ca3d9 - std[8544821c1b604210]::sys::backtrace::__rust_end_short_backtrace::<std[8544821c1b604210]::panicking::panic_handler::{closure#0}, !>
+   6:     0x71ebc44d3e3d - __rustc[ccf037667136b996]::rust_begin_unwind
+   7:     0x71ebc1c0a4ac - core[ccf037667136b996]::panicking::panic_fmt
+   8:     0x71ebc19c5e02 - core[ccf037667136b996]::panicking::panic
+   9:     0x71ebc1bd3929 - core[ccf037667136b996]::panicking::unreachable_default_msg
+  10:     0x71ebc2d7702c - <rustc_ast[aad6072d449a9064]::ast::Attribute>::get_normal_item
+  11:     0x58fee93745a8 - creusot[beac81c8abad4140]::contracts_items::attributes::is_open_inv_param
+  12:     0x58fee9604238 - <creusot[beac81c8abad4140]::ctx::gather_params_open_inv::VisitFns as rustc_ast[aad6072d449a9064]::visit::Visitor>::visit_fn
+  13:     0x58fee9311c3e - <rustc_ast[aad6072d449a9064]::ast::ItemKind as rustc_ast[aad6072d449a9064]::visit::WalkItemKind>::walk::<creusot[beac81c8abad4140]::ctx::gather_params_open_inv::VisitFns>
+  14:     0x58fee931af76 - <rustc_ast[aad6072d449a9064]::ast::Crate as rustc_ast[aad6072d449a9064]::visit::Walkable<creusot[beac81c8abad4140]::ctx::gather_params_open_inv::VisitFns>>::walk_ref
+  15:     0x58fee95ff52d - creusot[beac81c8abad4140]::ctx::gather_params_open_inv
+  16:     0x58fee9644b5f - creusot[beac81c8abad4140]::translation::before_analysis
+  17:     0x58fee93222ba - <creusot[beac81c8abad4140]::callbacks::ToWhy as rustc_driver_impl[f49d0d8faee1fc15]::Callbacks>::after_expansion
+  18:     0x71ebc5fd90dd - rustc_interface[21a01a01f1a5eb42]::interface::run_compiler::<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}
+  19:     0x71ebc6146f14 - <rustc_thread_pool[a2a926b4c7469051]::job::StackJob<rustc_thread_pool[a2a926b4c7469051]::latch::LatchRef<rustc_thread_pool[a2a926b4c7469051]::latch::LockLatch>, <rustc_thread_pool[a2a926b4c7469051]::registry::Registry>::in_worker_cold<<rustc_thread_pool[a2a926b4c7469051]::thread_pool::ThreadPool>::install<rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()> as rustc_thread_pool[a2a926b4c7469051]::job::Job>::execute
+  20:     0x71ebc61478f6 - <rustc_thread_pool[a2a926b4c7469051]::registry::WorkerThread>::wait_or_steal_until_cold
+  21:     0x71ebc61467e1 - <rustc_thread_pool[a2a926b4c7469051]::registry::ThreadBuilder>::run
+  22:     0x71ebc614662c - std[8544821c1b604210]::sys::backtrace::__rust_begin_short_backtrace::<<rustc_thread_pool[a2a926b4c7469051]::ThreadPoolBuilder>::build_scoped<rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>
+  23:     0x71ebc61464ba - <std[8544821c1b604210]::thread::lifecycle::spawn_unchecked<<rustc_thread_pool[a2a926b4c7469051]::ThreadPoolBuilder>::build_scoped<rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#1} as core[ccf037667136b996]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  24:     0x71ebc5f7971d - <std[8544821c1b604210]::sys::thread::unix::Thread>::new::thread_start
+  25:     0x71ebbeea3f1a - <unknown>
+  26:     0x71ebbef3774c - <unknown>
+  27:                0x0 - <unknown>
+
+
+rustc version: 1.102.0-nightly (522d96a57 2026-12-05)
+platform: x86_64-unknown-linux-gnu
+
+query stack during panic:
+end of query stack

@@ -1,0 +1,221 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.192
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking awp-cc-rust-fixture v0.1.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c2)
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:152:13
+    |
+152 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:165:13
+    |
+165 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:178:13
+    |
+178 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:191:13
+    |
+191 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:205:13
+    |
+205 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:218:13
+    |
+218 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:231:13
+    |
+231 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:245:13
+    |
+245 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error:  Unsupported expression: macros other than `pearlite!`, `proof_assert!` or `seq!` are unsupported in Pearlite code.
+   --> src/lib.rs:259:13
+    |
+259 |             ::creusot_std::macros::pearlite! {
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:40:11
+   |
+40 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 33 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:43:11
+   |
+43 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:95:11
+   |
+95 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+   --> src/lib.rs:100:11
+    |
+100 | #[cfg(not(creusot))]
+    |           ^^^^^^^
+    |
+    = help: consider using a Cargo feature instead
+    = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+             [lints.rust]
+             unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+    = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+   --> src/lib.rs:142:7
+    |
+142 | #[cfg(creusot)]
+    |       ^^^^^^^
+    |
+    = help: consider using a Cargo feature instead
+    = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+             [lints.rust]
+             unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+    = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:147:5
+    |
+147 |     impl ::creusot_std::model::DeepModel for Span {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:160:5
+    |
+160 |     impl ::creusot_std::model::DeepModel for Version {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:173:5
+    |
+173 |     impl ::creusot_std::model::DeepModel for Name {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:186:5
+    |
+186 |     impl<T: ::creusot_std::model::DeepModel> ::creusot_std::model::DeepModel for Q<T> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:200:5
+    |
+200 |     impl ::creusot_std::model::DeepModel for WithOs {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:213:5
+    |
+213 |     impl ::creusot_std::model::DeepModel for Level {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:226:5
+    |
+226 |     impl ::creusot_std::model::DeepModel for Tagged {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:240:5
+    |
+240 |     impl ::creusot_std::model::DeepModel for Flag {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+error[E0046]: not all trait items implemented, missing: `deep_model`
+   --> src/lib.rs:254:5
+    |
+254 |     impl ::creusot_std::model::DeepModel for Maybe {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `deep_model` in implementation
+    |
+    = help: implement the missing item: `fn deep_model(self) -> <Self as creusot_std::model::DeepModel>::DeepModelTy { todo!() }`
+
+For more information about this error, try `rustc --explain E0046`.
+warning: `awp-cc-rust-fixture` (lib) generated 5 warnings
+error: could not compile `awp-cc-rust-fixture` (lib) due to 18 previous errors; 5 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

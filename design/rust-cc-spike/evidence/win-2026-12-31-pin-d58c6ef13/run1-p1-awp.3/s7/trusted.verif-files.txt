@@ -1,0 +1,6 @@
+verif/s7_trusted_rlib/calls_term.coma
+verif/s7_trusted_rlib/impl_Never_for_u8/nope.coma
+verif/s7_trusted_rlib/needs_t_none.coma
+verif/s7_trusted_rlib/reaches.coma
+verif/s7_trusted_rlib/through_trait.coma
+verif/s7_trusted_rlib/unreaching.coma

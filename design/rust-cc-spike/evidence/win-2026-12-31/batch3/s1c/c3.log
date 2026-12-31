@@ -1,0 +1,144 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.192
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking awp-cc-rust-fixture v0.1.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c3)
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:40:11
+   |
+40 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 33 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:43:11
+   |
+43 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:57:11
+   |
+57 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:96:11
+   |
+96 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+   --> src/lib.rs:101:11
+    |
+101 | #[cfg(not(creusot))]
+    |           ^^^^^^^
+    |
+    = help: consider using a Cargo feature instead
+    = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+             [lints.rust]
+             unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+    = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+   --> src/lib.rs:143:7
+    |
+143 | #[cfg(creusot)]
+    |       ^^^^^^^
+    |
+    = help: consider using a Cargo feature instead
+    = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+             [lints.rust]
+             unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+    = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: `awp-cc-rust-fixture` (lib) generated 6 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 24.63s
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/slice/iter.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/slice/iter/macros.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/cmp.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/11177f2235f0c842b00f82c558ad9480c0c3a895/library/core/src/cmp.rs]
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialOrd_for_Flag/partial_cmp__refines.coma", lines 28-29: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_Flag/eq__refines.coma", lines 20-21: proof failed
+Goal Coma.refines: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c3/src/lib.rs", line 121, characters 1-29: proof failed
+Goal Coma.vc_sum_to: ✘ (1/2)
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialOrd_for_Version/partial_cmp__refines.coma", lines 29-30: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialOrd_for_Tagged/partial_cmp__refines.coma", lines 137-138: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialOrd_for_Level/partial_cmp__refines.coma", lines 29-30: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_Maybe/eq__refines.coma", lines 26-27: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_Span/eq__refines.coma", lines 24-25: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_Version/eq__refines.coma", lines 22-23: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_Name/eq__refines.coma", lines 53-55: proof failed
+Goal Coma.refines: ✘ (1/3)
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_Level/eq__refines.coma", lines 22-23: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_Tagged/eq__refines.coma", lines 31-32: proof failed
+Goal Coma.refines: ✘
+File "verif/awp_cc_rust_fixture_rlib/impl_PartialEq_for_WithOs/eq__refines.coma", lines 46-50: proof failed
+Goal Coma.refines: ✘ (2/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c3/src/lib.rs", line 131, characters 1-38: proof failed
+Goal Coma.vc_count_zeros: ✘ (9/10)
+Error: 14 unproved files
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

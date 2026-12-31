@@ -6,14 +6,14 @@ set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK:-$HOME/rust-cc-spike}
 OUT=${OUT:-$WORK/evidence}
-CREUSOT_PIN=fd4d85b2c237ef93147e99f6a0c04acfc89a6a17
+CREUSOT_PIN=d58c6ef13673db600733aa44a0baf1eb4af5b9e9   # revision 11 (was fd4d85b2c)
 SUDO_RS_PIN=e4cfa9cf7b71e287dd5046633c0f5276072d147d
 SW=$HOME/.local/share/creusot
 mkdir -p "$OUT"
 . "$HOME/.cargo/env"
 try() { "$@" 2>&1 || echo "($* : rc=$?)"; }
 {
-  echo "creusot $CREUSOT_PIN+awp.2"
+  echo "creusot $CREUSOT_PIN+awp.4"   # awp.4: P1 rebased (diagnostic items), P2 with as_os_str
   echo "creusot HEAD $(git -C "$WORK/creusot" rev-parse HEAD 2>&1)"
   echo "creusot changed files (the patches): $(git -C "$WORK/creusot" status --short 2>&1 | tr '\n' ' ')"
   sha256sum "$HERE"/patches/*.patch | sed "s|$HERE/||"

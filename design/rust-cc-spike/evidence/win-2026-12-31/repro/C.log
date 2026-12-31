@@ -1,0 +1,60 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.192
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking repro_c v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/repro/C)
+
+thread 'rustc' (1170884) panicked at /rustc-dev/11177f2235f0c842b00f82c558ad9480c0c3a895/compiler/rustc_ast/src/attr/mod.rs:65:67:
+internal error: entered unreachable code
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: core::panicking::panic
+   3: <rustc_ast::ast::Attribute>::get_normal_item
+   4: <creusot::ctx::gather_params_open_inv::VisitFns as rustc_ast::visit::Visitor>::visit_fn
+   5: rustc_ast::visit::walk_item_inner::<rustc_ast::ast::ItemKind, creusot::ctx::gather_params_open_inv::VisitFns>
+   6: <rustc_ast::ast::Crate as rustc_ast::visit::Walkable<creusot::ctx::gather_params_open_inv::VisitFns>>::walk_ref
+   7: creusot::ctx::gather_params_open_inv
+   8: creusot::translation::before_analysis
+   9: <creusot::callbacks::ToWhy as rustc_driver_impl::Callbacks>::after_expansion
+  10: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::run_compiler::{closure#0}>::{closure#2}
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: using internal features is not supported and expected to cause internal compiler errors when used incorrectly
+
+note: please attach the file at `/home/r261231-spike-rust-cc-pr1/spike/work/repro/C/rustc-ice-2026-12-31T07_57_20-1170883.txt` to your bug report
+
+note: rustc 1.99.0-nightly (11177f223 2026-08-02) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=2
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+error: could not compile `repro_c` (lib)
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/.local/share/creusot/toolchains/nightly-2026-08-03/bin/creusot-rustc --crate-name repro_c --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=851ba2ab9b6e1538 -C extra-filename=-b6c11c962f141372 --out-dir /home/r261231-spike-rust-cc-pr1/spike/work/repro/C/target/creusot/debug/build/repro_c/b6c11c962f141372/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/repro/C/target/creusot/debug/build/creusot-std/eebf1d83c9c751c6/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/repro/C/target/creusot/debug/build/creusot-std-proc/68d229357f14a2e7/out --extern creusot_std=/home/r261231-spike-rust-cc-pr1/spike/work/repro/C/target/creusot/debug/build/creusot-std/eebf1d83c9c751c6/out/libcreusot_std-eebf1d83c9c751c6.rmeta` (exit status: 101)
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start
