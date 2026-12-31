@@ -114,6 +114,16 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    false `name_claim` fails); a caller of an E1m `deref` proves with an
    unconstrained result (`through_hatch`), and a claim about that result
    fails (`through_hatch_claim`).
+10. **The `ReifyFnPointer` stop: E1 `trusted` on `<T as Parse>::parse`**
+   (`src/sudoers/basic_parser.rs:223`; the nested `accept_escaped` falls
+   under it through `is_trusted_item`). Its row is a `TOOL-LIMIT`:
+   "`ReifyFnPointer` cast of `T::accept_1st`/`T::accept` and direct calls
+   through those pointers (`:232`, `:235`, `:252-253`); Creusot has no
+   translation; upstream draft `upstream/creusot-fn-pointer-call.md`
+   (calls, reify cast, linking axiom)". **Its cost:** the function's own
+   proof, its token loop's panic-freedom and the `MAX_LEN` check, for all
+   15 `Token` impls; callers lose nothing they have today. It is the fifth
+   in-scope E1.
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 
@@ -577,7 +587,7 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 
 | Criterion | Verdict | Why |
 |---|---|---|
-| X1a | **open** | at least four in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse`, `<MetaOrTag as Parse>::parse` and `<defaults::SettingsModifier as Parse>::parse` (calls through `fn` pointers, decision 8); translation then stops at a `ReifyFnPointer` cast in `<T as Token>`'s `parse` (`basic_parser.rs:252`). A lower bound: translation aborts at its first error |
+| X1a | **open** | at least five in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse`, `<MetaOrTag as Parse>::parse`, `<defaults::SettingsModifier as Parse>::parse` (calls through `fn` pointers, decision 8) and `<T as Parse>::parse` for `T: Token` (a `ReifyFnPointer` cast, decision 10); translation then stops at `match on char is currently unsupported` (`char_stream.rs:23`). A lower bound: translation aborts at its first error |
 | X1b | **open** | E9 removes the eight purity errors, P3 the two `dyn` types, P4 the 46 E1m inherited-contract crashes; not judged until run (3) translates |
 | X2 | not judged | needs run (3) to translate |
 | X3 | not judged | S2, S4 hold, S3 partial; S5 and the canaries not run |
@@ -604,13 +614,9 @@ from the translation once run (3) writes its modules.
 
 ## Next
 
-1. **`Unsupported pointer cast … ReifyFnPointer`** at
-   `src/sudoers/basic_parser.rs:252` (pristine), in
-   `<T as Token>`'s `Parse::parse` (`:223`): `T::accept_1st` and
-   `T::accept` are turned into `fn` pointers for the nested
-   `accept_escaped`. It is run (3)'s next blocker with P1–P5, the four E1s,
-   E9 with the per-impl contracts and the `SudoString` model
-   (`run12-fnptr-deref/s1-run3/`). Decision 8 covered the `SettingsModifier`
-   parser only, so this goes to the person (an E1 on `:223`'s key, or the
-   upstream `fn`-pointer work).
+1. **`match on char is currently unsupported`** at
+   `src/sudoers/char_stream.rs:23` (`match item { Some('\n') => …, Some(_)
+   => …, _ => {} }` in `CharStream::next_if`, in scope): run (3)'s next
+   blocker with the five E1s (`run13-fifth-e1/s1-run3/`). For the person:
+   an E1 `trusted` on `next_if`, or a carried patch for `char` patterns.
 2. **Steps 4 and 5 of the review** wait for the coordinator.
