@@ -1994,6 +1994,7 @@ probe changes no ledger and no rule reads it, as under C.
 |---|---|---|---|
 | `#[trusted]` on an in-scope `fn` whose span holds `unsafe` (decided by the linter) | assumed | `unsafe` | no |
 | `#[trusted]` on any other in-scope `fn` Creusot cannot translate: `statement` `cannot-translate …`, with its `translate-<key>.log` | assumed; its row is `TOOL-LIMIT`, never `PROVEN` | `stub` (`HARD`) | yes |
+| the stage-1 rows of this form (spec `creusot-opaque-iterator-spec-6.md` §10.1, the spike's `scripts/run3-e1-stage1.txt`; each names the patch that removes it and is **deleted, not edited**, when that patch is built): functions 1 `<Entry as Display>::fmt` and 2 `<Verbose as Display>::fmt`, `cannot-translate`: `.rev()` on the revealed `Map<slice::Iter<usize>, _>`, no `DoubleEndedIteratorSpec for Map` (E0277), removed by none (P9 dropped; the reasoning is decision 12 of `rust-cc-spike.md`); 7 `group_cmd_specs_per_runas`, `.map` on `FromFn`, no `FromFn` model (E0277), removed by P12; 12 `matching_user_specs`, `.filter_map` on `Flatten<…>`, no `Flatten` model (E0277), removed by P10; 8 to 10 `check_list_permission`, `check_validate_permission`, `check_permission`, a specified call on the `Flatten` behind function 12's opaque type (E0277), removed by P10 with P11 and function 12 untrusted; 5 `matching_entries`, `cmd_specs` (function 12's opaque type) has no `IteratorSpec` at P8's call-site check (E0277), removed by P10 with P11 and function 12 untrusted | as the row above: assumed, `TOOL-LIMIT` | `stub` (`HARD`) | yes |
 | `#[trusted]` with `#[check(terminates)]` on a stub (in scope, a `cannot-prove` stub whose termination is not proved, §4.3 *Termination* (b)) | assumed, termination included (`TrustedTerminates`, *repo: `creusot@f15b985:creusot/src/validate/purity.rs:54-58`*); cited by every `check(terminates)` caller | `stub` | yes |
 | `#[trusted(terminates)]`, `#[trusted(ghost)]`, `#[trusted(positive(…))]`, `#[check(ghost)]` anywhere but E9 | — | none: **not a form** in version 1 (the gate fails) | — |
 | E9: `#[check(ghost)]` and a per-impl contract on a `Deref::deref` or `DerefMut::deref_mut` impl method (revision 11) | in scope **proved**: the structural `ensures` is a goal of the method's own module, checked as ghost code; under an E1m `ensures(true)`, which assumes nothing beyond the E1m row; that row lists the seven `deref`/`deref_mut` methods, assumed to return without panic and to be ghost-pure (now that they are callable these assumptions are live; for `SudoString` this rests on the invariant of its comparison row: an empty `inner` would underflow at `string.rs:93-96`). Without a contract the method would inherit upstream's `#[requires(false)]` (`creusot-std/src/std/ops.rs:221-231`, through `inherited_spec`, `translation/specification.rs:428-463`, `:500-523`), and every call through it would be the goal `false`. **Its cost:** a body that is not pure enough for ghost code fails the purity check, and the impl then needs a narrower scope; an E1m cannot remove it (the purity check of `validate_impls` runs on every impl) | none | yes |
@@ -2355,6 +2356,19 @@ soundness is not one):
   comparisons are true under the model by their bodies (`:93-96`,
   `:113-123`); the derived one, which compares `inner` field-wise, holds
   only under that invariant.
+  **Stage 1 of the opaque-iterator enhancement** (`design/creusot-opaque-iterator-spec-6.md`
+  §10.1; the person's decision of 2026-12-31 to start phase 2 with stage 1). **P7, decided
+  behaviour:** opacity is given up for local opaque types whose defining function is not trusted
+  (and whose hidden type holds no trusted or foreign closure): a caller sees the hidden type and
+  its impls, a body Creusot verifies. Upstream's `tests/should_fail/impl_trait.rs` changes side
+  (it proves), the decided change; the scope is one crate verified at one SHA, re-run whole on
+  every change. A trusted definer's opaque type stays opaque. **P8, stated hypothesis:** "each
+  elaborated function is proved for type arguments with the elaborated `…Spec` instances"; it is
+  discharged at every translated call (P8's check), and holds unchecked only for callers Creusot
+  does not translate (trusted or out-of-scope code); the list of elaborated functions is P8's
+  output, `p8-list.txt` of each S1 run (3). No new trusted model. **P14** adds nothing: a trusted
+  constant's value is hidden, as `#[trusted]` already states. All three are
+  platform-independent.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2609,6 +2623,69 @@ identity.
   same `Char.of_int 10` as `c == '\n'`; a range pattern `'a'..='z'` gives
   the same result with and without P6. An upstream draft is in
   `design/rust-cc-spike/upstream/`.
+- **P7, the reveal of local opaque types** (stage 1 of the Creusot enhancement loop,
+  `design/creusot-opaque-iterator-spec-6.md` §3, the person's "start phase 2 with stage 1" of
+  2026-12-31; the spike's `0007-reveal-local-opaque-types.patch`, sha256
+  `044b9509b8712b18eb3abe0a064fdff7d654580bd1a6117fa5113970f62fdec8`, a new `translation/reveal.rs` and hunks in
+  `analysis.rs`, `backend.rs`, `backend/module_context.rs`, `backend/module_context/elaborator.rs`,
+  `backend/projections.rs`, `backend/term.rs`, `backend/ty.rs`, `translation.rs`,
+  `translation/function.rs` and `validate/traits.rs`). An opaque type `Alias(Opaque, def)` is
+  replaced by its hidden type, normalised in the using item's environment, if and only if `def` is
+  local, it is the return type of a function that is not a trusted item, and the revealed type
+  holds no closure or coroutine of a trusted or foreign item; every other opaque type stays
+  rigid, so the original error stays (fail-closed). The fold is applied to a clone of each MIR body
+  before fMIR (the resolve analysis reads the clone with the original borrow facts), in
+  `translate_ty` and `Namer::dependency` (with a debug assertion in the base `raw_dependency`; a
+  key the reveal changes that names a trait item is resolved again at the revealed substitution),
+  and to the substitutions of the backend's `resolve_item` calls and of
+  `check_additional_predicates`; the validation passes and the typing modes are unchanged. **It
+  gives up opacity** for local, untrusted opaque types (upstream's `should_fail/impl_trait.rs`
+  proves with P7, a decided change, A6); it assumes nothing: a caller sees a body Creusot verifies.
+  The written checks (S1.2) are `design/rust-cc-spike/stage1-s1.2.md`. **The pre-existing gap**
+  (spec §3.1): `expand_closure` (`elaborator.rs:240-262`, `:739-740`) inlines any closure type it
+  meets, with no trusted check; today a closure type reaches another function only as a type
+  parameter, and no in-scope sudo-rs function instantiates a trusted function's closure. P7 does
+  not fix that gap and does not open it: its rule 2 reveals no trusted definer and its rule 3
+  refuses a revealed type with a trusted or foreign closure (test N8). **Tested** (the spike's
+  `checks/s-iter-*.rs`, `scripts/s-iter.sh`, `u1.sh`; results in `rust-cc-spike.md`).
+  Upstream: an opt-in (`design/rust-cc-spike/upstream/creusot-reveal-local-opaque-types.md`).
+- **P8, bound elaboration with a call-site check** (stage 1, spec §4; the spike's
+  `0008-iterator-bound-elaboration.patch`, sha256
+  `80876c18fe20bc2a68f3692921b57944228bc73d9fce5b747002b07ef739818f`, a new `translation/bound_elaboration.rs`, hunks in
+  `ctx.rs` (`param_env`, next to P1's `else` branch: the two meet in that branch, and no item gets
+  both, since P1's are trait-impl items and P8's are not), `translation.rs`,
+  `translation/function.rs`, `translation/function/terminator.rs`, `translation/traits.rs`,
+  `contracts_items/intrinsics.rs`, and two `#[intrinsic]` names in `creusot-std/src/std/iter.rs`).
+  In a local free function or inherent method (not a logic or specification item, nothing in a
+  trait or a trait impl), and in its closures, each own predicate `T: Iterator`,
+  `T: DoubleEndedIterator` or `τ: IntoIterator` on a type parameter adds `T: IteratorSpec`,
+  `T: DoubleEndedIteratorSpec` or `<τ as IntoIterator>::IntoIter: IteratorSpec` to Creusot's
+  environment. At each `Call` of such an item the added predicates, instantiated with the call's
+  (revealed) substitution, are proved in the caller's environment; any other mention of the item
+  in a body (a function item as a value, a `ReifyFnPointer` cast, a generic argument) is refused.
+  **What it assumes** (A6): each elaborated function is proved for type arguments that have the
+  elaborated instances, and a caller Creusot does not translate (trusted or out of scope) is not
+  checked; the list of elaborated functions is P8's output (`CREUSOT_AWP_P8_LIST=<file>`, written
+  by S1 run (3) as `p8-list.txt`). The hypothesis brings an abstract instance and the trusted
+  trait-level contracts of `next`, `size_hint`, `next_back` and `len` at `T`, so soundness rests on
+  the call-site check. The readers of `ctx.param_env` and whether each sees P8's clauses are in
+  `stage1-s1.2.md`. **Tested** as P7. Upstream: a proposal for discussion, since it refuses a
+  caller that passes an unspecified iterator, which translates today
+  (`upstream/creusot-iterator-bound-elaboration.md`).
+- **P14, trusted constants are opaque** (the person's decision of 2026-12-31, "yes, carry the
+  trusted-constant fix as a patch"; numbered after the spec's P7 to P13 to avoid a clash; the
+  spike's `0014-trusted-const-opaque.patch`, sha256
+  `31a9f6de2016aacdce3f6bbdcb549065adf896d47a05c6b8c2bf22e16492f160`, one hunk). In `expand_constant`
+  (`backend/module_context/elaborator.rs:500-560` at `d58c6ef13`), a constant that is a trusted
+  item (`is_trusted_item`, on the resolved item) is declared as an opaque `constant` with no setter,
+  as one with a user contract already is. Without it, a constant under an E1m whose value builds a
+  type with a field that is not visible where it is used got a setter that names that field, and
+  Creusot wrote `ERROR_UNBOUND_f0`, a `.coma` Why3 cannot parse (sudo-rs `UserId::ROOT`,
+  `src/system/interface.rs:14`; the diagnostic run's `root_runas.coma`). **Rule-9 tool work that
+  adds no trusted item**: it only stops revealing a value that `#[trusted]` already hides; a
+  caller can prove nothing it could not before, and now cannot use the value of a trusted
+  constant. **Tested** (`checks/s-const-p14.rs`, `scripts/s-const.sh`). Upstream:
+  `upstream/creusot-trusted-const-setter-unbound.md`.
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2732,6 +2809,27 @@ and `backend.rs:174-190` (`is_trusted_item`); **P5** against
 (evaluated `&str` const items, which now translate too); **P6** against
 `backend/term.rs:561-562` (the `char` literal's `Char.of_int`) and the
 prelude's `Char` module (`of_int` over the scalar values).
+
+**P7, P8 and P14** (stage 1 of the enhancement loop, and the person's decision on trusted
+constants, 2026-12-31): no upstream commit to `master` `7d781eca0` reveals another function's
+opaque type (`check_additional_predicates` still in `non_body_analysis`), elaborates iterator
+bounds, or makes a trusted constant opaque in `expand_constant`, so the three are carried patches
+on this pin (§5.5). Their re-check against `d58c6ef13`, hunk by hunk: **P7** `reveal.rs` against
+`backend.rs:174-194` (`is_trusted_item`) and rustc's `opaque_ty_origin`; the body clone
+(`translation/function.rs`, `with_context`) against `callbacks.rs:76-81` (`BorrowckBody`) and
+`analysis.rs:303-324` (`Analysis::new`, now given the MIR and the facts apart), the move-path
+lookup by projection kind (`rustc_mir_dataflow/src/move_paths/mod.rs:357-366`); `Namer::dependency`
+against `module_context.rs:209-213` and the three `raw_dependency(` calls (`:212`, `:471`,
+`elaborator.rs:87`, re-grepped after the patch); `translate_ty` against `backend/ty.rs:97-160`;
+the backend `resolve_item` calls (`backend.rs:155`, `term.rs:571`, `projections.rs:389`,
+`elaborator.rs:172`, `:342`, `:491`, `:846`, `:1084`, `:1178`), with `ty_inv.rs:298` and
+`resolve.rs:292` left unrevealed because their callers decide on the same type
+(`ty_inv.rs:29-60`, `resolve.rs:70`; `stage1-s1.2.md`); `validate/traits.rs:172`. **P8** against
+`ctx.rs:570-592` (`param_env`, P1's `else` branch), `translation/traits.rs:103-125`
+(`check_additional_predicates`, whose body is now shared), `function/terminator.rs:78-85`,
+`contracts_items/intrinsics.rs` (the list and its "missing items" check) and
+`creusot-std/src/std/iter.rs:38`, `:87`. **P14** against `elaborator.rs:500-560`
+(`expand_constant`'s `opaque` condition, after the trait resolution).
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the

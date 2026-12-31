@@ -1,7 +1,7 @@
 # Stage 1 (P7, P8): the written checks of criterion S1.2, at `d58c6ef13`
 
 Read at the pin, before any stage-1 code is written. Source: `git grep` at `d58c6ef13` (the
-spike's clone). It is groundwork for the implementation; no patch is built yet.
+spike's clone). It is groundwork for the implementation; the implementation follows in the last section.
 
 ## `raw_dependency(`: the three calls of spec §3.2 step 3, confirmed
 
@@ -46,8 +46,80 @@ The opaque case (`TyKind::Alias(Opaque, _)`), and what each gives today:
 | `validate/recursive_types.rs:191` | `Opaque` → treated as opaque | yes |
 | `translation/external.rs:85` | an `Alias` on the right of an extern-spec equality | unrelated to P7 (extern specs) |
 
-## Not done
+## After the implementation (P7 `0007`, P8 `0008`, at `d58c6ef13` + P1-P6)
 
-The `[rustc]` points of §3.2 (`type_of(opaque_def)` final after `full_analysis`, the folded types
-passing Creusot's well-formedness) and the borrow-set argument need the implementation and a build.
-No stage-1 code is written yet.
+Read in the patched tree (the spike's clone, `git grep` at the P1-P8+P14 tree) and checked by
+the builds: the Mac (`aarch64-apple-darwin`, `nightly-2026-12-06`, `cargo check` and the upstream
+`ui` harness with a debug `creusot-rustc`) and `win` (batch21/batch22).
+
+### The `[rustc]` points of spec §3.2
+
+| Point | Result |
+|---|---|
+| `type_of(opaque_def)` is available and final after `full_analysis`, with no query cycle | **confirmed**: P7 calls it from translation (`after_analysis`, `translation.rs:55`, after `validate`), on every upstream test and on the stage-1 tests; no cycle, no ICE. It is the opaque type's hidden type in the opaque's own generics; `.instantiate(tcx, args)` then `try_normalize_erasing_regions` in the using item's environment gives the revealed type (`reveal.rs`, `Revealer::fold_ty`) |
+| the folded types pass Creusot's own well-formedness | **confirmed** on the 561 upstream tests and `creusot-std` (translation unchanged but `impl_trait.rs`), and on `s-iter-pos.rs`, `s-iter-neg.rs` |
+| the three typing modes stay as they are | **confirmed**: P7 changes no `TypingMode`; it folds types (`reveal.rs`) and leaves every environment of the table of spec §3.2 as it was |
+| the form of rustc's post-analysis normalisation (a `MutVisitor` over the body and its promoteds) | **confirmed**: `BodyRevealer` overrides `visit_ty` (local declarations, the return type, casts, `Rvalue` types), `visit_args` (aggregate `Adt`/`Closure` arguments, `rustc_middle/src/mir/visit.rs:779-794`), `visit_const_operand` (the `func` operand of a `Call` included) and `process_projection_elem` (`Field(idx, ty)`). A promoted is folded when it is translated (`function.rs`, `with_context`, every `BodyId`), and so is a foreign constant's `mir_for_ctfe` |
+
+### The borrow-set argument of spec §3.2 step 2
+
+**Confirmed, with the place where it rests.** fMIR and the resolve analysis read the folded clone;
+the borrow facts (`BorrowckBody::borrow_set`, `borrows_out_of_scope_at_location`) are the original
+body's (`analysis.rs`, `Analysis::new` takes the facts and the MIR apart). They meet in two ways:
+- by `Location` and `BorrowIndex` (`analysis/borrows.rs:61-69`, `analysis/resolve.rs:97`,
+  `:179-195`): the fold changes no location and no index;
+- through a borrowed place (`borrow_set[i].borrowed_place()`, `analysis/borrows.rs:93`), looked up
+  in the move data built on the folded body. `MovePathLookup::find` keys each projection by
+  `MoveSubPath::of(elem.kind())` (`rustc_mir_dataflow/src/move_paths/mod.rs:357-366`), and
+  `kind()` drops the projection's type, so a `Field(idx, opaque)` of the original place finds the
+  path of the folded `Field(idx, hidden)`.
+A type left unfolded inside such a place is revealed when it is named (`translate_ty`,
+`Namer::dependency`).
+
+### `raw_dependency(`, after P7
+
+`git grep -n "raw_dependency("` in the patched tree: the declaration (`module_context.rs:209`), the
+call in `Namer::dependency` (`:215`), the base implementation (`:359`, which now starts with P7's
+`debug_assert!` that the key holds no opaque type P7 would reveal, `reveal::has_admitted_opaque`),
+the forwarding implementation (`:477`, `:479`) and the elaborator's (`elaborator.rs:85`, `:87`).
+**So the three calls are still `:215`, `:479` and `elaborator.rs:87`**, the line numbers moved by
+P7's own lines. The debug assertion is live in the `ui` harness (a debug `creusot-rustc`): it did
+not fire on the 561 tests, `creusot-std` or the stage-1 tests.
+
+### Places that decide on a type's kind before naming it: what the implementation found
+
+The table above is unchanged by P7: each opaque case is the cautious one, and P7 folds before
+`translate_ty`, `expand_type` and `dependency.rs:40-43`. **One more pair was found by a test, and
+is now part of the rule:** `resolve_user_inv` (`ty_inv.rs:293-303`) and `resolve_user_resolve`
+(`resolve.rs:286-296`) resolve the `Invariant`/`Resolve` impl of the type their callers then
+match on (`is_tyinv_trivial`, `ty_inv.rs:29-60`; `is_resolve_trivial`, `resolve.rs:70`). A first
+draft of P7 routed them through the revealed resolution: `is_tyinv_trivial` on the *unrevealed*
+opaque result of a callee's signature (`sig_add_type_invariant_spec`, `ty_inv.rs:330-346`) then
+got the hidden type's `&mut T` impl, matched the `Alias` kind, and hit `unreachable!()`
+(`ty_inv.rs:51`, an ICE on `s-iter-pos.rs`'s `reborrow`). **Fixed by leaving both helpers on the
+plain `resolve_item`:** a helper that decides and resolves on one type must see the same type in
+both, so where the type is revealed (a revealed dependency key) both agree, and where it is not
+(a signature term) both see the opaque type and give the cautious answer (`false`: not trivial;
+the type invariant is kept and named, then revealed at naming).
+
+**And one more route of step 4** (the same test run, `elaborator.rs:1533` `logic_term(..).unwrap()`
+on `None`): a pearlite term resolved at the opaque type keeps the *trait* item
+(`<opaque as HasModel>::m`, no instance known); P7 then revealed its key's substitution, and the
+elaborator, which resolves again (`elaborator.rs:343`), found the hidden type's instance for a key
+that still named the trait method. **Fixed in `Namer::dependency`** (`reveal::reveal_dependency`):
+when the reveal changes an `Item` key and resolution at the revealed substitution gives an
+instance, the key is that instance; a key the reveal leaves unchanged is untouched. This is step 4
+applied where every name is made, so a term and a body name the same instance (S1.4, T4).
+
+### The readers of `ctx.param_env` (spec §4.2), after P8
+
+`git grep -n "\.param_env("` in the patched tree; the table above holds, with:
+- `translation/traits.rs:151` (`logic_refinement_term`, P1's refinement environment): reads
+  `ctx.param_env(impl_item)` for a derived comparison only; a trait impl item is never elaborated
+  (rule 1), so it sees no P8 clause;
+- `check_elaborated_predicates` (P8's rule 4, `function/terminator.rs`) reads the caller's
+  `typing_env().param_env`, which holds the caller's own elaborated clauses: so an elaborated
+  caller may pass its own `T` to an elaborated callee, and is itself checked at its own callers.
+
+P8's clauses join P1's in the `else` branch of `param_env` (`ctx.rs:581-594`): an elaborated item
+is a free function or an inherent method, and P1's are trait-impl items, so no item gets both.

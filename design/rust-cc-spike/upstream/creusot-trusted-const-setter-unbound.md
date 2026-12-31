@@ -42,19 +42,31 @@ Without `#[trusted]` on `m`, Creusot refuses cleanly:
 - For an untrusted module, the transparency check refuses this earlier; under `#[trusted]` that
   check is skipped.
 
-## A possible fix
+## The fix (carried by awp as P14, `0014-trusted-const-opaque.patch`, the person's decision of 2026-12-31)
 
-Make the constant opaque (`val`, no setter) when it is a trusted item: add
-`|| is_trusted_item(ctx.tcx, def_id)` to the `opaque` condition of `expand_constant`. A trusted
-constant's value is then not known, as for any trusted item. That is sound, and it gives callers
-nothing they could not prove before.
+Make the constant opaque (`val`, no setter) when it is a trusted item: in `expand_constant`, the
+`opaque` condition gains `|| is_trusted_item(ctx.tcx, def_id)`, on the item after trait resolution.
+A trusted constant's value is then not known, as for any trusted item. That is sound, and it gives
+callers nothing they could not prove before: it only stops revealing what `#[trusted]` hides.
 
-Tests:
-- the reproducer translates, its `.coma` parses, and `root` proves with no contract;
-- `#[ensures(result == m::UserId::ROOT)]` on `root` still proves (the same constant);
-- a claim about the constant's field, through a trusted accessor with no contract, does not
-  prove;
-- the untrusted case keeps its transparency error.
+```diff
+         let opaque = is_self
+             || pre_sig.contract.has_user_contract()
+             || pre_sig.contract.const_param()
+-            || matches!(trait_resol, TraitResolved::UnknownFound);
++            || matches!(trait_resol, TraitResolved::UnknownFound)
++            || crate::backend::is_trusted_item(ctx.tcx, def_id);
+```
 
-Also, the printer's `ERROR_UNBOUND_` fallback could become a hard error, so a bad module fails at
-translation, not in Why3's parser.
+Tests (awp's `checks/s-const-p14.rs`, `scripts/s-const.sh`):
+- the reproducer translates, its `.coma` has no `ERROR_UNBOUND`, Why3 parses it, and `root`
+  proves with no contract;
+- a claim about a trusted constant's value (`ensures(result == 0u32)` on `m::ZERO_U32`, and on the
+  public field of a trusted `const ZERO: Pub = Pub(0)`) does not prove: the value is opaque;
+- a non-trusted constant keeps its setter (`bug/2053.rs`'s `W`) or its logical definition
+  (`const ONE: u32 = 1`), and a claim on it proves;
+- the untrusted reproducer keeps its transparency error;
+- upstream's `ui` suite is unchanged.
+
+Also, the printer's `ERROR_UNBOUND_` fallback (`why3/src/printer.rs:134`) could become a hard
+error, so a bad module fails at translation, not in Why3's parser.
