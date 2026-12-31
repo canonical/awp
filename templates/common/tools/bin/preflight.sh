@@ -171,9 +171,9 @@ else
     base=$(awk '$1 == "base" {print $2; exit}' <<<"$parsed")
     sdks=$(awk '$1 == "sdk" {print $2, $3}' <<<"$parsed")
     if [ -z "$base" ]; then
-        bad P8 "$def has no \`base:\` line" "add: base: ubuntu@26.04"
+        bad P8 "$def has no \`base:\` line" "a person restores the line (base: ubuntu@26.04); the campaign never edits the workshop definition"
     elif [ -z "$sdks" ]; then
-        bad P8 "$def lists no SDK under \`sdks:\`" "restore the file from git: git checkout -- .workshop/autowp.yaml"
+        bad P8 "$def lists no SDK under \`sdks:\`" "a person restores the definition (it is the project's, as auto-wp.py generated it); the campaign never edits or checks out .workshop/"
     else
         ok P8 "$def: base $base, $(grep -c . <<<"$sdks") SDK(s)"
     fi
@@ -193,7 +193,7 @@ check_sdk() {
     if [ "$rc" -ne 0 ]; then
         if grep -q 'no matching SDKs' <<<"$out"; then
             bad P9 "$name: the SDK Store has no SDK of that name" \
-                "correct the name in .workshop/autowp.yaml (sdk find $name)"
+                "a person corrects the name in .workshop/autowp.yaml (sdk find $name); the campaign never edits the workshop definition"
         else
             unknown P9 "$name: could not ask the SDK Store: $(grep . <<<"$out" | head -1)" \
                 "check the network and run this again, or skip the Store check with --offline"
@@ -210,7 +210,7 @@ check_sdk() {
         ok P9 "$name: $channel has revision $(awk '{print $4}' <<<"$row") ($(awk '{print $2}' <<<"$row")) for $base, $arch"
     else
         bad P9 "$name: no revision for $base ($arch) on $channel: \`workshop launch\` would stop with \"$name\" SDK: Revision not found" \
-            "sdk info $name --arch $arch   # then set, in .workshop/autowp.yaml, a base or a channel that has a revision"
+            "sdk info $name --arch $arch   # then a person sets, in .workshop/autowp.yaml, a base or a channel that has a revision"
     fi
 }
 

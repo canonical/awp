@@ -23,6 +23,12 @@ this directory is how they survive and travel.
 > stock `34.0-beta` image, whose kernel, WP and libc sources are those of
 > 34.0 (`design/frama-c-34-plan.md` §2).
 
+> **A campaign never writes in this directory.** In a generated project it is an input of the
+> gates (`bin/fetch-sources.sh` applies it, `bin/framac-identity.sh` digests `apply.sh` and
+> `0*.patch`). A campaign's new or changed patch goes to `frama-c-patches.proposed/` at the
+> project root, and only a person promotes it here (`frama-c-internals` skill, "Persist source
+> patches").
+
 ## Why these patches exist
 
 They come out of the **cast/region soundness investigation** (`../bugs-to-report/wp-cast-region-soundness/`,
@@ -148,11 +154,16 @@ FRAMAC_SRC=../framac-src ./apply.sh            # applies, then checks each patch
 FRAMAC_SRC=../framac-src ./apply.sh --check    # leaves the tree as it is; exit 1 on a conflict
 FRAMAC_SRC=../framac-src ./apply.sh --verify   # exit 1 unless every patch is in the tree
 ```
-or by hand, from the Frama-C source root:
+or by hand, from the Frama-C source root, as `apply.sh` does (`pwd -P`, not `$PWD`: under a
+symbolic link git would find the enclosing repository and apply nothing), then check each one:
 ```sh
 cd framac-src
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 for p in /path/to/frama-c-patches/0*.patch; do
-    GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply "$p"
+    GIT_CEILING_DIRECTORIES="$(dirname "$(pwd -P)")" git apply "$p"
+done
+for p in /path/to/frama-c-patches/0*.patch; do   # each must reverse exactly: exit 0
+    GIT_CEILING_DIRECTORIES="$(dirname "$(pwd -P)")" git apply --check --reverse "$p" || echo "NOT APPLIED: $p"
 done
 ```
 
