@@ -46,6 +46,13 @@ defaults:
   run:
     shell: bash
 
+
+# A newer push to a pull request cancels its older run; other runs are never
+# cancelled (each is its own group).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   assets:
     runs-on: ubuntu-26.04
