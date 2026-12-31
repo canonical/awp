@@ -117,8 +117,8 @@ again so the `lxd` group applies. Then generate the project, here
 ```bash
 cd ~/awp
 # you can also use `--harness claude` or `--harness copilot`:
-./auto-wp.py --c --driver rmf --harness opencode gzip-1.15-analyze
-cd gzip-1.15-analyze && workshop launch && workshop shell
+./auto-wp.py --c --driver rmf --harness opencode my-direcory-for-analysis
+cd my-direcory-for-analysis && workshop launch && workshop shell
 ```
 
 In the workshop, fetch the code and start the harness for instance on the gzip C source code:
@@ -126,10 +126,10 @@ In the workshop, fetch the code and start the harness for instance on the gzip C
 ```bash
 wget https://ftp.gnu.org/gnu/gzip/gzip-1.15.zip && sudo apt install unzip && unzip gzip-1.15.zip
 # --dangerously-skip-permissions: only in this disposable container, never on the host
-opencode --dangerously-skip-permissions   # log in with /connect and choose a model
+opencode --dangerously-skip-permissions   # then log in with /connect and choose a model
 ```
 
-Then run a 96-hour campaign with `/time-loop gzip-1.15 96`. A campaign
+Then run a 96-hour campaign with `/time-loop gzip-1.15 96` in the harness. A campaign
 uses a model for as long as it runs: start with a few hours.
 
 ## Documentation
