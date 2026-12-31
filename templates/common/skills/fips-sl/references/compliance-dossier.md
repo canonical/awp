@@ -52,7 +52,8 @@ reproducers. So:
    deadline" only when the last `deadline=` line has passed; before it,
    "interim, in progress, deadline <UTC date of the last `deadline=`>"; with
    no `time-loop.state` (a bare `/fips` run), "interim, in progress". The
-   final wording needs a `terminus=` line.
+   final wording needs a `terminus=` line after the last `deadline=` line (an
+   earlier one is void).
 6. **Every finding lands in exactly one file**: a violation of a study
    requirement in `XXX-found-violations.md`; a requirement whose mechanism
    is absent in `design-gaps.md`; everything else, FIPS-related or not, in

@@ -500,7 +500,7 @@ scope = re.search(r"(?im)^\s*scope\s*[=:]\s*(\S+)", text)
 # Once per budget: a terminus= before the last start= or deadline= line is void.
 terms = []
 for line in text.splitlines():
-    if re.match(r"(start|deadline)=", line):
+    if re.match(r"(start|deadline)=\d{9,11}\s*$", line):
         terms = []
     t = re.fullmatch(r"terminus=(\d{9,11})\s*", line)
     if t:

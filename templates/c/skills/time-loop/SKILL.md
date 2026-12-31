@@ -554,9 +554,9 @@ the last `deadline=` line is void); and each cycle's log entry starts
      restore from git (`git checkout HEAD -- <path>`), re-apply by APPEND, re-check.
    - The full text of both gates (the checked-in generator script, its STATUS-column and `(area, function)`
      dedup rules, the two non-destruction rules and the `cd`-glob false-negative trap) is in
-     `references/checkpoint-gates.md`. Read it before the first push of a session.
+     `references/checkpoint-gates.md`. Read it before the first checkpoint (commit or push) of a session.
 6. **Terminus / pause.** If the whole in-scope goal set is PROVEN / VIOLATION-reported / FRAMA-C-bug-filed
-   (§6) and Gate T logs PASS, append `terminus=<epoch>` to `time-loop.state` (once; a pause at the deadline appends no
+   (§6) and Gate T logs PASS (a Gate T failure is the next thread, not a terminus), append `terminus=<epoch>` to `time-loop.state` (once; a pause at the deadline appends no
    `terminus=` line), then emit the **final report per plane** (Plane W + Plane H goals PROVEN in-situ; VIOLATIONS with
    triggers; the filed Frama-C-bug reproducers; anything OUT-OF-SCOPE-by-declaration) + the cumulative
    Monitor history. Otherwise — deadline hit / budget out with goals still open — this is a **PAUSE, not a
@@ -867,7 +867,7 @@ instantiates), `bin/crosswalk-gen.sh` + `bin/ledger-ratchet.sh` (the ledger/cove
   reduction sweep and the trusted-base ledger format; read once class-C work is exhausted and before
   assembling the kit.
 - `references/checkpoint-gates.md` — the full Gate R (report regenerated from `verdicts.tsv`) and Gate ND
-  (append-only cumulative artifacts); read before the first push of a session.
+  (append-only cumulative artifacts); read before the first checkpoint (commit or push) of a session.
 - `references/stabilizers.md` — the §7 stabilizers not kept in full in §7, and the self-perpetuation gate;
   read when recording a verdict, picking a target, or ending a turn.
 - `references/harness-primitives.md` — the OpenCode watchdog, Copilot's supervised mode and the Antigravity

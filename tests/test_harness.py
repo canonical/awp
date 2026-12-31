@@ -939,6 +939,10 @@ class StateFile(unittest.TestCase):
         s = self.parse("start=1793967699\ndeadline=1793971299\nterminus=1793970000\n"
                        "continue=1793980000\ndeadline=1794066400\nterminus=1794000000\n")
         self.assertEqual(s["terminus"], 1794000000)
+        # A new start= (a --fresh) voids an earlier terminus= too.
+        s = self.parse("start=1793967699\ndeadline=1793971299\nterminus=1793970000\n"
+                       "fresh=1793980000\nstart=1793980000\ndeadline=1794066400\n")
+        self.assertIsNone(s["terminus"])
 
     def test_push_none(self):
         """R-014: with no remote the loop records `push=none (no remote)` once."""

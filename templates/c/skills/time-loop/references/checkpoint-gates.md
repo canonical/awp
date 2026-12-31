@@ -1,13 +1,13 @@
 # Gate R and Gate ND — the full pre-push gates of §4 step 5
 
-Load before the first push of a session, when writing or changing the report generator, and
+Load before the first checkpoint of a session, when writing or changing the report generator, and
 whenever a cumulative artifact (`…-found-issues.md`, `verdicts.tsv`, `time-loop.state`, the
 trusted-base ledger) is about to be written. SKILL.md §4 step 5 keeps the short form of both gates.
 Section numbers (§0–§8), Gate names and coherent-and-wrong letters refer to `../SKILL.md`; the §7
 stabilizers are in `stabilizers.md`. The text below was moved verbatim from SKILL.md (only the
 reference `§0.1` now reads `§0 correctness gate 1`).
 
-- **Gate R — REPORT/LEDGER RECONCILIATION (mandatory before every push; the anti-drift gate).**
+- **Gate R — REPORT/LEDGER RECONCILIATION (mandatory before every push; with no remote, before every commit; the anti-drift gate).**
   `verdicts.tsv` is the SINGLE SOURCE OF TRUTH; any interim/progress/summary report is a **derived
   view** that must be **MECHANICALLY REGENERATED** from the ledger every cycle — **never hand-bump one
   number (e.g. the `+N` headline) while its prose sections drift.** The failure this gate exists to
@@ -33,8 +33,8 @@ reference `§0.1` now reads `§0 correctness gate 1`).
   name**, `grep -icE '\bFN\b' verdicts.tsv`, NOT by unit filename — the same function under a different
   filename prefix is still a duplicate and is NOT counted.)
 
-- **Gate ND — CUMULATIVE-ARTIFACT NON-DESTRUCTION / APPEND-ONLY (mandatory before every push; the
-  anti-clobber gate; observed clobber 2026-08-15 destroyed FI-7…FI-23).** Every **cumulative append-only
+- **Gate ND — CUMULATIVE-ARTIFACT NON-DESTRUCTION / APPEND-ONLY (mandatory before every push; with no remote,
+  before every commit; the anti-clobber gate; observed clobber 2026-08-15 destroyed FI-7…FI-23).** Every **cumulative append-only
   artifact** — `…-found-issues.md` (the finding ledger FI-1…FI-N), `verdicts.tsv`, `time-loop.state`, the
   trusted-base ledger — is a **monotone log: prior rows/findings are NEVER lost, only appended-to or
   surgically Edited.** Two mechanical rules, both hard:
