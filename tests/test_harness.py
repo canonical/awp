@@ -613,6 +613,40 @@ class Watchdog(unittest.TestCase):
             finally:
                 run("stop")
 
+    def test_wake_runs_standalone(self):
+        """A wake is `opencode run --standalone <prompt>`: a private server.
+        Without the flag, opencode 2.7.0's `run` goes through the managed
+        service (`opencode serve --service`, 127.0.0.1:49374) when one runs for
+        the HOME, and that service keeps the config of the moment it started,
+        so a wake could run on a model or key older than opencode.json's."""
+        watchdog = Path(REPO) / "templates/common/tools/bin/time-loop-watchdog.py"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            fake = root / "opencode"
+            fake.write_text(
+                "#!/usr/bin/env python3\nimport json,sys,time\n"
+                "from pathlib import Path\n"
+                "Path('argv.json').write_text(json.dumps(sys.argv[1:]))\n"
+                "time.sleep(300)\n")
+            fake.chmod(0o755)
+            (root / "state").touch()
+            env = dict(os.environ, PATH=d + ":" + os.environ["PATH"])
+
+            def run(*args):
+                return subprocess.run(["python3", str(watchdog), *map(str, args)],
+                                      cwd=d, env=env, capture_output=True, text=True, timeout=15)
+            try:
+                r = run("start", "state", int(time.time()) + 60, "a wake prompt",
+                        "--interval", .05, "--idle", 0)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                end = time.time() + 5
+                while not (root / "argv.json").exists() and time.time() < end:
+                    time.sleep(.05)
+                self.assertEqual(json.loads((root / "argv.json").read_text()),
+                                 ["run", "--standalone", "a wake prompt"])
+            finally:
+                run("stop")
+
     def test_stale_pidfile_does_not_signal_other_process(self):
         watchdog = Path(REPO) / "templates/common/tools/bin/time-loop-watchdog.py"
         with tempfile.TemporaryDirectory() as d:

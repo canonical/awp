@@ -33,6 +33,8 @@ ANSI = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
 # (2026-12-16: a wake echoed this script's `BANNER = ...` comment and the run
 # stopped on a spurious model `<model>"`).
 BANNER = re.compile(rb"^>?\s*build\s+\xc2\xb7\s+(\S+)")   # "> build · <model>"
+# The wake command, the prompt appended (see `work`).
+WAKE = ["opencode", "run", "--standalone"]
 TOOL_FAILURE = b"\xe2\x9c\x97"                      # the "✗ <tool> failed" marker
 # A `cycle`/`wake` line a run prints: the other half of the "did it do work"
 # test, beside the state file's mtime. A whole word, so `time-loop`'s own
@@ -430,7 +432,14 @@ def work(args):
                     continue
                 monitor = RunMonitor(args.expect_model)
                 started = time.time()
-                child = subprocess.Popen(["opencode", "run", args.prompt],
+                # --standalone: a private server for this wake, as the
+                # launcher's `opencode --standalone` and cc-actor.sh's sessions.
+                # Without it `opencode run` goes through the managed service
+                # (`opencode serve --service`, 127.0.0.1:49374) when one runs for
+                # this HOME, and that service keeps the config and environment
+                # of the moment it started: a model or provider key written
+                # since is not seen (opencode 2.7.0, 2026-12-31).
+                child = subprocess.Popen(WAKE + [args.prompt],
                                          stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT,
                                          env=NO_BYTECODE)
