@@ -683,9 +683,9 @@ function:
 | Round | Function (pristine) | Construct | Error | Class |
 |---|---|---|---|---|
 | 1 | `<Hostname as Token>::construct` (`tokens.rs:85`) | `(&mut chunks).take(4)` on `str::RSplitN` (`:89`) | E0277 `IteratorSpec` | a std iterator with no `IteratorSpec` |
-| 2 | `<T as Token>::construct` for `Meta<T>` (`tokens.rs:118`) | `cooked.chars().skip(1).all(..)` (`:126`) | E0277 `IteratorSpec` on `Chars` | the same |
+| 2 | `<Meta<T> as Token>::construct` (`tokens.rs:118`) | `cooked.chars().skip(1).all(..)` (`:126`) | E0277 `IteratorSpec` on `Chars` | the same |
 | 3 | `<Command as Token>::construct` (`tokens.rs:190`) | `match_type(args.into_boxed_slice())` (`:232`), a call through a `fn` value | unsupported function call type | `fn` pointer |
-| 4 | `<StringParameter as Token>::construct` (`tokens.rs:472`) | `for ch in text.chars()` (`:474`) | E0277 `IteratorSpec` on `Chars` | std iterator |
+| 4 | `<Unquoted<T> as Token>::construct` (`tokens.rs:472`) | `for ch in text.chars()` (`:474`) | E0277 `IteratorSpec` on `Chars` | std iterator |
 | 5 | `Sudoers::check` (`mod.rs:164`) | `request.user == am_user` on a generic `User` (`:175`) | E0277 `User: DeepModel` | a comparison of a type with no `DeepModel` (7N5) |
 | 6 | `select_editor` (`mod.rs:313`) | `for editor in blessed_editors.split(':')` (`:350`) | E0277 `IteratorSpec` on `Split` | std iterator |
 | 7 | `match_user` (`mod.rs:631`) | `auth_warn!(..)` (`:639`) | Unsupported constant value: `&OnceLock<SudoLogger>` (the macro reads the static `LOGGER`, `src/log/mod.rs:13`) | a logging macro (a static reference) |
