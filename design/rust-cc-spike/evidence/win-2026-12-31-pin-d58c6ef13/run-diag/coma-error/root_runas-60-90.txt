@@ -1,0 +1,31 @@
+use creusot.int.UInt16
+use seq.Seq
+use creusot.int.UInt64
+use creusot.prelude.Char
+use int.Int
+
+type t_UserId
+
+predicate inv_UserId (_1: t_UserId)
+
+constant const_ROOT [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 43 4 43 24] : t_UserId
+
+axiom const_ROOT_spec: [%#sinterface] inv_UserId const_ROOT
+
+let set_ROOT (return) = bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- { ERROR_UNBOUND_f0 = ([%#sinterface'0] (0: UInt32.t)) } ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: t_UserId = Any.any_l () ] [ return (_const: t_UserId) -> -{const_ROOT = _const}- return ]
+
+type t_GroupId
+
+type t_SudoString
+
+type t_SudoPath
+
+type t_PathBuf
+
+type t_Vec_GroupId_Global
+
+type t_User = {
+  uid: t_UserId;
+  gid: t_GroupId;

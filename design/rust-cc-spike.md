@@ -718,6 +718,35 @@ or time out is not known yet.
   generation, so X2's "at least 20 and 25%" is not excluded by the count,
   but no proof has run.
 
+## The `.coma` syntax error (the person's request of 2026-12-31)
+
+Evidence: `run-diag/coma-error/`.
+- **The bad text:** `root_runas.coma:75`, `let set_ROOT (return) = … { ERROR_UNBOUND_f0 =
+  ([%#sinterface'0] (0: UInt32.t)) }`: the constant setter of `UserId::ROOT = Self(0)`
+  (`src/system/interface.rs:14`, `:43`), built inside the module of a function that uses
+  `UserId::ROOT`. There `UserId` is an opaque type (its field is private, and `system` is under
+  an E1m), so the field name `f0` is unbound, and the printer writes `ERROR_UNBOUND_f0`
+  (`why3/src/printer.rs:134`, "TODO Output error message").
+- **The Creusot code:** `expand_constant` (`backend/module_context/elaborator.rs:500-560`) builds
+  the setter from the constant's MIR body. For an untrusted module the transparency check refuses
+  it earlier ("Cannot make `m::UserId::0` transparent …", the G2 error at `interface.rs:43`);
+  under `#[trusted]` that check is skipped.
+- **Not ours.** No awp patch touches constants or the printer. The reproducer
+  (`checks/s-const-opaque-e1m.rs`) gives the same `ERROR_UNBOUND_f0` and Why3 syntax error on a
+  plain `d58c6ef13` build with no awp patch (`repro-e1m-plain`). Without the `#[trusted]` it is
+  refused cleanly (`repro`, `repro-plain`). P5 and P6 are not involved (no string or `char`).
+- **The fix, proposed, not applied:** make a trusted constant opaque (`val`, no setter): add
+  `|| is_trusted_item(ctx.tcx, def_id)` to `expand_constant`'s `opaque` condition. This is sound,
+  since a trusted item's value is not known. It is upstream-worthy; draft at
+  `upstream/creusot-trusted-const-setter-unbound.md`.
+- **Past it, diagnostic only:** with that one module moved aside (it is the only `.coma` with
+  `ERROR_UNBOUND`), the proof step of the diagnostic translation runs: **201 modules, 134
+  proved, 67 with at least one unproved goal, 0 time-outs reported**
+  (`coma-error/diag-prove.log`). The 67 by file: `tokens.rs` 24, `ast.rs` 15, `mod.rs` 8,
+  `basic_parser.rs` 7, `entry/verbose.rs` 4, `entry.rs` 4, `char_stream.rs` 3, `policy.rs` 2.
+  These are goals with no contracts written (overflow, panics, preconditions of std calls):
+  the campaign's starting point, not a verdict.
+
 ## Next
 
 0. **The diagnostic run** (above): 26 E1s for the whole scope; a

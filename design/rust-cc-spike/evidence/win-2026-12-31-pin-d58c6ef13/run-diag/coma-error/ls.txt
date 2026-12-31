@@ -1,0 +1,9 @@
+total 224
+drwxrwxr-x  4 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1  4096 Dec 31 04:26 .
+drwxrwxr-x 18 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1  4096 Dec 31 04:26 ..
+drwxrwxr-x  2 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1  4096 Dec 31 04:26 impl_Entry
+-rw-rw-r--  1 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1 32604 Dec 31 04:26 root_runas.coma
+drwxrwxr-x  2 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1  4096 Dec 31 04:26 verbose
+-rw-rw-r--  1 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1 40858 Dec 31 04:26 write_groups.coma
+-rw-rw-r--  1 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1 66410 Dec 31 04:26 write_tag.coma
+-rw-rw-r--  1 r261231-spike-rust-cc-pr1 r261231-spike-rust-cc-pr1 66892 Dec 31 04:26 write_users.coma
