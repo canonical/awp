@@ -1,0 +1,33 @@
+diff --git a/creusot/src/backend/module_context/elaborator.rs b/creusot/src/backend/module_context/elaborator.rs
+index ef370a37a..4afa57239 100644
+--- a/creusot/src/backend/module_context/elaborator.rs
++++ b/creusot/src/backend/module_context/elaborator.rs
+@@ -656,6 +656,11 @@ const DYN_COMPATIBLE: LazyCell<HashSet<Box<[&'static str]>>> = LazyCell::new(||
+         ["core", "fmt", "Display"].into(),
+         ["core", "fmt", "Write"].into(),
+         ["std", "io", "Write"].into(),
++        // awp carried patch P3 (awp design/rust-cc.md §5.5, the person's decision of
++        // 2026-12-31): `dyn Fn(..)` is an opaque type; a call through it resolves as
++        // `BuiltinDyn`, whose `precondition`/`postcondition` stay opaque, so it proves only
++        // under a contract that states them. `FnMut`/`FnOnce` are not admitted.
++        ["core", "ops", "function", "Fn"].into(),
+     ]
+     .into_iter()
+     .collect()
+diff --git a/creusot/src/backend/resolve.rs b/creusot/src/backend/resolve.rs
+index de02a99be..4b8974d0d 100644
+--- a/creusot/src/backend/resolve.rs
++++ b/creusot/src/backend/resolve.rs
+@@ -182,7 +182,11 @@ pub(crate) fn structural_resolve<'tcx>(
+             }
+             Ok(exp)
+         }
+-        TyKind::Alias(..) | TyKind::Param(_) => Err(StructuralResolveErr::Unknown),
++        // awp carried patch P3: an opaque `dyn` value's resolution is unknown (an opaque
++        // predicate, nothing assumed), as for a type parameter
++        TyKind::Alias(..) | TyKind::Param(_) | TyKind::Dynamic(..) => {
++            Err(StructuralResolveErr::Unknown)
++        }
+         TyKind::Array(..) | TyKind::Slice(..) => Err(StructuralResolveErr::None),
+         ty => unreachable!("{ty:?}"),
+     }

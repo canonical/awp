@@ -11,16 +11,16 @@ not met as measured before E9 (re-run below), five not judged.** The
 round-1 review is `design/rust-cc-spike-review.md` (VERDICT: FIX); this
 revision answers its findings 1 to 23.
 The spike runs on `win` in a sl-awp-test Q63 spike slot. The person
-decided three points on 2026-12-31 (*The person's decisions*): the pin
+decided four points on 2026-12-31 (*The person's decisions*): the pin
 moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
-`as_os_str`, and `#[check(ghost)]` is admitted on `deref`/`deref_mut`
-(E9). PR 2 does not start.
+`as_os_str`, `#[check(ghost)]` is admitted on `deref`/`deref_mut`
+(E9), and P3 makes `dyn Fn` an opaque type. PR 2 does not start.
 
 ## The person's decisions of 2026-12-31
 
-1. **The ICE: a newer Creusot pin, not P3.** The pin moves to the first
+1. **The ICE: a newer Creusot pin, not the backport "P3-cfg".** The pin moves to the first
    upstream commit that fixes the ICE: **`d58c6ef13`** (2026-12-18, on
-   `master`; no release holds it). P3 (`options/p3-cfg-param-attrs.patch`)
+   `master`; no release holds it). The backport P3-cfg (`options/p3-cfg-param-attrs.patch`)
    is not adopted; its evidence run at the old pin is kept
    (`evidence/win-2026-12-31/batch2/p3-try/`).
 2. **`OsString`: a trusted `ensures` on `as_os_str` in P2.** P2 gains an
@@ -40,6 +40,15 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    `deref`/`deref_mut` methods of `Deref`/`DerefMut` impls (`rust-cc.md`
    §4.3 table, the hatch table, X1b). Its cost: a body not pure enough for
    ghost code fails. `awp-rust-erase deref-ghost` places it.
+4. **The `Box<dyn Fn>` blocker of run (3): option (c), a Creusot
+   enhancement.** `Modifier = Box<dyn Fn(&mut Tag)>` (`ast.rs:335`,
+   in `CommandSpec`) translates as an opaque value with no model: **P3**
+   (`patches/0003-dyn-fn-opaque.patch`), one entry, `core::ops::function::Fn`,
+   in Creusot's `DYN_COMPATIBLE` list. A call through it keeps `Fn::call`'s
+   specification with an opaque precondition and postcondition, so it
+   proves only under a contract that states them. No upstream commit
+   admits `dyn Fn` (the list is the same at `master` `7d781eca0`). Listed
+   in A6; tested by `checks/s-dyn-pos.rs` and `s-dyn-neg.rs`.
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 
@@ -89,8 +98,8 @@ only `cargo creusot`'s prove step fails, because the crate has no
 G stops at "The `creusot_std` crate is not loaded"; G2 stops at its 70
 translation errors. None of the three is the ICE.
 
-The two options (P3, a newer pin) were set out for the person on
-2026-12-31; the decision is above. P3 is `options/p3-cfg-param-attrs.patch`,
+The two options (the backport, then called P3 and now P3-cfg; a newer pin) were set out for the person on
+2026-12-31; the decision is above. P3-cfg is `options/p3-cfg-param-attrs.patch`,
 with its evidence run at the old pin (`batch2/p3-try/`: it removed the
 ICE, and run (1) then gave G2's 70 errors).
 
@@ -248,7 +257,7 @@ B.15) made it:
     `--dir=src/sudoers` and a one-file reproducer will tell.
   - **For the design:** Creusot does not get past the expansion of the
     whole sudo-rs package at the pin. That bears on §5.6 (the pin) and
-    on X1: either a carried patch P3 (skip attributes that are not
+    on X1: either a carried patch (P3-cfg: skip attributes that are not
     `Normal`), or a newer pin.
 - **S1(b) on the fixture: 16 errors, as §4.3 predicts**
   (`evidence/win-2026-12-31/s1/fixture.log`).
@@ -383,8 +392,20 @@ patch files, `rust-cc.md` §5.1).
     (`ast.rs:342`); with that one trusted as well (`s1-run3-e1-2/`):
     `forbidden dyn type: dyn for<'a> Fn(&'a mut Tag)`, with no span: the
     in-scope type `Modifier = Box<dyn Fn(&mut Tag)>` (`ast.rs:335`), held
-    by `CommandSpec` (`ast.rs:136`) and `MetaOrTag` (`:332`). **Stopped
-    here** (*Next*);
+    by `CommandSpec` (`ast.rs:136`) and `MetaOrTag` (`:332`);
+  - **with P3** (decision 4): first build (`run4-p3-first/`): the first
+    drop of a `Box<dyn Fn>` hit `unreachable!` in
+    `backend/resolve.rs:187`, so P3 gained its second hunk (a `dyn` value's
+    resolution is `Unknown`). That panic also printed the delayed bugs:
+    **the E1m ICE appears on sudo-rs, 46 times** ("Failed to normalize
+    inherited contract"), every one in an out-of-scope module under an E1m
+    (`system/interface.rs` 12, `system/time.rs` 6, `log/mod.rs` 4, …);
+  - with P3's two hunks (`run5-p3/`): translation passes `Modifier` and
+    stops at the next `dyn` type, **`SettingsModifier = Box<dyn
+    FnOnce(&mut Settings)>`** (`src/defaults/mod.rs:2`, out of scope, used
+    in scope by `Sudoers`' `Defaults(Vec<SettingsModifier>, …)`,
+    `ast.rs:156`). P3 admits `Fn` only, so this is a decision for the
+    person (*Next*);
   - **the E1m delayed-bug ICE did not appear** on sudo-rs in any of these
     runs; since translation stops at its first error, this is "not seen
     yet", not "absent".
@@ -404,6 +425,12 @@ patch files, `rust-cc.md` §5.1).
   (`run3-review1/p1-nohunk/`): without it, c2 stops at "failed to
   normalize term: … `<Q<T> as DeepModel>::DeepModelTy`".
 - **P2's `as_os_str`** (`run2/s-os/`): `view` proves, `view_wrong` does not.
+- **P3's tests** (`run5-p3/s-dyn/`): the positive crate translates; `make`
+  and `count` (store, move, drop) prove; `reverse` (`Vec::reverse` over
+  the boxed closures) does not, a cost of the opaque resolution. The
+  negative crate: `apply` (a call through the closure, no contract) and
+  `apply_claims` (a postcondition the call cannot give) **do not prove**,
+  as required.
 - **S2**: holds. A crate whose only use of `creusot-std` is a full-path
   `::creusot_std::macros::ensures` loads it, with or without `extern crate`;
   both prove. E6 stays withdrawn.
@@ -466,7 +493,7 @@ patch files, `rust-cc.md` §5.1).
 | Criterion | Verdict | Why |
 |---|---|---|
 | X1a | **open** | at least three in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; translation then stops at the in-scope `Modifier = Box<dyn Fn(&mut Tag)>`. A lower bound: translation aborts at its first error |
-| X1b | **open** | with E9 (decision 3), the eight purity errors are removed; the E1m delayed-bug ICE needs a generated model per out-of-scope derived type (S7), not yet seen on sudo-rs; not judged until run (3) translates |
+| X1b | **open** | E9 removes the eight purity errors; P3 the `dyn Fn` one; the E1m delayed-bug ICE **appears on sudo-rs** (46 sites, all under E1ms) and needs a generated model per out-of-scope derived type (S7), a patch, or upstream; the out-of-scope `dyn FnOnce` is open; not judged until run (3) translates |
 | X2 | not judged | needs run (3) to translate |
 | X3 | not judged | S2, S4 hold, S3 partial; S5 and the canaries not run |
 | X4 | **met** | S11 |
@@ -479,9 +506,13 @@ PR 2 does not start until every criterion is judged as §11.1 says.
 
 ## Next
 
-1. **The `dyn Fn` type** (X1a): `Modifier = Box<dyn Fn(&mut Tag)>`
-   (`ast.rs:335`) is in scope and in `CommandSpec`; E1 `trusted` may sit on
-   the `struct`s that hold it (`rust-cc.md` E1), at a cost in reach; or the
-   scope narrows (S8's candidates). Then iterate run (3) to a translation.
-2. **Steps 4 and 5 of the review** wait for the coordinator: the
+1. **`dyn FnOnce`** (a decision for the person): `SettingsModifier =
+   Box<dyn FnOnce(&mut Settings)>` (`src/defaults/mod.rs:2`) is the next
+   blocker. P3 admits `Fn` only; `FnOnce` consumes its captures, which an
+   opaque type with an unknown resolution may carry soundly (nothing is
+   assumed), but it is the person's call whether P3 widens.
+2. **The E1m ICE on sudo-rs** (46 sites): generated `DeepModel`s for the
+   out-of-scope derived types (S7 shows a model removes it), a carried
+   patch, or upstream (review round 1, step 3).
+3. **Steps 4 and 5 of the review** wait for the coordinator: the
    `#[logic(open)]` and agreement-twin runs, and S5, S12, S13.

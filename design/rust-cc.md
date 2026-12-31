@@ -1975,6 +1975,7 @@ probe changes no ledger and no rule reads it, as under C.
 | E9: `#[check(ghost)]` on a `Deref::deref` or `DerefMut::deref_mut` impl method (revision 11) | proved: Creusot checks the body as ghost code, which `creusot-std` asks of these two methods (`std/ops.rs:221-231`, `#[check(ghost)] #[requires(false)]`, also at `fd4d85b2c`); it assumes nothing. **Its cost:** a body that is not pure enough for ghost code (a call to a non-ghost function, a loop without a variant, …) fails the purity check, and the impl then needs a narrower scope, an E1m on its out-of-scope `mod` cannot remove it (the purity check of `validate_impls` runs on every impl), so such an impl out of scope fails X1b | none | yes |
 | `#[trusted]` on an out-of-scope `fn` of the package | assumed: its contract, and the invariants of what it returns or mutates (rule 6) | `stub` | yes |
 | E1m: `#[trusted]` on an out-of-scope `mod` (revision 8, Q15) | assumed: every function under it returns, without panic, some value of its type (`^x` unspecified); the trait contracts of the impls its row lists; the invariants it lists; the terminations it lists (§4.3 *A module hatch*); each list recomputed by the gate | `stub`, `statement` `module-hatch <path>` | **no** (a person, never the simulated AO) |
+| a value of type `dyn Fn(…)` (P3, revision 11) | opaque: no model, no invariant (A6); a call through it proves only under a contract stating its `precondition`/`postcondition` | none | — |
 | the generated `DeepModel` of a type with a derived comparison, in a spec file | a definition: nothing assumed; the agreement with the derived comparison is the derived `__refines`, an `open-goal` row in scope (§4.3 *A `DeepModel` for fields*) | none | yes (generated) |
 | `#[trusted]` on an in-scope `fn` whose goals the loop cannot prove: `statement` `cannot-prove …`, with its non-zero `prove-probe` record, under the model contract, within the bound of rule 5 | assumed; its row is `TOOL-LIMIT`, never `PROVEN`, its callers "proved under" it | `stub` (`HARD`) | yes |
 | `#[trusted] #[requires(false)]` on a function whose row is `VIOLATION` (or `OPEN` waiting on its `FI-<n>`) | nothing assumed: every call to it is a goal `false` (§4.3, *A violation*) | none; the row cites its `FI-<n>` | yes |
@@ -2285,7 +2286,14 @@ soundness is not one):
   bump); Linux only (the stamp's `arch`), the `as_os_str` statement
   included. Read in `design/creusot-patches.md`, tested by `cc-derive/`
   (case (5) for `as_os_str`), digested in the
-  stamp (§5.1); dropped when upstream has an equivalent.
+  stamp (§5.1); dropped when upstream has an equivalent. **P3** (revision
+  11, the person's decision of 2026-12-31) assumes that a value of type
+  `dyn Fn(…)` has no type invariant (Creusot's rule for every opaque `dyn`
+  type, `backend/ty_inv.rs:89`); its resolution is an opaque predicate
+  (nothing assumed); it assumes nothing about what the closure
+  does: a call through it has an opaque precondition and postcondition,
+  so it proves only under a contract that states them. Not
+  platform-specific; tested by `cc-dyn/` (§5.5).
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2409,6 +2417,35 @@ identity.
   the pattern of §5.1 and is read into `creusot-std-trusted.tsv`. The file
   is gated by `feature = "std"` only: the Linux limit of A6 is the SDK's
   build platform and the stamp's `arch`, not a `cfg` in the file.
+- **P3, `dyn Fn` as an opaque type** (revision 11, the person's decision of
+  2026-12-31; `sdks/creusot/patches/0003-…`, as the spike's
+  `design/rust-cc-spike/patches/0003-dyn-fn-opaque.patch`, sha256
+  `573dc14a…`): one entry, `core::ops::function::Fn`, added to Creusot's
+  list of logically dyn-compatible traits (`DYN_COMPATIBLE`,
+  `backend/module_context/elaborator.rs:650-661` at `d58c6ef13`, which
+  holds `Any`, `Error`, `Debug`, `Display`, `fmt::Write`, `io::Write`).
+  Without it a field of type `Box<dyn Fn(…)>` stops the translation
+  ("forbidden dyn type", `:628`); sudo-rs has one in scope, `Modifier =
+  Box<dyn Fn(&mut Tag)>` (`src/sudoers/ast.rs:335`), held by
+  `CommandSpec`; and, in `backend/resolve.rs` `structural_resolve`
+  (`:181`), a `dyn` value's resolution is `Unknown`, an opaque predicate
+  that assumes nothing, as for a type parameter (without it the first
+  drop of a `Box<dyn Fn>` hit `unreachable!`, `resolve.rs:187`, the spike's
+  first P3 run). With it the type is opaque (`TyDecl::Opaque`), so a
+  struct holding it, and code that only stores, moves or drops it,
+  translate and prove. A call through it resolves as `BuiltinDyn`
+  (`resolution.rs:128-132`): `Fn::call`'s specification applies with
+  `precondition`/`postcondition` opaque (`elaborator.rs:348-353`), so the
+  call proves only under a contract that states them; nothing is weakened
+  and no goal is dropped. `FnMut` and `FnOnce` are not admitted (a hidden
+  mutable capture would need prophecies the opaque type does not carry).
+  Upstream has no equivalent (`DYN_COMPATIBLE` is the same at `master`
+  `7d781eca0`, 2026-12-29), so it is carried; upstreaming preferred.
+  **Tested** (`cc-dyn/`, the spike's `checks/s-dyn-*.rs`): a struct with
+  a `Vec<Box<dyn Fn(&mut u32)>>` field translates and its store, move and
+  drop functions prove (a `Vec::reverse` over the closures does not: the
+  cost of the unknown resolution); a call through it with no contract does
+  not prove, nor does a postcondition the call cannot give.
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2505,7 +2542,7 @@ parameter (`contracts_items/attributes.rs:252-259` at `fd4d85b2c`). It
 walks the whole crate's AST, so no `--dir` and no E1m avoids it; sudo-rs
 has two such parameters, `src/system/audit.rs:382-383`. Upstream fixed it
 in `d58c6ef13` (2026-12-18), in no release. **The person chose a newer pin
-over carrying the backport (P3)**: the pin is `d58c6ef13`, the first commit
+over carrying the backport (then called P3; not adopted, so P3 now names the `dyn Fn` patch below)**: the pin is `d58c6ef13`, the first commit
 with the fix (its parent `8d926278f` still crashes; the spike's
 `pin-proof.sh` shows both on one nightly). **Its age:** committed
 2026-12-18T13:06:46Z, on `master` from 14:18:24Z by the merge `63c9df9ca`
@@ -2513,6 +2550,13 @@ with the fix (its parent `8d926278f` still crashes; the spike's
 `master`); 13 days old on 2026-12-31; no older commit has the fix; nothing
 built on it ships, and the spike PR is not merged, before
 2027-01-01T13:06Z.
+
+**P3** (the person's decision of 2026-12-31, after run (3) stopped at
+"forbidden dyn type"): no upstream commit, two weeks old or newer, admits
+`dyn Fn` (`DYN_COMPATIBLE` unchanged to `master` `7d781eca0`), so P3 is a
+third carried patch on this pin (§5.5); its re-check is the one entry it
+adds, read against `ty_inv.rs:89`, `resolve.rs:71`, `resolution.rs:128-132`
+and `elaborator.rs:348-353` at `d58c6ef13`.
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
