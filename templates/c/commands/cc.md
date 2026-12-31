@@ -290,7 +290,8 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
      wait for it like any code-blind session and collect it. It is started once per digest and never
      retried. When `start` or the session fails, go on: the review is encouraged, not required, and
      its failure is no hold and no incident.
-   - **Report the hold `intent-unreviewed`**, with: the file `PREFIX-architecture.md` and its sha256;
+   - **Report the hold `intent-unreviewed`, and store it in `toe.json` `hold` before the command
+     ends**, with: the file `PREFIX-architecture.md` and its sha256;
      the `ROW` line the gate printed, to be appended to `PREFIX-barrier.tsv` by the person, with their
      name and the date; the path of each intent review the gate lists
      (`PREFIX-cc7/repro/intent-review-<actor>.md`, with its result and the `model:` line of its launch
@@ -299,6 +300,10 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
      text, in which case the next run prints the row for the new digest (with a model of record a
      changed text is supplied as `PREFIX-architecture.next.md` instead: step 5 of phase 0 does not
      keep an edit of a file of record).
+     The hold's `needs` text (in `toe.json` `hold`, the report and the handoff) names both ways
+     the hold lifts: the person's `human:<name>` row, or, in an unattended run, the AO acting for
+     the person (*The simulated AO* below). It is never worded as an act only a person can do, so
+     that an unattended run does not read the hold as one only a person lifts.
    The same holds for a candidate architecture of a model change (`barrier.md`, *Changes to the
    model*, step 3): the intent review is started with `--candidate`, `PREFIX-architecture.next.md` is
    not promoted and no Author B is started until a `human:` row approves its digest, and the gap
@@ -323,6 +328,11 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
      `human:<name>` row for the same digest, and `H2` re-stamped with the person's name), and lifts
      the cap. It approves the intent only: an `H9.<n>` row, `H6`, the sign-off and every other
      decision stay a person's.
+   - **When the hold lifts, the hold texts follow.** The run after the approval rewrites what it
+     wrote for the hold: `toe.json` `hold` drops `intent-unreviewed`, and the handoff note and the
+     report are written again from the current state, stamped with the cycle that wrote them, not
+     edited in place. None keeps `intent-unreviewed`, the `ROW` line to append or "no `human:` rows
+     on record" once a `human:` row (or the simulated AO's) approves the current digest.
 6. **What the person needs to know of the intent.** At the end of phase 1, print the `WARN C-B9`
    and `WARN C-B10` lines of `bin/cc-lint.sh --barrier PREFIX` (a component whose lifecycle is not
    stated, a stateless component, a stateful component with no safety property, in depth format 2

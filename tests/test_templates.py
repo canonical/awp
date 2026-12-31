@@ -5364,6 +5364,134 @@ class TestCcLint(CcScripts):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertRegex(r.stdout, r"(?m)^INFO C-V6 2 graded \[thm\] or \[assumed\] properties, 0 without a row; 1 \[def\]")
 
+    def test_T17_not_yet_written(self):
+        """Inputs never written (not in the tree, not at HEAD) are `not yet written` (exit 3), not a
+        FAIL; a partly written input, or one HEAD has and the tree lacks, is still a FAIL."""
+        P, C = self.PREFIX, self.CC7
+        nyw = lambda r: (r.returncode, r.stdout.rstrip().splitlines()[-1])
+        # The overlay: none of its three ledgers.
+        root = self.copy("nyw-overlay")
+        for f in ("catalogue.tsv", "tcb.tsv", "verdicts.tsv"):
+            (root / f"{P}-acsl" / f).unlink()
+        r = self.lint(root, "--overlay", f"{P}-acsl", "--model", f"{P}-formal")
+        self.assertEqual(nyw(r), (3, "CC-LINT NOT-YET-WRITTEN"), r.stdout)
+        self.assertIn(f"NOT-YET-WRITTEN {P}-acsl/ holds none of", r.stdout)
+        self.assertNotIn("FAIL C-V0", r.stdout)
+        self.assertRegex(self.lint(root, "--state", P).stdout, r"(?m)^overlay: none$")
+        # One ledger written, the others missing: C-V0, as before.
+        (root / f"{P}-acsl/catalogue.tsv").write_text("x\n")
+        r = self.lint(root, "--overlay", f"{P}-acsl", "--model", f"{P}-formal")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL C-V0", r.stdout)
+        # The evaluation directory: none of the files of phases R and E, an empty scaffold.
+        root = self.copy("nyw-eval")
+        for f in ("toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv",
+                  "ETR.md", "SOFT-RESIDUAL.md", "cb-monitor-review.md", "traceability-matrix.tsv"):
+            if (root / C / f).exists():
+                (root / C / f).unlink()
+        for d in ("workunits", "gaps", "evidence", "repro"):
+            if (root / C / d).exists():
+                shutil.rmtree(root / C / d)
+            (root / C / d).mkdir()
+        for args in ((C,), ("--phase", "R", C), ("--phase", "E", C)):
+            with self.subTest(args=args):
+                r = self.lint(root, *args)
+                self.assertEqual(nyw(r), (3, "CC-LINT NOT-YET-WRITTEN"), r.stdout)
+                self.assertNotIn("FAIL C-C0", r.stdout)
+        (root / C / "READINESS.md").write_text("x\n")
+        r = self.lint(root, C)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL C-C0 missing", r.stdout)
+        # A complete phase-E evaluation with the five files of phase R deleted: a FAIL.
+        root = self.copy("nyw-etr")
+        for f in ("toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv"):
+            (root / C / f).unlink()
+        r = self.lint(root, C)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL C-C0 missing", r.stdout)
+        # Ledgers deleted from a committed overlay: a FAIL, not `not yet written`.
+        root = self.copy("nyw-committed")
+        git = lambda *a: subprocess.run(["git", "-C", str(root), *a], capture_output=True, check=True,
+                                        env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                                             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "x")
+        for f in ("catalogue.tsv", "tcb.tsv", "verdicts.tsv"):
+            (root / f"{P}-acsl" / f).unlink()
+        r = self.lint(root, "--overlay", f"{P}-acsl", "--model", f"{P}-formal")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL C-V0", r.stdout)
+        self.assertNotIn("NOT-YET-WRITTEN", r.stdout)
+        # --audit with no AUDIT.md: not yet written; an AUDIT.md with no head: the mismatch.
+        root = self.copy("nyw-audit")
+        (root / f"{P}-formal/AUDIT.md").unlink()
+        r = self.lint(root, "--audit", P)
+        self.assertEqual(r.returncode, 3, r.stdout)
+        self.assertIn("audit: not yet written", r.stdout)
+        (root / f"{P}-formal/AUDIT.md").write_text("no head\n")
+        r = self.lint(root, "--audit", P)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("has no head", r.stdout)
+
+    def test_T17_standing_barrier_hold(self):
+        """toe.json lists a BARRIER-HOLD while the barrier gate shows intent-unreviewed (C-B5) or
+        outline-rejected; `hold: []` beside such a hold is INCONSISTENT, a transient C-B4 is not."""
+        P, C = self.PREFIX, self.CC7
+        root = self.copy("hold")
+        self.assertNotIn("BARRIER-HOLD", self.lint(root, "--state", P).stdout)
+        # The architecture loses its human:<name> approval: the hold intent-unreviewed.
+        b = root / f"{P}-barrier.tsv"
+        b.write_text("".join(l for l in b.read_text().splitlines(keepends=True)
+                             if not (l.startswith("architecture\t") and "\thuman:" in l)))
+        self.assertIn("is not approved by a human:<name> row", self.lint(root, "--barrier", P).stdout)
+        st = self.lint(root, "--state", P).stdout
+        self.assertIn("profile: INCONSISTENT toe.json hold lists no BARRIER-HOLD while the barrier gate "
+                      "shows intent-unreviewed (C-B5)", st)
+        self.sub(root, f"{C}/toe.json", '"hold": []',
+                 '"hold": [{"state": "BARRIER-HOLD", "reason": "C-B5", "needs": "x", "since": "2026-12-31"}]')
+        self.assertNotIn("lists no BARRIER-HOLD", self.lint(root, "--state", P).stdout)
+        # A transient C-B4 (an outline row being written) is no standing hold.
+        root = self.copy("hold-b4")
+        self.sub(root, f"{P}-barrier.tsv", "\tscreener-1\tscreener\t", "\t-\tscreener\t")
+        self.assertIn("FAIL C-B4", self.lint(root, "--barrier", P).stdout)
+        self.assertNotIn("lists no BARRIER-HOLD", self.lint(root, "--state", P).stdout)
+
+    def test_T17_warn_flood_is_counted(self):
+        """Past 20 lines, the WARN lines of C-V10 and C-V11 print as the first
+        20 and a count; FAIL lines and other rules are never shortened; CC_LINT_ALL_WARN=1 prints
+        them all."""
+        src = CC_LINT.read_text()
+        a = src.index("<<'PYLINT'\n") + len("<<'PYLINT'\n")
+        b = src.rindex("\ntry:\n    main(sys.argv[1:])")
+        ns = {"__name__": "cc_lint"}
+        exec(compile(src[a:b], str(CC_LINT), "exec"), ns)
+        rep = ns["Report"]()
+        for i in range(30):
+            rep.warn("C-V10", f"w{i}")
+        for i in range(25):
+            rep.fail("C-V10", f"f{i}")
+        for i in range(30):
+            rep.warn("C-V7", f"o{i}")
+        for i in range(5):
+            rep.warn("C-V11", f"s{i}")
+        out = rep.printed()
+        self.assertEqual(sum(1 for l in out if l.startswith("WARN C-V10 w")), 20)
+        self.assertIn("WARN C-V10 and 10 more WARN C-V10 lines (30 in all; CC_LINT_ALL_WARN=1 prints them all)",
+                      out)
+        self.assertEqual(sum(1 for l in out if l.startswith("FAIL C-V10")), 25)
+        self.assertEqual(sum(1 for l in out if l.startswith("WARN C-V7")), 30)
+        self.assertEqual(sum(1 for l in out if l.startswith("WARN C-V11")), 5)
+        old = os.environ.get("CC_LINT_ALL_WARN")
+        os.environ["CC_LINT_ALL_WARN"] = "1"
+        try:
+            self.assertEqual(rep.printed(), rep.lines)
+        finally:
+            if old is None:
+                del os.environ["CC_LINT_ALL_WARN"]
+            else:
+                os.environ["CC_LINT_ALL_WARN"] = old
+
     def test_T17_overlay_empty_or_commented_catalogue(self):
         """C-V5, D: an empty or commented-out catalogue is not DONE (audit-1 finding 6)."""
         P = self.PREFIX
