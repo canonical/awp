@@ -124,6 +124,17 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    proof, its token loop's panic-freedom and the `MAX_LEN` check, for all
    15 `Token` impls; callers lose nothing they have today. It is the fifth
    in-scope E1.
+11. **`match` on `char`: P6, a carried patch** (`patches/0006-char-switch.patch`,
+   sha256 `0a19d1faae0e25ed4a625b7dad97eef87ca473500ca5df5b8f7f84d3ce54ab23`,
+   two hunks; P-numbers name carried patches only, so the `fn`-pointer
+   proposal has none): a `char` discriminant switches as an unsigned one,
+   each branch constant `Char.of_int <value>`, the term of a `char`
+   literal. It assumes nothing. Tests (`run14-p6/s-char/`): every positive
+   case proves, every false claim fails, `is_nl.coma` holds the same
+   `Char.of_int 10` as `eq_nl.coma`, `'é'` and `'😀'` behave the same, and
+   the range pattern gives the same result with and without P6. The
+   `terminator.rs` hunk applies at `master`; the `program.rs` hunk needs a
+   rebase there. Upstream draft: `upstream/creusot-char-switch.md`.
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 
@@ -587,7 +598,7 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 
 | Criterion | Verdict | Why |
 |---|---|---|
-| X1a | **open** | at least five in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse`, `<MetaOrTag as Parse>::parse`, `<defaults::SettingsModifier as Parse>::parse` (calls through `fn` pointers, decision 8) and `<T as Parse>::parse` for `T: Token` (a `ReifyFnPointer` cast, decision 10); translation then stops at `match on char is currently unsupported` (`char_stream.rs:23`). A lower bound: translation aborts at its first error |
+| X1a | **open** | at least five in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse`, `<MetaOrTag as Parse>::parse`, `<defaults::SettingsModifier as Parse>::parse` (calls through `fn` pointers, decision 8) and `<T as Parse>::parse` for `T: Token` (a `ReifyFnPointer` cast, decision 10); with P6, translation then stops at `DoubleEndedIteratorSpec` not satisfied for an `impl DoubleEndedIterator` argument (`entry/verbose.rs:38`). A lower bound: translation aborts at its first error |
 | X1b | **open** | E9 removes the eight purity errors, P3 the two `dyn` types, P4 the 46 E1m inherited-contract crashes; not judged until run (3) translates |
 | X2 | not judged | needs run (3) to translate |
 | X3 | not judged | S2, S4 hold, S3 partial; S5 and the canaries not run |
@@ -614,9 +625,14 @@ from the translation once run (3) writes its modules.
 
 ## Next
 
-1. **`match on char is currently unsupported`** at
-   `src/sudoers/char_stream.rs:23` (`match item { Some('\n') => …, Some(_)
-   => …, _ => {} }` in `CharStream::next_if`, in scope): run (3)'s next
-   blocker with the five E1s (`run13-fifth-e1/s1-run3/`). For the person:
-   an E1 `trusted` on `next_if`, or a carried patch for `char` patterns.
-2. **Steps 4 and 5 of the review** wait for the coordinator.
+1. **`impl DoubleEndedIterator + Iterator + Clone: DoubleEndedIteratorSpec`
+   is not satisfied** at `src/sudoers/entry/verbose.rs:38`
+   (`super::write_spec(f, cmd_spec, cmd_alias.iter().rev(), …)`, in
+   scope): an `impl Iterator` argument whose methods need Creusot's
+   iterator specification, the case `rust-cc.md` names under S8 (7N5).
+   Run (3)'s next blocker with P1–P6 (`run14-p6/s1-run3/`), for the person.
+2. **`next_if`'s `self.line += 1` and `self.col += 1`** are expected to be
+   overflow goals once the translation completes: a campaign result, not
+   a tool gap; not reached yet (run (3) stops before the modules are
+   written). No contract is added.
+3. **Steps 4 and 5 of the review** wait for the coordinator.
