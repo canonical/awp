@@ -50,7 +50,8 @@ reproducers. So:
    the README and `residuals-and-signoff.md` list the open items and say
    where the campaign stands, from `time-loop.state`: "paused at the
    deadline" only when the last `deadline=` line has passed; before it,
-   "interim, in progress, deadline <UTC date of the last `deadline=`>". The
+   "interim, in progress, deadline <UTC date of the last `deadline=`>"; with
+   no `time-loop.state` (a bare `/fips` run), "interim, in progress". The
    final wording needs a `terminus=` line.
 6. **Every finding lands in exactly one file**: a violation of a study
    requirement in `XXX-found-violations.md`; a requirement whose mechanism
