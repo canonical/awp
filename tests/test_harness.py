@@ -8,6 +8,7 @@ character is easy to lose in an edit, hence this test.
 import os
 import subprocess
 import unittest
+from unittest import mock
 import json
 import tempfile
 import time
@@ -726,6 +727,47 @@ class Watchdog(unittest.TestCase):
         m5 = mod.RunMonitor("provider/model")
         m5.feed(b"> build \xc2\xb7 other/model\n")
         self.assertTrue(any("banner model" in r for r in m5.verdict(90.0, 0, 60)))
+
+    def test_expected_model_comes_from_the_config(self):
+        """to-do-for-opencode items 3 and 14: with no --expect-model the
+        banner is checked against the `model` OpenCode itself runs with (the
+        later config wins), not the local default; a banner that drops the
+        leading provider segments still matches, and a free fallback does not."""
+        mod = self.monitor()
+        M = "openrouter/deepseek/deepseek-v4.1-flash"
+        # The banner forms of one route, and the ones that are another model.
+        for seen in (M, "deepseek/deepseek-v4.1-flash", "deepseek-v4.1-flash"):
+            self.assertTrue(mod.model_matches(M, seen), seen)
+        for seen in ("crux-alpha-free", "big-pickle", "other/deepseek-v4.1-flash", "deepseek-v4.1"):
+            self.assertFalse(mod.model_matches(M, seen), seen)
+        self.assertTrue(mod.model_matches("ollama/qwen3.8:27b-mlx", "qwen3.8:27b-mlx"))
+        self.assertFalse(mod.model_matches("provider/model", "other/model"))
+        m = mod.RunMonitor(M)
+        m.feed(b"> build \xc2\xb7 deepseek/deepseek-v4.1-flash\n")
+        self.assertEqual(m.verdict(90.0, 0, 60), [])
+        m = mod.RunMonitor(M)
+        m.feed(b"> build \xc2\xb7 crux-alpha-free\n")
+        self.assertTrue(any("banner model" in r for r in m.verdict(90.0, 0, 60)))
+        with tempfile.TemporaryDirectory() as d:
+            home, proj, extra = Path(d, "home"), Path(d, "proj"), Path(d, "extra.json")
+            (home / ".config/opencode").mkdir(parents=True)
+            proj.mkdir()
+            env = {"HOME": str(home), "OPENCODE_CONFIG": ""}
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(mod.configured_model(proj), (None, None))
+                g = home / ".config/opencode/opencode.json"
+                g.write_text(json.dumps({"mcp": {}, "model": M}))
+                self.assertEqual(mod.configured_model(proj), (M, str(g)))
+                # An unreadable or model-less later file does not hide it.
+                (proj / "opencode.json").write_text("{not json")
+                self.assertEqual(mod.configured_model(proj), (M, str(g)))
+                (proj / "opencode.json").write_text(json.dumps({"permission": {}}))
+                self.assertEqual(mod.configured_model(proj), (M, str(g)))
+                extra.write_text(json.dumps({"model": "a/b"}))
+                os.environ["OPENCODE_CONFIG"] = str(extra)
+                self.assertEqual(mod.configured_model(proj), ("a/b", str(extra)))
+                (proj / "opencode.json").write_text(json.dumps({"model": "p/q"}))
+                self.assertEqual(mod.configured_model(proj), ("p/q", str(proj / "opencode.json")))
 
 
     def test_cadence_tracks_the_session_lifetime(self):

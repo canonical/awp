@@ -387,9 +387,11 @@ Its prompt is a wake (`--wake`, §2): it never gives a budget. The worker ends a
 - **It fails loudly:** a wake that exits under `--min-runtime` (60 s), prints a session-fatal
   `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the re-firing,
   writes `.time-loop-watchdog.alert` and says so in `status` (55 h of one 96 h budget were lost
-  to a watchdog that re-fired into a provider error and told nobody). Pass
-  `--expect-model <model>` when the campaign does not run the default local model, and
-  `--no-fail-fast` only to downgrade all three to warnings.
+  to a watchdog that re-fired into a provider error and told nobody). The expected model is the
+  `model` of OpenCode's own config (global, then `$OPENCODE_CONFIG`, then the project's
+  `opencode.json`; the later wins), else the local default; `start` prints which. Pass
+  `--expect-model <model>` only to name a model the config does not, and **never** a model read
+  in a banner; pass `--no-fail-fast` only to downgrade all three to warnings.
 - Check state-file freshness too; re-arm only if dead.
 - Entry point: `/time-loop XXX N`. Until verifier spawn/report read-back is verified, **run
   the verifier inline**, a known weakening of the delegation barrier. If no fresh isolated
