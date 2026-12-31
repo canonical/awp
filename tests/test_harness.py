@@ -781,6 +781,10 @@ class Watchdog(unittest.TestCase):
                 # over a top-level model, even one of a later file.
                 g.write_text(json.dumps({"model": M, "agent": {"build": {"model": "x/y"}}}))
                 self.assertEqual(mod.configured_model(proj), ("x/y", f"{g} (agent.build.model)"))
+                # awp's own OpenCode config writes the plural key, which comes first.
+                g.write_text(json.dumps({"model": M, "agents": {"build": {"model": "w/z"}},
+                                         "agent": {"build": {"model": "x/y"}}}))
+                self.assertEqual(mod.configured_model(proj), ("w/z", f"{g} (agents.build.model)"))
                 # XDG_CONFIG_HOME moves the global config.
                 os.environ["OPENCODE_CONFIG"] = ""
                 dot.unlink()

@@ -53,8 +53,8 @@ DEFAULT_LOCAL_MODEL = "qwen3.8:27b-mlx"
 
 def configured_model(cwd="."):
     """-> (model, source) of the model OpenCode's `build` agent runs with, or
-    (None, None). It is `agent.build.model` when a config sets it, else the
-    top-level `model`. The files are read in OpenCode's order, the later
+    (None, None). It is `agents.build.model` (or `agent.build.model`) when a
+    config sets it, else the top-level `model`. The files are read in OpenCode's order, the later
     winning: the global `$XDG_CONFIG_HOME/opencode/opencode.json` (default
     `~/.config`), then `$OPENCODE_CONFIG`, then the project's `opencode.json`
     and `.opencode/opencode.json`. A file that is missing, unreadable, not
@@ -78,11 +78,16 @@ def configured_model(cwd="."):
         m = cfg.get("model")
         if isinstance(m, str) and m.strip():
             model = (m.strip(), str(f))
-        agent = cfg.get("agent")
-        b = agent.get("build") if isinstance(agent, dict) else None
-        b = b.get("model") if isinstance(b, dict) else None
-        if isinstance(b, str) and b.strip():
-            build = (b.strip(), f"{f} (agent.build.model)")
+        b = None
+        for key in ("agents", "agent"):
+            a = cfg.get(key)
+            a = a.get("build") if isinstance(a, dict) else None
+            a = a.get("model") if isinstance(a, dict) else None
+            if isinstance(a, str) and a.strip():
+                b = (a.strip(), f"{f} ({key}.build.model)")
+                break
+        if b:
+            build = b
     return build if build[0] else model
 
 

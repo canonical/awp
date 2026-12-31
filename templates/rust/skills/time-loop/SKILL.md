@@ -388,8 +388,10 @@ Its prompt is a wake (`--wake`, §2): it never gives a budget. The worker ends a
   `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the re-firing,
   writes `.time-loop-watchdog.alert` and says so in `status` (55 h of one 96 h budget were lost
   to a watchdog that re-fired into a provider error and told nobody). The expected model is the
-  `model` of OpenCode's own config (global, then `$OPENCODE_CONFIG`, then the project's
-  `opencode.json`; the later wins), else the local default; `start` prints which. Pass
+  one OpenCode's config gives the `build` agent (`agents.build.model` (or `agent.build.model`),
+  else `model`; global, then `$OPENCODE_CONFIG`, then the project's `opencode.json` and
+  `.opencode/opencode.json`; the later wins), else the local default; `start` prints which. A
+  banner that drops the `provider/` segment still matches. Pass
   `--expect-model <model>` only to name a model the config does not, and **never** a model read
   in a banner; pass `--no-fail-fast` only to downgrade all three to warnings.
 - Check state-file freshness too; re-arm only if dead.

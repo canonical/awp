@@ -25,8 +25,8 @@ under that version.
   `bin/__pycache__/time-loop-watchdog.cpython-314.pyc` had failed a gate that
   hashes `bin/` as tampered.
 - The OpenCode watchdog's expected model: with no `--expect-model` it is the
-  model OpenCode's config gives the `build` agent (`agent.build.model`, else
-  `model`; global, `$OPENCODE_CONFIG`, then the project's `opencode.json` and
+  model OpenCode's config gives the `build` agent (`agents.build.model` (or
+  `agent.build.model`), else `model`; global, `$OPENCODE_CONFIG`, then the project's `opencode.json` and
   `.opencode/opencode.json`), no longer always the local
   `qwen3.8:27b-mlx`. A banner that drops the `provider/` segment
   (`deepseek/deepseek-v4.1-flash` for `openrouter/deepseek/deepseek-v4.1-flash`)

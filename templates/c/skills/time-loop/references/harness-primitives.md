@@ -32,7 +32,8 @@ Section numbers refer to `../SKILL.md`. The text below was moved verbatim from S
   `Error:` line, or whose `build · <model>` banner is not `--expect-model` stops the re-firing,
   writes `.time-loop-watchdog.alert` and says so in `status` — 55 h of one 96 h budget were lost to
   a watchdog that re-fired every 8 minutes into a provider error and told nobody. The expected
-  model is the one OpenCode's config gives the `build` agent (`agent.build.model`, else `model`;
+  model is the one OpenCode's config gives the `build` agent (`agents.build.model` (or
+  `agent.build.model`), else `model`;
   `~/.config/opencode/opencode.json`, then `$OPENCODE_CONFIG`, then the project's `opencode.json`
   and `.opencode/opencode.json`; the later wins), else the local default; `start` prints which. A
   banner that drops the `provider/` segment still matches. Pass
