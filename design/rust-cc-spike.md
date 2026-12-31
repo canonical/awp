@@ -623,9 +623,56 @@ for the seven under an E1m. The in-scope call sites through `deref`
 `Hostname` and an unconstrained one from the others. Their count is taken
 from the translation once run (3) writes its modules.
 
+## S8: the opaque-iterator class (static count, 2026-12-31)
+
+The in-scope functions of `src/sudoers` (tests left out) that call a
+method of an `impl Iterator`/`impl IntoIterator`/`impl DoubleEndedIterator`
+argument, or of an opaque `impl Iterator` return, and so need an iterator
+specification Creusot lacks (`rust-cc.md` S8, 7N5). Read, not run: the
+class is decided from the source, and the first one met by run (3)
+confirms the error (`DoubleEndedIteratorSpec`, `entry/verbose.rs:38`).
+
+| # | Function (key) | Where | The method on the opaque iterator |
+|---|---|---|---|
+| 1 | `<Entry as Display>::fmt` | `entry.rs:95` | `.rev()` on `VecOrd::iter()` (`mod.rs:483`, `impl DoubleEndedIterator`) |
+| 2 | `<Verbose as Display>::fmt` | `entry/verbose.rs:38` | the same (the error run (3) meets) |
+| 3 | `write_spec` | `entry.rs:233` | `alias_list.find(..)` (`:277`) and its `Clone` on the `impl Iterator` parameter (`:235`) |
+| 4 | `get_aliases` | `mod.rs:693` | the `for` over `table.iter()` (`:701`, `VecOrd::iter`) |
+| 5 | `Sudoers::matching_entries` | `mod.rs:290` | `.flat_map(..)` on `matching_user_specs`'s opaque return (`:296`) |
+| 6 | `peeking_take_while` | `mod.rs:362` | `next_if` on `Peekable<impl Iterator>` |
+| 7 | `group_cmd_specs_per_runas` | `mod.rs:369` | `.peekable()` on the `impl Iterator` parameter |
+| 8 | `Sudoers::check_list_permission` | `mod.rs:190` | a method on `matching_user_specs(..)`'s return (`:217`) |
+| 9 | `Sudoers::check_validate_permission` | `mod.rs:234` | the same (`:245`) |
+| 10 | `check_permission` | `mod.rs:494` | `.flatten()` on `matching_user_specs(..)` (`:507`) |
+| — | `analyze` (`:725`) and its nested `process` (`:863`, `get_ignored_tags(..).map` at `:873`) | | already under E1 (decision of round 1) |
+
+**Checked and not counted** (each only returns an opaque iterator, or
+passes one on without calling a method of it): `matching_user_specs`
+(`:271`; it calls `get_aliases` and wraps `distribute_tags`; its own
+`.flatten()` at `:282` needs a reading of its receiver, so it is
+*uncertain*), `VecOrd::iter` (`:483`), `distribute_tags` (`:533`),
+`get_ignored_tags` (`:1004`), `specify_host_user_runas` (`:103`) and
+`specify_command` (`:149`), which call `get_aliases` but no method of an
+opaque iterator.
+
+**The count:** 10 certain, 1 uncertain; 2 more already under E1.
+**The matching path** (`mod.rs:271-371`): `matching_user_specs`,
+`matching_entries`, `peeking_take_while`, `group_cmd_specs_per_runas`:
+**3 of its 4 functions are certain in this class** (the fourth
+uncertain), and its three callers (`check_list_permission`,
+`check_validate_permission`, `check_permission`) are too.
+**Projected X1a:** the 5 E1s so far plus the 10, **at least 15 of 148
+keys (10.1%)**, above X1a's 10% (14.8 keys). So the matching path is
+mostly in this class; per the person's instruction the work stops here,
+and the narrower scope (§11.1, 7B1) goes to the person.
+
 ## Next
 
-1. **`impl DoubleEndedIterator + Iterator + Clone: DoubleEndedIteratorSpec`
+1. **The opaque-iterator class (S8 count above):** stopped for the
+   person, because the matching path is mostly in it and the projected
+   X1a (at least 15 of 148) is above 10%: the narrower scope (§11.1, 7B1),
+   or E1s with X1a failing. The first site is
+   **`impl DoubleEndedIterator + Iterator + Clone: DoubleEndedIteratorSpec`
    is not satisfied** at `src/sudoers/entry/verbose.rs:38`
    (`super::write_spec(f, cmd_spec, cmd_alias.iter().rev(), …)`, in
    scope): an `impl Iterator` argument whose methods need Creusot's
