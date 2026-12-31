@@ -384,6 +384,29 @@ class TestTemplates(unittest.TestCase):
             self.assertIn(norm(guard), n, f"rust time-loop missing {guard}")
         self.assertIn("/time-loop sudo-rs 96", cmd)
 
+    def test_T6_terminus_line_and_no_remote(self):
+        """R-004: both time-loop skills pin `terminus=<epoch>`, appended once at the
+        true terminus and never at a pause. R-014: with no remote the checkpoint is
+        the local commit; the push is skipped and recorded once, never retried.
+        The fips dossier says "paused at the deadline" only once that deadline has
+        passed (fips4, 2026-12-31)."""
+        for rel in ("c/skills/time-loop/SKILL.md", "rust/skills/time-loop/SKILL.md"):
+            with self.subTest(rel=rel):
+                text = (TEMPLATES / rel).read_text()
+                n = norm(text)
+                self.assertIn("`terminus=<epoch>`", text)
+                self.assertIn(norm("never at a pause"), n)
+                self.assertIn("`git remote get-url origin` fails", n)
+                self.assertIn("`push=none (no remote)`", text)
+                self.assertIn(norm("never retry the push each"), n)
+        c = norm((TEMPLATES / "c/skills/time-loop/SKILL.md").read_text())
+        self.assertIn(norm("a run with a remote and no pushed commit per cycle"), c)
+        self.assertNotIn(norm("(a run with no pushed commit per cycle"), c)
+        dossier = norm((TEMPLATES / "common/skills/fips-sl/references/compliance-dossier.md").read_text())
+        self.assertIn(norm('"paused at the deadline" only when the last `deadline=` line has passed'), dossier)
+        self.assertIn(norm("interim, in progress, deadline"), dossier)
+        self.assertNotIn(norm('`residuals-and-signoff.md` say "paused at the deadline" and list'), dossier)
+
     def test_T6_continue_is_not_re_armed(self):
         """R-008: the heartbeat re-fires its prompt every wake, so `--continue`
         never goes into it, and the budget goes through the idempotent

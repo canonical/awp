@@ -495,6 +495,11 @@ pinned = [int(x) for x in re.findall(r"(?im)^\s*wake\s*=\s*(\d{9,11})\s*$", text
 if pinned:                      # the pinned form wins over times found in prose
     wakes = pinned
 scope = re.search(r"(?im)^\s*scope\s*[=:]\s*(\S+)", text)
+# time-loop/SKILL.md §4: `terminus=<epoch>`, appended once at the true terminus
+# (R-004); the pinned line only, never the word in prose. The last one counts.
+terms = re.findall(r"(?m)^terminus=(\d{9,11})\s*$", text)
+# `push=none (no remote)` (R-014): the checkpoint is local only.
+no_remote = bool(re.search(r"(?m)^push=none\b", text))
 print(json.dumps({
     "start": start, "deadline": deadline, "wakes": sorted(set(wakes)),
     "cycles": sorted(cycles),
@@ -502,6 +507,8 @@ print(json.dumps({
     # later on the line, or "Gate T not run", must not count)
     "gate_t_pass": bool(re.search(r"(?i:gate[- ]?t)\b(?![^.\n]*\bnot run\b)[^.\n]*\bPASS\b", text)),
     "scope": scope.group(1) if scope else None,
+    "terminus": int(terms[-1]) if terms else None,
+    "push_none": no_remote,
     "verdict_change_cycles": sorted(changes),
 }))
 PY
