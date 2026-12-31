@@ -1,0 +1,2 @@
+line rc=1 ice=no errors=2
+line-extern rc=1 ice=no errors=71

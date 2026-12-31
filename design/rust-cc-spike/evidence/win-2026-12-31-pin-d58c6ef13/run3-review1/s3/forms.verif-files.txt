@@ -1,0 +1,7 @@
+verif/s3_forms_rlib/bump.coma
+verif/s3_forms_rlib/clamp.coma
+verif/s3_forms_rlib/forloop/count_zeros.coma
+verif/s3_forms_rlib/half.coma
+verif/s3_forms_rlib/sum_to.coma
+verif/s3_forms_rlib/sum_to_loop.coma
+verif/s3_forms_rlib/sum_to_two.coma

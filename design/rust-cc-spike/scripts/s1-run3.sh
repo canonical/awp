@@ -16,7 +16,7 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$OUT/s1-run3"
 . "$HOME/.cargo/env"
 export RUST_BACKTRACE=1
-: > "$OUT/s1-run3/summary.txt"
+: > "$OUT/s1-run3/summary.txt"; : > "$OUT/s1-run3/e9.txt"
 ERASE=$WORK/rust-erase/target/release/awp-rust-erase
 [ -x "$ERASE" ] || { echo "run s1c.sh first (it builds awp-rust-erase)" >> "$OUT/s1-run3/summary.txt"; exit 1; }
 D=$WORK/s1-run3; rm -rf "$D"; cp -a "$WORK/sudo-rs" "$D"; rm -rf "$D/target"
@@ -30,10 +30,33 @@ spec() {  # spec <file.rs> <Type>...: E5 in the file, its spec file beside it
     "$ERASE" deep-model "$D/$f" "$@"; } > "$D/$dir/__awp_spec.rs" 2>> "$OUT/s1-run3/refusals.txt"
   printf '\nmod __awp_spec;\n' >> "$D/$f"
 }
+# E1 `trusted` on in-scope keys Creusot cannot take (scripts/run3-e1.txt; review round 1 finding
+# 19: `analyze`'s nested `include`/`process` form a call cycle no variant lifts). E1 `trusted` is
+# allowed on an `Item::Fn` or `ImplItem::Fn`, before its pristine attributes; each is a
+# `TOOL-LIMIT` row. Inserted before the named pristine line, checked, with its indentation.
+grep -v '^#' "$HERE/scripts/run3-e1.txt" | sort -k1,1 -k2,2nr | while read -r f l want; do
+  got=$(sed -n "${l}p" "$D/$f" | sed 's/^ *//')
+  [ "$got" = "$want" ] || { echo "e1: $f:$l is not '$want'" >> "$OUT/s1-run3/summary.txt"; exit 1; }
+  perl -i -pe 'if ($. == '"$l"') { my ($ind) = /^(\s*)/; print "$ind#[::creusot_std::macros::trusted]\n" }' "$D/$f"
+  echo "e1-trusted $f:$l" >> "$OUT/s1-run3/summary.txt"
+done
+
 spec src/sudoers/basic_parser.rs Span
 spec src/sudoers/ast.rs Authenticate EnvironmentControl ExecControl Tag Qualified
 spec src/sudoers/tokens.rs ChDir Args
 spec src/common/path.rs SudoPath
+
+# E9 (the person's decision of 2026-12-31, review round 1 finding 18): `#[check(ghost)]` on each
+# `deref`/`deref_mut` of a `Deref`/`DerefMut` impl, in scope and out of it, at the line
+# `awp-rust-erase deref-ghost` names, with that line's indentation
+for f in $(cd "$D" && git ls-files 'src/*.rs'); do
+  for l in $("$ERASE" deref-ghost "$D/$f" | sort -rn); do
+    perl -i -pe 'if ($. == '"$l"') { my ($ind) = /^(\s*)/; print "$ind#[::creusot_std::macros::check(ghost)]\n" }' "$D/$f"
+    echo "e9 $f:$l" >> "$OUT/s1-run3/e9.txt"
+  done
+done
+echo "e9-lines=$(wc -l < "$OUT/s1-run3/e9.txt" 2>/dev/null || echo 0)" >> "$OUT/s1-run3/summary.txt"
+
 
 for m in common cutils defaults exec log pam system su sudo visudo; do
   perl -0pi -e "s/^(pub\\(crate\\) mod $m;|mod $m;)\$/#[::creusot_std::macros::trusted]\\n\$1/m" "$D/src/lib.rs"

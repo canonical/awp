@@ -5,10 +5,10 @@ are in `../rust-cc-spike.md`.
 
 | Path | What |
 |---|---|
-| `patches/0001-derived-comparison-bounds.patch` | P1 (§5.5) at the pin `d58c6ef13` (revision 11): compiled and used on `win` (`awp.4`); the version at `fd4d85b2c` is in `patches/at-fd4d85b2c/` |
-| `patches/0002-creusot-std-osstring-deep-model.patch` | P2 (§5.5), the same |
+| `patches/0001-derived-comparison-bounds.patch` | P1 (§5.5) at the pin `d58c6ef13` (revision 11): compiled and used on `win` (second rebase); `patches/awp.3/` is the first rebase, `patches/at-fd4d85b2c/` the old pin's |
+| `patches/0002-creusot-std-osstring-deep-model.patch` | P2 (§5.5) at `d58c6ef13`, with the trusted `as_os_str` specification |
 | `fixture/` | the fixture crate of S1(b)/(c) and the E1–E5 targets |
-| `scripts/setup.sh` | provisions Creusot v0.15.0 + P1/P2 and sudo-rs v0.2.15 on x86-64 Ubuntu (in an sl-awp-test Q63 spike slot: the packages come from `spike-packages`, no sudo) |
+| `scripts/setup.sh` | provisions Creusot at the pin `d58c6ef13` (v0.15.0 before) + P1/P2 and sudo-rs v0.2.15 on x86-64 Ubuntu (in an sl-awp-test Q63 spike slot: the packages come from `spike-packages`, no sudo) |
 | `scripts/versions.sh` | the version record, setup.sh's last step |
 | `evidence/win-2026-12-31/` | the first runs on `win`: setup, versions, S1 run (1) with its ICE reports, the fixture |
 | `scripts/s1.sh` | S1's runs |
@@ -25,7 +25,7 @@ are in `../rust-cc-spike.md`.
 | `scripts/s1-run3.sh` | S1 run (3): `--dir=src/sudoers`, the generated models, the E1ms |
 | `scripts/s-os.sh`, `checks/s1c-os.rs` | P2's `as_os_str` specification |
 | `scripts/p1-debug.sh`, `options/p1-debug.patch` | a diagnosis build (P1 at `awp.3` did not fire) |
-| `scripts/batch1.sh` … `batch5.sh` | one spike job each (the slot runs one at a time); 4 and 5 are the new pin |
+| `scripts/batch1.sh` … `batch8.sh`, `s1-run1.sh`, `s8-parse.sh`, `s7-e1m.sh`, `p1-nohunk.sh`, `run3-e1.txt` | one spike job each (the slot runs one at a time); 4 to 8 are the new pin; `run3-e1.txt` lists run (3)'s E1s |
 | `evidence/win-2026-12-31/` | the old pin: the first session, batch1 to batch3 |
-| `evidence/win-2026-12-31-pin-d58c6ef13/` | the new pin: `run1-p1-awp.3/`, then `run2-p1-awp.4/` (the record) |
+| `evidence/win-2026-12-31-pin-d58c6ef13/` | the new pin: `run1/`, `run2/`, then `run3-review1/` (the round-1 runs) |
 | `evidence/` | raw outputs, one file per check and run |

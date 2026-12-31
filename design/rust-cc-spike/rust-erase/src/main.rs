@@ -23,6 +23,14 @@
 //! Exit 0 when every type was printed; 3 on a refusal (the refusal line on stderr); 2 on a
 //! usage or parse error.
 //!
+//!     awp-rust-erase deref-ghost <file.rs>
+//!
+//! Prints the first line (its attributes included) of each method where the form E9
+//! `#[::creusot_std::macros::check(ghost)]` may stand (the person's decision of 2026-12-31): a
+//! `fn deref` in an `impl … Deref for …`, or a `fn deref_mut` in an `impl … DerefMut for …`,
+//! the trait named by a path whose last segment is `Deref`/`DerefMut`; at any depth of inline
+//! `mod`s. Nothing else is printed.
+//!
 //! Not in this prototype: `compare`, `forms` (PR 4). The text uses `quote`'s token spacing for
 //! the field types (`Vec < String >`), so the comparison is on this tool's own output.
 
@@ -279,8 +287,54 @@ fn deep_model(file: &str, src: &syn::File, name: &str) -> Result<String, String>
     }
 }
 
+fn deref_lines(items: &[Item], out: &mut Vec<usize>) {
+    for it in items {
+        match it {
+            Item::Impl(i) => {
+                let Some((_, path, _)) = &i.trait_ else { continue };
+                let Some(last) = path.segments.last() else { continue };
+                let want = match last.ident.to_string().as_str() {
+                    "Deref" => "deref",
+                    "DerefMut" => "deref_mut",
+                    _ => continue,
+                };
+                for ii in &i.items {
+                    if let syn::ImplItem::Fn(f) = ii {
+                        if f.sig.ident == want {
+                            out.push(syn::spanned::Spanned::span(f).start().line);
+                        }
+                    }
+                }
+            }
+            Item::Mod(m) => {
+                if let Some((_, inner)) = &m.content {
+                    deref_lines(inner, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    // `deref-ghost <file>`: where E9 may stand
+    if a.len() == 3 && a[1] == "deref-ghost" {
+        let text = std::fs::read_to_string(&a[2]).unwrap_or_else(|e| {
+            eprintln!("awp-rust-erase: {}: {e}", a[2]);
+            std::process::exit(2)
+        });
+        let src = syn::parse_file(&text).unwrap_or_else(|e| {
+            eprintln!("awp-rust-erase: {}: parse: {e}", a[2]);
+            std::process::exit(2)
+        });
+        let mut out = Vec::new();
+        deref_lines(&src.items, &mut out);
+        for l in out {
+            println!("{l}");
+        }
+        return;
+    }
     // `parse <file>...`: S8's "every file of the package parses with syn 2.0.119"
     if a.len() >= 3 && a[1] == "parse" {
         let mut bad = 0;

@@ -4,6 +4,6 @@
 . "$(dirname "$0")/lib.sh"
 begin s3
 grep -n -E 'pub use base_macros::(requires|ensures|maintains|variant|bitwise_proof|check|trusted|invariant|proof_assert|snapshot);' \
-  "$WORK/creusot/creusot-std/src/lib.rs" > "$OUT/s3/paths.txt" || true
+  "$WORK/creusot/creusot-std/src/macros.rs" "$WORK/creusot/creusot-std/src/lib.rs" > "$OUT/s3/paths.txt" 2>&1 || true   # the macros moved to macros.rs at d58c6ef13
 crate forms "$HERE/checks/s3.rs"; run forms
 cat "$OUT/s3/summary.txt"

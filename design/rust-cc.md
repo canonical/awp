@@ -1,6 +1,6 @@
 # The `cc` driver on Rust — design specification
 
-**Status: design note, revision 10 of 2026-12-30 on the branch
+**Status: design note, revision 11 of 2026-12-31 (revision 10 of 2026-12-30) on the branch
 `design/rust-cc` (from `origin/main` at `dd3d4fd`). Nothing here is
 implemented.** Revision 2 answered review 1 (commit `cf02036`: 3 blockers,
 13 should-fix, 9 nits); revision 3 answered review 2 (commit `34bb735`: 1
@@ -21,7 +21,11 @@ checks review 5B1 asked for); revision 9 applies two further decisions
 of the same day: Q16, patch Creusot (§5.5, no upstream version needing
 none), and Q8, termination stays required; revision 10 answers review 9
 (commit `f77847f`: 2 blockers, 3 should-fix, 6 nits), moving the pin to
-the release `v0.15.0` (§5.6). The eight appendices map each finding to
+the release `v0.15.0` (§5.6); revision 11 (2026-12-31, on the spike
+branch `spike/rust-cc-pr1`) applies the person's decisions after the
+spike's first runs: the pin moves to `d58c6ef13` (§5.6a), P2 states
+`as_os_str`'s model (§5.5, A6), and E9 admits `#[check(ghost)]` on
+`deref`/`deref_mut` (§4.3). The eight appendices map each finding to
 its answer. A line number of an awp file cited here is the one
 of `dd3d4fd`.
 
@@ -155,8 +159,8 @@ and `templates/c/commands/cc.md` (the command, called `cc.md` below).
   no upstream version does either, so **the SDK carries a two-part patch
   to Creusot** (§5.5: P1, the derive's bounds; P2, a `DeepModel` for
   `OsString`/`OsStr`), reviewed, tested in the SDK test, re-applied on
-  bumps and offered upstream, **on the release `v0.15.0`, to which the pin
-  moves in revision 10** (§5.6: the old pin lacked the specification of
+  bumps and offered upstream, **on `d58c6ef13`, to which the pin moves in
+  revision 11** (§5.6a; revision 10 had moved it to `v0.15.0`, §5.6: the old pin lacked the specification of
   `discriminant_value` every derived enum comparison calls, 9B1). Other
   foreign field types with no model stay a named limitation (§4.3 *A
   `DeepModel` for fields*).
@@ -313,7 +317,7 @@ Checked against the files, beyond `cc-on-rust.md` §2:
 | C (today) | Rust (this design) |
 |---|---|
 | ACSL contracts in comments (`/*@ … */`) | Pearlite contracts in attributes and macros of `creusot-std`, always by their full path (§4.3) |
-| Frama-C 34.0 with `frama-c-patches/`, WP, RTE | `cargo-creusot` / `creusot-rustc` at `d58c6ef13` (revision 11, §5.6a; `v0.15.0` `fd4d85b2c` in revision 10; `f15b985` before) with `sdks/creusot/patches/`, on `nightly-2026-08-03` |
+| Frama-C 34.0 with `frama-c-patches/`, WP, RTE | `cargo-creusot` / `creusot-rustc` at `d58c6ef13` (revision 11, §5.6a; `v0.15.0` `fd4d85b2c` in revision 10; `f15b985` before) with `sdks/creusot/patches/`, on `nightly-2026-12-06` |
 | Why3 1.8.2, Alt-Ergo, Z3, CVC4, CVC5 | the same family: Why3 1.8.2, why3find 1.3.0, Alt-Ergo 2.6.4, Z3, CVC4 (x86-64 only), CVC5 (`sdkcraft.yaml:95`, `:116-122`) |
 | `-wp-rte`: absence of runtime errors | Creusot's VCs for arithmetic overflow, out-of-bounds indexing and reachable panics *(known in principle; the list per construct is spike check S6)* |
 | WP's termination goals *(assumed for Frama-C 34 defaults)* | **none by default**: Creusot proves partial correctness unless the function carries `#[check(terminates)]`, and a `#[variant]` without it is ignored with a warning *(repo: `creusot/SKILL.md:194-201`; `getting-better/20260616-1716-variant-ignored-without-check-terminates.md:5-8`)*. Rule: §4.3, *Termination*: `check(terminates)` is required on every `PROVEN` row's key (Q8) |
@@ -684,6 +688,7 @@ In a **pristine file** (a file of `DIR/`):
 | E3 | a statement `P::proof_assert!(…);` or `P::proof_assert! { … }` | a `Stmt::Macro` of a block; **when it is the block's last statement, the statement before it is a `Stmt::Local`, a `Stmt::Item`, a `Stmt::Expr` with `;` or a `Stmt::Macro` with `;`, or there is none** (a positive list: removing the form must not make the statement before it the tail, 2S2; a braced `m! { … }` without `;` is a `Stmt::Macro`, not a `Stmt::Expr` *(assumed: syn 2's statement parser; a T6 canary)*, 3S2). The same rule applies to a run of trailing forms |
 | E4 | a statement `let __awp_s<n> = P::snapshot!(…);`, `<n>` decimal, no `mut`, no type, no other pattern | a `Stmt::Local` of a block, under E3's tail rule; `<n>` unique in the file |
 | E5 | the item `mod __awp_spec;`, no visibility, no attribute | the last item of a file module, or of an inline `mod` at module level; never in a function body, never in a module whose declaration or an ancestor's carries a pristine `#[path]` (2N2) |
+| E9 | the outer attribute `#[P::check(ghost)]` (the person's decision of 2026-12-31, revision 11) | only on an `ImplItem::Fn` named `deref` in an `impl … Deref for …`, or `deref_mut` in an `impl … DerefMut for …` (the trait path's last segment), before its pristine attributes, at most once; nowhere else: in scope and out of scope alike |
 | E8 | `use ::creusot_std::macros::snapshot;` | the first item of a module (after its inner attributes) that holds an E2 `for`, at most once per module; it binds the macro name the `for` expansion calls bare, which N1 keeps out of the pristine package |
 | — | a `//` or `/* */` comment, such as `// model: <name>` and `// tcb: <id>` | anywhere: non-doc comments are not tokens, so they are not macro input either (2N6) |
 
@@ -1078,7 +1083,11 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
     prove at the pin, and no E1 can be put inside a derive's output (T4).
     In scope it is an `open-goal` row, decided by the run's person with
     the argument above and the twin of S1(c) as evidence; out of scope it
-    is listed in its E1m row (item 2) or is a `stub` module row (§4.4). The
+    is listed in its E1m row (item 2) or is a `stub` module row (§4.4).
+    *(to revise after the `#[logic(open)]` and twin runs, spike review round 1 finding 16)* At `d58c6ef13` a derived method without a contract inherits
+    `creusot-std`'s (`inherited_spec`, `translation/specification.rs:428-455`,
+    `:497-523`): there is no separate `__refines`, and the method's own
+    module carries the goal (spike S1(c)). The
     derived method's own module (its safety goals) is proved as any
     module: for an enum with two or more variants only from `v0.15.0` on,
     which specifies the `discriminant_value` its body calls (at the old pin
@@ -1962,7 +1971,8 @@ probe changes no ledger and no rule reads it, as under C.
 | `#[trusted]` on an in-scope `fn` whose span holds `unsafe` (decided by the linter) | assumed | `unsafe` | no |
 | `#[trusted]` on any other in-scope `fn` Creusot cannot translate: `statement` `cannot-translate …`, with its `translate-<key>.log` | assumed; its row is `TOOL-LIMIT`, never `PROVEN` | `stub` (`HARD`) | yes |
 | `#[trusted]` with `#[check(terminates)]` on a stub (in scope, a `cannot-prove` stub whose termination is not proved, §4.3 *Termination* (b)) | assumed, termination included (`TrustedTerminates`, *repo: `creusot@f15b985:creusot/src/validate/purity.rs:54-58`*); cited by every `check(terminates)` caller | `stub` | yes |
-| `#[trusted(terminates)]`, `#[trusted(ghost)]`, `#[trusted(positive(…))]`, `#[check(ghost)]` | — | none: **not a form** in version 1 (the gate fails) | — |
+| `#[trusted(terminates)]`, `#[trusted(ghost)]`, `#[trusted(positive(…))]`, `#[check(ghost)]` anywhere but E9 | — | none: **not a form** in version 1 (the gate fails) | — |
+| E9: `#[check(ghost)]` on a `Deref::deref` or `DerefMut::deref_mut` impl method (revision 11) | proved: Creusot checks the body as ghost code, which `creusot-std` asks of these two methods (`std/ops.rs:221-231`, `#[check(ghost)] #[requires(false)]`, also at `fd4d85b2c`); it assumes nothing. **Its cost:** a body that is not pure enough for ghost code (a call to a non-ghost function, a loop without a variant, …) fails the purity check, and the impl then needs a narrower scope, an E1m on its out-of-scope `mod` cannot remove it (the purity check of `validate_impls` runs on every impl), so such an impl out of scope fails X1b | none | yes |
 | `#[trusted]` on an out-of-scope `fn` of the package | assumed: its contract, and the invariants of what it returns or mutates (rule 6) | `stub` | yes |
 | E1m: `#[trusted]` on an out-of-scope `mod` (revision 8, Q15) | assumed: every function under it returns, without panic, some value of its type (`^x` unspecified); the trait contracts of the impls its row lists; the invariants it lists; the terminations it lists (§4.3 *A module hatch*); each list recomputed by the gate | `stub`, `statement` `module-hatch <path>` | **no** (a person, never the simulated AO) |
 | the generated `DeepModel` of a type with a derived comparison, in a spec file | a definition: nothing assumed; the agreement with the derived comparison is the derived `__refines`, an `open-goal` row in scope (§4.3 *A `DeepModel` for fields*) | none | yes (generated) |
@@ -2116,7 +2126,7 @@ the same pair, per architecture:
 - **The gate.** `bin/creusot-identity.sh` (Rust layer) prints one line and
   exits 0 only when the installed stamp equals the project's section for
   the host's architecture and each line is confirmed live where the tool can
-  answer: `cargo creusot version` gives `cargo-creusot 0.15.0-dev` only
+  answer: `cargo creusot version` gives `cargo-creusot 0.17.0-dev` only (at `d58c6ef13`; `0.15.0-dev` at the revision-9 pin)
   (`sdkcraft.yaml:118`), so **the commit is attested by the stamp alone**;
   the provers answer their versions; `rustup run <nightly> rustc -V`
   answers:
@@ -2355,21 +2365,31 @@ the build; the stamp digests each file and names the build
 `d58c6ef13+awp.<n>` (§5.1), so a project made with another patch set fails
 identity.
 
-- **P1, the derive's bounds** (`creusot/src/ctx.rs`, in `param_env`, about
-  twenty lines). For a local item that is an impl carrying
+- **P1, the derive's bounds** (revision 11, at `d58c6ef13`:
+  `sdks/creusot/patches/0001-…`, as the spike's
+  `design/rust-cc-spike/patches/0001-derived-comparison-bounds.patch`: a
+  new `pub(crate)` method `derived_comparison_predicates` of about 55 lines
+  in `creusot/src/ctx.rs`, called from `param_env`'s `else` branch, plus a
+  hunk in `translation/traits.rs` `logic_refinement_term`). The trait is
+  matched by its diagnostic item (`PartialEq`, `PartialOrd`, `Ord`) and by
+  lang item as before: on `nightly-2026-12-06` `PartialEq` is no longer
+  `lang_items().eq_trait()`. For a local item that is an impl carrying
   `#[automatically_derived]` of `core`'s `PartialEq`, `PartialOrd` or
   `Ord`, or a method of one, the environment Creusot uses (not rustc's,
   `tcx.param_env`, which is untouched) gains, for each type parameter `P`
   of the impl, the additional predicates of that trait's `creusot-std`
   specification instantiated at `Self = Rhs = P` (`P: DeepModel`, and the
-  `DeepModelTy` bound of `PartialOrd`/`Ord`, `std/cmp.rs:13`, `:23-24`,
-  `:62`), the same predicates `ctx.param_env` already adds for an
-  extern-specified item (`ctx.rs:572-587`) and the bounds Creusot's own
+  `DeepModelTy` bound of `PartialOrd`/`Ord`, `std/cmp.rs:21-37` at
+  `d58c6ef13`), the same predicates `ctx.param_env` already adds for an
+  extern-specified item (`ctx.rs:570-585` at `d58c6ef13`) and the bounds Creusot's own
   derive writes (`creusot-std-proc/src/creusot/derive/partial_eq.rs:35-43`).
-  Three readers take that environment (9N2), and the patch record lists
-  them: the impl-level check through `ctx.param_env(impl_item)`
+  At least five readers take that environment (9N2), and the patch record
+  lists them: the impl-level check through `ctx.param_env(impl_item)`
   (`validate/traits.rs:168-175`), the body's calls through
-  `ctx.typing_env` (`translation/function.rs:144`), and the termination
+  `ctx.typing_env` (`translation/function.rs:144`), the refinement
+  (`translation/traits.rs:134`, P1's second hunk), the normalisation of an
+  inherited contract in `contract_of` (`translation/specification.rs:~515`,
+  at `d58c6ef13`), and the termination
   graph (`validate/terminates.rs:356`, `:468`, `:478-479`), where more
   bounds can only resolve more calls and so add edges, never remove one
   *(assumed; case (4) runs `tests/should_fail/terminates/`)*. **Which
@@ -2384,8 +2404,11 @@ identity.
   P1 and fails closed; S1(c) has both shapes.
 - **P2, two foreign models** (`creusot-std/src/std/`, a new `ffi.rs`):
   `impl DeepModel for OsString` and `for OsStr`, `type DeepModelTy =
-  Seq<u8>`, `deep_model` a `#[logic(opaque)]` function. Each line matches
-  the pattern of §5.1 and is read into `creusot-std-trusted.tsv`.
+  Seq<u8>`, `deep_model` a `#[logic(opaque)]` function; and (revision 11)
+  the trusted specification of `OsString::as_os_str` below. Each line matches
+  the pattern of §5.1 and is read into `creusot-std-trusted.tsv`. The file
+  is gated by `feature = "std"` only: the Linux limit of A6 is the SDK's
+  build platform and the stamp's `arch`, not a `cfg` in the file.
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2443,19 +2466,19 @@ files.
 **How it is tested** (the SDK's tool-level test, §10.3,
 `sdks/creusot/tests/cases/cc-derive/`): (1) `#[derive(PartialEq,
 PartialOrd)] enum Q<T>` with its bounded generated `DeepModel` translates,
-and its derived modules (the methods', not the `__refines`) prove, which
+and its derived modules (the methods', not the `__refines`) prove *(to revise after the `#[logic(open)]` and twin runs, spike review round 1 finding 16)*, which
 needs the `v0.15.0` base (§5.6), and so do a fieldless enum's and an enum
 with one fieldless variant's; (2) a struct with an `OsString` field and
 `Args`'s shape translate; (3) **the patch is narrow**: Creusot's own
 `bug/2040` (`fn f<T: Eq>(x: T) -> bool { x == x }`, no derive) still
 fails with its E0277, a hand-written `impl<T: PartialEq> PartialEq for
 Q<T>` still fails, and `a == b` on a `Q<X>` whose `X` has no `DeepModel`
-still fails at the call; (5) P2's `as_os_str` specification: a function
+still fails at the call; (4) the whole SDK test suite and Creusot's own
+`tests/should_succeed` and `should_fail` run on the patched build
+unchanged, which the SDK step records; (5) P2's `as_os_str` specification: a function
 `fn view(s: &OsString) -> &OsStr { s.as_os_str() }` with
 `ensures(result.deep_model() == s.deep_model())` proves, and the same with
-`!=` does not (the specification is not vacuous); (4) the whole SDK test suite and Creusot's own
-`tests/should_succeed` and `should_fail` run on the patched build
-unchanged, which the SDK step records.
+`!=` does not (the specification is not vacuous).
 
 **How it is re-applied on a bump.** The bump reading (§5.4) gains a
 section *carried patches*: `git apply --check` of each file at the new
@@ -2472,6 +2495,9 @@ assumption A6 (§5.4).
 
 ### 5.6a The pin moves to `d58c6ef13` (revision 11, 2026-12-31)
 
+*Rows of the re-check that stay open until S5 and S12 run on the new
+pin: E2-for, N3 and *What the macros insert*, and the banked-runs mapping.*
+
 **Why.** The spike's S1 run (1) met a Creusot ICE before any translation:
 `creusot::ctx::gather_params_open_inv` calls `Attribute::get_normal_item`
 on the synthetic attribute that `#[cfg]`/`#[cfg_attr]` leave on a function
@@ -2481,7 +2507,12 @@ has two such parameters, `src/system/audit.rs:382-383`. Upstream fixed it
 in `d58c6ef13` (2026-12-18), in no release. **The person chose a newer pin
 over carrying the backport (P3)**: the pin is `d58c6ef13`, the first commit
 with the fix (its parent `8d926278f` still crashes; the spike's
-`pin-proof.sh` shows both on one nightly).
+`pin-proof.sh` shows both on one nightly). **Its age:** committed
+2026-12-18T13:06:46Z, on `master` from 14:18:24Z by the merge `63c9df9ca`
+(#2451; `d58c6ef13` is that PR's head commit, not a first-parent commit of
+`master`); 13 days old on 2026-12-31; no older commit has the fix; nothing
+built on it ships, and the spike PR is not merged, before
+2027-01-01T13:06Z.
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
@@ -2492,8 +2523,11 @@ every cited file changed; the changes that bear on this note are the
 `for` expansion (`creusot-std-proc/src/creusot/invariant.rs`, a `match`
 on the iterator; E2-for and N3 are re-measured by S5(a)), the move of the
 `macros` module to `creusot-std/src/macros.rs` (paths unchanged),
-inherited trait specifications (`cc7011e58`, for crates Creusot does not
-verify only, so P1 stays), purity (`322fe9c43`) and the `#[unspecified]`
+inherited trait specifications (`cc7011e58`: `inherited_extern_spec`
+serves crates Creusot does not verify, so P1 stays; and `inherited_spec`
+gives every local impl method without a contract the trait's contract, so
+a derived comparison's own module now carries `creusot-std`'s goal, and the
+written ones too, spike S1(c)), purity (`322fe9c43`) and the `#[unspecified]`
 skip in `translation.rs:38`. Each is measured by the S-check named there
 before X1 to X8 are judged. The text of §5.6 below is the record of the
 revision-10 move.
@@ -2714,7 +2748,7 @@ required), after revision 8's reading. Q17 is new.
 | Q16 | (7B1) a derived comparison on a generic type, or with a field of a foreign type without a `DeepModel`, in scope: no spec-file item reaches it at the pin (§4.3 *A `DeepModel` for fields*, (i) and (ii)) | **decided (2026-12-30): upgrade or patch Creusot.** No upstream version lifts it (read to `master` `7d781eca0`, §5.5), so the SDK carries P1 (the derive's bounds) and P2 (`OsString`/`OsStr` models), reviewed, tested, re-applied on bumps, upstreaming preferred (§5.5, A6); and, by the same decision applied to 9B1, **the pin moves to `v0.15.0`** for `discriminant_value`'s specification (§5.6). The first target stays `sudo-rs --dir=src/sudoers` |
 | Q17 | (Q8, widened by 9S1) a `check(terminates)` key cannot, at the pin or at `v0.15.0`, compare non-primitives, use `?` on a `Result`, or loop `for` over a non-slice iterator: those `creusot-std` specifications are not terminating, and a derived method cannot be marked so (§4.3 *What termination costs*) | not patched in v1: a further patch adding `check(terminates)` to the `std/cmp.rs`, `Result::from_residual` and `Iterator::next` specifications would assume the termination of every such impl Creusot does not translate (dependencies, `std`) and require it of every local impl; decide after S13 counts the keys each kind costs, and before PR 2 when X8 fails. Until then such keys are `TOOL-LIMIT` (path (a)) or stubs with termination assumed (path (b)) |
 | R1 | the annotation macros at `f15b985` insert something §4.3 does not list, or bind another name with user hygiene | read from the source for revision 3; S5(a) confirms it on the fixture against a golden expansion; a difference revises N3 and A2 (X3) |
-| R2 | Creusot at a development commit (`f15b985`, `cargo-creusot 0.15.0-dev`, `sdkcraft.yaml:118`) until revision 10; now the release `v0.15.0` (§5.6), with the carried patch of §5.5 | pin, stamp, and bump only with the re-read of §5.4 *How a Creusot upgrade is re-checked*, the tool-level test and a level-3 re-run |
+| R2 | Creusot at a development commit (`f15b985`, `cargo-creusot 0.15.0-dev`, `sdkcraft.yaml:118`) until revision 10; the release `v0.15.0` in revision 10 (§5.6); **reopened in revision 11**: the pin is again a development commit, `d58c6ef13` (`0.17.0-dev`, untagged, §5.6a), with the carried patch of §5.5, until a release holds the fix | pin, stamp, and bump only with the re-read of §5.4 *How a Creusot upgrade is re-checked*, the tool-level test and a level-3 re-run |
 | R3 | phase 1 needs a building crate (rustdoc) | the `rust-context` hold of §4.1, with the build error |
 | R4 | the full-path forms make annotations long and error-prone for the agent | `__awp_spec` predicates keep contracts short; the skill gives a template per form; the gate's message names the form expected |
 | R5 | `iter` is a common name, and E2-for refuses a chained receiver (`v.iter().enumerate()`, `(0..n).rev()`): many `for` invariants may be refused | `.iter()` calls are exempt from N3 (3N2); S8 counts the loops of `src/sudoers` N3 or E2-for refuses, chained receivers apart; a refused loop's invariant is `TOOL-LIMIT`, never a rewrite of code; a later revision may accept a fixed list of by-value std adaptors if S8 shows the cost |
@@ -2915,7 +2949,7 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   `DeepModel`: on the bare pin the E0277 with its span for the first two
   (with the bounded `T: DeepModel` for `Q`) and their removal by an E1m on
   their `mod`; on the patched SDK the translation of all of them, the
-  derived modules proved, and the derived `__refines` open (the pin has no
+  derived modules proved, and the derived `__refines` open *(to revise after the `#[logic(open)]` and twin runs, spike review round 1 finding 16)* (the pin has no
   inherited trait specification, §5.5), checked for a fieldless enum, an
   enum with one fieldless variant (its last arm `_ => true`) and `Q<T>`
   (its last arm `unreachable()`), each of whose own modules must prove
@@ -2929,7 +2963,9 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   `core::intrinsics::discriminant_value`, so the fixture crate carries
   `#![feature(core_intrinsics)]` (it is ours and built on the pinned
   nightly; the pristine package is not touched), and the twin proves
-  through the specification `v0.15.0` gives it.
+  through the specification the pin gives it (`v0.15.0` on; at
+  `d58c6ef13` *to revise after the `#[logic(open)]` and twin runs*:
+  derived methods there inherit `creusot-std`'s contract, spike S1(c)).
 - **S2** that `::creusot_std::macros::…` resolves with the Cargo
   dependency alone, no `extern crate`, and that no crate feature is needed
   beyond those `cargo creusot` passes (*repo:
@@ -3053,6 +3089,10 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   changes as *When a criterion fails* says (7B1).
 - **X1b (out of scope)** every S1 error on an item outside the scope is
   removed by an E1m on a `mod` that holds it (a person-only row, Q15), or
+  is the purity error of a `deref`/`deref_mut` impl method removed by E9
+  (revision 11; the gate accepts E9 only where `awp-rust-erase` places
+  it: the method named `deref`/`deref_mut` of an impl whose trait path ends
+  in `Deref`/`DerefMut`, the attribute erased by name and argument), or
   is on a `fn`, a `struct` or an `enum` and removed by an E1 `trusted`, a
   `stub` row with its `where_used`, **or is the E0277 of a local
   `PartialEq`/`PartialOrd`/`Ord`/`Borrow` impl removed by its generated
@@ -3121,7 +3161,7 @@ branch in PR 1, so that PR 4 is checked against them. Checks:
   out-of-scope modules no form reaches (`stub` module rows), and in-scope
   modules no form reaches (`open-goal`); for each of the last two, whether
   it copies the contract of an in-scope key (its acceptance then waits for
-  that contract to settle). The modules of built-in derives are counted
+  that contract to settle). *(to revise after the `#[logic(open)]` and twin runs, spike review round 1 finding 16)* The modules of built-in derives are counted
   apart, by trait (6N7): the `__refines` of a derived `PartialEq` or
   `PartialOrd` against `creusot-std`'s contract (`std/cmp.rs:13-15`),
   which exists only once its `DeepModel` is written and which, read at

@@ -1,0 +1,10 @@
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:15:pub use base_macros::requires;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:55:pub use base_macros::ensures;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:85:pub use base_macros::snapshot;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:207:pub use base_macros::check;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:236:pub use base_macros::invariant;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:379:pub use base_macros::proof_assert;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:421:pub use base_macros::trusted;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:464:pub use base_macros::variant;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:496:pub use base_macros::maintains;
+/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/macros.rs:504:pub use base_macros::bitwise_proof;

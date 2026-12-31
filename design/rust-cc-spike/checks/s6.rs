@@ -37,3 +37,8 @@ pub fn index_ok(v: &[u8], i: usize) -> u8 {
 pub fn divide_ok(a: u32, b: u32) -> u32 {
     a / b
 }
+// a closure whose body must fail (review round 1, finding 7): `y + 1` can overflow
+pub fn closure_overflow(x: u32) -> u32 {
+    let f = |y: u32| y + 1;
+    f(x)
+}
