@@ -29,12 +29,16 @@
 # config/skills/cleanroom-sl/SKILL.md, the pin of bin/cc-lint.sh --state)
 # holds the format file; in a shallow clone or outside a repository,
 # PREFIX-cc7/toe.json with an integer depth_format and the format file
-# installed. It is also a fips or rmf campaign (C or Rust time-loop) whose
-# ledger was born under the format: the oldest commit that added FILE holds
-# the format file, or no commit holds FILE yet and the format file is
-# installed. A ledger older than the format keeps the warnings, and so does
-# one whose birth is not known (outside a repository, or at the boundary of
-# a shallow clone).
+# installed. It is also a fips or rmf campaign, C or Rust (a missing or
+# unknown driver is rmf, the default of auto-wp.py), whose ledger was born
+# under the format: the most recent commit that added FILE, following only
+# renames from another *-found-issues.md, holds the format file; or no
+# commit of HEAD's history holds the format file and it is installed; or no
+# commit holds FILE yet and the format file is installed. A ledger committed
+# before the format file keeps the warnings, and so does one whose birth is
+# not known (outside a repository, or at the boundary of a shallow clone).
+# Retroactive by this rule: an old ledger that was never committed, or that
+# was first committed with or after the format file, fails like a new one.
 # A missing FILE passes (no finding yet), unless --since holds it. A --since
 # rev that does not resolve while HEAD does (no @{upstream}: a first push, or
 # a push without -u) compares with the file's whole history: every number any
@@ -132,30 +136,24 @@ def strict(path):
     depth_format of bin/cc-lint.sh reads it) holds the format file; in a
     shallow clone or outside a repository, as depth_format does, the
     profile: PREFIX-cc7/toe.json with an integer depth_format, and the format
-    file installed. fips and rmf (C or Rust; a Rust project without the
-    driver key is rmf): a ledger born under the format, i.e. the oldest
-    commit that added the file holds the format file; a file no commit holds
-    yet, with the format file installed. Not new where the birth is not
-    known: outside a repository, or a birth at the boundary of a shallow
-    clone (the commit that seems to add it may only be the first one
-    fetched)."""
+    file installed. fips and rmf, C or Rust (and a manifest with no usable
+    driver, or none: rmf is the default of auto-wp.py): a ledger born under
+    the format (ledger_born_under_format)."""
     try:
         conf = json.load(open("config/auto-wp.json", encoding="utf-8"))
-        driver = conf.get("driver")
-        if driver is None and conf.get("language") == "rust":
-            driver = "rmf"
-    except (OSError, ValueError, AttributeError):
+        driver = conf.get("driver") if isinstance(conf, dict) else None
+    except (OSError, ValueError):
         driver = None
     if driver not in ("cc", "fips", "rmf"):
-        return False, "not a cc, fips or rmf campaign"
+        driver = "rmf"
     top = git("rev-parse", "--show-toplevel")
+    if driver != "cc":
+        return ledger_born_under_format(path, top is not None)
     where = None
     if top is None or os.path.realpath(top.strip()) != os.path.realpath("."):
         where = "no repository"
     elif (git("rev-parse", "--is-shallow-repository") or "").strip() != "false":
         where = "shallow repository"
-    if driver != "cc":
-        return ledger_born_under_format(path, where)
     if where is None:
         pins = [x for x in (git("log", "--diff-filter=A", "--format=%H", "--", PIN_SKILL) or "").split("\n")
                 if x.strip()]
@@ -173,31 +171,73 @@ def strict(path):
         return True, f"toe.json; {where}"
     return False, where
 
-def ledger_born_under_format(path, where):
-    """strict() of fips and rmf: the birth of the ledger, the oldest commit
-    that added the file (through renames), holds the format file. A file no
-    commit holds yet is born now: new when the format file is installed."""
-    if where == "no repository":
-        return False, where
-    rel = os.path.relpath(os.path.abspath(path), os.getcwd())
-    births = [x for x in (git("log", "--follow", "--diff-filter=A", "--format=%H", "HEAD", "--", f"./{rel}")
-                          or "").split("\n") if x.strip()]
-    if not births:
-        if os.path.isfile(FORMAT):
+LEDGER = re.compile(r"(?:^|/)[^/]*-found-issues\.md$")
+RENAME_CAP = 50
+
+def birth(full):
+    """(commit, path at that commit) of the birth of the current life of
+    the ledger whose path from the top of the work tree is `full`: the most
+    recent commit of HEAD's history that added it, then, while that commit
+    renamed another ledger (`*-found-issues.md`) to it, the most recent add
+    of that one before it. Renames only: no copy detection, and no rename
+    from a file that is no ledger (a new ledger that resembles an old file is
+    still new). A deleted and re-created ledger is born again. None when no
+    commit holds it."""
+    rev, cur, found = "HEAD", full, None
+    for _ in range(RENAME_CAP):
+        c = (git("log", "--topo-order", "--diff-filter=A", "--max-count=1", "--format=%H", rev, "--",
+                 f":(top,literal){cur}") or "").strip()
+        if not c:
+            return found
+        found = (c, cur)
+        ren = git("diff-tree", "-r", "-M", "--diff-filter=R", "--name-status", "--no-commit-id", c) or ""
+        old = None
+        for l in ren.split("\n"):
+            f = l.split("\t")
+            if len(f) == 3 and f[0].startswith("R") and f[2] == cur and LEDGER.search(f[1]):
+                old = f[1]
+        if old is None:
+            return found
+        rev, cur = f"{c}^", old
+    return found
+
+def ledger_born_under_format(path, repo):
+    """strict() of fips and rmf: the ledger was born under the format. Its
+    birth (birth()) holds the format file; or it holds no format file, no
+    commit of HEAD's history ever added one (the format is not tracked) and
+    it is installed; or no commit holds the ledger yet and the format file
+    is installed. Not new where the birth is not known: outside a
+    repository, or a birth at the boundary of a shallow clone (the commit
+    that seems to add it may only be the first one fetched). Two old
+    ledgers count as new, by this rule: one that no commit holds, and one
+    first committed with, or after, the format file."""
+    if not repo:
+        return False, "no repository"
+    pre = (git("rev-parse", "--show-prefix") or "").strip()
+    full = os.path.normpath(pre + os.path.relpath(os.path.abspath(path), os.getcwd()))
+    fmt = os.path.normpath(pre + FORMAT)
+    installed = os.path.isfile(FORMAT)
+    b = birth(full)
+    if b is None:
+        if installed:
             return True, "a ledger no commit holds yet, format installed"
         return False, "a ledger no commit holds yet, no format installed"
-    birth = births[-1]
-    if where == "shallow repository":
+    c = b[0]
+    if (git("rev-parse", "--is-shallow-repository") or "").strip() != "false":
         sh = git("rev-parse", "--git-path", "shallow")
         try:
             bound = set(open(sh.strip(), encoding="utf-8").read().split()) if sh else set()
         except OSError:
             bound = None
-        if bound is None or birth in bound:
-            return False, f"shallow repository: birth {birth[:12]} unknown"
-    if git("cat-file", "-e", f"{birth}:{FORMAT}") is None:
-        return False, f"ledger born at {birth[:12]}, before the found-issues format"
-    return True, f"ledger born at {birth[:12]} under the found-issues format"
+        if bound is None or c in bound:
+            return False, f"shallow repository: birth {c[:12]} unknown"
+    if git("cat-file", "-e", f"{c}:{fmt}") is not None:
+        return True, f"ledger born at {c[:12]} under the found-issues format"
+    tracked = (git("log", "--diff-filter=A", "--max-count=1", "--format=%H", "HEAD", "--",
+                   f":(top,literal){fmt}") or "").strip()
+    if not tracked and installed:
+        return True, f"ledger born at {c[:12]}; the format is installed and no commit holds it"
+    return False, f"ledger born at {c[:12]}, before the found-issues format"
 
 HISTORY_CAP = 500
 

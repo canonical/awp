@@ -204,8 +204,8 @@ Each wake, in this order:
    (`config/skills/sl-monitoring-sl/references/found-issues-format.md`: the trigger, the effect, the witnesses, the fix).
    The file starts with the status legend of that format, written once when the first finding
    creates the file: the one format of every driver, which `bin/found-issues-lint.sh` checks (a
-   ledger born under the format with per-cycle sections and no `FI-<n>` section, or no Index, is a FAIL
-   that blocks the push, not a style warning; the
+   ledger born under the format with per-cycle sections and no `FI-<n>` section, or an `FI-<n>` and no
+   Index, is a FAIL that blocks the commit, not a style warning; the
    positive results stay in `verdicts.tsv`, so the section statuses of the legend are unused here). Emit the next feedback
    file on a verdict delta only (scenario-keyed, no proof internals, so a re-run of the risk study
    stays code-blind).
