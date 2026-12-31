@@ -22,6 +22,11 @@ under that version.
 - The fips compliance dossier says "paused at the deadline" only once the
   last `deadline=` has passed; before it, "interim, in progress", with the
   deadline.
+- `bin/check-delivery` finds the commit of a cycle whose subject ends with
+  the cycle number, as `cc-cycle.md` mandates (`cc: cycle <n>`). The pattern
+  `cycle <n>[^0-9]` needed a character after the number, so every such
+  cycle was reported `commit MISSING`; it is now `cycle <n>([^0-9]|$)`, and
+  `cycle 1940` still does not count for cycle 194.
 
 - `cc` under OpenCode with an OpenRouter route: `bin/cc-actor.sh` passes
   the `OPENROUTER_` variables to its code-blind sessions, like the other
