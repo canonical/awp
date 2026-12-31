@@ -23,6 +23,10 @@ under that version.
 
 ### Changed
 
+- `bin/time-loop-watchdog.py`: each wake is `opencode run --standalone` (a
+  private server), so a wake never goes through opencode's managed background
+  service, which keeps the config it started with.
+
 - `bin/cc-lint.sh`, inputs never written: `--overlay` on a directory with
   none of its three ledgers, and `PREFIX-cc7` (`--phase R|E` too) with none of
   the files of phases R and E and empty directories, run no rule and print
