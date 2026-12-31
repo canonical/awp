@@ -10,7 +10,9 @@
 # config/skills/model-acsl-monitoring/references/overlay-ledgers.md (the overlay
 # ledgers); a format is changed there and here together.
 #
-# Lint modes (exit 0 pass, WARN/INFO allowed; 1 violations; 2 usage or format error):
+# Lint modes (exit 0 pass, WARN/INFO allowed; 1 violations; 2 usage or format error;
+# 3 not yet written: the inputs of the mode do not exist, in the tree or at HEAD, no rule
+# ran, last line CC-LINT NOT-YET-WRITTEN; an input HEAD has and the tree lacks is a FAIL):
 #   bin/cc-lint.sh [--phase R|E] PREFIX-cc7                  an evaluation directory  C-C0..C-C19
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
@@ -29,7 +31,8 @@
 #                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]
 #                                                            the barrier log of one actor
 #   bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]
-#                                                            the head of AUDIT.md
+#                                                            the head of AUDIT.md (exit 3, `audit: not
+#                                                            yet written`, while AUDIT.md never existed)
 #   bin/cc-lint.sh --depth PREFIX [--model DIR] [--previous DIR] [--systems]
 #                                                            the depth report of the model C-D0..C-D8
 #                                                            (design/more-proofs-4.md §3.5), and
@@ -531,11 +534,22 @@ def dl_typed_name(model, systems):
     return f"depth-typed-{dl_model_digest(model)[:12]}{tail}.txt"
 # --- end of depth_layers
 
+# The exit status of a lint mode whose inputs do not exist yet (no rule ran):
+# not 0, so that no gate reads it as a pass, and not 1, so that a supervisor
+# can tell "not written" from a violation.
+RC_NOT_YET_WRITTEN = 3
+# A WARN rule that repeats more than this many lines is printed as its first
+# lines and a count (the C-V10 and C-V11 floods hid the FAIL lines of the
+# overlay record; CHANGELOG, Unreleased). CC_LINT_ALL_WARN=1 prints them all.
+WARN_SHOWN = 20
+WARN_FLOOD = ("C-V10", "C-V11")
+
 class Report:
     def __init__(self):
         self.lines = []
         self.failed = False
         self.rules = set()
+        self.unwritten = []
     def fail(self, rule, msg):
         self.lines.append(f"FAIL {rule} {msg}")
         self.failed = True
@@ -546,9 +560,41 @@ class Report:
         self.lines.append(f"INFO {rule} {msg}")
     def raw(self, line):
         self.lines.append(line)
-    def finish(self):
+    def not_written(self, what):
+        """The inputs of the mode do not exist yet: no rule is run on them."""
+        self.unwritten.append(what)
+    def printed(self):
+        """The lines as printed: FAIL lines in full; a WARN rule of WARN_FLOOD
+        past WARN_SHOWN lines as its first lines and one count line."""
+        if os.environ.get("CC_LINT_ALL_WARN") == "1":
+            return list(self.lines)
+        seen, total = {}, {}
         for l in self.lines:
+            m = re.match(r"WARN (C-V1[01]) ", l)
+            if m:
+                total[m.group(1)] = total.get(m.group(1), 0) + 1
+        out = []
+        for l in self.lines:
+            m = re.match(r"WARN (C-V1[01]) ", l)
+            if m and m.group(1) in WARN_FLOOD and total[m.group(1)] > WARN_SHOWN:
+                k = m.group(1)
+                seen[k] = seen.get(k, 0) + 1
+                if seen[k] <= WARN_SHOWN:
+                    out.append(l)
+                elif seen[k] == WARN_SHOWN + 1:
+                    out.append(f"WARN {k} and {total[k] - WARN_SHOWN} more WARN {k} lines "
+                               f"({total[k]} in all; CC_LINT_ALL_WARN=1 prints them all)")
+                continue
+            out.append(l)
+        return out
+    def finish(self):
+        for l in self.printed():
             print(l)
+        if not self.failed and self.unwritten:
+            for w in self.unwritten:
+                print(f"NOT-YET-WRITTEN {w}")
+            print("CC-LINT NOT-YET-WRITTEN")
+            sys.exit(RC_NOT_YET_WRITTEN)
         print("CC-LINT FAIL" if self.failed else "CC-LINT PASS")
         sys.exit(1 if self.failed else 0)
 
@@ -2658,6 +2704,35 @@ def baseline_state(c):
     _BASELINE[c.prefix] = st
     return st
 
+_BARRIER_HOLD = {}
+
+def barrier_hold_rules(c):
+    """The standing holds of the hold table of /cc the barrier gate shows now:
+    `intent-unreviewed` (the C-B5 line `… is not approved by a human:<name>
+    row for this digest`) and `outline-rejected` (C-B4 failing, with a
+    `rejected:3` row for the current outline). A transient state (a first or
+    second rejection, a row being written) is none. Empty while the gate's
+    inputs are not written (C-B0 missing). Computed once per run."""
+    if c.prefix not in _BARRIER_HOLD:
+        brep, _ = barrier_gate(c, quiet_info=True)
+        out = []
+        if any(l.startswith("FAIL C-B5 architecture: ") and "is not approved by a human:<name> row" in l
+               for l in brep.lines):
+            out.append("intent-unreviewed (C-B5)")
+        if "C-B4" in brep.rules and os.path.isfile(c.barrier) and os.path.isfile(c.outline):
+            _, rows, _ = barrier_rows(c.barrier)
+            dg = digest(c.outline)
+            if any(r.get("file") == "outline" and r.get("sha256") == dg and r.get("approved_by") == "rejected:3"
+                   for r in rows):
+                out.append("outline-rejected (C-B4)")
+        _BARRIER_HOLD[c.prefix] = out
+    return _BARRIER_HOLD[c.prefix]
+
+def barrier_held(toe):
+    """Whether hold in toe.json lists a BARRIER-HOLD."""
+    hold = toe.get("hold") if isinstance(toe, dict) else None
+    return isinstance(hold, list) and any(isinstance(h, dict) and h.get("state") == "BARRIER-HOLD" for h in hold)
+
 def baseline_held(toe):
     """Whether hold in toe.json lists PREFLIGHT-HOLD baseline."""
     hold = toe.get("hold") if isinstance(toe, dict) else None
@@ -2684,6 +2759,13 @@ def profile_problems(c, toe):
                    f"({bl[len('FAIL tree '):]})")
     elif bl.startswith("FAIL overlay "):
         out.append(f"the overlay is not faithful to the pristine tree: {bl[len('FAIL overlay '):]}")
+    # The standing hold (CHANGELOG, Unreleased): while the barrier gate shows
+    # the hold intent-unreviewed or outline-rejected of the hold table of
+    # /cc, toe.json lists a BARRIER-HOLD (a run that ends at the hold stores
+    # it before it ends); `hold: []` beside such a hold read as no hold.
+    bh = barrier_hold_rules(c)
+    if bh and not barrier_held(toe):
+        out.append(f"toe.json hold lists no BARRIER-HOLD while the barrier gate shows {', '.join(bh)}")
     named = toe.get("overlay_dir")
     conv = f"{c.prefix}-acsl"
     if named is None and os.path.isdir(conv):
@@ -2934,6 +3016,15 @@ def lint_eval(cc7, phase_override=None):
     pre = []
     need = ["toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv"]
     need_dirs = ["workunits", "gaps", "evidence", "repro"]
+    # Not yet written: none of the files of phases R and E exists in the
+    # tree or at HEAD, and none of the directories holds anything (an empty
+    # scaffold may exist). No rule is run. One file present and another
+    # missing, or a file HEAD has and the tree lacks, is C-C0, as before.
+    every = need + ["ETR.md", "SOFT-RESIDUAL.md", "cb-monitor-review.md", "traceability-matrix.tsv"]
+    if never_written([P(f) for f in every]) and \
+            not any(os.path.isdir(P(d)) and os.listdir(P(d)) for d in need_dirs):
+        rep.not_written(f"{cc7}/ holds none of {', '.join(every)}")
+        rep.finish()
     if phase == "E":
         need += ["ETR.md", "SOFT-RESIDUAL.md", "cb-monitor-review.md", "traceability-matrix.tsv"]
     for f in need:
@@ -4193,6 +4284,19 @@ def rocq_requires(code, root):
             deps += ["theories/" + x.replace(".", "/") + ".v" for x in m.group(2).split()]
     return deps
 
+def never_written(paths):
+    """None of the paths exists in the tree, and none is tracked at HEAD: they
+    were never written (not yet written). A path HEAD has and the tree lacks
+    was deleted, which is a FAIL of its rule, never "not yet written"."""
+    return not any(os.path.lexists(p) or git_head(p)[1] for p in paths)
+
+def overlay_unwritten(d):
+    """An overlay directory that holds none of its three ledgers, none of them
+    tracked at HEAD either: step 3 has not written it yet. One ledger present
+    and another missing, or ledgers deleted from a committed overlay, is a
+    FAIL (C-V0), as before."""
+    return never_written([os.path.join(d, f) for f in ("catalogue.tsv", "tcb.tsv", "verdicts.tsv")])
+
 def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c=True):
     """The report of the overlay rules; `profile` is the list of
     profile_problems of the campaign the overlay belongs to, when it has one.
@@ -4205,6 +4309,9 @@ def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c
     lines only, and would otherwise read the pristine tree every cycle)."""
     rep = Report()
     files = {"catalogue.tsv": CAT_HEADER, "tcb.tsv": TCB_HEADER, "verdicts.tsv": VERD_HEADER}
+    if overlay_unwritten(d):
+        rep.not_written(f"{d}/ holds none of {', '.join(files)}")
+        return rep
     data = {}
     for f, h in files.items():
         p = os.path.join(d, f)
@@ -12864,7 +12971,7 @@ def print_state(prefix):
         print("profile: consistent")
     for msg in problems:
         print(f"profile: INCONSISTENT {msg}")
-    if not ov or not os.path.isdir(ov):
+    if not ov or not os.path.isdir(ov) or overlay_unwritten(ov.rstrip("/")):
         print("overlay: none")
     else:
         model = c.model_dir()
@@ -14970,6 +15077,12 @@ def print_audit(prefix, model, actors, previous, rebuilt):
     else:
         if not os.path.isfile(c.barrier):
             sys.exit(0)
+        # No AUDIT.md yet (the model of record is not written: toe.json
+        # model none): not a mismatch. An AUDIT.md that exists without a
+        # head is still the mismatch `has no head`.
+        if not os.path.lexists(os.path.join(c.formal, "AUDIT.md")):
+            print(f"audit: not yet written ({c.formal}/AUDIT.md does not exist)")
+            sys.exit(RC_NOT_YET_WRITTEN)
         lines, mism, code = audit(c)
     for l in lines + mism:
         print(l)
