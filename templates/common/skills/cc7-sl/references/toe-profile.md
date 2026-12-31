@@ -74,6 +74,7 @@ The same rule compares the profile with the tree and with the computed state, an
 | `model_tool_identity` | for a Rocq model: it is `null` while a work unit has plane `MODEL`; for a Lean model: it is not `null` |
 | `oracles.model` | for a Rocq model: it is empty while a work unit has plane `MODEL` (its entry is `{"id": "check", "cmd": "bin/cc-model-check.sh PREFIX-formal"}`) |
 | `hold` | it lists no `PREFLIGHT-HOLD` with reason `baseline` while the `baseline:` line of `bin/cc-lint.sh --state PREFIX` (`bin/cc-baseline-verify.sh --no-rebuild PREFIX`, in a C project) reads `FAIL tree …`: `DIR/` is not the pinned tree |
+| `hold` | it lists no `BARRIER-HOLD` while `bin/cc-lint.sh --barrier PREFIX` fails rule C-B4 (the outline's approval) or C-B5 (the architecture's): the hold table of the `/cc` command then applies (`intent-unreviewed`, `outline-rejected`, or the failed rule ids) |
 | `baseline` | the `baseline:` line reads `FAIL overlay …`: the overlay is not faithful to the pristine tree. No key of the profile fixes it, and no hold quiets it: the overlay is repaired (the `/cc` command, after the hold table) |
 
 With a depth format (`depth_format` 1) `oracles.model` also holds
