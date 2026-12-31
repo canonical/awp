@@ -1005,7 +1005,10 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
   (below); a written `PartialEq<Rhs>` also needs `Rhs`'s `DeepModelTy` to
   be the same type (7N2: for `impl PartialEq<str> for SudoString`,
   `common/string.rs:112`, the model of `SudoString` is a `Seq<char>`, the
-  model of `str`, `std/string.rs:14-16`), and its `__refines` is proved
+  model of `str`, `std/string.rs:14-16`; revision 11: `SudoString`'s inner
+  string carries a trailing NUL, `common/string.rs:19-27`, which its
+  `Deref` and comparisons strip, so a model built from the inner string's
+  does not agree with the written comparison), and its `__refines` is proved
   only when the written `eq` carries an E1 `ensures` that implies
   `creusot-std`'s (`translation/traits.rs:120-163`: a refinement compares
   contracts, not bodies). **For the iterator traits and `RangeBounds`** no
@@ -1036,11 +1039,23 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
     or `variant`. `init` writes one for each type with a derived
     comparison or `Borrow`, and for each package type reachable from such
     a type's fields through `Option`, `Vec`, `Box`, `Rc`, `Arc`, `Result`,
-    a reference, a pair, an array or a slice, transitively.
+    a reference, a pair, an array or a slice, transitively; **and
+    (revision 11) for each package type, under an E1m or not, whose
+    comparison impl is called from the scope.**
   - **Out of scope** (revision 11): no model is generated for a derived
-    type under an E1m; the crash an inherited contract caused there is
-    P4's (§5.5, the person's decision (b') of 2026-12-31). Generated models
-    there (`awp-rust-erase deep-model-derived`) stay a fallback only.
+    type under an E1m except the types the clauses above name; the crash
+    an inherited contract caused there is P4's (§5.5, the person's
+    decision (b') of 2026-12-31). Generated models for the other ones
+    (`awp-rust-erase deep-model-derived`) stay a fallback only.
+  - **The listing rule (revision 11):** a model for a type under an E1m
+    makes every **written** comparison impl of that type an assumed
+    contract: at `d58c6ef13` a contract-less written `eq` inherits
+    `creusot-std`'s `result == (self.deep_model() == rhs.deep_model())`,
+    and under the E1m it is not checked. The gate lists each such impl for
+    a person, who confirms that the written comparison agrees with the
+    model before the model is accepted (the spike's `SudoString` case,
+    where it does not: its inner string carries a trailing NUL that
+    `Deref` strips, `common/string.rs:19-27`, `:90-96`, `:112-124`).
   - **Its exact form: generated, not written.** `awp-rust-erase
     deep-model <type>` prints it from the pristine definition, and the
     gate fails a `DeepModel` impl of a type with a derived comparison whose
@@ -1980,7 +1995,7 @@ probe changes no ledger and no rule reads it, as under C.
 | `#[trusted]` on an out-of-scope `fn` of the package | assumed: its contract, and the invariants of what it returns or mutates (rule 6) | `stub` | yes |
 | E1m: `#[trusted]` on an out-of-scope `mod` (revision 8, Q15) | assumed: every function under it returns, without panic, some value of its type (`^x` unspecified); the trait contracts of the impls its row lists; the invariants it lists; the terminations it lists (§4.3 *A module hatch*); each list recomputed by the gate | `stub`, `statement` `module-hatch <path>` | **no** (a person, never the simulated AO) |
 | a value of type `dyn Fn(…)` or `dyn FnOnce(…)` (P3, revision 11) | assumed: no invariant, an opaque resolution and, for `Fn`, upstream's seven trusted laws (A6, satisfiable); a call through it proves only under a contract stating its `precondition`/`postcondition` | none | — |
-| a derived comparison under an E1/E1m whose inherited contract does not normalise (P4, revision 11) | nothing new: the contract is dropped for that trusted item only (A6); the item's trust is its E1/E1m row's | none | — |
+| a derived comparison under an E1/E1m whose inherited contract does not normalise (P4, revision 11) | nothing new: an `ensures`-only inherited contract is dropped for that trusted item only (A6); the item's trust is its E1/E1m row's | none | — |
 | the generated `DeepModel` of a type with a derived comparison, in a spec file | a definition: nothing assumed; the agreement with the derived comparison is the derived `__refines`, an `open-goal` row in scope (§4.3 *A `DeepModel` for fields*) | none | yes (generated) |
 | `#[trusted]` on an in-scope `fn` whose goals the loop cannot prove: `statement` `cannot-prove …`, with its non-zero `prove-probe` record, under the model contract, within the bound of rule 5 | assumed; its row is `TOOL-LIMIT`, never `PROVEN`, its callers "proved under" it | `stub` (`HARD`) | yes |
 | `#[trusted] #[requires(false)]` on a function whose row is `VIOLATION` (or `OPEN` waiting on its `FI-<n>`) | nothing assumed: every call to it is a goal `false` (§4.3, *A violation*) | none; the row cites its `FI-<n>` | yes |
@@ -2308,8 +2323,9 @@ soundness is not one):
   does: a call has a bodiless precondition and postcondition, so it proves
   only under a contract that states them. Not platform-specific; tested by
   `cc-dyn/` (§5.5). **P4** assumes nothing: it drops, for a `#[trusted]`
-  item only, an inherited contract that does not normalise; that item's
-  trust is the E1/E1m row's, already listed.
+  item only, an `ensures`-only inherited contract that does not normalise
+  (one with a `requires` keeps the delayed bug, so callers never skip a
+  precondition); that item's trust is the E1/E1m row's, already listed.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2480,8 +2496,9 @@ identity.
   argument (`dyn Fn(u32) -> u32`), a call under
   `requires(m.precondition((x,)))` proves, and the same with an
   over-strong `ensures(result == x)` fails, and with `ensures(false)`
-  fails (with a `&mut u32` argument the `requires` cannot be met at all:
-  the call passes a reborrow of `x`, so every such call fails); building a
+  fails (with a `&mut u32` argument the contract must quantify over the
+  reborrow, `requires(forall<b: &mut u32> *b == *x ==> m.precondition((b,)))`:
+  the call passes a reborrow of `x`, not `x`); building a
   closure and calling it fails; the `for modifier in modifiers { modifier(..) }` loop
   of `src/sudoers/mod.rs:142-143` translates; a second `call_once` is
   rustc's E0382.
@@ -2489,7 +2506,7 @@ identity.
   (revision 11, the person's decision (b') of 2026-12-31;
   `sdks/creusot/patches/0004-…`, as the spike's
   `0004-trusted-inherited-contract.patch`, sha256
-  `d9406c072e5cca12dce40e6b57944284220ca2a6354b8ae7e8a8c42335121776`, one
+  `39b6bbb564bb47f5e859714526dd917c5c2f4e45ef7543fb3242dfdba6f62578`, one
   hunk in `translation/specification.rs` `contract_of`, `:515-521` at
   `d58c6ef13`). At this pin a contract-less local impl method inherits the
   trait's contract (`inherited_spec`); when that contract does not
@@ -2499,13 +2516,19 @@ identity.
   the run ends as an ICE ("Failed to normalize inherited contract", 46
   sites on sudo-rs, all under E1ms). P4: for an item under `#[trusted]`
   (`backend::is_trusted_item`: itself, or an enclosing `fn`, method or
-  `mod`), the inherited contract that does not normalise is dropped (the
-  empty contract) without the delayed bug; **every other item keeps the
-  delayed bug**. It assumes nothing: the item's body is not verified
+  `mod`), an `ensures`-only inherited contract that does not normalise is
+  dropped (the empty contract) without the delayed bug; **every other item,
+  and every inherited contract with a `requires`, keeps the delayed bug**.
+  Not covered: `#[trusted]` on an `impl` block, which `is_trusted_item`
+  does not see (`backend.rs:174-192`). It assumes nothing: the item's body is not verified
   (E1/E1m), and an empty contract gives callers nothing. **Tested**
   (`cc-trusted-inherit/`, the spike's `scripts/s7-p4.sh`): a generic and a
   non-generic derived `PartialEq` with no `DeepModel` under an E1m
-  translate with no ICE; the same type outside `#[trusted]` still errors.
+  translate with no ICE; the same type outside `#[trusted]` still errors;
+  from scope, a hatched generic type with its model compared by `fn f(a:
+  &Q<u32>, b: &Q<u32>) -> bool { a == b }` proves with no contract and
+  fails with `ensures(result)` or `ensures(false)`, and a hatched type
+  with no model compared from scope is E0277.
   An upstream issue is drafted (`design/rust-cc-spike/upstream/`).
 
 **Why it cannot affect soundness.** Neither part touches rustc's
@@ -2614,7 +2637,8 @@ built on it ships, and the spike PR is not merged, before
 
 **P3 and P4** (the person's decisions of 2026-12-31): no upstream commit
 admits `dyn Fn`/`dyn FnOnce` (`DYN_COMPATIBLE` unchanged to `master`
-`7d781eca0`) or skips the inherited-contract delayed bug for trusted
+`7d781eca0`) or skips the inherited-contract delayed bug for trusted (at
+`master` the delayed bug is still there, moved to `specification.rs:525-532`)
 items (`contract_of` unchanged there), so both are carried patches on
 this pin (§5.5). Their re-check: **P3 hunk 1** (the `Fn`/`FnOnce`
 entries) against `backend/ty_inv.rs:89` (no invariant for `dyn`), the
@@ -2758,7 +2782,7 @@ No new option. `--prover-set no-alt-ergo` applies to the overlay's
 | `templates/rust/tools/bin/creusot-identity.sh`, `templates/rust/tools/creusot-pins.txt` | Rust | §5.1 |
 | `sdks/creusot/rust-erase/` (`Cargo.toml`, `Cargo.lock`, `src/`, `tests/` with the canaries) | SDK | `awp-rust-erase compare`, `forms` (the latter also prints the patched and pristine heads of §4.3 *The key-to-module mapping*, and, with `--expanded` on the expanded source, per E1m the impls, signatures and callee names its lists are recomputed from, compared with the rustdoc JSON's, §4.3 *A module hatch*; `trusted-set` is withdrawn, §5.1) and `deep-model <type>` (the generated `DeepModel` of §4.3 *A `DeepModel` for fields*): the parser-based gate of §4.3 (syn 2.0.119, proc-macro2 1.0.107), built and installed by the SDK step, shared by the gate and C-V10/C-V11 |
 | `tests/fixtures/cc-rust/` | tests | a toy crate, its outline, a Lean and a Rocq model, an overlay with patches, the canaries of §10.1 |
-| `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
+| `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0003-dyn-fn-opaque.patch`, `0004-trusted-inherited-contract.patch` (revision 11), `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
 | `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0004`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/` and `cc-trusted-inherit/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
 | `.github/workflows/tests.yml` job `rust-erase` | CI | `cargo test --locked` in `sdks/creusot/rust-erase/` on the stable `RUST_TOOLCHAIN` the Rust route pins (`tests/rust/provision.sh:25`); the level-1 jobs have no Rust today (`tests.yml:33-50`) |
 

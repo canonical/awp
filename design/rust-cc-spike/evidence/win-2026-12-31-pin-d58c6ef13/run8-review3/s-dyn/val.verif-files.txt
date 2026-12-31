@@ -1,0 +1,6 @@
+verif/s_dyn_val_rlib/fn_false.coma
+verif/s_dyn_val_rlib/fn_ok.coma
+verif/s_dyn_val_rlib/fn_post.coma
+verif/s_dyn_val_rlib/once_false.coma
+verif/s_dyn_val_rlib/once_ok.coma
+verif/s_dyn_val_rlib/once_post.coma

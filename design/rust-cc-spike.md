@@ -55,10 +55,11 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    Fable on `454d1e6`, had sha256 `7454d816175b878b285a2964989c3ad812233492cc0eeb4c614d22bc59015596`.
 5. **The E1m crash ("Failed to normalize inherited contract"): option
    (b').** **P4** (`patches/0004-trusted-inherited-contract.patch`,
-   sha256 `d9406c072e5cca12dce40e6b57944284220ca2a6354b8ae7e8a8c42335121776`,
-   one hunk): for an item under `#[trusted]` only, an inherited contract
-   that does not normalise is dropped without the delayed bug; every
-   other item keeps it. It assumes nothing beyond the E1/E1m rows. Generated
+   sha256 `39b6bbb564bb47f5e859714526dd917c5c2f4e45ef7543fb3242dfdba6f62578`,
+   one hunk; `d9406c07…` before review 3): for an item under `#[trusted]`
+   only, an `ensures`-only inherited contract that does not normalise is
+   dropped without the delayed bug; every other item, and every inherited
+   contract with a `requires`, keeps it. It assumes nothing beyond the E1/E1m rows. Generated
    models for out-of-scope derived types (option (a)) stay a fallback;
    `awp-rust-erase deep-model-derived` is kept for it, unused. The upstream
    issue is drafted in `upstream/creusot-trusted-inherited-contract-ice.md`.
@@ -422,10 +423,15 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
     translation passes both `dyn` types, and **the 46 "Failed to normalize
     inherited contract" sites are gone** with no other new error. The next
     blocker is a reachable package type compared in scope
-    (`SudoString == "include"`, `ast.rs:626`), which gets its generated
-    model (`SudoString` added to run (3)'s list); then translation stops at
-    **`Unsupported constant expression: "ALL"`** (`src/sudoers/ast.rs:649`,
-    in scope).
+    (`SudoString == "include"`, `ast.rs:626`). A generated model for it
+    (`inner.deep_model()`) let translation reach `Unsupported constant
+    expression: "ALL"` (`src/sudoers/ast.rs:649`), but **it was unsound and
+    is removed** (review 3, finding 1): `inner` always ends with a NUL
+    (`common/string.rs:19-27`) that `Deref` strips (`:90-96`), and the
+    written `PartialEq<str>`/`PartialEq<&str>` (`:112-124`), under the E1m
+    on `common`, would inherit `result == (self.deep_model() ==
+    rhs.deep_model())` unchecked, false for every real value. Without it
+    (`run8-review3/s1-run3/`) run (3) stops at `ast.rs:626` (E0277, E0271).
 - **S1(b)/(c)** (`run2/s1c/`): with the generated models, c1 has only the
   two designed refusals (`Proj<T>`: the generator refuses its projection
   field, 9N1; `Countdown`: `IteratorSpec`, bounded-impl). c2 (both left
@@ -444,16 +450,21 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 - **P2's `as_os_str`** (`run2/s-os/`): `view` proves, `view_wrong` does not.
 - **P3's tests** (`run7-p3-p4/s-dyn/`, `scripts/s-dyn.sh`, for `Fn` and
   `FnOnce`): the positive crates exit 0 (store, move, drop); the loop of
-  `src/sudoers/mod.rs:142-143` translates; with `&mut u32`, every call
-  fails (`apply`, `apply_post`, `apply_false`, `build_then_call`, and
-  `apply_ok` too: the call passes a reborrow of `x`, so `requires(
-  m.precondition((x,)))` is about other arguments); by value
+  `src/sudoers/mod.rs:142-143` translates; with `&mut u32`, the contract
+  must quantify over the reborrow: `apply_ok_q`, `requires(forall<b: &mut
+  u32> *b == *x ==> m.precondition((b,)))`, proves, and its
+  `ensures(false)` twin fails; `apply`, `apply_post`, `apply_false`,
+  `build_then_call` and the unquantified `apply_ok` fail
+  (`run8-review3/s-dyn/`); by value
   (`checks/s-dyn-val.rs`), `*_ok` proves and `*_post` and `*_false` fail; a
   second `call_once` is rustc's E0382. `neg-apply.coma` shows the bodiless
   `precondition_dyn_Fn`.
-- **P4's tests** (`run7-p3-p4/s7-p4/`): a generic and a non-generic
+- **P4's tests** (`run8-review3/s7-p4/`): a generic and a non-generic
   derived `PartialEq` with no `DeepModel` under an E1m translate with no
-  ICE; the same outside `#[trusted]` still errors (2 errors).
+  ICE; the same outside `#[trusted]` still errors (2 errors); from scope,
+  a hatched `Q<T>` with its model compared by `f` proves with no
+  contract, and `ensures(result)`/`ensures(false)` fail; a hatched type
+  with no model compared from scope is E0277.
 - **S2**: holds. A crate whose only use of `creusot-std` is a full-path
   `::creusot_std::macros::ensures` loads it, with or without `extern crate`;
   both prove. E6 stays withdrawn.

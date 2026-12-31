@@ -1,21 +1,23 @@
 diff --git a/creusot/src/translation/specification.rs b/creusot/src/translation/specification.rs
-index 1977fe9d1..ee897f648 100644
+index 1977fe9d1..4915022ba 100644
 --- a/creusot/src/translation/specification.rs
 +++ b/creusot/src/translation/specification.rs
-@@ -516,9 +516,18 @@ pub(crate) fn contract_of<'tcx>(ctx: &TranslationCtx<'tcx>, def_id: DefId) -> Pr
+@@ -515,10 +515,20 @@ pub(crate) fn contract_of<'tcx>(ctx: &TranslationCtx<'tcx>, def_id: DefId) -> Pr
+         // Normalization may fail in implementations of extern traits
          // without extra bounds needed by their specifications; an
          // error will eventually be raised by `validate_traits`.
++        // awp carried patch P4 (awp design/rust-cc.md §5.5, the person's decision of
++        // 2026-12-31): an item under `#[trusted]` (itself, or an enclosing `fn`, method or `mod`)
++        // is not verified and its validation is skipped, so no error ever follows the delayed bug
++        // and the run ends as an ICE. For such an item, and only when the inherited contract has
++        // no `requires` (dropping one would let callers skip it), the contract is dropped (the
++        // empty contract: callers get nothing from it); every other item keeps the delayed bug.
++        let no_requires = contract.requires.is_empty();
          let contract = contract.try_normalize(ctx, ctx.typing_env(def_id)).unwrap_or_else(|_| {
 -            ctx.tcx
 -                .dcx()
 -                .span_delayed_bug(ctx.def_span(def_id), "Failed to normalize inherited contract");
-+            // awp carried patch P4 (awp design/rust-cc.md §5.5, the person's decision of
-+            // 2026-12-31): an item under `#[trusted]` (itself, or an enclosing `fn` or `mod`) is
-+            // not verified and its validation is skipped, so no error ever follows the delayed
-+            // bug and the run ends as an ICE. For such an item only, the inherited contract is
-+            // dropped (the empty contract: callers get nothing from it); every other item keeps
-+            // the delayed bug.
-+            if !crate::backend::is_trusted_item(ctx.tcx, def_id) {
++            if !(no_requires && crate::backend::is_trusted_item(ctx.tcx, def_id)) {
 +                ctx.tcx.dcx().span_delayed_bug(
 +                    ctx.def_span(def_id),
 +                    "Failed to normalize inherited contract",

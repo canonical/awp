@@ -32,6 +32,6 @@ are in `../rust-cc-spike.md`.
 | `patches/0004-trusted-inherited-contract.patch` | P4 (§5.5): no inherited contract for a `#[trusted]` item that cannot take it (decision (b') of 2026-12-31) |
 | `checks/s-dyn-*.rs`, `checks/s-dynonce-*.rs`, `scripts/s-dyn.sh` | P3's tests (positive, negative, contract, loop, use-after-call) |
 | `checks/s7-e1m-*.rs`, `checks/s7-untrusted.rs`, `scripts/s7-p4.sh` | P4's tests (and the S7 E1m cases) |
-| `scripts/batch9.sh` … `batch11.sh` | the P3/P4 builds and runs |
+| `scripts/batch9.sh` … `batch13.sh` | the P3/P4 builds and runs |
 | `upstream/` | drafted upstream issues (the person files them) |
 | `evidence/` | raw outputs, one file per check and run |

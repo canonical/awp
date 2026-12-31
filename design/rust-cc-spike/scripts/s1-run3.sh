@@ -50,7 +50,6 @@ spec src/sudoers/basic_parser.rs Span
 spec src/sudoers/ast.rs Authenticate EnvironmentControl ExecControl Tag Qualified
 spec src/sudoers/tokens.rs ChDir Args
 spec src/common/path.rs SudoPath
-spec src/common/string.rs SudoString   # compared in scope with a `&str` (`ast.rs:626`): a reachable package type
 echo "spec-files=$(wc -l < "$OUT/s1-run3/specs.txt") models=$(awk '{n+=$3} END {print n}' "$OUT/s1-run3/specs.txt")" >> "$OUT/s1-run3/summary.txt"
 
 # E9 (the person's decision of 2026-12-31, review round 1 finding 18): `#[check(ghost)]` on each

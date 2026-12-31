@@ -12,8 +12,8 @@ crate once-twice "$HERE/checks/s-dynonce-twice.rs"; run once-twice --only coma
 crate val "$HERE/checks/s-dyn-val.rs"; run val
 gotv=$(grep -o 'Goal Coma\.vc_[a-z_]*: ✘' "$OUT/s-dyn/val.log" | sed 's/Goal Coma\.//; s/: ✘//' | sort -u | tr '\n' ' ' | sed 's/ $//')
 [ "$gotv" = "vc_fn_false vc_fn_post vc_once_false vc_once_post" ] && echo "val failed-goals-as-expected" >> "$OUT/s-dyn/summary.txt" || echo "val UNEXPECTED failed goals: $gotv" >> "$OUT/s-dyn/summary.txt"
-# with `&mut u32` the `_ok` case cannot prove (a reborrow is passed): recorded, expected
-want="vc_apply vc_apply_false vc_apply_ok vc_apply_post vc_build_then_call"
+# with `&mut u32`, `apply_ok` cannot prove (a reborrow is passed) and `apply_ok_q` (quantified) must
+want="vc_apply vc_apply_false vc_apply_ok vc_apply_post vc_apply_q_false vc_build_then_call"
 for v in neg once-neg; do
   got=$(grep -o 'Goal Coma\.vc_[a-z_]*: ✘' "$OUT/s-dyn/$v.log" | sed 's/Goal Coma\.//; s/: ✘//' | sort -u | tr '\n' ' ' | sed 's/ $//')
   [ "$got" = "$want" ] && echo "$v failed-goals-as-expected" >> "$OUT/s-dyn/summary.txt" || echo "$v UNEXPECTED failed goals: $got" >> "$OUT/s-dyn/summary.txt"
