@@ -12,6 +12,9 @@ PYTHON ?= python3
 OUT    := tests/out
 # Parallel jobs of `make test` (default: the CPUs make may run on).
 JOBS   ?= $(shell $(PYTHON) -c 'import os; print(len(os.sched_getaffinity(0)))' 2>/dev/null || echo 2)
+# SHARD=K/N runs the K-th of N disjoint parts of level 1 (tests/parallel.py); CI
+# spreads one run over N machines. The SDK MCP tests run in part 1 only.
+SHARD  ?= 1/1
 # The linters; CI installs the versions of tests/requirements-lint.txt.
 SHELLCHECK ?= shellcheck
 RUFF       ?= ruff
@@ -57,9 +60,10 @@ $(OUT):
 test: | $(OUT) ## Level 1: program and template tests on the host (minutes; JOBS=n)
 	@# The test classes run in JOBS processes, each in a scrubbed environment
 	@# (tests/hermetic.py); `python -m unittest discover -s tests` runs them in one.
-	$(PYTHON) tests/parallel.py -v -j $(JOBS) 2>&1 | tee $(OUT)/level1-$(STAMP).log
-	@# The unit tests of the three MCP adapters of the SDKs (standard library only).
-	@for d in frama-c-sdk creusot rocq; do \
+	$(PYTHON) tests/parallel.py -v -j $(JOBS) --shard $(SHARD) 2>&1 | tee $(OUT)/level1-$(STAMP).log
+	@# The unit tests of the three MCP adapters of the SDKs (standard library only), in part 1.
+	@case "$(SHARD)" in 1/*) ;; *) exit 0 ;; esac; \
+	for d in frama-c-sdk creusot rocq; do \
 	    echo "== sdks/$$d/tests/mcp"; \
 	    (cd sdks/$$d && $(PYTHON) -m unittest discover -s tests/mcp -q) || exit 1; \
 	done 2>&1 | tee -a $(OUT)/level1-$(STAMP).log
