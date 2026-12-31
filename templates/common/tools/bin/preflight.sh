@@ -171,9 +171,9 @@ else
     base=$(awk '$1 == "base" {print $2; exit}' <<<"$parsed")
     sdks=$(awk '$1 == "sdk" {print $2, $3}' <<<"$parsed")
     if [ -z "$base" ]; then
-        bad P8 "$def has no \`base:\` line" "add: base: ubuntu@26.04"
+        bad P8 "$def has no \`base:\` line" "a person restores the line (base: ubuntu@26.04); the campaign never edits the workshop definition"
     elif [ -z "$sdks" ]; then
-        bad P8 "$def lists no SDK under \`sdks:\`" "restore the file from git: git checkout -- .workshop/autowp.yaml"
+        bad P8 "$def lists no SDK under \`sdks:\`" "a person restores the definition (it is the project's, as auto-wp.py generated it); the campaign never edits or checks out .workshop/"
     else
         ok P8 "$def: base $base, $(grep -c . <<<"$sdks") SDK(s)"
     fi

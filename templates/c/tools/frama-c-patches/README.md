@@ -23,6 +23,12 @@ this directory is how they survive and travel.
 > stock `34.0-beta` image, whose kernel, WP and libc sources are those of
 > 34.0 (`design/frama-c-34-plan.md` §2).
 
+> **A campaign never writes in this directory.** In a generated project it is an input of the
+> gates (`bin/fetch-sources.sh` applies it, `bin/framac-identity.sh` digests `apply.sh` and
+> `0*.patch`). A campaign's new or changed patch goes to `frama-c-patches.proposed/` at the
+> project root, and only a person promotes it here (`frama-c-internals` skill, "Persist source
+> patches").
+
 ## Why these patches exist
 
 They come out of the **cast/region soundness investigation** (`../bugs-to-report/wp-cast-region-soundness/`,

@@ -139,6 +139,40 @@ class TestTemplates(unittest.TestCase):
             self.assertEqual(text.count("$ARGUMENTS"), 1, language)
             self.assertIn("**[$ARGUMENTS]**", text)
 
+    def test_frama_c_patches_are_proposed_not_written(self):
+        """A campaign never writes in frama-c-patches/, an input of the gates: frama-c-internals
+        sends a new patch to frama-c-patches.proposed/, says that only a person promotes it and
+        how, and that a build with a proposed patch carries no verdict; the patch directory's
+        README says the same. No skill tells the campaign to persist a patch in frama-c-patches/."""
+        skill = (TEMPLATES / "c/skills/frama-c-internals/SKILL.md").read_text()
+        sec = skill.split("### Persist source patches")[1].split("\n### ")[0]
+        self.assertIn("propose them in `frama-c-patches.proposed/`, never in `frama-c-patches/`", sec)
+        self.assertIn("**the campaign never writes in it**", sec)
+        self.assertIn("A new or changed patch goes to `frama-c-patches.proposed/`", sec)
+        self.assertIn("**Promotion is a person's act.**", sec)
+        self.assertIn("(never the campaign)", sec)
+        self.assertIn("fetch-sources.sh --patch-tree", sec)
+        self.assertIn("GIT_CEILING_DIRECTORIES", sec)
+        self.assertIn(".awp-patches.sha256", sec)
+        self.assertIn("no gate, may rest on it", sec)
+        readme = (TEMPLATES / "c/tools/frama-c-patches/README.md").read_text()
+        self.assertIn("**A campaign never writes in this directory.**", readme)
+        self.assertIn("frama-c-patches.proposed/", readme)
+        for path in TEMPLATES.rglob("*.md"):
+            with self.subTest(path=str(path.relative_to(TEMPLATES))):
+                self.assertNotIn("Persist source patches in `frama-c-patches/`", path.read_text())
+
+    def test_preflight_p8_leaves_the_definition_to_a_person(self):
+        """P8's remedies never tell the campaign to edit or check out .workshop/autowp.yaml."""
+        text = (TEMPLATES / "common/tools/bin/preflight.sh").read_text()
+        p8 = [l for l in text.splitlines() if l.strip().startswith("bad P8 ")]
+        self.assertEqual(len(p8), 3, p8)
+        self.assertNotIn("git checkout", text)
+        self.assertNotIn('"add: base:', text)
+        for line in p8[1:]:
+            self.assertIn("a person restores", line)
+            self.assertIn("the campaign never", line)
+
     def test_frama_c_patch_tracking(self):
         """Every patch has a row with the upstream columns and a draft report
         (design/frama-c-upstream/); the SDK workflow ignores notes."""
@@ -6344,6 +6378,18 @@ class TestCcIdentity(CcScripts):
         r = self.gate(proj, fbin)
         self.assertEqual(r.returncode, 1)
         self.assertTrue(r.stdout.strip().endswith("+DIRTY"), r.stdout)
+
+    def test_T18_proposed_patches_are_no_identity(self):
+        """A patch staged in frama-c-patches.proposed/ (frama-c-internals) is outside the patch
+        set the identity digests: the identity of the promoted set is unchanged."""
+        proj, listing, fbin = self.project()
+        before = self.gate(proj, fbin)
+        self.assertEqual(before.returncode, 0, before.stderr)
+        staged = proj / "frama-c-patches.proposed"
+        staged.mkdir()
+        (staged / "0020-new.patch").write_text("From: x\nSubject: [PATCH] staged\n")
+        (staged / "README.md").write_text("proposed\n")
+        self.assertEqual(self.gate(proj, fbin).stdout, before.stdout)
 
     def test_T18_fails_closed(self):
         proj, listing, fbin = self.project(stamp=False)

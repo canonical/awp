@@ -324,10 +324,11 @@ class TestPreflight(unittest.TestCase):
         text = self.definition(d).read_text()
         self.definition(d).write_text(text.replace("base: ubuntu@26.04", "bas: ubuntu@26.04"))
         r = self.preflight(d)
-        self.assertFailure(r, "P8", "no `base:` line")
+        self.assertFailure(r, "P8", "no `base:` line", "a person restores the line")
         self.assertIn("skip     P9: SDK Store revisions (P8 failed)", r.stdout)
         self.definition(d).write_text(text.split("sdks:")[0] + "sdks:\n")
-        self.assertFailure(self.preflight(d), "P8", "lists no SDK")
+        self.assertFailure(self.preflight(d), "P8", "lists no SDK", "a person restores the definition",
+                           "the campaign never edits or checks out .workshop/")
         self.definition(d).unlink()
         self.assertFailure(self.preflight(d), "P8", "does not exist")
 

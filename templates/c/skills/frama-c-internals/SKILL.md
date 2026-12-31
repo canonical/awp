@@ -189,21 +189,44 @@ took the whole campaign down. Rules:
    temp file, check `<wrapper> -wp-h` loads and all regression suites pass, then `mv`) — an in-place
    rebuild leaves other agents with a broken WP plugin while it runs.
 
-### Persist source patches in `frama-c-patches/` (repo root)
+### Persist source patches: propose them in `frama-c-patches.proposed/`, never in `frama-c-patches/`
 
-`framac-src` is vendored + untracked,
-so its edits can't live in this repo's git — `frama-c-patches/` is how they survive a fresh checkout
-and **re-base as Frama-C evolves**:
+`framac-src` is vendored + untracked, so its edits can't live in this repo's git: a patch file is
+how they survive a fresh checkout and **re-base as Frama-C evolves**. `frama-c-patches/` (repo root)
+holds the patch set the gates were built with: `bin/fetch-sources.sh` applies it,
+`bin/framac-identity.sh` digests it (`apply.sh` and `0*.patch`) and the overlay's `tool_identity`
+names that digest. It is an input of the gates, so **the campaign never writes in it**: no new
+`.patch`, no `apply.sh` edit, no README edit, no deletion. (A supervisor may make it read-only;
+a write there then fails with `Operation not permitted`, by design.)
 
-- a README (pinned version, per-patch table + upstream status, the
-  rebuild gotcha, the rebase procedure);
-- numbered self-documenting `.patch` files (git-style
-  `From:/Subject:` header with problem/fix/verified);
-- and `apply.sh` (`apply` / `--check` vs
-  `$FRAMAC_SRC`).
+A new or changed patch goes to `frama-c-patches.proposed/` (repo root, beside it; create it, commit
+it), laid out as `frama-c-patches/` is:
 
-Each patch pairs with a filed report under `bugs-to-report/`. Delete a patch when it
-lands upstream. First entry: `0001-membytes-unknown-size-array-sizeof.patch` (the `-wp-model bytes`
+- a README: the pinned version, per-patch rows with their upstream status, and for each patch
+  what it changes in `apply.sh` (a new entry of its `PATCHES` order or of the README's table);
+- numbered self-documenting `.patch` files (git-style `From:/Subject:` header with
+  problem/fix/verified), numbered after the last patch of `frama-c-patches/`;
+- each paired with a filed report under `bugs-to-report/`.
+
+**Using a proposed patch before it is promoted.** Only for the campaign's own investigation, and
+never for a verdict: build a separate tree, out of place, under your own wrapper name (the rules
+above). Unpack Frama-C 34.0 into a directory of your own, run `bin/fetch-sources.sh --patch-tree
+<dir>` from the repo root (the promoted set, and its stamp), then apply the proposed patch on top
+with the tree as the top of git's world: `(cd <dir> && GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
+git apply <repo>/frama-c-patches.proposed/00NN-name.patch)`, `<repo>` the absolute path of the repo
+root; delete `<dir>/.awp-patches.sha256` (that stamp names the promoted set, which this tree no
+longer is); then `dune build @install` there. That build
+is not the patch set `frama-c-patches/` names: `bin/framac-identity.sh` and `tool_identity` do not
+describe it, so no `VERIFIED`, `PROVEN` or `CONFORMS` row, and no gate, may rest on it. Every
+verdict stays on the build of `frama-c-patches/`.
+
+**Promotion is a person's act.** A person (never the campaign) reviews a proposed patch, moves it
+into `frama-c-patches/`, adds it to the README table (and to `apply.sh` when its order needs it),
+deletes it from `frama-c-patches.proposed/`, rebuilds Frama-C from the new set
+(`bin/fetch-sources.sh`, then the install step), and, where a supervisor pins the gate inputs,
+re-pins them. Ask for it in your hand-off note: name the patch, its report and what it unblocks.
+Delete a promoted patch when it lands upstream (also a person's act). First entry of
+`frama-c-patches/`: `0001-membytes-unknown-size-array-sizeof.patch` (the `-wp-model bytes`
 unknown-size-array fatal, §4 of the cast/region trail).
 
 ### Fast theory iteration

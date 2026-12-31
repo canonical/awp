@@ -23,6 +23,20 @@ under that version.
 
 ### Changed
 
+- `frama-c-internals` skill, "Persist source patches": a campaign never writes
+  in `frama-c-patches/`, an input of the gates (`bin/fetch-sources.sh` applies
+  it, `bin/framac-identity.sh` digests it). A new or changed patch goes to
+  `frama-c-patches.proposed/` at the project root, laid out the same way; a
+  person promotes it (moves it into `frama-c-patches/`, updates the README
+  table and `apply.sh`, rebuilds, re-pins where a supervisor pins the gate
+  inputs). The skill says how to try a proposed patch on a separate build
+  (`bin/fetch-sources.sh --patch-tree`, then `git apply` with
+  `GIT_CEILING_DIRECTORIES`, the stamp removed) and that no verdict rests on
+  it. `frama-c-patches/README.md` states the rule.
+- `bin/preflight.sh` P8: the remedies no longer tell the reader to run
+  `git checkout -- .workshop/autowp.yaml` or to add the `base:` line; a person
+  restores the workshop definition, and the campaign never edits or checks out
+  `.workshop/`.
 - `bin/cc-lint.sh`, inputs never written: `--overlay` on a directory with
   none of its three ledgers, and `PREFIX-cc7` (`--phase R|E` too) with none of
   the files of phases R and E and empty directories, run no rule and print
