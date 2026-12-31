@@ -1026,6 +1026,8 @@ diagnostic variant (no error, no `ERROR_UNBOUND`, no syntax error, 73 unproved f
    follows (C6). **For the person:** rule 3's module condition (review 1, m7) and the refusal of
    logic definers (review 2, n3) narrow P7 beyond the spec's text, fail-closed; and stage 2 (P12)
    removes no E1 row (review 2, N1).
+   **Accepted by the person (2026-12-31):** both refusals stand as P7's rule (rule 3's module
+   condition; no reveal for logic definers).
 1. **The next stop of S1 run (3) with the stage-1 E1 list:** `<Hostname as Token>::construct`
    (`src/sudoers/tokens.rs:85`), `(&mut chunks).take(4)` on `std::str::RSplitN` (`:91`), E0277
    `IteratorSpec`: the `str`-iterator class (E-a of spec §11.2), first of the `k = 9` further
