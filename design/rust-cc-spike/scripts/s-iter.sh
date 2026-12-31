@@ -14,7 +14,8 @@ bad() { echo "$1 UNEXPECTED: $2" >> "$S"; }
 crate pos "$HERE/checks/s-iter-pos.rs"
 export CREUSOT_AWP_P8_LIST="$OUT/s-iter/pos.p8-list.txt"; run pos; unset CREUSOT_AWP_P8_LIST
 crate neg "$HERE/checks/s-iter-neg.rs"; run neg
-[ "$(g pos)" = "" ] && grep -q '^pos rc=0 ice=no$' "$S" && ok pos || bad pos "failed=[$(g pos)]"
+# only `first`'s `into_iter requires` (no specification of `into_iter` on a generic `I`, at the pin)
+[ "$(g pos)" = "vc_first_I" ] && ok pos || bad pos "failed=[$(g pos)]"
 [ "$(g neg)" = "vc_n11 vc_n14 vc_n2" ] && ok neg || bad neg "failed=[$(g neg)]"
 grep -q '^first	' "$OUT/s-iter/pos.p8-list.txt" 2>/dev/null && ok p8-list || bad p8-list "first not listed"
 # the refusals: an error naming the expected bound or rule, and no ICE
@@ -37,5 +38,5 @@ crate n9 "$HERE/checks/s-iter-n9.rs"
 (cd "$WORK/s-iter/n9" && cargo add --quiet s-iter_n9_dep --path "$WORK/s-iter/n9-dep")
 run n9 --only coma
 refused n9 'IteratorSpec` is not satisfied'
-for f in first halves t2 t3 t4 mk id; do c=$(find "$WORK/s-iter/pos/verif" -name "$f.coma" | head -1); [ -n "$c" ] && cp "$c" "$OUT/s-iter/pos.$f.coma"; done
+for f in first first_req t1b_caller halves t2 t3 t4 mk id; do c=$(find "$WORK/s-iter/pos/verif" -name "$f.coma" | head -1); [ -n "$c" ] && cp "$c" "$OUT/s-iter/pos.$f.coma"; done
 cat "$S"

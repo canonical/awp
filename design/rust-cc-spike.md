@@ -135,6 +135,30 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    the range pattern gives the same result with and without P6. The
    `terminator.rs` hunk applies at `master`; the `program.rs` hunk needs a
    rebase there. Upstream draft: `upstream/creusot-char-switch.md`.
+12. **Sites 1 and 2 (`<Entry as Display>::fmt`, `<Verbose as Display>::fmt`): P9 dropped, E1.**
+   They get E1 `trusted`, `TOOL-LIMIT` rows "`cannot-translate`: `.rev()` on the revealed
+   `Map<slice::Iter<usize>, _>`; no `DoubleEndedIteratorSpec for Map` (E0277)"
+   (`scripts/run3-e1-stage1.txt`). **The reasoning** (spec `creusot-opaque-iterator-spec-6.md`
+   §5.1): they would translate with a `Map` back model (draft 3's P9) and their `rev` call still
+   would not prove, since the precondition of the closure `|&i| &self.1[i]` (`mod.rs:484`) is
+   inferred from its body (the bounds check), and no contract on `VecOrd::iter` can name the hidden
+   `Map`'s closure: rustc type-checks a contract against the opaque type (and, as stage 1 found, a
+   contract cannot be written at all on a function returning `impl Trait`, E0562). So a patch was
+   not worth building for them. Lost: two X2 reach keys. Gained: no change to
+   `DoubleEndedIteratorSpec`, no new trusted model.
+13. **Stage 1 of the opaque-iterator enhancement: P7 and P8** (the person, 2026-12-31: "yes, start
+   phase 2 with stage 1"; spec `creusot-opaque-iterator-spec-6.md` §§3-4, §10.1).
+   **P7** (`patches/0007-reveal-local-opaque-types.patch`) reveals local opaque types of untrusted
+   definers; **P8** (`patches/0008-iterator-bound-elaboration.patch`) elaborates `T: Iterator`,
+   `T: DoubleEndedIterator` and `τ: IntoIterator` in local free functions and inherent methods,
+   checked at each call, with non-call uses refused. No new trusted model; A6 has P7's decided
+   behaviour and P8's stated hypothesis. The written checks: `rust-cc-spike/stage1-s1.2.md`;
+   the results: *Stage 1 (P7, P8) and P14*, below.
+14. **Trusted constants: P14, a carried patch** (the person, 2026-12-31: "yes, carry the
+   trusted-constant fix as a patch"; `patches/0014-trusted-const-opaque.patch`, numbered after the
+   spec's P7 to P13). A constant under `#[trusted]` is opaque, with no setter, so the setter that
+   wrote `ERROR_UNBOUND_f0` (the diagnostic run's `root_runas.coma`) is gone. Rule-9 tool work
+   that adds no trusted item: it only stops revealing what `#[trusted]` hides.
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 

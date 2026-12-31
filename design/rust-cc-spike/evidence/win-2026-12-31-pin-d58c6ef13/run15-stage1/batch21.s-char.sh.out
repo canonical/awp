@@ -1,0 +1,8 @@
+char rc=1 ice=no
+char failed-goals-as-expected
+is_nl of_int-10=2
+eq_nl of_int-10=1
+utf8 of_int-233=3 of_int-128512=3
+range rc=1 ice=no
+range-nop6 rc=1 ice=no
+range same-with-and-without-P6

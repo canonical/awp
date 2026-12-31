@@ -1,0 +1,9 @@
+verif/s_char_char_rlib/a_or_not.coma
+verif/s_char_char_rlib/default_claim.coma
+verif/s_char_char_rlib/eq_nl.coma
+verif/s_char_char_rlib/is_nl.coma
+verif/s_char_char_rlib/is_nl_claim.coma
+verif/s_char_char_rlib/is_nl_wrong.coma
+verif/s_char_char_rlib/is_space3.coma
+verif/s_char_char_rlib/next_shape.coma
+verif/s_char_char_rlib/utf8.coma
