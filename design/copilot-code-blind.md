@@ -199,7 +199,7 @@ there), so a write to the staged launch files is a breach under every format.
 `session_env("copilot", role, stage)` starts from the base of the other
 harnesses without the `PROVIDERS` prefixes: `HOME`, `PATH`, `LANG`, `USER`,
 `TMPDIR=$STAGE/.tmp`, and `ELAN_HOME` for Lean roles. Copilot needs no
-`ANTHROPIC_`, `AWS_`, `GOOGLE_`, `OPENAI_` or `OLLAMA_` variable, and its shell
+`ANTHROPIC_`, `AWS_`, `GOOGLE_`, `OPENAI_`, `OLLAMA_` or `OPENROUTER_` variable, and its shell
 commands and the build code they start would read them (the network is
 shared), so none passes; `claude` and `opencode` keep them. It then adds:
 
