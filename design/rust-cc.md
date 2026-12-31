@@ -2332,7 +2332,7 @@ soundness is not one):
   item only, an `ensures`-only inherited contract that does not normalise
   (one with a `requires` keeps the delayed bug, so callers never skip a
   precondition); that item's trust is the E1/E1m row's, already listed.
-  **P5** assumes nothing. **E9's per-impl contracts** add nothing beyond
+  **P5** and **P6** assume nothing. **E9's per-impl contracts** add nothing beyond
   the E1m rows: in scope they are proved; under an E1m they are
   `ensures(true)`, and the E1m row lists the seven `deref`/`deref_mut`
   methods, assumed to return without panic and to be ghost-pure (for
@@ -2583,6 +2583,32 @@ identity.
   issue is drafted). P5 also changes evaluated `&str` const items, which
   reach `valtree_to_term` from `constant.rs:191-193`.
   An upstream issue is drafted (`design/rust-cc-spike/upstream/`).
+- **P6, `match` on `char`** (revision 11, the person's decision of
+  2026-12-31; P-numbers name carried patches only, so the `fn`-pointer
+  proposal, an upstream draft, has none; `sdks/creusot/patches/0006-…`, as
+  the spike's `0006-char-switch.patch`, sha256
+  `0a19d1faae0e25ed4a625b7dad97eef87ca473500ca5df5b8f7f84d3ce54ab23`, two
+  hunks). In `make_switch` (`translation/function/terminator.rs:228-273` at
+  `d58c6ef13`), a `char` discriminant goes to `Branches::Uint`, as an
+  unsigned one, instead of "match on char is currently unsupported"
+  (sudo-rs `src/sudoers/char_stream.rs:23`, `CharStream::next_if`); in the
+  `Branches::Uint` lowering (`backend/program.rs:1024-1051`), each branch
+  constant of a `char` switch is `Char.of_int <value>`, the term of a
+  `char` literal expression (`backend/term.rs:561-562`), in place of a
+  typed integer literal. It assumes nothing: the constant is the literal's
+  own term. The `terminator.rs` hunk applies at `master` (`:286`); the
+  `program.rs` hunk does not (`Branches::Uint` moved to `:1171`), so it is
+  rebased for upstream. **Tested** (`cc-char-switch/`, the spike's
+  `checks/s-char*.rs`, `scripts/s-char.sh`): `matches!(c, '\n')` with
+  `ensures(result == (c == '\n'))` proves, as do the three-char or-pattern
+  of `tokens.rs:404` with its disjunction, `match c { 'a' => 1, _ => 0 }`
+  with `ensures(c != 'a' ==> result == 0u8)`, and the `'é' | '😀'`
+  pattern; `next_if`'s `Some('\n') / Some(_) / _` shape translates;
+  `ensures(result)`, `ensures(result == (c == 'x'))` on the `'\n'` match
+  and `ensures(result == 0u8)` on the default fail; the `.coma` holds the
+  same `Char.of_int 10` as `c == '\n'`; a range pattern `'a'..='z'` gives
+  the same result with and without P6. An upstream draft is in
+  `design/rust-cc-spike/upstream/`.
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2703,7 +2729,9 @@ against `resolve.rs:71` (`dyn` is not trivially resolved), `:185-187`,
 and `backend.rs:174-190` (`is_trusted_item`); **P5** against
 `constant.rs:59-65` (the string literal of an expression),
 `backend/term.rs:639` (the error a `None` gives) and `constant.rs:191-193`
-(evaluated `&str` const items, which now translate too).
+(evaluated `&str` const items, which now translate too); **P6** against
+`backend/term.rs:561-562` (the `char` literal's `Char.of_int`) and the
+prelude's `Char` module (`of_int` over the scalar values).
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
@@ -2838,8 +2866,8 @@ No new option. `--prover-set no-alt-ergo` applies to the overlay's
 | `templates/rust/tools/bin/creusot-identity.sh`, `templates/rust/tools/creusot-pins.txt` | Rust | §5.1 |
 | `sdks/creusot/rust-erase/` (`Cargo.toml`, `Cargo.lock`, `src/`, `tests/` with the canaries) | SDK | `awp-rust-erase compare`, `forms` (the latter also prints the patched and pristine heads of §4.3 *The key-to-module mapping*, and, with `--expanded` on the expanded source, per E1m the impls, signatures and callee names its lists are recomputed from, compared with the rustdoc JSON's, §4.3 *A module hatch*; `trusted-set` is withdrawn, §5.1) and `deep-model <type>` (the generated `DeepModel` of §4.3 *A `DeepModel` for fields*): the parser-based gate of §4.3 (syn 2.0.119, proc-macro2 1.0.107), built and installed by the SDK step, shared by the gate and C-V10/C-V11 |
 | `tests/fixtures/cc-rust/` | tests | a toy crate, its outline, a Lean and a Rocq model, an overlay with patches, the canaries of §10.1 |
-| `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0003-dyn-fn-opaque.patch`, `0004-trusted-inherited-contract.patch`, `0005-str-valtree-constant.patch` (revision 11), `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
-| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0005`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/`, `cc-trusted-inherit/` and `cc-str-pattern/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
+| `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0003-dyn-fn-opaque.patch`, `0004-trusted-inherited-contract.patch`, `0005-str-valtree-constant.patch`, `0006-char-switch.patch` (revision 11), `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
+| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0006`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/`, `cc-trusted-inherit/`, `cc-str-pattern/` and `cc-char-switch/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
 | `.github/workflows/tests.yml` job `rust-erase` | CI | `cargo test --locked` in `sdks/creusot/rust-erase/` on the stable `RUST_TOOLCHAIN` the Rust route pins (`tests/rust/provision.sh:25`); the level-1 jobs have no Rust today (`tests.yml:33-50`) |
 
 ### 7.3 Changed

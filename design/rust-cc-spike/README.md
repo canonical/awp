@@ -37,6 +37,7 @@ are in `../rust-cc-spike.md`.
 | `checks/s7-p4-*.rs` | P4's caller-side and `requires`-keeping tests |
 | `checks/s-deref.rs`, `scripts/s-deref.sh` | E9 with the per-impl `deref` contracts |
 | `scripts/run3-e1.txt` | the in-scope keys under E1 `trusted` in S1 run (3) |
-| `scripts/batch9.sh` … `batch18.sh` | the P3 to P5 builds and runs |
+| `patches/0006-char-switch.patch`, `checks/s-char*.rs`, `scripts/s-char.sh` | P6 (§5.5): `match` on `char`, and its tests |
+| `scripts/batch9.sh` … `batch20.sh` | the P3 to P6 builds and runs |
 | `upstream/` | drafted upstream issues (the person files them) |
 | `evidence/` | raw outputs, one file per check and run |

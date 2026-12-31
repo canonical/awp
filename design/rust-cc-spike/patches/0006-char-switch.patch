@@ -1,0 +1,53 @@
+diff --git a/creusot/src/backend/program.rs b/creusot/src/backend/program.rs
+index 9ff88fccb..1d6a86573 100644
+--- a/creusot/src/backend/program.rs
++++ b/creusot/src/backend/program.rs
+@@ -1022,17 +1022,27 @@ impl<'tcx> Branches<'tcx> {
+                 Expr::Defn(Expr::Any.boxed(), false, brs.collect())
+             }
+             Branches::Uint(brs, def) => {
++                // awp carried patch P6: a `char` branch constant is `Char.of_int <value>`, the term
++                // of a `char` literal expression (`backend/term.rs`, `Literal::Char`)
+                 let uty = match discr_ty.kind() {
+-                    TyKind::Uint(uty) => uty,
++                    TyKind::Uint(uty) => Some(uty),
++                    TyKind::Char => None,
+                     _ => panic!("Branches::Uint try to evaluate a type that is not Uint"),
+                 };
+                 // Collect (expr, target) pairs to avoid iterating twice
+                 let branches: Vec<_> = brs
+                     .into_iter()
+                     .map(|(val, tgt)| {
+-                        let why_ty =
+-                            Type::qconstructor(names.in_pre(uty_to_prelude(ctx.tcx, *uty), "t"));
+-                        let e = Exp::Const(Constant::IntDigits10(val.to_string(), Some(why_ty)));
++                        let e = match uty {
++                            Some(uty) => {
++                                let why_ty = Type::qconstructor(
++                                    names.in_pre(uty_to_prelude(ctx.tcx, *uty), "t"),
++                                );
++                                Exp::Const(Constant::IntDigits10(val.to_string(), Some(why_ty)))
++                            }
++                            None => Exp::qvar(names.in_pre(PreMod::Char, "of_int"))
++                                .app([Exp::uint(val).into()]),
++                        };
+                         (e, mk_goto(block_idents, tgt))
+                     })
+                     .collect();
+diff --git a/creusot/src/translation/function/terminator.rs b/creusot/src/translation/function/terminator.rs
+index 22eb0660b..d87912d65 100644
+--- a/creusot/src/translation/function/terminator.rs
++++ b/creusot/src/translation/function/terminator.rs
+@@ -265,7 +265,11 @@ fn make_switch<'tcx>(
+         TyKind::Float(_) => {
+             ctx.crash_and_error(si.span, "Float patterns are currently unsupported")
+         }
+-        TyKind::Uint(_) => Branches::Uint(targets.iter().collect(), targets.otherwise()),
++        // awp carried patch P6 (awp design/rust-cc.md §5.5, the person's decision of 2026-12-31):
++        // a `char` discriminant switches like an unsigned one, on its scalar value
++        TyKind::Uint(_) | TyKind::Char => {
++            Branches::Uint(targets.iter().collect(), targets.otherwise())
++        }
+         TyKind::Int(_) => Branches::Int(targets.iter().collect(), targets.otherwise()),
+         ty => ctx.crash_and_error(si.span, format!("match on {:?} is currently unsupported", ty)),
+     };
