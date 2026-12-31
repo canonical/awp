@@ -35,6 +35,8 @@ are in `../rust-cc-spike.md`.
 | `patches/0005-str-valtree-constant.patch` | P5 (§5.5): a `&str` constant as a valtree (decision of 2026-12-31) |
 | `checks/s-str.rs`, `checks/s-str-bytes.rs`, `checks/s-sudostring.rs`, `scripts/s-str.sh` | P5's tests, and `SudoString`'s model (b) |
 | `checks/s7-p4-*.rs` | P4's caller-side and `requires`-keeping tests |
-| `scripts/batch9.sh` … `batch17.sh` | the P3 to P5 builds and runs |
+| `checks/s-deref.rs`, `scripts/s-deref.sh` | E9 with the per-impl `deref` contracts |
+| `scripts/run3-e1.txt` | the in-scope keys under E1 `trusted` in S1 run (3) |
+| `scripts/batch9.sh` … `batch18.sh` | the P3 to P5 builds and runs |
 | `upstream/` | drafted upstream issues (the person files them) |
 | `evidence/` | raw outputs, one file per check and run |

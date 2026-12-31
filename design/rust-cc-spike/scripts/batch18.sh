@@ -6,7 +6,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HOME/.cargo/env"
 mkdir -p "$OUT"; : > "$OUT/batch18.txt"
 rc=0
-echo "setup.sh rc=$rc $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$OUT/batch18.txt"
+echo "setup.sh skipped (build of batch17) $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$OUT/batch18.txt"
 [ "$rc" = 0 ] || exit "$rc"
 rm -rf "$WORK/rust-erase" && cp -R "$HERE/../rust-erase" "$WORK/rust-erase" && chmod -R u+w "$WORK/rust-erase"
 (cd "$WORK/rust-erase" && cargo build --release --locked) > "$OUT/batch18.build-rust-erase.log" 2>&1

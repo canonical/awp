@@ -577,7 +577,7 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 
 | Criterion | Verdict | Why |
 |---|---|---|
-| X1a | **open** | at least four in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; four in-scope keys need an E1 `trusted` now, the fourth `<defaults::SettingsModifier as Parse>::parse` (decision 8); translation then stops at a `ReifyFnPointer` cast in `<T as Token>`'s `parse` (`basic_parser.rs:252`). A lower bound: translation aborts at its first error |
+| X1a | **open** | at least four in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse`, `<MetaOrTag as Parse>::parse` and `<defaults::SettingsModifier as Parse>::parse` (calls through `fn` pointers, decision 8); translation then stops at a `ReifyFnPointer` cast in `<T as Token>`'s `parse` (`basic_parser.rs:252`). A lower bound: translation aborts at its first error |
 | X1b | **open** | E9 removes the eight purity errors, P3 the two `dyn` types, P4 the 46 E1m inherited-contract crashes; not judged until run (3) translates |
 | X2 | not judged | needs run (3) to translate |
 | X3 | not judged | S2, S4 hold, S3 partial; S5 and the canaries not run |

@@ -30,11 +30,19 @@ calls.
   for it (their `_ => None` arms, `backend/module_context/elaborator.rs:1158`, `:1063`). So its
   `precondition` and `postcondition` are opaque, and the call proves only under a contract that
   states them.
-- **The proposal:** synthesise, for a direct call through a `fn` pointer, the same call that
-  the generic path makes: the arguments packed into a tuple, and a call to
-  `FnOnce::call_once` (or `Fn::call`, since a `fn` pointer is `Fn`) on the pointer. This is
-  the argument we used for `dyn Fn` (awp's P3): an opaque callee whose specification keeps
-  its bodiless predicates, so nothing is assumed and no goal is dropped.
+- **A second refusal, the cast:** building a pointer from a known function
+  (`T::accept_1st as fn(char) -> bool`, a `PointerCoercion(ReifyFnPointer)`) is refused too:
+  "Unsupported pointer cast" (sudo-rs `src/sudoers/basic_parser.rs:252`).
+- **The proposal, in three parts:**
+  1. **direct calls through a pointer:** synthesise the same call the generic path makes: the
+     arguments packed into a tuple, and `Fn::call`/`FnOnce::call_once` on the pointer. This is
+     the argument used for `dyn Fn` (awp's P3): an opaque callee whose specification keeps its
+     bodiless predicates, so nothing is assumed and no goal is dropped;
+  2. **the `ReifyFnPointer` cast:** translate it as an uninterpreted function from the function
+     item to a value of the pointer type;
+  3. **a linking axiom** for a pointer built from a known function: its `precondition` and
+     `postcondition` equal that function's, so a call through it proves under the function's
+     own contract.
 
 ## Tests it would need
 
@@ -43,8 +51,9 @@ calls.
 - with `&mut`: a contract quantified over the reborrow,
   `requires(forall<b: &mut u32> *b == *x ==> f.precondition((b,)))`, proves, and its
   `ensures(false)` twin fails;
-- build-then-call: `let f: fn(u32) -> u32 = g; f(1)` fails without a contract (the
-  pointer's predicates stay opaque even when built from a known `fn`);
+- build-then-call (parts 2 and 3): `let f: fn(u32) -> u32 = g; f(1)` proves under `g`'s own
+  contract, and a false claim about the result fails;
 - `unsafe fn` and `extern "C" fn` pointers are refused with a clean error;
 - the shape of sudo-rs's `SettingKind`: an `enum` whose variants hold `fn` pointers, matched
-  and called.
+  and called; and of its `Token` parser, `T::accept` passed as a `fn` pointer to a nested
+  helper.
