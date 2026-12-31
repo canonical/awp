@@ -2722,19 +2722,106 @@ class TestFoundIssuesLint(DepthBase):
     def test_legacy_warns_and_a_new_campaign_fails(self):
         """The run-5 file (free-form per-cycle sections, over 1 KB, no FI, no
         Index) and a follow-up heading: WARN under a pin without the format
-        file, or in another driver; FAIL in a cc campaign whose pin holds it."""
-        run5 = self.LEGEND + "".join(f"## Enforcement cycle {n} (stage 1)\n\n" + "No defect found here. " * 8 + "\n\n"
-                                     for n in range(1, 12))
+        file, or in a driver that has no found-issues lint rule; FAIL in a cc
+        campaign whose pin holds it."""
+        run5 = self.run5()
         follow = self.good() + "\n## FI-1 addendum (cycle 4) \u2014 more\n\nIt hangs.\n"
         for name, text, want in (("run5", run5, ["no ## FI- heading, and 11 sections that are no finding"]),
                                  ("follow-up", follow, ["line 29: follow-up section of FI-1; fold into History"])):
-            for proj, word in (("old", "WARN"), ("fips", "WARN"), ("new", "FAIL")):
+            for proj, word in (("old", "WARN"), ("other", "WARN"), ("new", "FAIL")):
                 with self.subTest(name, proj=proj):
-                    root = self.project(f"{name}-{proj}", proj != "old", driver="fips" if proj == "fips" else "cc")
+                    root = self.project(f"{name}-{proj}", proj != "old", driver="other" if proj == "other" else "cc")
                     r, lines = self.run_lint(text, root=root)
                     self.assertEqual(r.returncode, 1 if word == "FAIL" else 0, r.stdout)
                     for w in want:
                         self.assertTrue([l for l in lines if l.startswith(f"{word} {w}")], (w, lines))
+
+    def run5(self):
+        return self.LEGEND + "".join(f"## Enforcement cycle {n} (stage 1)\n\n" + "No defect found here. " * 8 + "\n\n"
+                                     for n in range(1, 12))
+
+    RUN5_MSG = "no ## FI- heading, and 11 sections that are no finding"
+
+    def test_fips_rmf_new_ledger_fails(self):
+        """The openssl-fips4-2 case: a fips (or rmf, or Rust rmf by default)
+        ledger born under the format, as per-cycle sections with no FI-<n>:
+        FAIL, whether no commit holds it yet or its first commit holds the
+        format file; a follow-up heading too."""
+        follow = self.good() + "\n## FI-1 addendum (cycle 4) \u2014 more\n\nIt hangs.\n"
+        for driver in ("fips", "rmf", None):
+            for committed in (False, True):
+                with self.subTest(driver=driver, committed=committed):
+                    root = self.project(f"new-{driver}-{committed}", True, driver=driver or "rmf")
+                    if driver is None:
+                        (root / "config/auto-wp.json").write_text('{"language": "rust"}\n')
+                        self.commit_all(root, "no driver key")
+                    if committed:
+                        (root / "p-found-issues.md").write_text(self.run5())
+                        self.commit_all(root, "cycle 1")
+                    r, lines = self.run_lint(self.run5(), root=root)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertTrue([l for l in lines if l.startswith(f"FAIL {self.RUN5_MSG}")], lines)
+                    r, lines = self.run_lint(follow, root=root)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertTrue([l for l in lines if l.startswith("FAIL line 29: follow-up")], lines)
+                    r, lines = self.run_lint(self.good(), root=root)
+                    self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+
+    def test_fips_rmf_ledger_predating_the_format_warns(self):
+        """A resumed fips or rmf campaign whose ledger was first committed
+        before the format file was installed keeps the warnings (exit 0),
+        after the format is installed and after a rename of the ledger."""
+        for driver in ("fips", "rmf"):
+            with self.subTest(driver=driver):
+                root = self.project(f"old-{driver}", False, driver=driver)
+                (root / "old-found-issues.md").write_text(self.run5())
+                self.commit_all(root, "cycle 1")
+                ref = root / "config/skills/sl-monitoring-sl/references"
+                ref.mkdir(parents=True)
+                shutil.copy2(TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md", ref)
+                self.commit_all(root, "upgrade: the format")
+                for name in ("old-found-issues.md", "p-found-issues.md"):
+                    if name == "p-found-issues.md":
+                        self.git(root, "mv", "old-found-issues.md", name)
+                        self.commit_all(root, "rename")
+                    r, lines = self.run_lint(self.run5(), root=root, name=name)
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                    self.assertTrue([l for l in lines if l.startswith(f"WARN {self.RUN5_MSG}")], lines)
+                    self.assertFalse([l for l in lines if l.startswith("FAIL ")], lines)
+
+    def test_fips_birth_unknown_warns(self):
+        """fips outside a repository, or a ledger whose first visible commit is
+        the boundary of a shallow clone: the birth is not known, WARN. A
+        shallow clone deep enough to see the birth under the format: FAIL."""
+        root = self.tmp / "fips-norepo"
+        (root / "config/skills/sl-monitoring-sl/references").mkdir(parents=True)
+        shutil.copy2(TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md",
+                     root / "config/skills/sl-monitoring-sl/references")
+        (root / "config/auto-wp.json").write_text('{"driver": "fips"}\n')
+        r, lines = self.run_lint(self.run5(), root=root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue([l for l in lines if l.startswith(f"WARN {self.RUN5_MSG}")], lines)
+        src = self.project("fips-src", True, driver="fips")
+        (src / "p-found-issues.md").write_text(self.run5())
+        self.commit_all(src, "cycle 1")
+        self.commit_all(src, "cycle 2")
+        for depth, word in (("1", "WARN"), ("2", "WARN"), ("3", "FAIL")):
+            with self.subTest(depth=depth):
+                dst = self.tmp / f"fips-shallow-{depth}"
+                self.git(self.tmp, "clone", "-q", "--depth", depth, f"file://{src}", str(dst))
+                self.assertEqual(self.git(dst, "rev-parse", "--is-shallow-repository").stdout.strip(), "true")
+                r = self.run_script(self.LINT, "p-found-issues.md", cwd=dst)
+                lines = [l for l in r.stdout.splitlines() if l.startswith(("FAIL ", "WARN "))]
+                self.assertTrue([l for l in lines if l.startswith(f"{word} {self.RUN5_MSG}")], lines)
+
+    def test_fips_rmf_positive_results_only(self):
+        """A new fips or rmf ledger of positive results only passes."""
+        text = self.LEGEND + "## WITNESSED \u2014 a.c\n\nProven safe.\n\n## REVIEWED-CAREFUL \u2014 b.c\n\nSafe.\n"
+        for driver in ("fips", "rmf"):
+            with self.subTest(driver=driver):
+                root = self.project(f"pos-{driver}", True, driver=driver)
+                r, lines = self.run_lint(text, root=root)
+                self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
 
     def test_positive_results_only(self):
         """A ledger of positive results only (before the first finding, or a

@@ -71,6 +71,16 @@ under that version.
 
 ### Fixed
 
+- `bin/found-issues-lint.sh` is strict under `fips` and `rmf` (C, and the
+  Rust time-loop) too, not only `cc`: a ledger born under
+  `found-issues-format.md` (the oldest commit that added the file holds the
+  format file, or no commit holds the file yet and the format file is
+  installed) fails, and blocks the push, on per-cycle sections with no
+  `FI-<n>` heading, on an FI with no Index and on a follow-up heading. A run
+  of `openssl-fips4-2` wrote such a ledger and the checkpoint gate only
+  warned. A ledger older than the format, or whose birth is not known
+  (outside a repository, at the boundary of a shallow clone), keeps the
+  warnings. `fips.md`, `rmf.md` and the Rust time-loop say so.
 - The time-loop skills with no remote: an `rmf` or `fips` campaign whose
   repository has no `origin` commits every cycle and skips the push, recorded
   once as `push=none (no remote)` in `time-loop.state`, instead of failing the

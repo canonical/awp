@@ -29,7 +29,12 @@
 # config/skills/cleanroom-sl/SKILL.md, the pin of bin/cc-lint.sh --state)
 # holds the format file; in a shallow clone or outside a repository,
 # PREFIX-cc7/toe.json with an integer depth_format and the format file
-# installed. The other drivers and the Rust time-loop keep the warnings.
+# installed. It is also a fips or rmf campaign (C or Rust time-loop) whose
+# ledger was born under the format: the oldest commit that added FILE holds
+# the format file, or no commit holds FILE yet and the format file is
+# installed. A ledger older than the format keeps the warnings, and so does
+# one whose birth is not known (outside a repository, or at the boundary of
+# a shallow clone).
 # A missing FILE passes (no finding yet), unless --since holds it. A --since
 # rev that does not resolve while HEAD does (no @{upstream}: a first push, or
 # a push without -u) compares with the file's whole history: every number any
@@ -122,24 +127,35 @@ def parse(text):
     return {"defs": defs, "follows": follows, "status": status, "index": index, "foreign": foreign}
 
 def strict(path):
-    """(True, why) in a new campaign, else (False, why): a cc campaign whose
+    """(True, why) in a new campaign, else (False, why). cc: a campaign whose
     skill pin (the oldest commit that holds the cleanroom-sl skill, as
-    depth_format of bin/cc-lint.sh reads it) holds the format file. In a
+    depth_format of bin/cc-lint.sh reads it) holds the format file; in a
     shallow clone or outside a repository, as depth_format does, the
     profile: PREFIX-cc7/toe.json with an integer depth_format, and the format
-    file installed."""
+    file installed. fips and rmf (C or Rust; a Rust project without the
+    driver key is rmf): a ledger born under the format, i.e. the oldest
+    commit that added the file holds the format file; a file no commit holds
+    yet, with the format file installed. Not new where the birth is not
+    known: outside a repository, or a birth at the boundary of a shallow
+    clone (the commit that seems to add it may only be the first one
+    fetched)."""
     try:
-        driver = json.load(open("config/auto-wp.json", encoding="utf-8")).get("driver")
+        conf = json.load(open("config/auto-wp.json", encoding="utf-8"))
+        driver = conf.get("driver")
+        if driver is None and conf.get("language") == "rust":
+            driver = "rmf"
     except (OSError, ValueError, AttributeError):
         driver = None
-    if driver != "cc":
-        return False, "not a cc campaign"
+    if driver not in ("cc", "fips", "rmf"):
+        return False, "not a cc, fips or rmf campaign"
     top = git("rev-parse", "--show-toplevel")
     where = None
     if top is None or os.path.realpath(top.strip()) != os.path.realpath("."):
         where = "no repository"
     elif (git("rev-parse", "--is-shallow-repository") or "").strip() != "false":
         where = "shallow repository"
+    if driver != "cc":
+        return ledger_born_under_format(path, where)
     if where is None:
         pins = [x for x in (git("log", "--diff-filter=A", "--format=%H", "--", PIN_SKILL) or "").split("\n")
                 if x.strip()]
@@ -156,6 +172,32 @@ def strict(path):
     if isinstance(v, int) and not isinstance(v, bool) and v >= 1 and os.path.isfile(FORMAT):
         return True, f"toe.json; {where}"
     return False, where
+
+def ledger_born_under_format(path, where):
+    """strict() of fips and rmf: the birth of the ledger, the oldest commit
+    that added the file (through renames), holds the format file. A file no
+    commit holds yet is born now: new when the format file is installed."""
+    if where == "no repository":
+        return False, where
+    rel = os.path.relpath(os.path.abspath(path), os.getcwd())
+    births = [x for x in (git("log", "--follow", "--diff-filter=A", "--format=%H", "HEAD", "--", f"./{rel}")
+                          or "").split("\n") if x.strip()]
+    if not births:
+        if os.path.isfile(FORMAT):
+            return True, "a ledger no commit holds yet, format installed"
+        return False, "a ledger no commit holds yet, no format installed"
+    birth = births[-1]
+    if where == "shallow repository":
+        sh = git("rev-parse", "--git-path", "shallow")
+        try:
+            bound = set(open(sh.strip(), encoding="utf-8").read().split()) if sh else set()
+        except OSError:
+            bound = None
+        if bound is None or birth in bound:
+            return False, f"shallow repository: birth {birth[:12]} unknown"
+    if git("cat-file", "-e", f"{birth}:{FORMAT}") is None:
+        return False, f"ledger born at {birth[:12]}, before the found-issues format"
+    return True, f"ledger born at {birth[:12]} under the found-issues format"
 
 HISTORY_CAP = 500
 
