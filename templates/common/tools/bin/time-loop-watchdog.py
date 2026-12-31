@@ -44,6 +44,59 @@ CYCLE = re.compile(rb"(?<![0-9A-Za-z_])(?:cycle|wake)(?![0-9A-Za-z_])", re.IGNOR
 # wake inherits PYTHONDONTWRITEBYTECODE=1, so nothing this watchdog starts writes any.
 NO_BYTECODE = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
 
+# The model the banner must name when neither --expect-model nor a config names
+# one: the local-inference default. 2026-12-30: a cloud campaign that did not pass
+# --expect-model got a false alert from this default, so its agent pinned the
+# model it saw in a banner (a free fallback) instead of the one it was given.
+DEFAULT_LOCAL_MODEL = "qwen3.8:27b-mlx"
+
+
+def configured_model(cwd="."):
+    """-> (model, source) of the model OpenCode's `build` agent runs with, or
+    (None, None). It is `agents.build.model` (or `agent.build.model`) when a
+    config sets it, else the top-level `model`. The files are read in
+    OpenCode's order, the later winning: the global `$XDG_CONFIG_HOME/opencode/opencode.json` (default
+    `~/.config`), then `$OPENCODE_CONFIG`, then the project's `opencode.json`
+    and `.opencode/opencode.json`. A file that is missing, unreadable, not
+    plain JSON, or that names no model, is skipped. Not read: `opencode.jsonc`
+    files, JSONC comments, `$OPENCODE_CONFIG_CONTENT`, a config above the
+    project directory, and remote or managed configs."""
+    model = build = (None, None)
+    xdg = os.environ.get("XDG_CONFIG_HOME") or (
+        str(Path(os.environ["HOME"]) / ".config") if os.environ.get("HOME") else "")
+    files = [Path(xdg) / "opencode/opencode.json"] if xdg else []
+    if os.environ.get("OPENCODE_CONFIG"):
+        files.append(Path(os.environ["OPENCODE_CONFIG"]))
+    files += [Path(cwd) / "opencode.json", Path(cwd) / ".opencode/opencode.json"]
+    for f in files:
+        try:
+            cfg = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        m = cfg.get("model")
+        if isinstance(m, str) and m.strip():
+            model = (m.strip(), str(f))
+        b = None
+        for key in ("agents", "agent"):
+            a = cfg.get(key)
+            a = a.get("build") if isinstance(a, dict) else None
+            a = a.get("model") if isinstance(a, dict) else None
+            if isinstance(a, str) and a.strip():
+                b = (a.strip(), f"{f} ({key}.build.model)")
+                break
+        if b:
+            build = b
+    return build if build[0] else model
+
+
+def model_matches(expected, seen):
+    """The banner is the configured id without its provider segment:
+    `openrouter/deepseek/deepseek-v4.1-flash` is shown as
+    `deepseek/deepseek-v4.1-flash`, `ollama/<m>` as `<m>`."""
+    return seen == expected or seen == expected.partition("/")[2]
+
 
 def identity(pid):
     try:
@@ -325,7 +378,7 @@ class RunMonitor:
                            f"line — it is not doing any work")
         for text in self.fatal_errors:
             reasons.append(f"session error in run output: {text}")
-        wrong = [m for m in self.models if m != self.expect_model]
+        wrong = [m for m in self.models if not model_matches(self.expect_model, m)]
         if wrong:
             reasons.append(f"banner model is {', '.join(wrong)}, expected "
                            f"{self.expect_model} — `opencode run` picked the wrong model")
@@ -471,8 +524,9 @@ def main():
                         help="the idle window for the next ping after a short session (seconds)")
     parser.add_argument("--min-runtime", type=float, default=60,
                         help="a run that exits sooner than this is a failure (seconds)")
-    parser.add_argument("--expect-model", default="qwen3.8:27b-mlx",
-                        help="model the `build · <model>` banner must name")
+    parser.add_argument("--expect-model",
+                        help="model the `build · <model>` banner must name (default: the `model` "
+                             "of OpenCode's config, else " + DEFAULT_LOCAL_MODEL + ")")
     parser.add_argument("--no-fail-fast", dest="fail_fast", action="store_false",
                         help="warn instead of stopping when a run looks broken")
     parser.add_argument("--lock-fd", type=int)
@@ -511,6 +565,11 @@ def main():
         parser.error("short-idle must be nonnegative")
     if args.min_runtime < 0:
         parser.error("min-runtime must be nonnegative")
+    source = "--expect-model"
+    if not args.expect_model:
+        args.expect_model, source = configured_model()
+        if not args.expect_model:
+            args.expect_model, source = DEFAULT_LOCAL_MODEL, "the local-inference default"
     if args.action == "run":
         work(args)
         return 0
@@ -543,6 +602,7 @@ def main():
                 start_new_session=True, pass_fds=(lock.fileno(),), env=NO_BYTECODE)
         for _ in range(50):
             if running() == child.pid:
+                print(f"expect-model: {args.expect_model} (from {source})")
                 return 0
             if child.poll() is not None:
                 break

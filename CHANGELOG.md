@@ -24,6 +24,15 @@ under that version.
   shells (`templates/common/harness/no-bytecode.sh`). A
   `bin/__pycache__/time-loop-watchdog.cpython-314.pyc` had failed a gate that
   hashes `bin/` as tampered.
+- The OpenCode watchdog's expected model: with no `--expect-model` it is the
+  model OpenCode's config gives the `build` agent (`agents.build.model` (or
+  `agent.build.model`), else `model`; global, `$OPENCODE_CONFIG`, then the
+  project's `opencode.json` and `.opencode/opencode.json`), no longer always
+  the local `qwen3.8:27b-mlx`. A banner that drops the `provider/` segment
+  (`deepseek/deepseek-v4.1-flash` for `openrouter/deepseek/deepseek-v4.1-flash`)
+  matches, and `start` prints the model and its source. The skills say never
+  to pass a model read in a banner: a cloud campaign had pinned the check to
+  the free fallback it saw.
 
 ## [0.12.0] - 2026-12-30
 

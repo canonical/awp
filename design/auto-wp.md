@@ -1905,8 +1905,9 @@ These are the only content changes in the C layer (§4.4).
    The same block is in `templates/rust/skills/time-loop/SKILL.md`, with
    `XXX-creusot/verdicts.tsv` for the ledger and the Rust unit layout; both
    layers' watchdog paragraph also documents the fail-loud flags of
-   `bin/time-loop-watchdog.py` (§4.1), because a campaign that does not run
-   the default local model must pass `--expect-model`. `time-loop` is a
+   `bin/time-loop-watchdog.py` (§4.1). The watchdog expects the model of
+   OpenCode's config, so a campaign passes `--expect-model` only for a model
+   the config does not name, and never one read in a banner. `time-loop` is a
    language-layer skill in both layers and is not in `templates/common/`, so
    there is no third copy to keep in step; a test asserts that.
 
