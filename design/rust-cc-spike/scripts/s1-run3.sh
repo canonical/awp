@@ -50,7 +50,8 @@ spec src/sudoers/basic_parser.rs Span
 spec src/sudoers/ast.rs Authenticate EnvironmentControl ExecControl Tag Qualified
 spec src/sudoers/tokens.rs ChDir Args
 spec src/common/path.rs SudoPath
-# SudoString's written model, option (b) of 2026-12-31: `inner` without its trailing NUL
+# SudoString's written model, option (b) of 2026-12-31: `inner` without its trailing NUL, open as far
+# as `inner` is visible (`open(super)`, the module `common::string`)
 # (`src/common/string.rs:21-27`, `:90-96`); the E1m row of its two written comparisons
 # (`:112-124`) is the person's (rust-cc.md, A6)
 mkdir -p "$D/src/common/string"
@@ -63,7 +64,7 @@ use ::creusot_std::macros::pearlite;
 impl ::creusot_std::model::DeepModel for SudoString {
     type DeepModelTy = ::creusot_std::logic::Seq<char>;
 
-    #[::creusot_std::macros::logic(open)]
+    #[::creusot_std::macros::logic(open(super))]
     fn deep_model(self) -> Self::DeepModelTy {
         pearlite! { self.inner@.subsequence(0, self.inner@.len() - 1) }
     }

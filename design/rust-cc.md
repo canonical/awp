@@ -2330,7 +2330,8 @@ soundness is not one):
   **P5** assumes nothing. **`SudoString`'s E1m row** (the person's
   approval of 2026-12-31): its written model is `inner`'s model without the
   last character (`self.inner@.subsequence(0, self.inner@.len() - 1)`,
-  `#[logic(open)]`), and under the E1m on `common` the contracts its
+  `#[logic(open(super))]`: open only in `common::string`, since it names the
+  private `inner`), and under the E1m on `common` the contracts its
   comparisons inherit are assumed: for `PartialEq<str>` and
   `PartialEq<&str>` (`src/common/string.rs:112-124`), `result ==
   (self.deep_model() == rhs.deep_model())`; and for the derived

@@ -11,7 +11,7 @@ not met as measured before E9 (re-run below), five not judged.** The
 round-1 review is `design/rust-cc-spike-review.md` (VERDICT: FIX); this
 revision answers its findings 1 to 23.
 The spike runs on `win` in a sl-awp-test Q63 spike slot. The person
-decided five points on 2026-12-31 (*The person's decisions*): the pin
+decided seven points on 2026-12-31 (*The person's decisions*): the pin
 moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
 `as_os_str`, `#[check(ghost)]` is admitted on `deref`/`deref_mut`
 (E9), P3 makes `dyn Fn` and `dyn FnOnce` opaque, and P4 removes the E1m crash. PR 2 does not start.
@@ -63,6 +63,28 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    models for out-of-scope derived types (option (a)) stay a fallback;
    `awp-rust-erase deep-model-derived` is kept for it, unused. The upstream
    issue is drafted in `upstream/creusot-trusted-inherited-contract-ice.md`.
+6. **`SudoString`: option (b).** Its model is `inner`'s without the last
+   character (`self.inner@.subsequence(0, self.inner@.len() - 1)`, the
+   `str` that `Deref` gives, `src/common/string.rs:90-96`), written in
+   `common/string/__awp_spec.rs`, `#[logic(open(super))]`: its body names
+   the private `inner`, so it is open only in `common::string`. The person
+   approves the E1m row for its comparisons: the inherited contracts of
+   `PartialEq<str>`, `PartialEq<&str>` (`:112-124`, true under the model by
+   their bodies) and the derived `PartialEq` (`:15`, true under the
+   invariant "every `inner` ends with exactly one NUL", which `new`,
+   `:21-28`, and `default`, `:45-50`, keep). Tests (`checks/s-sudostring.rs`):
+   `include_ok` proves with the model, `include_wrong` fails, and with a
+   model that keeps the NUL `include_ok` fails too.
+7. **`"ALL"`: option (a), P5** (`patches/0005-str-valtree-constant.patch`,
+   sha256 `e70ec87b06024532b0ecaf1a14afe7290a942a4fc184dd106d0fc8070be7542a`):
+   one arm in `valtree_to_term` builds the `Literal::String` of a `&str`
+   valtree. Tests (`checks/s-str.rs`): `matches!(s, "ALL")` and a
+   multi-arm `match` with an or-pattern (`ast.rs:703-706`'s shape)
+   translate, each `.coma` holds the one string constant as `s == "ALL"`
+   does, and false claims on them fail; a byte-string pattern is still
+   refused (now as an ICE in `backend/projections.rs:249`, "Unsupported
+   projection ConstantIndex", a slice pattern P5 does not touch). The
+   upstream draft is `upstream/creusot-str-pattern-constant.md`.
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 
@@ -526,7 +548,7 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 
 | Criterion | Verdict | Why |
 |---|---|---|
-| X1a | **open** | at least three in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; with P3 and P4, translation now stops at `Unsupported constant expression: "ALL"` (`ast.rs:649`). A lower bound: translation aborts at its first error |
+| X1a | **open** | at least three in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; with P1–P5 and `SudoString`'s model, translation stops at a call through a function pointer in `<defaults::SettingsModifier as Parse>::parse` (`ast.rs:842`). A lower bound: translation aborts at its first error |
 | X1b | **open** | E9 removes the eight purity errors, P3 the two `dyn` types, P4 the 46 E1m inherited-contract crashes; not judged until run (3) translates |
 | X2 | not judged | needs run (3) to translate |
 | X3 | not judged | S2, S4 hold, S3 partial; S5 and the canaries not run |
@@ -538,10 +560,36 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 
 PR 2 does not start until every criterion is judged as §11.1 says.
 
+## The cost of E9 (review of `design/creusot-enhancement.md`, for the person)
+
+A `deref`/`deref_mut` with E9 and no contract inherits upstream's
+`#[requires(false)]` (`inherited_extern_spec`,
+`translation/specification.rs:~395-407`, `:486-494`), so every in-scope
+call through it is the goal `false`: nothing is assumed, but reach is
+lost.
+- **The eight `Deref`/`DerefMut` impls:** 1 in scope
+  (`<Hostname as Deref>::deref`, `src/sudoers/tokens.rs:79`), 7 under an
+  E1m (`SudoPath`, two in `common/resolve.rs`, `SudoString`, two in
+  `pam/securemem.rs`, `system/mod.rs:200`). **The in-scope call sites are
+  not counted yet:** an auto-deref is visible only in MIR, and run (3)
+  stops before it writes the modules that would show them. Known by
+  reading: `ast.rs:664` (`&name` through `SudoString::deref`, the caller
+  of `is_reserved_alias`).
+- **The option:** an E1 `ensures` on those methods (`rust-cc.md`'s E1
+  allows `ensures` on an `ImplItem::Fn`), e.g. `ensures(result.deep_model()
+  == self.deep_model())`, gives each its own contract, so it no longer
+  inherits `requires(false)`. Its refinement against the trait (`requires
+  false`) holds trivially. In scope it is proved as ghost code (E9); for
+  `Hostname`, a field projection, it should prove. Out of scope, under the
+  E1m, it is an assumed contract, listed like the comparison rows. Not
+  added: the person decides.
+
 ## Next
 
-1. **`Unsupported constant expression: "ALL"`** (`src/sudoers/ast.rs:649`,
-   in scope): find its key; an E1 `trusted` is the design's remedy for an
-   in-scope `cannot-translate`, at a cost to X1a. Then iterate run (3).
-2. **Steps 4 and 5 of the review** wait for the coordinator: the
-   `#[logic(open)]` and agreement-twin runs, and S5, S12, S13.
+1. **`unsupported function call type`** at `src/sudoers/ast.rs:842`
+   (pristine), a call through the function pointer `checker` in
+   `<defaults::SettingsModifier as Parse>::parse` (`:751`), in scope: the
+   next blocker of run (3) with P1–P5 (`run10-p5-sudostring/s1-run3/`). An
+   E1 `trusted` on that key is the design's remedy, at a cost to X1a.
+2. **E9's cost** above, for the person.
+3. **Steps 4 and 5 of the review** wait for the coordinator.
