@@ -11242,6 +11242,7 @@ sleep 300
         self.assertEqual(seen["env"].get("OPENROUTER_API_KEY"), "sk-or-test")
         self.assertIn("\ncredential: env-key home-file\n", rec)
         self.assertNotIn("sk-or-test", rec + said)
+        self.assertNotIn(b"sk-or-test", everything(proj))
 
     def test_T22_harness_without_fresh_context(self):
         self.commit()
@@ -11264,7 +11265,7 @@ sleep 300
                         "GH_TOKEN": "gh-host", "GITHUB_TOKEN": "gh-host", "GITHUB_COPILOT_API_TOKEN": "gh-host",
                         "CC_REVIEW_MODEL": "claude-x", "CC_OPENCODE_MODEL": "prov/model-x",
                         "ANTHROPIC_API_KEY": "k", "AWS_SECRET_ACCESS_KEY": "k", "GOOGLE_API_KEY": "k",
-                        "OPENAI_API_KEY": "k", "OLLAMA_HOST": "k"}
+                        "OPENAI_API_KEY": "k", "OLLAMA_HOST": "k", "OPENROUTER_API_KEY": "k"}
 
     # The lean-lsp tools of a Lean model role (confined-lean-mcp.jsonl).
     COPILOT_LEAN_LSP = [f"lean-lsp-lean_{t}" for t in (
@@ -11336,7 +11337,7 @@ sleep 300
                 self.assertEqual({k for k in e if k.startswith(("COPILOT_", "GH_", "GITHUB_"))}, self.COPILOT_ENV)
                 # Nor the keys of another harness's providers.
                 self.assertEqual([k for k in e if k.startswith(("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_",
-                                                                  "OLLAMA_"))], [])
+                                                                  "OLLAMA_", "OPENROUTER_"))], [])
                 self.assertEqual(e["COPILOT_GITHUB_TOKEN"], self.COPILOT_TOKEN)
                 self.assertEqual(e["COPILOT_HOME"], f"{self.home}/.copilot")
                 self.assertEqual((e["COPILOT_AUTO_UPDATE"], e["COPILOT_DISABLE_LOGIN_SHELL_ENV"],

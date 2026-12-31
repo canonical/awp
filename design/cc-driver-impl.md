@@ -2281,8 +2281,8 @@ the project root and exits 2 on a usage error.
    `PREFIX-cc7/repro/transcripts/<actor>.jsonl`. Environment, built from
    nothing (`env -i`): `HOME`, `PATH`, `LANG`, `USER`,
    `TMPDIR="$STAGE/.tmp"`, and the provider variables the script header
-   lists (names that start with `ANTHROPIC_`, `AWS_`, `GOOGLE_`, `OPENAI_`
-   or `OLLAMA_`); no variable of the coordinator's session passes. The
+   lists (names that start with `ANTHROPIC_`, `AWS_`, `GOOGLE_`, `OPENAI_`,
+   `OLLAMA_` or `OPENROUTER_`); no variable of the coordinator's session passes. The
    command follows the `harness` key of `config/auto-wp.json`:
 
    | Harness | Roles | Command |
