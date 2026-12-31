@@ -2916,6 +2916,70 @@ class TestFoundIssuesLint(DepthBase):
         self.commit_all(root, "upgrade with the ledger")
         self.assert_run5(root, "FAIL")
 
+    def test_a_manifest_that_ships_the_format_is_strict(self):
+        """auto_wp_version 0.12 or later: strict whatever the history says,
+        also once config/ is committed after the ledger (the untracked-format
+        case of review 2), outside a repository and in a shallow clone. An
+        older version, or none, keeps the birth rule."""
+        for v, word in (("0.12.0", "FAIL"), ("0.13.1", "FAIL"), ("1.0", "FAIL"), ("0.11.0", "WARN"),
+                        ("x", "WARN"), (None, "WARN")):
+            with self.subTest(v=v):
+                root = self.project(f"ver-{v}", False, driver="fips")
+                (root / "config/auto-wp.json").write_text(json.dumps(
+                    {"driver": "fips", **({"auto_wp_version": v} if v else {})}) + "\n")
+                self.git(root, "rm", "-q", "-r", "--cached", "config")
+                self.git(root, "commit", "-q", "-m", "config untracked")
+                self.install_format(root)
+                (root / "p-found-issues.md").write_text(self.run5())
+                self.git(root, "add", "p-found-issues.md")
+                self.git(root, "commit", "-q", "-m", "cycle 1")
+                self.assert_run5(root, "FAIL")
+                self.commit_all(root, "config/ tracked")
+                self.assertEqual(self.git(root, "status", "--porcelain").stdout, "")
+                self.assert_run5(root, word)
+        root = self.tmp / "ver-norepo"
+        (root / "config").mkdir(parents=True)
+        (root / "config/auto-wp.json").write_text('{"driver": "rmf", "auto_wp_version": "0.12.0"}\n')
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.assert_run5(root, "FAIL")
+
+    def test_more_retroactive_cases(self):
+        """Under an older manifest, the three other cases the header names
+        fail like a new ledger: an old ledger committed before a format file
+        installed and never committed; one deleted and restored in a later
+        commit; one renamed and rewritten in one commit."""
+        root = self.project("m", False, driver="fips")
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.commit_all(root, "cycle 1")
+        self.install_format(root)
+        self.assert_run5(root, "FAIL")
+        root = self.old_project("restore")
+        self.git(root, "rm", "-q", "old-found-issues.md")
+        self.commit_all(root, "a clobber")
+        self.git(root, "checkout", "-q", "HEAD~2", "--", "old-found-issues.md")
+        self.commit_all(root, "restored")
+        self.assert_run5(root, "FAIL", name="old-found-issues.md")
+        root = self.old_project("rewrite")
+        self.git(root, "mv", "old-found-issues.md", "p-found-issues.md")
+        (root / "p-found-issues.md").write_text(self.LEGEND + "".join(
+            f"## Pass {n}\n\n" + "Other words entirely, nothing in common. " * 6 + "\n\n" for n in range(11)))
+        self.commit_all(root, "renamed and rewritten")
+        r = self.run_script(self.LINT, "p-found-issues.md", cwd=root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL no ## FI- heading", r.stdout)
+
+    def test_a_rename_between_non_ascii_names_is_followed(self):
+        """diff-tree -z: a ledger renamed between non-ASCII names (quoted by
+        core.quotepath without -z) keeps its pre-format birth: WARN."""
+        root = self.project("utf", False, driver="rmf")
+        (root / "\u00e9-found-issues.md").write_text(self.run5())
+        self.commit_all(root, "cycle 1")
+        self.install_format(root)
+        self.commit_all(root, "upgrade")
+        self.git(root, "mv", "\u00e9-found-issues.md", "\u00fc-found-issues.md")
+        self.commit_all(root, "rename")
+        self.assert_run5(root, "WARN", name="\u00fc-found-issues.md")
+
     def test_ledger_in_the_root_commit(self):
         root = self.tmp / "rootcommit"
         (root / "config").mkdir(parents=True)

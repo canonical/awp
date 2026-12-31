@@ -122,11 +122,15 @@ campaign is a `cc` campaign whose skill pin (the pin of `bin/cc-lint.sh
 or Rust) whose ledger was born under this file: the commit that added the
 ledger (following renames from another `*-found-issues.md`) holds this file,
 or no commit holds this file and it is installed, or no commit holds the
-ledger yet and this file is installed. A ledger committed before this file
-keeps the warnings, and so does one whose birth is not known (outside a
-repository, at the boundary of a shallow clone); an old ledger never
-committed, or first committed with or after this file, fails like a new
-one. Under `cc` it is rule C-C23 of `bin/cc-lint.sh
+ledger yet and this file is installed. A project whose `config/auto-wp.json`
+names `auto_wp_version` 0.12 or later was generated with this file and is
+new whatever its history says. Under an older manifest, a ledger committed
+before a committed copy of this file keeps the warnings, and so does one
+whose birth is not known (outside a repository, at the boundary of a
+shallow clone); an old ledger never committed, first committed with or
+after this file, committed before a copy of this file that is installed
+and never committed, deleted and restored in a later commit, or renamed and
+rewritten in one commit fails like a new one. Under `cc` it is rule C-C23 of `bin/cc-lint.sh
 PREFIX-cc7`. Gate ND runs `bin/found-issues-lint.sh <file> --since
 @{upstream}` before a push (under `cc`, `--since HEAD` before every
 commit).
