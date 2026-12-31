@@ -88,6 +88,8 @@ def main():
     ap.add_argument("--check-shards", type=int, metavar="N",
                     help="run nothing; check that N shards are disjoint and hold every test")
     a = ap.parse_args()
+    if a.check_shards is not None and a.check_shards < 1:
+        ap.error(f"--check-shards wants N >= 1, not {a.check_shards}")
     loader = unittest.TestLoader()
     suite = loader.discover(HERE, top_level_dir=HERE)
     if loader.errors:
@@ -96,13 +98,14 @@ def main():
     if a.jobs is None:
         a.jobs = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
     work = chunks(list(test_ids(suite)))
-    if a.check_shards:
+    if a.check_shards is not None:
         return check_shards(work, a.check_shards)
     k, n = a.shard
     if n > 1:
         total = sum(map(len, work))
         work = shard(work, k, n)
         print(f"shard {k}/{n}: {sum(map(len, work))} of {total} tests in {len(work)} chunks", flush=True)
+    expected = sum(map(len, work))
     t0 = time.monotonic()
     failed, ran, skipped = [], 0, 0
     with ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:
@@ -119,6 +122,9 @@ def main():
                 failed.append(name)
     print(f"Ran {ran} tests in {time.monotonic() - t0:.1f}s with {a.jobs} jobs, {skipped} skipped: "
           + (f"FAILED ({', '.join(failed)})" if failed else "OK"))
+    if ran != expected:
+        print(f"FAILED: {expected} tests were dealt to this run, {ran} ran (a chunk printed no 'Ran N tests')")
+        return 1
     return 1 if failed else 0
 
 
