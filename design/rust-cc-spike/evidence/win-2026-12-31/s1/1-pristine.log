@@ -1,0 +1,64 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.189
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling getrandom v0.4.3
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.26.1
+    Checking glob v0.3.4
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine)
+
+thread 'rustc' (1165255) panicked at /rustc-dev/11177f2235f0c842b00f82c558ad9480c0c3a895/compiler/rustc_ast/src/attr/mod.rs:65:67:
+internal error: entered unreachable code
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: core::panicking::panic
+   3: <rustc_ast::ast::Attribute>::get_normal_item
+   4: <creusot::ctx::gather_params_open_inv::VisitFns as rustc_ast::visit::Visitor>::visit_fn
+   5: rustc_ast::visit::walk_item_inner::<rustc_ast::ast::ItemKind, creusot::ctx::gather_params_open_inv::VisitFns>
+   6: rustc_ast::visit::walk_item_inner::<rustc_ast::ast::ItemKind, creusot::ctx::gather_params_open_inv::VisitFns>
+   7: rustc_ast::visit::walk_item_inner::<rustc_ast::ast::ItemKind, creusot::ctx::gather_params_open_inv::VisitFns>
+   8: <rustc_ast::ast::Crate as rustc_ast::visit::Walkable<creusot::ctx::gather_params_open_inv::VisitFns>>::walk_ref
+   9: creusot::ctx::gather_params_open_inv
+  10: creusot::translation::before_analysis
+  11: <creusot::callbacks::ToWhy as rustc_driver_impl::Callbacks>::after_expansion
+  12: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::run_compiler::{closure#0}>::{closure#2}
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: using internal features is not supported and expected to cause internal compiler errors when used incorrectly
+
+note: please attach the file at `/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/rustc-ice-2026-12-31T06_33_02-1165254.txt` to your bug report
+
+note: rustc 1.99.0-nightly (11177f223 2026-08-02) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=2
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+error: could not compile `sudo-rs` (lib)
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/.local/share/creusot/toolchains/nightly-2026-08-03/bin/creusot-rustc --crate-name sudo_rs --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata -C embed-bitcode=no -C debuginfo=2 --deny=unsafe_op_in_unsafe_fn '--warn=clippy::uninlined_format_args' '--warn=clippy::undocumented_unsafe_blocks' --cfg 'feature="default"' --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("apparmor", "default", "dev", "do-not-use-all-features", "gettext", "pam-login", "unstable-remote-sudoers"))' -C metadata=ee7364889acccbce -C extra-filename=-e618c830fb149f7c --out-dir /home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/sudo-rs/e618c830fb149f7c/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/creusot-std/004f35b8e3893ec9/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/creusot-std-proc/911723573e1453e1/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/glob/1e3c0992c9d17e7e/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/libc/260e06badd77c08c/out --extern creusot_std=/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/creusot-std/004f35b8e3893ec9/out/libcreusot_std-004f35b8e3893ec9.rmeta --extern glob=/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/glob/1e3c0992c9d17e7e/out/libglob-1e3c0992c9d17e7e.rmeta --extern libc=/home/r261231-spike-rust-cc-pr1/spike/work/s1-pristine/target/creusot/debug/build/libc/260e06badd77c08c/out/liblibc-260e06badd77c08c.rmeta` (exit status: 101)
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start
+rc=1

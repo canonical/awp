@@ -5,50 +5,101 @@ Date: 2026-12-31. This is the results note of the spike of
 verdict on X1 to X8. The prototype, the fixture, the patches and the raw
 evidence are in `design/rust-cc-spike/`.
 
-**State: not run.** Nothing below that needs Creusot has run yet.
-The spike needs an x86-64 host, and no allowed host can run it today
-(*Blocked* below). This PR holds the local half: the carried patches P1
-and P2 drafted against the pin, the fixture crate, the provisioning and S1
-scripts, and the checks that need neither Creusot nor x86-64. **No exit
-criterion is judged**, and PR 2 does not start.
+**State: started (2026-12-31).** The spike now runs on `win`, in a spike
+slot of sl-awp-test Q63: a run slot with no campaign, whose one key runs
+only the digest-checked scripts of this folder (*Where the spike runs*).
+- **Done:** Creusot v0.15.0 is built there with P1 and P2, and S1 has
+  run: run (1) and the fixture. Both are failing results, recorded below.
+- **Not done:** S2 to S13 have not run. **No exit criterion is judged**,
+  and PR 2 does not start.
 
-## Blocked: where the spike runs
+## Where the spike runs
 
-The person's decision (2026-12-31) was to run the spike on `win`. Two
-things stop it there:
+The run is on `win`, in the spike slot `awp-spike-rust-cc-pr1`: the user
+`r261231-spike-rust-cc-pr1` of the shared distro `awp-runs`, an x86-64
+WSL2 Ubuntu 26.04 with 12 CPUs. sl-awp-test Q63 (its spec §5.9, hosts.md
+B.15) made it:
+- **The key:** the slot's one key runs `awp-spike`, which runs only the
+  scripts of a tree whose MANIFEST digest it checks. It installs nothing
+  else.
+- **Packages:** they come from the slot's fixed list (`spike-packages`,
+  as root), so `setup.sh` no longer calls `sudo`.
+- **Jobs:** `nice 19`, `ionice idle`, 3 build jobs, so the `openssl fips`
+  run on the same distro keeps its CPU.
+- **The record:** each run's MANIFEST digest is recorded, and the raw
+  output is in `design/rust-cc-spike/evidence/win-2026-12-31/`.
+  `MANIFEST-of-the-last-run` is the tree of the last S1 run, digest
+  `5438430890ef…`.
 
-1. **No room.** The last `host-check win` (2026-12-30T20:11:31Z) gave
-   `FAIL fit-one-vm no pool`: the Workshop pool of the shared distro
-   `awp-runs` has 15.5G free of 40G, and six closed run slots hold
-   their workshops in it. Freeing them is `run-delete`, which only the
-   person runs, from their own PowerShell.
-2. **No allowed way to run a non-`/awp-test` workload.** A `win` slot
-   is a Linux user in `awp-runs`. The bench reaches it only through the
-   forced commands of `awp-host.ps1` (`vm-exec` runs
-   `/home/<user>/awp-run --role …`, never a free command) and the four
-   role keys, which `awp-run` restricts to their requests. The only
-   interactive shell is the `person` key's, which is the person's. So
-   the bench gives no way to install rustup, opam and Creusot in a
-   slot and run `cargo creusot` there. Building one by hand (a slot user
-   made outside `run-create`, a key added to an `authorized_keys`, a
-   wider `vm-exec`) would sidestep the bench's isolation, so it was not
-   done.
+**The script changes the first runs needed**, all in this folder:
+- `setup.sh` checks the packages instead of installing them. A rerun
+  starts from the pins (`reset --hard`, `clean`).
+- **Five packages were missing.** opam's system dependencies of Creusot's
+  `why3-ide` were not in the first list: `autoconf libcairo2-dev
+  libexpat1-dev libgtk-3-dev libgtksourceview-3.0-dev`. Without them the
+  first `./INSTALL` stopped at the opam switch.
+- **A new `versions.sh`.** `cargo creusot --version` is refused by
+  v0.15.0 (`unexpected argument '--version'`); the version record is now
+  `versions.sh`, best effort per line.
+- **`s1.sh`:**
+  - it keeps every `rustc-ice-*.txt` a run leaves, with `RUST_BACKTRACE=1`;
+  - it makes the fixture copy writable (the installed tree is read-only);
+  - it adds one `extern crate creusot_std;` line to the fixture (S1 below).
 
-**The smallest change that unblocks it** (a bench change, `sl-awp-test`;
-the person's review):
+## Results so far (win, 2026-12-31)
 
-- **Option 1, a `spike` role** (recommended). Add a fifth restricted
-  role to a slot made by `run-create`. It runs one fixed script from
-  the bootstrap tar (`design/rust-cc-spike/scripts/setup.sh`, then
-  `s1.sh`, …) as the slot's user, in its home, and `vm-exec` names it.
-  This keeps the forced-command model: no free shell, one listed program.
-- **Option 2, the person runs it.** The person opens the person shell of
-  an empty slot and runs `scripts/setup.sh` and the S scripts by hand.
-  No code change, but the person runs every step.
-- **Option 3, another host.** Any x86-64 Ubuntu machine the person
-  chooses, with the same scripts. `git` is busy with `apparmor-cc-3`
-  until 2027-01-01. The Mac is arm64, which the spike's x86-64
-  requirement rules out.
+- **Creusot with P1 and P2 builds** (`evidence/win-2026-12-31/setup.log`,
+  `versions.txt`).
+  - **Pins:** the HEAD is `fd4d85b2c237…`, with the patched files
+    `creusot/src/ctx.rs` (P1), `creusot-std/src/std.rs` and the new
+    `creusot-std/src/std/ffi.rs` (P2).
+  - **Toolchain:** `nightly-2026-08-03`, rustc `1.99.0-nightly
+    (11177f223 2026-08-02)`, Why3 `1.8.2+git`, why3find `1.3.0+dev`.
+  - **Provers:** Alt-Ergo 2.6.4, Z3 5.3.2, CVC4 1.8 and CVC5 1.4.1, as
+    `./INSTALL` installs them.
+  - **sudo-rs:** at `e4cfa9cf…`.
+  - **What this shows:** P1 and P2 compile. Whether they are *right* is
+    S1(b)/(c) and S2 to S7, still to do.
+- **S1 run (1): pristine sudo-rs plus the `creusot-std` line. A Creusot
+  ICE**, the same on 4 runs (`evidence/win-2026-12-31/s1/1-pristine.log`,
+  `1-pristine.rustc-ice-*.txt`).
+  - **Where:** `rustc_ast/src/attr/mod.rs:65`, "entered unreachable
+    code", in `Attribute::get_normal_item`. It is called from
+    `creusot::contracts_items::attributes::is_open_inv_param`, reached
+    from `creusot::ctx::gather_params_open_inv` in
+    `translation::before_analysis`, which runs before any translation.
+  - **Not P1's.** P1 changes `ctx.rs`'s param-env code, not this visitor.
+  - **Upstream at the pin:** `is_open_inv_param` skips doc comments and
+    calls `get_normal_item` on every other attribute of a parameter.
+  - **The likely trigger:** sudo-rs's only attributed parameters, two
+    `#[cfg(…)]` attributes on `forbidden_user` in
+    `src/system/audit.rs:382-383`. Those lines are **outside**
+    `src/sudoers`. **Not yet confirmed**: S1 run (2) with
+    `--dir=src/sudoers` and a one-file reproducer will tell.
+  - **For the design:** Creusot does not get past the expansion of the
+    whole sudo-rs package at the pin. That bears on §5.6 (the pin) and
+    on X1: either a carried patch P3 (skip attributes that are not
+    `Normal`), or a newer pin.
+- **S1(b) on the fixture: 16 errors, as §4.3 predicts**
+  (`evidence/win-2026-12-31/s1/fixture.log`).
+  - **One source line is needed.** v0.15.0 refuses a crate that does not
+    use `creusot_std` ("The `creusot_std` crate is not loaded"), so the
+    Cargo.toml line alone is not enough.
+  - **The prelude glob does not work.** `use creusot_std::prelude::*`
+    makes every std derive ambiguous (E0659 on `Clone`, `PartialEq`,
+    …), because the prelude exports derives of the same names. So the
+    line is `extern crate creusot_std;`. §4 should say which line the
+    generator adds.
+  - **The 16 errors:**
+    - 15 are E0277 (`<T>: creusot_std::model::DeepModel` is not
+      satisfied) on every derived and written comparison of the fixture's
+      types: `Span`, `Version`, `Name`, `Q<T>`, `WithOs`, `Level`,
+      `Tagged`, `Flag`, `Maybe`, `Proj<T>`;
+    - 1 is E0271 (`<str as DeepModel>::DeepModelTy == <Name as
+      DeepModel>::DeepModelTy`).
+  - **What they mean:** these are the errors the generated `DeepModel`s
+    of §4.3 exist to remove. Runs (2) and (3), and S1(c), wait for those
+    (`awp-rust-erase deep-model`).
 
 ## What was done locally (Mac, no Creusot build)
 
@@ -128,7 +179,7 @@ the person's review):
 
 | Check | State | What exists |
 |---|---|---|
-| S1 | not run | `scripts/s1.sh`: run (1) and the fixture. Runs (2) and (3) wait for the annotated tree, the generated `DeepModel`s and E1ms of §4.3, which `awp-rust-erase deep-model` writes (not written yet). |
+| S1 | partly run (win) | Run (1): a Creusot ICE in `is_open_inv_param`, likely on `src/system/audit.rs:382` (outside `src/sudoers`). The fixture without generated `DeepModel`s: 16 errors, 15 of them `DeepModel` bounds. Runs (2) and (3) and S1(c) wait for the annotated tree, the generated `DeepModel`s and E1ms of §4.3, which `awp-rust-erase deep-model` writes (not written yet). |
 | S2 to S7 | not run | fixture targets only |
 | S8 | pre-count only | grep counts above; the record needs rustdoc JSON and syn |
 | S9 | not run | informative |
@@ -155,15 +206,15 @@ PR 2 does not start until every criterion is judged as §11.1 says.
 
 ## Next
 
-1. The person frees the `win` pool (`run-delete`) and chooses how the
-   spike runs (*Blocked* above).
-2. On the spike host:
-   - run `scripts/setup.sh`;
-   - **build Creusot with P1 and P2**: the first real check of P1;
-   - run `s1.sh`;
-   - then S2 to S13, with a first `awp-rust-erase` (syn 2.0.119)
-     written for S5, S8 and S12.
-3. Record every answer here and the raw output under
-   `design/rust-cc-spike/evidence/`. Then judge X1 to X8, and have a
-   Fable check of the verdicts against the evidence, written to
+1. **Confirm the trigger of the ICE.** Write a one-file reproducer: a
+   function with a `#[cfg(…)]` attribute on a parameter. Then run S1 run
+   (2) with `--dir=src/sudoers`. If the trigger is confirmed, draft P3
+   (skip the parameter attributes that are not `Normal`) or try a newer
+   Creusot pin, and record which.
+2. **Write the first `awp-rust-erase deep-model`** (syn 2.0.119). With
+   it, run S1 runs (2) and (3), S1(c), and then S2 to S13 in the same
+   spike slot: `/awp-test spike install|run|fetch rust-cc-pr1`.
+3. **Record and judge.** Record every answer here, and the raw output
+   under `design/rust-cc-spike/evidence/`. Then judge X1 to X8, and have
+   a Fable check of the verdicts against the evidence, written to
    `design/rust-cc-spike-review.md`.
