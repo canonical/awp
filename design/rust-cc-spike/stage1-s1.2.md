@@ -80,11 +80,12 @@ A type left unfolded inside such a place is revealed when it is named (`translat
 
 `git grep -n "raw_dependency("` in the patched tree: the declaration (`module_context.rs:209`), the
 call in `Namer::dependency` (`:215`), the base implementation (`:359`, which now starts with P7's
-`debug_assert!` that the key holds no opaque type P7 would reveal, `reveal::has_admitted_opaque`),
+check that the key holds no opaque type P7 would reveal, `reveal::has_admitted_opaque`: a
+`debug_assert!` at first, an internal error in every build since review 1, m4),
 the forwarding implementation (`:477`, `:479`) and the elaborator's (`elaborator.rs:85`, `:87`).
 **So the three calls are still `:215`, `:479` and `elaborator.rs:87`**, the line numbers moved by
-P7's own lines. The debug assertion is live in the `ui` harness (a debug `creusot-rustc`): it did
-not fire on the 561 tests, `creusot-std` or the stage-1 tests.
+P7's own lines. The check did not fire on the 561 upstream tests (debug build), `creusot-std`,
+the stage-1 tests or the whole sudo-rs scope (release build, run18).
 
 ### Places that decide on a type's kind before naming it: what the implementation found
 
