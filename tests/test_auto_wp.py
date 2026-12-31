@@ -2293,6 +2293,33 @@ class TestCampaignTools(AutoWpTestCase):
                              0, spelling)
         self.assertEqual(self.tool(project, "check-delivery", "nonsense").returncode, 2)
 
+    def test_check_delivery_finds_a_subject_ending_with_the_cycle(self):
+        """`cc: cycle <n>` (cc-cycle.md) ends with the number: the pattern must
+        accept the end of the subject, and still not take cycle 1940 for 194."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        unit = campaign / "units/zlib-r16"
+        (unit / "logs").mkdir(parents=True)
+        (unit / "REPORT.md").write_text("# c194 - VERIFIER report: zlib\n" + "body " * 200)
+        (unit / "logs/wp.log").write_text("Valid 131/136\n")
+        git = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        for cmd in (["add", "-A"], ["commit", "-qm", "cc: cycle 1940"]):
+            subprocess.run(["git", "-C", str(project), *cmd], check=True, timeout=60,
+                           env=git, capture_output=True)
+        r = self.tool(project, "check-delivery", "194")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("commit", r.stdout)
+        subprocess.run(["git", "-C", str(project), "commit", "-q", "--allow-empty",
+                        "-m", "cc: cycle 194"], check=True, timeout=60, env=git,
+                       capture_output=True)
+        r = self.tool(project, "check-delivery", "194")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("c194 DELIVERED", r.stdout)
+
     def test_check_delivery_finds_a_rust_campaign(self):
         """No `units/` under Rust, so reports are looked for in the campaign itself."""
         project = self.generate("rust")
