@@ -1037,6 +1037,10 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
     comparison or `Borrow`, and for each package type reachable from such
     a type's fields through `Option`, `Vec`, `Box`, `Rc`, `Arc`, `Result`,
     a reference, a pair, an array or a slice, transitively.
+  - **Out of scope** (revision 11): no model is generated for a derived
+    type under an E1m; the crash an inherited contract caused there is
+    P4's (§5.5, the person's decision (b') of 2026-12-31). Generated models
+    there (`awp-rust-erase deep-model-derived`) stay a fallback only.
   - **Its exact form: generated, not written.** `awp-rust-erase
     deep-model <type>` prints it from the pristine definition, and the
     gate fails a `DeepModel` impl of a type with a derived comparison whose
@@ -1975,7 +1979,8 @@ probe changes no ledger and no rule reads it, as under C.
 | E9: `#[check(ghost)]` on a `Deref::deref` or `DerefMut::deref_mut` impl method (revision 11) | proved: Creusot checks the body as ghost code, which `creusot-std` asks of these two methods (`std/ops.rs:221-231`, `#[check(ghost)] #[requires(false)]`, also at `fd4d85b2c`); it assumes nothing. **Its cost:** a body that is not pure enough for ghost code (a call to a non-ghost function, a loop without a variant, …) fails the purity check, and the impl then needs a narrower scope, an E1m on its out-of-scope `mod` cannot remove it (the purity check of `validate_impls` runs on every impl), so such an impl out of scope fails X1b | none | yes |
 | `#[trusted]` on an out-of-scope `fn` of the package | assumed: its contract, and the invariants of what it returns or mutates (rule 6) | `stub` | yes |
 | E1m: `#[trusted]` on an out-of-scope `mod` (revision 8, Q15) | assumed: every function under it returns, without panic, some value of its type (`^x` unspecified); the trait contracts of the impls its row lists; the invariants it lists; the terminations it lists (§4.3 *A module hatch*); each list recomputed by the gate | `stub`, `statement` `module-hatch <path>` | **no** (a person, never the simulated AO) |
-| a value of type `dyn Fn(…)` (P3, revision 11) | opaque: no model, no invariant (A6); a call through it proves only under a contract stating its `precondition`/`postcondition` | none | — |
+| a value of type `dyn Fn(…)` or `dyn FnOnce(…)` (P3, revision 11) | assumed: no invariant, an opaque resolution and, for `Fn`, upstream's seven trusted laws (A6, satisfiable); a call through it proves only under a contract stating its `precondition`/`postcondition` | none | — |
+| a derived comparison under an E1/E1m whose inherited contract does not normalise (P4, revision 11) | nothing new: the contract is dropped for that trusted item only (A6); the item's trust is its E1/E1m row's | none | — |
 | the generated `DeepModel` of a type with a derived comparison, in a spec file | a definition: nothing assumed; the agreement with the derived comparison is the derived `__refines`, an `open-goal` row in scope (§4.3 *A `DeepModel` for fields*) | none | yes (generated) |
 | `#[trusted]` on an in-scope `fn` whose goals the loop cannot prove: `statement` `cannot-prove …`, with its non-zero `prove-probe` record, under the model contract, within the bound of rule 5 | assumed; its row is `TOOL-LIMIT`, never `PROVEN`, its callers "proved under" it | `stub` (`HARD`) | yes |
 | `#[trusted] #[requires(false)]` on a function whose row is `VIOLATION` (or `OPEN` waiting on its `FI-<n>`) | nothing assumed: every call to it is a goal `false` (§4.3, *A violation*) | none; the row cites its `FI-<n>` | yes |
@@ -2287,13 +2292,24 @@ soundness is not one):
   included. Read in `design/creusot-patches.md`, tested by `cc-derive/`
   (case (5) for `as_os_str`), digested in the
   stamp (§5.1); dropped when upstream has an equivalent. **P3** (revision
-  11, the person's decision of 2026-12-31) assumes that a value of type
-  `dyn Fn(…)` has no type invariant (Creusot's rule for every opaque `dyn`
-  type, `backend/ty_inv.rs:89`); its resolution is an opaque predicate
-  (nothing assumed); it assumes nothing about what the closure
-  does: a call through it has an opaque precondition and postcondition,
-  so it proves only under a contract that states them. Not
-  platform-specific; tested by `cc-dyn/` (§5.5).
+  11, the person's decisions of 2026-12-31) assumes that a value of type
+  `dyn Fn(…)` or `dyn FnOnce(…)` has no type invariant (Creusot's rule for
+  every opaque `dyn` type, `backend/ty_inv.rs:89`); its resolution is an
+  opaque predicate; and, for `dyn Fn(…)`, **upstream's seven trusted
+  laws** (`postcondition_mut_hist_inv`, `hist_inv_refl`, `hist_inv_trans`,
+  `fn_mut_once`, `fn_mut`, `fn_once`, `fn_hist_inv`; `ops.rs:138-197`,
+  added by `expand_laws`, `elaborator.rs:807-820`), instantiated at the
+  `dyn` type. They are satisfiable for any `precondition`, `postcondition`
+  and `resolve`: take `hist_inv(a, b) = (a == b)`, `postcondition_mut(s,
+  args, s', r) = postcondition(s, args, r) && s' == s` and
+  `postcondition_once(s, args, r) = postcondition(s, args, r) &&
+  resolve(s)`; each law then holds by its own text. `dyn FnOnce(…)` gets no
+  law (`FnOnceExt` has none). Nothing is assumed about what the closure
+  does: a call has a bodiless precondition and postcondition, so it proves
+  only under a contract that states them. Not platform-specific; tested by
+  `cc-dyn/` (§5.5). **P4** assumes nothing: it drops, for a `#[trusted]`
+  item only, an inherited contract that does not normalise; that item's
+  trust is the E1/E1m row's, already listed.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2417,35 +2433,80 @@ identity.
   the pattern of §5.1 and is read into `creusot-std-trusted.tsv`. The file
   is gated by `feature = "std"` only: the Linux limit of A6 is the SDK's
   build platform and the stamp's `arch`, not a `cfg` in the file.
-- **P3, `dyn Fn` as an opaque type** (revision 11, the person's decision of
-  2026-12-31; `sdks/creusot/patches/0003-…`, as the spike's
-  `design/rust-cc-spike/patches/0003-dyn-fn-opaque.patch`, sha256
-  `573dc14a…`): one entry, `core::ops::function::Fn`, added to Creusot's
-  list of logically dyn-compatible traits (`DYN_COMPATIBLE`,
-  `backend/module_context/elaborator.rs:650-661` at `d58c6ef13`, which
+- **P3, `dyn Fn` and `dyn FnOnce` as opaque types** (revision 11, the
+  person's decisions of 2026-12-31; `sdks/creusot/patches/0003-…`, as the
+  spike's `design/rust-cc-spike/patches/0003-dyn-fn-opaque.patch`, sha256
+  `e5b02af1d0357308a5a14b374960940d1884bd3061b911e1c37f64f975e90a27`, two
+  hunks). **Hunk 1:** two entries, `core::ops::function::Fn` and
+  `core::ops::function::FnOnce`, in Creusot's list of logically
+  dyn-compatible traits (`DYN_COMPATIBLE`,
+  `backend/module_context/elaborator.rs:651-662` at `d58c6ef13`, which
   holds `Any`, `Error`, `Debug`, `Display`, `fmt::Write`, `io::Write`).
-  Without it a field of type `Box<dyn Fn(…)>` stops the translation
-  ("forbidden dyn type", `:628`); sudo-rs has one in scope, `Modifier =
-  Box<dyn Fn(&mut Tag)>` (`src/sudoers/ast.rs:335`), held by
-  `CommandSpec`; and, in `backend/resolve.rs` `structural_resolve`
-  (`:181`), a `dyn` value's resolution is `Unknown`, an opaque predicate
-  that assumes nothing, as for a type parameter (without it the first
-  drop of a `Box<dyn Fn>` hit `unreachable!`, `resolve.rs:187`, the spike's
-  first P3 run). With it the type is opaque (`TyDecl::Opaque`), so a
-  struct holding it, and code that only stores, moves or drops it,
-  translate and prove. A call through it resolves as `BuiltinDyn`
-  (`resolution.rs:128-132`): `Fn::call`'s specification applies with
-  `precondition`/`postcondition` opaque (`elaborator.rs:348-353`), so the
-  call proves only under a contract that states them; nothing is weakened
-  and no goal is dropped. `FnMut` and `FnOnce` are not admitted (a hidden
-  mutable capture would need prophecies the opaque type does not carry).
+  Without it a `Box<dyn Fn(…)>` stops the translation ("forbidden dyn
+  type", `:628`); sudo-rs has `Modifier = Box<dyn Fn(&mut Tag)>` in scope
+  (`src/sudoers/ast.rs:335`, held by `CommandSpec`) and `SettingsModifier
+  = Box<dyn FnOnce(&mut Settings)>` out of scope (`src/defaults/mod.rs:2`,
+  used in scope by `Directive::Defaults(Vec<defaults::SettingsModifier>,
+  ConfigScope)`). **Hunk 2:** in `backend/resolve.rs` `structural_resolve`
+  (`:185`), a `dyn` value's resolution is `Unknown`, an opaque predicate
+  that assumes nothing, as for a type parameter; it covers every `dyn`
+  type, the six upstream admits included (the first P3 build crashed at
+  `unreachable!`, `resolve.rs:187`, reached through the laws below, not
+  only through a drop). **Why a call cannot prove by itself:** `m(x)` on
+  a `&Box<dyn Fn>` keeps `Fn::call`'s specification
+  (`creusot-std/src/std/ops.rs:215-218`), and `precondition_term` and
+  `postcondition_term` have no case for a `dyn` value (their `_ => None`
+  arms, `elaborator.rs:1158`, `:1063`), so `precondition`/`postcondition`
+  are bodiless (the spike's `neg-apply.coma`). **The laws:** the type gets
+  upstream's seven trusted laws of `ops.rs:138-197` (`expand_laws`,
+  `elaborator.rs:807-820`), listed in A6; they are satisfiable for any
+  `precondition`, `postcondition` and `resolve` (A6 gives the witness),
+  and upstream's `tests/should_fail/unsound_dyn.rs` is the case that a
+  `dyn` type must not prove. **`FnOnce`:** `call_once` takes the closure by
+  value, so Rust itself rejects a use after the call (E0382);
+  `FnOnceExt` has no laws (`ops.rs:102-118`), and `call_once`'s
+  specification (`ops.rs:203-206`) keeps both predicates opaque for a
+  `dyn` value. `FnMut` is not admitted: not needed at the time, not
+  tested. **The cost:** no code can discharge `m.precondition(..)` for a
+  `Box<dyn Fn>` it built itself (the closure's body is not visible through
+  the `dyn`), so each in-scope call site (`src/sudoers/mod.rs:1011`; `:143`
+  and `:158` for `FnOnce`) needs a `requires` its callers cannot prove.
   Upstream has no equivalent (`DYN_COMPATIBLE` is the same at `master`
   `7d781eca0`, 2026-12-29), so it is carried; upstreaming preferred.
-  **Tested** (`cc-dyn/`, the spike's `checks/s-dyn-*.rs`): a struct with
-  a `Vec<Box<dyn Fn(&mut u32)>>` field translates and its store, move and
-  drop functions prove (a `Vec::reverse` over the closures does not: the
-  cost of the unknown resolution); a call through it with no contract does
-  not prove, nor does a postcondition the call cannot give.
+  **Tested** (`cc-dyn/`, the spike's `checks/s-dyn-*.rs`,
+  `scripts/s-dyn.sh`): for `Fn` and for `FnOnce`, a struct with a
+  `Vec<Box<dyn …(&mut u32)>>` field translates and its store, move and
+  drop functions prove; a call with no contract fails; for a by-value
+  argument (`dyn Fn(u32) -> u32`), a call under
+  `requires(m.precondition((x,)))` proves, and the same with an
+  over-strong `ensures(result == x)` fails, and with `ensures(false)`
+  fails (with a `&mut u32` argument the `requires` cannot be met at all:
+  the call passes a reborrow of `x`, so every such call fails); building a
+  closure and calling it fails; the `for modifier in modifiers { modifier(..) }` loop
+  of `src/sudoers/mod.rs:142-143` translates; a second `call_once` is
+  rustc's E0382.
+- **P4, no inherited contract for a trusted item that cannot take it**
+  (revision 11, the person's decision (b') of 2026-12-31;
+  `sdks/creusot/patches/0004-…`, as the spike's
+  `0004-trusted-inherited-contract.patch`, sha256
+  `d9406c072e5cca12dce40e6b57944284220ca2a6354b8ae7e8a8c42335121776`, one
+  hunk in `translation/specification.rs` `contract_of`, `:515-521` at
+  `d58c6ef13`). At this pin a contract-less local impl method inherits the
+  trait's contract (`inherited_spec`); when that contract does not
+  normalise (a derived comparison of a type with no `DeepModel`) Creusot
+  records a delayed bug, expecting `validate_impls` to report the missing
+  bound, which it skips for a `#[trusted]` item (`validate/traits.rs:171`):
+  the run ends as an ICE ("Failed to normalize inherited contract", 46
+  sites on sudo-rs, all under E1ms). P4: for an item under `#[trusted]`
+  (`backend::is_trusted_item`: itself, or an enclosing `fn`, method or
+  `mod`), the inherited contract that does not normalise is dropped (the
+  empty contract) without the delayed bug; **every other item keeps the
+  delayed bug**. It assumes nothing: the item's body is not verified
+  (E1/E1m), and an empty contract gives callers nothing. **Tested**
+  (`cc-trusted-inherit/`, the spike's `scripts/s7-p4.sh`): a generic and a
+  non-generic derived `PartialEq` with no `DeepModel` under an E1m
+  translate with no ICE; the same type outside `#[trusted]` still errors.
+  An upstream issue is drafted (`design/rust-cc-spike/upstream/`).
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2551,12 +2612,18 @@ with the fix (its parent `8d926278f` still crashes; the spike's
 built on it ships, and the spike PR is not merged, before
 2027-01-01T13:06Z.
 
-**P3** (the person's decision of 2026-12-31, after run (3) stopped at
-"forbidden dyn type"): no upstream commit, two weeks old or newer, admits
-`dyn Fn` (`DYN_COMPATIBLE` unchanged to `master` `7d781eca0`), so P3 is a
-third carried patch on this pin (§5.5); its re-check is the one entry it
-adds, read against `ty_inv.rs:89`, `resolve.rs:71`, `resolution.rs:128-132`
-and `elaborator.rs:348-353` at `d58c6ef13`.
+**P3 and P4** (the person's decisions of 2026-12-31): no upstream commit
+admits `dyn Fn`/`dyn FnOnce` (`DYN_COMPATIBLE` unchanged to `master`
+`7d781eca0`) or skips the inherited-contract delayed bug for trusted
+items (`contract_of` unchanged there), so both are carried patches on
+this pin (§5.5). Their re-check: **P3 hunk 1** (the `Fn`/`FnOnce`
+entries) against `backend/ty_inv.rs:89` (no invariant for `dyn`), the
+laws at `creusot-std/src/std/ops.rs:138-197` and upstream's
+`tests/should_fail/unsound_dyn.rs`; **P3 hunk 2** (the `Unknown` arm)
+against `resolve.rs:71` (`dyn` is not trivially resolved), `:185-187`,
+`:246-252` and `elaborator.rs:1472-1494`; **P4** against
+`specification.rs:497-523` (`inherited_spec`), `validate/traits.rs:171`
+and `backend.rs:174-190` (`is_trusted_item`).
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
@@ -2692,7 +2759,7 @@ No new option. `--prover-set no-alt-ergo` applies to the overlay's
 | `sdks/creusot/rust-erase/` (`Cargo.toml`, `Cargo.lock`, `src/`, `tests/` with the canaries) | SDK | `awp-rust-erase compare`, `forms` (the latter also prints the patched and pristine heads of §4.3 *The key-to-module mapping*, and, with `--expanded` on the expanded source, per E1m the impls, signatures and callee names its lists are recomputed from, compared with the rustdoc JSON's, §4.3 *A module hatch*; `trusted-set` is withdrawn, §5.1) and `deep-model <type>` (the generated `DeepModel` of §4.3 *A `DeepModel` for fields*): the parser-based gate of §4.3 (syn 2.0.119, proc-macro2 1.0.107), built and installed by the SDK step, shared by the gate and C-V10/C-V11 |
 | `tests/fixtures/cc-rust/` | tests | a toy crate, its outline, a Lean and a Rocq model, an overlay with patches, the canaries of §10.1 |
 | `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
-| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion) | SDK | the stamp, the pins, the tool-level test of §10.3 |
+| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0004`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/` and `cc-trusted-inherit/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
 | `.github/workflows/tests.yml` job `rust-erase` | CI | `cargo test --locked` in `sdks/creusot/rust-erase/` on the stable `RUST_TOOLCHAIN` the Rust route pins (`tests/rust/provision.sh:25`); the level-1 jobs have no Rust today (`tests.yml:33-50`) |
 
 ### 7.3 Changed

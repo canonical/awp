@@ -1,30 +1,34 @@
 diff --git a/creusot/src/backend/module_context/elaborator.rs b/creusot/src/backend/module_context/elaborator.rs
-index ef370a37a..4afa57239 100644
+index ef370a37a..f520053f0 100644
 --- a/creusot/src/backend/module_context/elaborator.rs
 +++ b/creusot/src/backend/module_context/elaborator.rs
-@@ -656,6 +656,11 @@ const DYN_COMPATIBLE: LazyCell<HashSet<Box<[&'static str]>>> = LazyCell::new(||
+@@ -656,6 +656,14 @@ const DYN_COMPATIBLE: LazyCell<HashSet<Box<[&'static str]>>> = LazyCell::new(||
          ["core", "fmt", "Display"].into(),
          ["core", "fmt", "Write"].into(),
          ["std", "io", "Write"].into(),
-+        // awp carried patch P3 (awp design/rust-cc.md §5.5, the person's decision of
-+        // 2026-12-31): `dyn Fn(..)` is an opaque type; a call through it resolves as
-+        // `BuiltinDyn`, whose `precondition`/`postcondition` stay opaque, so it proves only
-+        // under a contract that states them. `FnMut`/`FnOnce` are not admitted.
++        // awp carried patch P3 (awp design/rust-cc.md §5.5, the person's decisions of
++        // 2026-12-31): `dyn Fn(..)` and `dyn FnOnce(..)` are opaque types. A call through one
++        // keeps `Fn::call`'s / `FnOnce::call_once`'s specification; `precondition_term` and
++        // `postcondition_term` have no case for a `dyn` value (their `_ => None` arms), so
++        // `precondition`/`postcondition` stay bodiless and the call proves only under a
++        // contract that states them. `FnMut` is not admitted: not needed at the time, not tested.
 +        ["core", "ops", "function", "Fn"].into(),
++        ["core", "ops", "function", "FnOnce"].into(),
      ]
      .into_iter()
      .collect()
 diff --git a/creusot/src/backend/resolve.rs b/creusot/src/backend/resolve.rs
-index de02a99be..4b8974d0d 100644
+index de02a99be..d8c144973 100644
 --- a/creusot/src/backend/resolve.rs
 +++ b/creusot/src/backend/resolve.rs
-@@ -182,7 +182,11 @@ pub(crate) fn structural_resolve<'tcx>(
+@@ -182,7 +182,12 @@ pub(crate) fn structural_resolve<'tcx>(
              }
              Ok(exp)
          }
 -        TyKind::Alias(..) | TyKind::Param(_) => Err(StructuralResolveErr::Unknown),
-+        // awp carried patch P3: an opaque `dyn` value's resolution is unknown (an opaque
-+        // predicate, nothing assumed), as for a type parameter
++        // awp carried patch P3: a `dyn` value's resolution is unknown (an opaque predicate,
++        // nothing assumed), as for a type parameter; this covers every `dyn` type, the six
++        // upstream admits included
 +        TyKind::Alias(..) | TyKind::Param(_) | TyKind::Dynamic(..) => {
 +            Err(StructuralResolveErr::Unknown)
 +        }

@@ -13,13 +13,13 @@ are in `../rust-cc-spike.md`.
 | `evidence/win-2026-12-31/` | the first runs on `win`: setup, versions, S1 run (1) with its ICE reports, the fixture |
 | `scripts/s1.sh` | S1's runs |
 | `scripts/s8-grep.sh` | grep pre-counts for S8 (not the record) |
-| `options/p3-cfg-param-attrs.patch` | **not adopted**: P3, the backport of upstream `d58c6ef13` (the ICE of S1 run (1)) to the pin, for the person's choice "P3 or a newer pin"; `scripts/p3-try.sh` builds it in a side worktree as evidence only |
+| `options/p3-cfg-param-attrs.patch` | **not adopted**: P3-cfg, the backport of upstream `d58c6ef13` (the ICE of S1 run (1)) to the pin, for the person's choice "P3 or a newer pin"; `scripts/p3-try.sh` builds it in a side worktree as evidence only |
 | `repro/upstream-cfg_param.rs` | upstream's regression test of `d58c6ef13`, variant E of `s1-repro.sh` |
 | `rust-erase/` | the first `awp-rust-erase`: `deep-model <file> <Type>...` (§4.3 *A `DeepModel` for fields*) and `parse <file>...` (S8's syn check), syn 2.0.119; `tests/run.sh` is its golden test on the fixture |
 | `checks/` | the sources of S2, S3, S4, S6, S7, S9 |
 | `scripts/s1-repro.sh` | the ICE's trigger: variants A to G2 |
 | `scripts/s1c.sh` | S1(b)/(c) with the generated `DeepModel`s |
-| `scripts/p3-try.sh` | evidence for the P3 option (a second `creusot-rustc`, the SDK unchanged) |
+| `scripts/p3-try.sh` | evidence for the P3-cfg option (a second `creusot-rustc`, the SDK unchanged) |
 | `scripts/s2.sh` … `s11.sh`, `lib.sh`, `rustdoc-keys.pl` | S2, S3, S4, S6, S7, S9, S10, S11; `rustdoc-keys.pl` builds §4.2's keys from rustdoc JSON |
 | `scripts/pin-proof.sh` | the pin move's proof: the fix's parent crashes on the reproducer, the fix does not |
 | `scripts/s1-run3.sh` | S1 run (3): `--dir=src/sudoers`, the generated models, the E1ms |
@@ -28,4 +28,10 @@ are in `../rust-cc-spike.md`.
 | `scripts/batch1.sh` … `batch8.sh`, `s1-run1.sh`, `s8-parse.sh`, `s7-e1m.sh`, `p1-nohunk.sh`, `run3-e1.txt` | one spike job each (the slot runs one at a time); 4 to 8 are the new pin; `run3-e1.txt` lists run (3)'s E1s |
 | `evidence/win-2026-12-31/` | the old pin: the first session, batch1 to batch3 |
 | `evidence/win-2026-12-31-pin-d58c6ef13/` | the new pin: `run1/`, `run2/`, then `run3-review1/` (the round-1 runs) |
+| `patches/0003-dyn-fn-opaque.patch` | P3 (§5.5): `dyn Fn` and `dyn FnOnce` as opaque types (decisions of 2026-12-31) |
+| `patches/0004-trusted-inherited-contract.patch` | P4 (§5.5): no inherited contract for a `#[trusted]` item that cannot take it (decision (b') of 2026-12-31) |
+| `checks/s-dyn-*.rs`, `checks/s-dynonce-*.rs`, `scripts/s-dyn.sh` | P3's tests (positive, negative, contract, loop, use-after-call) |
+| `checks/s7-e1m-*.rs`, `checks/s7-untrusted.rs`, `scripts/s7-p4.sh` | P4's tests (and the S7 E1m cases) |
+| `scripts/batch9.sh` … `batch11.sh` | the P3/P4 builds and runs |
+| `upstream/` | drafted upstream issues (the person files them) |
 | `evidence/` | raw outputs, one file per check and run |

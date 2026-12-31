@@ -16,20 +16,13 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$OUT/s1-run3"
 . "$HOME/.cargo/env"
 export RUST_BACKTRACE=1
-: > "$OUT/s1-run3/summary.txt"; : > "$OUT/s1-run3/e9.txt"
+: > "$OUT/s1-run3/summary.txt"; : > "$OUT/s1-run3/e9.txt"; : > "$OUT/s1-run3/specs.txt"; : > "$OUT/s1-run3/refusals.txt"
 ERASE=$WORK/rust-erase/target/release/awp-rust-erase
 [ -x "$ERASE" ] || { echo "run s1c.sh first (it builds awp-rust-erase)" >> "$OUT/s1-run3/summary.txt"; exit 1; }
 D=$WORK/s1-run3; rm -rf "$D"; cp -a "$WORK/sudo-rs" "$D"; rm -rf "$D/target"
 git -C "$D" checkout -q -- . && git -C "$D" clean -fdq
 (cd "$D" && cargo add --quiet creusot-std --path "$WORK/creusot/creusot-std")
 
-spec() {  # spec <file.rs> <Type>...: E5 in the file, its spec file beside it
-  f=$1; shift
-  dir=${f%.rs}; mkdir -p "$D/$dir"
-  { printf '#![cfg(creusot)]\n#![allow(unused_imports)]\nuse super::*;\n\n'
-    "$ERASE" deep-model "$D/$f" "$@"; } > "$D/$dir/__awp_spec.rs" 2>> "$OUT/s1-run3/refusals.txt"
-  printf '\nmod __awp_spec;\n' >> "$D/$f"
-}
 # E1 `trusted` on in-scope keys Creusot cannot take (scripts/run3-e1.txt; review round 1 finding
 # 19: `analyze`'s nested `include`/`process` form a call cycle no variant lifts). E1 `trusted` is
 # allowed on an `Item::Fn` or `ImplItem::Fn`, before its pristine attributes; each is a
@@ -41,10 +34,24 @@ grep -v '^#' "$HERE/scripts/run3-e1.txt" | sort -k1,1 -k2,2nr | while read -r f 
   echo "e1-trusted $f:$l" >> "$OUT/s1-run3/summary.txt"
 done
 
+# The generated `DeepModel`s of the types `init` lists (§4.3 *A `DeepModel` for fields*), in a
+# spec file per module (E5). Out-of-scope derived types get none: the E1m inherited-contract
+# crash is P4's (decision (b') of 2026-12-31; generated models there are a fallback only).
+spec() {  # spec <file.rs> <Type>...: E5 in the file, its spec file beside it
+  f=$1; shift
+  case "$f" in */mod.rs|src/lib.rs) dir=$(dirname "$f");; *) dir=${f%.rs};; esac
+  mkdir -p "$D/$dir"
+  { printf '#![cfg(creusot)]\n#![allow(unused_imports)]\nuse super::*;\n\n'
+    "$ERASE" deep-model "$D/$f" "$@"; } > "$D/$dir/__awp_spec.rs" 2>> "$OUT/s1-run3/refusals.txt"
+  printf '\nmod __awp_spec;\n' >> "$D/$f"
+  echo "spec $f $#" >> "$OUT/s1-run3/specs.txt"
+}
 spec src/sudoers/basic_parser.rs Span
 spec src/sudoers/ast.rs Authenticate EnvironmentControl ExecControl Tag Qualified
 spec src/sudoers/tokens.rs ChDir Args
 spec src/common/path.rs SudoPath
+spec src/common/string.rs SudoString   # compared in scope with a `&str` (`ast.rs:626`): a reachable package type
+echo "spec-files=$(wc -l < "$OUT/s1-run3/specs.txt") models=$(awk '{n+=$3} END {print n}' "$OUT/s1-run3/specs.txt")" >> "$OUT/s1-run3/summary.txt"
 
 # E9 (the person's decision of 2026-12-31, review round 1 finding 18): `#[check(ghost)]` on each
 # `deref`/`deref_mut` of a `Deref`/`DerefMut` impl, in scope and out of it, at the line

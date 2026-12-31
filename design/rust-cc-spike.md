@@ -11,10 +11,10 @@ not met as measured before E9 (re-run below), five not judged.** The
 round-1 review is `design/rust-cc-spike-review.md` (VERDICT: FIX); this
 revision answers its findings 1 to 23.
 The spike runs on `win` in a sl-awp-test Q63 spike slot. The person
-decided four points on 2026-12-31 (*The person's decisions*): the pin
+decided five points on 2026-12-31 (*The person's decisions*): the pin
 moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
 `as_os_str`, `#[check(ghost)]` is admitted on `deref`/`deref_mut`
-(E9), and P3 makes `dyn Fn` an opaque type. PR 2 does not start.
+(E9), P3 makes `dyn Fn` and `dyn FnOnce` opaque, and P4 removes the E1m crash. PR 2 does not start.
 
 ## The person's decisions of 2026-12-31
 
@@ -41,14 +41,27 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    §4.3 table, the hatch table, X1b). Its cost: a body not pure enough for
    ghost code fails. `awp-rust-erase deref-ghost` places it.
 4. **The `Box<dyn Fn>` blocker of run (3): option (c), a Creusot
-   enhancement.** `Modifier = Box<dyn Fn(&mut Tag)>` (`ast.rs:335`,
-   in `CommandSpec`) translates as an opaque value with no model: **P3**
-   (`patches/0003-dyn-fn-opaque.patch`), one entry, `core::ops::function::Fn`,
-   in Creusot's `DYN_COMPATIBLE` list. A call through it keeps `Fn::call`'s
-   specification with an opaque precondition and postcondition, so it
-   proves only under a contract that states them. No upstream commit
-   admits `dyn Fn` (the list is the same at `master` `7d781eca0`). Listed
-   in A6; tested by `checks/s-dyn-pos.rs` and `s-dyn-neg.rs`.
+   enhancement; then `dyn FnOnce` too.** **P3**
+   (`patches/0003-dyn-fn-opaque.patch`, sha256
+   `e5b02af1d0357308a5a14b374960940d1884bd3061b911e1c37f64f975e90a27`, two
+   hunks): `core::ops::function::Fn` and `FnOnce` in Creusot's
+   `DYN_COMPATIBLE` list, and an `Unknown` resolution for every `dyn` type.
+   A call keeps `Fn::call`'s / `FnOnce::call_once`'s specification with a
+   bodiless precondition and postcondition (the `_ => None` arms of
+   `precondition_term`/`postcondition_term`), so it proves only under a
+   contract that states them. `dyn Fn` gets upstream's seven trusted laws,
+   satisfiable (A6). `FnMut` stays out. No upstream commit admits these
+   types (`master` `7d781eca0`). The version with `Fn` only, reviewed by
+   Fable on `454d1e6`, had sha256 `7454d816175b878b285a2964989c3ad812233492cc0eeb4c614d22bc59015596`.
+5. **The E1m crash ("Failed to normalize inherited contract"): option
+   (b').** **P4** (`patches/0004-trusted-inherited-contract.patch`,
+   sha256 `d9406c072e5cca12dce40e6b57944284220ca2a6354b8ae7e8a8c42335121776`,
+   one hunk): for an item under `#[trusted]` only, an inherited contract
+   that does not normalise is dropped without the delayed bug; every
+   other item keeps it. It assumes nothing beyond the E1/E1m rows. Generated
+   models for out-of-scope derived types (option (a)) stay a fallback;
+   `awp-rust-erase deep-model-derived` is kept for it, unused. The upstream
+   issue is drafted in `upstream/creusot-trusted-inherited-contract-ice.md`.
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 
@@ -361,8 +374,8 @@ Raw output: `evidence/win-2026-12-31-pin-d58c6ef13/run2/` (the build with P1's s
 with E9 and the E1s). `evidence/win-2026-12-31-pin-d58c6ef13/run1/` is the first rebase, whose P1 never
 fired (`patches/awp.3/`, `run1/NOTE.txt`). Tool versions: `run2/versions.txt`
 (rustc `1.102.0-nightly (522d96a57 2026-12-05)`, Why3 `1.8.2+git`,
-why3find `1.3.0+dev`). The stamp form is `d58c6ef13+awp.2` (`<n>` = two
-patch files, `rust-cc.md` §5.1).
+why3find `1.3.0+dev`). The stamp form is `d58c6ef13+awp.4` (`<n>` = four
+patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 runs).
 
 - **S1 run (1), pristine tree** (`run3-review1/s1-run1/`): with the
   `Cargo.toml` line alone, "The `creusot_std` crate is not loaded" (1
@@ -403,12 +416,16 @@ patch files, `rust-cc.md` §5.1).
   - with P3's two hunks (`run5-p3/`): translation passes `Modifier` and
     stops at the next `dyn` type, **`SettingsModifier = Box<dyn
     FnOnce(&mut Settings)>`** (`src/defaults/mod.rs:2`, out of scope, used
-    in scope by `Sudoers`' `Defaults(Vec<SettingsModifier>, …)`,
-    `ast.rs:156`). P3 admits `Fn` only, so this is a decision for the
-    person (*Next*);
-  - **the E1m delayed-bug ICE did not appear** on sudo-rs in any of these
-    runs; since translation stops at its first error, this is "not seen
-    yet", not "absent".
+    in scope by `Directive::Defaults(Vec<defaults::SettingsModifier>,
+    ConfigScope)`, `ast.rs:156`), which the `Fn`-only P3 did not admit;
+  - **with P3 (`Fn` and `FnOnce`) and P4** (`run7-p3-p4/s1-run3/`):
+    translation passes both `dyn` types, and **the 46 "Failed to normalize
+    inherited contract" sites are gone** with no other new error. The next
+    blocker is a reachable package type compared in scope
+    (`SudoString == "include"`, `ast.rs:626`), which gets its generated
+    model (`SudoString` added to run (3)'s list); then translation stops at
+    **`Unsupported constant expression: "ALL"`** (`src/sudoers/ast.rs:649`,
+    in scope).
 - **S1(b)/(c)** (`run2/s1c/`): with the generated models, c1 has only the
   two designed refusals (`Proj<T>`: the generator refuses its projection
   field, 9N1; `Countdown`: `IteratorSpec`, bounded-impl). c2 (both left
@@ -425,12 +442,18 @@ patch files, `rust-cc.md` §5.1).
   (`run3-review1/p1-nohunk/`): without it, c2 stops at "failed to
   normalize term: … `<Q<T> as DeepModel>::DeepModelTy`".
 - **P2's `as_os_str`** (`run2/s-os/`): `view` proves, `view_wrong` does not.
-- **P3's tests** (`run5-p3/s-dyn/`): the positive crate translates; `make`
-  and `count` (store, move, drop) prove; `reverse` (`Vec::reverse` over
-  the boxed closures) does not, a cost of the opaque resolution. The
-  negative crate: `apply` (a call through the closure, no contract) and
-  `apply_claims` (a postcondition the call cannot give) **do not prove**,
-  as required.
+- **P3's tests** (`run7-p3-p4/s-dyn/`, `scripts/s-dyn.sh`, for `Fn` and
+  `FnOnce`): the positive crates exit 0 (store, move, drop); the loop of
+  `src/sudoers/mod.rs:142-143` translates; with `&mut u32`, every call
+  fails (`apply`, `apply_post`, `apply_false`, `build_then_call`, and
+  `apply_ok` too: the call passes a reborrow of `x`, so `requires(
+  m.precondition((x,)))` is about other arguments); by value
+  (`checks/s-dyn-val.rs`), `*_ok` proves and `*_post` and `*_false` fail; a
+  second `call_once` is rustc's E0382. `neg-apply.coma` shows the bodiless
+  `precondition_dyn_Fn`.
+- **P4's tests** (`run7-p3-p4/s7-p4/`): a generic and a non-generic
+  derived `PartialEq` with no `DeepModel` under an E1m translate with no
+  ICE; the same outside `#[trusted]` still errors (2 errors).
 - **S2**: holds. A crate whose only use of `creusot-std` is a full-path
   `::creusot_std::macros::ensures` loads it, with or without `extern crate`;
   both prove. E6 stays withdrawn.
@@ -492,8 +515,8 @@ patch files, `rust-cc.md` §5.1).
 
 | Criterion | Verdict | Why |
 |---|---|---|
-| X1a | **open** | at least three in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; translation then stops at the in-scope `Modifier = Box<dyn Fn(&mut Tag)>`. A lower bound: translation aborts at its first error |
-| X1b | **open** | E9 removes the eight purity errors; P3 the `dyn Fn` one; the E1m delayed-bug ICE **appears on sudo-rs** (46 sites, all under E1ms) and needs a generated model per out-of-scope derived type (S7), a patch, or upstream; the out-of-scope `dyn FnOnce` is open; not judged until run (3) translates |
+| X1a | **open** | at least three in-scope keys of 148 need an E1 `trusted` so far: `sudo_rs::sudoers::analyze` (its nested `include`/`process` form a call cycle no variant lifts, `validate/terminates.rs:153-181`), `<UserSpecifier as Parse>::parse` and `<MetaOrTag as Parse>::parse`; with P3 and P4, translation now stops at `Unsupported constant expression: "ALL"` (`ast.rs:649`). A lower bound: translation aborts at its first error |
+| X1b | **open** | E9 removes the eight purity errors, P3 the two `dyn` types, P4 the 46 E1m inherited-contract crashes; not judged until run (3) translates |
 | X2 | not judged | needs run (3) to translate |
 | X3 | not judged | S2, S4 hold, S3 partial; S5 and the canaries not run |
 | X4 | **met** | S11 |
@@ -506,13 +529,8 @@ PR 2 does not start until every criterion is judged as §11.1 says.
 
 ## Next
 
-1. **`dyn FnOnce`** (a decision for the person): `SettingsModifier =
-   Box<dyn FnOnce(&mut Settings)>` (`src/defaults/mod.rs:2`) is the next
-   blocker. P3 admits `Fn` only; `FnOnce` consumes its captures, which an
-   opaque type with an unknown resolution may carry soundly (nothing is
-   assumed), but it is the person's call whether P3 widens.
-2. **The E1m ICE on sudo-rs** (46 sites): generated `DeepModel`s for the
-   out-of-scope derived types (S7 shows a model removes it), a carried
-   patch, or upstream (review round 1, step 3).
-3. **Steps 4 and 5 of the review** wait for the coordinator: the
+1. **`Unsupported constant expression: "ALL"`** (`src/sudoers/ast.rs:649`,
+   in scope): find its key; an E1 `trusted` is the design's remedy for an
+   in-scope `cannot-translate`, at a cost to X1a. Then iterate run (3).
+2. **Steps 4 and 5 of the review** wait for the coordinator: the
    `#[logic(open)]` and agreement-twin runs, and S5, S12, S13.

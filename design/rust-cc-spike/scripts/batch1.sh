@@ -1,6 +1,6 @@
 #!/bin/sh
 # One spike job (the slot runs one at a time): the reproducer, S1(b)/(c) with the generated
-# DeepModels, then the P3 evidence build. Each step's rc goes to $OUT/batch1.txt; a failing
+# DeepModels, then the P3-cfg evidence build. Each step's rc goes to $OUT/batch1.txt; a failing
 # step does not stop the next.
 WORK=${WORK:-$HOME/rust-cc-spike}
 OUT=${OUT:-$WORK/evidence}

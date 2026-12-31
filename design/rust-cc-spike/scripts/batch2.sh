@@ -1,5 +1,5 @@
 #!/bin/sh
-# One spike job: S1(c) again (the generator fixed), the P3 evidence again (its first run
+# One spike job: S1(c) again (the generator fixed), the P3-cfg evidence again (its first run
 # stopped on the reproducer's manifest), S2, S3, S4, S6, S7, S9, S10, S11 (the checks that do not need sudo-rs to
 # translate). Each step's rc goes to $OUT/batch2.txt; a failing step does not stop the next.
 WORK=${WORK:-$HOME/rust-cc-spike}

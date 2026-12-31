@@ -20,8 +20,8 @@ command -v rustup >/dev/null || curl --proto '=https' -sSf https://sh.rustup.rs 
 cd "$WORK"
 [ -d creusot ] || git clone https://github.com/creusot-rs/creusot.git
 git -C creusot fetch -q origin && git -C creusot reset -q --hard "$CREUSOT_PIN" && git -C creusot clean -fdq   # a rerun starts from the pin
-git -C creusot apply --check "$HERE"/patches/0001-*.patch "$HERE"/patches/0002-*.patch "$HERE"/patches/0003-*.patch
-git -C creusot apply "$HERE"/patches/0001-*.patch "$HERE"/patches/0002-*.patch "$HERE"/patches/0003-*.patch
+git -C creusot apply --check "$HERE"/patches/0001-*.patch "$HERE"/patches/0002-*.patch "$HERE"/patches/0003-*.patch "$HERE"/patches/0004-*.patch
+git -C creusot apply "$HERE"/patches/0001-*.patch "$HERE"/patches/0002-*.patch "$HERE"/patches/0003-*.patch "$HERE"/patches/0004-*.patch
 [ -d sudo-rs ] || git clone https://github.com/trifectatechfoundation/sudo-rs.git
 git -C sudo-rs reset -q --hard "$SUDO_RS_PIN"
 opam init -y --bare --disable-sandboxing || true

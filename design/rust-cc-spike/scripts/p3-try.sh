@@ -1,11 +1,11 @@
 #!/bin/sh
-# SUPERSEDED (2026-12-31): the person chose a newer pin, not P3; kept as the record of the P3
+# SUPERSEDED (2026-12-31): the person chose a newer pin, not P3-cfg; kept as the record of the P3-cfg
 # evidence run at the old pin (evidence/win-2026-12-31/batch2/p3-try/).
-# Evidence for the person's choice "P3 or a newer pin" (design/rust-cc-spike.md, *The ICE*):
-# does the backport P3 (options/p3-cfg-param-attrs.patch, upstream d58c6ef13 on the pin) remove
+# Evidence for the person's choice "P3-cfg or a newer pin" (design/rust-cc-spike.md, *The ICE*):
+# does the backport P3-cfg (options/p3-cfg-param-attrs.patch, upstream d58c6ef13 on the pin) remove
 # S1 run (1)'s ICE, and what does run (1) then give? This builds a second `creusot-rustc` in a
-# side worktree of the pin with P1 + P2 + P3 and passes it with `cargo creusot --creusot-rustc`.
-# The installed SDK (P1 + P2) is not changed; P3 is not adopted by this run.
+# side worktree of the pin with P1 + P2 + P3-cfg and passes it with `cargo creusot --creusot-rustc`.
+# The installed SDK (P1 + P2) is not changed; P3-cfg is not adopted by this run.
 # Outputs: $OUT/p3-try/build.log, <v>.log for v in A (the reproducer) and 1-pristine (sudo-rs
 # with the Cargo.toml line) and 1-pristine-x (plus the `extern crate` line), and `<v> rc=<n> ice=<yes|no>` lines in summary.txt.
 set -eu

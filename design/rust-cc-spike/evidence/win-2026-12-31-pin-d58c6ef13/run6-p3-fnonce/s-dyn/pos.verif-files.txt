@@ -1,0 +1,3 @@
+verif/s_dyn_pos_rlib/count.coma
+verif/s_dyn_pos_rlib/make.coma
+verif/s_dyn_pos_rlib/reverse.coma

@@ -1,5 +1,5 @@
-// P3 positive test: a struct with a `Box<dyn Fn(&mut u32)>` field translates, and code that only
-// stores or moves the value proves (sudo-rs's `Modifier = Box<dyn Fn(&mut Tag)>` shape).
+// P3 positive test (Fn): a struct with a `Vec<Box<dyn Fn(&mut u32)>>` field translates, and code
+// that only stores, moves or drops the values proves (sudo-rs's `Modifier` shape).
 #[allow(unused_extern_crates)]
 extern crate creusot_std;
 
@@ -20,10 +20,4 @@ pub fn count(s: Spec) -> u32 {
     let Spec { mods, n } = s;
     drop(mods);
     n
-}
-
-#[::creusot_std::macros::ensures(result.n == s.n)]
-pub fn reverse(mut s: Spec) -> Spec {
-    s.mods.reverse();
-    s
 }

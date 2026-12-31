@@ -1,0 +1,6 @@
+pos rc=1 ice=no
+neg rc=1 ice=no
+once-pos rc=0 ice=no
+once-neg rc=1 ice=no
+once-twice rc=1 ice=no
+error[E0382]: use of moved value: `m`
