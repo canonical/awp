@@ -1,0 +1,10 @@
+[package]
+name = "awp-cc-rust-fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# S1(b)/(c) shapes of design/rust-cc.md §11.1. `cargo creusot` adds the
+# `creusot-std` dependency line in the spike (scripts/s1.sh); the crate
+# builds without it on stable Rust.
+[dependencies]

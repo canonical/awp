@@ -1,0 +1,10 @@
+src/sudoers/ast_names.rs           fn=0    unsafe=0   extern=0   vec!=0   derive=0   for=0
+src/sudoers/ast.rs                 fn=24   unsafe=0   extern=0   vec!=3   derive=5   for=0
+src/sudoers/basic_parser.rs        fn=32   unsafe=0   extern=0   vec!=11  derive=1   for=0
+src/sudoers/char_stream.rs         fn=9    unsafe=0   extern=0   vec!=0   derive=1   for=1
+src/sudoers/entry.rs               fn=8    unsafe=0   extern=0   vec!=2   derive=0   for=6
+src/sudoers/entry/verbose.rs       fn=5    unsafe=0   extern=0   vec!=0   derive=0   for=1
+src/sudoers/mod.rs                 fn=48   unsafe=0   extern=0   vec!=2   derive=5   for=13
+src/sudoers/policy.rs              fn=8    unsafe=0   extern=0   vec!=1   derive=0   for=0
+src/sudoers/tokens.rs              fn=49   unsafe=0   extern=0   vec!=0   derive=2   for=1
+N1 hits (expected none):
