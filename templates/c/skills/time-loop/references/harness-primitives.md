@@ -17,9 +17,11 @@ Section numbers refer to `../SKILL.md`. The text below was moved verbatim from S
   ```
   Its prompt is a wake (`--wake`, SKILL.md §0): it never gives a budget. The worker ends at the last
   `deadline=` line of the state file, and `start` refuses a passed deadline.
-  Each wake is a fresh `opencode run` session that re-enters this skill, reconciles from the last
-  checkpoint and drives ONE cycle (arm-last is then implicit: the watchdog IS the armed wake). At the
-  terminus or the deadline create `.time-loop-watchdog.stop`. To interrupt externally, run
+  Each wake is a fresh `opencode run --standalone` session (a private server, never the shared
+  background service, which keeps the config it started with) that re-enters this skill,
+  reconciles from the last checkpoint and drives ONE cycle (arm-last is then implicit: the watchdog
+  IS the armed wake). At the terminus or the deadline create `.time-loop-watchdog.stop`. To
+  interrupt externally, run
   `python3 -B bin/time-loop-watchdog.py stop`; it stops the live worker's process group, including an
   active wake. `status` and `stop` find the live worker **of this directory**, not only by the
   recorded pid: after repeated restarts the pidfile can hold a dead pid while the worker still runs,
