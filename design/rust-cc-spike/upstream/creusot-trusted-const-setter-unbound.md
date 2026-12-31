@@ -68,5 +68,8 @@ Tests (awp's `checks/s-const-p14.rs`, `scripts/s-const.sh`):
 - the untrusted reproducer keeps its transparency error;
 - upstream's `ui` suite is unchanged.
 
+All as stated on the pin (awp spike, `run15-stage1/s-const/`); without the fix the same crate
+gives `ERROR_UNBOUND` and a Why3 syntax error. In sudo-rs the fix lets Why3 parse every module.
+
 Also, the printer's `ERROR_UNBOUND_` fallback (`why3/src/printer.rs:134`) could become a hard
 error, so a bad module fails at translation, not in Why3's parser.

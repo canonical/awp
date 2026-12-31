@@ -1,0 +1,7 @@
+verif/s_iter_neg_rlib/adder.coma
+verif/s_iter_neg_rlib/halves.coma
+verif/s_iter_neg_rlib/id.coma
+verif/s_iter_neg_rlib/mk.coma
+verif/s_iter_neg_rlib/n11.coma
+verif/s_iter_neg_rlib/n14.coma
+verif/s_iter_neg_rlib/n2.coma

@@ -744,6 +744,9 @@ or time out is not known yet.
 
 ## The `.coma` syntax error (the person's request of 2026-12-31)
 
+**Fixed by P14** (decision 14): with P14 the whole scope translates and Why3 parses every module,
+`root_runas.coma` included (*Stage 1 (P7, P8) and P14*, below). The analysis below is kept.
+
 Evidence: `run-diag/coma-error/`.
 - **The bad text:** `root_runas.coma:75`, `let set_ROOT (return) = … { ERROR_UNBOUND_f0 =
   ([%#sinterface'0] (0: UInt32.t)) }`: the constant setter of `UserId::ROOT = Self(0)`
@@ -771,22 +774,126 @@ Evidence: `run-diag/coma-error/`.
   These are goals with no contracts written (overflow, panics, preconditions of std calls):
   the campaign's starting point, not a verdict.
 
+## Stage 1 (P7, P8) and P14 (win, 2026-12-31)
+
+Spec `creusot-opaque-iterator-spec-6.md` §10.1; decisions 13 and 14 above. **Patch set** (each
+run's `summary.txt` records it, C3): P1-P6 as before, **P7** `0007-reveal-local-opaque-types.patch`
+(sha256 `044b9509b8712b18eb3abe0a064fdff7d654580bd1a6117fa5113970f62fdec8`), **P8**
+`0008-iterator-bound-elaboration.patch` (`80876c18fe20bc2a68f3692921b57944228bc73d9fce5b747002b07ef739818f`),
+**P14** `0014-trusted-const-opaque.patch` (`31a9f6de2016aacdce3f6bbdcb549065adf896d47a05c6b8c2bf22e16492f160`).
+They apply in that order, one at a time, at `d58c6ef13` (P8 builds on lines of P1 and P7, so
+`setup.sh` now applies each file alone; a single `git apply` of all of them fails). P7 alone
+builds (`cargo check` on the Mac). Evidence: `run15-stage1/` (batch21, job 52) and
+`run16-stage1-u1/` (batch22, job 53). The written checks of S1.2: `rust-cc-spike/stage1-s1.2.md`.
+
+### The tests (spec §9; `checks/s-iter-*.rs`, `scripts/s-iter.sh`, `run15-stage1/s-iter/`)
+
+| Test | What | Result |
+|---|---|---|
+| T1 | `first<I: IntoIterator<Item = u32>>` and a `Vec<u32>` caller | translates, and the caller passes P8's check; **6 of 7 goals of `first` prove**: `into_iter requires` fails. On a generic `I`, `IntoIterator::into_iter` has no specification at the pin, so its precondition is an opaque predicate (`pos.first.coma`, `precondition_into_iter`); that is the pin's, not P8's. The spec's "T1 proves (no panic)" was **[inferred]** and is corrected here |
+| T1b | T1 with `#[requires(I::into_iter.precondition((it,)))]` (added), and a `Vec<u32>` caller | proves, the caller too (batch22, `run16-stage1-u1/s-iter/`: `pos` fails exactly `vc_first_I`) |
+| T2 | `while let` over `halves`'s `impl Iterator` (`Map<slice::Iter<u32>, _>`), `ensures(result@ <= 10)` | proves |
+| T3 | a caller of a local `-> impl Fn(u32) -> u32 { \|x\| x + 1 }`, `g(1) == 2` | proves |
+| T4 | **not writable as the spec states it:** `#[ensures(result.m() == 5)] fn mk() -> impl HasModel` is E0562 at the pin, with or without P7 (`s-iter-t4-literal.rs`): `creusot-std-proc` types `result` with the return type in a closure parameter (`specs.rs:146-155`). **The form tested instead:** the generic `id<T: HasModel>` with `ensures(result.m() == x.m() && result.k() == x.k())`, applied to `mk()`: a callee contract with a logic call on `result`, instantiated at the opaque type; the caller proves `y.m() == 5` (`S::m`) and `y.k() < 10` (`S`'s invariant only) | proves |
+| U3 | a revealed `Copy` type moved into a `move` closure; a revealed `&mut u32` resolved | translate and prove |
+| N1 | `.rev()` on `halves` declared `impl DoubleEndedIterator` | E0277 `Map<slice::Iter<'_, u32>, {closure}>: DoubleEndedIteratorSpec`, the revealed type (sites 1 and 2) |
+| N2 | T2 with `<= 9` | fails (`vc_n2`) |
+| N6 | `impl<I: Iterator<Item = u32>> Tr for W<I>` calling `next`, through `U: Tr` | E0277 `I: IteratorSpec` at `self.0.next()` (trait impls are not elaborated) |
+| N7 | `v.into_iter().map(helper::<Vec<u32>>)`, `helper` elaborated | refused: "`helper` has elaborated iterator bounds (awp P8): it may only be called directly, not used as a value" |
+| N8 | a trusted `-> impl Iterator`, then `.next()` | E0277 on the opaque type, no ICE |
+| N9 | `evens` in a dependency crate, then `.map(..)` | E0277 `IteratorSpec` on the opaque type, no ICE |
+| N10 | `first(s.chars())` | refused at the call: E0277 `Chars<'_>: IteratorSpec` at `first(s.chars())`, not inside `first`. The spec's second shape (a user iterator with no `IteratorSpec`) cannot be built: a plain impl is refused by Creusot's impl check (`should_fail/bug/603`), and a `#[trusted]` one by "Cannot have trusted implementation of untrusted trait" |
+| N11 | T3's caller claiming `g(1) == 3` | fails (`vc_n11`) |
+| N14 | T4's form claiming `m() == 6` | fails (`vc_n14`) |
+| P8's list | `CREUSOT_AWP_P8_LIST` | `first` is listed (`pos.p8-list.txt`) |
+
+**S1.4** (one typing mode): T4's form and N14 show a contract with a logic call on `result`,
+instantiated at the opaque type, and the hidden type's invariant, usable in the caller, and a
+false claim failing. The spec's literal T4 cannot be written at the pin (E0562 above).
+
+**Two defects found by these tests and fixed in P7** (`stage1-s1.2.md`): an `Item` key whose
+reveal changes it is resolved again (else the elaborator met a trait item with a known instance
+and no term: a panic at `elaborator.rs:1533`), and the two type-based helpers `resolve_user_inv`
+and `resolve_user_resolve` keep the unrevealed resolution (else `is_tyinv_trivial` hit
+`unreachable!()` at `ty_inv.rs:51`).
+
+### P14 (`checks/s-const-p14.rs`, `scripts/s-const.sh`, `run15-stage1/s-const/`)
+
+| Case | Result with P14 | Without P14 (the P1-P6 side build) |
+|---|---|---|
+| positive: `root` (`m::UserId::ROOT` under `#[trusted]`, private field) | translates, no `ERROR_UNBOUND`, Why3 parses, proves; no `set_ROOT` | `ERROR_UNBOUND` in the `.coma`, Why3 `syntax error` |
+| positive: the reproducer `s-const-opaque-e1m.rs` alone | rc 0: no `ERROR_UNBOUND`, no syntax error, nothing fails | (the earlier `coma-error/` run) |
+| negative: `ensures(result == 0u32)` on `m::ZERO_U32` and on `m::Pub::ZERO.0` | both fail (`vc_zero_field`, `vc_zero_u32`): the values are opaque (`constant const_ZERO_U32 : UInt32.t`, no definition) | not reached: the syntax error stops Why3 |
+| unchanged: `W` (`bug/2053.rs`), a non-trusted constant with a setter; `ONE`, a logical definition | `set_W` emitted; both prove | — |
+| the untrusted reproducer `s-const-opaque.rs` | keeps its transparency error | — |
+
+### U2 (unchanged checks)
+
+`s-dyn`, `s-char`, `s-str` (with `s-sudostring`), `s-deref` and `s7-p4`: each `summary.txt` in
+`run15-stage1/` is identical to its last recorded run (`run11-review4/`, `run14-p6/`,
+`run12-fnptr-deref/`).
+
+### S1 run (3) with the stage-1 E1 list (`run15-stage1/s1-run3-stage1/`)
+
+The E1s: the five decided rows (`run3-e1.txt`) and the eight stage-1 rows (`run3-e1-stage1.txt`,
+functions 1, 2, 5, 7, 8, 9, 10, 12, the hatch-table rows of spec §10.1), 13 in all; not
+`run3-e1-diagnostic.txt`. **The next stop:** `<Hostname as Token>::construct`
+(`src/sudoers/tokens.rs:85`): `(&mut chunks).take(4)` (`:91`), E0277
+`std::str::RSplitN<'_, char>: IteratorSpec`, round 1 of the diagnostic run (E-a, the `str`
+iterators). Translation stops there, before functions 3, 4, 6 and 11 are reached. P8's list of
+elaborated functions (route 3) is `p8-list.txt`: 15 functions, of which three are untrusted and in
+scope (`write_spec`, `peeking_take_while`, `find_item`); the others are under E1 or an E1m.
+
+### U1 (`scripts/u1.sh`, `run16-stage1-u1/u1/`, batch23; batch22's copy stopped on `set -e`, kept as `u1-batch22-aborted/`)
+
+Upstream's `ui` harness (`tests/should_succeed`, `tests/should_fail` and `tests/creusot-std`,
+translated against the golden `.coma`/`.stderr`, debug `creusot-rustc`, so P7's assertion is live):
+- **P1-P6** (the side build `creusot-p1p6`): 3 failures of 561, `bug/2254.rs`,
+  `unsupported/char_pattern.rs` and `lang/const.rs`, the P5 and P6 changes already recorded;
+- **stage 1 + P14**: 4 failures of 561: the same three, **identical** test by test
+  (`scripts/uicmp.py`), and `should_fail/impl_trait.rs`, the decided change (spec §3.4): its
+  `.coma` now has the hidden `()` and `a_unit` with its `ensures(result)`;
+- `creusot-std`'s translation is unchanged ("Translating creusot-std... ok" against its golden
+  files).
+- **The proof side:** a test whose `.coma` is unchanged has an unchanged proof, so only
+  `impl_trait.rs` is proved, in its own crate with each build: **with P1-P6 `vc_main` fails; with
+  stage 1 + P14 it proves.**
+The same comparison on the Mac (`aarch64-apple-darwin`) gave the same result, before the run on
+`win`.
+
+### S1 run (3), DIAGNOSTIC variant (`run16-stage1-u1/run-stage1-diag/`; not a decision, not in X1a or the hatch table)
+
+The stage-1 lists plus `run3-e1-k9.txt` (the diagnostic run's 9 later rounds, without its 12
+class rows), and the full `cargo creusot`, so that translation can reach functions 3, 4, 6 and 11
+(S1.5) and the proof step (C4).
+- **Translation completes:** 206 `.coma` modules, no error. So **no second stop** appears in
+  functions 3, 4, 6 and 11, nor anywhere else: with stage 1, `k` stays 9.
+- **No `ERROR_UNBOUND`, no Why3 syntax error:** `root_runas.coma` is written and parsed (P14).
+  So the module is not set aside, and **the proof step runs for the first time on the whole
+  scope**: Why3 reports **72 unproved files** of 206 (`run3.log`).
+- **C4, functions 3, 4, 6 and 11:** each reaches VC generation untrusted, and each **fails**;
+  why3find prints the first failing location of each goal, in the annotated copy (mapped to the
+  pristine lines by the inserted E1/E9 lines):
+
+| # | Function | Goals | First failing location | Reason **[inferred]** |
+|---|---|---|---|---|
+| 3 | `write_spec` | 61 of 64 | `entry.rs:233-239` (pristine `:232-238`, the header) | the unspecified `find` (spec §10.1) |
+| 4 | `get_aliases` | fails (count not printed) | `mod.rs:704-706` (pristine `:693-695`, the header) | the calls of `find_item`, whose loop has no invariant on what it produced |
+| 6 | `peeking_take_while` | fails (count not printed) | `mod.rs:367-370` (pristine `:361-364`) | the unspecified `from_fn` and `next_if` |
+| 11 | `find_item` | 27 of 30 | `mod.rs:572-580` (pristine `:564-572`, the header) | `into_iter requires` on the generic `Iter`, as T1 shows, and the loop with no invariant |
+
+  This is what spec §10.1 expected: none of the four proves.
+
 ## Next
 
-0. **The diagnostic run** (above): 26 E1s for the whole scope; a
-   generated `.coma` Why3 cannot parse stops the proof step.
-1. **The opaque-iterator class (S8 count above):** stopped for the
-   person, because the matching path is mostly in it and the projected
-   X1a (at least 15 of 148) is above 10%: the narrower scope (§11.1, 7B1),
-   or E1s with X1a failing. The first site is
-   **`impl DoubleEndedIterator + Iterator + Clone: DoubleEndedIteratorSpec`
-   is not satisfied** at `src/sudoers/entry/verbose.rs:38`
-   (`super::write_spec(f, cmd_spec, cmd_alias.iter().rev(), …)`, in
-   scope): an `impl Iterator` argument whose methods need Creusot's
-   iterator specification, the case `rust-cc.md` names under S8 (7N5).
-   Run (3)'s next blocker with P1–P6 (`run14-p6/s1-run3/`), for the person.
-2. **`next_if`'s `self.line += 1` and `self.col += 1`** are expected to be
-   overflow goals once the translation completes: a campaign result, not
-   a tool gap; not reached yet (run (3) stops before the modules are
-   written). No contract is added.
-3. **Steps 4 and 5 of the review** wait for the coordinator.
+0. **Stage 1 (P7, P8) and P14 are built and tested** (*Stage 1 (P7, P8) and P14*, above); the
+   Fable review of the stage follows (C6).
+1. **The next stop of S1 run (3) with the stage-1 E1 list:** `<Hostname as Token>::construct`
+   (`src/sudoers/tokens.rs:85`), `(&mut chunks).take(4)` on `std::str::RSplitN` (`:91`), E0277
+   `IteratorSpec`: the `str`-iterator class (E-a of spec §11.2), first of the `k = 9` further
+   stops, for the person (spec §11.3: extend the enhancement, narrow the scope, or change crate).
+2. **X1a after stage 1, reported, not a pass:** this class only, 5 + 8 = 13 of 148 (8.8%); with
+   the `k = 9` the diagnostic variant confirms (no second stop), **22 of 148 (14.9%), above the
+   limit of 14**.
+3. **`next_if`'s `self.line += 1` and `self.col += 1`**: now that the proof step runs, they are
+   among the 72 unproved files to read (a campaign result, not a tool gap).

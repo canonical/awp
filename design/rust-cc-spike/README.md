@@ -41,3 +41,11 @@ are in `../rust-cc-spike.md`.
 | `scripts/batch9.sh` … `batch20.sh` | the P3 to P6 builds and runs |
 | `upstream/` | drafted upstream issues (the person files them) |
 | `evidence/` | raw outputs, one file per check and run |
+| `patches/0007-reveal-local-opaque-types.patch`, `patches/0008-iterator-bound-elaboration.patch` | P7 and P8, stage 1 of the opaque-iterator enhancement (`design/creusot-opaque-iterator-spec-6.md` in the bench repo; `rust-cc.md` §5.5) |
+| `patches/0014-trusted-const-opaque.patch` | P14: a trusted constant is opaque, with no setter (the person's decision of 2026-12-31) |
+| `stage1-s1.2.md` | the written checks of stage 1's criterion S1.2 |
+| `checks/s-iter-*.rs`, `scripts/s-iter.sh` | the stage-1 tests (T1-T4, T1b, U3, N1, N2, N6-N11, N14, T4's literal form) |
+| `checks/s-const-p14.rs`, `scripts/s-const.sh` | P14's tests (with and without P14) |
+| `scripts/u1.sh`, `scripts/side-p1p6.sh`, `scripts/uicmp.py` | U1: upstream's `ui` suite with P1-P6 (a side build) and with stage 1, compared test by test |
+| `scripts/run3-e1-stage1.txt`, `scripts/run3-e1-k9.txt` | the stage-1 E1 rows (spec §10.1); the diagnostic run's 9 later rounds, for the labelled diagnostic variant only |
+| `scripts/batch21.sh` … `batch23.sh` | the stage-1 builds and runs (`evidence/…/run15-stage1/`, `run16-stage1-u1/`) |

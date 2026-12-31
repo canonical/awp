@@ -1,0 +1,200 @@
+ Downloading crates ...
+  Downloaded borsh-derive v1.8.1
+  Downloaded bytes v1.12.1
+  Downloaded fastrand v2.5.0
+  Downloaded cfg_aliases v0.2.2
+  Downloaded fnv v1.0.7
+  Downloaded proc-macro-crate v3.5.0
+  Downloaded bit-set v0.11.1
+  Downloaded ref-cast v1.0.27
+  Downloaded toml_datetime v1.1.2+spec-1.1.0
+  Downloaded bit-vec v0.10.1
+  Downloaded rand_xorshift v0.5.0
+  Downloaded errno v0.3.14
+  Downloaded wait-timeout v0.2.1
+  Downloaded quick-error v1.2.3
+  Downloaded cpufeatures v0.3.1
+  Downloaded borsh v1.8.1
+  Downloaded unarray v0.1.4
+  Downloaded ref-cast-impl v1.0.27
+  Downloaded core_detect v1.0.0
+  Downloaded termcolor v1.4.1
+  Downloaded rusty-fork v0.3.1
+  Downloaded tempfile v3.27.0
+  Downloaded chacha20 v0.10.2
+  Downloaded console v0.16.6
+  Downloaded similar v2.7.0
+  Downloaded bitflags v2.13.2
+  Downloaded toml_edit v0.25.17+spec-1.1.0
+  Downloaded roxmltree v0.21.1
+  Downloaded insta v1.49.0
+  Downloaded rand v0.10.3
+  Downloaded proptest v1.12.0
+  Downloaded rustix v1.1.5
+  Downloaded linux-raw-sys v0.12.1
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.190
+   Compiling getrandom v0.4.3
+   Compiling utf8parse v0.2.2
+   Compiling cfg-if v1.0.5
+   Compiling memchr v2.8.3
+   Compiling anstyle-parse v1.0.0
+   Compiling syn v2.0.119
+   Compiling anstyle-query v1.1.5
+   Compiling colorchoice v1.0.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling serde_core v1.0.229
+   Compiling anstyle v1.0.14
+   Compiling zmij v1.0.23
+   Compiling anstream v1.0.0
+   Compiling uuid v1.28.0
+   Compiling syn v3.0.9
+   Compiling aho-corasick v1.1.5
+   Compiling clap_lex v1.1.1
+   Compiling strsim v0.11.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/pearlite-syn)
+   Compiling heck v0.5.0
+   Compiling serde_json v1.0.154
+   Compiling regex-syntax v0.8.11
+   Compiling clap_derive v4.6.7
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot-std-proc)
+   Compiling clap_builder v4.6.7
+   Compiling regex-automata v0.4.18
+   Compiling itoa v1.0.18
+   Compiling regex v1.13.1
+   Compiling clap v4.6.7
+   Compiling creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot-std)
+   Compiling glob v0.3.4
+   Compiling similar v2.7.0
+   Compiling termcolor v1.4.1
+   Compiling creusot-tests v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/tests)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 9.18s
+     Running tests/ui.rs (target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef)
+Building creusot-rustc...
+   Compiling autocfg v1.5.1
+   Compiling cfg-if v1.0.5
+   Compiling serde v1.0.229
+   Compiling serde_derive v1.0.229
+   Compiling parking_lot_core v0.9.12
+   Compiling num-traits v0.2.19
+   Compiling version_check v0.9.5
+   Compiling getrandom v0.3.4
+   Compiling zerocopy v0.8.63
+   Compiling num-integer v0.1.47
+   Compiling hashbrown v0.17.1
+   Compiling num-bigint v0.4.8
+   Compiling ahash v0.8.12
+   Compiling smallvec v1.16.3
+   Compiling equivalent v1.0.3
+   Compiling scopeguard v1.2.0
+   Compiling foldhash v0.1.5
+   Compiling regex-syntax v0.8.11
+   Compiling num-rational v0.4.2
+   Compiling hashbrown v0.15.5
+   Compiling lock_api v0.4.14
+   Compiling regex-automata v0.4.18
+   Compiling indexmap v2.14.2
+   Compiling num-iter v0.1.46
+   Compiling num-complex v0.4.6
+   Compiling unicode-width v0.2.2
+   Compiling typed-arena v2.0.2
+   Compiling arrayvec v0.5.2
+   Compiling once_cell v1.21.4
+   Compiling log v0.4.34
+   Compiling pretty v0.12.5
+   Compiling regex v1.13.1
+   Compiling num v0.4.3
+   Compiling parking_lot v0.12.5
+   Compiling string-interner v0.19.0
+   Compiling fixedbitset v0.4.2
+   Compiling jiff-core v0.1.1
+   Compiling stable_deref_trait v1.2.1
+   Compiling either v1.19.0
+   Compiling itertools v0.14.0
+   Compiling jiff v0.2.38
+   Compiling once_map v0.4.24
+   Compiling petgraph v0.6.5 (https://github.com/xldenis/petgraph?rev=04cecb7#04cecb7a)
+   Compiling why3 v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/why3)
+   Compiling creusot-args v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot-args)
+   Compiling env_filter v2.0.0
+   Compiling creusot-metadata v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot-metadata)
+   Compiling pathdiff v0.2.3
+   Compiling env_logger v0.11.11
+   Compiling creusot v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot)
+   Compiling creusot-rustc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot-rustc)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 20.47s
+Building cargo-creusot...
+   Compiling winnow v1.0.4
+   Compiling toml_datetime v0.7.5+spec-1.1.0
+   Compiling winnow v0.7.15
+   Compiling thiserror v2.0.21
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling option-ext v0.2.0
+   Compiling anyhow v1.0.104
+   Compiling camino v1.2.6
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling dirs-sys v0.5.0
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_spanned v1.1.2
+   Compiling directories v6.0.0
+   Compiling toml v0.9.12+spec-1.1.0
+   Compiling which v8.0.6
+   Compiling num_cpus v1.17.0
+   Compiling cargo-platform v0.3.3
+   Compiling semver v1.0.28
+   Compiling cargo_metadata v0.23.1
+   Compiling creusot-setup v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot-setup)
+   Compiling toml_edit v0.24.1+spec-1.1.0
+   Compiling cargo-creusot v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/cargo-creusot)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 3.56s
+Translating creusot-std... ok
+[Jtests/should_fail/bug/2254.rs: failure
+tests/should_fail/bug/2254.stderr
+- 39 ┊            and 47 others
++ 39 ┊            and 49 others
+...- 61 ┊            and 47 others
+...+ 61 ┊            and 49 others
+[Jtests/should_fail/unsupported/char_pattern.rs: failure
+tests/should_fail/unsupported/char_pattern.coma
++  1 ┊ module M_char_match_bad
++  2 ┊   use creusot.prelude.Char
++  3 ┊   use creusot.prelude.Any
++  4 ┊ 
++  5 ┊   meta "compute_max_steps" 1000000
++  6 ┊ 
++  7 ┊   meta "select_lsinst" "all"
++  8 ┊ 
++  9 ┊   let char_match_bad (x: Char.t) (return (x'0: ())) = (! bb0
++ 10 ┊     [ bb0 = any [ br0 -> {x = Char.of_int 97} (! bb4) | default -> -{x <> Char.of_int 97}- (! bb4) ]
++ 11 ┊     | bb4 = return {_ret} ] [ & _ret: () = Any.any_l () | & x: Char.t = x ])
++ 12 ┊     [ return (result: ()) -> (! return {result}) ]
++ 13 ┊ end
+tests/should_fail/unsupported/char_pattern.stderr
+-  1 ┊ error: match on char is currently unsupported
+-  2 ┊  --> char_pattern.rs:4:5
+-  3 ┊   |
+-  4 ┊ 4 |     match x {
+-  5 ┊   |     ^^^^^^^
+-  6 ┊ 
+-  7 ┊ error: aborting due to 1 previous error
+-  8 ┊ 
+[Jtests/should_succeed/lang/const.rs: failure
+tests/should_succeed/lang/const.coma
+- 738 ┊   constant const_STR : string
+- 739 ┊ 
+- 740 ┊   let set_STR (return) = bb0
+- 741 ┊     [ bb0 = s0 [ s0 = [ &_ret <- "Hello" ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ]
+- 742 ┊     [ return (_const: string) -> -{const_STR = _const}- return ]
++ 738 ┊   constant const_STR: string = "Hello"
+- 748 ┊   let str (return (x: string)) = (! set_STR
+- 749 ┊       (bb0
+- 750 ┊       [ bb0 = s0 [ s0 = [ &_ret <- const_STR ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ]))
++ 744 ┊   let str (return (x: string)) = (! bb0
++ 745 ┊     [ bb0 = s0 [ s0 = [ &_ret <- const_STR ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ])
+3 failures out of 561 tests
+error: test failed, to rerun pass `-p creusot-tests --test ui`
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef --quiet` (exit status: 1)

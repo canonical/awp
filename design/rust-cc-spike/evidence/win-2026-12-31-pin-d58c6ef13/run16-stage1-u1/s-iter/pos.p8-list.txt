@@ -1,0 +1,7 @@
+std::iter::extern_spec_core_iter_Iterator_collect_body	trusted=false	Self_: std::iter::IteratorSpec
+std::iter::extern_spec_core_iter_Iterator_size_hint_body	trusted=false	Self_: std::iter::IteratorSpec
+first	trusted=false	<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+std::iter::extern_spec_core_iter_Iterator_collect_body	trusted=false	Self_: std::iter::IteratorSpec
+std::iter::extern_spec_core_iter_Iterator_size_hint_body	trusted=false	Self_: std::iter::IteratorSpec
+first	trusted=false	<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
+first_req	trusted=false	<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec
