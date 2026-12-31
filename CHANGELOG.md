@@ -23,6 +23,9 @@ under that version.
 
 ### Changed
 
+- `bin/time-loop-watchdog.py`: each wake is `opencode run --standalone` (a
+  private server), so a wake never goes through opencode's managed background
+  service, which keeps the config it started with.
 - `frama-c-internals` skill, "Persist source patches": a campaign never writes
   in `frama-c-patches/`, an input of the gates (`bin/fetch-sources.sh` applies
   it, `bin/framac-identity.sh` digests it). A new or changed patch goes to

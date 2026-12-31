@@ -73,7 +73,7 @@ Section numbers (§0–§8) refer to `../SKILL.md`. The text below was moved ver
 **SELF-PERPETUATION IS MANDATORY AND GATED — the loop keeps ITSELF alive; it NEVER waits for the human to
 re-invoke it (the 6-hour-idle relapse, 2026-08-01).** The **FIRST action on activation** is to ARM a
 self-re-invoking heartbeat — `CronCreate` a recurring re-invocation of this loop (or `ScheduleWakeup` in a
-`/loop` session; on OpenCode, the external `opencode run` watchdog of "Primitives on each harness"
+`/loop` session; on OpenCode, the external `opencode run --standalone` watchdog of "Primitives on each harness"
 above) — and to **VERIFY it is live
 (`CronList`) at the start of every cycle**, re-arming if absent. A turn that ENDS (checkpoint, compaction,
 context-limit, or a completed cycle) while **no heartbeat job is armed** is a **SILENT DEATH**: the loop
