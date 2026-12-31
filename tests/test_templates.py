@@ -11237,6 +11237,11 @@ sleep 300
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", seen["env"])
         self.assertIn("\ncredential: home-file\n", rec)
         self.assertNotIn(self.TOKEN.encode(), everything(proj))
+        # An OpenRouter route: the session gets the key, the record says env-key.
+        seen, rec, said = session(proj, fbin, "screener", {"OPENROUTER_API_KEY": "sk-or-test"})
+        self.assertEqual(seen["env"].get("OPENROUTER_API_KEY"), "sk-or-test")
+        self.assertIn("\ncredential: env-key home-file\n", rec)
+        self.assertNotIn("sk-or-test", rec + said)
 
     def test_T22_harness_without_fresh_context(self):
         self.commit()

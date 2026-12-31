@@ -218,7 +218,7 @@ the project root and exits 2 on a usage error.
    nothing (`env -i`): `HOME`, `PATH`, `LANG`, `USER`,
    `TMPDIR="$STAGE/.tmp"`, and, under `claude` and `opencode`, the provider
    variables the script header lists (names that start with `ANTHROPIC_`,
-   `AWS_`, `GOOGLE_`, `OPENAI_` or `OLLAMA_`; none under `copilot`, which
+   `AWS_`, `GOOGLE_`, `OPENAI_`, `OLLAMA_` or `OPENROUTER_`; none under `copilot`, which
    needs only its own token); for the two Lean roles `ELAN_HOME`, when it is set; no
    other variable of the coordinator's session passes. The process is the
    command of the table below, run under `bwrap` (*The sandbox*).

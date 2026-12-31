@@ -22,7 +22,7 @@
 # an environment built from nothing: HOME, PATH, LANG, USER,
 # TMPDIR=<stage>/.tmp, and (not under copilot) the provider variables whose
 # names start with
-#     ANTHROPIC_  AWS_  GOOGLE_  OPENAI_  OLLAMA_
+#     ANTHROPIC_  AWS_  GOOGLE_  OPENAI_  OLLAMA_  OPENROUTER_
 # Under opencode, CC_OPENCODE_MODEL (read from this environment) is passed as
 # -m and recorded in the launch record (`default` under claude, which takes
 # no -m); a value with a control character is a usage error. When the operator
@@ -217,7 +217,7 @@ REFS = {"screener": ["outline-format.md"], "intent-author": ["architecture-outli
 ADVISORY_ROLES = ("intent-reviewer",)
 # The model of the intent review, unless CC_REVIEW_MODEL names another.
 REVIEW_MODEL = "claude-fable-5-2"
-PROVIDERS = ("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_", "OLLAMA_")
+PROVIDERS = ("ANTHROPIC_", "AWS_", "GOOGLE_", "OPENAI_", "OLLAMA_", "OPENROUTER_")
 SKILL = "config/skills/cleanroom-sl"
 # The ordered routes the operator supplies to escalate a stalled role's model
 # (design/2026-12-17-2-fix.md §5g): `CC_OPENCODE_MODEL_FALLBACKS`, a
