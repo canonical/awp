@@ -3,3 +3,4 @@
 src/sudoers/mod.rs 722 /// Process a sudoers-parsing file into a workable AST
 src/sudoers/ast.rs 265     fn parse(stream: &mut CharStream) -> Parsed<Self> {
 src/sudoers/ast.rs 342     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+src/sudoers/ast.rs 751     fn parse(stream: &mut CharStream) -> Parsed<Self> {

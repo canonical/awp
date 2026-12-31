@@ -28,7 +28,10 @@ expression goes through `value_to_term` (`:59-65`) instead, which builds `Litera
 
 Add one arm to `valtree_to_term`: for `(ValTreeKind::Branch(_), Ref(_, inner, _))` with
 `inner.is_str()`, take the bytes with `ty::Value::try_to_raw_bytes`, check them with
-`str::from_utf8`, and build the same `Literal::String`. Anything else still returns `None`.
+`str::from_utf8`, and build the same `Literal::String`. Anything else still returns `None`;
+that remainder is not reachable from a pattern (a byte-string pattern is refused earlier, by the
+`span_bug` on slice patterns in `backend/projections.rs:249`, a separate issue). The arm also
+covers evaluated `&str` const items (`constant.rs:191-193`).
 
 Tests:
 - `matches!(s, "ALL")` translates, and its `.coma` uses the same string constant as
@@ -36,6 +39,5 @@ Tests:
 - `ensures(result)` on it fails;
 - a multi-arm `match` with an or-pattern (`match s { "A" => 1, "B" | "C" | "D" => 2, _ => 0 }`,
   the shape of sudo-rs's `src/sudoers/ast.rs:703-706`) translates, and a false claim on it fails;
-- a byte-string pattern (`matches!(b, b"ALL")`) still errors.
 
 We carry this as awp's P5 (`0005-str-valtree-constant.patch`).

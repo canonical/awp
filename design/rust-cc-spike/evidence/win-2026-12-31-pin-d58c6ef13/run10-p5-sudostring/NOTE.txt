@@ -1,0 +1,3 @@
+run10 has no versions.txt of its own: batch15.sh and batch16.sh ran without setup.sh (only the
+S-str checks and S1 run (3) changed), so run10 used the build of run9 (batch14: P1-P5, +awp.5);
+see ../run9-p5/versions.txt. run11 (batch17) rebuilds with P5 reworded and records its own.

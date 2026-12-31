@@ -74,17 +74,42 @@ moves to Creusot `d58c6ef13`, P2 carries a trusted `ensures` on
    invariant "every `inner` ends with exactly one NUL", which `new`,
    `:21-28`, and `default`, `:45-50`, keep). Tests (`checks/s-sudostring.rs`):
    `include_ok` proves with the model, `include_wrong` fails, and with a
-   model that keeps the NUL `include_ok` fails too.
+   model that keeps the NUL `include_ok` fails too; from outside the
+   module, `is_inc` and `both_x` prove and `is_inc_claim` fails. The
+   test's derived `eq` is left untrusted, and `vc_eq_SudoString` fails
+   (2 of 3 goals): its inherited contract needs the NUL invariant, which
+   Creusot does not know; in sudo-rs, under the E1m, it is the row's third
+   assumed contract, with each impl's provided `ne`.
 7. **`"ALL"`: option (a), P5** (`patches/0005-str-valtree-constant.patch`,
-   sha256 `e70ec87b06024532b0ecaf1a14afe7290a942a4fc184dd106d0fc8070be7542a`):
+   sha256 `71f23017073fdec83736aa1e249171aab666a741604d8cb574a0f171c0f16a17`; `e70ec87b…` before its comment was reworded):
    one arm in `valtree_to_term` builds the `Literal::String` of a `&str`
    valtree. Tests (`checks/s-str.rs`): `matches!(s, "ALL")` and a
    multi-arm `match` with an or-pattern (`ast.rs:703-706`'s shape)
    translate, each `.coma` holds the one string constant as `s == "ALL"`
-   does, and false claims on them fail; a byte-string pattern is still
-   refused (now as an ICE in `backend/projections.rs:249`, "Unsupported
-   projection ConstantIndex", a slice pattern P5 does not touch). The
-   upstream draft is `upstream/creusot-str-pattern-constant.md`.
+   does, and false claims on them fail. A byte-string pattern is refused
+   earlier, by upstream's `span_bug` on slice patterns
+   (`backend/projections.rs:249`), with or without P5; P5's `None`
+   remainder is not reachable from a pattern. The upstream drafts are
+   `upstream/creusot-str-pattern-constant.md` and
+   `upstream/creusot-byte-string-pattern-ice.md`.
+8. **The `fn`-pointer call: (a) now, (b) upstream.** E1 `trusted` on
+   `<defaults::SettingsModifier as Parse>::parse` (`src/sudoers/ast.rs:751-877`,
+   the one function that holds the calls through `checker` at `:793`,
+   `:842`, `:855`, `:859`): its row is `TOOL-LIMIT`, "a call through a `fn`
+   pointer; Creusot has no translation (`translation/function/terminator.rs:56-59`,
+   `analysis.rs:750`); upstream issue drafted"
+   (`upstream/creusot-fn-pointer-call.md`). It is the fourth in-scope E1.
+   (The prototype key builder renders the key as `<Box<dyn FnOnce> as
+   …Parse>::parse`, losing the alias's arguments; the key of record is
+   rustdoc's.)
+9. **E9's cost: per-impl `deref` contracts.** `#[check(ghost)]` plus a
+   contract, replacing the inherited `requires(false)`: in scope,
+   `Hostname` (`tokens.rs:76-80`) gets `#[ensures(*result == self.0)]`,
+   proved from the body as ghost code; the seven under an E1m get
+   `#[ensures(true)]`, which assumes nothing beyond the E1m row. A stronger
+   contract goes only where an in-scope proof needs it, per impl, listed
+   and approved by the person first; none is added. Tests:
+   `checks/s-deref.rs`.
 
 ## The ICE of S1 run (1): its trigger, and the person's choice
 
@@ -397,7 +422,7 @@ Raw output: `evidence/win-2026-12-31-pin-d58c6ef13/run2/` (the build with P1's s
 with E9 and the E1s). `evidence/win-2026-12-31-pin-d58c6ef13/run1/` is the first rebase, whose P1 never
 fired (`patches/awp.3/`, `run1/NOTE.txt`). Tool versions: `run2/versions.txt`
 (rustc `1.102.0-nightly (522d96a57 2026-12-05)`, Why3 `1.8.2+git`,
-why3find `1.3.0+dev`). The stamp form is `d58c6ef13+awp.4` (`<n>` = four
+why3find `1.3.0+dev`). The stamp form is `d58c6ef13+awp.5` (`<n>` = five
 patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 runs).
 
 - **S1 run (1), pristine tree** (`run3-review1/s1-run1/`): with the
@@ -560,34 +585,24 @@ patch files, `rust-cc.md` §5.1; `+awp.2` for `run2`, `+awp.3` for the first P3 
 
 PR 2 does not start until every criterion is judged as §11.1 says.
 
-## The cost of E9 (review of `design/creusot-enhancement.md`, for the person)
+## The cost of E9, and the per-impl contracts (decision 9)
 
-A `deref`/`deref_mut` with E9 and no contract inherits upstream's
-`#[requires(false)]` (`inherited_extern_spec`,
-`translation/specification.rs:~395-407`, `:486-494`), so every in-scope
-call through it is the goal `false`: nothing is assumed, but reach is
-lost.
-- **The eight `Deref`/`DerefMut` impls:** 1 in scope
-  (`<Hostname as Deref>::deref`, `src/sudoers/tokens.rs:79`), 7 under an
-  E1m (`SudoPath`, two in `common/resolve.rs`, `SudoString`, two in
-  `pam/securemem.rs`, `system/mod.rs:200`). **The in-scope call sites are
-  not counted yet:** an auto-deref is visible only in MIR, and run (3)
-  stops before it writes the modules that would show them. Known by
-  reading: `ast.rs:664` (`&name` through `SudoString::deref`, the caller
-  of `is_reserved_alias`).
-- **The option:** an E1 `ensures` on those methods (`rust-cc.md`'s E1
-  allows `ensures` on an `ImplItem::Fn`), e.g. `ensures(result.deep_model()
-  == self.deep_model())`, gives each its own contract, so it no longer
-  inherits `requires(false)`. Its refinement against the trait (`requires
-  false`) holds trivially. In scope it is proved as ghost code (E9); for
-  `Hostname`, a field projection, it should prove. Out of scope, under the
-  E1m, it is an assumed contract, listed like the comparison rows. Not
-  added: the person decides.
+A local `deref`/`deref_mut` with E9 and **no** contract inherits
+upstream's `#[requires(false)]` through `inherited_spec`
+(`translation/specification.rs:428-463`, `:500-523`), so every in-scope
+call through it would be the goal `false`. Decision 9 gives each of the
+eight impls its own contract, so none inherits it: `Hostname`'s
+structural `ensures(*result == self.0)` in scope (proved), `ensures(true)`
+for the seven under an E1m. The in-scope call sites through `deref`
+(`ast.rs:664`, `&name`, among them) then get a usable result from
+`Hostname` and an unconstrained one from the others. Their count is taken
+from the translation once run (3) writes its modules.
 
 ## Next
 
 1. **`unsupported function call type`** at `src/sudoers/ast.rs:842`
-   (pristine), a call through the function pointer `checker` in
+   (the pristine line; `:844` in the annotated tree, after the two E1
+   lines above it), a call through the function pointer `checker` in
    `<defaults::SettingsModifier as Parse>::parse` (`:751`), in scope: the
    next blocker of run (3) with P1–P5 (`run10-p5-sudostring/s1-run3/`). An
    E1 `trusted` on that key is the design's remedy, at a cost to X1a.

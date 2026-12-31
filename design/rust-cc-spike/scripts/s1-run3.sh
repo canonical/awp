@@ -79,7 +79,10 @@ echo "spec-files=$(wc -l < "$OUT/s1-run3/specs.txt") models=$(awk '{n+=$3} END {
 # `awp-rust-erase deref-ghost` names, with that line's indentation
 for f in $(cd "$D" && git ls-files 'src/*.rs'); do
   for l in $("$ERASE" deref-ghost "$D/$f" | sort -rn); do
-    perl -i -pe 'if ($. == '"$l"') { my ($ind) = /^(\s*)/; print "$ind#[::creusot_std::macros::check(ghost)]\n" }' "$D/$f"
+    # the per-impl contract (the person's decision of 2026-12-31): structural and proved in
+    # scope (`Hostname`: `*result == self.0`), `ensures(true)` under an E1m
+    case "$f" in src/sudoers/tokens.rs) c='*result == self.0';; *) c='true';; esac
+    perl -i -pe 'if ($. == '"$l"') { my ($ind) = /^(\s*)/; print "$ind#[::creusot_std::macros::check(ghost)]\n$ind#[::creusot_std::macros::ensures('"$c"')]\n" }' "$D/$f"
     echo "e9 $f:$l" >> "$OUT/s1-run3/e9.txt"
   done
 done

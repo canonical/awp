@@ -688,7 +688,7 @@ In a **pristine file** (a file of `DIR/`):
 | E3 | a statement `P::proof_assert!(…);` or `P::proof_assert! { … }` | a `Stmt::Macro` of a block; **when it is the block's last statement, the statement before it is a `Stmt::Local`, a `Stmt::Item`, a `Stmt::Expr` with `;` or a `Stmt::Macro` with `;`, or there is none** (a positive list: removing the form must not make the statement before it the tail, 2S2; a braced `m! { … }` without `;` is a `Stmt::Macro`, not a `Stmt::Expr` *(assumed: syn 2's statement parser; a T6 canary)*, 3S2). The same rule applies to a run of trailing forms |
 | E4 | a statement `let __awp_s<n> = P::snapshot!(…);`, `<n>` decimal, no `mut`, no type, no other pattern | a `Stmt::Local` of a block, under E3's tail rule; `<n>` unique in the file |
 | E5 | the item `mod __awp_spec;`, no visibility, no attribute | the last item of a file module, or of an inline `mod` at module level; never in a function body, never in a module whose declaration or an ancestor's carries a pristine `#[path]` (2N2) |
-| E9 | the outer attribute `#[P::check(ghost)]` (the person's decision of 2026-12-31, revision 11) | only on an `ImplItem::Fn` named `deref` in an `impl … Deref for …`, or `deref_mut` in an `impl … DerefMut for …` (the trait path's last segment), before its pristine attributes, at most once; nowhere else: in scope and out of scope alike |
+| E9 | the outer attribute `#[P::check(ghost)]` plus a per-impl contract (the person's decisions of 2026-12-31, revision 11): in scope a structural `#[P::ensures(…)]` proved from the body (`Hostname`: `*result == self.0`); under an E1m `#[P::ensures(true)]`; a stronger one only where an in-scope proof needs it, per impl, listed and approved by a person | only on an `ImplItem::Fn` named `deref` in an `impl … Deref for …`, or `deref_mut` in an `impl … DerefMut for …` (the trait path's last segment), before its pristine attributes, at most once; nowhere else: in scope and out of scope alike |
 | E8 | `use ::creusot_std::macros::snapshot;` | the first item of a module (after its inner attributes) that holds an E2 `for`, at most once per module; it binds the macro name the `for` expansion calls bare, which N1 keeps out of the pristine package |
 | — | a `//` or `/* */` comment, such as `// model: <name>` and `// tcb: <id>` | anywhere: non-doc comments are not tokens, so they are not macro input either (2N6) |
 
@@ -1055,11 +1055,16 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
     a person, who confirms that the written comparison agrees with the
     model before the model is accepted (the spike's `SudoString` case,
     where it does not: its inner string carries a trailing NUL that
-    `Deref` strips, `common/string.rs:19-27`, `:90-96`, `:112-124`).
+    `Deref` strips, `common/string.rs:19-27`, `:90-96`, `:112-124`). With
+    a **written** model, the type's **derived** comparisons are assumed
+    too (their inherited contract, under the E1m), and so is each impl's
+    provided `ne`; the gate lists them with the written ones.
   - **Its exact form: generated, not written.** `awp-rust-erase
     deep-model <type>` prints it from the pristine definition, and the
     gate fails a `DeepModel` impl of a type with a derived comparison whose
-    text differs from that output. For a struct with fields `f1 … fn`,
+    text differs from that output, **except a model a person wrote and
+    approved with its E1m row** (revision 11: `SudoString`); the gate then
+    compares its text to the approved one. For a struct with fields `f1 … fn`,
     `DeepModelTy` is `M1` (one field), `(M1, M2)`, `(M1, (M2, M3))` and so
     on, right-nested pairs, `Mi` being `<Fi as DeepModel>::DeepModelTy`
     (`creusot-std` gives `OrdLogic` to pairs, not to longer tuples,
@@ -1991,11 +1996,11 @@ probe changes no ledger and no rule reads it, as under C.
 | `#[trusted]` on any other in-scope `fn` Creusot cannot translate: `statement` `cannot-translate …`, with its `translate-<key>.log` | assumed; its row is `TOOL-LIMIT`, never `PROVEN` | `stub` (`HARD`) | yes |
 | `#[trusted]` with `#[check(terminates)]` on a stub (in scope, a `cannot-prove` stub whose termination is not proved, §4.3 *Termination* (b)) | assumed, termination included (`TrustedTerminates`, *repo: `creusot@f15b985:creusot/src/validate/purity.rs:54-58`*); cited by every `check(terminates)` caller | `stub` | yes |
 | `#[trusted(terminates)]`, `#[trusted(ghost)]`, `#[trusted(positive(…))]`, `#[check(ghost)]` anywhere but E9 | — | none: **not a form** in version 1 (the gate fails) | — |
-| E9: `#[check(ghost)]` on a `Deref::deref` or `DerefMut::deref_mut` impl method (revision 11) | proved: Creusot checks the body as ghost code, which `creusot-std` asks of these two methods (`std/ops.rs:221-231`, `#[check(ghost)] #[requires(false)]`, also at `fd4d85b2c`); it assumes nothing. **Its cost:** a body that is not pure enough for ghost code (a call to a non-ghost function, a loop without a variant, …) fails the purity check, and the impl then needs a narrower scope, an E1m on its out-of-scope `mod` cannot remove it (the purity check of `validate_impls` runs on every impl), so such an impl out of scope fails X1b | none | yes |
+| E9: `#[check(ghost)]` and a per-impl contract on a `Deref::deref` or `DerefMut::deref_mut` impl method (revision 11) | in scope **proved**: the structural `ensures` is a goal of the method's own module, checked as ghost code; under an E1m `ensures(true)`, which assumes nothing beyond the E1m row. Without a contract the method would inherit upstream's `#[requires(false)]` (`creusot-std/src/std/ops.rs:221-231`, through `inherited_spec`, `translation/specification.rs:428-463`, `:500-523`), and every call through it would be the goal `false`. **Its cost:** a body that is not pure enough for ghost code fails the purity check, and the impl then needs a narrower scope; an E1m cannot remove it (the purity check of `validate_impls` runs on every impl) | none | yes |
 | `#[trusted]` on an out-of-scope `fn` of the package | assumed: its contract, and the invariants of what it returns or mutates (rule 6) | `stub` | yes |
 | E1m: `#[trusted]` on an out-of-scope `mod` (revision 8, Q15) | assumed: every function under it returns, without panic, some value of its type (`^x` unspecified); the trait contracts of the impls its row lists; the invariants it lists; the terminations it lists (§4.3 *A module hatch*); each list recomputed by the gate | `stub`, `statement` `module-hatch <path>` | **no** (a person, never the simulated AO) |
 | a value of type `dyn Fn(…)` or `dyn FnOnce(…)` (P3, revision 11) | assumed: no invariant, an opaque resolution and, for `Fn`, upstream's seven trusted laws (A6, satisfiable); a call through it proves only under a contract stating its `precondition`/`postcondition` | none | — |
-| `SudoString`'s comparisons under the E1m on `common`, with its written model (revision 11, the person's approval of 2026-12-31) | assumed: the inherited `result == (self.deep_model() == rhs.deep_model())` of `PartialEq<str>`, `PartialEq<&str>` and the derived `PartialEq` (A6) | E1m row (person) | no |
+| `SudoString`'s comparisons under the E1m on `common`, with its written model (revision 11, the person's approval of 2026-12-31) | assumed: the inherited `result == (self.deep_model() == rhs.deep_model())` of `PartialEq<str>`, `PartialEq<&str>` and the derived `PartialEq`, and each impl's provided `ne` (A6) | E1m row (person) | no |
 | a derived comparison under an E1/E1m whose inherited contract does not normalise (P4, revision 11) | nothing new: an `ensures`-only inherited contract is dropped for that trusted item only (A6); the item's trust is its E1/E1m row's | none | — |
 | the generated `DeepModel` of a type with a derived comparison, in a spec file | a definition: nothing assumed; the agreement with the derived comparison is the derived `__refines`, an `open-goal` row in scope (§4.3 *A `DeepModel` for fields*) | none | yes (generated) |
 | `#[trusted]` on an in-scope `fn` whose goals the loop cannot prove: `statement` `cannot-prove …`, with its non-zero `prove-probe` record, under the model contract, within the bound of rule 5 | assumed; its row is `TOOL-LIMIT`, never `PROVEN`, its callers "proved under" it | `stub` (`HARD`) | yes |
@@ -2327,15 +2332,19 @@ soundness is not one):
   item only, an `ensures`-only inherited contract that does not normalise
   (one with a `requires` keeps the delayed bug, so callers never skip a
   precondition); that item's trust is the E1/E1m row's, already listed.
-  **P5** assumes nothing. **`SudoString`'s E1m row** (the person's
+  **P5** assumes nothing. **E9's per-impl contracts** add nothing beyond
+  the E1m rows: in scope they are proved; under an E1m they are
+  `ensures(true)`. **`SudoString`'s E1m row** (the person's
   approval of 2026-12-31): its written model is `inner`'s model without the
   last character (`self.inner@.subsequence(0, self.inner@.len() - 1)`,
   `#[logic(open(super))]`: open only in `common::string`, since it names the
   private `inner`), and under the E1m on `common` the contracts its
   comparisons inherit are assumed: for `PartialEq<str>` and
   `PartialEq<&str>` (`src/common/string.rs:112-124`), `result ==
-  (self.deep_model() == rhs.deep_model())`; and for the derived
-  `PartialEq` (`:15`) the same with `SudoString` on both sides. They hold
+  (self.deep_model() == rhs.deep_model())`; for the derived
+  `PartialEq` (`:15`) the same with `SudoString` on both sides; and, for
+  each of the three impls, the provided `ne`'s inherited `result ==
+  (self.deep_model() != rhs.deep_model())`. They hold
   under the type's invariant "every `inner` ends with exactly one NUL",
   which the two constructors keep on the private field: `new` pushes it
   after refusing a string that holds one (`:21-28`), and `default`
@@ -2550,7 +2559,7 @@ identity.
 - **P5, a `&str` constant as a valtree** (revision 11, the person's
   decision of 2026-12-31; `sdks/creusot/patches/0005-…`, as the spike's
   `0005-str-valtree-constant.patch`, sha256
-  `e70ec87b06024532b0ecaf1a14afe7290a942a4fc184dd106d0fc8070be7542a`, one
+  `71f23017073fdec83736aa1e249171aab666a741604d8cb574a0f171c0f16a17`, one
   arm in `translation/constant.rs` `valtree_to_term`, `:237-270` at
   `d58c6ef13`). A string pattern (`"ALL"` in `src/sudoers/ast.rs:649`)
   reaches Creusot as a branch valtree of type `&str`, which had no case
@@ -2565,7 +2574,11 @@ identity.
   "ALL"`; `ensures(result)` on it fails; a multi-arm `match` with an
   or-pattern (the shape of `ast.rs:703-706`, and of `MetaOrTag::parse`'s
   twenty arms, `:354-402`) translates and a false claim on it fails; a
-  byte-string pattern still errors.
+  byte-string pattern is refused earlier, by upstream's `span_bug` on
+  slice patterns (`backend/projections.rs:249`), with or without P5; P5's
+  `None` remainder is not reachable from a pattern (a separate upstream
+  issue is drafted). P5 also changes evaluated `&str` const items, which
+  reach `valtree_to_term` from `constant.rs:191-193`.
   An upstream issue is drafted (`design/rust-cc-spike/upstream/`).
 
 **Why it cannot affect soundness.** Neither part touches rustc's
@@ -2685,8 +2698,9 @@ against `resolve.rs:71` (`dyn` is not trivially resolved), `:185-187`,
 `:246-252` and `elaborator.rs:1472-1494`; **P4** against
 `specification.rs:497-523` (`inherited_spec`), `validate/traits.rs:171`
 and `backend.rs:174-190` (`is_trusted_item`); **P5** against
-`constant.rs:59-65` (the string literal of an expression) and
-`backend/term.rs:639` (the error a `None` gives).
+`constant.rs:59-65` (the string literal of an expression),
+`backend/term.rs:639` (the error a `None` gives) and `constant.rs:191-193`
+(evaluated `&str` const items, which now translate too).
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
@@ -2821,8 +2835,8 @@ No new option. `--prover-set no-alt-ergo` applies to the overlay's
 | `templates/rust/tools/bin/creusot-identity.sh`, `templates/rust/tools/creusot-pins.txt` | Rust | §5.1 |
 | `sdks/creusot/rust-erase/` (`Cargo.toml`, `Cargo.lock`, `src/`, `tests/` with the canaries) | SDK | `awp-rust-erase compare`, `forms` (the latter also prints the patched and pristine heads of §4.3 *The key-to-module mapping*, and, with `--expanded` on the expanded source, per E1m the impls, signatures and callee names its lists are recomputed from, compared with the rustdoc JSON's, §4.3 *A module hatch*; `trusted-set` is withdrawn, §5.1) and `deep-model <type>` (the generated `DeepModel` of §4.3 *A `DeepModel` for fields*): the parser-based gate of §4.3 (syn 2.0.119, proc-macro2 1.0.107), built and installed by the SDK step, shared by the gate and C-V10/C-V11 |
 | `tests/fixtures/cc-rust/` | tests | a toy crate, its outline, a Lean and a Rocq model, an overlay with patches, the canaries of §10.1 |
-| `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0003-dyn-fn-opaque.patch`, `0004-trusted-inherited-contract.patch` (revision 11), `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
-| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0005`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/` and `cc-trusted-inherit/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
+| `sdks/creusot/patches/0001-derived-comparison-bounds.patch`, `0003-dyn-fn-opaque.patch`, `0004-trusted-inherited-contract.patch`, `0005-str-valtree-constant.patch` (revision 11), `0002-creusot-std-osstring-deep-model.patch`, and `design/creusot-patches.md` | SDK | the carried patch P1, P2 and its review record (§5.5, Q16) |
+| `sdks/creusot/` new step (build `awp-rust-erase`, apply the carried patches `0001` to `0005`, write the stamp), `sdks/creusot/tests/cases/cc-*` (with `cc-expand/`, the golden expansion, `cc-derive/`, `cc-dyn/`, `cc-trusted-inherit/` and `cc-str-pattern/`) | SDK | the stamp, the pins, the tool-level test of §10.3 |
 | `.github/workflows/tests.yml` job `rust-erase` | CI | `cargo test --locked` in `sdks/creusot/rust-erase/` on the stable `RUST_TOOLCHAIN` the Rust route pins (`tests/rust/provision.sh:25`); the level-1 jobs have no Rust today (`tests.yml:33-50`) |
 
 ### 7.3 Changed

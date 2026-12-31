@@ -1,10 +1,13 @@
 // SudoString's model, option (b) of 2026-12-31: the model of `inner` without its last character
 // (the trailing NUL that `new` pushes, `src/common/string.rs:21-28`, and that `Deref` strips,
 // `:90-96`). The model's body names the private field `inner`, so it can be `open` only as far as
-// the field is visible: `#[logic(open(super))]`, the type's own module. The comparisons are
-// `#[trusted]` here as under sudo-rs's E1m on `common` (their inherited contracts assumed); the
-// two tests sit in the type's module, where the model's body is visible. Expected: `include_ok`
-// proves; `include_wrong` fails; with a model that keeps the NUL, `include_ok` fails too.
+// the field is visible: `#[logic(open(super))]`, the type's own module. The written comparison is
+// `#[trusted]` here as under sudo-rs's E1m on `common` (its inherited contract assumed). The
+// derived `PartialEq` is left untrusted here: its inherited contract holds only under the
+// invariant "every `inner` ends with one NUL", which Creusot does not know, so `vc_eq_SudoString`
+// fails; under sudo-rs's E1m it is the row's third assumed contract. Expected failures:
+// `vc_eq_SudoString`, `vc_include_wrong` (and, outside the module, `vc_is_inc_claim`); with a
+// model that keeps the NUL, `include_ok` fails too.
 #[allow(unused_extern_crates)]
 extern crate creusot_std;
 
@@ -76,5 +79,25 @@ pub mod string {
             Ok(s) => s == "exclude",
             Err(_) => true,
         }
+    }
+}
+
+// called from outside the type's module, where the model's body is not visible: `is_inc` proves,
+// `is_inc_claim` fails, `both_x` proves (two values equal to "x" compare equal)
+pub mod outside {
+    use super::string::SudoString;
+
+    pub fn is_inc(k: &SudoString) -> bool {
+        *k == "include"
+    }
+
+    #[::creusot_std::macros::ensures(result)]
+    pub fn is_inc_claim(k: &SudoString) -> bool {
+        *k == "include"
+    }
+
+    #[::creusot_std::macros::ensures(result)]
+    pub fn both_x(a: &SudoString, b: &SudoString) -> bool {
+        if *a == "x" && *b == "x" { a == b } else { true }
     }
 }
