@@ -399,12 +399,16 @@ class TestTemplates(unittest.TestCase):
                 self.assertIn("`git remote get-url origin` fails", n)
                 self.assertIn("`push=none (no remote)`", text)
                 self.assertIn(norm("never retry the push each"), n)
+                self.assertIn(norm("a push that fails with `origin` set is an error to report and fix, never `push=none`").lower(), n.lower())
+                self.assertIn(norm("a `terminus=` line before the last `deadline=` line is void"), n)
         c = norm((TEMPLATES / "c/skills/time-loop/SKILL.md").read_text())
         self.assertIn(norm("a run with a remote and no pushed commit per cycle"), c)
         self.assertNotIn(norm("(a run with no pushed commit per cycle"), c)
         dossier = norm((TEMPLATES / "common/skills/fips-sl/references/compliance-dossier.md").read_text())
         self.assertIn(norm('"paused at the deadline" only when the last `deadline=` line has passed'), dossier)
         self.assertIn(norm("interim, in progress, deadline"), dossier)
+        self.assertIn(norm("with no `time-loop.state` (a bare `/fips` run)"), dossier)
+        self.assertIn(norm("Gates R and ND still run, before the commit"), c)
         self.assertNotIn(norm('`residuals-and-signoff.md` say "paused at the deadline" and list'), dossier)
 
     def test_T6_continue_is_not_re_armed(self):

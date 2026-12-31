@@ -497,7 +497,14 @@ if pinned:                      # the pinned form wins over times found in prose
 scope = re.search(r"(?im)^\s*scope\s*[=:]\s*(\S+)", text)
 # time-loop/SKILL.md §4: `terminus=<epoch>`, appended once at the true terminus
 # (R-004); the pinned line only, never the word in prose. The last one counts.
-terms = re.findall(r"(?m)^terminus=(\d{9,11})\s*$", text)
+# Once per budget: a terminus= before the last start= or deadline= line is void.
+terms = []
+for line in text.splitlines():
+    if re.match(r"(start|deadline)=", line):
+        terms = []
+    t = re.fullmatch(r"terminus=(\d{9,11})\s*", line)
+    if t:
+        terms.append(t.group(1))
 # `push=none (no remote)` (R-014): the checkpoint is local only.
 no_remote = bool(re.search(r"(?m)^push=none\b", text))
 print(json.dumps({
