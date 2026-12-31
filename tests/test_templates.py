@@ -152,9 +152,31 @@ class TestTemplates(unittest.TestCase):
         self.assertIn("**Promotion is a person's act.**", sec)
         self.assertIn("(never the campaign)", sec)
         self.assertIn("fetch-sources.sh --patch-tree", sec)
-        self.assertIn("GIT_CEILING_DIRECTORIES", sec)
-        self.assertIn(".awp-patches.sha256", sec)
+        self.assertIn('GIT_CEILING_DIRECTORIES="$(dirname\n   "$(pwd -P)")" git apply', sec)
+        self.assertIn("unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE", sec)
+        self.assertIn("git apply --check --reverse <patch>` must exit 0", sec)
+        self.assertNotIn('dirname "$PWD"', sec)
+        self.assertIn("`FRAMAC_URL`, checked against `FRAMAC_SHA256`", sec)
+        self.assertLess(sec.index("Delete `<dir>/.awp-patches.sha256`"), sec.index("4. Apply the proposed patch"))
+        self.assertIn("as a full replacement file at the same relative", sec)
         self.assertIn("no gate, may rest on it", sec)
+        self.assertIn("**an in-project build**", sec)
+        self.assertIn("remove\n  `framac-src/` first", sec)
+        self.assertIn("**with the `frama-c-sdk` SDK**", sec)
+        self.assertIn("`templates/c/tools/frama-c-patches/` and a new SDK be\n  taken", sec)
+        self.assertIn("`tool_identity`", sec)
+        self.assertIn("run every banked log again", sec)
+        self.assertIn("handoff note", sec)
+        self.assertNotIn("hand-off note", sec)
+        self.assertIn("keeps its verdict from the build of `frama-c-patches/` (not proved, with the report's path "
+                      "as the\nreason); go on with the other units.", sec)
+        dev = skill.split("## 5. Dev-build workflow")[1].split("\n## 6.")[0]
+        self.assertIn("**Never edit `framac-src/` itself: it is the build the gates name.**", dev)
+        self.assertIn("never `dune install` from it", dev)
+        self.assertNotIn("opam source frama-c.32.1", dev)
+        self.assertNotIn("--root <framac-src>", dev)
+        for f in (TEMPLATES / "c/tools/frama-c-patches/README.md", TEMPLATES / "c/skills/frama-c-internals/SKILL.md"):
+            self.assertNotIn('GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"', f.read_text(), f)
         readme = (TEMPLATES / "c/tools/frama-c-patches/README.md").read_text()
         self.assertIn("**A campaign never writes in this directory.**", readme)
         self.assertIn("frama-c-patches.proposed/", readme)
@@ -172,6 +194,10 @@ class TestTemplates(unittest.TestCase):
         for line in p8[1:]:
             self.assertIn("a person restores", line)
             self.assertIn("the campaign never", line)
+        # P9's two remedies that change the definition are a person's too
+        self.assertIn('"a person corrects the name in .workshop/autowp.yaml (sdk find $name); the campaign never '
+                      'edits the workshop definition"', text)
+        self.assertIn("# then a person sets, in .workshop/autowp.yaml, a base or a channel", text)
 
     def test_frama_c_patch_tracking(self):
         """Every patch has a row with the upstream columns and a draft report

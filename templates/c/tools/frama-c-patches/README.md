@@ -154,11 +154,16 @@ FRAMAC_SRC=../framac-src ./apply.sh            # applies, then checks each patch
 FRAMAC_SRC=../framac-src ./apply.sh --check    # leaves the tree as it is; exit 1 on a conflict
 FRAMAC_SRC=../framac-src ./apply.sh --verify   # exit 1 unless every patch is in the tree
 ```
-or by hand, from the Frama-C source root:
+or by hand, from the Frama-C source root, as `apply.sh` does (`pwd -P`, not `$PWD`: under a
+symbolic link git would find the enclosing repository and apply nothing), then check each one:
 ```sh
 cd framac-src
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 for p in /path/to/frama-c-patches/0*.patch; do
-    GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply "$p"
+    GIT_CEILING_DIRECTORIES="$(dirname "$(pwd -P)")" git apply "$p"
+done
+for p in /path/to/frama-c-patches/0*.patch; do   # each must reverse exactly: exit 0
+    GIT_CEILING_DIRECTORIES="$(dirname "$(pwd -P)")" git apply --check --reverse "$p" || echo "NOT APPLIED: $p"
 done
 ```
 

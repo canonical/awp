@@ -32,14 +32,20 @@ under that version.
   `frama-c-patches.proposed/` at the project root, laid out the same way; a
   person promotes it (moves it into `frama-c-patches/`, updates the README
   table and `apply.sh`, rebuilds, re-pins where a supervisor pins the gate
-  inputs). The skill says how to try a proposed patch on a separate build
-  (`bin/fetch-sources.sh --patch-tree`, then `git apply` with
-  `GIT_CEILING_DIRECTORIES`, the stamp removed) and that no verdict rests on
-  it. `frama-c-patches/README.md` states the rule.
-- `bin/preflight.sh` P8: the remedies no longer tell the reader to run
-  `git checkout -- .workshop/autowp.yaml` or to add the `base:` line; a person
-  restores the workshop definition, and the campaign never edits or checks out
-  `.workshop/`.
+  inputs; for an in-project build after removing `framac-src/`, with
+  `frama-c-sdk` through auto-wp's own patch set and a new SDK; then the new
+  `tool_identity` and every banked log run again). Until then the unit it
+  would unblock keeps its verdict. The skill says how to try a proposed patch
+  on a separate tree (the release archive, `bin/fetch-sources.sh
+  --patch-tree`, the stamp removed, `git apply` with
+  `GIT_CEILING_DIRECTORIES="$(dirname "$(pwd -P)")"`, then `git apply --check
+  --reverse`), that no verdict rests on it, and that `framac-src/` itself is
+  never edited. `frama-c-patches/README.md` states the rule, and its by-hand
+  apply uses `pwd -P` and checks each patch reverses.
+- `bin/preflight.sh` P8 and P9: the remedies no longer tell the reader to run
+  `git checkout -- .workshop/autowp.yaml` or to edit the definition; a person
+  restores or edits the workshop definition, and the campaign never edits or
+  checks out `.workshop/`.
 - `bin/cc-lint.sh`, inputs never written: `--overlay` on a directory with
   none of its three ledgers, and `PREFIX-cc7` (`--phase R|E` too) with none of
   the files of phases R and E and empty directories, run no rule and print
