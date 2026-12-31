@@ -290,7 +290,8 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
      wait for it like any code-blind session and collect it. It is started once per digest and never
      retried. When `start` or the session fails, go on: the review is encouraged, not required, and
      its failure is no hold and no incident.
-   - **Report the hold `intent-unreviewed`**, with: the file `PREFIX-architecture.md` and its sha256;
+   - **Report the hold `intent-unreviewed`, and store it in `toe.json` `hold` before the command
+     ends**, with: the file `PREFIX-architecture.md` and its sha256;
      the `ROW` line the gate printed, to be appended to `PREFIX-barrier.tsv` by the person, with their
      name and the date; the path of each intent review the gate lists
      (`PREFIX-cc7/repro/intent-review-<actor>.md`, with its result and the `model:` line of its launch

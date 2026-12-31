@@ -11,8 +11,8 @@
 # ledgers); a format is changed there and here together.
 #
 # Lint modes (exit 0 pass, WARN/INFO allowed; 1 violations; 2 usage or format error;
-# 3 not yet written: the inputs of the mode do not exist yet, no rule ran, last line
-# CC-LINT NOT-YET-WRITTEN):
+# 3 not yet written: the inputs of the mode do not exist, in the tree or at HEAD, no rule
+# ran, last line CC-LINT NOT-YET-WRITTEN; an input HEAD has and the tree lacks is a FAIL):
 #   bin/cc-lint.sh [--phase R|E] PREFIX-cc7                  an evaluation directory  C-C0..C-C19
 #   bin/cc-lint.sh --outline FILE [--functions LIST [--exclude LIST]]   an outline   C-O0..C-O5
 #   bin/cc-lint.sh --barrier PREFIX [--candidate]            the barrier gate         C-B0..C-B11
@@ -31,7 +31,8 @@
 #                  [--pin COMMIT] [--mcp NAME]... [--sandbox yes|no] [--model-language lean|rocq]
 #                                                            the barrier log of one actor
 #   bin/cc-lint.sh --audit PREFIX [--model DIR --actors IDS [--previous DIR | --rebuilt]]
-#                                                            the head of AUDIT.md
+#                                                            the head of AUDIT.md (exit 3, `audit: not
+#                                                            yet written`, while AUDIT.md never existed)
 #   bin/cc-lint.sh --depth PREFIX [--model DIR] [--previous DIR] [--systems]
 #                                                            the depth report of the model C-D0..C-D8
 #                                                            (design/more-proofs-4.md §3.5), and
@@ -539,7 +540,7 @@ def dl_typed_name(model, systems):
 RC_NOT_YET_WRITTEN = 3
 # A WARN rule that repeats more than this many lines is printed as its first
 # lines and a count (the C-V10 and C-V11 floods hid the FAIL lines of the
-# overlay record: 9-next-pr.md PR-A 5). CC_LINT_ALL_WARN=1 prints them all.
+# overlay record; CHANGELOG, Unreleased). CC_LINT_ALL_WARN=1 prints them all.
 WARN_SHOWN = 20
 WARN_FLOOD = ("C-V10", "C-V11")
 
@@ -2706,12 +2707,25 @@ def baseline_state(c):
 _BARRIER_HOLD = {}
 
 def barrier_hold_rules(c):
-    """The rules among C-B4 and C-B5 the barrier gate fails on now, sorted;
-    empty while the gate's inputs are not written (C-B0 missing) or it fails
-    on no such rule. Computed once per run."""
+    """The standing holds of the hold table of /cc the barrier gate shows now:
+    `intent-unreviewed` (the C-B5 line `… is not approved by a human:<name>
+    row for this digest`) and `outline-rejected` (C-B4 failing, with a
+    `rejected:3` row for the current outline). A transient state (a first or
+    second rejection, a row being written) is none. Empty while the gate's
+    inputs are not written (C-B0 missing). Computed once per run."""
     if c.prefix not in _BARRIER_HOLD:
         brep, _ = barrier_gate(c, quiet_info=True)
-        _BARRIER_HOLD[c.prefix] = sorted(r for r in brep.rules if r in ("C-B4", "C-B5"))
+        out = []
+        if any(l.startswith("FAIL C-B5 architecture: ") and "is not approved by a human:<name> row" in l
+               for l in brep.lines):
+            out.append("intent-unreviewed (C-B5)")
+        if "C-B4" in brep.rules and os.path.isfile(c.barrier) and os.path.isfile(c.outline):
+            _, rows, _ = barrier_rows(c.barrier)
+            dg = digest(c.outline)
+            if any(r.get("file") == "outline" and r.get("sha256") == dg and r.get("approved_by") == "rejected:3"
+                   for r in rows):
+                out.append("outline-rejected (C-B4)")
+        _BARRIER_HOLD[c.prefix] = out
     return _BARRIER_HOLD[c.prefix]
 
 def barrier_held(toe):
@@ -2745,13 +2759,13 @@ def profile_problems(c, toe):
                    f"({bl[len('FAIL tree '):]})")
     elif bl.startswith("FAIL overlay "):
         out.append(f"the overlay is not faithful to the pristine tree: {bl[len('FAIL overlay '):]}")
-    # The standing hold (9-next-pr.md PR-A 2): while the barrier gate fails on
-    # the approval of the outline (C-B4) or of the architecture (C-B5), the
-    # campaign is at a BARRIER-HOLD of the hold table of /cc, which toe.json
-    # lists; `hold: []` beside a failing approval read as no hold.
+    # The standing hold (CHANGELOG, Unreleased): while the barrier gate shows
+    # the hold intent-unreviewed or outline-rejected of the hold table of
+    # /cc, toe.json lists a BARRIER-HOLD (a run that ends at the hold stores
+    # it before it ends); `hold: []` beside such a hold read as no hold.
     bh = barrier_hold_rules(c)
     if bh and not barrier_held(toe):
-        out.append(f"toe.json hold lists no BARRIER-HOLD while the barrier gate fails {' '.join(bh)}")
+        out.append(f"toe.json hold lists no BARRIER-HOLD while the barrier gate shows {', '.join(bh)}")
     named = toe.get("overlay_dir")
     conv = f"{c.prefix}-acsl"
     if named is None and os.path.isdir(conv):
@@ -3002,11 +3016,14 @@ def lint_eval(cc7, phase_override=None):
     pre = []
     need = ["toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv"]
     need_dirs = ["workunits", "gaps", "evidence", "repro"]
-    # None of the files of phase R exists yet (the directory may hold its
-    # scaffold): not yet written, no rule is run. One present and another
-    # missing is C-C0, as before.
-    if not any(os.path.lexists(P(f)) for f in need):
-        rep.not_written(f"{cc7}/ holds none of {', '.join(need)}")
+    # Not yet written: none of the files of phases R and E exists in the
+    # tree or at HEAD, and none of the directories holds anything (an empty
+    # scaffold may exist). No rule is run. One file present and another
+    # missing, or a file HEAD has and the tree lacks, is C-C0, as before.
+    every = need + ["ETR.md", "SOFT-RESIDUAL.md", "cb-monitor-review.md", "traceability-matrix.tsv"]
+    if never_written([P(f) for f in every]) and \
+            not any(os.path.isdir(P(d)) and os.listdir(P(d)) for d in need_dirs):
+        rep.not_written(f"{cc7}/ holds none of {', '.join(every)}")
         rep.finish()
     if phase == "E":
         need += ["ETR.md", "SOFT-RESIDUAL.md", "cb-monitor-review.md", "traceability-matrix.tsv"]
@@ -4267,11 +4284,18 @@ def rocq_requires(code, root):
             deps += ["theories/" + x.replace(".", "/") + ".v" for x in m.group(2).split()]
     return deps
 
+def never_written(paths):
+    """None of the paths exists in the tree, and none is tracked at HEAD: they
+    were never written (not yet written). A path HEAD has and the tree lacks
+    was deleted, which is a FAIL of its rule, never "not yet written"."""
+    return not any(os.path.lexists(p) or git_head(p)[1] for p in paths)
+
 def overlay_unwritten(d):
-    """An overlay directory that holds none of its three ledgers: step 3 has
-    not written it yet. One ledger present and another missing is a FAIL
-    (C-V0), as before."""
-    return not any(os.path.lexists(os.path.join(d, f)) for f in ("catalogue.tsv", "tcb.tsv", "verdicts.tsv"))
+    """An overlay directory that holds none of its three ledgers, none of them
+    tracked at HEAD either: step 3 has not written it yet. One ledger present
+    and another missing, or ledgers deleted from a committed overlay, is a
+    FAIL (C-V0), as before."""
+    return never_written([os.path.join(d, f) for f in ("catalogue.tsv", "tcb.tsv", "verdicts.tsv")])
 
 def lint_overlay(d, model=None, profile=None, frame=False, callees=False, read_c=True):
     """The report of the overlay rules; `profile` is the list of

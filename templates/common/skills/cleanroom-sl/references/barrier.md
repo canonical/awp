@@ -782,7 +782,9 @@ the project root and exits 2 on a usage error.
    `architecture-sha256:` is the text it reviewed, which is how the gate
    finds the reviews of a digest; `candidate:` records
    `--candidate`; the two input digests record what the session was given,
-   and `bin/cc-lint.sh --audit` compares them with the head of `AUDIT.md`;
+   and `bin/cc-lint.sh --audit` compares them with the head of `AUDIT.md` (while `AUDIT.md`
+   was never written it prints `audit: not yet written` and exits 3, neither a pass nor a
+   mismatch);
    `staged-model:` lets `collect` tell a model the session wrote from the
    one it was handed; the `staged-file:` lines are what `collect` compares
    the stage with (a symbolic link is listed as `link:` and the sha256 of

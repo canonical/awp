@@ -5247,8 +5247,8 @@ class TestCcLint(CcScripts):
         self.assertRegex(r.stdout, r"(?m)^INFO C-V6 2 graded \[thm\] or \[assumed\] properties, 0 without a row; 1 \[def\]")
 
     def test_T17_not_yet_written(self):
-        """9-next-pr.md PR-A 1: inputs that do not exist yet are `not yet written` (exit 3), not a
-        FAIL; a partly written input is still a FAIL."""
+        """Inputs never written (not in the tree, not at HEAD) are `not yet written` (exit 3), not a
+        FAIL; a partly written input, or one HEAD has and the tree lacks, is still a FAIL."""
         P, C = self.PREFIX, self.CC7
         nyw = lambda r: (r.returncode, r.stdout.rstrip().splitlines()[-1])
         # The overlay: none of its three ledgers.
@@ -5265,10 +5265,16 @@ class TestCcLint(CcScripts):
         r = self.lint(root, "--overlay", f"{P}-acsl", "--model", f"{P}-formal")
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("FAIL C-V0", r.stdout)
-        # The evaluation directory: none of the files of phase R (its scaffold may exist).
+        # The evaluation directory: none of the files of phases R and E, an empty scaffold.
         root = self.copy("nyw-eval")
-        for f in ("toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv"):
-            (root / C / f).unlink()
+        for f in ("toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv",
+                  "ETR.md", "SOFT-RESIDUAL.md", "cb-monitor-review.md", "traceability-matrix.tsv"):
+            if (root / C / f).exists():
+                (root / C / f).unlink()
+        for d in ("workunits", "gaps", "evidence", "repro"):
+            if (root / C / d).exists():
+                shutil.rmtree(root / C / d)
+            (root / C / d).mkdir()
         for args in ((C,), ("--phase", "R", C), ("--phase", "E", C)):
             with self.subTest(args=args):
                 r = self.lint(root, *args)
@@ -5278,6 +5284,27 @@ class TestCcLint(CcScripts):
         r = self.lint(root, C)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("FAIL C-C0 missing", r.stdout)
+        # A complete phase-E evaluation with the five files of phase R deleted: a FAIL.
+        root = self.copy("nyw-etr")
+        for f in ("toe.json", "DECISIONS.md", "READINESS.md", ".workunits.tsv", "GAPS.tsv"):
+            (root / C / f).unlink()
+        r = self.lint(root, C)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL C-C0 missing", r.stdout)
+        # Ledgers deleted from a committed overlay: a FAIL, not `not yet written`.
+        root = self.copy("nyw-committed")
+        git = lambda *a: subprocess.run(["git", "-C", str(root), *a], capture_output=True, check=True,
+                                        env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                                             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "x")
+        for f in ("catalogue.tsv", "tcb.tsv", "verdicts.tsv"):
+            (root / f"{P}-acsl" / f).unlink()
+        r = self.lint(root, "--overlay", f"{P}-acsl", "--model", f"{P}-formal")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL C-V0", r.stdout)
+        self.assertNotIn("NOT-YET-WRITTEN", r.stdout)
         # --audit with no AUDIT.md: not yet written; an AUDIT.md with no head: the mismatch.
         root = self.copy("nyw-audit")
         (root / f"{P}-formal/AUDIT.md").unlink()
@@ -5290,21 +5317,30 @@ class TestCcLint(CcScripts):
         self.assertIn("has no head", r.stdout)
 
     def test_T17_standing_barrier_hold(self):
-        """9-next-pr.md PR-A 2: toe.json lists a BARRIER-HOLD while the barrier gate fails C-B4 or
-        C-B5; `hold: []` beside a failing approval is INCONSISTENT."""
+        """toe.json lists a BARRIER-HOLD while the barrier gate shows intent-unreviewed (C-B5) or
+        outline-rejected; `hold: []` beside such a hold is INCONSISTENT, a transient C-B4 is not."""
         P, C = self.PREFIX, self.CC7
         root = self.copy("hold")
         self.assertNotIn("BARRIER-HOLD", self.lint(root, "--state", P).stdout)
-        self.sub(root, f"{P}-barrier.tsv", "\tintent-author-1\t-\t", "\t-\t-\t")
+        # The architecture loses its human:<name> approval: the hold intent-unreviewed.
+        b = root / f"{P}-barrier.tsv"
+        b.write_text("".join(l for l in b.read_text().splitlines(keepends=True)
+                             if not (l.startswith("architecture\t") and "\thuman:" in l)))
+        self.assertIn("is not approved by a human:<name> row", self.lint(root, "--barrier", P).stdout)
         st = self.lint(root, "--state", P).stdout
         self.assertIn("profile: INCONSISTENT toe.json hold lists no BARRIER-HOLD while the barrier gate "
-                      "fails C-B5", st)
+                      "shows intent-unreviewed (C-B5)", st)
         self.sub(root, f"{C}/toe.json", '"hold": []',
                  '"hold": [{"state": "BARRIER-HOLD", "reason": "C-B5", "needs": "x", "since": "2026-12-31"}]')
         self.assertNotIn("lists no BARRIER-HOLD", self.lint(root, "--state", P).stdout)
+        # A transient C-B4 (an outline row being written) is no standing hold.
+        root = self.copy("hold-b4")
+        self.sub(root, f"{P}-barrier.tsv", "\tscreener-1\tscreener\t", "\t-\tscreener\t")
+        self.assertIn("FAIL C-B4", self.lint(root, "--barrier", P).stdout)
+        self.assertNotIn("lists no BARRIER-HOLD", self.lint(root, "--state", P).stdout)
 
     def test_T17_warn_flood_is_counted(self):
-        """9-next-pr.md PR-A 5: past 20 lines, the WARN lines of C-V10 and C-V11 print as the first
+        """Past 20 lines, the WARN lines of C-V10 and C-V11 print as the first
         20 and a count; FAIL lines and other rules are never shortened; CC_LINT_ALL_WARN=1 prints
         them all."""
         src = CC_LINT.read_text()

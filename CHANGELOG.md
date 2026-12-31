@@ -12,18 +12,21 @@ under that version.
 
 ### Changed
 
-- `bin/cc-lint.sh`, inputs not written yet: `--overlay` on a directory with
+- `bin/cc-lint.sh`, inputs never written: `--overlay` on a directory with
   none of its three ledgers, and `PREFIX-cc7` (`--phase R|E` too) with none of
-  the files of phase R, run no rule and print `NOT-YET-WRITTEN <what>` and
-  `CC-LINT NOT-YET-WRITTEN`, exit 3, in place of `FAIL C-V0`/`FAIL C-C0
-  missing`. `--audit PREFIX` with no `PREFIX-formal/AUDIT.md` prints `audit:
-  not yet written`, exit 3, in place of `mismatch … has no head`. `--state`
-  prints `overlay: none` until a ledger exists. Exit 3 is no pass and no
-  violation. A partly written input is still a FAIL.
+  the files of phases R and E and empty directories, run no rule and print
+  `NOT-YET-WRITTEN <what>` and `CC-LINT NOT-YET-WRITTEN`, exit 3, in place of
+  `FAIL C-V0`/`FAIL C-C0 missing`. `--audit PREFIX` with no
+  `PREFIX-formal/AUDIT.md` prints `audit: not yet written`, exit 3, in place
+  of `mismatch … has no head`. `--state` prints `overlay: none` until a
+  ledger exists. Exit 3 is no pass and no violation. "Never written" means in
+  the tree and at `HEAD`: a file `HEAD` has and the tree lacks, and a partly
+  written input, are still a FAIL.
 - `bin/cc-lint.sh`, standing hold: `toe.json` `hold` must list a
-  `BARRIER-HOLD` while the barrier gate fails C-B4 or C-B5 (C-C0, C-V8,
-  `--state` `profile: INCONSISTENT`); `hold: []` beside a failing approval
-  read as no hold.
+  `BARRIER-HOLD` while the barrier gate shows the hold `intent-unreviewed`
+  (C-B5) or `outline-rejected` (C-C0, C-V8, `--state` `profile:
+  INCONSISTENT`); `hold: []` beside such a hold read as no hold. A run that
+  ends at the hold stores it before it ends.
 - `bin/cc-lint.sh --overlay`: more than 20 WARN lines of C-V10 or of C-V11
   print as the first 20 and one count line, so they no longer push the FAIL
   lines out of a capped record; `CC_LINT_ALL_WARN=1` prints them all. FAIL

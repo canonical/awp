@@ -87,7 +87,7 @@ rewritten when the stage changes, and, once it happened, a line
   --audit XXX-analysis`. A failure is handled as phase 0 of `/cc` does:
   restore, rebuild, or `BARRIER-HOLD`;
 - the records follow the work: `bin/cc-lint.sh --state XXX-analysis`
-  prints `profile: consistent` and, once `XXX-analysis-acsl/` exists,
+  prints `profile: consistent` and, once a ledger of `XXX-analysis-acsl/` exists,
   `overlay: XXX-analysis-acsl consistent`. An `INCONSISTENT` line is
   repaired before any other work of the cycle: a `toe.json` key that is
   `null` or is not the computed value (`overlay_dir`, `tool_identity`,
