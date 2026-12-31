@@ -642,16 +642,38 @@ exit 0
                 Path(d) / "b", "--no-setup", "--ssh-key", str(keys / "coordinator.pub"),
                 "--ssh-key", str(keys / "verifier.pub"), home_keys=(personal,))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("  - " + role, cloud)
-            self.assertIn("  - " + role2, cloud)
+            self.assertIn("  - '" + role + "'", cloud)
+            self.assertIn("  - '" + role2 + "'", cloud)
             self.assertNotIn("PERSONAL", cloud)
             self.assertNotIn("# a comment", cloud)
-            # Refusals: a private key, a file that is no key, a missing file.
-            (keys / "id").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n")
-            (keys / "junk.pub").write_text("hello\n")
-            for bad, message in ((keys / "id", "private key"),
-                                 (keys / "junk.pub", "not an OpenSSH public key"),
-                                 (keys / "missing.pub", "cannot read")):
+            # A comment that looks like YAML stays text inside the quoted scalar,
+            # and a quote in it is doubled.
+            base = role.rsplit(" ", 1)[0]
+            (keys / "yaml.pub").write_text(base + " x: y it's\n")
+            r, cloud = self.multipass_cloud_init(Path(d) / "y", "--no-setup",
+                                                 "--ssh-key", str(keys / "yaml.pub"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("  - '" + base + " x: y it''s'", cloud)
+            # Refusals, each before any cloud-init is written.
+            refusals = {
+                "id": ("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n", "private key"),
+                "named-private.pub": ("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n", "private key"),
+                "pem.pub": ("-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nabc\n",
+                            "private key"),
+                "junk.pub": ("hello\n", "not an OpenSSH public key"),
+                "empty.pub": ("", "not an OpenSSH public key"),
+                "comments.pub": ("# only a comment\n\n", "not an OpenSSH public key"),
+                "notbase64.pub": ("ssh-rsa notbase64 !!\n", "not an OpenSSH public key"),
+                "options.pub": ('command="/bin/sh" ' + role + "\n", "not an OpenSSH public key"),
+                "two.pub": (role + "\n" + role2 + "\n", "more than one key line"),
+                "cr.pub": ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 me\rruncmd:\r  - touch /pwned\n",
+                           "control character"),
+            }
+            for name, (body, _) in refusals.items():
+                (keys / name).write_text(body)
+            cases = [(keys / name, message) for name, (_, message) in refusals.items()]
+            cases.append((keys / "missing.pub", "cannot read"))
+            for bad, message in cases:
                 with self.subTest(bad=bad.name):
                     r, cloud = self.multipass_cloud_init(Path(d) / ("c-" + bad.name), "--no-setup",
                                                          "--ssh-key", str(bad))

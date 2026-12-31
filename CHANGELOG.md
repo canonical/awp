@@ -15,9 +15,11 @@ under that version.
 - `bin/create-multipass-instance.sh --ssh-key FILE` (repeatable): the VM
   authorizes only the public keys named, instead of every `~/.ssh/*.pub`, so a
   VM created for a supervisor's role keys never trusts a personal key. A
-  private key, an unreadable file or a file that is no OpenSSH public key is
-  refused; the repository copy uses the private key beside a `.pub` when
-  there is one.
+  private key, an unreadable file, a file with more than one key line, a
+  control character or anything that is not an OpenSSH public key is refused;
+  the repository copy uses the private key beside a `.pub` when there is one.
+  Every authorized key, `~/.ssh/*.pub` included, is now written to cloud-init
+  as a quoted YAML scalar, so a key comment such as `x: y` stays text.
 
 ### Fixed
 

@@ -158,16 +158,27 @@ SCP_ID=()
 if [ ${#SSH_KEYS[@]} -gt 0 ]; then
     KEYS=
     for k in "${SSH_KEYS[@]}"; do
-        [ -r "$k" ] || die "--ssh-key: cannot read $k"
-        line=$(grep -v '^[[:space:]]*\(#\|$\)' "$k" | head -n 1)
-        case $line in
+        { [ -f "$k" ] && [ -r "$k" ]; } || die "--ssh-key: cannot read $k"
+        # One key line per file: blank lines and # comments are skipped.
+        lines=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' -- "$k" || true)
+        case $lines in
             *PRIVATE\ KEY*) die "--ssh-key: $k is a private key; give the .pub file" ;;
-            ssh-*\ *|ecdsa-*\ *|sk-*\ *) ;;
-            *) die "--ssh-key: $k is not an OpenSSH public key" ;;
         esac
+        [ "$(printf '%s\n' "$lines" | grep -c .)" -le 1 ] \
+            || die "--ssh-key: $k holds more than one key line; give one key per file"
+        line=${lines%$'\r'}
+        # A control character (a lone CR is a YAML line break) could carry
+        # cloud-init directives into the VM: refuse it.
+        case $line in
+            *[[:cntrl:]]*) die "--ssh-key: $k has a control character" ;;
+        esac
+        # type, base64 blob (every OpenSSH blob starts AAAA, its length prefix),
+        # optional comment; no authorized_keys options.
+        [[ $line =~ ^(ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9@.-]+)\ AAAA[A-Za-z0-9+/]{12,}=*(\ .*)?$ ]] \
+            || die "--ssh-key: $k is not an OpenSSH public key"
         KEYS=${KEYS:+$KEYS$'\n'}$line
         # scp below uses the matching private key when it sits beside the .pub.
-        case $k in *.pub) [ -r "${k%.pub}" ] && SCP_ID+=(-i "${k%.pub}") ;; esac
+        case $k in *.pub) [ -f "${k%.pub}" ] && [ -r "${k%.pub}" ] && SCP_ID+=(-i "${k%.pub}" -o IdentitiesOnly=yes) ;; esac
     done
 else
     KEYS=$(cat "$HOME"/.ssh/*.pub 2>/dev/null || true)
@@ -181,7 +192,9 @@ if [ "$SETUP" = 1 ] || [ -n "$KEYS" ] || [ -n "$GITCONFIG_B64" ]; then
         printf '#cloud-config\n'
         if [ -n "$KEYS" ]; then
             printf 'ssh_authorized_keys:\n'
-            printf '%s\n' "$KEYS" | sed 's/^/  - /'
+            # Each key is a single-quoted YAML scalar, so a comment such as
+            # 'x: y' stays text.
+            printf '%s\n' "$KEYS" | sed "s/'/''/g; s/.*/  - '&'/"
         fi
         if [ "$SETUP" = 1 ] || [ -n "$GITCONFIG_B64" ]; then
             printf 'runcmd:\n'
@@ -246,8 +259,10 @@ Next steps (way B of the generated project's README):
   1. Enter the VM:
 EOF
 if [ -n "$ip" ] && [ -n "$KEYS" ]; then
+SSH_HINT="ssh ubuntu@$ip"
+if [ ${#SCP_ID[@]} -gt 0 ]; then SSH_HINT="ssh -i ${SCP_ID[1]} ubuntu@$ip"; fi
 cat <<EOF
-       ssh ubuntu@$ip       or:
+       $SSH_HINT       or:
        multipass shell $NAME
      'multipass shell' fails with "ssh connection failed: No route to host"
      on macOS when Local Network privacy refuses the multipass daemon: run it

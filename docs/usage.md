@@ -290,9 +290,11 @@ leaves it unset.
 
 `--ssh-key <file.pub>` (repeatable) authorizes only the keys named, instead
 of `~/.ssh/*.pub`, for example a supervisor's role keys, so the VM never
-trusts a personal key. A private key or a file that is no OpenSSH public key
-is refused. When the private key sits beside the `.pub`, the repository copy
-uses it.
+trusts a personal key. Each file holds one key line (blank lines and `#`
+comments are skipped); a private key, a file with more than one key line, a
+control character, `authorized_keys` options, or anything that is not an
+OpenSSH public key is refused. When the private key sits beside the `.pub`,
+the repository copy uses it, and the closing hint shows `ssh -i`.
 
 For a VM created before this change, raise its memory and add the swapfile by
 hand (a VM's cloud-init cannot be re-run):
