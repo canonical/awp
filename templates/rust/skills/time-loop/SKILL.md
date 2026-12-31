@@ -101,6 +101,8 @@ them, so never reword them):
   person's re-run after the deadline appends the same lines with the token `after-<D>`, `<D>` the
   passed deadline; no `start=`, `continue=` or `deadline=` line is ever rewritten or removed;
 - then **`wake=<epoch>` appended as the first action of every wake**, never rewritten or removed;
+- **`terminus=<epoch>` appended once, when the true terminus is reached** (step 6, after Gate T
+  passes, before the final report), never at a pause;
 - `scope=<subdir>` when `--dir` is given;
 - and each cycle's log entry starts `cycle <n>: ` (a space before the number).
 
@@ -211,11 +213,14 @@ Each wake, in this order:
    (no `FI-<n>` dropped, renumbered or retitled; no file yet passes). Then **commit and
    push**: invoking `/time-loop` is the user's standing request to commit and push to `origin` at
    every cycle boundary — do it without asking (rebase before push; never stage `target/` or solver
-   caches; `XXX/` is a separate repository and is never staged). Append the `cycle <n>: ` line.
+   caches; `XXX/` is a separate repository and is never staged). **With no remote**
+   (`git remote get-url origin` fails) the local commit is the checkpoint and the push is skipped:
+   append `push=none (no remote)` once to `time-loop.state`, name it in the report, never add a
+   remote and never retry the push each cycle. Append the `cycle <n>: ` line.
    Arm the next wake as the **last** action (§7).
 6. **Terminus or pause.** If every in-scope function is PROVEN, a VIOLATION reported or a Creusot
-   bug filed, every OUT OF REACH item is recorded with its reason, and Gate T passes (§6), write
-   the final report and stop the heartbeat. Otherwise, at the deadline, this is a **pause**: write
+   bug filed, every OUT OF REACH item is recorded with its reason, and Gate T passes (§6), append
+   `terminus=<epoch>` (once), write the final report and stop the heartbeat. Otherwise, at the deadline, this is a **pause**: write
    the interim report and remove every heartbeat (§7); a later `/time-loop XXX N` typed by a
    person gives the campaign a new budget and resumes from the checkpoint. **Never** "converged,
    the next budget should target …": if you can name the next target, drive it.

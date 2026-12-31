@@ -47,8 +47,11 @@ reproducers. So:
    the dossier is evidence for a laboratory, not a validation, and that the
    residual-risk sign-off is PENDING until a human signs.
 5. **Interim is labelled.** When the campaign has not reached its terminus,
-   the README and `residuals-and-signoff.md` say "paused at the deadline"
-   and list the open items.
+   the README and `residuals-and-signoff.md` list the open items and say
+   where the campaign stands, from `time-loop.state`: "paused at the
+   deadline" only when the last `deadline=` line has passed; before it,
+   "interim, in progress, deadline <UTC date of the last `deadline=`>". The
+   final wording needs a `terminus=` line.
 6. **Every finding lands in exactly one file**: a violation of a study
    requirement in `XXX-found-violations.md`; a requirement whose mechanism
    is absent in `design-gaps.md`; everything else, FIPS-related or not, in
