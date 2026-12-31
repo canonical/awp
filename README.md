@@ -1,5 +1,7 @@
 # auto-wp
 
+auto-wp is tested on [Windows 11](#windows-11), [Mac OS X](#mac-os-x) and 
+[Linux](#linux).
 `auto-wp.py` creates a project directory pre-loaded with the agent skills and
 slash commands for a long-running formal-verification campaign, driven by
 [Squeeze Loops](https://github.com/canonical/squeeze-loop). In a Squeeze
@@ -14,8 +16,6 @@ Antigravity CLI (`agy`). Inside it,
 `/time-loop <repo> <hours>` runs an unattended campaign that writes
 specifications, proves what it can, and keeps a ledger of verdicts, residues
 and suspected tool bugs. The output is evidence to review, not a certificate.
-
-It is tested on Windows, MacOS and Linux.
 
 ## Status
 
