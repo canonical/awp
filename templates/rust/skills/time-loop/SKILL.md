@@ -102,7 +102,8 @@ them, so never reword them):
   passed deadline; no `start=`, `continue=` or `deadline=` line is ever rewritten or removed;
 - then **`wake=<epoch>` appended as the first action of every wake**, never rewritten or removed;
 - **`terminus=<epoch>` appended once, when the true terminus is reached** (step 6, after Gate T
-  passes, before the final report), never at a pause;
+  passes, before the final report), never at a pause, once per budget (a `terminus=` line before
+  the last `deadline=` line is void);
 - `scope=<subdir>` when `--dir` is given;
 - and each cycle's log entry starts `cycle <n>: ` (a space before the number).
 
@@ -216,7 +217,8 @@ Each wake, in this order:
    caches; `XXX/` is a separate repository and is never staged). **With no remote**
    (`git remote get-url origin` fails) the local commit is the checkpoint and the push is skipped:
    append `push=none (no remote)` once to `time-loop.state`, name it in the report, never add a
-   remote and never retry the push each cycle. Append the `cycle <n>: ` line.
+   remote and never retry the push each cycle. A push that fails with `origin` set is an error to
+   report and fix, never `push=none`. Append the `cycle <n>: ` line.
    Arm the next wake as the **last** action (§7).
 6. **Terminus or pause.** If every in-scope function is PROVEN, a VIOLATION reported or a Creusot
    bug filed, every OUT OF REACH item is recorded with its reason, and Gate T passes (§6), append

@@ -58,6 +58,10 @@ under that version.
 - The fips compliance dossier says "paused at the deadline" only once the
   last `deadline=` has passed; before it, "interim, in progress", with the
   deadline.
+- Follow-up: a `terminus=` line counts once per budget (one before the last
+  `deadline=` line is void); with no remote, Gates R and ND still run before
+  the commit; a push that fails with `origin` set is an error, never
+  `push=none`; a bare `/fips` run's dossier says "interim, in progress".
 - `bin/check-delivery` finds the commit of a cycle whose subject ends with
   the cycle number, as `cc-cycle.md` mandates (`cc: cycle <n>`). The pattern
   `cycle <n>[^0-9]` needed a character after the number, so every such
