@@ -121,7 +121,7 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   class-C thread by RMF risk on the untrusted-input attack surface; drive ONE targeted `/rmf`
   continue-converge cycle **as a sub-agent**; monitor its claims (PASS/CARVE-OUT/REJECT) against U/L;
   emit the next `XXX-analysis-monitor-feedback-NN.md` on a verdict delta; **commit + push a
-  crash-safe checkpoint**.
+  crash-safe checkpoint** (the push only when the repository has a remote).
 - **Stop** only on: the true terminus (every in-scope goal PROVEN, VIOLATION reported, or BUG IN
   FRAMA-C filed, and Gate T passes) — emit the final report to `XXX.md`; or the deadline / budget
   exhausted — a **pause**, not a finish: emit the interim report to `XXX.md` and resume from the

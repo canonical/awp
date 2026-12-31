@@ -325,7 +325,8 @@ re-run after the deadline, without `--wake`, appends the same lines with the tok
 passed deadline; no `start=`, `continue=` or `deadline=` line is ever rewritten or removed; then **`wake=<epoch>`
 appended as the first action of every wake** (heartbeat or report-driven), never rewritten or
 removed; **`terminus=<epoch>` appended once, when the true terminus is reached** (§6, after Gate T
-logs PASS, before the final report), never at a pause; and each cycle's log entry starts
+logs PASS, before the final report), never at a pause, once per budget (a `terminus=` line before
+the last `deadline=` line is void); and each cycle's log entry starts
 `cycle <n>: ` (a space before the number). Free text goes on other lines. Each wake:
 
 0. **Reconcile (Phase-0, idempotent).** Load state; if a state file exists, keep its stored start and
@@ -523,7 +524,8 @@ logs PASS, before the final report), never at a pause; and each cycle's log entr
    it). Commit + push every cycle (**with no remote** — `git remote get-url origin` fails — the
    local commit is the checkpoint and the push is skipped: append `push=none (no remote)` once to
    `time-loop.state` and name it in the report; never add a remote, never retry the push each
-   cycle; rebase-before-push; never stage SMT caches `.lia/.nia.cache`; keep
+   cycle; Gates R and ND still run, before the commit; a push that fails with `origin` set is an
+   error to report and fix, never `push=none`; rebase-before-push; never stage SMT caches `.lia/.nia.cache`; keep
    `XXX/` pristine; kill stray solver/`verify.sh` processes you spawned). Never clobber a committed
    artifact (full redo only under `--fresh`). **RE-ARM the self-firing `ScheduleWakeup`** (the same
    `delaySeconds: 120, prompt: "/time-loop XXX N"` call from Invocation) so the heartbeat persists to the
@@ -552,9 +554,9 @@ logs PASS, before the final report), never at a pause; and each cycle's log entr
      restore from git (`git checkout HEAD -- <path>`), re-apply by APPEND, re-check.
    - The full text of both gates (the checked-in generator script, its STATUS-column and `(area, function)`
      dedup rules, the two non-destruction rules and the `cd`-glob false-negative trap) is in
-     `references/checkpoint-gates.md`. Read it before the first push of a session.
+     `references/checkpoint-gates.md`. Read it before the first checkpoint (commit or push) of a session.
 6. **Terminus / pause.** If the whole in-scope goal set is PROVEN / VIOLATION-reported / FRAMA-C-bug-filed
-   (§6), append `terminus=<epoch>` to `time-loop.state` (once; a pause at the deadline appends no
+   (§6) and Gate T logs PASS (a Gate T failure is the next thread, not a terminus), append `terminus=<epoch>` to `time-loop.state` (once; a pause at the deadline appends no
    `terminus=` line), then emit the **final report per plane** (Plane W + Plane H goals PROVEN in-situ; VIOLATIONS with
    triggers; the filed Frama-C-bug reproducers; anything OUT-OF-SCOPE-by-declaration) + the cumulative
    Monitor history. Otherwise — deadline hit / budget out with goals still open — this is a **PAUSE, not a
@@ -767,7 +769,7 @@ file, a missing `formal-tests.tsv`, or a verdict inferred from a mid-run artifac
 re-ask "what's next", is the premature-terminus loop-behaviour bug this rule exists to kill. On a legitimate
 stop, emit the terminus/interim report.
 - **State checkpoint — per cycle:** the PRIMARY cadence, event-driven. Persist `time-loop.state` +
-  run Gates B/C/S + commit/push at every cycle boundary. (One `/rmf` continue-converge cycle is many
+  run Gates B/C/S + commit/push at every cycle boundary (the push only with a remote, §4 step 5). (One `/rmf` continue-converge cycle is many
   minutes — pace at cycle granularity, never poll faster than a cycle finishes.)
 - **Self-perpetuation heartbeat — MANDATORY, SELF-ARMED, VERIFIED EVERY CYCLE (the loop keeps ITSELF
   alive; a turn that ends with no live heartbeat is a SILENT DEATH — the 6-hour-idle relapse,
@@ -865,7 +867,7 @@ instantiates), `bin/crosswalk-gen.sh` + `bin/ledger-ratchet.sh` (the ledger/cove
   reduction sweep and the trusted-base ledger format; read once class-C work is exhausted and before
   assembling the kit.
 - `references/checkpoint-gates.md` — the full Gate R (report regenerated from `verdicts.tsv`) and Gate ND
-  (append-only cumulative artifacts); read before the first push of a session.
+  (append-only cumulative artifacts); read before the first checkpoint (commit or push) of a session.
 - `references/stabilizers.md` — the §7 stabilizers not kept in full in §7, and the self-perpetuation gate;
   read when recording a verdict, picking a target, or ending a turn.
 - `references/harness-primitives.md` — the OpenCode watchdog, Copilot's supervised mode and the Antigravity

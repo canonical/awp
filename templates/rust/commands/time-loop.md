@@ -85,7 +85,7 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
   highest-value thread by risk on the untrusted-input surface; drive it **as a sub-agent**
   (`creusot-monitoring` / `creusot-sl`, 45-minute time box); monitor its verdicts
   (PASS/CARVE-OUT/REJECT); record them in `XXX-creusot/verdicts.tsv`; rewrite `XXX.md`; **commit +
-  push a checkpoint**. A cycle with nothing new is not allowed while the deadline is ahead: the
+  push a checkpoint** (the push only when the repository has a remote). A cycle with nothing new is not allowed while the deadline is ahead: the
   skill gives the ordered list of what to start instead.
 - **Stop** only on: the true terminus (every in-scope function PROVEN, VIOLATION reported, or BUG
   IN CREUSOT filed, and Gate T passes) — emit the final report to `XXX.md`; or the deadline / budget
