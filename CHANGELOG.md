@@ -12,6 +12,11 @@ under that version.
 
 ### Fixed
 
+- `cc` under OpenCode with an OpenRouter route: `bin/cc-actor.sh` passes
+  the `OPENROUTER_` variables to its code-blind sessions, like the other
+  provider prefixes, and records `OPENROUTER_API_KEY` as `credential:
+  env-key`. Before, every such session lost the key.
+
 - No Python bytecode in the project: the time-loop skills and commands run
   the watchdog with `python3 -B`, the watchdog runs its worker with `-B` and
   its `opencode run` wakes with `PYTHONDONTWRITEBYTECODE=1`, and every
