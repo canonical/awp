@@ -324,8 +324,9 @@ the deadline, for the loop and for the watchdog, which reads it from this file, 
 re-run after the deadline, without `--wake`, appends the same lines with the token `after-<D>`, `<D>` the
 passed deadline; no `start=`, `continue=` or `deadline=` line is ever rewritten or removed; then **`wake=<epoch>`
 appended as the first action of every wake** (heartbeat or report-driven), never rewritten or
-removed; and each cycle's log entry starts `cycle <n>: ` (a space before the number). Free text goes
-on other lines. Each wake:
+removed; **`terminus=<epoch>` appended once, when the true terminus is reached** (§6, after Gate T
+logs PASS, before the final report), never at a pause; and each cycle's log entry starts
+`cycle <n>: ` (a space before the number). Free text goes on other lines. Each wake:
 
 0. **Reconcile (Phase-0, idempotent).** Load state; if a state file exists, keep its stored start and
    deadline (never recompute them from this invocation's `N`, §0; the deadline is the last `deadline=`
@@ -518,8 +519,11 @@ on other lines. Each wake:
    gaps/found-issues, the coverage ledger, and `time-loop.state`. **This IS a crash-safe checkpoint:**
    **invoking `/time-loop` is the user's standing request to commit and push to `origin` at every
    cycle boundary**: do it without asking, and do not skip it on the general rule of committing only
-   when asked (a run with no pushed commit per cycle is a loop-behaviour bug; the level 3 tests check
-   it). Commit + push every cycle (rebase-before-push; never stage SMT caches `.lia/.nia.cache`; keep
+   when asked (a run with a remote and no pushed commit per cycle is a loop-behaviour bug; the level 3 tests check
+   it). Commit + push every cycle (**with no remote** — `git remote get-url origin` fails — the
+   local commit is the checkpoint and the push is skipped: append `push=none (no remote)` once to
+   `time-loop.state` and name it in the report; never add a remote, never retry the push each
+   cycle; rebase-before-push; never stage SMT caches `.lia/.nia.cache`; keep
    `XXX/` pristine; kill stray solver/`verify.sh` processes you spawned). Never clobber a committed
    artifact (full redo only under `--fresh`). **RE-ARM the self-firing `ScheduleWakeup`** (the same
    `delaySeconds: 120, prompt: "/time-loop XXX N"` call from Invocation) so the heartbeat persists to the
@@ -550,7 +554,8 @@ on other lines. Each wake:
      dedup rules, the two non-destruction rules and the `cd`-glob false-negative trap) is in
      `references/checkpoint-gates.md`. Read it before the first push of a session.
 6. **Terminus / pause.** If the whole in-scope goal set is PROVEN / VIOLATION-reported / FRAMA-C-bug-filed
-   (§6), emit the **final report per plane** (Plane W + Plane H goals PROVEN in-situ; VIOLATIONS with
+   (§6), append `terminus=<epoch>` to `time-loop.state` (once; a pause at the deadline appends no
+   `terminus=` line), then emit the **final report per plane** (Plane W + Plane H goals PROVEN in-situ; VIOLATIONS with
    triggers; the filed Frama-C-bug reproducers; anything OUT-OF-SCOPE-by-declaration) + the cumulative
    Monitor history. Otherwise — deadline hit / budget out with goals still open — this is a **PAUSE, not a
    terminus**: emit an *interim* progress report (per-goal status + the next action for each open goal),

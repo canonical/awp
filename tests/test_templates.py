@@ -384,6 +384,29 @@ class TestTemplates(unittest.TestCase):
             self.assertIn(norm(guard), n, f"rust time-loop missing {guard}")
         self.assertIn("/time-loop sudo-rs 96", cmd)
 
+    def test_T6_terminus_line_and_no_remote(self):
+        """R-004: both time-loop skills pin `terminus=<epoch>`, appended once at the
+        true terminus and never at a pause. R-014: with no remote the checkpoint is
+        the local commit; the push is skipped and recorded once, never retried.
+        The fips dossier says "paused at the deadline" only once that deadline has
+        passed (fips4, 2026-12-31)."""
+        for rel in ("c/skills/time-loop/SKILL.md", "rust/skills/time-loop/SKILL.md"):
+            with self.subTest(rel=rel):
+                text = (TEMPLATES / rel).read_text()
+                n = norm(text)
+                self.assertIn("`terminus=<epoch>`", text)
+                self.assertIn(norm("never at a pause"), n)
+                self.assertIn("`git remote get-url origin` fails", n)
+                self.assertIn("`push=none (no remote)`", text)
+                self.assertIn(norm("never retry the push each"), n)
+        c = norm((TEMPLATES / "c/skills/time-loop/SKILL.md").read_text())
+        self.assertIn(norm("a run with a remote and no pushed commit per cycle"), c)
+        self.assertNotIn(norm("(a run with no pushed commit per cycle"), c)
+        dossier = norm((TEMPLATES / "common/skills/fips-sl/references/compliance-dossier.md").read_text())
+        self.assertIn(norm('"paused at the deadline" only when the last `deadline=` line has passed'), dossier)
+        self.assertIn(norm("interim, in progress, deadline"), dossier)
+        self.assertNotIn(norm('`residuals-and-signoff.md` say "paused at the deadline" and list'), dossier)
+
     def test_T6_continue_is_not_re_armed(self):
         """R-008: the heartbeat re-fires its prompt every wake, so `--continue`
         never goes into it, and the budget goes through the idempotent
@@ -593,6 +616,101 @@ exit 0
             for needle in ("fallocate -l 8G /swap.img", "chmod 600 /swap.img",
                            "mkswap /swap.img", "swapon /swap.img", "/etc/fstab"):
                 self.assertIn(needle, cloud, needle)
+
+    def multipass_cloud_init(self, d, *args, home_keys=()):
+        """Run bin/create-multipass-instance.sh with a stub multipass; returns
+        (result, cloud-init text or None)."""
+        d = Path(d)
+        bindir, captured = d / "bin", d / "captured"
+        bindir.mkdir(parents=True)
+        captured.mkdir()
+        (d / ".ssh").mkdir()
+        for i, key in enumerate(home_keys):
+            (d / ".ssh" / f"home{i}.pub").write_text(key + "\n")
+        stub = bindir / "multipass"
+        stub.write_text(f"""#!/bin/sh
+case "$1" in
+  info) exit 1 ;;
+  launch) while [ $# -gt 0 ]; do [ "$1" = --cloud-init ] && cp "$2" '{captured}/cloud-init'; shift; done
+          exit 0 ;;
+esac
+exit 0
+""")
+        stub.chmod(0o755)
+        env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(d), "LANG": "C.UTF-8"}
+        r = subprocess.run(["bash", str(REPO / "bin/create-multipass-instance.sh"),
+                            "--no-repo", "--no-git-info", *args, "testvm"],
+                           capture_output=True, text=True, env=env, timeout=60)
+        cloud = captured / "cloud-init"
+        return r, cloud.read_text() if cloud.exists() else None
+
+    def test_multipass_ssh_key_replaces_the_home_keys(self):
+        """R-012: --ssh-key authorizes only the keys named, never ~/.ssh/*.pub;
+        a private key, an unreadable file and a non-key file are refused."""
+        personal = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPERSONAL me@laptop"
+        role = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIROLEKEY1 coordinator"
+        role2 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIROLEKEY2 verifier"
+        with tempfile.TemporaryDirectory() as d:
+            # Without --ssh-key, the home keys are authorized, as before.
+            r, cloud = self.multipass_cloud_init(Path(d) / "a", "--no-setup",
+                                                 home_keys=(personal,))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(personal, cloud)
+            # With --ssh-key (twice), only the named keys.
+            keys = Path(d) / "keys"
+            keys.mkdir()
+            (keys / "coordinator.pub").write_text(role + "\n")
+            (keys / "verifier.pub").write_text("# a comment\n" + role2 + "\n")
+            r, cloud = self.multipass_cloud_init(
+                Path(d) / "b", "--no-setup", "--ssh-key", str(keys / "coordinator.pub"),
+                "--ssh-key", str(keys / "verifier.pub"), home_keys=(personal,))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("  - '" + role + "'", cloud)
+            self.assertIn("  - '" + role2 + "'", cloud)
+            self.assertNotIn("PERSONAL", cloud)
+            self.assertNotIn("# a comment", cloud)
+            # A comment that looks like YAML stays text inside the quoted scalar,
+            # and a quote in it is doubled.
+            base = role.rsplit(" ", 1)[0]
+            (keys / "yaml.pub").write_text(base + " x: y it's\n")
+            r, cloud = self.multipass_cloud_init(Path(d) / "y", "--no-setup",
+                                                 "--ssh-key", str(keys / "yaml.pub"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("  - '" + base + " x: y it''s'", cloud)
+            # A public key whose comment mentions "PRIVATE KEY" is still a public key.
+            (keys / "named.pub").write_text(base + " my PRIVATE KEY backup\n")
+            r, cloud = self.multipass_cloud_init(Path(d) / "n", "--no-setup",
+                                                 "--ssh-key", str(keys / "named.pub"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("  - '" + base + " my PRIVATE KEY backup'", cloud)
+            # Refusals, each before any cloud-init is written.
+            refusals = {
+                "id": ("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n", "private key"),
+                "named-private.pub": ("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n", "private key"),
+                "pem.pub": ("-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nabc\n",
+                            "private key"),
+                "junk.pub": ("hello\n", "not an OpenSSH public key"),
+                "empty.pub": ("", "not an OpenSSH public key"),
+                "comments.pub": ("# only a comment\n\n", "not an OpenSSH public key"),
+                "notbase64.pub": ("ssh-rsa notbase64 !!\n", "not an OpenSSH public key"),
+                "options.pub": ('command="/bin/sh" ' + role + "\n", "not an OpenSSH public key"),
+                "two.pub": (role + "\n" + role2 + "\n", "more than one key line"),
+                "cr.pub": ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 me\rruncmd:\r  - touch /pwned\n",
+                           "control or non-ASCII character"),
+                "u2028.pub": ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 me runcmd:   - touch /pwned\n",
+                              "control or non-ASCII character"),
+            }
+            for name, (body, _) in refusals.items():
+                (keys / name).write_text(body)
+            cases = [(keys / name, message) for name, (_, message) in refusals.items()]
+            cases.append((keys / "missing.pub", "cannot read"))
+            for bad, message in cases:
+                with self.subTest(bad=bad.name):
+                    r, cloud = self.multipass_cloud_init(Path(d) / ("c-" + bad.name), "--no-setup",
+                                                         "--ssh-key", str(bad))
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertIn(message, r.stderr)
+                    self.assertIsNone(cloud)
 
     def run_setup_wsl(self, d, *args, conf=None, version="Linux version 6.18 microsoft-standard-WSL2",
                       systemd=True, pools=""):

@@ -146,7 +146,7 @@ def log_stats(unit_dir):
 
 def find_commit(repo, cycle, suffix):
     tag = f"c{cycle}{suffix}"
-    patterns = [rf"^{tag}[^0-9]", rf"^c{cycle}[-/:]", rf"cycle {cycle}[^0-9]"]
+    patterns = [rf"^{tag}[^0-9]", rf"^c{cycle}[-/:]", rf"cycle {cycle}([^0-9]|$)"]
     for pattern in patterns:
         out = run(["git", "--no-pager", "log", "--all", "-i", "--extended-regexp",
                    f"--grep={pattern}", "--pretty=%h\t%s", "-5"], repo)

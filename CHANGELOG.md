@@ -10,6 +10,17 @@ under that version.
 
 ## [Unreleased]
 
+### Added
+
+- `bin/create-multipass-instance.sh --ssh-key FILE` (repeatable): the VM
+  authorizes only the public keys named, instead of every `~/.ssh/*.pub`, so a
+  VM created for a supervisor's role keys never trusts a personal key. A
+  private key, an unreadable file, a file with more than one key line, a
+  control character or anything that is not an OpenSSH public key is refused;
+  the repository copy uses the private key beside a `.pub` when there is one.
+  Every authorized key, `~/.ssh/*.pub` included, is now written to cloud-init
+  as a quoted YAML scalar, so a key comment such as `x: y` stays text.
+
 ### Changed
 
 - `bin/cc-lint.sh`, inputs never written: `--overlay` on a directory with
@@ -36,6 +47,22 @@ under that version.
   `hold` and the report are rewritten once the hold lifts.
 
 ### Fixed
+
+- The time-loop skills with no remote: an `rmf` or `fips` campaign whose
+  repository has no `origin` commits every cycle and skips the push, recorded
+  once as `push=none (no remote)` in `time-loop.state`, instead of failing the
+  push every cycle. The checkpoint is the local commit, as under `cc`.
+- `time-loop.state` pins a `terminus=<epoch>` line, appended once when the
+  true terminus is reached (after Gate T), never at a pause, so a reader tells
+  a finished campaign from a paused one without parsing prose.
+- The fips compliance dossier says "paused at the deadline" only once the
+  last `deadline=` has passed; before it, "interim, in progress", with the
+  deadline.
+- `bin/check-delivery` finds the commit of a cycle whose subject ends with
+  the cycle number, as `cc-cycle.md` mandates (`cc: cycle <n>`). The pattern
+  `cycle <n>[^0-9]` needed a character after the number, so every such
+  cycle was reported `commit MISSING`; it is now `cycle <n>([^0-9]|$)`, and
+  `cycle 1940` still does not count for cycle 194.
 
 - `cc` under OpenCode with an OpenRouter route: `bin/cc-actor.sh` passes
   the `OPENROUTER_` variables to its code-blind sessions, like the other
