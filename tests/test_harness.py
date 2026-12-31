@@ -592,6 +592,7 @@ class Watchdog(unittest.TestCase):
             try:
                 first = run("start", "state", deadline, "resume", "--interval", .05, "--idle", 0)
                 self.assertEqual(first.returncode, 0, first.stderr)
+                self.assertIn("expect-model: ", first.stdout)
                 original = (root / ".time-loop-watchdog.pid").read_text()
                 second = run("start", "state", deadline, "resume")
                 self.assertEqual(second.returncode, 0, second.stderr)
@@ -730,18 +731,21 @@ class Watchdog(unittest.TestCase):
 
     def test_expected_model_comes_from_the_config(self):
         """to-do-for-opencode items 3 and 14: with no --expect-model the
-        banner is checked against the `model` OpenCode itself runs with (the
-        later config wins), not the local default; a banner that drops the
-        leading provider segments still matches, and a free fallback does not."""
+        banner is checked against the model OpenCode's build agent runs with
+        (the later config wins), not the local default; a banner that drops
+        the provider segment still matches, and a free fallback does not."""
         mod = self.monitor()
         M = "openrouter/deepseek/deepseek-v4.1-flash"
         # The banner forms of one route, and the ones that are another model.
-        for seen in (M, "deepseek/deepseek-v4.1-flash", "deepseek-v4.1-flash"):
+        for seen in (M, "deepseek/deepseek-v4.1-flash"):
             self.assertTrue(mod.model_matches(M, seen), seen)
-        for seen in ("crux-alpha-free", "big-pickle", "other/deepseek-v4.1-flash", "deepseek-v4.1"):
+        for seen in ("crux-alpha-free", "big-pickle", "other/deepseek-v4.1-flash", "deepseek-v4.1",
+                     "deepseek-v4.1-flash"):
             self.assertFalse(mod.model_matches(M, seen), seen)
         self.assertTrue(mod.model_matches("ollama/qwen3.8:27b-mlx", "qwen3.8:27b-mlx"))
         self.assertFalse(mod.model_matches("provider/model", "other/model"))
+        self.assertFalse(mod.model_matches("qwen3.8:27b-mlx", "x/qwen3.8:27b-mlx"))
+        self.assertFalse(mod.model_matches("anthropic/m", "openrouter/anthropic/m"))
         m = mod.RunMonitor(M)
         m.feed(b"> build \xc2\xb7 deepseek/deepseek-v4.1-flash\n")
         self.assertEqual(m.verdict(90.0, 0, 60), [])
@@ -752,7 +756,7 @@ class Watchdog(unittest.TestCase):
             home, proj, extra = Path(d, "home"), Path(d, "proj"), Path(d, "extra.json")
             (home / ".config/opencode").mkdir(parents=True)
             proj.mkdir()
-            env = {"HOME": str(home), "OPENCODE_CONFIG": ""}
+            env = {"HOME": str(home), "OPENCODE_CONFIG": "", "XDG_CONFIG_HOME": ""}
             with mock.patch.dict(os.environ, env):
                 self.assertEqual(mod.configured_model(proj), (None, None))
                 g = home / ".config/opencode/opencode.json"
@@ -768,6 +772,24 @@ class Watchdog(unittest.TestCase):
                 self.assertEqual(mod.configured_model(proj), ("a/b", str(extra)))
                 (proj / "opencode.json").write_text(json.dumps({"model": "p/q"}))
                 self.assertEqual(mod.configured_model(proj), ("p/q", str(proj / "opencode.json")))
+                # .opencode/opencode.json comes after the project's file.
+                (proj / ".opencode").mkdir()
+                dot = proj / ".opencode/opencode.json"
+                dot.write_text(json.dumps({"model": "r/s"}))
+                self.assertEqual(mod.configured_model(proj), ("r/s", str(dot)))
+                # The build agent's model is what the banner names: it wins
+                # over a top-level model, even one of a later file.
+                g.write_text(json.dumps({"model": M, "agent": {"build": {"model": "x/y"}}}))
+                self.assertEqual(mod.configured_model(proj), ("x/y", f"{g} (agent.build.model)"))
+                # XDG_CONFIG_HOME moves the global config.
+                os.environ["OPENCODE_CONFIG"] = ""
+                dot.unlink()
+                (proj / "opencode.json").unlink()
+                xdg = Path(d, "xdg")
+                (xdg / "opencode").mkdir(parents=True)
+                (xdg / "opencode/opencode.json").write_text(json.dumps({"model": "u/v"}))
+                os.environ["XDG_CONFIG_HOME"] = str(xdg)
+                self.assertEqual(mod.configured_model(proj), ("u/v", str(xdg / "opencode/opencode.json")))
 
 
     def test_cadence_tracks_the_session_lifetime(self):

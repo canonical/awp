@@ -52,36 +52,45 @@ DEFAULT_LOCAL_MODEL = "qwen3.8:27b-mlx"
 
 
 def configured_model(cwd="."):
-    """-> (model, source) of the `model` key OpenCode itself runs with, or
-    (None, None). The later file wins, as in OpenCode: the global config, then
-    $OPENCODE_CONFIG, then the project's `opencode.json`. A file that is
-    missing or unreadable, or that names no model, is skipped."""
-    found = (None, None)
-    home = os.environ.get("HOME", "")
-    files = [Path(home) / ".config/opencode/opencode.json"] if home else []
+    """-> (model, source) of the model OpenCode's `build` agent runs with, or
+    (None, None). It is `agent.build.model` when a config sets it, else the
+    top-level `model`. The files are read in OpenCode's order, the later
+    winning: the global `$XDG_CONFIG_HOME/opencode/opencode.json` (default
+    `~/.config`), then `$OPENCODE_CONFIG`, then the project's `opencode.json`
+    and `.opencode/opencode.json`. A file that is missing, unreadable, not
+    plain JSON, or that names no model, is skipped. Not read: `opencode.jsonc`
+    files, JSONC comments, `$OPENCODE_CONFIG_CONTENT`, a config above the
+    project directory, and remote or managed configs."""
+    model = build = (None, None)
+    xdg = os.environ.get("XDG_CONFIG_HOME") or (
+        str(Path(os.environ["HOME"]) / ".config") if os.environ.get("HOME") else "")
+    files = [Path(xdg) / "opencode/opencode.json"] if xdg else []
     if os.environ.get("OPENCODE_CONFIG"):
         files.append(Path(os.environ["OPENCODE_CONFIG"]))
-    files.append(Path(cwd) / "opencode.json")
+    files += [Path(cwd) / "opencode.json", Path(cwd) / ".opencode/opencode.json"]
     for f in files:
         try:
-            model = json.loads(f.read_text()).get("model")
-        except (OSError, ValueError, AttributeError):
+            cfg = json.loads(f.read_text())
+        except (OSError, ValueError):
             continue
-        if isinstance(model, str) and model.strip():
-            found = (model.strip(), str(f))
-    return found
+        if not isinstance(cfg, dict):
+            continue
+        m = cfg.get("model")
+        if isinstance(m, str) and m.strip():
+            model = (m.strip(), str(f))
+        agent = cfg.get("agent")
+        b = agent.get("build") if isinstance(agent, dict) else None
+        b = b.get("model") if isinstance(b, dict) else None
+        if isinstance(b, str) and b.strip():
+            build = (b.strip(), f"{f} (agent.build.model)")
+    return build if build[0] else model
 
 
 def model_matches(expected, seen):
-    """The banner names a model with fewer leading `provider/` segments than
-    the configured id: `openrouter/deepseek/deepseek-v4.1-flash` is shown as
-    `deepseek/deepseek-v4.1-flash`, an `ollama/<m>` route as `<m>`. The two
-    match when their last common number of whole segments is equal."""
-    if expected == seen:
-        return True
-    a, b = expected.split("/"), seen.split("/")
-    n = min(len(a), len(b))
-    return a[-n:] == b[-n:]
+    """The banner is the configured id without its provider segment:
+    `openrouter/deepseek/deepseek-v4.1-flash` is shown as
+    `deepseek/deepseek-v4.1-flash`, `ollama/<m>` as `<m>`."""
+    return seen == expected or seen == expected.partition("/")[2]
 
 
 def identity(pid):
