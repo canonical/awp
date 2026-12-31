@@ -1,0 +1,20 @@
+round 1: src/sudoers/tokens.rs:91:12 | error[E0277]: the trait bound `std::str::RSplitN<'_, char>: creusot_std::prelude::IteratorSpec` is not satisfied | code: if (&mut chunks)
+round 1: stop at pristine src/sudoers/tokens.rs:89 in fn at :85 -> <Hostname as Token>::construct (added)
+round 2: src/sudoers/tokens.rs:129:16 | error[E0277]: the trait bound `std::str::Chars<'_>: creusot_std::prelude::IteratorSpec` is not satisfied | code: && cooked.chars().skip(1).all(AliasName::accept)
+round 2: stop at pristine src/sudoers/tokens.rs:126 in fn at :118 -> src/sudoers/tokens.rs 118 fn construct(raw: String) -> Result<Self, String> {
+round 3: src/sudoers/tokens.rs:236:13 | error: unsupported function call type | code: match_type(args.into_boxed_slice())
+round 3: stop at pristine src/sudoers/tokens.rs:232 in fn at :190 -> src/sudoers/tokens.rs 190 fn construct(s: String) -> Result<Self, String> {
+round 4: src/sudoers/tokens.rs:479:19 | error[E0277]: the trait bound `std::str::Chars<'_>: creusot_std::prelude::IteratorSpec` is not satisfied | code: for ch in text.chars() {
+round 4: stop at pristine src/sudoers/tokens.rs:474 in fn at :472 -> src/sudoers/tokens.rs 472 fn construct(text: String) -> Result<Self, String> {
+round 5: src/sudoers/mod.rs:175:35 | error[E0277]: the trait bound `User: creusot_std::model::DeepModel` is not satisfied | code: am_user.is_root() || (request.user == am_user && in_group(am
+round 5: stop at pristine src/sudoers/mod.rs:175 in fn at :164 -> src/sudoers/mod.rs 164 pub fn check<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+round 6: src/sudoers/mod.rs:355:19 | error[E0277]: the trait bound `std::str::Split<'_, char>: creusot_std::prelude::IteratorSpec` is not satisfied | code: for editor in blessed_editors.split(':') {
+round 6: stop at pristine src/sudoers/mod.rs:350 in fn at :313 -> src/sudoers/mod.rs 311 /// Retrieve the chosen editor from a settings object, filtering based on whether the
+round 7: src/log/mod.rs:13:39 | error: Unsupported constant value: Scalar(alloc62) of type &'{erased} std::sync::OnceLock<log::SudoLogger> | code: macro_rules! $name {
+round 7: the span is the macro definition; the use site is src/sudoers/mod.rs:649 (annotated), `auth_warn!` (the logging macros read the static `LOGGER: OnceLock<SudoLogger>`, src/log/mod.rs:13): mapped by hand to its function (added)
+round 8: src/sudoers/mod.rs:665:32 | error[E0277]: the trait bound `system::interface::GroupId: creusot_std::model::DeepModel` is not satisfied | code: Identifier::ID(num) => group.as_gid() == GroupId::new(*num),
+round 8: stop at pristine src/sudoers/mod.rs:654 in fn at :652 -> src/sudoers/mod.rs 652 fn match_group(group: &impl UnixGroup) -> impl Fn(&Identifier) -> bool + '_ {
+round 9: src/sudoers/mod.rs:677:13 | error: Unsupported constant value: Scalar(alloc62) of type &'{erased} std::sync::OnceLock<log::SudoLogger> | code: auth_warn!("warning: ignoring %group syntax in runas_alias f
+round 9: stop at pristine src/sudoers/mod.rs:665 in fn at :659 -> src/sudoers/mod.rs 659 fn match_group_alias(group: &impl UnixGroup) -> impl Fn(&UserSpecifier) -> bool + '_ {
+round 10: translation completed
+round 10 (again, with why3find.json): translation completes, 202 .coma files; why3find stops: Fatal error, verif/sudo_rs_rlib/sudoers/entry/root_runas.coma line 75, characters 50-51: syntax error

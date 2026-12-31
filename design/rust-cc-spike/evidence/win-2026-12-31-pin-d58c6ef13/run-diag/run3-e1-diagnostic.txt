@@ -1,0 +1,24 @@
+# DIAGNOSTIC ONLY (the person, 2026-12-31): E1 `trusted` on the 12 functions of the opaque-`impl Iterator`
+# class (design/creusot-opaque-iterator-spec-3.md §1.3 table), then on each function a stop names;
+# not a decision, not in X1a. Same format as run3-e1.txt.
+src/sudoers/entry.rs 65 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+src/sudoers/entry/verbose.rs 13 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+src/sudoers/entry.rs 232 fn write_spec<'a>(
+src/sudoers/mod.rs 691 /// Find all the aliases that a object is a member of; this requires [sanitize_alias_table] to have run first;
+src/sudoers/mod.rs 289 pub fn matching_entries<'a, User: UnixUser + PartialEq<User>>(
+src/sudoers/mod.rs 361 fn peeking_take_while<'a, T>(
+src/sudoers/mod.rs 368 fn group_cmd_specs_per_runas<'a>(
+src/sudoers/mod.rs 190 pub fn check_list_permission<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 234 pub fn check_validate_permission<User: UnixUser + PartialEq<User>>(
+src/sudoers/mod.rs 494 fn check_permission<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 261 /// returns `User_Spec`s that match `invoking_user` and `hostname`
+src/sudoers/mod.rs 561 /// Find an item matching a certain predicate in an collection (optionally attributed) list of
+src/sudoers/tokens.rs 85 fn construct(text: String) -> Result<Self, String> {
+src/sudoers/tokens.rs 118 fn construct(raw: String) -> Result<Self, String> {
+src/sudoers/tokens.rs 190 fn construct(s: String) -> Result<Self, String> {
+src/sudoers/tokens.rs 472 fn construct(text: String) -> Result<Self, String> {
+src/sudoers/mod.rs 164 pub fn check<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 311 /// Retrieve the chosen editor from a settings object, filtering based on whether the
+src/sudoers/mod.rs 630 /// Now follow a collection of functions used as closures for `find_item`
+src/sudoers/mod.rs 652 fn match_group(group: &impl UnixGroup) -> impl Fn(&Identifier) -> bool + '_ {
+src/sudoers/mod.rs 659 fn match_group_alias(group: &impl UnixGroup) -> impl Fn(&UserSpecifier) -> bool + '_ {

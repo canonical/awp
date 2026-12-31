@@ -666,8 +666,62 @@ keys (10.1%)**, above X1a's 10% (14.8 keys). So the matching path is
 mostly in this class; per the person's instruction the work stops here,
 and the narrower scope (§11.1, 7B1) goes to the person.
 
+## Diagnostic run (not a decision)
+
+The person's request of 2026-12-31: E1 `trusted` on the 12 functions of the
+opaque-iterator class (`design/creusot-opaque-iterator-spec-3.md` §1.3; the
+S8 count above plus `find_item`), then on each further stop, to see what
+the rest of `src/sudoers` needs. **These E1s are diagnostic only**: they are
+in `scripts/run3-e1-diagnostic.txt`, not in `run3-e1.txt` (the 5 decided),
+and change neither `rust-cc.md` nor X1a. P1–P6, the build of batch20
+(`+awp.6`). Evidence: `evidence/win-2026-12-31-pin-d58c6ef13/run-diag/`
+(`rounds.txt`, one folder per round).
+
+**The further stops, rounds 1 to 9**, each removed by a diagnostic E1 on its
+function:
+
+| Round | Function (pristine) | Construct | Error | Class |
+|---|---|---|---|---|
+| 1 | `<Hostname as Token>::construct` (`tokens.rs:85`) | `(&mut chunks).take(4)` on `str::RSplitN` (`:89`) | E0277 `IteratorSpec` | a std iterator with no `IteratorSpec` |
+| 2 | `<T as Token>::construct` for `Meta<T>` (`tokens.rs:118`) | `cooked.chars().skip(1).all(..)` (`:126`) | E0277 `IteratorSpec` on `Chars` | the same |
+| 3 | `<Command as Token>::construct` (`tokens.rs:190`) | `match_type(args.into_boxed_slice())` (`:232`), a call through a `fn` value | unsupported function call type | `fn` pointer |
+| 4 | `<StringParameter as Token>::construct` (`tokens.rs:472`) | `for ch in text.chars()` (`:474`) | E0277 `IteratorSpec` on `Chars` | std iterator |
+| 5 | `Sudoers::check` (`mod.rs:164`) | `request.user == am_user` on a generic `User` (`:175`) | E0277 `User: DeepModel` | a comparison of a type with no `DeepModel` (7N5) |
+| 6 | `select_editor` (`mod.rs:313`) | `for editor in blessed_editors.split(':')` (`:350`) | E0277 `IteratorSpec` on `Split` | std iterator |
+| 7 | `match_user` (`mod.rs:631`) | `auth_warn!(..)` (`:639`) | Unsupported constant value: `&OnceLock<SudoLogger>` (the macro reads the static `LOGGER`, `src/log/mod.rs:13`) | a logging macro (a static reference) |
+| 8 | `match_group` (`mod.rs:652`) | `group.as_gid() == GroupId::new(*num)` (`:654`) | E0277 `GroupId: DeepModel` | 7N5 |
+| 9 | `match_group_alias` (`mod.rs:659`) | `auth_warn!(..)` (`:665`) | the same constant | logging macro |
+
+By class: a std `str` iterator with no `IteratorSpec` (4), a comparison of a
+type with no `DeepModel` (2), the logging macros' static `LOGGER` (2; every
+in-scope function that logs meets it), a call through a `fn` value (1).
+
+**Round 10: translation completes.** 202 `.coma` modules are written
+(`run-diag/round10/coma-files.txt`). **Why3 gives no goal count:**
+`why3find prove` stops at a syntax error in a generated module,
+`verif/sudo_rs_rlib/sudoers/entry/root_runas.coma`, line 75, characters
+50-51 (`run-diag/round10-prove/run3.log`): Creusot wrote a file Why3 cannot
+parse. Nothing was fixed, as the request says; which modules prove, fail
+or time out is not known yet.
+
+**What it says:**
+- **E1 count:** 5 decided + 21 diagnostic = **26 of 148 keys (17.6%)** for
+  the whole of `src/sudoers` to translate at this pin with P1–P6. X1a's 10%
+  allows 14.
+- **X1a:** far above 10% without more tool support. The classes above are
+  the work: an iterator model for the std `str` iterators and for the
+  opaque `impl Iterator` (the spec draft), models for the compared types
+  (`User`, `GroupId`), a translation of the static `LOGGER` (or an E1m on
+  the logging macros' expansion), and the `fn`-pointer proposal.
+- **X2:** not measurable yet: the proof step does not run (the `.coma`
+  syntax error). With 26 of 148 keys trusted, at most 122 can reach VC
+  generation, so X2's "at least 20 and 25%" is not excluded by the count,
+  but no proof has run.
+
 ## Next
 
+0. **The diagnostic run** (above): 26 E1s for the whole scope; a
+   generated `.coma` Why3 cannot parse stops the proof step.
 1. **The opaque-iterator class (S8 count above):** stopped for the
    person, because the matching path is mostly in it and the projected
    X1a (at least 15 of 148) is above 10%: the narrower scope (§11.1, 7B1),

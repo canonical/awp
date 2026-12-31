@@ -8,17 +8,23 @@
 #    scope that is not a macro module: common, cutils, defaults, exec, log, pam, system, su,
 #    sudo, visudo (`sudoers` is the scope; `macros` and `gettext` hold `macro_rules!` only).
 # The error list of this run is S1's list (by kind of item and by file) and the input of X1a
-# and X1b. Outputs: $OUT/s1-run3/{annotated.diff,run3.log}, summary.txt.
+# and X1b. Outputs: $OUT/$RD/{annotated.diff,run3.log}, summary.txt.
 set -eu
 WORK=${WORK:-$HOME/rust-cc-spike}
 OUT=${OUT:-$WORK/evidence}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$OUT/s1-run3"
+# `s1-run3.sh diag`: the diagnostic run (the person, 2026-12-31, not a decision): the decided E1s
+# plus scripts/run3-e1-diagnostic.txt, the full `cargo creusot` (translation and proof), outputs
+# in $OUT/run-diag/
+MODE=${1:-}
+RD=s1-run3; LISTS="$HERE/scripts/run3-e1.txt"
+if [ "$MODE" = diag ]; then RD=run-diag; LISTS="$LISTS $HERE/scripts/run3-e1-diagnostic.txt"; fi
+mkdir -p "$OUT/$RD"
 . "$HOME/.cargo/env"
 export RUST_BACKTRACE=1
-: > "$OUT/s1-run3/summary.txt"; : > "$OUT/s1-run3/e9.txt"; : > "$OUT/s1-run3/specs.txt"; : > "$OUT/s1-run3/refusals.txt"
+: > "$OUT/$RD/summary.txt"; : > "$OUT/$RD/e9.txt"; : > "$OUT/$RD/specs.txt"; : > "$OUT/$RD/refusals.txt"
 ERASE=$WORK/rust-erase/target/release/awp-rust-erase
-[ -x "$ERASE" ] || { echo "run s1c.sh first (it builds awp-rust-erase)" >> "$OUT/s1-run3/summary.txt"; exit 1; }
+[ -x "$ERASE" ] || { echo "run s1c.sh first (it builds awp-rust-erase)" >> "$OUT/$RD/summary.txt"; exit 1; }
 D=$WORK/s1-run3; rm -rf "$D"; cp -a "$WORK/sudo-rs" "$D"; rm -rf "$D/target"
 git -C "$D" checkout -q -- . && git -C "$D" clean -fdq
 (cd "$D" && cargo add --quiet creusot-std --path "$WORK/creusot/creusot-std")
@@ -27,11 +33,11 @@ git -C "$D" checkout -q -- . && git -C "$D" clean -fdq
 # 19: `analyze`'s nested `include`/`process` form a call cycle no variant lifts). E1 `trusted` is
 # allowed on an `Item::Fn` or `ImplItem::Fn`, before its pristine attributes; each is a
 # `TOOL-LIMIT` row. Inserted before the named pristine line, checked, with its indentation.
-grep -v '^#' "$HERE/scripts/run3-e1.txt" | sort -k1,1 -k2,2nr | while read -r f l want; do
+cat $LISTS | grep -v '^#' | sort -k1,1 -k2,2nr | while read -r f l want; do
   got=$(sed -n "${l}p" "$D/$f" | sed 's/^ *//')
-  [ "$got" = "$want" ] || { echo "e1: $f:$l is not '$want'" >> "$OUT/s1-run3/summary.txt"; exit 1; }
+  [ "$got" = "$want" ] || { echo "e1: $f:$l is not '$want'" >> "$OUT/$RD/summary.txt"; exit 1; }
   perl -i -pe 'if ($. == '"$l"') { my ($ind) = /^(\s*)/; print "$ind#[::creusot_std::macros::trusted]\n" }' "$D/$f"
-  echo "e1-trusted $f:$l" >> "$OUT/s1-run3/summary.txt"
+  echo "e1-trusted $f:$l" >> "$OUT/$RD/summary.txt"
 done
 
 # The generated `DeepModel`s of the types `init` lists (§4.3 *A `DeepModel` for fields*), in a
@@ -42,9 +48,9 @@ spec() {  # spec <file.rs> <Type>...: E5 in the file, its spec file beside it
   case "$f" in */mod.rs|src/lib.rs) dir=$(dirname "$f");; *) dir=${f%.rs};; esac
   mkdir -p "$D/$dir"
   { printf '#![cfg(creusot)]\n#![allow(unused_imports)]\nuse super::*;\n\n'
-    "$ERASE" deep-model "$D/$f" "$@"; } > "$D/$dir/__awp_spec.rs" 2>> "$OUT/s1-run3/refusals.txt"
+    "$ERASE" deep-model "$D/$f" "$@"; } > "$D/$dir/__awp_spec.rs" 2>> "$OUT/$RD/refusals.txt"
   printf '\nmod __awp_spec;\n' >> "$D/$f"
-  echo "spec $f $#" >> "$OUT/s1-run3/specs.txt"
+  echo "spec $f $#" >> "$OUT/$RD/specs.txt"
 }
 spec src/sudoers/basic_parser.rs Span
 spec src/sudoers/ast.rs Authenticate EnvironmentControl ExecControl Tag Qualified
@@ -71,8 +77,8 @@ impl ::creusot_std::model::DeepModel for SudoString {
 }
 SPEC
 printf '\nmod __awp_spec;\n' >> "$D/src/common/string.rs"
-echo "spec src/common/string.rs 1 (written, option b)" >> "$OUT/s1-run3/specs.txt"
-echo "spec-files=$(wc -l < "$OUT/s1-run3/specs.txt") models=$(awk '{n+=$3} END {print n}' "$OUT/s1-run3/specs.txt")" >> "$OUT/s1-run3/summary.txt"
+echo "spec src/common/string.rs 1 (written, option b)" >> "$OUT/$RD/specs.txt"
+echo "spec-files=$(wc -l < "$OUT/$RD/specs.txt") models=$(awk '{n+=$3} END {print n}' "$OUT/$RD/specs.txt")" >> "$OUT/$RD/summary.txt"
 
 # E9 (the person's decision of 2026-12-31, review round 1 finding 18): `#[check(ghost)]` on each
 # `deref`/`deref_mut` of a `Deref`/`DerefMut` impl, in scope and out of it, at the line
@@ -83,20 +89,21 @@ for f in $(cd "$D" && git ls-files 'src/*.rs'); do
     # scope (`Hostname`: `*result == self.0`), `ensures(true)` under an E1m
     case "$f" in src/sudoers/tokens.rs) c='*result == self.0';; *) c='true';; esac
     perl -i -pe 'if ($. == '"$l"') { my ($ind) = /^(\s*)/; print "$ind#[::creusot_std::macros::check(ghost)]\n$ind#[::creusot_std::macros::ensures('"$c"')]\n" }' "$D/$f"
-    echo "e9 $f:$l" >> "$OUT/s1-run3/e9.txt"
+    echo "e9 $f:$l" >> "$OUT/$RD/e9.txt"
   done
 done
-echo "e9-lines=$(wc -l < "$OUT/s1-run3/e9.txt" 2>/dev/null || echo 0)" >> "$OUT/s1-run3/summary.txt"
+echo "e9-lines=$(wc -l < "$OUT/$RD/e9.txt" 2>/dev/null || echo 0)" >> "$OUT/$RD/summary.txt"
 
 
 for m in common cutils defaults exec log pam system su sudo visudo; do
   perl -0pi -e "s/^(pub\\(crate\\) mod $m;|mod $m;)\$/#[::creusot_std::macros::trusted]\\n\$1/m" "$D/src/lib.rs"
 done
-echo "e1m-lines=$(grep -c '^#\[::creusot_std::macros::trusted\]$' "$D/src/lib.rs")" >> "$OUT/s1-run3/summary.txt"
-git -C "$D" add -A -N . && git -C "$D" diff -- src > "$OUT/s1-run3/annotated.diff"
+echo "e1m-lines=$(grep -c '^#\[::creusot_std::macros::trusted\]$' "$D/src/lib.rs")" >> "$OUT/$RD/summary.txt"
+git -C "$D" add -A -N . && git -C "$D" diff -- src > "$OUT/$RD/annotated.diff"
 
-rc=0; (cd "$D" && cargo creusot --only coma) > "$OUT/s1-run3/run3.log" 2>&1 || rc=$?
-for f in "$D"/rustc-ice-*.txt; do [ -f "$f" ] && mv "$f" "$OUT/s1-run3/run3.$(basename "$f")"; done
-[ -d "$D/verif" ] && (cd "$D" && find verif -type f -name '*.coma' | sort) > "$OUT/s1-run3/coma-files.txt"
-echo "run3 rc=$rc errors=$(grep -c '^error' "$OUT/s1-run3/run3.log" || true)" >> "$OUT/s1-run3/summary.txt"
-cat "$OUT/s1-run3/summary.txt"
+ONLY="--only coma"; [ "$MODE" = diag ] && ONLY="" && cp "$HOME/.local/share/creusot/why3find.json" "$D/"   # the prove step needs it
+rc=0; (cd "$D" && cargo creusot $ONLY) > "$OUT/$RD/run3.log" 2>&1 || rc=$?
+for f in "$D"/rustc-ice-*.txt; do [ -f "$f" ] && mv "$f" "$OUT/$RD/run3.$(basename "$f")"; done
+[ -d "$D/verif" ] && (cd "$D" && find verif -type f -name '*.coma' | sort) > "$OUT/$RD/coma-files.txt"
+echo "run3 rc=$rc errors=$(grep -c '^error' "$OUT/$RD/run3.log" || true)" >> "$OUT/$RD/summary.txt"
+cat "$OUT/$RD/summary.txt"
