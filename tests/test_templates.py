@@ -610,7 +610,8 @@ class TestTemplates(unittest.TestCase):
             self.assertEqual(r.returncode, 0, f"{name} bash syntax: {r.stderr}")
         heavy = (bindir / "heavy").read_text()
         for token in ("oom_score_adj", "ulimit -v", "HEAVY_MAX_DEPTH", "flock",
-                      "systemd-run --user --scope", "OOMPolicy=continue", "MemoryMax="):
+                      "systemd-run --user --scope", "OOMPolicy=continue", "MemoryMax=",
+                      "--profile=coq", "config/heavy.conf"):
             self.assertIn(token, heavy, f"heavy missing {token}")
         watch = (bindir / "mem-watchdog").read_text()
         for token in ("MemAvailable", "MAX_TASKS", "oom_score_adj", "/proc/pressure/memory", "MAX_PSI_FULL"):

@@ -252,7 +252,8 @@ parallelism).** Prose limits did not prevent it, so the guard is MECHANICAL and 
 
 - **`bin/heavy <cmd>`** — every heavy job (cargo build, `creusot`, `why3`, the SMT provers) runs
   through it: a slot pool shared by ALL agents (`HEAVY_SLOTS`, default `nproc / 2` — 3 on a
-  6-core box — flock), `ulimit -v` per process (`HEAVY_MEM_KB`, default 1.5 GiB),
+  6-core box — flock), `ulimit -v` per process (`mem_kb` of `config/heavy.conf`,
+  the person's file, default 1.5 GiB; `HEAVY_MEM_KB` only lowers it),
   `oom_score_adj=1000` (the kernel kills a prover, never the session), its own process group
   killed on exit (no orphan solvers), its own systemd scope (`OOMPolicy=continue`, `MemoryMax`,
   `HEAVY_JOB_MEM_KB`) so an OOM kill of a prover never stops the coordinator's unit, and a

@@ -464,6 +464,16 @@ without a container. The agent then acts with all your rights.
   commit. The resource guard and the loop's own watchdog are here too:
   `bin/heavy` (one slot per heavy job, sized from the core count),
   `bin/mem-watchdog` and `bin/time-loop-watchdog.py`.
+- `config/heavy.conf` — optional, and yours: no skill writes it. It sets the
+  limits of `bin/heavy`, one `key=value` per line, `#` for a comment.
+  `mem_kb=<KiB>` is the address-space cap of every job (default 1572864,
+  1.5 GiB); the variable `HEAVY_MEM_KB` can lower it for one call, not raise
+  it. `coq_as_kb=<KiB>|unlimited|keep` is the cap of a Coq job (`bin/heavy
+  --profile=coq frama-c …`, with Coq as WP's only tool): Coq may reserve more address
+  space than the job cap allows and not start, although it uses little. A
+  value above `mem_kb` counts only when the job runs in its own systemd
+  scope, whose `MemoryMax` then bounds the memory used (Why3 gives Coq no
+  memory limit of its own). With `keep`, or no line, Coq has the job cap.
 - The data those scripts and skills read: the Frama-C patches
   (`frama-c-patches/`), the gold corpus (`framac-gold/`) and `no-ceiling.md`.
 - `bin/fetch-sources.sh` downloads the two trees too large to ship here:
