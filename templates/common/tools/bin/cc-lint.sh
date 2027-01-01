@@ -2132,6 +2132,13 @@ def h9_word(row, hexd, current):
         return m.group(0) if m else "-"
     return row.get("Status") or "-"
 
+def h9_agent_simulated(c):
+    """{(P<n>, key)} of the H9.<n> rows DECIDED with By agent-simulated: the
+    bench wrote them from outside the campaign (decisions.md, *Agent-simulated
+    H9.<n> rows*); the reports print the marker beside their outcome."""
+    return {(p, k) for _, r, p, k, _ in h9_rows(c)
+            if p is not None and r.get("Status") == "DECIDED" and r.get("By", "").casefold() == SIMULATED_AO}
+
 def differs_states(c):
     """[(P<n>, key, word)] of the model of record: one per differs row
     (`missing` without its H9.<n>, else h9_word), and one `gone` per H9.<n>
@@ -2300,7 +2307,12 @@ def rdepth_text(c, rd):
         empty = [f"{x[2]}:{x[4]}" for x in c10 if x[3] == "empty-carrier" and len(x) > 4]
         parts.append(f"carriers: none {' '.join(none_) or '-'}; no relation {' '.join(norel) or '-'}; "
                      f"empty {' '.join(empty) or '-'}")
-        dif = [f"{p}:{k}:{w}" for p, k, w in differs_states(c) if p not in rd["props"] or mine(p)]
+        # A row the bench decided (By agent-simulated) shows the marker
+        # beside its outcome (decisions.md, *Agent-simulated H9.<n> rows*).
+        sim = h9_agent_simulated(c)
+        dif = [f"{p}:{k}:{w}" + ("(agent-simulated)" if (p, k) in sim and w not in ("stale", "gone", "missing")
+                                  else "")
+               for p, k, w in differs_states(c) if p not in rd["props"] or mine(p)]
         parts.append(f"differs: {' '.join(dif) or '-'}")
         n13 = sum(int(l.split()[-1]) for l in rd["debt"] if re.match(r"^DEBT C-D13 C(\d+) abstracted \d+$", l)
                   and int(l.split()[2][1:]) in inside)
@@ -3379,7 +3391,8 @@ def lint_eval(cc7, phase_override=None):
                     if not re.fullmatch(r"C[1-9]\d*", x) or int(x[1:]) not in it_.components:
                         rep.fail("C-C17", f"DECISIONS.md: H1 names {x}, which is no C<n> line of {c.architecture}")
     # C-C17, depth format 2: the H9.<n> rows (decisions.md). One per differs
-    # row of the model of record; DECIDED by a person only, never ASSUMED.
+    # row of the model of record; DECIDED by a person (or by the bench, By
+    # agent-simulated, from outside the campaign), never ASSUMED.
     dif = differs_rows(c)
     h9 = h9_rows(c)
     for (p_, k_) in sorted(dif, key=lambda x: (int(x[0][1:]), x[1])):
@@ -3406,6 +3419,15 @@ def lint_eval(cc7, phase_override=None):
                                   "the row is not DECIDED row-gone (the cap of R-DEPTH stays)")
         elif st == "DECIDED" and out.startswith("row-gone"):
             rep.fail("C-C17", f"DECISIONS.md: {hid} row-gone while the differs row {p_} {k_} is in the model")
+        if st == "DECIDED" and r.get("By", "").casefold() == SIMULATED_AO:
+            # Part A of the atlas's CP1 (decisions.md, *Agent-simulated
+            # H9.<n> rows*): an accepted By of an H9.<n> row, written by the
+            # bench from outside the campaign. It passes, as on every row;
+            # the campaign acts on it as decided, and the cap is unchanged.
+            word = re.match(r"[\w-]*", out).group(0) or "-"
+            rep.info("C-C17", f"DECISIONS.md: {hid} DECIDED {word} by {SIMULATED_AO}: written by the bench "
+                              "from outside the campaign; act on it as decided (the cap of R-DEPTH is "
+                              "unchanged)")
     # C-C17: the H10.<n> rows, the part that class configuration needs
     # (design/step3-decisions.md §3.1, §3.3; configuration-requirements.md
     # §3.3 and Q7, decided: no `accepted` of class configuration in depth

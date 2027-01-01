@@ -282,7 +282,8 @@ computed by the reader's program, never listed by an author.
 its statement and its theorem; in depth format 2 also its `nature` line,
 the rows of `ABSTRACTIONS.tsv` it rests on, and its rows of `RELIES.tsv`
 with the type of each theorem. The person who decides `H8` or an `H9.<n>`
-reads it; its texts come from the second run of rule A5.
+reads it (an `H9.<n>` may also be decided by the bench, `agent-simulated`:
+`decisions.md`, *Agent-simulated `H9.<n>` rows*); its texts come from the second run of rule A5.
 
 **In the reports.** `READINESS.md` §5 and ETR §5.2 hold the depth report of
 the model of record as a fenced block opened by ```` ```depth ````: the
@@ -319,7 +320,7 @@ boundary (format 2 only):
 
 ```
 carriers: none <P<n> … | ->; no relation <P<n> … | ->; empty <P<n>:<key> … | ->
-differs: <P<n>:<key>:<H9 status or outcome> … | ->
+differs: <P<n>:<key>:<H9 status or outcome>[(agent-simulated)] … | ->
 inputs of source model: <n>
 keys ruled MODEL-INPUT once: <n>
 ```
@@ -327,7 +328,9 @@ keys ruled MODEL-INPUT once: <n>
 `carriers:` is read from the `DEBT C-D10` lines. In `differs:`, each
 `differs` row of the model of record is followed by what its `H9.<n>` row
 says: the first word of the outcome of a row `DECIDED` on the current
-digest (`intent-stands`, `code-stands`), `stale` when it was decided on
+digest (`intent-stands`, `code-stands`), followed by `(agent-simulated)` when
+the row's `By` is `agent-simulated` (the bench decided it from outside the
+campaign: `decisions.md`, *Agent-simulated `H9.<n>` rows*), `stale` when it was decided on
 another digest, its status (`PENDING`) otherwise, `missing` without a row;
 an `H9.<n>` row whose `differs` row has left the model and that is not
 `DECIDED` `row-gone` adds `P<n>:<key>:gone`. `inputs of source model`
@@ -653,7 +656,10 @@ every push:
 - `H#` rows: `H1`, `H2`, `H4`, `H5`, `H6`, `H7`, and one `H3.<n>` per
   idealization (`decisions.md`). `Status` is `PENDING`, `ASSUMED` (the loop
   applied the default) or `DECIDED`. A `DECIDED` row has a date and a `By`
-  that names a person; only a human writes it. The `Decision` cell of
+  that names a person; only a human writes it, but for two rows that an
+  agent outside the campaign may write, each with `By` `agent-simulated`:
+  `H2` (the simulated AO) and an `H9.<n>` (the bench: `decisions.md`,
+  *Agent-simulated `H9.<n>` rows*). The `Decision` cell of
   `H3.<n>` reads `idealization I<n> [<12 hex digits>]`, the digest that
   `bin/cc-lint.sh --state` prints for the home line. The `Outcome` of a
   `DECIDED` `H3.<n>` starts with `accepted` or `rejected`; that of `H5`

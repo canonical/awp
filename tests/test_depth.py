@@ -8265,6 +8265,46 @@ class TestDepth2Evaluation(Depth2RulesFixture):
         self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | row-gone | DECIDED | Ann | 2026-12-22 |")
         self.assertEqual(self.c17(root), set())
 
+    def test_c_c17_agent_simulated_h9(self):
+        """Part A of the atlas's CP1 (decisions.md, *Agent-simulated H9.<n>
+        rows*): an H9.<n> row DECIDED with By agent-simulated, written by the
+        bench from outside the campaign, passes C-C17 with an INFO line, is
+        read as decided by the printers, shows the marker beside its outcome
+        in the differs part of R-DEPTH, and lifts no cap. An agent word of
+        the campaign still fails."""
+        root = self.evaluation("c17sim")
+        self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | intent-stands (agent-simulated) "
+                          "| DECIDED | agent-simulated | 2027-01-01 |")
+        r = self.ev(root)
+        self.assertEqual(self.c17(root), set(), r.stdout)
+        self.assertIn("INFO C-C17 DECISIONS.md: H9.1 DECIDED intent-stands by agent-simulated: written by the "
+                      "bench from outside the campaign; act on it as decided (the cap of R-DEPTH is unchanged)",
+                      r.stdout.splitlines())
+        comps, parts = self.rdepth(root)
+        self.assertIn("ADV_SPM.1", comps, "a decision does not lift the cap")
+        self.assertIn("differs: P1:toy_reopen:intent-stands(agent-simulated) P2:toy_check_lax:PENDING", parts)
+        self.assertRegex(self.state(root), r"(?m)^stale: -$")
+        # Stale: the marker is not printed on a stale row, which is not decided.
+        self.decide(root, "| H9.1 | differs P1 toy_reopen [000000000000] | intent-stands (agent-simulated) "
+                          "| DECIDED | agent-simulated | 2027-01-01 |")
+        self.assertIn("differs: P1:toy_reopen:stale P2:toy_check_lax:PENDING", self.rdepth(root)[1])
+        # row-gone by the bench, once the differs row left the model: the cap lifts as for a person's.
+        root = self.evaluation("c17sim-gone")
+        self.reseal(root, lambda m: self.tsv_rows(m / "RELIES.tsv", keep=lambda l: not l.startswith("P1\t")),
+                    lambda t: t.replace("relies P1 toy_reopen differs ok 1a2b3c4d5e6f\n", ""))
+        self.record(root)
+        self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | row-gone (agent-simulated) "
+                          "| DECIDED | agent-simulated | 2027-01-01 |")
+        self.assertEqual(self.c17(root), set())
+        comps, parts = self.rdepth(root)
+        self.assertNotIn("ADV_SPM.1", comps)
+        self.assertIn("differs: P2:toy_check_lax:PENDING", parts)
+        # A word a session of the campaign signs with still fails.
+        root = self.evaluation("c17sim-loop")
+        self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | intent-stands | DECIDED | loop "
+                          "| 2027-01-01 |")
+        self.assertIn("FAIL C-C17 DECISIONS.md: H9.1 DECIDED with By 'loop', not a person", self.c17(root))
+
     def test_c_c16_reads_the_parts(self):
         """Stage 5: the R-DEPTH line of SOFT-RESIDUAL.md holds each part of
         format 2 verbatim."""

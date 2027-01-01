@@ -48,7 +48,11 @@ governs reaches PASS on it. A person's `bin/cc-approve.sh PREFIX
 intent-unreviewed` replaces it: it appends the person's row for the same
 digest and re-stamps `H2`, and the cap lifts. The simulated AO never
 replaces a person's approval, approves no outline (`outline-rejected` has
-no cap that could carry the mark) and decides no `H9.<n>` row. The name is
+no cap that could carry the mark) and `bin/cc-approve.sh` decides no
+`H9.<n>` row: an `H9.<n>` row `DECIDED` with `By` `agent-simulated` is
+written by the bench's own word from outside the campaign
+(`cc7-sl/references/decisions.md`, *Agent-simulated `H9.<n>` rows*), and the
+campaign acts on it as decided (*A `differs` row in step 3*). The name is
 a label, not provenance: any agent with a shell can write the same bytes
 (`design/intent-approval-gate.md` §2), which is why the cap stays.
 
@@ -1340,7 +1344,10 @@ starts again at step 2.
    idealization; it opens no gap document. `<n>` is never reused. When the
    digest of a row changed, the `Decision` cell of its `H9.<n>` is rewritten
    in place, but never that of a `DECIDED` row, which is then stale. No
-   agent decides an `H9.<n>` row. When the gap of the marker was ruled
+   agent of the campaign decides an `H9.<n>` row; a row `DECIDED` with `By`
+   `agent-simulated` was written by the bench from outside the campaign
+   (`cc7-sl/references/decisions.md`, *Agent-simulated `H9.<n>` rows*), and
+   is acted on as decided. When the gap of the marker was ruled
    under *The once-per-key exception*, the row also says `keys ruled
    MODEL-INPUT once: <n>`, the count of the `model-input-keys:` line of
    `bin/cc-lint.sh --state PREFIX`.
@@ -1398,8 +1405,12 @@ contract written from its outline entry admits an outcome that a property
 of the architecture refuses. What the C does is not yet known, so the row
 is no ruling, and the coordinator rules neither `CODE-DIFFERS` nor
 `MODEL-INPUT` from it. Its decision row `H9.<n>` (*Promoting a model*) is a
-person's. When step 3 raises a gap about the key or the property of a
-`differs` row:
+person's, or the bench's from outside the campaign with `By`
+`agent-simulated` (`cc7-sl/references/decisions.md`, *Agent-simulated
+`H9.<n>` rows*): no session of the campaign writes or changes it, a row
+`DECIDED` by `agent-simulated` is read by the table below as decided, is
+printed with the marker, and the campaign does not hold on who wrote it.
+When step 3 raises a gap about the key or the property of a `differs` row:
 
 | The contract row of the key | `H9.<n>` not `DECIDED`, or stale | `DECIDED intent-stands` | `DECIDED code-stands` |
 |---|---|---|---|
@@ -1409,7 +1420,8 @@ person's. When step 3 raises a gap about the key or the property of a
 
 No agent act lifts the cap a `differs` row puts on the evaluation
 (`cc7-sl/references/decisions.md`, `R-DEPTH`): a decision says what is done
-next, not that the disagreement is gone.
+next, not that the disagreement is gone, whether a person or the bench
+(`agent-simulated`) wrote it.
 
 ### The once-per-key exception
 

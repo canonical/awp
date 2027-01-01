@@ -258,6 +258,10 @@ with awp-atlas."
 **What it does not change.** R-007 is as §2 says: the label is not
 provenance, and any agent with a shell can write the same bytes. That is
 why the cap stays: a simulated approval moves the campaign, and claims no
-more than an agent's reading of the intent. `H9.<n>` rows stay a person's
-(`barrier.md`, *A `differs` row in step 3*); the atlas specification treats
-them separately.
+more than an agent's reading of the intent. `H9.<n>` rows are not this
+script's: they are treated separately, by part A of the atlas's CP1
+(2027-01-01). An `H9.<n>` row `DECIDED` with `By` `agent-simulated` is
+written by the bench's own word from outside the campaign, on the same
+standing decision of the user, and the campaign acts on it as decided
+(`decisions.md`, *Agent-simulated `H9.<n>` rows*; `barrier.md`, *A
+`differs` row in step 3*). Every other decision stays a person's.

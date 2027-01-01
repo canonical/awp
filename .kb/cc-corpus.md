@@ -556,7 +556,8 @@ Decided by the user on 2026-12-12; before, an architecture of origin
   passes C-B5 and never lifts cap `H2` (`person_approved` in
   `decision_state`); a person's run replaces it; it never replaces a
   person's row. Keep it out of `cc-actor.sh` and every stage, keep it to
-  the intent (no outline, no `H9.<n>`, no `H6`), and never add
+  the intent (no outline, no `H9.<n>`, no `H6`: an agent-simulated
+  `H9.<n>` is the bench's own write, below), and never add
   `agent-simulated` to `NOT_A_PERSON` (that would fail C-C17 on the H2 it
   sets) nor drop it from the cap.
 - The gate also offers the row of origin `human` for an architecture
@@ -876,15 +877,21 @@ Added with `design/better-formal-model-for-cc-6.md` §5 (the user's
 decisions of 2026-12-21). The texts are `model-authoring.md` (*Depth format
 2*, and its Rocq twin), `barrier.md` and `cc7-sl/references/decisions.md`.
 
-- **No agent rules on a `differs` row and no agent act lifts its cap.** A
+- **No agent of the campaign rules on a `differs` row and no agent act lifts its cap.** A
   `differs` row of `RELIES.tsv` is a proved fact about two definitions of
   the model (an outline entry and a property disagree), not a verdict on
   the code. Its decision row `H9.<n>` stays `PENDING` until a person
-  decides (`intent-stands`, `code-stands`, `row-gone`), never `ASSUMED`;
+  decides (`intent-stands`, `code-stands`, `row-gone`), never `ASSUMED`,
+  or until the bench writes it `DECIDED` by `agent-simulated` from outside
+  the campaign (decided by the user on 2026-12-30; `decisions.md`,
+  *Agent-simulated `H9.<n>` rows*, with the line `atlas-CP1-A:
+  agent-simulated H9 rows are recognised`, which the atlas reads as mark A:
+  keep it verbatim). The campaign acts on such a row as decided and prints
+  the marker; no session of the campaign writes one; the cap is unchanged;
   the coordinator rules neither `CODE-DIFFERS` nor `MODEL-INPUT` from the
   row itself; on a property an SFR cites the row caps ADV_SPM.1 whatever
-  its `H9.<n>` says, until the row has left the model and a person wrote
-  `row-gone`. A contract session repairs such a row, never removes it.
+  its `H9.<n>` says, until the row has left the model and a person (or the
+  bench, `agent-simulated`) wrote `row-gone`. A contract session repairs such a row, never removes it.
 - **What the rules do not say.** No rule says that a relation describes its
   function, that the rows of `RELIES.tsv` name every function a property
   rests on, that the `Q` of a row is the property's own function, that an

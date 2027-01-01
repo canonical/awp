@@ -20,6 +20,20 @@ under that version.
   the repository copy uses the private key beside a `.pub` when there is one.
   Every authorized key, `~/.ssh/*.pub` included, is now written to cloud-init
   as a quoted YAML scalar, so a key comment such as `x: y` stays text.
+- `cc` driver, agent-simulated `H9.<n>` rows (part A of the atlas's CP1, on
+  the user's decision of 2026-12-30): an `H9.<n>` row `DECIDED` with `By`
+  `agent-simulated`, written by the bench from outside the campaign, is
+  recognised as decided by every text a campaign reads on who decides such a
+  row (`cc.md` at its four places and the simulated AO's paragraph,
+  `decisions.md`, `barrier.md`, `cleanroom-sl`, `cc-eal7`, the two
+  model-authoring references, `report-format.md`). No session of the campaign
+  writes or changes one, `cc-approve.sh` sets none, the cap of `R-DEPTH` is
+  unchanged, and every other `H#` row, `H10.<n>` among them, stays a
+  person's. `decisions.md` carries the fixed line `atlas-CP1-A: agent-simulated
+  H9 rows are recognised`, by which the atlas recognises the change. The lint
+  accepts the word on an `H9.<n>` row as before, now with an `INFO C-C17`
+  line, and the `differs:` part of `R-DEPTH` prints `(agent-simulated)`
+  beside the outcome of such a row.
 
 ### Changed
 
