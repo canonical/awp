@@ -1,0 +1,11 @@
+ui-p1p6 rc=1 3 failures out of 561 tests
+ui-stage1 rc=1 5 failures out of 561 tests
+ui-diff tests/should_fail/bug/2254.rs same
+ui-diff tests/should_fail/bug/603.rs only-new
+ui-diff tests/should_fail/impl_trait.rs only-new
+ui-diff tests/should_fail/unsupported/char_pattern.rs same
+ui-diff tests/should_succeed/lang/const.rs same
+creusot-std translation-unchanged
+impl-trait-p1p6 rc=1 ice=no
+impl-trait-stage1 rc=0 ice=no
+impl_trait p1p6-failed=[vc_main] stage1-failed=[]

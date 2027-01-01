@@ -21,8 +21,9 @@ cd "$WORK"
 [ -d creusot ] || git clone https://github.com/creusot-rs/creusot.git
 git -C creusot fetch -q origin && git -C creusot reset -q --hard "$CREUSOT_PIN" && git -C creusot clean -fdq   # a rerun starts from the pin
 # the carried patches, in order and one at a time (P8 builds on lines of P1 and P7): P1-P6, the
-# stage-1 patches P7 and P8, and P14 (trusted constants, the person's decision of 2026-12-31)
-for p in "$HERE"/patches/000[1-8]-*.patch "$HERE"/patches/0014-*.patch; do
+# stage-1 patches P7 and P8, P14 (trusted constants, the person's decision of 2026-12-31) and P15
+# (the str iterators, creusot-str-iterator-spec-3.md)
+for p in "$HERE"/patches/000[1-8]-*.patch "$HERE"/patches/0014-*.patch "$HERE"/patches/0015-*.patch; do
   git -C creusot apply --check "$p"
   git -C creusot apply "$p"
   echo "applied $(basename "$p") sha256=$(sha256sum "$p" | cut -d' ' -f1)"

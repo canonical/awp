@@ -1,0 +1,233 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 36 0 36 61 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 37 4 37 12
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 37 4 37 28
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 36 31 36 61
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 37 26 37 27
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 37 21 37 27
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 37 17 37 20
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 835 17 835 21
+let%span siterator'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 835 4 838 34
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 162 27 162 27
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 164 27 164 60
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 165 27 165 67
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 166 26 166 69
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 48 14 48 47
+let%span siter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 52 15 52 32
+let%span siter'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 53 15 53 32
+let%span siter'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 54 14 54 42
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/slice/mod.rs" 1061 4 1061 43
+let%span svec = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 212 18 212 34
+let%span svec'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 18 14 18 41
+let%span suint_macros = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs" 51 8 51 27
+let%span sslice = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 493 29 493 33
+let%span sslice'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 713 12 713 66
+let%span sslice'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 108 14 108 41
+let%span sslice'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 109 14 109 14
+let%span sslice'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 707 20 707 57
+let%span sslice'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/slice.rs" 67 20 67 29
+let%span smap = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter/map.rs" 171 8 171 8
+let%span smap'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter/map.rs" 158 8 158 8
+let%span smap'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter/map.rs" 148 8 148 8
+let%span smap'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter/map.rs" 41 14 41 61
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 197 14 197 46
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 200 12 200 27
+
+use creusot.slice.Slice64
+use creusot.int.UInt32
+use seq.Seq
+use creusot.int.UInt64
+use creusot.prelude.MutBorrow
+use creusot.prelude.Any
+use int.Int
+
+type t_Vec_u32_Global
+
+constant const_MAX: UInt64.t = [%#suint_macros] (18446744073709551615: UInt64.t)
+
+function view_Vec_u32_Global (self: t_Vec_u32_Global) : Seq.seq UInt32.t
+
+axiom view_Vec_u32_Global_spec:
+  forall self: t_Vec_u32_Global [view_Vec_u32_Global self]. [%#svec'0] Seq.length (view_Vec_u32_Global self)
+    <= UInt64.t'int const_MAX
+
+let deref_Vec_u32_Global (self: t_Vec_u32_Global) (return (x: Slice64.slice UInt32.t)) = any
+  [ return (result: Slice64.slice UInt32.t) -> {[@stop_split] [@expl:deref ensures] [%#svec] Slice64.view result
+    = view_Vec_u32_Global self}
+    (! return {result}) ]
+
+type t_Iter_u32
+
+predicate inv_Iter_u32 (_1: t_Iter_u32)
+
+function view_Iter_u32 (self: t_Iter_u32) : Slice64.slice UInt32.t
+
+let iter_u32 (self: Slice64.slice UInt32.t) (return (x: t_Iter_u32)) = any
+  [ return (result: t_Iter_u32) ->
+  {[@stop_split] [@expl:iter_u32 ensures] ([@stop_split] [@expl:iter result type invariant] [%#smod] inv_Iter_u32 result)
+    /\ ([@stop_split] [@expl:iter ensures] [%#sslice] view_Iter_u32 result = self)}
+    (! return {result}) ]
+
+predicate resolve_refmut_closure0 [@inline:trivial] (_1: MutBorrow.t ()) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_closure0
+
+predicate hist_inv_closure0 (self: ()) (result_state: ()) = [%#slib'4] true
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 37 17 37 20] [@coma:extspec]
+  (self: MutBorrow.t ()) (x: UInt32.t) (return (x'0: UInt32.t)) = bb0
+  [ bb0 = s0
+    [ s0 = -{resolve_refmut_closure0 self}- s1
+    | s1 = [ &_4 <- ([%#slib'2] (2: UInt32.t)) = ([%#slib'3] (0: UInt32.t)) ] s2
+    | s2 = {[@expl:division by zero] [%#slib'3] not _4} s3
+    | s3 = UInt32.div [%#slib'3] {x} {[%#slib'2] (2: UInt32.t)} (fun (_x: UInt32.t) -> [ &_ret <- _x ] s4)
+    | s4 = return {_ret} ] ]
+  [ & _ret: UInt32.t = Any.any_l () | & self: MutBorrow.t () = self | & x: UInt32.t = x | & _4: bool = Any.any_l () ]
+  [ return (result: UInt32.t) -> {[@stop_split] [@expl:closure hist_inv post] hist_inv_closure0 self.current self.final}
+    return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+type t_Map_Iter_u32_closure0
+
+function index_slice_u32 [@inline:trivial] (self: Slice64.slice UInt32.t) (ix: int) : UInt32.t =
+  [%#sslice'4] Seq.get (Slice64.view self) ix
+
+meta "rewrite_def" function index_slice_u32
+
+function to_ref_seq_slice_u32 (self: Slice64.slice UInt32.t) : Seq.seq UInt32.t
+
+axiom to_ref_seq_slice_u32_spec:
+  forall self: Slice64.slice UInt32.t [to_ref_seq_slice_u32 self]. [%#sslice'1] Seq.length (to_ref_seq_slice_u32 self)
+    = Seq.length (Slice64.view self)
+
+axiom to_ref_seq_slice_u32_spec'0:
+  forall self: Slice64.slice UInt32.t [to_ref_seq_slice_u32 self]. [%#sslice'2] forall i: int. 0 <= i
+        /\ i < Seq.length (to_ref_seq_slice_u32 self) -> Seq.get (to_ref_seq_slice_u32 self) i = index_slice_u32 self i
+
+predicate produces_Iter_u32 (self: t_Iter_u32) (visited: Seq.seq UInt32.t) (tl: t_Iter_u32) =
+  [%#sslice'0] to_ref_seq_slice_u32 (view_Iter_u32 self) = Seq.(++) visited (to_ref_seq_slice_u32 (view_Iter_u32 tl))
+
+function produces_trans_Iter_u32 (a: t_Iter_u32) (ab: Seq.seq UInt32.t) (b: t_Iter_u32) (bc: Seq.seq UInt32.t) (c: t_Iter_u32) : ()
+
+axiom produces_trans_Iter_u32_spec:
+  forall a: t_Iter_u32, ab: Seq.seq UInt32.t, b: t_Iter_u32, bc: Seq.seq UInt32.t, c: t_Iter_u32. ([%#siter'4] produces_Iter_u32 a ab b)
+    -> ([%#siter'5] produces_Iter_u32 b bc c) -> ([%#siter'6] produces_Iter_u32 a (Seq.(++) ab bc) c)
+
+function produces_refl_Iter_u32 (self: t_Iter_u32) : ()
+
+axiom produces_refl_Iter_u32_spec:
+  forall self: t_Iter_u32. [%#siter'3] produces_Iter_u32 self (Seq.empty: Seq.seq UInt32.t) self
+
+predicate inv_ref_u32 [@inline:trivial] (_1: UInt32.t) = true
+
+meta "rewrite_def" predicate inv_ref_u32
+
+predicate precondition_closure0 (self: ()) (args: UInt32.t) =
+  [%#slib'4] let x = args in forall bor_self: MutBorrow.t (). bor_self.current = self -> closure0'pre bor_self x
+
+meta "rewrite_def" predicate precondition_closure0
+
+predicate resolve_refmut_Iter_u32 [@inline:trivial] (_1: MutBorrow.t t_Iter_u32) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Iter_u32
+
+predicate is_empty_log_u32 (self: Seq.seq UInt32.t)
+
+axiom is_empty_log_u32_def: forall self: Seq.seq UInt32.t [is_empty_log_u32 self]. is_empty_log_u32 self
+    = ([%#score'0] Seq.length self = 0)
+
+axiom is_empty_log_u32_spec: forall self: Seq.seq UInt32.t [is_empty_log_u32 self]. [%#score] is_empty_log_u32 self
+    = (self = (Seq.empty: Seq.seq UInt32.t))
+
+predicate completed_Iter_u32 (self: MutBorrow.t t_Iter_u32) =
+  [%#sslice'3] resolve_refmut_Iter_u32 self /\ is_empty_log_u32 (Slice64.view (view_Iter_u32 self.current))
+
+predicate next_precondition_Iter_u32 [@inline:trivial] (iter: t_Iter_u32) (func: ()) =
+  [%#smap'1] forall e: UInt32.t, i: t_Iter_u32 [produces_Iter_u32 iter (Seq.singleton e) i]. inv_ref_u32 e
+      /\ produces_Iter_u32 iter (Seq.singleton e) i -> precondition_closure0 func e
+
+meta "rewrite_def" predicate next_precondition_Iter_u32
+
+predicate inv_Seq_ref_u32 [@inline:trivial] (_1: Seq.seq UInt32.t) = true
+
+meta "rewrite_def" predicate inv_Seq_ref_u32
+
+predicate inv_refmut_closure0 [@inline:trivial] (_1: MutBorrow.t ()) = true
+
+meta "rewrite_def" predicate inv_refmut_closure0
+
+predicate postcondition_mut_closure0 (self: ()) (args: UInt32.t) (result_state: ()) (result: UInt32.t) =
+  [%#slib'4] let x = args in exists bor_self: MutBorrow.t (). bor_self.current = self
+    /\ bor_self.final = result_state /\ closure0'post'return bor_self x result /\ hist_inv_closure0 self result_state
+
+meta "rewrite_def" predicate postcondition_mut_closure0
+
+predicate preservation_Iter_u32 [@inline:trivial] (iter: t_Iter_u32) (func: ()) =
+  [%#smap'0] forall s: Seq.seq UInt32.t, e1: UInt32.t, e2: UInt32.t, f: MutBorrow.t (), b: UInt32.t, i: t_Iter_u32 [produces_Iter_u32 iter (Seq.snoc (Seq.snoc s e1) e2) i, postcondition_mut_closure0 f.current e1 f.final b]. hist_inv_closure0 func f.current
+    -> inv_Seq_ref_u32 s /\ inv_ref_u32 e1 /\ inv_ref_u32 e2 /\ inv_refmut_closure0 f
+    -> produces_Iter_u32 iter (Seq.snoc (Seq.snoc s e1) e2) i
+    -> postcondition_mut_closure0 f.current e1 f.final b -> precondition_closure0 f.final e2
+
+meta "rewrite_def" predicate preservation_Iter_u32
+
+predicate reinitialize_Iter_u32 [@inline:trivial] =
+  [%#smap] forall iter: MutBorrow.t t_Iter_u32, func: (). completed_Iter_u32 iter
+    -> next_precondition_Iter_u32 iter.final func /\ preservation_Iter_u32 iter.final func
+
+meta "rewrite_def" predicate reinitialize_Iter_u32
+
+function iter_Map_Iter_u32_closure0 (self: t_Map_Iter_u32_closure0) : t_Iter_u32
+
+predicate inv_closure0 [@inline:trivial] (_1: ()) = true
+
+meta "rewrite_def" predicate inv_closure0
+
+function func_Map_Iter_u32_closure0 (self: t_Map_Iter_u32_closure0) : ()
+
+predicate invariant_Map_Iter_u32_closure0 (self: t_Map_Iter_u32_closure0)
+
+axiom invariant_Map_Iter_u32_closure0_spec:
+  forall self: t_Map_Iter_u32_closure0 [invariant_Map_Iter_u32_closure0 self]. [%#smap'2] invariant_Map_Iter_u32_closure0 self
+    -> inv_Iter_u32 (iter_Map_Iter_u32_closure0 self) /\ inv_closure0 (func_Map_Iter_u32_closure0 self)
+
+predicate inv_Map_Iter_u32_closure0 (_1: t_Map_Iter_u32_closure0)
+
+axiom inv_axiom: forall _1: t_Map_Iter_u32_closure0 [inv_Map_Iter_u32_closure0 _1]. inv_Map_Iter_u32_closure0 _1
+    -> invariant_Map_Iter_u32_closure0 _1
+
+let map_Iter_u32 (self: t_Iter_u32) (f: ()) (return (x: t_Map_Iter_u32_closure0)) =
+{[@stop_split] [@expl:map_Iter_u32 requires] ([@stop_split] [@expl:map 'self' type invariant] [%#siterator] inv_Iter_u32 self)
+  /\ ([@stop_split] [@expl:map requires #0] [%#siter] forall e: UInt32.t, i2: t_Iter_u32. produces_Iter_u32 self (Seq.singleton e) i2
+        /\ inv_ref_u32 e -> precondition_closure0 f e)
+  /\ ([@stop_split] [@expl:map requires #1] [%#siter'0] reinitialize_Iter_u32)
+  /\ ([@stop_split] [@expl:map requires #2] [%#siter'1] preservation_Iter_u32 self f)}
+  any
+  [ return (result: t_Map_Iter_u32_closure0) ->
+  {[@stop_split] [@expl:map_Iter_u32 ensures] ([@stop_split] [@expl:map result type invariant] [%#siterator'0] inv_Map_Iter_u32_closure0 result)
+    /\ ([@stop_split] [@expl:map ensures] [%#siter'2] iter_Map_Iter_u32_closure0 result = self
+    /\ func_Map_Iter_u32_closure0 result = f)}
+    (! return {result}) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let halves [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 36 0 36 61] (v: t_Vec_u32_Global)
+  (return (x: t_Map_Iter_u32_closure0)) = (! bb0
+  [ bb0 = s0
+    [ s0 = deref_Vec_u32_Global [%#slib] {v} (fun (_x: Slice64.slice UInt32.t) -> [ &_4 <- _x ] s1)
+    | s1 = iter_u32 [%#slib] {_4} (fun (_x: t_Iter_u32) -> [ &_2 <- _x ] s2)
+    | s2 = [ &_6 <- () ] s3
+    | s3 = map_Iter_u32 [%#slib'0] {_2} {_6} (fun (_x: t_Map_Iter_u32_closure0) -> [ &_ret <- _x ] s4)
+    | s4 = return {_ret} ] ]
+  [ & _ret: t_Map_Iter_u32_closure0 = Any.any_l ()
+  | & v: t_Vec_u32_Global = v
+  | & _2: t_Iter_u32 = Any.any_l ()
+  | & _4: Slice64.slice UInt32.t = Any.any_l ()
+  | & _6: () = Any.any_l () ])
+  [ return (result: t_Map_Iter_u32_closure0) ->
+  {[@stop_split] [@expl:halves result type invariant] [%#slib'1] inv_Map_Iter_u32_closure0 result}
+    (! return {result}) ]

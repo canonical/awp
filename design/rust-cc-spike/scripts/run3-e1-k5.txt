@@ -1,0 +1,10 @@
+# DIAGNOSTIC ONLY (not a decision, not in X1a, not in the hatch table): the diagnostic run's later
+# rounds still standing after P15 (`creusot-str-iterator-spec-3.md` §6.3): `run3-e1-k9.txt` without
+# its four `str`-iterator rows (tokens.rs 85, 118, 472; mod.rs 311), which P15 removes. k = 5 at
+# best. `run3-e1-k9.txt` is kept unchanged for the earlier runs' reproducibility. Same format as
+# run3-e1.txt.
+src/sudoers/tokens.rs 190 fn construct(s: String) -> Result<Self, String> {
+src/sudoers/mod.rs 164 pub fn check<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 630 /// Now follow a collection of functions used as closures for `find_item`
+src/sudoers/mod.rs 652 fn match_group(group: &impl UnixGroup) -> impl Fn(&Identifier) -> bool + '_ {
+src/sudoers/mod.rs 659 fn match_group_alias(group: &impl UnixGroup) -> impl Fn(&UserSpecifier) -> bool + '_ {

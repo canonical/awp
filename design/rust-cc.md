@@ -2409,7 +2409,30 @@ soundness is not one):
   through another function's opaque type, since the termination graph is built on the unrevealed
   bodies (a pre-existing gap, with and without P7). No new trusted model. **P14** adds nothing: a trusted
   constant's value is hidden, as `#[trusted]` already states. All three are
-  platform-independent.
+  platform-independent. **P15** (the `str` iterators, `creusot-str-iterator-spec-3.md` §3.1, §6.2),
+  every item platform-independent (`core::str`):
+  - **A**, the opaque accessors `View for Chars` (the chars still to come) and `pending()` on
+    `Split<'a, P>` and `RSplitN<'a, P>` (the views of the pieces still to come), with no contract;
+  - **B**, `Chars::next`, `Split<'_, char>::next` and `RSplitN<'_, char>::next` behave as the
+    three `IteratorSpec` impls say (the trait's `next` contract at these types): `produces` is
+    `self@ == visited.concat(o@)` for `Chars`, and for the two others the visited items' views
+    are the first pending pieces and `o.pending()` the rest; `completed` is "nothing pending,
+    before and after" (no `resolve`);
+  - **C**, the trait-level `size_hint` contract at the three types (`Chars`:
+    `(len.div_ceil(4), Some(len))` in bytes; the two others: the default `(0, None)`);
+  - **D**, `str::chars`: `ensures(result@ == self@)`; it rests on the `str` invariant (valid
+    UTF-8), kept at the pin by `from_utf8_unchecked`'s `requires` (`std/string.rs:196-199`);
+  - **E**, `str::split`: `ensures(result.pending() == pat.split_pieces(self@))`, with the sealed
+    `P: PatternSpec` (only `char`, for which `split_pieces` is `split_char`);
+  - **F**, `str::rsplitn`: `ensures(result.pending() == pat.rsplitn_pieces(self@, n@))`, the same
+    bound (`rsplitn_char`);
+  - **G**, `#[check(ghost)]` on D, E and F (they only build a struct);
+  - **existing assumptions newly reached:** `Skip`'s `nth` as `n` calls of `next`, now at `Chars`,
+    whose `advance_by` std overrides; and `Fuse`'s `completed` (`(^self)@ == None`) at the three
+    types, for which std's `FusedIterator` specialisation keeps the exhausted inner iterator
+    (the same empty future, a different state).
+  The open logic (`split_char`, `join_char`, `rsplitn_char`) and its lemmas are proved, not
+  trusted.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2764,6 +2787,25 @@ identity.
   or closure; **not** an enclosing `#[trusted] impl`, whose items Creusot translates and verifies,
   so a constant of such an impl stays visible as its methods do (test `kc`). **Tested** (`checks/s-const-p14.rs`, `scripts/s-const.sh`). Upstream:
   `upstream/creusot-trusted-const-setter-unbound.md`.
+- **P15, the `str` iterators** (the person's decisions of 2026-12-31: direction (a) and the
+  recommendations of `creusot-str-iterator-spec-3.md` §8; the spike's
+  `0015-creusot-std-str-iterators.patch`, sha256
+  `e57861cae0e60fc2e0a094a92372ad35df824d07bbac772767601a997aef14fc`, recorded in full in `rust-cc-spike.md` *P15*). `creusot-std` only, no file of
+  `creusot/`: a module `std/str_iter.rs` under `cfg(creusot)`, one gated `mod` line in `std.rs`,
+  `pattern` in `lib.rs`'s `cfg_attr(creusot, feature(…))` list, and the module's golden `.coma`
+  files under `tests/creusot-std/`. It adds the open logic `split_char`, `join_char` and
+  `rsplitn_char` (Pearlite, not trusted) with proved lemmas (`split_join`, `split_no_sep`,
+  `rsplitn_shape`, and the helpers `join_cons_head`, `join_cons_empty`, `join_concat`);
+  `View for Chars` and `IteratorSpec for Chars`; the opaque `pending()` of `Split<'a, P>` and
+  `RSplitN<'a, P>` and `IteratorSpec` for `Split<'a, char>` and `RSplitN<'a, char>`, whose
+  `completed` claims no `resolve(self)` (`RSplitN` changes its count on the `None` it returns);
+  a sealed `PatternSpec`, implemented for `char` only; and the extern specs of `str::chars`,
+  `split` and `rsplitn` (`#[check(ghost)]`, the added bound `P: PatternSpec` on the last two).
+  Every law and lemma is proved (14 files, why3find's default strategy, no session, no
+  `#[trusted]`). The trusted items are A6's (spec-3 §3.1, items A to G). **Tested**
+  (`checks/s-str-iter-*.rs`, `checks/s-str-iter-x/`, `scripts/s-str-iter.sh`). Upstream:
+  `upstream/creusot-std-str-iterators.md`, and the observation
+  `upstream/creusot-extern-spec-bound-fn-value.md`.
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2908,6 +2950,24 @@ the backend `resolve_item` calls (`backend.rs:155`, `term.rs:571`, `projections.
 `contracts_items/intrinsics.rs` (the list and its "missing items" check) and
 `creusot-std/src/std/iter.rs:38`, `:87`. **P14** against `elaborator.rs:500-560`
 (`expand_constant`'s `opaque` condition, after the trait resolution).
+
+**P15** (the `str` iterators, 2026-12-31): no upstream commit to `master` `7d781eca0` models a `str`
+iterator, so it is a carried patch on this pin. Its re-check against `d58c6ef13`, hunk by hunk:
+`creusot-std/src/std.rs:1-27` (the module list; P2's line is before P15's), `lib.rs:60-80` (the
+`cfg_attr(creusot, feature(…))` list), and the new module against `std/string.rs:5-12`
+(`View for str`, an opaque `Seq<char>`), `:174-214` (`as_bytes`, `to_bytes`, `from_utf8_unchecked`),
+`std/iter.rs:117-260` (the trait-level specs, of which only `size_hint` meets an override of the
+three types), `std/slice.rs:695-725` (the form of `slice::Iter`'s model), `iter/skip.rs:46-91`
+(`Skip`'s `nth` assumption) and `iter/fuse.rs:25-30` (`Fuse`'s `completed`); std's code at
+`nightly-2026-12-06` as spec-3 §3 quotes it (the differential tests X1 and X2 run it).
+**A standing check, for every later carried patch** (review 2 of the str-iterator spec, S1): an
+extern spec's added bound is not checked when the function is reached as a value through
+`F::call_once` (`check_additional_predicates` runs only at a `Call` of the function itself,
+`function/terminator.rs:78`, and at impls, `validate/traits.rs:172`); **a bound that gates a
+trusted claim must be named by the contract**, so that the contract cannot be used without an
+instance. P15's are (`split_pieces`, `rsplitn_pieces`): `str::split::<&str>` passed as an
+`F: FnOnce` is refused with no `.coma` (`checks/s-str-iter-n15a.rs` to `n15d.rs`). The evidence is
+review 2's two-case table (`creusot-str-iterator-spec-3.md` §4 F7).
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the

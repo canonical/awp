@@ -1,0 +1,2 @@
+verif/s_str_iter_fnvalue_char_rlib/ap2.coma
+verif/s_str_iter_fnvalue_char_rlib/g4.coma

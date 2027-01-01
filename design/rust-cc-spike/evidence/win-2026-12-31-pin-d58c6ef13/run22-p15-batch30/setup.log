@@ -1,0 +1,66 @@
+applied 0001-derived-comparison-bounds.patch sha256=d17b403ea7e4cb2d1d91d4fb734295ea67a44642d15f70513eff7acb40556b7f
+applied 0002-creusot-std-osstring-deep-model.patch sha256=1125e85f030a6b0007e8820fb5cedcb5a7db0e9498ef5a166886132421ca64b9
+applied 0003-dyn-fn-opaque.patch sha256=e5b02af1d0357308a5a14b374960940d1884bd3061b911e1c37f64f975e90a27
+applied 0004-trusted-inherited-contract.patch sha256=39b6bbb564bb47f5e859714526dd917c5c2f4e45ef7543fb3242dfdba6f62578
+applied 0005-str-valtree-constant.patch sha256=71f23017073fdec83736aa1e249171aab666a741604d8cb574a0f171c0f16a17
+applied 0006-char-switch.patch sha256=0a19d1faae0e25ed4a625b7dad97eef87ca473500ca5df5b8f7f84d3ce54ab23
+applied 0007-reveal-local-opaque-types.patch sha256=cb9eb3125f43a8de89945bd7ff4e12d1c48a3854f7da79a270ee61cdf51fdaed
+applied 0008-iterator-bound-elaboration.patch sha256=e4118afadbcc1ac2566e867818be72650e80e1b18843b870808608a3375b0a94
+applied 0014-trusted-const-opaque.patch sha256=f686f0d051cb9785c1062afff6f1a5b867b04315d62844abff9fbf5293b0ebae
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:635: trailing whitespace.
+  
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:636: trailing whitespace.
+  
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:886: trailing whitespace.
+    
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:1093: trailing whitespace.
+  
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:1157: trailing whitespace.
+    
+warning: squelched 7 whitespace errors
+warning: 12 lines add whitespace errors.
+applied 0015-creusot-std-str-iterators.patch sha256=e57861cae0e60fc2e0a094a92372ad35df824d07bbac772767601a997aef14fc
+
+<><> Required setup - please read <><><><><><><><><><><><><><><><><><><><><><><>
+
+  In normal operation, opam only alters files within ~/.opam.
+
+  However, to best integrate with your system, some environment variables
+  should be set. If you allow it to, this initialisation step will update
+  your sh configuration by adding the following line to ~/.profile:
+
+    test -r '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' && . '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' > /dev/null 2> /dev/null || true
+
+  Otherwise, every time you want to access your opam installation, you will
+  need to run:
+
+    eval $(opam env)
+
+  You can always re-run this setup with 'opam init' later.
+
+[WARNING] Shell not updated in non-interactive mode: use --shell-setup
++ cargo run --bin creusot-install --
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.35s
+     Running `target/debug/creusot-install`
+Installing Why3 and Why3find...
+[creusot-deps.dev] synchronised (file:///home/r261231-spike-rust-cc-pr1/.local/share/creusot)
+The following actions will be performed:
+=== recompile 1 package
+  ↻ creusot-deps dev (pinned)
+
+<><> Processing actions <><><><><><><><><><><><><><><><><><><><><><><><><><><><>
+⬇ retrieved creusot-deps.dev  (no changes)
+⊘ removed   creusot-deps.dev
+∗ installed creusot-deps.dev
+Done.
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.04s
+     Running `target/debug/prelude-generator`
+Building prelude...
+Installing prelude...
+Installing cargo-creusot...
+Installing creusot-rustc...
+Install Alt-Ergo 2.6.4...Skipped download (cached)
+Install Z3 5.3.2...Skipped download (cached)
+Install CVC4 1.8...Skipped download (cached)
+Install CVC5 1.4.1...Skipped download (cached)
+Install Colibri2 0.7.1...Skipped download (cached)

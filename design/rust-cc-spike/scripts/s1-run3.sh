@@ -27,6 +27,12 @@ RD=s1-run3; LISTS="$HERE/scripts/run3-e1.txt"
 if [ "$MODE" = diag ]; then RD=run-diag; LISTS="$LISTS $HERE/scripts/run3-e1-diagnostic.txt"; fi
 if [ "$MODE" = stage1 ]; then RD=s1-run3-stage1; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt"; fi
 if [ "$MODE" = stage1-diag ]; then RD=run-stage1-diag; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt $HERE/scripts/run3-e1-k9.txt"; fi
+# `s1-run3.sh p15`: P15 (`creusot-str-iterator-spec-3.md` C5): stage 1's lists, translation only,
+# outputs in $OUT/s1-run3-p15/; `s1-run3.sh p15-diag`: DIAGNOSTIC ONLY (C6), stage 1's lists plus
+# scripts/run3-e1-k5.txt (the k9 rows without P15's four), the full `cargo creusot`, outputs in
+# $OUT/run-p15-diag/.
+if [ "$MODE" = p15 ]; then RD=s1-run3-p15; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt"; fi
+if [ "$MODE" = p15-diag ]; then RD=run-p15-diag; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt $HERE/scripts/run3-e1-k5.txt"; fi
 # `s1-run3.sh probe <n>`: criterion C1 of the spec (review 1, M1): the stage-1 build, the decided
 # E1s, the spec's eight stage-1 rows (run3-e1-stage1-spec.txt) **without the n-th**, and the k9 rows, translation only; outputs in
 # $OUT/probe/row<n>/. The error of that run is the n-th row's evidence (scripts/probe.sh).
@@ -120,7 +126,7 @@ done
 echo "e1m-lines=$(grep -c '^#\[::creusot_std::macros::trusted\]$' "$D/src/lib.rs")" >> "$OUT/$RD/summary.txt"
 git -C "$D" add -A -N . && git -C "$D" diff -- src > "$OUT/$RD/annotated.diff"
 
-ONLY="--only coma"; case "$MODE" in diag|stage1-diag) ONLY="";; esac; [ -z "$ONLY" ] && cp "$HOME/.local/share/creusot/why3find.json" "$D/"   # the prove step needs it
+ONLY="--only coma"; case "$MODE" in diag|stage1-diag|p15-diag) ONLY="";; esac; [ -z "$ONLY" ] && cp "$HOME/.local/share/creusot/why3find.json" "$D/"   # the prove step needs it
 rm -f "$OUT/$RD/p8-list.txt"; export CREUSOT_AWP_P8_LIST="$OUT/$RD/p8-list.txt"   # P8's route-3 record
 rc=0; (cd "$D" && cargo creusot $ONLY) > "$OUT/$RD/run3.log" 2>&1 || rc=$?
 unset CREUSOT_AWP_P8_LIST

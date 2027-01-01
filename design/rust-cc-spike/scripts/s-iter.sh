@@ -31,7 +31,7 @@ refused n1 'DoubleEndedIteratorSpec` is not satisfied' 'std::iter::Map<std::slic
 refused n6 'the trait bound `I: creusot_std::prelude::IteratorSpec` is not satisfied' 'self.0.next()'
 refused n7 'has elaborated iterator bounds (awp P8)'
 refused n8 'impl std::iter::Iterator<Item = u32> + '"'"'_: creusot_std::prelude::IteratorSpec` is not satisfied'
-refused n10 'std::str::Chars<'"'"'_>: creusot_std::prelude::IteratorSpec` is not satisfied' 'first(s.chars())'
+refused n10 'std::char::ToUppercase: creusot_std::prelude::IteratorSpec` is not satisfied' 'first(it)'   # since P15 (str-iterator spec-3 §5.4 U3)
 refused t4-literal 'error[E0562]'
 # N9: a foreign definer, through a dependency crate translated by Creusot first
 crate n9-dep "$HERE/checks/s-iter-dep.rs"

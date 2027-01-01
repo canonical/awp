@@ -1,0 +1,56 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.192
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-iter_n1 v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/n1)
+warning: unused import: `creusot_std::prelude`
+ --> src/lib.rs:4:5
+  |
+4 | use creusot_std::prelude::*;
+  |     ^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0277]: the trait bound `Map<Iter<'_, u32>, {closure@lib.rs:7:18}>: DoubleEndedIteratorSpec` is not satisfied
+  --> src/lib.rs:11:5
+   |
+11 |     halves(v).rev().next()
+   |     ^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+   = help: the trait `creusot_std::prelude::DoubleEndedIteratorSpec` is not implemented for `std::iter::Map<std::slice::Iter<'_, u32>, {closure@src/lib.rs:7:18: 7:21}>`
+   = help: the following other types implement trait `creusot_std::prelude::DoubleEndedIteratorSpec`:
+             std::array::IntoIter<T, N>
+             std::collections::vec_deque::Iter<'a, T>
+             std::iter::Chain<A, B>
+             std::iter::Rev<I>
+             std::ops::Range<Idx>
+             std::ops::RangeInclusive<Idx>
+             std::slice::Iter<'a, T>
+             std::slice::IterMut<'a, T>
+             std::vec::IntoIter<T, A>
+   = note: the full name for the type has been written to '/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/n1/target/creusot/debug/build/s-iter_n1/f3480849f3d3bcac/out/s_iter_n1-f3480849f3d3bcac.long-type-6670809952637404691.txt'
+   = note: consider using `--verbose` to print the full type name to the console
+
+For more information about this error, try `rustc --explain E0277`.
+warning: `s-iter_n1` (lib) generated 1 warning
+error: could not compile `s-iter_n1` (lib) due to 1 previous error; 1 warning emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

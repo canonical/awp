@@ -1,0 +1,39 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-dyn_neg v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/neg)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 30.29s
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/neg/src/lib.rs", line 32, characters 1-25: proof failed
+Goal Coma.vc_build_then_call: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/neg/src/lib.rs", line 28, characters 1-46: proof failed
+Goal Coma.vc_apply_false: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/neg/src/lib.rs", line 16, characters 1-43: proof failed
+Goal Coma.vc_apply_ok: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/neg/src/lib.rs", line 22, characters 1-45: proof failed
+Goal Coma.vc_apply_post: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/neg/src/lib.rs", line 11, characters 1-40: proof failed
+Goal Coma.vc_apply: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/neg/src/lib.rs", line 45, characters 1-48: proof failed
+Goal Coma.vc_apply_q_false: ✘ (1/2)
+Error: 6 unproved files
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start
