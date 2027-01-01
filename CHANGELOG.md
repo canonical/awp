@@ -39,12 +39,14 @@ under that version.
   `format-incomplete:` and `format-3:`, `--audit` fails `format-incomplete`
   (so no model is promoted), and `start` refuses every role. New level-1
   tests (`tests/test_depth3.py`) and fixtures that hold format 2
-  (`tests/format2_fixtures.py`: the file digests of four generated
-  format-2 projects, the digests of the four scripts without the loader
-  and hooks, and the golden outputs of 64 runs of the scripts, exit codes,
-  both streams and a screener's stage; rewrite them with
+  (four generated format-2 projects, `cc`, `cc` with Rocq, `rmf` and `fips`,
+  compared file by file with the projects the generator makes with
+  `templates/depth3/` removed; and, in `tests/format2_fixtures.py`, the
+  digests of the four scripts without the loader and hooks and the golden
+  outputs of 64 runs of the scripts, exit codes, both streams and a
+  screener's stage; rewrite those two with
   `python3 tests/format2_fixtures.py write --scripts-ref <ref>` when a change
-  means to change format 2). New `cc` projects become format 3 by default
+  means to change the four scripts). New `cc` projects become format 3 by default
   (decided 2027-01-01) in a later change, once format 3 is complete.
 - `bin/create-multipass-instance.sh --ssh-key FILE` (repeatable): the VM
   authorizes only the public keys named, instead of every `~/.ssh/*.pub`, so a

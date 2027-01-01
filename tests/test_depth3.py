@@ -200,25 +200,25 @@ class TestOverlay(Base):
             AW.DEPTH3 = saved
 
     def test_format2_bytes(self):
-        """T-F2-BYTES: every file of a generated format-2 project, the four
-        shared scripts excepted, as tests/fixtures/format2-tree.sha256 holds it
-        (cc, cc with Rocq, rmf, fips); and the default is format 2."""
-        want = {}
-        for line in f2.TREE.read_text().splitlines():
-            name, path, d = line.split("\t")
-            want.setdefault(name, {})[path] = d
-        got = f2.all_tree_digests(self.tmp / "tree")
+        """T-F2-BYTES: every file of a generated format-2 project (cc, cc with
+        Rocq, rmf, fips), the four shared scripts excepted, is byte for byte
+        the file the same generator makes with templates/depth3/ removed: the
+        overlay gives a format-2 project nothing. And the default is format 2."""
+        got = f2.all_tree_digests(self.tmp / "with")
+        want = f2.all_tree_digests(self.tmp / "without", f2.generator_without_overlay(self.tmp))
         for name in want:
             with self.subTest(project=name):
                 diff = sorted(set(want[name].items()) ^ set(got[name].items()))
-                self.assertFalse(diff, f"the format-2 project differs ({len(diff)} entries, first "
-                                       f"{diff[:3]}); if the change means to change format 2, run "
-                                       "`python3 tests/format2_fixtures.py write --scripts-ref <ref>`")
+                self.assertFalse(diff, f"the overlay reaches a format-2 project ({len(diff)} entries, first "
+                                       f"{diff[:3]})")
         two, r2 = self.gen("zqx-two", "--depth-format", "2")
         self.assertEqual(f2.tree_digests(two), got["cc"], "--depth-format 2 is the default spelled out")
         self.assertNotIn("  depth:", r2.stdout)
         self.assertFalse((two / REV).exists())
         self.assertFalse(list((two / "bin").glob("cc_f3*")))
+        # The four shared scripts are the templates': T-F2-HOOKS holds them.
+        for name in f2.SHARED:
+            self.assertEqual((two / "bin" / name).read_bytes(), (BIN / name).read_bytes())
 
     def test_format3_tree(self):
         """T-F3-TREE: a format-3 project is the format-2 project with the
