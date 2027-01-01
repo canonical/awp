@@ -616,13 +616,13 @@ def corpus_module():
 
 
 class Archive:
-    """A local web archive: the CDX search and the raw snapshots of the
-    fixture's site, at one timestamp before every cut-off."""
+    """A local web archive: the CDX search and the raw snapshots. captures is
+    {url: {timestamp: bytes, or ("redirect", location)}}."""
 
-    def __init__(self, pages):
+    def __init__(self, captures):
         import http.server
         import threading
-        self.pages, self.hits = pages, []
+        self.captures, self.hits = captures, []
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -634,13 +634,17 @@ class Archive:
                 u = up.urlsplit(self.path)
                 outer.hits.append(self.path)
                 if u.path == "/cdx/search/cdx":
-                    q = up.parse_qs(u.query)
-                    url = q["url"][0]
+                    url = up.parse_qs(u.query)["url"][0]
                     body = json.dumps([["urlkey", "timestamp", "original"]] +
-                                      ([["k", SNAPSHOT, url]] if url in outer.pages else [])).encode()
+                                      [["k", ts, url] for ts in sorted(outer.captures.get(url, {}))]).encode()
                 else:
                     m = re.match(r"/web/(\d{14})id_/(.*)", u.path + (("?" + u.query) if u.query else ""))
-                    body = outer.pages.get(m.group(2)) if m and m.group(1) == SNAPSHOT else None
+                    body = outer.captures.get(m.group(2), {}).get(m.group(1)) if m else None
+                    if isinstance(body, tuple):
+                        self.send_response(302)
+                        self.send_header("Location", body[1].replace("ARCHIVE", outer.url))
+                        self.end_headers()
+                        return
                     if body is None:
                         self.send_response(404)
                         self.end_headers()
@@ -663,37 +667,63 @@ class TestCorpusUnits(unittest.TestCase):
 
     M = corpus_module()
 
+    def refusal(self, u):
+        return self.M["seed_refusal"](self.M["normal_url"](u))
+
     def test_seed_refusals(self):
         refused = ("https://gitlab.com/apparmor/apparmor", "https://gitlab.com/a/b/c", "https://github.com/a",
                    "https://github.com/a/b", "https://github.com/a/b.git/", "git://example.org/x",
                    "ssh://example.org/x", "https://git.kernel.org/pub/scm/linux", "https://git.sr.ht/~a/b",
-                   "https://codeberg.org/a/b")
+                   "https://codeberg.org/a/b",
+                   # canonical forms (review 1 of #159, finding 4)
+                   "https://github.com./a/b", "https://www.github.com/a/b", "https://github.com/a/b/x/..",
+                   "https://GITHUB.com/a/b")
         for u in refused:
             with self.subTest(u=u):
-                self.assertEqual(self.M["seed_refusal"](self.M["normal_url"](u)), "seed-is-repository")
+                self.assertEqual(self.refusal(u), "seed-is-repository")
         denied = ("https://gitlab.com/a/b/-/blob/main/x.c", "https://gitlab.com/a/b/-/issues/3",
                   "https://github.com/a/b/blob/main/x", "https://lore.kernel.org/x", "https://lists.x.org/y",
                   "https://patchwork.kernel.org/p", "https://marc.info/?l=x", "https://x.org/pipermail/y/z",
-                  "https://docs.kernel.org/driver-api/x.html", "https://pastebin.com/abc")
+                  "https://docs.kernel.org/driver-api/x.html", "https://pastebin.com/abc",
+                  "https://github.com/a/b/%62lob/main/x.c", "https://github.com/a/b/Blob/main/x.c",
+                  "https://lore.kernel.org./x", "https://codeberg.org/a/b/src/branch/main/x.c",
+                  "https://bitbucket.org/a/b/src/master/x.c", "https://cgit.example.org/p/plain/x.c",
+                  "https://git.example.org/?p=x.git;a=blob;f=y.c", "https://elixir.bootlin.com/linux/latest/source/x",
+                  "https://api.github.com/repos/a/b", "https://raw.github.com/a/b/x", "https://lkml.org/lkml/1",
+                  "https://groups.google.com/g/x", "https://github.com/a/b/archive/v1.zip")
         for u in denied:
             with self.subTest(u=u):
-                self.assertIn(self.M["seed_refusal"](self.M["normal_url"](u)), ("denied host", "denied path"))
+                self.assertIn(self.refusal(u), ("denied host", "denied path"))
+        for u, word in (("ftp://example.org/x", "seed-scheme"), ("file:///etc/passwd", "seed-scheme"),
+                        ("https://user:pw@example.org/x", "seed-host"), ("https://example.org:8443/x", "seed-host"),
+                        ("https://127.0.0.1/x", "seed-host"), ("https://[::1]/x", "seed-host")):
+            with self.subTest(u=u):
+                self.assertEqual(self.refusal(u), word)
         for u in ("https://apparmor.net", "https://gitlab.com/apparmor/apparmor/-/wikis/home",
                   "https://github.com/a/b/wiki/Page", "https://docs.kernel.org/admin-guide/LSM/apparmor.html"):
             with self.subTest(u=u):
-                self.assertIsNone(self.M["seed_refusal"](self.M["normal_url"](u)))
+                self.assertIsNone(self.refusal(u))
 
     def test_urls(self):
         self.assertEqual(self.M["normal_url"]("apparmor.net"), "https://apparmor.net")
         self.assertEqual(self.M["normal_url"]("HTTPS://Example.ORG/a/#x"), "https://example.org/a")
-        self.assertEqual(self.M["wiki_repository"]("https://gitlab.com/apparmor/apparmor/-/wikis/home"),
+        w = self.M["wiki_repository"]
+        self.assertEqual(w("https://gitlab.com/apparmor/apparmor/-/wikis/home"),
                          "https://gitlab.com/apparmor/apparmor.wiki.git")
-        self.assertEqual(self.M["wiki_repository"]("https://github.com/a/b/wiki/Page"),
-                         "https://github.com/a/b.wiki.git")
-        self.assertIsNone(self.M["wiki_repository"]("https://gitlab.com/apparmor/apparmor"))
+        self.assertEqual(w("https://github.com/a/b/wiki/Page"), "https://github.com/a/b.wiki.git")
+        for bad in ("https://gitlab.com/apparmor/apparmor", "https://127.0.0.1:61400/internal/svc/-/wikis/home",
+                    "https://gitlab.example.org/g/p/-/wikis/home", "https://user:pw@gitlab.com/a/b/-/wikis/home",
+                    "https://gitlab.com:444/a/b/-/wikis/home", "http://gitlab.com/a/b/-/wikis/home",
+                    "https://gitlab.com/a/../b/-/wikis/home"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(w(bad))
+        self.assertIsNone(self.M["wiki_repository_of"]("https://internal.corp/a.wiki.git"))
+        self.assertEqual(self.M["wiki_documents"]("https://gitlab.com/a/b.git", None), "repository")
         self.assertEqual(self.M["crawl_links"]("https://x.org/docs/index.html",
                                                ["a.html", "/docs/b.html", "/other/c.html", "https://y.org/docs/d"]),
                          ["https://x.org/docs/a.html", "https://x.org/docs/b.html"])
+        many = [f"/docs/p{i}.html" for i in range(300)]
+        self.assertEqual(len(self.M["crawl_links"]("https://x.org/docs/", many)), self.M["MAX_CRAWL"])
 
     def test_maintainers(self):
         text = (DEPTH3_FIX / "tree/MAINTAINERS").read_text()
@@ -711,12 +741,45 @@ class TestCorpusUnits(unittest.TestCase):
         self.assertEqual(self.M["normal_form"]("§7\n# x\n"), "§1\n# x\n")
 
     def test_checks(self):
-        self.assertEqual(self.M["checked"](b"<html>tiny</html>", "html"), "challenge")
-        self.assertEqual(self.M["checked"](b"<html>" + b"x" * 3000 + b"cf-chl</html>", "html"), "challenge")
-        self.assertEqual(self.M["checked"](b"x", None), "type")
-        self.assertIsNone(self.M["checked"](b"<html>" + b"x" * 3000 + b"</html>", "html"))
+        c, k = self.M["checked"], self.M["kind_of"]
+        self.assertEqual(c(b"<html>tiny</html>", "html"), "challenge")
+        self.assertEqual(c(b"<html>" + b"x" * 3000 + b"cf-chl</html>", "html"), "challenge")
+        self.assertEqual(c(b"x", None), "type")
+        self.assertEqual(c(b"x" * (self.M["MAX_BYTES"] + 1), "text"), "size")
+        self.assertIsNone(c(b"<html>" + b"x" * 3000 + b"</html>", "html"))
+        # The type by the bytes (finding 6).
+        self.assertEqual(k(b"%PDF-1.7 ..."), "pdf")
+        self.assertEqual(k(b"<!DOCTYPE html><html>"), "html")
+        self.assertEqual(k("a text é\n".encode()), "text")
+        self.assertIsNone(k(b"PK\x03\x04\0\0zip"))
+        self.assertIsNone(k(b"\xff\xfe not utf-8"))
         self.assertEqual(self.M["license_of"]("licensed under CC BY-SA 4.0"), "open")
         self.assertEqual(self.M["license_of"]("no words"), "unknown")
+
+    def test_text_bounds(self):
+        with tempfile.TemporaryDirectory() as t:
+            rec = self.M["Record"](str(Path(t) / "p"))
+            short = self.M["document"](rec, "K1", "tree:x", b"a few words only\n", "s")
+            self.assertEqual(short["status"], "blocked size")
+            big = self.M["document"](rec, "K1", "tree:y", ("word " * 600000).encode(), "s")
+            self.assertEqual(big["status"], "blocked size")
+            ok = self.M["document"](rec, "K1", "tree:z", ("word " * 200).encode(), "s")
+            self.assertEqual(ok["status"], "quarantined unfiltered")
+
+    def test_neutral_git(self):
+        """The corpus's git reads no configuration of the user: an insteadOf
+        in GIT_CONFIG_COUNT or in ~/.gitconfig is not seen (finding 2)."""
+        with tempfile.TemporaryDirectory() as t:
+            saved = dict(os.environ)
+            try:
+                os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="url.file:///x/.insteadOf",
+                                  GIT_CONFIG_VALUE_0="https://gitlab.com/", GIT_CONFIG_PARAMETERS="'a.b=c'")
+                r = self.M["git_neutral"]("config", "--list", "--show-origin", cwd=t)
+            finally:
+                os.environ.clear()
+                os.environ.update(saved)
+            self.assertNotIn(b"insteadof", r.stdout.lower())
+            self.assertNotIn(b"a.b=c", r.stdout)
 
 
 class TestCorpus(Base):
@@ -740,26 +803,38 @@ class TestCorpus(Base):
         return d
 
     def wiki(self):
-        forge = self.tmp / "forge/toyguard/toyguard.wiki.git"
+        """The wiki at the tests' forge: one commit before the cut-off, one
+        after it (a page that must not be taken)."""
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/toyguard/toyguard.wiki.git"
         work = self.tmp / "wiki-work"
         work.mkdir()
         for p in (DEPTH3_FIX / "corpus/wiki").iterdir():
             shutil.copy2(p, work / p.name)
         self.git(work, "init", "-q", "-b", "main")
-        self.git(work, "add", "-A")
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "wiki"], cwd=str(work),
-                       check=True, capture_output=True,
-                       env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z",
-                                GIT_AUTHOR_DATE="2026-01-01T00:00:00Z"))
-        forge.parent.mkdir(parents=True)
-        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(forge))
-        return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.file://{self.tmp}/forge/.insteadOf",
-                "GIT_CONFIG_VALUE_0": "https://gitlab.com/"}
+        for date, files in (("2026-01-01T00:00:00Z", None), (None, {"Later.md": "# Later\n" + "word " * 200})):
+            for name, text in (files or {}).items():
+                (work / name).write_text(text)
+            self.git(work, "add", "-A")
+            env = dict(self.env())
+            if date:
+                env.update(GIT_COMMITTER_DATE=date, GIT_AUTHOR_DATE=date)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "wiki"],
+                           cwd=str(work), check=True, capture_output=True, env=env)
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        self.git(repo, "config", "uploadpack.allowFilter", "true")
+        return {"CC_CORPUS_FORGE": f"file://{forge}"}
 
     def archive(self):
-        pages = {"https://toyguard.example.org": (DEPTH3_FIX / "corpus/home.html").read_bytes(),
-                 "https://toyguard.example.org/docs/policy.html": (DEPTH3_FIX / "corpus/policy.html").read_bytes()}
-        a = Archive(pages)
+        site = "https://toyguard.example.org"
+        caps = {site: {SNAPSHOT: (DEPTH3_FIX / "corpus/home.html").read_bytes(),
+                       "20990101000000": b"<html>a capture after the cut-off</html>"},
+                f"{site}/docs/policy.html": {SNAPSHOT: (DEPTH3_FIX / "corpus/policy.html").read_bytes()},
+                f"{site}/src/toyguard.c": {SNAPSHOT: b"int main(void) { return 0; }\n"},
+                f"{site}/docs/moved.html": {SNAPSHOT: ("redirect", f"ARCHIVE/web/20990101000000id_/{site}/docs/moved.html")},
+                f"{site}/docs/away.html": {SNAPSHOT: ("redirect", "http://127.0.0.1:9/elsewhere")}}
+        a = Archive(caps)
         self.addCleanup(a.close)
         return a
 
@@ -775,12 +850,14 @@ class TestCorpus(Base):
         """Without target_public no request leaves the machine: the in-tree
         documents (K7, one level of links) and the seeds, blocked."""
         d = self.project()
-        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE="http://127.0.0.1:9")
+        a = self.archive()
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(a.hits, [])
         rows = self.corpus(d)
         k7 = {r["locator"]: r["status"] for r in rows if r["class"] == "K7"}
-        self.assertEqual(sorted(k7), ["tree:src/Documentation/lsm.rst", "tree:src/toyguard/README.md"])
-        self.assertTrue(all(v.startswith(("quarantined unfiltered", "blocked size")) for v in k7.values()), k7)
+        self.assertEqual(k7, {"tree:src/Documentation/lsm.rst": "quarantined unfiltered",
+                              "tree:src/toyguard/README.md": "quarantined unfiltered"})
         seeds = {r["locator"]: r["status"] for r in rows if r["locator"].startswith("seed:")}
         self.assertEqual(seeds["seed:https://gitlab.com/toyguard/toyguard"], "blocked seed-is-repository")
         self.assertEqual(seeds["seed:https://toyguard.example.org"], "blocked not-public")
@@ -800,12 +877,34 @@ class TestCorpus(Base):
         txt.write_text(txt.read_text() + "edited\n")
         self.assertIn("sha256 mismatch (text)", self.lint(d).stdout)
 
+    def test_the_gate_and_the_seeds_are_the_pins(self):
+        """target_public and the declared seeds are read at the pin, and the
+        MAINTAINERS file only when it is the baseline's (review 1 of #159,
+        finding 1): edits of the work tree give no request and no seed."""
+        d = self.project()
+        a = self.archive()
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        m.update(target_public=True, corpus_seeds=[{"class": "K1", "url": "https://chosen.example.net/page"}])
+        (d / "config/auto-wp.json").write_text(json.dumps(m))
+        with open(d / "src/MAINTAINERS", "a") as f:
+            f.write("\nCHOSEN\nW:\thttps://chosen.example.net/other\nF:\ttoyguard/\n")
+        self.git(d, "commit", "-qam", "edits of the campaign")
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(a.hits, [], "no request leaves the machine")
+        self.assertIn("not the baseline's file", r.stderr)
+        st = (d / "p-intent/corpus-seeds.tsv").read_text()
+        self.assertNotIn("chosen.example.net", st)
+        self.assertNotIn("toyguard.example.org\ttree", st, "no W: seed from a MAINTAINERS that is not the baseline's")
+
     def test_public(self):
-        """A public target: the W: seed's snapshot, its crawl under the path
-        prefix, and the wiki resolved to its repository at its last commit
-        before the cut-off; a root of a repository is refused; every fetched
-        document is quarantined until the filter exists."""
-        d = self.project("--target-public", "--corpus-seed", "K4=https://papers.example.org/toyguard.pdf")
+        """A public target: the W: seed's snapshot before the cut-off (not the
+        later capture), its crawl under the path prefix without the denied
+        link, the wiki at its last commit before the cut-off, the redirects
+        refused; every fetched document quarantined; the seams fail."""
+        d = self.project("--target-public", "--corpus-seed", "K4=https://papers.example.org/toyguard.pdf",
+                         "--corpus-seed", "K3=https://toyguard.example.org/docs/moved.html",
+                         "--corpus-seed", "K3=https://toyguard.example.org/docs/away.html")
         a, g = self.archive(), self.wiki()
         env = dict(g, CC_CORPUS_ARCHIVE=a.url)
         r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", **env)
@@ -813,13 +912,18 @@ class TestCorpus(Base):
         rows = self.corpus(d)
         by = {r["locator"]: r for r in rows}
         self.assertEqual(by[f"archive:{SNAPSHOT}:https://toyguard.example.org"]["status"], "quarantined unfiltered")
+        self.assertNotIn("archive:20990101000000:https://toyguard.example.org", by)
         self.assertEqual(by[f"archive:{SNAPSHOT}:https://toyguard.example.org/docs/policy.html"]["status"],
                          "quarantined unfiltered")
+        self.assertFalse([h for h in a.hits if "/src/toyguard.c" in h], "a denied link is never requested")
         wiki = [r for r in rows if r["locator"].startswith("git:https://gitlab.com/toyguard/toyguard.wiki.git@")]
-        self.assertEqual(sorted(r["locator"].rsplit(":", 1)[1] for r in wiki), ["Audit.md", "home.md"])
+        self.assertEqual(sorted(r["locator"].rsplit(":", 1)[1] for r in wiki), ["Audit.md", "home.md"],
+                         "the wiki at its last commit before the cut-off, not its HEAD")
         self.assertEqual({r["license"] for r in wiki if r["locator"].endswith("home.md")}, {"open"})
         self.assertEqual(by["seed:https://papers.example.org/toyguard.pdf"]["status"], "blocked no-snapshot")
         self.assertEqual(by["seed:https://gitlab.com/toyguard/toyguard"]["status"], "blocked seed-is-repository")
+        self.assertEqual(by["seed:https://toyguard.example.org/docs/moved.html"]["status"], "blocked after-cut-off")
+        self.assertEqual(by["seed:https://toyguard.example.org/docs/away.html"]["status"], "blocked redirect")
         self.assertFalse([h for h in a.hits if "gitlab.com/toyguard/toyguard&" in h or
                           h.endswith("gitlab.com/toyguard/toyguard")], "a refused seed is never requested")
         texts = [p.read_text() for p in (d / "p-intent/corpus").glob("D*.txt")]
@@ -828,9 +932,41 @@ class TestCorpus(Base):
         self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch", **env).returncode, 0)
         r = self.lint(d)
         self.assertEqual(r.returncode, 1)
-        self.assertEqual([l for l in r.stdout.split("\n") if l.startswith("FAIL")],
-                         [f"FAIL C-S2 corpus: fetched from {a.url}, not the public archive https://web.archive.org"],
-                         "the test archive can never give a passing corpus")
+        self.assertEqual(sorted(l for l in r.stdout.split("\n") if l.startswith("FAIL")), sorted([
+            "FAIL C-S1 corpus: re-fetched through a seam of the tests (archive,forge)",
+            f"FAIL C-S2 corpus: fetched from {a.url}, not the public archive https://web.archive.org",
+            f"FAIL C-S2 corpus: cloned from {g['CC_CORPUS_FORGE']}, a stand-in for the forges"]),
+            "the tests' seams are recorded and failed")
+
+    def test_age_and_cut_off(self):
+        """The age may only be raised; the lint computes the cut-off from the
+        pin, whatever corpus-fetch.json says (finding 3)."""
+        d = self.project()
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_AGE="0")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("may only raise it", r.stderr)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_AGE="30").returncode, 0)
+        meta = json.loads((d / "p-intent/corpus-fetch.json").read_text())
+        self.assertEqual(meta["age"], 30)
+        meta["cutoff"] = "20990101000000"
+        (d / "p-intent/corpus-fetch.json").write_text(json.dumps(meta))
+        self.assertIn("FAIL C-S2 corpus: fetched with the cut-off 20990101000000", self.lint(d).stdout)
+        meta.update(cutoff="20000101000000", pin="0" * 40)
+        (d / "p-intent/corpus-fetch.json").write_text(json.dumps(meta))
+        self.assertIn("FAIL C-S2 corpus: fetched for the pin 000000000000", self.lint(d).stdout)
+
+    def test_type_by_bytes(self):
+        """An in-tree document that is not text by its bytes is blocked."""
+        d = self.project()
+        p = d / "src/toyguard/notes.txt"
+        p.write_bytes(b"toyguard \xff\xfe\0 binary")
+        base = d / "p-cc7/baseline.sha256"
+        base.write_text(base.read_text() + f"{hashlib.sha256(p.read_bytes()).hexdigest()}  toyguard/notes.txt\n")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "a binary note")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        by = {r["locator"]: r["status"] for r in self.corpus(d)}
+        self.assertEqual(by.get("tree:src/toyguard/notes.txt"), "blocked type")
 
     def test_cut_off_and_locators(self):
         """A snapshot after the cut-off, a git locator that is no wiki, and a
@@ -845,7 +981,8 @@ class TestCorpus(Base):
         for i, loc in enumerate(("archive:29990101000000:https://toyguard.example.org",
                                  "git:https://gitlab.com/toyguard/toyguard.git@" + "a" * 40 + ":x.md",
                                  f"archive:{SNAPSHOT}:https://gitlab.com/toyguard/toyguard/-/blob/main/x.c",
-                                 "https://toyguard.example.org"), 90):
+                                 "https://toyguard.example.org",
+                                 "git:https://internal.corp/a.wiki.git@" + "b" * 40 + ":x.md"), 90):
             row = list(first)
             row[0], row[2], row[3] = f"D{i}", "quarantined unfiltered", loc
             row[6] = "-"
@@ -856,6 +993,7 @@ class TestCorpus(Base):
         self.assertIn("FAIL C-S2 D91: repository", out)
         self.assertIn("FAIL C-S2 D92: denied path", out)
         self.assertIn("FAIL C-S0 D93: no immutable locator", out)
+        self.assertIn("FAIL C-S2 D94: repository", out)
 
     def test_scout_and_usage(self):
         d = self.project()
