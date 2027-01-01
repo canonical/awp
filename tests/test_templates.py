@@ -989,33 +989,88 @@ esac
                                   "known type", r.stdout)
                     self.assertNotIn("verifier barriers are consistent", r.stdout)
 
-    def test_disjointness_check_cross_loop_registry(self):
-        """In the cross-loop mode, a shared source with no type and a monitor bound
-        on an undeclared id fail, in the three copies, without a traceback."""
+    def test_disjointness_check_registry_malformed(self):
+        """A duplicate id (in either order) and a source with no string id fail
+        in the three copies, naming the source, without a traceback. With a
+        duplicate on origin/main the last declaration silently won, so a
+        rationale declared first was hidden."""
+        cases = []
+        for order in ("rationale first", "rationale last"):
+            loop = self.disjointness_loop()
+            dup = {"id": "oracle", "name": "oracle", "type": "rationale", "provenance": "internal"}
+            if order == "rationale first":
+                loop["sources"].insert(1, dup)
+            else:
+                loop["sources"].append(dup)
+            cases.append((order, loop, "source 'oracle' is declared twice"))
+        for label, value in (("no id", ...), ("null id", None), ("int id", 7), ("list id", ["x"])):
+            loop = self.disjointness_loop()
+            extra = {"name": "x", "type": "artifact", "provenance": "internal"}
+            if value is not ...:
+                extra["id"] = value
+            loop["sources"].append(extra)
+            cases.append((label, loop, "source #2 has no string id"))
+        for label, loop, want in cases:
+            for d, r in self.run_disjointness(loop):
+                with self.subTest(label, copy=d):
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertEqual(r.stderr, "")
+                    self.assertRegex(r.stdout, r"XX REF +\[CRITICAL\] " + re.escape(want))
+
+    def cross_loop_pair(self):
+        """A monitor and its base that pass: they share the exogenous `req`, and
+        the monitor has its own oracle (the rust copy does not accept a shared
+        external tool)."""
         base = self.disjointness_loop()
         base["id"] = "base"
         mon = self.disjointness_loop()
         mon["id"], mon["monitors"] = "mon", "base"
         mon["actors"][0]["role"] = "auditor"
-        # its own oracle: the rust copy does not accept a shared external tool
         mon["sources"][1]["id"] = "mon_oracle"
         mon["actors"][0]["lower_bound"]["sources"] = ["mon_oracle"]
+        return mon, base
+
+    def test_disjointness_check_cross_loop_registry(self):
+        """In the cross-loop mode each defect alone fails, in the three copies,
+        without a traceback: a shared id with no type in the base's registry, in
+        the monitor's, or in both, and a monitor bound on an undeclared id.
+        Before review 1 the common copies ended in `KeyError: 'type'` when the
+        monitor's copy of the shared id had no type."""
+        mon, base = self.cross_loop_pair()
         for d, r in self.run_disjointness(mon, base):
             with self.subTest("valid", copy=d):
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        del base["sources"][0]["type"]
+                self.assertEqual(r.stderr, "")
+        for where in ("base", "monitor", "monitor and base"):
+            mon, base = self.cross_loop_pair()
+            sides = {"base": [base], "monitor": [mon], "monitor and base": [mon, base]}[where]
+            for loop in sides:
+                del loop["sources"][0]["type"]
+            registry = "registries" if len(sides) > 1 else "registry"
+            for d, r in self.run_disjointness(mon, base):
+                with self.subTest(f"untyped in {where}", copy=d):
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertEqual(r.stderr, "")
+                    for side in where.split(" and "):
+                        self.assertRegex(r.stdout, rf"XX REF +\[CRITICAL\] {side} source 'req' has no type")
+                    self.assertRegex(r.stdout, r"XX D6 +\[MAJOR\] +shared id 'req' has no known type in the "
+                                               + re.escape(f"{where} {registry}"))
+        mon, base = self.cross_loop_pair()
         mon["actors"][0]["lower_bound"]["sources"].append("typo")
         for d, r in self.run_disjointness(mon, base):
-            with self.subTest("broken", copy=d):
+            with self.subTest("undeclared id", copy=d):
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 self.assertEqual(r.stderr, "")
-                self.assertIn("base source 'req' has no type", r.stdout)
-                self.assertIn("shared id 'req' has no known type in both registries", r.stdout)
-                self.assertIn("monitor verifier references unknown source 'typo'", r.stdout)
+                self.assertRegex(r.stdout, r"XX REF +\[CRITICAL\] monitor actor 'verifier' references "
+                                           r"unknown source 'typo'")
 
     def test_disjointness_check_selftest(self):
         """The selftest of the two copies that have one discriminates, the
-        unregistered loop (an undeclared id, a source with no type) included."""
+        unregistered loop (an undeclared id, no type, a misspelled type, a
+        duplicate id, no id) and the untyped cross-loop pair included. The rust
+        copy has no selftest (as on origin/main); its checks are covered by the
+        tests above, and its registry and single-loop checks are pinned to the
+        common text by test_disjointness_check_copies_agree."""
         for d in self.DISJOINTNESS_COPIES[:2]:
             with self.subTest(d):
                 r = subprocess.run(
@@ -1023,6 +1078,7 @@ esac
                      "--selftest"], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertIn("unregistered⊇REF/D2", r.stdout)
+                self.assertIn("untyped⊇REF/D6", r.stdout)
 
     def test_disjointness_check_copies_agree(self):
         """The two common copies are byte-identical. The rust copy is older (no

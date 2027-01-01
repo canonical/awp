@@ -281,7 +281,8 @@ def cross_loop_check(mon, base):
     bsrc = registry(base["sources"], emit, "base ")
     for a in mon["actors"]:
         for sid in sorted(bound_sources(a) - set(msrc)):
-            emit("REF", "CRITICAL", "FAIL", f"monitor {a['id']} references unknown source '{sid}'")
+            emit("REF", "CRITICAL", "FAIL",
+                 f"monitor actor '{a['id']}' references unknown source '{sid}'")
 
     if mon.get("monitors") not in (base["id"], None):
         emit("D6", "MINOR", "INFO",
@@ -310,13 +311,15 @@ def cross_loop_check(mon, base):
         m, b = msrc[sid], bsrc[sid]
         key_m = (m.get("type"), m.get("provenance"), m.get("produced_by"))
         key_b = (b.get("type"), b.get("provenance"), b.get("produced_by"))
-        if untyped(msrc, [sid]) or untyped(bsrc, [sid]):
+        lacking = [name for name, reg in (("monitor", msrc), ("base", bsrc)) if untyped(reg, [sid])]
+        if lacking:
             emit("D6", "MAJOR", "FAIL",
-                 f"shared id '{sid}' has no known type in both registries: its sharing cannot be checked")
+                 f"shared id '{sid}' has no known type in the {' and '.join(lacking)} "
+                 f"registr{'ies' if len(lacking) > 1 else 'y'}: its sharing cannot be checked")
         elif key_m != key_b:
             emit("D6", "MAJOR", "FAIL",
                  f"shared id '{sid}' conflicts across loops: monitor {key_m} vs base {key_b}")
-        elif not (m["type"] == "soft_authority" and m.get("provenance") == "exogenous"):
+        elif not (m.get("type") == "soft_authority" and m.get("provenance") == "exogenous"):
             emit("D6", "MAJOR", "FAIL",
                  f"shared id '{sid}' is shared but is not a same exogenous authority "
                  f"({m.get('type')}/{m.get('provenance')}): illegitimate cross-loop sharing")

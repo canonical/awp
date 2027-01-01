@@ -104,12 +104,16 @@ under that version.
   skipped such a bound and reported the actor's barriers as consistent, and a
   source with an unknown type string passed every check; a source with no
   `type` still ended in a `KeyError` traceback. The registry is now checked
-  first (`REF`: no id, a duplicate id, no or an unknown type), the `D2`
-  rationale check fails for a bound it cannot classify, and the cross-loop
-  mode reports an untyped shared id and a monitor bound on an undeclared id.
-  The selftest gains an unregistered loop; new level-1 tests cover the three
-  copies and check that they agree (the two common copies byte for byte, the
-  registry and single-loop checks of the older rust copy by source text).
+  first (`REF`: no string id, a duplicate id, no or an unknown type), the
+  `D2` rationale check fails for a bound it cannot classify, and the
+  cross-loop mode reports a shared id with no known type, naming the
+  registry that lacks it, and a monitor bound on an undeclared id; in the two
+  common copies a monitor-side shared id with no type had also ended in a
+  `KeyError` there. No check indexes a source's `type` without first checking
+  it is there. The selftest gains an unregistered loop and an untyped
+  cross-loop pair; new level-1 tests cover the three copies and check that
+  they agree (the two common copies byte for byte, the registry and
+  single-loop checks of the older rust copy by source text).
 - `no_ceiling_gate.py` (both copies): a ceiling claim whose `twin_verdict` is
   `"no-twin"`, null, missing or any value but `"fails"` is a `REJECT`. Only
   `"proves"` was rejected, so a claim with no non-proving twin passed once
