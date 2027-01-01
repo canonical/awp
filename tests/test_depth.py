@@ -2617,7 +2617,8 @@ class TestFoundIssuesLint(DepthBase):
     """bin/found-issues-lint.sh (register key `templates/c/commands/cc.md
     found-issues-format`): the legend (block 0 of framac-gen-report.sh
     --lint, moved), the FI sections, the Index, --since, and the WARNs that
-    are FAILs in a new cc campaign."""
+    are FAILs in a new campaign (cc by its skill pin; fips and rmf by the
+    birth of the ledger)."""
 
     LINT = BIN / "found-issues-lint.sh"
     GEN = TEMPLATES / "c/tools/bin/framac-gen-report.sh"
@@ -2722,19 +2723,301 @@ class TestFoundIssuesLint(DepthBase):
     def test_legacy_warns_and_a_new_campaign_fails(self):
         """The run-5 file (free-form per-cycle sections, over 1 KB, no FI, no
         Index) and a follow-up heading: WARN under a pin without the format
-        file, or in another driver; FAIL in a cc campaign whose pin holds it."""
-        run5 = self.LEGEND + "".join(f"## Enforcement cycle {n} (stage 1)\n\n" + "No defect found here. " * 8 + "\n\n"
-                                     for n in range(1, 12))
+        file; FAIL in a cc campaign whose pin holds it."""
+        run5 = self.run5()
         follow = self.good() + "\n## FI-1 addendum (cycle 4) \u2014 more\n\nIt hangs.\n"
         for name, text, want in (("run5", run5, ["no ## FI- heading, and 11 sections that are no finding"]),
                                  ("follow-up", follow, ["line 29: follow-up section of FI-1; fold into History"])):
-            for proj, word in (("old", "WARN"), ("fips", "WARN"), ("new", "FAIL")):
+            for proj, word in (("old", "WARN"), ("new", "FAIL")):
                 with self.subTest(name, proj=proj):
-                    root = self.project(f"{name}-{proj}", proj != "old", driver="fips" if proj == "fips" else "cc")
+                    root = self.project(f"{name}-{proj}", proj != "old")
                     r, lines = self.run_lint(text, root=root)
                     self.assertEqual(r.returncode, 1 if word == "FAIL" else 0, r.stdout)
                     for w in want:
                         self.assertTrue([l for l in lines if l.startswith(f"{word} {w}")], (w, lines))
+
+    def run5(self):
+        return self.LEGEND + "".join(f"## Enforcement cycle {n} (stage 1)\n\n" + "No defect found here. " * 8 + "\n\n"
+                                     for n in range(1, 12))
+
+    RUN5_MSG = "no ## FI- heading, and 11 sections that are no finding"
+
+    def test_fips_rmf_new_ledger_fails(self):
+        """The openssl-fips4-2 case: a fips (or rmf, or Rust rmf by default)
+        ledger born under the format, as per-cycle sections with no FI-<n>:
+        FAIL, whether no commit holds it yet or its first commit holds the
+        format file; a follow-up heading too."""
+        follow = self.good() + "\n## FI-1 addendum (cycle 4) \u2014 more\n\nIt hangs.\n"
+        for driver in ("fips", "rmf", None):
+            for committed in (False, True):
+                with self.subTest(driver=driver, committed=committed):
+                    root = self.project(f"new-{driver}-{committed}", True, driver=driver or "rmf")
+                    if driver is None:
+                        (root / "config/auto-wp.json").write_text('{"language": "rust"}\n')
+                        self.commit_all(root, "no driver key")
+                    if committed:
+                        (root / "p-found-issues.md").write_text(self.run5())
+                        self.commit_all(root, "cycle 1")
+                    r, lines = self.run_lint(self.run5(), root=root)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertTrue([l for l in lines if l.startswith(f"FAIL {self.RUN5_MSG}")], lines)
+                    r, lines = self.run_lint(follow, root=root)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertTrue([l for l in lines if l.startswith("FAIL line 29: follow-up")], lines)
+                    r, lines = self.run_lint(self.good(), root=root)
+                    self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
+
+    def test_fips_rmf_ledger_predating_the_format_warns(self):
+        """A resumed fips or rmf campaign whose ledger was first committed
+        before the format file was installed keeps the warnings (exit 0),
+        after the format is installed and after a rename of the ledger."""
+        for driver in ("fips", "rmf"):
+            with self.subTest(driver=driver):
+                root = self.project(f"old-{driver}", False, driver=driver)
+                (root / "old-found-issues.md").write_text(self.run5())
+                self.commit_all(root, "cycle 1")
+                ref = root / "config/skills/sl-monitoring-sl/references"
+                ref.mkdir(parents=True)
+                shutil.copy2(TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md", ref)
+                self.commit_all(root, "upgrade: the format")
+                for name in ("old-found-issues.md", "p-found-issues.md"):
+                    if name == "p-found-issues.md":
+                        self.git(root, "mv", "old-found-issues.md", name)
+                        self.commit_all(root, "rename")
+                    r, lines = self.run_lint(self.run5(), root=root, name=name)
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                    self.assertTrue([l for l in lines if l.startswith(f"WARN {self.RUN5_MSG}")], lines)
+                    self.assertFalse([l for l in lines if l.startswith("FAIL ")], lines)
+
+    def test_fips_birth_unknown_warns(self):
+        """fips outside a repository, or a ledger whose first visible commit is
+        the boundary of a shallow clone: the birth is not known, WARN. A
+        shallow clone deep enough to see the birth under the format: FAIL."""
+        root = self.tmp / "fips-norepo"
+        (root / "config/skills/sl-monitoring-sl/references").mkdir(parents=True)
+        shutil.copy2(TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md",
+                     root / "config/skills/sl-monitoring-sl/references")
+        (root / "config/auto-wp.json").write_text('{"driver": "fips"}\n')
+        r, lines = self.run_lint(self.run5(), root=root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue([l for l in lines if l.startswith(f"WARN {self.RUN5_MSG}")], lines)
+        src = self.project("fips-src", True, driver="fips")
+        (src / "p-found-issues.md").write_text(self.run5())
+        self.commit_all(src, "cycle 1")
+        self.commit_all(src, "cycle 2")
+        for depth, word in (("1", "WARN"), ("2", "WARN"), ("3", "FAIL")):
+            with self.subTest(depth=depth):
+                dst = self.tmp / f"fips-shallow-{depth}"
+                self.git(self.tmp, "clone", "-q", "--depth", depth, f"file://{src}", str(dst))
+                self.assertEqual(self.git(dst, "rev-parse", "--is-shallow-repository").stdout.strip(), "true")
+                r = self.run_script(self.LINT, "p-found-issues.md", cwd=dst)
+                lines = [l for l in r.stdout.splitlines() if l.startswith(("FAIL ", "WARN "))]
+                self.assertTrue([l for l in lines if l.startswith(f"{word} {self.RUN5_MSG}")], lines)
+
+    def install_format(self, root):
+        ref = root / "config/skills/sl-monitoring-sl/references"
+        ref.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(TEMPLATES / "common/skills/sl-monitoring-sl/references/found-issues-format.md", ref)
+
+    def assert_run5(self, root, word, name="p-found-issues.md"):
+        r = self.run_script(self.LINT, name, cwd=root)
+        lines = [l for l in r.stdout.splitlines() if l.startswith(("FAIL ", "WARN "))]
+        self.assertEqual(r.returncode, 1 if word == "FAIL" else 0, r.stdout + r.stderr)
+        self.assertTrue([l for l in lines if l.startswith(f"{word} {self.RUN5_MSG}")], lines)
+
+    def old_project(self, name, driver="fips"):
+        """A fips project generated before the format, whose old ledger
+        old-found-issues.md (and a note) are committed, then upgraded: the
+        format file installed and committed."""
+        root = self.project(name, False, driver=driver)
+        (root / "old-found-issues.md").write_text(self.run5())
+        (root / "notes.md").write_text(self.run5())
+        self.commit_all(root, "cycle 1")
+        self.install_format(root)
+        self.commit_all(root, "upgrade: the format")
+        return root
+
+    def test_no_usable_driver_is_rmf(self):
+        """A manifest with no driver (any language), an unknown or non-string
+        driver, an unreadable manifest or none: the rmf rule, so a new ledger
+        under the format fails."""
+        for name, manifest in (("c-no-key", '{"language": "c"}\n'), ("upper", '{"driver": "FIPS"}\n'),
+                               ("empty", '{"driver": ""}\n'), ("number", '{"driver": 3}\n'),
+                               ("list", "[]\n"), ("garbled", "{\n"), ("none", None)):
+            with self.subTest(name):
+                root = self.project(f"drv-{name}", True, driver="fips")
+                if manifest is None:
+                    (root / "config/auto-wp.json").unlink()
+                else:
+                    (root / "config/auto-wp.json").write_text(manifest)
+                self.commit_all(root, "manifest")
+                (root / "p-found-issues.md").write_text(self.run5())
+                self.assert_run5(root, "FAIL")
+
+    def test_format_installed_but_never_committed(self):
+        """config/ not tracked (init_git stages nothing): committing the
+        ledger does not turn its FAIL into a PASS."""
+        for driver in ("fips", "rmf"):
+            with self.subTest(driver=driver):
+                root = self.project(f"untracked-{driver}", False, driver=driver)
+                self.install_format(root)
+                (root / "p-found-issues.md").write_text(self.run5())
+                self.assert_run5(root, "FAIL")
+                self.git(root, "add", "p-found-issues.md")
+                self.git(root, "commit", "-q", "-m", "cycle 1")
+                self.assertIn("??", self.git(root, "status", "--porcelain", "config").stdout)
+                self.assert_run5(root, "FAIL")
+
+    def test_copies_renames_from_a_non_ledger_and_re_creation_are_new(self):
+        """After the upgrade, a new ledger copied from the old one, a note
+        renamed to a ledger, and a ledger deleted and re-created are all born
+        under the format: FAIL. A rename of the old ledger keeps its birth
+        (test_fips_rmf_ledger_predating_the_format_warns)."""
+        root = self.old_project("copy")
+        shutil.copy2(root / "old-found-issues.md", root / "p-found-issues.md")
+        self.commit_all(root, "a copy")
+        self.assert_run5(root, "FAIL")
+        root = self.old_project("note")
+        self.git(root, "mv", "notes.md", "p-found-issues.md")
+        self.commit_all(root, "a note renamed")
+        self.assert_run5(root, "FAIL")
+        root = self.old_project("recreate")
+        self.git(root, "rm", "-q", "old-found-issues.md")
+        self.commit_all(root, "deleted")
+        (root / "old-found-issues.md").write_text(self.run5())
+        self.commit_all(root, "re-created")
+        self.assert_run5(root, "FAIL", name="old-found-issues.md")
+
+    def test_retroactive_cases(self):
+        """The two cases the header names: an old ledger never committed, and
+        one first committed with the format file, fail like a new one. An old
+        ledger committed once before the format and untracked since keeps its
+        birth: WARN."""
+        root = self.project("never", False, driver="fips")
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.commit_all(root, "cycle 1")
+        self.git(root, "rm", "-q", "--cached", "p-found-issues.md")
+        self.commit_all(root, "the ledger is not tracked")
+        (root / ".git/info/exclude").write_text("p-found-issues.md\n")
+        self.assertEqual(self.git(root, "log", "--format=%s", "--diff-filter=A", "--", "p-found-issues.md").stdout,
+                         "cycle 1\n")
+        self.install_format(root)
+        self.commit_all(root, "upgrade")
+        self.assert_run5(root, "WARN")
+        root = self.project("never2", False, driver="fips")
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.install_format(root)
+        self.git(root, "add", "config")
+        self.git(root, "commit", "-q", "-m", "upgrade")
+        self.assert_run5(root, "FAIL")
+        root = self.project("together", False, driver="rmf")
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.install_format(root)
+        self.commit_all(root, "upgrade with the ledger")
+        self.assert_run5(root, "FAIL")
+
+    def test_a_manifest_that_ships_the_format_is_strict(self):
+        """auto_wp_version 0.12 or later: strict whatever the history says,
+        also once config/ is committed after the ledger (the untracked-format
+        case of review 2), outside a repository and in a shallow clone. An
+        older version, or none, keeps the birth rule."""
+        for v, word in (("0.12.0", "FAIL"), ("0.13.1", "FAIL"), ("1.0", "FAIL"), ("0.11.0", "WARN"),
+                        ("x", "WARN"), (None, "WARN")):
+            with self.subTest(v=v):
+                root = self.project(f"ver-{v}", False, driver="fips")
+                (root / "config/auto-wp.json").write_text(json.dumps(
+                    {"driver": "fips", **({"auto_wp_version": v} if v else {})}) + "\n")
+                self.git(root, "rm", "-q", "-r", "--cached", "config")
+                self.git(root, "commit", "-q", "-m", "config untracked")
+                self.install_format(root)
+                (root / "p-found-issues.md").write_text(self.run5())
+                self.git(root, "add", "p-found-issues.md")
+                self.git(root, "commit", "-q", "-m", "cycle 1")
+                self.assert_run5(root, "FAIL")
+                self.commit_all(root, "config/ tracked")
+                self.assertEqual(self.git(root, "status", "--porcelain").stdout, "")
+                self.assert_run5(root, word)
+        root = self.tmp / "ver-norepo"
+        (root / "config").mkdir(parents=True)
+        (root / "config/auto-wp.json").write_text('{"driver": "rmf", "auto_wp_version": "0.12.0"}\n')
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.assert_run5(root, "FAIL")
+
+    def test_more_retroactive_cases(self):
+        """Under an older manifest, the three other cases the header names
+        fail like a new ledger: an old ledger committed before a format file
+        installed and never committed; one deleted and restored in a later
+        commit; one renamed and rewritten in one commit."""
+        root = self.project("m", False, driver="fips")
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.commit_all(root, "cycle 1")
+        self.install_format(root)
+        self.assert_run5(root, "FAIL")
+        root = self.old_project("restore")
+        self.git(root, "rm", "-q", "old-found-issues.md")
+        self.commit_all(root, "a clobber")
+        self.git(root, "checkout", "-q", "HEAD~2", "--", "old-found-issues.md")
+        self.commit_all(root, "restored")
+        self.assert_run5(root, "FAIL", name="old-found-issues.md")
+        root = self.old_project("rewrite")
+        self.git(root, "mv", "old-found-issues.md", "p-found-issues.md")
+        (root / "p-found-issues.md").write_text(self.LEGEND + "".join(
+            f"## Pass {n}\n\n" + "Other words entirely, nothing in common. " * 6 + "\n\n" for n in range(11)))
+        self.commit_all(root, "renamed and rewritten")
+        r = self.run_script(self.LINT, "p-found-issues.md", cwd=root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL no ## FI- heading", r.stdout)
+
+    def test_a_rename_between_non_ascii_names_is_followed(self):
+        """diff-tree -z: a ledger renamed between non-ASCII names (quoted by
+        core.quotepath without -z) keeps its pre-format birth: WARN."""
+        root = self.project("utf", False, driver="rmf")
+        (root / "\u00e9-found-issues.md").write_text(self.run5())
+        self.commit_all(root, "cycle 1")
+        self.install_format(root)
+        self.commit_all(root, "upgrade")
+        self.git(root, "mv", "\u00e9-found-issues.md", "\u00fc-found-issues.md")
+        self.commit_all(root, "rename")
+        self.assert_run5(root, "WARN", name="\u00fc-found-issues.md")
+
+    def test_ledger_in_the_root_commit(self):
+        root = self.tmp / "rootcommit"
+        (root / "config").mkdir(parents=True)
+        (root / "config/auto-wp.json").write_text('{"driver": "fips"}\n')
+        self.install_format(root)
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.git(root, "init", "-q", "-b", "main")
+        self.commit_all(root, "all at once")
+        self.assert_run5(root, "FAIL")
+
+    def test_project_below_the_git_toplevel(self):
+        """A project in a subdirectory of its repository: a ledger born under
+        the format fails, one committed before it warns."""
+        for proj, word in (("new", "FAIL"), ("old", "WARN")):
+            with self.subTest(proj=proj):
+                top = self.tmp / f"top-{proj}"
+                root = top / "sub/proj"
+                (root / "config").mkdir(parents=True)
+                (root / "config/auto-wp.json").write_text('{"driver": "rmf"}\n')
+                self.git(top, "init", "-q", "-b", "main")
+                if proj == "new":
+                    self.install_format(root)
+                self.commit_all(top, "generated")
+                (root / "p-found-issues.md").write_text(self.run5())
+                self.commit_all(top, "cycle 1")
+                if proj == "old":
+                    self.install_format(root)
+                    self.commit_all(top, "upgrade")
+                self.assert_run5(root, word)
+
+    def test_fips_rmf_positive_results_only(self):
+        """A new fips or rmf ledger of positive results only passes."""
+        text = self.LEGEND + "## WITNESSED \u2014 a.c\n\nProven safe.\n\n## REVIEWED-CAREFUL \u2014 b.c\n\nSafe.\n"
+        for driver in ("fips", "rmf"):
+            with self.subTest(driver=driver):
+                root = self.project(f"pos-{driver}", True, driver=driver)
+                r, lines = self.run_lint(text, root=root)
+                self.assertEqual((r.returncode, lines), (0, []), r.stdout + r.stderr)
 
     def test_positive_results_only(self):
         """A ledger of positive results only (before the first finding, or a

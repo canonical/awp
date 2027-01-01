@@ -71,6 +71,26 @@ under that version.
 
 ### Fixed
 
+- `bin/found-issues-lint.sh` is strict under `fips` and `rmf` (C, and the
+  Rust time-loop) too, not only `cc`: a ledger born under
+  `found-issues-format.md` (the oldest commit that added the file holds the
+  format file, or no commit holds the file yet and the format file is
+  installed) fails, and blocks the push, on per-cycle sections with no
+  `FI-<n>` heading, on an FI with no Index and on a follow-up heading. A run
+  of `openssl-fips4-2` wrote such a ledger and the checkpoint gate only
+  warned. The birth follows renames from another `*-found-issues.md`, not
+  copies; a format file installed but never committed counts as present; a
+  manifest with no usable `driver` is `rmf`. A manifest of
+  `auto_wp_version` 0.12 or later (every such project was generated with
+  the format) is strict whatever its history says. Under an older manifest,
+  a ledger committed before a committed format file, or whose birth is not
+  known (outside a repository, at the boundary of a shallow clone), keeps
+  the warnings; an old ledger never committed, first committed with or
+  after the format file, committed before a format file installed and never
+  committed, deleted and restored in a later commit, or renamed and
+  rewritten in one commit, fails like a new one.
+  `fips.md`, `rmf.md`, the Rust time-loop and `found-issues-format.md` say
+  so.
 - The time-loop skills with no remote: an `rmf` or `fips` campaign whose
   repository has no `origin` commits every cycle and skips the push, recorded
   once as `push=none (no remote)` in `time-loop.state`, instead of failing the
