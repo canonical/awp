@@ -33,6 +33,13 @@ if [ "$MODE" = stage1-diag ]; then RD=run-stage1-diag; LISTS="$LISTS $HERE/scrip
 # $OUT/run-p15-diag/.
 if [ "$MODE" = p15 ]; then RD=s1-run3-p15; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt"; fi
 if [ "$MODE" = p15-diag ]; then RD=run-p15-diag; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt $HERE/scripts/run3-e1-k5.txt"; fi
+# `s1-run3.sh p16`: patch P16 (`creusot-logging-spec-4.md` C4): stage 1's lists, translation only (the
+# stop must stay E-d's), outputs in $OUT/s1-run3-p16/; `s1-run3.sh p16-diag`: DIAGNOSTIC ONLY, stage 1's
+# lists plus scripts/run3-e1-k3.txt (k5 without `mod.rs 630` and `659`), the full `cargo creusot`,
+# outputs in $OUT/run-p16-diag/, with K2's `statics-read.txt`, K3's `get` lint lines, K5's count and
+# Q5's constants list (`const-invariants.sh`).
+if [ "$MODE" = p16 ]; then RD=s1-run3-p16; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt"; fi
+if [ "$MODE" = p16-diag ]; then RD=run-p16-diag; LISTS="$LISTS $HERE/scripts/run3-e1-stage1.txt $HERE/scripts/run3-e1-k3.txt"; fi
 # `s1-run3.sh probe <n>`: criterion C1 of the spec (review 1, M1): the stage-1 build, the decided
 # E1s, the spec's eight stage-1 rows (run3-e1-stage1-spec.txt) **without the n-th**, and the k9 rows, translation only; outputs in
 # $OUT/probe/row<n>/. The error of that run is the n-th row's evidence (scripts/probe.sh).
@@ -126,7 +133,7 @@ done
 echo "e1m-lines=$(grep -c '^#\[::creusot_std::macros::trusted\]$' "$D/src/lib.rs")" >> "$OUT/$RD/summary.txt"
 git -C "$D" add -A -N . && git -C "$D" diff -- src > "$OUT/$RD/annotated.diff"
 
-ONLY="--only coma"; case "$MODE" in diag|stage1-diag|p15-diag) ONLY="";; esac; [ -z "$ONLY" ] && cp "$HOME/.local/share/creusot/why3find.json" "$D/"   # the prove step needs it
+ONLY="--only coma"; case "$MODE" in diag|stage1-diag|p15-diag|p16-diag) ONLY="";; esac; [ -z "$ONLY" ] && cp "$HOME/.local/share/creusot/why3find.json" "$D/"   # the prove step needs it
 rm -f "$OUT/$RD/p8-list.txt"; export CREUSOT_AWP_P8_LIST="$OUT/$RD/p8-list.txt"   # P8's route-3 record
 rc=0; (cd "$D" && cargo creusot $ONLY) > "$OUT/$RD/run3.log" 2>&1 || rc=$?
 unset CREUSOT_AWP_P8_LIST
@@ -134,4 +141,20 @@ unset CREUSOT_AWP_P8_LIST
 for f in "$D"/rustc-ice-*.txt; do [ -f "$f" ] && mv "$f" "$OUT/$RD/run3.$(basename "$f")"; done
 [ -d "$D/verif" ] && (cd "$D" && find verif -type f -name '*.coma' | sort) > "$OUT/$RD/coma-files.txt"
 echo "run3 rc=$rc errors=$(grep -c '^error' "$OUT/$RD/run3.log" || true)" >> "$OUT/$RD/summary.txt"
+case "$MODE" in p16|p16-diag)
+  # K2: the distinct static constants the translation declares (expected `static_LOGGER` only)
+  [ -d "$D/verif" ] && find "$D/verif" -name '*.coma' -exec grep -ho 'constant static_[A-Za-z0-9_]*' {} + | sort -u > "$OUT/$RD/statics-read.txt"
+  echo "statics-read=$(tr '\n' ' ' < "$OUT/$RD/statics-read.txt" 2>/dev/null)" >> "$OUT/$RD/summary.txt"
+  # K3: the lint "calling unspecified function `get`" at the three sites
+  grep -A2 'calling unspecified function `get`' "$OUT/$RD/run3.log" | grep -o 'src/sudoers/mod.rs:[0-9]*' | sort | uniq -c > "$OUT/$RD/get-lint.txt" || true
+  echo "get-lint=$(tr -s ' ' < "$OUT/$RD/get-lint.txt" | tr '\n' ';')" >> "$OUT/$RD/summary.txt"
+  # K5: no axiom on a static's constant
+  [ -d "$D/verif" ] && echo "k5 axiom-static=$(find "$D/verif" -name '*.coma' -exec grep -c 'axiom static_' {} + | awk -F: '{n+=$NF} END {print n+0}')" >> "$OUT/$RD/summary.txt"
+  # Q5: the constants whose type has a non-trivial invariant
+  [ -d "$D/verif" ] && sh "$HERE/scripts/const-invariants.sh" "$D/verif" > "$OUT/$RD/const-invariants.txt" 2>&1 && tail -1 "$OUT/$RD/const-invariants.txt" >> "$OUT/$RD/summary.txt"
+  # the two freed functions: their .coma files, and the proof outcome of their modules
+  [ -d "$D/verif" ] && find "$D/verif" -name 'match_user*.coma' -o -name 'match_group_alias*.coma' | sort > "$OUT/$RD/freed-coma.txt"
+  [ -d "$D/verif" ] && for f in $(cat "$OUT/$RD/freed-coma.txt"); do cp "$f" "$OUT/$RD/$(basename "$f")"; done
+  ;;
+esac
 cat "$OUT/$RD/summary.txt"

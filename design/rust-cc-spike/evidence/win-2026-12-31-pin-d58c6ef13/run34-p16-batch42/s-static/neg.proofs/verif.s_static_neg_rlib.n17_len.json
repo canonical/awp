@@ -1,0 +1,11 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_n17_len": {
+        "tactic": "split_vc",
+        "children": [ { "prover": "alt-ergo", "time": 0.01 }, null, null ]
+      }
+    }
+  }
+}

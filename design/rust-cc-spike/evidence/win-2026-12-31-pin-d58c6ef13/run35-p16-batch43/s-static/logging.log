@@ -1,0 +1,69 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.192
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-static_logging v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging)
+warning: calling unspecified function `get` will yield an impossible precondition
+  --> src/lib.rs:44:31
+   |
+42 | macro_rules! auth_warn {
+43 |     ($($arg:tt)+) => {
+44 |         if let Some(logger) = crate::log::LOGGER.get() {
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+...
+76 |                 Ident::Name(name) => auth_warn!("warning: non-unix group {name} was ignored"),
+   |                                      -------------------------------------------------------- in this macro invocation
+   |
+   = note: `#[warn(creusot::unspecified_function)]` on by default
+
+warning: calling unspecified function `get` will yield an impossible precondition
+  --> src/lib.rs:44:31
+   |
+42 | macro_rules! auth_warn {
+43 |     ($($arg:tt)+) => {
+44 |         if let Some(logger) = crate::log::LOGGER.get() {
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+...
+77 |                 Ident::ID(num) => auth_warn!("warning: non-unix group #{num} was ignored"),
+   |                                   -------------------------------------------------------- in this macro invocation
+
+warning: calling unspecified function `get` will yield an impossible precondition
+  --> src/lib.rs:44:31
+   |
+42 | macro_rules! auth_warn {
+43 |     ($($arg:tt)+) => {
+44 |         if let Some(logger) = crate::log::LOGGER.get() {
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^ function called here
+...
+97 |             auth_warn!("warning: ignoring %group syntax in runas_alias for checking sudo -g");
+   |             --------------------------------------------------------------------------------- in this macro invocation
+
+warning: `s-static_logging` (lib) generated 3 warnings
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 21.86s
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs]
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs", line 105, characters 1-39: proof failed
+Goal Coma.vc_use_it: ✘ (7/8)
+Error: 1 unproved file
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

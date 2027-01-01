@@ -1,0 +1,201 @@
+diff --git a/creusot/src/backend/dependency.rs b/creusot/src/backend/dependency.rs
+index 6533b147b..b00c9334f 100644
+--- a/creusot/src/backend/dependency.rs
++++ b/creusot/src/backend/dependency.rs
+@@ -7,7 +7,10 @@ use rustc_type_ir::{AliasTy, AliasTyKind};
+ 
+ use crate::{
+     ctx::{PreMod, TranslationCtx},
+-    naming::{ascii_item_name, field_name, lowercase_prefix, type_string, uppercase_prefix},
++    naming::{
++        ascii_item_name, field_name, lowercase_prefix, to_alphanumeric, type_string,
++        uppercase_prefix,
++    },
+ };
+ 
+ /// Dependencies between items and the resolution logic to find the 'monomorphic' forms accounting
+@@ -80,6 +83,10 @@ impl<'tcx> Dependency<'tcx> {
+                 DefKind::Ctor(..) => {
+                     Some(Symbol::intern(&lowercase_prefix("c_", ctx.item_name(did).as_str())))
+                 }
++                // awp carried patch P16: a static's constant always has the prefix `static_`
++                DefKind::Static { .. } => ctx.opt_item_name(did).map(|name| {
++                    Symbol::intern(&format!("static_{}", to_alphanumeric(name.as_str())))
++                }),
+                 DefKind::Const { .. } | DefKind::AssocConst { .. } | DefKind::ConstParam => ctx
+                     .opt_item_name(did)
+                     .map(|name| Symbol::intern(&lowercase_prefix("const_", name.as_str()))),
+diff --git a/creusot/src/backend/module_context/elaborator.rs b/creusot/src/backend/module_context/elaborator.rs
+index 609680b0b..4e0668873 100644
+--- a/creusot/src/backend/module_context/elaborator.rs
++++ b/creusot/src/backend/module_context/elaborator.rs
+@@ -516,6 +516,12 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+         let mut names = self.namer(dep);
+         let name = names.dependency(dep).ident();
+         let mut pre_sig = ctx.sig(def_id).clone().instantiate_and_normalize(ctx, subst, typing_env);
++        // awp carried patch P16: a static is always opaque, with no contract and no type-invariant
++        // axiom (its initialiser is never verified; `design/creusot-logging-spec-4.md` §4.4)
++        if matches!(ctx.def_kind(def_id), DefKind::Static { .. }) {
++            let sig = lower_logic_sig(ctx, &names, name, &pre_sig, def_id);
++            return val(sig, DeclKind::Constant);
++        }
+         // don't generate setter and don't assume contract if this const is the source_item
+         let is_self = Dependency::Item(def_id, subst) == names.source_item();
+         if is_self {
+@@ -759,6 +765,13 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+                 let ty_name = self.namer.dependency(dep).ident();
+                 vec![Decl::TyDecl(TyDecl::Opaque { ty_name, ty_params: Box::new([]) })]
+             }
++            // awp carried patch P16: a trusted static is an opaque constant (`expand_constant`);
++            // `item_type` is unchanged, so an untrusted static item is still refused (`backend.rs`)
++            Dependency::Item(def_id, subst)
++                if matches!(ctx.def_kind(def_id), DefKind::Static { .. }) =>
++            {
++                self.expand_constant(def_id, subst)
++            }
+             Dependency::Item(def_id, subst) => match ctx.item_type(def_id) {
+                 ItemType::Logic { .. } => self.expand_logic(def_id, subst),
+                 ItemType::Constant => self.expand_constant(def_id, subst),
+diff --git a/creusot/src/naming.rs b/creusot/src/naming.rs
+index 027b341a1..2ca3e99b6 100644
+--- a/creusot/src/naming.rs
++++ b/creusot/src/naming.rs
+@@ -32,7 +32,7 @@ pub fn uppercase_prefix(prefix: &str, name: &str) -> String {
+ }
+ 
+ /// Mangle a string to consist only of ASCII alphanumerics and underscores. Code point `123` becomes `"_123_"`.
+-fn to_alphanumeric(n: &str) -> String {
++pub(crate) fn to_alphanumeric(n: &str) -> String {
+     let mut dest = String::new();
+     for c in n.chars() {
+         if c.is_ascii_alphanumeric() || c == '_' {
+diff --git a/creusot/src/translation/constant.rs b/creusot/src/translation/constant.rs
+index ced89f722..7523a1586 100644
+--- a/creusot/src/translation/constant.rs
++++ b/creusot/src/translation/constant.rs
+@@ -35,18 +35,84 @@ pub(crate) fn mirconst_to_operand<'tcx>(
+                 Operand::term(Term::const_item(u.def, u.args, ty).span(c.span))
+             }
+         }
+-        Val(const_value, ty) => Operand::term(value_to_term(const_value, ty, ctx, c.span)),
++        Val(const_value, ty) => {
++            Operand::term(value_to_term(const_value, ty, ctx, ctx.typing_env(caller_id), c.span))
++        }
++    }
++}
++
++/// awp carried patch P16: the static a constant pointer points to, if its allocation is a static.
++fn static_of_ptr<'tcx>(tcx: TyCtxt<'tcx>, value: &ConstValue) -> Option<(DefId, Size)> {
++    let ConstValue::Scalar(mir::interpret::Scalar::Ptr(ptr, _)) = value else { return None };
++    let (prov, offset) = ptr.prov_and_relative_offset();
++    match tcx.global_alloc(prov.alloc_id()) {
++        mir::interpret::GlobalAlloc::Static(def_id) => Some((def_id, offset)),
++        _ => None,
+     }
+ }
+ 
++/// awp carried patch P16 (`design/creusot-logging-spec-4.md` §3 hunk 1): a shared reference to a
++/// whole local `#[trusted]` static is the static's opaque constant (its value is not examined).
++/// `None`: the static is not one the rule covers; the caller then gives the clean error.
++fn trusted_static_ref<'tcx>(
++    def_id: DefId,
++    offset: Size,
++    ty: Ty<'tcx>,
++    ctx: &TranslationCtx<'tcx>,
++    typing_env: TypingEnv<'tcx>,
++    span: Span,
++) -> Option<TermKind<'tcx>> {
++    let tcx = ctx.tcx;
++    // 1. a shared reference (a raw pointer, `static mut` or `extern`, never matches)
++    let ty::TyKind::Ref(_, _, ty::Mutability::Not) = ty.kind() else { return None };
++    // 2. a non-`mut`, non-nested static
++    if !matches!(
++        tcx.def_kind(def_id),
++        DefKind::Static { mutability: ty::Mutability::Not, nested: false, .. }
++    ) {
++        return None;
++    }
++    // 3. no `extern` static, no thread-local; 4. a static of this crate
++    if tcx.is_foreign_item(def_id) || tcx.is_thread_local_static(def_id) || !def_id.is_local() {
++        return None;
++    }
++    // 6. under `#[trusted]`
++    if !crate::backend::is_trusted_item(tcx, def_id) {
++        return None;
++    }
++    // 5. the whole static: offset 0 (defensive: no program reaches another before MIR
++    // optimisation, spec §5 F4; its own error text), and the type `rustc` gives the operand
++    if offset != Size::ZERO {
++        ctx.crash_and_error(span, "awp P16: a pointer into a static at a non-zero offset")
++    }
++    let want = tcx.erase_and_anonymize_regions(tcx.static_ptr_ty(def_id, typing_env));
++    if tcx.erase_and_anonymize_regions(ty) != want {
++        return None;
++    }
++    Some(TermKind::ConstItem { id: def_id, subst: ty::GenericArgs::empty() })
++}
++
+ fn value_to_term<'tcx>(
+     value: ConstValue,
+     ty: Ty<'tcx>,
+     ctx: &TranslationCtx<'tcx>,
++    typing_env: TypingEnv<'tcx>,
+     span: Span,
+ ) -> Term<'tcx> {
+     use ConstValue::*;
+     use mir::interpret::Scalar;
++    // awp carried patch P16: a pointer whose allocation is a static is either a trusted static's
++    // constant or the clean error below; it never reaches the byte-array arm (`get_bytes`)
++    if let Some((def_id, offset)) = static_of_ptr(ctx.tcx, &value) {
++        let kind =
++            trusted_static_ref(def_id, offset, ty, ctx, typing_env, span).unwrap_or_else(|| {
++                ctx.crash_and_error(
++                    span,
++                    format!("Unsupported constant value: {value:?} of type {ty:?}"),
++                )
++            });
++        return Term { kind, ty, span };
++    }
+     let kind = match value {
+         Scalar(Scalar::Int(scalar)) => TermKind::Lit(scalar_to_literal(scalar, ty, ctx, span)),
+         Scalar(Scalar::Ptr(ptr, _)) if let Some(size) = get_u8_slice_len(ctx.tcx, ty) => {
+@@ -195,7 +261,7 @@ pub fn try_const_to_term<'tcx>(
+         }
+     }
+     if let Some((val, ty)) = ctx.trivial_const(def_id) {
+-        return Some(value_to_term(val, ty, ctx, ctx.def_span(source_id)));
++        return Some(value_to_term(val, ty, ctx, typing_env, ctx.def_span(source_id)));
+     }
+     if matches!(kind, DefKind::AssocConst { .. }) {
+         return None;
+diff --git a/creusot/src/translation/specification.rs b/creusot/src/translation/specification.rs
+index 4915022ba..296d0ddf1 100644
+--- a/creusot/src/translation/specification.rs
++++ b/creusot/src/translation/specification.rs
+@@ -634,6 +634,26 @@ pub(crate) fn pre_sig_of<'tcx>(ctx: &TranslationCtx<'tcx>, def_id: DefId) -> Pre
+         return PreSignature { inputs: Box::new([]), output, contract };
+     }
+ 
++    // awp carried patch P16: a trusted static's signature: no input, its type, no contract, the
++    // default purity (`Impure`, as before the patch: the static's initialiser is validated as it
++    // was; a read is a constant term, not a call, so the purity does not bear on its readers); its
++    // output is normalised as for a constant (`expand_constant`), and no type-invariant `ensures`
++    // is ever added to it
++    if matches!(ctx.def_kind(def_id), DefKind::Static { .. }) {
++        let contract = PreContract {
++            indirect_trig: Box::new([]),
++            variant: None,
++            requires: vec![],
++            ensures: vec![],
++            alias: None,
++            alias_id: None,
++            purity: ProgramPurity::Impure,
++            source: ContractSource::Basic { has_user_contract: false },
++        };
++        let output = ctx.type_of(def_id).instantiate_identity().skip_normalization();
++        return PreSignature { inputs: Box::new([]), output, contract };
++    }
++
+     let mut presig = contract_of(ctx, def_id);
+ 
+     if ctx.def_kind(def_id) == DefKind::Closure {

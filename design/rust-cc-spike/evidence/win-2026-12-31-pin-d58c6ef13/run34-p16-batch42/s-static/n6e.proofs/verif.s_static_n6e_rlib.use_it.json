@@ -1,0 +1,51 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_call_closure0": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_call_opaque": { "prover": "alt-ergo", "time": 0.012 },
+      "vc_closure0": { "prover": "alt-ergo", "time": 0.007 },
+      "vc_elim_Some": { "prover": "alt-ergo", "time": 0.02 },
+      "vc_elim_User": { "prover": "alt-ergo", "time": 0.018 },
+      "vc_from_str": { "prover": "alt-ergo", "time": 0.016 },
+      "vc_get_SudoLogger": { "prover": "alt-ergo", "time": 0.019 },
+      "vc_log_Arguments": { "prover": "alt-ergo", "time": 0.019 },
+      "vc_match_group": { "prover": "alt-ergo", "time": 0.014 },
+      "vc_match_group_alias": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_use_it": {
+        "tactic": "compute_specified",
+        "children": [
+          {
+            "tactic": "split_vc",
+            "children": [
+              {
+                "tactic": "split_vc",
+                "children": [
+                  { "prover": "alt-ergo", "time": 0.018 },
+                  {
+                    "tactic": "split_vc",
+                    "children": [
+                      { "prover": "alt-ergo", "time": 0.018 },
+                      { "prover": "alt-ergo", "time": 0.007 },
+                      { "prover": "alt-ergo", "time": 0.011 },
+                      { "prover": "alt-ergo", "time": 0.022 },
+                      {
+                        "tactic": "split_vc",
+                        "children": [
+                          null, { "prover": "alt-ergo", "time": 0.007 }
+                        ]
+                      },
+                      { "prover": "alt-ergo", "time": 0.012 },
+                      { "prover": "alt-ergo", "time": 0.014 }
+                    ]
+                  }
+                ]
+              },
+              { "prover": "alt-ergo", "time": 0.01 }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

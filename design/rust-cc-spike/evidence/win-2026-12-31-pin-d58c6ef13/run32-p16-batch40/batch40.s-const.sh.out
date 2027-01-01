@@ -1,0 +1,10 @@
+p14 rc=1 ice=no
+p14 failed-goals-as-expected
+p14 unbound=0 syntax-error=0
+p14 set_ROOT=0 set_W=1 zero-defined=0
+repro-e1m rc=0 ice=no
+repro-e1m unbound=0 syntax-error=0 failed=[]
+repro-untrusted rc=1 ice=no
+repro-untrusted transparency-error=1
+p14-without rc=1 ice=no
+p14-without unbound=1 syntax-error=1 failed=[]

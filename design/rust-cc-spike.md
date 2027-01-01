@@ -1144,6 +1144,104 @@ none of them reads.
 - **The next stop** (C5): `<Command as Token>::construct`, the call through a `fn` value
   (`tokens.rs:232`), E-d.
 
+## Patch P16, a trusted static is an opaque constant (win, 2027-01-01)
+
+Spec `creusot-logging-spec-4.md` (bench repo; final after three Fable reviews), with the person's
+answers of 2027-01-01 (`creusot-logging-spec-answers.md`: Q1, Q2, Q4, Q6 as recommended, with the
+conditions K1 to K6; Q3 as recommended, and Q3(c) "yes, a found issue": FI-1 of
+`rust-cc-spike/sudo-rs-found-issues.md`; Q5 not in this phase). Rule 10 phase 2; enhancement E-c.
+**Patch set** (each run's `summary.txt` records it): P1-P8, P14, P15 as before, and **patch P16**
+`0016-trusted-static-opaque.patch`, sha256
+**`88dab43217862e91c0252eac90d48015d27ea95e48869ee5fa8ad7f160cc6cf2`**, five files of `creusot/`,
+nothing under `creusot-std/` (K3). `setup.sh` applies it after P15.
+
+**The jobs** (evidence `win-2026-12-31-pin-d58c6ef13/run32-…` to `run35-…`):
+
+| Job | Batch | Evidence | What |
+|---|---|---|---|
+| 76 | 40 | `run32-p16-batch40/` | everything: the build, U1, U2, U3, S1 run (3) in the modes `p15`, `p16`, `p16-diag`; `s-static.sh` stopped after `neg` (a goal that fails as a whole has no `(k/n)` count, which the script's arithmetic did not handle) |
+| 78 | 41 | `run33-p16-batch41/` | `s-static.sh` again, complete; its sub-goal naming did not read nested proof trees, closure or constant module names (three mechanical misses) |
+| 79 | 42 | `run34-p16-batch42/` | `s-static.sh`, the naming fixed; one grep of the closure-specification check missed the span attribute |
+| 80 | 43 | `run35-p16-batch43/` | `s-static.sh`, final |
+
+(Job 77 was another session's `sdk9-a.sh` on the same slot; it installed its own tree. Each P16 job
+reinstalled this tree first.) No patch file changed between the jobs; only `s-static.sh`'s parsing
+and the judgments of §*The tests* below (the closure finding, the array length) changed, each stated.
+
+### The criteria (spec-4 §7.1)
+
+| # | Result | Evidence |
+|---|---|---|
+| C1 | **met**: patch P16 applies after P15 at `d58c6ef13`; Creusot builds on `win`; the patch touches `creusot/src/{translation/constant.rs, translation/specification.rs, backend/module_context/elaborator.rs, backend/dependency.rs, naming.rs}` only (K3) | `run32…/setup.log`, the patch |
+| C2 | **met**: the MIR form (`const {allocN: &T}`, `GlobalAlloc::Static`), `static_ptr_ty` (`rustc_middle/src/ty/util.rs:755-769`), `trivial_const` (`trivial_const.rs:46-113`) and `inner_mir_for_ctfe` read at the pinned `rustc-src` (the Mac's copy of `nightly-2026-12-06`, the same commit `522d96a5…`); the Creusot lines re-checked in patch P16's tree (`rust-cc.md` §5.6a); the census of interior-mutable models over `creusot-std`, P2, P15 and the spec files: none content-based | `rust-cc.md` §5.6a |
+| C3 | **met**, with two recorded divergences from the spec's expected outcomes, both stricter (below) | `run35…/s-static/summary.txt` |
+| C4 | **met**: `p15` and `p16` stop at the same place, `<Command as Token>::construct`, `unsupported function call type` at `match_type(args.into_boxed_slice())` (`tokens.rs:234` of the annotated copy, pristine `:232`: E-d); `p16-diag` (stage-1 rows + `run3-e1-k3.txt`) **translates completely**: no error, no `ERROR_UNBOUND`, no syntax error, 213 `.coma` files (211 with P15: `match_user.coma` and `match_group_alias.coma` added). **K2:** `statics-read.txt` is `constant static_LOGGER` alone. **K3:** the lint "calling unspecified function `get`" three times, at the annotated lines 645, 646 and 672, that is the pristine `mod.rs:639`, `:640` and `:665`. **K5:** `axiom static_` 0. **Q5's list:** `const-invariants=0` | `run32…/s1-run3-p15/`, `s1-run3-p16/`, `run-p16-diag/` (`summary.txt`, `statics-read.txt`, `const-invariants.txt`, `match_user.coma`, `match_group_alias.coma`) |
+| C5 | **a divergence from the spec's expected outcome, not a weakened check** (below, *The two functions' proof outcome*): the modules `match_user` and `match_group_alias` prove, because each only builds a closure; the closure's body is Creusot's extracted specification of the closure (`[@coma:extspec]`), so the unspecified `get`'s `{false}` is in the closure's **precondition** on its logging branch, and the goal falls on every verified call of the closure. Why3 reports 77 unproved files, as with P15 | `run-p16-diag/run3.log`, the two `.coma` files; `s-static` T1/N6 |
+| C6 | **met**: U1 4 failures of 561, exactly batch39's (`ui-diff` lines identical; `creusot-std translation-unchanged`); U2 (`s-dyn`, `s-char`, `s-str`, `s-deref`, `s7-p4`, `s-const`) `summary.txt` identical to `run15-stage1/`; U3 `s-iter` identical to `run23…`, `s-str-iter` 39 as expected, 0 unexpected, the 14 proof files replayed and rewritten identically | `run32…/u1/`, `s-*/` |
+| C7 | **met**: `master` `7d781eca0` has no static support (`value_to_term` has the same arms); the constant's own invariant check is fixed there (#2503, 2026-12-29), after the pin | spec-4 §9.2 |
+| C8 | **met**: `rust-cc.md` §5.5 (patch P16), §5.6a (the re-check, the standing check met trivially, the new standing check on interior-mutable models, the constant-invariant gap), A6 (items A, B, C and the two existing assumptions), the escape-hatch table (two rows), the module hatch rule (item 3's fixed note; the fixed note of the E1m row on `log`, with FI-1 and the statics read), P14's entry; this section; `README.md`; `run3-e1-k3.txt`; `sudo-rs-found-issues.md` (FI-1, `found-issues-lint.sh` PASS) | — |
+| C9 | **pending**: the Fable implementation review | — |
+| C10 | **met**: `upstream/creusot-trusted-static-opaque.md` (with the byte-array ICE), `upstream/sudo-rs-syslog-writer-panic.md` (FI-1); none for the constant check, fixed upstream; none filed | — |
+| C11 | **met**: at the pin (this build) `consts.rs` proves entirely: the constant `X = Pos(0)`'s own module (`const_X_def`) proves although `Pos(0)` breaks `self.0 > 0` (the circular check), `c11_user`'s false assertion proves, and so does `c11_trusted_user`'s; upstream's `const_type_invariant.rs` proves too; the same with the P1-P6 side build (no P14). **The twin**, a side build of P1-P8, P14, P15, P16 with upstream's three lines (`options/c11-upstream-7d781eca0-const-invariant.patch`, sha256 `5178f5e5…`, evidence only): `const_X_def` **fails**, its one failing sub-goal `X result type invariant`, and upstream's test fails as its golden says | `run35…/s-static/` (`consts*`, `c11-upstream*`) |
+
+### The tests (spec-4 §6 with K4; `checks/s-static/`, `scripts/s-static.sh`)
+
+| Test | Expected | Actual |
+|---|---|---|
+| T2, T3, T4 (and `&m::S.b`), T6, T7 (ghost, terminates), T9 (item-level, K1: the tool's rule only), T10, T11, T14 `<u8 as Tr>::A`, N5c | prove | prove |
+| T5 (`&[u8; 3]` static, today an ICE), T14 `[u8; LEN]` | translate, prove | **translate (the ICE is gone); one sub-goal fails, `bounds check slice get`**: Creusot's `Slice64.array` does not carry the length `N` of a `[T; N]` value, so the length of an opaque array constant is unknown (the same for a P14-opaque array constant); the index test `0 < 3` proves. A stricter outcome, recorded |
+| N1, N2, N9, N10, N11, N12 (two statics), N13 (two statics of one name: `static_N` and `static_N'0`), N17 (`PROJ`) | must not prove, one sub-goal, the `ensures` | as expected, each `<fn> ensures` |
+| N3, N17 (`BL`) | must not prove, the `ensures` | fail **two** sub-goals: `bounds check slice get` (the array length, above) and `<fn> ensures` |
+| N4 (no invariant axiom) | must not prove, at the assertion | as expected (`assertion`) |
+| N4b (K4) | must not prove, at `g`'s result type invariant | as expected (`n4b result type invariant`) |
+| N4c (control: a trusted **constant** of the same type) | proves (the axiom `const_X_spec`) | proves; one `axiom const_X_spec` |
+| N5 | must not prove: the two `get` `self` invariants and the assertion | as expected, exactly those three |
+| N5a | must not prove, only the assertion | as expected |
+| T1 (the sudo-rs shape in `impl Fn` closures) | translates; each closure fails at `get` | translates, the `get` lint 3 times, no `ERROR_UNBOUND`; **the closures have no module of their own**: `match_user` and `match_group_alias` prove, and each closure is `[@coma:extspec]` (its body as its specification), its logging branch a `{false}` in its precondition |
+| N6 (caller `use_it`, `Spec::Group`) | the closure fails at `get`; the caller recorded | **the caller fails**, one sub-goal, `call_closure0 requires` (the closure's precondition, false on the logging branch) |
+| N6e (a test-local `get` spec) | fails at `get`'s `self` invariant; caller recorded | the caller fails, one sub-goal, `call_closure0 requires` (the precondition now holds `get`'s `self` invariant of `static_LOGGER`, which has no axiom); `get` specified (no lint) |
+| N6f (evidence for Q2 and Q4, through an accessor whose result invariant is assumed) | recorded (expected proves) | **proves**: with a `get` spec and an invariant assumption the literal-message branch would pass on `log`'s contract `true` |
+| N7 (`dyn Fn` static), N15 (atomic) | must not prove | as expected (each fails as a whole) |
+| T12, T13 | recorded | translate; each fails as a whole (T12: `UnsafeCell::get` has no usable contract here; T13: `load` unspecified) |
+| N14 | recorded | refused: "Dereference of a raw pointer is forbidden" |
+| N16 (a constant pattern, field and whole struct) | recorded, expected proves | both prove (the value is in the MIR: F6's exception) |
+| R1a, R1b (untrusted static, read, unused), R2 (`static mut`), R3 (`extern`), R4 (`thread_local!`), R5 (logic), R9 (`fn` static), R11 (interior-mutable constant as a pattern) | refused, no `.coma` | as expected; R11 refused by rustc ("constant m::EW cannot be used as pattern") |
+| R7 (`&raw const m::N`) | refused | **translates**: rustc builds the raw pointer from the reference (`_1 = const {alloc1: &u32}; _0 = &raw const (*_1)`), so it is patch P16's constant, then an opaque `ptr`, whose dereference Creusot refuses. Recorded; nothing about the value is provable |
+| R8 (a static of type `&[u8]`) | translates or refuses; no claim proves | translates; the claim fails |
+| R10 (a trusted static of another crate) | the clean error, no ICE | as expected ("Unsupported constant value … &u32") |
+| K5 | `axiom static_` 0 | 0 in 60 `.coma` files |
+| X1 (FI-1) | 936 and 1890 panic, NUL panics, six lengths log | as expected, on `win` |
+| C11 and its twin | above | above |
+
+**How the results differ from the spec's expected outcomes (none weakens a check):**
+- **The closures (T1, N6, C5).** Spec-4 expected "the closure's module fails at `get`". A closure
+  returned as `impl Fn` has no module: Creusot extracts its body as its specification, so the
+  `{false}` of the unspecified `get` is in the closure's precondition, false on the logging
+  branch. The goal is not dropped: it falls on every verified call with a non-unix group (N6's
+  caller fails at `call_closure0 requires`). In sudo-rs the closures are passed to `find_item` and
+  `get_aliases`, generic over `Predicate: Fn`, or called from E1 rows, so no in-scope goal
+  discharges that precondition and no false fact is proved. The two functions' own modules prove,
+  which is "the function builds a closure", not "logging is safe". **For the person** (K3 said
+  "never proved"): the accurate statement is "translated; their own modules prove; their closures'
+  logging branches have a false precondition".
+- **The array length (T5, T14, N3, N17).** An opaque array constant's length is unknown to Creusot,
+  so the indexing's bounds goal fails. It is a stricter outcome; it also holds for P14's opaque
+  array constants. A later loop could state the length of a `[T; N]` constant (a type fact, not a
+  value fact).
+- **R7.** Expected refused; it translates as a raw pointer made from the opaque reference.
+
+### X1a, X2 and the next stop
+
+- **X1a, the hatch table:** unchanged at **12 of 148 (8.1%)** (patch P16 frees diagnostic rows only).
+- **With the further stops:** `k` goes from 5 to **3** (C4: no second stop), so **15 of 148
+  (10.1%) trusted**, one above the limit of 14. The keys freed: `src/sudoers/mod.rs 630`
+  (`match_user`) and `659` (`match_group_alias`). They are in no proved share: their modules prove
+  only the construction of a closure whose logging branch has a false precondition (C5).
+- **X2:** the reach gains two functions; Why3 reports 77 unproved files, as with P15.
+- **The next stop** (C4): `<Command as Token>::construct`, the call through a `fn` value
+  (`tokens.rs:232`), E-d, unchanged. **The next enhancement** (the person's route): E-b1, a
+  `DeepModel` for `GroupId` (`mod.rs 652`), which gives 14 of 148.
+
 ## Next
 
 0. **Stage 1 (P7, P8) and P14 are built and tested**, and the findings of reviews 1 and 2 are
@@ -1153,6 +1251,10 @@ none of them reads.
    removes no E1 row (review 2, N1).
    **Accepted by the person (2026-12-31):** both refusals stand as P7's rule (rule 3's module
    condition; no reveal for logic definers).
+0c. **Patch P16 (a trusted static is an opaque constant, E-c) is built and tested**
+   (*Patch P16*, above): C1 to C8, C10, C11 met; C9, the Fable implementation review, follows.
+   X1a with `k = 3` is 15 of 148; the next stop is still E-d (`tokens.rs:232`); the next enhancement
+   is E-b1 (14 of 148). For the person: the closure finding (C5) and FI-1.
 0b. **P15 (the `str` iterators) is built and tested** (*P15, the `str` iterators*, above): every
    criterion met; C9, the Fable implementation review, passed with only minors, now applied. With P15 the next stop is
    `<Command as Token>::construct` (`tokens.rs:232`, a call through a `fn` value, E-d), and X1a with

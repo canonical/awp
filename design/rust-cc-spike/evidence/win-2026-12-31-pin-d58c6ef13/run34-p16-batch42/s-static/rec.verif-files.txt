@@ -1,0 +1,6 @@
+verif/s_static_rec_rlib/n15.coma
+verif/s_static_rec_rlib/n16_field.coma
+verif/s_static_rec_rlib/n16_struct.coma
+verif/s_static_rec_rlib/n7.coma
+verif/s_static_rec_rlib/t12.coma
+verif/s_static_rec_rlib/t13.coma

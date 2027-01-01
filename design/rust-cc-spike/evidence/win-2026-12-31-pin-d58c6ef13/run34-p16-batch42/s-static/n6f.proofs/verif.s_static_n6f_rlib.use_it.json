@@ -1,0 +1,19 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_call_closure0": { "prover": "alt-ergo", "time": 0.031 },
+      "vc_call_opaque": { "prover": "alt-ergo", "time": 0.045 },
+      "vc_closure0": { "prover": "alt-ergo", "time": 0.04 },
+      "vc_elim_Some": { "prover": "alt-ergo", "time": 0.039 },
+      "vc_elim_User": { "prover": "alt-ergo", "time": 0.021 },
+      "vc_from_str": { "prover": "alt-ergo", "time": 0.034 },
+      "vc_get_SudoLogger": { "prover": "alt-ergo", "time": 0.045 },
+      "vc_log_Arguments": { "prover": "alt-ergo", "time": 0.042 },
+      "vc_logger_ref": { "prover": "alt-ergo", "time": 0.026 },
+      "vc_match_group": { "prover": "alt-ergo", "time": 0.034 },
+      "vc_match_group_alias": { "prover": "alt-ergo", "time": 0.029 },
+      "vc_use_it": { "prover": "alt-ergo", "time": 0.043 }
+    }
+  }
+}

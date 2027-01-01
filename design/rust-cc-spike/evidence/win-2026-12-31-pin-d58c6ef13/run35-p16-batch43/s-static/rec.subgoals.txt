@@ -1,0 +1,4 @@
+n15 vc_n15 nfail=1 failing=[0] label=['?']
+n7 vc_n7 nfail=2 failing=[0, 1] label=['call requires', 'n7 ensures']
+t12 vc_t12 nfail=1 failing=[0] label=["get 'self' type invariant"]
+t13 vc_t13 nfail=1 failing=[0] label=['?']

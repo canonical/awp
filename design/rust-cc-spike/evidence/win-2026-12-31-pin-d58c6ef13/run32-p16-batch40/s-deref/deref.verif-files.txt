@@ -1,0 +1,5 @@
+verif/s_deref_deref_rlib/impl_Deref_for_Hostname/deref.coma
+verif/s_deref_deref_rlib/name_claim.coma
+verif/s_deref_deref_rlib/name_of.coma
+verif/s_deref_deref_rlib/through_hatch.coma
+verif/s_deref_deref_rlib/through_hatch_claim.coma

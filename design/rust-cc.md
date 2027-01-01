@@ -947,7 +947,12 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
   3. **Type invariants.** The row lists, as "invariant of `<T>`
      (assumed)", each type with an `impl P::Invariant` in a spec file that
      a function under it returns, or takes by `&mut`, by syntax (rule 6;
-     the ST's line covers a type behind another name).
+     the ST's line covers a type behind another name). **A fixed note, not
+     a recomputed list** (patch P16's loop, `creusot-logging-spec-4.md` Q5 in
+     the bench repo): the type invariant of every constant an in-scope body
+     uses is assumed in that body's module (Creusot's `axiom const_<X>_spec`;
+     A6, *every constant's type invariant*); `scripts/const-invariants.sh`
+     lists such constants at each S1 run (S1 run (3) with patch P16: none).
   4. **Termination.** A function under an E1m is `TrustedTerminates` only
      with a bare `#[P::check(terminates)]` (`purity.rs:54-58`, which tests
      `is_trusted_item`), the one E1 accepted there; the row lists each such
@@ -969,7 +974,20 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
   under it is assumed to return, without panic, some value of its type,
   and to leave each `&mut` argument some value of its type ("`^x`
   unspecified"); its row's `statement` starts `module-hatch <path>` and
-  says so. **The row is person-only** (an `H10.<n>` proposal decided by
+  says so. That is an assumption about each trusted function an in-scope
+  proof calls, not a fact about the module: for the E1m on sudo-rs's `log`
+  it is **false for some inputs** (FI-1 of
+  `design/rust-cc-spike/sudo-rs-found-issues.md`: `SudoLogger::log` to
+  `Sink::AuthLog` panics on a message with a write that fills the 960-byte
+  syslog buffer exactly, also after a line break, followed by more text,
+  or with an interior NUL; `into_global_logger` panics once the logger is
+  set). **A fixed note of the E1m row on `log`** (person-only row; the gate
+  does not recompute it): those counterexamples, and the statics an
+  in-scope body reads under it, `log::LOGGER` (patch P16; equal to S1 run
+  (3)'s computed `statics-read.txt`). After patch P16 no in-scope proof
+  rests on `log`'s no-panic assumption: the only calls into `log` from
+  `src/sudoers` are the three logging sites, each a bare `{false}` at the
+  unspecified `OnceLock::get`. **The row is person-only** (an `H10.<n>` proposal decided by
   the run's person, never by the simulated AO, as `open-goal`, §4.4), and
   X7 reports, per E1m, what it hides (§11.1). Canaries (T8): review 5B1's
   four cases (the `Tr`/`S`/`g`/`h` impl under an E1m not listed; an
@@ -2002,6 +2020,8 @@ probe changes no ledger and no rule reads it, as under C.
 | E1m: `#[trusted]` on an out-of-scope `mod` (revision 8, Q15) | assumed: every function under it returns, without panic, some value of its type (`^x` unspecified); the trait contracts of the impls its row lists; the invariants it lists; the terminations it lists (§4.3 *A module hatch*); each list recomputed by the gate | `stub`, `statement` `module-hatch <path>` | **no** (a person, never the simulated AO) |
 | a value of type `dyn Fn(…)` or `dyn FnOnce(…)` (P3, revision 11) | assumed: no invariant, an opaque resolution and, for `Fn`, upstream's seven trusted laws (A6, satisfiable); a call through it proves only under a contract stating its `precondition`/`postcondition` | none | — |
 | `SudoString`'s comparisons under the E1m on `common`, with its written model (revision 11, the person's approval of 2026-12-31) | assumed: the inherited `result == (self.deep_model() == rhs.deep_model())` of `PartialEq<str>`, `PartialEq<&str>` and the derived `PartialEq`, and each impl's provided `ne` (A6) | E1m row (person) | no |
+| a local `#[trusted]` static read by an in-scope body (patch P16, `creusot-logging-spec-4.md` with the answers K1-K6 of 2027-01-01) | assumed: one uninterpreted constant `static_<NAME>` per static, the same value at every read; nothing about its value; **no type-invariant axiom** (A6). In a campaign only under an E1m: the E1 grammar takes no `static` (K1) | the E1m row's fixed note (person): the statics read, equal to S1 run (3)'s `statics-read.txt` (K2) | no |
+| every constant's type invariant (Creusot at the pin, §5.6a) | assumed in each module that uses the constant; at the pin the constant's own check assumes it too (circular), **fixed upstream in `7d781eca0` (#2503, 2026-12-29), after the pin**; a trusted constant's is never checked (A6) | none; item 3's fixed note | — |
 | a derived comparison under an E1/E1m whose inherited contract does not normalise (P4, revision 11) | nothing new: an `ensures`-only inherited contract is dropped for that trusted item only (A6); the item's trust is its E1/E1m row's | none | — |
 | the generated `DeepModel` of a type with a derived comparison, in a spec file | a definition: nothing assumed; the agreement with the derived comparison is the derived `__refines`, an `open-goal` row in scope (§4.3 *A `DeepModel` for fields*) | none | yes (generated) |
 | `#[trusted]` on an in-scope `fn` whose goals the loop cannot prove: `statement` `cannot-prove …`, with its non-zero `prove-probe` record, under the model contract, within the bound of rule 5 | assumed; its row is `TOOL-LIMIT`, never `PROVEN`, its callers "proved under" it | `stub` (`HARD`) | yes |
@@ -2408,7 +2428,8 @@ soundness is not one):
   (review 2, n5; §5.5): a `check(terminates)` or `check(ghost)` claim does not cover a call made
   through another function's opaque type, since the termination graph is built on the unrevealed
   bodies (a pre-existing gap, with and without P7). No new trusted model. **P14** adds nothing: a trusted
-  constant's value is hidden, as `#[trusted]` already states. All three are
+  constant's value is hidden, as `#[trusted]` already states (its type invariant stays assumed:
+  patch P16's *existing assumptions* (i), below). All three are
   platform-independent. **P15** (the `str` iterators, `creusot-str-iterator-spec-3.md` §3.1, §6.2),
   every item platform-independent (`core::str`):
   - **A**, the opaque accessors `View for Chars` (the chars still to come) and `pending()` on
@@ -2433,6 +2454,25 @@ soundness is not one):
     (the same empty future, a different state).
   The open logic (`split_char`, `join_char`, `rsplitn_char`) and its lemmas are proved, not
   trusted.
+  **Patch P16** (a trusted static is an opaque constant, `creusot-logging-spec-4.md` §4.1, §7.2),
+  every item platform-independent:
+  - **A**, a shared reference to a local, `#[trusted]`, non-`mut`, non-`extern`, non-thread-local,
+    non-nested static, at offset 0, of type `static_ptr_ty`, is one uninterpreted constant
+    `static_<NAME>` of the static's type: no definition, no setter, no contract, **no type-invariant
+    axiom** ("the value is not examined by Creusot"). In a campaign only under an E1m (K1). The
+    exception is rustc's: a value rustc evaluates into a pattern is the compiler's;
+  - **B**, every read of the same static is that constant (two statics are unrelated); sound while
+    no model makes an interior-mutable type's logic value depend on content mutable through `&self`
+    (the standing check of §5.6a);
+  - **C**, the read is allowed in `ghost` and `terminates` code (a constant term);
+  - **existing assumptions, now stated:** (i) **every constant's type invariant**, trusted or not, is
+    an axiom in each module that uses it (`axiom const_<X>_spec`), and at the pin the constant's own
+    check assumes that axiom (circular; confirmed by proof, C11; **fixed upstream in `7d781eca0`,
+    #2503, 2026-12-29, after the pin**); until the fix is carried or the pin moves this stands in
+    full, after it for trusted constants (never checked); P14's trusted constants rely on it, so P14
+    cites this item; (ii) the **E1m on `log`**'s "returns without panic" is false for some inputs
+    (FI-1 of `design/rust-cc-spike/sudo-rs-found-issues.md`; the row's fixed note); no in-scope
+    proof rests on it after patch P16.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2780,7 +2820,9 @@ identity.
   `src/system/interface.rs:14`; the diagnostic run's `root_runas.coma`). **Rule-9 tool work that
   adds no trusted item**: it only stops revealing a value that `#[trusted]` already hides; a
   caller can prove nothing it could not before, and now cannot use the value of a trusted
-  constant. **It also removes the setter's replay of the constant's body** in each module that
+  constant (except where rustc evaluates it into a pattern: the value is then the compiler's, patch
+  P16's record), and its type invariant stays assumed in each module that uses it (A6, patch P16's
+  *existing assumptions* (i)). **It also removes the setter's replay of the constant's body** in each module that
   uses the constant (review 1, m8), and with it any obligation that body raised there; that is
   consistent with `#[trusted]`, whose bodies are not verified. P14 uses Creusot's own notion of a
   trusted item (`is_trusted_item`): `#[trusted]` on the constant, or on an enclosing `mod`, `fn`
@@ -2806,6 +2848,35 @@ identity.
   (`checks/s-str-iter-*.rs`, `checks/s-str-iter-x/`, `scripts/s-str-iter.sh`). Upstream:
   `upstream/creusot-std-str-iterators.md`, and the observation
   `upstream/creusot-extern-spec-bound-fn-value.md`.
+- **Patch P16, a trusted static is an opaque constant** (rule 10, `design/creusot-logging-spec-4.md`
+  in the bench repo, final after three Fable reviews; the person's answers of 2027-01-01, with the
+  conditions K1 to K6; enhancement E-c, the logging macros' static read; the spike's
+  `0016-trusted-static-opaque.patch`, sha256
+  `88dab43217862e91c0252eac90d48015d27ea95e48869ee5fa8ad7f160cc6cf2`; "patch P16", never a bare
+  "P16", which is also a person item). `creusot/` only, five files, nothing under `creusot-std/` (K3):
+  `translation/constant.rs` (`value_to_term`: a pointer whose allocation is a static is taken by
+  the new rule or gets the clean "Unsupported constant value", and never reaches the byte-array arm,
+  which fixes the ICE `expected memory, got Static` of a `&[u8; N]` static; a new typing-environment
+  argument, the environment of the body being translated), `backend/module_context/elaborator.rs`
+  (a `DefKind::Static` dependency goes to `expand_constant`, which declares it as a `val` constant
+  with no contract and **never** calls `sig_add_type_invariant_spec` for it), `translation/
+  specification.rs` (`pre_sig_of`: no input, the static's type normalised as for a constant, no
+  contract, the default purity `Impure`, so the static's initialiser is validated as before; a
+  read is a constant term, not a call), `backend/dependency.rs` and `naming.rs` (the name is always
+  `static_<NAME>`, K2). **The rule** (spec-4 §3 hunk 1): a shared reference to a static is its
+  constant when the operand type is `&T`, the static is `Static { mutability: Not, nested: false }`,
+  not foreign and not thread-local, local (`def_id.is_local()`), a trusted item
+  (`is_trusted_item`), at offset 0 (defensive, its own error text "awp P16: a pointer into a static
+  at a non-zero offset": no program reaches another offset before MIR optimisation, spec-4 §5 F4),
+  and of type `tcx.static_ptr_ty(def_id, typing_env)` with regions erased (so `<u8 as Tr>::A` and
+  `[u8; LEN]` statics are covered). Otherwise the clean error; `item_type` is unchanged, so an
+  untrusted static still stops the crate at its item. **In a campaign the only trusted static an
+  in-scope body can read is one under an E1m** (the E1 grammar takes no `static`; K1); the E1m row's
+  fixed note lists the statics read (K2). **The exception that is rustc's:** a constant used as a
+  pattern is evaluated by rustc into the MIR, so its value is the compiler's (a constant that refers
+  to an interior-mutable static cannot be a pattern: refusal R11). **Tested**
+  (`checks/s-static/`, `checks/s-static-x/`, `scripts/s-static.sh`; `rust-cc-spike.md` *Patch P16*).
+  Upstream: `upstream/creusot-trusted-static-opaque.md` (not filed).
 
 **Why it cannot affect soundness.** Neither part touches rustc's
 compilation: the shipped crate is built without Creusot, and the patched
@@ -2968,6 +3039,34 @@ trusted claim must be named by the contract**, so that the contract cannot be us
 instance. P15's are (`split_pieces`, `rsplitn_pieces`): `str::split::<&str>` passed as an
 `F: FnOnce` is refused with no `.coma` (`checks/s-str-iter-n15a.rs` to `n15d.rs`). The evidence is
 review 2's two-case table (`creusot-str-iterator-spec-3.md` §4 F7).
+**Patch P16** (a trusted static is an opaque constant, 2027-01-01): no upstream commit to `master`
+`7d781eca0` supports statics (`value_to_term` has the same arms there), so it is a carried patch on
+this pin. Its re-check against `d58c6ef13`, hunk by hunk: `translation/constant.rs:21-70`
+(`mirconst_to_operand`, `value_to_term`: the byte-array arm `:52-57` and `get_bytes`'s
+`unwrap_memory` `:72-80`, now never reached by a static pointer; `try_const_to_term`'s
+`trivial_const` call `:197`, the one other caller); `backend/module_context/elaborator.rs:486-560`
+(`expand_constant`, after P14's hunk; the static's early return precedes
+`sig_add_type_invariant_spec`) and `:722-745` (`expand`'s dispatch, a static arm before `item_type`);
+`translation/specification.rs:611-624` (`pre_sig_of`, beside `ConstParam`'s case);
+`backend/dependency.rs:83-85` (the names); `backend.rs:74-77` (the untrusted static item, unchanged),
+`:174-194` (`is_trusted_item`); rustc's `static_ptr_ty` (`rustc_middle/src/ty/util.rs:755-769`) and
+`trivial_const` (`rustc_mir_transform/src/trivial_const.rs:46-113`) at `nightly-2026-12-06`. **The
+term's type** (spec-4 R13): the term has the operand's type `&T`, which every consumer of the
+operand reads; the declared constant has type `T`; both translate to the same Why3 type
+(`backend/ty.rs:129-135`), and the pearlite `ConstItem` is lowered by name only (`backend/term.rs:235`).
+**The standing check on added bounds** (above) is met trivially: patch P16 adds no extern spec and no
+bound, and a static is not a function value. **A new standing check, for every later carried patch
+and model** (spec-4 C8): a model, in `creusot-std`, a carried patch or a spec file, that gives an
+interior-mutable type a logic value depending on content mutable through `&self` breaks patch P16's
+claim B (every read of a static is one value). None exists at the pin: `creusot-std`'s `PCell` and
+atomics keep their content in `Perm` tokens whose `ward()` is the object, `PredCell`'s view is a fixed
+predicate, and no `OnceLock`, `Cell`, `RefCell`, `Mutex`, `RwLock`, `OnceCell` or `LazyLock` model
+exists; P2's and P15's models are of `Freeze` types; the spec files hold `DeepModel`s of data types.
+**The constant-invariant gap** (spec-4 §9.2, C11): at the pin every constant's type invariant is an
+axiom in each module that uses it, and the constant's own check assumes it (circular); confirmed by
+proof on `win` (`rust-cc-spike.md` *Patch P16*, C11) and **fixed upstream in `7d781eca0` (#2503,
+2026-12-29)**, after the pin; carrying it (not before 2027-01-12) or waiting for a pin move is the
+person's choice (spec-4 Q5).
 
 **What moves.** The nightly, to `nightly-2026-12-06`; 216 commits from
 `fd4d85b2c`; P1 rebased (the same rule, the new `param_env` form, and the
