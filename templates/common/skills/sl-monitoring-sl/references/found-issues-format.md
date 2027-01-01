@@ -123,8 +123,11 @@ or Rust) whose ledger was born under this file: the commit that added the
 ledger (following renames from another `*-found-issues.md`) holds this file,
 or no commit holds this file and it is installed, or no commit holds the
 ledger yet and this file is installed. A project whose `config/auto-wp.json`
-names `auto_wp_version` 0.12 or later was generated with this file and is
-new whatever its history says. Under an older manifest, a ledger committed
+names `auto_wp_version` 0.12 or later (in the work tree or in the commit
+that first added it) was generated with this file and is new whatever its
+history says: an old findings file carried into a project regenerated with
+awp 0.12 or later is checked strictly, and fails if it lacks `FI-<n>`
+sections. Under an older manifest, a ledger committed
 before a committed copy of this file keeps the warnings, and so does one
 whose birth is not known (outside a repository, at the boundary of a
 shallow clone); an old ledger never committed, first committed with or
