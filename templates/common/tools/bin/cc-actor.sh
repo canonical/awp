@@ -3580,13 +3580,14 @@ def reap_command(args):
 #   config/skills/cleanroom-sl/SKILL.md), as depth_format reads it;
 # - at a pinned format of 3 the module is read at the pin and run in a fresh
 #   namespace; each hook is handed one interface object (the names of
-#   F3_API_NAMES, the pin, pin_text, f3_import). That the module uses nothing
+#   F3_API_NAMES, those of F3_API_LINT, the pin, pin_text, f3_import). That the module uses nothing
 #   else of the base program is checked by a test (tests/test_depth3.py
 #   test_api): a lint of awp's own code, not a boundary. A module in the work
 #   tree that differs from the pin's is refused;
 # - when the history shows a sign of format 3, the skill pin must be the one
-#   root commit, so that a forged history cannot move the pin to a format of
-#   2 (`pin-moved`);
+#   root commit, so that a history forged by a merge cannot move the pin to a
+#   format of 2 (`pin-moved`); a rewrite that leaves one root is for the
+#   bench's record of the generation commit to find;
 # - at any other pinned format nothing is loaded, and a bin/cc_f3*.py in the
 #   work tree is refused;
 # - when the pin cannot be read, a project that shows any sign of format 3 (a
@@ -3600,6 +3601,9 @@ F3_REVISION = "config/skills/cleanroom-sl/references/depth-format-3-revision"
 F3_MODULE = "bin/cc_f3.py"
 F3_KNOWN = 3
 F3_API_NAMES = ("depth_format", "die")
+# Names only bin/cc-lint.sh defines: in the other scripts each is a stand-in
+# that refuses with api-missing when a module calls it.
+F3_API_LINT = ("Campaign", "compute_sources")
 
 def f3_load():
     """(module or None, (word, detail) or None)."""
@@ -3708,8 +3712,15 @@ def f3_load():
     if missing and g.get("F3_HOOKLESS") is not True:
         return None, ("api-missing", f"this script defines no {', '.join(missing)}, which the interface of the "
                                      "format-3 module names")
+    def absent(name):
+        def call(*args, **kwargs):
+            sys_.stdout.write(f"format-3: api-missing (this script defines no {name})\n")
+            sys_.stderr.write(f"format-3: api-missing (this script defines no {name})\n")
+            sys_.exit(1)
+        return call
     module.api = types_.SimpleNamespace(pin=pin, pin_text=pin_text, f3_import=f3_import,
-                                        **{n: g[n] for n in F3_API_NAMES if n in g})
+                                        **{n: g[n] for n in F3_API_NAMES if n in g},
+                                        **{n: g.get(n) or absent(n) for n in F3_API_LINT})
     return module, None
 
 F3, F3_REFUSAL = f3_load()

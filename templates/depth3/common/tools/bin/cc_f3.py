@@ -7,13 +7,18 @@ runs it in a fresh namespace: it sees the standard library and the one object
 `api` each hook is given (the names of F3_API_NAMES in the loader, plus
 `pin`, `pin_text` and `f3_import`), and nothing else of the base program.
 
-Revision 1 (templates/depth3/revisions.tsv): format 3 is being built. No
+Revision 2 (templates/depth3/revisions.tsv): format 3 is being built. No
 code-blind role is ready, and the project is not complete, so:
 - `bin/cc-lint.sh --state` prints `depth-revision:`, `format-incomplete:` and
   `format-3:` after `depth-format:`;
 - `bin/cc-lint.sh --audit` fails `format-incomplete`, so no model is
   promoted;
 - `bin/cc-actor.sh start` refuses every role with `format-incomplete`.
+
+Revision 2 adds the corpus (bin/cc_f3_corpus.py): `bin/cc-corpus.sh`, whose
+commands run through `bin/cc-lint.sh --f3-corpus`, and `bin/cc-lint.sh
+--corpus PREFIX` (rules C-S0 to C-S2); and the profile key
+`depth_format_revision` of toe.json, compared with the pin (C-C0).
 """
 
 import re
@@ -77,3 +82,23 @@ def start(api, prefix, role, systems):
                 f"{rev if rev is not None else 'unknown'} ({why}), and depth format 3 is not ready for {key} "
                 "in that revision: no session is started. For a campaign now, generate a new project with "
                 "`auto-wp.py --driver cc --depth-format 2`", 1)
+
+
+def main(api, argv):
+    """The modes of bin/cc-lint.sh that format 3 adds; any other returns."""
+    if argv[:1] in (["--corpus"], ["--f3-corpus"]):
+        api.f3_import("cc_f3_corpus").main(api, argv)
+
+
+def profile(api, prefix, toe, out):
+    """C-C0 of the profile key depth_format_revision: pasted from the
+    `depth-revision:` line of --state, and equal to the pin's whenever the
+    profile says format 3."""
+    if toe.get("depth_format") != 3:
+        return out
+    rev, why = depth_revision(api)
+    v = toe.get("depth_format_revision")
+    if v != rev:
+        return out + [f"toe.json: depth_format_revision is {v!r} while the skill pin gives "
+                      f"{rev if rev is not None else 'unknown'} ({why}; bin/cc-lint.sh --state)"]
+    return out

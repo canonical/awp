@@ -37,7 +37,7 @@ CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/
               templates/common/tools/bin/rocq-guard.sh templates/common/tools/bin/found-issues-lint.sh \
               templates/c/tools/bin/cc-baseline-verify.sh templates/c/tools/bin/cc-insert.sh templates/c/tools/bin/cc-pre-push.sh \
               templates/c/tools/bin/framac-identity.sh templates/c/tools/bin/framac-dialect.sh
-SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) tests/format3-scope.sh $(CC_SCRIPTS)
+SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) tests/format3-scope.sh templates/depth3/common/tools/bin/cc-corpus.sh $(CC_SCRIPTS)
 # The cbits gate and the Coq check of its proofs over Z (design/wp-cbits-mask-partition.md).
 SCRIPTS += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/coqwp-gate.sh sdks/frama-c-sdk/tests/cases/zcheck/zcheck-run.sh
 # The installers and their release side (design/easy-install.md §9.2).

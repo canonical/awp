@@ -12,6 +12,36 @@ under that version.
 
 ### Added
 
+- `cc` driver, depth format 3, revision 2: the corpus fetch (F2a of the
+  format-3 plan). New in the overlay: `bin/cc-corpus.sh seeds|fetch PREFIX`
+  and `verify PREFIX [--refetch]`, whose code (`bin/cc_f3_corpus.py`) runs
+  through the loader of `bin/cc-lint.sh` and is read at the skill pin. No
+  model is in it and no campaign agent selects a URL: the seeds are the
+  declaration (`auto-wp.py --corpus-seed CLASS=URL`, format 3 only) and the
+  pristine tree (the `W:` lines of the maintainer file's entries for the
+  scope, and the URLs of the in-tree documents that name the target, with
+  one level of links); a repository, a forge root or a denied site is
+  refused before any request (`blocked seed-is-repository`, `blocked
+  denied …`). Only with `auto-wp.py --target-public` does it fetch: each
+  page or PDF as the newest web-archive snapshot before the cut-off (the
+  date of the skill pin minus `CC_CORPUS_AGE` days, 14 by default), its crawl
+  under the seed's path prefix, one level, and a project wiki linked from
+  them as its `.wiki.git` at the last commit before the cut-off, the only
+  git repository ever cloned. Every text is put in one normal form, with a
+  `§<n>` anchor before each heading, and recorded in
+  `PREFIX-intent/CORPUS.tsv` with its locator, digests, extractor and
+  licence. `bin/cc-lint.sh --corpus PREFIX` checks rules C-S0 to C-S2 (the
+  record, the digests and a recorded re-fetch, the locators and seeds); an
+  archive other than the public one fails C-S2. This revision stages
+  nothing: every fetched document is `quarantined unfiltered` until the leak
+  filter and the screener exist. The scout is not built
+  (`scout-unavailable`). `toe.json` gains `depth_format_revision`, compared
+  with the pin in a profile of format 3. The fixture `depth3` (a tree with a
+  maintainer file and a corpus) is in the overlay. The CI job
+  `format3-scope` now runs on every pull request and passes at once when
+  `templates/depth3/` is untouched; the loader's comment says that
+  `pin-moved` closes a history forged by a merge; the test of
+  `format2_fixtures.py write` runs the command (review 3 of #156).
 - `cc` driver, depth format 3, the switch (revision 1; format 3 is a deeper
   model: a fetched and screened corpus for the intent, an intent loop with
   its judges, and contract, tier and mutation rules, built over several

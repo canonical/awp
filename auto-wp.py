@@ -3,6 +3,7 @@
 
 Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
                    [--model-language lean|rocq] [--depth-format 2|3]
+                   [--corpus-seed CLASS=URL ...] [--target-public]
                    [--harness claude|opencode|copilot|agy|none]
                    [--provers all|no-alt-ergo]
                    [--local-inference|--no-local-inference] [--no-byobu]
@@ -381,6 +382,12 @@ def parse_args(argv):
                         f"model, 2 or 3 (default {DEFAULT_DEPTH_FORMAT}). Format 3 is "
                         "being built: its campaign starts no code-blind session "
                         "its pinned revision is not ready for. Fixed for the project")
+    parser.add_argument("--corpus-seed", dest="corpus_seeds", action="append", default=[], metavar="CLASS=URL",
+                        help="with --depth-format 3: a declared seed of the corpus (CLASS K1 to K7), "
+                        "repeatable; recorded as corpus_seeds in config/auto-wp.json")
+    parser.add_argument("--target-public", dest="target_public", action="store_true",
+                        help="with --depth-format 3: the target is public, so bin/cc-corpus.sh may fetch "
+                        "its documentation; recorded as target_public in config/auto-wp.json")
     parser.add_argument("--harness", choices=HARNESSES,
                         help="agent harness; asked interactively when omitted "
                         "and stdin is a terminal; none leaves "
@@ -426,6 +433,15 @@ def parse_args(argv):
         parser.error("--depth-format is only valid with --driver cc")
     if args.driver == "cc" and args.depth_format is None:
         args.depth_format = DEFAULT_DEPTH_FORMAT
+    if (args.corpus_seeds or args.target_public) and args.depth_format != 3:
+        parser.error("--corpus-seed and --target-public are only valid with --depth-format 3")
+    seeds = []
+    for s in args.corpus_seeds:
+        cls, eq, url = s.partition("=")
+        if not eq or not re.fullmatch(r"K[1-7]", cls) or not re.match(r"https?://\S+$", url):
+            parser.error(f"--corpus-seed {s!r}: CLASS=URL, with CLASS K1 to K7 and an http(s) URL")
+        seeds.append({"class": cls, "url": url})
+    args.corpus_seeds = seeds
     if args.depth_format == 3 and args.language is not None and not (DEPTH3 / args.language).is_dir():
         parser.error(f"--depth-format 3: depth format 3 has no templates for --{args.language}")
     # Local inference is a property of one harness, so it is only accepted
@@ -500,7 +516,7 @@ class Run:
 
     def __init__(self, directory, language, harness, driver="rmf", level=None,
                  byobu=True, local_inference=False, prover_set="all", model_language=None,
-                 depth_format=None):
+                 depth_format=None, corpus_seeds=(), target_public=False):
         self.arg = directory
         self.target = Path(directory)
         self.language = language
@@ -515,6 +531,11 @@ class Run:
         # get the base templates, as before the option.
         self.depth_format = (depth_format or DEFAULT_DEPTH_FORMAT) if driver == "cc" else None
         self.overlay = [DEPTH3 / "common", DEPTH3 / language] if self.depth_format == 3 else []
+        # The corpus of format 3 (bin/cc-corpus.sh): the declared seeds, and
+        # whether the target is public so that its documentation may be
+        # fetched. Written only into a format-3 manifest.
+        self.corpus_seeds = list(corpus_seeds) if self.depth_format == 3 else []
+        self.target_public = bool(target_public) and self.depth_format == 3
         # Only meaningful for the one harness it configures; a true value with
         # any other harness is a usage error caught in parse_args.
         self.local_inference = local_inference and harness == LOCAL_INFERENCE_HARNESS
@@ -590,6 +611,9 @@ class Run:
             manifest["model_language"] = self.model_language
         if self.harness == LOCAL_INFERENCE_HARNESS:
             manifest["local_inference"] = self.local_inference
+        if self.depth_format == 3:
+            manifest["corpus_seeds"] = self.corpus_seeds
+            manifest["target_public"] = self.target_public
         (config / "auto-wp.json").write_text(json.dumps(manifest, indent=2) + "\n")
         if self.driver == "fips":
             driver_line = f"  driver:   {self.driver} (FIPS 140-3 level {self.level})"
@@ -1253,7 +1277,8 @@ def main(argv=None):
         run = Run(args.directory, args.language, args.harness, args.driver, args.level,
                   byobu=args.byobu, local_inference=args.local_inference,
                   prover_set=args.prover_set, model_language=args.model_language,
-                  depth_format=args.depth_format)
+                  depth_format=args.depth_format, corpus_seeds=args.corpus_seeds,
+                  target_public=args.target_public)
         run.execute()
         print("\n".join(run.out))
         for w in run.warnings:
