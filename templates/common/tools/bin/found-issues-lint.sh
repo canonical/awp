@@ -34,9 +34,7 @@
 # unknown driver is rmf, the default of auto-wp.py), whose manifest names an
 # auto-wp version that ships the format (`auto_wp_version` 0.12 or later:
 # the highest version of the work tree's manifest and of every commit of
-# HEAD's history that held it at its path; more than 500 such commits is
-# strict),
-# whatever the history says; or, for an older manifest, whose ledger was
+# HEAD's history that changed it at its path), whatever the history says; or, for an older manifest, whose ledger was
 # born under the format: the most recent commit that added FILE, following
 # only renames from another *-found-issues.md, holds the format file; or no
 # commit of HEAD's history holds the format file and it is installed; or no
@@ -66,6 +64,13 @@
 # version: a version lowered before config/ is first committed (in a
 # repository auto-wp.py found), and a shallow clone (`--depth 1`, say) whose
 # boundary is above the commit that lowered it.
+#
+# Under any driver, cc included, the lint is strict when more than 500
+# commits of HEAD's history changed the manifest at its path (MANIFEST_CAP):
+# a walk that long could hide the generator's version. A merge that took one
+# parent's manifest as it was (an upstream merged into a campaign, with no
+# config/) is no change and does not count; a merge that differs from every
+# parent, or joins two histories of the manifest, does.
 #
 # Exit: 0 no FAIL line; 1 a FAIL line; 2 usage error (a bad rev).
 set -uo pipefail
@@ -177,7 +182,7 @@ def strict(path):
     top = git("rev-parse", "--show-toplevel")
     past, capped = manifests(top is not None)
     if capped:
-        return True, f"more than {MANIFEST_CAP} commits touch the manifest"
+        return True, f"more than {MANIFEST_CAP} commits change the manifest"
     # cc only if the work tree and every committed manifest say cc.
     driver = drv(conf)
     if driver == "cc" and any(drv(c) != "cc" for c in past):
@@ -227,18 +232,21 @@ def drv(conf):
 
 def manifests(repo):
     """([parsed JSON], capped) of the manifest at every commit of HEAD's
-    history that touched its path, with --full-history (no simplification at
-    a merge that took one parent's manifest). Its path only: no --follow,
-    which follows copies and would read another project's manifest. A commit
-    that deleted it, or holds no JSON, gives nothing. capped: more than
-    MANIFEST_CAP such commits (the caller is then strict). ([], False)
-    outside a repository."""
+    history that changed its path: --full-history (every side of a merge,
+    so a merge that took an older manifest hides no commit) with
+    --simplify-merges (a merge that took one parent's manifest as it was,
+    such as an upstream with no config/ merged in, is not listed; one that
+    differs from every parent, or joins two histories of the manifest, is).
+    Its path only: no --follow, which follows copies and would read another
+    project's manifest. A commit that deleted it, or holds no JSON, gives
+    nothing. capped: more than MANIFEST_CAP such commits (the caller is then
+    strict, under any driver). ([], False) outside a repository."""
     if not repo:
         return [], False
     pre = (git("rev-parse", "--show-prefix") or "").strip()
     man = os.path.normpath(pre + "config/auto-wp.json")
-    revs = [c for c in (git("log", "--full-history", f"--max-count={MANIFEST_CAP + 1}", "--format=%H", "HEAD",
-                            "--", f":(top,literal){man}") or "").split("\n") if c.strip()]
+    revs = [c for c in (git("log", "--full-history", "--simplify-merges", f"--max-count={MANIFEST_CAP + 1}",
+                            "--format=%H", "HEAD", "--", f":(top,literal){man}") or "").split("\n") if c.strip()]
     if len(revs) > MANIFEST_CAP:
         return [], True
     out = []

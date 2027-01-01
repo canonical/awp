@@ -71,6 +71,13 @@ under that version.
 
 ### Fixed
 
+- `bin/found-issues-lint.sh`, the 500-commit cap on the manifest walk:
+  only commits that change `config/auto-wp.json` count (`--full-history
+  --simplify-merges`), so a campaign that merges an upstream with no
+  `config/` many times is no longer made strict by those merges; a merge
+  whose manifest differs from every parent still counts and is read. The
+  INFO line reads `more than 500 commits change the manifest`, and the
+  header says the cap applies under any driver, `cc` included.
 - `bin/found-issues-lint.sh` is strict under `fips` and `rmf` (C, and the
   Rust time-loop) too, not only `cc`: a ledger born under
   `found-issues-format.md` (the oldest commit that added the file holds the

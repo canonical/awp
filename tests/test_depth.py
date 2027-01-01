@@ -3115,28 +3115,69 @@ class TestFoundIssuesLint(DepthBase):
                 self.assertTrue(info.startswith("INFO lenient: pin " if driver == "cc" else
                                                 "INFO lenient: ledger born at "), info)
 
-    def test_more_manifest_commits_than_the_cap_is_strict(self):
-        """Review 2 of #148, finding 2: more than 500 commits on the manifest
-        would hide the generator's: strict, fail closed."""
-        root = self.project("cap", False, driver="fips")
+    def fast_import(self, root, lines):
+        e = dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.tmp.parent))
+        r = subprocess.run(["git", "fast-import", "--quiet"], input="\n".join(lines) + "\n", text=True,
+                           cwd=str(root), env=e, capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.git(root, "reset", "-q", "--hard")
+
+    def cap_project(self, name, driver):
+        """A legacy project (no format at generation): WARN before the cap."""
+        root = self.project(name, False, driver=driver)
         (root / "p-found-issues.md").write_text(self.run5())
         self.commit_all(root, "cycle 1")
-        self.install_format(root)
-        self.commit_all(root, "upgrade")
+        if driver != "cc":
+            self.install_format(root)
+            self.commit_all(root, "upgrade")
         self.assert_run5(root, "WARN")
+        return root
+
+    def test_more_manifest_commits_than_the_cap_is_strict(self):
+        """Review 2 of #148, finding 2: more than 500 commits on the manifest
+        would hide the generator's: strict, fail closed. Under any driver
+        (review 3 of #148, finding 2): a cc campaign too, whatever its pin."""
+        for driver in ("fips", "cc"):
+            with self.subTest(driver=driver):
+                root = self.cap_project(f"cap-{driver}", driver)
+                lines = []
+                for i in range(501):
+                    body = f'{{"driver": "{driver}", "n": {i}}}\n'
+                    lines += ["commit refs/heads/main", f"committer a <a@b> {1700000000 + i} +0000", "data 1", "c",
+                              *(["from refs/heads/main^0"] if i == 0 else []),
+                              "M 100644 inline config/auto-wp.json", f"data {len(body)}", body.rstrip("\n"), ""]
+                self.fast_import(root, lines)
+                self.assertEqual(self.git(root, "rev-list", "--count", "HEAD", "--",
+                                          "config/auto-wp.json").stdout, "502\n")
+                self.assertEqual(self.assert_run5(root, "FAIL"),
+                                 "INFO strict: more than 500 commits change the manifest")
+
+    def test_merges_that_keep_the_manifest_do_not_count(self):
+        """Review 3 of #148, finding 1: a campaign that merges an upstream
+        with no config/ 600 times (each merge keeps the manifest as it was)
+        has one commit that changed the manifest: under the cap, WARN. A
+        merge whose manifest differs from every parent still counts (and is
+        read): a last merge that sets 0.12 is FAIL."""
+        root = self.cap_project("upstream", "fips")
         lines = []
-        for i in range(501):
-            body = f'{{"driver": "fips", "n": {i}}}\n'
-            lines += ["commit refs/heads/main", f"committer a <a@b> {1700000000 + i} +0000", "data 1", "c",
-                      *(["from refs/heads/main^0"] if i == 0 else []),
-                      "M 100644 inline config/auto-wp.json", f"data {len(body)}", body.rstrip("\n"), ""]
-        stream = "\n".join(lines) + "\n"
-        e = dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.tmp.parent))
-        subprocess.run(["git", "fast-import", "--quiet"], input=stream, text=True, cwd=str(root), env=e,
-                       check=True, capture_output=True)
-        self.git(root, "reset", "-q", "--hard")
-        self.assertEqual(self.git(root, "rev-list", "--count", "HEAD", "--", "config/auto-wp.json").stdout, "502\n")
-        self.assertEqual(self.assert_run5(root, "FAIL"), "INFO strict: more than 500 commits touch the manifest")
+        for i in range(600):
+            t = 1700000000 + 2 * i
+            lines += ["commit refs/heads/up", f"mark :{i + 1}", f"committer a <a@b> {t} +0000", "data 1", "u",
+                      "M 100644 inline up.c", f"data {len(str(i))}", str(i), "",
+                      "commit refs/heads/main", f"committer a <a@b> {t + 1} +0000", "data 1", "m",
+                      *(["from refs/heads/main^0"] if i == 0 else []), f"merge :{i + 1}", ""]
+        self.fast_import(root, lines)
+        self.assertGreater(len(self.git(root, "log", "--full-history", "--format=%H", "--",
+                                        "config/auto-wp.json").stdout.split()), 500)
+        self.assertEqual(self.git(root, "rev-list", "--count", "--merges", "HEAD").stdout, "600\n")
+        self.assertTrue(self.assert_run5(root, "WARN").startswith("INFO lenient: ledger born at "))
+        body = '{"driver": "fips", "auto_wp_version": "0.12.0"}'
+        self.git(root, "branch", "-f", "side", "HEAD~1")
+        self.fast_import(root, ["commit refs/heads/main", "committer a <a@b> 1800000000 +0000", "data 1", "e",
+                                "from refs/heads/main^0", "merge refs/heads/side",
+                                "M 100644 inline config/auto-wp.json", f"data {len(body) + 1}", body, ""])
+        (root / "config/auto-wp.json").write_text('{"driver": "fips"}\n')
+        self.assert_run5(root, "FAIL")
 
     def test_a_shallow_clone_above_the_lowering_is_out_of_reach(self):
         """Review 1 of #148, finding 2 (the header: out of reach of the
