@@ -932,6 +932,18 @@ esac
                     self.assertIn("verifier references unknown source 'reqs'", r.stdout)
                     self.assertIn("verifier is its own catcher", r.stdout)
 
+    def test_no_ceiling_gate_selftest(self):
+        """The gate's selftest (no-ceiling.md, Fix A): every fake ceiling is
+        rejected, a twin with no "fails" verdict included; the two copies."""
+        for d in ("sl-internal", "sl-monitoring-sl/sl-internal"):
+            with self.subTest(d):
+                gate = TEMPLATES / "common/skills" / d / "scripts/no_ceiling_gate.py"
+                r = subprocess.run(["python3", str(gate), "--selftest"],
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                for case in ("fake-no-twin", "fake-twin-unrecorded"):
+                    self.assertRegex(r.stdout, rf"REJECT\s+{case}:")
+
 
 class TestFipsSkill(unittest.TestCase):
     """T9-T13 (fips-skill-spec.md 4, 5, 7.1; tests.md 3.2): the fips-sl skill,

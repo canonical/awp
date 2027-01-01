@@ -18,7 +18,8 @@ Mechanical checks (each auto-defaults to class-C on failure):
   1. GOAL-DUMP     — the actual VC was dumped and its obstacle NAMED (a term/hypotheses), not "timeout".
                      Absent, or a bare timeout/"unknown"/mischaracterization ⇒ REJECT (you didn't read it).
   2. REPRODUCER    — a <=10-line twin was bisected. Twin PROVES ⇒ REJECT (artifact localized elsewhere:
-                     CFG/model/context — not a ceiling). Absent ⇒ REJECT.
+                     CFG/model/context — not a ceiling). Absent ⇒ REJECT. Only a recorded
+                     "fails" is eligible ("no-twin", null or any other value ⇒ REJECT).
   3. COQ-RESIDUAL  — the WP->Coq escalation was ACTUALLY RUN. Not attempted ⇒ REJECT (the mandatory
                      step). Coq CLOSED it ⇒ REJECT (class-C, closeable). Only attempted-AND-failed is eligible.
   4. STORE-BLOAT   — proves-in-isolation ∧ times-out-in-context ⇒ class-C (store-bloat), NEVER a ceiling.
@@ -64,6 +65,8 @@ def _mechanical_failures(c):
     elif tv == "proves":
         fails.append("REPRODUCER: the minimal twin PROVES — the property is closeable; the artifact is "
                      "localized elsewhere (CFG/model/context), NOT a ceiling -> class-C")
+    elif tv != "fails":
+        fails.append(f"REPRODUCER: twin_verdict {tv!r} is not a recorded non-proving twin")
 
     cq = c.get("coq_residual") or {}
     if not cq.get("attempted"):
@@ -147,6 +150,18 @@ def selftest():
          "reproducer": {"present": True, "twin_verdict": "fails"},
          "coq_residual": {"attempted": True, "verdict": "failed"},
          "store_bloat": {"proves_in_isolation": False}},                                # REJECT (bare symptom)
+        {"id": "fake-no-twin", "claim": "class-A",
+         "goal_dump": {"present": True, "obstacle": "land-masked index bound"},
+         "reproducer": {"present": True, "twin_verdict": "no-twin"},
+         "coq_residual": {"attempted": True, "verdict": "failed"},
+         "store_bloat": {"proves_in_isolation": False},
+         "disjoint_attestation": {"judge": "a disjoint judge", "verdict": "ceiling"}},  # REJECT (no twin)
+        {"id": "fake-twin-unrecorded", "claim": "class-A",
+         "goal_dump": {"present": True, "obstacle": "land-masked index bound"},
+         "reproducer": {"present": True, "twin_verdict": None},
+         "coq_residual": {"attempted": True, "verdict": "failed"},
+         "store_bloat": {"proves_in_isolation": False},
+         "disjoint_attestation": {"judge": "a disjoint judge", "verdict": "ceiling"}},  # REJECT (no verdict)
         {"id": "coq-closed-it", "claim": "class-A",
          "goal_dump": {"present": True, "obstacle": "nonlinear block_size*num"},
          "reproducer": {"present": True, "twin_verdict": "fails"},
@@ -174,6 +189,7 @@ def selftest():
     got = {cid: st for cid, st, _ in results}
     expect = {"fake-storebloat": "REJECT", "fake-no-coq": "REJECT", "fake-unread-goal": "REJECT",
               "fake-twin-proves": "REJECT", "fake-bare-timeout": "REJECT", "coq-closed-it": "REJECT",
+              "fake-no-twin": "REJECT", "fake-twin-unrecorded": "REJECT",
               "pending-unattested": "PENDING", "genuine-attested": "PASS", "a-class-c-row": "PASS"}
     report("NO-CEILING GATE — selftest", results)
     ok = got == expect
