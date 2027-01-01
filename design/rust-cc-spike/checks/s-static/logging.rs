@@ -2,9 +2,11 @@
 // (`src/log/mod.rs:9-29`, `:69-115`, `:134-136` at e4cfa9cf) transcribed under `#[trusted] mod log`,
 // as S1 run (3)'s E1m puts it, and `match_user`'s and `match_group_alias`'s shapes
 // (`src/sudoers/mod.rs:631-645`, `:659-669`): closures returned as `impl Fn`, with the three
-// messages. T1: translates; each logging closure fails exactly at `get` (unspecified, a bare
-// `{false}`). N6: the caller `use_it` is recorded. T8: `match_group_alias`'s shape with a trusted
-// `match_group`.
+// messages. T1: translates; the two functions' own modules prove only that they build a closure; each closure is
+// `[@coma:extspec]` (its body is its precondition, false on the logging branches at the unspecified `get`).
+// N6: the caller `use_it` fails exactly one sub-goal, `call_closure0 requires`; controls (impl review 1, m6):
+// `call_user` (match_user's closure on `Spec::User`) proves, `call_nonunix` (on `Spec::NonunixGroup`) fails
+// exactly `call_closure0 requires`. T8: `match_group_alias`'s shape with a trusted `match_group`.
 #![allow(unused_variables, dead_code)]
 extern crate creusot_std;
 use creusot_std::prelude::*;
@@ -107,4 +109,15 @@ pub fn use_it(g: &G, s: &Spec) -> bool {
         Spec::Group(_) => match_group_alias(g)(s),
         _ => false,
     }
+}
+
+// the controls of N6 (impl review 1, m6): a verified call of match_user's closure
+pub fn call_user(g: &G, i: Ident) -> bool {
+    let s = Spec::User(i);
+    match_user(g)(&s)
+}
+
+pub fn call_nonunix(g: &G, i: Ident) -> bool {
+    let s = Spec::NonunixGroup(i);
+    match_user(g)(&s)
 }

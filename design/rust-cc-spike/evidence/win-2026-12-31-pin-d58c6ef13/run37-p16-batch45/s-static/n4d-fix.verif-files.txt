@@ -1,0 +1,2 @@
+verif/s_static_n4d_fix_rlib/DX.coma
+verif/s_static_n4d_fix_rlib/n4d.coma

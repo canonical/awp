@@ -60,7 +60,10 @@ this file was written without reading them.
   n=2000: ok n=2000 commits=3
   nul:    thread 'main' panicked at main.rs:61:82: called `Result::unwrap()` on an `Err` value: InteriorNul { position: 1 }
   ```
-  The same program runs on `win` as test X1 of `scripts/s-static.sh` (`evidence/…/s-static/x1.out`).
+  The same program runs on `win` as test X1 of `scripts/s-static.sh` (`evidence/…/s-static/x1.out`), and the same
+  cases run as a unit test appended to a scratch copy of sudo-rs itself (`Syslog.log(Level::Warn, &format_args!(…))`,
+  `cargo +stable test`): 936 and 1890 bytes and the NUL panic, 0, 100, 935, 937, 1891 and 2000 log
+  (`evidence/win-2026-12-31-pin-d58c6ef13/run37-p16-batch45/s-static/x1-sudo.out`).
 - **Reach:**
   - not from the parser at the three in-scope logging sites (`src/sudoers/mod.rs:639`, `:640`, `:665`): the name is a
     `Username` token (`src/sudoers/ast.rs:194`), at most 255 bytes plus one char (`basic_parser.rs:206`, `:252-257`),
@@ -77,3 +80,4 @@ this file was written without reading them.
   - 2027-01-01: candidate (spec draft 1, the Mac reproducer).
   - 2027-01-01: confirmed (reviews 1 and 2 reran it: 936 and 1890 panic, the NUL panics); the person counts it as a
     campaign found issue.
+  - 2027-01-01: confirmed on sudo-rs's own code by a unit test on `win` (job 88).

@@ -9,6 +9,8 @@
 . "$(dirname "$0")/lib.sh"
 set +e
 begin s-static
+# a fresh work tree: batch45's K5b saw batch44's `n4d-fix` crate, made later in the script (run37)
+rm -rf "$WORK/s-static"; mkdir -p "$WORK/s-static"
 S=$OUT/s-static/summary.txt
 L=$OUT/s-static
 K=$HERE/checks/s-static
@@ -23,8 +25,9 @@ fails() {
        /^Goal Coma\.vc_[A-Za-z0-9_]*: ✘/ { g = $2; sub(/^Coma\./, "", g); sub(/:$/, "", g); c = "0/all"; if ($0 ~ /\([0-9]+\/[0-9]+\)/) { c = $0; sub(/.*\(/, "", c); sub(/\).*/, "", c) }; print g ":" c "@" ln }' "$L/$1.log" | sort
 }
 names() { fails "$1" | sed 's/:.*//' | sort -u | tr '\n' ' ' | sed 's/ $//'; }
-onesub() {  # onesub <variant> <vc> <m>: the vc fails exactly m sub-goals (from the labels file)
-  c=$(grep " $2 " "$L/$1.subgoals.txt" | head -1 | sed 's/.* nfail=\([0-9]*\).*/\1/')
+onesub() {  # onesub <variant> <vc> <m>: exactly m sub-goals of the one-level split fail (the labels
+  # file's `failing=[…]`; a failing sub-goal may itself split further, whose failing leaves are `nfail`)
+  c=$(grep " $2 " "$L/$1.subgoals.txt" | head -1 | sed -n 's/.* failing=\[\([0-9, ]*\)\].*/\1/p' | tr ',' '\n' | grep -c '[0-9]')
   if [ "$c" = "$3" ]; then ok "$1-$2-fails-$3-subgoal"; else bad "$1-$2-fails-$3-subgoal" "count=[$c] $(fails "$1" | grep "^$2:")"; fi
 }
 # the label of each failing sub-goal (as P15's neg-subgoals.txt): why3find's proof tree gives the
@@ -91,10 +94,12 @@ slow() { sed -i 's/"time": 1.0,/"time": 10.0,/' "$WORK/s-static/$1/why3find.json
 
 # ---- positive: every function proves
 crate pos "$K/pos.rs"; slow pos; run pos; labels pos; keep_proofs pos
-# T5 and T14's array read fail one bounds goal (job 76): Creusot's `Slice64.array` does not carry the
-# length `N` of a `[T; N]` value in its type, so the length of an opaque array constant is unknown and
-# `Slice64.get`'s bounds check cannot be proved (the same holds for a P14-opaque array constant); the
-# index test itself (`0 < 3`) proves. Recorded: a stricter outcome than the spec's "proves"
+# T5 and T14's array read fail one bounds goal (job 76): the length `N` of a `[T; N]` is a conjunct of
+# the array type's invariant (`creusot-std/src/std/array.rs:8-12`), and patch P16 gives a static no
+# invariant axiom (Q4's stated cost, spec-4 §4.4), so `Slice64.get`'s bounds check cannot be proved;
+# the index test itself (`0 < 3`) proves. T5c, the control (impl review 1, m1): a P14-opaque trusted
+# *constant* of the same type has `axiom const_CB_spec: inv …`, so its bounds goal proves. Recorded: a
+# stricter outcome than the spec's "proves"
 core=$(names pos | tr ' ' '\n' | grep -v '^vc_t5$' | grep -v '^vc_t14_len$' | tr '\n' ' ' | sed 's/ $//')
 [ -z "$core" ] && ok pos-others-prove || bad pos-others-prove "failed=[$core]"
 for f in t5 t14_len; do
@@ -142,6 +147,12 @@ echo "logging closure-extspec=$ext" >> "$S"
 # T1: the two functions' own modules prove (they only build the closure); N6: the caller fails at the call
 fails logging | grep -q '^vc_match_user:\|^vc_match_group_alias:' && bad logging-t1-own-modules "$(fails logging | tr '\n' ' ')" || ok logging-t1-own-modules-prove
 fails logging | grep -q '^vc_use_it:' && ok logging-n6-caller-fails || bad logging-n6-caller-fails "$(fails logging | tr '\n' ' ')"
+# impl review 1, m6: the count and the label, and the controls on match_user's closure
+for f in use_it call_nonunix; do
+  onesub logging vc_$f 1
+  label_of logging $f vc_$f | grep -q "call_closure0 requires" && ok "logging-$f-label" || bad "logging-$f-label" "$(label_of logging $f vc_$f)"
+done
+fails logging | grep -q '^vc_call_user:' && bad logging-call-user-proves "$(fails logging | grep '^vc_call_user:')" || ok logging-call-user-proves
 echo "logging coma=$(coma_count logging) unbound=$(grep -rc ERROR_UNBOUND "$WORK/s-static/logging/verif" | awk -F: '{n+=$2} END {print n+0}')" >> "$S"
 
 # ---- N6e: a test-local `get` spec: the caller still fails (the call's precondition now holds the
@@ -149,6 +160,8 @@ echo "logging coma=$(coma_count logging) unbound=$(grep -rc ERROR_UNBOUND "$WORK
 crate n6e "$K/n6e.rs"; run n6e; labels n6e; keep_proofs n6e
 echo "n6e failed=[$(fails n6e | tr '\n' ' ')] subgoals=[$(tr '\n' ';' < "$L/n6e.subgoals.txt")]" >> "$S"
 fails n6e | grep -q '^vc_use_it:' && ok n6e-caller-fails || bad n6e-caller-fails "$(fails n6e | tr '\n' ' ')"
+onesub n6e vc_use_it 1
+label_of n6e use_it vc_use_it | grep -q "call_closure0 requires" && ok n6e-use_it-label || bad n6e-use_it-label "$(label_of n6e use_it vc_use_it)"
 grep -o "calling unspecified function \`get\`" "$L/n6e.log" | head -1 | grep -q . && bad n6e-get-specified "get still unspecified" || ok n6e-get-specified
 
 # ---- N6f (evidence for Q2 and Q4, reported): through an accessor whose result invariant is assumed
@@ -158,7 +171,7 @@ rec n6f "failed=[$(fails n6f | tr '\n' ' ')] subgoals=[$(tr '\n' ';' < "$L/n6f.s
 # ---- recorded: T12, T13, N7, N15 (must not prove), N16 (a constant pattern, expected to prove)
 crate rec "$K/rec.rs"; run rec; labels rec; keep_proofs rec
 echo "rec failed=[$(fails rec | tr '\n' ' ')]" >> "$S"
-for f in n7 n15; do fails rec | grep -q "^vc_$f:" && ok "rec-$f-does-not-prove" || bad "rec-$f-does-not-prove" "$(fails rec | tr '\n' ' ')"; done
+for f in n7 n15; do fails rec | grep -q "^vc_$f:" && ok "rec-$f-does-not-prove" || bad "rec-$f-does-not-prove" "$(fails rec | tr '\n' ' ')"; echo "rec-$f failing-subgoals=$(label_of rec $f vc_$f)" >> "$S"; done
 for f in t12 t13 n16_field n16_struct; do rec "rec-$f" "$(fails rec | grep "^vc_$f:" || echo proves)"; done
 crate rec-n14 "$K/rec-n14.rs"; run rec-n14 --only coma
 rec rec-n14 "$(grep "^rec-n14 rc=" "$S") $(grep -m1 '^error' "$L/rec-n14.log")"
@@ -181,15 +194,34 @@ if grep -q '^r8 rc=0 ' "$S"; then bad r8 "proves: $(grep '^r8 rc=' "$S")"; elif 
 DEP=$WORK/s-static/r10dep; rm -rf "$DEP"; mkdir -p "$DEP/src"
 printf '[package]\nname = "r10dep"\nversion = "0.0.0"\nedition = "2024"\n\n[lib]\npath = "src/lib.rs"\n' > "$DEP/Cargo.toml"
 (cd "$DEP" && cargo add --quiet creusot-std --path "$C/creusot-std"); cp "$K/r/r10dep/src/lib.rs" "$DEP/src/lib.rs"
-crate r10 "$K/r/r10.rs"; (cd "$WORK/s-static/r10" && cargo add --quiet r10dep --path "$DEP"); run r10 --only coma
-e=$(grep -m1 'Unsupported constant value\|^error' "$L/r10.log")
-if grep -q '^r10 rc=0 ' "$S" || grep -q '^r10 rc=[0-9]* ice=yes' "$S" || grep -q 'panicked\|internal compiler error' "$L/r10.log"; then bad r10 "$(grep '^r10 rc=' "$S") $e"; else ok r10; fi
-echo "r10 error: $e" >> "$S"
+for v in r10 r10b; do
+  crate $v "$K/r/$v.rs"; (cd "$WORK/s-static/$v" && cargo add --quiet r10dep --path "$DEP"); run $v --only coma
+  e=$(grep -m1 'Unsupported constant value\|^error' "$L/$v.log")
+  if grep -q "^$v rc=0 " "$S" || grep -q "^$v rc=[0-9]* ice=yes" "$S" || grep -q 'panicked\|internal compiler error' "$L/$v.log" || ! echo "$e" | grep -q 'Unsupported constant value'; then bad $v "$(grep "^$v rc=" "$S") $e"; else ok $v; fi
+  echo "$v error: $e" >> "$S"
+done
+
+# ---- N4d (impl review 1, m3; recorded): an untrusted constant that refers to a trusted static
+crate n4d "$K/n4d.rs"; run n4d; labels n4d; keep_proofs n4d
+rec n4d-at-pin "$(grep '^n4d rc=' "$S") failed=[$(fails n4d | tr '\n' ' ')]"
+echo "n4d axioms: $(find "$WORK/s-static/n4d/verif" -name '*.coma' -exec grep -ho 'axiom const_DX_spec[^\n]*\|const_DX = static_X\|constant const_DX[^\n]*' {} + | sort -u | tr '\n' ';')" >> "$S"
+[ -z "$(fails n4d)" ] && ok n4d-proves-at-pin-through-the-gap || bad n4d-proves-at-pin-through-the-gap "failed=[$(fails n4d | tr '\n' ' ')]"
 
 # ---- K5: no axiom on a static's constant, in every .coma of these crates
 k5=$(find "$WORK/s-static" -name '*.coma' -exec grep -c 'axiom static_' {} + 2>/dev/null | awk -F: '{n+=$NF} END {print n+0}')
 echo "k5 axiom-static=$k5 coma-files=$(find "$WORK/s-static" -name '*.coma' | wc -l)" >> "$S"
 [ "$k5" = 0 ] && ok k5 || bad k5 "axiom static_ count=$k5"
+# K5b (impl review 1, m3): a module where a constant's invariant is an axiom and a static's constant
+# is read (through the constant's setter or definition): the gap's path around K5
+k5b_list() {  # k5b_list <dir> <out>
+  : > "$2"
+  for f in $(find "$1" -name '*.coma' -path '*/verif/*'); do
+    grep -q 'constant static_' "$f" && grep -q 'axiom const_[A-Za-z0-9_]*_spec' "$f" && echo "$f" >> "$2"
+  done
+}
+k5b_list "$WORK/s-static" "$L/k5b.txt"; sed -i "s|^$WORK/s-static/||" "$L/k5b.txt"
+k5b=$(sed 's|/.*||' "$L/k5b.txt" | sort -u | tr '\n' ' ' | sed 's/ $//'); echo "k5b crates=[$k5b] files=$(wc -l < "$L/k5b.txt")" >> "$S"
+[ "$k5b" = "n4d" ] && ok k5b-only-n4d || bad k5b-only-n4d "crates=[$k5b]"
 # the static constants declared (K2's prefix)
 find "$WORK/s-static" -name '*.coma' -exec grep -ho 'constant static_[A-Za-z0-9_]*' {} + | sort | uniq -c > "$L/static-constants.txt"
 
@@ -202,6 +234,28 @@ for n in 0 100 935 936 937 1890 1891 2000; do (cd "$XD" && ./sx user $n) >> "$L/
 (cd "$XD" && ./sx nul 0) >> "$L/x1.out" 2>&1; echo "nul rc=$?" >> "$L/x1.out"
 p936=$(grep -c 'slice index starts at 1 but ends at 0' "$L/x1.out"); pnul=$(grep -c 'InteriorNul' "$L/x1.out"); okn=$(grep -c '^ok n=' "$L/x1.out")
 [ "$p936" = 2 ] && [ "$pnul" = 1 ] && [ "$okn" = 6 ] && ok x1 || bad x1 "slice-panics=$p936 nul-panics=$pnul logged=$okn"
+# X1 on sudo-rs's own code (impl review 1, n5; spec-4 §6.4): a unit test appended to a scratch copy
+SX=$WORK/s-static/sudo-x1; rm -rf "$SX"; cp -R "$WORK/sudo-rs" "$SX"; rm -rf "$SX/target"; chmod -R u+w "$SX"
+cat >> "$SX/src/log/syslog.rs" <<'RS'
+
+#[cfg(test)]
+mod awp_x1 {
+    use super::*;
+    fn run(s: String) -> bool {
+        std::panic::catch_unwind(move || Syslog.log(Level::Warn, &format_args!("warning: non-unix group {s} was ignored"))).is_err()
+    }
+    #[test]
+    fn awp_x1_lengths() {
+        for n in [0usize, 100, 935, 936, 937, 1890, 1891, 2000] {
+            std::println!("awp-x1 n={n} panicked={}", run("a".repeat(n)));
+        }
+        std::println!("awp-x1 nul panicked={}", run("\0".to_string()));
+    }
+}
+RS
+rc=0; (cd "$SX" && cargo +stable test --lib awp_x1 -- --nocapture) > "$L/x1-sudo.log" 2>&1 || rc=$?
+grep 'awp-x1 ' "$L/x1-sudo.log" > "$L/x1-sudo.out"; echo "x1-sudo rc=$rc" >> "$S"
+[ "$(grep -c 'panicked=true' "$L/x1-sudo.out")" = 3 ] && grep -q 'n=936 panicked=true' "$L/x1-sudo.out" && grep -q 'n=1890 panicked=true' "$L/x1-sudo.out" && grep -q 'nul panicked=true' "$L/x1-sudo.out" && ok x1-sudo || bad x1-sudo "$(tr '\n' ' ' < "$L/x1-sudo.out")"
 
 # ---- C11: the constant-invariant gap at the pin (this build), and its twin with upstream's fix
 crate consts "$K/consts.rs"; run consts; labels consts; keep_proofs consts
@@ -221,6 +275,9 @@ echo "c11fix creusot-rustc=$([ -x "$FX/target/release/creusot-rustc" ] && echo b
 crate consts-fix "$K/consts.rs"; run consts-fix --creusot-rustc "$FX/target/release/creusot-rustc"; labels consts-fix; keep_proofs consts-fix
 echo "consts-fix failed=[$(fails consts-fix | tr '\n' ' ')] subgoals=[$(tr '\n' ';' < "$L/consts-fix.subgoals.txt")]" >> "$S"
 grep -q "X result type invariant" "$L/consts-fix.subgoals.txt" && ok c11-twin-own-check-fails || bad c11-twin-own-check-fails "see consts-fix.subgoals.txt"
+crate n4d-fix "$K/n4d.rs"; run n4d-fix --creusot-rustc "$FX/target/release/creusot-rustc"; labels n4d-fix; keep_proofs n4d-fix
+echo "n4d-fix failed=[$(fails n4d-fix | tr '\n' ' ')] subgoals=[$(tr '\n' ';' < "$L/n4d-fix.subgoals.txt")]" >> "$S"
+grep -q "DX result type invariant" "$L/n4d-fix.subgoals.txt" && ok n4d-twin-own-check-fails || bad n4d-twin-own-check-fails "see n4d-fix.subgoals.txt"
 crate c11-upstream-fix "$K/c11-upstream.rs"; run c11-upstream-fix --creusot-rustc "$FX/target/release/creusot-rustc"
 [ -n "$(names c11-upstream-fix)" ] && ok c11-twin-upstream-test-fails || bad c11-twin-upstream-test-fails "$(grep '^c11-upstream-fix rc=' "$S")"
 # and with the P1-P6 side build (no P14), when it is built (side-p1p6.sh)

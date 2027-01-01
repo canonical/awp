@@ -1,0 +1,4 @@
+setup.sh rc=0 2027-01-01T19:39:03Z
+s-static.sh rc=0 2027-01-01T19:55:13Z
+s1-run3.sh p16 rc=0 2027-01-01T19:55:38Z
+s1-run3.sh p16-diag rc=0 2027-01-01T20:10:56Z

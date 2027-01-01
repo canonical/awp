@@ -63,6 +63,6 @@ are in `../rust-cc-spike.md`.
 | `checks/s-static/`, `checks/s-static-x/`, `scripts/s-static.sh` | patch P16's tests (T, N, R, the recorded ones), K5's check, X1 (the syslog reproducer, `rustc --edition 2024`) and C11 (the constant-invariant gap at the pin, with its twin) |
 | `options/c11-upstream-7d781eca0-const-invariant.patch` | **evidence only, not carried**: upstream `7d781eca0`'s three-line fix of the constant's own invariant check, rebased after patch P16, for C11's twin side build (`$WORK/creusot-c11fix`) |
 | `scripts/run3-e1-k3.txt`, `scripts/s1-run3.sh p16`, `p16-diag`, `scripts/const-invariants.sh` | S1 run (3) with patch P16 (C4; K2's `statics-read.txt`, K3's `get` lint, K5, Q5's constants list) |
-| `scripts/batch40.sh` … `batch43.sh` | the patch P16 builds and runs (`evidence/…/run32-p16-batch40/` to `run35-p16-batch43/`) |
+| `scripts/batch40.sh` … `batch45.sh` | the patch P16 builds and runs (`evidence/…/run32-p16-batch40/` to `run37-p16-batch45/`; 44 and 45 apply implementation review 1's minors) |
 | `sudo-rs-found-issues.md` | the spike's findings ledger on sudo-rs (awp's found-issues format; FI-1: the syslog writer's panics) |
 | `upstream/creusot-trusted-static-opaque.md`, `upstream/sudo-rs-syslog-writer-panic.md` | patch P16's upstream draft (with the byte-array static ICE), and FI-1's sudo-rs draft (neither filed) |

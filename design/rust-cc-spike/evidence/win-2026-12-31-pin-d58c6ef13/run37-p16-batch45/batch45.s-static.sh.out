@@ -1,0 +1,140 @@
+patch-set: 0001=d17b403ea7e4 0002=1125e85f030a 0003=e5b02af1d035 0004=39b6bbb564bb 0005=71f23017073f 0006=0a19d1faae0e 0007=cb9eb3125f43 0008=e4118afadbcc 0014=f686f0d051cb 0015=dc2ac4ab4790 0016=88dab4321786 
+pos rc=1 ice=no
+pos-others-prove as-expected
+pos-t5 recorded: failing=[vc_t5:1/2@65] labels=['bounds check slice get']
+pos-t5-bounds-only as-expected
+pos-t14_len recorded: failing=[vc_t14_len:1/2@112] labels=['bounds check slice get']
+pos-t14_len-bounds-only as-expected
+neg rc=1 ice=no
+neg as-expected
+neg-vc_n1-fails-1-subgoal as-expected
+neg-vc_n10-fails-1-subgoal as-expected
+neg-vc_n11-fails-1-subgoal as-expected
+neg-vc_n12-fails-1-subgoal as-expected
+neg-vc_n13-fails-1-subgoal as-expected
+neg-vc_n17_len-fails-2-subgoal as-expected
+neg-vc_n17_proj-fails-1-subgoal as-expected
+neg-vc_n2-fails-1-subgoal as-expected
+neg-vc_n3-fails-2-subgoal as-expected
+neg-vc_n4-fails-1-subgoal as-expected
+neg-vc_n4b-fails-1-subgoal as-expected
+neg-vc_n9-fails-1-subgoal as-expected
+neg subgoals: n10 vc_n10 nfail=1 failing=[0] label=['n10 ensures'];n11 vc_n11 nfail=1 failing=[0] label=['n11 ensures'];n12 vc_n12 nfail=1 failing=[0] label=['n12 ensures'];n13 vc_n13 nfail=1 failing=[0] label=['n13 ensures'];n17_len vc_n17_len nfail=2 failing=[1, 2] label=['bounds check slice get', 'n17_len ensures'];n17_proj vc_n17_proj nfail=1 failing=[0] label=['n17_proj ensures'];n1 vc_n1 nfail=1 failing=[0] label=['n1 ensures'];n2 vc_n2 nfail=1 failing=[0] label=['n2 ensures'];n3 vc_n3 nfail=2 failing=[1, 2] label=['bounds check slice get', 'n3 ensures'];n4 vc_n4 nfail=1 failing=[0] label=['assertion'];n4b vc_n4b nfail=1 failing=[0] label=['n4b result type invariant'];n9 vc_n9 nfail=1 failing=[0] label=['n9 ensures'];
+neg-label-n1 as-expected
+neg-label-n9 as-expected
+neg-label-n10 as-expected
+neg-label-n11 as-expected
+neg-label-n12 as-expected
+neg-label-n13 as-expected
+neg-label-n17_len as-expected
+neg-label-n17_proj as-expected
+neg-label-n2 as-expected
+neg-label-n3 as-expected
+neg-label-n4 as-expected
+neg-label-n4b as-expected
+n4c rc=0 ice=no
+n4c-proves as-expected
+n4c axiom-const_X_spec=1
+content rc=1 ice=no
+content as-expected
+content-vc_n5-fails-3-subgoal as-expected
+content-vc_n5a-fails-1-subgoal as-expected
+content n5 labels=["get 'self' type invariant", "get 'self' type invariant", 'assertion']
+content-n5-labels as-expected
+content-n5a-label as-expected
+logging rc=1 ice=no
+logging failed=[vc_call_nonunix:5/7@120 vc_use_it:7/8@107 ] subgoals=[call_nonunix vc_call_nonunix nfail=2 failing=[0] label=['call_closure0 requires'];use_it vc_use_it nfail=1 failing=[0] label=['call_closure0 requires'];]
+logging get-lint=3
+logging-get-lint as-expected
+logging closure-extspec=2
+logging-closures-extspec as-expected
+logging-t1-own-modules-prove as-expected
+logging-n6-caller-fails as-expected
+logging-vc_use_it-fails-1-subgoal as-expected
+logging-use_it-label as-expected
+logging-vc_call_nonunix-fails-1-subgoal as-expected
+logging-call_nonunix-label as-expected
+logging-call-user-proves as-expected
+logging coma=5 unbound=0
+n6e rc=1 ice=no
+n6e failed=[vc_use_it:9/10@108 ] subgoals=[use_it vc_use_it nfail=1 failing=[0] label=['call_closure0 requires'];]
+n6e-caller-fails as-expected
+n6e-vc_use_it-fails-1-subgoal as-expected
+n6e-use_it-label as-expected
+n6e-get-specified as-expected
+n6f rc=0 ice=no
+n6f recorded: failed=[] subgoals=[]
+rec rc=1 ice=no
+rec failed=[vc_n15:0/all@40 vc_n7:0/all@45 vc_t12:0/all@2436 vc_t13:0/all@34 ]
+rec-n7-does-not-prove as-expected
+rec-n7 failing-subgoals=['call requires', 'n7 ensures']
+rec-n15-does-not-prove as-expected
+rec-n15 failing-subgoals=['?']
+rec-t12 recorded: vc_t12:0/all@2436
+rec-t13 recorded: vc_t13:0/all@34
+rec-n16_field recorded: proves
+rec-n16_struct recorded: proves
+rec-n14 rc=1 ice=no
+rec-n14 recorded: rec-n14 rc=1 ice=no error: Dereference of a raw pointer is forbidden in creusot: use `creusot_std::ghost::perm::Perm<*const T>` instead
+r1a rc=1 ice=no
+r1a as-expected
+r1a error: error: unsupported definition kind DefId(0:5 ~ s_static_r1a[3624]::N) Static { safety: Safe, mutability: Not, nested: false }
+r1b rc=1 ice=no
+r1b as-expected
+r1b error: error: unsupported definition kind DefId(0:5 ~ s_static_r1b[a07b]::N) Static { safety: Safe, mutability: Not, nested: false }
+r2 rc=1 ice=no
+r2 as-expected
+r2 error: error: Unsupported constant value: Scalar(alloc1) of type *mut u32
+r3 rc=1 ice=no
+r3 as-expected
+r3 error: error: Unsupported constant value: Scalar(alloc1) of type *const *const *const u8
+r4 rc=1 ice=no
+r4 as-expected
+r4 error: error: unsupported definition kind DefId(0:11 ~ s_static_r4[83a1]::T::{constant#0}::{closure#0}::__RUST_STD_INTERNAL_VAL) Static { safety: Safe, mutability: Not, nested: false }
+r5 rc=1 ice=no
+r5 as-expected
+r5 error: error: Unsupported expression kind StaticRef { alloc_id: alloc1, ty: &'{erased} u32, def_id: DefId(0:6 ~ s_static_r5[df42]::m::N) }
+r9 rc=1 ice=no
+r9 as-expected
+r9 error: error: unsupported function call type
+r11 rc=1 ice=no
+r11 as-expected
+r11 error: error: constant m::EW cannot be used as pattern
+r11-by-rustc as-expected
+r7 rc=0 ice=no
+r7 recorded: r7 rc=0 ice=no coma=1 failed=[]
+r8 rc=1 ice=no
+r8-does-not-prove as-expected
+r10 rc=1 ice=no
+r10 as-expected
+r10 error: error: Unsupported constant value: Scalar(alloc1) of type &'{erased} u32
+r10b rc=1 ice=no
+r10b as-expected
+r10b error: error: Unsupported constant value: Scalar(alloc1) of type &'{erased} [u8; 3_usize]
+n4d rc=0 ice=no
+n4d-at-pin recorded: n4d rc=0 ice=no failed=[]
+n4d axioms: axiom const_DX_spec: [%#slib'0] i;axiom const_DX_spec: [%#slib'1] i;constant const_DX [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/;
+n4d-proves-at-pin-through-the-gap as-expected
+k5 axiom-static=0 coma-files=67
+k5 as-expected
+k5b crates=[n4d n4d-fix] files=3
+k5b-only-n4d UNEXPECTED: crates=[n4d n4d-fix]
+x1 build rc=0
+x1 as-expected
+x1-sudo rc=0
+x1-sudo as-expected
+consts rc=0 ice=no
+c11-consts-prove-at-pin as-expected
+c11-upstream rc=0 ice=no
+c11-upstream-at-pin recorded: c11-upstream rc=0 ice=no failed=[]
+c11fix creusot-rustc=built 0 apply-failures
+consts-fix rc=1 ice=no
+consts-fix failed=[vc_const_X_def:0/all@20 ] subgoals=[X vc_const_X_def nfail=1 failing=[0] label=['X result type invariant'];]
+c11-twin-own-check-fails as-expected
+n4d-fix rc=1 ice=no
+n4d-fix failed=[vc_const_DX_def:0/all@23 ] subgoals=[DX vc_const_DX_def nfail=1 failing=[0] label=['DX result type invariant'];]
+n4d-twin-own-check-fails as-expected
+c11-upstream-fix rc=1 ice=no
+c11-twin-upstream-test-fails as-expected
+consts-p1p6 rc=0 ice=no
+c11-consts-p1p6 recorded: consts-p1p6 rc=0 ice=no failed=[]

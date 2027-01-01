@@ -1,0 +1,275 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 107 0 107 38 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 110 13 110 18
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 109 26 109 46
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 109 26 109 49
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 107 21 107 22
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 106 10 106 17
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 95 39 95 66
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 96 4 96 15
+let%span slib'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 46 30 46 48
+let%span slib'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 46 30 46 54
+let%span slib'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 97 29 97 47
+let%span slib'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 97 29 97 54
+let%span slib'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 96 10 96 14
+let%span slib'11 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 87 29 87 57
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+let%span sfunction = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs" 79 38 79 42
+let%span sfunction'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs" 79 32 79 36
+let%span sops = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 216 27 216 52
+let%span sops'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 217 26 217 60
+let%span sops'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 185 8 185 108
+let%span sops'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 191 8 191 94
+let%span sops'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 196 51 196 98
+let%span sops'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 140 15 140 59
+let%span sops'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 144 8 144 32
+let%span sops'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 149 46 149 65
+let%span sops'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 154 15 154 31
+let%span sops'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 155 15 155 28
+let%span sops'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 160 8 160 24
+let%span sops'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 166 8 167 104
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+
+type t_String
+
+type t_Name = { f0: t_String }
+
+type t_Ident = Name t_Name | ID UInt32.t
+
+type t_Spec = User t_Ident | Group t_Ident | NonunixGroup t_Ident
+
+type t_G = { f0'0: UInt32.t }
+
+type closure0 = { c0: t_G }
+
+predicate inv_closure0 [@inline:trivial] (_1: closure0) = true
+
+meta "rewrite_def" predicate inv_closure0
+
+let match_group_alias (group: t_G) (return (x: closure0)) = any
+  [ return (result: closure0) ->
+  {[@stop_split] [@expl:match_group_alias result type invariant] [%#slib'4] inv_closure0 result}
+    (! return {result}) ]
+
+predicate inv_String (_1: t_String)
+
+predicate inv_Name (_1: t_Name)
+
+axiom inv_axiom [@rewrite]: forall _1: t_Name [inv_Name _1]. inv_Name _1 = inv_String _1.f0
+
+predicate inv_Ident (_1: t_Ident)
+
+axiom inv_axiom'0 [@rewrite]: forall _1: t_Ident [inv_Ident _1]. inv_Ident _1
+    = match _1 with
+      | Name f0'1 -> inv_Name f0'1
+      | ID f0'1 -> true
+      end
+
+predicate inv_Spec (_1: t_Spec)
+
+axiom inv_axiom'1 [@rewrite]: forall _1: t_Spec [inv_Spec _1]. inv_Spec _1
+    = match _1 with
+      | User f0'1 -> inv_Ident f0'1
+      | Group f0'1 -> inv_Ident f0'1
+      | NonunixGroup f0'1 -> inv_Ident f0'1
+      end
+
+predicate invariant_ref_Spec [@inline:trivial] (self: t_Spec) = [%#sinvariant] inv_Spec self
+
+meta "rewrite_def" predicate invariant_ref_Spec
+
+predicate inv_ref_Spec [@inline:trivial] (_1: t_Spec) = invariant_ref_Spec _1
+
+meta "rewrite_def" predicate inv_ref_Spec
+
+predicate inv_tup1_ref_Spec [@inline:trivial] (_1: t_Spec) = inv_ref_Spec _1
+
+meta "rewrite_def" predicate inv_tup1_ref_Spec
+
+type t_OnceLock_SudoLogger
+
+constant static_LOGGER [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 18 4 18 43] : t_OnceLock_SudoLogger
+
+let elim_User (_x: t_Spec) (return (f0'1: t_Ident)) = any
+  [ _k (f0'1: t_Ident) -> {User f0'1 = _x} (! return {f0'1})
+  | _chk -> (! {[@expl:elim User] match _x with
+      | User _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type opaque
+
+predicate inv_opaque (_1: opaque)
+
+let match_group (group: t_G) (return (x: opaque)) = any
+  [ return (result: opaque) -> {[@stop_split] [@expl:match_group result type invariant] [%#slib'11] inv_opaque result}
+    (! return {result}) ]
+
+predicate resolve_opaque (_1: opaque)
+
+predicate invariant_ref_opaque [@inline:trivial] (self: opaque) = [%#sinvariant] inv_opaque self
+
+meta "rewrite_def" predicate invariant_ref_opaque
+
+predicate inv_ref_opaque [@inline:trivial] (_1: opaque) = invariant_ref_opaque _1
+
+meta "rewrite_def" predicate inv_ref_opaque
+
+predicate invariant_ref_Ident [@inline:trivial] (self: t_Ident) = [%#sinvariant] inv_Ident self
+
+meta "rewrite_def" predicate invariant_ref_Ident
+
+predicate inv_ref_Ident [@inline:trivial] (_1: t_Ident) = invariant_ref_Ident _1
+
+meta "rewrite_def" predicate inv_ref_Ident
+
+predicate inv_tup1_ref_Ident [@inline:trivial] (_1: t_Ident) = inv_ref_Ident _1
+
+meta "rewrite_def" predicate inv_tup1_ref_Ident
+
+predicate precondition_opaque (self: opaque) (args: t_Ident)
+
+predicate postcondition_once_opaque (self: opaque) (args: t_Ident) (result: bool)
+
+predicate postcondition_mut_opaque (self: opaque) (args: t_Ident) (result_state: opaque) (result: bool)
+
+function fn_mut_once_opaque (self: opaque) (args: t_Ident) (res: bool) : ()
+
+axiom fn_mut_once_opaque_spec:
+  forall self: opaque, args: t_Ident, res: bool [postcondition_once_opaque self args res]. [%#sops'10] postcondition_once_opaque self args res
+    = (exists res_state: opaque. postcondition_mut_opaque self args res_state res /\ resolve_opaque res_state)
+
+predicate hist_inv_opaque (self: opaque) (result_state: opaque)
+
+function hist_inv_trans_opaque (self: opaque) (b: opaque) (c: opaque) : ()
+
+axiom hist_inv_trans_opaque_spec:
+  forall self: opaque, b: opaque, c: opaque [hist_inv_opaque self b, hist_inv_opaque b c | hist_inv_opaque self b, hist_inv_opaque self c | hist_inv_opaque b c, hist_inv_opaque self c]. ([%#sops'7] hist_inv_opaque self b)
+    -> ([%#sops'8] hist_inv_opaque b c) -> ([%#sops'9] hist_inv_opaque self c)
+
+function hist_inv_refl_opaque (self: opaque) : ()
+
+axiom hist_inv_refl_opaque_spec: forall self: opaque [hist_inv_opaque self self]. [%#sops'6] hist_inv_opaque self self
+
+function postcondition_mut_hist_inv_opaque (self: opaque) (args: t_Ident) (res_state: opaque) (res: bool) : ()
+
+axiom postcondition_mut_hist_inv_opaque_spec:
+  forall self: opaque, args: t_Ident, res_state: opaque, res: bool [postcondition_mut_opaque self args res_state res | hist_inv_opaque self res_state]. ([%#sops'4] postcondition_mut_opaque self args res_state res)
+    -> ([%#sops'5] hist_inv_opaque self res_state)
+
+function fn_hist_inv_opaque (self: opaque) (res_state: opaque) : ()
+
+axiom fn_hist_inv_opaque_spec:
+  forall self: opaque, res_state: opaque [hist_inv_opaque self res_state]. [%#sops'3] hist_inv_opaque self res_state
+    = (self = res_state)
+
+predicate postcondition_opaque (self: opaque) (args: t_Ident) (result: bool)
+
+function fn_once_opaque (self: opaque) (args: t_Ident) (res: bool) : ()
+
+axiom fn_once_opaque_spec:
+  forall self: opaque, args: t_Ident, res: bool [postcondition_once_opaque self args res]. [%#sops'2] postcondition_once_opaque self args res
+    = (postcondition_opaque self args res /\ resolve_opaque self)
+
+function fn_mut_opaque (self: opaque) (args: t_Ident) (res_state: opaque) (res: bool) : ()
+
+axiom fn_mut_opaque_spec:
+  forall self: opaque, args: t_Ident, res_state: opaque, res: bool [postcondition_mut_opaque self args res_state res]. [%#sops'1] postcondition_mut_opaque self args res_state res
+    = (postcondition_opaque self args res /\ self = res_state)
+
+let call_opaque (self: opaque) (args: t_Ident) (return (x: bool)) =
+{[@stop_split] [@expl:call_opaque requires] ([@stop_split] [@expl:call 'self' type invariant] [%#sfunction'0] inv_ref_opaque self)
+  /\ ([@stop_split] [@expl:call 'args' type invariant] [%#sfunction] inv_tup1_ref_Ident args)
+  /\ ([@stop_split] [@expl:call requires] [%#sops] precondition_opaque self args)}
+  any
+  [ return (result: bool) -> {[@stop_split] [@expl:call ensures] [%#sops'0] postcondition_opaque self args result}
+    (! return {result}) ]
+
+type t_SudoLogger
+
+type t_Option_ref_SudoLogger = None | Some t_SudoLogger
+
+type t_Level = Error | Warn
+
+type t_Sink = AuthLog'0 | User'0
+
+type t_Arguments
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 96 4 96 15] [@coma:extspec]
+  (self: closure0) (spec: t_Spec) (return (x: bool)) =
+{[@stop_split] [@expl:closure 'spec' type invariant] [%#slib'10] inv_ref_Spec spec}
+  bb0
+  [ bb0 = any
+    [ br0 (x0: t_Ident) -> {spec = User x0} (! bb3)
+    | br1 (x0: t_Ident) -> {spec = Group x0} (! bb1)
+    | br2 (x0: t_Ident) -> {spec = NonunixGroup x0} (! bb1) ]
+  | bb1 = s0 [ s0 = [ &_13 <- [%#slib'6] static_LOGGER ] s1 | s1 = {[%#slib'7] false} any ]
+  | bb3 = s0
+    [ s0 = elim_User {spec} (fun (r0: t_Ident) -> [ &ident <- r0 ] s1)
+    | s1 = match_group [%#slib'8] {self.c0} (fun (_x: opaque) -> [ &_6 <- _x ] s2)
+    | s2 = s3 [ _ck -> (! {[@expl:type invariant] inv_opaque _6} any) ]
+    | s3 = -{resolve_opaque _6}- s4
+    | s4 = [ &_8 <- ident ] s5
+    | s5 = call_opaque [%#slib'9] {_6} {_8} (fun (_x: bool) -> [ &_ret <- _x ] s6)
+    | s6 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l ()
+  | & self: closure0 = self
+  | & spec: t_Spec = spec
+  | & ident: t_Ident = Any.any_l ()
+  | & _6: opaque = Any.any_l ()
+  | & _8: t_Ident = Any.any_l ()
+  | & _11: t_Option_ref_SudoLogger = Any.any_l ()
+  | & _13: t_OnceLock_SudoLogger = Any.any_l ()
+  | & logger: t_SudoLogger = Any.any_l ()
+  | & _16: () = Any.any_l ()
+  | & _17: t_SudoLogger = Any.any_l ()
+  | & _18: t_Level = Any.any_l ()
+  | & _19: t_Sink = Any.any_l ()
+  | & _20: t_Arguments = Any.any_l () ] [ return (result: bool) -> return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+predicate precondition_closure0 (self: closure0) (args: t_Spec) = [%#slib'5] let spec = args in closure0'pre self spec
+
+meta "rewrite_def" predicate precondition_closure0
+
+predicate postcondition_closure0 (self: closure0) (args: t_Spec) (result: bool) =
+  [%#slib'5] let spec = args in closure0'post'return self spec result
+
+meta "rewrite_def" predicate postcondition_closure0
+
+let call_closure0 (self: closure0) (args: t_Spec) (return (x: bool)) =
+{[@stop_split] [@expl:call_closure0 requires] ([@stop_split] [@expl:call 'args' type invariant] [%#sfunction] inv_tup1_ref_Spec args)
+  /\ ([@stop_split] [@expl:call requires] [%#sops] precondition_closure0 self args)}
+  any
+  [ return (result: bool) -> {[@stop_split] [@expl:call ensures] [%#sops'0] postcondition_closure0 self args result}
+    (! return {result}) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let use_it [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 107 0 107 38] (g: t_G) (s: t_Spec)
+  (return (x: bool)) = {[@stop_split] [@expl:use_it 's' type invariant] [%#slib'2] inv_ref_Spec s}
+  (! bb0
+  [ bb0 = any
+    [ br0 (x0: t_Ident) -> {s = User x0} (! bb1)
+    | br1 (x0: t_Ident) -> {s = Group x0} (! bb3)
+    | br2 (x0: t_Ident) -> {s = NonunixGroup x0} (! bb1) ]
+  | bb1 = s0 [ s0 = [ &_ret <- [%#slib] false ] s1 | s1 = return {_ret} ]
+  | bb3 = s0
+    [ s0 = match_group_alias [%#slib'0] {g} (fun (_x: closure0) -> [ &_6 <- _x ] s1)
+    | s1 = [ &_8 <- s ] s2
+    | s2 = call_closure0 [%#slib'1] {_6} {_8} (fun (_x: bool) -> [ &_ret <- _x ] s3)
+    | s3 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l ()
+  | & g: t_G = g
+  | & s: t_Spec = s
+  | & _6: closure0 = Any.any_l ()
+  | & _8: t_Spec = Any.any_l () ])
+  [ return (result: bool) -> {[@stop_split] [@expl:use_it ensures] [%#slib'3] not result} (! return {result}) ]

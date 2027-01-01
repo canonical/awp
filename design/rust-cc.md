@@ -226,7 +226,7 @@ overlay, eval, readiness, baseline, identity:
 | A local impl (derived or written) of `Iterator`, `ExactSizeIterator`, `DoubleEndedIterator` or `RangeBounds` that is not under an E1m | **not in version 1** (6S1): Creusot requires a bound (`IteratorSpec`, …) no spec-file form can meet, and the unmet bound aborts the package's translation; `init` holds `rust-context:bounded-impl`. A local `PartialEq`, `PartialOrd`, `Ord` or `Borrow` impl is in scope: its added bound is a `DeepModel` (7N2), which the spec file supplies (§4.3 *A `DeepModel` for fields*) | an E1m on the impl's out-of-scope `mod` makes the impl trusted, so its bound is not checked (`backend.rs:181-189`, `validate/traits.rs:165-175`); in scope, a scope that leaves its file out (§4.3 *An impl of a bounded trait*) |
 | A derived `PartialEq`, `PartialOrd` or `Ord` with a field whose type is a type parameter, or `OsString`/`OsStr` | **in scope with the SDK's carried patch** (Q16, decided): read at the pin, the derive's body compares that field in an environment with no `DeepModel` for it, which aborts the translation (`terminator.rs:77-84`, `bug/2040`), and no spec-file item can add the bound or implement a foreign trait for a foreign type; patch P1 adds the bound for a type parameter, P2 a `DeepModel` for `OsString`/`OsStr` (§5.5). In sudo-rs `src/sudoers`: `Qualified<T>` (P1) and `Args` (P2) | the spec file's generated, bounded `DeepModel` (§4.3 *A `DeepModel` for fields*) |
 | The same derive **not under an E1m** with a field of another foreign type `creusot-std` gives no `DeepModel` (`PathBuf`, `Path`, `SystemTime`, a float) | **not in version 1**: `init` holds `rust-context:bounded-impl <path:line> <field type>` | out of scope, an E1m on the type's `mod`; in scope, a further reviewed P2 line (§5.5) or a scope that leaves the file out |
-| Closures | no form on a closure in version 1; a closure is verified as part of its enclosing function, and a proof that needs a closure contract is `TOOL-LIMIT` | §4.2 |
+| Closures | no form on a closure in version 1; a closure is verified as part of its enclosing function, and a proof that needs a closure contract is `TOOL-LIMIT`. **Not so for a returned closure** (patch P16's run, `rust-cc-spike.md` *Patch P16*, C5): a closure returned as `impl Fn` is `[@coma:extspec]`, its body is its precondition, and its obligations fall on each verified call of it, not on the enclosing function, whose module proves only that it builds the closure | §4.2 |
 | A pristine package that reads `cfg(creusot)`, `cfg_attr(creusot, …)` or `cfg!(creusot)` | refused: the proved and the shipped programs would differ | the overlay lint fails (§4.3, trap T5) |
 
 ### 1.3 Non-goals
@@ -435,6 +435,15 @@ Unchanged steps (`cc.md:96-167`), with these Rust readings:
     *(known)*; they belong to the key of their enclosing function. No form
     sits on a closure in version 1 (§1.2): Creusot reasons about a closure
     from its body inside the enclosing proof *(assumed; spike check S6)*.
+    **Counter-evidence for a returned closure** (patch P16's run, C5): a
+    closure returned as `impl Fn` (`match_user`, `match_group_alias`,
+    `match_group`) is `[@coma:extspec]`: its whole body is its
+    precondition, so nothing in it is verified in the enclosing function's
+    module, which proves only that it builds the closure; the body's
+    obligations fall on every verified call (in S1 run (3) `find_item`'s
+    generic call, which fails) or under the callers' E1 rows. A key whose
+    module proves this way is in no proved share. E-b1 meets the same shape
+    in `match_group`.
   - Methods of a derived impl (`#[derive(Clone)]`) are listed by rustdoc
     *(assumed; spike check S10)*; their body is macro output, which no
     erasable form can annotate (§4.3, T4), so the script writes them to
@@ -987,7 +996,11 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
   (3)'s computed `statics-read.txt`). After patch P16 no in-scope proof
   rests on `log`'s no-panic assumption: the only calls into `log` from
   `src/sudoers` are the three logging sites, each a bare `{false}` at the
-  unspecified `OnceLock::get`. **The row is person-only** (an `H10.<n>` proposal decided by
+  unspecified `OnceLock::get`, inside closures returned as `impl Fn`; a
+  returned closure's body is its precondition (`[@coma:extspec]`), so that
+  `{false}` is the closure's precondition on its logging branch, and no
+  verified call discharges it (`find_item` fails; the other callers are
+  under E1 rows). In the person's wording (pending confirmation): translated; each function's own module proves only that it builds a closure; the closure's body is its precondition, false on the logging branches; no verified call discharges it (`find_item` fails), and the two functions are in no proved share. **The row is person-only** (an `H10.<n>` proposal decided by
   the run's person, never by the simulated AO, as `open-goal`, §4.4), and
   X7 reports, per E1m, what it hides (§11.1). Canaries (T8): review 5B1's
   four cases (the `Tr`/`S`/`g`/`h` impl under an E1m not listed; an
@@ -2470,9 +2483,16 @@ soundness is not one):
     check assumes that axiom (circular; confirmed by proof, C11; **fixed upstream in `7d781eca0`,
     #2503, 2026-12-29, after the pin**); until the fix is carried or the pin moves this stands in
     full, after it for trusted constants (never checked); P14's trusted constants rely on it, so P14
-    cites this item; (ii) the **E1m on `log`**'s "returns without panic" is false for some inputs
+    cites this item. **Its interplay with patch P16** (implementation review 1, m3): an untrusted
+    constant that refers to a trusted static (`const DX: &Never = &m::X`) gets
+    `axiom const_DX_spec: inv … const_DX` and a setter `const_DX = static_X`, so at the pin the
+    static's type invariant comes in through this gap (test N4d proves a false assertion at the pin;
+    with upstream's fix DX's own module fails at `DX result type invariant`); K5's grep does not see
+    it, K5b does (no such module in S1 run (3)), and no in-scope code has the shape; (ii) the **E1m on `log`**'s "returns without panic" is false for some inputs
     (FI-1 of `design/rust-cc-spike/sudo-rs-found-issues.md`; the row's fixed note); no in-scope
-    proof rests on it after patch P16.
+    proof rests on it after patch P16: the three logging sites are in closures returned as `impl Fn`,
+    whose bodies are their preconditions, false on the logging branches at the unspecified `get`,
+    and no verified call discharges them (the keys are each function's own module proves only that it builds a closure; the closure's body is its precondition, false on the logging branches; no verified call discharges it (`find_item` fails), and the two functions are in no proved share).
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2874,7 +2894,13 @@ identity.
   in-scope body can read is one under an E1m** (the E1 grammar takes no `static`; K1); the E1m row's
   fixed note lists the statics read (K2). **The exception that is rustc's:** a constant used as a
   pattern is evaluated by rustc into the MIR, so its value is the compiler's (a constant that refers
-  to an interior-mutable static cannot be a pattern: refusal R11). **Tested**
+  to an interior-mutable static cannot be a pattern: refusal R11). **An interplay at the pin** (A6
+  (i)): an untrusted constant that refers to a trusted static brings the static's type invariant in
+  through the constant-invariant gap (N4d, K5b). **Its stated cost** (Q4): no invariant axiom, so
+  an array static's length `N`, a conjunct of the array invariant (`creusot-std/src/std/array.rs:8-12`),
+  is unknown and its indexing's bounds goal fails (T5, T14; a P14 constant array has the axiom and
+  proves, T5c). **Its purity** is `Impure` (the spec said `Ghost`): a ghost purity made Creusot
+  validate the static's initialiser as ghost code; a read is a term, so T7 proves. **Tested**
   (`checks/s-static/`, `checks/s-static-x/`, `scripts/s-static.sh`; `rust-cc-spike.md` *Patch P16*).
   Upstream: `upstream/creusot-trusted-static-opaque.md` (not filed).
 

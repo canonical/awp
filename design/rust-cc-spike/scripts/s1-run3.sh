@@ -141,20 +141,29 @@ unset CREUSOT_AWP_P8_LIST
 for f in "$D"/rustc-ice-*.txt; do [ -f "$f" ] && mv "$f" "$OUT/$RD/run3.$(basename "$f")"; done
 [ -d "$D/verif" ] && (cd "$D" && find verif -type f -name '*.coma' | sort) > "$OUT/$RD/coma-files.txt"
 echo "run3 rc=$rc errors=$(grep -c '^error' "$OUT/$RD/run3.log" || true)" >> "$OUT/$RD/summary.txt"
-case "$MODE" in p16|p16-diag)
-  # K2: the distinct static constants the translation declares (expected `static_LOGGER` only)
-  [ -d "$D/verif" ] && find "$D/verif" -name '*.coma' -exec grep -ho 'constant static_[A-Za-z0-9_]*' {} + | sort -u > "$OUT/$RD/statics-read.txt"
-  echo "statics-read=$(tr '\n' ' ' < "$OUT/$RD/statics-read.txt" 2>/dev/null)" >> "$OUT/$RD/summary.txt"
-  # K3: the lint "calling unspecified function `get`" at the three sites
-  grep -A2 'calling unspecified function `get`' "$OUT/$RD/run3.log" | grep -o 'src/sudoers/mod.rs:[0-9]*' | sort | uniq -c > "$OUT/$RD/get-lint.txt" || true
+# Patch P16's records, in every mode from patch P16 on (impl review 1, m5): K2's list of the statics read
+# (suffixes kept, so two statics of one name show), K3's `get` lint, K5, Q5's constants list, the freed
+# functions' modules
+if [ -d "$D/verif" ]; then
+  find "$D/verif" -name '*.coma' -exec grep -ho "constant static_[A-Za-z0-9_']*" {} + | sort -u > "$OUT/$RD/statics-read.txt"
+  echo "statics-read=$(tr '\n' ' ' < "$OUT/$RD/statics-read.txt")" >> "$OUT/$RD/summary.txt"
+  k2=ok
+  grep -q "'" "$OUT/$RD/statics-read.txt" && k2="UNEXPECTED: a suffixed name (two statics of one name)"
+  for n in $(sed 's/constant static_//' "$OUT/$RD/statics-read.txt"); do
+    c=$(grep -rE "^\s*(pub(\([a-z]+\))? )?static $n\s*:" "$D/src" | wc -l)
+    [ "$c" = 1 ] || k2="UNEXPECTED: $c statics named $n in the crate"
+  done
+  echo "k2 statics-read $k2" >> "$OUT/$RD/summary.txt"
+  # K3 (impl review 1, m4: the invocation line is eight lines below the lint)
+  grep -A10 'calling unspecified function `get`' "$OUT/$RD/run3.log" | grep -o 'src/sudoers/mod.rs:[0-9]*' | sort | uniq -c > "$OUT/$RD/get-lint.txt" || true
   echo "get-lint=$(tr -s ' ' < "$OUT/$RD/get-lint.txt" | tr '\n' ';')" >> "$OUT/$RD/summary.txt"
-  # K5: no axiom on a static's constant
-  [ -d "$D/verif" ] && echo "k5 axiom-static=$(find "$D/verif" -name '*.coma' -exec grep -c 'axiom static_' {} + | awk -F: '{n+=$NF} END {print n+0}')" >> "$OUT/$RD/summary.txt"
-  # Q5: the constants whose type has a non-trivial invariant
-  [ -d "$D/verif" ] && sh "$HERE/scripts/const-invariants.sh" "$D/verif" > "$OUT/$RD/const-invariants.txt" 2>&1 && tail -1 "$OUT/$RD/const-invariants.txt" >> "$OUT/$RD/summary.txt"
-  # the two freed functions: their .coma files, and the proof outcome of their modules
-  [ -d "$D/verif" ] && find "$D/verif" -name 'match_user*.coma' -o -name 'match_group_alias*.coma' | sort > "$OUT/$RD/freed-coma.txt"
-  [ -d "$D/verif" ] && for f in $(cat "$OUT/$RD/freed-coma.txt"); do cp "$f" "$OUT/$RD/$(basename "$f")"; done
-  ;;
-esac
+  echo "k3 get-lint-sites=$(grep -c . "$OUT/$RD/get-lint.txt") lints=$(grep -c 'calling unspecified function `get`' "$OUT/$RD/run3.log")" >> "$OUT/$RD/summary.txt"
+  echo "k5 axiom-static=$(find "$D/verif" -name '*.coma' -exec grep -c 'axiom static_' {} + | awk -F: '{n+=$NF} END {print n+0}')" >> "$OUT/$RD/summary.txt"
+  # K5b (impl review 1, m3): modules where a constant's invariant is an axiom and a static is read
+  for f in $(find "$D/verif" -name '*.coma'); do grep -q 'constant static_' "$f" && grep -q 'axiom const_[A-Za-z0-9_]*_spec' "$f" && echo "${f#$D/}"; done > "$OUT/$RD/k5b.txt"
+  echo "k5b modules=$(grep -c . "$OUT/$RD/k5b.txt")" >> "$OUT/$RD/summary.txt"
+  sh "$HERE/scripts/const-invariants.sh" "$D/verif" > "$OUT/$RD/const-invariants.txt" 2>&1 && tail -1 "$OUT/$RD/const-invariants.txt" >> "$OUT/$RD/summary.txt"
+  find "$D/verif" -name 'match_user*.coma' -o -name 'match_group_alias*.coma' -o -name '*specify_host_user_runas*.coma' | sort > "$OUT/$RD/freed-coma.txt"
+  for f in $(cat "$OUT/$RD/freed-coma.txt"); do cp "$f" "$OUT/$RD/$(basename "$f")"; done
+fi
 cat "$OUT/$RD/summary.txt"

@@ -2,7 +2,8 @@
 // T2, T3 (claim B), T4 (a field), T5 (a byte array, today an ICE), T6 (a constant to a static),
 // T7 (claim C: ghost, terminates), T9 (item-level trust, K1: a test of the tool's rule only),
 // T10 (a constant to a field), T11 (a static pointing into a static), T14 (normalised static
-// types, S2), N5c (the control of B with an interior-mutable static).
+// types, S2), N5c (the control of B with an interior-mutable static), T5c (impl review 1, m1: the control of
+// T5: a trusted *constant* array knows its length through its invariant axiom, so its bounds goal proves).
 #![allow(unused_variables, dead_code)]
 extern crate creusot_std;
 use creusot_std::prelude::*;
@@ -26,6 +27,7 @@ pub mod m {
     }
     pub static S: P = P { a: 1, b: 2 };
     pub static B: [u8; 3] = *b"abc";
+    pub const CB: [u8; 3] = *b"abc";
     pub static R: &'static u32 = &S.b;
     pub static PROJ: <u8 as super::Tr>::A = 7;
     pub static BL: [u8; super::LEN] = [1, 2, 3];
@@ -62,6 +64,11 @@ pub fn t4_borrow() -> &'static u32 {
 // T5
 pub fn t5() -> u8 {
     m::B[0]
+}
+
+// T5c (control): a P14-opaque trusted constant of the same array type
+pub fn t5c() -> u8 {
+    m::CB[0]
 }
 
 // T6

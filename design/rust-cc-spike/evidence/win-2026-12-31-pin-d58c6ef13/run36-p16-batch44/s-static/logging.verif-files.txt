@@ -1,0 +1,5 @@
+verif/s_static_logging_rlib/call_nonunix.coma
+verif/s_static_logging_rlib/call_user.coma
+verif/s_static_logging_rlib/match_group_alias.coma
+verif/s_static_logging_rlib/match_user.coma
+verif/s_static_logging_rlib/use_it.coma

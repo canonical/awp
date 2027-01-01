@@ -1,0 +1,23 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_get_u32": { "prover": "alt-ergo", "time": 0.02 },
+      "vc_init": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_lock": { "prover": "alt-ergo", "time": 0.022 },
+      "vc_n5a": {
+        "tactic": "compute_specified",
+        "children": [
+          {
+            "tactic": "split_vc",
+            "children": [
+              { "prover": "alt-ergo", "time": 0.023 },
+              { "prover": "alt-ergo", "time": 0.024 },
+              null
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

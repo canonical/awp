@@ -53,10 +53,25 @@ N9-N17, must-not-prove).
 **An exception that is rustc's, not Creusot's:** a constant used as a pattern is evaluated by rustc into the MIR
 (`switchInt … [2: …]`); a constant that refers to an interior-mutable static cannot be a pattern (rustc refuses it).
 
+## What it costs, and what it does not change
+
+- **An array static's length is unknown.** The length `N` of a `[T; N]` is a conjunct of the array type's invariant
+  (`creusot-std/src/std/array.rs:8-12`), and the static gets no invariant axiom, so `B[0]`'s bounds goal fails.
+  Stating the length would be assuming one conjunct of the invariant: a separate decision.
+- **A raw pointer** `&raw const S` is built by rustc from the reference (`&raw const (*const {alloc: &T})`), so it is
+  the static's constant then an opaque pointer; its dereference stays refused.
+- **A closure returned as `impl Fn` that reads a static** (sudo-rs's `match_user`) is `[@coma:extspec]`: its body,
+  the static read and the unspecified `OnceLock::get` included, is its precondition; the enclosing function proves
+  only that it builds the closure, and each verified call carries the obligation.
+- **At `d58c6ef13`, an untrusted constant that refers to a trusted static** (`const DX: &Never = &m::X`) gets the
+  axiom `const_DX_spec: inv … const_DX`, so the static's invariant comes in through the constant's circular check;
+  `7d781eca0`'s fix closes it (the constant's own module then fails).
+
 ## Spike evidence
 
-`design/rust-cc-spike/checks/s-static/` and `scripts/s-static.sh` (the tests and their expected outcomes),
-`evidence/win-2026-12-31-pin-d58c6ef13/run32-p16-batch40/` (the results). Spec and reviews:
+`design/rust-cc-spike/checks/s-static/` and `scripts/s-static.sh` (the tests and their expected outcomes); the
+results in `evidence/win-2026-12-31-pin-d58c6ef13/run36-p16-batch44/s-static/summary.txt` (final) and
+`run32-p16-batch40/` (the build, the unchanged suites, the sudo-rs run). Spec and reviews:
 `design/creusot-logging-spec-4.md`, `-review-1..3.md` in the awp bench repo.
 
 ## Related, already fixed upstream (nothing to file)

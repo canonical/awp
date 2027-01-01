@@ -1,0 +1,9 @@
+awp-x1 n=0 panicked=false
+awp-x1 n=100 panicked=false
+awp-x1 n=935 panicked=false
+awp-x1 n=936 panicked=true
+awp-x1 n=937 panicked=false
+awp-x1 n=1890 panicked=true
+awp-x1 n=1891 panicked=false
+awp-x1 n=2000 panicked=false
+awp-x1 nul panicked=true

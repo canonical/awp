@@ -1,0 +1,9 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_get_u32": { "prover": "alt-ergo", "time": 0.023 },
+      "vc_t12": null
+    }
+  }
+}

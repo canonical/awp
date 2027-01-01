@@ -1,4 +1,5 @@
-// Patch P16 refusal R8 (`design/creusot-logging-spec-4.md` §6.3): non-zero exit, no .coma, error recorded.
+// Patch P16, R8 (`design/creusot-logging-spec-4.md` §6.3): a static of type `&[u8]`; translates or refuses, and the claim
+// about `[1, 2]` must not prove.
 #![allow(unused_variables, dead_code)]
 extern crate creusot_std;
 use creusot_std::prelude::*;
