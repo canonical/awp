@@ -65,7 +65,7 @@ release tree.
   same kind of cap with another default: 8 GiB (`ROCQ_GUARD_MEM_KB`,
   line 28).
 - `no_ceiling_gate.py` returns `REJECT` for a claim whose `coq_residual` is
-  not `{"attempted": true, "verdict": "failed"}` (lines 68-75). A rejected
+  not `{"attempted": true, "verdict": "failed"}` (lines 71-78). A rejected
   claim is class C, unfinished work. This is the gate's design
   (`no-ceiling.md`, Fix A).
 - A campaign may be started with `--no-coq` (`templates/c/commands/cc.md`,

@@ -61,7 +61,8 @@ requires the row to carry a fixed **artifact bundle**, each independently checka
   **precise obstacle named** (which term/hypotheses). "It timed out" is auto-REJECT. *(This one step
   alone would have caught W1 — the goal shows a memory-frame, not a ceiling.)*
 - **REPRODUCER** — a ≤10-line twin verdict. **Twin proves ⇒ NOT a ceiling ⇒ auto-REJECT to class-C**
-  (the artifact is localized elsewhere: CFG, model, context).
+  (the artifact is localized elsewhere: CFG, model, context). Only a recorded `"fails"` is eligible:
+  `"no-twin"`, no verdict or any other value ⇒ REJECT.
 - **COQ-RESIDUAL** — the WP→Coq attempt output (`framac-coq8`), attempted-**and-failed**, residual goal
   recorded + `Print Assumptions`. **No Coq attempt recorded ⇒ not eligible for class-A.**
 - **STORE-BLOAT VERDICT** — proves-in-isolation **∧** times-out-in-context ⇒ **class-C (store-bloat)**,

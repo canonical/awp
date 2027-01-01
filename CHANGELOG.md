@@ -118,6 +118,10 @@ under that version.
   the registry does not declare is reported as the `REF` finding it is, and
   the other checks still run. It ended in a `KeyError` traceback before the
   report was printed.
+- `no_ceiling_gate.py` (both copies): a ceiling claim whose `twin_verdict` is
+  `"no-twin"`, null, missing or any value but `"fails"` is a `REJECT`. Only
+  `"proves"` was rejected, so a claim with no non-proving twin passed once
+  attested. The Coq verdict was already checked this way.
 - `bin/found-issues-lint.sh`, the 500-commit cap on the manifest walk:
   only commits that change `config/auto-wp.json` count (`--full-history
   --simplify-merges`), so a campaign that merges an upstream with no
