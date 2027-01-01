@@ -8263,14 +8263,15 @@ class TestDepth2Evaluation(Depth2RulesFixture):
         def outcome(root):
             self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | accepted | DECIDED | Ann | 2026-12-21 |")
         cases = (("no H9 row", no_row, "FAIL C-C17 DECISIONS.md: 0 rows H9.<n> for the differs row P2 toy_check_lax, not one "
-                  "(the Decision cell 'differs P2 toy_check_lax [2b3c4d5e6f70]', PENDING until a person decides)"),
+                  "(the Decision cell 'differs P2 toy_check_lax [2b3c4d5e6f70]', PENDING until it is decided: by a "
+                  "person, or by the bench's agent-simulated row)"),
                  ("agent word", agent_word, "FAIL C-C17 DECISIONS.md: H9.1 DECIDED with By 'coordinator', not a person"),
                  ("stale", stale, "WARN C-C17 DECISIONS.md: H9.1 is DECIDED and stale; its cap applies again"),
                  ("violation on a PENDING row", violation, "FAIL C-C17 catalogue row T9: VIOLATION on "
                   "Toy.opened_counted, the property or the contract of the differs row P1 toy_reopen, while its "
                   "H9.<n> is PENDING, not DECIDED intent-stands on its digest"),
-                 ("assumed", assumed, "FAIL C-C17 DECISIONS.md: H9.1 ASSUMED: an H9.<n> row is PENDING until a "
-                  "person decides it"),
+                 ("assumed", assumed, "FAIL C-C17 DECISIONS.md: H9.1 ASSUMED: an H9.<n> row is PENDING until it is "
+                  "decided (by a person, or by the bench's agent-simulated row)"),
                  ("outcome", outcome, "FAIL C-C17 DECISIONS.md: H9.1 outcome 'accepted', not intent-stands, "
                   "code-stands or row-gone"))
         for name, edit, want in cases:
@@ -8305,6 +8306,95 @@ class TestDepth2Evaluation(Depth2RulesFixture):
                                           "stays)"})
         self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | row-gone | DECIDED | Ann | 2026-12-22 |")
         self.assertEqual(self.c17(root), set())
+
+    def test_c_c17_agent_simulated_h9(self):
+        """Part A of the atlas's CP1 (decisions.md, *Agent-simulated H9.<n>
+        rows*; the user, 2027-01-01): an H9.<n> row DECIDED with By
+        agent-simulated, written by the bench from outside the campaign,
+        passes C-C17 with an INFO line, is read as decided, shows the marker
+        beside its outcome in the differs part of R-DEPTH, and lifts no cap:
+        intent-stands, code-stands and row-gone alike; only a person's
+        row-gone lifts the gone part. A stale row is not decided; an outcome
+        with free text fails; an agent word of the campaign still fails."""
+        sim = "| DECIDED | agent-simulated | 2027-01-01 |"
+        root = self.evaluation("c17sim")
+        for word in ("intent-stands", "code-stands"):
+            self.decide(root, f"| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | {word} (agent-simulated) {sim}")
+            r = self.ev(root)
+            self.assertEqual(self.c17(root), set(), r.stdout)
+            self.assertIn(f"INFO C-C17 DECISIONS.md: H9.1 DECIDED {word} by agent-simulated: written by the "
+                          "bench from outside the campaign; act on it as decided (it lifts no cap)",
+                          r.stdout.splitlines())
+            comps, parts = self.rdepth(root)
+            self.assertIn("ADV_SPM.1", comps, "a decision does not lift the cap")
+            self.assertIn(f"differs: P1:toy_reopen:{word}(agent-simulated) P2:toy_check_lax:PENDING", parts)
+            self.assertRegex(self.state(root), r"(?m)^stale: -$")
+        # Stale: not decided; no marker and no "act on it as decided".
+        self.decide(root, f"| H9.1 | differs P1 toy_reopen [000000000000] | intent-stands (agent-simulated) {sim}")
+        self.assertIn("differs: P1:toy_reopen:stale P2:toy_check_lax:PENDING", self.rdepth(root)[1])
+        out = self.ev(root).stdout.splitlines()
+        self.assertIn("INFO C-C17 DECISIONS.md: H9.1 DECIDED by agent-simulated on another digest: stale, not "
+                      "decided (a new decision is due)", out)
+        self.assertFalse([l for l in out if "act on it as decided" in l])
+        # The one form of no free text.
+        for bad in ("intent-standsX", "intent-stands, the count is wanted", "intent-stands (agent-simulated) x"):
+            self.decide(root, f"| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | {bad} {sim}")
+            got = self.c17(root)
+            self.assertIn(f"FAIL C-C17 DECISIONS.md: H9.1 outcome {bad!r} by agent-simulated, not "
+                          "'<intent-stands|code-stands|row-gone> (agent-simulated)' with no free text", got)
+            self.assertFalse([l for l in self.ev(root).stdout.splitlines() if "act on it as decided" in l])
+        # row-gone by the bench, once the differs row left the model: the cap stays until a person's row-gone.
+        root = self.evaluation("c17sim-gone")
+        self.reseal(root, lambda m: self.tsv_rows(m / "RELIES.tsv", keep=lambda l: not l.startswith("P1\t")),
+                    lambda t: t.replace("relies P1 toy_reopen differs ok 1a2b3c4d5e6f\n", ""))
+        self.record(root)
+        self.decide(root, f"| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | row-gone (agent-simulated) {sim}")
+        self.assertEqual(self.c17(root), set())
+        comps, parts = self.rdepth(root)
+        self.assertIn("ADV_SPM.1", comps, "the bench's row-gone lifts no cap")
+        self.assertIn("differs: P1:toy_reopen:row-gone(agent-simulated) P2:toy_check_lax:PENDING", parts)
+        self.assertIn("INFO C-C17 DECISIONS.md: H9.1 DECIDED row-gone by agent-simulated: written by the bench "
+                      "from outside the campaign; act on it as decided. The cap of R-DEPTH stays until a "
+                      "person's row-gone (differs: row-gone(agent-simulated))", self.ev(root).stdout.splitlines())
+        self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | row-gone, read | DECIDED | Ann "
+                          "| 2027-01-02 |")
+        comps, parts = self.rdepth(root)
+        self.assertNotIn("ADV_SPM.1", comps, "a person's row-gone lifts the gone part")
+        self.assertIn("differs: P2:toy_check_lax:PENDING", parts)
+        # A word a session of the campaign signs with still fails.
+        root = self.evaluation("c17sim-loop")
+        self.decide(root, "| H9.1 | differs P1 toy_reopen [1a2b3c4d5e6f] | intent-stands | DECIDED | loop "
+                          "| 2027-01-01 |")
+        self.assertIn("FAIL C-C17 DECISIONS.md: H9.1 DECIDED with By 'loop', not a person", self.c17(root))
+
+    def test_c_c17_agent_simulated_other_rows(self):
+        """The user, 2027-01-01 ("close all but H6"): an agent-simulated
+        signature is a person's on no other row. H1, H3.<n>, H4, H5, H7 and
+        H8 DECIDED by agent-simulated fail C-C17, and H8's acceptance does
+        not lift its cap; H6 takes the bench AO's push as before."""
+        root = self.evaluation("c17sim-rows")
+        p = root / self.C / "DECISIONS.md"
+        rows = {l.split("|")[1].strip(): l for l in p.read_text().splitlines() if l.startswith("| H")}
+        for hid in ("H1", "H4", "H5", "H7"):
+            if hid not in rows:
+                continue
+            cells = [c.strip() for c in rows[hid].strip()[1:-1].split("|")]
+            out = {"H5": "accepted 0123456"}.get(hid, cells[2] if cells[2] != "-" else "x")
+            self.decide(root, f"| {hid} | {cells[1]} | {out} | DECIDED | agent-simulated | 2027-01-01 |")
+            self.assertIn(f"FAIL C-C17 DECISIONS.md: {hid} DECIDED with By 'agent-simulated': an agent-simulated "
+                          "signature is a person's on no row (only H2, H6 and an H9.<n> row take it)",
+                          self.c17(root), hid)
+            self.decide(root, rows[hid])
+        self.decide(root, "| H6 | the push | push | DECIDED | agent-simulated | 2027-01-01 |")
+        self.assertFalse([l for l in self.c17(root) if l.startswith("FAIL C-C17 DECISIONS.md: H6 ")])
+        self.decide(root, rows["H6"])
+        acc = re.search(r"(?m)^h8-accept: (.*)$", self.state(root)).group(1)
+        self.decide(root, f"| H8 | the statements | {acc} | DECIDED | Ann | 2027-01-01 |")
+        self.assertNotRegex(self.state(root), r"(?m)^r-statement: ")
+        self.decide(root, f"| H8 | the statements | {acc} | DECIDED | agent-simulated | 2027-01-01 |")
+        self.assertRegex(self.state(root), r"(?m)^r-statement: ", "H8 by agent-simulated keeps its cap")
+        self.assertIn("FAIL C-C17 DECISIONS.md: H8 DECIDED with By 'agent-simulated': an agent-simulated "
+                      "signature is a person's on no row (only H2, H6 and an H9.<n> row take it)", self.c17(root))
 
     def test_c_c16_reads_the_parts(self):
         """Stage 5: the R-DEPTH line of SOFT-RESIDUAL.md holds each part of

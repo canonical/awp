@@ -195,9 +195,13 @@ bent toward the code.
 
 **A `differs` row** (depth format 2) is no ruling. The contract session
 writes it when an outline entry describes an outcome a property refuses;
-the promotion adds a decision row `H9.<n>`, `PENDING`, that **only a person
-decides** (`intent-stands`, `code-stands`, or `row-gone` once the row has
-left the model). The coordinator rules neither `CODE-DIFFERS` nor
+the promotion adds a decision row `H9.<n>`, `PENDING`, that **no session of
+the campaign decides** (`intent-stands`, `code-stands`, or `row-gone` once the
+row has left the model): a person decides it, or the bench does from outside
+the campaign with `By` `agent-simulated` (`cc7-sl/references/decisions.md`,
+*Agent-simulated `H9.<n>` rows*), and the campaign acts on such a row as
+decided, prints it with the marker and does not hold on who wrote it. The
+coordinator rules neither `CODE-DIFFERS` nor
 `MODEL-INPUT` from the row itself: what happens when step 3 raises a gap
 about its key or its property depends on the contract row of the key and on
 the decision (`references/barrier.md`, *A `differs` row in step 3*). No

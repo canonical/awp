@@ -47,7 +47,10 @@
 # flag) replaces it, appending the person's row and re-stamping H2. It never
 # replaces a person's approval. Only `intent-unreviewed` has the mode: the
 # outline has no cap that could carry the mark, and an H9.<n> or any other
-# decision is never one this script sets.
+# decision is never one this script sets. (An H9.<n> row DECIDED with By
+# `agent-simulated` is written by the bench's own word from outside the
+# campaign, not by this script: cc7-sl/references/decisions.md,
+# *Agent-simulated H9.<n> rows*.)
 #
 # Exit: 0 done; 1 refused (a stale digest, a missing file, nothing the gate
 # offers to approve); 2 usage error.

@@ -120,8 +120,12 @@ The campaign is resumable and idempotent. In order:
    missing, at `PENDING` (a human may have written the file before the first run). Add the missing
    `H3.<n>` rows for the home lines of `IDEALIZATIONS.md` and refresh the digest of those that are
    not `DECIDED`; with a model of depth format 2, the same for the `H9.<n>` rows of its `differs`
-   rows (the `differs:` lines of `--state`), which stay `PENDING` until a person decides them, never
-   `ASSUMED`. **Never change a `DECIDED` row**, and never write one. The file is one Markdown
+   rows (the `differs:` lines of `--state`), which stay `PENDING` until they are decided, never
+   `ASSUMED`: by a person, or by the bench's `agent-simulated` decision, which the bench writes from
+   outside the campaign on the person's standing decision (*Agent-simulated `H9.<n>` rows*,
+   `decisions.md`). No session of the campaign writes or changes an `H9.<n>` row; act on a row
+   `DECIDED` with `By` `agent-simulated` as decided, print it with the marker, and do not hold on who
+   wrote it. **Never change a `DECIDED` row**, and never write one. The file is one Markdown
    table in the fixed form of `config/skills/cc7-sl/references/report-format.md` (*`DECISIONS.md`*):
    every row from `|` to `|`, no `|` outside the table, no escaped pipe, no HTML tag. Rule C-C17
    fails and the push guard refuses on any other form.
@@ -311,8 +315,11 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
    record; that wait is reported like the hold, with the same four items, but it is not a hold of
    the campaign. When the gate prints other `ROW` lines (a source that needs a `human:` approval),
    report them for the human too. **No agent of the campaign writes a `human:` row or sets a decision to
-   `DECIDED`**, and no agent approves on the strength of a review. The one exception is not the
-   campaign's: a simulated AO, an agent the person instructed to approve in their place, outside
+   `DECIDED`**, and no agent approves on the strength of a review. Two writers are not the
+   campaign's. An `H9.<n>` row `DECIDED` with `By` `agent-simulated` was written by the bench from
+   outside the campaign, on the person's standing decision (*Agent-simulated `H9.<n>` rows*,
+   `decisions.md`): act on it as decided, print it with the marker, and do not hold on who wrote
+   it. The other is a simulated AO, an agent the person instructed to approve in their place, outside
    the campaign's sessions, runs `bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated`,
    which writes the gate's `ROW` line as `human:agent-simulated` and sets `H2` to `DECIDED` with
    `By` `agent-simulated` (*The simulated AO* below).
@@ -326,8 +333,12 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
      list of `human:` rows of phase 5, the ETR and `SOFT-RESIDUAL.md`) says that it was
      agent-simulated. A person's later `bin/cc-approve.sh PREFIX intent-unreviewed` replaces it (a
      `human:<name>` row for the same digest, and `H2` re-stamped with the person's name), and lifts
-     the cap. It approves the intent only: an `H9.<n>` row, `H6`, the sign-off and every other
-     decision stay a person's.
+     the cap. It approves the intent only: the sign-off and every other decision stay a person's,
+     but `H6`, which also takes the bench AO's `push` signed `agent-simulated` (the push guard
+     accepts it, as before), and an `H9.<n>` row. An `H9.<n>` row is never set by
+     `bin/cc-approve.sh`: the one writer of an `H9.<n>` row besides a person is the bench's own
+     word, from outside the campaign, with `By` `agent-simulated` (*Agent-simulated `H9.<n>` rows*,
+     `decisions.md`); act on such a row as decided.
    - **When the hold lifts, the hold texts follow.** The run after the approval rewrites what it
      wrote for the hold: `toe.json` `hold` drops `intent-unreviewed`, and the handoff note and the
      report are written again from the current state, stamped with the cycle that wrote them, not
@@ -427,8 +438,11 @@ architecture of record has identified lines (`- C<n> — …`) builds the model 
    `PENDING`, per `differs` row (`barrier.md`, *Promoting a model*; `<n>` never reused; the
    `Decision` cell `differs P<n> <key> [<12 hex digits>]`, rewritten in place when the digest
    changed unless the row is `DECIDED`). It opens no gap document. At the end of phase 2, print the
-   `differs` rows and their `H9.<n>` rows with the pairs file: only a person decides them
-   (`intent-stands`, `code-stands`, `row-gone`).
+   `differs` rows and their `H9.<n>` rows with the pairs file: a person decides them
+   (`intent-stands`, `code-stands`, `row-gone`), or the bench does, from outside the campaign, with
+   `By` `agent-simulated` (*Agent-simulated `H9.<n>` rows*, `decisions.md`). No session of the campaign
+   decides one; print a row the bench decided with the marker (`agent-simulated`) beside its outcome,
+   act on it as decided, and do not hold on who wrote it.
 6. **What the person is told.** At the end of phase 2, print the `component` lines, the `DEBT C-D5`
    lines and the `judged:` line of that depth report, and the path of the pairs file
    (`PREFIX-cc7/repro/properties-<12 hex>.md`) that row `H8` asks a person to read, and the outcome
@@ -454,8 +468,12 @@ of a `differs` row) is ruled neither `CODE-DIFFERS` nor `MODEL-INPUT` from the r
 | `CONFORMS`: the C does what the entry says | no ruling; the gap stays open (C-C14 prints it as not yet ruled) | `CODE-DIFFERS`: `VIOLATION`, whose `evidence` is `PREFIX-found-issues.md#FI-<n>` | no ruling, until a corrected architecture with its `human:` row is of record: a rebuild (`layers-changed`) |
 | fails on the C: the entry was wrong | `MODEL-INPUT`: the new entry removes the row or keeps it | the same | the same |
 
-No agent decides an `H9.<n>` row and no agent act lifts the cap of a `differs` row
-(`barrier.md`, *A `differs` row in step 3*).
+No agent of the campaign decides an `H9.<n>` row and no agent act lifts the cap of a `differs` row
+(`barrier.md`, *A `differs` row in step 3*). A row `DECIDED` with `By` `agent-simulated` was written
+by the bench from outside the campaign, on the person's standing decision (*Agent-simulated `H9.<n>`
+rows*, `decisions.md`): rule on it by this table as decided, print it with the marker, and do not
+hold on who wrote it. It lifts no cap: the bench's `row-gone` keeps the part of the row that left
+the model (`row-gone(agent-simulated)` in `differs:`) until a person's `row-gone`.
 
 **A carrier gap** (step 3 needs more of a callee than its model contract says, and writes a gap
 document whose `**Keys:**` line names the callee keys only) is ruled like a gap of members, under the
@@ -539,8 +557,9 @@ document addressed to that tree's own loop.
 
 Write or update `SOFT-RESIDUAL.md`, run `bin/cc-lint.sh PREFIX-cc7`, and report: the roll-up, the
 lint result, the open decisions, **every `human:` row on record** (a `human:agent-simulated` row as an
-approval by a simulated AO, not by a person), row `H6` when it is `DECIDED`, and
-the sign-off state. `bin/cc-lint.sh --delta PREFIX` lists trust that entered and regressions since
+approval by a simulated AO, not by a person), every `H9.<n>` row `DECIDED` with `By` `agent-simulated`
+(with the marker beside its outcome: decided by the bench, not by a person), row `H6` when it is
+`DECIDED`, and the sign-off state. `bin/cc-lint.sh --delta PREFIX` lists trust that entered and regressions since
 `HEAD`; an `UNNAMED` line is reported first.
 
 ## End states and holds

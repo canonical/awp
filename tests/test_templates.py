@@ -1286,6 +1286,60 @@ class TestCcSkills(unittest.TestCase):
                     if p.is_file():
                         self.assertLessEqual(p.stat().st_size, 200 * 1024, str(p))
 
+    def test_T14_agent_simulated_h9_rows(self):
+        """Part A of the atlas's CP1 (decided by the user on 2026-12-30): every
+        text a campaign reads on who decides an H9.<n> row recognises a row
+        DECIDED with By agent-simulated, written by the bench from outside the
+        campaign, as decided; no session of the campaign writes one; every
+        other H# row, H10.<n> among them, stays a person's; and decisions.md
+        carries the fixed line by which the atlas recognises the change."""
+        mark = "atlas-CP1-A: agent-simulated H9 rows are recognised"
+        skills = TEMPLATES / "common/skills"
+        dec = (skills / "cc7-sl/references/decisions.md").read_text()
+        self.assertEqual([l for l in dec.splitlines() if mark in l], [mark], "mark A: one line, verbatim")
+        def flat(p):
+            return " ".join((TEMPLATES / p).read_text().split())
+        cc = flat("c/commands/cc.md")
+        for gone in ("stay `PENDING` until a person decides them",
+                     "only a person decides them",
+                     "No agent decides an `H9.<n>` row",
+                     "an `H9.<n>` row, `H6`, the sign-off and every other decision stay a person's"):
+            self.assertNotIn(gone, cc)
+        # The four places of cc.md (phase 0 step 4, phase 1 step 5, phase 2,
+        # the table of a differs row) and the simulated AO's paragraph each
+        # say the campaign acts on the row as decided and never writes one.
+        self.assertGreaterEqual(cc.count("By` `agent-simulated` was written by the bench from outside the campaign"), 2)
+        self.assertEqual(cc.count("*Agent-simulated `H9.<n>` rows*, `decisions.md`"), 5)
+        self.assertIn("No session of the campaign writes or changes an `H9.<n>` row", cc)
+        self.assertIn("do not hold on who wrote it", cc)
+        self.assertIn("never set by `bin/cc-approve.sh`", cc)
+        d = " ".join(dec.split())
+        self.assertIn("**The campaign acts on it as decided**", d)
+        self.assertIn("**A decision does not lift the cap**", d)
+        self.assertIn("every other `H#` row, `H10.<n>` among them, is `DECIDED` by a person only", d)
+        self.assertIn("No agent of the campaign rules on a `differs` row", d)
+        self.assertIn("**it lifts no cap**, `row-gone` included", d)
+        self.assertIn("**The word is a label, not provenance**", d)
+        self.assertIn("`H6` also takes the bench AO's `push` signed `agent-simulated`", d)
+        self.assertIn("but `H6`, which also takes the bench AO's `push` signed `agent-simulated`", cc)
+        self.assertIn("It lifts no cap: the bench's `row-gone` keeps", cc)
+        for p, gone in (("common/skills/cleanroom-sl/SKILL.md", "that **only a person decides**"),
+                        ("common/skills/cleanroom-sl/references/model-authoring.md", "which only a person decides"),
+                        ("common/skills/cleanroom-sl/references/model-authoring-rocq.md",
+                         "which only a person decides"),
+                        ("common/skills/cleanroom-sl/references/barrier.md", "No agent decides an `H9.<n>` row"),
+                        ("common/skills/cleanroom-sl/references/barrier.md", "and decides no `H9.<n>` row."),
+                        ("c/skills/model-acsl-monitoring/SKILL.md", "; no agent rules on the row.")):
+            with self.subTest(p=p, gone=gone):
+                self.assertNotIn(gone, flat(p))
+                self.assertIn("agent-simulated", flat(p))
+        self.assertIn("is read as decided, with the marker named, and keeps the cap",
+                      flat("common/skills/cc-eal7/SKILL.md"))
+        rf = flat("common/skills/cc7-sl/references/report-format.md")
+        self.assertIn("<H9 status or outcome>[(agent-simulated)]", rf)
+        # H10 stays a person's: the format of its DECIDED row is unchanged.
+        self.assertIn("`ASSUMED`; a `DECIDED` row has a person in `By`, a date, and an outcome", rf)
+
     def test_T14_cc_cycle_exists(self):
         # 7.1: the time-loop reference of the cc driver (Appendix F), with its sections.
         text = (TEMPLATES / "c/skills/time-loop/references/cc-cycle.md").read_text()

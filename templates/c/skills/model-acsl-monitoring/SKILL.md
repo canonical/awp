@@ -192,7 +192,9 @@ binding of a configuration row against its source); the canary seeds each of the
    This loop never edits them; a proof that fails is never by itself a reason to change the model.
    A `differs` row of a format-2 model is no finding by itself: what the C does about its key is
    recorded as for any row, and its exit is the table of `cleanroom-sl/references/barrier.md`, *A
-   `differs` row in step 3*; no agent rules on the row.
+   `differs` row in step 3*; no agent of the campaign rules on the row (a row the bench decided,
+   `By` `agent-simulated`, is read as decided: `cc7-sl/references/decisions.md`, *Agent-simulated
+   `H9.<n>` rows*).
 
 ## Under the cc driver
 

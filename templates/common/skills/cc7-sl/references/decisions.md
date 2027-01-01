@@ -7,7 +7,12 @@
 `bin/cc-approve.sh PREFIX intent-unreviewed --as-agent-simulated`, sets it
 `DECIDED` with `By` `agent-simulated`. That lifts the barrier hold and not
 cap `H2`, and the reports say it was agent-simulated. No other decision has
-that writer.
+that writer. An `H9.<n>` row has one writer besides a person, also outside
+the loop: the bench, with `By` `agent-simulated` (*Agent-simulated `H9.<n>`
+rows*, below). `H6` also takes the bench AO's `push` signed `agent-simulated`,
+as the push guard always has. Every other `H#` row, `H10.<n>` among them, is
+a person's: the lint fails `agent-simulated` on it (C-C17), and no cap lifts
+and no acceptance rests on it.
 
 | ID | Decision | Default while not decided | Bound to |
 |---|---|---|---|
@@ -19,7 +24,7 @@ that writer.
 | `H6` | pushing the campaign's repository to a remote: `push` or `no-push` | `no-push` (`time-loop/references/cc-cycle.md`) | — |
 | `H7` | other outward acts: disclosing a finding, landing a fix, merging a pull request | nothing is sent, published or landed; each prepared act is an `O#` row | — |
 | `H8` | the statements of the model are faithful: each `thm` row of `PROPERTIES.tsv` says what its `P<n>` line says, and each system models its component's `state` line | not accepted: cap `H8`, residual `R-STATEMENT` | the system layer and the identified lines of the architecture, by their digests: the outcome is `accepted <systems-sha256> <identified-sha256>` (`bin/cc-lint.sh --state` prints it as `h8-accept:`; a change of either makes the row stale), or `rejected P<n> …` |
-| `H9.<n>` | depth format 2: a `differs` row of `RELIES.tsv`: what the outline says a function does and a property disagree. `intent-stands`: the property is what is wanted, and the behaviour is a defect if the C has it. `code-stands`: the behaviour is accepted, and the property is to be corrected by a new architecture a person approves. `row-gone`, only for a row whose `differs` row has left the model: the person has read why and accepts it | neither side is taken: no `VIOLATION` is recorded from the row, the key is scheduled first in step 3, and the `differs` cap of `R-DEPTH` applies | the row and its theorem, by the digest of the row in the `Decision` cell: `differs P<n> <key> [<12 hex digits>]`, which `bin/cc-lint.sh --state` prints as `differs:` from the `relies` line of the typed file |
+| `H9.<n>` | depth format 2: a `differs` row of `RELIES.tsv`: what the outline says a function does and a property disagree. `intent-stands`: the property is what is wanted, and the behaviour is a defect if the C has it. `code-stands`: the behaviour is accepted, and the property is to be corrected by a new architecture a person approves. `row-gone`, only for a row whose `differs` row has left the model: the person has read why and accepts it. A row may also be `DECIDED` by the bench, `agent-simulated` (*Agent-simulated `H9.<n>` rows*, below) | neither side is taken: no `VIOLATION` is recorded from the row, the key is scheduled first in step 3, and the `differs` cap of `R-DEPTH` applies | the row and its theorem, by the digest of the row in the `Decision` cell: `differs P<n> <key> [<12 hex digits>]`, which `bin/cc-lint.sh --state` prints as `differs:` from the `relies` line of the typed file |
 | `H10.<n>` | a proposal of step 3 (`design/step3-decisions.md`): class `trust`, one row of a person-only kind of `tcb.tsv` (`compiler`, `allocator`, `toolchain`, `binding`) with exactly the statement of the sheet; class `configuration`, one row of kind `configuration` and its objective for the environment in the ST. `accepted` or `rejected` (class `configuration`: `accepted`, `rejected property-stands` or `rejected intent-corrected`; no `accepted` in depth format 2) | **nothing is taken**: no row of `tcb.tsv`, no clause, no option; its verdict rows are `RESIDUE(B)` with `waits: H10.<n>`, its catalogue rows stay `OPEN`, and the loop works on other rows. Never `ASSUMED` | the `Statement` of the sheet `PREFIX-acsl/decisions/H10.<n>.md`, by the digest in the `Decision` cell: `step-3 <class> <object> [<12 hex digits>]`, which `bin/cc-lint.sh --state` prints as `proposal H10.<n>:` |
 
 There is one row `H3.<n>` per home line of `IDEALIZATIONS.md`, and no plain
@@ -46,17 +51,50 @@ of a legacy model.
 **`H9.<n>`, one row per `differs` row** of the model of record (depth
 format 2). The promotion adds it, `<n>` given by the promotion and never
 reused (`cleanroom-sl/references/barrier.md`, *Promoting a model*). **A row
-is `PENDING` until a person decides**: the loop never sets it `ASSUMED`,
-unlike the other rows. `DECIDED` by a person only (C-C17: a date, a `By`
-that is no word an agent signs with, an `Outcome` that starts with
+is `PENDING` until it is decided**: the loop never sets it `ASSUMED`,
+unlike the other rows. `DECIDED` by a person, or by the bench from outside
+the loop with `By` `agent-simulated` (*Agent-simulated `H9.<n>` rows*,
+below), never by a session of the campaign (C-C17: a date, a `By`
+that is no word an agent of the campaign signs with, an `Outcome` that starts with
 `intent-stands`, `code-stands` or `row-gone`); stale when the digest of the
 row differs from the one in its `Decision` cell; named in `SOFT-RESIDUAL.md`
 §C while not `DECIDED`. **A decision does not lift the cap**: it says what
 is done next (`barrier.md`, *A `differs` row in step 3*). "Decide later" is
 a `PENDING` row; "the code is right" is `code-stands`, and the cap stays
 until the corrected architecture is of record and the person has written
-`row-gone` for the row that left the model. **No agent rules on a `differs`
-row, and no agent act lifts its cap.**
+`row-gone` for the row that left the model (the bench's `row-gone` keeps the
+cap: below). **No agent of
+the campaign rules on a `differs` row, and no agent act lifts its cap.**
+
+**Agent-simulated `H9.<n>` rows** (decided by the user on 2026-12-30, for
+the bench and its atlas). The person may let an agent of the bench decide
+an `H9.<n>` row in their place. That agent is not one of the campaign's: the
+bench writes the row from outside the campaign's sessions, `Status`
+`DECIDED`, `By` `agent-simulated`, a date, and an `Outcome` that is the
+outcome word (`intent-stands`, `code-stands` or `row-gone`) and the marker,
+`<word> (agent-simulated)`, with no free text (C-C17 fails any other
+outcome on such a row). No session of the campaign writes or changes such a
+row, and `bin/cc-approve.sh` never sets one. **The campaign acts on it as
+decided**: the table of `barrier.md`, *A `differs` row in step 3*, reads it
+as it reads a person's row; every report that prints the row (the handoff,
+the `differs:` part of `R-DEPTH`, the list of phase 5, the ETR and
+`SOFT-RESIDUAL.md`) shows `agent-simulated` beside its outcome; and the
+campaign does not hold, ask or stop on who wrote it. It is still a decision
+and not a proof, and **it lifts no cap**, `row-gone` included: the bench's
+`row-gone` lets the campaign go on after a `code-stands`, and the `differs:`
+part prints `P<n>:<key>:row-gone(agent-simulated)`, which caps ADV_SPM.1
+until a person's `row-gone` replaces it, as cap `H2` stays on the simulated
+AO's approval. **The word is a label, not provenance**: awp does not verify
+who wrote the row (any session with a shell could write the same bytes).
+What reads it is the lint (C-C17, the `differs:` part, the cap), the table
+of `barrier.md` and the reports; what verifies the writer is the bench's own
+record of each decision, outside the campaign, which is why no cap lifts on
+it. A stale row signed `agent-simulated` is not decided, as any stale row. A
+person's later edit of the row replaces it. This holds for the `H9.<n>`
+rows alone: `H2` has the simulated AO above, `H6` the bench AO's `push`, and
+every other `H#` row, `H10.<n>` among them, is `DECIDED` by a person only.
+
+atlas-CP1-A: agent-simulated H9 rows are recognised
 
 **`H10.<n>`, one row per proposal of step 3.** Step 3 creates it
 `PENDING`, `<n>` given at creation and never reused, with its sheet under
@@ -171,7 +209,7 @@ question 1) it ships as a WARN.
 | | (a measured model) a `safety` `P<n>` of a component inside the boundary is not proved (C-D3) | ADV_SPM.1 | the ids, in two sets: cited by an SFR of the matrix, cited by none. A `liveness` property is listed and never activates the cap |
 | | (a measured model) C-D4 or C-D5 on a component inside the boundary | ADV_TDS.6 | the lines. For a project whose intent states no safety property this is lifted only by a source that states one, or by the boundary |
 | | (a measured model) an `opaque` contract of a component inside the boundary, or an outline key in scope with no single contract (a key no `C<n>` line places is inside), unless its function has a `VERIFIED` verdict row whose `SA#` cell names a catalogue row (C-D2) | ADV_FSP.6 | three numbers: `opaque` in the boundary; of those under a `keys:` cell; TSFI lines without a `keys:` cell |
-| | (a measured model of depth format 2) a `P<n>` cited by an SFR of the matrix has a `differs` row in the model of record, **whatever its `H9.<n>` says**; or has an `H9.<n>` row whose `differs` row is gone and that is not `DECIDED` `row-gone` | ADV_SPM.1 | `differs: …`. **No agent act lifts it**: the model holds a proved counterexample between a property an SFR cites and the formal description of a function, and ADV_SPM.1.6C and 1.8C (work units ADV_SPM.1-9 and 1-11) ask that the properties proved for the model hold for the functional specification. An accepted configuration requirement does not lift it either: no outcome of an `H10.<n>` changes an `H9.<n>` or the cap; in depth format 2 the requirement enters the model by a rebuild, and if the rebuilt model has no `differs` row for the property its `H9.<n>` waits for the person's `row-gone`, as before |
+| | (a measured model of depth format 2) a `P<n>` cited by an SFR of the matrix has a `differs` row in the model of record, **whatever its `H9.<n>` says**; or has an `H9.<n>` row whose `differs` row is gone and that is not `DECIDED` `row-gone` | ADV_SPM.1 | `differs: …`. **No agent act lifts it**: the model holds a proved counterexample between a property an SFR cites and the formal description of a function, and ADV_SPM.1.6C and 1.8C (work units ADV_SPM.1-9 and 1-11) ask that the properties proved for the model hold for the functional specification. An accepted configuration requirement does not lift it either: no outcome of an `H10.<n>` changes an `H9.<n>` or the cap; in depth format 2 the requirement enters the model by a rebuild, and if the rebuilt model has no `differs` row for the property its `H9.<n>` waits for the person's `row-gone`, as before (the bench's `row-gone`, `agent-simulated`, keeps the cap) |
 | | (a measured model of depth format 2) a `safety` `P<n>` cited by an SFR has a C-D10 line | none: residual text only | `carriers: …` |
 
 The text of the `R-DEPTH` line is computed (`report-format.md`, *The

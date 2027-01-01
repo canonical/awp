@@ -575,6 +575,10 @@ class TestCV12(ProposalsBase):
         self.propose(root, 3, "trust", "G1", "the ghost g equals lift of u at the entry and the exit of every "
                      "function", kind="binding")
         self.assertEqual([l for l in self.c12(root) if "G1" in l], [])
+        # The user, 2027-01-01: an agent-simulated H10.<n> accepted is not current and takes no trust row.
+        self.set_row(root, "H10.3", "accepted", by="agent-simulated")
+        self.assertTrue(any(l.startswith("FAIL C-V12 tcb G1: a row of the person-only kind binding needs a current")
+                            for l in self.c12(root)), self.c12(root))
         for kind, msg in (("toolchain", "kind toolchain is reserved in version 1"),
                           ("allocator", "kind allocator is reserved until SDK test 18")):
             with self.subTest(kind):
@@ -595,6 +599,9 @@ class TestCC17(ProposalsBase):
             ("assumed", lambda r: self.set_row(r, "H10.2", "-", "ASSUMED", "-", "-"), "ASSUMED"),
             ("rigor-rule", lambda r: self.set_row(r, "H10.2", "accepted", by="rigor-rule"), "not a person"),
             ("coordinator", lambda r: self.set_row(r, "H10.2", "accepted", by="coordinator"), "not a person"),
+            # The user, 2027-01-01: an agent-simulated signature is a person's on no H10.<n>.
+            ("agent-simulated", lambda r: self.set_row(r, "H10.2", "accepted", by="agent-simulated"),
+             "an agent-simulated signature is a person's on no row"),
             ("digest", lambda r: self.sub(r, f"{self.A}/decisions/H10.1.md", "at 0.", "at 2."), "PENDING with the digest"),
             ("bracket", lambda r: self.row(r, 3, "trust", "C]3", "x", status="PENDING", outcome="-", by="-", date="-"),
              "Decision is not"),

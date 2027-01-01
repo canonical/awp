@@ -388,8 +388,9 @@ property	key	relation	theorem	note
 A `differs` row is how the contract session reports that an outline entry
 and a property disagree (`prompts/model-author-rocq.md`): it is written, never
 ruled on by a session, and **repaired, never removed**. The promotion adds
-a decision row `H9.<n>` per `differs` row, which only a person decides
-(`barrier.md`, *Promoting a model*).
+a decision row `H9.<n>` per `differs` row, which no session of the campaign
+decides: a person does, or the bench from outside the campaign with `By`
+`agent-simulated` (`barrier.md`, *Promoting a model*).
 
 **The system auditor, in depth format 2** (`prompts/system-auditor-rocq.md`),
 also writes four judgements:
