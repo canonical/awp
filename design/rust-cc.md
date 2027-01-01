@@ -442,7 +442,8 @@ Unchanged steps (`cc.md:96-167`), with these Rust readings:
     module, which proves only that it builds the closure; the body's
     obligations fall on every verified call (in S1 run (3) `find_item`'s
     generic call, which fails) or under the callers' E1 rows. A key whose
-    module proves this way is in no proved share. E-b1 meets the same shape
+    module proves this way is in no proved share (C5, confirmed by the
+    person 2027-01-01). E-b1 meets the same shape
     in `match_group`. **Open item for the SDK's design** (implementation
     review 2, n6): nothing computes this yet; a count of proved modules
     includes such keys (S1 run (3): 136 proved files against 134). A gate
@@ -1004,7 +1005,7 @@ out-of-scope `mod` at a time under the checks of *A module hatch* (Q15):
   returned closure's body is its precondition (`[@coma:extspec]`), so that
   `{false}` is the closure's precondition on its logging branch, and no
   verified call discharges it (`find_item` fails; the other callers are
-  under E1 rows). In implementation review 1's wording (pending the person's confirmation in place of K3's "never proved"): translated; each function's own module proves only that it builds a closure; the closure's body is its precondition, false on the logging branches; no verified call discharges it (`find_item` fails), and the two functions are in no proved share. **The row is person-only** (an `H10.<n>` proposal decided by
+  under E1 rows). In implementation review 1's wording, confirmed by the person 2027-01-01: translated; each function's own module proves only that it builds a closure; the closure's body is its precondition, false on the logging branches; no verified call discharges it (`find_item` fails), and the two functions are in no proved share. **The row is person-only** (an `H10.<n>` proposal decided by
   the run's person, never by the simulated AO, as `open-goal`, §4.4), and
   X7 reports, per E1m, what it hides (§11.1). Canaries (T8): review 5B1's
   four cases (the `Tr`/`S`/`g`/`h` impl under an E1m not listed; an
@@ -2496,7 +2497,7 @@ soundness is not one):
     (FI-1 of `design/rust-cc-spike/sudo-rs-found-issues.md`; the row's fixed note); no in-scope
     proof rests on it after patch P16: the three logging sites are in closures returned as `impl Fn`,
     whose bodies are their preconditions, false on the logging branches at the unspecified `get`,
-    and no verified call discharges them (`find_item` fails); each of the two functions' own modules proves only that it builds a closure, and the two keys are in no proved share.
+    and no verified call discharges them (`find_item` fails); each of the two functions' own modules proves only that it builds a closure, and the two keys are in no proved share (C5's wording, confirmed by the person 2027-01-01).
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
