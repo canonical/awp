@@ -9,7 +9,10 @@
 cap `H2`, and the reports say it was agent-simulated. No other decision has
 that writer. An `H9.<n>` row has one writer besides a person, also outside
 the loop: the bench, with `By` `agent-simulated` (*Agent-simulated `H9.<n>`
-rows*, below). Every other `H#` row, `H10.<n>` among them, is a person's.
+rows*, below). `H6` also takes the bench AO's `push` signed `agent-simulated`,
+as the push guard always has. Every other `H#` row, `H10.<n>` among them, is
+a person's: the lint fails `agent-simulated` on it (C-C17), and no cap lifts
+and no acceptance rests on it.
 
 | ID | Decision | Default while not decided | Bound to |
 |---|---|---|---|
@@ -58,8 +61,9 @@ row differs from the one in its `Decision` cell; named in `SOFT-RESIDUAL.md`
 §C while not `DECIDED`. **A decision does not lift the cap**: it says what
 is done next (`barrier.md`, *A `differs` row in step 3*). "Decide later" is
 a `PENDING` row; "the code is right" is `code-stands`, and the cap stays
-until the corrected architecture is of record and the person (or the bench,
-below) has written `row-gone` for the row that left the model. **No agent of
+until the corrected architecture is of record and the person has written
+`row-gone` for the row that left the model (the bench's `row-gone` keeps the
+cap: below). **No agent of
 the campaign rules on a `differs` row, and no agent act lifts its cap.**
 
 **Agent-simulated `H9.<n>` rows** (decided by the user on 2026-12-30, for
@@ -68,19 +72,27 @@ an `H9.<n>` row in their place. That agent is not one of the campaign's: the
 bench writes the row from outside the campaign's sessions, `Status`
 `DECIDED`, `By` `agent-simulated`, a date, and an `Outcome` that is the
 outcome word (`intent-stands`, `code-stands` or `row-gone`) and the marker,
-`<word> (agent-simulated)`, with no free text. No session of the campaign writes or changes such a row,
-and `bin/cc-approve.sh` never sets one. **The campaign acts on it as
+`<word> (agent-simulated)`, with no free text (C-C17 fails any other
+outcome on such a row). No session of the campaign writes or changes such a
+row, and `bin/cc-approve.sh` never sets one. **The campaign acts on it as
 decided**: the table of `barrier.md`, *A `differs` row in step 3*, reads it
 as it reads a person's row; every report that prints the row (the handoff,
 the `differs:` part of `R-DEPTH`, the list of phase 5, the ETR and
 `SOFT-RESIDUAL.md`) shows `agent-simulated` beside its outcome; and the
 campaign does not hold, ask or stop on who wrote it. It is still a decision
-and not a proof: **a decision does not lift the cap**, as for a person's
-row, and `code-stands` ends as above, with a corrected architecture of
-record and a `row-gone`, which the bench may also write. A person's later
-edit of the row replaces it. This holds for the `H9.<n>` rows alone: every
-other `H#` row, `H10.<n>` among them, is `DECIDED` by a person only (`H2`
-has the simulated AO above).
+and not a proof, and **it lifts no cap**, `row-gone` included: the bench's
+`row-gone` lets the campaign go on after a `code-stands`, and the `differs:`
+part prints `P<n>:<key>:row-gone(agent-simulated)`, which caps ADV_SPM.1
+until a person's `row-gone` replaces it, as cap `H2` stays on the simulated
+AO's approval. **The word is a label, not provenance**: awp does not verify
+who wrote the row (any session with a shell could write the same bytes).
+What reads it is the lint (C-C17, the `differs:` part, the cap), the table
+of `barrier.md` and the reports; what verifies the writer is the bench's own
+record of each decision, outside the campaign, which is why no cap lifts on
+it. A stale row signed `agent-simulated` is not decided, as any stale row. A
+person's later edit of the row replaces it. This holds for the `H9.<n>`
+rows alone: `H2` has the simulated AO above, `H6` the bench AO's `push`, and
+every other `H#` row, `H10.<n>` among them, is `DECIDED` by a person only.
 
 atlas-CP1-A: agent-simulated H9 rows are recognised
 
@@ -197,7 +209,7 @@ question 1) it ships as a WARN.
 | | (a measured model) a `safety` `P<n>` of a component inside the boundary is not proved (C-D3) | ADV_SPM.1 | the ids, in two sets: cited by an SFR of the matrix, cited by none. A `liveness` property is listed and never activates the cap |
 | | (a measured model) C-D4 or C-D5 on a component inside the boundary | ADV_TDS.6 | the lines. For a project whose intent states no safety property this is lifted only by a source that states one, or by the boundary |
 | | (a measured model) an `opaque` contract of a component inside the boundary, or an outline key in scope with no single contract (a key no `C<n>` line places is inside), unless its function has a `VERIFIED` verdict row whose `SA#` cell names a catalogue row (C-D2) | ADV_FSP.6 | three numbers: `opaque` in the boundary; of those under a `keys:` cell; TSFI lines without a `keys:` cell |
-| | (a measured model of depth format 2) a `P<n>` cited by an SFR of the matrix has a `differs` row in the model of record, **whatever its `H9.<n>` says**; or has an `H9.<n>` row whose `differs` row is gone and that is not `DECIDED` `row-gone` | ADV_SPM.1 | `differs: …`. **No agent act lifts it**: the model holds a proved counterexample between a property an SFR cites and the formal description of a function, and ADV_SPM.1.6C and 1.8C (work units ADV_SPM.1-9 and 1-11) ask that the properties proved for the model hold for the functional specification. An accepted configuration requirement does not lift it either: no outcome of an `H10.<n>` changes an `H9.<n>` or the cap; in depth format 2 the requirement enters the model by a rebuild, and if the rebuilt model has no `differs` row for the property its `H9.<n>` waits for the person's `row-gone` (or the bench's, `agent-simulated`), as before |
+| | (a measured model of depth format 2) a `P<n>` cited by an SFR of the matrix has a `differs` row in the model of record, **whatever its `H9.<n>` says**; or has an `H9.<n>` row whose `differs` row is gone and that is not `DECIDED` `row-gone` | ADV_SPM.1 | `differs: …`. **No agent act lifts it**: the model holds a proved counterexample between a property an SFR cites and the formal description of a function, and ADV_SPM.1.6C and 1.8C (work units ADV_SPM.1-9 and 1-11) ask that the properties proved for the model hold for the functional specification. An accepted configuration requirement does not lift it either: no outcome of an `H10.<n>` changes an `H9.<n>` or the cap; in depth format 2 the requirement enters the model by a rebuild, and if the rebuilt model has no `differs` row for the property its `H9.<n>` waits for the person's `row-gone`, as before (the bench's `row-gone`, `agent-simulated`, keeps the cap) |
 | | (a measured model of depth format 2) a `safety` `P<n>` cited by an SFR has a C-D10 line | none: residual text only | `carriers: …` |
 
 The text of the `R-DEPTH` line is computed (`report-format.md`, *The

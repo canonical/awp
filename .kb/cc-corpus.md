@@ -890,8 +890,10 @@ decisions of 2026-12-21). The texts are `model-authoring.md` (*Depth format
   the marker; no session of the campaign writes one; the cap is unchanged;
   the coordinator rules neither `CODE-DIFFERS` nor `MODEL-INPUT` from the
   row itself; on a property an SFR cites the row caps ADV_SPM.1 whatever
-  its `H9.<n>` says, until the row has left the model and a person (or the
-  bench, `agent-simulated`) wrote `row-gone`. A contract session repairs such a row, never removes it.
+  its `H9.<n>` says, until the row has left the model and a person wrote
+  `row-gone` (the bench's `agent-simulated` `row-gone` keeps the cap: the
+  word is a label, not provenance). A contract session repairs such a row,
+  never removes it.
 - **What the rules do not say.** No rule says that a relation describes its
   function, that the rows of `RELIES.tsv` name every function a property
   rests on, that the `Q` of a row is the property's own function, that an

@@ -759,6 +759,15 @@ def human_rows(rows):
 # never lifts cap H2: it is an agent's approval, on a person's instruction.
 SIMULATED_AO = "agent-simulated"
 
+def simulated_by(row):
+    """A DECIDED row signed with the simulated AO's word (SIMULATED_AO). It is
+    a label, not provenance: it counts as a person's on no row. H2 (the
+    simulated AO) and an H9.<n> row (the bench) accept it, each with its cap
+    kept; H6 accepts the bench AO's push as before; every other H# row fails
+    C-C17 on it, and no cap or acceptance rests on it (h10_rows, h8_state,
+    the H3.<n> and H5 readers)."""
+    return (row or {}).get("By", "").casefold() == SIMULATED_AO
+
 def person_approved(cur):
     """A current human: row that is a person's, not the simulated AO's."""
     return any(r["approved_by"].startswith("human:") and r["approved_by"] != "human:" + SIMULATED_AO
@@ -2051,7 +2060,7 @@ def decision_state(c, cc7=None, arch_human=None):
             if not m or m.group(1) != ideal_digest(line):
                 stale.append(hid)
         if not r or r.get("Status") != "DECIDED" or not r.get("Outcome", "").startswith("accepted") \
-                or hid in stale:
+                or hid in stale or simulated_by(r):
             caps[hid] = ["ADV_SPM.1"]
     h5 = rows.get("H5")
     if h5 and h5.get("Status") == "DECIDED" and h5_stale(c, h5, c.overlay_dir()):
@@ -2155,6 +2164,11 @@ def differs_states(c):
         if p is not None and (p, k) not in rows and not (r.get("Status") == "DECIDED" and
                                                          r.get("Outcome", "").startswith("row-gone")):
             out.append((p, k, "gone"))
+        elif p is not None and (p, k) not in rows and simulated_by(r):
+            # The bench's row-gone (decisions.md, *Agent-simulated H9.<n>
+            # rows*; the user, 2027-01-01): the campaign goes on, and the
+            # part of the cap stays until a person's row-gone, as for H2.
+            out.append((p, k, f"row-gone({SIMULATED_AO})"))
     return sorted(set(out), key=lambda x: (int(x[0][1:]), x[1], x[2]))
 
 _RECORD_DEPTH = {}
@@ -2310,7 +2324,7 @@ def rdepth_text(c, rd):
         # A row the bench decided (By agent-simulated) shows the marker
         # beside its outcome (decisions.md, *Agent-simulated H9.<n> rows*).
         sim = h9_agent_simulated(c)
-        dif = [f"{p}:{k}:{w}" + ("(agent-simulated)" if (p, k) in sim and w not in ("stale", "gone", "missing")
+        dif = [f"{p}:{k}:{w}" + ("(agent-simulated)" if (p, k) in sim and w in ("intent-stands", "code-stands")
                                   else "")
                for p, k, w in differs_states(c) if p not in rd["props"] or mine(p)]
         parts.append(f"differs: {' '.join(dif) or '-'}")
@@ -3367,6 +3381,11 @@ def lint_eval(cc7, phase_override=None):
             by = r.get("By", "")
             if by.casefold() in NOT_A_PERSON:
                 rep.fail("C-C17", f"DECISIONS.md: {hid} DECIDED with By {by!r}, not a person")
+            elif simulated_by(r) and hid not in ("H2", "H6") and not re.fullmatch(r"H9\.\d+", hid):
+                # The user, 2027-01-01: the word counts as a person on no
+                # row; only H2, H6 and an H9.<n> row take it.
+                rep.fail("C-C17", f"DECISIONS.md: {hid} DECIDED with By {by!r}: an agent-simulated signature "
+                                  "is a person's on no row (only H2, H6 and an H9.<n> row take it)")
             if not DATE.match(r.get("Date", "")):
                 rep.fail("C-C17", f"DECISIONS.md: {hid} DECIDED with no date")
             out = r.get("Outcome", "")
@@ -3399,8 +3418,8 @@ def lint_eval(cc7, phase_override=None):
         k = sum(1 for x in h9 if (x[2], x[3]) == (p_, k_))
         if k != 1:
             rep.fail("C-C17", f"DECISIONS.md: {k} rows H9.<n> for the differs row {p_} {k_}, not one (the "
-                              f"Decision cell 'differs {p_} {k_} [{dif[(p_, k_)]}]', PENDING until a person "
-                              "decides)")
+                              f"Decision cell 'differs {p_} {k_} [{dif[(p_, k_)]}]', PENDING until it is "
+                              "decided: by a person, or by the bench's agent-simulated row)")
     if "H9" in ids_present:
         rep.fail("C-C17", "DECISIONS.md: a plain H9 row (one H9.<n> per differs row)")
     for hid, r, p_, k_, hexd in h9:
@@ -3409,7 +3428,8 @@ def lint_eval(cc7, phase_override=None):
             rep.fail("C-C17", f"DECISIONS.md: {hid} Decision is not 'differs P<n> <key> [<12 hex>]'")
             continue
         if st == "ASSUMED":
-            rep.fail("C-C17", f"DECISIONS.md: {hid} ASSUMED: an H9.<n> row is PENDING until a person decides it")
+            rep.fail("C-C17", f"DECISIONS.md: {hid} ASSUMED: an H9.<n> row is PENDING until it is decided (by a "
+                              "person, or by the bench's agent-simulated row)")
         out = r.get("Outcome", "")
         if st == "DECIDED" and not out.startswith(H9_OUTCOMES):
             rep.fail("C-C17", f"DECISIONS.md: {hid} outcome {out!r}, not intent-stands, code-stands or row-gone")
@@ -3419,15 +3439,25 @@ def lint_eval(cc7, phase_override=None):
                                   "the row is not DECIDED row-gone (the cap of R-DEPTH stays)")
         elif st == "DECIDED" and out.startswith("row-gone"):
             rep.fail("C-C17", f"DECISIONS.md: {hid} row-gone while the differs row {p_} {k_} is in the model")
-        if st == "DECIDED" and r.get("By", "").casefold() == SIMULATED_AO:
+        if st == "DECIDED" and simulated_by(r):
             # Part A of the atlas's CP1 (decisions.md, *Agent-simulated
-            # H9.<n> rows*): an accepted By of an H9.<n> row, written by the
-            # bench from outside the campaign. It passes, as on every row;
-            # the campaign acts on it as decided, and the cap is unchanged.
-            word = re.match(r"[\w-]*", out).group(0) or "-"
-            rep.info("C-C17", f"DECISIONS.md: {hid} DECIDED {word} by {SIMULATED_AO}: written by the bench "
-                              "from outside the campaign; act on it as decided (the cap of R-DEPTH is "
-                              "unchanged)")
+            # H9.<n> rows*): the bench's row, in the one form of no free
+            # text; a decision, never a cap lifted. The word is a label,
+            # not provenance.
+            m9 = re.fullmatch(r"(intent-stands|code-stands|row-gone)( \(agent-simulated\))?", out)
+            if not m9:
+                rep.fail("C-C17", f"DECISIONS.md: {hid} outcome {out!r} by {SIMULATED_AO}, not "
+                                  "'<intent-stands|code-stands|row-gone> (agent-simulated)' with no free text")
+            elif (p_, k_) in dif and dif[(p_, k_)] != hexd:
+                rep.info("C-C17", f"DECISIONS.md: {hid} DECIDED by {SIMULATED_AO} on another digest: stale, "
+                                  "not decided (a new decision is due)")
+            elif m9.group(1) == "row-gone" and (p_, k_) not in dif:
+                rep.info("C-C17", f"DECISIONS.md: {hid} DECIDED row-gone by {SIMULATED_AO}: written by the "
+                                  "bench from outside the campaign; act on it as decided. The cap of R-DEPTH "
+                                  "stays until a person's row-gone (differs: row-gone(agent-simulated))")
+            elif m9.group(1) != "row-gone" and (p_, k_) in dif:
+                rep.info("C-C17", f"DECISIONS.md: {hid} DECIDED {m9.group(1)} by {SIMULATED_AO}: written by "
+                                  "the bench from outside the campaign; act on it as decided (it lifts no cap)")
     # C-C17: the H10.<n> rows, the part that class configuration needs
     # (design/step3-decisions.md §3.1, §3.3; configuration-requirements.md
     # §3.3 and Q7, decided: no `accepted` of class configuration in depth
@@ -3441,7 +3471,8 @@ def lint_eval(cc7, phase_override=None):
     ov_ = c.overlay_dir()
     if dif and ov_ and os.path.isfile(os.path.join(ov_, "catalogue.tsv")):
         # A VIOLATION on the property or the contract of a differs row is
-        # recorded only once a person decided intent-stands on its digest.
+        # recorded only once a person (or the bench, agent-simulated)
+        # decided intent-stands on its digest.
         props_, _ = properties(c.model_dir())
         thm = {r_["property"]: r_["theorem"] for r_ in props_ or []}
         decl = contract_decls(c.model_dir(), 2)
@@ -3534,7 +3565,8 @@ def lint_eval(cc7, phase_override=None):
         ch, crows = tsv(os.path.join(ov, "catalogue.tsv"))
         if ch and "phi" in ch and any(dict(zip(ch, x)).get("phi") == "ACCEPTED" for x in crows):
             h5 = drows.get("H5")
-            if not h5 or h5.get("Status") != "DECIDED" or not re.match(r"^accepted [0-9a-fA-F]{7,40}", h5.get("Outcome", "")):
+            if not h5 or h5.get("Status") != "DECIDED" or simulated_by(h5) \
+                    or not re.match(r"^accepted [0-9a-fA-F]{7,40}", h5.get("Outcome", "")):
                 rep.fail("C-C17", "a catalogue row has phi ACCEPTED while H5 is not DECIDED 'accepted <commit>'")
     if phase == "E":
         sr = read(P("SOFT-RESIDUAL.md"))
@@ -3571,7 +3603,7 @@ def lint_eval(cc7, phase_override=None):
             must = {"R-CERT": [], "R-DERIVED": [], "R-BLIND": [], "R-ST": []}
             h5 = drows.get("H5")
             if not (h5 and h5.get("Status") == "DECIDED" and re.match(r"^accepted [0-9a-fA-F]{7,40}", h5.get("Outcome", ""))
-                    and "H5" not in stale):
+                    and "H5" not in stale and not simulated_by(h5)):
                 must["R-PHI"] = []
             for cid, comps in caps.items():
                 if cid in CAP_RESIDUAL:
@@ -10086,7 +10118,8 @@ def h10_rows(c, overlay):
              "hex": dm and dm.group(3), "status": r.get("Status", ""), "outcome": r.get("Outcome", ""),
              "sheet": sheet, "statement": st}
         h["info"] = sheet_info(sheet, m.group(1), dm and dm.group(1), dm and dm.group(2)) if overlay else None
-        h["person"] = r.get("By", "").casefold() not in NOT_A_PERSON and bool(DATE.match(r.get("Date", "")))
+        h["person"] = r.get("By", "").casefold() not in NOT_A_PERSON and not simulated_by(r) \
+            and bool(DATE.match(r.get("Date", "")))
         h["rejected"] = h["status"] == "DECIDED" and bool(re.match(r"rejected(?![\w-])", h["outcome"]))
         h["stale"] = bool(dm and h["status"] == "DECIDED" and (st is None or conf_digest(st) != h["hex"]))
         # Current (step3-decisions.md §2, read with rigor): DECIDED by a
@@ -13700,7 +13733,7 @@ def h8_ident(c):
 def h8_state(c, sdig):
     rows, _ = decisions(f"{c.cc7}/DECISIONS.md")
     h8 = rows.get("H8")
-    if not h8 or h8.get("Status") != "DECIDED":
+    if not h8 or h8.get("Status") != "DECIDED" or simulated_by(h8):
         return "PENDING"
     out = h8.get("Outcome", "")
     m = re.match(r"^accepted ([0-9a-f]{64})(?: ([0-9a-f]{64}))?\b", out)

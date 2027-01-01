@@ -20,22 +20,30 @@ under that version.
   the repository copy uses the private key beside a `.pub` when there is one.
   Every authorized key, `~/.ssh/*.pub` included, is now written to cloud-init
   as a quoted YAML scalar, so a key comment such as `x: y` stays text.
-- `cc` driver, agent-simulated `H9.<n>` rows (part A of the atlas's CP1, on
-  the user's decision of 2026-12-30): an `H9.<n>` row `DECIDED` with `By`
-  `agent-simulated`, written by the bench from outside the campaign, is
-  recognised as decided by every text a campaign reads on who decides such a
-  row (`cc.md` at its four places and the simulated AO's paragraph,
-  `decisions.md`, `barrier.md`, `cleanroom-sl`, `cc-eal7`, the two
-  model-authoring references, `report-format.md`). No session of the campaign
-  writes or changes one, `cc-approve.sh` sets none, the cap of `R-DEPTH` is
-  unchanged, and every other `H#` row, `H10.<n>` among them, stays a
-  person's. `decisions.md` carries the fixed line `atlas-CP1-A: agent-simulated
-  H9 rows are recognised`, by which the atlas recognises the change. The lint
-  accepts the word on an `H9.<n>` row as before, now with an `INFO C-C17`
-  line, and the `differs:` part of `R-DEPTH` prints `(agent-simulated)`
-  beside the outcome of such a row.
-
 ### Changed
+
+- `cc` driver, agent-simulated `H9.<n>` rows (part A of the atlas's CP1, on
+  the user's decisions of 2026-12-30 and 2027-01-01): an `H9.<n>` row
+  `DECIDED` with `By` `agent-simulated`, written by the bench from outside
+  the campaign in the form `<word> (agent-simulated)`, is recognised as
+  decided by every text a campaign reads on who decides such a row (`cc.md`
+  at its four places, the simulated AO's paragraph and phase 5,
+  `decisions.md`, `barrier.md`, `cleanroom-sl`, `cc-eal7`,
+  `model-acsl-monitoring`, the two model-authoring references,
+  `report-format.md`). No session of the campaign writes or changes one,
+  `cc-approve.sh` sets none, and it lifts no cap: the bench's `row-gone` keeps
+  ADV_SPM.1, printed `row-gone(agent-simulated)` in the `differs:` part,
+  until a person's `row-gone`. The word is a label, not provenance.
+  `decisions.md` carries the fixed line `atlas-CP1-A: agent-simulated H9 rows
+  are recognised`, by which the atlas recognises the change. The lint prints
+  an `INFO C-C17` line for such a row (not on a stale one), fails an outcome
+  with free text, and marks the outcome in `differs:`.
+- `cc-lint.sh`: an `agent-simulated` signature is a person's on no row but
+  `H2` (the simulated AO, capped), `H6` (the bench AO's `push`, as the push
+  guard always took it) and an `H9.<n>` row: on `H1`, `H3.<n>`, `H4`, `H5`,
+  `H7`, `H8` and `H10.<n>` C-C17 fails it, an `H10.<n>` `accepted` with it is
+  not current (no person-only trust row or configuration requirement rests on
+  it), and no cap of `H3.<n>`, `H5` or `H8` lifts on it.
 
 - `bin/time-loop-watchdog.py`: each wake is `opencode run --standalone` (a
   private server), so a wake never goes through opencode's managed background

@@ -1315,19 +1315,26 @@ class TestCcSkills(unittest.TestCase):
         self.assertIn("never set by `bin/cc-approve.sh`", cc)
         d = " ".join(dec.split())
         self.assertIn("**The campaign acts on it as decided**", d)
-        self.assertIn("**a decision does not lift the cap**", d)
+        self.assertIn("**A decision does not lift the cap**", d)
         self.assertIn("every other `H#` row, `H10.<n>` among them, is `DECIDED` by a person only", d)
         self.assertIn("No agent of the campaign rules on a `differs` row", d)
+        self.assertIn("**it lifts no cap**, `row-gone` included", d)
+        self.assertIn("**The word is a label, not provenance**", d)
+        self.assertIn("`H6` also takes the bench AO's `push` signed `agent-simulated`", d)
+        self.assertIn("but `H6`, which also takes the bench AO's `push` signed `agent-simulated`", cc)
+        self.assertIn("It lifts no cap: the bench's `row-gone` keeps", cc)
         for p, gone in (("common/skills/cleanroom-sl/SKILL.md", "that **only a person decides**"),
                         ("common/skills/cleanroom-sl/references/model-authoring.md", "which only a person decides"),
                         ("common/skills/cleanroom-sl/references/model-authoring-rocq.md",
                          "which only a person decides"),
                         ("common/skills/cleanroom-sl/references/barrier.md", "No agent decides an `H9.<n>` row"),
-                        ("common/skills/cleanroom-sl/references/barrier.md", "and decides no `H9.<n>` row.")):
+                        ("common/skills/cleanroom-sl/references/barrier.md", "and decides no `H9.<n>` row."),
+                        ("c/skills/model-acsl-monitoring/SKILL.md", "; no agent rules on the row.")):
             with self.subTest(p=p, gone=gone):
                 self.assertNotIn(gone, flat(p))
                 self.assertIn("agent-simulated", flat(p))
-        self.assertIn("a person has written `row-gone` (or the bench has", flat("common/skills/cc-eal7/SKILL.md"))
+        self.assertIn("is read as decided, with the marker named, and keeps the cap",
+                      flat("common/skills/cc-eal7/SKILL.md"))
         rf = flat("common/skills/cc7-sl/references/report-format.md")
         self.assertIn("<H9 status or outcome>[(agent-simulated)]", rf)
         # H10 stays a person's: the format of its DECIDED row is unchanged.

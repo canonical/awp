@@ -333,11 +333,12 @@ Skill `cleanroom-sl`; formats in `config/skills/cleanroom-sl/references/outline-
      list of `human:` rows of phase 5, the ETR and `SOFT-RESIDUAL.md`) says that it was
      agent-simulated. A person's later `bin/cc-approve.sh PREFIX intent-unreviewed` replaces it (a
      `human:<name>` row for the same digest, and `H2` re-stamped with the person's name), and lifts
-     the cap. It approves the intent only: `H6`, the sign-off and every other decision stay a
-     person's. An `H9.<n>` row is never set by `bin/cc-approve.sh`: the one writer of an `H9.<n>` row
-     besides a person is the bench's own word, from outside the campaign, with `By`
-     `agent-simulated` (*Agent-simulated `H9.<n>` rows*, `decisions.md`); act on such a row as
-     decided.
+     the cap. It approves the intent only: the sign-off and every other decision stay a person's,
+     but `H6`, which also takes the bench AO's `push` signed `agent-simulated` (the push guard
+     accepts it, as before), and an `H9.<n>` row. An `H9.<n>` row is never set by
+     `bin/cc-approve.sh`: the one writer of an `H9.<n>` row besides a person is the bench's own
+     word, from outside the campaign, with `By` `agent-simulated` (*Agent-simulated `H9.<n>` rows*,
+     `decisions.md`); act on such a row as decided.
    - **When the hold lifts, the hold texts follow.** The run after the approval rewrites what it
      wrote for the hold: `toe.json` `hold` drops `intent-unreviewed`, and the handoff note and the
      report are written again from the current state, stamped with the cycle that wrote them, not
@@ -471,7 +472,8 @@ No agent of the campaign decides an `H9.<n>` row and no agent act lifts the cap 
 (`barrier.md`, *A `differs` row in step 3*). A row `DECIDED` with `By` `agent-simulated` was written
 by the bench from outside the campaign, on the person's standing decision (*Agent-simulated `H9.<n>`
 rows*, `decisions.md`): rule on it by this table as decided, print it with the marker, and do not
-hold on who wrote it. The cap stays as for a person's decision.
+hold on who wrote it. It lifts no cap: the bench's `row-gone` keeps the part of the row that left
+the model (`row-gone(agent-simulated)` in `differs:`) until a person's `row-gone`.
 
 **A carrier gap** (step 3 needs more of a callee than its model contract says, and writes a gap
 document whose `**Keys:**` line names the callee keys only) is ruled like a gap of members, under the

@@ -139,9 +139,9 @@ Follow `references/dependencies-eal7.tsv`. What distinguishes EAL7:
   abstraction level). A property of nature `definitional` or `input-keyed` with a C-D10 line is
   not, alone, the model's support of an SFR. A `differs` row of `RELIES.tsv` on its property is
   examined before any PASS: on a property an SFR cites, it caps ADV_SPM.1 (`R-DEPTH`) whatever its
-  `H9.<n>` says, until the row has left the model and a person has written `row-gone` (or the
-  bench has, from outside the campaign, with `By` `agent-simulated`: `cc7-sl/references/decisions.md`,
-  *Agent-simulated `H9.<n>` rows*; an evaluator reads it as decided and names the marker).
+  `H9.<n>` says, until the row has left the model and a person has written `row-gone`. A `row-gone`
+  the bench wrote from outside the campaign (`By` `agent-simulated`: `cc7-sl/references/decisions.md`,
+  *Agent-simulated `H9.<n>` rows*) is read as decided, with the marker named, and keeps the cap.
 - **ADV_FSP.6**: every TSFI in a formal style with explanatory text, all error
   messages accounted for, the SFRs traced to TSFIs (derived methods).
 - **ADV_TDS.6**: subsystems and modules described semiformally, the subsystems

@@ -1410,7 +1410,9 @@ person's, or the bench's from outside the campaign with `By`
 `H9.<n>` rows*): no session of the campaign writes or changes it, a row
 `DECIDED` by `agent-simulated` is read by the table below as decided, is
 printed with the marker, and the campaign does not hold on who wrote it.
-When step 3 raises a gap about the key or the property of a `differs` row:
+The word is a label, not provenance: awp does not verify the writer, the
+bench's own record does, and that is why no cap lifts on such a row, its
+`row-gone` included. When step 3 raises a gap about the key or the property of a `differs` row:
 
 | The contract row of the key | `H9.<n>` not `DECIDED`, or stale | `DECIDED intent-stands` | `DECIDED code-stands` |
 |---|---|---|---|
@@ -1421,7 +1423,8 @@ When step 3 raises a gap about the key or the property of a `differs` row:
 No agent act lifts the cap a `differs` row puts on the evaluation
 (`cc7-sl/references/decisions.md`, `R-DEPTH`): a decision says what is done
 next, not that the disagreement is gone, whether a person or the bench
-(`agent-simulated`) wrote it.
+(`agent-simulated`) wrote it; and only a person's `row-gone` lifts the part
+of a row that left the model.
 
 ### The once-per-key exception
 
