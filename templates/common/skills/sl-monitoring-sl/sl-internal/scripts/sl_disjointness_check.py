@@ -17,7 +17,8 @@ any shared source id must be the same exogenous authority in both registries.
 Dimension tags match sl-auditor's numbering:
   D1 disjointness (C1)  ·  D2 barrier (C3)  ·  C2 catchability  ·
   D6 cross-loop source-of-truth (two-file mode)  ·  D8 terminus / disjoint base.
-REF (referential integrity), INT (authorship: produces vs produced_by) and ENDO
+REF (referential integrity: every referenced id is declared, every declared source
+has an id and a known type), INT (authorship: produces vs produced_by) and ENDO
 (endogenous upper bound) are integrity sub-checks feeding D1; D3 (oracle existence/
 immutability), D4 (gates/done) and D5/D7 are not mechanized here — they stay manual
 in the audit. A checker PASS is the floor of these dimensions, never the ceiling.
@@ -35,13 +36,52 @@ def bound_sources(actor):
     return set(actor["upper_bound"]["sources"]) | set(actor["lower_bound"]["sources"])
 
 
+# The `type` enum of sl-schema-1.0.json ($defs.source.type). A source whose type is
+# missing or outside it cannot be classified, so every check that keys on the type
+# (the rationale barrier, the implementation barrier, the cross-loop sharing rule)
+# could not decide it: the registry check reports it as a FAIL, never a skip.
+SOURCE_TYPES = ("soft_authority", "executable_oracle", "artifact", "rationale", "human_judgment")
+
+
+def registry(sources, emit, where=""):
+    """Index a `sources[]` registry by id. A source with no string id, a duplicate id
+    or no known `type` is a REF FAIL naming it; only the sources with an id are
+    indexed, so a malformed registry is reported, not a traceback."""
+    src = {}
+    for i, s in enumerate(sources):
+        sid = s.get("id") if isinstance(s, dict) else None
+        if not isinstance(sid, str):
+            emit("REF", "CRITICAL", "FAIL", f"{where}source #{i} has no string id")
+            continue
+        if sid in src:
+            emit("REF", "CRITICAL", "FAIL", f"{where}source '{sid}' is declared twice")
+            continue
+        src[sid] = s
+        if "type" not in s:
+            emit("REF", "CRITICAL", "FAIL", f"{where}source '{sid}' has no type")
+        elif s["type"] not in SOURCE_TYPES:
+            emit("REF", "CRITICAL", "FAIL",
+                 f"{where}source '{sid}' has unknown type {s['type']!r} "
+                 f"(want one of {', '.join(SOURCE_TYPES)})")
+    return src
+
+
+def untyped(src, ids):
+    """The ids among `ids` that are not declared in `src`, or are declared with no
+    known type: a check that keys on the type cannot decide them."""
+    return {s for s in ids if src.get(s, {}).get("type") not in SOURCE_TYPES}
+
+
 def check(sl):
-    src = {s["id"]: s for s in sl["sources"]}
     actors = sl["actors"]
     findings = []  # (dim, severity, status, message)
 
     def emit(dim, sev, status, msg):
         findings.append((dim, sev, status, msg))
+
+    # ---- registry integrity: every source has an id and a known type ---------
+    src = registry(sl["sources"], emit)
+    sources = list(src.values())
 
     # ---- referential integrity: every referenced id exists -------------------
     for a in actors:
@@ -55,7 +95,7 @@ def check(sl):
     # whose produced_by names an actor that does not list it in `produces` (or
     # vice versa) is an integrity gap that could otherwise mask self-judging.
     by_actor_from_pb = {}                       # actor id -> {source ids it produced_by}
-    for s in sl["sources"]:
+    for s in sources:
         pb = s.get("produced_by")
         if pb is not None:
             by_actor_from_pb.setdefault(pb, set()).add(s["id"])
@@ -123,12 +163,19 @@ def check(sl):
         if leaked:
             emit("D2", "CRITICAL", "FAIL",
                  f"{a['id']} both bars and reads {sorted(leaked)} (honorary barrier / contradiction)")
-        # judge reading a rationale source is always a barrier breach
+        # judge reading a rationale source is always a barrier breach. A bound
+        # source that is undeclared or has no known type cannot be shown not to be
+        # a rationale, so it fails this check too: never a silent skip (#153).
         rationale_read = {s for s in bound_sources(a) if src.get(s, {}).get("type") == "rationale"}
         if rationale_read:
             emit("D2", "CRITICAL", "FAIL",
                  f"{a['id']} reads a producer rationale {sorted(rationale_read)} as a bound")
-        if not leaked and not rationale_read:
+        unknown = untyped(src, bound_sources(a))
+        if unknown:
+            emit("D2", "CRITICAL", "FAIL",
+                 f"{a['id']} reads {sorted(unknown)} as a bound, undeclared or with no known "
+                 f"type: the rationale barrier cannot be checked")
+        if not leaked and not rationale_read and not unknown:
             emit("D2", "-", "PASS", f"{a['id']} barriers are consistent with its bounds")
 
     # ---- D2 missing-required barrier (honorary-by-omission) ------------------
@@ -139,8 +186,8 @@ def check(sl):
     # `exerciser` must list it in must_not_see. The checker cannot credit a barrier
     # that is not declared, so an undeclared barrier on this load-bearing edge is
     # the honorary-by-omission collapse.
-    impl_artifacts = {s["id"] for s in sl["sources"]
-                      if s["type"] == "artifact"
+    impl_artifacts = {s["id"] for s in sources
+                      if s.get("type") == "artifact"
                       and any(a["id"] == s.get("produced_by") and a["role"] == "implementer"
                               for a in actors)}
     JUDGE_ROLES = ("property_author", "exerciser")
@@ -231,8 +278,12 @@ def cross_loop_check(mon, base):
     def emit(dim, sev, status, msg):
         findings.append((dim, sev, status, msg))
 
-    msrc = {s["id"]: s for s in mon["sources"]}
-    bsrc = {s["id"]: s for s in base["sources"]}
+    msrc = registry(mon["sources"], emit, "monitor ")
+    bsrc = registry(base["sources"], emit, "base ")
+    for a in mon["actors"]:
+        for sid in sorted(bound_sources(a) - set(msrc)):
+            emit("REF", "CRITICAL", "FAIL",
+                 f"monitor actor '{a['id']}' references unknown source '{sid}'")
 
     if mon.get("monitors") not in (base["id"], None):
         emit("D6", "MINOR", "INFO",
@@ -242,7 +293,7 @@ def cross_loop_check(mon, base):
     mbound = set()
     for a in mon["actors"]:
         mbound |= bound_sources(a)
-    binternal = {s["id"] for s in base["sources"]
+    binternal = {s["id"] for s in bsrc.values()
                  if s.get("produced_by") is not None
                  or s.get("provenance") in ("endogenous", "internal")}
     bleed = mbound & binternal
@@ -259,8 +310,8 @@ def cross_loop_check(mon, base):
         emit("D6", "-", "INFO", "no shared source ids across the two registries")
     for sid in sorted(shared):
         m, b = msrc[sid], bsrc[sid]
-        key_m = (m["type"], m.get("provenance"), m.get("produced_by"))
-        key_b = (b["type"], b.get("provenance"), b.get("produced_by"))
+        key_m = (m.get("type"), m.get("provenance"), m.get("produced_by"))
+        key_b = (b.get("type"), b.get("provenance"), b.get("produced_by"))
         # A shared id is legitimate only when it denotes an authority OWNED BY NEITHER loop:
         #   - a shared exogenous SOFT authority (the same spec/doctrine cited at both levels), or
         #   - a shared external TOOL (the same prover/compiler) — executable_oracle/external_tool with
@@ -268,17 +319,22 @@ def cross_loop_check(mon, base):
         #     same-exogenous-authority case, not a cross-level blend. (key_m==key_b is guaranteed here, so
         #     both registries already agree on the (type,provenance,produced_by); part (a) above has
         #     separately ruled out any base-INTERNAL source, which is what a real blend would be.)
-        same_exo_soft = (m["type"] == "soft_authority" and m.get("provenance") == "exogenous")
-        same_exo_tool = (m["type"] == "executable_oracle"
+        same_exo_soft = (m.get("type") == "soft_authority" and m.get("provenance") == "exogenous")
+        same_exo_tool = (m.get("type") == "executable_oracle"
                          and m.get("provenance") == "external_tool"
                          and m.get("produced_by") is None)
-        if key_m != key_b:
+        lacking = [name for name, reg in (("monitor", msrc), ("base", bsrc)) if untyped(reg, [sid])]
+        if lacking:
+            emit("D6", "MAJOR", "FAIL",
+                 f"shared id '{sid}' has no known type in the {' and '.join(lacking)} "
+                 f"registr{'ies' if len(lacking) > 1 else 'y'}: its sharing cannot be checked")
+        elif key_m != key_b:
             emit("D6", "MAJOR", "FAIL",
                  f"shared id '{sid}' conflicts across loops: monitor {key_m} vs base {key_b}")
         elif not (same_exo_soft or same_exo_tool):
             emit("D6", "MAJOR", "FAIL",
                  f"shared id '{sid}' is shared but is not a same exogenous authority "
-                 f"({m['type']}/{m.get('provenance')}): illegitimate cross-loop sharing")
+                 f"({m.get('type')}/{m.get('provenance')}): illegitimate cross-loop sharing")
         else:
             kind = "exogenous authority" if same_exo_soft else "external tool (owned by neither loop)"
             emit("D6", "-", "PASS", f"shared id '{sid}' is the same {kind} (ok)")
@@ -370,6 +426,27 @@ def selftest():
     ]
     rigged = loop(rigged_sources, rigged_actors, rigged_catch)  # endogeneity_flags empty
 
+    # ---- unregistered single-loop: the clean loop with one bound on an
+    # undeclared id, one declared source with no type, one with a misspelled
+    # type, a duplicate id and a source with no id. Each must be a REF FAIL, and
+    # an undeclared or untyped bound must fail the D2 rationale barrier of the
+    # actor reading it; before this was checked, #153 skipped the first two and
+    # that D2 passed, and a misspelled type passed every check.
+    unreg = json.loads(json.dumps(clean))
+    unreg["actors"][3]["upper_bound"]["sources"].append("reqs")       # verifier: a typo
+    next(s for s in unreg["sources"] if s["id"] == "gate_log").pop("type")
+    next(s for s in unreg["sources"] if s["id"] == "expressibility")["type"] = "oracel"
+    unreg["sources"].append({"id": "req", "type": "rationale", "provenance": "internal"})
+    unreg["sources"].append({"type": "artifact", "provenance": "internal"})
+    unreg_want = {("REF", "verifier references unknown source 'reqs'"),
+                  ("REF", "source 'gate_log' has no type"),
+                  ("REF", "source 'expressibility' has unknown type 'oracel'"),
+                  ("REF", "source 'req' is declared twice"),
+                  ("REF", f"source #{len(unreg['sources']) - 1} has no string id"),
+                  ("D2", "verifier reads ['reqs'] as a bound"),
+                  ("D2", "coordinator reads ['gate_log'] as a bound"),
+                  ("D2", "spec_author reads ['expressibility'] as a bound")}
+
     # ---- clean / rigged cross-loop -----------------------------------------
     base = loop(
         [{"id": "req", "type": "soft_authority", "provenance": "exogenous"},
@@ -387,6 +464,11 @@ def selftest():
     mon_clean["id"] = "mon"; mon_clean["monitors"] = "base"
     mon_bleed = json.loads(json.dumps(mon_clean))
     mon_bleed["actors"][0]["lower_bound"]["sources"].append("code")  # D6: reads base-internal
+    # the monitor's copy of a shared id has no type: a REF and a D6 FAIL, no traceback
+    mon_untyped = json.loads(json.dumps(mon_clean))
+    mon_untyped["sources"][0].pop("type")
+    xuntyped_want = {("REF", "monitor source 'req' has no type"),
+                     ("D6", "shared id 'req' has no known type in the monitor registry")}
 
     def fails(findings):
         return {f[0] for f in findings if f[2] == "FAIL"}
@@ -395,24 +477,37 @@ def selftest():
     rigged_f = fails(check(rigged))
     xclean_f = fails(cross_loop_check(mon_clean, base))
     xbleed_f = fails(cross_loop_check(mon_bleed, base))
+    unreg_msgs = [(f[0], f[3]) for f in check(unreg) if f[2] == "FAIL"]
+    unreg_missing = {w for w in unreg_want
+                     if not any(d == w[0] and m.startswith(w[1]) for d, m in unreg_msgs)}
+    xuntyped_msgs = [(f[0], f[3]) for f in cross_loop_check(mon_untyped, base) if f[2] == "FAIL"]
+    xuntyped_missing = {w for w in xuntyped_want
+                        if not any(d == w[0] and m.startswith(w[1]) for d, m in xuntyped_msgs)}
 
     report("SELFTEST — clean single-loop (want 0 FAIL)", check(clean))
     report("SELFTEST — rigged single-loop (want D1/D2/ENDO/D8/C2 FAIL)", check(rigged))
+    report("SELFTEST — unregistered single-loop (want REF/D2 FAIL)", check(unreg))
     report("SELFTEST — clean cross-loop (want 0 FAIL)", cross_loop_check(mon_clean, base))
     report("SELFTEST — rigged cross-loop (want D6 FAIL)", cross_loop_check(mon_bleed, base))
+    report("SELFTEST — untyped cross-loop (want REF/D6 FAIL)", cross_loop_check(mon_untyped, base))
 
     want_rigged = {"D1", "D2", "ENDO", "D8", "C2"}
     ok = (not clean_f
           and want_rigged <= rigged_f
+          and not unreg_missing
+          and not xuntyped_missing
           and not xclean_f
           and "D6" in xbleed_f)
     if ok:
         print("selftest: PASS — checker discriminates "
               f"(clean={sorted(clean_f) or 'none'}, rigged⊇{sorted(want_rigged)}, "
-              f"cross clean={sorted(xclean_f) or 'none'} / bleed={sorted(xbleed_f)})")
+              f"unregistered⊇REF/D2, "
+              f"cross clean={sorted(xclean_f) or 'none'} / bleed={sorted(xbleed_f)} / untyped⊇REF/D6)")
         return 0
     print("selftest: FAIL — checker did not discriminate "
           f"(clean={sorted(clean_f)}, rigged={sorted(rigged_f)} (want⊇{sorted(want_rigged)}), "
+          f"unregistered missing {sorted(unreg_missing)}, "
+          f"untyped cross-loop missing {sorted(xuntyped_missing)}, "
           f"xclean={sorted(xclean_f)}, xbleed={sorted(xbleed_f)})")
     return 1
 
