@@ -1,8 +1,8 @@
-"""Level 1: depth format 3, revision 1 (F1 of the format-3 plan).
+"""Level 1: depth format 3 (F1 and F2a of the format-3 plan).
 
 The overlay templates/depth3/ and the generator's `--depth-format 2|3`; the
 loader of the four shared scripts and its refusals; the format-3 module
-bin/cc_f3.py at revision 1 (no role ready, not complete); and the fixtures
+bin/cc_f3.py (no role ready, not complete); the corpus of revision 2; and the fixtures
 that hold format 2 as it was (T-F2-BYTES, T-F2-GOLD, T-F2-HOOKS), with the
 checks of the overlay (T-F3-FORKED, T-F3-TREE, T-F3-API). See
 templates/depth3/common/skills/cleanroom-sl/references/barrier.md.f3.md and
@@ -38,6 +38,7 @@ MODULE = DEPTH3 / "common/tools/bin/cc_f3.py"
 DEPTH3_BIN = [DEPTH3 / "common/tools/bin"]
 REV = "config/skills/cleanroom-sl/references/depth-format-3-revision"
 MARKER = "config/skills/cleanroom-sl/references/depth-format"
+REVNUM = int((DEPTH3 / "common/skills/cleanroom-sl/references/depth-format-3-revision").read_text())
 WRITE = '`python3 tests/format2_fixtures.py write` (and say "changes format-2 code" in the title of the PR)'
 ALL_ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer",
              "model-author --systems", "model-auditor --systems")
@@ -257,11 +258,17 @@ class TestOverlay(Base):
                     self.assertEqual((three / dest).read_bytes(), src.read_bytes(), dest)
                 if not (dest.parts[0] == "bin" and dest.name in f2.SHARED):
                     expected[str(dest)] = f2.tree_digests(three)[str(dest)]
+        # The manifest of format 3 holds the two keys of the corpus, and only them more.
+        m2, m3 = (json.loads((x / "config/auto-wp.json").read_text()) for x in (two, three))
+        self.assertEqual({k: v for k, v in m3.items() if k not in ("corpus_seeds", "target_public", "created")},
+                         {k: v for k, v in m2.items() if k != "created"})
+        self.assertEqual((m3["corpus_seeds"], m3["target_public"]), ([], False))
+        expected["config/auto-wp.json"] = b["config/auto-wp.json"]
         self.assertEqual(b, expected)
         # The scripts are the base's: format 3 adds code, it does not edit them.
         for name in f2.SHARED:
             self.assertEqual((three / "bin" / name).read_bytes(), (BIN / name).read_bytes())
-        self.assertIn("  depth:    format 3 (revision 1; being built: bin/cc-lint.sh --state prints the roles "
+        self.assertIn(f"  depth:    format 3 (revision {REVNUM}; being built: bin/cc-lint.sh --state prints the roles "
                       "that are not ready)", r3.stdout.splitlines())
         self.assertIn("driver cc, depth format 3, harness claude", self.git(three, "log", "-1", "--format=%B"))
         self.assertEqual(self.git(three, "show", f"HEAD:{MARKER}"), "3\n")
@@ -311,8 +318,10 @@ class TestLoader(unittest.TestCase):
         """T-F3-API: a module takes from `api` only the names the loader
         passes, and reaches nothing through a double-underscore attribute."""
         loader = (BIN / "cc-lint.sh").read_text()
-        names = set(re.search(r"F3_API_NAMES = \(([^)]*)\)", loader).group(1).replace('"', "").replace(" ", "")
-                    .strip(",").split(",")) | {"pin", "pin_text", "f3_import"}
+        names = {"pin", "pin_text", "f3_import"}
+        for key in ("F3_API_NAMES", "F3_API_LINT"):
+            names |= set(re.search(key + r" = \(([^)]*)\)", loader).group(1).replace('"', "").replace(" ", "")
+                         .strip(",").split(","))
         for mod in sorted(DEPTH3_BIN[0].glob("cc_f3*.py")):
             tree = ast.parse(mod.read_text())
             for node in ast.walk(tree):
@@ -362,7 +371,7 @@ class TestLoader(unittest.TestCase):
 
     def test_roles(self):
         """FORMAT3_ROLES is ROLES of cc-actor.sh with the two system
-        sessions; FORMAT3_READY names only those, and is empty at revision 1."""
+        sessions; FORMAT3_READY names only those, and is still empty."""
         roles = ast.literal_eval(re.search(r"^ROLES = (\(.*\))$", (BIN / "cc-actor.sh").read_text(),
                                            re.M).group(1))
         ns = {}
@@ -374,7 +383,7 @@ class TestLoader(unittest.TestCase):
 
 
 class TestFormat3(Base):
-    """A project generated with --depth-format 3 at revision 1, and the
+    """A project generated with --depth-format 3 (no role ready), and the
     refusals of the loader."""
 
     def state(self, d):
@@ -387,16 +396,17 @@ class TestFormat3(Base):
         pin = self.pin(d)
         r = self.state(d)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn(f"\ndepth-format: 3 (pin {pin})\ndepth-revision: 1 (pin {pin})\n"
-                      f"format-incomplete: {', '.join(ALL_ROLES)}\nformat-3: incomplete (revision 1)\n", r.stdout)
+        self.assertIn(f"\ndepth-format: 3 (pin {pin})\ndepth-revision: {REVNUM} (pin {pin})\n"
+                      f"format-incomplete: {', '.join(ALL_ROLES)}\nformat-3: incomplete (revision {REVNUM})\n",
+                      r.stdout)
         r = self.run_in(d, "bin/cc-lint.sh", "--audit", "p")
         self.assertEqual(r.returncode, 1)
-        self.assertRegex(r.stdout, r"(?m)^FAIL format-incomplete depth format 3 is not complete at revision 1 ")
+        self.assertRegex(r.stdout, rf"(?m)^FAIL format-incomplete depth format 3 is not complete at revision {REVNUM} ")
         for role in ALL_ROLES:
             with self.subTest(role=role):
                 r = self.run_in(d, "bin/cc-actor.sh", "start", *role.split()[:1], "p", *role.split()[1:])
                 self.assertEqual(r.returncode, 1, r.stderr)
-                self.assertIn(f"format-incomplete: the campaign p is of depth format 3 at revision 1 (pin {pin}), "
+                self.assertIn(f"format-incomplete: the campaign p is of depth format 3 at revision {REVNUM} (pin {pin}), "
                               f"and depth format 3 is not ready for {role}", r.stderr)
         self.assertFalse(list((d / "p-cc7").rglob("launch*")))
         # The other two scripts load the module and run as before.
@@ -409,7 +419,7 @@ class TestFormat3(Base):
         (d / REV).write_text("9\n")
         (d / MARKER).write_text("2\n")
         self.git(d, "commit", "-qam", "edit the markers")
-        self.assertIn(f"depth-revision: 1 (pin {pin})", self.state(d).stdout)
+        self.assertIn(f"depth-revision: {REVNUM} (pin {pin})", self.state(d).stdout)
 
     def refused(self, d, word, scripts=f2.SHARED):
         cmds = {"cc-lint.sh": ["--state", "p"], "cc-actor.sh": ["start", "screener", "p"],
@@ -594,6 +604,292 @@ class TestFormat3(Base):
                                       b.stderr.replace(str(base), "D")))
 
 
+CORPUS_MOD = DEPTH3 / "common/tools/bin/cc_f3_corpus.py"
+DEPTH3_FIX = DEPTH3 / "common/skills/cc7-sl/references/skeleton/depth3"
+SNAPSHOT = "20260101000000"
+
+
+def corpus_module():
+    ns = {"__name__": "cc_f3_corpus"}
+    exec(compile(CORPUS_MOD.read_text(), str(CORPUS_MOD), "exec"), ns)
+    return ns
+
+
+class Archive:
+    """A local web archive: the CDX search and the raw snapshots of the
+    fixture's site, at one timestamp before every cut-off."""
+
+    def __init__(self, pages):
+        import http.server
+        import threading
+        self.pages, self.hits = pages, []
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                import urllib.parse as up
+                u = up.urlsplit(self.path)
+                outer.hits.append(self.path)
+                if u.path == "/cdx/search/cdx":
+                    q = up.parse_qs(u.query)
+                    url = q["url"][0]
+                    body = json.dumps([["urlkey", "timestamp", "original"]] +
+                                      ([["k", SNAPSHOT, url]] if url in outer.pages else [])).encode()
+                else:
+                    m = re.match(r"/web/(\d{14})id_/(.*)", u.path + (("?" + u.query) if u.query else ""))
+                    body = outer.pages.get(m.group(2)) if m and m.group(1) == SNAPSHOT else None
+                    if body is None:
+                        self.send_response(404)
+                        self.end_headers()
+                        return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class TestCorpusUnits(unittest.TestCase):
+    """The parts of bin/cc_f3_corpus.py that need no project."""
+
+    M = corpus_module()
+
+    def test_seed_refusals(self):
+        refused = ("https://gitlab.com/apparmor/apparmor", "https://gitlab.com/a/b/c", "https://github.com/a",
+                   "https://github.com/a/b", "https://github.com/a/b.git/", "git://example.org/x",
+                   "ssh://example.org/x", "https://git.kernel.org/pub/scm/linux", "https://git.sr.ht/~a/b",
+                   "https://codeberg.org/a/b")
+        for u in refused:
+            with self.subTest(u=u):
+                self.assertEqual(self.M["seed_refusal"](self.M["normal_url"](u)), "seed-is-repository")
+        denied = ("https://gitlab.com/a/b/-/blob/main/x.c", "https://gitlab.com/a/b/-/issues/3",
+                  "https://github.com/a/b/blob/main/x", "https://lore.kernel.org/x", "https://lists.x.org/y",
+                  "https://patchwork.kernel.org/p", "https://marc.info/?l=x", "https://x.org/pipermail/y/z",
+                  "https://docs.kernel.org/driver-api/x.html", "https://pastebin.com/abc")
+        for u in denied:
+            with self.subTest(u=u):
+                self.assertIn(self.M["seed_refusal"](self.M["normal_url"](u)), ("denied host", "denied path"))
+        for u in ("https://apparmor.net", "https://gitlab.com/apparmor/apparmor/-/wikis/home",
+                  "https://github.com/a/b/wiki/Page", "https://docs.kernel.org/admin-guide/LSM/apparmor.html"):
+            with self.subTest(u=u):
+                self.assertIsNone(self.M["seed_refusal"](self.M["normal_url"](u)))
+
+    def test_urls(self):
+        self.assertEqual(self.M["normal_url"]("apparmor.net"), "https://apparmor.net")
+        self.assertEqual(self.M["normal_url"]("HTTPS://Example.ORG/a/#x"), "https://example.org/a")
+        self.assertEqual(self.M["wiki_repository"]("https://gitlab.com/apparmor/apparmor/-/wikis/home"),
+                         "https://gitlab.com/apparmor/apparmor.wiki.git")
+        self.assertEqual(self.M["wiki_repository"]("https://github.com/a/b/wiki/Page"),
+                         "https://github.com/a/b.wiki.git")
+        self.assertIsNone(self.M["wiki_repository"]("https://gitlab.com/apparmor/apparmor"))
+        self.assertEqual(self.M["crawl_links"]("https://x.org/docs/index.html",
+                                               ["a.html", "/docs/b.html", "/other/c.html", "https://y.org/docs/d"]),
+                         ["https://x.org/docs/a.html", "https://x.org/docs/b.html"])
+
+    def test_maintainers(self):
+        text = (DEPTH3_FIX / "tree/MAINTAINERS").read_text()
+        entries = self.M["maintainer_entries"](text)
+        hit = [e for e in entries if any(self.M["pattern_matches"](f, "toyguard") for f in e.get("F", []))]
+        self.assertEqual(len(hit), 1)
+        self.assertEqual(hit[0]["W"], ["toyguard.example.org"])
+        self.assertFalse(self.M["pattern_matches"]("other/", "toyguard"))
+
+    def test_normal_form(self):
+        raw = "Title\r\n\r\n\r\n# One  \ntext\n\n\n## Two\nmore\u0065\u0301\n"
+        nf = self.M["normal_form"](raw)
+        self.assertEqual(nf, "Title\n\n§1\n# One\ntext\n\n§2\n## Two\nmore\u00e9\n")
+        self.assertEqual(self.M["normal_form"](nf), nf)
+        self.assertEqual(self.M["normal_form"]("§7\n# x\n"), "§1\n# x\n")
+
+    def test_checks(self):
+        self.assertEqual(self.M["checked"](b"<html>tiny</html>", "html"), "challenge")
+        self.assertEqual(self.M["checked"](b"<html>" + b"x" * 3000 + b"cf-chl</html>", "html"), "challenge")
+        self.assertEqual(self.M["checked"](b"x", None), "type")
+        self.assertIsNone(self.M["checked"](b"<html>" + b"x" * 3000 + b"</html>", "html"))
+        self.assertEqual(self.M["license_of"]("licensed under CC BY-SA 4.0"), "open")
+        self.assertEqual(self.M["license_of"]("no words"), "unknown")
+
+
+class TestCorpus(Base):
+    """bin/cc-corpus.sh and bin/cc-lint.sh --corpus on a format-3 project with
+    the depth3 fixture as its tree, a local archive and a local wiki."""
+
+    def project(self, *extra):
+        d, _ = self.gen("zqx-c", "--depth-format", "3", *extra)
+        shutil.copytree(DEPTH3_FIX / "tree", d / "src")
+        (d / "p-cc7").mkdir()
+        lines = []
+        for p in sorted((d / "src").rglob("*")):
+            if p.is_file():
+                lines.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(d / 'src')}\n")
+        (d / "p-cc7/baseline.sha256").write_text("".join(lines))
+        toe = {"toe_name": "toyguard", "source_dir": "src", "scope_dir": "toyguard",
+               "baseline": {"kind": "sha256", "anchor": "p-cc7/baseline.sha256", "files": len(lines)}}
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "the tree")
+        return d
+
+    def wiki(self):
+        forge = self.tmp / "forge/toyguard/toyguard.wiki.git"
+        work = self.tmp / "wiki-work"
+        work.mkdir()
+        for p in (DEPTH3_FIX / "corpus/wiki").iterdir():
+            shutil.copy2(p, work / p.name)
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "wiki"], cwd=str(work),
+                       check=True, capture_output=True,
+                       env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z",
+                                GIT_AUTHOR_DATE="2026-01-01T00:00:00Z"))
+        forge.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(forge))
+        return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.file://{self.tmp}/forge/.insteadOf",
+                "GIT_CONFIG_VALUE_0": "https://gitlab.com/"}
+
+    def archive(self):
+        pages = {"https://toyguard.example.org": (DEPTH3_FIX / "corpus/home.html").read_bytes(),
+                 "https://toyguard.example.org/docs/policy.html": (DEPTH3_FIX / "corpus/policy.html").read_bytes()}
+        a = Archive(pages)
+        self.addCleanup(a.close)
+        return a
+
+    def corpus(self, d):
+        text = (d / "p-intent/CORPUS.tsv").read_text().split("\n")
+        head = text[0].split("\t")
+        return [dict(zip(head, l.split("\t"))) for l in text[1:] if l]
+
+    def lint(self, d, **env):
+        return self.run_in(d, "bin/cc-lint.sh", "--corpus", "p", **env)
+
+    def test_tree_only(self):
+        """Without target_public no request leaves the machine: the in-tree
+        documents (K7, one level of links) and the seeds, blocked."""
+        d = self.project()
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE="http://127.0.0.1:9")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rows = self.corpus(d)
+        k7 = {r["locator"]: r["status"] for r in rows if r["class"] == "K7"}
+        self.assertEqual(sorted(k7), ["tree:src/Documentation/lsm.rst", "tree:src/toyguard/README.md"])
+        self.assertTrue(all(v.startswith(("quarantined unfiltered", "blocked size")) for v in k7.values()), k7)
+        seeds = {r["locator"]: r["status"] for r in rows if r["locator"].startswith("seed:")}
+        self.assertEqual(seeds["seed:https://gitlab.com/toyguard/toyguard"], "blocked seed-is-repository")
+        self.assertEqual(seeds["seed:https://toyguard.example.org"], "blocked not-public")
+        st = (d / "p-intent/corpus-seeds.tsv").read_text()
+        self.assertIn("K1\thttps://toyguard.example.org\ttree", st)
+        self.assertNotIn("issues", st, "B:, T: and C: lines are never read")
+        self.assertNotIn("other.example.org", st, "only the entry of the scope")
+        r = self.lint(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("FAIL C-S1 corpus: not re-fetched", r.stdout)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        r = self.lint(d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("corpus: PASS", r.stdout)
+        # A changed copy is found.
+        txt = next((d / "p-intent/corpus").glob("D*.txt"))
+        txt.write_text(txt.read_text() + "edited\n")
+        self.assertIn("sha256 mismatch (text)", self.lint(d).stdout)
+
+    def test_public(self):
+        """A public target: the W: seed's snapshot, its crawl under the path
+        prefix, and the wiki resolved to its repository at its last commit
+        before the cut-off; a root of a repository is refused; every fetched
+        document is quarantined until the filter exists."""
+        d = self.project("--target-public", "--corpus-seed", "K4=https://papers.example.org/toyguard.pdf")
+        a, g = self.archive(), self.wiki()
+        env = dict(g, CC_CORPUS_ARCHIVE=a.url)
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", **env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rows = self.corpus(d)
+        by = {r["locator"]: r for r in rows}
+        self.assertEqual(by[f"archive:{SNAPSHOT}:https://toyguard.example.org"]["status"], "quarantined unfiltered")
+        self.assertEqual(by[f"archive:{SNAPSHOT}:https://toyguard.example.org/docs/policy.html"]["status"],
+                         "quarantined unfiltered")
+        wiki = [r for r in rows if r["locator"].startswith("git:https://gitlab.com/toyguard/toyguard.wiki.git@")]
+        self.assertEqual(sorted(r["locator"].rsplit(":", 1)[1] for r in wiki), ["Audit.md", "home.md"])
+        self.assertEqual({r["license"] for r in wiki if r["locator"].endswith("home.md")}, {"open"})
+        self.assertEqual(by["seed:https://papers.example.org/toyguard.pdf"]["status"], "blocked no-snapshot")
+        self.assertEqual(by["seed:https://gitlab.com/toyguard/toyguard"]["status"], "blocked seed-is-repository")
+        self.assertFalse([h for h in a.hits if "gitlab.com/toyguard/toyguard&" in h or
+                          h.endswith("gitlab.com/toyguard/toyguard")], "a refused seed is never requested")
+        texts = [p.read_text() for p in (d / "p-intent/corpus").glob("D*.txt")]
+        self.assertTrue(any("§1\n# toyguard" in t for t in texts), "the anchors of the normal form")
+        self.assertIn("/D", (d / "p-intent/corpus/.gitignore").read_text(), "unknown licences stay local")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch", **env).returncode, 0)
+        r = self.lint(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual([l for l in r.stdout.split("\n") if l.startswith("FAIL")],
+                         [f"FAIL C-S2 corpus: fetched from {a.url}, not the public archive https://web.archive.org"],
+                         "the test archive can never give a passing corpus")
+
+    def test_cut_off_and_locators(self):
+        """A snapshot after the cut-off, a git locator that is no wiki, and a
+        denied path in a held row are C-S2 FAIL lines; a row without an
+        immutable locator is C-S0."""
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        f = d / "p-intent/CORPUS.tsv"
+        lines = f.read_text().split("\n")
+        head, first = lines[0], lines[1].split("\t")
+        extra = []
+        for i, loc in enumerate(("archive:29990101000000:https://toyguard.example.org",
+                                 "git:https://gitlab.com/toyguard/toyguard.git@" + "a" * 40 + ":x.md",
+                                 f"archive:{SNAPSHOT}:https://gitlab.com/toyguard/toyguard/-/blob/main/x.c",
+                                 "https://toyguard.example.org"), 90):
+            row = list(first)
+            row[0], row[2], row[3] = f"D{i}", "quarantined unfiltered", loc
+            row[6] = "-"
+            extra.append("\t".join(row))
+        f.write_text("\n".join([head] + lines[1:-1] + extra) + "\n")
+        out = self.lint(d).stdout
+        self.assertIn("FAIL C-S2 D90: after cut-off", out)
+        self.assertIn("FAIL C-S2 D91: repository", out)
+        self.assertIn("FAIL C-S2 D92: denied path", out)
+        self.assertIn("FAIL C-S0 D93: no immutable locator", out)
+
+    def test_scout_and_usage(self):
+        d = self.project()
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_SCOUT="1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("scout-unavailable", r.stderr)
+        r = self.run_in(d, "bin/cc-corpus.sh", "nonsense", "p")
+        self.assertEqual(r.returncode, 2)
+
+    def test_flags_and_profile(self):
+        r = self.autowp("--c", "--driver", "cc", "--harness", "none", "--target-public", "no")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("only valid with --depth-format 3", r.stderr)
+        r = self.autowp("--c", "--driver", "cc", "--harness", "none", "--depth-format", "3", "--corpus-seed",
+                        "K9=https://x.org", "no")
+        self.assertEqual(r.returncode, 2)
+        d = self.project("--target-public", "--corpus-seed", "K2=https://man.example.org/toyguard.5.html")
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        self.assertEqual((m["target_public"], m["corpus_seeds"]),
+                         (True, [{"class": "K2", "url": "https://man.example.org/toyguard.5.html"}]))
+        two, _ = self.gen("zqx-two")
+        self.assertNotIn("corpus_seeds", json.loads((two / "config/auto-wp.json").read_text()))
+        # toe.json depth_format_revision (C-C0): compared with the pin in a profile of format 3.
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["depth_format"] = 3
+        toe["depth_format_revision"] = 1
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        out = self.run_in(d, "bin/cc-lint.sh", "--state", "p").stdout
+        self.assertIn("toe.json: depth_format_revision is 1 while the skill pin gives 2", out)
+        toe["depth_format_revision"] = 2
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.assertNotIn("depth_format_revision", self.run_in(d, "bin/cc-lint.sh", "--state", "p").stdout)
+
+
 class TestFormat3Scope(Base):
     """tests/format3-scope.sh: a format-3 branch touches no base template
     outside templates/depth3/ but the four shared scripts."""
@@ -607,11 +903,20 @@ class TestFormat3Scope(Base):
         self.git(d, "init", "-q", "-b", "main")
         self.git(d, "add", "-A")
         self.git(d, "commit", "-qm", "base")
-        self.git(d, "checkout", "-q", "-b", "feat/depth-format-3-x")
+        script = REPO / "tests/format3-scope.sh"
+        # A change of format 2 on any branch: a base template, no depth3 file.
+        self.git(d, "checkout", "-q", "-b", "fix/anything")
+        (d / "templates/common/skills/x/SKILL.md").write_text("2\n")
+        self.git(d, "commit", "-qam", "format 2")
+        r = self.run_in(d, "bash", script, "main")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("not a change of format 3", r.stdout)
+        # A change of format 3, on a branch of any name.
+        self.git(d, "checkout", "-q", "main")
+        self.git(d, "checkout", "-q", "-b", "other-name")
         for p in ("templates/common/tools/bin/cc-lint.sh", "templates/depth3/common/tools/bin/cc_f3.py", "README.md"):
             (d / p).write_text("1\n")
         self.git(d, "commit", "-qam", "format 3")
-        script = REPO / "tests/format3-scope.sh"
         r = self.run_in(d, "bash", script, "main")
         self.assertEqual(r.returncode, 0, r.stderr)
         (d / "templates/common/skills/x/SKILL.md").write_text("1\n")
@@ -647,10 +952,17 @@ class TestFormat2Golden(unittest.TestCase):
     def test_write_reproduces_the_fixtures(self):
         """`write`, run on the scripts of this checkout (loader removed),
         gives the committed fixtures: the command works after the merge."""
-        scripts = {n: f2.strip_loader((BIN / n).read_text()) for n in f2.SHARED}
         with tempfile.TemporaryDirectory(prefix="cc-write-") as t:
             out = Path(t) / "fixtures"
-            self.assertEqual(f2.write(scripts, out), 0)
+            if subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=str(REPO),
+                              capture_output=True).returncode == 0 and not subprocess.run(
+                    ["git", "status", "--porcelain", "--", "templates/common/tools/bin"], cwd=str(REPO),
+                    capture_output=True, text=True).stdout.strip():
+                # The command itself, on the committed scripts of HEAD (review 3 of #156, finding 3).
+                self.assertEqual(f2.main(["write", "--out", str(out)]), 0)
+            else:
+                scripts = {n: f2.strip_loader((BIN / n).read_text()) for n in f2.SHARED}
+                self.assertEqual(f2.write(scripts, out), 0)
             self.assertEqual((out / f2.BASE_SCRIPTS.name).read_text(), f2.BASE_SCRIPTS.read_text())
             self.assertEqual(json.loads((out / "format2-golden/cases.json").read_text()),
                              json.loads((f2.GOLDEN / "cases.json").read_text()))
