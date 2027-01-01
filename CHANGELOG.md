@@ -35,7 +35,21 @@ under that version.
   archive other than the public one fails C-S2. This revision stages
   nothing: every fetched document is `quarantined unfiltered` until the leak
   filter and the screener exist. The scout is not built
-  (`scout-unavailable`). `toe.json` gains `depth_format_revision`, compared
+  (`scout-unavailable`). What the fetch trusts is the pin: `target_public`
+  and the declared seeds are read from the manifest at the skill pin, and
+  `MAINTAINERS` only when it is the baseline's file; `CC_CORPUS_AGE` may
+  only raise the pinned age; the lint computes the cut-off from the pin.
+  Git runs with a neutral configuration (HTTPS only, no redirect, no
+  credential, nothing of the user's or the system's), a wiki is resolved
+  only on `github.com` and the pinned GitLab hosts and taken as a partial
+  clone; the refusals match the canonical URL, on a longer deny-list; no
+  HTTP redirect is followed but the archive's to an earlier capture; a
+  deadline per document and a budget for the fetch; the type comes from the
+  bytes. The tests' two seams (`CC_CORPUS_ARCHIVE`, `CC_CORPUS_FORGE`) are
+  recorded and failed by C-S1 and C-S2; a PASS of `--corpus` remains the
+  campaign's own statement, and the evidence of provenance is a re-fetch
+  outside the campaign, which comes with the corpus approval.
+  `toe.json` gains `depth_format_revision`, compared
   with the pin in a profile of format 3. The fixture `depth3` (a tree with a
   maintainer file and a corpus) is in the overlay. The CI job
   `format3-scope` now runs on every pull request and passes at once when

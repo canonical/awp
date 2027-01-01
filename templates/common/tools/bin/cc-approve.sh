@@ -96,7 +96,7 @@ F3_KNOWN = 3
 F3_API_NAMES = ("depth_format", "die")
 # Names only bin/cc-lint.sh defines: in the other scripts each is a stand-in
 # that refuses with api-missing when a module calls it.
-F3_API_LINT = ("Campaign", "compute_sources")
+F3_API_LINT = ("Baseline", "Campaign", "compute_sources")
 
 def f3_load():
     """(module or None, (word, detail) or None)."""
