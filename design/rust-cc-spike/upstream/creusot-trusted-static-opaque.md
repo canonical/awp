@@ -70,8 +70,9 @@ N9-N17, must-not-prove).
 ## Spike evidence
 
 `design/rust-cc-spike/checks/s-static/` and `scripts/s-static.sh` (the tests and their expected outcomes); the
-results in `evidence/win-2026-12-31-pin-d58c6ef13/run36-p16-batch44/s-static/summary.txt` (final) and
-`run32-p16-batch40/` (the build, the unchanged suites, the sudo-rs run). Spec and reviews:
+results in `evidence/win-2026-12-31-pin-d58c6ef13/run37-p16-batch45/s-static/summary.txt` (the last run: 69 as
+expected, 12 recorded, 1 unexpected line explained as a leftover work directory) and `run32-p16-batch40/` (the
+build, the unchanged suites, the sudo-rs run). Spec and reviews:
 `design/creusot-logging-spec-4.md`, `-review-1..3.md` in the awp bench repo.
 
 ## Related, already fixed upstream (nothing to file)

@@ -163,7 +163,14 @@ if [ -d "$D/verif" ]; then
   for f in $(find "$D/verif" -name '*.coma'); do grep -q 'constant static_' "$f" && grep -q 'axiom const_[A-Za-z0-9_]*_spec' "$f" && echo "${f#$D/}"; done > "$OUT/$RD/k5b.txt"
   echo "k5b modules=$(grep -c . "$OUT/$RD/k5b.txt")" >> "$OUT/$RD/summary.txt"
   sh "$HERE/scripts/const-invariants.sh" "$D/verif" > "$OUT/$RD/const-invariants.txt" 2>&1 && tail -1 "$OUT/$RD/const-invariants.txt" >> "$OUT/$RD/summary.txt"
+  # implementation review 2, n5: K3 judged (the three logging sites, when the run reaches them)
+  if [ "$(grep -c . "$OUT/$RD/get-lint.txt")" = 3 ]; then echo "k3 get-lint as-expected" >> "$OUT/$RD/summary.txt"
+  elif [ "$(grep -c . "$OUT/$RD/get-lint.txt")" = 0 ]; then echo "k3 get-lint n/a (the run stops before the logging sites)" >> "$OUT/$RD/summary.txt"
+  else echo "k3 get-lint UNEXPECTED: $(tr '\n' ';' < "$OUT/$RD/get-lint.txt")" >> "$OUT/$RD/summary.txt"; fi
   find "$D/verif" -name 'match_user*.coma' -o -name 'match_group_alias*.coma' -o -name '*specify_host_user_runas*.coma' | sort > "$OUT/$RD/freed-coma.txt"
   for f in $(cat "$OUT/$RD/freed-coma.txt"); do cp "$f" "$OUT/$RD/$(basename "$f")"; done
+else
+  # implementation review 2, n5: a mode that does not translate says so
+  echo "k2 k3 k5 k5b n/a (no translation: the run stops before writing verif/)" >> "$OUT/$RD/summary.txt"
 fi
 cat "$OUT/$RD/summary.txt"

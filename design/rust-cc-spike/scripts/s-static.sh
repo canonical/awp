@@ -94,6 +94,9 @@ slow() { sed -i 's/"time": 1.0,/"time": 10.0,/' "$WORK/s-static/$1/why3find.json
 
 # ---- positive: every function proves
 crate pos "$K/pos.rs"; slow pos; run pos; labels pos; keep_proofs pos
+# implementation review 2, n1: T5c's constant and its axiom in the evidence
+t5c=$(find "$WORK/s-static/pos/verif" -name 't5c.coma' | head -1); [ -n "$t5c" ] && cp "$t5c" "$L/pos.t5c.coma"
+echo "pos t5c axiom-const_CB_spec=$(grep -c 'axiom const_CB_spec' "$L/pos.t5c.coma" 2>/dev/null || echo 0)" >> "$S"
 # T5 and T14's array read fail one bounds goal (job 76): the length `N` of a `[T; N]` is a conjunct of
 # the array type's invariant (`creusot-std/src/std/array.rs:8-12`), and patch P16 gives a static no
 # invariant axiom (Q4's stated cost, spec-4 §4.4), so `Slice64.get`'s bounds check cannot be proved;
@@ -204,7 +207,11 @@ done
 # ---- N4d (impl review 1, m3; recorded): an untrusted constant that refers to a trusted static
 crate n4d "$K/n4d.rs"; run n4d; labels n4d; keep_proofs n4d
 rec n4d-at-pin "$(grep '^n4d rc=' "$S") failed=[$(fails n4d | tr '\n' ' ')]"
-echo "n4d axioms: $(find "$WORK/s-static/n4d/verif" -name '*.coma' -exec grep -ho 'axiom const_DX_spec[^\n]*\|const_DX = static_X\|constant const_DX[^\n]*' {} + | sort -u | tr '\n' ';')" >> "$S"
+# implementation review 2, m3: whole lines, and the two .coma files kept in the evidence
+rm -rf "$L/n4d.verif"; cp -R "$WORK/s-static/n4d/verif" "$L/n4d.verif"
+nf=$(find "$WORK/s-static/n4d/verif" -name '*.coma')
+echo "n4d axiom-const_DX_spec=$(cat $nf | grep -c 'axiom const_DX_spec') reads-static_X=$(cat $nf | grep -c '<- static_X') setter-const_DX=$(cat $nf | grep -c 'const_DX = _const')" >> "$S"
+[ "$(cat $nf | grep -c 'axiom const_DX_spec')" -ge 1 ] && [ "$(cat $nf | grep -c '<- static_X')" -ge 1 ] && [ "$(cat $nf | grep -c 'const_DX = _const')" -ge 1 ] && ok n4d-gap-path-shown || bad n4d-gap-path-shown "see n4d.verif/"
 [ -z "$(fails n4d)" ] && ok n4d-proves-at-pin-through-the-gap || bad n4d-proves-at-pin-through-the-gap "failed=[$(fails n4d | tr '\n' ' ')]"
 
 # ---- K5: no axiom on a static's constant, in every .coma of these crates
