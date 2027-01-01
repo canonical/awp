@@ -91,6 +91,25 @@ under that version.
   rewritten in one commit, fails like a new one.
   `fips.md`, `rmf.md`, the Rust time-loop and `found-issues-format.md` say
   so.
+- Follow-up: `bin/found-issues-lint.sh` takes the highest `auto_wp_version`
+  of the work tree's `config/auto-wp.json` and of every commit of HEAD's
+  history that held it at its path (`--full-history`; no `--follow`, which
+  follows copies; more than 500 such commits is strict), so a
+  version lowered or removed once a commit holds a higher one (a project
+  regenerated at 0.12, a manifest deleted and re-added, a merge that took an
+  older manifest), with the format file deleted or not, no longer silences
+  the lint; `driver` is `cc` only if the work tree and every committed
+  manifest say so. A version part has nine digits at most (a longer one
+  crashed the lint). Its header states that `config/` and `bin/` are trusted
+  inputs; a version lowered before `config/` is first committed, and a
+  shallow clone whose boundary is above the lowering commit, stay for a
+  monitor outside the project. The lint prints one `INFO strict: <why>` or
+  `INFO lenient: <why>` line, the rule that decided. `found-issues-format.md` says
+  that an old findings file carried into a project regenerated with awp 0.12
+  or later is checked strictly and fails if it lacks `FI-<n>` sections.
+- `frama-c-internals` skill: the dev-build `frama-c` for an overlay's
+  `verify.sh` goes in a directory of your own, put first on `PATH` for that
+  run only (was "PATH-shim a `frama-c`, under its own name").
 - The time-loop skills with no remote: an `rmf` or `fips` campaign whose
   repository has no `origin` commits every cycle and skips the push, recorded
   once as `push=none (no remote)` in `time-loop.state`, instead of failing the

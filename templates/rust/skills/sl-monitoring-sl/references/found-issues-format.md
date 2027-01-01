@@ -94,8 +94,9 @@ The unit's RTE goals are Valid (12/12): proven safe, not a bug.
 
 ## `bin/found-issues-lint.sh`
 
-It prints one line per finding, `FAIL <message>` or `WARN <message>`, then
-`FOUND-ISSUES-LINT PASS` or `FOUND-ISSUES-LINT FAIL`, and exits 0 when no
+It prints one `INFO strict: <why>` or `INFO lenient: <why>` line (the rule
+that decided), then one line per finding, `FAIL <message>` or `WARN
+<message>`, then `FOUND-ISSUES-LINT PASS` or `FOUND-ISSUES-LINT FAIL`, and exits 0 when no
 line is a FAIL, 1 otherwise, 2 on a usage error. A message quotes `FI-<n>`
 ids, line numbers and counts only, never a title. It fails:
 
@@ -116,15 +117,20 @@ there is an `FI-<n>`. A ledger of positive results only, or no file yet,
 passes. With no commit yet, `--since` compares nothing; a `--since` rev
 that does not resolve while HEAD does (no upstream: a first push, or one
 without `-u`) compares with the file's whole history, every number any
-commit defined under its first title. A new
+commit defined under its first title. A project is `cc` only if its
+`config/auto-wp.json` says so in the work tree and in every commit that
+touched it (else it is `fips` or `rmf`, by its driver). A new
 campaign is a `cc` campaign whose skill pin (the pin of `bin/cc-lint.sh
 --state`, `depth-format:`) holds this file, or a `fips` or `rmf` campaign (C
 or Rust) whose ledger was born under this file: the commit that added the
 ledger (following renames from another `*-found-issues.md`) holds this file,
 or no commit holds this file and it is installed, or no commit holds the
 ledger yet and this file is installed. A project whose `config/auto-wp.json`
-names `auto_wp_version` 0.12 or later was generated with this file and is
-new whatever its history says. Under an older manifest, a ledger committed
+names `auto_wp_version` 0.12 or later (the highest of the work tree and of
+every commit that touched it) was generated with this file and is new whatever its
+history says: an old findings file carried into a project regenerated with
+awp 0.12 or later is checked strictly, and fails if it lacks `FI-<n>`
+sections. Under an older manifest, a ledger committed
 before a committed copy of this file keeps the warnings, and so does one
 whose birth is not known (outside a repository, at the boundary of a
 shallow clone); an old ledger never committed, first committed with or

@@ -173,9 +173,10 @@ STALE plugin** ([[framac-dev-plugin-relink]]).
   target; the binary is `src/init/boot/empty_file.exe` (symlinked `frama-c`), only runnable via
   `dune exec` (sets `FRAMAC_SHARE`/plugin paths) — bare it gives `Failure("hd")`.
 - To drive an overlay's
-  `verify.sh` (calls bare `frama-c`) with the dev build, PATH-shim a `frama-c`, under its own name in
-  your own directory, that execs `dune exec --root <dir> -- frama-c "$@"`, `<dir>` the trial tree
-  (never `framac-src/`). A log made through it carries no verdict.
+  `verify.sh` (calls bare `frama-c`) with the dev build, put a `frama-c` that execs
+  `dune exec --root <dir> -- frama-c "$@"` (`<dir>` the trial tree, never `framac-src/`) in a
+  directory of your own, and place that directory first on `PATH` for that run only. A log made
+  through it carries no verdict.
 
 ### Shared wrappers are shared state — never overwrite, never self-reference (2026-11-15 OOM crash)
 
