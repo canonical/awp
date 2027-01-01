@@ -2790,10 +2790,10 @@ identity.
 - **P15, the `str` iterators** (the person's decisions of 2026-12-31: direction (a) and the
   recommendations of `creusot-str-iterator-spec-3.md` §8; the spike's
   `0015-creusot-std-str-iterators.patch`, sha256
-  `e57861cae0e60fc2e0a094a92372ad35df824d07bbac772767601a997aef14fc`, recorded in full in `rust-cc-spike.md` *P15*). `creusot-std` only, no file of
+  `dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb` since implementation review 1, recorded in full in `rust-cc-spike.md` *P15*). `creusot-std` only, no file of
   `creusot/`: a module `std/str_iter.rs` under `cfg(creusot)`, one gated `mod` line in `std.rs`,
   `pattern` in `lib.rs`'s `cfg_attr(creusot, feature(…))` list, and the module's golden `.coma`
-  files under `tests/creusot-std/`. It adds the open logic `split_char`, `join_char` and
+  files under `tests/creusot-std/`, its 14 proof files in `tests/why3find.proofs/` (so that upstream's why3 suite replays) and the new `tests/should_fail/bug/603.stderr` golden (the help text counts three more `IteratorSpec` implementors). It adds the open logic `split_char`, `join_char` and
   `rsplitn_char` (Pearlite, not trusted) with proved lemmas (`split_join`, `split_no_sep`,
   `rsplitn_shape`, and the helpers `join_cons_head`, `join_cons_empty`, `join_concat`);
   `View for Chars` and `IteratorSpec for Chars`; the opaque `pending()` of `Split<'a, P>` and
@@ -2801,8 +2801,8 @@ identity.
   `completed` claims no `resolve(self)` (`RSplitN` changes its count on the `None` it returns);
   a sealed `PatternSpec`, implemented for `char` only; and the extern specs of `str::chars`,
   `split` and `rsplitn` (`#[check(ghost)]`, the added bound `P: PatternSpec` on the last two).
-  Every law and lemma is proved (14 files, why3find's default strategy, no session, no
-  `#[trusted]`). The trusted items are A6's (spec-3 §3.1, items A to G). **Tested**
+  Every law and lemma is proved (14 files, why3find's default strategy at 1 s a goal, no session,
+  no `#[trusted]`); the helper lemmas and the laws carry `proof_assert!` hints, none in a contract. The trusted items are A6's (spec-3 §3.1, items A to G). **Tested**
   (`checks/s-str-iter-*.rs`, `checks/s-str-iter-x/`, `scripts/s-str-iter.sh`). Upstream:
   `upstream/creusot-std-str-iterators.md`, and the observation
   `upstream/creusot-extern-spec-bound-fn-value.md`.

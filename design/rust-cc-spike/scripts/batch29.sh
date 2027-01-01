@@ -1,7 +1,8 @@
 #!/bin/sh
 # One spike job (P15, phase 2 of the str-iterator enhancement, `creusot-str-iterator-spec-3.md`):
 # setup.sh with P1-P8 + P14 + P15; P15's tests with the creusot-std proof step in `update` mode
-# (s-str-iter.sh; the proof files it writes are carried in the patch afterwards); the stage-1 tests
+# (s-str-iter.sh; correction, impl review 1 m1: the script then looked for proof files in the wrong
+# directory, and the patch carried none until batch39); the stage-1 tests
 # (s-iter, with the stage-1 N10 change), P14's (s-const), U1, U2 (s-dyn, s-char, s-str, s-deref,
 # s7-p4); S1 run (3) with the stage-1 rows (C5) and the DIAGNOSTIC variant with the k5 rows (C6).
 WORK=${WORK:-$HOME/rust-cc-spike}

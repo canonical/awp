@@ -27,7 +27,8 @@ pub fn split_step(x: char, t: Seq<char>, c: char) {
 #[ensures(forall<i> 0 <= i && i < s.len() ==> s.reverse()[i] == s[s.len() - 1 - i])]
 pub fn rev_get(s: Seq<Seq<char>>) {}
 
-// N1, twin of T4: the first piece claimed to be `b`
+// N1, twin of T4 (with T4's hints up to its first `next`, impl review 1 n5): the first piece
+// claimed to be `b`
 #[requires(s@ == seq!['a', ':', 'b'])]
 #[ensures(match result { Some(x) => x@ == seq!['b'], None => true })]
 pub fn n1<'a>(s: &'a str) -> Option<&'a str> {
@@ -54,7 +55,18 @@ pub fn n1<'a>(s: &'a str) -> Option<&'a str> {
     proof_assert!(Seq::<char>::empty().cons('a') == seq!['a']);
     proof_assert!(split_char(seq!['a', ':', 'b'], ':').ext_eq(seq![seq!['a'], seq!['b']]));
     proof_assert!(split_char(seq!['a', ':', 'b'], ':') == seq![seq!['a'], seq!['b']]);
-    s.split(':').next()
+    let mut it = s.split(':');
+    proof_assert!(it.pending().len() == 2);
+    proof_assert!(it.pending()[0] == seq!['a']);
+    proof_assert!(it.pending()[1] == seq!['b']);
+    proof_assert!(it.pending().ext_eq(seq![seq!['a'], seq!['b']]));
+    proof_assert!(it.pending() == seq![seq!['a'], seq!['b']]);
+    let x = it.next();
+    proof_assert!(it.pending().len() == 1);
+    proof_assert!(it.pending()[0] == seq!['b']);
+    proof_assert!(it.pending().ext_eq(seq![seq!['b']]));
+    proof_assert!(it.pending() == seq![seq!['b']]);
+    x
 }
 
 // N2, twin of T1: `next` claimed `None` on a non-empty string

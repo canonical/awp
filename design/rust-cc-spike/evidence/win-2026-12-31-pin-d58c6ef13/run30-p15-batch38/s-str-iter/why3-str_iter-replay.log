@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.05s
+     Running tests/why3.rs (target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.02s
+     Running `/home/r261231-spike-rust-cc-pr1/spike/work/creusot/target/debug/prelude-generator`
+Building prelude...
+Default tests, chunk 1/1 (14 files)...
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Chars/produces_refl.coma", line 28, characters 47-99: proof failed
+Goal Coma.vc_produces_refl_Chars: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Chars/produces_trans.coma", lines 35-36: proof failed
+Goal Coma.vc_produces_trans_Chars: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_RSplitN_char/produces_refl.coma", lines 29-30: proof failed
+Goal Coma.vc_produces_refl_RSplitN_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_RSplitN_char/produces_trans.coma", lines 36-44: proof failed
+Goal Coma.vc_produces_trans_RSplitN_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_refl.coma", lines 29-30: proof failed
+Goal Coma.vc_produces_refl_Split_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_trans.coma", lines 36-44: proof failed
+Goal Coma.vc_produces_trans_Split_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_char.coma", lines 40-46: proof failed
+Goal Coma.vc_join_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed
+Goal Coma.vc_join_concat: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_cons_empty.coma", lines 49-53: proof failed
+Goal Coma.vc_join_cons_empty: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_cons_head.coma", lines 51-56: proof failed
+Goal Coma.vc_join_cons_head: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed
+Goal Coma.vc_rsplitn_shape: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/split_char.coma", lines 58-67: proof failed
+Goal Coma.vc_split_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma", lines 92-108: proof failed
+Goal Coma.vc_split_join: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/split_no_sep.coma", lines 76-84: proof failed
+Goal Coma.vc_split_no_sep: ✘
+Error: 14 unproved files
+Failure!
+error: test failed, to rerun pass `-p why3tests --test why3`
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/spike/work/creusot/target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5 str_iter` (exit status: 1)

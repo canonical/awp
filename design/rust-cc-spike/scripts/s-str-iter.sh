@@ -4,11 +4,14 @@
 # with N4's two controls (C4), the refusals N6-N9, N13-N15, the F7 positive, X1 and X2 with the
 # reviewers' programs (§5.3), and the plain builds of C1. One line per expectation in
 # $OUT/s-str-iter/summary.txt: `<variant> as-expected` or `<variant> UNEXPECTED: ...`.
-# The creusot-std proof step runs upstream's why3 harness with `--update`, which proves the files
-# with the default strategy (batch30: all 14 prove, and no proof file is written, as for upstream's
-# own iterator models). Without `--update` the harness only replays (`why3find -r`), which with no
-# proof file and no cache proves nothing (batch31: 14 unproved); `s-str-iter.sh replay` keeps that
-# mode for the record.
+# The creusot-std proof step runs upstream's why3 harness in both of its modes (impl review 1, m1):
+# first the replay (`why3find -r`, upstream's normal mode), which needs the module's proof files in
+# `tests/why3find.proofs/` (carried by P15 since batch39); then the proving mode, `--update
+# --no-cache`, which runs the provers afresh and rewrites those files. Batch31's replay proved
+# nothing because the proof files were not in the patch then, and `setup.sh`'s `git clean` removes
+# the ones an earlier `--update` wrote. The files the proving mode writes are kept in the evidence
+# (`why3find.proofs/`), with their difference from the carried ones. `s-str-iter.sh all` also
+# replays upstream's whole why3 suite (`why3-all.log`).
 . "$(dirname "$0")/lib.sh"
 set +e
 MODE=${1:-}
@@ -26,10 +29,25 @@ echo "patch-set: $(cd "$HERE/patches" && for p in 0*.patch; do printf '%s=%s ' "
 # proofs of the module's .coma files (split_char's ensures, the lemmas, the laws)
 rc=0; (cd "$C" && cargo test --test ui -- creusot-std) > "$L/ui-creusot-std.log" 2>&1 || rc=$?
 grep -q 'creusot-std... ok' "$L/ui-creusot-std.log" && ok ui-creusot-std || bad ui-creusot-std "rc=$rc"
-UPD="--update"; [ "$MODE" = replay ] && UPD=""
-rc=0; (cd "$C" && cargo test --test why3 -- $UPD str_iter) > "$L/why3-str_iter.log" 2>&1 || rc=$?
-echo "why3-str_iter rc=$rc mode=${MODE:-prove}" >> "$S"
-[ "$rc" = 0 ] && ok why3-str_iter || bad why3-str_iter "rc=$rc (see why3-str_iter.log)"
+PF=$C/tests/why3find.proofs
+(cd "$PF" 2>/dev/null && ls | grep str_iter | sort) > "$L/why3find.proofs-carried.txt"
+echo "why3find.proofs carried=$(wc -l < "$L/why3find.proofs-carried.txt")" >> "$S"
+rm -rf "$L/carried-proofs"; mkdir -p "$L/carried-proofs"; (cd "$PF" && for f in $(cat "$L/why3find.proofs-carried.txt"); do cp "$f" "$L/carried-proofs/"; done)
+rc=0; (cd "$C" && cargo test --test why3 -- str_iter) > "$L/why3-str_iter-replay.log" 2>&1 || rc=$?
+echo "why3-str_iter-replay rc=$rc" >> "$S"
+[ "$rc" = 0 ] && ok why3-str_iter-replay || bad why3-str_iter-replay "rc=$rc (see why3-str_iter-replay.log)"
+rc=0; (cd "$C" && cargo test --test why3 -- --update --no-cache str_iter) > "$L/why3-str_iter.log" 2>&1 || rc=$?
+echo "why3-str_iter-prove rc=$rc" >> "$S"
+[ "$rc" = 0 ] && ok why3-str_iter-prove || bad why3-str_iter-prove "rc=$rc (see why3-str_iter.log)"
+(cd "$PF" && ls | grep str_iter | sort) > "$L/why3find.proofs-written.txt"
+echo "why3find.proofs written=$(wc -l < "$L/why3find.proofs-written.txt")" >> "$S"
+rm -rf "$L/why3find.proofs"; mkdir -p "$L/why3find.proofs"; (cd "$PF" && for f in $(cat "$L/why3find.proofs-written.txt"); do cp "$f" "$L/why3find.proofs/"; done)
+diff -r "$L/carried-proofs" "$L/why3find.proofs" > "$L/why3find.proofs-diff.txt" 2>&1; echo "why3find.proofs written-vs-carried diff-lines=$(wc -l < "$L/why3find.proofs-diff.txt")" >> "$S"
+if [ "$MODE" = all ]; then
+  rc=0; (cd "$C" && cargo test --test why3 --) > "$L/why3-all.log" 2>&1 || rc=$?
+  echo "why3-all replay rc=$rc $(grep -a 'unproved\|Proved' "$L/why3-all.log" | tail -3 | tr '\n' ' ')" >> "$S"
+  [ "$rc" = 0 ] && ok why3-all || bad why3-all "rc=$rc (see why3-all.log)"
+fi
 (cd "$C/tests/creusot-std/verif/creusot_std_rlib/std" && find str_iter -type f | sort) > "$L/str_iter-files.txt"
 rm -rf "$L/str_iter-proofs"; mkdir -p "$L/str_iter-proofs"
 (cd "$C/tests/creusot-std/verif/creusot_std_rlib/std" && find str_iter -name 'proof.json' -o -name 'why3session.xml' | while read -r f; do mkdir -p "$L/str_iter-proofs/$(dirname "$f")"; cp "$f" "$L/str_iter-proofs/$f"; done)
@@ -45,6 +63,47 @@ crate pos "$HERE/checks/s-str-iter-pos.rs"; slow pos; run pos
 crate neg "$HERE/checks/s-str-iter-neg.rs"; slow neg; run neg
 want="vc_n1 vc_n11 vc_n12 vc_n16 vc_n17 vc_n18 vc_n19 vc_n2 vc_n3 vc_n4 vc_n5"
 [ "$(g neg)" = "$want" ] && ok neg || bad neg "failed=[$(g neg)] want=[$want]"
+# each must-not-prove function fails exactly one sub-goal, `(k-1/k)` (impl review 1, m2)
+for f in $want; do
+  c=$(grep -a -o "Goal Coma\.$f: ✘ ([0-9]*/[0-9]*)" "$L/neg.log" | grep -o '[0-9]*/[0-9]*')
+  a=${c%/*}; b=${c#*/}
+  if [ -n "$c" ] && [ "$a" = "$((b - 1))" ]; then ok "neg-one-subgoal-$f"; else bad "neg-one-subgoal-$f" "count=[$c]"; fi
+done
+# the crate's .coma files and proof files, to name each failing sub-goal
+rm -rf "$L/neg-crate"; mkdir -p "$L/neg-crate"; (cd "$WORK/s-str-iter/neg" && tar --exclude=./target -cf - .) | (cd "$L/neg-crate" && tar xf -)
+# why3find's cache of the crate (`.why3find`, prover-keyed file names) is left out: spike-fetch
+# refuses its member names, and it is a cache, not a record; the .coma files name the sub-goals
+rm -rf "$L/neg-crate/.why3find"; find "$L/neg-crate" -name '.*' -prune -exec rm -rf {} +
+# name each failing sub-goal (impl review 1, m2): the crate's proof files give, for each function,
+# why3find's tree (`compute_specified`, then `split_vc`) with `null` at the failing child; Why3 with
+# the same two transformations writes each child as a task file (`-D why3`), whose goal carries its
+# `[@expl:…]` label. neg-subgoals.txt lists, per function, the failing index and that task's label.
+SW=$HOME/.local/share/creusot
+PRE=$(dirname "$(dirname "$(find "$SW" -path '*creusot/creusot/prelude.coma' | head -1)")")
+: > "$L/neg-subgoals.txt"
+for f in $want; do
+  fn=${f#vc_}; cf=$L/neg-crate/verif/s_str_iter_neg_rlib/$fn.coma; jf=$L/neg-crate/why3find.proofs/verif.s_str_iter_neg_rlib.$fn.json
+  od=$L/neg-goals/$fn; rm -rf "$od"; mkdir -p "$od"
+  opam exec --switch="$SW" -- why3 -C "$HOME/.config/creusot/why3.conf" prove -L "$PRE" \
+    --warn-off=unused_variable --warn-off=clone_not_abstract --warn-off=axiom_abstract \
+    -a compute_specified -a split_vc -D why3 -o "$od" "$cf" > "$od.log" 2>&1
+  python3 - "$jf" "$od" "$f" >> "$L/neg-subgoals.txt" <<'PY'
+import json, os, re, sys
+jf, od, f = sys.argv[1:4]
+tree = json.load(open(jf))["proofs"]["Coma"][f]
+ch = tree["children"][0]["children"]
+fail = [i for i, c in enumerate(ch) if c is None]
+tasks = sorted((x for x in os.listdir(od) if f in x), key=lambda x: [int(n) for n in re.findall(r"\d+", x)])
+labels = []
+for t in tasks:
+    txt = open(os.path.join(od, t)).read()
+    g = txt[txt.rfind("goal "):]
+    m = re.findall(r"\[@expl:([^\]]*)\]", g)
+    labels.append(m[0] if m else "?")
+print(f, "children=%d" % len(ch), "tasks=%d" % len(tasks), "failing=%s" % fail,
+      "label=%s" % ([labels[i] for i in fail] if len(labels) == len(ch) else "count-mismatch"))
+PY
+done
 # the failing goals with their locations, for each must-not-prove test (review 1, R7)
 grep -a -B2 -A12 'Goal Coma\.vc_n[0-9]*: ✘' "$L/neg.log" > "$L/neg.failing-goals.txt" 2>/dev/null
 # DIAGNOSTIC ONLY: L3's and T5's hints, one goal each (the failing ones are listed, not judged)

@@ -1029,8 +1029,11 @@ diagnostic variant (no error, no `ERROR_UNBOUND`, no syntax error, 73 unproved f
 Spec `creusot-str-iterator-spec-3.md` (bench repo; final after two Fable reviews), rule 10 phase 2.
 **Patch set** (each run's `summary.txt` records it): P1-P8 and P14 as at stage 1, and **P15**
 `0015-creusot-std-str-iterators.patch`, sha256
-`e57861cae0e60fc2e0a094a92372ad35df824d07bbac772767601a997aef14fc` (from batch30 on; batch29 ran a
-first revision, `2da7f3c90b27…`, whose laws lacked their proof hints). It applies after P14, one file
+**`dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb`** since batch39 (implementation
+review 1: it adds the module's 14 proof files in `tests/why3find.proofs/` and the new
+`tests/should_fail/bug/603.stderr` golden, m1 and n1; no source file changed). Before: `e57861cae0e6…`
+(batch30 to batch38, the same sources), and batch29's first revision `2da7f3c90b27…`, whose laws lacked
+their proof hints. It applies after P14, one file
 at a time as before. `versions.sh` now says `+awp.10`.
 
 **The jobs** (evidence `win-2026-12-31-pin-d58c6ef13/run21-…` to `run29-…`, one folder per job):
@@ -1039,16 +1042,20 @@ at a time as before. `versions.sh` now says `+awp.10`.
 |---|---|---|---|
 | 63 | 29 | `run21-p15-batch29/` | everything, on the first P15 revision |
 | 64 | 30 | `run22-p15-batch30/` | the final P15 (proof hints in the laws and `rsplitn_shape`); P15's tests |
-| 65 | 31 | `run23-p15-batch31/` | **everything on the final P15**: P15's tests, s-iter, s-const, U1, U2, S1 run (3) and its diagnostic variant |
+| 65 | 31 | `run23-p15-batch31/` | everything on `e57861ca…`: **s-iter, s-const, U1, U2, S1 run (3) and its diagnostic variant come from this run**. Its own P15 tests were not all as expected (`pos`: `vc_l3 vc_l9 vc_t5`; the replay of the proof step): the P15 test results come from runs 29 and 31 |
 | 66-70 | 32-36 | `run24-…` to `run28-…` | P15's tests only (the patch unchanged): the literal tests' hints, iterated |
-| 71 | 37 | `run29-p15-batch37/` | **P15's tests, final**: every expectation met |
+| 71 | 37 | `run29-p15-batch37/` | P15's tests: every expectation met (on `e57861ca…`) |
+| 72-74 | 38, 38b | `run30-p15-batch38/` | implementation review 1: the proof step in both modes (the replay fails, no proof file carried yet; the proving mode writes the 14 files), each negative test's `(k-1/k)`; 38b only removes why3find's cache of the `neg` crate from the evidence, whose file names `spike-fetch` refuses |
+| 75 | 39 | `run31-p15-batch39/` | **the final P15 (`dc2ac4ab…`)**: P15's tests with the proof step replayed and proved, the replay of upstream's whole why3 suite, each failing sub-goal named; U1 |
 
 ### The patch, as built
 
-As spec-3 §2, with **one addition, proof hints only**: the bodies of `produces_refl` and
-`produces_trans` of the two `pending` impls, and of `rsplitn_shape`, hold `proof_assert!`s
-(extensional equalities, lengths, elements), and `split_join` and `rsplitn_shape` call the helper
-lemmas `join_cons_head`, `join_cons_empty` and `join_concat` (proved, in the module). No contract,
+As spec-3 §2, with **one addition, proof hints only** (implementation review 1, n4, lists them):
+`proof_assert!`s (extensional equalities, lengths, elements) in the bodies of `produces_refl` and
+`produces_trans` of the two `pending` impls, of `rsplitn_shape` and (one) of `split_join`, and in
+the three helper lemmas `join_cons_head`, `join_cons_empty` and `join_concat` (proved, in the module,
+each with its own `requires` and `ensures`), which `split_join` and `rsplitn_shape` call. No hint is
+in a contract. No contract,
 definition, bound or trusted item differs from spec-3; nothing is weakened. The module's golden
 `.coma` files are in the patch (`tests/creusot-std/verif/creusot_std_rlib/std/str_iter/`).
 
@@ -1057,14 +1064,14 @@ definition, bound or trusted item differs from spec-3; nothing is weakened. The 
 | # | Result | Evidence |
 |---|---|---|
 | C1 | **met**: P15 applies after P14 at `d58c6ef13`; Creusot and `creusot-std` build on `win`; `creusot-std` builds without `cfg(creusot)` on stable (`rustc 1.101.0`) and on `nightly-2026-12-06 --features nightly` | `run23…/setup.log`, `run29…/s-str-iter/build-*.log` |
-| C2 | **met, on the Mac's copy**: the std code quoted in spec-3 §3 was read from the pinned toolchain's rendered sources on the Mac (`rustc 522d96a57`, the commit of `win`'s toolchain too); `win`'s `rust-src` was not read separately. X1 and X2 ran std itself on `win` | spec-3 §3; `run29…/s-str-iter/x1.out`, `x2.out` |
-| C3 | **met**: the module's 14 `.coma` files prove (upstream's why3 harness, `cargo test --test why3 -- --update str_iter`, default strategy): `split_char`'s `ensures`, the six lemmas and the six laws. No session, no `#[trusted]`. The harness's replay mode (`why3find -r`) proves nothing here, since no proof file is written for the default strategy (as for upstream's own iterator models; batch31: 14 unproved), so `s-str-iter.sh` proves | `run22…/s-str-iter/why3-str_iter.log`, `run29…` ("Proved (14 files)") |
-| C4 | **met**: every test of §5 as stated (below), with the adaptations listed | `run29…/s-str-iter/summary.txt` |
+| C2 | **met by equivalence** (implementation review 1, m3): the comparison was made on the Mac's copy of the pinned toolchain's sources, not on `win`'s `rust-src`. The two toolchains are the same commit, `522d96a5707c154b15960db186c03b84a52b4efb` (`rustc -vV` on the Mac; the `/rustc/522d96a5…` paths in `win`'s logs), the rendered sources are the files verbatim and the quoted code has no `cfg`. The comparison, range by range (`Chars` `iter.rs:35-110`, `:122-130`; the macro's `next` `:507-514`, `:543-553`; `SplitInternal` `:642-655`, `:657-677`, `:699-738`; `SplitNInternal::next_back` `:964-981`; `CharSearcher` `pattern.rs:613-629`, `:481-524`, `:548-598`; `chars`, `split`, `splitn`, `rsplitn` `mod.rs:1099-1101`, `:1690-1698`, `:1936-1938`, `:1985-1990`): no difference (review 1's table, §3 m3). X1 and X2 ran the compiled std on `win` | spec-3 §3; `design/creusot-str-iterator-impl-review-1.md` m3 (bench repo); `run29…/s-str-iter/x1.out`, `x2.out` |
+| C3 | **met**: the module's 14 `.coma` files prove (upstream's why3 harness, `cargo test --test why3 -- --update --no-cache str_iter`, the default strategy at 1 s a goal): `split_char`'s `ensures`, the six lemmas and the six laws. No session, no `#[trusted]`. **Corrected (implementation review 1, m1):** the proving mode does write a proof file per `.coma`, in `tests/why3find.proofs/` (upstream keeps 4 408 there, its iterator models' among them); `s-str-iter.sh` had looked in the old per-directory layout, and `setup.sh`'s `git clean` removed the files between jobs, which is why batch31's replay proved nothing. **Since batch39 P15 carries the 14 files:** the replay passes (`why3-str_iter-replay rc=0`), the proving mode rewrites them identically (`written-vs-carried diff-lines=0`), and **the replay of upstream's whole why3 suite passes** (`why3-all replay rc=0`) | `run31-p15-batch39/s-str-iter/why3-str_iter-replay.log`, `why3-str_iter.log`, `why3-all.log`, `why3find.proofs/` |
+| C4 | **met**: every test of §5 as stated (below), with the adaptations listed; **each must-not-prove test's failing sub-goal is named** (m2, below) | `run29…/s-str-iter/summary.txt`, `run31…/s-str-iter/summary.txt`, `neg-subgoals.txt` |
 | C5 | **met**: S1 run (3) with the stage-1 rows now stops at `<Command as Token>::construct`, `unsupported function call type` at `match_type(args.into_boxed_slice())` (`tokens.rs:234` of the annotated copy, pristine `:232`): round 3 of the diagnostic run (E-d), as spec-3 predicted | `run23…/s1-run3-p15/run3.log` |
 | C6 | **met**: the diagnostic variant (stage-1 rows plus `run3-e1-k5.txt`) **translates completely**: no error, no `ERROR_UNBOUND`, no syntax error. No second stop in the four functions, so `k = 5` (a lower bound for closures passed only to unspecified functions, as before). Why3 reports 77 unproved files (73 before: the four functions, now translated, fail) | `run23…/run-p15-diag/` |
 | C7 | the four reach VC generation untrusted and **fail**, as expected: `<Hostname as Token>::construct` 5 of 6 goals, `<Meta<T> as Token>::construct` 1 of 2, `<Unquoted<T> as Token>::construct` fails (count not printed), `select_editor` 16 of 17; each calls an unspecified function (`all`, `any`, `trim_end`, `String::new`, `push`, `std::env::var`) | `run23…/run-p15-diag/run3.log` |
 | C8 | **met**: `rust-cc.md` §5.5 (P15), §5.6a (P15's re-check and the **standing check** on added bounds through `F::call_once`), A6 (items A to G, and the two existing assumptions newly reached); this section; `README.md`; `run3-e1-k5.txt` (the k9 rows without P15's four; `run3-e1-k9.txt` is kept unedited for the earlier runs, a divergence from spec-3 C8's "deleted" that keeps those runs reproducible) | — |
-| C9 | the Fable implementation review: next | — |
+| C9 | **passed**: implementation review 1, VERDICT ONLY-MINOR (0 blocking, 0 major, 3 minor, 5 nits); its findings are applied (*Implementation review 1*, below) | `design/creusot-str-iterator-impl-review-1.md` (bench repo) |
 | C10 | **met**: `upstream/creusot-std-str-iterators.md` and the observation `upstream/creusot-extern-spec-bound-fn-value.md` (not filed) | — |
 
 ### The tests (spec-3 §5; `checks/s-str-iter-*.rs`, `scripts/s-str-iter.sh`, `run29-p15-batch37/s-str-iter/`)
@@ -1076,7 +1083,7 @@ definition, bound or trusted item differs from spec-3; nothing is weakened. The 
 | T1, T2, T3, T4 (both), T5 (both), T6, T7, T8b, T9 | prove | prove |
 | T8a | translates (no E0277); one goal fails, `first`'s `into_iter requires` | as expected (`vc_first_I`, 6 of 7) |
 | N4c (the control) | proves | proves |
-| N1, N2, N3, N4, N5, N11, N12, N16, N17, N18, N19 | must not prove | each fails, and **each fails exactly one sub-goal of its function**, the false claim (for example `vc_n11` 37 of 38, `vc_n18` 66 of 67): every hint its positive twin needs proves in it too |
+| N1, N2, N3, N4, N5, N11, N12, N16, N17, N18, N19 | must not prove | each fails **exactly one sub-goal of its function**, checked by the script (`(k-1/k)`, implementation review 1, m2), and **that sub-goal is the false claim**: why3find's proof tree of the function (`compute_specified`, `split_vc`) has `null` at one child, and Why3 with the same two transformations writes that child as a task whose goal is labelled `n1 ensures`, `n11 ensures`, `n16 ensures`, `n17 ensures`, `n18 ensures`, `n19 ensures`, `n2 ensures`, `n3 ensures` (the false `ensures`), or `assertion` for N4, N5 and N12, whose one `proof_assert!` is the false claim (`run31…/s-str-iter/neg-subgoals.txt`, `neg-goals/<fn>.failing-task.why`). Every hint of a negative test is textually one of its positive twin's, which prove; N1 now has T4's hints up to its first `next` (n5) |
 | N4 on a scratch `creusot-std` whose three `completed` have `resolve(self)` | proves there | proves (`n4-resolve.log`): N4's failure comes from `completed` |
 | N6 (a closure, `"::"`) | E0277 `PatternSpec` | as expected |
 | N7 on `Chars`, `Split<char>` | E0277 `DoubleEndedIteratorSpec` | as expected |
@@ -1086,11 +1093,11 @@ definition, bound or trusted item differs from spec-3; nothing is weakened. The 
 | N13, N14 | E0277 `PatternSpec` at `g(s, "::")` | as expected |
 | N15a-d | non-zero exit, no `.coma` | as expected; texts: `could not resolve trait instance for …split_pieces[&str]` (a, b), `…rsplitn_pieces[&str]` (c), `…split_pieces[P]` (d) |
 | F7's positive (`split::<char>` as a value) | translates | translates |
-| X1 (the patch's Pearlite transcribed again, `checks/s-str-iter-x/model.rs`) | no difference | 37 449 strings, 8 separators, `n` 0-8, `size_hint` before every `next`, fused, the lemmas executed: **0 differences** |
+| X1 (the patch's Pearlite transcribed again, `checks/s-str-iter-x/model.rs`; review 1 (n5) finds it close in wording to review 1's transcription, which is natural for a line-by-line rendering of the same Pearlite; its mutation test, `m = min(n, k)`, gives `bad=318318`, so X1 detects a wrong model) | no difference | 37 449 strings, 8 separators, `n` 0-8, `size_hint` before every `next`, fused, the lemmas executed: **0 differences** |
 | X2 | no difference; the §3.4 state change | 20 000 strings up to 200 chars, `nth`/`skip` at 0-201: 0 differences; `count: 4`, then `count: 3` after the `None` |
 | the reviewers' programs (`review1-x1.rs`, `review1-x2.rs`, `review2-x1b.rs`, verbatim) | no difference | 0, 0, 0 |
 | stage-1 N10 with `ToUppercase` (U3) | E0277 `ToUppercase: IteratorSpec` at `first(it)` | as expected (`run23…/s-iter/`) |
-| U1 | unchanged but for the new goldens | 5 failures of 561 with P15, 3 with P1-P6: `impl_trait.rs` (stage 1's decided change) and **`should_fail/bug/603.rs`, whose `.stderr` help text now says "and 31 others" instead of "and 28 others"**: rustc lists the `IteratorSpec` implementors, three more with P15. A diagnostic's text, not a behaviour; `creusot-std`'s translation matches its goldens |
+| U1 | unchanged but for the new goldens | on `e57861ca…` (run 23): 5 failures of 561 with P15, 3 with P1-P6: `impl_trait.rs` (stage 1's decided change) and `should_fail/bug/603.rs`, whose `.stderr` help text says "and 31 others" instead of "and 28 others" (rustc lists the `IteratorSpec` implementors, three more with P15; a diagnostic's text, not a behaviour). **Since batch39 P15 carries the new `603.stderr`** (n1): 4 failures of 561, exactly stage 1's (`run31…/u1/summary.txt`); `creusot-std`'s translation matches its goldens |
 | U2 (`s-dyn`, `s-char`, `s-str`, `s-deref`, `s7-p4`, `s-const`) | unchanged | each `summary.txt` identical to `run15-stage1/` |
 | the rest of stage 1's tests (`s-iter`) | as recorded | as recorded |
 
@@ -1107,6 +1114,23 @@ definition, bound or trusted item differs from spec-3; nothing is weakened. The 
 - **A diagnostic crate** (`s-str-iter-diag.rs`, reported, not judged): T5's hint chains, one lemma per
   hint; in batch37 all prove.
 - N7 on `RSplitN` (above).
+
+### Implementation review 1 (`design/creusot-str-iterator-impl-review-1.md` in the bench repo): the fixes
+
+| Finding | Fix | Evidence |
+|---|---|---|
+| m1, "no proof file is written"; the patch lacks the 14 proof files | the proving step runs `--update --no-cache`; the 14 files (`tests/why3find.proofs/*str_iter*`) are in P15 (new sha256 `dc2ac4ab…`); the script replays, then proves, and compares the written files with the carried ones (0 lines); upstream's whole why3 suite replays; `README.md`, `batch29.sh`'s header, the script's header and C3 corrected | `run30…` (the files written), `run31…/s-str-iter/` |
+| m2, the failing sub-goal not named | the script requires `(k-1/k)` for each of the 11 functions; each failing sub-goal is named from why3find's proof tree and Why3's task files (the N row above) | `run31…/s-str-iter/summary.txt`, `neg-subgoals.txt`, `neg-goals/` |
+| m3, C2 not done as written | C2 reworded "met by equivalence", with the commit hash and the review's range-by-range comparison | the C2 row |
+| n1, the `603.stderr` golden | carried in P15; U1 is stage 1's again (4 of 561) | `run31…/u1/` |
+| n2, the upstream draft | refreshed (helper lemmas, hints, proof files, `603.stderr`); not filed | `upstream/creusot-std-str-iterators.md` |
+| n3, the job-65 row | says which results come from run 23 and that its own P15 tests were not all as expected | the job table |
+| n4, "hints in the laws and `rsplitn_shape` only" | the list completed (`split_join`, the three helpers) | *The patch, as built* |
+| n5, N1 vs T4; `model.rs` | N1 has T4's hints up to its first `next`, and still fails only its `ensures`; `model.rs` answered in the X1 row | the N and X1 rows |
+
+`s-iter`, `s-const`, U2, S1 run (3) and its diagnostic variant were not rerun on `dc2ac4ab…`: it
+differs from `e57861ca…` only in files under `tests/` (the 14 proof files and one golden), which
+none of them reads.
 
 ### X1a, X2 and the next stop
 
@@ -1130,7 +1154,7 @@ definition, bound or trusted item differs from spec-3; nothing is weakened. The 
    **Accepted by the person (2026-12-31):** both refusals stand as P7's rule (rule 3's module
    condition; no reveal for logic definers).
 0b. **P15 (the `str` iterators) is built and tested** (*P15, the `str` iterators*, above): every
-   criterion met but C9, the Fable implementation review, which follows. With P15 the next stop is
+   criterion met; C9, the Fable implementation review, passed with only minors, now applied. With P15 the next stop is
    `<Command as Token>::construct` (`tokens.rs:232`, a call through a `fn` value, E-d), and X1a with
    `k = 5` is 17 of 148. Items 1 and 2 below are the state before P15.
 1. **The next stop of S1 run (3) with the stage-1 E1 list (before P15):** `<Hostname as Token>::construct`
