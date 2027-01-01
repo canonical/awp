@@ -93,7 +93,8 @@ under that version.
   so.
 - Follow-up: `bin/found-issues-lint.sh` takes the highest `auto_wp_version`
   of the work tree's `config/auto-wp.json` and of every commit of HEAD's
-  history that touched it (`--full-history`, renames followed, capped), so a
+  history that held it at its path (`--full-history`; no `--follow`, which
+  follows copies; more than 500 such commits is strict), so a
   version lowered or removed once a commit holds a higher one (a project
   regenerated at 0.12, a manifest deleted and re-added, a merge that took an
   older manifest), with the format file deleted or not, no longer silences

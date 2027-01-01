@@ -117,7 +117,9 @@ there is an `FI-<n>`. A ledger of positive results only, or no file yet,
 passes. With no commit yet, `--since` compares nothing; a `--since` rev
 that does not resolve while HEAD does (no upstream: a first push, or one
 without `-u`) compares with the file's whole history, every number any
-commit defined under its first title. A new
+commit defined under its first title. A project is `cc` only if its
+`config/auto-wp.json` says so in the work tree and in every commit that
+touched it (else it is `fips` or `rmf`, by its driver). A new
 campaign is a `cc` campaign whose skill pin (the pin of `bin/cc-lint.sh
 --state`, `depth-format:`) holds this file, or a `fips` or `rmf` campaign (C
 or Rust) whose ledger was born under this file: the commit that added the

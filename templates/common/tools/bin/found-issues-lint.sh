@@ -34,7 +34,8 @@
 # unknown driver is rmf, the default of auto-wp.py), whose manifest names an
 # auto-wp version that ships the format (`auto_wp_version` 0.12 or later:
 # the highest version of the work tree's manifest and of every commit of
-# HEAD's history that touched it, renames followed, 500 commits a walk),
+# HEAD's history that held it at its path; more than 500 such commits is
+# strict),
 # whatever the history says; or, for an older manifest, whose ledger was
 # born under the format: the most recent commit that added FILE, following
 # only renames from another *-found-issues.md, holds the format file; or no
@@ -174,7 +175,9 @@ def strict(path):
         conf = None
     conf = conf if isinstance(conf, dict) else {}
     top = git("rev-parse", "--show-toplevel")
-    past = manifests(top is not None)
+    past, capped = manifests(top is not None)
+    if capped:
+        return True, f"more than {MANIFEST_CAP} commits touch the manifest"
     # cc only if the work tree and every committed manifest say cc.
     driver = drv(conf)
     if driver == "cc" and any(drv(c) != "cc" for c in past):
@@ -223,33 +226,30 @@ def drv(conf):
     return d if d in ("cc", "fips", "rmf") else "rmf"
 
 def manifests(repo):
-    """[parsed JSON] of the manifest at every commit of HEAD's history that
-    touched it, the last MANIFEST_CAP of each walk: --full-history (no
-    simplification at a merge that took one parent's manifest) on its path,
-    and --follow (its earlier names). A commit that deleted it, or holds no
-    JSON, gives nothing. [] outside a repository."""
+    """([parsed JSON], capped) of the manifest at every commit of HEAD's
+    history that touched its path, with --full-history (no simplification at
+    a merge that took one parent's manifest). Its path only: no --follow,
+    which follows copies and would read another project's manifest. A commit
+    that deleted it, or holds no JSON, gives nothing. capped: more than
+    MANIFEST_CAP such commits (the caller is then strict). ([], False)
+    outside a repository."""
     if not repo:
-        return []
+        return [], False
     pre = (git("rev-parse", "--show-prefix") or "").strip()
     man = os.path.normpath(pre + "config/auto-wp.json")
-    spec = f":(top,literal){man}"
-    at = {(c, man) for c in (git("log", "--full-history", f"--max-count={MANIFEST_CAP}", "--format=%H", "HEAD",
-                                 "--", spec) or "").split("\n") if c.strip()}
-    walk = (git("log", "--full-history", "--follow", f"--max-count={MANIFEST_CAP}", "--name-only", "-z",
-                "--format=%x01%H", "HEAD", "--", spec) or "").split("\x01")
-    for rec in walk:
-        f = [x.strip("\n") for x in rec.split("\0")]
-        if len(f) >= 2 and f[0] and f[1]:
-            at.add((f[0], f[1]))
+    revs = [c for c in (git("log", "--full-history", f"--max-count={MANIFEST_CAP + 1}", "--format=%H", "HEAD",
+                            "--", f":(top,literal){man}") or "").split("\n") if c.strip()]
+    if len(revs) > MANIFEST_CAP:
+        return [], True
     out = []
-    for c, path in sorted(at):
-        text = git("show", f"{c}:{path}")
+    for c in revs:
+        text = git("show", f"{c}:{man}")
         try:
             if text is not None:
                 out.append(json.loads(text))
         except ValueError:
             pass
-    return out
+    return out, False
 
 LEDGER = re.compile(r"(?:^|/)[^/]*-found-issues\.md$")
 RENAME_CAP = 50

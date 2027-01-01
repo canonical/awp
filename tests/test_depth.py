@@ -3079,6 +3079,65 @@ class TestFoundIssuesLint(DepthBase):
             (root / "config/auto-wp.json").write_text('{"driver": "cc"}\n')
             self.assert_run5(root, "FAIL")
 
+    def manifest(self, driver, v):
+        """A manifest like auto-wp.py's: a long skills list, so that two of
+        them are close enough for git's copy detection."""
+        skills = [f"skill-{i:02d}-of-the-generated-project" for i in range(40)]
+        return json.dumps({"auto_wp_version": v, "driver": driver, "skills": skills}, indent=2) + "\n"
+
+    def test_another_manifest_in_the_repository_is_not_read(self):
+        """Review 2 of #148, finding 1: a repository that holds another
+        project's manifest (rmf 0.12, committed first) beside a legacy
+        campaign's own (0.11). Only the project's own path counts (git log
+        --follow would take the other file for a copy source): a legacy cc
+        campaign keeps the cc pin rule (WARN, `pin ... has no found-issues
+        format`), a legacy fips one keeps the birth rule (WARN)."""
+        for driver in ("cc", "fips"):
+            with self.subTest(driver=driver):
+                root = self.tmp / f"beside-{driver}"
+                (root / "docs/sample/config").mkdir(parents=True)
+                (root / "docs/sample/config/auto-wp.json").write_text(self.manifest("rmf", "0.12.0"))
+                self.git(root, "init", "-q", "-b", "main")
+                self.commit_all(root, "a sample project")
+                (root / "config/skills/cleanroom-sl").mkdir(parents=True)
+                (root / "config/skills/cleanroom-sl/SKILL.md").write_text("---\nname: cleanroom-sl\n---\n")
+                (root / "config/auto-wp.json").write_text(self.manifest(driver, "0.11.0"))
+                self.commit_all(root, "generated at 0.11")
+                follow = self.git(root, "log", "--follow", "--name-status", "--format=%s", "--",
+                                  "config/auto-wp.json").stdout
+                self.assertIn("docs/sample/config/auto-wp.json", follow)   # git sees a copy
+                (root / "p-found-issues.md").write_text(self.run5())
+                self.commit_all(root, "cycle 1")
+                if driver == "fips":
+                    self.install_format(root)
+                    self.commit_all(root, "upgrade: the format")
+                info = self.assert_run5(root, "WARN")
+                self.assertTrue(info.startswith("INFO lenient: pin " if driver == "cc" else
+                                                "INFO lenient: ledger born at "), info)
+
+    def test_more_manifest_commits_than_the_cap_is_strict(self):
+        """Review 2 of #148, finding 2: more than 500 commits on the manifest
+        would hide the generator's: strict, fail closed."""
+        root = self.project("cap", False, driver="fips")
+        (root / "p-found-issues.md").write_text(self.run5())
+        self.commit_all(root, "cycle 1")
+        self.install_format(root)
+        self.commit_all(root, "upgrade")
+        self.assert_run5(root, "WARN")
+        lines = []
+        for i in range(501):
+            body = f'{{"driver": "fips", "n": {i}}}\n'
+            lines += ["commit refs/heads/main", f"committer a <a@b> {1700000000 + i} +0000", "data 1", "c",
+                      *(["from refs/heads/main^0"] if i == 0 else []),
+                      "M 100644 inline config/auto-wp.json", f"data {len(body)}", body.rstrip("\n"), ""]
+        stream = "\n".join(lines) + "\n"
+        e = dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.tmp.parent))
+        subprocess.run(["git", "fast-import", "--quiet"], input=stream, text=True, cwd=str(root), env=e,
+                       check=True, capture_output=True)
+        self.git(root, "reset", "-q", "--hard")
+        self.assertEqual(self.git(root, "rev-list", "--count", "HEAD", "--", "config/auto-wp.json").stdout, "502\n")
+        self.assertEqual(self.assert_run5(root, "FAIL"), "INFO strict: more than 500 commits touch the manifest")
+
     def test_a_shallow_clone_above_the_lowering_is_out_of_reach(self):
         """Review 1 of #148, finding 2 (the header: out of reach of the
         lint): a --depth 1 clone of a project whose version was lowered and
