@@ -12,27 +12,40 @@ under that version.
 
 ### Added
 
-- `cc` driver, depth format 3, the switch (PR 1 of the bench's
-  `design/format3-implementation-plan.md`, from `design/better-cc-6.md`):
-  `auto-wp.py --depth-format 2|3`, under `--driver cc` only. **The default
-  stays 2** (`DEFAULT_DEPTH_FORMAT`): a project generated without the flag,
-  or with `--depth-format 2`, is byte for byte what it was, and the
-  templates' marker `cleanroom-sl/references/depth-format` still holds 2.
-  `--depth-format 3` writes 3 into the project's marker before its first
-  commit and keeps the new marker `depth-format-3-revision` (revision 1),
-  which every other project is generated without. Format 3 is built over
-  several changes; each that adds a format-3 prompt or a rule that can fail
-  a code-blind product raises the revision, and its rules apply only from
-  the pinned revision that brought them. `bin/cc-lint.sh --state` prints,
-  for a campaign of format 3 only, `depth-revision:` and
-  `format-incomplete:` (the roles not ready), and `format-unsupported:` for
-  a format above 3; `bin/cc-actor.sh start` refuses such roles with
-  `format-incomplete` and a format above 3 with `format-unsupported`. In
-  revision 1 no role is ready, so a format-3 campaign starts no code-blind
-  session; `cc.md` has the hold row `format-incomplete`. The person decided
-  (2027-01-01) that new `cc` projects are of format 3 unless the flag asks
-  for format 2: the default flips in its own change once a format-3
-  campaign can run end to end. Formats 1 and 2 are unchanged.
+- `cc` driver, depth format 3, the switch (revision 1; format 3 is a deeper
+  model: a fetched and screened corpus for the intent, an intent loop with
+  its judges, and contract, tier and mutation rules, built over several
+  changes). `auto-wp.py --depth-format 2|3`, under `--driver cc` only; **the
+  default stays 2**. Format 3 is the new overlay `templates/depth3/`, laid
+  over the base templates by `--depth-format 3` only: its markers
+  (`depth-format` 3, `depth-format-3-revision` 1), its code `bin/cc_f3.py`,
+  and forks of three base texts (a section of `barrier.md`, a row of the
+  cleanroom `SKILL.md` file table, three hold rows of `cc.md`; fork files
+  `*.f3.md` with the anchors `replace:`, `after:` and `after-row:`, tracked
+  in `templates/depth3/FORKED.tsv`). A format-2 project (`cc`, `rmf`,
+  `fips`) is generated from the base alone, with the same files, bytes,
+  manifest and output as before, the four shared scripts excepted. Those
+  (`cc-lint.sh`, `cc-actor.sh`, `cc-model-check.sh`, `cc-approve.sh`) gain
+  one loader block, the same text in each, and three hook lines: the
+  format-3 code is read at the skill pin, only when the pinned format is 3,
+  and run in a namespace that sees one interface object; a work-tree module
+  that differs from the pin's (`module-changed`), a pin of format 3 without
+  it (`module-missing`), a `bin/cc_f3*.py` in a project of another format
+  (`unexpected-module`), a format above 3 (`format-unsupported`) and a
+  project that shows a sign of format 3 where the pin cannot be read
+  (`unverifiable`: a shallow clone, an export, a project inside another
+  repository) are refused in every mode. At revision 1 no role is ready and
+  the format is not complete: `--state` prints `depth-revision:`,
+  `format-incomplete:` and `format-3:`, `--audit` fails `format-incomplete`
+  (so no model is promoted), and `start` refuses every role. New level-1
+  tests (`tests/test_depth3.py`) and fixtures that hold format 2
+  (`tests/format2_fixtures.py`: the file digests of four generated
+  format-2 projects, the digests of the four scripts without the loader
+  and hooks, and the golden outputs of 64 runs of the scripts, exit codes,
+  both streams and a screener's stage; rewrite them with
+  `python3 tests/format2_fixtures.py write --scripts-ref <ref>` when a change
+  means to change format 2). New `cc` projects become format 3 by default
+  (decided 2027-01-01) in a later change, once format 3 is complete.
 - `bin/create-multipass-instance.sh --ssh-key FILE` (repeatable): the VM
   authorizes only the public keys named, instead of every `~/.ssh/*.pub`, so a
   VM created for a supervisor's role keys never trusts a personal key. A

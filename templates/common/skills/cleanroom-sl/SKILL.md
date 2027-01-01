@@ -220,7 +220,6 @@ its records are left as they are.
 | File | Consult when | Content |
 |---|---|---|
 | `references/barrier.md` | launching or collecting an actor, a breach or hold, a promotion, a model change, a barrier-file row | the barrier policy: the rule, admissible sources, the launcher, breaches, holds, actors, promotion (the `H9.<n>` rows of depth format 2), model changes (a `differs` row in step 3, the once-per-key exception), the record; rules C-B0 to C-B7 and C-B11 |
-| `references/depth-format`, `references/depth-format-3-revision` | reading or writing the depth format of a campaign | the two markers, read at the skill pin (`barrier.md`, *The depth format*); the generator writes the first and keeps the second in a project of format 3 only |
 | `references/outline-format.md` | writing, linting or screening the outline | the outline and the screener's answer; rules C-O0 to C-O5 |
 | `references/architecture-outline.md` | writing or reviewing the architectural intent | the six sections of the intent, the identified lines (the `A<n>` lines of depth format 2); rules C-B1, C-B2, C-B8 to C-B10 |
 | `references/model-authoring.md` | building, grading or auditing a Lean model | the Lake project, grades, idealizations, axioms, the auditor's body, `AUDIT.md`; *Depth format 2*: the eight forms, the closure, `ABSTRACTIONS.tsv`, `RELIES.tsv`, rules C-D10 to C-D15, the lines of the two auditors |

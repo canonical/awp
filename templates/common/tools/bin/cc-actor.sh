@@ -728,63 +728,6 @@ def depth_format(prefix):
     return "legacy", where
 # --- end of depth_format
 
-# --- depth_revision: the same text in bin/cc-lint.sh and bin/cc-actor.sh
-# (tests/test_depth.py test_depth_revision_one_text compares the two copies).
-# Depth format 3 is built over several changes, so a campaign of format 3
-# also has a *revision*: the integer of a second marker file in
-# its skill pin, read as depth_format reads the format. A change that adds a
-# format-3 prompt, or a rule that can fail the product of a code-blind
-# session, raises the revision in the same commit, and its rules apply only
-# to a campaign whose pinned revision is at least the one that brought them
-# (barrier.md, *The depth format*). FORMAT3_READY gives, per code-blind role
-# (`<role> --systems` for a system session), the revision from which its
-# format-3 prompts are in the pin; a role that is not in it is not ready in
-# any revision these scripts know. The revision is None, with the reason,
-# outside the top of a git work tree that is not shallow, with no pin, or
-# when the pin has no such marker. Run from the project root.
-DEPTH_FORMAT_MAX = 3
-DEPTH_REVISION_MARKER = "config/skills/cleanroom-sl/references/depth-format-3-revision"
-FORMAT3_ROLES = ("screener", "intent-author", "intent-reviewer", "model-author --systems",
-                 "model-auditor --systems", "model-author", "model-auditor")
-FORMAT3_READY = {}
-
-def depth_revision():
-    """(revision, reason): revision is a positive integer or None."""
-    def run(*args):
-        try:
-            r = subprocess.run(["git", "--no-replace-objects", "--no-optional-locks", *args],
-                               capture_output=True, stdin=subprocess.DEVNULL)
-        except OSError:
-            return None
-        return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else None
-    top = run("rev-parse", "--show-toplevel")
-    if top is None or os.path.realpath(top) != os.path.realpath("."):
-        return None, "no repository"
-    if run("rev-parse", "--is-shallow-repository") != "false":
-        return None, "shallow repository"
-    log = run("log", "--diff-filter=A", "--format=%H", "--", DEPTH_SKILL)
-    pins = [x for x in (log or "").split("\n") if x.strip()]
-    if not pins:
-        return None, "no skill pin"
-    text = run("show", f"{pins[-1]}:{DEPTH_REVISION_MARKER}")
-    if text is None:
-        return None, f"pin {pins[-1][:12]} has no depth-format-3-revision"
-    if not re.fullmatch(r"[1-9][0-9]{0,3}", text):
-        return None, f"pin {pins[-1][:12]} has a depth-format-3-revision that is not a positive integer"
-    return int(text), f"pin {pins[-1][:12]}"
-
-def format3_ready(role, rev):
-    """Whether a campaign of format 3 at revision rev (None: unknown) may
-    start role; a role FORMAT3_READY does not name never may."""
-    need = FORMAT3_READY.get(role)
-    return rev is not None and need is not None and rev >= need
-
-def format3_unready(rev):
-    """The roles of FORMAT3_ROLES that are not ready at revision rev, in the
-    order of the tuple."""
-    return [r for r in FORMAT3_ROLES if not format3_ready(r, rev)]
-# --- end of depth_revision
-
 # --- depth_layers: the same text in bin/cc-lint.sh, bin/cc-actor.sh and
 # bin/cc-model-check.sh (tests/test_depth.py test_depth_layers_one_text
 # compares the three copies). The layers of a model of depth format 1
@@ -2309,22 +2252,7 @@ def start(args):
     if fmt != "legacy" and why.startswith("toe.json; shallow"):
         die(f"shallow-repository: this clone is shallow and the campaign {prefix} is of depth format "
             f"{fmt} ({why}): its skill pin cannot be read here. Run `git fetch --unshallow`, then start again")
-    # A format above the highest these scripts know, and a role of a campaign
-    # of format 3 whose pinned revision holds no format-3 prompt for it
-    # (barrier.md, *The depth format*): no session. The hold is
-    # `format-incomplete` (cc.md, the hold table).
-    if isinstance(fmt, int) and fmt > DEPTH_FORMAT_MAX:
-        die(f"format-unsupported: the campaign {prefix} is of depth format {fmt} ({why}); these scripts "
-            f"know the formats up to {DEPTH_FORMAT_MAX}: no session is started")
-    if fmt == 3:
-        rev, rwhy = depth_revision()
-        key = f"{role} --systems" if systems else role
-        if not format3_ready(key, rev):
-            die(f"format-incomplete: the campaign {prefix} is of depth format 3 at revision "
-                f"{rev if rev is not None else 'unknown'} ({rwhy}), and depth format 3 is not complete for "
-                f"{key} in that revision: its pinned prompts are not the format-3 prompts of this role. No "
-                "session is started. For a campaign now, generate a new project with `auto-wp.py --driver cc "
-                "--depth-format 2`")
+    if F3 is not None: F3.start(F3_API, prefix, role, systems)
     if role in ADVISORY_ROLES and \
             git("cat-file", "-e", f"{commit}:{SKILL}/references/prompts/{role}.md").returncode != 0:
         # A project generated before the role existed: its pin has no prompt
@@ -3641,6 +3569,139 @@ def reap_command(args):
     reap()
     sys.exit(0)
 
+# --- f3_loader: the same text in bin/cc-lint.sh, bin/cc-actor.sh,
+# bin/cc-model-check.sh and, inside a heredoc, the human approval scribe
+# (tests/test_depth3.py test_loader_one_text compares the four copies).
+# Depth format 3 of the cc driver keeps its code out of these scripts: it is
+# in bin/cc_f3*.py, which only a project generated with
+# `auto-wp.py --depth-format 3` holds (templates/depth3/). This block decides,
+# before any mode runs, whether that code is loaded:
+# - the format is read at the skill pin (the oldest commit that holds
+#   config/skills/cleanroom-sl/SKILL.md), as depth_format reads it;
+# - at a pinned format of 3 the module is read at the pin and run in a fresh
+#   namespace that sees only the names of F3_API_NAMES, passed as one
+#   object; a module in the work tree that differs from the pin's is refused;
+# - at any other pinned format nothing is loaded, and a bin/cc_f3*.py in the
+#   work tree is refused;
+# - when the pin cannot be read, a project that shows any sign of format 3 (a
+#   marker above 2, the revision marker, a bin/cc_f3*.py, in the work tree or
+#   at HEAD) is refused as unverifiable; a project of format 1 or 2 shows
+#   none and runs as before.
+# Every refusal prints `format-3: <word> (<detail>)` on both streams and
+# exits 1, in every mode. Run from the project root.
+F3_MARKER = "config/skills/cleanroom-sl/references/depth-format"
+F3_REVISION = "config/skills/cleanroom-sl/references/depth-format-3-revision"
+F3_MODULE = "bin/cc_f3.py"
+F3_KNOWN = 3
+F3_API_NAMES = ("depth_format", "die")
+
+def f3_load():
+    """(module or None, (word, detail) or None)."""
+    import os as os_, re as re_, subprocess as sp_, sys as sys_, types as types_
+    def run(*args):
+        try:
+            r = sp_.run(["git", "--no-replace-objects", "--no-optional-locks", *args],
+                        capture_output=True, stdin=sp_.DEVNULL)
+        except OSError:
+            return None
+        return r.stdout if r.returncode == 0 else None
+    def text(b):
+        return None if b is None else b.decode("utf-8", "replace").strip()
+    def fmt_of(t):
+        return int(t) if t is not None and re_.fullmatch(r"[1-9][0-9]{0,3}", t) else None
+    def local_modules(d):
+        b = os_.path.join(d, "bin")
+        try:
+            names = os_.listdir(b)
+        except OSError:
+            return []
+        return sorted(os_.path.join("bin", n) for n in names if re_.fullmatch(r"cc_f3[A-Za-z0-9_]*\.py", n))
+    top = text(run("rev-parse", "--show-toplevel"))
+    where = pin = None
+    if top is None or os_.path.realpath(top) != os_.path.realpath("."):
+        where = "no repository" if top is None else "not the top of the repository"
+    elif text(run("rev-parse", "--is-shallow-repository")) != "false":
+        where = "shallow repository"
+    else:
+        pins = [x for x in (text(run("log", "--diff-filter=A", "--format=%H", "--",
+                                     "config/skills/cleanroom-sl/SKILL.md")) or "").split("\n") if x.strip()]
+        if pins:
+            pin = pins[-1]
+        else:
+            where = "no skill pin"
+    if pin is None:
+        signs = []
+        for d in dict.fromkeys(x for x in (".", top) if x):
+            try:
+                with open(os_.path.join(d, F3_MARKER), encoding="utf-8") as f:
+                    if (fmt_of(f.read().strip()) or 0) > 2:
+                        signs.append(os_.path.join(d, F3_MARKER))
+            except OSError:
+                pass
+            if os_.path.exists(os_.path.join(d, F3_REVISION)):
+                signs.append(os_.path.join(d, F3_REVISION))
+            signs += [os_.path.join(d, m) for m in local_modules(d)]
+        if top is not None:
+            if (fmt_of(text(run("show", f"HEAD:./{F3_MARKER}"))) or 0) > 2:
+                signs.append(f"HEAD:{F3_MARKER}")
+            if run("cat-file", "-e", f"HEAD:./{F3_REVISION}") is not None:
+                signs.append(f"HEAD:{F3_REVISION}")
+            signs += [f"HEAD:{n}" for n in (text(run("ls-tree", "--name-only", "HEAD", "./bin/")) or "").split("\n")
+                      if re_.fullmatch(r"(.*/)?cc_f3[A-Za-z0-9_]*\.py", n)]
+        if signs:
+            return None, ("unverifiable", f"{where}: {signs[0]}; format 3 is read at the skill pin of a full "
+                                          "clone, from the project root (`git fetch --unshallow`)")
+        return None, None
+    fmt = fmt_of(text(run("show", f"{pin}:{F3_MARKER}")))
+    if fmt is not None and fmt > F3_KNOWN:
+        return None, ("format-unsupported", f"the pin {pin[:12]} gives depth format {fmt}; these scripts know "
+                                            f"the formats up to {F3_KNOWN}")
+    local = local_modules(".")
+    if fmt != 3:
+        if local:
+            return None, ("unexpected-module", f"{local[0]}: the pin {pin[:12]} is not of depth format 3, and no "
+                                               "generator writes that file here")
+        return None, None
+    def pin_blob(path):
+        return run("show", f"{pin}:{path}")
+    blob = pin_blob(F3_MODULE)
+    if blob is None:
+        return None, ("module-missing", f"the pin {pin[:12]} is of depth format 3 and holds no {F3_MODULE}")
+    for path in local:
+        with open(path, "rb") as f:
+            if f.read() != pin_blob(path):
+                return None, ("module-changed", f"{path} differs from the pin {pin[:12]}; restore it with "
+                                                f"`git checkout {pin[:12]} -- {path}`")
+    # The module imports the standard library only, never a file of the
+    # project: the project root leaves the search path first.
+    while sys_.path and sys_.path[0] in ("", ".", os_.getcwd()):
+        del sys_.path[0]
+    def pin_text(path):
+        return text(pin_blob(path))
+    def f3_import(name):
+        if not re_.fullmatch(r"cc_f3_[a-z0-9_]+", name):
+            raise ValueError(name)
+        b = pin_blob(f"bin/{name}.py")
+        if b is None:
+            raise ImportError(f"the pin {pin[:12]} holds no bin/{name}.py")
+        ns_ = {"__name__": name, "__builtins__": __builtins__}
+        exec(compile(b.decode("utf-8"), f"{pin[:12]}:bin/{name}.py", "exec"), ns_)
+        return types_.SimpleNamespace(**{k: v for k, v in ns_.items() if not k.startswith("__")})
+    ns = {"__name__": "cc_f3", "__builtins__": __builtins__}
+    exec(compile(blob.decode("utf-8"), f"{pin[:12]}:{F3_MODULE}", "exec"), ns)
+    module = types_.SimpleNamespace(**{k: v for k, v in ns.items() if not k.startswith("__")})
+    g = globals()
+    module.api = types_.SimpleNamespace(pin=pin, pin_text=pin_text, f3_import=f3_import,
+                                        **{n: g[n] for n in F3_API_NAMES if n in g})
+    return module, None
+
+F3, F3_REFUSAL = f3_load()
+F3_API = F3.api if F3 is not None else None
+if F3_REFUSAL is not None:
+    print(f"format-3: {F3_REFUSAL[0]} ({F3_REFUSAL[1]})")
+    sys.stderr.write(f"format-3: {F3_REFUSAL[0]} ({F3_REFUSAL[1]})\n")
+    sys.exit(1)
+# --- end of f3_loader
 argv = sys.argv[1:]
 if not argv:
     usage()

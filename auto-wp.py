@@ -23,6 +23,7 @@ See design/auto-wp.md.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -121,23 +122,111 @@ C_PROVERS = {"all": "alt-ergo,z3", "no-alt-ergo": "z3,cvc5,coq"}
 # (generated before the option) has a Lean model. The scripts and the
 # skills read the key; no template is copied conditionally.
 MODEL_LANGUAGES = ["lean", "rocq"]
-# --depth-format (templates/common/skills/cleanroom-sl/references/barrier.md,
-# *The depth format*): the depth format of a cc project, the integer of
-# config/skills/cleanroom-sl/references/depth-format in its skill pin, which
-# the generator writes. The templates' marker holds 2 and stays 2. Format 3
-# is built over several changes: while it is, the default is 2 and
-# `--depth-format 3` is an explicit opt-in whose campaign starts no
-# code-blind session its pinned revision is not ready for
-# (`format-incomplete`). The person decided (2027-01-01) that new cc projects
-# are of format 3 unless the flag asks for format 2; the default flips here,
-# in its own change, once a format-3 campaign can run end to end. A project
-# already generated keeps its format: no command advances a skill pin.
+# --depth-format: the depth format of a cc project, the integer of
+# config/skills/cleanroom-sl/references/depth-format at its skill pin
+# (templates/common/skills/cleanroom-sl/references/barrier.md, *The depth
+# format*). The base templates are format 2 and a format-2 project is
+# generated from them alone. Format 3 is the overlay templates/depth3/ (its
+# markers, its code bin/cc_f3*.py, and forks of some base texts), laid over
+# the copied base by `--depth-format 3` only (lay_overlay). Format 3 is built
+# over several changes: while it is, the default is 2, and a format-3
+# campaign starts no code-blind session its pinned revision is not ready for.
+# Decided 2027-01-01: new cc projects are of format 3 unless the flag asks
+# for format 2; the default flips here, in its own change, once format 3 is
+# complete. A project already generated keeps its format.
 DEPTH_FORMATS = [2, 3]
 DEFAULT_DEPTH_FORMAT = 2
-# The marker files, relative to the project's config/skills/. The revision
-# marker belongs to format 3 only: a project of another format does not get it.
-DEPTH_MARKER = "cleanroom-sl/references/depth-format"
-DEPTH_REVISION_MARKER = "cleanroom-sl/references/depth-format-3-revision"
+DEPTH3 = TEMPLATES / "depth3"
+# Where each top-level directory of a layer goes in the project.
+OVERLAY_DEST = {"skills": Path("config/skills"), "commands": Path("config/commands"), "tools": Path(".")}
+# A fork file `<name>.f3.md` of the overlay changes the base file `<name>`:
+# its blocks, each headed by a directive line, are laid into the base text.
+FORK_SUFFIX = ".f3.md"
+FORK_DIRECTIVE = re.compile(r"<!-- f3: (replace|after|after-row): (.+?) -->")
+
+
+def md_headings(lines):
+    """[(index, level)] of the Markdown headings of lines, outside code fences."""
+    out, fence = [], False
+    for i, line in enumerate(lines):
+        if line.startswith("```"):
+            fence = not fence
+        elif not fence:
+            m = re.match(r"(#{1,6}) ", line)
+            if m:
+                out.append((i, len(m.group(1))))
+    return out
+
+
+def md_section(lines, heading):
+    """(start, end) of the section headed by the exact line heading: from the
+    heading to the next heading of the same or a higher level. ValueError
+    unless the heading occurs exactly once."""
+    heads = md_headings(lines)
+    found = [(i, lv) for i, lv in heads if lines[i] == heading]
+    if len(found) != 1:
+        raise ValueError(f"heading {heading!r} occurs {len(found)} times")
+    start, level = found[0]
+    end = next((i for i, lv in heads if i > start and lv <= level), len(lines))
+    return start, end
+
+
+def fork_blocks(fork_text):
+    """[(kind, anchor, lines)] of a fork file."""
+    blocks: list[tuple[str, str, list[str]]] = []
+    for line in fork_text.split("\n"):
+        m = FORK_DIRECTIVE.fullmatch(line)
+        if m:
+            blocks.append((m.group(1), m.group(2), []))
+        elif blocks:
+            blocks[-1][2].append(line)
+        elif line.strip():
+            raise ValueError("a fork file starts with a directive line")
+    for _, _, body in blocks:
+        while body and not body[-1].strip():
+            body.pop()
+        while body and not body[0].strip():
+            body.pop(0)
+    return blocks
+
+
+def fork_anchor(lines, kind, anchor):
+    """(start, end, row): the section an anchor names and, for after-row, the
+    index of the one row of its table whose line starts with the prefix."""
+    heading, _, prefix = anchor.partition(" | ") if kind == "after-row" else (anchor, "", "")
+    start, end = md_section(lines, heading)
+    if kind != "after-row":
+        return start, end, None
+    rows = [i for i in range(start, end) if lines[i].startswith(f"| {prefix}")]
+    if len(rows) != 1:
+        raise ValueError(f"row {prefix!r} of {heading!r} occurs {len(rows)} times")
+    return start, end, rows[0]
+
+
+def build_fork(base_text, fork_text):
+    """The base text with the blocks of a fork file laid in: `replace` takes
+    the place of the section, `after` ends the section, `after-row` follows
+    the named row. Each anchor must occur exactly once in the base text."""
+    lines = base_text.split("\n")
+    # Anchors are resolved on the base text, and applied from the bottom up so
+    # that one block does not move another's anchor.
+    edits = []
+    for kind, anchor, body in fork_blocks(fork_text):
+        start, end, row = fork_anchor(lines, kind, anchor)
+        if kind == "replace":
+            edits.append((start, end, body + [""]))
+        elif kind == "after":
+            at = end
+            while at > start and not lines[at - 1].strip():
+                at -= 1
+            edits.append((at, at, [""] + body))
+        else:
+            edits.append((row + 1, row + 1, body))
+    for a, b, new in sorted(edits, key=lambda e: e[0], reverse=True):
+        lines[a:b] = new
+    return "\n".join(lines)
+
+
 MODEL_LINE = {"rocq": "rocq (Rocq 9.2, standard library only)"}
 # Until Rocq sessions of the code-blind roles are captured (phase 4 of the
 # specification), a Rocq project says so, beyond the driver's own notice.
@@ -337,6 +426,8 @@ def parse_args(argv):
         parser.error("--depth-format is only valid with --driver cc")
     if args.driver == "cc" and args.depth_format is None:
         args.depth_format = DEFAULT_DEPTH_FORMAT
+    if args.depth_format == 3 and args.language is not None and not (DEPTH3 / args.language).is_dir():
+        parser.error(f"--depth-format 3: depth format 3 has no templates for --{args.language}")
     # Local inference is a property of one harness, so it is only accepted
     # next to that harness spelled out: with --harness omitted the answer
     # would have to be validated after the harness question, and with another
@@ -421,8 +512,9 @@ class Run:
         # The model's language belongs to the cc driver only.
         self.model_language = (model_language or "lean") if driver == "cc" else None
         # The depth format belongs to the cc driver only; the other drivers
-        # get the templates' marker, as before the option.
+        # get the base templates, as before the option.
         self.depth_format = (depth_format or DEFAULT_DEPTH_FORMAT) if driver == "cc" else None
+        self.overlay = [DEPTH3 / "common", DEPTH3 / language] if self.depth_format == 3 else []
         # Only meaningful for the one harness it configures; a true value with
         # any other harness is a usage error caught in parse_args.
         self.local_inference = local_inference and harness == LOCAL_INFERENCE_HARNESS
@@ -471,7 +563,6 @@ class Run:
         self.created.append(("tree", config))
         config.mkdir()
         skills = self.copy_skills(config / "skills")
-        self.write_depth_format(config / "skills")
         commands = self.copy_commands(config / "commands")
         manifest = {
             "language": self.language,
@@ -539,28 +630,42 @@ class Run:
         return sorted(chosen)
 
     def depth_revision(self):
-        """The revision of format 3 the templates hold (its marker's text)."""
-        return (TEMPLATES / "common/skills" / DEPTH_REVISION_MARKER).read_text().strip()
+        """The revision of format 3 the overlay holds (its marker's text)."""
+        return (DEPTH3 / "common/skills/cleanroom-sl/references/depth-format-3-revision").read_text().strip()
 
-    def write_depth_format(self, skills):
-        """Write the chosen depth format into the project's marker.
+    def lay_overlay(self):
+        """Lay templates/depth3/ over the copied base, for --depth-format 3 only.
 
-        The templates' marker holds 2, and a project of format 2, or of a
-        driver other than cc, gets it unchanged. Only a project of format 3
-        keeps the revision marker; every other project is generated without
-        it, exactly as before the option."""
-        marker = skills / DEPTH_MARKER
-        if self.depth_format is not None:
-            if not marker.is_file():
-                raise AutoWpError(f"the templates hold no {DEPTH_MARKER}")
-            if marker.read_text().strip() != str(self.depth_format):
-                marker.write_text(f"{self.depth_format}\n")
-        if self.depth_format == 3 and not (skills / DEPTH_REVISION_MARKER).is_file():
-            raise AutoWpError(f"the templates hold no {DEPTH_REVISION_MARKER}")
-        if self.depth_format != 3:
-            revision = skills / DEPTH_REVISION_MARKER
-            if revision.is_file():
-                revision.unlink()
+        The common layer first, then the language layer. A file replaces the
+        file at its path, or is added; a fork file `<name>.f3.md` is laid into
+        the base file `<name>` by build_fork. Only into trees this run
+        created, so rollback removes it with them."""
+        if not self.overlay:
+            return
+        trees = [p for kind, p in self.created if kind == "tree"]
+        for layer in self.overlay:
+            if not layer.is_dir():
+                raise AutoWpError(f"missing overlay directory {layer}")
+            for src in sorted(p for p in layer.rglob("*") if p.is_file()):
+                rel = src.relative_to(layer)
+                if rel.parts[0] not in OVERLAY_DEST or any(src.match(x) for x in IGNORED_COPIES):
+                    continue
+                dest = self.target / OVERLAY_DEST[rel.parts[0]] / Path(*rel.parts[1:])
+                if rel.name.endswith(FORK_SUFFIX):
+                    dest = dest.with_name(rel.name[:-len(FORK_SUFFIX)])
+                if not any(dest == t or t in dest.parents for t in trees):
+                    raise AutoWpError(f"{self.show(str(dest.relative_to(self.target)))}: the overlay of "
+                                      "--depth-format 3 is laid only into what this run creates")
+                if rel.name.endswith(FORK_SUFFIX):
+                    if not dest.is_file():
+                        raise AutoWpError(f"{src}: no base file {dest.relative_to(self.target)} to fork")
+                    try:
+                        dest.write_text(build_fork(dest.read_text(), src.read_text()))
+                    except ValueError as e:
+                        raise AutoWpError(f"{src}: {e}") from None
+                else:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dest, follow_symlinks=False)
 
     def copy_commands(self, dest):
         """Copy command files (*.md); a language-layer file replaces the common one.
@@ -1109,6 +1214,7 @@ class Run:
         self.make_target()
         self.install_config()
         self.install_tools()
+        self.lay_overlay()
         self.install_specs()
         self.install_workshop()
         self.seed_inference_ip()
