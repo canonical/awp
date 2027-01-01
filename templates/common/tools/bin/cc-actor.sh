@@ -728,6 +728,63 @@ def depth_format(prefix):
     return "legacy", where
 # --- end of depth_format
 
+# --- depth_revision: the same text in bin/cc-lint.sh and bin/cc-actor.sh
+# (tests/test_depth.py test_depth_revision_one_text compares the two copies).
+# Depth format 3 is built over several changes, so a campaign of format 3
+# also has a *revision*: the integer of a second marker file in
+# its skill pin, read as depth_format reads the format. A change that adds a
+# format-3 prompt, or a rule that can fail the product of a code-blind
+# session, raises the revision in the same commit, and its rules apply only
+# to a campaign whose pinned revision is at least the one that brought them
+# (barrier.md, *The depth format*). FORMAT3_READY gives, per code-blind role
+# (`<role> --systems` for a system session), the revision from which its
+# format-3 prompts are in the pin; a role that is not in it is not ready in
+# any revision these scripts know. The revision is None, with the reason,
+# outside the top of a git work tree that is not shallow, with no pin, or
+# when the pin has no such marker. Run from the project root.
+DEPTH_FORMAT_MAX = 3
+DEPTH_REVISION_MARKER = "config/skills/cleanroom-sl/references/depth-format-3-revision"
+FORMAT3_ROLES = ("screener", "intent-author", "intent-reviewer", "model-author --systems",
+                 "model-auditor --systems", "model-author", "model-auditor")
+FORMAT3_READY = {}
+
+def depth_revision():
+    """(revision, reason): revision is a positive integer or None."""
+    def run(*args):
+        try:
+            r = subprocess.run(["git", "--no-replace-objects", "--no-optional-locks", *args],
+                               capture_output=True, stdin=subprocess.DEVNULL)
+        except OSError:
+            return None
+        return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else None
+    top = run("rev-parse", "--show-toplevel")
+    if top is None or os.path.realpath(top) != os.path.realpath("."):
+        return None, "no repository"
+    if run("rev-parse", "--is-shallow-repository") != "false":
+        return None, "shallow repository"
+    log = run("log", "--diff-filter=A", "--format=%H", "--", DEPTH_SKILL)
+    pins = [x for x in (log or "").split("\n") if x.strip()]
+    if not pins:
+        return None, "no skill pin"
+    text = run("show", f"{pins[-1]}:{DEPTH_REVISION_MARKER}")
+    if text is None:
+        return None, f"pin {pins[-1][:12]} has no depth-format-3-revision"
+    if not re.fullmatch(r"[1-9][0-9]{0,3}", text):
+        return None, f"pin {pins[-1][:12]} has a depth-format-3-revision that is not a positive integer"
+    return int(text), f"pin {pins[-1][:12]}"
+
+def format3_ready(role, rev):
+    """Whether a campaign of format 3 at revision rev (None: unknown) may
+    start role; a role FORMAT3_READY does not name never may."""
+    need = FORMAT3_READY.get(role)
+    return rev is not None and need is not None and rev >= need
+
+def format3_unready(rev):
+    """The roles of FORMAT3_ROLES that are not ready at revision rev, in the
+    order of the tuple."""
+    return [r for r in FORMAT3_ROLES if not format3_ready(r, rev)]
+# --- end of depth_revision
+
 # --- depth_layers: the same text in bin/cc-lint.sh, bin/cc-actor.sh and
 # bin/cc-model-check.sh (tests/test_depth.py test_depth_layers_one_text
 # compares the three copies). The layers of a model of depth format 1
@@ -2252,6 +2309,22 @@ def start(args):
     if fmt != "legacy" and why.startswith("toe.json; shallow"):
         die(f"shallow-repository: this clone is shallow and the campaign {prefix} is of depth format "
             f"{fmt} ({why}): its skill pin cannot be read here. Run `git fetch --unshallow`, then start again")
+    # A format above the highest these scripts know, and a role of a campaign
+    # of format 3 whose pinned revision holds no format-3 prompt for it
+    # (barrier.md, *The depth format*): no session. The hold is
+    # `format-incomplete` (cc.md, the hold table).
+    if isinstance(fmt, int) and fmt > DEPTH_FORMAT_MAX:
+        die(f"format-unsupported: the campaign {prefix} is of depth format {fmt} ({why}); these scripts "
+            f"know the formats up to {DEPTH_FORMAT_MAX}: no session is started")
+    if fmt == 3:
+        rev, rwhy = depth_revision()
+        key = f"{role} --systems" if systems else role
+        if not format3_ready(key, rev):
+            die(f"format-incomplete: the campaign {prefix} is of depth format 3 at revision "
+                f"{rev if rev is not None else 'unknown'} ({rwhy}), and depth format 3 is not complete for "
+                f"{key} in that revision: its pinned prompts are not the format-3 prompts of this role. No "
+                "session is started. For a campaign now, generate a new project with `auto-wp.py --driver cc "
+                "--depth-format 2`")
     if role in ADVISORY_ROLES and \
             git("cat-file", "-e", f"{commit}:{SKILL}/references/prompts/{role}.md").returncode != 0:
         # A project generated before the role existed: its pin has no prompt

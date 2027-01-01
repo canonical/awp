@@ -1896,6 +1896,66 @@ class TestCcDriver(AutoWpTestCase):
         self.assertOk(self.run_auto_wp("--c", "--harness", "none", "rmfp"))
         self.assertNotIn("model_language", json.loads((self.tmp / "rmfp/config/auto-wp.json").read_text()))
 
+    def test_cc_depth_format(self):
+        """--depth-format 2|3 under --driver cc only (barrier.md, *The depth
+        format*): the default is 2 and its project is today's; 3 writes the
+        marker and keeps the revision marker, which no other project gets."""
+        marker = "config/skills/cleanroom-sl/references/depth-format"
+        rev = "config/skills/cleanroom-sl/references/depth-format-3-revision"
+        self.assertEqual((TEMPLATES / "common/skills/cleanroom-sl/references/depth-format").read_text(), "2\n",
+                         "the templates' marker stays 2: the generator writes the chosen value")
+        self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "dflt"))
+        self.assertOk(self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "--depth-format", "2",
+                                       "two"))
+        r3 = self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc", "--depth-format", "3", "three")
+        self.assertOk(r3)
+        dflt, two, three = self.tmp / "dflt", self.tmp / "two", self.tmp / "three"
+        # The default is format 2, and `--depth-format 2` is the default spelled out.
+        for d in (dflt, two):
+            self.assertEqual((d / marker).read_text(), "2\n")
+            self.assertFalse(os.path.lexists(d / rev), "a project of format 2 gets no revision marker")
+        self.assertEqual(sorted(p.relative_to(dflt) for p in (dflt / "config/skills").rglob("*")),
+                         sorted(p.relative_to(two) for p in (two / "config/skills").rglob("*")))
+        self.assertEqual(json.loads((dflt / "config/auto-wp.json").read_text()).keys(),
+                         json.loads((two / "config/auto-wp.json").read_text()).keys())
+        self.assertNotIn("depth", json.loads((dflt / "config/auto-wp.json").read_text()))
+        self.assertNotIn("  depth:", self.run_auto_wp("--c", "--harness", "claude", "--driver", "cc",
+                                                      "dflt2").stdout)
+        # Format 3: the marker, the revision marker, one output line, the commit summary.
+        self.assertEqual((three / marker).read_text(), "3\n")
+        self.assertEqual((three / rev).read_text(),
+                         (TEMPLATES / "common/skills/cleanroom-sl/references/depth-format-3-revision").read_text())
+        self.assertRegex((three / rev).read_text(), r"^[1-9][0-9]*\n$")
+        self.assertIn(f"  depth:    format 3 (revision {(three / rev).read_text().strip()}; being built: "
+                      "bin/cc-lint.sh --state prints the roles that are not ready)", r3.stdout.splitlines())
+        self.assertNotIn("depth_format", json.loads((three / "config/auto-wp.json").read_text()),
+                         "the pin, not the manifest, holds the format")
+        log = subprocess.run(["git", "-C", str(three), "log", "-1", "--format=%B"], capture_output=True, text=True)
+        self.assertIn("driver cc, depth format 3, harness claude", log.stdout)
+        shown = subprocess.run(["git", "-C", str(three), "show", f"HEAD:{marker}"], capture_output=True, text=True)
+        self.assertEqual(shown.stdout, "3\n", "the pin holds format 3")
+        # The rest of the project is that of format 2.
+        self.assertEqual(sorted(p.relative_to(three) for p in (three / "config/skills").rglob("*")),
+                         sorted([p.relative_to(two) for p in (two / "config/skills").rglob("*")] + [Path(rev)]))
+        # Refused without --driver cc, and for any other value.
+        for args, err in ((["--c", "--driver", "rmf"], "--depth-format is only valid with --driver cc"),
+                          (["--c"], "--depth-format is only valid with --driver cc"),
+                          (["--c", "--driver", "fips", "--level", "2"], "--depth-format is only valid with --driver cc")):
+            with self.subTest(args=args):
+                r = self.run_auto_wp(*args, "--harness", "none", "--depth-format", "3", "no")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(err, r.stderr)
+                self.assertFalse(os.path.lexists(self.tmp / "no"))
+        for bad in ("1", "4", "three"):
+            with self.subTest(bad=bad):
+                r = self.run_auto_wp("--c", "--driver", "cc", "--harness", "none", "--depth-format", bad, "no")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertFalse(os.path.lexists(self.tmp / "no"))
+        # Under rmf the skill is installed with the templates' marker and no revision marker.
+        self.assertOk(self.run_auto_wp("--c", "--harness", "none", "rmfp"))
+        self.assertEqual((self.tmp / "rmfp" / marker).read_text(), "2\n")
+        self.assertFalse(os.path.lexists(self.tmp / "rmfp" / rev))
+
     def test_cc_workshop_installs_bubblewrap(self):
         """The packages of the cc driver: under --driver cc the workshop's
         setup-base installs bubblewrap (the sandbox of the code-blind

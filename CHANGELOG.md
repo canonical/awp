@@ -12,6 +12,27 @@ under that version.
 
 ### Added
 
+- `cc` driver, depth format 3, the switch (PR 1 of the bench's
+  `design/format3-implementation-plan.md`, from `design/better-cc-6.md`):
+  `auto-wp.py --depth-format 2|3`, under `--driver cc` only. **The default
+  stays 2** (`DEFAULT_DEPTH_FORMAT`): a project generated without the flag,
+  or with `--depth-format 2`, is byte for byte what it was, and the
+  templates' marker `cleanroom-sl/references/depth-format` still holds 2.
+  `--depth-format 3` writes 3 into the project's marker before its first
+  commit and keeps the new marker `depth-format-3-revision` (revision 1),
+  which every other project is generated without. Format 3 is built over
+  several changes; each that adds a format-3 prompt or a rule that can fail
+  a code-blind product raises the revision, and its rules apply only from
+  the pinned revision that brought them. `bin/cc-lint.sh --state` prints,
+  for a campaign of format 3 only, `depth-revision:` and
+  `format-incomplete:` (the roles not ready), and `format-unsupported:` for
+  a format above 3; `bin/cc-actor.sh start` refuses such roles with
+  `format-incomplete` and a format above 3 with `format-unsupported`. In
+  revision 1 no role is ready, so a format-3 campaign starts no code-blind
+  session; `cc.md` has the hold row `format-incomplete`. The person decided
+  (2027-01-01) that new `cc` projects are of format 3 unless the flag asks
+  for format 2: the default flips in its own change once a format-3
+  campaign can run end to end. Formats 1 and 2 are unchanged.
 - `bin/create-multipass-instance.sh --ssh-key FILE` (repeatable): the VM
   authorizes only the public keys named, instead of every `~/.ssh/*.pub`, so a
   VM created for a supervisor's role keys never trusts a personal key. A

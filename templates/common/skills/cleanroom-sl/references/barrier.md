@@ -951,6 +951,36 @@ contradict, comes with a new format and its prompts in the same commit.
 writes, may change freely. No code-blind session is failed by a rule its
 pinned prompt does not explain.
 
+**Depth format 3, and its revision.** Format 3 (the T1 models of the
+bench's `design/better-cc-6.md`) is built over several changes. A project
+is of format 3 only when it was generated with `auto-wp.py --driver cc
+--depth-format 3`; the templates' marker holds 2, the generator writes the
+chosen value into the project before its first commit, and the default is 2
+until format 3 can run end to end. A campaign of format 3 has a second
+marker in its pin, `config/skills/cleanroom-sl/references/depth-format-3-revision`
+(a positive integer; a project of any other format is generated without it),
+read at the pin like the format by `depth_revision`, one text in
+`bin/cc-lint.sh` and `bin/cc-actor.sh`. A change that adds a format-3
+prompt, or a rule that can fail the product of a code-blind session, raises
+the revision in the same commit, and its rules apply to a campaign of format
+3 only when the pinned revision is at least the one that brought them, so
+the rule above holds between the changes too. `FORMAT3_READY`, in the same
+text, gives for each code-blind role (`<role> --systems` for a system
+session) the revision from which its format-3 prompts are in the pin; in
+revision 1 it names no role. So:
+
+- `bin/cc-lint.sh --state PREFIX` prints, for a campaign of format 3 only,
+  `depth-revision: <n> (<reason>)` (`unknown` when it cannot be read) and
+  `format-incomplete: <roles>`, the roles that are not ready, joined by
+  `, ` (`-` when none), and for a format above the highest the scripts know
+  (3), `format-unsupported: …`. A campaign of format 1 or 2 prints neither;
+- `bin/cc-actor.sh start` exits 1 with `format-incomplete` for a role that
+  is not ready at the pinned revision (or when the revision is unknown), and
+  with `format-unsupported` for a format above 3. No session is started.
+  The hold is `format-incomplete` (`cc.md`, the hold table).
+
+Nothing of format 1 or 2 depends on either marker.
+
 **Depth format 2** (`design/better-formal-model-for-cc-6.md` §5) adds the
 forms `relates` and `performs` to the prelude, the files `ABSTRACTIONS.tsv`
 (system layer) and `RELIES.tsv` (contract layer), and these rules, each

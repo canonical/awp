@@ -2,7 +2,7 @@
 """auto-wp: bootstrap a formal-verification project for C (Frama-C/WP) or Rust (Creusot).
 
 Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
-                   [--model-language lean|rocq]
+                   [--model-language lean|rocq] [--depth-format 2|3]
                    [--harness claude|opencode|copilot|agy|none]
                    [--provers all|no-alt-ergo]
                    [--local-inference|--no-local-inference] [--no-byobu]
@@ -121,6 +121,23 @@ C_PROVERS = {"all": "alt-ergo,z3", "no-alt-ergo": "z3,cvc5,coq"}
 # (generated before the option) has a Lean model. The scripts and the
 # skills read the key; no template is copied conditionally.
 MODEL_LANGUAGES = ["lean", "rocq"]
+# --depth-format (templates/common/skills/cleanroom-sl/references/barrier.md,
+# *The depth format*): the depth format of a cc project, the integer of
+# config/skills/cleanroom-sl/references/depth-format in its skill pin, which
+# the generator writes. The templates' marker holds 2 and stays 2. Format 3
+# is built over several changes: while it is, the default is 2 and
+# `--depth-format 3` is an explicit opt-in whose campaign starts no
+# code-blind session its pinned revision is not ready for
+# (`format-incomplete`). The person decided (2027-01-01) that new cc projects
+# are of format 3 unless the flag asks for format 2; the default flips here,
+# in its own change, once a format-3 campaign can run end to end. A project
+# already generated keeps its format: no command advances a skill pin.
+DEPTH_FORMATS = [2, 3]
+DEFAULT_DEPTH_FORMAT = 2
+# The marker files, relative to the project's config/skills/. The revision
+# marker belongs to format 3 only: a project of another format does not get it.
+DEPTH_MARKER = "cleanroom-sl/references/depth-format"
+DEPTH_REVISION_MARKER = "cleanroom-sl/references/depth-format-3-revision"
 MODEL_LINE = {"rocq": "rocq (Rocq 9.2, standard library only)"}
 # Until Rocq sessions of the code-blind roles are captured (phase 4 of the
 # specification), a Rocq project says so, beyond the driver's own notice.
@@ -269,6 +286,12 @@ def parse_args(argv):
                         help="with --driver cc: the language of the code-blind "
                         "model, lean (the default) or rocq (Rocq 9.2, standard "
                         "library only; experimental). Fixed for the project")
+    parser.add_argument("--depth-format", dest="depth_format", type=int, choices=DEPTH_FORMATS,
+                        default=None,
+                        help="with --driver cc: the depth format of the code-blind "
+                        f"model, 2 or 3 (default {DEFAULT_DEPTH_FORMAT}). Format 3 is "
+                        "being built: its campaign starts no code-blind session "
+                        "its pinned revision is not ready for. Fixed for the project")
     parser.add_argument("--harness", choices=HARNESSES,
                         help="agent harness; asked interactively when omitted "
                         "and stdin is a terminal; none leaves "
@@ -310,6 +333,10 @@ def parse_args(argv):
         parser.error("--model-language is only valid with --driver cc")
     if args.driver == "cc" and args.model_language is None:
         args.model_language = "lean"
+    if args.depth_format is not None and args.driver != "cc":
+        parser.error("--depth-format is only valid with --driver cc")
+    if args.driver == "cc" and args.depth_format is None:
+        args.depth_format = DEFAULT_DEPTH_FORMAT
     # Local inference is a property of one harness, so it is only accepted
     # next to that harness spelled out: with --harness omitted the answer
     # would have to be validated after the harness question, and with another
@@ -381,7 +408,8 @@ class Run:
     """One invocation. Records what it creates so it can be rolled back."""
 
     def __init__(self, directory, language, harness, driver="rmf", level=None,
-                 byobu=True, local_inference=False, prover_set="all", model_language=None):
+                 byobu=True, local_inference=False, prover_set="all", model_language=None,
+                 depth_format=None):
         self.arg = directory
         self.target = Path(directory)
         self.language = language
@@ -392,6 +420,9 @@ class Run:
         self.prover_set = prover_set
         # The model's language belongs to the cc driver only.
         self.model_language = (model_language or "lean") if driver == "cc" else None
+        # The depth format belongs to the cc driver only; the other drivers
+        # get the templates' marker, as before the option.
+        self.depth_format = (depth_format or DEFAULT_DEPTH_FORMAT) if driver == "cc" else None
         # Only meaningful for the one harness it configures; a true value with
         # any other harness is a usage error caught in parse_args.
         self.local_inference = local_inference and harness == LOCAL_INFERENCE_HARNESS
@@ -440,6 +471,7 @@ class Run:
         self.created.append(("tree", config))
         config.mkdir()
         skills = self.copy_skills(config / "skills")
+        self.write_depth_format(config / "skills")
         commands = self.copy_commands(config / "commands")
         manifest = {
             "language": self.language,
@@ -478,6 +510,10 @@ class Run:
             *([f"  model:    {MODEL_LINE[self.model_language]}",
                f"  note:     {ROCQ_EXPERIMENTAL}"]
               if self.model_language in MODEL_LINE else []),
+            # Only for format 3, so the output of a format-2 project is unchanged.
+            *([f"  depth:    format 3 (revision {self.depth_revision()}; being built: "
+               "bin/cc-lint.sh --state prints the roles that are not ready)"]
+              if self.depth_format == 3 else []),
             harness_line,
             # Only when it is not the default, so the default output is unchanged.
             *([f"  provers:  {self.prover_set}"
@@ -501,6 +537,30 @@ class Run:
             shutil.copytree(chosen[name], dest / name, symlinks=True,
                             ignore=shutil.ignore_patterns(*IGNORED_COPIES))
         return sorted(chosen)
+
+    def depth_revision(self):
+        """The revision of format 3 the templates hold (its marker's text)."""
+        return (TEMPLATES / "common/skills" / DEPTH_REVISION_MARKER).read_text().strip()
+
+    def write_depth_format(self, skills):
+        """Write the chosen depth format into the project's marker.
+
+        The templates' marker holds 2, and a project of format 2, or of a
+        driver other than cc, gets it unchanged. Only a project of format 3
+        keeps the revision marker; every other project is generated without
+        it, exactly as before the option."""
+        marker = skills / DEPTH_MARKER
+        if self.depth_format is not None:
+            if not marker.is_file():
+                raise AutoWpError(f"the templates hold no {DEPTH_MARKER}")
+            if marker.read_text().strip() != str(self.depth_format):
+                marker.write_text(f"{self.depth_format}\n")
+        if self.depth_format == 3 and not (skills / DEPTH_REVISION_MARKER).is_file():
+            raise AutoWpError(f"the templates hold no {DEPTH_REVISION_MARKER}")
+        if self.depth_format != 3:
+            revision = skills / DEPTH_REVISION_MARKER
+            if revision.is_file():
+                revision.unlink()
 
     def copy_commands(self, dest):
         """Copy command files (*.md); a language-layer file replaces the common one.
@@ -1005,6 +1065,8 @@ class Run:
             summary += f" level {self.level}"
         if self.model_language == "rocq":
             summary += ", model rocq"
+        if self.depth_format == 3:
+            summary += ", depth format 3"
         summary += f", harness {self.harness}"
         if self.local_inference:
             summary += " (local inference)"
@@ -1076,7 +1138,8 @@ def main(argv=None):
         args = parse_args(argv)
         run = Run(args.directory, args.language, args.harness, args.driver, args.level,
                   byobu=args.byobu, local_inference=args.local_inference,
-                  prover_set=args.prover_set, model_language=args.model_language)
+                  prover_set=args.prover_set, model_language=args.model_language,
+                  depth_format=args.depth_format)
         run.execute()
         print("\n".join(run.out))
         for w in run.warnings:
