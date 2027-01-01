@@ -133,6 +133,23 @@ under that version.
   the registry does not declare is reported as the `REF` finding it is, and
   the other checks still run. It ended in a `KeyError` traceback before the
   report was printed.
+- `sl_disjointness_check.py` (the three copies), the checks #153 left
+  skipping: an undeclared source id, or a declared source with no `type` or
+  a type outside the schema's enum, is now a reported `FAIL` naming the id,
+  and the checker exits 1. Since #153 the rationale-barrier check (`D2`)
+  skipped such a bound and reported the actor's barriers as consistent, and a
+  source with an unknown type string passed every check; a source with no
+  `type` still ended in a `KeyError` traceback. The registry is now checked
+  first (`REF`: no string id, a duplicate id, no or an unknown type), the
+  `D2` rationale check fails for a bound it cannot classify, and the
+  cross-loop mode reports a shared id with no known type, naming the
+  registry that lacks it, and a monitor bound on an undeclared id; in the two
+  common copies a monitor-side shared id with no type had also ended in a
+  `KeyError` there. No check indexes a source's `type` without first checking
+  it is there. The selftest gains an unregistered loop and an untyped
+  cross-loop pair; new level-1 tests cover the three copies and check that
+  they agree (the two common copies byte for byte, the registry and
+  single-loop checks of the older rust copy by source text).
 - `no_ceiling_gate.py` (both copies): a ceiling claim whose `twin_verdict` is
   `"no-twin"`, null, missing or any value but `"fails"` is a `REJECT`. Only
   `"proves"` was rejected, so a claim with no non-proving twin passed once

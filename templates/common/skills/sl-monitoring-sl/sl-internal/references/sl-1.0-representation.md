@@ -51,6 +51,7 @@ over the registry:
 
 | check | condition | predicate over the registry |
 |---|---|---|
+| registry integrity | all | every id an actor references is declared in `sources[]`, once, with a `type` from the schema's enum; an undeclared or untyped bound source also fails barrier consistency, since it cannot be shown not to be a `rationale` |
 | self-certification | C1 | `(produces ∪ {s : s.produced_by = actor}) ∩ (U.sources ∪ L.sources) = ∅` for every actor |
 | shared evidence | C1 | no two actors hold an identical `(U.sources, L.sources)` pair |
 | single-pair-suffices | C1 | no substantive actor's bound sources *strictly superset* every other actor's (structural floor; confirm manually) |
