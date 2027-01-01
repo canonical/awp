@@ -12,6 +12,50 @@ under that version.
 
 ### Added
 
+- `cc` driver, depth format 3, the switch (revision 1; format 3 is a deeper
+  model: a fetched and screened corpus for the intent, an intent loop with
+  its judges, and contract, tier and mutation rules, built over several
+  changes). `auto-wp.py --depth-format 2|3`, under `--driver cc` only; **the
+  default stays 2**. Format 3 is the new overlay `templates/depth3/`, laid
+  over the base templates by `--depth-format 3` only: its markers
+  (`depth-format` 3, `depth-format-3-revision` 1), its code `bin/cc_f3.py`,
+  and forks of three base texts (a section of `barrier.md`, a row of the
+  cleanroom `SKILL.md` file table, three hold rows of `cc.md`; fork files
+  `*.f3.md` with the anchors `replace:`, `after:` and `after-row:`, tracked
+  in `templates/depth3/FORKED.tsv`). A format-2 project (`cc`, `rmf`,
+  `fips`) is generated from the base alone, with the same files, bytes,
+  manifest and output as before, the four shared scripts excepted. Those
+  (`cc-lint.sh`, `cc-actor.sh`, `cc-model-check.sh`, `cc-approve.sh`) gain
+  one loader block, the same text in each, and three hook lines: the
+  format-3 code is read at the skill pin, only when the pinned format is 3,
+  and is handed one interface object; a test checks that it uses nothing
+  else of the base program (a lint of awp's own code, not a boundary). The
+  pin protects that module and the prompts, not the four scripts, which are
+  work-tree files. Refused in every mode: a work-tree `bin/cc_f3*` that
+  differs from the pin's (`module-changed`); a pin of format 3 without the
+  module (`module-missing`); a `bin/cc_f3*` in a project of another format
+  (`unexpected-module`); a format above 3 (`format-unsupported`); a history
+  that holds format 3 whose skill pin is not its one root commit (`pin-moved`,
+  so a forged history cannot move the pin to format 2); a script lacking a
+  name of the interface (`api-missing`); and a project that shows a sign of
+  format 3 where the pin cannot be read (`unverifiable`: a shallow clone, an
+  export, a project inside another repository). `--depth-format 3` needs git
+  and a repository of the project's own. At revision 1 no role is ready and
+  the format is not complete: `--state` prints `depth-revision:`,
+  `format-incomplete:` and `format-3:`, `--audit` fails `format-incomplete`
+  (so no model is promoted), and `start` refuses every role. New level-1
+  tests (`tests/test_depth3.py`) and fixtures that hold format 2: four
+  generated format-2 projects (`cc`, `cc` with Rocq, `rmf`, `fips`) compared
+  file by file with what the generator makes with `templates/depth3/`
+  removed; the digests of the four scripts without the loader and hooks; and
+  the golden outputs of 64 runs of the scripts (exit codes, both streams, a
+  screener's stage). **A change that means to change one of the four scripts
+  runs `python3 tests/format2_fixtures.py write` and says "changes format-2
+  code" in its title.** A pull request of a branch `feat/depth-format-3-*`
+  is also checked by the CI job `format3-scope` (`tests/format3-scope.sh`):
+  it touches no base template outside `templates/depth3/` but the four
+  scripts. New `cc` projects become format 3 by default (decided 2027-01-01)
+  in a later change, once format 3 is complete.
 - `bin/create-multipass-instance.sh --ssh-key FILE` (repeatable): the VM
   authorizes only the public keys named, instead of every `~/.ssh/*.pub`, so a
   VM created for a supervisor's role keys never trusts a personal key. A

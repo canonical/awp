@@ -54,7 +54,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 
 ```
 ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
-             [--model-language lean|rocq]
+             [--model-language lean|rocq] [--depth-format 2|3]
              [--harness claude|opencode|copilot|agy|none]
              [--provers all|no-alt-ergo]
              [--local-inference|--no-local-inference] [--no-byobu]
@@ -71,6 +71,7 @@ by hand or by `frama-c-launch`) is kept as the fallback.
 | `--local-inference` | Only with `--harness opencode`: point OpenCode at a local OpenAI-compatible inference server instead of a cloud provider (§1.2). Asked interactively when neither spelling is given; off when it cannot be asked. |
 | `--no-local-inference` | Only with `--harness opencode`: keep the cloud provider and ask no question. The generated project is then identical to one from before §1.2 existed. |
 | `--model-language` | With `--driver cc` only: the language of the code-blind model, `lean` (the default) or `rocq` (`design/proove-with-rocq.md`). Recorded as `model_language` in the manifest, under `cc` only; refused with another driver. |
+| `--depth-format`   | With `--driver cc` only: the depth format of the code-blind model, `2` (the default, for now) or `3` (being built). A format-2 project is generated from the base templates alone, as before the option. `3` lays the overlay `templates/depth3/` over the copied base before the first commit: the markers `depth-format` (3) and `depth-format-3-revision`, the format-3 code `bin/cc_f3*.py`, and the forks `*.f3.md` of some base texts; the skill pin then holds the format. Not in the manifest. Decided 2027-01-01: the default becomes `3` once format 3 is complete. Refused with another driver, and for a language with no layer in `templates/depth3/`. |
 | `--provers`        | Which provers the project's tools and skills use: `all` (the default) or `no-alt-ergo` (§4.2.3). Recorded as `prover_set` in the manifest. Alt-Ergo stays installed in the SDK either way. |
 | `--no-byobu`       | Do not configure the byobu auto-attach session in the workshop (§3.7.5): the `setup-project` hook is dropped and the `byobu` package is taken out of `setup-base`'s apt line, so `workshop shell` opens a plain shell and `tmux` is the user's to manage. Byobu is configured by default. |
 | `<directory-name>` | Path of the project directory to create, asked interactively when omitted and stdin and stderr are terminals. Relative paths resolve against the current working directory. |

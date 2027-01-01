@@ -37,6 +37,21 @@ jobs:
       - name: make lint
         run: make lint PYTHON=python REQUIRE_SHELLCHECK=1
 
+  # A pull request of depth format 3 (a branch feat/depth-format-3-*)
+  # touches no base template outside templates/depth3/ but the four shared
+  # scripts (tests/format3-scope.sh). Other pull requests skip it: a change of
+  # format 2 is held by tests/test_depth3.py (the fixtures it rewrites, the
+  # forks it must decide), not by this.
+  format3-scope:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/depth-format-3-')
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The base templates a format-3 change touches
+        run: tests/format3-scope.sh "origin/${{ github.base_ref }}"
+
   # level1 runs on both supported hosts: auto-wp.py and its tests use the
   # host's git, bash and coreutils. lint and prove pin their tools (pip,
   # a Docker image) and stay on the default base's release.

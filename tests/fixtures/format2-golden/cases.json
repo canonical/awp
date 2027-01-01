@@ -1,0 +1,322 @@
+{
+ "f1 cc-actor start intent-author": {
+  "rc": 1,
+  "stderr": "cc-actor: staging failed: FileNotFoundError: [Errno 2] No such file or directory: 'p-cc7/repro/intent-sources-<sha1-12>.txt'\n",
+  "stdout": ""
+ },
+ "f1 cc-actor start intent-reviewer": {
+  "rc": 1,
+  "stderr": "cc-actor: no architecture p-architecture.md\n",
+  "stdout": ""
+ },
+ "f1 cc-actor start model-auditor": {
+  "rc": 1,
+  "stderr": "cc-actor: no p-fun.json\n",
+  "stdout": ""
+ },
+ "f1 cc-actor start model-auditor --systems": {
+  "rc": 1,
+  "stderr": "cc-actor: no-identified-lines: p-architecture.md holds no C<n> line: no system session; the model is written by one contract session\n",
+  "stdout": ""
+ },
+ "f1 cc-actor start model-author": {
+  "rc": 1,
+  "stderr": "cc-actor: no p-fun.json\n",
+  "stdout": ""
+ },
+ "f1 cc-actor start model-author --systems": {
+  "rc": 1,
+  "stderr": "cc-actor: no-identified-lines: p-architecture.md holds no C<n> line: no system session; the model is written by one contract session\n",
+  "stdout": ""
+ },
+ "f1 cc-actor start screener": {
+  "rc": 1,
+  "stderr": "cc-actor: no outline p-fun.json\n",
+  "stdout": ""
+ },
+ "f1 cc-actor status": {
+  "rc": 2,
+  "stderr": "cc-actor: no launch record p-cc7/repro/launch-screener-1.txt\n",
+  "stdout": ""
+ },
+ "f1 cc-approve intent-unreviewed": {
+  "rc": 1,
+  "stderr": "cc-approve: p-architecture.md: no such file\n",
+  "stdout": ""
+ },
+ "f1 cc-approve outline-rejected": {
+  "rc": 1,
+  "stderr": "cc-approve: p-fun.json: no such file\n",
+  "stdout": ""
+ },
+ "f1 cc-lint --audit": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": ""
+ },
+ "f1 cc-lint --barrier": {
+  "rc": 1,
+  "stderr": "",
+  "stdout": "FAIL C-B0 missing: p-fun.json, p-architecture.md, p-barrier.tsv, p-cc7/toe.json\nCC-LINT FAIL\n"
+ },
+ "f1 cc-lint --corpus": {
+  "rc": 2,
+  "stderr": "cc-lint: usage: unknown mode --corpus\n",
+  "stdout": ""
+ },
+ "f1 cc-lint --depth": {
+  "rc": 2,
+  "stderr": "cc-lint: p-formal/ is not a directory\n",
+  "stdout": ""
+ },
+ "f1 cc-lint --intent": {
+  "rc": 2,
+  "stderr": "cc-lint: usage: unknown mode --intent\n",
+  "stdout": ""
+ },
+ "f1 cc-lint --state": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "model: none\nmodel-language: lean\ndepth-format: 1 (pin <sha1-12>)\ncleanroom: NOT-ATTESTED\ncorpus-missing: CC2022-P1 CC2022-P2 CC2022-P3 CC2022-P4 CC2022-P5 CEM2022\ninputs: <sha1-12>\ncaps: H2 R-CLEANROOM R-CORPUS R-SITE\nstale: -\nmodel-input-keys: 0\nmodel-blocked: -\nbaseline: -\ndialect: none (no recorded database)\ndialect-flags: none\nprofile: none\noverlay: none\n"
+ },
+ "f1 cc-model-check --identity": {
+  "rc": 2,
+  "stderr": "cc-model-check: rocq and rocqchk must be on PATH (the rocq SDK)\n",
+  "stdout": ""
+ },
+ "f1 cc-model-check p-formal": {
+  "rc": 2,
+  "stderr": "cc-model-check: rocq and rocqchk must be on PATH (the rocq SDK)\n",
+  "stdout": ""
+ },
+ "f2 cc-actor start intent-author": {
+  "rc": 1,
+  "stderr": "cc-actor: staging failed: FileNotFoundError: [Errno 2] No such file or directory: 'p-cc7/repro/intent-sources-<sha1-12>.txt'\n",
+  "stdout": ""
+ },
+ "f2 cc-actor start intent-reviewer": {
+  "rc": 1,
+  "stderr": "cc-actor: no architecture p-architecture.md\n",
+  "stdout": ""
+ },
+ "f2 cc-actor start model-auditor": {
+  "rc": 1,
+  "stderr": "cc-actor: no p-fun.json\n",
+  "stdout": ""
+ },
+ "f2 cc-actor start model-auditor --systems": {
+  "rc": 1,
+  "stderr": "cc-actor: no-identified-lines: p-architecture.md holds no C<n> line: no system session; the model is written by one contract session\n",
+  "stdout": ""
+ },
+ "f2 cc-actor start model-author": {
+  "rc": 1,
+  "stderr": "cc-actor: no p-fun.json\n",
+  "stdout": ""
+ },
+ "f2 cc-actor start model-author --systems": {
+  "rc": 1,
+  "stderr": "cc-actor: no-identified-lines: p-architecture.md holds no C<n> line: no system session; the model is written by one contract session\n",
+  "stdout": ""
+ },
+ "f2 cc-actor start screener": {
+  "rc": 1,
+  "stderr": "cc-actor: no outline p-fun.json\n",
+  "stdout": ""
+ },
+ "f2 cc-actor status": {
+  "rc": 2,
+  "stderr": "cc-actor: no launch record p-cc7/repro/launch-screener-1.txt\n",
+  "stdout": ""
+ },
+ "f2 cc-approve intent-unreviewed": {
+  "rc": 1,
+  "stderr": "cc-approve: p-architecture.md: no such file\n",
+  "stdout": ""
+ },
+ "f2 cc-approve outline-rejected": {
+  "rc": 1,
+  "stderr": "cc-approve: p-fun.json: no such file\n",
+  "stdout": ""
+ },
+ "f2 cc-lint --audit": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": ""
+ },
+ "f2 cc-lint --barrier": {
+  "rc": 1,
+  "stderr": "",
+  "stdout": "FAIL C-B0 missing: p-fun.json, p-architecture.md, p-barrier.tsv, p-cc7/toe.json\nCC-LINT FAIL\n"
+ },
+ "f2 cc-lint --corpus": {
+  "rc": 2,
+  "stderr": "cc-lint: usage: unknown mode --corpus\n",
+  "stdout": ""
+ },
+ "f2 cc-lint --depth": {
+  "rc": 2,
+  "stderr": "cc-lint: p-formal/ is not a directory\n",
+  "stdout": ""
+ },
+ "f2 cc-lint --intent": {
+  "rc": 2,
+  "stderr": "cc-lint: usage: unknown mode --intent\n",
+  "stdout": ""
+ },
+ "f2 cc-lint --state": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "model: none\nmodel-language: lean\ndepth-format: 2 (pin <sha1-12>)\ncleanroom: NOT-ATTESTED\ncorpus-missing: CC2022-P1 CC2022-P2 CC2022-P3 CC2022-P4 CC2022-P5 CEM2022\ninputs: <sha1-12>\ncaps: H2 R-CLEANROOM R-CORPUS R-SITE\nstale: -\nmodel-input-keys: 0\nmodel-blocked: -\nbaseline: -\ndialect: none (no recorded database)\ndialect-flags: none\nprofile: none\noverlay: none\n"
+ },
+ "f2 cc-model-check --identity": {
+  "rc": 2,
+  "stderr": "cc-model-check: rocq and rocqchk must be on PATH (the rocq SDK)\n",
+  "stdout": ""
+ },
+ "f2 cc-model-check p-formal": {
+  "rc": 2,
+  "stderr": "cc-model-check: rocq and rocqchk must be on PATH (the rocq SDK)\n",
+  "stdout": ""
+ },
+ "legacy cc-actor start intent-author": {
+  "rc": 1,
+  "stderr": "cc-actor: staging failed: FileNotFoundError: [Errno 2] No such file or directory: 'p-cc7/repro/intent-sources-<sha1-12>.txt'\n",
+  "stdout": ""
+ },
+ "legacy cc-actor start intent-reviewer": {
+  "rc": 1,
+  "stderr": "cc-actor: no architecture p-architecture.md\n",
+  "stdout": ""
+ },
+ "legacy cc-actor start model-auditor": {
+  "rc": 1,
+  "stderr": "cc-actor: no p-fun.json\n",
+  "stdout": ""
+ },
+ "legacy cc-actor start model-auditor --systems": {
+  "rc": 1,
+  "stderr": "cc-actor: no-depth-format: the campaign p is legacy (pin <sha1-12> has no depth-format): its pinned prompts know no system session (--systems)\n",
+  "stdout": ""
+ },
+ "legacy cc-actor start model-author": {
+  "rc": 1,
+  "stderr": "cc-actor: no p-fun.json\n",
+  "stdout": ""
+ },
+ "legacy cc-actor start model-author --systems": {
+  "rc": 1,
+  "stderr": "cc-actor: no-depth-format: the campaign p is legacy (pin <sha1-12> has no depth-format): its pinned prompts know no system session (--systems)\n",
+  "stdout": ""
+ },
+ "legacy cc-actor start screener": {
+  "rc": 1,
+  "stderr": "cc-actor: no outline p-fun.json\n",
+  "stdout": ""
+ },
+ "legacy cc-actor status": {
+  "rc": 2,
+  "stderr": "cc-actor: no launch record p-cc7/repro/launch-screener-1.txt\n",
+  "stdout": ""
+ },
+ "legacy cc-approve intent-unreviewed": {
+  "rc": 1,
+  "stderr": "cc-approve: p-architecture.md: no such file\n",
+  "stdout": ""
+ },
+ "legacy cc-approve outline-rejected": {
+  "rc": 1,
+  "stderr": "cc-approve: p-fun.json: no such file\n",
+  "stdout": ""
+ },
+ "legacy cc-lint --audit": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": ""
+ },
+ "legacy cc-lint --barrier": {
+  "rc": 1,
+  "stderr": "",
+  "stdout": "FAIL C-B0 missing: p-fun.json, p-architecture.md, p-barrier.tsv, p-cc7/toe.json\nCC-LINT FAIL\n"
+ },
+ "legacy cc-lint --corpus": {
+  "rc": 2,
+  "stderr": "cc-lint: usage: unknown mode --corpus\n",
+  "stdout": ""
+ },
+ "legacy cc-lint --depth": {
+  "rc": 2,
+  "stderr": "cc-lint: p-formal/ is not a directory\n",
+  "stdout": ""
+ },
+ "legacy cc-lint --intent": {
+  "rc": 2,
+  "stderr": "cc-lint: usage: unknown mode --intent\n",
+  "stdout": ""
+ },
+ "legacy cc-lint --state": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "model: none\nmodel-language: lean\ndepth-format: legacy (pin <sha1-12> has no depth-format)\ncleanroom: NOT-ATTESTED\ncorpus-missing: CC2022-P1 CC2022-P2 CC2022-P3 CC2022-P4 CC2022-P5 CEM2022\ninputs: <sha1-12>\ncaps: H2 R-CLEANROOM R-CORPUS R-SITE\nstale: -\nmodel-input-keys: 0\nmodel-blocked: -\nbaseline: -\ndialect: none (no recorded database)\ndialect-flags: none\nprofile: none\noverlay: none\n"
+ },
+ "legacy cc-model-check --identity": {
+  "rc": 2,
+  "stderr": "cc-model-check: rocq and rocqchk must be on PATH (the rocq SDK)\n",
+  "stdout": ""
+ },
+ "legacy cc-model-check p-formal": {
+  "rc": 2,
+  "stderr": "cc-model-check: rocq and rocqchk must be on PATH (the rocq SDK)\n",
+  "stdout": ""
+ },
+ "skeleton-depth cc-lint --barrier": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "WARN C-B2 toy-analysis-architecture.md:10: the word 'CRC32'\nWARN C-B8 toy-analysis-architecture.md: legacy text: no identified line (C<n>, X<n>, P<n>)\nINFO C-B7 human row on record: architecture human:Ann <date>\nCC-LINT PASS\n"
+ },
+ "skeleton-depth cc-lint --depth": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "depth: legacy (no repository)\nexcluded: 0 names (-)\nINFO C-D7 grades: thm 1 def 1 assumed 1 (3 names)\nDEBT C-D5 legacy\njudged: legacy (depth not measured)\n"
+ },
+ "skeleton-depth cc-lint --state": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "model: record\nmodel-language: lean\ndepth-format: legacy (no repository)\ncleanroom: NOT-ATTESTED\ncorpus-missing: CC2022-P1 CC2022-P2 CC2022-P3 CC2022-P4 CC2022-P5 CEM2022\ninputs: <sha1-12>\ncaps: H2 H3.1 R-CLEANROOM R-CORPUS R-SITE R-DEPTH\nstale: -\nmodel-input-keys: 0\nr-depth: - R-DEPTH \u2014 ADV_TDS.6 \u2014 legacy: depth not measured\nidealization I1: <sha1-12>\napproval architecture: human:Ann\nmodel-blocked: -\nbaseline: -\ndialect: none (no recorded database)\ndialect-flags: none\nprofile: consistent\noverlay: toy-analysis-acsl consistent\n"
+ },
+ "skeleton-depth2 cc-lint --barrier": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "WARN C-B2 toy-analysis-architecture.md:10: the word 'CRC32'\nWARN C-B8 toy-analysis-architecture.md: legacy text: no identified line (C<n>, X<n>, P<n>)\nINFO C-B7 human row on record: architecture human:Ann <date>\nCC-LINT PASS\n"
+ },
+ "skeleton-depth2 cc-lint --depth": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "depth: legacy (no repository)\nexcluded: 0 names (-)\nINFO C-D7 grades: thm 1 def 1 assumed 1 (3 names)\nDEBT C-D5 legacy\njudged: legacy (depth not measured)\n"
+ },
+ "skeleton-depth2 cc-lint --state": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "model: record\nmodel-language: lean\ndepth-format: legacy (no repository)\ncleanroom: NOT-ATTESTED\ncorpus-missing: CC2022-P1 CC2022-P2 CC2022-P3 CC2022-P4 CC2022-P5 CEM2022\ninputs: <sha1-12>\ncaps: H2 H3.1 R-CLEANROOM R-CORPUS R-SITE R-DEPTH\nstale: -\nmodel-input-keys: 0\nr-depth: - R-DEPTH \u2014 ADV_TDS.6 \u2014 legacy: depth not measured\nidealization I1: <sha1-12>\napproval architecture: human:Ann\nmodel-blocked: -\nbaseline: -\ndialect: none (no recorded database)\ndialect-flags: none\nprofile: consistent\noverlay: toy-analysis-acsl consistent\n"
+ },
+ "toy cc-actor collect screener": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "UNVERIFIED\n"
+ },
+ "toy cc-actor start screener": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "screener-1\n"
+ },
+ "toy launch record keys": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "actor\narchitecture-sha256\ncandidate\ncollected\ncredential\nharness\nhome-file\nmodel\noutline-sha256\npid\npin\nproduct\nprompt-sha256\nsandbox\nsandbox-bwrap\nsandbox-home\nsandbox-ro\nsources\nstage\nstage-sha256\nstaged-file\nstaged-model\nstaged-sha256\nstarted\nuser-instructions\n"
+ },
+ "toy stage manifest": {
+  "rc": 0,
+  "stderr": "",
+  "stdout": "prompt:b025e05821389e67ead671bbadd64bd6301ebb45d293388d6561f68ac6bb354e ./.prompt.md\nc4332e6850639e0f752e527199b17f31018d8fa509e53bb321978b3b52a1d2f0 ./outline.json\n00b6ed525e83071e5c4657a0a78222a64c936a324fada321b8d692bddc2d99e9 ./.refs/outline-format.md\n"
+ }
+}

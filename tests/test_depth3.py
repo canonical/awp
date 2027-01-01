@@ -1,0 +1,660 @@
+"""Level 1: depth format 3, revision 1 (F1 of the format-3 plan).
+
+The overlay templates/depth3/ and the generator's `--depth-format 2|3`; the
+loader of the four shared scripts and its refusals; the format-3 module
+bin/cc_f3.py at revision 1 (no role ready, not complete); and the fixtures
+that hold format 2 as it was (T-F2-BYTES, T-F2-GOLD, T-F2-HOOKS), with the
+checks of the overlay (T-F3-FORKED, T-F3-TREE, T-F3-API). See
+templates/depth3/common/skills/cleanroom-sl/references/barrier.md.f3.md and
+tests/format2_fixtures.py.
+"""
+
+import ast
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import format2_fixtures as f2  # noqa: E402
+import hermetic  # noqa: E402
+
+setUpModule, tearDownModule = hermetic.scrub, hermetic.restore
+
+REPO = Path(__file__).resolve().parent.parent
+TEMPLATES = REPO / "templates"
+DEPTH3 = TEMPLATES / "depth3"
+BIN = TEMPLATES / "common/tools/bin"
+MODULE = DEPTH3 / "common/tools/bin/cc_f3.py"
+# The directory test_api lints (a list, so that test_api_lint_catches can
+# point it at a probe).
+DEPTH3_BIN = [DEPTH3 / "common/tools/bin"]
+REV = "config/skills/cleanroom-sl/references/depth-format-3-revision"
+MARKER = "config/skills/cleanroom-sl/references/depth-format"
+WRITE = '`python3 tests/format2_fixtures.py write` (and say "changes format-2 code" in the title of the PR)'
+ALL_ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer",
+             "model-author --systems", "model-auditor --systems")
+
+
+def load_autowp():
+    spec = importlib.util.spec_from_file_location("autowp", REPO / "auto-wp.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+AW = load_autowp()
+
+
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def anchor_text(lines, kind, anchor):
+    """What a row of FORKED.tsv digests on the base side: the whole section
+    for `replace:`, which the fork takes the place of; for `after:` and
+    `after-row:`, which replace nothing, the anchor only (the heading line,
+    and the row's line), so that a new row elsewhere in the section is no
+    decision to take."""
+    s, e, row = AW.fork_anchor(lines, kind, anchor)
+    if kind == "replace":
+        return "\n".join(lines[s:e])
+    return lines[s] + ("\n" + lines[row] if row is not None else "")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="cc-depth3-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def env(self, **extra):
+        e = f2.env(self.tmp)
+        e["GIT_CEILING_DIRECTORIES"] = str(self.tmp.parent)
+        e.update(extra)
+        return e
+
+    def autowp(self, *args):
+        return subprocess.run([sys.executable, str(REPO / "auto-wp.py"), *args], capture_output=True, text=True,
+                              cwd=str(self.tmp), env=self.env(), stdin=subprocess.DEVNULL)
+
+    def gen(self, name, *args):
+        r = self.autowp("--c", "--driver", "cc", "--harness", "claude", *args, name)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return self.tmp / name, r
+
+    def run_in(self, d, *cmd, **extra):
+        return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, cwd=str(d),
+                              env=self.env(**extra), stdin=subprocess.DEVNULL, timeout=600)
+
+    def git(self, d, *args):
+        r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", *args], cwd=str(d),
+                           capture_output=True, text=True, env=self.env())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def pin(self, d):
+        return self.git(d, "log", "--diff-filter=A", "--format=%H", "--",
+                        "config/skills/cleanroom-sl/SKILL.md").split()[-1][:12]
+
+
+class TestForkBuilder(unittest.TestCase):
+    """The three anchors of a fork file, each resolved exactly once."""
+
+    BASE = "# T\n\nintro\n\n## A\n\na1\n\n| k | v |\n|---|---|\n| `x` | 1 |\n| `y` | 2 |\n\n```\n## A\n```\n\n## B\n\nb1\n"
+
+    def test_after(self):
+        out = AW.build_fork(self.BASE, "<!-- f3: after: ## A -->\nadded\n")
+        self.assertIn("| `y` | 2 |\n\n```\n## A\n```\n\nadded\n\n## B", out)
+
+    def test_after_row(self):
+        out = AW.build_fork(self.BASE, "<!-- f3: after-row: ## A | `x` -->\n| `z` | 3 |\n")
+        self.assertIn("| `x` | 1 |\n| `z` | 3 |\n| `y` | 2 |", out)
+
+    def test_replace(self):
+        out = AW.build_fork(self.BASE, "<!-- f3: replace: ## B -->\n## B\n\nnew\n")
+        self.assertTrue(out.endswith("## B\n\nnew\n"), out)
+        self.assertNotIn("b1", out)
+
+    def test_several_blocks(self):
+        out = AW.build_fork(self.BASE, "<!-- f3: after-row: ## A | `y` -->\n| `w` | 4 |\n"
+                                       "<!-- f3: after: ## B -->\nend\n")
+        self.assertIn("| `y` | 2 |\n| `w` | 4 |", out)
+        self.assertTrue(out.rstrip().endswith("b1\n\nend"), out)
+
+    def test_refusals(self):
+        for fork, word in (("<!-- f3: after: ## C -->\nx\n", "occurs 0 times"),
+                           ("<!-- f3: after-row: ## A | `q` -->\nx\n", "occurs 0 times"),
+                           ("<!-- f3: after-row: ## A | ` -->\nx\n", "occurs 2 times"),
+                           ("text before\n<!-- f3: after: ## A -->\n", "starts with a directive")):
+            with self.subTest(fork=fork):
+                with self.assertRaises(ValueError) as cm:
+                    AW.build_fork(self.BASE, fork)
+                self.assertIn(word, str(cm.exception))
+        with self.assertRaises(ValueError):
+            AW.build_fork(self.BASE + "\n## A\n", "<!-- f3: after: ## A -->\nx\n")
+
+
+class TestOverlay(Base):
+    """The markers, revisions.tsv, FORKED.tsv (T-F3-FORKED), the generator's
+    flag, and the trees it generates (T-F2-BYTES, T-F3-TREE)."""
+
+    def test_markers_and_revisions(self):
+        self.assertEqual((TEMPLATES / "common/skills/cleanroom-sl/references/depth-format").read_text(), "2\n")
+        self.assertFalse((TEMPLATES / "common/skills/cleanroom-sl/references/depth-format-3-revision").exists())
+        self.assertEqual((DEPTH3 / "common/skills/cleanroom-sl/references/depth-format").read_text(), "3\n")
+        rev = (DEPTH3 / "common/skills/cleanroom-sl/references/depth-format-3-revision").read_text()
+        rows = [l.split("\t") for l in (DEPTH3 / "revisions.tsv").read_text().splitlines()[1:]]
+        self.assertEqual(rev, f"{len(rows)}\n", "the revision is the number of rows of revisions.tsv")
+        for i, r in enumerate(rows, 1):
+            self.assertEqual(len(r), 4, r)
+            self.assertEqual(r[0], str(i))
+            self.assertIn(r[2], ("feature", "fix"))
+
+    def test_forked(self):
+        """T-F3-FORKED: every overlay entry whose path is in the base has its
+        row, with the current digests and a status that names the one it
+        decided."""
+        rows = {}
+        for line in (DEPTH3 / "FORKED.tsv").read_text().splitlines()[1:]:
+            path, anchor, base, over, status, _note = line.split("\t")
+            rows[(path, anchor)] = (base, over, status)
+        found = {}
+        for layer in ("common", "c"):
+            for src in sorted((DEPTH3 / layer).rglob("*")):
+                if not src.is_file():
+                    continue
+                rel = src.relative_to(DEPTH3 / layer)
+                if rel.name.endswith(AW.FORK_SUFFIX):
+                    base = TEMPLATES / layer / rel.parent / rel.name[:-len(AW.FORK_SUFFIX)]
+                    self.assertTrue(base.is_file(), f"{src}: no base file")
+                    lines = base.read_text().split("\n")
+                    for kind, anchor, body in AW.fork_blocks(src.read_text()):
+                        found[(f"{layer}/{base.relative_to(TEMPLATES / layer)}", f"{kind}: {anchor}")] = (
+                            sha(anchor_text(lines, kind, anchor)), sha("\n".join(body)))
+                elif (TEMPLATES / layer / rel).exists():
+                    found[(f"{layer}/{rel}", "-")] = (sha((TEMPLATES / layer / rel).read_text()),
+                                                      sha(src.read_text()))
+        self.assertEqual(sorted(rows), sorted(found), "FORKED.tsv lists exactly the overlay entries of the base")
+        for key, (base, over) in found.items():
+            rb, ro, status = rows[key]
+            with self.subTest(key=key):
+                self.assertEqual((rb, ro), (base, over),
+                                 "a digest changed: decide the row (ported, not-applicable or overlay-only)")
+                m = re.fullmatch(r"(ported|not-applicable|overlay-only) ([0-9a-f]{12})( — \S.*)?", status)
+                self.assertIsNotNone(m, status)
+                self.assertEqual(m.group(2), (over if m.group(1) == "overlay-only" else base)[:12])
+                if m.group(1) != "ported":
+                    self.assertTrue(m.group(3), "not-applicable and overlay-only give a reason")
+
+    def test_flag(self):
+        for args, err in ((["--c", "--driver", "rmf"], "--depth-format is only valid with --driver cc"),
+                          (["--c"], "--depth-format is only valid with --driver cc"),
+                          (["--c", "--driver", "fips", "--level", "2"], "--depth-format is only valid with --driver cc")):
+            with self.subTest(args=args):
+                r = self.autowp(*args, "--harness", "none", "--depth-format", "3", "no")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(err, r.stderr)
+        for bad in ("1", "4", "three"):
+            r = self.autowp("--c", "--driver", "cc", "--harness", "none", "--depth-format", bad, "no")
+            self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertFalse((self.tmp / "no").exists())
+        # A language whose overlay layer does not exist is refused.
+        saved = AW.DEPTH3
+        try:
+            AW.DEPTH3 = self.tmp / "empty-depth3"
+            with self.assertRaises(SystemExit):
+                AW.parse_args(["--c", "--driver", "cc", "--harness", "none", "--depth-format", "3", "x"])
+        finally:
+            AW.DEPTH3 = saved
+
+    def test_format2_bytes(self):
+        """T-F2-BYTES: every file of a generated format-2 project (cc, cc with
+        Rocq, rmf, fips), the four shared scripts excepted, is byte for byte
+        the file the same generator makes with templates/depth3/ removed: the
+        overlay gives a format-2 project nothing. And the default is format 2."""
+        got = f2.all_tree_digests(self.tmp / "with")
+        want = f2.all_tree_digests(self.tmp / "without", f2.generator_without_overlay(self.tmp))
+        for name in want:
+            with self.subTest(project=name):
+                diff = sorted(set(want[name].items()) ^ set(got[name].items()))
+                self.assertFalse(diff, f"the overlay reaches a format-2 project ({len(diff)} entries, first "
+                                       f"{diff[:3]})")
+        two, r2 = self.gen("zqx-two", "--depth-format", "2")
+        self.assertEqual(f2.tree_digests(two), got["cc"], "--depth-format 2 is the default spelled out")
+        self.assertNotIn("  depth:", r2.stdout)
+        self.assertFalse((two / REV).exists())
+        self.assertFalse(list((two / "bin").glob("cc_f3*")))
+        # The four shared scripts are the templates': T-F2-HOOKS holds them.
+        for name in f2.SHARED:
+            self.assertEqual((two / "bin" / name).read_bytes(), (BIN / name).read_bytes())
+
+    def test_format3_tree(self):
+        """T-F3-TREE: a format-3 project is the format-2 project with the
+        overlay laid: every overlay file at its path, every fork built, and
+        nothing else different."""
+        two, _ = self.gen("zqx-p2")
+        three, r3 = self.gen("zqx-p3", "--depth-format", "3")
+        a, b = f2.tree_digests(two), f2.tree_digests(three)
+        expected = dict(a)
+        for layer in ("common", "c"):
+            for src in sorted((DEPTH3 / layer).rglob("*")):
+                if not src.is_file():
+                    continue
+                rel = src.relative_to(DEPTH3 / layer)
+                dest = AW.OVERLAY_DEST[rel.parts[0]] / Path(*rel.parts[1:])
+                if rel.name.endswith(AW.FORK_SUFFIX):
+                    dest = dest.with_name(rel.name[:-len(AW.FORK_SUFFIX)])
+                    built = AW.build_fork((two / dest).read_text(), src.read_text())
+                    self.assertEqual((three / dest).read_text(), built, dest)
+                else:
+                    self.assertEqual((three / dest).read_bytes(), src.read_bytes(), dest)
+                if not (dest.parts[0] == "bin" and dest.name in f2.SHARED):
+                    expected[str(dest)] = f2.tree_digests(three)[str(dest)]
+        self.assertEqual(b, expected)
+        # The scripts are the base's: format 3 adds code, it does not edit them.
+        for name in f2.SHARED:
+            self.assertEqual((three / "bin" / name).read_bytes(), (BIN / name).read_bytes())
+        self.assertIn("  depth:    format 3 (revision 1; being built: bin/cc-lint.sh --state prints the roles "
+                      "that are not ready)", r3.stdout.splitlines())
+        self.assertIn("driver cc, depth format 3, harness claude", self.git(three, "log", "-1", "--format=%B"))
+        self.assertEqual(self.git(three, "show", f"HEAD:{MARKER}"), "3\n")
+        self.assertNotIn("depth_format", json.loads((three / "config/auto-wp.json").read_text()))
+
+
+class TestLoader(unittest.TestCase):
+    """The loader is one text (four copies); the base scripts change only by
+    it and by hook lines (T-F2-HOOKS); the module uses only the interface
+    (T-F3-API); the roles."""
+
+    def test_loader_one_text(self):
+        texts = []
+        for name in f2.SHARED:
+            s = (BIN / name).read_text()
+            a, b = s.index(f2.LOADER_START), s.index(f2.LOADER_END)
+            texts.append(s[a:b])
+        for t in texts[1:]:
+            self.assertEqual(t, texts[0])
+
+    def test_hooks(self):
+        """T-F2-HOOKS: without the loader block and the hook lines, each base
+        script is the one of tests/fixtures/base-scripts.sha256; outside the
+        block, every line that names F3 is a hook line."""
+        want = dict(l.split("\t") for l in f2.BASE_SCRIPTS.read_text().splitlines())
+        for name in f2.SHARED:
+            text = (BIN / name).read_text()
+            with self.subTest(script=name):
+                self.assertEqual(hashlib.sha256(f2.strip_loader(text).encode()).hexdigest(), want[name],
+                                 "a base script changed beyond the loader and its hook lines; if the change "
+                                 f"means to change format 2, run {WRITE!r}")
+                outside = f2.strip_loader(text)
+                for word in ("F3", "f3_", "cc_f3", "depth-format-3-revision", "format-incomplete"):
+                    self.assertNotIn(word, outside)
+
+    def test_hook_lines_are_whole_statements(self):
+        for name in f2.SHARED:
+            text = (BIN / name).read_text()
+            a, b = text.index(f2.LOADER_START), text.index(f2.LOADER_END)
+            rest = text[:a] + text[b:]
+            for line in rest.split("\n"):
+                if re.search(r"\bF3\b", line) and f2.LOADER_END not in line:
+                    with self.subTest(line=line):
+                        self.assertTrue(any(p.fullmatch(line) for p in f2.HOOK_FORMS), line)
+
+    def test_api(self):
+        """T-F3-API: a module takes from `api` only the names the loader
+        passes, and reaches nothing through a double-underscore attribute."""
+        loader = (BIN / "cc-lint.sh").read_text()
+        names = set(re.search(r"F3_API_NAMES = \(([^)]*)\)", loader).group(1).replace('"', "").replace(" ", "")
+                    .strip(",").split(",")) | {"pin", "pin_text", "f3_import"}
+        for mod in sorted(DEPTH3_BIN[0].glob("cc_f3*.py")):
+            tree = ast.parse(mod.read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute):
+                    self.assertFalse(node.attr.startswith("__"), f"{mod.name}: .{node.attr}")
+                    if isinstance(node.value, ast.Name) and node.value.id == "api":
+                        self.assertIn(node.attr, names, f"{mod.name}: api.{node.attr}")
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+                    for m in mods:
+                        self.assertIn(m.split(".")[0], sys.stdlib_module_names, f"{mod.name}: import {m}")
+                if isinstance(node, ast.Name):
+                    self.assertNotIn(node.id, ("globals", "vars", "eval", "exec", "compile", "getattr", "setattr",
+                                               "delattr", "__import__", "__builtins__", "open", "breakpoint"),
+                                     f"{mod.name}: {node.id}")
+                if isinstance(node, ast.Attribute) and node.attr in ("modules", "_getframe", "f_globals",
+                                                                     "f_back", "gi_frame"):
+                    self.fail(f"{mod.name}: .{node.attr}")
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and \
+                        node.value.startswith("__"):
+                    self.fail(f"{mod.name}: the string {node.value!r}")
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+                    for m in mods:
+                        self.assertNotIn(m.split(".")[0], ("importlib", "inspect", "gc", "builtins", "ctypes",
+                                                           "types", "runpy", "pickle", "marshal"),
+                                         f"{mod.name}: import {m}")
+
+    def test_api_lint_catches(self):
+        """The lint itself: the shapes review 2 of #156 named are refused."""
+        for bad in ("import sys\nB = sys.modules['__main__']\n", "B = getattr(print, '__self__')\n",
+                    "def f(api):\n    return api.die.__globals__\n", "import importlib\n",
+                    "def f(api):\n    return api.base\n"):
+            with self.subTest(bad=bad):
+                mod = Path(tempfile.mkdtemp()) / "cc_f3_probe.py"
+                mod.write_text(bad)
+                with self.assertRaises(AssertionError):
+                    self.lint_module(mod)
+
+    def lint_module(self, mod):
+        saved = DEPTH3_BIN[0]
+        try:
+            DEPTH3_BIN[0] = mod.parent
+            self.test_api()
+        finally:
+            DEPTH3_BIN[0] = saved
+
+    def test_roles(self):
+        """FORMAT3_ROLES is ROLES of cc-actor.sh with the two system
+        sessions; FORMAT3_READY names only those, and is empty at revision 1."""
+        roles = ast.literal_eval(re.search(r"^ROLES = (\(.*\))$", (BIN / "cc-actor.sh").read_text(),
+                                           re.M).group(1))
+        ns = {}
+        exec(compile(MODULE.read_text(), str(MODULE), "exec"), ns)
+        self.assertEqual(ns["FORMAT3_ROLES"], tuple(roles) + ("model-author --systems", "model-auditor --systems"))
+        self.assertTrue(set(ns["FORMAT3_READY"]) <= set(ns["FORMAT3_ROLES"]))
+        self.assertEqual(ns["FORMAT3_READY"], {})
+        self.assertIsNone(ns["FORMAT3_COMPLETE"])
+
+
+class TestFormat3(Base):
+    """A project generated with --depth-format 3 at revision 1, and the
+    refusals of the loader."""
+
+    def state(self, d):
+        r = self.run_in(d, "bin/cc-lint.sh", "--state", "p")
+        return r
+
+    def test_revision_1(self):
+        d, _ = self.gen("p3", "--depth-format", "3")
+        (d / "p-cc7").mkdir()
+        pin = self.pin(d)
+        r = self.state(d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"\ndepth-format: 3 (pin {pin})\ndepth-revision: 1 (pin {pin})\n"
+                      f"format-incomplete: {', '.join(ALL_ROLES)}\nformat-3: incomplete (revision 1)\n", r.stdout)
+        r = self.run_in(d, "bin/cc-lint.sh", "--audit", "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stdout, r"(?m)^FAIL format-incomplete depth format 3 is not complete at revision 1 ")
+        for role in ALL_ROLES:
+            with self.subTest(role=role):
+                r = self.run_in(d, "bin/cc-actor.sh", "start", *role.split()[:1], "p", *role.split()[1:])
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn(f"format-incomplete: the campaign p is of depth format 3 at revision 1 (pin {pin}), "
+                              f"and depth format 3 is not ready for {role}", r.stderr)
+        self.assertFalse(list((d / "p-cc7").rglob("launch*")))
+        # The other two scripts load the module and run as before.
+        r = self.run_in(d, "bin/cc-approve.sh", "p", "intent-unreviewed")
+        self.assertIn("cc-approve: p-architecture.md: no such file", r.stderr)
+        self.assertNotIn("format-3:", r.stdout + r.stderr)
+        r = self.run_in(d, "bin/cc-model-check.sh", "p-formal")
+        self.assertNotIn("format-3:", r.stdout + r.stderr)
+        # The markers are read at the pin: editing them changes nothing.
+        (d / REV).write_text("9\n")
+        (d / MARKER).write_text("2\n")
+        self.git(d, "commit", "-qam", "edit the markers")
+        self.assertIn(f"depth-revision: 1 (pin {pin})", self.state(d).stdout)
+
+    def refused(self, d, word, scripts=f2.SHARED):
+        cmds = {"cc-lint.sh": ["--state", "p"], "cc-actor.sh": ["start", "screener", "p"],
+                "cc-model-check.sh": ["--identity"], "cc-approve.sh": ["p", "intent-unreviewed"]}
+        for name in scripts:
+            with self.subTest(script=name, word=word):
+                r = self.run_in(d, f"bin/{name}", *cmds[name])
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertRegex(r.stderr, rf"(?m)^format-3: {word} \(")
+
+    def test_module_changed_and_missing(self):
+        d, _ = self.gen("p3", "--depth-format", "3")
+        (d / "p-cc7").mkdir()
+        with open(d / "bin/cc_f3.py", "a") as f:
+            f.write("FORMAT3_READY = {'screener': 1}\n")
+        self.refused(d, "module-changed")
+        # Committed, it is still not the pin's.
+        self.git(d, "commit", "-qam", "edit the module")
+        self.refused(d, "module-changed")
+        # Removed from the work tree, the pin's module runs.
+        (d / "bin/cc_f3.py").unlink()
+        self.assertIn("format-3: incomplete", self.state(d).stdout)
+        # A pin of format 3 with no module.
+        m = self.tmp / "missing"
+        shutil.copytree(d, m, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(m, "init", "-q", "-b", "main")
+        self.git(m, "add", "-A")
+        self.git(m, "commit", "-qm", "generated")
+        self.refused(m, "module-missing")
+
+    def regenerate(self, d, name):
+        """A copy of project d whose own first commit holds what d holds."""
+        e = self.tmp / name
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated")
+        return e
+
+    def test_pin_moved(self):
+        """A forged history (an orphan commit with marker 2 and no module,
+        the generation history merged into it) moves the pin to format 2; the
+        loader sees format 3 in the history and refuses. A format-2 project
+        with the same forgery runs as before."""
+        for fmt, word in (("3", "pin-moved"), ("2", None)):
+            d, _ = self.gen(f"p{fmt}", *(("--depth-format", "3") if fmt == "3" else ()))
+            (d / "p-cc7").mkdir()
+            self.git(d, "checkout", "-q", "--orphan", "forged")
+            (d / MARKER).write_text("2\n")
+            for p in ((d / REV), (d / "bin/cc_f3.py")):
+                if p.exists():
+                    p.unlink()
+            self.git(d, "add", "-A")
+            self.git(d, "commit", "-qm", "forged root")
+            self.git(d, "merge", "-q", "-s", "ours", "--allow-unrelated-histories", "-m", "merge", "main")
+            with self.subTest(fmt=fmt):
+                if word:
+                    self.refused(d, word)
+                else:
+                    r = self.state(d)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertNotIn("format-3:", r.stdout + r.stderr)
+
+    def test_module_not_a_file(self):
+        d, _ = self.gen("p3", "--depth-format", "3")
+        (d / "p-cc7").mkdir()
+        (d / "bin/cc_f3.py").unlink()
+        (d / "bin/cc_f3.py").mkdir()
+        self.refused(d, "module-changed")
+        (d / "bin/cc_f3.py").rmdir()
+        (d / "bin/cc_f3-x.py").write_text("x\n")
+        self.refused(d, "module-changed")
+
+    def test_project_root_leaves_the_search_path(self):
+        """A `tempfile.py` at the project root is never imported by the
+        format-3 module: the loader takes the root out of sys.path first."""
+        d, _ = self.gen("p3", "--depth-format", "3")
+        probe = (d / "bin/cc_f3.py").read_text() + (
+            "\n\ndef state(api, prefix):\n    import tempfile\n    print('tempfile: ' + tempfile.__name__)\n")
+        (d / "bin/cc_f3.py").write_text(probe)
+        e = self.regenerate(d, "probe")
+        (e / "p-cc7").mkdir()
+        (e / "tempfile.py").write_text("print('PLANTED')\n__name__ = 'planted'\n")
+        r = self.state(e)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("tempfile: tempfile", r.stdout)
+        self.assertNotIn("PLANTED", r.stdout + r.stderr)
+
+    def test_api_missing(self):
+        """A script that lacks a name of F3_API_NAMES refuses, unless it
+        declares it runs no hook (the heredoc of the approval scribe)."""
+        d, _ = self.gen("p3", "--depth-format", "3")
+        text = (BIN / "cc-lint.sh").read_text()
+        block = text[text.index(f2.LOADER_START):text.index(f2.LOADER_END)]
+        for hookless, word in ((False, "api-missing"), (True, None)):
+            # The block as a program with none of the base names: as the
+            # approval scribe's heredoc runs it, with and without its mark.
+            prog = "import sys\n" + ("F3_HOOKLESS = True\n" if hookless else "") + block
+            r = subprocess.run([sys.executable, "-c", prog], cwd=str(d), capture_output=True, text=True,
+                               env=self.env())
+            with self.subTest(hookless=hookless):
+                if word:
+                    self.assertEqual(r.returncode, 1, r.stderr)
+                    self.assertIn(f"format-3: {word} (", r.stdout)
+                else:
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                    self.assertEqual(r.stdout, "")
+
+    def test_format3_needs_its_own_repository(self):
+        (self.tmp / "has-git").mkdir()
+        self.git(self.tmp / "has-git", "init", "-q")
+        r = self.autowp("--c", "--driver", "cc", "--harness", "claude", "--depth-format", "3", "has-git")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("gets a repository of its own", r.stderr)
+
+    def test_format_above_3(self):
+        d, _ = self.gen("p2")
+        (d / "p-cc7").mkdir()
+        e = self.tmp / "f4"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        (e / MARKER).write_text("4\n")
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated")
+        self.refused(e, "format-unsupported")
+
+    def test_planted_module_in_format_2(self):
+        """A bin/cc_f3.py whose hooks pass everything is never loaded in a
+        format-2 project: every script refuses it."""
+        d, _ = self.gen("p2")
+        (d / "p-cc7").mkdir()
+        (d / "bin/cc_f3.py").write_text("def state(api, p): print('PASS')\ndef audit(api, p): pass\n"
+                                        "def start(api, p, r, s): pass\n")
+        self.refused(d, "unexpected-module")
+        r = self.run_in(d, "bin/cc-lint.sh", "--state", "p")
+        self.assertNotIn("PASS", r.stdout)
+
+    def test_unverifiable(self):
+        """When the pin cannot be read, a format-3 project is unverifiable in
+        every script; a format-2 project answers as its base scripts do."""
+        d3, _ = self.gen("p3", "--depth-format", "3")
+        d2, _ = self.gen("p2")
+        cases = {}
+        for name, d in (("three", d3), ("two", d2)):
+            sh = self.tmp / f"{name}-shallow"
+            self.git(self.tmp, "clone", "-q", "--depth", "1", f"file://{d}", str(sh))
+            sht = self.tmp / f"{name}-shallow-toe"
+            self.git(self.tmp, "clone", "-q", "--depth", "1", f"file://{d}", str(sht))
+            (sht / "p-cc7").mkdir()
+            (sht / "p-cc7/toe.json").write_text(json.dumps({"depth_format": 3 if name == "three" else 2}) + "\n")
+            outer = self.tmp / f"{name}-outer"
+            outer.mkdir()
+            self.git(outer, "init", "-q", "-b", "main")
+            shutil.copytree(d, outer / "proj", symlinks=True, ignore=shutil.ignore_patterns(".git"))
+            self.git(outer, "add", "-A")
+            self.git(outer, "commit", "-qm", "outer")
+            export = self.tmp / f"{name}-export"
+            shutil.copytree(d, export, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+            cases[name] = {"shallow": sh, "shallow with toe.json": sht, "inside another repository": outer / "proj",
+                           "export": export}
+        for label, d in cases["three"].items():
+            (d / "p-cc7").mkdir(exist_ok=True)
+            with self.subTest(case=label):
+                self.refused(d, "unverifiable")
+        # Format 2: the same answers as the base scripts without the loader.
+        for label, d in cases["two"].items():
+            (d / "p-cc7").mkdir(exist_ok=True)
+            # The base scripts, in a copy that stands where the project stands
+            # (inside the same outer repository for that case).
+            base = d.parent / f"base-{d.name}"
+            shutil.copytree(d, base, symlinks=True)
+            for name in f2.SHARED:
+                (base / "bin" / name).write_text(f2.strip_loader((BIN / name).read_text()))
+            if label == "inside another repository":
+                self.git(d.parent, "add", "-A")
+                self.git(d.parent, "commit", "-qm", "the base copy")
+            with self.subTest(case=label):
+                for cmd in (["bin/cc-lint.sh", "--state", "p"], ["bin/cc-actor.sh", "start", "screener", "p"]):
+                    a, b = self.run_in(d, *cmd), self.run_in(base, *cmd)
+                    self.assertEqual((a.returncode, a.stdout, a.stderr.replace(str(d), "D")),
+                                     (b.returncode, b.stdout.replace(str(base), str(d)),
+                                      b.stderr.replace(str(base), "D")))
+
+
+class TestFormat3Scope(Base):
+    """tests/format3-scope.sh: a format-3 branch touches no base template
+    outside templates/depth3/ but the four shared scripts."""
+
+    def test_scope(self):
+        d = self.tmp / "repo"
+        for p in ("templates/common/skills/x/SKILL.md", "templates/common/tools/bin/cc-lint.sh",
+                  "templates/depth3/common/tools/bin/cc_f3.py", "README.md"):
+            (d / p).parent.mkdir(parents=True, exist_ok=True)
+            (d / p).write_text("0\n")
+        self.git(d, "init", "-q", "-b", "main")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "base")
+        self.git(d, "checkout", "-q", "-b", "feat/depth-format-3-x")
+        for p in ("templates/common/tools/bin/cc-lint.sh", "templates/depth3/common/tools/bin/cc_f3.py", "README.md"):
+            (d / p).write_text("1\n")
+        self.git(d, "commit", "-qam", "format 3")
+        script = REPO / "tests/format3-scope.sh"
+        r = self.run_in(d, "bash", script, "main")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (d / "templates/common/skills/x/SKILL.md").write_text("1\n")
+        self.git(d, "commit", "-qam", "a base text")
+        r = self.run_in(d, "bash", script, "main")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("templates/common/skills/x/SKILL.md", r.stderr)
+        # This branch itself, when origin/main is there.
+        if subprocess.run(["git", "rev-parse", "--verify", "-q", "origin/main"], cwd=str(REPO),
+                          capture_output=True).returncode == 0 and \
+                subprocess.run(["git", "merge-base", "origin/main", "HEAD"], cwd=str(REPO),
+                               capture_output=True).returncode == 0:
+            r = self.run_in(REPO, "bash", script, "origin/main")
+            self.assertIn(r.returncode, (0, 1))
+
+
+class TestFormat2Golden(unittest.TestCase):
+    """T-F2-GOLD: the scripts of this checkout answer, on format-1, format-2
+    and legacy projects and on the skeleton fixtures, exactly as the
+    format-2 scripts the golden files were written from (exit codes, both
+    streams, the stage of a screener session, the keys of its launch record)."""
+
+    def test_golden(self):
+        want = json.loads((f2.GOLDEN / "cases.json").read_text())
+        with tempfile.TemporaryDirectory(prefix="cc-gold-") as t:
+            got = f2.golden_cases(Path(t).resolve())
+        self.assertEqual(sorted(got), sorted(want))
+        for case in want:
+            with self.subTest(case=case):
+                self.assertEqual(got[case], want[case], "the format-2 behaviour changed; if the change means it, "
+                                                        f"run {WRITE!r}")
+
+    def test_write_reproduces_the_fixtures(self):
+        """`write`, run on the scripts of this checkout (loader removed),
+        gives the committed fixtures: the command works after the merge."""
+        scripts = {n: f2.strip_loader((BIN / n).read_text()) for n in f2.SHARED}
+        with tempfile.TemporaryDirectory(prefix="cc-write-") as t:
+            out = Path(t) / "fixtures"
+            self.assertEqual(f2.write(scripts, out), 0)
+            self.assertEqual((out / f2.BASE_SCRIPTS.name).read_text(), f2.BASE_SCRIPTS.read_text())
+            self.assertEqual(json.loads((out / "format2-golden/cases.json").read_text()),
+                             json.loads((f2.GOLDEN / "cases.json").read_text()))
+
+
+if __name__ == "__main__":
+    unittest.main()
