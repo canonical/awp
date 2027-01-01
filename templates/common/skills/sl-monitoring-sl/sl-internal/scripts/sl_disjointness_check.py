@@ -124,7 +124,7 @@ def check(sl):
             emit("D2", "CRITICAL", "FAIL",
                  f"{a['id']} both bars and reads {sorted(leaked)} (honorary barrier / contradiction)")
         # judge reading a rationale source is always a barrier breach
-        rationale_read = {s for s in bound_sources(a) if src[s]["type"] == "rationale"}
+        rationale_read = {s for s in bound_sources(a) if src.get(s, {}).get("type") == "rationale"}
         if rationale_read:
             emit("D2", "CRITICAL", "FAIL",
                  f"{a['id']} reads a producer rationale {sorted(rationale_read)} as a bound")

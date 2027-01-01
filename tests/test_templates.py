@@ -904,6 +904,34 @@ esac
             readme = (TEMPLATES / lang / "README.md").read_text()
             self.assertNotIn("~/git/use-frama-c", readme)
 
+    def test_disjointness_check_unknown_source(self):
+        """A bound on an unknown source is a REF finding, in the three copies
+        of the checker, not a traceback; the other checks still run."""
+        loop = {
+            "sl_version": "1.0", "id": "unknown-source", "kind": "verification",
+            "description": "a typo in a source id",
+            "sources": [{"id": "req", "type": "soft_authority", "provenance": "exogenous"}],
+            "actors": [{"id": "verifier", "role": "exerciser", "must_not_see": [],
+                        "upper_bound": {"sources": ["reqs"]},
+                        "lower_bound": {"sources": []}}],
+            "disjointness": {"catchability": [
+                {"actor": "verifier", "caught_by": "verifier"}]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "loop.sl.json"
+            path.write_text(json.dumps(loop))
+            for d in ("common/skills/sl-internal",
+                      "common/skills/sl-monitoring-sl/sl-internal",
+                      "rust/skills/sl-internal"):
+                with self.subTest(d):
+                    r = subprocess.run(
+                        ["python3", str(TEMPLATES / d / "scripts/sl_disjointness_check.py"),
+                         str(path)], capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertEqual(r.stderr, "")
+                    self.assertIn("verifier references unknown source 'reqs'", r.stdout)
+                    self.assertIn("verifier is its own catcher", r.stdout)
+
 
 class TestFipsSkill(unittest.TestCase):
     """T9-T13 (fips-skill-spec.md 4, 5, 7.1; tests.md 3.2): the fips-sl skill,

@@ -93,6 +93,10 @@ under that version.
 
 ### Fixed
 
+- `sl_disjointness_check.py` (the three copies): a bound on a source id that
+  the registry does not declare is reported as the `REF` finding it is, and
+  the other checks still run. It ended in a `KeyError` traceback before the
+  report was printed.
 - `bin/found-issues-lint.sh`, the 500-commit cap on the manifest walk:
   only commits that change `config/auto-wp.json` count (`--full-history
   --simplify-merges`), so a campaign that merges an upstream with no
