@@ -904,33 +904,148 @@ esac
             readme = (TEMPLATES / lang / "README.md").read_text()
             self.assertNotIn("~/git/use-frama-c", readme)
 
-    def test_disjointness_check_unknown_source(self):
-        """A bound on an unknown source is a REF finding, in the three copies
-        of the checker, not a traceback; the other checks still run."""
-        loop = {
-            "sl_version": "1.0", "id": "unknown-source", "kind": "verification",
-            "description": "a typo in a source id",
-            "sources": [{"id": "req", "type": "soft_authority", "provenance": "exogenous"}],
+    DISJOINTNESS_COPIES = ("common/skills/sl-internal",
+                           "common/skills/sl-monitoring-sl/sl-internal",
+                           "rust/skills/sl-internal")
+
+    @staticmethod
+    def disjointness_loop():
+        """A loop every check passes: one exerciser reads an exogenous spec and an
+        external oracle, and is caught by a human."""
+        return {
+            "sl_version": "1.0", "id": "registry", "kind": "verification",
+            "description": "the registry checks",
+            "sources": [{"id": "req", "name": "req", "type": "soft_authority",
+                         "provenance": "exogenous"},
+                        {"id": "oracle", "name": "oracle", "type": "executable_oracle",
+                         "provenance": "external_tool"}],
             "actors": [{"id": "verifier", "role": "exerciser", "must_not_see": [],
-                        "upper_bound": {"sources": ["reqs"]},
-                        "lower_bound": {"sources": []}}],
+                        "upper_bound": {"sources": ["req"]},
+                        "lower_bound": {"sources": ["oracle"]}}],
             "disjointness": {"catchability": [
-                {"actor": "verifier", "caught_by": "verifier"}]},
+                {"actor": "verifier", "caught_by": "human"}]},
         }
+
+    def run_disjointness(self, *loops):
+        """Run the three copies of the checker on `loops` (one loop, or a monitor
+        and its base); yield (copy, CompletedProcess)."""
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "loop.sl.json"
-            path.write_text(json.dumps(loop))
-            for d in ("common/skills/sl-internal",
-                      "common/skills/sl-monitoring-sl/sl-internal",
-                      "rust/skills/sl-internal"):
-                with self.subTest(d):
-                    r = subprocess.run(
-                        ["python3", str(TEMPLATES / d / "scripts/sl_disjointness_check.py"),
-                         str(path)], capture_output=True, text=True)
+            paths = []
+            for i, loop in enumerate(loops):
+                paths.append(Path(tmp) / f"loop{i}.sl.json")
+                paths[-1].write_text(json.dumps(loop))
+            for d in self.DISJOINTNESS_COPIES:
+                yield d, subprocess.run(
+                    [sys.executable, str(TEMPLATES / d / "scripts/sl_disjointness_check.py"),
+                     *map(str, paths)], capture_output=True, text=True)
+
+    def test_disjointness_check_valid_loop(self):
+        """The loop the registry tests break passes in the three copies."""
+        for d, r in self.run_disjointness(self.disjointness_loop()):
+            with self.subTest(d):
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(r.stderr, "")
+                self.assertIn("verifier barriers are consistent with its bounds", r.stdout)
+
+    def test_disjointness_check_unknown_source(self):
+        """A bound on an unknown source (a typo) fails, in the three copies: a REF
+        finding and a D2 FAIL of the rationale barrier, never a traceback, and the
+        actor's D2 is not reported as passing. #153 skipped the id in the rationale
+        check, so the D2 PASS line below was printed; the REF finding alone
+        already made the exit code 1, so the exit code did not show the skip."""
+        loop = self.disjointness_loop()
+        loop["actors"][0]["upper_bound"]["sources"] = ["reqs"]
+        loop["actors"][0]["lower_bound"]["sources"] = []
+        for d, r in self.run_disjointness(loop):
+            with self.subTest(d):
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(r.stderr, "")
+                self.assertIn("verifier references unknown source 'reqs'", r.stdout)
+                self.assertRegex(r.stdout, r"XX D2 +\[CRITICAL\] verifier reads \['reqs'\] as a bound, "
+                                           r"undeclared or with no known type")
+                self.assertNotIn("verifier barriers are consistent", r.stdout)
+
+    def test_disjointness_check_source_without_type(self):
+        """A declared source with no type, or a type outside the schema's enum,
+        fails in the three copies: a REF finding naming the id and a D2 FAIL of
+        every actor reading it. With #153 a source with no type ended in a
+        KeyError traceback (the implementation-barrier check) and the rationale
+        check skipped it."""
+        for label, value in (("no type", None), ("unknown type", "oracle"),
+                             ("non-string type", ["rationale"])):
+            loop = self.disjointness_loop()
+            if value is None:
+                del loop["sources"][1]["type"]
+                want = "source 'oracle' has no type"
+            else:
+                loop["sources"][1]["type"] = value
+                want = f"source 'oracle' has unknown type {value!r}"
+            for d, r in self.run_disjointness(loop):
+                with self.subTest(label, copy=d):
                     self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                     self.assertEqual(r.stderr, "")
-                    self.assertIn("verifier references unknown source 'reqs'", r.stdout)
-                    self.assertIn("verifier is its own catcher", r.stdout)
+                    self.assertRegex(r.stdout, r"XX REF +\[CRITICAL\] " + re.escape(want))
+                    self.assertIn("verifier reads ['oracle'] as a bound, undeclared or with no "
+                                  "known type", r.stdout)
+                    self.assertNotIn("verifier barriers are consistent", r.stdout)
+
+    def test_disjointness_check_cross_loop_registry(self):
+        """In the cross-loop mode, a shared source with no type and a monitor bound
+        on an undeclared id fail, in the three copies, without a traceback."""
+        base = self.disjointness_loop()
+        base["id"] = "base"
+        mon = self.disjointness_loop()
+        mon["id"], mon["monitors"] = "mon", "base"
+        mon["actors"][0]["role"] = "auditor"
+        # its own oracle: the rust copy does not accept a shared external tool
+        mon["sources"][1]["id"] = "mon_oracle"
+        mon["actors"][0]["lower_bound"]["sources"] = ["mon_oracle"]
+        for d, r in self.run_disjointness(mon, base):
+            with self.subTest("valid", copy=d):
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        del base["sources"][0]["type"]
+        mon["actors"][0]["lower_bound"]["sources"].append("typo")
+        for d, r in self.run_disjointness(mon, base):
+            with self.subTest("broken", copy=d):
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(r.stderr, "")
+                self.assertIn("base source 'req' has no type", r.stdout)
+                self.assertIn("shared id 'req' has no known type in both registries", r.stdout)
+                self.assertIn("monitor verifier references unknown source 'typo'", r.stdout)
+
+    def test_disjointness_check_selftest(self):
+        """The selftest of the two copies that have one discriminates, the
+        unregistered loop (an undeclared id, a source with no type) included."""
+        for d in self.DISJOINTNESS_COPIES[:2]:
+            with self.subTest(d):
+                r = subprocess.run(
+                    [sys.executable, str(TEMPLATES / d / "scripts/sl_disjointness_check.py"),
+                     "--selftest"], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("unregistered⊇REF/D2", r.stdout)
+
+    def test_disjointness_check_copies_agree(self):
+        """The two common copies are byte-identical. The rust copy is older (no
+        selftest, no shared external tool in D6), so only its registry and
+        single-loop checks are compared: SOURCE_TYPES, bound_sources, registry,
+        untyped and check must be the same source text in the three copies."""
+        paths = [TEMPLATES / d / "scripts/sl_disjointness_check.py"
+                 for d in self.DISJOINTNESS_COPIES]
+        self.assertEqual(paths[0].read_bytes(), paths[1].read_bytes())
+
+        def parts(path):
+            text = path.read_text()
+            out = {}
+            for node in ast.parse(text).body:
+                name = getattr(node, "name", None)
+                if isinstance(node, ast.Assign):
+                    name = node.targets[0].id
+                if name in ("SOURCE_TYPES", "bound_sources", "registry", "untyped", "check"):
+                    out[name] = ast.get_source_segment(text, node)
+            return out
+        common = parts(paths[0])
+        self.assertEqual(len(common), 5, sorted(common))
+        self.assertEqual(parts(paths[2]), common)
 
     def test_no_ceiling_gate_selftest(self):
         """The gate's selftest (no-ceiling.md, Fix A): every fake ceiling is
