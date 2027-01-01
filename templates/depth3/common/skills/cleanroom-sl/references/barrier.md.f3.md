@@ -8,7 +8,11 @@ positive integer: a change that adds a format-3 prompt, role or rule raises
 it, and a rule applies only from the pinned revision that brought it. The
 code of format 3 is not in the four shared scripts: it is in
 `bin/cc_f3*.py`, which the scripts read **at the skill pin** only when the
-pinned format is 3, and never from the work tree. So:
+pinned format is 3, and never from the work tree. The pin protects that
+module, and the prompts; it does not protect the four scripts themselves,
+which are work-tree files like any other: a campaign that edits one, or
+puts a Python module at the project root, is found by the bench, which
+compares the project with its generation commit. So:
 
 - `bin/cc-lint.sh --state PREFIX` prints `depth-revision: <n> (<reason>)`,
   `format-incomplete: <roles>` (the roles not ready at that revision, joined
@@ -20,8 +24,11 @@ pinned format is 3, and never from the work tree. So:
 - every mode of the four scripts refuses, with `format-3: <word> (<detail>)`
   and exit 1: `unverifiable` when the pin cannot be read (a shallow clone,
   an export, a run away from the project root) and the project shows a sign
-  of format 3; `module-changed` when a `bin/cc_f3*.py` of the work tree
-  differs from the pin's; `module-missing` when the pin is of format 3 and
-  holds no module; `format-unsupported` for a pinned format above 3. The
+  of format 3; `pin-moved` when the history holds format 3 and the skill
+  pin is not its one root commit; `module-changed` when a `bin/cc_f3*` of
+  the work tree differs from the pin's; `module-missing` when the pin is of
+  format 3 and holds no module; `api-missing` when a script lacks a name
+  the module's interface needs; `format-unsupported` for a pinned format
+  above 3. The
   holds are `format-incomplete`, `format-3-integrity` and
   `format-unsupported` (`cc.md`, the hold table).

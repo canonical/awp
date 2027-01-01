@@ -536,6 +536,14 @@ class Run:
 
     def check_target(self):
         t = self.target
+        if self.depth_format == 3:
+            # Format 3 is read at the skill pin, which must be the one root
+            # commit of a repository this run creates (the loader's pin-moved).
+            if shutil.which("git") is None:
+                raise AutoWpError("--depth-format 3 needs git: the format is read at the project's first commit")
+            if os.path.lexists(t / ".git"):
+                raise AutoWpError(f"{self.show('.git')} exists: a project of --depth-format 3 gets a repository "
+                                  "of its own, whose first commit is its skill pin")
         if os.path.lexists(t) and not t.is_dir():
             raise AutoWpError(f"{self.arg} exists and is not a directory")
         if not t.exists():

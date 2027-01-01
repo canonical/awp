@@ -60,6 +60,8 @@ set -uo pipefail
 # format-3 code cannot be verified (see the block's own comment).
 "${ROCQ_PYTHON_BIN:-python3}" - <<'PYF3' || exit 1
 import sys
+# No hook runs here: the interface object needs none of the base names.
+F3_HOOKLESS = True
 # --- f3_loader: the same text in bin/cc-lint.sh, bin/cc-actor.sh,
 # bin/cc-model-check.sh and, inside a heredoc, the human approval scribe
 # (tests/test_depth3.py test_loader_one_text compares the four copies).
@@ -70,8 +72,14 @@ import sys
 # - the format is read at the skill pin (the oldest commit that holds
 #   config/skills/cleanroom-sl/SKILL.md), as depth_format reads it;
 # - at a pinned format of 3 the module is read at the pin and run in a fresh
-#   namespace that sees only the names of F3_API_NAMES, passed as one
-#   object; a module in the work tree that differs from the pin's is refused;
+#   namespace; each hook is handed one interface object (the names of
+#   F3_API_NAMES, the pin, pin_text, f3_import). That the module uses nothing
+#   else of the base program is checked by a test (tests/test_depth3.py
+#   test_api): a lint of awp's own code, not a boundary. A module in the work
+#   tree that differs from the pin's is refused;
+# - when the history shows a sign of format 3, the skill pin must be the one
+#   root commit, so that a forged history cannot move the pin to a format of
+#   2 (`pin-moved`);
 # - at any other pinned format nothing is loaded, and a bin/cc_f3*.py in the
 #   work tree is refused;
 # - when the pin cannot be read, a project that shows any sign of format 3 (a
@@ -106,7 +114,7 @@ def f3_load():
             names = os_.listdir(b)
         except OSError:
             return []
-        return sorted(os_.path.join("bin", n) for n in names if re_.fullmatch(r"cc_f3[A-Za-z0-9_]*\.py", n))
+        return sorted(os_.path.join("bin", n) for n in names if n.startswith("cc_f3"))
     top = text(run("rev-parse", "--show-toplevel"))
     where = pin = None
     if top is None or os_.path.realpath(top) != os_.path.realpath("."):
@@ -138,11 +146,16 @@ def f3_load():
             if run("cat-file", "-e", f"HEAD:./{F3_REVISION}") is not None:
                 signs.append(f"HEAD:{F3_REVISION}")
             signs += [f"HEAD:{n}" for n in (text(run("ls-tree", "--name-only", "HEAD", "./bin/")) or "").split("\n")
-                      if re_.fullmatch(r"(.*/)?cc_f3[A-Za-z0-9_]*\.py", n)]
+                      if re_.fullmatch(r"(.*/)?cc_f3[^/]*", n)]
         if signs:
             return None, ("unverifiable", f"{where}: {signs[0]}; format 3 is read at the skill pin of a full "
                                           "clone, from the project root (`git fetch --unshallow`)")
         return None, None
+    if run("log", "-1", "--full-history", "--format=%H", "--", F3_REVISION, F3_MODULE) not in (None, b""):
+        roots = (text(run("rev-list", "--max-parents=0", "HEAD")) or "").split()
+        if roots != [pin]:
+            return None, ("pin-moved", f"the history holds format 3, and the skill pin {pin[:12]} is not its one "
+                                       f"root commit ({len(roots)} root commits): the pin cannot be trusted")
     fmt = fmt_of(text(run("show", f"{pin}:{F3_MARKER}")))
     if fmt is not None and fmt > F3_KNOWN:
         return None, ("format-unsupported", f"the pin {pin[:12]} gives depth format {fmt}; these scripts know "
@@ -159,6 +172,8 @@ def f3_load():
     if blob is None:
         return None, ("module-missing", f"the pin {pin[:12]} is of depth format 3 and holds no {F3_MODULE}")
     for path in local:
+        if not os_.path.isfile(path) or os_.path.islink(path):
+            return None, ("module-changed", f"{path} is not a regular file")
         with open(path, "rb") as f:
             if f.read() != pin_blob(path):
                 return None, ("module-changed", f"{path} differs from the pin {pin[:12]}; restore it with "
@@ -182,6 +197,10 @@ def f3_load():
     exec(compile(blob.decode("utf-8"), f"{pin[:12]}:{F3_MODULE}", "exec"), ns)
     module = types_.SimpleNamespace(**{k: v for k, v in ns.items() if not k.startswith("__")})
     g = globals()
+    missing = [n for n in F3_API_NAMES if n not in g]
+    if missing and g.get("F3_HOOKLESS") is not True:
+        return None, ("api-missing", f"this script defines no {', '.join(missing)}, which the interface of the "
+                                     "format-3 module names")
     module.api = types_.SimpleNamespace(pin=pin, pin_text=pin_text, f3_import=f3_import,
                                         **{n: g[n] for n in F3_API_NAMES if n in g})
     return module, None
