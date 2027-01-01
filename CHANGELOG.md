@@ -93,6 +93,12 @@ under that version.
 
 ### Fixed
 
+- `sl_disjointness_check.py` (the three copies): the rationale barrier
+  check tests that a bound id is declared before it reads its type, instead
+  of the loosened `src.get(s, {})` lookup left from outside #153. Since #157
+  an undeclared or untyped id is already a `REF` and a `D2` FAIL, so the
+  output is unchanged on every input; the check can no longer read as a
+  silent skip.
 - `sl_disjointness_check.py` (the three copies): a bound on a source id that
   the registry does not declare is reported as the `REF` finding it is, and
   the other checks still run. It ended in a `KeyError` traceback before the

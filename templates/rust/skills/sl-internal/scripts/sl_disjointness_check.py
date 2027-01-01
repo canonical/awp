@@ -165,7 +165,10 @@ def check(sl):
         # judge reading a rationale source is always a barrier breach. A bound
         # source that is undeclared or has no known type cannot be shown not to be
         # a rationale, so it fails this check too: never a silent skip (#153).
-        rationale_read = {s for s in bound_sources(a) if src.get(s, {}).get("type") == "rationale"}
+        # Only a declared source is classified here; an undeclared or untyped id is
+        # reported by `unknown` below (and by REF), so none is dropped.
+        rationale_read = {s for s in bound_sources(a)
+                          if s in src and src[s].get("type") == "rationale"}
         if rationale_read:
             emit("D2", "CRITICAL", "FAIL",
                  f"{a['id']} reads a producer rationale {sorted(rationale_read)} as a bound")

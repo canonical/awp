@@ -989,6 +989,28 @@ esac
                                   "known type", r.stdout)
                     self.assertNotIn("verifier barriers are consistent", r.stdout)
 
+    def test_disjointness_check_strict_rationale(self):
+        """One actor bound on an unknown id, an untyped source and a declared
+        rationale, in the three copies: exit 1, nothing on stderr (the strict
+        rationale check classifies only a declared source, so an untyped one
+        cannot raise), the rationale named in the rationale FAIL and the two
+        others, not silently skipped, in the untyped FAIL."""
+        loop = self.disjointness_loop()
+        del loop["sources"][1]["type"]
+        loop["sources"].append({"id": "why", "name": "why", "type": "rationale",
+                                "provenance": "internal"})
+        loop["actors"][0]["upper_bound"]["sources"] = ["req", "reqs", "why"]
+        for d, r in self.run_disjointness(loop):
+            with self.subTest(d):
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(r.stderr, "")
+                self.assertIn("source 'oracle' has no type", r.stdout)
+                self.assertIn("verifier references unknown source 'reqs'", r.stdout)
+                self.assertIn("verifier reads a producer rationale ['why'] as a bound", r.stdout)
+                self.assertIn("verifier reads ['oracle', 'reqs'] as a bound, undeclared or "
+                              "with no known type", r.stdout)
+                self.assertNotIn("verifier barriers are consistent", r.stdout)
+
     def test_disjointness_check_registry_malformed(self):
         """A duplicate id (in either order) and a source with no string id fail
         in the three copies, naming the source, without a traceback. With a
