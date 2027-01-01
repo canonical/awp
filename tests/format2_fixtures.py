@@ -14,13 +14,16 @@ base templates (templates/common/skills/cleanroom-sl/references/barrier.md,
   format-1, format-2 and legacy projects and on the skeleton fixtures, and
   the stage a screener session is given (T-F2-GOLD).
 
-A change that means to change format 2 rewrites them, from the scripts of a
-git ref that holds no format-3 code for the golden files:
+A change that means to change the four scripts (a format-2 fix of any of
+them) rewrites the two fixtures, and says "changes format-2 code" in its
+title:
 
-    python3 tests/format2_fixtures.py write [--scripts-ref REF]
+    python3 tests/format2_fixtures.py write [--scripts-ref REF] [--out DIR]
 
-REF defaults to HEAD; `write` refuses a ref whose scripts hold the loader.
-Run from the repository root.
+REF defaults to HEAD. The scripts of REF are read with the loader block and
+the hook lines removed (strip_loader), so any ref works, with or without the
+loader, and the golden files hold the format-2 behaviour only. DIR defaults
+to tests/fixtures. Run from the repository root.
 """
 
 import hashlib
@@ -299,22 +302,27 @@ def main(argv):
         print(__doc__)
         return 2
     ref = argv[argv.index("--scripts-ref") + 1] if "--scripts-ref" in argv else "HEAD"
+    out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else FIXTURES
     scripts = {}
     for name in SHARED:
         t = subprocess.run(["git", "show", f"{ref}:templates/common/tools/bin/{name}"], cwd=str(REPO),
                            capture_output=True, text=True, check=True).stdout
-        if LOADER_START in t or BASH_START in t:
-            print(f"{ref}: {name} holds the loader; give a ref of format-2 scripts only", file=sys.stderr)
-            return 1
-        scripts[name] = t
-    BASE_SCRIPTS.write_text("".join(f"{name}\t{sha(scripts[name].encode())}\n" for name in SHARED))
+        scripts[name] = strip_loader(t)
+    return write(scripts, out, ref)
+
+
+def write(scripts, out, ref="the scripts given"):
+    """Write the two fixtures into out from the texts of the four scripts."""
+    out.mkdir(parents=True, exist_ok=True)
+    base_scripts, golden = out / BASE_SCRIPTS.name, out / GOLDEN.name
+    base_scripts.write_text("".join(f"{name}\t{sha(scripts[name].encode())}\n" for name in SHARED))
     with tempfile.TemporaryDirectory() as tmp:
         cases = golden_cases(Path(tmp).resolve(), scripts)
-    if GOLDEN.exists():
-        shutil.rmtree(GOLDEN)
-    GOLDEN.mkdir(parents=True)
-    (GOLDEN / "cases.json").write_text(json.dumps(cases, indent=1, sort_keys=True) + "\n")
-    print(f"wrote {BASE_SCRIPTS.name} and format2-golden/ ({len(cases)} cases) from {ref}")
+    if golden.exists():
+        shutil.rmtree(golden)
+    golden.mkdir(parents=True)
+    (golden / "cases.json").write_text(json.dumps(cases, indent=1, sort_keys=True) + "\n")
+    print(f"wrote {base_scripts.name} and format2-golden/ ({len(cases)} cases) from {ref}")
     return 0
 
 

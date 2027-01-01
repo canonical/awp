@@ -33,8 +33,12 @@ TEMPLATES = REPO / "templates"
 DEPTH3 = TEMPLATES / "depth3"
 BIN = TEMPLATES / "common/tools/bin"
 MODULE = DEPTH3 / "common/tools/bin/cc_f3.py"
+# The directory test_api lints (a list, so that test_api_lint_catches can
+# point it at a probe).
+DEPTH3_BIN = [DEPTH3 / "common/tools/bin"]
 REV = "config/skills/cleanroom-sl/references/depth-format-3-revision"
 MARKER = "config/skills/cleanroom-sl/references/depth-format"
+WRITE = '`python3 tests/format2_fixtures.py write` (and say "changes format-2 code" in the title of the PR)'
 ALL_ROLES = ("screener", "intent-author", "model-author", "model-auditor", "intent-reviewer",
              "model-author --systems", "model-auditor --systems")
 
@@ -51,6 +55,18 @@ AW = load_autowp()
 
 def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def anchor_text(lines, kind, anchor):
+    """What a row of FORKED.tsv digests on the base side: the whole section
+    for `replace:`, which the fork takes the place of; for `after:` and
+    `after-row:`, which replace nothing, the anchor only (the heading line,
+    and the row's line), so that a new row elsewhere in the section is no
+    decision to take."""
+    s, e, row = AW.fork_anchor(lines, kind, anchor)
+    if kind == "replace":
+        return "\n".join(lines[s:e])
+    return lines[s] + ("\n" + lines[row] if row is not None else "")
 
 
 class Base(unittest.TestCase):
@@ -160,9 +176,8 @@ class TestOverlay(Base):
                     self.assertTrue(base.is_file(), f"{src}: no base file")
                     lines = base.read_text().split("\n")
                     for kind, anchor, body in AW.fork_blocks(src.read_text()):
-                        s, e, _ = AW.fork_anchor(lines, kind, anchor)
                         found[(f"{layer}/{base.relative_to(TEMPLATES / layer)}", f"{kind}: {anchor}")] = (
-                            sha("\n".join(lines[s:e])), sha("\n".join(body)))
+                            sha(anchor_text(lines, kind, anchor)), sha("\n".join(body)))
                 elif (TEMPLATES / layer / rel).exists():
                     found[(f"{layer}/{rel}", "-")] = (sha((TEMPLATES / layer / rel).read_text()),
                                                       sha(src.read_text()))
@@ -276,7 +291,8 @@ class TestLoader(unittest.TestCase):
             text = (BIN / name).read_text()
             with self.subTest(script=name):
                 self.assertEqual(hashlib.sha256(f2.strip_loader(text).encode()).hexdigest(), want[name],
-                                 "a base script changed beyond the loader and its hook lines")
+                                 "a base script changed beyond the loader and its hook lines; if the change "
+                                 f"means to change format 2, run {WRITE!r}")
                 outside = f2.strip_loader(text)
                 for word in ("F3", "f3_", "cc_f3", "depth-format-3-revision", "format-incomplete"):
                     self.assertNotIn(word, outside)
@@ -297,7 +313,7 @@ class TestLoader(unittest.TestCase):
         loader = (BIN / "cc-lint.sh").read_text()
         names = set(re.search(r"F3_API_NAMES = \(([^)]*)\)", loader).group(1).replace('"', "").replace(" ", "")
                     .strip(",").split(",")) | {"pin", "pin_text", "f3_import"}
-        for mod in sorted((DEPTH3 / "common/tools/bin").glob("cc_f3*.py")):
+        for mod in sorted(DEPTH3_BIN[0].glob("cc_f3*.py")):
             tree = ast.parse(mod.read_text())
             for node in ast.walk(tree):
                 if isinstance(node, ast.Attribute):
@@ -309,8 +325,40 @@ class TestLoader(unittest.TestCase):
                     for m in mods:
                         self.assertIn(m.split(".")[0], sys.stdlib_module_names, f"{mod.name}: import {m}")
                 if isinstance(node, ast.Name):
-                    self.assertNotIn(node.id, ("globals", "vars", "eval", "exec", "__builtins__"),
+                    self.assertNotIn(node.id, ("globals", "vars", "eval", "exec", "compile", "getattr", "setattr",
+                                               "delattr", "__import__", "__builtins__", "open", "breakpoint"),
                                      f"{mod.name}: {node.id}")
+                if isinstance(node, ast.Attribute) and node.attr in ("modules", "_getframe", "f_globals",
+                                                                     "f_back", "gi_frame"):
+                    self.fail(f"{mod.name}: .{node.attr}")
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and \
+                        node.value.startswith("__"):
+                    self.fail(f"{mod.name}: the string {node.value!r}")
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+                    for m in mods:
+                        self.assertNotIn(m.split(".")[0], ("importlib", "inspect", "gc", "builtins", "ctypes",
+                                                           "types", "runpy", "pickle", "marshal"),
+                                         f"{mod.name}: import {m}")
+
+    def test_api_lint_catches(self):
+        """The lint itself: the shapes review 2 of #156 named are refused."""
+        for bad in ("import sys\nB = sys.modules['__main__']\n", "B = getattr(print, '__self__')\n",
+                    "def f(api):\n    return api.die.__globals__\n", "import importlib\n",
+                    "def f(api):\n    return api.base\n"):
+            with self.subTest(bad=bad):
+                mod = Path(tempfile.mkdtemp()) / "cc_f3_probe.py"
+                mod.write_text(bad)
+                with self.assertRaises(AssertionError):
+                    self.lint_module(mod)
+
+    def lint_module(self, mod):
+        saved = DEPTH3_BIN[0]
+        try:
+            DEPTH3_BIN[0] = mod.parent
+            self.test_api()
+        finally:
+            DEPTH3_BIN[0] = saved
 
     def test_roles(self):
         """FORMAT3_ROLES is ROLES of cc-actor.sh with the two system
@@ -392,6 +440,91 @@ class TestFormat3(Base):
         self.git(m, "commit", "-qm", "generated")
         self.refused(m, "module-missing")
 
+    def regenerate(self, d, name):
+        """A copy of project d whose own first commit holds what d holds."""
+        e = self.tmp / name
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated")
+        return e
+
+    def test_pin_moved(self):
+        """A forged history (an orphan commit with marker 2 and no module,
+        the generation history merged into it) moves the pin to format 2; the
+        loader sees format 3 in the history and refuses. A format-2 project
+        with the same forgery runs as before."""
+        for fmt, word in (("3", "pin-moved"), ("2", None)):
+            d, _ = self.gen(f"p{fmt}", *(("--depth-format", "3") if fmt == "3" else ()))
+            (d / "p-cc7").mkdir()
+            self.git(d, "checkout", "-q", "--orphan", "forged")
+            (d / MARKER).write_text("2\n")
+            for p in ((d / REV), (d / "bin/cc_f3.py")):
+                if p.exists():
+                    p.unlink()
+            self.git(d, "add", "-A")
+            self.git(d, "commit", "-qm", "forged root")
+            self.git(d, "merge", "-q", "-s", "ours", "--allow-unrelated-histories", "-m", "merge", "main")
+            with self.subTest(fmt=fmt):
+                if word:
+                    self.refused(d, word)
+                else:
+                    r = self.state(d)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertNotIn("format-3:", r.stdout + r.stderr)
+
+    def test_module_not_a_file(self):
+        d, _ = self.gen("p3", "--depth-format", "3")
+        (d / "p-cc7").mkdir()
+        (d / "bin/cc_f3.py").unlink()
+        (d / "bin/cc_f3.py").mkdir()
+        self.refused(d, "module-changed")
+        (d / "bin/cc_f3.py").rmdir()
+        (d / "bin/cc_f3-x.py").write_text("x\n")
+        self.refused(d, "module-changed")
+
+    def test_project_root_leaves_the_search_path(self):
+        """A `tempfile.py` at the project root is never imported by the
+        format-3 module: the loader takes the root out of sys.path first."""
+        d, _ = self.gen("p3", "--depth-format", "3")
+        probe = (d / "bin/cc_f3.py").read_text() + (
+            "\n\ndef state(api, prefix):\n    import tempfile\n    print('tempfile: ' + tempfile.__name__)\n")
+        (d / "bin/cc_f3.py").write_text(probe)
+        e = self.regenerate(d, "probe")
+        (e / "p-cc7").mkdir()
+        (e / "tempfile.py").write_text("print('PLANTED')\n__name__ = 'planted'\n")
+        r = self.state(e)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("tempfile: tempfile", r.stdout)
+        self.assertNotIn("PLANTED", r.stdout + r.stderr)
+
+    def test_api_missing(self):
+        """A script that lacks a name of F3_API_NAMES refuses, unless it
+        declares it runs no hook (the heredoc of the approval scribe)."""
+        d, _ = self.gen("p3", "--depth-format", "3")
+        text = (BIN / "cc-lint.sh").read_text()
+        block = text[text.index(f2.LOADER_START):text.index(f2.LOADER_END)]
+        for hookless, word in ((False, "api-missing"), (True, None)):
+            # The block as a program with none of the base names: as the
+            # approval scribe's heredoc runs it, with and without its mark.
+            prog = "import sys\n" + ("F3_HOOKLESS = True\n" if hookless else "") + block
+            r = subprocess.run([sys.executable, "-c", prog], cwd=str(d), capture_output=True, text=True,
+                               env=self.env())
+            with self.subTest(hookless=hookless):
+                if word:
+                    self.assertEqual(r.returncode, 1, r.stderr)
+                    self.assertIn(f"format-3: {word} (", r.stdout)
+                else:
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                    self.assertEqual(r.stdout, "")
+
+    def test_format3_needs_its_own_repository(self):
+        (self.tmp / "has-git").mkdir()
+        self.git(self.tmp / "has-git", "init", "-q")
+        r = self.autowp("--c", "--driver", "cc", "--harness", "claude", "--depth-format", "3", "has-git")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("gets a repository of its own", r.stderr)
+
     def test_format_above_3(self):
         d, _ = self.gen("p2")
         (d / "p-cc7").mkdir()
@@ -461,6 +594,40 @@ class TestFormat3(Base):
                                       b.stderr.replace(str(base), "D")))
 
 
+class TestFormat3Scope(Base):
+    """tests/format3-scope.sh: a format-3 branch touches no base template
+    outside templates/depth3/ but the four shared scripts."""
+
+    def test_scope(self):
+        d = self.tmp / "repo"
+        for p in ("templates/common/skills/x/SKILL.md", "templates/common/tools/bin/cc-lint.sh",
+                  "templates/depth3/common/tools/bin/cc_f3.py", "README.md"):
+            (d / p).parent.mkdir(parents=True, exist_ok=True)
+            (d / p).write_text("0\n")
+        self.git(d, "init", "-q", "-b", "main")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "base")
+        self.git(d, "checkout", "-q", "-b", "feat/depth-format-3-x")
+        for p in ("templates/common/tools/bin/cc-lint.sh", "templates/depth3/common/tools/bin/cc_f3.py", "README.md"):
+            (d / p).write_text("1\n")
+        self.git(d, "commit", "-qam", "format 3")
+        script = REPO / "tests/format3-scope.sh"
+        r = self.run_in(d, "bash", script, "main")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (d / "templates/common/skills/x/SKILL.md").write_text("1\n")
+        self.git(d, "commit", "-qam", "a base text")
+        r = self.run_in(d, "bash", script, "main")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("templates/common/skills/x/SKILL.md", r.stderr)
+        # This branch itself, when origin/main is there.
+        if subprocess.run(["git", "rev-parse", "--verify", "-q", "origin/main"], cwd=str(REPO),
+                          capture_output=True).returncode == 0 and \
+                subprocess.run(["git", "merge-base", "origin/main", "HEAD"], cwd=str(REPO),
+                               capture_output=True).returncode == 0:
+            r = self.run_in(REPO, "bash", script, "origin/main")
+            self.assertIn(r.returncode, (0, 1))
+
+
 class TestFormat2Golden(unittest.TestCase):
     """T-F2-GOLD: the scripts of this checkout answer, on format-1, format-2
     and legacy projects and on the skeleton fixtures, exactly as the
@@ -474,7 +641,19 @@ class TestFormat2Golden(unittest.TestCase):
         self.assertEqual(sorted(got), sorted(want))
         for case in want:
             with self.subTest(case=case):
-                self.assertEqual(got[case], want[case])
+                self.assertEqual(got[case], want[case], "the format-2 behaviour changed; if the change means it, "
+                                                        f"run {WRITE!r}")
+
+    def test_write_reproduces_the_fixtures(self):
+        """`write`, run on the scripts of this checkout (loader removed),
+        gives the committed fixtures: the command works after the merge."""
+        scripts = {n: f2.strip_loader((BIN / n).read_text()) for n in f2.SHARED}
+        with tempfile.TemporaryDirectory(prefix="cc-write-") as t:
+            out = Path(t) / "fixtures"
+            self.assertEqual(f2.write(scripts, out), 0)
+            self.assertEqual((out / f2.BASE_SCRIPTS.name).read_text(), f2.BASE_SCRIPTS.read_text())
+            self.assertEqual(json.loads((out / "format2-golden/cases.json").read_text()),
+                             json.loads((f2.GOLDEN / "cases.json").read_text()))
 
 
 if __name__ == "__main__":
