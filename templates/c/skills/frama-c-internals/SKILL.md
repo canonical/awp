@@ -175,8 +175,8 @@ STALE plugin** ([[framac-dev-plugin-relink]]).
 - To drive an overlay's
   `verify.sh` (calls bare `frama-c`) with the dev build, put a `frama-c` that execs
   `dune exec --root <dir> -- frama-c "$@"` (`<dir>` the trial tree, never `framac-src/`) in a
-  directory of your own, put first on `PATH` for that run only. A log made through it carries no
-  verdict.
+  directory of your own, and place that directory first on `PATH` for that run only. A log made
+  through it carries no verdict.
 
 ### Shared wrappers are shared state — never overwrite, never self-reference (2026-11-15 OOM crash)
 

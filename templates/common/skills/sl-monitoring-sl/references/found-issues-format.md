@@ -94,8 +94,9 @@ The unit's RTE goals are Valid (12/12): proven safe, not a bug.
 
 ## `bin/found-issues-lint.sh`
 
-It prints one line per finding, `FAIL <message>` or `WARN <message>`, then
-`FOUND-ISSUES-LINT PASS` or `FOUND-ISSUES-LINT FAIL`, and exits 0 when no
+It prints one `INFO strict: <why>` or `INFO lenient: <why>` line (the rule
+that decided), then one line per finding, `FAIL <message>` or `WARN
+<message>`, then `FOUND-ISSUES-LINT PASS` or `FOUND-ISSUES-LINT FAIL`, and exits 0 when no
 line is a FAIL, 1 otherwise, 2 on a usage error. A message quotes `FI-<n>`
 ids, line numbers and counts only, never a title. It fails:
 
@@ -123,8 +124,8 @@ or Rust) whose ledger was born under this file: the commit that added the
 ledger (following renames from another `*-found-issues.md`) holds this file,
 or no commit holds this file and it is installed, or no commit holds the
 ledger yet and this file is installed. A project whose `config/auto-wp.json`
-names `auto_wp_version` 0.12 or later (in the work tree or in the commit
-that first added it) was generated with this file and is new whatever its
+names `auto_wp_version` 0.12 or later (the highest of the work tree and of
+every commit that touched it) was generated with this file and is new whatever its
 history says: an old findings file carried into a project regenerated with
 awp 0.12 or later is checked strictly, and fails if it lacks `FI-<n>`
 sections. Under an older manifest, a ledger committed

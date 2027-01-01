@@ -91,14 +91,19 @@ under that version.
   rewritten in one commit, fails like a new one.
   `fips.md`, `rmf.md`, the Rust time-loop and `found-issues-format.md` say
   so.
-- Follow-up: `bin/found-issues-lint.sh` reads `auto_wp_version` from the
-  work tree's `config/auto-wp.json` and from the commit that first added it,
-  and takes the higher, so a version lowered (or removed) once a commit holds
-  the manifest, with the format file deleted or not, no longer silences the
-  lint. Its header states that `config/` and `bin/` are trusted inputs; a
-  version lowered before `config/` is first committed stays for a monitor
-  outside the project. The lint prints one `INFO strict: <why>` or `INFO
-  lenient: <why>` line, the rule that decided. `found-issues-format.md` says
+- Follow-up: `bin/found-issues-lint.sh` takes the highest `auto_wp_version`
+  of the work tree's `config/auto-wp.json` and of every commit of HEAD's
+  history that touched it (`--full-history`, renames followed, capped), so a
+  version lowered or removed once a commit holds a higher one (a project
+  regenerated at 0.12, a manifest deleted and re-added, a merge that took an
+  older manifest), with the format file deleted or not, no longer silences
+  the lint; `driver` is `cc` only if the work tree and every committed
+  manifest say so. A version part has nine digits at most (a longer one
+  crashed the lint). Its header states that `config/` and `bin/` are trusted
+  inputs; a version lowered before `config/` is first committed, and a
+  shallow clone whose boundary is above the lowering commit, stay for a
+  monitor outside the project. The lint prints one `INFO strict: <why>` or
+  `INFO lenient: <why>` line, the rule that decided. `found-issues-format.md` says
   that an old findings file carried into a project regenerated with awp 0.12
   or later is checked strictly and fails if it lacks `FI-<n>` sections.
 - `frama-c-internals` skill: the dev-build `frama-c` for an overlay's
