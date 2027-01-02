@@ -402,8 +402,9 @@ without a container. The agent then acts with all your rights.
 
 ## Other commands
 
-- `/time-loop` options: `--dir=<subdir>` (focus an existing campaign on a
-  subdirectory of the crate, e.g. `--dir=src/parser`), `--fresh` (start a new
+- `/time-loop` options: `--dir=<subdir>` (focus the campaign on a
+  subdirectory of the crate, e.g. `--dir=src/parser`; on a fresh launch, a
+  new campaign scoped from its first cycle), `--fresh` (start a new
   campaign). See `config/commands/time-loop.md` for details.
 
 These skills can also be asked for by name:

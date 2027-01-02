@@ -45,9 +45,11 @@ Header row with at least `SA#`, `verdict`, and one of `function`/`unit`; `goals`
 Comment rows (`# …`) and `SA#`-placeholder unit values (used by BLOCKED rows) are ignored by the
 generator. A `Valid`/`PROVED`/`GREEN` verdict marks its SA provable (backs §3 PROVED cells + §4).
 The file is **read by header name, not position**. Under a **fips** campaign the same layout is used
-with the first column headed **`VO#`** instead of `SA#` (the obligations are the ledger rows), and
-`VO#`-placeholder unit values are skipped the same way; every other `verdicts.tsv` layout is
-untouched.
+with the column headed **`VO#`** instead of `SA#` (the second column of the pinned header
+`unit	VO#	function	verdict	goals	notes`, `time-loop/SKILL.md` §5; the obligations are the ledger
+rows), and `VO#`-placeholder unit values are skipped the same way; every other `verdicts.tsv` layout is
+untouched. A header without the key column is named in the generator warnings, and in the
+FAITHFULNESS FAIL it causes (under fips with an `SA#` header: rename that cell to `VO#` once).
 
 ## Usage
 

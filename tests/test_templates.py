@@ -1439,6 +1439,17 @@ class TestFipsSkill(unittest.TestCase):
             r = self.run_script(gen, "mbed-analysis", cwd=tmp)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertIn("no Valid/PROVED verdict for VO1", r.stderr)
+            # and the failure names the header and the one rename to make.
+            self.assertIn("has no `VO#` column (header: unit SA# function verdict goals notes)",
+                          r.stderr)
+            self.assertIn("rename that header cell once", r.stderr)
+        for lang in ("c", "rust"):
+            self.assertIn("renames that one header cell to `VO#`, once",
+                          norm((TEMPLATES / lang / "skills/time-loop/SKILL.md").read_text()), lang)
+        self.assertIn("the second is headed `VO#`", norm((REPO / "docs/glossary.md").read_text()))
+        self.assertIn("the second column of the pinned header", norm(
+            (TEMPLATES / "c/skills/frama-c-monitoring/references/crosswalk-generation.md")
+            .read_text()))
 
     def test_time_loop_documents_dir_on_a_fresh_launch(self):
         """The triage of 2027-01-01 (2026-12-31-openssl-fips4-2, launched fresh with
@@ -1450,11 +1461,16 @@ class TestFipsSkill(unittest.TestCase):
                 ("rust/commands/time-loop.md", "On a fresh launch (no `XXX-creusot/time-loop.state` "
                  "yet) it needs no existing campaign"),
                 ("c/skills/time-loop/SKILL.md", "With no campaign yet (no `time-loop.state`), `--dir` "
-                 "starts a new one")):
+                 "starts a new one"),
+                ("rust/skills/time-loop/SKILL.md", "with no campaign yet, `--dir` starts a new one as "
+                 "a launch without it would, over the whole crate"),
+                ("c/README.md", "on a fresh launch, a new campaign scoped from its first cycle"),
+                ("rust/README.md", "on a fresh launch, a new campaign scoped from its first cycle")):
             text = norm((TEMPLATES / path).read_text())
             self.assertIn(phrase, text, path)
             self.assertNotIn("EXISTING campaign", text, path)
             self.assertNotIn("scopes an existing campaign", text, path)
+            self.assertNotIn("focus an existing campaign", text, path)
         cmd = norm((TEMPLATES / "c/commands/time-loop.md").read_text())
         self.assertIn("`/time-loop openssl 48 --dir=ssl`, with no `openssl` campaign yet", cmd)
 

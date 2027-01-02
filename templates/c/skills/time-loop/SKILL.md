@@ -494,6 +494,9 @@ the last `deadline=` line is void); and each cycle's log entry starts
    - **Gate a subagent delivery with `bin/check-delivery <cycle>`** before reading anything it claims:
      one line, read-only, checks that the report exists, the logs are non-empty and the commit is
      present (c191 reported DELIVERED with none of the three, and establishing that cost ~540 log lines).
+     When several reports are headed with the cycle (parallel threads), it checks every one, fail-closed:
+     `c<n> NOT-DELIVERED k/m`, exit 1, names each report that is a stub, has no non-empty log or is in
+     no commit naming the cycle. Gate one thread on its own with `bin/check-delivery <cycle> --dir <unit>`.
    **BUILD IN A COPY — the code under study `XXX/` is read-only, for builds too.** Never run
    `configure`, `make`, a compiler, `cargo` or any tool that writes inside `XXX/` (object files, a
    regenerated `Cargo.lock`, `config.status`); copy it first (`cp -a XXX build_XXX-analysis/…`) and
@@ -587,7 +590,9 @@ WP discharge status + the per-`\prop` `HAPPY-WITNESSED(in-situ)|HAPPY-DRIVER-ONL
 the code-blind report's assets the row covers (`SA1/SA3`), or `-`. **Under the `fips` driver that
 column is headed `VO#` instead** (`unit	VO#	function	verdict	goals	notes`) and names the report's
 verification obligations the row covers (`VO1/VO4`), or `-`: `bin/crosswalk-gen.sh` joins on it by that
-name (`fips-sl/references/crosswalk-format.md`). Never rename a column or add a
+name (`fips-sl/references/crosswalk-format.md`). A fips campaign whose ledger was started with the
+`SA#` header renames that one header cell to `VO#`, once, in its own commit (the only rename allowed;
+`bin/crosswalk-gen.sh` names the header when it is missing). Never rename a column otherwise or add a
 status word; put everything else in `notes`. **NO EVA** — every Plane-W verdict is pure
 WP+SMT (+ audited admit-free Coq); Plane-H is macsl (never MetAcsl/HILARE). **Pilot first** is already
 done by the base `/rmf` campaign (its smoke proof); time-loop reconciles that state rather than
@@ -818,8 +823,9 @@ not re-arming. The primitives differ:
   verifier inline**, a known weakening of the delegation barrier.
 
 **`--dir=<subdir>` — focus the campaign on a subdirectory (a scope filter, not a separate campaign).**
-When present, `XXX` still names the campaign — its `XXX-analysis-rmf-report.md`, onboarding,
-build, and harness are REUSED, never re-bootstrapped — and `--dir` narrows the loop's own working set to
+When present, `XXX` still names the campaign — on an existing campaign its `XXX-analysis-rmf-report.md`,
+onboarding, build, and harness are REUSED, never re-bootstrapped (on a fresh launch they are made as
+usual, below) — and `--dir` narrows the loop's own working set to
 the in-scope C under the source-root-relative path `XXX/<subdir>` (verify `ls -d` first; stop if absent).
 Every place the loop computes a set is intersected with that subtree: **§0 Phase-0 reconcile**, the **§4.1
 residue TRIAGE**, the **§6 coverage ledger / `formal-tests.tsv`**, and the **terminus enumeration

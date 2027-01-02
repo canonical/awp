@@ -2236,32 +2236,55 @@ class TestCampaignTools(AutoWpTestCase):
         # --count prints the number only.
         r = self.tool(project, "ledger", "--count", "-s", "VERIFIED")
         self.assertIn("1 matching rows of 3", r.stdout)
-        # No ledger, and none in the project either: a campaign still in
-        # set-up (R-025), so `not yet written`, exit 0, and say where it looked.
+        # No ledger in a project (a campaign still in set-up, R-025):
+        # `not yet written`, exit 0, and say where it looked.
         bare = self.tmp / "bare"
-        bare.mkdir()
-        env = dict(os.environ, AUTOWP_PROJECT_DIR=str(bare))
+        (bare / "config").mkdir(parents=True)
+        (bare / "config/auto-wp.json").write_text("{}\n")
+        env = dict(os.environ, AUTOWP_PROJECT_DIR=str(self.tmp / "no-project"))
         env.pop("LEDGER_FILE", None)
+
+        def ledger(*args, cwd=bare):
+            return subprocess.run([sys.executable, str(project / "bin/ledger"), *args],
+                                  cwd=str(cwd), capture_output=True, text=True, timeout=60,
+                                  env=env)
         for args in ([], ["--count"]):
-            r = subprocess.run([sys.executable, str(project / "bin/ledger"), *args],
-                               cwd=str(bare), capture_output=True, text=True, timeout=60,
-                               env=env)
+            r = ledger(*args)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertTrue(r.stdout.startswith("not yet written: no campaign ledger found"),
                             r.stdout)
             self.assertIn("--file", r.stderr)
-        # A ledger found but empty (created, nothing written yet): the same.
+        # Not in a project (no config/auto-wp.json here, above, or at
+        # AUTOWP_PROJECT_DIR): a wrong directory, not a ledger not yet written.
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        r = ledger(cwd=elsewhere)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("no project root (config/auto-wp.json) where it looked", r.stderr)
+        # From a subdirectory of the project, the ledger above is found.
+        sub = project / "xnu-analysis-acsl/units"
+        sub.mkdir(parents=True, exist_ok=True)
+        r = ledger("--count", cwd=sub)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("matching rows of 3", r.stdout)
+        # A ledger found but empty (created, nothing written yet): not yet written.
         (bare / "new-analysis-acsl").mkdir()
         (bare / "new-analysis-acsl/verdicts.tsv").write_text("")
-        r = subprocess.run([sys.executable, str(project / "bin/ledger")], cwd=str(bare),
-                           capture_output=True, text=True, timeout=60, env=env)
+        r = ledger()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(r.stdout.startswith("not yet written: "), r.stdout)
         self.assertIn("is empty", r.stdout)
-        # A file the caller named that does not exist is still an error.
-        r = subprocess.run([sys.executable, str(project / "bin/ledger"),
-                            "--file", str(bare / "missing.tsv")], cwd=str(bare),
-                           capture_output=True, text=True, timeout=60, env=env)
+        # A named file that exists but is empty reads the same, by --file or
+        # LEDGER_FILE; one that does not exist is an error.
+        empty = str(bare / "new-analysis-acsl/verdicts.tsv")
+        r = ledger("--file", empty, cwd=elsewhere)
+        self.assertEqual((r.returncode, r.stdout), (0, f"not yet written: {empty} is empty\n"))
+        env["LEDGER_FILE"] = empty
+        r = ledger(cwd=elsewhere)
+        self.assertEqual((r.returncode, r.stdout), (0, f"not yet written: {empty} is empty\n"))
+        del env["LEDGER_FILE"]
+        r = ledger("--file", str(bare / "missing.tsv"))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("cannot read", r.stderr)
 
@@ -2343,55 +2366,124 @@ class TestCampaignTools(AutoWpTestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("c194 DELIVERED", r.stdout)
 
-    def test_check_delivery_checks_the_report_of_the_cycles_commit(self):
-        """Two reports headed c1 (2026-12-31-sudo-rs-rmf-2): the one checked is
-        the one the c1 commit holds, not the newer report of a thread still in
-        flight; the other is named; without such a commit the line says the
-        choice is by mtime. A suffixed cycle (c1b) is not c1."""
+    def commit(self, project, message, *paths):
+        """Commit `paths` (every change when none) with `message`."""
+        git = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        add = ["add", "--", *paths] if paths else ["add", "-A"]
+        subprocess.run(["git", "-C", str(project), *add],
+                       check=True, timeout=60, env=git, capture_output=True)
+        subprocess.run(["git", "-C", str(project), "commit", "-q", "--allow-empty",
+                        "-m", message], check=True, timeout=60, env=git, capture_output=True)
+
+    def thread(self, campaign, name, cycle, report_bytes=1000, log="Valid 9/9\n"):
+        """A unit directory with a report headed with the cycle and one log."""
+        unit = campaign / "units" / name
+        (unit / "logs").mkdir(parents=True)
+        head = f"# {cycle} - VERIFIER report: {name}\n"
+        (unit / "REPORT.md").write_text(head + "x" * max(0, report_bytes - len(head)))
+        if log is not None:
+            (unit / "logs/wp.log").write_text(log)
+        return unit
+
+    def test_check_delivery_checks_every_report_headed_with_the_cycle(self):
+        """Several reports headed c1 (parallel threads): each one is checked,
+        fail-closed. A stub sibling with no logs and no commit (the c191 case)
+        makes the cycle NOT-DELIVERED 1/2, rc 1, whichever report the commit
+        touches (review 1 of #162, finding 1). The files of every commit
+        naming the cycle count, so a later bookkeeping commit loses nothing
+        (finding 2)."""
         if shutil.which("git") is None:
             self.skipTest("git not installed")
         project = self.generate("c")
         campaign = project / "xnu-analysis-acsl"
         self.ledger_rows(campaign)
-        done, flight = campaign / "units/charstream", campaign / "units/alias_match"
-        for unit in (done, flight):
-            (unit / "logs").mkdir(parents=True)
-        (done / "REPORT.md").write_text("# c1 - VERIFIER report: charstream\n" + "body " * 200)
-        (done / "logs/wp.log").write_text("Valid 9/9\n")
-        git = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
-                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
-        for cmd in (["add", "-A"], ["commit", "-qm", "c1: charstream proved"]):
-            subprocess.run(["git", "-C", str(project), *cmd], check=True, timeout=60,
-                           env=git, capture_output=True)
-        # The in-flight thread writes its report after the commit, newer by mtime.
-        (flight / "REPORT.md").write_text("# c1 - VERIFIER report: alias_match\n" + "wip " * 200)
-        (flight / "logs/wp.log").write_text("")
-        old = (done / "REPORT.md").stat().st_mtime - 60
-        os.utime(done / "REPORT.md", (old, old))
+        a = self.thread(campaign, "a", "c1")
+        self.commit(project, "c1: a proved")
+        # Thread b claims a delivery: a 21-byte report, no logs, no commit.
+        b = campaign / "units/b"
+        b.mkdir(parents=True)
+        (b / "REPORT.md").write_text("# c1 - b\n" + "y" * 12)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 1, "one line of output")
+        self.assertIn("c1 NOT-DELIVERED 1/2 | checked: units/a/REPORT.md ", r.stdout)
+        self.assertIn("failed: units/b/REPORT.md (a 21B stub; no captured log files; "
+                      "in no c1 commit)", r.stdout)
+        self.assertNotIn("a/REPORT.md (", r.stdout)
+        # An honest thread still in flight (full report, empty log, no commit)
+        # is not delivered either.
+        (b / "REPORT.md").write_text("# c1 - b\n" + "y" * 1000)
+        (b / "logs").mkdir()
+        (b / "logs/wp.log").write_text("")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("failed: units/b/REPORT.md (all 1 log files EMPTY; in no c1 commit)",
+                      r.stdout)
+        # b delivers and commits; a later c1 commit touches only the ledger.
+        (b / "logs/wp.log").write_text("Valid 3/3\n")
+        self.commit(project, "c1: b proved")
+        (campaign / "verdicts.tsv").write_text((campaign / "verdicts.tsv").read_text() + "\n")
+        self.commit(project, "c1: ledger row")
         r = self.tool(project, "check-delivery", "1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("c1 DELIVERED | report units/charstream/REPORT.md", r.stdout)
-        self.assertIn("2 reports headed c1, the one commit", r.stdout)
-        self.assertIn("also headed: units/alias_match/REPORT.md", r.stdout)
-        self.assertEqual(len(r.stdout.strip().splitlines()), 1, "one line of output")
-        # A c1 commit that touches neither report: the newest, and the line says why.
-        subprocess.run(["git", "-C", str(project), "commit", "-q", "--allow-empty",
-                        "-m", "c1: ledger note"], check=True, timeout=60, env=git,
-                       capture_output=True)
-        r = self.tool(project, "check-delivery", "1")
-        self.assertIn("report units/alias_match/REPORT.md", r.stdout)
-        self.assertIn("the newest by mtime: commit", r.stdout)
-        self.assertIn("touches none", r.stdout)
-        self.assertIn("also headed: units/charstream/REPORT.md", r.stdout)
-        # c1b's report is not one of c1's, and c1b finds only its own.
-        sub = campaign / "units/c1b"
-        sub.mkdir(parents=True)
-        (sub / "REPORT.md").write_text("# c1b - VERIFIER report: retry\n" + "body " * 200)
-        r = self.tool(project, "check-delivery", "1")
-        self.assertNotIn("c1b/REPORT.md", r.stdout)
+        self.assertIn("c1 DELIVERED 2/2 | checked: ", r.stdout)
+        self.assertIn("'c1: ledger row' (+2)", r.stdout)
+        self.assertNotIn("failed:", r.stdout)
+        # One thread gated on its own: --dir.
+        r = self.tool(project, "check-delivery", "1", "--dir", "units/b")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("report units/b/REPORT.md", r.stdout)
+        self.assertTrue(a.is_dir())
+
+    def test_check_delivery_matches_a_non_ascii_unit_name(self):
+        """`git show` quotes a non-ASCII path unless `-z` (review 1 of #162, nit):
+        a committed thread under such a unit is still in the cycle's commit."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "caf\u00e9", "c2")
+        self.thread(campaign, "plain", "c2")
+        self.commit(project, "c2: both threads proved")
+        r = self.tool(project, "check-delivery", "2")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("c2 DELIVERED 2/2", r.stdout)
+
+    def test_check_delivery_suffix_is_part_of_the_cycle_id(self):
+        """`c1b` is not `c1`, on the report side and on the commit side (review 1
+        of #162, finding 3); a `c1/1b` subject names both."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "first", "c1")
+        self.commit(project, "c1: first proved")
+        self.thread(campaign, "retry", "c1b")
+        # No c1b commit: c1's does not stand in for it.
         r = self.tool(project, "check-delivery", "c1b")
-        self.assertIn("report units/c1b/REPORT.md", r.stdout)
-        self.assertNotIn("reports headed", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("report units/retry/REPORT.md", r.stdout)
+        self.assertIn("commit MISSING", r.stdout)
+        self.assertIn("no commit naming c1b", r.stdout)
+        # A newer c1b commit is not c1's, and c1b's report is not one of c1's.
+        self.commit(project, "c1b: retry proved")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("c1 DELIVERED | report units/first/REPORT.md", r.stdout)
+        self.assertIn("'c1: first proved'", r.stdout)
+        self.assertNotIn("(+1)", r.stdout)
+        r = self.tool(project, "check-delivery", "c1b")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("'c1b: retry proved'", r.stdout)
+        # `c1/1b: ...` names c1b as well as c1.
+        self.commit(project, "c1/1b: both reported")
+        r = self.tool(project, "check-delivery", "c1b")
+        self.assertIn("'c1/1b: both reported' (+1)", r.stdout)
+        r = self.tool(project, "check-delivery", "c1")
+        self.assertIn("'c1/1b: both reported' (+1)", r.stdout)
 
     def test_check_delivery_finds_a_rust_campaign(self):
         """No `units/` under Rust, so reports are looked for in the campaign itself."""

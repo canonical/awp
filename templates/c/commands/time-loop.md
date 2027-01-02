@@ -62,8 +62,9 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   x86_16 x86_32 x86_64`. It does **not** replace the real build — the `-I`/`-D`/force-includes still come
   from the target's actual compilation; `--machdep` only pins the width/alignment model WP reasons under.
 - **`--dir=<subdir>`** (value-bearing) **scopes the campaign to a subdirectory** of `XXX`'s
-  source — a scope filter, not a separate campaign. `XXX` still names the campaign (its `XXX-analysis-rmf-report.md`,
-  onboarding, build, and harness are **reused, not re-bootstrapped**); `--dir` only **narrows the
+  source — a scope filter, not a separate campaign. `XXX` still names the campaign (on an existing campaign its
+  `XXX-analysis-rmf-report.md`, onboarding, build, and harness are **reused, not re-bootstrapped**; on a
+  fresh launch they are made as usual, below); `--dir` only **narrows the
   time-loop's own working set** to the in-scope C under the **source-root-relative** path `XXX/<subdir>`.
   Concretely the loop restricts, to that subtree: the Phase-0 reconcile, the residue **triage**, the
   **coverage/enumeration ledger**, and the **terminus enumeration cross-check** (`{in-scope C functions

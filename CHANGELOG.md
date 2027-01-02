@@ -181,19 +181,37 @@ under that version.
 
 ### Fixed
 
-- `bin/ledger`: with no campaign ledger yet, or an empty one, it prints
-  `not yet written: ...` and exits 0 instead of 2, so a campaign still in
-  set-up shows no FAIL. A file named with `--file` or `LEDGER_FILE` that
-  cannot be read still exits 2. `-c vo#` names the second column as `sa#`.
-- `bin/check-delivery`: when several reports are headed with the cycle, the
-  one checked is the report the cycle's commit adds or changes, not the
-  newest by mtime (a thread still in flight); the line names the others and
-  says when it falls back to mtime. `c1b` no longer takes `c1`'s report.
-- `time-loop` (C, Rust): `--dir` on a fresh launch is documented (a new
-  campaign, scoped from its first cycle); under the `fips` driver the
-  pinned `verdicts.tsv` header's second column is `VO#`, as
-  `bin/crosswalk-gen.sh` reads it (an `SA#` header failed every PROVED
-  `fips-ledger.tsv` cell).
+- `bin/ledger`: in a project (the current directory, the project root
+  above it, found by its `config/auto-wp.json`, or `AUTOWP_PROJECT_DIR`)
+  with no campaign ledger yet, it prints `not yet written: ...` and exits 0
+  instead of 2, so a campaign still in set-up shows no FAIL. An empty ledger
+  reads the same, whether found or named with `--file` or `LEDGER_FILE`.
+  Still exit 2: no project root where it looked (a wrong directory), and a
+  named file that does not exist or cannot be read. Run from a subdirectory
+  of the project, it finds the ledger at the project root. `-c vo#` names
+  the second column as `sa#` does.
+- `bin/check-delivery`: when several reports are headed with the cycle
+  (parallel threads), every one is checked, fail-closed: each must be
+  non-trivial, have non-empty logs and be in a commit naming the cycle (the
+  files of all such commits count), or the line reads `c<n> NOT-DELIVERED
+  k/m`, names each failed report and why, and exits 1. It used to check the
+  newest report by mtime only. The cycle's letter suffix is part of its id
+  on both sides: `c1b` takes neither a report headed `c1` nor a `c1:`
+  commit, `c1` no longer takes a `c1b:` commit, and `c1/1b: ...` names
+  both. A report of a suffixed cycle must now be headed with the suffixed
+  id (`# c191b ...`): one headed `# c191 (b)` or `# Cycle 191-b` is MISSING.
+  Commit files are read NUL-separated (non-ASCII paths) and a merge commit
+  against its first parent.
+- `time-loop` (C, Rust, both READMEs): `--dir` on a fresh launch is
+  documented (a new campaign, scoped from its first cycle); the skills'
+  `check-delivery` gate says how parallel threads are checked and that one
+  thread is gated with `--dir <unit>`.
+- `time-loop` (C, Rust), `docs/glossary.md`, `crosswalk-generation.md`:
+  under the `fips` driver the pinned `verdicts.tsv` header's second column
+  is `VO#`, as `bin/crosswalk-gen.sh` reads it (an `SA#` header failed every
+  PROVED `fips-ledger.tsv` cell); a campaign started with `SA#` renames that
+  cell once. `bin/crosswalk-gen.sh` names a header without its key column in
+  its warnings and in the FAITHFULNESS FAIL it causes.
 - `sl_disjointness_check.py` (the three copies): the rationale barrier
   check tests that a bound id is declared before it reads its type, instead
   of the loosened `src.get(s, {})` lookup left from outside #153. Since #157

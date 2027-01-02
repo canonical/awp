@@ -12,10 +12,17 @@ Three checks, one line of output:
   COMMIT   a commit whose subject names the cycle is in the repo
 
 When several reports are headed with the cycle (parallel threads of one
-cycle, some still in flight), the one checked is the report the cycle's
-commit added or changed; only when the commit touches none of them is it
-the newest by mtime, and the line says so. Every other report headed with
-the cycle is named on the line.
+cycle), every one of them is checked, fail-closed: the cycle is DELIVERED
+only when each headed report is non-trivial, has non-empty logs in its unit
+directory and was added or changed by a commit naming the cycle (the files
+of all such commits count). Otherwise the line reads `c<n> NOT-DELIVERED
+k/m`, names each report that failed and why, and the exit status is 1. The
+reports the cycle's commits touch are listed first. To gate one thread of a
+cycle on its own, name its unit: `--dir <unit>`.
+
+The cycle id includes its letter suffix on both sides: `c191b` is neither
+a report headed `# c191` nor a commit `c191: ...`, and `c191` is not a
+`c191b: ...` commit. A subject such as `c191/191b: ...` names both.
 
 The campaign directory is NOT hardcoded: it is discovered, so one tool serves
 both language layers (`XXX-analysis-acsl/` under C, `XXX-creusot/` under
@@ -154,26 +161,68 @@ def log_stats(unit_dir):
     return files, non_empty, total
 
 
-def find_commit(repo, cycle, suffix):
+# The end of a cycle id in a subject: not a digit, not a letter (c1 is not
+# c10 nor c1b), or the end of the subject.
+ID_END = "([^0-9a-zA-Z]|$)"
+MAX_COMMITS = 50
+
+
+def commit_patterns(cycle, suffix):
+    """Subjects naming this cycle, suffix included (`c1b` is not `c1`)."""
     tag = f"c{cycle}{suffix}"
-    patterns = [rf"^{tag}[^0-9]", rf"^c{cycle}[-/:]", rf"cycle {cycle}([^0-9]|$)"]
-    for pattern in patterns:
-        out = run(["git", "--no-pager", "log", "--all", "-i", "--extended-regexp",
-                   f"--grep={pattern}", "--pretty=%h\t%s", "-5"], repo)
-        if out.strip():
-            rows = [l.split("\t", 1) for l in out.strip().splitlines()]
-            return rows[0][0], (rows[0][1] if len(rows[0]) > 1 else ""), len(rows)
-    return None, "", 0
+    patterns = [rf"^{tag}{ID_END}", rf"cycle {cycle}{suffix}{ID_END}"]
+    if suffix:
+        # `c191/191b: ...` names c191b too (and c191, through the first pattern).
+        patterns.append(rf"^c{cycle}/c?{cycle}{suffix}{ID_END}")
+    return patterns
 
 
-def commit_paths(repo, sha):
-    """The real paths of the files a commit added or changed; empty on error."""
+def find_commits(repo, cycle, suffix):
+    """Every commit whose subject names the cycle, newest first: [(sha, subject)]."""
+    cmd = ["git", "--no-pager", "log", "--all", "-i", "--extended-regexp",
+           "--pretty=%h\t%s", f"-{MAX_COMMITS}"]
+    cmd += [f"--grep={p}" for p in commit_patterns(cycle, suffix)]
+    rows = [l.split("\t", 1) for l in run(cmd, repo).splitlines() if l.strip()]
+    return [(r[0], r[1] if len(r) > 1 else "") for r in rows]
+
+
+def commit_paths(repo, shas):
+    """The real paths of the files the commits added or changed; empty on error.
+
+    NUL-separated (`-z`), so a non-ASCII path is not quoted; a merge commit is
+    read against its first parent."""
     top = run(["git", "rev-parse", "--show-toplevel"], repo).strip()
     if not top:
         return set()
-    out = run(["git", "--no-pager", "show", "--no-renames", "--name-only",
-               "--diff-filter=AM", "--pretty=format:", sha], repo)
-    return {os.path.realpath(os.path.join(top, l)) for l in out.splitlines() if l.strip()}
+    paths = set()
+    for sha in shas:
+        out = run(["git", "--no-pager", "show", "-z", "-m", "--first-parent", "--no-renames",
+                   "--name-only", "--diff-filter=AM", "--pretty=format:", sha], repo)
+        paths |= {os.path.realpath(os.path.join(top, f.strip("\n")))
+                  for f in out.split("\0") if f.strip("\n")}
+    return paths
+
+
+def check_report(report, campaign):
+    """(ok, description, reasons) of one report and the logs of its unit."""
+    try:
+        size = os.path.getsize(report)
+    except OSError:
+        size = 0
+    rel = os.path.relpath(report, campaign)
+    report_ok = size >= MIN_REPORT_BYTES
+    desc = f"{rel} {size}B" + ("" if report_ok else f" <{MIN_REPORT_BYTES}B STUB")
+    reasons = [] if report_ok else [f"a {size}B stub"]
+    files, non_empty, total = log_stats(os.path.dirname(report))
+    logs_ok = non_empty > 0
+    if not files:
+        logs_desc = "NONE"
+        reasons.append("no captured log files")
+    else:
+        logs_desc = f"{non_empty}/{files} non-empty {human(total)}"
+        if not non_empty:
+            reasons.append(f"all {files} log files EMPTY")
+    return report_ok and logs_ok, f"{desc} logs {logs_desc}", reasons
 
 
 def human(n):
@@ -181,6 +230,49 @@ def human(n):
         if n < 1024 or unit == "G":
             return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
         n /= 1024.0
+
+
+def commit_check(label, commits):
+    """(ok, description, notes) of the commits naming the cycle."""
+    if not commits:
+        return False, "MISSING", [f"no commit naming {label}"]
+    sha, subject = commits[0]
+    desc = f"{sha} {subject[:60]!r}" + (f" (+{len(commits) - 1})" if len(commits) > 1 else "")
+    # Only an explicit NON-DELIVERY subject counts. "REFUSED"/"hallucinated"
+    # also appear in legitimate subjects that describe what the cycle rejected
+    # (c191/191b delivered honestly after refusing a fabricated goal count).
+    if re.search(r"\bNON-DELIVERY\b", subject, re.IGNORECASE):
+        return False, desc, ["commit subject itself records a NON-DELIVERY"]
+    return True, desc, []
+
+
+def check_threads(label, headed, campaign, repo, commits, verbose):
+    """Several reports headed with the cycle: each one must deliver (fail-closed)."""
+    touched = commit_paths(repo, [sha for sha, _ in commits])
+    in_commit = [p for p in headed if os.path.realpath(p) in touched]
+    ordered = in_commit + [p for p in headed if p not in in_commit]
+    checked, failed = [], []
+    for report in ordered:
+        ok, desc, reasons = check_report(report, campaign)
+        if report not in in_commit:
+            reasons.append(f"in no {label} commit")
+        checked.append(desc)
+        if reasons:
+            failed.append(f"{os.path.relpath(report, campaign)} ({'; '.join(reasons)})")
+    commit_ok, commit_desc, notes = commit_check(label, commits)
+    good = len(headed) - len(failed)
+    ok = commit_ok and not failed
+    verdict = "DELIVERED" if ok else "NOT-DELIVERED"
+    line = (f"{label} {verdict} {good}/{len(headed)} | checked: {', '.join(checked)} "
+            f"| commit {commit_desc}")
+    if failed:
+        line += f" | failed: {', '.join(failed)}"
+    if notes:
+        line += f" | {'; '.join(notes)}"
+    print(" ".join(line.split()))
+    if verbose:
+        print(f"  campaign: {campaign}")
+    return 0 if ok else 1
 
 
 def main(argv=None):
@@ -220,8 +312,8 @@ def main(argv=None):
         return 2
 
     notes, extra = [], []
-    # The commit is looked up first: it says which report belongs to the cycle.
-    sha, subject, hits = find_commit(repo, cycle, suffix)
+    # The commits are looked up first: they say which reports belong to the cycle.
+    commits = find_commits(repo, cycle, suffix)
 
     # --- REPORT -----------------------------------------------------------
     report = None
@@ -238,22 +330,10 @@ def main(argv=None):
         headed, mentioned = find_reports(root, cycle, suffix)
         where = os.path.relpath(root, campaign)
         where = "" if where == "." else where + "/"
+        if len(headed) > 1:
+            return check_threads(label, headed, campaign, repo, commits, args.verbose)
         if headed:
             report = headed[0]
-            if len(headed) > 1:
-                touched = commit_paths(repo, sha) if sha else set()
-                in_commit = [p for p in headed if os.path.realpath(p) in touched]
-                if in_commit:
-                    report = in_commit[0]
-                    how = f"the one commit {sha} touches"
-                    if len(in_commit) > 1:
-                        how += f" (newest of {len(in_commit)} it touches)"
-                else:
-                    how = ("the newest by mtime: " +
-                           (f"commit {sha} touches none" if sha else "no commit"))
-                others = [os.path.relpath(p, campaign) for p in headed if p != report]
-                notes.append(f"{len(headed)} reports headed {label}, {how}; "
-                             f"also headed: {', '.join(others)}")
         elif mentioned:
             notes.append(f"report MISSING (no REPORT.md headed {label}; "
                          f"{len(mentioned)} only mention it)")
@@ -290,18 +370,8 @@ def main(argv=None):
             notes.append("no captured log files in the unit directory")
 
     # --- COMMIT -----------------------------------------------------------
-    commit_ok = sha is not None
-    if commit_ok:
-        commit_desc = f"{sha} {subject[:60]!r}" + (f" (+{hits - 1})" if hits > 1 else "")
-        # Only an explicit NON-DELIVERY subject counts. "REFUSED"/"hallucinated"
-        # also appear in legitimate subjects that describe what the cycle rejected
-        # (c191/191b delivered honestly after refusing a fabricated goal count).
-        if re.search(r"\bNON-DELIVERY\b", subject, re.IGNORECASE):
-            notes.append("commit subject itself records a NON-DELIVERY")
-            commit_ok = False
-    else:
-        commit_desc = "MISSING"
-        notes.append(f"no commit naming {label}")
+    commit_ok, commit_desc, commit_notes = commit_check(label, commits)
+    notes += commit_notes
 
     ok = report_ok and logs_ok and commit_ok
     failed = [n for n, good in (("report", report_ok), ("logs", logs_ok),

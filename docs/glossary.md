@@ -52,7 +52,8 @@ four: `frama-c-sdk`, `creusot`, `rocq` and `lean`
 
 `verdicts.tsv` in the campaign's directory (`<repo>-analysis-acsl/` for C,
 `<repo>-creusot/` for Rust): one row per unit or per function, with the
-columns `unit`, `SA#`, `function`, `verdict`, `goals` and `notes`. It is
+columns `unit`, `SA#`, `function`, `verdict`, `goals` and `notes` (under
+the `fips` driver the second is headed `VO#`). It is
 the campaign's single record of what is proved. `bin/ledger` queries it
 and never writes it. The skills also call other append-only records
 ledgers: the findings (`<repo>-analysis-found-issues.md`, one `FI-<n>`

@@ -104,7 +104,9 @@ them, so never reword them):
 - **`terminus=<epoch>` appended once, when the true terminus is reached** (step 6, after Gate T
   passes, before the final report), never at a pause, once per budget (a `terminus=` line before
   the last `deadline=` line is void);
-- `scope=<subdir>` when `--dir` is given;
+- `scope=<subdir>` when `--dir` is given (on a fresh launch too: with no campaign yet, `--dir`
+  starts a new one as a launch without it would, over the whole crate, and the scope applies from
+  the first cycle on);
 - and each cycle's log entry starts `cycle <n>: ` (a space before the number).
 
 Take every time from `date -u` or `date +%s`, never from your own estimate. Free text goes on
@@ -291,7 +293,10 @@ C side: 158k characters in one session; single `notes` fields reach 4 853 charac
 - **Gate a subagent delivery with `bin/check-delivery <cycle>`** before reading anything it
   claims: one line, read-only, checks that the report exists, the logs are non-empty and the
   commit is present (on the C side c191 reported DELIVERED with none of the three, and
-  establishing that cost ~540 log lines).
+  establishing that cost ~540 log lines). When several reports are headed with the cycle
+  (parallel threads), it checks every one, fail-closed: `c<n> NOT-DELIVERED k/m`, exit 1, names
+  each report that is a stub, has no non-empty log or is in no commit naming the cycle. Gate one
+  thread on its own with `bin/check-delivery <cycle> --dir <unit>`.
 
 ## 5. Oracles and the ledger
 
@@ -312,8 +317,10 @@ C side: 158k characters in one session; single `notes` fields reach 4 853 charac
   `<valid>/<total>`, or empty when nothing ran; `SA#` names the risk study's assets the row
   covers, or `-`. **Under the `fips` driver that column is headed `VO#` instead**
   (`unit	VO#	function	verdict	goals	notes`) and names the verification obligations the row
-  covers, or `-` (`fips-sl/references/crosswalk-format.md`). Never rename a column or add a
-  status word; put everything else in `notes`.
+  covers, or `-` (`fips-sl/references/crosswalk-format.md`). A fips campaign whose ledger was
+  started with the `SA#` header renames that one header cell to `VO#`, once, in its own commit
+  (the only rename allowed). Never rename a column otherwise or add a status word; put
+  everything else in `notes`.
 
 ## 6. Report and done criteria
 

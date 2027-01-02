@@ -395,8 +395,9 @@ without a container. The agent then acts with all your rights.
   verification) without a time budget.
 - `/ebios <dir>` — the same campaign, with an EBIOS Risk Manager risk study
   instead of the `{{DRIVER}}` one.
-- `/time-loop` options: `--dir=<subdir>` (focus an existing campaign on a
-  subdirectory), `--machdep=<name>` (pin Frama-C's machine model),
+- `/time-loop` options: `--dir=<subdir>` (focus the campaign on a
+  subdirectory; on a fresh launch, a new campaign scoped from its first
+  cycle), `--machdep=<name>` (pin Frama-C's machine model),
   `--linux` and `--full-tu` (Linux kernel profile), `--fresh` (start a new
   campaign), `--no-coq` (skip the Coq-discharge stage). See `config/commands/time-loop.md`
   for details.
