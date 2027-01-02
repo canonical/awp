@@ -12,34 +12,40 @@ under that version.
 
 ### Added
 
-- `cc` driver, depth format 3, revision 3: the leak filter and the
-  candidates of the corpus (F2b of the format-3 plan). `bin/cc-corpus.sh
-  names PREFIX` writes `PREFIX-cc7/repro/names.txt` from Universal Ctags
-  (the functions, types, fields, macros and enumerators of the scope, and
-  its file names); `filter PREFIX` redacts each paragraph of a fetched text
-  that holds a name with an underscore, a name followed by `(`, or a code
-  shape (`#include`, a diff marker, `->`, `struct x *`, more than 15 braces
-  and semicolons per 100 words), as `[redacted: <n> words]`, and
-  quarantines a document more than 20% redacted; `candidates PREFIX` lists
-  the sentences that hold a word of the pinned list in
-  `PREFIX-intent/candidates.tsv` and defers the documents past the budget
-  (words and candidates, ranked by candidates per word). `bin/cc-lint.sh
-  --corpus` gains C-S3 (no name in a filtered text), C-S4 (the seeds are the
-  pin's and the tree's; no scout; every held row has its seed) and C-S7
-  (at least `corpus_min`, 100, candidate sentences that name the target;
-  else the hold `corpus-thin`). Nothing is staged yet: a filtered document
-  waits for the screener as `quarantined unscreened`. The budget and the
-  floor are the pinned manifest's (`CC_CORPUS_MIN` may only raise the
-  floor); `auto-wp.py --corpus-age DAYS` (at least 14) writes `corpus_age`.
-  From review 2 of #159: the wiki's download is bounded before the bytes
-  arrive (the top level listed without sizes and without a lazy fetch, at
-  most 200 pages, each blob read through a pipe that stops at the size
-  bound and counted in the budget; a server that ignores the no-blobs
-  filter is refused); the corpus's git sets `GIT_CEILING_DIRECTORIES`, so no
-  enclosing repository's configuration is read; hosts are compared after
-  NFKC and IDNA, `cs.github.com` is denied, and the crawl compares the
-  canonical path with its prefix. The re-fetch record is keyed on the ids,
-  locators and digests of the rows, so the filter does not void it.
+- `cc` driver, depth format 3, revision 3: the corpus of the intent
+  author is filtered for the names of the code under study, and its
+  candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes
+  `PREFIX-cc7/repro/names.txt` from Universal Ctags (`--options=NONE`; its
+  exit code checked; C files with no tag refused). `filter PREFIX` replaces
+  by `[redacted: <n> words]` each paragraph of a fetched text that holds a
+  listed name with an underscore (also as the start of a longer word), a
+  listed name followed by `(`, or a code shape (`#include`, a diff marker,
+  `->`, `struct x *`, dense braces and semicolons). Names are matched on
+  two folded copies of the paragraph, with and without its inline tags,
+  which undo HTML entities, percent-encoding, compatibility and invisible
+  characters, roff font escapes, Markdown links, escapes and marks. A
+  title that holds a name is redacted; a document whose locator holds one
+  is `quarantined name-in-locator`; one more than 20% redacted is
+  `quarantined redacted`; the others wait for the screener as `quarantined
+  unscreened`: nothing is staged yet. `candidates PREFIX` lists in
+  `PREFIX-intent/candidates.tsv` the sentences that hold a word of a pinned
+  list, and defers the documents past the budget (ranked by candidates per
+  word). `bin/cc-lint.sh --corpus` gains C-S3 (no listed name in a filtered
+  text, its title or its locator), C-S4 (the seeds are those of the
+  generation commit and the tree; every kept row has one) and C-S7 (at
+  least `corpus_min`, 100, candidate sentences that name the target, else
+  the hold `corpus-thin`). The floor and the caps come from the manifest at
+  the skill pin; an invalid or lower `CC_CORPUS_MIN` ends the lint with
+  exit 2. `auto-wp.py --corpus-age DAYS` (at least 14). The wiki download
+  is bounded: the top level listed without sizes and without a lazy fetch,
+  at most 200 pages, every git call in its own process group with a
+  deadline and a limit on the files it writes, the growth of the clone
+  counted in the fetch budget, a server that ignores the no-blobs filter
+  refused, git in C messages and with `GIT_CEILING_DIRECTORIES`. Hosts are
+  compared after NFKC and IDNA, `cs.github.com` is denied, a directory
+  seed is crawled under itself, and the filtered text of a document of
+  unknown licence is not committed. The re-fetch record is keyed on the
+  rows' ids, locators and digests.
 - `cc` driver, depth format 3, revision 2: the corpus fetch (F2a of the
   format-3 plan). New in the overlay: `bin/cc-corpus.sh seeds|fetch PREFIX`
   and `verify PREFIX [--refetch]`, whose code (`bin/cc_f3_corpus.py`) runs

@@ -50,7 +50,11 @@ function, type, field, macro or enumerator of the scope with an underscore,
 calls any of them, or has a code shape (`bin/cc-corpus.sh names`, `filter`;
 names of the scope only), and `bin/cc-corpus.sh candidates` lists the
 candidate sentences and defers the documents past the budget.
-`bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to C-S4, C-S7; a
+A fetched text is `quarantined unfiltered` until filtered; then
+`quarantined unscreened` (it waits for the screener), `quarantined redacted`
+(more than 20% redacted), `quarantined name-in-locator` (a name of the
+scope in its locator, which cannot change), or `deferred` (past the
+budget). `bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to C-S4, C-S7; a
 corpus with fewer than `corpus_min` candidate sentences that name the
 target holds at `corpus-thin`). **In this revision no document of the
 corpus is admissible:** each is `quarantined` or `deferred` until the

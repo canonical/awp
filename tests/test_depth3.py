@@ -1383,7 +1383,8 @@ class TestCorpusReview163(CorpusBase):
               "The hook (see <https://x.org/doc/aa_change_hat>) must check the token.",
               "A list<aa_profile> is kept per task and must never be empty.")
     MORE = ("aa_change\u034f_hat", "aa_change\ufe0f_hat", "aa_change\u180b_hat", "aa_change\u3164_hat",
-            "aa_change\u2800_hat", "see _kmalloc_(9)", "see __kmalloc__(9)", "in C:\\dir\\aa_profile here", "roff \\fBaa_profile\\fR and \\f(CWaa_change_hat\\fP",
+            "aa_change\u2800_hat", "see _kmalloc_(9)", "see __kmalloc__(9)", "in C:\\dir\\aa_profile here",
+            "roff \\fBaa_profile\\fR and \\f(CWaa_change_hat\\fP",
             "[the hat](https://x.org/aa_change_hat) says", "a page aa%5Fchange%5Fhat.html")
 
     def test_names_between_angles_and_more(self):

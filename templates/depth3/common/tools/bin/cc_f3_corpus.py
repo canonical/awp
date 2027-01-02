@@ -626,7 +626,11 @@ def git_run(args, cwd, lazy=True, seconds=300):
         out, err = p.communicate(timeout=seconds)
         return p.returncode, out, err
     except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL)
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            # The group ended between the deadline and the kill.
+            pass
         p.communicate()
         return None, b"", b"timeout"
 
@@ -685,39 +689,37 @@ def wiki_documents(url, before, budget=None):
     repository at its last commit before the cut-off; or a reason. A partial
     clone without blobs (a server that ignores the filter is refused); the
     top level is listed without its sizes and without a lazy fetch; at most
-    MAX_WIKI_PAGES names; each blob read through a pipe bounded by the size
-    bound, and counted in the budget."""
+    MAX_WIKI_PAGES names; each blob fetched under the size limit and the
+    deadline of git_run, and what the fetch adds to the clone counted in the
+    budget."""
     if not url.endswith(".wiki.git") or wiki_repository_of(url) != url:
         return "repository"
     with tempfile.TemporaryDirectory() as d:
         src = clone_url(url)
-        try:
-            if git_neutral("ls-remote", src, cwd=d).returncode != 0:
-                return "no-resolution"
-            c = git_neutral("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w", cwd=d)
-            if budget is not None:
-                budget.bytes += dir_bytes(f"{d}/w")
-            if c.returncode != 0 or b"filtering not recognized" in c.stderr:
-                return "no-resolution"
-            r = git_neutral("rev-list", "-1", f"--before={before.isoformat()}", "HEAD", cwd=f"{d}/w", lazy=False)
-            commit = r.stdout.decode().strip()
-            if r.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
-                return "no-snapshot"
-            tree = git_neutral("ls-tree", commit, cwd=f"{d}/w", lazy=False).stdout.decode().split("\n")
-            names = []
-            for line in tree:
-                m = re.fullmatch(r"\d+ blob ([0-9a-f]{40})\t(.+)", line)
-                if m and m.group(2).lower().endswith(".md") and "/" not in m.group(2):
-                    names.append((m.group(2), m.group(1)))
-            out = []
-            for name, blob in sorted(names)[:MAX_WIKI_PAGES]:
-                if budget is not None and budget.spent():
-                    break
-                data = git_blob(blob, f"{d}/w", budget)
-                out.append((commit, name, data if data is not None else b""))
-            return out
-        except subprocess.TimeoutExpired:
-            return "timeout"
+        if git_neutral("ls-remote", src, cwd=d).returncode != 0:
+            return "no-resolution"
+        c = git_neutral("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w", cwd=d)
+        if budget is not None:
+            budget.bytes += dir_bytes(f"{d}/w")
+        if c.returncode != 0 or b"filtering not recognized" in c.stderr:
+            return "no-resolution"
+        r = git_neutral("rev-list", "-1", f"--before={before.isoformat()}", "HEAD", cwd=f"{d}/w", lazy=False)
+        commit = r.stdout.decode().strip()
+        if r.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return "no-snapshot"
+        tree = git_neutral("ls-tree", commit, cwd=f"{d}/w", lazy=False).stdout.decode().split("\n")
+        names = []
+        for line in tree:
+            m = re.fullmatch(r"\d+ blob ([0-9a-f]{40})\t(.+)", line)
+            if m and m.group(2).lower().endswith(".md") and "/" not in m.group(2):
+                names.append((m.group(2), m.group(1)))
+        out = []
+        for name, blob in sorted(names)[:MAX_WIKI_PAGES]:
+            if budget is not None and budget.spent():
+                break
+            data = git_blob(blob, f"{d}/w", budget)
+            out.append((commit, name, data if data is not None else b""))
+        return out
 
 
 def wiki_repository_of(url):
@@ -1082,7 +1084,11 @@ def lint(api, prefix):
 # --- the leak filter, the candidates (revision 3) -------------------------------
 
 CODE_SHAPE = re.compile(r"#\s*include\b|^\s*(\+\+\+|---|@@) |(^|\s)(\+\+\+|---) [ab]/|->|\bstruct \w+ \*", re.M)
-ROFF_FONT = re.compile(r"\\f(\[[^\]]*\]|\(..|.)")
+ROFF_FONT = re.compile(r"\\f(\[[^\]]*\]|\(..|[BIRP1-9])")
+# Code points that render as nothing beyond category Cf: Unicode's
+# Default_Ignorable_Code_Point outside Cf, and the braille blank.
+IGNORABLE = set(range(0xFE00, 0xFE10)) | set(range(0xE0100, 0xE01F0)) | set(range(0x180B, 0x1810)) | {
+    0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0, 0x2800}
 CANDIDATE = re.compile(r"\b(must|shall|never|always|only|cannot|may not|unless|at most|at least)\b"
                        r"|\b(den(y|i)|refus|reject|permit|allow|requir|restrict|confin|enforc|mediat|guarant"
                        r"|ensur|prevent|privileg|fail)\w*", re.I)
@@ -1132,47 +1138,79 @@ def make_names(api, prefix):
     return 0
 
 
-def fold(text):
-    """The copy of a text the names are matched on (review 1 of #163): the way
-    Markdown, roff and HTML write an identifier, undone. The text and its
-    digests stay as they are. A look-alike of another script (a Cyrillic `а`)
-    is not folded: it is for the screener."""
+def fold(text, tags=True):
+    """The copy of a text the names are matched on: the ways Markdown, roff and
+    HTML write an identifier, undone. The text and its digests stay as they
+    are. With tags=True inline tags are removed too (`aa_<b>change</b>_hat`);
+    name_in() searches both copies, because a name can also stand between
+    `<` and `>` (`tool <aa_profile>`, an autolink). Look-alikes of another
+    script (a Cyrillic `а`) are not folded: they are for the screener."""
     t = html.unescape(text)
+    t = urllib.parse.unquote(t)
     t = unicodedata.normalize("NFKC", t)
-    t = "".join(ch for ch in t if unicodedata.category(ch) != "Cf")
+    t = "".join(ch for ch in t if unicodedata.category(ch) not in ("Cf", "Mn", "Me") and ord(ch) not in IGNORABLE)
     t = ROFF_FONT.sub("", t)
-    t = re.sub(r"<[^>\n]+>", "", t)
+    # A Markdown link: its text and its URL side by side.
+    t = re.sub(r"\[([^\]\n]*)\]\(([^)\s]*)\)", r"\1 \2", t)
+    if tags:
+        t = re.sub(r"<[^>\n]+>", "", t)
     t = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", t)
     return t.replace("*", "").replace("`", "")
 
 
 def name_patterns(names):
-    """(a regex of the names with an underscore, as words or as the start of a
-    longer word, with any underscores before them; a regex of any name
-    followed by `(`), or None for an empty list. Both are matched on fold()."""
-    under = sorted((n for n in names if "_" in n), key=len, reverse=True)
+    """(a regex of the names with an underscore and a letter or a digit, as
+    words or as the start of a longer word, with any underscores before
+    them; a regex of any name followed by `(`, with Markdown's underscores
+    of emphasis around it allowed), or None for an empty list. A name of
+    underscores alone (the macro `_`) is only in the second: as a word it
+    would be every underscore of Markdown's emphasis."""
+    under = sorted((n for n in names if "_" in n and re.search(r"[A-Za-z0-9]", n)), key=len, reverse=True)
     allnames = sorted(names, key=len, reverse=True)
     u = re.compile(r"(?<![A-Za-z0-9])_*(" + "|".join(map(re.escape, under)) + r")", re.I) if under else None
-    call = re.compile(r"(?<![\w])(" + "|".join(map(re.escape, allnames)) + r")\s*\(") if allnames else None
+    call = re.compile(r"(?<![A-Za-z0-9])_*(" + "|".join(map(re.escape, allnames)) + r")_*\s*\(") if allnames \
+        else None
     return u, call
 
 
+def name_hit(text, pats):
+    """"name", "call" or None, searched on both folds of text."""
+    u, call = pats
+    for t in (fold(text), fold(text, tags=False)):
+        if u and u.search(t):
+            return "name"
+        if call and call.search(t):
+            return "call"
+    return None
+
+
 def name_in(text, pats):
-    """Whether a listed name is in text, in any spelling fold() undoes."""
-    t = fold(text)
-    return bool((pats[0] and pats[0].search(t)) or (pats[1] and pats[1].search(t)))
+    """Whether a listed name is in text, in any spelling the folds undo."""
+    return name_hit(text, pats) is not None
+
+
+def locator_words(locator):
+    """What of a locator names something: for an archived URL its path and
+    its query, for a wiki page its whole path in the repository, for a tree
+    document its path; each once percent-decoded (fold() does it)."""
+    m = LOCATOR.fullmatch(locator)
+    if m and m.group("ts"):
+        p = urllib.parse.urlsplit(m.group("aurl"))
+        return f"{p.path} {p.query}"
+    if m and m.group("commit"):
+        return m.group("path")
+    if m and (m.group("tree") or m.group("supplied")):
+        return m.group("tree") or m.group("supplied")
+    return locator
 
 
 def leaks(paragraph, pats):
     """Why a paragraph is redacted (spec 3.4), or None."""
-    u, call = pats
-    t = fold(paragraph)
-    if u and u.search(t):
-        return "name"
-    if call and call.search(t):
-        return "call"
+    hit = name_hit(paragraph, pats)
+    if hit:
+        return hit
     # The code shapes on the text as written (the fold removes `*`) and folded.
-    if CODE_SHAPE.search(paragraph) or CODE_SHAPE.search(t):
+    if CODE_SHAPE.search(paragraph) or CODE_SHAPE.search(fold(paragraph)):
         return "shape"
     words = len(paragraph.split())
     marks = paragraph.count("{") + paragraph.count("}") + paragraph.count(";")
@@ -1227,7 +1265,7 @@ def filtered(api, prefix):
         r["redacted"] = str(red)
         if name_in(r["title"], pats):
             r["title"] = "[redacted]"
-        if name_in(r["locator"].rsplit("/", 1)[-1].rsplit(":", 1)[-1], pats):
+        if not r["locator"].startswith("tree:") and name_in(locator_words(r["locator"]), pats):
             # A name of the scope in the file name of a wiki page: the locator
             # is immutable, so the document is never staged.
             r["status"] = "quarantined name-in-locator"
@@ -1343,7 +1381,8 @@ def lint_filtered(api, prefix, rows):
         elif name_in(text, pats):
             out.append(f"FAIL C-S3 {r['id']}: name in staged text")
         if r["status"] != "quarantined name-in-locator" and (
-                name_in(r["title"], pats) or name_in(r["locator"].rsplit("/", 1)[-1].rsplit(":", 1)[-1], pats)):
+                name_in(r["title"], pats) or (not r["locator"].startswith("tree:")
+                                              and name_in(locator_words(r["locator"]), pats))):
             out.append(f"FAIL C-S3 {r['id']}: name in the title or the locator")
     # C-S4: the seeds are those the pin and the tree give, and every held row has one.
     sf = paths(prefix)["seeds"]
