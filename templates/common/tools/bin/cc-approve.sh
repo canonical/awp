@@ -59,11 +59,13 @@ set -uo pipefail
 # bin/cc-lint.sh; it refuses, before any gate is resolved, a project whose
 # format-3 code cannot be verified (see the block's own comment). It runs
 # with `python3 -I` and the script's arguments, and keeps the script's
-# standard input as descriptor 3, since its own is the program: the hook
-# after the block runs the verbs the format-3 module owns (cc_f3.approve),
-# which end the script with 10 + their exit code; every other verb goes on
-# to the text below.
-"${ROCQ_PYTHON_BIN:-python3}" -I - "$@" 3<&0 <<'PYF3'
+# standard input as descriptor 3 (/dev/null when it is closed), since its
+# own is the program: the hook after the block runs the verbs the format-3
+# module owns (cc_f3.approve), which end the script with 10 + their exit
+# code; every other verb goes on to the text below. Any other failure of
+# the block ends the script with 1, as it always has.
+{ exec 3<&0; } 2>/dev/null || exec 3</dev/null
+"${ROCQ_PYTHON_BIN:-python3}" -I - "$@" <<'PYF3'
 import sys
 # The hook below uses none of the base names of the interface object.
 F3_HOOKLESS = True
@@ -231,7 +233,12 @@ if F3_REFUSAL is not None:
 if F3 is not None: F3.approve(F3_API, sys.argv[1:])
 PYF3
 f3_rc=$?
-[ "$f3_rc" -eq 0 ] || exit $(( f3_rc >= 10 ? f3_rc - 10 : f3_rc ))
+exec 3<&-
+case "$f3_rc" in
+    0) ;;
+    1[0-9]) exit $(( f3_rc - 10 )) ;;
+    *) exit 1 ;;
+esac
 # --- end of f3_loader (bash)
 
 # The name of the simulated AO: in the human: row, and as By of the decision.

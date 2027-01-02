@@ -52,10 +52,16 @@ import tempfile
 from pathlib import Path
 
 # The PATH of the approval's check: fixed here, never the caller's, so that a
-# gs or a ctags the campaign put on PATH is not the one that runs.
-APPROVAL_PATH = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+# gs or a ctags the campaign put on PATH is not the one that runs. The system
+# directories come first; /usr/local/bin and /opt/homebrew/bin, which a user
+# may write on macOS, follow them (for gs and Universal Ctags there), and the
+# path of every tool is printed and written in the record.
+APPROVAL_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
 CHECK_SECONDS = 3600
-NOT_APPROVED = "FAIL C-S1 corpus: not approved"
+# The two FAIL lines of C-S1 that an approval answers: no row, or rows that no
+# longer bind the files.
+APPROVAL_FAILS = ("FAIL C-S1 corpus: not approved", "FAIL C-S1 corpus: the approval of ")
+APPROVED_BY = "INFO C-S1 corpus: approved by "
 
 
 def say(msg):
@@ -124,15 +130,34 @@ def manifest(K, prefix):
 
 
 def person_baselines(K, prefix):
-    """The baseline lines bound by a person's earlier approvals, last first."""
+    """The pristine tree (its baseline and toe.json lines) bound by a
+    person's earlier approvals, last first."""
     out = []
     for a in reversed(K.barrier_corpus_rows(prefix)):
         if a["approved_by"].startswith("human:") and a["approved_by"] != K.SIMULATED:
             b = K.binding_of(prefix, a)
-            line = next((l for l in (b or []) if l.startswith("baseline\t")), None)
-            if line:
-                out.append(line)
+            tree = tree_of_record(b or [])
+            if tree:
+                out.append(tree)
     return out
+
+
+def tree_of_record(lines):
+    """The baseline and toe lines of a record, as one text, or None."""
+    got = [l for l in lines if l.startswith(("baseline\t", "toe\t"))]
+    return "\n".join(got) if len(got) == 2 else None
+
+
+def gate(prefix, env):
+    """(the lint's output, its FAIL lines but those an approval answers, the
+    approvers whose row binds the files as they are)."""
+    g = run(["bin/cc-lint.sh", "--corpus", prefix], env)
+    lines = g.stdout.split("\n")
+    other = [l for l in lines if l.startswith("FAIL ") and not l.startswith(APPROVAL_FAILS)]
+    if g.returncode not in (0, 1) and not other:
+        other = [l for l in lines[-3:] if l] or [f"bin/cc-lint.sh --corpus {prefix} exited {g.returncode}"]
+    bound = [l[len(APPROVED_BY):].split(" ")[0] for l in lines if l.startswith(APPROVED_BY)]
+    return g, other, bound
 
 
 def corpus(api, prefix, simulated):
@@ -146,21 +171,20 @@ def corpus(api, prefix, simulated):
     if not barrier.is_file():
         return refuse(f"{barrier}: no such file")
     digest = K.file_sha(p["corpus"])
-    cur = K.approvals(prefix, digest)
-    if any(a["approved_by"] != K.SIMULATED for a in cur):
-        say(f"cc-approve: the corpus {digest[:12]} is approved by a person: nothing to approve")
-        return 0
-    if simulated and cur:
-        say(f"cc-approve: the corpus {digest[:12]} is approved by the simulated AO: nothing to approve")
-        return 0
     home = tempfile.mkdtemp(prefix="cc-approve.")
     try:
         env = clean_env(home)
-        gate = run(["bin/cc-lint.sh", "--corpus", prefix], env)
-        fails = [l for l in gate.stdout.split("\n") if l.startswith("FAIL ")]
-        other = [l for l in fails if not l.startswith(NOT_APPROVED)]
-        if other or gate.returncode not in (0, 1):
-            for l in other or gate.stdout.strip().split("\n")[-3:]:
+        _, other, bound = gate(prefix, env)
+        # Only a row whose record binds the files as they are counts: one that
+        # no longer binds is approved again.
+        if any(b != K.SIMULATED for b in bound):
+            say(f"cc-approve: the corpus {digest[:12]} is approved by a person: nothing to approve")
+            return 0
+        if simulated and bound:
+            say(f"cc-approve: the corpus {digest[:12]} is approved by the simulated AO: nothing to approve")
+            return 0
+        if other:
+            for l in other:
                 say(l)
             return refuse(f"the gate bin/cc-lint.sh --corpus {prefix} fails: nothing is approved")
         say(f"cc-approve: the approval's check runs with PATH={APPROVAL_PATH} and {sys.executable}")
@@ -186,7 +210,7 @@ def corpus(api, prefix, simulated):
     record = "".join(l + "\n" for l in bound + [l for l in lines if l.startswith("tool\t")])
     if K.file_sha(p["corpus"]) != digest or f"corpus\t{digest}" not in bound:
         return refuse(f"{p['corpus']} changed during the check: nothing is approved")
-    base = next((l for l in bound if l.startswith("baseline\t")), "baseline\t-\t-\t-")
+    base = tree_of_record(bound) or "-"
     earlier = person_baselines(K, prefix)
     changed = bool(earlier) and earlier[0] != base
     # A baseline whose anchor is not the committed one is accepted only as a
@@ -195,9 +219,13 @@ def corpus(api, prefix, simulated):
     unverified = anchor is not None and not (earlier and earlier[0] == base)
     for l in manifest(K, prefix):
         say(l)
-    say("The baseline (kind, anchor, digest): " + " ".join(base.split("\t")[1:]))
+    def shown(tree):
+        parts = [l.split("\t")[1:] for l in tree.split("\n")] + [[], []]
+        return (f"The baseline (kind, anchor, digest): {' '.join(parts[0])}; the scope (source_dir, scope_dir, "
+                f"digest of toe.json's baseline keys): {' '.join(parts[1])}")
+    say(shown(base))
     if changed:
-        say("A person approved the corpus earlier on the baseline " + " ".join(earlier[0].split("\t")[1:]))
+        say("A person approved the corpus earlier on another pristine tree. " + shown(earlier[0]))
     say("")
     if simulated:
         if changed:
@@ -259,20 +287,31 @@ def intent(api, prefix):
     if not f.is_file():
         return None
     digest = K.file_sha(f)
-    cur = K.approvals(prefix, digest)
-    if any(a["approved_by"] != K.SIMULATED for a in cur):
+    home = tempfile.mkdtemp(prefix="cc-approve.")
+    try:
+        _, _, bound = gate(prefix, clean_env(home))
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    if any(b != K.SIMULATED for b in bound):
         return None
     say(f"cc-approve: the corpus {f} (sha256 {digest}) is "
-        f"{'approved by the simulated AO only' if cur else 'not approved'}: a person approves it before the "
-        "intent, or with it")
+        f"{'approved by the simulated AO only' if bound else 'not approved, or its approval no longer binds it'}"
+        ": a person approves it before the intent, or with it")
     for l in manifest(K, prefix):
         say(l)
     if not yes("Approve the corpus first? [y/N] "):
         return refuse("the intent row is not written while the corpus is not approved by a person "
                       f"(bin/cc-approve.sh {prefix} corpus-unreviewed)")
     rc = corpus(api, prefix, False)
-    if rc != 0 or not any(a["approved_by"] != K.SIMULATED for a in K.approvals(prefix, K.file_sha(f))):
-        return refuse("the corpus is not approved by a person: the intent row is not written") if rc == 0 else rc
+    if rc != 0:
+        return rc
+    home = tempfile.mkdtemp(prefix="cc-approve.")
+    try:
+        _, _, bound = gate(prefix, clean_env(home))
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    if not any(b != K.SIMULATED for b in bound):
+        return refuse("the corpus is not approved by a person: the intent row is not written")
     return None
 
 
@@ -281,7 +320,8 @@ def main(api, argv):
     hand the verb back to the base text."""
     if len(argv) > 3 or (len(argv) == 3 and argv[2] != "--as-agent-simulated"):
         if argv[1] == "intent-unreviewed":
-            return None
+            # The base text's usage, refused here before any check.
+            return refuse("usage: bin/cc-approve.sh PREFIX intent-unreviewed [--as-agent-simulated]", 2)
         return refuse("usage: bin/cc-approve.sh PREFIX corpus-unreviewed [--as-agent-simulated]", 2)
     prefix, verb, simulated = argv[0], argv[1], len(argv) == 3
     if verb == "corpus-unreviewed":

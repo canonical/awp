@@ -32,7 +32,13 @@ under that version.
   the new cap `R-CORPUS-ORIGIN` (ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2) until a
   person's row on the same digest, refuses a baseline no person approved,
   and a person's `intent-unreviewed` approves the corpus first or writes no
-  intent row. The lint also decides the fetch's refusals again for every
+  intent row. The approval takes the pristine tree from the commit that
+  added `toe.json` (its `baseline`, `source_dir` and `scope_dir`; else only
+  a person approves that tree), makes the names list from the baseline's
+  scope only, and binds both; a row that no longer binds approves nothing
+  and the corpus is approved again. A `human:` row, the `corpus` row
+  included, is not authenticated, as in format 2 (`barrier.md` says so).
+  The lint also decides the fetch's refusals again for every
   kept row (a blocked challenge page, a text under 150 words or over 2 MB,
   an archived GitLab root turned into a kept row by rewriting its cells
   failed no rule before), names both Python versions when an HTML text

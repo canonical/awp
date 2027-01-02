@@ -1413,16 +1413,28 @@ def make_names(api, prefix):
     return 0
 
 
+def universal_ctags():
+    """The first ctags along PATH that is Universal Ctags (a BSD ctags, as in
+    macOS's /usr/bin, is passed over), or None."""
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        c = os.path.join(d, "ctags")
+        if d and os.path.isfile(c) and os.access(c, os.X_OK):
+            v = subprocess.run([c, "--version"], capture_output=True, text=True)
+            if "Universal Ctags" in v.stdout:
+                return c
+    return None
+
+
 def names_text(api, prefix):
     """(the text of names.txt, its count, the scope's root), made with the
     ctags of PATH; every problem ends the run."""
     c, src, scope, name = tree_of(api, prefix)
-    v = subprocess.run(["ctags", "--version"], capture_output=True, text=True) if shutil.which("ctags") else None
-    if v is None or "Universal Ctags" not in v.stdout:
+    ctags = universal_ctags()
+    if ctags is None:
         die("names: Universal Ctags is not installed (ctags --version names it); the filter needs the list", 1)
     root = os.path.join(src, scope)
     # --options=NONE: no .ctags.d of the project or of the user shapes the list.
-    r = subprocess.run(["ctags", "--options=NONE", "-x", "--languages=C", "--map-C=+.h",
+    r = subprocess.run([ctags, "--options=NONE", "-x", "--languages=C", "--map-C=+.h",
                         "--kinds-C=+defgmpstuvx", "-R", root], capture_output=True, text=True)
     if r.returncode != 0:
         die(f"names: ctags exited {r.returncode}: {r.stderr.strip()[:200]}", 1)
@@ -1810,7 +1822,11 @@ def lint_filtered(api, prefix, rows):
 # PREFIX-intent/corpus-approval/<sha256>.tsv, and the `corpus` row of
 # PREFIX-barrier.tsv names that digest in its sources cell. Every line whose
 # key is one of BINDING_KEYS is made again from the files by the lint.
-BINDING_KEYS = ("corpus-approval", "corpus", "seeds", "names", "pin", "cutoff", "baseline", "row")
+BINDING_KEYS = ("corpus-approval", "corpus", "seeds", "names", "pin", "cutoff", "baseline", "toe", "row")
+# The keys of toe.json that say what the pristine tree is: the baseline and
+# the scope. The approval binds them, and takes them as the pristine tree's
+# only when they are those of the commit that added toe.json.
+TOE_KEYS = ("baseline", "source_dir", "scope_dir")
 KEPT_CELLS = ("id", "status", "locator", "sha256", "text-sha256", "staged-sha256", "extractor", "license")
 SIMULATED = "human:agent-simulated"
 ORIGIN_COMPONENTS = ["ADV_SPM.1", "ASE_OBJ.2", "ASE_REQ.2"]
@@ -1843,6 +1859,31 @@ def baseline_identity(api, prefix):
     return kind, anchor, anchor if kind == "git" else "-"
 
 
+def toe_path(prefix):
+    return Path(f"{prefix}-cc7/toe.json")
+
+
+def toe_keys(text):
+    """{key: value} of TOE_KEYS in a text of toe.json, or None."""
+    try:
+        d = json.loads(text)
+    except ValueError:
+        return None
+    return {k: d.get(k) for k in TOE_KEYS} if isinstance(d, dict) else None
+
+
+def toe_line(prefix):
+    """The line of the record that binds the baseline's keys of toe.json:
+    the source directory, the scope, and the digest of the three keys."""
+    t = toe_path(prefix)
+    keys = toe_keys(t.read_text(encoding="utf-8", errors="replace")) if t.is_file() else None
+    if keys is None:
+        return "toe\t-\t-\t-"
+    return "\t".join(["toe", clean_cell(str(keys["source_dir"])).replace("\t", " "),
+                      clean_cell(str(keys["scope_dir"])).replace("\t", " "),
+                      sha(json.dumps(keys, sort_keys=True).encode())])
+
+
 def binding_lines(api, prefix, rows):
     """The lines an approval binds, each made again from the files: the whole
     record, the seeds, the names, the pin, the cut-off of the pinned age,
@@ -1851,7 +1892,7 @@ def binding_lines(api, prefix, rows):
     out = ["corpus-approval\t1", f"corpus\t{file_sha(p['corpus'])}", f"seeds\t{file_sha(p['seeds'])}",
            f"names\t{file_sha(names_path(prefix))}", f"pin\t{api.pin}",
            f"cutoff\t{cutoff(api, pinned_age(api)).strftime('%Y%m%d%H%M%S')}",
-           "baseline\t" + "\t".join(baseline_identity(api, prefix))]
+           "baseline\t" + "\t".join(baseline_identity(api, prefix)), toe_line(prefix)]
     return out + ["row\t" + "\t".join(r[k] for k in KEPT_CELLS) for r in rows if kept(r)]
 
 
@@ -1906,7 +1947,10 @@ def approval_lint(api, prefix, rows):
     probs = [approval_problem(api, prefix, rows, a) for a in cur]
     if all(probs):
         return [f"FAIL C-S1 corpus: the approval of {digest[:12]} does not bind this corpus: {probs[-1]}"]
-    return []
+    # The approvals that bind, for the approval's own reading: a person's
+    # row that no longer binds approves nothing.
+    return [f"INFO C-S1 corpus: approved by {a['approved_by']} (record {a['sources'][:12]})"
+            for a, why in zip(cur, probs) if why is None]
 
 
 def origin_caps(api, prefix, caps):
@@ -1932,7 +1976,17 @@ def anchor_problem(api, prefix):
     """Why the baseline cannot be taken as the pristine tree's, or None. A
     sha256 anchor is a file the campaign can write: it must be committed,
     unchanged since the commit that added it. A git anchor must be a commit
-    of the source repository."""
+    of the source repository. Either is named by toe.json, whose baseline,
+    source_dir and scope_dir must be those of the commit that added it."""
+    t = toe_path(prefix)
+    first = git_here("log", "--diff-filter=A", "--format=%H", "--", str(t)).stdout.split()
+    if not first:
+        return f"{t} is not committed"
+    old = git_here("show", f"{first[-1]}:./{t}")
+    if old.returncode != 0 or toe_keys(old.stdout) is None or \
+            toe_keys(old.stdout) != toe_keys(t.read_text(encoding="utf-8", errors="replace")):
+        return (f"{t}: its baseline, source_dir or scope_dir is not the one of the commit that added it "
+                f"({first[-1][:12]})")
     kind, anchor, _ = baseline_identity(api, prefix)
     if kind == "sha256":
         if git_here("ls-files", "--error-unmatch", "--", anchor).returncode != 0:
@@ -1949,6 +2003,32 @@ def anchor_problem(api, prefix):
                            capture_output=True, cwd=src if isinstance(src, str) and os.path.isdir(src) else ".")
         return None if r.returncode == 0 else f"the anchor {anchor} is not a commit of the source repository"
     return f"no baseline the approval can check (kind {kind})"
+
+
+def scope_problems(api, prefix):
+    """What makes the scope of the working tree other than the baseline's:
+    a file under the scope that the baseline does not list with its
+    content, or a file the baseline lists under the scope that is missing.
+    The names list is made from the baseline's scope only."""
+    c = api.Campaign(prefix)
+    toe = c.toe()
+    src, scope = toe.get("source_dir"), toe.get("scope_dir") or "."
+    b = api.Baseline(toe)
+    if not isinstance(src, str) or not isinstance(scope, str) or not b.ok:
+        return ["scope: no baseline to read the scope from"]
+    listed = set(b.manifest) if b.kind == "sha256" else set(b.blobs)
+    pre = os.path.normpath(scope)
+    under = {k for k in listed if pre == "." or k == pre or k.startswith(pre + "/")}
+    out, seen = [], set()
+    for dirpath, _, files in os.walk(os.path.join(src, scope)):
+        for f in files:
+            p = os.path.join(dirpath, f)
+            rel = os.path.relpath(p, src)
+            seen.add(rel)
+            if not b.unchanged(rel, p):
+                out.append(f"scope: {rel} is not the baseline's")
+    out += [f"scope: {k}, listed by the baseline, is missing" for k in sorted(under - seen)]
+    return out
 
 
 def fetch_again(row):
@@ -1982,7 +2062,7 @@ def tool_lines():
     """The tools the check ran with: the Python that extracts HTML, gs, ctags."""
     gs = shutil.which("gs")
     gv = subprocess.run([gs, "--version"], capture_output=True, text=True).stdout.strip() if gs else "absent"
-    ct = shutil.which("ctags")
+    ct = universal_ctags()
     cv = subprocess.run([ct, "--version"], capture_output=True, text=True).stdout.split("\n")[0] if ct else "absent"
     v = sys.version_info
     return [f"tool\tpython\t{v[0]}.{v[1]}.{v[2]}\t{sys.executable}", f"tool\tgs\t{gv}\t{gs or '-'}",
@@ -2007,8 +2087,8 @@ def approve_check(api, prefix):
     if header is None:
         die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
     diff, gone = [], []
-    tree = [r for r in rows if kept(r) and r["locator"].startswith("tree:")]
-    anchor = anchor_problem(api, prefix) if tree else None
+    anchor = anchor_problem(api, prefix)
+    diff += scope_problems(api, prefix)
     tree_docs = baseline_documents(api, prefix)
     for r in rows:
         if not kept(r):

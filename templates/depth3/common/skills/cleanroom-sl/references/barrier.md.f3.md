@@ -66,19 +66,38 @@ the target holds at `corpus-thin`).
 `PREFIX-barrier.tsv`, written by `bin/cc-approve.sh PREFIX corpus-unreviewed`
 from outside the campaign, by a person or by the simulated AO
 (`--as-agent-simulated`). The script runs the gate, then checks the corpus in
-an environment it builds (a fixed `PATH`, an empty `HOME`, no proxy, no
-trust store of the caller, no `PYTHON*`, `GIT_*` or `CC_CORPUS_*` variable):
-every kept row fetched again from its locator with no redirect, its text made
-again from those bytes with the recorded extractor and Python, the fetch's
-refusals decided again, every `tree:` row a document of the baseline whose
-anchor is committed and unchanged since the commit that added it, and the
-names list made again with `ctags --options=NONE`. It writes what it bound to
-`PREFIX-intent/corpus-approval/<sha256>.tsv` (the digests of `CORPUS.tsv`,
-of the seeds and of the names, the pin, the cut-off, the baseline, and the
-cells of every kept row) and the row `corpus <sha256 of CORPUS.tsv>
+an environment it builds (a fixed `PATH` whose system directories come
+first, then `/usr/local/bin` and `/opt/homebrew/bin`, which a user may write
+on macOS; an empty `HOME`; no proxy, no trust store of the caller, no
+`PYTHON*`, `GIT_*` or `CC_CORPUS_*` variable): every kept row fetched again
+from its locator with no redirect, its text made again from those bytes with
+the recorded extractor and Python, the fetch's refusals decided again, and
+every `tree:` row a document of the baseline. The pristine tree is checked,
+not taken from the campaign's files: the `baseline`, `source_dir` and
+`scope_dir` of `toe.json` must be those of the commit that added `toe.json`,
+and a `sha256` anchor committed and unchanged since the commit that added it;
+otherwise only a person approves that tree, asked explicitly, and the
+simulated AO only one a person's earlier approval bound. The names list is
+made again with `ctags --options=NONE` from the baseline's scope: every file
+under the scope listed by the baseline with its content, and every file it
+lists there present. The check runs with the Python that runs the script;
+an HTML text recorded by another minor version of Python cannot be made
+again, so the person runs the approval with that one
+(`ROCQ_PYTHON_BIN=python3.12 bin/cc-approve.sh PREFIX corpus-unreviewed`).
+The path and version of each tool are printed and recorded. It writes what
+it bound to `PREFIX-intent/corpus-approval/<sha256>.tsv` (the digests of
+`CORPUS.tsv`, of the seeds and of the names, the pin, the cut-off, the
+baseline, the scope and toe.json's baseline keys, and the cells of every kept
+row) and the row `corpus <sha256 of CORPUS.tsv>
 documentation <sha256 of that file> - human:<name> <date>`. Rule C-S1 fails
 while the current record has no such row whose file binds the files as they
-are: the hold `corpus-unreviewed`. A locator that cannot be fetched again
+are: the hold `corpus-unreviewed`. A row whose record no longer binds the
+files approves nothing, and the corpus is approved again. **A limit, as for
+every `human:` row:** the `corpus` row is not authenticated. Whoever can
+write `PREFIX-barrier.tsv` and run the check can write a person's row, which
+also lifts `R-CORPUS-ORIGIN`; the protection is that no role has the barrier
+file or `bin/cc-approve.sh` in its tools or its stage, and the bench's
+record of who ran what. Signing `human:` rows would be a change of its own. A locator that cannot be fetched again
 during the approval is the hold `corpus-refetch-unavailable`: no row is
 written, and the approval is run again. A simulated approval keeps cap
 `R-CORPUS-ORIGIN`, which a person's row on the same digest lifts, and a
