@@ -57,10 +57,47 @@ scope in its locator, which cannot change), or `deferred` (past the
 budget). Only a staged text is ever given to a code-blind session: the
 record `CORPUS.tsv`, its titles and its locators, never. From revision 4 the
 lint makes each filtered text and `candidates.tsv` again from the recorded
-texts, rather than trusting them. `bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to C-S4, C-S7; a
-corpus with fewer than `corpus_min` candidate sentences that name the
-target holds at `corpus-thin`). **In this revision no document of the
-corpus is admissible:** each is `quarantined` or `deferred` until the
-screener of a later revision exists, and the two kinds above are the only
-sources of intent.
+texts, rather than trusting them, and from revision 5 each text again from
+its recorded bytes. `bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0
+to C-S7; a corpus with fewer than `corpus_min` candidate sentences that name
+the target holds at `corpus-thin`).
 
+**The approval of the corpus** (revision 5) is a `corpus` row of
+`PREFIX-barrier.tsv`, written by `bin/cc-approve.sh PREFIX corpus-unreviewed`
+from outside the campaign, by a person or by the simulated AO
+(`--as-agent-simulated`). The script runs the gate, then checks the corpus in
+an environment it builds (a fixed `PATH`, an empty `HOME`, no proxy, no
+trust store of the caller, no `PYTHON*`, `GIT_*` or `CC_CORPUS_*` variable):
+every kept row fetched again from its locator with no redirect, its text made
+again from those bytes with the recorded extractor and Python, the fetch's
+refusals decided again, every `tree:` row a document of the baseline whose
+anchor is committed and unchanged since the commit that added it, and the
+names list made again with `ctags --options=NONE`. It writes what it bound to
+`PREFIX-intent/corpus-approval/<sha256>.tsv` (the digests of `CORPUS.tsv`,
+of the seeds and of the names, the pin, the cut-off, the baseline, and the
+cells of every kept row) and the row `corpus <sha256 of CORPUS.tsv>
+documentation <sha256 of that file> - human:<name> <date>`. Rule C-S1 fails
+while the current record has no such row whose file binds the files as they
+are: the hold `corpus-unreviewed`. A locator that cannot be fetched again
+during the approval is the hold `corpus-refetch-unavailable`: no row is
+written, and the approval is run again. A simulated approval keeps cap
+`R-CORPUS-ORIGIN`, which a person's row on the same digest lifts, and a
+person's `bin/cc-approve.sh PREFIX intent-unreviewed` approves the corpus
+first (or writes no intent row) while the corpus has no person's row.
+**In this revision no document of the corpus is admissible:** each is
+`quarantined` or `deferred` until the screener of a later revision exists
+(C-S5 fails a `staged` row), and the two kinds above are the only sources of
+intent.
+
+<!-- f3: after: ## The rule -->
+**The simulated AO and the corpus (depth format 3, revision 5).** The
+simulated AO may also approve the corpus of depth format 3, with
+`bin/cc-approve.sh PREFIX corpus-unreviewed --as-agent-simulated`, from
+outside the campaign's sessions like its approval of the intent: the script
+asks nothing, runs every check of the person's path, and writes the `corpus`
+row as `human:agent-simulated` (*Admissible sources of intent*). It lifts the
+hold `corpus-unreviewed` and nothing more: cap `R-CORPUS-ORIGIN` stays active
+on ADV_SPM.1, ASE_OBJ.2 and ASE_REQ.2 until a person's row approves the same
+digest of `CORPUS.tsv`, and a person's approval of the intent does not lift
+it. It approves no corpus on a baseline other than the one a person
+approved before.

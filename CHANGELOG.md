@@ -12,6 +12,35 @@ under that version.
 
 ### Added
 
+- `cc` driver, depth format 3, revision 5: the approval of the corpus.
+  `bin/cc-approve.sh PREFIX corpus-unreviewed [--as-agent-simulated]`,
+  run from outside the campaign by a person or the simulated AO, runs the
+  gate, then `bin/cc-lint.sh --f3-corpus approve-check PREFIX` in an
+  environment it builds (a fixed `PATH`, an empty `HOME`, no proxy, no
+  trust store of the caller, no `PYTHON*`, `GIT_*` or `CC_CORPUS_*`
+  variable, which the check refuses): every kept row fetched again from
+  its locator with no redirect, its text made again from those bytes with
+  the recorded extractor and Python, every `tree:` row a document of the
+  baseline, the baseline's anchor committed and unchanged since the commit
+  that added it (else only a person approves that baseline), and the names
+  list made again with `ctags --options=NONE`. It writes what it bound to
+  `PREFIX-intent/corpus-approval/<sha256>.tsv` and a `corpus` row to
+  `PREFIX-barrier.tsv`. C-S1 fails while the current record has no such row
+  whose record binds the files as they are (the hold `corpus-unreviewed`);
+  a locator that does not answer during the approval is the hold
+  `corpus-refetch-unavailable` (exit 3, no row). A simulated approval keeps
+  the new cap `R-CORPUS-ORIGIN` (ADV_SPM.1, ASE_OBJ.2, ASE_REQ.2) until a
+  person's row on the same digest, refuses a baseline no person approved,
+  and a person's `intent-unreviewed` approves the corpus first or writes no
+  intent row. The lint also decides the fetch's refusals again for every
+  kept row (a blocked challenge page, a text under 150 words or over 2 MB,
+  an archived GitLab root turned into a kept row by rewriting its cells
+  failed no rule before), names both Python versions when an HTML text
+  cannot be made again, reads deferred rows in every rule (C-S0's locator,
+  C-S2, C-S4), fails C-S5 on a `staged` row (no screener yet), warns C-S6
+  on an `X<n>` line with no reference, and prints `R-WIKI-DATE` for a kept
+  wiki row. `bin/cc-approve.sh` runs its loader with `python3 -I` and the
+  script's arguments.
 - `cc` driver, depth format 3, revision 4: the corpus is made safe to
   stage. Nothing is staged yet; the screener and the approval come next.
   The wiki's top-level listing is read through a pipe bounded at 4 MB (a

@@ -323,12 +323,18 @@ def seeds(api, prefix, notes=None):
 
 # --- the fetch ------------------------------------------------------------------
 
-def age_of(api):
-    """The age of the corpus in days: the pinned manifest's corpus_age
-    (default 14), which CC_CORPUS_AGE may raise and never lower."""
+def pinned_age(api):
+    """The pinned manifest's corpus_age (default 14), refused under 14."""
     base = pinned_manifest(api).get("corpus_age", DEFAULT_AGE)
     if not isinstance(base, int) or isinstance(base, bool) or base < DEFAULT_AGE:
         die(f"corpus_age of the pinned manifest is {base!r}, not a number of days of at least {DEFAULT_AGE}")
+    return base
+
+
+def age_of(api):
+    """The age of the corpus in days: the pinned manifest's corpus_age
+    (default 14), which CC_CORPUS_AGE may raise and never lower."""
+    base = pinned_age(api)
     env = os.environ.get("CC_CORPUS_AGE")
     if env is None:
         return base
@@ -917,10 +923,10 @@ def write_gitignore(prefix, rows):
         (store / ".gitignore").write_text("".join(f"/{k}\n" for k in keep))
 
 
-def document(rec, cls, locator, data, seed):
-    """Record one fetched document: blocked, or quarantined until the leak
-    filter exists (revision 2 stages nothing)."""
-    kind = kind_of(data)
+def bytes_refusal(locator, data, kind):
+    """Why the fetch blocks these bytes at this locator, or None: checked(),
+    and an archived page that declares GitLab at a root. The fetch decides it
+    and the lint and the approval decide it again."""
     why = checked(data, kind)
     if not why and kind == "html" and DECLARES_GITLAB.search(data[:65536]):
         # A page that declares GitLab is a forge: with no /-/ in its path it
@@ -929,13 +935,26 @@ def document(rec, cls, locator, data, seed):
         url = m.group("aurl") if m and m.group("ts") else ""
         if url and "/-/" not in canonical(url)[2] + "/":
             why = "seed-is-repository"
+    return why
+
+
+def text_refusal(text):
+    """`size` when an extracted text is under MIN_WORDS words or over
+    MAX_TEXT bytes, else None."""
+    return "size" if len(text.split()) < MIN_WORDS or len(text.encode()) > MAX_TEXT else None
+
+
+def document(rec, cls, locator, data, seed):
+    """Record one fetched document: blocked, or quarantined until the leak
+    filter exists (revision 2 stages nothing)."""
+    kind = kind_of(data)
+    why = bytes_refusal(locator, data, kind)
     if why:
         return rec.add(cls, f"blocked {why}", locator, data, seed=seed)
     text, extractor, title, links = extract(data, kind)
     if text is None:
         return rec.add(cls, f"blocked {extractor}", locator, data, extractor=extractor, seed=seed)
-    words = len(text.split())
-    if words < MIN_WORDS or len(text.encode()) > MAX_TEXT:
+    if text_refusal(text):
         return rec.add(cls, "blocked size", locator, data, extractor=extractor, seed=seed, title=title)
     row = rec.add(cls, "quarantined unfiltered", locator, data, text, extractor, license_of(text), seed, title)
     row["_links"] = links
@@ -1080,14 +1099,27 @@ def reextract_problem(r, data, recorded):
     Ghostscript version as recorded, and otherwise the text cannot be
     checked, which is a failure."""
     kind = kind_of(data)
+    # The refusals of the fetch, decided again: a blocked row whose bytes were
+    # kept is not made a kept row by rewriting its cells.
+    why = bytes_refusal(r.get("locator", ""), data, kind)
+    if why:
+        return f"the fetch refuses these bytes (blocked {why})"
     if kind == "pdf":
         gs = shutil.which("gs")
         v = subprocess.run([gs, "--version"], capture_output=True, text=True).stdout.strip() if gs else None
         if r["extractor"] != f"gs-{v}-txtwrite":
             return f"the text cannot be made again (extractor {r['extractor']}, gs here {v or 'absent'})"
+    if kind == "html" and r["extractor"].startswith("strip-html-1-py") and r["extractor"] != HTML_EXTRACTOR:
+        # Another minor version of Python parses HTML in another way: the
+        # text is not checked by a parser that may differ, it fails.
+        return (f"the text cannot be made again (extractor {r['extractor']}, Python here "
+                f"{sys.version_info[0]}.{sys.version_info[1]})")
     text, extractor, _, _ = extract(data, kind)
     if text is None or extractor != r["extractor"]:
         return f"the bytes do not give a text with the extractor {r['extractor']}"
+    if text_refusal(text):
+        return (f"the fetch refuses this text (blocked size: {len(text.split())} words, "
+                f"{len(text.encode())} bytes)")
     if normal_form(text) != recorded:
         return "the recorded text is not the one its bytes give"
     if license_of(text) != r["license"]:
@@ -1245,7 +1277,7 @@ def lint(api, prefix):
             continue
         if not STATUS.fullmatch(r["status"]) or r["class"] not in CLASSES:
             out.append(f"FAIL C-S0 {rid}: status or class {r['status']!r} {r['class']!r}")
-        if held(r) and not LOCATOR.fullmatch(r["locator"]):
+        if kept(r) and not LOCATOR.fullmatch(r["locator"]):
             out.append(f"FAIL C-S0 {rid}: no immutable locator ({r['locator']})")
         if kept(r):
             why = kept_form_problem(prefix, r)
@@ -1285,11 +1317,22 @@ def lint(api, prefix):
     elif len(mine[-1]) < 4 or mine[-1][3] != "-":
         out.append("FAIL C-S1 corpus: re-fetched through a seam of the tests "
                    f"({mine[-1][3] if len(mine[-1]) > 3 else 'unrecorded'})")
+    # C-S1: the approval of this record, made outside the campaign.
+    out += approval_lint(api, prefix, rows)
+    # C-S5: no document is staged before the corpus screener exists.
+    for r in rows:
+        if r["status"] == "staged":
+            out.append(f"FAIL C-S5 {r['id']}: not screened (no corpus screener in this revision: nothing is staged)")
+    # R-WIKI-DATE: the cut-off of a wiki rests on its commit dates.
+    for r in rows:
+        if kept(r) and r["locator"].startswith("git:"):
+            out.append(f"INFO R-WIKI-DATE {r['id']}: the cut-off of a wiki rests on commit dates, which its "
+                       "authors set")
     # C-S2: a tree document is one the pristine tree gives: an admissible
     # document of the baseline, unchanged, under the source directory.
     tree_docs = baseline_documents(api, prefix)
     for r in rows:
-        if held(r) and r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
+        if kept(r) and r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
             out.append(f"FAIL C-S2 {r['id']}: tree document {r['locator'][5:]} is not one of the baseline")
     # C-S2: the cut-off from the pin; each locator and each seed.
     cut = cutoff(api).strftime("%Y%m%d%H%M%S")
@@ -1302,7 +1345,7 @@ def lint(api, prefix):
     if meta.get("forge") and any(r["locator"].startswith("git:") for r in rows):
         out.append(f"FAIL C-S2 corpus: cloned from {meta.get('forge')}, a stand-in for the forges")
     for r in rows:
-        if not held(r):
+        if not kept(r):
             continue
         m = LOCATOR.fullmatch(r["locator"])
         if r["locator"].startswith("git:") and (not m or wiki_repository_of(m.group("url")) != m.group("url")):
@@ -1322,11 +1365,11 @@ def lint(api, prefix):
             out.append(f"FAIL C-S2 seed {i}: not a seed row (source {cells[-1]!r})")
             continue
         why = seed_refusal(cells[1])
-        docs = [r for r in rows if r["seed"] == f"{cells[2]}:{i}" and held(r)]
+        docs = [r for r in rows if r["seed"] == f"{cells[2]}:{i}" and kept(r)]
         if why and docs:
             out.append(f"FAIL C-S2 seed {i}: {why} ({cells[1]}) has documents")
     out += lint_filtered(api, prefix, rows)
-    return out
+    return out + corpus_six(api, prefix, rows)
 
 
 # --- the leak filter, the candidates (revision 3) -------------------------------
@@ -1363,6 +1406,16 @@ def make_names(api, prefix):
     """PREFIX-cc7/repro/names.txt (spec 3.4): the functions, types, fields,
     macros and enumerators Universal Ctags lists in the scope, and the base
     names of its files, as functions.txt is made."""
+    text, n, root = names_text(api, prefix)
+    names_path(prefix).parent.mkdir(parents=True, exist_ok=True)
+    names_path(prefix).write_text(text, encoding="utf-8")
+    print(f"names: {n} names of {root} (scope only)")
+    return 0
+
+
+def names_text(api, prefix):
+    """(the text of names.txt, its count, the scope's root), made with the
+    ctags of PATH; every problem ends the run."""
     c, src, scope, name = tree_of(api, prefix)
     v = subprocess.run(["ctags", "--version"], capture_output=True, text=True) if shutil.which("ctags") else None
     if v is None or "Universal Ctags" not in v.stdout:
@@ -1385,10 +1438,7 @@ def make_names(api, prefix):
         die(f"names: {c_files} C files under {root} and no tag from ctags: the list would hold file names only", 1)
     if not out:
         die(f"names: no name found under {root}", 1)
-    names_path(prefix).parent.mkdir(parents=True, exist_ok=True)
-    names_path(prefix).write_text("".join(f"{x}\n" for x in sorted(out)), encoding="utf-8")
-    print(f"names: {len(out)} names of {root} (scope only)")
-    return 0
+    return "".join(f"{x}\n" for x in sorted(out)), len(out), root
 
 
 def fold(text, tags=True):
@@ -1672,7 +1722,7 @@ def lint_filtered(api, prefix, rows):
         out.append(f"FAIL C-S3 corpus: no names list ({names_path(prefix)}; bin/cc-corpus.sh names {prefix})")
     pats = name_patterns(names or [])
     for r in rows:
-        if not (held(r) or r["status"] == "deferred"):
+        if not kept(r):
             continue
         if not has_text(prefix, r):
             # A kept row with no recorded text (no digest, or no file) is read
@@ -1707,7 +1757,7 @@ def lint_filtered(api, prefix, rows):
         elif tuple(cells) not in want:
             out.append(f"FAIL C-S4 seed {i}: seed {cells[2]} ({cells[1]}) is not one the pin and the tree give")
     for r in rows:
-        if held(r) and not (r["class"] == "K7" and r["seed"] == "tree"):
+        if kept(r) and not (r["class"] == "K7" and r["seed"] == "tree"):
             m = re.fullmatch(r"(declared|tree):([1-9][0-9]*)", r["seed"])
             if not m or int(m.group(2)) > len(have) or have[int(m.group(2)) - 1][2:3] != [m.group(1)]:
                 out.append(f"FAIL C-S4 {r['id']}: seed {r['seed']} (no seed row)")
@@ -1715,7 +1765,7 @@ def lint_filtered(api, prefix, rows):
     # count and its status: nothing the filter wrote is taken on trust.
     if names:
         for r in rows:
-            if not has_text(prefix, r) or not (held(r) or r["status"] == "deferred") or \
+            if not has_text(prefix, r) or not kept(r) or \
                     r["status"] == "quarantined unfiltered":
                 continue
             t, f = store / f"{r['id']}.txt", store / f"{r['id']}.staged.txt"
@@ -1754,15 +1804,277 @@ def lint_filtered(api, prefix, rows):
     return out
 
 
+# --- the approval (revision 5) ----------------------------------------------------
+
+# What an approval binds is written beside the record, in
+# PREFIX-intent/corpus-approval/<sha256>.tsv, and the `corpus` row of
+# PREFIX-barrier.tsv names that digest in its sources cell. Every line whose
+# key is one of BINDING_KEYS is made again from the files by the lint.
+BINDING_KEYS = ("corpus-approval", "corpus", "seeds", "names", "pin", "cutoff", "baseline", "row")
+KEPT_CELLS = ("id", "status", "locator", "sha256", "text-sha256", "staged-sha256", "extractor", "license")
+SIMULATED = "human:agent-simulated"
+ORIGIN_COMPONENTS = ["ADV_SPM.1", "ASE_OBJ.2", "ASE_REQ.2"]
+# The variables the approval's environment never holds: the seams of the
+# tests, git's, Python's, the proxies and the trust stores of a caller.
+UNCLEAN = ("CC_CORPUS_", "GIT_", "PYTHON")
+TRUST = ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")
+
+
+def approval_dir(prefix):
+    return paths(prefix)["dir"] / "corpus-approval"
+
+
+def file_sha(p):
+    p = Path(p)
+    return sha(p.read_bytes()) if p.is_file() else "-"
+
+
+def baseline_identity(api, prefix):
+    """(kind, anchor, digest) of the campaign's baseline: the digest of the
+    anchor file for the kind sha256, the anchor commit for the kind git."""
+    b = api.Campaign(prefix).toe().get("baseline")
+    kind = b.get("kind") if isinstance(b, dict) else None
+    anchor = b.get("anchor") if isinstance(b, dict) else None
+    if not isinstance(kind, str) or not isinstance(anchor, str) or clean_cell(kind + anchor) != kind + anchor \
+            or "\t" in kind + anchor or not kind or not anchor:
+        return "-", "-", "-"
+    if kind == "sha256":
+        return kind, anchor, file_sha(anchor)
+    return kind, anchor, anchor if kind == "git" else "-"
+
+
+def binding_lines(api, prefix, rows):
+    """The lines an approval binds, each made again from the files: the whole
+    record, the seeds, the names, the pin, the cut-off of the pinned age,
+    the baseline, and the cells of every kept row."""
+    p = paths(prefix)
+    out = ["corpus-approval\t1", f"corpus\t{file_sha(p['corpus'])}", f"seeds\t{file_sha(p['seeds'])}",
+           f"names\t{file_sha(names_path(prefix))}", f"pin\t{api.pin}",
+           f"cutoff\t{cutoff(api, pinned_age(api)).strftime('%Y%m%d%H%M%S')}",
+           "baseline\t" + "\t".join(baseline_identity(api, prefix))]
+    return out + ["row\t" + "\t".join(r[k] for k in KEPT_CELLS) for r in rows if kept(r)]
+
+
+def barrier_corpus_rows(prefix):
+    """The `corpus` rows of PREFIX-barrier.tsv, in order."""
+    f = Path(f"{prefix}-barrier.tsv")
+    out = []
+    for l in (f.read_text(encoding="utf-8", errors="replace").split("\n")[1:] if f.is_file() else []):
+        c = l.split("\t")
+        if len(c) == 7 and c[0] == "corpus":
+            out.append({"sha256": c[1], "origin": c[2], "sources": c[3], "approved_by": c[5], "date": c[6]})
+    return out
+
+
+def approvals(prefix, digest):
+    """The human: corpus rows for this digest of CORPUS.tsv."""
+    return [a for a in barrier_corpus_rows(prefix) if a["sha256"] == digest and a["approved_by"].startswith("human:")]
+
+
+def binding_of(prefix, a):
+    """The binding lines of the record an approval row names, or None when
+    the record is missing or is not the one the row names."""
+    if not HEX64.fullmatch(a["sources"]):
+        return None
+    f = approval_dir(prefix) / f"{a['sources']}.tsv"
+    if not f.is_file() or sha(f.read_bytes()) != a["sources"]:
+        return None
+    return [l for l in f.read_text(encoding="utf-8").split("\n") if l.split("\t")[0] in BINDING_KEYS]
+
+
+def approval_problem(api, prefix, rows, a):
+    """Why an approval row does not bind the files as they are, or None."""
+    have = binding_of(prefix, a)
+    if have is None:
+        return f"its record corpus-approval/{a['sources'][:12]}….tsv is missing or is not the one it names"
+    want = binding_lines(api, prefix, rows)
+    for h, w in zip(have + [None] * len(want), want + [None] * len(have)):
+        if h != w:
+            return f"it binds another {(w or h).split(chr(9))[0]} ({(h or '-')[:80]!r}, now {(w or '-')[:80]!r})"
+    return None
+
+
+def approval_lint(api, prefix, rows):
+    """C-S1 of the approval: a human: corpus row for the digest of CORPUS.tsv
+    whose record binds the files as they are; otherwise the hold
+    corpus-unreviewed."""
+    digest = file_sha(paths(prefix)["corpus"])
+    cur = approvals(prefix, digest)
+    if not cur:
+        return [f"FAIL C-S1 corpus: not approved (no human: corpus row for {digest[:12]}; "
+                f"bin/cc-approve.sh {prefix} corpus-unreviewed); hold corpus-unreviewed"]
+    probs = [approval_problem(api, prefix, rows, a) for a in cur]
+    if all(probs):
+        return [f"FAIL C-S1 corpus: the approval of {digest[:12]} does not bind this corpus: {probs[-1]}"]
+    return []
+
+
+def origin_caps(api, prefix, caps):
+    """R-CORPUS-ORIGIN: the corpus is approved for its digest, and only by
+    the simulated AO. A person's human: row on that digest lifts it."""
+    f = paths(prefix)["corpus"]
+    if not f.is_file():
+        return caps
+    _, rows = read_corpus(prefix)
+    rows = [r for r in rows if "_cells" not in r and len(r) == len(HEADER)]
+    good = [a for a in approvals(prefix, file_sha(f)) if approval_problem(api, prefix, rows, a) is None]
+    if good and all(a["approved_by"] == SIMULATED for a in good):
+        return dict(caps, **{"R-CORPUS-ORIGIN": ORIGIN_COMPONENTS})
+    return caps
+
+
+def git_here(*args):
+    return subprocess.run(["git", "--no-optional-locks", *args], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL)
+
+
+def anchor_problem(api, prefix):
+    """Why the baseline cannot be taken as the pristine tree's, or None. A
+    sha256 anchor is a file the campaign can write: it must be committed,
+    unchanged since the commit that added it. A git anchor must be a commit
+    of the source repository."""
+    kind, anchor, _ = baseline_identity(api, prefix)
+    if kind == "sha256":
+        if git_here("ls-files", "--error-unmatch", "--", anchor).returncode != 0:
+            return f"the anchor {anchor} is not committed"
+        if git_here("diff", "--quiet", "HEAD", "--", anchor).returncode != 0:
+            return f"the anchor {anchor} differs from its committed text"
+        commits = git_here("log", "--format=%H", "--", anchor).stdout.split()
+        if len(commits) != 1:
+            return f"the anchor {anchor} was changed after the commit that added it ({len(commits)} commits)"
+        return None
+    if kind == "git":
+        src = api.Campaign(prefix).toe().get("source_dir")
+        r = subprocess.run(["git", "--no-optional-locks", "cat-file", "-e", f"{anchor}^{{commit}}"],
+                           capture_output=True, cwd=src if isinstance(src, str) and os.path.isdir(src) else ".")
+        return None if r.returncode == 0 else f"the anchor {anchor} is not a commit of the source repository"
+    return f"no baseline the approval can check (kind {kind})"
+
+
+def fetch_again(row):
+    """(bytes, None) of a locator fetched again as the fetch does, or (None,
+    why): `unavailable` for a network that does not answer, any other reason
+    for a difference (a redirect, a commit or a page the wiki does not hold)."""
+    m = LOCATOR.fullmatch(row["locator"])
+    if not m:
+        return None, "no immutable locator"
+    if m.group("ts"):
+        try:
+            return http_get(f"{archive_base()}/web/{m.group('ts')}id_/{m.group('aurl')}"), None
+        except Blocked as e:
+            return None, f"the archive answers {e}"
+        except OSError:
+            return None, "unavailable"
+    if m.group("commit"):
+        if wiki_repository_of(m.group("url")) != m.group("url"):
+            return None, "repository"
+        with tempfile.TemporaryDirectory() as d:
+            src = clone_url(m.group("url"))
+            if git_neutral("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w", cwd=d).returncode != 0:
+                return None, "unavailable"
+            r = git_neutral("show", f"{m.group('commit')}:{m.group('path')}", cwd=f"{d}/w")
+            return (r.stdout, None) if r.returncode == 0 else (None, "the wiki does not hold this commit and page")
+    path = Path(m.group("tree") or m.group("supplied"))
+    return (path.read_bytes(), None) if path.is_file() else (None, "the file is missing")
+
+
+def tool_lines():
+    """The tools the check ran with: the Python that extracts HTML, gs, ctags."""
+    gs = shutil.which("gs")
+    gv = subprocess.run([gs, "--version"], capture_output=True, text=True).stdout.strip() if gs else "absent"
+    ct = shutil.which("ctags")
+    cv = subprocess.run([ct, "--version"], capture_output=True, text=True).stdout.split("\n")[0] if ct else "absent"
+    v = sys.version_info
+    return [f"tool\tpython\t{v[0]}.{v[1]}.{v[2]}\t{sys.executable}", f"tool\tgs\t{gv}\t{gs or '-'}",
+            f"tool\tctags\t{clean_cell(cv)}\t{ct or '-'}"]
+
+
+def approve_check(api, prefix):
+    """`bin/cc-lint.sh --f3-corpus approve-check PREFIX`, run by the approval
+    in the environment it builds: every kept row fetched again from its
+    locator, its text made again from those bytes (and the fetch's refusals
+    decided again), every tree row a document of the baseline whose anchor
+    is the committed one, and the names list made again. It writes nothing:
+    on stdout the tools, an ANCHOR line when the baseline's anchor is not
+    the committed one (the approval decides: only a person may accept it),
+    and the lines to bind, or DIFF and UNAVAILABLE lines. Exit 0, 1 on a
+    difference, 3 when the network does not answer."""
+    env = sorted(k for k in os.environ if k.startswith(UNCLEAN) or k in TRUST or k.lower().endswith("_proxy"))
+    if env:
+        die(f"approve-check: {env[0]} is set: this is not the approval's environment "
+            f"(bin/cc-approve.sh {prefix} corpus-unreviewed builds it)", 1)
+    header, rows = read_corpus(prefix)
+    if header is None:
+        die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
+    diff, gone = [], []
+    tree = [r for r in rows if kept(r) and r["locator"].startswith("tree:")]
+    anchor = anchor_problem(api, prefix) if tree else None
+    tree_docs = baseline_documents(api, prefix)
+    for r in rows:
+        if not kept(r):
+            continue
+        if r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
+            diff.append(f"{r['id']}: tree document {r['locator'][5:]} is not one of the baseline")
+            continue
+        data, why = fetch_again(r)
+        if data is None:
+            (gone if why == "unavailable" else diff).append(f"{r['id']}: {why} ({r['locator']})")
+            continue
+        if sha(data) != r["sha256"] or str(len(data)) != r["bytes"]:
+            diff.append(f"{r['id']}: the bytes fetched again are not the recorded ones")
+            continue
+        t = paths(prefix)["store"] / f"{r['id']}.txt"
+        if not t.is_file() or sha(t.read_bytes()) != r["text-sha256"]:
+            diff.append(f"{r['id']}: the recorded text is missing or not its digest")
+            continue
+        why = reextract_problem(r, data, t.read_text(encoding="utf-8"))
+        if why:
+            diff.append(f"{r['id']}: {why}")
+    text, _, _ = names_text(api, prefix)
+    f = names_path(prefix)
+    if not f.is_file() or f.read_text(encoding="utf-8", errors="replace") != text:
+        diff.append(f"names: {f} is not the list ctags --options=NONE gives here")
+    for l in tool_lines():
+        print(l)
+    if anchor:
+        print(f"ANCHOR {anchor}")
+    if diff:
+        for l in diff:
+            print(f"DIFF {l}")
+        return 1
+    if gone:
+        for l in gone:
+            print(f"UNAVAILABLE {l}")
+        return 3
+    for l in binding_lines(api, prefix, rows):
+        print(l)
+    return 0
+
+
+def corpus_six(api, prefix, rows):
+    """C-S6 (WARN): an X<n> line of the intent whose reference is not
+    supplied, with the last round in which a K5 seed was tried."""
+    arch = Path(f"{prefix}-architecture.md")
+    if not arch.is_file():
+        return []
+    fmt, _ = api.depth_format(prefix)
+    it = api.Intent(arch.read_text(encoding="utf-8", errors="replace"), fmt)
+    rounds = [int(r["round"]) for r in rows if r["class"] == "K5" and re.fullmatch(r"[1-9][0-9]*", r["round"])]
+    last = str(max(rounds)) if rounds else "none"
+    return [f"WARN C-S6 X{n} ({name}): no reference (round {last})"
+            for n, (_cm, name, _use, ref) in sorted(it.refs.items()) if ref.strip() == "not supplied"]
+
+
 def main(api, argv):
     """`bin/cc-lint.sh --corpus PREFIX` and the commands of bin/cc-corpus.sh."""
     if argv[:1] == ["--corpus"]:
         if len(argv) != 2:
             die("usage: bin/cc-lint.sh --corpus PREFIX")
-        fails = lint(api, argv[1])
-        for l in fails:
+        lines = lint(api, argv[1])
+        for l in lines:
             print(l)
-        print(f"corpus: {'FAIL' if fails else 'PASS'} (C-S0 to C-S4, C-S7, the campaign's own statement; "
+        fails = [l for l in lines if l.startswith("FAIL ")]
+        print(f"corpus: {'FAIL' if fails else 'PASS'} (C-S0 to C-S7; the approval made outside the campaign; "
               "nothing is staged before the screener; names: scope only)")
         sys.exit(1 if fails else 0)
     if argv[:1] == ["--f3-corpus"]:
@@ -1782,6 +2094,8 @@ def main(api, argv):
             sys.exit(filtered(api, rest[0]))
         if cmd == "candidates" and len(rest) == 1:
             sys.exit(candidates(api, rest[0]))
+        if cmd == "approve-check" and len(rest) == 1:
+            sys.exit(approve_check(api, rest[0]))
         if cmd == "verify" and len(rest) in (1, 2) and (len(rest) == 1 or rest[1] == "--refetch"):
             sys.exit(verify(api, rest[0], len(rest) == 2))
         die("usage: bin/cc-corpus.sh seeds|fetch|names|filter|candidates PREFIX | verify PREFIX [--refetch]")
