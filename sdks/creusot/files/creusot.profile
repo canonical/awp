@@ -6,7 +6,7 @@
 # it for its own children, and it would clash with frama-c-sdk's wrappers.
 export CREUSOT_DATA_HOME=/opt/creusot/data
 export CREUSOT_SDK_SRC=/opt/creusot/src/creusot
-export CREUSOT_SDK_COMMIT=f15b985
+export CREUSOT_SDK_COMMIT=d58c6ef13
 case ":$PATH:" in
     *":$HOME/.cargo/bin:"*) ;;
     *) PATH="$HOME/.cargo/bin:$PATH" ;;

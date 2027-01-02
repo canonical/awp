@@ -1,0 +1,1083 @@
+# creusot-std-trusted.tsv: every occurrence in creusot-std/src of the pattern of trusted-list.sh, on the
+# tree the creusot SDK builds (Creusot d58c6ef13 with the patches of templates/rust/tools/creusot-patches/).
+# Columns: file (relative to creusot-std/src), line, matched text, kind, how the kind was set.
+# The SDK build regenerates the first three columns and fails when they differ, so a change of the trusted
+# surface (a patch, a new pin) needs this file updated in the same change; the file is installed as
+# share/creusot-std-trusted.tsv and its sha256 is a line of the SDK stamp.
+# kind: trusted, opaque, law, builtin, intrinsic, trivial-if-param, extern-spec, comment (a match in a comment).
+# how: "read" (the lines the carried patches add, read by hand: P2 in std/ffi.rs, P15 in std/str_iter.rs) or
+# "rule" (upstream's lines, kind set by the first keyword the line matches: not read one by one yet).
+cell/pcell.rs	25	#[trusted(positive(T))]	trusted	rule
+cell/pcell.rs	26	#[opaque]	opaque	rule
+cell/pcell.rs	43	// #[trusted]	comment	rule
+cell/pcell.rs	46	#[trusted]	trusted	rule
+cell/pcell.rs	51	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+cell/pcell.rs	59	    #[trusted]	trusted	rule
+cell/pcell.rs	82	    #[trusted]	trusted	rule
+cell/pcell.rs	107	    #[trusted]	trusted	rule
+cell/pcell.rs	122	    #[trusted]	trusted	rule
+cell/pcell.rs	147	    #[trusted]	trusted	rule
+cell/pcell.rs	169	    #[trusted]	trusted	rule
+cell/pcell.rs	190	    #[trusted]	trusted	rule
+cell/pcell.rs	203	    #[trusted]	trusted	rule
+cell/pcell.rs	210	    #[trusted]	trusted	rule
+cell/predcell.rs	10	#[opaque]	opaque	rule
+cell/predcell.rs	17	    #[logic(opaque)]	opaque	rule
+cell/predcell.rs	25	    #[trusted]	trusted	rule
+cell/predcell.rs	33	    #[trusted]	trusted	rule
+cell/predcell.rs	40	    #[trusted]	trusted	rule
+cell/predcell.rs	47	    #[trusted]	trusted	rule
+cell/predcell.rs	55	    #[trusted]	trusted	rule
+cell/predcell.rs	64	    #[trusted]	trusted	rule
+cell/predcell.rs	71	    #[trusted]	trusted	rule
+cell/predcell.rs	82	    #[trusted]	trusted	rule
+cell/predcell.rs	95	    #[trusted]	trusted	rule
+cell/predcell.rs	105	    #[trusted]	trusted	rule
+ghost.rs	63	#[intrinsic("ghost")]	intrinsic	rule
+ghost.rs	64	#[builtin("identity")]	builtin	rule
+ghost.rs	83	    #[trusted]	trusted	rule
+ghost.rs	86	    #[intrinsic("ghost_deref")]	intrinsic	rule
+ghost.rs	94	    #[trusted]	trusted	rule
+ghost.rs	97	    #[intrinsic("ghost_deref_mut")]	intrinsic	rule
+ghost.rs	106	    #[builtin("identity")]	builtin	rule
+ghost.rs	113	    #[builtin("identity")]	builtin	rule
+ghost.rs	130	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+ghost.rs	138	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+ghost.rs	143	    #[trusted]	trusted	rule
+ghost.rs	152	    #[trusted]	trusted	rule
+ghost.rs	161	    #[trusted]	trusted	rule
+ghost.rs	175	    #[trusted]	trusted	rule
+ghost.rs	195	    #[trusted]	trusted	rule
+ghost.rs	198	    #[intrinsic("ghost_new")]	intrinsic	rule
+ghost.rs	207	    #[trusted]	trusted	rule
+ghost.rs	209	    #[builtin("identity")]	builtin	rule
+ghost.rs	220	    #[trusted]	trusted	rule
+ghost.rs	223	    #[intrinsic("ghost_into_inner")]	intrinsic	rule
+ghost.rs	235	    #[builtin("identity")]	builtin	rule
+ghost.rs	247	    #[trusted]	trusted	rule
+ghost.rs	262	            #[trusted]	trusted	rule
+ghost.rs	297	    #[trusted]	trusted	rule
+ghost.rs	306	    #[trusted]	trusted	rule
+ghost.rs	315	    #[trusted]	trusted	rule
+ghost.rs	332	        #[trusted]	trusted	rule
+ghost.rs	335	        #[trusted]	trusted	rule
+ghost/fn_ghost.rs	13	#[intrinsic("fn_ghost")]	intrinsic	rule
+ghost/fn_ghost.rs	27	#[intrinsic("fn_ghost_wrapper")]	intrinsic	rule
+ghost/fn_ghost.rs	42	    #[trusted]	trusted	rule
+ghost/fn_ghost.rs	43	    #[trusted(ghost)]	trusted	rule
+ghost/fn_ghost.rs	52	    #[trusted]	trusted	rule
+ghost/fn_ghost.rs	53	    #[trusted(ghost)]	trusted	rule
+ghost/fn_ghost.rs	62	    #[trusted]	trusted	rule
+ghost/fn_ghost.rs	63	    #[trusted(ghost)]	trusted	rule
+ghost/invariant.rs	96	#[intrinsic("namespace")]	intrinsic	rule
+ghost/invariant.rs	109	    #[trusted]	trusted	rule
+ghost/invariant.rs	139	#[opaque]	opaque	rule
+ghost/invariant.rs	147	    #[trusted]	trusted	rule
+ghost/invariant.rs	149	    #[intrinsic("tokens_new")]	intrinsic	rule
+ghost/invariant.rs	167	    #[trusted]	trusted	rule
+ghost/invariant.rs	200	    #[trusted]	trusted	rule
+ghost/invariant.rs	219	    #[logic(opaque)]	opaque	rule
+ghost/invariant.rs	260	#[opaque]	opaque	rule
+ghost/invariant.rs	264	#[trusted]	trusted	rule
+ghost/invariant.rs	268	#[trusted]	trusted	rule
+ghost/invariant.rs	281	    #[trusted]	trusted	rule
+ghost/invariant.rs	291	    #[logic(opaque)]	opaque	rule
+ghost/invariant.rs	297	    #[logic(opaque)]	opaque	rule
+ghost/invariant.rs	303	    #[trusted]	trusted	rule
+ghost/invariant.rs	317	    #[trusted]	trusted	rule
+ghost/invariant.rs	339	    #[trusted]	trusted	rule
+ghost/invariant.rs	355	#[opaque]	opaque	rule
+ghost/invariant.rs	360	#[trusted]	trusted	rule
+ghost/invariant.rs	365	#[trusted]	trusted	rule
+ghost/invariant.rs	376	    #[trusted]	trusted	rule
+ghost/invariant.rs	386	    #[logic(opaque)]	opaque	rule
+ghost/invariant.rs	392	    #[logic(opaque)]	opaque	rule
+ghost/invariant.rs	398	    #[trusted]	trusted	rule
+ghost/invariant.rs	412	    #[trusted]	trusted	rule
+ghost/invariant.rs	434	    #[trusted]	trusted	rule
+ghost/invariant.rs	455	#[opaque]	opaque	rule
+ghost/invariant.rs	458	#[trusted]	trusted	rule
+ghost/invariant.rs	493	    #[trusted]	trusted	rule
+ghost/invariant.rs	503	    #[trusted]	trusted	rule
+ghost/invariant.rs	511	    #[logic(opaque)]	opaque	rule
+ghost/invariant.rs	517	    #[logic(opaque)]	opaque	rule
+ghost/invariant.rs	560	    #[trusted]	trusted	rule
+ghost/invariant.rs	570	    #[trusted]	trusted	rule
+ghost/invariant.rs	587	    #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	172	#[opaque]	opaque	rule
+ghost/lifetime_logic.rs	175	#[trusted]	trusted	rule
+ghost/lifetime_logic.rs	177	#[trusted]	trusted	rule
+ghost/lifetime_logic.rs	181	#[trusted]	trusted	rule
+ghost/lifetime_logic.rs	188	#[opaque]	opaque	rule
+ghost/lifetime_logic.rs	191	#[trusted]	trusted	rule
+ghost/lifetime_logic.rs	193	#[trusted]	trusted	rule
+ghost/lifetime_logic.rs	197	#[trusted]	trusted	rule
+ghost/lifetime_logic.rs	203	    #[logic(opaque, prophetic)]	opaque	rule
+ghost/lifetime_logic.rs	215	    #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	222	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+ghost/lifetime_logic.rs	237	    #[logic(opaque)]	opaque	rule
+ghost/lifetime_logic.rs	243	    #[logic(opaque)]	opaque	rule
+ghost/lifetime_logic.rs	265	    #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	276	    #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	290	    #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	309	    #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	322	    #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	344	            #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	356	            #[trusted]	trusted	rule
+ghost/lifetime_logic.rs	394	    #[logic(opaque, prophetic)]	opaque	rule
+ghost/lifetime_logic.rs	402	    #[logic(opaque)]	opaque	rule
+ghost/lifetime_logic.rs	408	    #[trusted]	trusted	rule
+ghost/perm.rs	73	#[opaque]	opaque	rule
+ghost/perm.rs	82	    #[logic(opaque)]	opaque	rule
+ghost/perm.rs	97	    #[logic(opaque)]	opaque	rule
+ghost/perm.rs	139	    #[trusted]	trusted	rule
+ghost/perm.rs	145	    #[trusted]	trusted	rule
+ghost/perm.rs	154	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+ghost/perm.rs	159	    #[trusted]	trusted	rule
+ghost/resource.rs	51	    #[opaque]	opaque	rule
+ghost/resource.rs	54	    #[trusted]	trusted	rule
+ghost/resource.rs	56	    #[trusted]	trusted	rule
+ghost/resource.rs	60	    #[trusted]	trusted	rule
+ghost/resource.rs	67	        #[logic(opaque)]	opaque	rule
+ghost/resource.rs	75	        #[trusted]	trusted	rule
+ghost/resource.rs	83	        #[logic(opaque)]	opaque	rule
+ghost/resource.rs	93	        #[trusted]	trusted	rule
+ghost/resource.rs	101	        #[trusted]	trusted	rule
+ghost/resource.rs	118	        #[trusted]	trusted	rule
+ghost/resource.rs	125	        #[trusted]	trusted	rule
+ghost/resource.rs	141	        #[trusted]	trusted	rule
+ghost/resource.rs	152	        #[trusted]	trusted	rule
+ghost/resource.rs	184	        #[trusted]	trusted	rule
+ghost/resource.rs	209	        #[trusted]	trusted	rule
+ghost/resource.rs	229	        #[trusted]	trusted	rule
+ghost/resource.rs	237	        #[trusted]	trusted	rule
+ghost/shared.rs	5	#[builtin("identity")]	builtin	rule
+ghost/shared.rs	8	#[trusted]	trusted	rule
+ghost/shared.rs	11	#[trusted]	trusted	rule
+ghost/shared.rs	26	    #[trusted]	trusted	rule
+ghost/shared.rs	43	    #[trusted]	trusted	rule
+ghost/shared.rs	79	    #[logic(opaque)]	opaque	rule
+ghost/shared.rs	80	    #[builtin("identity")]	builtin	rule
+ghost/thread.rs	22	#[opaque]	opaque	rule
+ghost/thread.rs	28	    #[trusted]	trusted	rule
+ghost/thread.rs	29	    #[logic(opaque)]	opaque	rule
+ghost/thread.rs	41	    #[trusted]	trusted	rule
+ghost/thread.rs	54	    #[trusted]	trusted	rule
+invariant.rs	82	    #[intrinsic("invariant")]	intrinsic	rule
+invariant.rs	88	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+invariant.rs	96	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+invariant.rs	107	#[intrinsic("inv")]	intrinsic	rule
+invariant/guarded.rs	70	#[intrinsic("guarded")]	intrinsic	rule
+invariant/guarded.rs	103	    #[trusted]	trusted	rule
+invariant/guarded.rs	127	    #[trusted]	trusted	rule
+invariant/subset.rs	39	#[opaque]	opaque	rule
+invariant/subset.rs	52	    #[trusted]	trusted	rule
+invariant/subset.rs	53	    #[logic(opaque)]	opaque	rule
+invariant/subset.rs	63	    #[trusted]	trusted	rule
+invariant/subset.rs	64	    #[logic(opaque)]	opaque	rule
+invariant/subset.rs	85	    #[trusted]	trusted	rule
+invariant/subset.rs	86	    #[logic(opaque)]	opaque	rule
+invariant/subset.rs	109	    #[trusted]	trusted	rule
+invariant/subset.rs	137	    #[trusted]	trusted	rule
+invariant/subset.rs	148	    #[trusted]	trusted	rule
+invariant/subset.rs	157	    #[trusted]	trusted	rule
+invariant/subset.rs	181	    #[trusted]	trusted	rule
+invariant/subset.rs	189	    #[trusted]	trusted	rule
+logic.rs	37	#[trusted]	trusted	rule
+logic.rs	38	#[logic(opaque)]	opaque	rule
+logic/fmap.rs	31	#[opaque]	opaque	rule
+logic/fmap.rs	37	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	43	    #[trusted]	trusted	rule
+logic/fmap.rs	44	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	52	    #[trusted]	trusted	rule
+logic/fmap.rs	53	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	60	    #[trusted]	trusted	rule
+logic/fmap.rs	61	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	75	    #[trusted]	trusted	rule
+logic/fmap.rs	76	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	122	    #[trusted]	trusted	rule
+logic/fmap.rs	123	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	134	    #[trusted]	trusted	rule
+logic/fmap.rs	135	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	151	    #[trusted]	trusted	rule
+logic/fmap.rs	173	    #[trusted]	trusted	rule
+logic/fmap.rs	174	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	189	    #[trusted] // The ensures clause that says the lenght do not change is rather difficult	trusted	rule
+logic/fmap.rs	214	    #[trusted]	trusted	rule
+logic/fmap.rs	215	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	225	    #[trusted]	trusted	rule
+logic/fmap.rs	226	    #[logic(opaque)]	opaque	rule
+logic/fmap.rs	246	    #[trusted]	trusted	rule
+logic/fmap.rs	273	    #[trusted]	trusted	rule
+logic/fmap.rs	280	    #[trusted]	trusted	rule
+logic/fmap.rs	322	    #[trusted]	trusted	rule
+logic/fmap.rs	345	    #[trusted]	trusted	rule
+logic/fmap.rs	383	    #[trusted]	trusted	rule
+logic/fmap.rs	412	    #[trusted]	trusted	rule
+logic/fmap.rs	437	    #[trusted]	trusted	rule
+logic/fmap.rs	461	    #[trusted]	trusted	rule
+logic/fmap.rs	466	    #[trusted]	trusted	rule
+logic/fmap.rs	476	    #[trusted]	trusted	rule
+logic/fmap.rs	485	    #[trusted]	trusted	rule
+logic/fmap.rs	493	    #[trusted]	trusted	rule
+logic/fmap.rs	518	    #[trusted]	trusted	rule
+logic/fmap.rs	531	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/fmap.rs	582	    #[logic(law)]	law	rule
+logic/fmap.rs	585	    #[logic(law)]	law	rule
+logic/fmap.rs	638	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/fmap.rs	643	    #[trusted]	trusted	rule
+logic/fmap.rs	652	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/fset.rs	29	#[opaque]	opaque	rule
+logic/fset.rs	30	#[builtin("set.Fset.fset")]	builtin	rule
+logic/fset.rs	36	    #[builtin("set.Fset.empty", ascription)]	builtin	rule
+logic/fset.rs	52	    #[builtin("set.Fset.mem")]	builtin	rule
+logic/fset.rs	68	    #[builtin("set.Fset.add")]	builtin	rule
+logic/fset.rs	75	    #[builtin("set.Fset.is_empty")]	builtin	rule
+logic/fset.rs	91	    #[builtin("set.Fset.remove")]	builtin	rule
+logic/fset.rs	100	    #[builtin("set.Fset.union")]	builtin	rule
+logic/fset.rs	110	    #[builtin("set.Fset.inter")]	builtin	rule
+logic/fset.rs	120	    #[builtin("set.Fset.diff")]	builtin	rule
+logic/fset.rs	128	    #[builtin("set.Fset.subset")]	builtin	rule
+logic/fset.rs	142	    #[builtin("set.Fset.disjoint")]	builtin	rule
+logic/fset.rs	150	    #[builtin("set.Fset.cardinal")]	builtin	rule
+logic/fset.rs	162	    #[builtin("set.Fset.pick")]	builtin	rule
+logic/fset.rs	188	    #[logic(opaque)]	opaque	rule
+logic/fset.rs	203	    #[builtin("set.Fset.map")]	builtin	rule
+logic/fset.rs	216	    #[builtin("set.Fset.filter")]	builtin	rule
+logic/fset.rs	300	    #[logic(opaque)]	opaque	rule
+logic/fset.rs	346	    #[builtin("set.FsetInt.interval")]	builtin	rule
+logic/fset.rs	356	    #[trusted]	trusted	rule
+logic/fset.rs	383	    #[trusted]	trusted	rule
+logic/fset.rs	404	    #[trusted]	trusted	rule
+logic/fset.rs	438	    #[trusted]	trusted	rule
+logic/fset.rs	461	    #[trusted]	trusted	rule
+logic/fset.rs	485	    #[trusted]	trusted	rule
+logic/fset.rs	492	    #[trusted]	trusted	rule
+logic/fset.rs	505	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/fset.rs	512	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/fset.rs	517	    #[trusted]	trusted	rule
+logic/id.rs	12	#[opaque]	opaque	rule
+logic/id.rs	26	    #[trusted]	trusted	rule
+logic/id.rs	35	    #[trusted]	trusted	rule
+logic/int.rs	29	#[intrinsic("int")]	intrinsic	rule
+logic/int.rs	30	#[builtin("int")]	builtin	rule
+logic/int.rs	42	    #[trusted]	trusted	rule
+logic/int.rs	54	            #[trusted]	trusted	rule
+logic/int.rs	70	        #[logic(opaque)]	opaque	rule
+logic/int.rs	71	        #[builtin(concat!("creusot.int.", stringify!($m), "$BW$.of_int"))]	builtin	rule
+logic/int.rs	89	    #[builtin("int.Power.power")]	builtin	rule
+logic/int.rs	103	    #[builtin("bv.Pow2int.pow2")]	builtin	rule
+logic/int.rs	117	    #[builtin("int.MinMax.max")]	builtin	rule
+logic/int.rs	131	    #[builtin("int.MinMax.min")]	builtin	rule
+logic/int.rs	145	    #[builtin("int.EuclideanDivision.div")]	builtin	rule
+logic/int.rs	159	    #[builtin("int.EuclideanDivision.mod")]	builtin	rule
+logic/int.rs	204	    #[builtin("int.Int.(+)")]	builtin	rule
+logic/int.rs	213	    #[builtin("int.Int.(-)")]	builtin	rule
+logic/int.rs	222	    #[builtin("int.Int.(*)")]	builtin	rule
+logic/int.rs	231	    #[builtin("int.ComputerDivision.div")]	builtin	rule
+logic/int.rs	240	    #[builtin("int.ComputerDivision.mod")]	builtin	rule
+logic/int.rs	249	    #[builtin("int.Int.(-_)")]	builtin	rule
+logic/int.rs	273	    #[trusted]	trusted	rule
+logic/int.rs	281	    #[trusted]	trusted	rule
+logic/int.rs	286	    #[trusted]	trusted	rule
+logic/int.rs	304	    #[trusted]	trusted	rule
+logic/int.rs	319	    #[trusted]	trusted	rule
+logic/int.rs	326	    #[trusted]	trusted	rule
+logic/int.rs	333	    #[trusted]	trusted	rule
+logic/int.rs	340	    #[trusted]	trusted	rule
+logic/int.rs	347	    #[trusted]	trusted	rule
+logic/int.rs	357	    #[trusted]	trusted	rule
+logic/int.rs	367	    #[trusted]	trusted	rule
+logic/int.rs	377	    #[trusted]	trusted	rule
+logic/int.rs	387	    #[trusted]	trusted	rule
+logic/int.rs	398	    #[trusted]	trusted	rule
+logic/int.rs	409	    #[trusted]	trusted	rule
+logic/int.rs	570	    #[logic(law)]	law	rule
+logic/int.rs	577	    #[logic(law)]	law	rule
+logic/int.rs	693	    #[logic(law)]	law	rule
+logic/int.rs	700	    #[logic(law)]	law	rule
+logic/mapping.rs	19	#[builtin("map.Map.map")]	builtin	rule
+logic/mapping.rs	20	#[trusted(positive(B))]	trusted	rule
+logic/mapping.rs	26	    #[builtin("map.Map.set")]	builtin	rule
+logic/mapping.rs	33	    #[builtin("map.Const.const")]	builtin	rule
+logic/mapping.rs	44	    #[builtin("map.MapExt.(==)")]	builtin	rule
+logic/mapping.rs	55	    #[builtin("(@)")]	builtin	rule
+logic/ops.rs	18	    #[intrinsic("index_logic")]	intrinsic	rule
+logic/ops.rs	34	    #[builtin("fin")]	builtin	rule
+logic/ops.rs	131	    #[builtin("bool.Bool.notb")]	builtin	rule
+logic/ord.rs	73	    #[logic(law)]	law	rule
+logic/ord.rs	77	    #[logic(law)]	law	rule
+logic/ord.rs	83	    #[logic(law)]	law	rule
+logic/ord.rs	104	    #[logic(law)]	law	rule
+logic/ord.rs	121	/// A macro to easily implements the various `#[logic(law)]`s of [`PartialOrdLogic`].	comment	rule
+logic/ord.rs	139	///     #[logic(law)]	comment	rule
+logic/ord.rs	150	/// #[opaque]	comment	rule
+logic/ord.rs	155	///     #[logic(opaque)] fn view(self) -> Int { dead }	comment	rule
+logic/ord.rs	159	///     #[trusted]	comment	rule
+logic/ord.rs	175	        #[::creusot_std::macros::logic(law)]	law	rule
+logic/ord.rs	181	        #[::creusot_std::macros::logic(law)]	law	rule
+logic/ord.rs	189	        #[::creusot_std::macros::logic(law)]	law	rule
+logic/ord.rs	222	    #[builtin("int.Int.(<=)")]	builtin	rule
+logic/ord.rs	228	    #[builtin("int.Int.(<)")]	builtin	rule
+logic/ord.rs	252	            #[builtin(concat!($module, ".le"))]	builtin	rule
+logic/ord.rs	258	            #[builtin(concat!($module, ".lt"))]	builtin	rule
+logic/ord.rs	284	    #[builtin("creusot.float.Float32.lt")]	builtin	rule
+logic/ord.rs	303	    #[builtin("creusot.float.Float64.lt")]	builtin	rule
+logic/ra.rs	85	    #[logic(law)]	law	rule
+logic/ra.rs	135	    #[logic(law)]	law	rule
+logic/ra.rs	151	    #[logic(law, opaque)]	law	rule
+logic/ra.rs	163	    #[logic(law, opaque)]	law	rule
+logic/ra.rs	172	    #[logic(law, opaque)]	law	rule
+logic/ra.rs	231	    #[logic(law)]	law	rule
+logic/ra.rs	253	    #[logic(law)]	law	rule
+logic/ra/agree.rs	20	    #[logic(law)]	law	rule
+logic/ra/auth.rs	40	    #[logic(law)]	law	rule
+logic/ra/auth.rs	43	    #[logic(law)]	law	rule
+logic/ra/auth.rs	47	    #[logic(law)]	law	rule
+logic/ra/excl.rs	24	    #[logic(law)]	law	rule
+logic/ra/fmap.rs	54	    #[logic(law)]	law	rule
+logic/ra/int.rs	17	    #[logic(law)]	law	rule
+logic/ra/lattice.rs	20	    #[logic(law)]	law	rule
+logic/ra/nat.rs	29	    #[logic(law)]	law	rule
+logic/ra/option.rs	43	    #[logic(law)]	law	rule
+logic/ra/positive.rs	20	    #[logic(law)]	law	rule
+logic/ra/positive_real.rs	26	    #[logic(law)]	law	rule
+logic/ra/prod.rs	32	    #[logic(law)]	law	rule
+logic/ra/sum.rs	57	    #[logic(law)]	law	rule
+logic/ra/view.rs	23	    #[logic(law)]	law	rule
+logic/ra/view.rs	29	    #[logic(law)]	law	rule
+logic/ra/view.rs	34	    #[logic(law)]	law	rule
+logic/ra/view.rs	149	    #[logic(law)]	law	rule
+logic/real.rs	10	#[builtin("real.Real.real")]	builtin	rule
+logic/real.rs	17	    #[logic(opaque)]	opaque	rule
+logic/real.rs	25	    #[builtin("real.FromInt.from_int")]	builtin	rule
+logic/real.rs	32	    #[builtin("real.Real.zero")]	builtin	rule
+logic/real.rs	39	    #[builtin("real.Real.one")]	builtin	rule
+logic/real.rs	47	    #[builtin("real.Real.(<)")]	builtin	rule
+logic/real.rs	53	    #[builtin("real.Real.(<=)")]	builtin	rule
+logic/real.rs	76	    #[builtin("real.Real.(+)")]	builtin	rule
+logic/real.rs	85	    #[builtin("real.Real.(-)")]	builtin	rule
+logic/real.rs	94	    #[builtin("real.Real.(*)")]	builtin	rule
+logic/real.rs	103	    #[builtin("real.Real.(/)")]	builtin	rule
+logic/real.rs	112	    #[builtin("real.Real.(-_)")]	builtin	rule
+logic/real.rs	187	    #[logic(law)]	law	rule
+logic/real.rs	194	    #[logic(law)]	law	rule
+logic/seq/core.rs	44	#[builtin("seq.Seq.seq")]	builtin	rule
+logic/seq/core.rs	51	    #[builtin("seq.Seq.empty", ascription)]	builtin	rule
+logic/seq/core.rs	69	    #[builtin("seq.Seq.create")]	builtin	rule
+logic/seq/core.rs	99	    #[builtin("seq.Seq.get")]	builtin	rule
+logic/seq/core.rs	121	    #[builtin("seq.Seq.([..])")]	builtin	rule
+logic/seq/core.rs	139	    #[builtin("seq.Seq.singleton")]	builtin	rule
+logic/seq/core.rs	191	    #[builtin("seq.Seq.length")]	builtin	rule
+logic/seq/core.rs	218	    #[builtin("seq.Seq.set")]	builtin	rule
+logic/seq/core.rs	232	    #[builtin("seq.Seq.(==)")]	builtin	rule
+logic/seq/core.rs	241	    #[builtin("seq.Seq.cons")]	builtin	rule
+logic/seq/core.rs	272	    #[builtin("seq.Seq.snoc")]	builtin	rule
+logic/seq/core.rs	294	    #[builtin("seq.Seq.(++)")]	builtin	rule
+logic/seq/core.rs	330	    #[builtin("seq.Reverse.reverse")]	builtin	rule
+logic/seq/core.rs	411	    #[logic(opaque)]	opaque	rule
+logic/seq/core.rs	415	    #[logic(opaque)]	opaque	rule
+logic/seq/core.rs	422	    #[logic(opaque)]	opaque	rule
+logic/seq/core.rs	431	    #[logic(opaque)]	opaque	rule
+logic/seq/core.rs	444	    #[logic(opaque)]	opaque	rule
+logic/seq/core.rs	602	    #[builtin("identity")]	builtin	rule
+logic/seq/core.rs	612	    #[builtin("seq.Seq.get")]	builtin	rule
+logic/seq/core.rs	685	    #[logic(law)]	law	rule
+logic/seq/core.rs	688	    #[logic(law)]	law	rule
+logic/seq/core.rs	691	    #[logic(law)]	law	rule
+logic/seq/core.rs	715	    #[logic(law)]	law	rule
+logic/seq/core.rs	737	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/seq/core.rs	745	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/seq/core.rs	750	    #[trusted]	trusted	rule
+logic/seq/core.rs	769	    #[trusted]	trusted	rule
+logic/seq/core.rs	794	    #[trusted]	trusted	rule
+logic/seq/core.rs	818	    #[trusted]	trusted	rule
+logic/seq/core.rs	839	    #[trusted]	trusted	rule
+logic/seq/core.rs	861	    #[trusted]	trusted	rule
+logic/seq/core.rs	1028	    #[trusted]	trusted	rule
+logic/seq/core.rs	1054	    #[trusted]	trusted	rule
+logic/seq/core.rs	1079	    #[trusted]	trusted	rule
+logic/seq/core.rs	1087	    #[trusted]	trusted	rule
+logic/seq/core.rs	1099	    #[trusted]	trusted	rule
+logic/seq/core.rs	1118	    #[trusted]	trusted	rule
+logic/seq/core.rs	1126	    #[trusted]	trusted	rule
+logic/seq/core.rs	1162	    #[trusted]	trusted	rule
+logic/seq/core.rs	1172	    #[trusted]	trusted	rule
+logic/seq/core.rs	1187	    #[trusted]	trusted	rule
+logic/seq/core.rs	1223	    #[logic(opaque)]	opaque	rule
+logic/seq/iter.rs	59	    #[logic(law)]	law	rule
+logic/seq/iter.rs	62	    #[logic(law)]	law	rule
+logic/seq/iter.rs	104	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+logic/seq/permutations.rs	29	    #[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	38	    #[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	48	    #[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	58	    #[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	92	    #[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	111	#[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	132	#[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	145	#[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	166	#[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	193	    #[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	211	    #[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	230	#[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	265	#[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	300	#[logic(opaque)]	opaque	rule
+logic/seq/permutations.rs	316	#[logic(opaque)]	opaque	rule
+logic/set.rs	7	#[opaque]	opaque	rule
+logic/set.rs	8	#[builtin("set.Set.set")]	builtin	rule
+logic/set.rs	14	    #[builtin("set.Set.empty", ascription)]	builtin	rule
+logic/set.rs	21	    #[builtin("identity")]	builtin	rule
+logic/set.rs	37	    #[builtin("set.Set.mem")]	builtin	rule
+logic/set.rs	53	    #[builtin("set.Set.add")]	builtin	rule
+logic/set.rs	60	    #[builtin("set.Set.is_empty")]	builtin	rule
+logic/set.rs	76	    #[builtin("set.Set.remove")]	builtin	rule
+logic/set.rs	85	    #[builtin("set.Set.union")]	builtin	rule
+logic/set/count_in_range.rs	21	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	25	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	35	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	42	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	56	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	69	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	83	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	101	    #[logic(opaque)]	opaque	rule
+logic/set/count_in_range.rs	114	    #[logic(opaque)]	opaque	rule
+logic/well_founded.rs	9	    #[intrinsic("well_founded_relation")]	intrinsic	rule
+logic/well_founded.rs	46	    #[trusted]	trusted	rule
+logic/well_founded.rs	47	    #[logic(opaque)]	opaque	rule
+macros.rs	301	///     #[logic(law)]	comment	rule
+macros.rs	367	/// You can also use the `#[trusted]` attribute to disable checking a `proof_assert!`,	comment	rule
+macros.rs	388	/// #[opaque]	comment	rule
+macros.rs	392	/// #[opaque] // Synonym: #[logic(opaque)]	comment	rule
+macros.rs	406	/// #[trusted] // this is too hard to prove :(	comment	rule
+macros.rs	419	/// `#[trusted]` can also be used with `proof_assert!` to not emit a proof obligation for it.	comment	rule
+macros.rs	487	pub use base_macros::extern_spec;	extern-spec	rule
+macros.rs	536	/// #[trusted]	comment	rule
+macros.rs	544	/// # Inside `extern_spec!`	comment	rule
+macros.rs	546	/// The shorter `#[erasure]` (without argument) can be used in `extern_spec!` to check	comment	rule
+macros.rs	551	/// extern_spec! {	comment	rule
+macros.rs	568	/// This attribute can also be used in `extern_spec!` to modify external constants:	comment	rule
+macros.rs	571	/// extern_spec! {	comment	rule
+macros.rs	577	/// Note that the syntax of `const` in `extern_spec!` does not have a body	comment	rule
+model.rs	17	    #[intrinsic("view")]	intrinsic	rule
+peano.rs	149	    #[trusted]	trusted	rule
+peano.rs	168	    #[trusted]	trusted	rule
+resolve.rs	10	#[intrinsic("resolve")]	intrinsic	rule
+resolve.rs	25	    #[intrinsic("resolve_method")]	intrinsic	rule
+resolve.rs	36	#[intrinsic("structural_resolve")]	intrinsic	rule
+resolve.rs	45	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+snapshot.rs	33	#[intrinsic("snapshot")]	intrinsic	rule
+snapshot.rs	61	    #[builtin("identity")]	builtin	rule
+snapshot.rs	70	    #[builtin("identity")]	builtin	rule
+snapshot.rs	96	#[trusted]	trusted	rule
+snapshot.rs	102	    #[builtin("identity")]	builtin	rule
+snapshot.rs	122	    #[builtin("identity")]	builtin	rule
+std/array.rs	19	    #[cfg_attr(target_pointer_width = "16", builtin("creusot.slice.Slice16$BW$.view"))]	builtin	rule
+std/array.rs	20	    #[cfg_attr(target_pointer_width = "32", builtin("creusot.slice.Slice32$BW$.view"))]	builtin	rule
+std/array.rs	21	    #[cfg_attr(target_pointer_width = "64", builtin("creusot.slice.Slice64$BW$.view"))]	builtin	rule
+std/array.rs	30	    #[trusted]	trusted	rule
+std/array.rs	31	    #[logic(opaque)]	opaque	rule
+std/array.rs	41	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/array.rs	46	    #[trusted]	trusted	rule
+std/array.rs	74	    #[logic(opaque)]	opaque	rule
+std/array.rs	91	    #[logic(law)]	law	rule
+std/array.rs	96	    #[logic(law)]	law	rule
+std/array.rs	103	extern_spec! {	extern-spec	rule
+std/array.rs	112	    #[logic(law)]	law	rule
+std/array.rs	129	    #[logic(law)]	law	rule
+std/array.rs	135	    #[logic(law)]	law	rule
+std/array.rs	141	    #[logic(law)]	law	rule
+std/array.rs	145	extern_spec! {	extern-spec	rule
+std/bool.rs	3	extern_spec! {	extern-spec	rule
+std/borrow.rs	9	extern_spec! {	extern-spec	rule
+std/boxed.rs	33	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/boxed.rs	38	    #[trusted]	trusted	rule
+std/boxed.rs	48	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/boxed.rs	57	    #[builtin("identity")]	builtin	rule
+std/boxed.rs	66	    #[builtin("identity")]	builtin	rule
+std/boxed.rs	73	#[builtin("identity")]	builtin	rule
+std/boxed.rs	79	extern_spec! {	extern-spec	rule
+std/cell.rs	5	extern_spec! {	extern-spec	rule
+std/char.rs	6	    #[builtin("creusot.prelude.Char.to_int")]	builtin	rule
+std/char.rs	20	extern_spec! {	extern-spec	rule
+std/char.rs	35	    #[trusted]	trusted	rule
+std/char.rs	56	    #[trusted]	trusted	rule
+std/char.rs	57	    #[logic(opaque)]	opaque	rule
+std/char.rs	65	    #[trusted]	trusted	rule
+std/char.rs	67	    #[builtin("creusot.prelude.Char.of_int")]	builtin	rule
+std/char.rs	72	    #[trusted]	trusted	rule
+std/clone.rs	9	extern_spec! {	extern-spec	rule
+std/cmp.rs	18	extern_spec! {	extern-spec	rule
+std/cmp.rs	157	extern_spec! {	extern-spec	rule
+std/collections/hash_map.rs	19	    #[logic(opaque)]	opaque	rule
+std/collections/hash_map.rs	25	extern_spec! {	extern-spec	rule
+std/collections/hash_map.rs	72	    #[logic(opaque)]	opaque	rule
+std/collections/hash_map.rs	103	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	106	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	112	extern_spec! {	extern-spec	rule
+std/collections/hash_map.rs	122	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	129	    #[logic(opaque)]	opaque	rule
+std/collections/hash_map.rs	159	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	162	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	168	extern_spec! {	extern-spec	rule
+std/collections/hash_map.rs	177	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	184	    #[logic(opaque)]	opaque	rule
+std/collections/hash_map.rs	214	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	217	    #[logic(law)]	law	rule
+std/collections/hash_map.rs	223	extern_spec! {	extern-spec	rule
+std/collections/hash_map.rs	232	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	16	    #[logic(opaque)]	opaque	rule
+std/collections/hash_set.rs	22	extern_spec! {	extern-spec	rule
+std/collections/hash_set.rs	68	    #[logic(opaque)]	opaque	rule
+std/collections/hash_set.rs	119	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	122	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	128	extern_spec! {	extern-spec	rule
+std/collections/hash_set.rs	138	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	145	    #[logic(opaque)]	opaque	rule
+std/collections/hash_set.rs	162	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	165	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	171	extern_spec! {	extern-spec	rule
+std/collections/hash_set.rs	180	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	188	    #[logic(opaque)]	opaque	rule
+std/collections/hash_set.rs	198	    #[logic(opaque)]	opaque	rule
+std/collections/hash_set.rs	215	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	218	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	235	    #[logic(law)]	law	rule
+std/collections/hash_set.rs	238	    #[logic(law)]	law	rule
+std/convert.rs	7	extern_spec! {	extern-spec	rule
+std/convert.rs	123	extern_spec! {	extern-spec	rule
+std/convert.rs	279	        extern_spec! {	extern-spec	rule
+std/default.rs	9	extern_spec! {	extern-spec	rule
+std/deque.rs	19	    #[trusted]	trusted	rule
+std/deque.rs	20	    #[logic(opaque)]	opaque	rule
+std/deque.rs	31	    #[trusted]	trusted	rule
+std/deque.rs	32	    #[logic(opaque)]	opaque	rule
+std/deque.rs	64	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/deque.rs	69	    #[trusted]	trusted	rule
+std/deque.rs	79	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/deque.rs	85	extern_spec! {	extern-spec	rule
+std/deque.rs	164	    #[logic(opaque)]	opaque	rule
+std/deque.rs	183	    #[logic(law)]	law	rule
+std/deque.rs	188	    #[logic(law)]	law	rule
+std/deque.rs	194	extern_spec! {	extern-spec	rule
+std/deque.rs	203	    #[logic(law)]	law	rule
+std/deque.rs	220	    #[logic(law)]	law	rule
+std/deque.rs	226	    #[logic(law)]	law	rule
+std/deque.rs	232	    #[logic(law)]	law	rule
+std/ffi.rs	12	    #[logic(opaque)]	opaque	read
+std/ffi.rs	21	    #[logic(opaque)]	opaque	read
+std/ffi.rs	27	extern_spec! {	extern-spec	read
+std/fmt.rs	5	extern_spec! {	extern-spec	rule
+std/hint.rs	3	extern_spec! {	extern-spec	rule
+std/intrinsics.rs	5	extern_spec! {	extern-spec	rule
+std/intrinsics.rs	44	#[intrinsic("discriminant_value_logic")]	intrinsic	rule
+std/intrinsics.rs	50	// `#![feature(core_intrinsics)]` to their crate.	comment	rule
+std/io.rs	5	extern_spec! {	extern-spec	rule
+std/iter.rs	45	    #[logic(law, prophetic)]	law	rule
+std/iter.rs	49	    #[logic(law, prophetic)]	law	rule
+std/iter.rs	71	    #[logic(law)]	law	rule
+std/iter.rs	77	extern_spec! {	extern-spec	rule
+std/iter.rs	94	    #[logic(law, prophetic)]	law	rule
+std/iter.rs	98	    #[logic(law, prophetic)]	law	rule
+std/iter.rs	104	    #[logic(law)]	law	rule
+std/iter.rs	117	extern_spec! {	extern-spec	rule
+std/iter.rs	288	    #[logic(law)]	law	rule
+std/iter.rs	291	    #[logic(law)]	law	rule
+std/iter.rs	295	extern_spec! {	extern-spec	rule
+std/iter.rs	303	    #[logic(law)]	law	rule
+std/iter.rs	315	    #[logic(law)]	law	rule
+std/iter.rs	320	    #[logic(law)]	law	rule
+std/iter.rs	326	    #[logic(law)]	law	rule
+std/iter.rs	330	    #[logic(law)]	law	rule
+std/iter.rs	335	    #[logic(law)]	law	rule
+std/iter.rs	341	    #[logic(law)]	law	rule
+std/iter.rs	429	extern_spec! {	extern-spec	rule
+std/iter/chain.rs	15	    #[logic(opaque)]	opaque	rule
+std/iter/chain.rs	20	    #[logic(opaque)]	opaque	rule
+std/iter/chain.rs	32	    #[trusted]	trusted	rule
+std/iter/chain.rs	71	    #[logic(law)]	law	rule
+std/iter/chain.rs	74	    #[logic(law, prophetic)]	law	rule
+std/iter/chain.rs	80	extern_spec! {	extern-spec	rule
+std/iter/chain.rs	128	    #[logic(law)]	law	rule
+std/iter/chain.rs	131	    #[logic(law, prophetic)]	law	rule
+std/iter/chain.rs	136	    #[logic(law)]	law	rule
+std/iter/cloned.rs	12	    #[logic(opaque)]	opaque	rule
+std/iter/cloned.rs	31	    #[trusted]	trusted	rule
+std/iter/cloned.rs	56	    #[logic(law)]	law	rule
+std/iter/cloned.rs	59	    #[logic(law)]	law	rule
+std/iter/cloned.rs	63	extern_spec! {	extern-spec	rule
+std/iter/cloned.rs	73	    #[logic(law)]	law	rule
+std/iter/copied.rs	12	    #[logic(opaque)]	opaque	rule
+std/iter/copied.rs	31	    #[trusted]	trusted	rule
+std/iter/copied.rs	56	    #[logic(law)]	law	rule
+std/iter/copied.rs	59	    #[logic(law)]	law	rule
+std/iter/copied.rs	63	extern_spec! {	extern-spec	rule
+std/iter/copied.rs	71	    #[logic(law)]	law	rule
+std/iter/empty.rs	17	    #[logic(law)]	law	rule
+std/iter/empty.rs	20	    #[logic(law)]	law	rule
+std/iter/empty.rs	26	extern_spec! {	extern-spec	rule
+std/iter/empty.rs	39	    #[logic(law)]	law	rule
+std/iter/enumerate.rs	18	    #[logic(opaque)]	opaque	rule
+std/iter/enumerate.rs	23	    #[logic(opaque)]	opaque	rule
+std/iter/enumerate.rs	35	    #[trusted]	trusted	rule
+std/iter/enumerate.rs	78	    #[logic(law)]	law	rule
+std/iter/enumerate.rs	81	    #[logic(law)]	law	rule
+std/iter/enumerate.rs	85	extern_spec! {	extern-spec	rule
+std/iter/enumerate.rs	93	    #[logic(law)]	law	rule
+std/iter/filter.rs	15	    #[logic(opaque)]	opaque	rule
+std/iter/filter.rs	20	    #[logic(opaque)]	opaque	rule
+std/iter/filter.rs	93	    #[logic(law)]	law	rule
+std/iter/filter.rs	96	    #[logic(law)]	law	rule
+std/iter/filter_map.rs	15	    #[logic(opaque)]	opaque	rule
+std/iter/filter_map.rs	20	    #[logic(opaque)]	opaque	rule
+std/iter/filter_map.rs	95	    #[logic(law)]	law	rule
+std/iter/filter_map.rs	98	    #[logic(law)]	law	rule
+std/iter/fuse.rs	10	    #[logic(opaque)]	opaque	rule
+std/iter/fuse.rs	45	    #[logic(law)]	law	rule
+std/iter/fuse.rs	48	    #[logic(law)]	law	rule
+std/iter/fuse.rs	53	    #[logic(law)]	law	rule
+std/iter/fuse.rs	61	    #[logic(law)]	law	rule
+std/iter/fuse.rs	65	extern_spec! {	extern-spec	rule
+std/iter/fuse.rs	76	    #[logic(law)]	law	rule
+std/iter/map.rs	15	    #[logic(opaque)]	opaque	rule
+std/iter/map.rs	20	    #[logic(opaque)]	opaque	rule
+std/iter/map.rs	32	    #[trusted]	trusted	rule
+std/iter/map.rs	77	    #[logic(law)]	law	rule
+std/iter/map.rs	80	    #[logic(law)]	law	rule
+std/iter/map.rs	99	extern_spec! {	extern-spec	rule
+std/iter/map.rs	107	    #[logic(law)]	law	rule
+std/iter/map_inv.rs	21	    #[logic(law)]	law	rule
+std/iter/map_inv.rs	24	    #[logic(law)]	law	rule
+std/iter/map_inv.rs	176	    #[logic(law)]	law	rule
+std/iter/once.rs	9	    #[logic(opaque)]	opaque	rule
+std/iter/once.rs	29	    #[logic(law)]	law	rule
+std/iter/once.rs	32	    #[logic(law)]	law	rule
+std/iter/once.rs	36	extern_spec! {	extern-spec	rule
+std/iter/once.rs	53	    #[logic(law)]	law	rule
+std/iter/range.rs	25	    #[logic(law)]	law	rule
+std/iter/range.rs	28	    #[logic(law)]	law	rule
+std/iter/range.rs	32	extern_spec! {	extern-spec	rule
+std/iter/range.rs	50	            #[logic(law)]	law	rule
+std/iter/range.rs	80	    #[logic(law)]	law	rule
+std/iter/range.rs	83	    #[logic(law)]	law	rule
+std/iter/range.rs	86	    #[logic(law)]	law	rule
+std/iter/range.rs	121	    #[logic(law)]	law	rule
+std/iter/range.rs	124	    #[logic(law)]	law	rule
+std/iter/range.rs	128	extern_spec! {	extern-spec	rule
+std/iter/range.rs	147	            #[logic(law)]	law	rule
+std/iter/range.rs	183	    #[logic(law)]	law	rule
+std/iter/range.rs	186	    #[logic(law)]	law	rule
+std/iter/range.rs	189	    #[logic(law)]	law	rule
+std/iter/repeat.rs	6	    #[logic(opaque)]	opaque	rule
+std/iter/repeat.rs	26	    #[logic(law)]	law	rule
+std/iter/repeat.rs	29	    #[logic(law)]	law	rule
+std/iter/rev.rs	15	    #[logic(opaque)]	opaque	rule
+std/iter/rev.rs	20	    #[trusted]	trusted	rule
+std/iter/rev.rs	21	    #[logic(opaque)]	opaque	rule
+std/iter/rev.rs	46	    #[logic(law)]	law	rule
+std/iter/rev.rs	49	    #[logic(law)]	law	rule
+std/iter/rev.rs	64	    #[logic(law)]	law	rule
+std/iter/rev.rs	67	    #[logic(law)]	law	rule
+std/iter/rev.rs	70	    #[logic(law)]	law	rule
+std/iter/rev.rs	74	extern_spec! {	extern-spec	rule
+std/iter/rev.rs	82	    #[logic(law)]	law	rule
+std/iter/skip.rs	15	    #[logic(opaque)]	opaque	rule
+std/iter/skip.rs	20	    #[logic(opaque)]	opaque	rule
+std/iter/skip.rs	32	    #[trusted]	trusted	rule
+std/iter/skip.rs	72	    #[logic(law)]	law	rule
+std/iter/skip.rs	75	    #[logic(law)]	law	rule
+std/iter/skip.rs	93	extern_spec! {	extern-spec	rule
+std/iter/skip.rs	111	    #[logic(law)]	law	rule
+std/iter/take.rs	18	    #[logic(opaque)]	opaque	rule
+std/iter/take.rs	23	    #[trusted]	trusted	rule
+std/iter/take.rs	24	    #[logic(opaque)]	opaque	rule
+std/iter/take.rs	30	    #[logic(opaque)]	opaque	rule
+std/iter/take.rs	49	    #[trusted]	trusted	rule
+std/iter/take.rs	72	    #[logic(law)]	law	rule
+std/iter/take.rs	75	    #[logic(law)]	law	rule
+std/iter/take.rs	79	extern_spec! {	extern-spec	rule
+std/iter/take.rs	98	    #[logic(law)]	law	rule
+std/iter/zip.rs	13	    #[logic(opaque)]	opaque	rule
+std/iter/zip.rs	18	    #[logic(opaque)]	opaque	rule
+std/iter/zip.rs	55	    #[logic(law)]	law	rule
+std/iter/zip.rs	58	    #[logic(law)]	law	rule
+std/iter/zip.rs	62	extern_spec! {	extern-spec	rule
+std/iter/zip.rs	83	    #[logic(law)]	law	rule
+std/mem.rs	7	    #[logic(opaque)]	opaque	rule
+std/mem.rs	13	extern_spec! {	extern-spec	rule
+std/mem.rs	158	#[trusted]	trusted	rule
+std/mem.rs	160	#[intrinsic("size_of_logic")]	intrinsic	rule
+std/mem.rs	167	#[trusted]	trusted	rule
+std/mem.rs	170	#[intrinsic("size_of_val_logic")]	intrinsic	rule
+std/mem.rs	179	#[intrinsic("size_of_val_logic_sized")]	intrinsic	rule
+std/mem.rs	186	#[intrinsic("size_of_val_logic_slice")]	intrinsic	rule
+std/mem.rs	193	#[intrinsic("size_of_val_logic_str")]	intrinsic	rule
+std/mem.rs	201	#[trusted]	trusted	rule
+std/mem.rs	203	#[intrinsic("align_of_logic")]	intrinsic	rule
+std/num.rs	33	        extern_spec! {	extern-spec	rule
+std/num.rs	56	            #[builtin(concat!($ty_nm, $to_int))]	builtin	rule
+std/num.rs	71	            #[trusted]	trusted	rule
+std/num.rs	79	        extern_spec! {	extern-spec	rule
+std/num.rs	113	            #[builtin(concat!($ty_nm, ".add"))]	builtin	rule
+std/num.rs	122	            #[builtin(concat!($ty_nm, ".sub"))]	builtin	rule
+std/num.rs	131	            #[builtin(concat!($ty_nm, ".mul"))]	builtin	rule
+std/num.rs	140	            #[builtin(concat!($ty_nm, ".neg"))]	builtin	rule
+std/num.rs	149	            #[builtin(concat!($ty_nm, ".shl"))]	builtin	rule
+std/num.rs	158	            #[builtin(concat!($ty_nm, ".shr"))]	builtin	rule
+std/num.rs	167	            #[builtin(concat!($ty_nm, ".bw_and"))]	builtin	rule
+std/num.rs	176	            #[builtin(concat!($ty_nm, ".bw_or"))]	builtin	rule
+std/num.rs	185	            #[builtin(concat!($ty_nm, ".bw_xor"))]	builtin	rule
+std/num.rs	194	            #[builtin(concat!($ty_nm, ".bw_not"))]	builtin	rule
+std/num.rs	202	            #[builtin(concat!($ty_nm, ".nth"))]	builtin	rule
+std/num.rs	245	        extern_spec! {	extern-spec	rule
+std/num.rs	257	        extern_spec! {	extern-spec	rule
+std/num.rs	320	            #[logic(opaque)]	opaque	rule
+std/num.rs	321	            #[trusted]	trusted	rule
+std/num.rs	329	            #[logic(opaque)]	opaque	rule
+std/num.rs	330	            #[trusted]	trusted	rule
+std/num.rs	338	            #[logic(opaque)]	opaque	rule
+std/num.rs	339	            #[trusted]	trusted	rule
+std/num.rs	347	            #[logic(opaque)]	opaque	rule
+std/num.rs	348	            #[trusted]	trusted	rule
+std/num.rs	357	        extern_spec! {	extern-spec	rule
+std/num.rs	408	        extern_spec! {	extern-spec	rule
+std/num.rs	489	        extern_spec! {	extern-spec	rule
+std/num.rs	500	        extern_spec! {	extern-spec	rule
+std/num.rs	526	        extern_spec! {	extern-spec	rule
+std/num.rs	538	        extern_spec! {	extern-spec	rule
+std/num.rs	553	        extern_spec! {	extern-spec	rule
+std/num.rs	573	        extern_spec! {	extern-spec	rule
+std/num.rs	651	        extern_spec! {	extern-spec	rule
+std/num.rs	678	        extern_spec! {	extern-spec	rule
+std/num.rs	734	        extern_spec! {	extern-spec	rule
+std/num.rs	903	    #[builtin("identity")]	builtin	rule
+std/num.rs	910	extern_spec! {	extern-spec	rule
+std/num.rs	943	        extern_spec! {	extern-spec	rule
+std/ops.rs	40	    #[logic(law)]	law	rule
+std/ops.rs	48	    #[logic(law)]	law	rule
+std/ops.rs	52	    #[logic(law)]	law	rule
+std/ops.rs	62	    #[logic(law)]	law	rule
+std/ops.rs	79	    #[logic(law)]	law	rule
+std/ops.rs	84	    #[logic(law)]	law	rule
+std/ops.rs	89	    #[logic(law)]	law	rule
+std/ops.rs	100	#[intrinsic("fn_once_ext")]	intrinsic	rule
+std/ops.rs	107	    #[intrinsic("precondition")]	intrinsic	rule
+std/ops.rs	114	    #[intrinsic("postcondition_once")]	intrinsic	rule
+std/ops.rs	121	#[intrinsic("fn_mut_ext")]	intrinsic	rule
+std/ops.rs	126	    #[intrinsic("postcondition_mut")]	intrinsic	rule
+std/ops.rs	133	    #[intrinsic("hist_inv")]	intrinsic	rule
+std/ops.rs	138	    #[trusted]	trusted	rule
+std/ops.rs	139	    #[logic(law)]	law	rule
+std/ops.rs	147	    #[trusted]	trusted	rule
+std/ops.rs	148	    #[logic(law)]	law	rule
+std/ops.rs	152	    #[trusted]	trusted	rule
+std/ops.rs	153	    #[logic(law)]	law	rule
+std/ops.rs	163	    #[logic(law)]	law	rule
+std/ops.rs	164	    #[trusted]	trusted	rule
+std/ops.rs	172	#[intrinsic("fn_ext")]	intrinsic	rule
+std/ops.rs	177	    #[intrinsic("postcondition")]	intrinsic	rule
+std/ops.rs	182	    #[logic(law)]	law	rule
+std/ops.rs	183	    #[trusted]	trusted	rule
+std/ops.rs	188	    #[logic(law)]	law	rule
+std/ops.rs	189	    #[trusted]	trusted	rule
+std/ops.rs	194	    #[logic(law)]	law	rule
+std/ops.rs	195	    #[trusted]	trusted	rule
+std/ops.rs	200	extern_spec! {	extern-spec	rule
+std/ops.rs	314	extern_spec! {	extern-spec	rule
+std/ops.rs	405	    #[logic(opaque)]	opaque	rule
+std/ops.rs	617	    #[logic(opaque)]	opaque	rule
+std/ops.rs	618	    #[trusted]	trusted	rule
+std/ops.rs	630	    #[logic(opaque)]	opaque	rule
+std/ops.rs	635	    #[logic(opaque)]	opaque	rule
+std/ops.rs	640	    #[logic(opaque)]	opaque	rule
+std/ops.rs	641	    #[trusted]	trusted	rule
+std/ops.rs	652	extern_spec! {	extern-spec	rule
+std/ops.rs	673	extern_spec! {	extern-spec	rule
+std/ops.rs	749	#[intrinsic("residual_into_try_type")]	intrinsic	rule
+std/ops.rs	750	#[creusot::extern_spec]	extern-spec	rule
+std/option.rs	22	extern_spec! {	extern-spec	rule
+std/option.rs	655	    #[logic(law)]	law	rule
+std/option.rs	664	    #[logic(opaque)]	opaque	rule
+std/option.rs	684	    #[logic(law)]	law	rule
+std/option.rs	687	    #[logic(law)]	law	rule
+std/option.rs	693	extern_spec! {	extern-spec	rule
+std/option.rs	702	    #[logic(law)]	law	rule
+std/option.rs	709	    #[logic(opaque)]	opaque	rule
+std/option.rs	729	    #[logic(law)]	law	rule
+std/option.rs	732	    #[logic(law)]	law	rule
+std/option.rs	738	extern_spec! {	extern-spec	rule
+std/option.rs	747	    #[logic(law)]	law	rule
+std/option.rs	754	    #[logic(opaque)]	opaque	rule
+std/option.rs	789	    #[logic(law)]	law	rule
+std/option.rs	792	    #[logic(law)]	law	rule
+std/option.rs	798	extern_spec! {	extern-spec	rule
+std/option.rs	807	    #[logic(law)]	law	rule
+std/panicking.rs	10	extern_spec! {	extern-spec	rule
+std/panicking.rs	70	extern_spec! {	extern-spec	rule
+std/ptr.rs	18	#[logic(opaque)]	opaque	rule
+std/ptr.rs	43	#[intrinsic("metadata_matches")]	intrinsic	rule
+std/ptr.rs	51	#[intrinsic("metadata_matches_slice")]	intrinsic	rule
+std/ptr.rs	59	#[intrinsic("metadata_matches_str")]	intrinsic	rule
+std/ptr.rs	76	#[intrinsic("is_aligned_logic")]	intrinsic	rule
+std/ptr.rs	85	#[intrinsic("is_aligned_logic_sized")]	intrinsic	rule
+std/ptr.rs	93	#[intrinsic("is_aligned_logic_slice")]	intrinsic	rule
+std/ptr.rs	116	    #[trusted]	trusted	rule
+std/ptr.rs	117	    #[logic(opaque)]	opaque	rule
+std/ptr.rs	126	    #[trusted]	trusted	rule
+std/ptr.rs	127	    #[logic(opaque)]	opaque	rule
+std/ptr.rs	165	    #[cfg_attr(target_pointer_width = "16", builtin("creusot.prelude.Ptr$BW$.addr_logic_u16"))]	builtin	rule
+std/ptr.rs	166	    #[cfg_attr(target_pointer_width = "32", builtin("creusot.prelude.Ptr$BW$.addr_logic_u32"))]	builtin	rule
+std/ptr.rs	167	    #[cfg_attr(target_pointer_width = "64", builtin("creusot.prelude.Ptr$BW$.addr_logic_u64"))]	builtin	rule
+std/ptr.rs	180	    #[cfg_attr(target_pointer_width = "16", builtin("creusot.prelude.Ptr$BW$.addr_logic_u16"))]	builtin	rule
+std/ptr.rs	181	    #[cfg_attr(target_pointer_width = "32", builtin("creusot.prelude.Ptr$BW$.addr_logic_u32"))]	builtin	rule
+std/ptr.rs	182	    #[cfg_attr(target_pointer_width = "64", builtin("creusot.prelude.Ptr$BW$.addr_logic_u64"))]	builtin	rule
+std/ptr.rs	205	    #[logic(law)]	law	rule
+std/ptr.rs	210	    #[logic(law)]	law	rule
+std/ptr.rs	220	    #[logic(law)]	law	rule
+std/ptr.rs	224	    #[logic(law)]	law	rule
+std/ptr.rs	231	    #[trusted]	trusted	rule
+std/ptr.rs	232	    #[logic(opaque)]	opaque	rule
+std/ptr.rs	240	    #[trusted]	trusted	rule
+std/ptr.rs	241	    #[logic(law)]	law	rule
+std/ptr.rs	245	    #[trusted]	trusted	rule
+std/ptr.rs	246	    #[logic(law)]	law	rule
+std/ptr.rs	250	    #[trusted]	trusted	rule
+std/ptr.rs	251	    #[logic(opaque)]	opaque	rule
+std/ptr.rs	256	    #[trusted]	trusted	rule
+std/ptr.rs	257	    #[logic(law)]	law	rule
+std/ptr.rs	261	    #[trusted]	trusted	rule
+std/ptr.rs	262	    #[logic(law)]	law	rule
+std/ptr.rs	278	    #[logic(law)]	law	rule
+std/ptr.rs	282	    #[logic(law)]	law	rule
+std/ptr.rs	291	    #[logic(law)]	law	rule
+std/ptr.rs	295	    #[logic(law)]	law	rule
+std/ptr.rs	315	    #[logic(law)]	law	rule
+std/ptr.rs	334	    #[trusted]	trusted	rule
+std/ptr.rs	335	    #[logic(law)]	law	rule
+std/ptr.rs	354	    #[logic(law)]	law	rule
+std/ptr.rs	361	extern_spec! {	extern-spec	rule
+std/ptr.rs	549	    #[trusted]	trusted	rule
+std/ptr.rs	569	    #[trusted]	trusted	rule
+std/ptr.rs	573	    #[intrinsic("perm_from_ref")]	intrinsic	rule
+std/ptr.rs	589	    #[trusted]	trusted	rule
+std/ptr.rs	596	    #[intrinsic("perm_from_mut")]	intrinsic	rule
+std/ptr.rs	621	    #[trusted]	trusted	rule
+std/ptr.rs	625	    #[intrinsic("perm_as_ref")]	intrinsic	rule
+std/ptr.rs	648	    #[trusted]	trusted	rule
+std/ptr.rs	654	    #[intrinsic("perm_as_mut")]	intrinsic	rule
+std/ptr.rs	667	    #[trusted]	trusted	rule
+std/ptr.rs	708	    #[trusted]	trusted	rule
+std/ptr.rs	721	    #[trusted]	trusted	rule
+std/ptr.rs	742	    #[trusted]	trusted	rule
+std/ptr.rs	753	    #[trusted]	trusted	rule
+std/ptr.rs	794	    #[trusted]	trusted	rule
+std/ptr.rs	803	    #[trusted]	trusted	rule
+std/ptr.rs	819	#[opaque]	opaque	rule
+std/ptr.rs	823	    #[trusted]	trusted	rule
+std/ptr.rs	852	    #[trusted]	trusted	rule
+std/ptr.rs	853	    #[logic(opaque)]	opaque	rule
+std/ptr.rs	861	    #[trusted]	trusted	rule
+std/ptr.rs	862	    #[logic(opaque)]	opaque	rule
+std/ptr.rs	917	    #[trusted]	trusted	rule
+std/ptr.rs	927	    #[trusted]	trusted	rule
+std/ptr.rs	939	    #[trusted]	trusted	rule
+std/ptr.rs	949	    #[trusted]	trusted	rule
+std/ptr/nonnull.rs	7	    #[logic(opaque)]	opaque	rule
+std/ptr/nonnull.rs	22	    #[trusted]	trusted	rule
+std/ptr/nonnull.rs	54	extern_spec! {	extern-spec	rule
+std/range.rs	5	extern_spec! {	extern-spec	rule
+std/rc.rs	25	    #[logic(opaque)]	opaque	rule
+std/rc.rs	42	    #[logic(opaque)]	opaque	rule
+std/rc.rs	48	extern_spec! {	extern-spec	rule
+std/rc.rs	49	    #[trusted(positive(T))]	trusted	rule
+std/result.rs	17	extern_spec! {	extern-spec	rule
+std/slice.rs	18	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/slice.rs	26	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/slice.rs	31	    #[trusted]	trusted	rule
+std/slice.rs	42	    #[cfg_attr(target_pointer_width = "16", builtin("creusot.slice.Slice16$BW$.view"))]	builtin	rule
+std/slice.rs	43	    #[cfg_attr(target_pointer_width = "32", builtin("creusot.slice.Slice32$BW$.view"))]	builtin	rule
+std/slice.rs	44	    #[cfg_attr(target_pointer_width = "64", builtin("creusot.slice.Slice64$BW$.view"))]	builtin	rule
+std/slice.rs	53	    #[trusted]	trusted	rule
+std/slice.rs	54	    #[logic(opaque)]	opaque	rule
+std/slice.rs	97	    #[trusted]	trusted	rule
+std/slice.rs	98	    #[logic(opaque)]	opaque	rule
+std/slice.rs	106	    #[trusted]	trusted	rule
+std/slice.rs	107	    #[logic(opaque)]	opaque	rule
+std/slice.rs	190	    #[trusted]	trusted	rule
+std/slice.rs	191	    #[logic(opaque)]	opaque	rule
+std/slice.rs	327	extern_spec! {	extern-spec	rule
+std/slice.rs	676	extern_spec! {	extern-spec	rule
+std/slice.rs	698	    #[logic(opaque)]	opaque	rule
+std/slice.rs	717	    #[logic(law)]	law	rule
+std/slice.rs	722	    #[logic(law)]	law	rule
+std/slice.rs	728	extern_spec! {	extern-spec	rule
+std/slice.rs	737	    #[logic(law)]	law	rule
+std/slice.rs	754	    #[logic(law)]	law	rule
+std/slice.rs	760	    #[logic(law)]	law	rule
+std/slice.rs	766	    #[logic(law)]	law	rule
+std/slice.rs	773	    #[trusted]	trusted	rule
+std/slice.rs	774	    #[logic(opaque)]	opaque	rule
+std/slice.rs	787	    #[trusted]	trusted	rule
+std/slice.rs	807	    #[logic(law)]	law	rule
+std/slice.rs	812	    #[logic(law)]	law	rule
+std/slice.rs	818	extern_spec! {	extern-spec	rule
+std/slice.rs	827	    #[logic(law)]	law	rule
+std/slice.rs	844	    #[logic(law)]	law	rule
+std/slice.rs	850	    #[logic(law)]	law	rule
+std/slice.rs	856	    #[logic(law)]	law	rule
+std/slice.rs	860	extern_spec! {	extern-spec	rule
+std/str_iter.rs	231	    #[logic(opaque)]	opaque	read
+std/str_iter.rs	249	    #[logic(law)]	law	read
+std/str_iter.rs	254	    #[logic(law)]	law	read
+std/str_iter.rs	271	    #[logic(opaque)]	opaque	read
+std/str_iter.rs	278	    #[logic(opaque)]	opaque	read
+std/str_iter.rs	302	            #[logic(law)]	law	read
+std/str_iter.rs	307	            #[logic(law)]	law	read
+std/str_iter.rs	332	extern_spec! {	extern-spec	read
+std/string.rs	8	    #[logic(opaque)]	opaque	rule
+std/string.rs	27	    #[logic(opaque)]	opaque	rule
+std/string.rs	44	extern_spec! {	extern-spec	rule
+std/string.rs	173	extern_spec! {	extern-spec	rule
+std/string.rs	211	#[trusted]	trusted	rule
+std/sync.rs	23	    #[trusted]	trusted	rule
+std/sync.rs	28	    #[trusted]	trusted	rule
+std/sync/arc.rs	29	    #[logic(opaque)]	opaque	rule
+std/sync/arc.rs	46	    #[logic(opaque)]	opaque	rule
+std/sync/arc.rs	52	extern_spec! {	extern-spec	rule
+std/sync/atomic.rs	67	            #[logic(opaque)]	opaque	rule
+std/sync/atomic.rs	72	            #[logic(law)]	law	rule
+std/sync/atomic.rs	73	            #[trusted]	trusted	rule
+std/sync/atomic.rs	82	            #[trusted]	trusted	rule
+std/sync/atomic.rs	97	            #[trusted]	trusted	rule
+std/sync/atomic.rs	118	            #[trusted]	trusted	rule
+std/sync/atomic.rs	154	            #[trusted]	trusted	rule
+std/sync/atomic.rs	200	            #[trusted]	trusted	rule
+std/sync/atomic.rs	227	            #[trusted]	trusted	rule
+std/sync/atomic.rs	247	            #[trusted]	trusted	rule
+std/sync/atomic.rs	280	            #[trusted]	trusted	rule
+std/sync/atomic.rs	319	#[trusted]	trusted	rule
+std/sync/atomic.rs	328	#[trusted]	trusted	rule
+std/sync/atomic.rs	337	#[trusted]	trusted	rule
+std/sync/atomic_sc.rs	29	            #[trusted]	trusted	rule
+std/sync/atomic_sc.rs	40	            #[trusted]	trusted	rule
+std/sync/atomic_sc.rs	77	            #[trusted]	trusted	rule
+std/sync/atomic_sc.rs	117	            #[trusted]	trusted	rule
+std/sync/atomic_sc.rs	141	            #[trusted]	trusted	rule
+std/sync/atomic_sc.rs	163	            #[trusted]	trusted	rule
+std/sync/atomic_sc.rs	252	            #[trusted]	trusted	rule
+std/sync/committer.rs	20	#[opaque]	opaque	rule
+std/sync/committer.rs	27	    #[logic(opaque)]	opaque	rule
+std/sync/committer.rs	39	    #[logic(opaque)]	opaque	rule
+std/sync/committer.rs	45	    #[logic(opaque)]	opaque	rule
+std/sync/committer.rs	52	    #[trusted]	trusted	rule
+std/sync/committer.rs	59	    #[logic(opaque)]	opaque	rule
+std/sync/committer.rs	66	    #[trusted]	trusted	rule
+std/sync/committer.rs	73	    #[logic(opaque)]	opaque	rule
+std/sync/committer.rs	101	    #[trusted]	trusted	rule
+std/sync/committer.rs	124	    #[trusted]	trusted	rule
+std/sync/committer.rs	143	    #[trusted]	trusted	rule
+std/sync/committer.rs	167	    #[trusted]	trusted	rule
+std/sync/committer.rs	196	    #[trusted]	trusted	rule
+std/sync/committer.rs	218	    #[trusted]	trusted	rule
+std/sync/view.rs	13	    #[logic(law)]	law	rule
+std/sync/view.rs	23	#[opaque]	opaque	rule
+std/sync/view.rs	36	    #[trusted]	trusted	rule
+std/sync/view.rs	42	    #[trusted]	trusted	rule
+std/sync/view.rs	49	    #[logic(opaque)]	opaque	rule
+std/sync/view.rs	53	    #[trusted]	trusted	rule
+std/sync/view.rs	58	    #[logic(opaque)]	opaque	rule
+std/sync/view.rs	62	    #[trusted]	trusted	rule
+std/sync/view.rs	68	    #[trusted]	trusted	rule
+std/sync/view.rs	76	    #[logic(opaque)]	opaque	rule
+std/sync/view.rs	81	    #[logic(law)]	law	rule
+std/sync/view.rs	82	    #[trusted]	trusted	rule
+std/sync/view.rs	85	    #[logic(law)]	law	rule
+std/sync/view.rs	86	    #[trusted]	trusted	rule
+std/sync/view.rs	89	    #[logic(law)]	law	rule
+std/sync/view.rs	96	#[opaque]	opaque	rule
+std/sync/view.rs	112	    #[trusted]	trusted	rule
+std/sync/view.rs	120	    #[trusted]	trusted	rule
+std/sync/view.rs	126	    #[trusted]	trusted	rule
+std/sync/view.rs	137	    #[logic(opaque)]	opaque	rule
+std/sync/view.rs	146	#[opaque]	opaque	rule
+std/sync/view.rs	161	    #[trusted]	trusted	rule
+std/sync/view.rs	169	    #[trusted]	trusted	rule
+std/sync/view.rs	175	    #[trusted]	trusted	rule
+std/sync/view.rs	186	    #[logic(opaque)]	opaque	rule
+std/sync/view.rs	199	#[trusted]	trusted	rule
+std/sync/view.rs	203	    #[logic(opaque)]	opaque	rule
+std/sync/view.rs	208	    #[logic(opaque)]	opaque	rule
+std/sync/view.rs	214	    #[trusted]	trusted	rule
+std/sync/view.rs	221	    #[trusted]	trusted	rule
+std/sync/view.rs	229	    #[trusted]	trusted	rule
+std/thread.rs	21	    #[logic(opaque, prophetic)]	opaque	rule
+std/thread.rs	27	    #[trusted]	trusted	rule
+std/thread.rs	34	    #[logic(opaque, prophetic)]	opaque	rule
+std/thread.rs	40	    #[trusted]	trusted	rule
+std/thread.rs	46	extern_spec! {	extern-spec	rule
+std/thread.rs	67	#[trusted]	trusted	rule
+std/thread.rs	84	    #[trusted]	trusted	rule
+std/thread.rs	98	#[trusted]	trusted	rule
+std/thread.rs	111	#[trusted]	trusted	rule
+std/thread.rs	120	    #[trusted]	trusted	rule
+std/thread.rs	121	    #[trusted(ghost)]	trusted	rule
+std/thread.rs	133	    #[trusted]	trusted	rule
+std/thread.rs	134	    #[trusted(ghost)]	trusted	rule
+std/time.rs	11	    #[trusted]	trusted	rule
+std/time.rs	12	    #[logic(opaque)]	opaque	rule
+std/time.rs	51	    #[trusted]	trusted	rule
+std/time.rs	52	    #[logic(opaque)]	opaque	rule
+std/time.rs	69	extern_spec! {	extern-spec	rule
+std/time.rs	152	extern_spec! {	extern-spec	rule
+std/time.rs	177	extern_spec! {	extern-spec	rule
+std/time.rs	199	extern_spec! {	extern-spec	rule
+std/time.rs	220	extern_spec! {	extern-spec	rule
+std/tuples.rs	23	        extern_spec! {	extern-spec	rule
+std/vec.rs	16	    #[trusted]	trusted	rule
+std/vec.rs	17	    #[logic(opaque)]	opaque	rule
+std/vec.rs	28	    #[trusted]	trusted	rule
+std/vec.rs	29	    #[logic(opaque)]	opaque	rule
+std/vec.rs	72	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/vec.rs	77	    #[trusted]	trusted	rule
+std/vec.rs	87	    #[creusot::trusted_trivial_if_param_trivial]	trivial-if-param	rule
+std/vec.rs	93	extern_spec! {	extern-spec	rule
+std/vec.rs	270	    #[logic(opaque)]	opaque	rule
+std/vec.rs	283	    #[trusted]	trusted	rule
+std/vec.rs	304	    #[logic(law)]	law	rule
+std/vec.rs	309	    #[logic(law)]	law	rule
+std/vec.rs	315	extern_spec! {	extern-spec	rule
+std/vec.rs	325	    #[logic(law)]	law	rule
+std/vec.rs	343	    #[logic(law)]	law	rule
+std/vec.rs	349	    #[logic(law)]	law	rule
+std/vec.rs	355	    #[logic(law)]	law	rule
+stubs.rs	7	#[logic(opaque)]	opaque	rule
+stubs.rs	8	#[intrinsic("equal")]	intrinsic	rule
+stubs.rs	13	#[logic(opaque)]	opaque	rule
+stubs.rs	14	#[intrinsic("neq")]	intrinsic	rule
+stubs.rs	19	#[logic(opaque)]	opaque	rule
+stubs.rs	20	#[intrinsic("exists")]	intrinsic	rule
+stubs.rs	25	#[logic(opaque)]	opaque	rule
+stubs.rs	26	#[intrinsic("forall")]	intrinsic	rule
+stubs.rs	31	#[logic(opaque)]	opaque	rule
+stubs.rs	32	#[intrinsic("trigger")]	intrinsic	rule
+stubs.rs	37	#[logic(opaque)]	opaque	rule
+stubs.rs	38	#[intrinsic("implication")]	intrinsic	rule
+stubs.rs	43	#[logic(opaque)]	opaque	rule
+stubs.rs	44	#[intrinsic("old")]	intrinsic	rule
+stubs.rs	50	#[logic(opaque)]	opaque	rule
+stubs.rs	51	#[intrinsic("dead")]	intrinsic	rule
+stubs.rs	57	#[logic(opaque)]	opaque	rule
+stubs.rs	58	#[intrinsic("variant_check")]	intrinsic	rule
+stubs.rs	63	#[logic(opaque)]	opaque	rule
+stubs.rs	64	#[intrinsic("closure_result")]	intrinsic	rule
+stubs.rs	68	#[trusted]	trusted	rule
+stubs.rs	69	#[intrinsic("snapshot_from_fn")]	intrinsic	rule
+stubs.rs	78	#[logic(opaque)]	opaque	rule
+stubs.rs	79	#[intrinsic("mapping_from_fn")]	intrinsic	rule
+stubs.rs	84	#[logic(opaque)]	opaque	rule
+stubs.rs	85	#[intrinsic("seq_literal")]	intrinsic	rule
+stubs.rs	99	    #[intrinsic("index_logic_stub")]	intrinsic	rule
+stubs.rs	106	    #[logic(opaque)]	opaque	rule
+stubs.rs	118	    #[intrinsic("view_stub")]	intrinsic	rule
+stubs.rs	125	    #[logic(opaque)]	opaque	rule
+stubs.rs	131	#[logic(opaque)]	opaque	rule
+stubs.rs	132	#[intrinsic("int_literal")]	intrinsic	rule

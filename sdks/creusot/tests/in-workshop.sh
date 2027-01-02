@@ -25,11 +25,21 @@ tailof() { grep -v -e '^ *Compiling' -e '^ *Checking' -e 'inexistent file in sou
 # A fresh copy of case $1 in $W/$2 (default: the case name), with why3find.json
 # added by `cargo creusot init` as for any existing crate.
 setup() {
-    local c=$1 d="$W/${2:-$1}"
+    local c=$1 d="$W/${2:-$1}" t
     rm -rf "$d"
     cp -r "$CASES/$c" "$d"
     rm -f "$d/expect"
-    (cd "$d" && cargo creusot init >/dev/null 2>&1) && [ -f "$d/why3find.json" ]
+    (cd "$d" && cargo creusot init >/dev/null 2>&1) && [ -f "$d/why3find.json" ] || return 1
+    # `why3find-time <s>` in expect: the case states its per-goal time limit
+    # (a larger limit proves no false goal; a must-not-prove case still fails).
+    t=$(sed -n 's/^why3find-time //p' "$CASES/$c/expect")
+    [ -z "$t" ] || python3 -I - "$d/why3find.json" "$t" <<'EOF'
+import json, sys
+f, t = sys.argv[1], float(sys.argv[2])
+d = json.load(open(f))
+d["time"] = t
+json.dump(d, open(f, "w"), indent=2)
+EOF
 }
 
 # run_creusot <dir> <log> <command...>: runs the command in <dir>, output to
@@ -102,13 +112,20 @@ negative() {
     [ "$rc" -ne 0 ] || { ok=0; why="exit 0: the bug was proved"; }
     grep -qE "Compilation failed|^error(\[|:)" "$log" && { ok=0; why="$why; compile error"; }
     grep -q "'why3find prove' failed" "$log" || { ok=0; why="$why; why3find did not report a failed proof"; }
-    local expected_failed=" "
-    while read -r what f; do
-        [ "$what" = failed ] || continue
-        g=vc_$(basename "$f")
+    local expected_failed=" " goal k
+    while read -r what f goal; do
+        case "$what" in failed|failed-one) ;; *) continue ;; esac
+        # the goal is vc_<name of the function>, or named on the line (a method
+        # of an impl: `failed impl_PartialEq_for_Q_T/eq vc_eq_Q_T`)
+        g=${goal:-vc_$(basename "$f")}
         expected_failed="$expected_failed$g "
         [ -f "$d/verif/${crate}_rlib/$f.coma" ] || { ok=0; why="$why; no $f.coma"; }
         grep -q "^Goal Coma\.$g: ✘" "$log" || { ok=0; why="$why; $f not reported unproved"; }
+        # `failed-one`: exactly one sub-goal of the function fails (its false claim)
+        if [ "$what" = failed-one ]; then
+            k=$(grep -o "^Goal Coma\.$g: ✘ ([0-9]*/[0-9]*)" "$log" | grep -o '[0-9]*/[0-9]*')
+            [ -n "$k" ] && [ "${k%/*}" = "$(( ${k#*/} - 1 ))" ] || { ok=0; why="$why; $f: $k sub-goals proved, not all but one"; }
+        fi
     done <"$CASES/$c/expect"
     # No unexpected failed goal.
     for g in $(sed -n 's/^Goal Coma\.\(vc_[A-Za-z0-9_]*\): ✘.*/\1/p' "$log" | sort -u); do
@@ -128,6 +145,33 @@ negative() {
     done <"$CASES/$c/expect"
 }
 
+# A case whose every goal proves (`all-proved`): exit 0, no failed goal.
+all_proved() {
+    local c=$1 d="$W/$1" log="$LOGS/$1.prove.log" rc
+    setup "$c" || { fail "$c.prove" "cargo creusot init failed"; return; }
+    run_creusot "$d" "$log" cargo creusot
+    if [ "$rc" -eq 0 ] && ! grep -q 'proof failed\|: ✘' "$log" && grep -q '^Proved ' "$log"; then
+        pass "$c.prove (every goal)"
+    else
+        fail "$c.prove" "exit $rc | $(tailof "$log")"
+    fi
+}
+
+# A case the translation must refuse (`refused <text>`): a non-zero exit, the
+# text in the log, and no internal compiler error (a crash is not a refusal).
+refused() {
+    local c=$1 d="$W/$1" log="$LOGS/$1.refuse.log" rc text
+    setup "$c" || { fail "$c.refuse" "cargo creusot init failed"; return; }
+    text=$(sed -n 's/^refused //p' "$CASES/$c/expect")
+    run_creusot "$d" "$log" cargo creusot
+    if [ "$rc" -ne 0 ] && grep -qF -- "$text" "$log" \
+            && ! grep -q 'internal compiler error\|panicked at' "$log"; then
+        pass "$c.refuse ($text)"
+    else
+        fail "$c.refuse" "exit $rc | $(tailof "$log")"
+    fi
+}
+
 cargo_test() {
     local c=$1 log="$LOGS/$1.test.log" rc n
     (cd "$W/$c" && cargo test) >"$log" 2>&1; rc=$?
@@ -138,6 +182,18 @@ cargo_test() {
 
 START=$SECONDS
 echo "INFO: $(cargo creusot version 2>&1 | head -1), $(rustc --version), $(. /etc/os-release && echo "$PRETTY_NAME")"
+
+# PATCH_CASES_ONLY=1: only the cases of awp's patches (section 4b), e.g. to
+# check them against a Creusot built from the same tree outside a workshop.
+if [ "${PATCH_CASES_ONLY:-0}" = 1 ]; then
+    for d in "$CASES"/cc_*; do
+        c=$(basename "$d")
+        if grep -q '^refused ' "$d/expect"; then refused "$c"
+        elif grep -qx 'all-proved' "$d/expect"; then all_proved "$c"
+        else negative "$c"; fi
+    done
+    exit 0
+fi
 
 # 1. Offline first, while ~/.cargo holds only the SDK's registry seed: a
 #    non-trivial crate (named smoke, to match the seed's Cargo.lock) proves
@@ -179,6 +235,16 @@ else fail "loops.replay" "exit $rc | $(tailof "$log")"; fi
 # 4. Negative cases: the bug must be reported, nothing else.
 for c in neg_wrong_spec neg_off_by_one neg_missing_invariant neg_overflow neg_tyinv neg_variant; do
     negative "$c"
+    echo "INFO: $c done at $((SECONDS - START))s"
+done
+
+# 4b. The cases of awp's carried patches (cases/cc_*, see tests/README.md):
+#     the kind of each is its expect file's.
+for d in "$CASES"/cc_*; do
+    c=$(basename "$d")
+    if grep -q '^refused ' "$d/expect"; then refused "$c"
+    elif grep -qx 'all-proved' "$d/expect"; then all_proved "$c"
+    else negative "$c"; fi
     echo "INFO: $c done at $((SECONDS - START))s"
 done
 

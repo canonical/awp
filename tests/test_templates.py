@@ -184,6 +184,30 @@ class TestTemplates(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(TEMPLATES))):
                 self.assertNotIn("Persist source patches in `frama-c-patches/`", path.read_text())
 
+    def test_creusot_patches_are_proposed_not_written(self):
+        """The Rust twin: a campaign never writes in creusot-patches/, an input of the gates (the SDK's
+        stamp names its files): creusot-monitoring sends a new patch to creusot-patches.proposed/, says
+        that only a person promotes it and that a proposed patch carries no verdict; the folder's README
+        says the same. No Rust skill tells the campaign to write a patch in creusot-patches/."""
+        skill = (TEMPLATES / "rust/skills/creusot-monitoring/SKILL.md").read_text()
+        sec = skill.split("### Propose Creusot patches")[1].split("\n## ")[0]
+        self.assertIn("in `creusot-patches.proposed/`, never in `creusot-patches/`", skill)
+        self.assertIn("**the campaign never\nwrites in it**", sec)
+        self.assertIn("A new or changed patch goes to `creusot-patches.proposed/`", sec)
+        self.assertIn("**A proposed patch carries no verdict.**", sec)
+        self.assertIn("**Promotion is a person's act.**", sec)
+        self.assertIn("(never the campaign)", sec)
+        self.assertIn("/opt/creusot/share/awp-creusot.stamp", sec)
+        readme = (TEMPLATES / "rust/tools/creusot-patches/README.md").read_text()
+        self.assertIn("**A campaign never writes in this directory.**", readme)
+        self.assertIn("creusot-patches.proposed/", readme)
+        self.assertIn('"Propose Creusot patches"', readme)
+        for path in (TEMPLATES / "rust").rglob("*.md"):
+            with self.subTest(path=str(path.relative_to(TEMPLATES))):
+                text = path.read_text()
+                self.assertNotRegex(text, r"(?i)(write|persist|add|save)[^.\n]{0,40}(patch|patches)[^.\n]{0,20}"
+                                          r"in `creusot-patches/`")
+
     def test_preflight_p8_leaves_the_definition_to_a_person(self):
         """P8's remedies never tell the campaign to edit or check out .workshop/autowp.yaml."""
         text = (TEMPLATES / "common/tools/bin/preflight.sh").read_text()
@@ -584,8 +608,9 @@ class TestTemplates(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in tools[0].iterdir() if p.is_file()), [])
         for t in tools:
             self.assertEqual(sorted(p.name for p in t.glob("*.sh")), [])
+        # rust/tools holds no script: only the carried Creusot patches (creusot-patches/README.md).
         self.assertEqual(sorted(p.name for p in (TEMPLATES / "rust/tools").iterdir()),
-                         [".gitignore"])
+                         [".gitignore", "creusot-patches"])
         pat = re.compile(r"(?<![\w/.-])(?:\./)?(" + "|".join(map(re.escape, names)) + r")")
         bad = []
         for p in TEMPLATES.rglob("*"):

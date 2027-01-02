@@ -1608,8 +1608,9 @@ class TestOutputAndConstraints(AutoWpTestCase):
         self.assertEqual(lines[2], "  harness:  claude")
         self.assertEqual(lines[3], f"  skills:   {len(RUST_SKILLS)}")
         self.assertEqual(lines[4], f"  commands: {len(RUST_COMMANDS)}")
-        self.assertEqual(lines[5:8], ["copied  foobar/.gitignore",
+        self.assertEqual(lines[5:9], ["copied  foobar/.gitignore",
                                       "copied  foobar/bin",
+                                      "copied  foobar/creusot-patches",
                                       "copied  foobar/.workshop (workshop: autowp)"])
 
     def test_rust_output_spec_count_22(self):

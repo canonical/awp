@@ -10,7 +10,7 @@ proof environments auto-wp's skills need. The designs are
 | `frama-c-sdk/` | 34.0 | Frama-C 34.0 built from source with `templates/c/tools/frama-c-patches/`, macsl, Why3 1.8, Coq 8.20.1 (pinned) for WP, Alt-Ergo, Z3, CVC5 1.2.0; `bear` and the C build tools at run time |
 | `rocq/` | 9.2.0 | Rocq 9.2.0 and its standard library, with `coqc`, `coqtop`, `coqdep` |
 | `lean/` | 4.35.0 | elan 4.2.4 with the toolchain `leanprover/lean4:v4.35.0`, Lake, ripgrep, lean-lsp-mcp 0.32.0 |
-| `creusot/` | 0.15.0-f15b985 | Creusot at `f15b985` (cargo-creusot, creusot-rustc), Rust `nightly-2026-08-03`, Creusot's Why3 1.8.2 and why3find switch, Alt-Ergo 2.6.4, Z3 5.3.2, CVC4 1.8, CVC5 1.4.1, the Creusot sources `creusot-std` is patched to |
+| `creusot/` | 0.17.0-d58c6ef13-awp.9 | Creusot at `d58c6ef13` with awp's patches (`templates/rust/tools/creusot-patches/`, in `share/awp-creusot.stamp`) (cargo-creusot, creusot-rustc), Rust `nightly-2026-12-06`, Creusot's Why3 1.8.2 and why3find switch, Alt-Ergo 2.6.4, Z3 5.3.2, CVC4 1.8 (amd64 only), CVC5 1.4.1, no Colibri2, the patched Creusot sources `creusot-std` is taken from |
 
 **Alt-Ergo licence.** `frama-c-sdk` and `creusot` bundle
 Alt-Ergo 2.6.4 under the *OCamlPro Non-Commercial
@@ -19,12 +19,28 @@ connection with a product or service which is sold, … or used in a
 profit-making context". The licence and OCamlPro's notice are shipped in
 `$SDK/share/licenses/alt-ergo/`; anyone redistributing the SDK must keep
 them. Commercial use needs a licence from OCamlPro (contact@ocamlpro.com).
-Without Alt-Ergo, WP and Creusot still have Z3 and CVC5 (Creusot also CVC4).
+Without Alt-Ergo, WP and Creusot still have Z3 and CVC5 (Creusot also CVC4
+on amd64), with one caveat for Creusot: the proofs of awp's `creusot-std`
+patch (`0015-creusot-std-str-iterators.patch`) were made with Alt-Ergo, Z3
+and CVC5, Alt-Ergo finding 130 of their 132 steps, and no replay without
+Alt-Ergo has been run. Whether an evaluation is research under the licence
+text is for the user and OCamlPro to decide.
 
 **CVC5 licence.** `frama-c-sdk` ships CVC5 1.2.0 as the upstream
 `static-gpl` release binary, which links CLN and GLPK and is therefore
 under GPL-3.0. The release's `COPYING` and the GPL-3.0 text are shipped in
-`$SDK/share/licenses/cvc5/`.
+`$SDK/share/licenses/cvc5/`. `creusot` ships CVC5 1.4.1 the same way (the
+release's `COPYING` and `licenses/`).
+
+**Creusot's other provers and Creusot itself.** `creusot` ships Z3 5.3.2
+(MIT; the release's `LICENSE.txt` in `$SDK/share/licenses/z3/`) and, on
+amd64, CVC4 1.8 (modified BSD; the release is a bare binary, so the
+`COPYING` of CVC4's source tag `1.8` is shipped in
+`$SDK/share/licenses/cvc4/`). Creusot is LGPL-2.1-or-later and the SDK's is
+modified by awp's patches: `$SDK/share/licenses/creusot/` holds Creusot's
+licence and a notice naming the base commit and each patch with its sha256
+and date; the patch files are offered under LGPL-2.1-or-later, as Creusot
+is.
 
 All four are built for `ubuntu@24.04` and `ubuntu@26.04` on amd64 and
 arm64 (one `.sdk` per base and architecture; arm64 below) and are

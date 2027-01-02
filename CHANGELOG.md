@@ -12,6 +12,33 @@ under that version.
 
 ### Added
 
+- The `creusot` SDK is built from Creusot `d58c6ef13` with awp's patches
+  (`0.17.0-d58c6ef13-awp.9`). The nine patch files are in the Rust
+  template, `templates/rust/tools/creusot-patches/`, so every Rust project
+  carries the set, with `apply.sh` and a README that says what each one
+  changes and assumes; the SDK's `prepare.sh` vendors them. They make
+  translate what Creusot `f15b985` refused or crashed on in sudo-rs: derived
+  `PartialEq` on generic types (derived ordering on generic types is still
+  refused, E0277), `DeepModel` for `OsString`/`OsStr`, `dyn Fn` values,
+  `&str` and `char` patterns, local `impl Trait` types, trusted constants,
+  and `IteratorSpec` models of `str::chars`, `split` and `rsplitn`. The
+  build applies them, checks `creusot-std`'s trusted items against the
+  committed `sdks/creusot/creusot-std-trusted.tsv`, replays the proofs of
+  the patched `creusot-std` module with the provers it ships, and writes
+  `share/awp-creusot.stamp` (the patch files and their sha256, the
+  patch-set digest). Colibri2 is no longer shipped. `share/licenses/` gains
+  Creusot's licence with a notice of the modification, and the licences of
+  Z3, CVC4 and CVC5. The cargo config of the `creusot-std` patch is one
+  fixed content, written by `setup-project` (`cargo creusot config` no
+  longer exists) and checked by `check-health`. `sdks/creusot/ui-check.sh`
+  (CI's `creusot-ui` job) runs Creusot's own `ui` suite on the patched
+  tree; `sdks/creusot/tests/cases/cc_*` test each patch. New Rust projects
+  still track the `latest/edge` channel, which keeps the `f15b985` SDK:
+  their docs and pins move with the channel in a later change.
+- `creusot-monitoring`: a campaign proposes a Creusot patch in
+  `creusot-patches.proposed/`, never in `creusot-patches/`, an input of the
+  gates; only a person promotes it.
+
 - `cc` driver, depth format 3, revision 3: the corpus of the intent
   author is filtered for the names of the code under study, and its
   candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes

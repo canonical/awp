@@ -1,0 +1,6 @@
+failed f_true
+proved f
+proved fn
+proved impl_PartialEq_for_Q_T/eq
+proved impl_PartialEq_for_Qn/eq
+proved impl_PartialOrd_for_Qn/partial_cmp

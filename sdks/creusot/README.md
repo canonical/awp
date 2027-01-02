@@ -1,13 +1,27 @@
 # creusot SDK
 
 The Creusot toolchain the auto-wp Rust skills expect: `cargo-creusot` and
-`creusot-rustc` built at commit `f15b985`, the Rust `nightly-2026-08-03` they
-need, Creusot's Why3 and `why3find` switch, Alt-Ergo, Z3, CVC4 and CVC5, and
-the Creusot sources that `creusot-std` is patched to, in a read-only opam
-switch.
+`creusot-rustc` built at commit `d58c6ef13` **with awp's patches**
+(`templates/rust/tools/creusot-patches/`: what each one changes and assumes
+is in its README; the installed set is listed, with each file's sha256, in
+`/opt/creusot/share/awp-creusot.stamp`), the Rust `nightly-2026-12-06` they
+need, Creusot's Why3 and `why3find` switch, Alt-Ergo, Z3, CVC5 and, on amd64,
+CVC4 (no Colibri2), and the patched Creusot sources that `creusot-std` is
+taken from, in a read-only opam switch.
+
+Build it with `make sdk-creusot`: `prepare.sh` first copies the patches, the
+committed list of `creusot-std`'s trusted items (`creusot-std-trusted.tsv`,
+checked against the patched tree by the build) and CVC4's licence into
+`vendor/`. The build applies the patches, replays the proofs of the patched
+`creusot-std` module with the provers it ships, and writes the stamp.
+`ui-check.sh` runs Creusot's own `ui` suite on the patched tree (CI's
+`creusot-ui` job): the tests that differ must be those of
+`tests/ui-expected.txt`.
 
 > Alt-Ergo 2.6.4 is bundled under the OCamlPro Non-Commercial Purpose License
-> (research use only); see `share/licenses/alt-ergo/` in the SDK.
+> (research use only); see `share/licenses/alt-ergo/` in the SDK. Creusot is
+> modified here: see `share/licenses/creusot/`. The licences of Z3, CVC4 and
+> CVC5 are in `share/licenses/`.
 
 ## Query proof results with creusot-mcp
 
