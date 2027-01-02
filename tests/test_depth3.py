@@ -2011,9 +2011,12 @@ class TestCorpusRecordIntegrity(CorpusBase):
         self.assertFalse([x for x in rows if x["id"] == "D900"])
 
     def test_cell_counts(self):
-        with self.assertRaises(ValueError):
-            with tempfile.TemporaryDirectory() as t:
-                self.M["Record"](str(Path(t) / "p")).add("K1", "blocked x", "seed:a\tb")
+        with tempfile.TemporaryDirectory() as t:
+            rec = self.M["Record"](str(Path(t) / "p"))
+            # A blocked row is cleaned; a kept one refuses the character.
+            self.assertEqual(rec.add("K1", "blocked x", "seed:a\tb")["locator"], "seed:a?b")
+            with self.assertRaises(ValueError):
+                rec.add("K1", "quarantined unfiltered", "tree:a\tb")
         d = self.project()
         self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
         f = d / "p-intent/CORPUS.tsv"
@@ -2217,8 +2220,126 @@ class TestCorpusFromTheBytes(CorpusBase):
         self.assertNotIn("FAIL C-S1", self.lint(d).stdout)
 
     def test_a_pdf_needs_its_extractor(self):
-        why = self.M["reextract_problem"]({"extractor": "gs-0.0-txtwrite"}, b"%PDF-1.7 x", "text")
+        why = self.M["reextract_problem"]({"extractor": "gs-0.0-txtwrite", "license": "unknown"}, b"%PDF-1.7 x", "text")
         self.assertIn("cannot be made again", why)
+
+    def test_no_bytes_digest_fails(self):
+        """A held row whose sha256 and bytes are `-`, its text invented with
+        its digest updated, filter, candidates and the re-fetch run again:
+        C-S0 fails it, C-S1 reads it, and the re-fetch refuses it."""
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        t = d / f"p-intent/corpus/{row['id']}.txt"
+        t.write_text(" ".join(f"Rule {i}: toyguard must deny request {i}." for i in range(139)) + "\n")
+        for k, v in (("sha256", "-"), ("bytes", "-"),
+                     ("text-sha256", hashlib.sha256(t.read_bytes()).hexdigest())):
+            TestCorpusSafeToStage.set_cell(self, d, row["id"], k, v)
+        self.filter(d)
+        r = self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(row["id"], r.stdout)
+        out = self.lint(d).stdout
+        self.assertIn(f"FAIL C-S0 {row['id']}: no sha256 (-)", out)
+        self.assertIn(f"FAIL C-S1 {row['id']}: sha256 mismatch", out)
+
+    def test_kept_row_form(self):
+        """Each cell and file C-S0 asks of a kept row."""
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        problem = self.M["kept_form_problem"]
+        cwd = os.getcwd()
+        os.chdir(d)
+        try:
+            self.assertIsNone(problem("p", row))
+            for k, v, why in (("text-sha256", "-", "no text-sha256"), ("staged-sha256", "ab", "no staged-sha256"),
+                              ("bytes", "-", "bytes or redacted"), ("redacted", "x", "bytes or redacted"),
+                              ("extractor", "-", "not an extractor"), ("extractor", "strip-html-1", "not an extractor"),
+                              ("license", "mine", "not a licence")):
+                self.assertIn(why, problem("p", dict(row, **{k: v})), k)
+            for ext in ("txt", "staged.txt") + (() if row["locator"].startswith("tree:") else ("bytes",)):
+                f = d / f"p-intent/corpus/{row['id']}.{ext}"
+                saved = f.read_bytes()
+                f.unlink()
+                self.assertIn("a file is missing", problem("p", row), ext)
+                f.write_bytes(saved)
+        finally:
+            os.chdir(cwd)
+
+    def test_the_size_is_the_bytes(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "bytes", str(int(row["bytes"]) + 1))
+        self.assertIn(f"FAIL C-S1 {row['id']}: sha256 mismatch", self.lint(d).stdout)
+
+    def test_deferred_rows_are_read(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "status", "deferred")
+        t = d / f"p-intent/corpus/{row['id']}.txt"
+        t.write_text(t.read_text() + "x")
+        self.assertIn(f"FAIL C-S1 {row['id']}: sha256 mismatch (text)", self.lint(d).stdout)
+
+    def test_the_extractor_is_compared(self):
+        """A Markdown row whose extractor cell names another extractor, and
+        an HTML row recorded by another Python: the text cannot be made."""
+        md = b"# Title\n\n" + b"word " * 200 + b"\n"
+        text = self.M["normal_form"](md.decode())
+        for e in (self.M["HTML_EXTRACTOR"], "gs-10.0-txtwrite", "-"):
+            why = self.M["reextract_problem"]({"extractor": e, "license": "unknown"}, md, text)
+            self.assertIn("do not give a text with the extractor", why, e)
+        self.assertIsNone(self.M["reextract_problem"]({"extractor": "markdown-as-is", "license": "unknown"}, md, text))
+        page = b"<html><body><p>" + b"word " * 200 + b"</p></body></html>"
+        got, ext, _, _ = self.M["extract"](page, "html")
+        self.assertEqual(ext, f"strip-html-1-py{sys.version_info[0]}.{sys.version_info[1]}")
+        why = self.M["reextract_problem"]({"extractor": "strip-html-1-py3.0", "license": "unknown"}, page,
+                                          self.M["normal_form"](got))
+        self.assertIn("do not give a text with the extractor", why)
+
+    def test_the_licence_is_made_again(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        other = "open" if row["license"] != "open" else "unknown"
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "license", other)
+        self.assertIn(f"FAIL C-S1 {row['id']}: the licence {other} is not the one its text gives", self.lint(d).stdout)
+
+    def test_control_characters_in_a_malformed_link(self):
+        """A malformed link with U+0001 or a form feed is a blocked row, its
+        locator cleaned; a kept row still refuses a control character."""
+        rec = self.M["Record"](str(self.tmp / "q"))
+        out = self.M["usable_links"](rec, "K1", "https://toyguard.example.org/", [
+            "http://[ser\x01ver/x", "http://[ser\x0cver/x", "/docs/ok.html"], "declared:1")
+        self.assertEqual(out, ["/docs/ok.html"])
+        self.assertEqual([(r["status"], r["locator"]) for r in rec.rows],
+                         [("blocked malformed-link", "link:http://[ser?ver/x")] * 2)
+        with self.assertRaises(ValueError):
+            rec.add("K1", "quarantined unfiltered", "tree:a\x01b")
+
+    def test_control_characters_in_a_well_formed_link(self):
+        """A page of the seed with links under its prefix whose path holds
+        U+0001 or a form feed, both captured by the archive: the fetch ends
+        well, each link a blocked malformed-link row with its locator
+        cleaned, and no request is made for them."""
+        d = self.project("--target-public")
+        site = "https://toyguard.example.org"
+        home = (DEPTH3_FIX / "corpus/home.html").read_bytes().replace(
+            b"</p>", b' <a href="/docs/a\x01b.html">one</a> <a href="/docs/c\x0cd.html">two</a></p>', 1)
+        a = Archive({site: {SNAPSHOT: home},
+                     f"{site}/docs/a\x01b.html": {SNAPSHOT: b"<html>x</html>"},
+                     f"{site}/docs/c\x0cd.html": {SNAPSHOT: b"<html>x</html>"}})
+        self.addCleanup(a.close)
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        bad = sorted(r["locator"] for r in self.corpus(d) if r["status"] == "blocked malformed-link")
+        self.assertEqual(bad, ["link:/docs/a?b.html", "link:/docs/c?d.html"])
+        self.assertFalse([h for h in a.hits if "/docs/a" in h or "/docs/c" in h])
+
+    def test_http_get_refuses_what_http_client_refuses(self):
+        """A URL with a control character, or one http.client refuses (a
+        space), is Blocked as malformed-link: nothing raises out of the fetch."""
+        for u in ("http://127.0.0.1:9/a\x01b", "http://127.0.0.1:9/a\x0cb", "http://127.0.0.1:9/a b"):
+            with self.assertRaises(self.M["Blocked"]) as e:
+                self.M["http_get"](u)
+            self.assertEqual(str(e.exception), "malformed-link", u)
 
     def test_tree_row_outside_the_baseline(self):
         """A tree row naming a file written after the pin, with a tree seed:
@@ -2301,6 +2422,12 @@ class TestCorpusCanaries(CorpusBase):
                                                hashlib.sha256(f.read_bytes()).hexdigest())
             elif rule == "C-S3" and "digest replaced" in what:
                 TestCorpusSafeToStage.set_cell(self, x, row["id"], "text-sha256", "-")
+            elif rule == "C-S0" and "sha256" in what:
+                t = store / f"{row['id']}.txt"
+                t.write_text(" ".join(f"Rule {i}: toyguard must deny {i}." for i in range(150)) + "\n")
+                for k, v in (("sha256", "-"), ("bytes", "-"),
+                             ("text-sha256", hashlib.sha256(t.read_bytes()).hexdigest())):
+                    TestCorpusSafeToStage.set_cell(self, x, row["id"], k, v)
             elif rule == "C-S0":
                 TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator", "https://toyguard.example.org")
             elif rule == "C-S1" and "invented" in what:
@@ -2328,7 +2455,7 @@ class TestCorpusCanaries(CorpusBase):
             elif rule == "C-S7":
                 cf = x / "p-intent/candidates.tsv"
                 cf.write_text(cf.read_text() + "C99\tD1\t§1\ttoyguard must deny.\n")
-        self.assertEqual(rules, ["C-S0", "C-S1", "C-S1", "C-S2", "C-S2", "C-S3", "C-S3", "C-S3", "C-S4", "C-S7"])
+        self.assertEqual(rules, ["C-S0", "C-S0", "C-S1", "C-S1", "C-S2", "C-S2", "C-S3", "C-S3", "C-S3", "C-S4", "C-S7"])
         for i, (rule, what) in enumerate(rows):
             x = self.tmp / f"canary-{i}-{rule}"
             shutil.copytree(base, x, symlinks=True)
